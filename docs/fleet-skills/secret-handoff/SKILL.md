@@ -13,7 +13,7 @@ Load `~/.claude/skills/secret-safety/SKILL.md` as well when that file exists.  T
 
 `/Users/jay/.secrets/global-api-keys` (no extension).  There is no `global-api-keys.env` to use.  The superseded sibling is a recovery net, not a source.
 
-Cloud: `GET https://mac.jays.services/files/global-api-keys` with the same Bearer as `/files` (`MAC_COLLAB_TOKEN`).  That token now unlocks every fleet credential — treat it like the handoff file.
+Cloud: `GET https://mac.jays.services/files/key-names` with the same Bearer as `/files` (`MAC_COLLAB_TOKEN`).  Use names-only lookup; runtime keys are managed via Infisical per app.
 
 Infisical (the app's own project, prod) is the source of truth for **deployed app runtime** secrets.  The handoff file is operator convenience and may go stale.  Copy cross-app keys into the consuming Infisical project (store-to-store), do not teach the app to read the handoff file.
 
