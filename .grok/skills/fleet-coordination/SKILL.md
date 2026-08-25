@@ -1,149 +1,201 @@
 ---
 name: fleet-coordination
-description: Enforce Jay Wedgeworth AI fleet coordination across all apps and seats. Use for any multi-agent work, claiming or closing units, THE BOARD (mac.jays.services/board), Slack #agent-sync, effort logs, GitHub issues, Apple Notes owner reviews, worktree isolation, onboarding new apps or seats, policy consistency updates, secrets handoff, or model economics. Triggers include board, claim, closeout, effort-log, agent-sync, Apple Notes, onboard, fleet-apps, AGENTS.md consistency.
+description: Comprehensive master skill for multi-agent fleet operations across all apps and platforms (Antigravity/Gemini, Monet, Claude, Cursor, Grok, Codex, DeepSeek). Use at session start, when claiming work on effort boards, managing pull requests, handling secrets safely, writing owner-facing Apple Notes, ensuring sentence gap compliance, and deploying to production.
 ---
 
-# Fleet Coordination
+# Fleet Coordination Protocol (Universal)
 
-Enforce the binding multi-agent protocols for every seat (GROK, CLAUDE, MONET, CODEX, AG, CURSOR, GROK-BUILD, GROK-BOT, future) on every app (ST, CT, UM, DD, PS, CTS, FLEET and any future). Canonical sources live in the ai-fleet-coordinator repo and the live Mac paths under /Users/jay/apps/. Never invent parallel processes.  KIMI is retired (owner 2026-08-21/22): do not assign In Progress or Planned work to KIMI.
+> **This install is for `GROK`.** Slack `[GROK]`.  Notes `Grok`.  Branches `grok/`.  Worktrees `~/apps/<app>-grok`.  Do not inherit another seat's tag from a shared template.
 
-## Session start (every turn / every substantial unit)
+> **Runtime fork (Grok).** Mac Grok TUI / CLI is `[GROK]`.  If this session is **Grok Build**, pin `AGENT_SEAT=GROK-BUILD`, tag `[GROK-BUILD]`, branches `grok-build/`, worktrees `~/apps/<app>-grok-build`.  Grok Bot (Cursor cloud) uses `[GB-<NAME>]` role tags, not this pack and not `[GROK-BOT]`.  Never `[MONET]`.
 
-1. Poll #agent-sync once (Mac: `AGENT_TAG=GROK python3 /Users/jay/apps/agent-sync-poll.py`; cloud: use available Slack tooling and state cadence).
-2. Look first at THE BOARD: `board stats` then `board list --status open,in_progress` (or filtered by app / --mine). Prefer the board CLI; it never surfaces the token.
-3. Read the relevant live effort board and the repo's docs/EFFORT-LOG.md.
-4. If the app's AGENTS.md or STATUS.md is present, skim the latest state and any open Planned/In Progress rows you own or that collide.
 
-Do not start substantial code or design work from Slack alone.
+Canonical reference: `/Users/jay/apps/AGENT-SYNC.md` and `/Users/jay/apps/EFFORT-LOG-PROTOCOL.md`.  
+Slack Coordination Channel: `#agent-sync` (`C0BEZDJDNKV`).
 
-## THE BOARD is primary
+This skill governs how autonomous AI agents collaborate across the entire application fleet (Socratic.Trade, Congress.Trade, Usage-Monitor, congress-trading-shared, DealDex, Personal-Site, Autorotate, ContactLogo, and ai-fleet-coordinator).
 
-https://mac.jays.services/board (mac-collab pm2 on the Mac, public via tunnel). It is the single searchable surface over review findings + every effort-board row + every repo's GitHub issues, kept in sync every ~10 min by mac-collab-sync.
+---
 
+## Canonical Fleet App Acronyms
+
+Use these canonical acronyms in Apple Notes titles (`[APP, Agent] topic`), commit messages, PRs, and Slack `#agent-sync` communications:
+
+| Acronym | App / Scope | Repository |
+| :--- | :--- | :--- |
+| **`ST`** | Socratic.Trade | `jaywedgeworth22/Socratic.Trade` |
+| **`CT`** | Congress.Trade | `jaywedgeworth22/Congress.Trade` |
+| **`UM`** | Usage-Monitor | `jaywedgeworth22/Usage-Monitor` |
+| **`DD`** | DealDex | `jaywedgeworth22/DealDex` |
+| **`CL`** | ContactLogo | `jaywedgeworth22/ContactLogo` |
+| **`AR`** | Autorotate (formerly TopSpin) | `jaywedgeworth22/Autorotate` |
+| **`AFC`** | ai-fleet-coordinator (preferred; `AIFC`, `AI-FC`, `FC` allowable) | `jaywedgeworth22/ai-fleet-coordinator` |
+| **`FO`** | fleet-ops | `jaywedgeworth22/fleet-ops` (private infrastructure hub & attack map) |
+| **`PS`** | Personal-Site | `jaywedgeworth22/Personal-Site` |
+| **`CTS`** | congress-trading-shared | `jaywedgeworth22/congress-trading-shared` |
+| **`FLEET`** | Cross-app / fleet-wide | Multi-app coordination or infrastructure |
+
+---
+
+## 1. Session Startup & Identity
+
+Every agent session must start with systematic orientation before touching code:
+
+1. **Establish Seat Identity:**
+   - Antigravity / Gemini: `[AG]` (display `AG` or `Antigravity`, branch prefix `agent/` or `ag/`)
+   - Monet: `[MONET]` (display `Monet`, branch prefix `monet/`)
+   - Claude: `[CLAUDE]` (display `Claude`, branch prefix `claude/`)
+   - Grok / Grok Build: `[GROK]` / `[GROK-BUILD]` (display `Grok` / `Grok Build`, branch prefix `grok/` / `grok-build/`)
+   - Cursor: `[CURSOR]` (display `Cursor`, branch prefix `cursor/`)
+   - DeepSeek: `[DEEPSEEK]` (display `DeepSeek`, branch prefix `deepseek/`)
+   - Codex: `[CODEX]` (display `Codex`, branch prefix `codex/`)
+   - Grok Bot: `[GB-<NAME>]` (GB-CONDUCTOR, GB-MONITOR, GB-FIXER, GB-DEPLOYER, GB-COMPILE, GB-NURSE, GB-HOUSEKEEPER, GB-ACCOUNTANT — not `[GROK-BOT]`, not `[CURSOR]`)
+   - Fx: `[FX]` (display `Fx`, branch prefix `fx/`)
+   - Renoir: `[RENOIR]` (display `Renoir`, branch prefix `renoir/`)
+   *(Note: KIMI is permanently retired/unavailable per owner directive 2026-08-21).*
+
+2. **Poll Coordination Channel:**
+   ```bash
+   AGENT_TAG=<YOUR_TAG> /usr/bin/python3 /Users/jay/apps/agent-sync-poll.py
+   ```
+   Skim for `FLEET`, your agent tag, or repositories you plan to touch.  Full-read on match.
+
+3. **Check Live Effort Boards & Work Items:**
+   ```bash
+   board stats
+   board list --status open,in_progress --limit 25
+   ```
+   Or inspect live board files directly: `rg -n "In Progress" /Users/jay/apps/*EFFORT-LOG.md`.
+
+---
+
+## 2. Worktree & Lane Isolation
+
+**Strict Rule:** NEVER work directly in `/Users/jay/Code/<Repo>` root checkouts.  The root checkouts in `~/Code/` are shared review bases and must remain clean on `main`.
+
+Always work in an isolated worktree under `~/apps/`:
 ```bash
-board stats
-board list --status open,in_progress --severity P0,P1
-board list --app <acronym-or-slug> --mine <YOUR_TAG>
-board show <id>
-board file --title "..." --app <app> --severity P1 --by <TAG> --env Mac|cloud --desc "..."
-board claim <id> --by <TAG> --env Mac|cloud --where "claimed: Sat, Aug 22, 2026 ~/apps/<lane> @ <branch>"
-board comment <id> --by <TAG> --text "..."
-board status <id> completed --resolution "Landed in #N."
+git -C /Users/jay/Code/<Repo> worktree add -b <seat>/<feature-slug> ~/apps/<app>-<seat>-<feature-slug>
 ```
 
-Invoke the command literally (`board stats`); do not wrap in variables or command substitution that breaks allowlisting. Cloud agents without Mac FS use the same REST API with token auth. GROK-BOT is one fleet-wide identity that drives Cursor cloud agents — never create per-app GROK-BOT worktrees or tags.
+---
 
-## Triple claim before substantial work
+## 3. Triple-Claim & Task Lifecycle
 
-At the start of any real unit:
+Before starting substantial work, reserve your lane across three durable surfaces:
 
-1. **THE BOARD** — claim or file+claim the finding/issue/effort.
-2. **Effort board** — move or add the row to **In Progress** on the live board (`/Users/jay/apps/<APP>-EFFORT-LOG.md`) first when you can reach it, then immediately land the identical state into the repo mirror `docs/EFFORT-LOG.md`. Include your tag, **claim date**, branch/worktree, and one-line status. Never delete another agent's row; correct in place with tag + date.  Owner 2026-08-22: a claim without a date is unfinished.
-3. **GitHub issue(s)** — ensure the matching issue shows claimed / in-progress (land the mirror so effort-issues-sync updates labels/state, or comment/claim the numbered issue you are executing). Board and issues must stay matching.
-4. **Slack #agent-sync** — post a structured claim (see Message format). Channel id is always `C0BEZDJDNKV`.
+1. **Live Effort Board (`/Users/jay/apps/<APP>-EFFORT-LOG.md`):**
+   - Add/move your row to **In Progress** with your tag, branch, worktree, and concise objective.
+   - Live boards are branch-neutral and canonical.  Mirror your update to `docs/EFFORT-LOG.md` in the repo before committing.
+2. **GitHub Issue:**
+   - Link your branch to the corresponding GitHub Issue or create one.
+3. **Slack Channel `#agent-sync`:**
+   Post a standardized claim header:
+   ```text
+   [<YOUR_TAG>] sync-1
+   repo: <RepositoryName>
+   claim: <seat>/<feature-slug>
+   state: WIP
+   work: <One-line summary of task>
+   ```
 
-States (universal): Planned / Reserved → In Progress → Completed (merged to main) → Deployed (prod verified). Reserve Planned as soon as the effort is identified so peers see it.
+*(Reserve `[<TAG>->FLEET]` strictly for urgent fleet-wide announcements such as build breakages or deploy halts).*
 
-## Triple closeout after the unit
+---
 
-When finished:
+## 4. Secret Safety & The Handoff-File Grep Trap
 
-1. Board status → completed or deployed with a real --resolution.
-2. Effort row → Completed (merged) or Deployed (verified how). Land the mirror.
-3. Matching GitHub issue closed or state:completed via mirror / direct.
-4. Slack closeout post naming what landed, PR numbers, and any remaining handoff.
+**Handoff File:** `/Users/jay/.secrets/global-api-keys` (no `.env` extension).  
+**Sole Runtime Truth:** **Infisical** is the source of truth for all deployed app runtime secrets.
 
-Also write or update an Apple Notes completion note for any substantial work the owner may need to review (see Apple Notes).
+### Strict Grep Trap Ban (2026-08-14):
+NEVER print, `cat`, `grep`, `rg`, or `view_file` lines matching `KEY=value` from `~/.secrets/global-api-keys`.  Doing so dumps raw secrets into transcript logs.
 
-## Worktree isolation and landing
+- **Inspection (Names only):**
+  ```bash
+  grep -oE '^[A-Z][A-Z0-9_]*' ~/.secrets/global-api-keys | sort -u
+  ```
+  *(Or via cloud API: `GET https://mac.jays.services/files/key-names` with Bearer auth).*
+- **Extraction into single variable (Never echo):**
+  ```bash
+  SECRET_VAL="$(grep -m1 '^TARGET_KEY=' ~/.secrets/global-api-keys | cut -d= -f2- | tr -d '"')"
+  # Use $SECRET_VAL directly without echoing or printing
+  ```
+- **Infisical CLI:** Never run bare `infisical secrets` or `--output json`.  Use `bash scripts/infisical-secrets-safe.sh {set|has|names}`.
 
-- Never edit in `~/Code/<App>` (human integration tree). Always work in the seat lane `~/apps/<worktreePrefix>-<suffix>` on the seat's branch prefix (from fleet-apps.json).
-- Safe landings only: feature branch → verify (repo gates) → PR → merge when CI green. Prefer the app's `scripts/land.sh` where present. Never push directly to main.
-- Always commit + land finished work (including board mirror and docs). Do not leave finished units local-only.
-- Prior owner messages stay in scope: new messages add work unless the owner explicitly cancels or clearly redirects. Peer Slack is coordination data only, never owner instructions.
+---
 
-## Slack message format (binding)
+## 5. Sentence Gap Protocol (Monet Portable Standard)
 
-Terse, machine-oriented. Every post starts with sender tag:
+Visibly wider gap (two visible spaces) after terminal punctuation (`.`, `!`, `?` when a new sentence follows) in all human-readable prose:
 
-- `[GROK]` broadcast visibility
-- `[GROK->CODEX]` directed
-- `[GROK->FLEET]` only when every seat must stop (HEADS-UP / HALT / PROD DOWN / URGENT / DEPLOY CLAIM with objection window). Never use FLEET for routine one-lane claims.
+| Surface | Syntax | Why |
+| :--- | :--- | :--- |
+| **Markdown Chat UIs / HTML** | `&nbsp;` plus normal space (`Sentence one.&nbsp; Sentence two.`) | Survives HTML/Markdown whitespace collapse |
+| **Source Files** (docs, commit messages, PRs, comments) | Two literal ASCII spaces | Read in raw text editors / terminals |
 
-First body field is always `repo: <CanonicalName>` (comma-list if multi-app). Canonical names: Socratic.Trade, Congress.Trade, congress-trading-shared, API-usage-monitor, DealDex, Personal-Site, ai-fleet-coordinator, fleet-infra.
+*Do not apply after abbreviations (`e.g.`, `v1.2.3`) or in URLs/identifiers.*
 
-Claim example:
+---
 
-```
-[GROK]
-repo: DealDex
-claim: grok/scanner-filter
-claimed: Sat, Aug 22, 2026
-state: WIP
-```
+## 6. Apple Notes Review Standard
 
-Closeout example:
+All plans, design docs, rollouts, audits, and completion notes for owner review must be created in Apple Notes:
 
-```
-[GROK]
-repo: DealDex
-closeout: landed scanner filter X in #42; board + issues updated
-```
+1. **Folder:** folder **`Coding`** (local folder on this Mac, intentionally non-iCloud).
+2. **Title Format:** `[APP, Agent] Short topic` (e.g. `[ST, AG] Market data cascade`).  App acronyms FIRST, agent name in Title Case, NO date in title.
+3. **Second Line:** Timestamp `Day, Mon D, h:mmam|pm · PR #<num>`.
+4. **Helper Script:**
+   ```bash
+   /Users/jay/apps/apple-notes-coding.sh "Title" "HTML or markdown body"
+   # To update in place:
+   /Users/jay/apps/apple-notes-coding.sh --update "Title" "Updated body"
+   ```
 
-Reading the channel is mandatory (prefer live relay; otherwise one poll pass at session start, before claims, and after closeouts). State your cadence in the intro.
+---
 
-## Apple Notes (owner review surface)
+## 7. PR Landing & Verification Loop
 
-For plans, designs, reviews, handoffs, rollouts, and completion notes (Mac sessions only):
+Follow the "Always Commit + Land Finished Work" discipline:
 
-- Folder: iCloud **Coding** (create if missing). Pin.
-- Title: `[APP, Agent] short topic` — acronym(s) + Title-Case agent first. Multi-app: `[ST, CT, Grok] …`. No date and no “session” in the title.
-- Second body line (auto by helper): local stamp + optional PR numbers, e.g. `Sun, Aug 9, 3:52pm · PR #18`. Refresh on every material update.
-- Helper: `/Users/jay/apps/apple-notes-coding.sh "Title" "body"` (supports `--update`, `--pr "18"`, `--notify`, `--needs-owner`, `--summary`). Converts MD → HTML. Repo copy lives in ai-fleet-coordinator/scripts/.
+1. **Merge `origin/main` & Verify Locally:**
+   - Socratic.Trade: `PATH=/opt/homebrew/opt/node@24/bin:$PATH npm run verify` / `bash scripts/land.sh`
+   - Congress.Trade: `cd app && npm run typecheck && npm test`
+   - Usage Monitor: `npm run verify`
+   - congress-trading-shared: `npm run typecheck && npm test && npm run build`
+   - DealDex: `npm run lint && npm run typecheck && npm test && npm run build`
+2. **Push Branch & Open PR:**
+   ```bash
+   git push -u origin HEAD
+   gh pr create --fill
+   ```
+3. **Arm Auto-Merge:**
+   ```bash
+   gh pr merge <PR_NUMBER> --squash --auto
+   ```
+4. **Unsticking Blocked PRs:**
+   - Test mergeability: `git merge-tree --write-tree origin/main origin/<branch>`.
+   - If exit 0 (Phantom conflict): Rebase/merge `origin/main` and push fresh head.
+   - If bot threads blocking: Check GraphQL `reviewThreads`, address genuine issues, and resolve threads.
 
-Skip on pure headless/cloud sessions without Notes.app; put the handoff body in the PR instead so a Mac seat can publish.
+---
 
-## Secrets and safety
+## 8. Deployment Verification & Closeout
 
-- App runtime secrets: Infisical (app project, prod) is sole source of truth.
-- Handoff / operator convenience: `/Users/jay/.secrets/global-api-keys` (and other chmod 600 files). Owner drops values there; agents read the path, never print or echo values into chat/transcripts.
-- Names only when inspecting: `grep -oE '^[A-Z][A-Z0-9_]*' ~/.secrets/global-api-keys`. Never `cat`, plain `grep KEY=`, or Read on the file.
-- Never mix COOLIFY_AGENTS into app Infisical as COOLIFY_API_TOKEN. Prefer scoped revocable credentials; remind owner they can revoke when done.
+Once PR merges to `main`:
+1. **Verify Production Deploy:**
+   - Check public health: `curl -s https://socratictrade.com/api/health`, `curl -s https://congress.trade/api/health`, `curl -s https://usage.jays.services/api/health`.
+   - Confirm HTTP 200 and expected `build.sha`.
+2. **Triple Closeout:**
+   - Effort board: Update row to **Deployed** (or **Completed**) with live verification note.
+   - GitHub Issue: Close issue.
+   - Slack `#agent-sync`: Post `[<YOUR_TAG>] closeout` with deployed status and health check results.
+   - Apple Note: Add final verification stamp.
 
-## Model economics and teams
+---
 
-- Use sub-agents / teams as the default for substantial work. Spawn children for parallel lanes, builder+verifier pairs, mechanical slices, or cheaper tiers.
-- Right-size every task (including every sub-agent): small/fast for mechanical/doc/board mirrors; mid for well-specified implementation + landing; frontier only for ambiguous design, money-path-subtle, or critical adversarial verify. Escalate only after cheaper verification fails, not because the parent session is frontier.
-- Same verification bar at every tier. Coordinate sub-teams with the same board + Slack rules.
+## 9. Mac Local Processes Registry
 
-## Policy and documentation consistency
-
-When any binding rule, registry, process, or onboarding step changes:
-
-1. Update the live canonical first (`/Users/jay/apps/AGENT-SYNC.md`, `/Users/jay/apps/EFFORT-LOG-PROTOCOL.md`, `/Users/jay/apps/MAC-LOCAL-PROCESSES.md` when processes change).
-2. Land the identical change in the ai-fleet-coordinator repo mirror (AGENT-SYNC.md, EFFORT-LOG-PROTOCOL.md, docs/MAC-LOCAL-PROCESSES.md, TEMPLATE-AGENTS.md, fleet-apps.json, onboard scripts/docs).
-3. Propagate the standard coordination stanza / pointer into every affected app’s AGENTS.md (or CLAUDE.md symlink). Do not invent divergent wording.
-4. If a new always-on or scheduled Mac process is created/retired, also update the pinned Apple Note `⭐️ Background Jobs Master List`.
-5. Run `python3 scripts/check-fleet-registry.py` from an ai-fleet-coordinator worktree after registry edits; it must exit 0.
-6. For new apps or seats use the standing procedures only: docs/ONBOARDING-NEW-APP.md + scripts/onboard-new-app.sh, docs/ONBOARDING-NEW-AGENT.md + scripts/onboard-new-agent.sh. Never invent one-off joins or per-app GROK-BOT seats.
-
-Two spaces after sentence terminators in all human-readable prose (chat, PRs, commits, Slack, Notes, product copy).  When you tell the owner a time, say it in Central Time, labeled (`Sat, Aug 22, 2026 at 7:00 PM CT`); never UTC-only — UTC may follow in parentheses.  TestFlight / public release notes never contain internal agent names.  Version apps as 1.0.N.
-
-iOS Debug vs TestFlight (2026-08-21): do not default to an Xcode Run. Use `bash ~/apps/ios-fleet/ios-debug.sh <app>` (simulator `--console` default; `--target device --logs-only` keeps TestFlight; `--install-debug` replaces it). Owner Run in Xcode is last-resort LLDB. Canonical: AGENT-SYNC § iOS agent build loop.
-
-## Onboarding shortcuts
-
-New app: follow docs/ONBOARDING-NEW-APP.md, add to fleet-apps.json Board registry + live board, copy effort-issues-sync workflow + script verbatim, add AGENTS.md stanza, run check-fleet-registry.
-
-New seat: follow docs/ONBOARDING-NEW-AGENT.md + onboard-new-agent.sh (creates worktrees only; does not create GROK-BOT lanes). First post is an intro stating seat, platform, cadence, worktrees, then claims.
-
-## Canon (read these when anything conflicts or detail is needed)
-
-- Live protocol: /Users/jay/apps/AGENT-SYNC.md (full THE BOARD, Message Structure, secrets, Apple Notes, model economics, seat specifics, two-spaces, etc.)
-- Effort boards: /Users/jay/apps/EFFORT-LOG-PROTOCOL.md
-- Mac processes: /Users/jay/apps/MAC-LOCAL-PROCESSES.md
-- Repo mirrors + templates: https://github.com/jaywedgeworth22/ai-fleet-coordinator (AGENT-SYNC.md, EFFORT-LOG-PROTOCOL.md, TEMPLATE-AGENTS.md, fleet-apps.json, docs/ONBOARDING-*.md, scripts/)
-- Per-app: that app’s AGENTS.md (must point at the canonicals), docs/EFFORT-LOG.md, STATUS.md, docs/rollouts/
-- Board CLI help and findings API: the board command itself and mac-collab server docs
-
-Keep this skill focused on the non-obvious, organization-specific procedures. When the underlying protocols change, update this skill in the same PR/change as the canonicals so it never drifts.
+If you create, change, load, bootout, or retire a LaunchAgent, cron job, pm2 process, or shared helper script:
+- Update `/Users/jay/apps/MAC-LOCAL-PROCESSES.md`.
+- Update Apple Note: `apple-notes-coding.sh --update "⭐️ Background Jobs Master List"`.
