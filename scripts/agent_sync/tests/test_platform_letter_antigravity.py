@@ -972,6 +972,21 @@ class SweepTests(Base):
         self.assertEqual(self.lookup(CID)["state"], "active")
         self.assertEqual(self.lookup(PARENT)["state"], "closed")
 
+    def test_a_store_without_a_killed_column_is_read_not_refused(self) -> None:
+        root = os.path.join(self.home, ".gemini", "antigravity-cli")
+        os.makedirs(root, exist_ok=True)
+        db = os.path.join(root, "conversation_summaries.db")
+        conn = sqlite3.connect(db)
+        with conn:
+            conn.execute("CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, title TEXT)")
+            conn.execute("INSERT INTO conversation_summaries VALUES (?, ?)", (CID, "Live"))
+        conn.close()
+        out = io.StringIO()
+        code = PA.main(["sweep", "--location", "mac"], env=self.env(), stdout=out)
+        self.assertEqual(code, 0, out.getvalue())
+        report = json.loads(out.getvalue())
+        self.assertEqual((report["found"], report["failed"]), (0, []))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -609,12 +609,24 @@ def sweep_main(argv: list[str], env: Mapping[str, str], stdout: TextIO) -> int:
         try:
             conn = sqlite3.connect("%s?mode=ro" % Path(path).as_uri(), uri=True, timeout=5)
             try:
-                rows = conn.execute(
-                    "SELECT conversation_id FROM conversation_summaries WHERE COALESCE(killed, 0) != 0"
-                ).fetchall()
-                every = conn.execute(
-                    "SELECT conversation_id FROM conversation_summaries WHERE COALESCE(killed, 0) = 0"
-                ).fetchall()
+                # Older stores carry no `killed` column (chat_catalog and the wake bridge check
+                # for it too):  there every row is live and only a dropped row is swept.
+                cols = {
+                    str(r[1])
+                    for r in conn.execute("PRAGMA table_info(conversation_summaries)").fetchall()
+                }
+                if "conversation_id" not in cols:
+                    raise sqlite3.OperationalError("conversation_summaries has no conversation_id")
+                if "killed" in cols:
+                    rows = conn.execute(
+                        "SELECT conversation_id FROM conversation_summaries WHERE COALESCE(killed, 0) != 0"
+                    ).fetchall()
+                    every = conn.execute(
+                        "SELECT conversation_id FROM conversation_summaries WHERE COALESCE(killed, 0) = 0"
+                    ).fetchall()
+                else:
+                    rows = []
+                    every = conn.execute("SELECT conversation_id FROM conversation_summaries").fetchall()
             finally:
                 conn.close()
         except sqlite3.Error as exc:

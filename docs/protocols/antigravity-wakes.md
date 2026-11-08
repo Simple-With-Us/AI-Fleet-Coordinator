@@ -18,8 +18,10 @@ Mac alongside all other platforms.
 
 The delivered prompt carries metadata only (channel, topic, the Zulip link, the wake id):  a
 message body is never quoted into a prompt, matching the wake alerter and `zc-wake-bridge`
-discipline.  The woken agent reads its own inbox with `simple-chat inbox --peek` and answers in
-the thread.  Wakes held back by the seat's budget, and messages that arrive while no delivery ran,
+discipline.  The channel, topic and link are free-form Zulip text, so the bridge drops control
+and line characters from them, bounds their length, accepts only an https link, and names them in
+the prompt inside a fence labelled as Zulip data, not instructions.  The woken agent reads its own inbox with
+`simple-chat inbox --peek` and answers in the thread.  Wakes held back by the seat's budget, and messages that arrive while no delivery ran,
 stay in the inbox; nothing is lost when the bridge is down, and a wake id is marked seen only
 after the POST is handled.
 
@@ -34,7 +36,8 @@ after the POST is handled.
   (port 8792).  On the Mac, `ag-wake-bridge serve --bind 127.0.0.1 --port 8792` runs with
   `target_host` set to `"mac"` in `~/.local/state/ag-wake/config.json`.
 - Cross-platform registry environment loading:  `platform_letter.with_registry_env` automatically
-  loads `SIMPLE_TOOLS_OPERATOR_REGISTRY_URL` and `SIMPLE_TOOLS_OPERATOR_REGISTRY_KEY` from
+  loads `SIMPLE_TOOLS_OPERATOR_REGISTRY_URL` and the signing key (`SIMPLE_TOOLS_OPERATOR_REGISTRY_KEY`,
+  or the variable `SIMPLE_TOOLS_OPERATOR_REGISTRY_KEY_ENV` names) from
   `$HOME/.local/bin/mm-registry-env` when they are not already in the hook process environment,
   so Antigravity, Codex, OpenCode, Muse and ZCode hooks reach the Operator registry API on both
   the server and the Mac without requiring custom shell wrappers.

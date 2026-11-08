@@ -916,6 +916,9 @@ def with_registry_env(env: Mapping[str, str]) -> Mapping[str, str]:
         '  eval "rv=\\${$ref:-}"\n'
         '  [ -n "$rv" ] && printf "%%s=%%s\\0" "$ref" "$rv"\n'
         'fi\n'
+        # The status of the last `[ -n ... ] && printf` list is not a load failure:  without
+        # this, a KEY_ENV naming an empty variable would exit 1 and discard the parsed URL.
+        'exit 0\n'
     ) % (" ".join(names), RA.KEY_REF_ENV)
     try:
         proc = subprocess.run(
