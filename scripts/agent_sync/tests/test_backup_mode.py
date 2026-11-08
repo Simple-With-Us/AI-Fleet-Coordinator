@@ -1,7 +1,10 @@
+import json
 import time
 import unittest
 
-from agent_sync.backup_mode import (
+from agent_sync import adapters as A
+
+from agent_sync.muse_bridge import (
     HOLD,
     MUSE,
     OPENROUTER,
@@ -81,6 +84,24 @@ class ParseTest(unittest.TestCase):
         self.assertIsNone(parse_declaration({**GOOD, "review_by": "soon"}))
         self.assertIsNone(parse_declaration({**GOOD, "declared_at": True}))
 
+    def test_non_finite_times_rejected(self):
+        # NaN compares false against everything, so it would never reach the review-by hold.
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            self.assertIsNone(parse_declaration({**GOOD, "review_by": bad}))
+            self.assertIsNone(parse_declaration({**GOOD, "declared_at": bad}))
+
+    def test_huge_int_times_fail_closed_not_raise(self):
+        # math.isfinite on an int beyond float range raises OverflowError instead of returning False.
+        huge = 10**400
+        for key in ("review_by", "declared_at"):
+            self.assertIsNone(parse_declaration({**GOOD, key: huge}))
+            self.assertIsNone(parse_declaration({**GOOD, key: -huge}))
+
+    def test_empty_expected_models_rejected_for_plain_and_preset(self):
+        plain = {**GOOD, "model": "provider/name", "expected_models": []}
+        self.assertIsNone(parse_declaration(plain))
+        self.assertIsNone(parse_declaration({**GOOD, "expected_models": []}))
+
     def test_backwards_window_rejected(self):
         self.assertIsNone(parse_declaration({**GOOD, "review_by": GOOD["declared_at"]}))
 
@@ -125,6 +146,53 @@ class SelectTest(unittest.TestCase):
         )
         self.assertEqual(runtime, OPENROUTER)
         self.assertIsNone(hold)
+
+
+class PresetRequestShapeTests(unittest.TestCase):
+    """What the request does and does not say about a preset's tools (see the adapters comment)."""
+
+    def test_a_preset_request_sends_an_empty_tools_array_and_tool_choice_none(self):
+        body = A.openrouter_request_body("@preset/some-slug", "sys", "user", "{}")
+        self.assertEqual(body["tools"], [])
+        self.assertEqual(body["tool_choice"], "none")
+
+    def test_a_preset_request_sends_no_provider_object(self):
+        # `provider` is one top-level field of a shallow merge: sending any of it would be expected
+        # to replace the dashboard preset's whole provider block.
+        body = A.openrouter_request_body("@preset/some-slug", "sys", "user", "{}")
+        self.assertNotIn("provider", body)
+
+    def test_a_malformed_preset_like_id_keeps_the_plain_request_shape(self):
+        for bad in ("@preset/", "@preset/-bad", "@preset/has space", "@preset/" + "a" * 81):
+            body = A.openrouter_request_body(bad, "sys", "user", "{}")
+            self.assertEqual(body["provider"], {"require_parameters": True}, bad)
+            self.assertNotIn("tools", body)
+            self.assertNotIn("tool_choice", body)
+
+    def test_a_plain_model_request_keeps_require_parameters(self):
+        body = A.openrouter_request_body("provider/name", "sys", "user", "{}")
+        self.assertEqual(body["provider"], {"require_parameters": True})
+
+    def test_a_plain_model_request_sends_neither(self):
+        body = A.openrouter_request_body("provider/name", "sys", "user", "{}")
+        self.assertNotIn("tools", body)
+        self.assertNotIn("tool_choice", body)
+
+    def test_an_answer_carrying_a_tool_call_is_refused_with_no_text(self):
+        raw = json.dumps(
+            {
+                "model": "provider/name",
+                "choices": [
+                    {
+                        "finish_reason": "tool_calls",
+                        "message": {"content": "{}", "tool_calls": [{"id": "x"}]},
+                    }
+                ],
+            }
+        ).encode()
+        text, _usage, _served, why = A.openrouter_answer(raw)
+        self.assertIsNone(text)
+        self.assertIn("tool call", why)
 
 
 if __name__ == "__main__":
