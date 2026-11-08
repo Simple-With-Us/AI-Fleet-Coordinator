@@ -94,7 +94,7 @@ class BridgeTargetConfigurationTest(unittest.TestCase):
     def test_the_published_protocol_carries_no_application_identifier(self) -> None:
         root = pathlib.Path(MBM.__file__).resolve().parents[2]
         for name in (
-            "docs/protocols/agent-sync-server.md",
+            "docs/protocols/eavesdropper-server.md",
             "docs/protocols/muse-inbox-bridge.md",
         ):
             path = root / name
@@ -606,7 +606,7 @@ class BridgeWorkerTest(unittest.TestCase):
         self.daemon.config = _mac_config("ECHO")
         self.bridge.exchange = FakeExchange()
         self.bridge._budget_reason = lambda *args: None
-        self.bridge._decide = lambda *args: {
+        self.bridge._decide = lambda *args, **kwargs: {
             "kind": "hold",
             "reason": "no_target",
             "model_attempted": True,

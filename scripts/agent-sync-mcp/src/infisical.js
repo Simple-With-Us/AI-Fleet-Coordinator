@@ -8,9 +8,10 @@
 // Modes (env.INFISICAL_MODE):
 //   "off"      - never call Infisical; env bindings only (current behavior).
 //   "fallback" - Infisical first, env binding on miss/failure.  TRANSITIONAL
-//                only: every read a binding serves is console.warn'ed and
-//                counted in stats.fallbacks, so verification can prove the
-//                service-token path serves before "required" is turned on.
+//                only: every read a binding serves is counted in
+//                stats.fallbacks, and each name is console.warn'ed once per
+//                isolate, so verification can prove the service-token path
+//                serves before "required" is turned on.
 //                An optional, undeclared name that is in neither Infisical
 //                nor a binding is counted apart (stats.absent):  "required"
 //                answers it the same way (capability off), so it is not a
@@ -18,9 +19,11 @@
 //   "required" - Infisical only.  A miss or fetch failure throws
 //                InfisicalError; nothing silently falls back.  Steady state.
 //
-// Rotation semantics: values cache for CACHE_TTL_MS per (path, name), so an
-// Infisical-side rotation propagates within a minute with no redeploy.  The
-// token itself is never cached here beyond the env binding, never logged.
+// Rotation semantics: values cache for the INFISICAL_CACHE_TTL_S window (60
+// seconds when unset) per (path, name), so an Infisical-side rotation
+// propagates within that window with no redeploy.  The isolated mint-key reads
+// and failed listings always use 60 seconds.  The token itself is never cached
+// here beyond the env binding, never logged.
 
 import { z } from "zod";
 import { INFISICAL_EXPECT_DEFAULT } from "./infisical-manifest.js";
@@ -89,7 +92,19 @@ export class InfisicalError extends Error {
   }
 }
 
+// The default window, and the fixed one for a failed listing and for the isolated
+// (mint-capable) reads below:  a failure heals and a signing key rotates within a minute.
 const CACHE_TTL_MS = 60_000;
+// AFC-617:  a refresh costs about 5 subrequests and 8 ms of Worker CPU per isolate, and
+// every isolate paid it every minute.  INFISICAL_CACHE_TTL_S (10 to 3600) widens only the
+// window for successful values, folder listings and remembered 404s;  unset or invalid
+// keeps 60 seconds.  A rotation then reaches an isolate within that window, not within a minute.
+const TTL_MIN_S = 10;
+const TTL_MAX_S = 3600;
+function ttlMs(env) {
+  const seconds = Number(env?.INFISICAL_CACHE_TTL_S);
+  return Number.isFinite(seconds) && seconds >= TTL_MIN_S && seconds <= TTL_MAX_S ? Math.floor(seconds) * 1000 : CACHE_TTL_MS;
+}
 const cache = new Map(); // "path\0name" -> { value, at }
 const stats = { fetched: 0, cacheHits: 0, fallbacks: 0, absent: 0 };
 // Folder listings warm the same per-name cache; while a folder's listing is
@@ -102,6 +117,20 @@ const folderWarm = new Map();
 // one doomed per-name subrequest each (kody 4365623733:  an outage would
 // otherwise cost ~90 subrequests per request).
 const folderFailed = new Map();
+// A name Infisical just answered 404 for, outside any listing:  until the entry
+// ages out, no further per-name subrequest for it (AFC-617).  Same decisions as
+// a fresh 404, only without the subrequest.
+const missed = new Map();
+// One infisical_fallback line per isolate per name and code (AFC-617:  13,000
+// lines a day for the same names), and the same for a failed listing per folder
+// and code.  stats.fallbacks still counts every read.
+const fallbackLogged = new Set();
+
+function logOnce(key, event, fields) {
+  if (fallbackLogged.has(key)) return;
+  fallbackLogged.add(key);
+  logEvent(event, fields);
+}
 
 export function infisicalStats() {
   return { ...stats };
@@ -116,9 +145,11 @@ export function _resetInfisicalForTests() {
   stats.absent = 0;
   folderWarm.clear();
   folderFailed.clear();
+  missed.clear();
+  fallbackLogged.clear();
 }
 
-const fresh = (at) => at !== undefined && Date.now() - at < CACHE_TTL_MS;
+const fresh = (at, ttl = CACHE_TTL_MS) => at !== undefined && Date.now() - at < ttl;
 
 /** Declared-configured secrets:  comma list of `path:name` (e.g.
  * "/wake:WAKE_HMAC_KEY_JET").  A genuine 404 for a DECLARED secret throws
@@ -177,7 +208,7 @@ async function fetchRaw(env, path, name, { tokenOverride, tokenBinding = "INFISI
 export async function prefetchFolder(env, path) {
   const m = mode(env);
   if (m === "off") return;
-  if (fresh(folderWarm.get(path))) return;
+  if (fresh(folderWarm.get(path), ttlMs(env))) return;
   if (m === "fallback" && fresh(folderFailed.get(path))) return;
   const token = typeof env.INFISICAL_SERVICE_TOKEN === "string" ? env.INFISICAL_SERVICE_TOKEN.trim() : "";
   const workspace = String(env.INFISICAL_WORKSPACE_ID ?? "").trim();
@@ -212,7 +243,7 @@ export async function prefetchFolder(env, path) {
   } catch (error) {
     if (m === "required") throw error instanceof InfisicalError ? error : new InfisicalError(String(error));
     folderFailed.set(path, Date.now());
-    logEvent("infisical_listing_failed", { path, code: errorCode(error), status: error?.status ?? null, bindings_serve_s: CACHE_TTL_MS / 1000 });
+    logOnce(`listing\u0001${path}\u0001${errorCode(error)}`, "infisical_listing_failed", { path, code: errorCode(error), status: error?.status ?? null, bindings_serve_s: CACHE_TTL_MS / 1000 });
   }
 }
 
@@ -232,20 +263,28 @@ export async function resolveSecret(env, { name, path, envName, optional = false
   };
   if (m === "off") return legacyValue();
   const cacheKey = `${path}${name}`;
+  const ttl = ttlMs(env);
   const hit = cache.get(cacheKey);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+  if (hit && Date.now() - hit.at < ttl) {
     stats.cacheHits++;
     return hit.value;
   }
   // A fresh folder listing is authoritative for absence: no subrequest.
-  const listed = fresh(folderWarm.get(path));
+  const listed = fresh(folderWarm.get(path), ttl);
   // Fallback mode, folder listing just failed:  no per-name subrequest either.
   const unusable = m === "fallback" && !listed && fresh(folderFailed.get(path));
   try {
-    if (listed) throw new InfisicalError(`Infisical has no ${name} at ${path}`, { code: "not_found", status: 404 });
+    if (listed || fresh(missed.get(cacheKey), ttl)) throw new InfisicalError(`Infisical has no ${name} at ${path}`, { code: "not_found", status: 404 });
     if (unusable) throw new InfisicalError(`Infisical listing for ${path} failed recently`, { code: "infisical_unavailable" });
-    const value = await fetchRaw(env, path, name);
+    let value;
+    try {
+      value = await fetchRaw(env, path, name);
+    } catch (error) {
+      if (error instanceof InfisicalError && error.code === "not_found") missed.set(cacheKey, Date.now());
+      throw error;
+    }
     cache.set(cacheKey, { value, at: Date.now() });
+    missed.delete(cacheKey);
     stats.fetched++;
     return value;
   } catch (error) {
@@ -268,7 +307,7 @@ export async function resolveSecret(env, { name, path, envName, optional = false
       return "";
     }
     stats.fallbacks++;
-    logEvent("infisical_fallback", { path, name, binding: envName, served: Boolean(value), code: errorCode(error), status: error?.status ?? null });
+    logOnce(`${cacheKey}\u0001${errorCode(error)}`, "infisical_fallback", { path, name, binding: envName, served: Boolean(value), code: errorCode(error), status: error?.status ?? null });
     return value;
   }
 }
@@ -301,6 +340,9 @@ export async function resolveWakeKeys(env, names) {
 //   - fail closed:  no binding answers "" in off/fallback mode and throws in
 //     required mode;  a genuine 404 answers "" (capability off) while an
 //     outage or a scope denial throws in required mode, as elsewhere.
+//   - a 404 is remembered for the TTL, so an absent key costs one subrequest a
+//     minute, not one per Git call (AFC-617).  Only a success and a 404 are held:
+//     an outage is retried on the next call, as a mint needs.
 
 const isolatedCache = new Map();
 
@@ -324,9 +366,12 @@ export async function resolveSecretIsolated(env, { name, path, tokenBinding }) {
     stats.fetched++;
     return value;
   } catch (error) {
-    if (error instanceof InfisicalError && error.code === "not_found") return "";
+    if (error instanceof InfisicalError && error.code === "not_found") {
+      isolatedCache.set(cacheKey, { value: "", at: Date.now() });
+      return "";
+    }
     if (m === "required") throw error instanceof InfisicalError ? error : new InfisicalError(String(error));
-    logEvent("infisical_isolated_failed", { path, name, binding: tokenBinding, code: errorCode(error), status: error?.status ?? null });
+    logOnce(`isolated\u0001${cacheKey}\u0001${errorCode(error)}`, "infisical_isolated_failed", { path, name, binding: tokenBinding, code: errorCode(error), status: error?.status ?? null });
     return "";
   }
 }

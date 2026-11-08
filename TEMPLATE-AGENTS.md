@@ -1,5 +1,19 @@
 # Agent Instructions
 
+## Temporary owner review limit (November 6-8, 2026)
+
+From November 6, 2026 at 8:02pm America/Chicago through November 8, 2026 at
+8:02pm America/Chicago, request only one Kody review per PR. Do not request another
+review after fixes or new commits. During this window this instruction overrides
+repeat-review and per-ready-head request guidance below. Read and address every
+existing finding, verify fixes and required tests, and preserve all other merge
+conditions. A failed attempt is not permission to retry: ask the owner if a new
+request is needed. This limit expires at the stated time; it is not permanent.
+
+Source: Jay's direct November 6 instruction, "Raised it but please tell all 1 review
+only per pr", followed by "For the next 2 days"; fleet announcement message638301219.
+
+
 Read this before making changes.  It exists to save you (and whichever other AI
 tool touches this repo next — Claude Code, Codex, Antigravity/Gemini, Cursor,
 etc.) the time/tokens of re-deriving things a previous session already learned
@@ -26,6 +40,18 @@ Owner preference, 2026-08-06.
 3. **Finish the task.**  Carry every task to done yourself (merged, deployed, verified), including the fix for each review finding and the follow-up after a merge.  When one route is blocked, try the other legitimate route before stopping.  Stop only for a decision that is truly the owner's, say exactly what you need in one sentence, and post it where the owner will see it (the Zulip topic or DM), so work never sits parked until the owner finds the thread again.
 
 Binding for every agent on every platform (Claude, Codex, Cursor, Antigravity/Gemini, Grok, Monet, Copilot, …).  Owner ruling, 2026-10-21.
+
+## Kody reviews are requested by hand (owner — ALL agents, ALL platforms, 2026-10-25)
+
+Kodus runs in manual mode, so a push does not start a review.  Source: Zulip #Policy, topic "Kody reviews: manual when ready".
+
+- **Request it.**  When a PR's changes are ready, whoever owns the PR comments `@kody start-review` on it, at the start of a line in a top-level comment.  Every PR gets at least one Kody review.
+- **Review again when it is warranted.**  Bigger or riskier changes get 2 or 3 reviews, or more, after fixes land.  Use your judgment.
+- **Review the code that will merge.**  Final-code review and evidence for each finding still apply, and a request is neither a waiver nor merge clearance.
+- **One request per ready head.**  Read the PR's comments first and coordinate with its owner and reviewers, so no head gets a duplicate request.  Never bulk-retrigger every PR.  Through `gr_comment_pr`, the same seat repeating identical text within 24 hours gets the existing comment back and nothing posts, so a real repeat needs different text.  That guard does not cover another seat or an older request, so the comment read is what prevents a duplicate.
+- **Monitor it.**  A head was reviewed only when Kody's own `Kody Code Review` check on it is `success`, its title is `Code Review Complete`, its summary starts `Review finished successfully`, and it started no earlier than the newest request (`docs/AUTO-MERGE.md` has the full contract).  Treat every other result, `skipped` included, as no review.  Also use the Kodus CLI if your seat can run it, in a shell with no credentials in its environment: it reviews local code, so it cannot show the state of a PR head.
+- **Answer every finding.**  Each finding gets a comment describing its fix, or disputing it with valid reasons about the code, before it is resolved.  Timing and the owner wanting a merge are never reasons.
+- **A stale change request.**  Dismiss one only as PR-sweep rule 7 (`scripts/pr_sweep/rules.md`) allows.
 
 ## App Icon & Logo Design Policy: Full-Bleed Square Only, Never Pre-Baked Squircle (Owner ruling 2026-08-22 — ALL seats)
 
@@ -698,14 +724,8 @@ address:
   branch and leave it without one. (Long-lived integration/release branches like
   `main` and the `agent/*` lanes, throwaway experiments, and stacked-PR bases are
   the only exceptions — none of which is normal change delivery.)
-- **Open PRs as READY for review by default — not as drafts.**  The owner is
-  effectively the sole approver, so a draft only adds a "mark ready" step before
-  merge.  This rule **overrides** any tool/harness default that says to open PRs as
-  drafts.
-- **Use a draft PR only for genuine work-in-progress** you explicitly don't want
-  merged yet (e.g. partial work parked between sessions, or wanting Copilot/CI eyes
-  before it's finished) — and say so in the PR description.  Mark it ready as soon
-  as it's complete and verified.
+- **Open merge-ready PRs as READY for review by default.**  Do not mark a PR ready while it is work-in-progress or subject to a do-not-merge hold.
+- **Keep every do-not-merge PR as a draft**, whether it is unfinished, awaiting a dependency or hold clearance, or superseded.  Put the readiness criteria at the very beginning of its description as bullets, following the rule below.  Mark it ready only when the applicable criteria are verified and existing holds are properly cleared.
 - **A required `verify` CI check gates every merge to `main`.**  A GitHub Actions
   workflow named `verify` runs `tsc --noEmit` → `npm test` → `npm run build` on each
   PR, and it **must be green before the PR can merge** — enforced by a repo **ruleset**.
@@ -731,6 +751,17 @@ Owner ruling, November 3, 2026, applies fleet-wide:
 - If another agent made the totally superseded PR, ask that agent first.  If no reply arrives within 20 minutes, ask Jay.  An agent may ask Jay first if urgent.
 - If 3 agents from 2 platforms agree to close a totally superseded PR, closure may proceed without Jay's or the PR owner's input.
 - Any agent may convert any PR to draft without anyone's permission.  Agents are encouraged to do so whenever a PR is not ready to merge.
+
+### Do-not-merge PRs and readiness criteria
+
+- Every PR marked do-not-merge, including an equivalent title, label or description hold, must be a draft.
+- The very beginning of its description must be a bullet list of the concrete criteria for becoming ready to merge, before references, summaries or other text.
+- Derive the criteria from the actual unresolved findings, dependencies and hold conditions.  Do not invent conditions, claim unverified work is complete, or treat a checklist as approval.
+- Preserve the existing hold, its setter and its release conditions.  Completing the bullets does not itself clear a hold, authorize activation or make the PR ready.
+- For a superseded PR that must never merge, say that in the first bullets and identify its replacement.  Do not invent a path to merge it; closure follows the separate superseded-PR rule above.
+
+Source: Jay's November 4, 2026 instructions to make all do-not-merge PRs drafts, put readiness criteria first in each description, and add this to policy.
+
 
 ### Fleet MCP and the Git Relay backend
 

@@ -1,14 +1,14 @@
 # Operator listener, server instance:  the Grok Bot (GB) personas, woken through their Grok Bot
 # routine webhooks.  The Mac instance (the CLAUDE seat) is the LaunchAgent; a seat is never held by
 # both (docs/protocols/agent-sync-partition.toml).  Design and Coolify setup:
-# docs/protocols/agent-sync-server.md.
+# docs/protocols/eavesdropper-server.md.
 #
 # Build context is the repo root:
 #   docker build -f scripts/agent_sync/server/Dockerfile -t agent-sync-server .
 #
 # No secrets are baked in.  Bot emails and keys and the routine URLs and keys arrive at run time:
-# loaded from Infisical by the entrypoint when Coolify sets the INFISICAL_* machine identity
-# (server/infisical_env.py), else as runtime-only Coolify variables.  ZULIP_SITE is a Coolify
+# loaded from Infisical by the entrypoint when Coolify binds the scoped INFISICAL_TOKEN
+# service token (server/infisical_env.py).  ZULIP_SITE is a Coolify
 # variable either way.  State, the config and the logs live on the /data volume.
 FROM python:3.14-slim
 
