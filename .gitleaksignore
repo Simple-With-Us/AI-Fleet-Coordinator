@@ -123,6 +123,9 @@ ac764c34b5d3eb5b9eaa949a195e2152cfcad617:muster/MusterTests/ConfigFileReaderTest
 450769a11e78065a2c81f081693782c2db38ee6a:scripts/fleet_infisical.py:generic-api-key:1292
 78a4b8abeb66902bd0906aafbfe0ce52bbdd9336:scripts/fleet_infisical.py:generic-api-key:439
 78a4b8abeb66902bd0906aafbfe0ce52bbdd9336:scripts/fleet_infisical.py:generic-api-key:1292
+# The same exact shared blob454b3bfa was composed into the held Finder draft.
+4b252cf5c8a03409bd64ba4616049f04668c0dda:scripts/fleet_infisical.py:generic-api-key:439
+4b252cf5c8a03409bd64ba4616049f04668c0dda:scripts/fleet_infisical.py:generic-api-key:1292
 
 # Restore commit 7e147fd4 on PR #1662 (Nov 9).  78adf2f2 was an empty-tree commit
 # by GB-DEPLOYER that removed every file, and 7e147fd4 put back the exact tree of
