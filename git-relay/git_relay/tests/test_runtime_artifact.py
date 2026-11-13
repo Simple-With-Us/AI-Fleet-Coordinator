@@ -189,6 +189,16 @@ class SourceImportBoundaryTests(unittest.TestCase):
             self.assertIs(sys.modules[app_tokens._CLIENT_NAME], client)
             foreign.bounded_fetch_project.assert_not_called()
 
+    def test_symlinked_client_directory_refuses_before_binding_read(self):
+        origin = self.root / "git-relay/git_relay/app_tokens.py"
+        origin.parent.mkdir(parents=True)
+        origin.write_text("# Public fixture origin\n")
+        (self.root / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
+        with mock.patch.object(app_tokens, "__file__", str(origin)), mock.patch.object(app_tokens, "_CLIENT_CACHE", None), mock.patch.object(self.source, "_token") as token:
+            with self.assertRaisesRegex(app_tokens.AppTokenError, "canonical Infisical reader unavailable"):
+                self.source.secret("WANTED")
+            token.assert_not_called()
+
     def test_own_binding_custody_refuses_unsafe_files_without_calling_the_reader(self):
         for problem in ("mode", "symlink", "fifo", "oversize", "encoding", "empty"):
             binding = self.root / problem

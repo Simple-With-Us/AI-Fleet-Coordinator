@@ -178,17 +178,30 @@ def _shared_client():
     with _CLIENT_LOCK:
         helper = None
         try:
-            fd = os.open(expected, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-            with os.fdopen(fd, "rb") as source:
-                before = os.fstat(source.fileno())
-                if not stat.S_ISREG(before.st_mode) or before.st_size > _MAX_CLIENT_BYTES:
+            directory_fd = os.open(expected.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                directory = os.fstat(directory_fd)
+                fd = os.open(
+                    expected.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory_fd
+                )
+                with os.fdopen(fd, "rb") as source:
+                    before = os.fstat(source.fileno())
+                    if not stat.S_ISREG(before.st_mode) or before.st_size > _MAX_CLIENT_BYTES:
+                        raise ValueError()
+                    raw = source.read(_MAX_CLIENT_BYTES + 1)
+                    after = os.fstat(source.fileno())
+                current = os.stat(expected.name, dir_fd=directory_fd, follow_symlinks=False)
+                current_directory = expected.parent.lstat()
+                if (directory.st_dev, directory.st_ino) != (
+                    current_directory.st_dev, current_directory.st_ino
+                ):
                     raise ValueError()
-                raw = source.read(_MAX_CLIENT_BYTES + 1)
-                after = os.fstat(source.fileno())
+            finally:
+                os.close(directory_fd)
             fields = ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")
             identities = [
                 tuple(getattr(info, key) for key in fields)
-                for info in (before, after, expected.stat())
+                for info in (before, after, current)
             ]
             if len(raw) > _MAX_CLIENT_BYTES or not identities[0] == identities[1] == identities[2]:
                 raise ValueError()
