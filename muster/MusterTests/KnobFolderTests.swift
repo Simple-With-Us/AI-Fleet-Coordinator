@@ -300,10 +300,11 @@ final class KnobFolderTests: XCTestCase {
 
         let fake = FolderNamesCommands()
         fake.reply = "WAKE_ROUTER_CLAUDE_KEY\n"
-        let secrets = FleetSecrets(commands: fake, home: URL(fileURLWithPath: "/Users/example", isDirectory: true))
+        let secrets = FleetSecrets(commands: fake, home: URL(fileURLWithPath: "/Users/example", isDirectory: true),
+                                   engineRoot: URL(fileURLWithPath: "/test/engine"))
         let groups = try secrets.secretNamesGrouped(paths: ["/wake-router"], project: FleetSecrets.knobProject)
         XCTAssertEqual(groups, [SecretNameGroup(path: "/wake-router", names: ["WAKE_ROUTER_CLAUDE_KEY"])])
-        XCTAssertEqual(fake.calls.map(\.1), [["names", "--path", "/wake-router", "--project", "ai-fleet-coordinator"]])
+        XCTAssertEqual(fake.calls.map(\.1), [["-s", "-m", "fleet_infisical_cli", "names", "--path", "/wake-router", "--project", "ai-fleet-coordinator"]])
     }
 }
 
