@@ -168,6 +168,23 @@ class SecretsError(Exception):
         )
 
 
+class UnresolvedReferenceError(SecretsError):
+    """Strict read refusal with nonsecret counts for masked diagnostics only."""
+
+    def __init__(self, first_name: str, names_count: int, unresolved_count: int) -> None:
+        if (
+            type(names_count) is not int
+            or type(unresolved_count) is not int
+            or not 1 <= unresolved_count <= names_count <= MAX_JSON_NODES
+        ):
+            raise SecretsError("diagnostic-count-invalid")
+        super().__init__(
+            f"unresolved-reference:  {first_name} came back as an unexpanded Infisical reference", 5
+        )
+        self.names_count = names_count
+        self.unresolved_reference_count = unresolved_count
+
+
 class UsageError(SecretsError):
     """The command line is wrong.  The CLI prints the usage text after the message."""
 
@@ -752,12 +769,13 @@ def fetch_verified(
 
 def reject_unresolved(secrets: Mapping[str, str], names: Iterable[str] | None = None) -> None:
     """Fail closed when a value is still an unresolved reference.  Names the key, never the value."""
-    for key in sorted(names if names is not None else secrets):
-        val = secrets.get(key)
-        if val is not None and REF_RE.search(val):
-            raise SecretsError(
-                f"unresolved-reference:  {key} came back as an unexpanded Infisical reference", 5
-            )
+    unresolved = [
+        key
+        for key in sorted(set(names) if names is not None else secrets)
+        if secrets.get(key) is not None and REF_RE.search(secrets[key])
+    ]
+    if unresolved:
+        raise UnresolvedReferenceError(unresolved[0], len(secrets), len(unresolved))
 
 
 def injectable(name: str) -> bool:
@@ -1124,12 +1142,18 @@ def _write_provider(env):
         ):
             raise ValueError()
         host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
+        loopback = False
         try:
             address = ipaddress.ip_address(host)
+            loopback = address.is_loopback
             host = "[" + address.compressed + "]" if address.version == 6 else address.compressed
         except ValueError:
             if not re.fullmatch(r"[a-z0-9.-]+", host) or re.fullmatch(r"[0-9.]+", host):
                 raise ValueError() from None
+        # Plaintext is confined to literal loopback fixtures/local endpoints.
+        # A remote provider must never receive the token or value over HTTP.
+        if parsed.scheme != "https" and not loopback:
+            raise ValueError()
         port = parsed.port
         if port is not None and port != (443 if parsed.scheme == "https" else 80):
             host += ":" + str(port)
