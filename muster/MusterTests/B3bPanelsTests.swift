@@ -55,6 +55,72 @@ private final class B3bCommands: CommandRunning {
 }
 
 final class SecretNamesTests: XCTestCase {
+    func test_managed_reader_selects_one_declaration_without_a_shell_token() throws {
+        let fake = B3bCommands()
+        fake.replies = ["get": "fixture-value", "names": "A_KEY\n", "doctor": #"{"ok":true}"#]
+        let reader = FleetSecrets.managed(commands: fake, home: b3bHome, engineRoot: b3bRoot,
+                                          interpreter: URL(fileURLWithPath: "/test/python3"))
+        XCTAssertTrue(fake.calls.isEmpty)
+        XCTAssertEqual(try reader.secret(named: "A_KEY"), "fixture-value")
+        XCTAssertEqual(try reader.secretNames(path: "/"), ["A_KEY"])
+        XCTAssertEqual(try reader.doctorReport()["ok"], "true")
+        XCTAssertEqual(fake.calls.count, 3)
+        for call in fake.calls {
+            XCTAssertEqual(call.0, "/test/python3")
+            XCTAssertEqual(Array(call.1.prefix(2)), ["-I", "/tmp/example-repo/scripts/fleet_infisical_cli.py"])
+            XCTAssertEqual(Array(call.1.suffix(2)), ["--consumer-binding", "/Users/example/.config/infisical/muster.json"])
+        }
+        for environment in fake.environments {
+            XCTAssertFalse(environment.keys.contains { $0.contains("INFISICAL") })
+            XCTAssertNil(environment["FLEET_SECRETS_API"])
+            XCTAssertNil(environment["PYTHONPATH"])
+        }
+        XCTAssertEqual(fake.timeouts, [20, 20, 20])
+    }
+
+    func test_conflicting_native_binding_refuses_before_any_process() {
+        let fake = B3bCommands()
+        let reader = FleetSecrets(commands: fake, home: b3bHome, engineRoot: b3bRoot,
+                                   infisicalBindings: ["INFISICAL_TOKEN": UUID().uuidString],
+                                   consumerBinding: b3bHome.appendingPathComponent(".config/infisical/muster.json"))
+        XCTAssertThrowsError(try reader.secret(named: "A_KEY")) { error in
+            XCTAssertEqual(error as? FleetSecretError, .refused("consumer binding"))
+        }
+        XCTAssertTrue(fake.calls.isEmpty)
+    }
+
+    func test_managed_reader_never_renders_captured_failure_output() {
+        let marker = UUID().uuidString
+        let fake = B3bCommands()
+        fake.failure = CommandExitError(output: marker, status: 4)
+        let reader = FleetSecrets.managed(commands: fake, home: b3bHome, engineRoot: b3bRoot)
+        let reads: [() throws -> String] = [
+            { try reader.secret(named: "A_KEY") },
+            { try reader.doctorReport().description },
+        ]
+        for read in reads {
+            XCTAssertThrowsError(try read()) { error in
+                XCTAssertFalse(error.localizedDescription.contains(marker))
+            }
+        }
+    }
+
+    func test_managed_doctor_keeps_safe_nonzero_report_and_ignores_raw_stderr() throws {
+        let marker = UUID().uuidString
+        let fake = B3bCommands()
+        for reason in ["consumer-binding-missing", "bootstrap-keychain-locked"] {
+            fake.failure = CommandExitError(
+                output: "{\"ok\":false,\"failure_reason\":\"\(reason)\",\"requested_path\":\"/\"}",
+                status: 4, errorOutput: marker)
+            let reader = FleetSecrets.managed(commands: fake, home: b3bHome, engineRoot: b3bRoot)
+            let report = try reader.doctorReport()
+            XCTAssertEqual(report["ok"], "false")
+            XCTAssertEqual(report["failure_reason"], reason)
+            XCTAssertFalse(report.description.contains(marker))
+            XCTAssertFalse(FleetSecrets.doctorRows(report).description.contains(marker))
+        }
+    }
+
     func test_direct_reader_uses_engine_and_only_explicit_read_bindings() throws {
         let fake = B3bCommands(); fake.replies["get"] = "synthetic-return-value"
         let secrets = FleetSecrets(commands: fake, home: b3bHome, engineRoot: b3bRoot,

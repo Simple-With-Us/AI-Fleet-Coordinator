@@ -10,6 +10,34 @@ from pathlib import Path
 
 
 class IsolatedCommandTests(unittest.TestCase):
+    def test_selected_binding_without_its_packaged_helper_fails_closed(self):
+        scripts = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            release = root / "release"
+            release.mkdir()
+            for name in ("fleet_infisical_cli.py", "fleet_infisical.py"):
+                shutil.copyfile(scripts / name, release / name)
+            hostile = root / "hostile"
+            hostile.mkdir()
+            (hostile / "fleet_infisical_bootstrap.py").write_text(
+                "raise AssertionError('foreign bootstrap executed')\n"
+            )
+            result = subprocess.run(
+                [sys.executable, "-I", str(release / "fleet_infisical_cli.py"), "names",
+                 "--consumer-binding", str(root / "missing.json")],
+                cwd=hostile,
+                env={"HOME": directory, "PATH": os.defpath, "PYTHONPATH": str(hostile)},
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            self.assertEqual(result.returncode, 4)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("consumer-binding-helper-unavailable", result.stderr)
+            self.assertNotIn("foreign bootstrap", result.stderr)
+            self.assertNotIn(str(root), result.stderr)
+
     def test_coding_memory_installer_payload_can_run_its_delegate_in_isolation(self):
         scripts = Path(__file__).resolve().parents[2]
         installer = (scripts / "hetzner/install-coding-memory.sh").read_text()

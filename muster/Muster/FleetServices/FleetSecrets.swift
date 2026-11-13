@@ -76,14 +76,16 @@ public struct FleetSecrets: SecretResolving {
     private let home: URL
     private let location: EngineLocation?
     private let infisicalBindings: [String: String]
+    private let consumerBinding: URL?
 
     public init(commands: CommandRunning = ProcessCommandRunner(),
                 home: URL = FileManager.default.homeDirectoryForCurrentUser,
                 engineRoot: URL? = nil, interpreter: URL? = nil,
-                infisicalBindings: [String: String] = [:]) {
+                infisicalBindings: [String: String] = [:], consumerBinding: URL? = nil) {
         self.commands = commands
         self.home = home
         self.infisicalBindings = infisicalBindings
+        self.consumerBinding = consumerBinding
         if let engineRoot {
             self.location = EngineLocation(
                 root: engineRoot,
@@ -91,6 +93,16 @@ public struct FleetSecrets: SecretResolving {
         } else {
             self.location = EngineLocator.locate(home: home)
         }
+    }
+
+    /// Production composition selects a nonsecret declaration; construction reads no store.
+    public static func managed(
+        commands: CommandRunning = ProcessCommandRunner(),
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        engineRoot: URL? = nil, interpreter: URL? = nil
+    ) -> FleetSecrets {
+        FleetSecrets(commands: commands, home: home, engineRoot: engineRoot, interpreter: interpreter,
+                     consumerBinding: home.appendingPathComponent(".config/infisical/muster.json"))
     }
 
     /// True when the name is one a secret can have.
@@ -211,8 +223,12 @@ public extension FleetSecrets {
 
     private func runReader(_ arguments: [String]) throws -> String {
         guard let location else { throw FleetSecretError.notInstalled }
+        guard consumerBinding == nil || infisicalBindings.isEmpty else {
+            throw FleetSecretError.refused("consumer binding")
+        }
+        let selector = consumerBinding.map { ["--consumer-binding", $0.path] } ?? []
         return try commands.run(location.interpreter.path,
-                                ["-I", location.packageDirectory.appendingPathComponent("fleet_infisical_cli.py").path] + arguments,
+                                ["-I", location.packageDirectory.appendingPathComponent("fleet_infisical_cli.py").path] + arguments + selector,
                                 environment: secretsEnvironment, timeout: 20)
     }
 

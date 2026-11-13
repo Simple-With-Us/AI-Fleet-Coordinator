@@ -24,9 +24,11 @@ not be started.  Error text names keys and reason tokens, never values.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import sys
+import time
 from collections.abc import Mapping, Sequence
 from typing import TextIO
 
@@ -44,7 +46,217 @@ USAGE = (
     "       fleet-secrets names [--path /] [--project fleet-ops|ai-fleet-coordinator]\n"
     "       fleet-secrets set NAME --path /linear   (value on standard input;  CACHE_* names only)\n"
     "       fleet-secrets doctor [--json] [--project fleet-ops|ai-fleet-coordinator] [--path /]\n"
+    "       read verbs may select --consumer-binding /absolute/protected/declaration.json\n"
 )
+
+CONSUMER_BINDING_BUDGET = 15.0
+CONSUMER_REASONS = frozenset(
+    {
+        "consumer-binding-config-refused",
+        "consumer-binding-route-refused",
+        "consumer-binding-auth-conflict",
+        "consumer-binding-helper-unavailable",
+        "consumer-binding-missing",
+        "consumer-binding-custody-refused",
+        "consumer-binding-unreadable",
+        "consumer-binding-changed",
+        "consumer-binding-metadata-refused",
+        "consumer-binding-identity-refused",
+        "consumer-binding-timeout",
+        "consumer-binding-output-refused",
+        "consumer-binding-operation-refused",
+        "bootstrap-binding-conflict",
+        "bootstrap-config-refused",
+        "bootstrap-platform-unavailable",
+        "bootstrap-timeout",
+        "bootstrap-shape-refused",
+        "bootstrap-missing",
+        "bootstrap-keychain-locked",
+        "bootstrap-unreadable",
+        "service-token-required",
+        "token-expired-or-invalid",
+        "token-scope-mismatch",
+        "token-verification-failed",
+        "unverified-source",
+        "fetch-failed",
+        "unresolved-reference",
+        "timeout",
+        "scoped-read-failed",
+    }
+)
+
+
+def _consumer_reason(message: str) -> str:
+    prefix = message.split(":", 1)[0]
+    return prefix if prefix in CONSUMER_REASONS else "consumer-binding-operation-refused"
+
+
+def _take_consumer_binding(argv: list[str]) -> tuple[list[str], str | None]:
+    clean, selected = [], None
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        if arg == "--":
+            clean.extend(argv[index:])
+            break
+        if arg == "--consumer-binding" or arg.startswith("--consumer-binding="):
+            if selected is not None:
+                raise UsageError("consumer-binding-config-refused")
+            if arg == "--consumer-binding":
+                index += 1
+                if index >= len(argv):
+                    raise UsageError("consumer-binding-config-refused")
+                selected = argv[index]
+            else:
+                selected = arg.partition("=")[2]
+            if not selected or not os.path.isabs(selected):
+                raise UsageError("consumer-binding-config-refused")
+        else:
+            clean.append(arg)
+        index += 1
+    return clean, selected
+
+
+def _consumer_read_route(argv: list[str]) -> None:
+    """Reject unsupported routes and duplicate selectors before any store access."""
+    if not argv or argv[0] not in {"get", "names", "doctor"}:
+        raise UsageError("consumer-binding-route-refused")
+    cmd, rest = argv[0], argv[1:]
+    counts = {"--project": 0, "--path": 0, "--json": 0}
+    positional = []
+    index = 0
+    while index < len(rest):
+        arg = rest[index]
+        option = arg.partition("=")[0]
+        if option in {"--project", "--path"}:
+            counts[option] += 1
+            if counts[option] != 1:
+                raise UsageError("consumer-binding-route-refused")
+            if "=" in arg:
+                value = arg.partition("=")[2]
+            else:
+                index += 1
+                if index >= len(rest):
+                    raise UsageError("consumer-binding-route-refused")
+                value = rest[index]
+            if value != ("fleet-ops" if option == "--project" else "/"):
+                raise UsageError("consumer-binding-route-refused")
+        elif arg == "--json" and cmd == "doctor":
+            counts[arg] += 1
+            if counts[arg] != 1:
+                raise UsageError("consumer-binding-route-refused")
+        elif cmd == "get" and not arg.startswith("-"):
+            core.check_name(arg)
+            positional.append(arg)
+        else:
+            raise UsageError("consumer-binding-route-refused")
+        index += 1
+    if (cmd == "get" and not positional) or (
+        cmd == "doctor" and (counts["--project"] != 1 or counts["--path"] != 1)
+    ):
+        raise UsageError("consumer-binding-route-refused")
+
+
+def _consumer_environment(path: str, env: Mapping[str, str], deadline: float) -> dict[str, str]:
+    """Resolve one explicit own-consumer declaration, never an ambient auth route."""
+    try:
+        from fleet_infisical_bootstrap import (
+            ACCOUNT_RE,
+            BootstrapError,
+            bind_keychain_token,
+            read_private_declaration,
+        )
+    except (ImportError, SyntaxError):
+        raise SecretsError("consumer-binding-helper-unavailable") from None
+    if any(
+        "INFISICAL" in name or name in core.AUTH_ENV_VARS or name == core.ENV_API for name in env
+    ):
+        raise SecretsError("consumer-binding-auth-conflict")
+    try:
+        declaration = core._decode_json(read_private_declaration(path))
+        keys = {
+            "schemaVersion",
+            "consumer",
+            "tokenName",
+            "tokenId",
+            "project",
+            "projectId",
+            "environment",
+            "secretPath",
+            "permissions",
+            "expiresAt",
+            "storage",
+        }
+        if not isinstance(declaration, dict) or set(declaration) != keys:
+            raise ValueError()
+        if (
+            type(declaration["schemaVersion"]) is not int
+            or declaration["schemaVersion"] != 1
+            or declaration["consumer"] != "muster-data-reader"
+            or declaration["project"] != "fleet-ops"
+            or not isinstance(declaration["projectId"], str)
+            or not core._UUID_RE.fullmatch(declaration["projectId"])
+            or not isinstance(declaration["tokenName"], str)
+            or not ACCOUNT_RE.fullmatch(declaration["tokenName"])
+            or not isinstance(declaration["tokenId"], str)
+            or not 1 <= len(declaration["tokenId"]) <= 128
+            or not all(c.isascii() and (c.isalnum() or c in "_-") for c in declaration["tokenId"])
+        ):
+            raise ValueError()
+        storage = declaration["storage"]
+        if not isinstance(storage, dict) or storage != {
+            "kind": "mac-login-keychain",
+            "service": "infisical-service-token",
+            "account": declaration["tokenName"],
+        }:
+            raise ValueError()
+        metadata = {
+            "workspace": declaration["projectId"],
+            "permissions": declaration["permissions"],
+            "scopes": [
+                {
+                    "environment": declaration["environment"],
+                    "secretPath": declaration["secretPath"],
+                }
+            ],
+            "expiresAt": declaration["expiresAt"],
+        }
+        core.validate_service_metadata(metadata, declaration["projectId"], ("/",), ("read",))
+    except BootstrapError as error:
+        raise SecretsError(str(error)) from None
+    except (ValueError, TypeError, KeyError, RecursionError, UnicodeError, SecretsError):
+        raise SecretsError("consumer-binding-metadata-refused") from None
+    private = {
+        "HOME": env.get("HOME") or os.path.expanduser("~"),
+        "PATH": "/usr/bin:/bin",
+        core.ENV_PROJECT: declaration["projectId"],
+        "INFISICAL_ENVIRONMENT": "prod",
+        core.ENV_READ_PATHS: "/",
+    }
+    reason = bind_keychain_token(
+        private,
+        token_env=core.ENV_TOKEN,
+        service=storage["service"],
+        account=storage["account"],
+        deadline=deadline,
+    )
+    if reason != "bootstrap-bound":
+        raise SecretsError(reason)
+    # The sidecar is an explicit selection, not live proof of account identity or grant.
+    token = core.check_service_token(private[core.ENV_TOKEN])
+    status, live = core._api_json(
+        "GET", "/v2/service-token", token, None, private, max_bytes=128 * 1024, deadline=deadline
+    )
+    if (
+        status != 200
+        or not isinstance(live, dict)
+        or live.get("id") != declaration["tokenId"]
+        or live.get("name") != declaration["tokenName"]
+        or ("_id" in live and live["_id"] != live.get("id"))
+    ):
+        raise SecretsError("consumer-binding-identity-refused")
+    core.validate_service_metadata(live, declaration["projectId"], ("/",), ("read",))
+    return private
 
 
 def _parse(args: Sequence[str], allow_only: bool, positional: int) -> dict[str, object]:
@@ -120,13 +332,16 @@ def _take_project(args: Sequence[str]) -> tuple[str, list[str]]:
     return project, rest
 
 
-def cmd_get(args: Sequence[str], env: Mapping[str, str], out: TextIO) -> int:
+def cmd_get(
+    args: Sequence[str], env: Mapping[str, str], out: TextIO, *, timeout: float | None = None
+) -> int:
     project, rest = _take_project(args)
     opts = _parse(rest, False, -1)
     names = [core.check_name(str(a)) for a in opts["args"]]  # type: ignore[union-attr]
     path = core.check_path(str(opts["path"]))
     project_id = core.infisical_project_id(env, core.home_dir(env), project)
-    secrets = core.fetch_project(project_id, path, env, names=tuple(names))
+    options = {} if timeout is None else {"timeout": timeout}
+    secrets = core.fetch_project(project_id, path, env, names=tuple(names), **options)
     # Bound token reads request only the named keys, never the rest of the folder.
     # Nothing is printed unless every requested name resolves.
     missing = [n for n in names if n not in secrets]
@@ -173,13 +388,16 @@ def cmd_set(args: Sequence[str], env: Mapping[str, str], out: TextIO, stdin: Tex
     return 0
 
 
-def cmd_names(args: Sequence[str], env: Mapping[str, str], out: TextIO) -> int:
+def cmd_names(
+    args: Sequence[str], env: Mapping[str, str], out: TextIO, *, timeout: float | None = None
+) -> int:
     project, rest = _take_project(args)
     opts = _parse(rest, False, 0)
     path = core.check_path(str(opts["path"]))
     project_id = core.infisical_project_id(env, core.home_dir(env), project)
     # Metadata-only reads use the same scoped REST client without exporting values.
-    names = core.list_project_names(project_id, path, env)
+    options = {} if timeout is None else {"timeout": timeout}
+    names = core.list_project_names(project_id, path, env, **options)
     out.write("".join(name + "\n" for name in names))
     out.flush()
     return 0
@@ -225,7 +443,12 @@ def cmd_run(args: Sequence[str], env: Mapping[str, str], err: TextIO) -> int:
 
 
 def doctor_report(
-    env: Mapping[str, str], *, project: str | None = None, path: str | None = None
+    env: Mapping[str, str],
+    *,
+    project: str | None = None,
+    path: str | None = None,
+    timeout: float | None = None,
+    probe_cli: bool = True,
 ) -> dict[str, object]:
     """Masked diagnostics for the legacy set or one explicitly selected project/folder."""
     selected = project is not None or path is not None
@@ -235,9 +458,11 @@ def doctor_report(
     path = core.check_path("/" if path is None else path)
     rep: dict[str, object] = {}
     rep["environment_ok"] = core.environment_refusal(env) is None
-    cli = core.find_cli(env)
-    rep["cli_present"] = cli is not None
+    cli = core.find_cli(env) if probe_cli else None
+    rep["cli_present"] = cli is not None if probe_cli else None
     rep["cli_version"] = core.cli_version(cli, env) if cli else None
+    if not probe_cli:
+        rep["cli_probe"] = "not-requested"
     try:
         core.infisical_project_id(env, core.home_dir(env), primary_project)
         rep["project_id_resolvable"] = True
@@ -255,12 +480,23 @@ def doctor_report(
     rep["unresolved_reference_count"] = 0
     rep["failure_reason"] = None
     try:
-        secrets = core.fetch_all(path, env, primary_project)
+        secrets = (
+            core.fetch_all(path, env, primary_project)
+            if timeout is None
+            else core.fetch_project(
+                core.infisical_project_id(env, core.home_dir(env), primary_project),
+                path,
+                env,
+                timeout=timeout,
+            )
+        )
         rep["fetch_names_ok"] = True
         rep["names_count"] = len(secrets)
         rep["unresolved_reference_count"] = sum(1 for v in secrets.values() if core.REF_RE.match(v))
     except SecretsError as exc:
-        rep["failure_reason"] = exc.message.split(":")[0][:60]
+        rep["failure_reason"] = (
+            exc.message.split(":")[0][:60] if probe_cli else _consumer_reason(exc.message)
+        )
     # The unqualified legacy doctor also probes the read-only FleetLink folder.
     other_ok = True
     for other_project in core.PROJECT_SOURCES if not selected else ():
@@ -293,7 +529,14 @@ def doctor_report(
     return rep
 
 
-def cmd_doctor(args: Sequence[str], env: Mapping[str, str], out: TextIO) -> int:
+def cmd_doctor(
+    args: Sequence[str],
+    env: Mapping[str, str],
+    out: TextIO,
+    *,
+    timeout: float | None = None,
+    probe_cli: bool = True,
+) -> int:
     as_json = False
     rest = list(args)
     if "--json" in rest:
@@ -305,7 +548,12 @@ def cmd_doctor(args: Sequence[str], env: Mapping[str, str], out: TextIO) -> int:
     project, rest = _take_project(rest)
     opts = _parse(rest, False, 0)
     path = core.check_path(str(opts["path"]))
-    rep = doctor_report(env, project=project, path=path) if selected else doctor_report(env)
+    options = {} if timeout is None and probe_cli else {"timeout": timeout, "probe_cli": probe_cli}
+    rep = (
+        doctor_report(env, project=project, path=path, **options)
+        if selected
+        else doctor_report(env, **options)
+    )
     if as_json:
         out.write(json.dumps(rep, sort_keys=True) + "\n")
     else:
@@ -330,14 +578,39 @@ def main(
     prog: str = "fleet-secrets",
 ) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    env = os.environ if env is None else env
+    env = dict(os.environ if env is None else env)
     out = sys.stdout if out is None else out
     err = sys.stderr if err is None else err
-    if not argv or argv[0] in ("-h", "--help", "help"):
-        (out if argv else err).write(USAGE.replace("fleet-secrets", prog))
-        return 0 if argv else 2
-    cmd, rest = argv[0], argv[1:]
+    binding = None
+    route_validated = False
     try:
+        argv, binding = _take_consumer_binding(argv)
+        if binding is not None:
+            _consumer_read_route(argv)
+            route_validated = True
+            deadline = time.monotonic() + CONSUMER_BINDING_BUDGET
+            env = _consumer_environment(binding, env, deadline)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise SecretsError("consumer-binding-timeout", 124)
+            staged = io.StringIO()
+            cmd, rest = argv[0], argv[1:]
+            if cmd == "get":
+                result = cmd_get(rest, env, staged, timeout=remaining)
+            elif cmd == "names":
+                result = cmd_names(rest, env, staged, timeout=remaining)
+            else:
+                result = cmd_doctor(rest, env, staged, timeout=remaining, probe_cli=False)
+            answer = staged.getvalue()
+            if env[core.ENV_TOKEN] in answer:
+                raise SecretsError("consumer-binding-output-refused")
+            out.write(answer)
+            out.flush()
+            return result
+        if not argv or argv[0] in ("-h", "--help", "help"):
+            (out if argv else err).write(USAGE.replace("fleet-secrets", prog))
+            return 0 if argv else 2
+        cmd, rest = argv[0], argv[1:]
         if cmd == "get":
             return cmd_get(rest, env, out)
         if cmd == "get-verified":
@@ -352,7 +625,27 @@ def main(
             return cmd_doctor(rest, env, out)
         raise UsageError(f"unknown command {cmd}")
     except SecretsError as exc:
-        err.write(f"{prog}: {exc.message}\n")
+        message = exc.message
+        if binding is not None:
+            message = _consumer_reason(message)
+            if route_validated and argv[0] == "doctor" and "--json" in argv[1:]:
+                # The fixed scope is the validated request, never an unverified sidecar receipt.
+                out.write(
+                    json.dumps(
+                        {
+                            "ok": False,
+                            "failure_reason": message,
+                            "binding": "muster-data-reader",
+                            "requested_project": "fleet-ops",
+                            "requested_environment": "prod",
+                            "requested_path": "/",
+                        },
+                        sort_keys=True,
+                    )
+                    + "\n"
+                )
+                out.flush()
+        err.write(f"{prog}: {message}\n")
         if isinstance(exc, UsageError):
             err.write(USAGE.replace("fleet-secrets", prog))
         return exc.code

@@ -906,7 +906,7 @@ private struct SecretNamesPanel: View {
         func isCurrent() -> Bool { generation == loadGeneration && !Task.isCancelled }
         loading = true
         defer { if generation == loadGeneration { loading = false } }
-        let secrets = FleetSecrets()
+        let secrets = FleetSecrets.managed()
         do {
             let found = try await awaitOffThePool { try secrets.secretNamesGrouped(paths: ["/"]) }
             guard isCurrent() else { return }
@@ -980,7 +980,7 @@ private struct RecallSettingsPanel: View {
     private func load() async {
         loading = true; defer { loading = false }
         do {
-            rows = try await RecallSettingsClient.fetch(config: config, secrets: FleetSecrets())
+            rows = try await RecallSettingsClient.fetch(config: config, secrets: FleetSecrets.managed())
             problem = nil
             loadedAt = Date()
         } catch { problem = error.localizedDescription }
