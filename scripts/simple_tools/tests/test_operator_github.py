@@ -1,4 +1,5 @@
 import json
+import secrets
 import tempfile
 from pathlib import Path
 from simple_tools.operator_github_state import LedgerError, NonceLedger
@@ -70,7 +71,8 @@ class BrokerTests(unittest.TestCase):
         with self.assertRaises(Refused) as c:self.request(body=b)
         self.assertEqual(c.exception.status,403)
     def test_credential_shaped_target_refused(self):
-        b=json.dumps({'repo':'Simple-With-Us/ghp_dGhpc2lzYWZha2V0b2tlbg','permissions':{'contents':'read'}}).encode()
+        target = 'ghp_' + secrets.token_hex(16)
+        b=json.dumps({'repo':'Simple-With-Us/'+target,'permissions':{'contents':'read'}}).encode()
         with self.assertRaises(Refused) as c:self.request(body=b)
         self.assertEqual(c.exception.status,400)
         self.assertEqual(self.router.calls,[])
