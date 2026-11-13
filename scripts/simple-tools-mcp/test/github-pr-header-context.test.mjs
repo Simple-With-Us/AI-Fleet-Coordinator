@@ -90,6 +90,28 @@ test("actual hosted description edits preserve quoted, fenced and arbitrary late
   }
 });
 
+test("actual hosted PR writes discard unused repo defects and transport while preserving recipient refusal", async () => {
+  const { tools, sent } = harness();
+  const prefix = "- Pass Required CI\n\n";
+  for (const [header, expectedHeader] of [
+    ["[CODEX·deadbeef 📁AFC → CODEX GG]", "[CODEX → CODEX GG]"],
+    ["[CODEX: EE.1.S 📁,OPS → CODEX GG, AG]", compact],
+    ["[CODEX 📁AFC📁OPS]", "[CODEX]"],
+    ["[CODEX 📁AFC → CODEX GG, ,AG]", "[CODEX 📁AFC → CODEX GG, ,AG]"],
+  ]) {
+    for (const [action, extra] of [
+      ["gr_open_pr", { base: "main", head: "feature" }],
+      ["gr_edit_pr", { number: 1 }],
+    ]) {
+      const result = await tools.call(action, { repo: "example/header-fixture", ...extra,
+        title: `${header} Title`, body: `${prefix}${header}\nSummary` });
+      assert.ok(!result.isError, result.content?.[0]?.text);
+      assert.equal(sent.at(-1).args.title, `${expectedHeader} Title`);
+      assert.equal(sent.at(-1).args.body, `${prefix}${expectedHeader}\nSummary`);
+    }
+  }
+});
+
 test("workflow PR writes compact while ordinary issue and Linear contexts retain repository names", async () => {
   const { tools, sent } = harness();
   const args = { repo: "example/header-fixture", number: 1, body: `${full} body` };

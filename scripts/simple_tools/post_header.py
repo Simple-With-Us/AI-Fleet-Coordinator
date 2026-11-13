@@ -61,8 +61,8 @@ def normalize_header(text: str, *, seat: str | None = None, context: str = "mess
 
     Repo commas take one hair space; recipient/platform commas take two.  A real Operator
     letter identifies the thread, so its sender never carries a runtime session suffix.
-    Legacy transport-only tags remain readable and keep their correlation fragment.  GitHub PR
-    context omits repositories and preserves the literal Kody command line.  Only explicit PR
+    Legacy transport-only tags remain readable; message context keeps their correlation fragment.  PR
+    contexts omit repositories and private transport, preserving the literal Kody command line.  Only PR
     body context permits a bounded initial readiness-bullet block before the envelope."""
     if context not in ("message", "github-pr", "github-pr-body"):
         raise ValueError("unknown header context")
@@ -84,17 +84,17 @@ def normalize_header(text: str, *, seat: str | None = None, context: str = "mess
     front = parts[0]
     peers = [part.strip() for part in parts[1].split(",")] if len(parts) > 1 else []
     folder = front.split("📁", 1)
-    if len(folder) > 1 and "📁" in folder[1]:
+    if not is_pr and len(folder) > 1 and "📁" in folder[1]:
         return text
     sender = _SENDER.fullmatch(folder[0].strip())
     if not sender or (seat is not None and sender.group("seat") != seat):
         return text
     repos = [part.strip() for part in folder[1].split(",")] if len(folder) > 1 else []
-    if (len(folder) > 1 and not all(repos)) or (len(parts) > 1 and not all(peers)):
+    if (not is_pr and len(folder) > 1 and not all(repos)) or (len(parts) > 1 and not all(peers)):
         return text
     thread = sender.group("thread") or ""
     transport = sender.group("transport") or ""
-    if _OPERATOR_THREAD.fullmatch(thread):
+    if is_pr or _OPERATOR_THREAD.fullmatch(thread):
         transport = ""
     inner = sender.group("seat") + transport
     if thread:

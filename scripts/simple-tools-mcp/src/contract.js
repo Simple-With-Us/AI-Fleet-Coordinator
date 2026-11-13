@@ -555,15 +555,15 @@ export function normalizeHeader(text, { seat = null, context = "message" } = {})
   if (parts.length > 2) return text;
   const peers = parts.length > 1 ? parts[1].split(",").map((part) => part.trim()) : [];
   const folder = parts[0].split("📁");
-  if (folder.length > 2) return text;
+  if (folder.length > 2 && !isPr) return text;
   const sender = /^(?<seat>[A-Z0-9][A-Z0-9_-]*)(?<transport>·[^\s:→\]]+)?(?:\s*:\s*(?<thread>[A-Za-z0-9][A-Za-z0-9.-]*))?$/u.exec(folder[0].trim());
   if (!sender || (seat !== null && sender.groups.seat !== seat)) return text;
   const repos = folder.length > 1 ? folder[1].split(",").map((part) => part.trim()) : [];
-  if ((folder.length > 1 && repos.some((part) => !part)) || (parts.length > 1 && peers.some((part) => !part))) return text;
+  if ((!isPr && folder.length > 1 && repos.some((part) => !part)) || (parts.length > 1 && peers.some((part) => !part))) return text;
   const thread = sender.groups.thread ?? "";
   let transport = sender.groups.transport ?? "";
-  // The Operator letter identifies the thread; transport session fragments never accompany it.
-  if (/^[A-Z]{1,2}[.-]\d+[.-][MSC]$/u.test(thread)) transport = "";
+  // PRs omit private transport; an Operator letter also identifies ordinary message threads without it.
+  if (isPr || /^[A-Z]{1,2}[.-]\d+[.-][MSC]$/u.test(thread)) transport = "";
   let inner = sender.groups.seat + transport;
   if (thread) inner += `:${HEADER_AFTER_COLON}${thread}`;
   if (repos.length && !isPr) inner += `${HEADER_BEFORE_FOLDER}📁${HEADER_AFTER_FOLDER}${repos.join(HEADER_REPO_SEPARATOR)}`;

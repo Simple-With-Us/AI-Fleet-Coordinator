@@ -107,6 +107,47 @@
     "expected": "```text\n[CODEX: EE.1.S 📁AFC] quoted\n```"
   },
   {
+    "name": "GitHub PR Removes Letterless Transport Metadata",
+    "context": "github-pr",
+    "input": "[CODEX·deadbeef 📁AFC → CODEX GG] Body",
+    "expected": "[CODEX → CODEX GG] Body"
+  },
+  {
+    "name": "GitHub PR Drops An Invalid Unused Repository List",
+    "context": "github-pr",
+    "input": "[CODEX·deadbeef: GG.1.S 📁,OPS → CODEX EE, AG] Body",
+    "expected": "[CODEX:\u200a\u200a\u200aGG.1.S → CODEX EE,\u200a\u200aAG] Body"
+  },
+  {
+    "name": "GitHub PR Drops Repeated Unused Folder Markers",
+    "context": "github-pr",
+    "input": "[CODEX 📁AFC📁OPS] Body",
+    "expected": "[CODEX] Body"
+  },
+  {
+    "name": "Ordinary Message Still Rejects Repeated Folder Markers",
+    "input": "[CODEX 📁AFC📁OPS] Body",
+    "expected": "[CODEX 📁AFC📁OPS] Body"
+  },
+  {
+    "name": "GitHub PR Never Drops An Empty Recipient",
+    "context": "github-pr",
+    "input": "[CODEX 📁AFC → CODEX GG, ,AG] Body",
+    "expected": "[CODEX 📁AFC → CODEX GG, ,AG] Body"
+  },
+  {
+    "name": "PR Body Criteria Do Not Change Malformed Recipient Refusal",
+    "context": "github-pr-body",
+    "input": "- Pass required checks\n\n[CODEX 📁AFC → ] Body",
+    "expected": "- Pass required checks\n\n[CODEX 📁AFC → ] Body"
+  },
+  {
+    "name": "PR Body Criteria Drop Invalid Repositories And Private Transport",
+    "context": "github-pr-body",
+    "input": "- Pass required checks\n\n[CODEX·deadbeef 📁,OPS → CODEX GG] Body",
+    "expected": "- Pass required checks\n\n[CODEX → CODEX GG] Body"
+  },
+  {
     "name": "PR Body Readiness Criteria Preserve Attribution And Later Quotes",
     "context": "github-pr-body",
     "seat": "CODEX",
