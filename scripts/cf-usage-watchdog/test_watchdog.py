@@ -1005,7 +1005,7 @@ def fake_named_reader(test, values, codes=None):
 
 
 class ConnectionTests(Base):
-    TOKEN = secrets.token_urlsafe(32)
+    SAMPLE_VALUE = secrets.token_urlsafe(32)
 
     def runner(self, values: dict, codes: dict | None = None):
         self.commands = []
@@ -1056,8 +1056,8 @@ class ConnectionTests(Base):
 
     def test_secrets_use_one_named_read_and_the_units_own_binding(self):
         from fleet_knobs.source import PROJECT_ID
-        conn = self.conn({"CF_USAGE_WATCHDOG_API_TOKEN": self.TOKEN})
-        self.assertEqual(conn.token(), self.TOKEN)
+        conn = self.conn({"CF_USAGE_WATCHDOG_API_TOKEN": self.SAMPLE_VALUE})
+        self.assertEqual(conn.token(), self.SAMPLE_VALUE)
         self.assertEqual(
             self.secret_reads,
             [(PROJECT_ID, "/cf-usage-watchdog",
@@ -1077,7 +1077,7 @@ class ConnectionTests(Base):
         answer = json.dumps(
             {"data": {"viewer": {"accounts": [{}]}}, "errors": [{"message": "rate limited"}]}
         ).encode()
-        conn = self.conn({"CF_USAGE_WATCHDOG_API_TOKEN": self.TOKEN}, [answer])
+        conn = self.conn({"CF_USAGE_WATCHDOG_API_TOKEN": self.SAMPLE_VALUE}, [answer])
         with self.assertRaises(wd.PollError):
             conn.graphql("q", {})
 
@@ -1085,20 +1085,20 @@ class ConnectionTests(Base):
         answer = json.dumps(
             {"data": None, "errors": [{"message": "x", "extensions": {"code": "budget"}}]}
         ).encode()
-        conn = self.conn({"CF_USAGE_WATCHDOG_API_TOKEN": self.TOKEN}, [answer])
+        conn = self.conn({"CF_USAGE_WATCHDOG_API_TOKEN": self.SAMPLE_VALUE}, [answer])
         with self.assertRaises(wd.PollError) as caught:
             conn.graphql("q", {})
         self.assertEqual(str(caught.exception), "graphql-errors-1-budget")
 
     def test_a_broken_http_answer_is_a_poll_failure_not_a_crash(self):
         conn = self.conn(
-            {"CF_USAGE_WATCHDOG_API_TOKEN": self.TOKEN}, [http.client.IncompleteRead(b"")]
+            {"CF_USAGE_WATCHDOG_API_TOKEN": self.SAMPLE_VALUE}, [http.client.IncompleteRead(b"")]
         )
         with self.assertRaises(wd.PollError):
             conn.graphql("q", {})
 
     def test_a_json_answer_that_is_not_an_object_is_a_poll_failure(self):
-        conn = self.conn({"CF_USAGE_WATCHDOG_API_TOKEN": self.TOKEN}, [b"[1]"])
+        conn = self.conn({"CF_USAGE_WATCHDOG_API_TOKEN": self.SAMPLE_VALUE}, [b"[1]"])
         with self.assertRaises(wd.PollError):
             conn.graphql("q", {})
 
@@ -1106,25 +1106,25 @@ class ConnectionTests(Base):
         answer = json.dumps(
             {"data": {"viewer": {"accounts": [{"wd": []}]}}, "errors": None}
         ).encode()
-        conn = self.conn({"CF_USAGE_WATCHDOG_API_TOKEN": self.TOKEN}, [answer])
+        conn = self.conn({"CF_USAGE_WATCHDOG_API_TOKEN": self.SAMPLE_VALUE}, [answer])
         self.assertEqual(conn.graphql("q", {}), {"wd": []})
-        self.assertEqual(self.requests[0].get_header("Authorization"), f"Bearer {self.TOKEN}")
+        self.assertEqual(self.requests[0].get_header("Authorization"), f"Bearer {self.SAMPLE_VALUE}")
         self.assertEqual(self.requests[0].full_url, "https://api.cloudflare.com/client/v4/graphql")
 
     def test_empty_success_body_is_not_a_failure(self):
-        conn = self.conn({"CF_USAGE_WATCHDOG_API_TOKEN": self.TOKEN}, [b""])
+        conn = self.conn({"CF_USAGE_WATCHDOG_API_TOKEN": self.SAMPLE_VALUE}, [b""])
         self.assertIsNone(conn.api("DELETE", "/x"))
 
     def test_api_error_carries_no_credential(self):
         error = urllib.error.HTTPError(
             "https://x", 403, "no", {}, io.BytesIO(b'{"errors":[{"code":10000}]}')
         )
-        conn = self.conn({"CF_USAGE_WATCHDOG_API_TOKEN": self.TOKEN}, [error])
+        conn = self.conn({"CF_USAGE_WATCHDOG_API_TOKEN": self.SAMPLE_VALUE}, [error])
         with self.assertRaises(wd.ApiError) as caught:
             conn.api("PUT", "/x", {})
         self.assertEqual(caught.exception.status, 403)
         self.assertEqual(caught.exception.codes, [10000])
-        self.assertNotIn(self.TOKEN, str(caught.exception))
+        self.assertNotIn(self.SAMPLE_VALUE, str(caught.exception))
 
     def test_zulip_uses_simple_chat_as_the_seat_without_infisical_in_its_environment(self):
         conn = self.conn({}, env={"INFISICAL_TOKEN": "t", "HOME": "/h"})
@@ -1182,7 +1182,7 @@ class ConnectionTests(Base):
         answer = json.dumps({"errors": [{"message": "nope"}]}).encode()
         conn = self.conn(
             {
-                "CF_USAGE_WATCHDOG_API_TOKEN": self.TOKEN,
+                "CF_USAGE_WATCHDOG_API_TOKEN": self.SAMPLE_VALUE,
                 "PUSHOVER_APP_TOKEN": "pushover-credential",
                 "PUSHOVER_USER_KEY": "pushover-user",
             },
@@ -1195,7 +1195,7 @@ class ConnectionTests(Base):
         logged = (
             out.getvalue() + self.store.events_path.read_text() + self.store.state_path.read_text()
         )
-        for secret in (self.TOKEN, "pushover-credential", "pushover-user"):
+        for secret in (self.SAMPLE_VALUE, "pushover-credential", "pushover-user"):
             self.assertNotIn(secret, logged)
 
 
