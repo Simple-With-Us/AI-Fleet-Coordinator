@@ -469,7 +469,7 @@ files: the existing launcher, 36 relay modules and the exact canonical client. 
 monorepo-shaped layout plus `relay-runtime.json`, then verifies every mode, byte count and SHA-256
 and the complete finite inventory.  It refuses missing, oversized or symlinked source entries,
 existing destinations and symlinked or unsafe destination parents.  The artifact contains no live
-seat policy, host configuration, environment, credential file, external app or committed client copy.
+seat policy, host configuration, environment, credential file, external app or second client implementation.
 The receipt proves prepared code bytes only; it authorizes no installation or restart.
 
 Activation remains held until the canonical writer/bounded-reader dependencies are on main, every

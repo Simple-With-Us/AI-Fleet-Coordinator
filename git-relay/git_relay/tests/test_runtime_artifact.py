@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import secrets
 import subprocess
@@ -177,6 +178,39 @@ class SourceImportBoundaryTests(unittest.TestCase):
             self.assertIs(sys.modules[app_tokens._CLIENT_NAME], client)
             foreign.bounded_fetch_project.assert_not_called()
 
+    def test_own_binding_custody_refuses_unsafe_files_without_calling_the_reader(self):
+        for problem in ("mode", "symlink", "fifo", "oversize", "encoding", "empty"):
+            binding = self.root / problem
+            if problem == "symlink":
+                binding.symlink_to(self.token_file)
+            elif problem == "fifo":
+                os.mkfifo(binding, 0o600)
+            else:
+                binding.write_bytes({"oversize": b"x" * 8195, "encoding": b"\xff", "empty": b""}.get(problem, b"public fixture"))
+                binding.chmod(0o644 if problem == "mode" else 0o600)
+            reader = mock.Mock()
+            source = app_tokens.FleetSecretsSource(
+                credential_file=str(binding), environ=self.source._environ, reader=reader
+            )
+            with self.subTest(problem=problem), self.assertRaises(app_tokens.AppTokenError) as raised:
+                source.secret("WANTED")
+            self.assertNotIn("public fixture", str(raised.exception))
+            reader.assert_not_called()
+
+    def test_own_file_rotation_applies_only_to_uncached_named_reads(self):
+        seen = []
+        def read(project, path, env, *, token, names, **options):
+            seen.append(token)
+            return {name: "public fixture" for name in names}
+        self.source._reader = read
+        before = self.token_file.read_text()
+        self.source.secret("CACHED")
+        after = "st." + secrets.token_urlsafe(32)
+        self.token_file.write_text(after)
+        self.source.secret("CACHED")
+        self.source.secret("FRESH")
+        self.assertEqual(seen, [before, after])
+
 
 class CopiedReaderTests(unittest.TestCase):
     @classmethod
@@ -227,6 +261,9 @@ from git_relay import app_tokens
 client = app_tokens._shared_client()
 assert pathlib.Path(client.__file__).resolve() == pathlib.Path(root) / "scripts/fleet_infisical.py"
 assert client is not foreign
+# Import the actual service/MCP/workflow surfaces, not standalone administrative prep scripts.
+for name in ("server", "mcp_server", "workflow_verbs"):
+    importlib.import_module("git_relay." + name)
 request = json.load(sys.stdin)
 calls = []
 def read(project_arg, path_arg, env, **options):
