@@ -1,4 +1,4 @@
-"""The shared direct Infisical command (``python3 -m fleet_infisical_cli``).
+"""The shared direct Infisical command, invoked by its isolated absolute script path.
 
   run [--path /] [--only NAME,NAME] -- CMD [ARG...]
         exec CMD with the secrets as environment variables.  Existing variables of the same
@@ -34,8 +34,8 @@ if __name__ == "__main__":
     # Isolated absolute-path callers import only this reviewed scripts directory.
     sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
-import fleet_infisical as core  # noqa: E402
-from fleet_infisical import SecretsError, UsageError  # noqa: E402
+import fleet_infisical as core
+from fleet_infisical import SecretsError, UsageError
 
 USAGE = (
     "usage: fleet-secrets run [--path /] [--only NAME,NAME] -- CMD [ARG...]\n"
@@ -126,11 +126,7 @@ def cmd_get(args: Sequence[str], env: Mapping[str, str], out: TextIO) -> int:
     names = [core.check_name(str(a)) for a in opts["args"]]  # type: ignore[union-attr]
     path = core.check_path(str(opts["path"]))
     project_id = core.infisical_project_id(env, core.home_dir(env), project)
-    if sys.stdin.isatty() and not (env.get(core.project_token_name(project)) or "").strip():
-        # Preserve the existing explicit interactive CLI-session route only.
-        secrets = core.fetch_all(path, env, project, allow_session=True)
-    else:
-        secrets = core.fetch_project(project_id, path, env, names=tuple(names))
+    secrets = core.fetch_project(project_id, path, env, names=tuple(names))
     # Bound token reads request only the named keys, never the rest of the folder.
     # Nothing is printed unless every requested name resolves.
     missing = [n for n in names if n not in secrets]
@@ -347,4 +343,4 @@ def main(
 
 
 if __name__ == "__main__":
-    sys.exit(main(prog="python3 -m fleet_infisical_cli"))
+    sys.exit(main(prog="python3 -I fleet_infisical_cli.py"))
