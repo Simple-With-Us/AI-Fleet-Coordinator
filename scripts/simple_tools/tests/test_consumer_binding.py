@@ -13,6 +13,7 @@ import unittest
 import uuid
 from pathlib import Path
 from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 import fleet_infisical as core
 import fleet_infisical_bootstrap as bootstrap
@@ -303,6 +304,61 @@ class SelectedReaderTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(json.loads(out.getvalue())["failure_reason"], "consumer-binding-operation-refused")
         self.assertNotIn(marker[:30], out.getvalue() + err.getvalue())
+
+    def test_selected_doctor_counts_real_json_reader_refusal_without_returning_values(self):
+        self.path.write_text(json.dumps(self.declaration))
+        self.path.chmod(0o600)
+        values = {"WANTED": "${prod.other.SYNTHETIC}", "SAFE": secrets.token_urlsafe(24)}
+        requests = []
+
+        def bind(environ, **options):
+            self.assertEqual(options["account"], self.declaration["tokenName"])
+            environ[core.ENV_TOKEN] = self.token
+            return "bootstrap-bound"
+
+        def http(request, *, timeout):
+            self.assertGreater(timeout, 0)
+            self.assertEqual(request.method, "GET")
+            self.assertEqual(request.get_header("Authorization"), "Bearer " + self.token)
+            self.assertTrue(request.full_url.startswith(core.API_BASE + "/"))
+            endpoint = request.full_url.removeprefix(core.API_BASE)
+            requests.append(endpoint)
+            if endpoint == "/v2/service-token":
+                payload = self.live
+            else:
+                self.assertTrue(endpoint.startswith("/v3/secrets/raw?"))
+                query = parse_qs(urlsplit(request.full_url).query)
+                self.assertEqual(query["workspaceId"], [self.project])
+                self.assertEqual(query["environment"], ["prod"])
+                self.assertEqual(query["secretPath"], ["/"])
+                self.assertEqual(query["viewSecretValue"], ["true"])
+                payload = {"secrets": [
+                    {"workspace": self.project, "environment": "prod", "secretPath": "/",
+                     "type": "shared", "secretKey": name, "secretValue": value}
+                    for name, value in values.items()
+                ]}
+            response = io.BytesIO(json.dumps(payload).encode())
+            response.status = 200
+            return response
+
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(bootstrap, "bind_keychain_token", side_effect=bind) as bound, mock.patch.object(core, "_opener", return_value=mock.Mock(open=http)), mock.patch.object(core, "find_cli") as probe:
+            code = cli.main(
+                ["doctor", "--json", "--project", "fleet-ops", "--path", "/",
+                 "--consumer-binding", str(self.path)], env={}, out=out, err=err,
+            )
+        report = json.loads(out.getvalue())
+        self.assertEqual(code, 1)
+        self.assertFalse(report["ok"])
+        self.assertTrue(report["fetch_names_ok"])
+        self.assertEqual((report["names_count"], report["unresolved_reference_count"]), (2, 1))
+        self.assertEqual(report["failure_reason"], "unresolved-reference")
+        self.assertEqual(bound.call_count, 1)
+        probe.assert_not_called()
+        self.assertEqual(requests[:2], ["/v2/service-token"] * 2)
+        self.assertEqual(len(requests), 3)
+        for value in (self.token, *values.values()):
+            self.assertNotIn(value, out.getvalue() + err.getvalue())
 
     def test_keychain_time_is_subtracted_from_the_same_provider_budget(self):
         prepared = {core.ENV_TOKEN: self.token, core.ENV_PROJECT: self.project}
