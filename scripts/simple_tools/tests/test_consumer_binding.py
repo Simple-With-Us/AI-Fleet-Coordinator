@@ -308,16 +308,15 @@ class SelectedReaderTests(unittest.TestCase):
         prepared = {core.ENV_TOKEN: self.token, core.ENV_PROJECT: self.project}
 
         def prepare(*args):
-            time.sleep(0.02)
+            self.assertAlmostEqual(args[2], 100.1)
             return prepared
 
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(cli, "CONSUMER_BINDING_BUDGET", 0.1), mock.patch.object(cli, "_consumer_environment", side_effect=prepare), mock.patch.object(core, "list_project_names", return_value=("WANTED",)) as names:
+        with mock.patch.object(cli, "CONSUMER_BINDING_BUDGET", 0.1), mock.patch.object(cli.time, "monotonic", side_effect=[100.0, 100.02]), mock.patch.object(cli, "_consumer_environment", side_effect=prepare), mock.patch.object(core, "list_project_names", return_value=("WANTED",)) as names:
             code = cli.main(["names", "--consumer-binding", str(self.path)], env={}, out=out, err=err)
         self.assertEqual(code, 0, err.getvalue())
         remaining = names.call_args.kwargs["timeout"]
-        self.assertGreater(remaining, 0)
-        self.assertLess(remaining, 0.09)
+        self.assertAlmostEqual(remaining, 0.08)
 
     def test_each_invocation_uses_the_current_coherent_declared_account(self):
         for _ in range(2):
