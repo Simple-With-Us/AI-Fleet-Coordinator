@@ -243,9 +243,10 @@ def _consumer_environment(path: str, env: Mapping[str, str], deadline: float) ->
     if reason != "bootstrap-bound":
         raise SecretsError(reason)
     # The sidecar is an explicit selection, not live proof of account identity or grant.
-    token = core.check_service_token(private[core.ENV_TOKEN])
+    core.check_service_token(private[core.ENV_TOKEN])
     status, live = core._api_json(
-        "GET", "/v2/service-token", token, None, private, max_bytes=128 * 1024, deadline=deadline
+        "GET", "/v2/service-token", private[core.ENV_TOKEN], None, private,
+        max_bytes=128 * 1024, deadline=deadline,
     )
     if (
         status != 200
