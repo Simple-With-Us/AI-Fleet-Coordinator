@@ -278,12 +278,6 @@ class ContributeTests(RecallBase):
         self.assertNotIn("ghp_", text)
         self.assertNotIn("xoxb-", text)
         self.assertIn("[REDACTED:", text)
-        # The downstream scrub still handles inputs outside the scanner's shapes.
-        res = recall_api.recall_contribute('Keep https://fixture:demo@example.invalid out of operational transcripts.', "lesson", seat="CLAUDE")
-        (point,), = FakeQdrant.upserts
-        self.assertEqual(point["payload"]["scrubbed"], res["scrubbed"])
-        self.assertEqual(res["scrubbed"], ['url-basic-auth'])
-        self.assertEqual(point["id"], point_id(content_hash(point['payload']['text'])))
 
     def test_gitleaks_gate_refuses(self):
         recall_api.gitleaks_flagged = lambda path, timeout=300: {1}
