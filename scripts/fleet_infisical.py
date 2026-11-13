@@ -238,7 +238,7 @@ def check_path(path: str) -> str:
 
 
 def check_name(name: str) -> str:
-    if not NAME_RE.match(name or ""):
+    if not isinstance(name, str) or not NAME_RE.fullmatch(name):
         raise UsageError("bad key name:  use letters, digits and underscores only")
     return name
 
@@ -899,7 +899,7 @@ def check_writable(name: str, path: str) -> None:
     names one seat's folder and not a prefix of it.
     """
     for folder, pattern in WRITE_ALLOWLIST:
-        if re.fullmatch(folder, path) and re.match(pattern, name):
+        if re.fullmatch(folder, path) and re.fullmatch(pattern, name):
             return
     raise SecretsError(
         "set refused:  {} at {} is not on the built-in write allowlist ({});  widening it needs a code change".format(
@@ -985,7 +985,7 @@ class WriteIntent(namedtuple("_WriteIntent", "state_dir purpose request_id creat
             or not isinstance(purpose, str)
             or re.fullmatch(r"[a-z][a-z0-9-]{0,79}", purpose) is None
             or not valid_id
-            or type(created_at_ms) is not int or created_at_ms <= 0
+            or type(created_at_ms) is not int or not 0 < created_at_ms <= (1 << 63) - 1
         ):
             raise SecretsError("write-intent-invalid", 2)
         return super().__new__(cls, directory, purpose, request_id, created_at_ms)
@@ -1218,6 +1218,7 @@ def _write_finish_readback(ledger, namespace, intent, record, token, env, deadli
 def _write_context(name, path, env, intent, timeout):
     if not isinstance(intent, WriteIntent):
         raise SecretsError("write-intent-required", 2)
+    WriteIntent(*intent)  # Validate tuple reconstruction helpers at the public boundary too.
     refusal = environment_refusal(env)
     if refusal:
         raise SecretsError(refusal, 2)

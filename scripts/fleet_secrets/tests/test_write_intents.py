@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
@@ -18,7 +19,7 @@ from urllib.error import URLError
 
 import fleet_infisical as core
 
-PROJECT = "00000000-0000-4000-8000-000000000001"
+PROJECT = str(uuid.uuid4())
 PATH = "/linear"
 NAME = "CACHE_CODEX"
 
@@ -413,7 +414,7 @@ class WriteIntentTests(unittest.TestCase):
 
     def test_same_uuid_cannot_bind_a_second_folder_provider_or_project(self):
         self.put()
-        for key, value in ((core.ENV_PROJECT, "00000000-0000-4000-8000-000000000002"),
+        for key, value in ((core.ENV_PROJECT, str(uuid.uuid4())),
                            (core.ENV_API, "https://another.example/api")):
             with self.subTest(key=key), mock.patch.dict(self.env, {key: value}):
                 self.assert_outcome("intent_conflict", self.put)
@@ -456,6 +457,21 @@ class WriteIntentTests(unittest.TestCase):
         for request_id in ("bad", "", None):
             with self.assertRaisesRegex(core.SecretsError, "write-intent-invalid"):
                 core.WriteIntent(self.directory, "test-writer", request_id, 1)
+        for created in (0, True, 1 << 63):
+            with self.assertRaisesRegex(core.SecretsError, "write-intent-invalid"):
+                core.WriteIntent(self.directory, "test-writer", self.intent.request_id, created)
+        with self.assertRaisesRegex(core.SecretsError, "write-intent-invalid"):
+            self.put(self.intent._replace(request_id="malformed"))
+        self.assertFalse(self.directory.exists())
+        self.assertEqual(self.calls, [])
+
+    def test_trailing_newline_name_is_refused_by_both_shared_gates_before_state_or_provider(self):
+        with self.assertRaises(core.SecretsError):
+            core.check_name(NAME + "\n")
+        with self.assertRaises(core.SecretsError):
+            core.check_writable(NAME + "\n", PATH)
+        with self.assertRaises(core.SecretsError):
+            core.put_secret(NAME + "\n", PATH, self.value, self.env, intent=self.intent)
         self.assertFalse(self.directory.exists())
         self.assertEqual(self.calls, [])
 
@@ -481,7 +497,7 @@ class ReadOnlyInstallTests(unittest.TestCase):
             target = Path(root) / "fleet_infisical.py"
             target.write_bytes(Path(core.__file__).read_bytes())
             program = r'''
-import builtins, sys
+import builtins, sys, uuid
 sys.path.insert(0, sys.argv[1])
 original = builtins.__import__
 def guarded(name, *args, **kwargs):
@@ -490,7 +506,7 @@ def guarded(name, *args, **kwargs):
     return original(name, *args, **kwargs)
 builtins.__import__ = guarded
 import fleet_infisical as f
-project = '00000000-0000-4000-8000-000000000001'
+project = str(uuid.uuid4())
 def api(method, path, token, body, env, **kwargs):
     if path == '/v2/service-token':
         return 200, dict(workspace=project, permissions=['read'], scopes=[dict(environment='prod', secretPath='/')], expiresAt='2099-01-01T00:00:00Z')

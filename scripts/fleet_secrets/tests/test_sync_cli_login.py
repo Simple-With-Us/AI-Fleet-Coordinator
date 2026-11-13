@@ -4,6 +4,7 @@ import io
 import secrets
 import tempfile
 import unittest
+import uuid
 from pathlib import Path
 from unittest import mock
 
@@ -11,7 +12,7 @@ from fleet_secrets import core
 from fleet_secrets import sync_cli_login as sync
 
 PATH = "/cli-logins/OPENCODE"
-PROJECT = "00000000-0000-4000-8000-000000003b6c"
+PROJECT = str(uuid.uuid4())
 
 
 class SyncTests(unittest.TestCase):
@@ -95,7 +96,7 @@ class SyncTests(unittest.TestCase):
         self.assertIn("write-receipt-invalid", err)
 
     def test_wrong_receipt_uuid_or_creation_time_is_not_reported_as_synced(self):
-        for field, value in (("receipt_id", "00000000-0000-4000-8000-000000000001"),
+        for field, value in (("receipt_id", str(uuid.uuid4())),
                              ("receipt_time", 1)):
             with self.subTest(field=field):
                 setattr(self, field, value)
