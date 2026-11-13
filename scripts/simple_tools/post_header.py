@@ -22,6 +22,38 @@ _SENDER = re.compile(
     r"(?:\s*:\s*(?P<thread>[A-Za-z0-9][A-Za-z0-9.-]*))?"
 )
 _OPERATOR_THREAD = re.compile(r"[A-Z]{1,2}[.-]\d+[.-][MSC]")
+_BODY_HEADER = re.compile(r"^(?P<lead>(?:(?:👀|:eyes:)[ \t]*)?)\[(?P<inner>[^\r\n\[\]]+)\]")
+
+
+def _pr_body_prefix(text: str) -> int | None:
+    """Bound flat criteria to 32 lines/8 KiB before a blank-separated, column-zero envelope."""
+    cursor = size = 0
+    saw_bullet = separated = False
+    for _ in range(32):
+        chunk = text[cursor : cursor + 8193]
+        newline = chunk.find("\n")
+        line = (chunk if newline < 0 else chunk[:newline]).removesuffix("\r")
+        bullet = re.fullmatch(r"[-*+] ([^\r\n]+)", line)
+        if bullet:
+            payload = re.sub(r"^\[[ xX]\][ \t]+", "", bullet.group(1).lstrip(" \t"))
+            if newline < 0 or not payload or re.match(r"(?:>|<|`{3}|~{3})", payload):
+                return None
+            saw_bullet, separated = True, False
+        elif line.strip(" \t"):
+            return None if saw_bullet and not separated else cursor
+        elif newline < 0:
+            return cursor
+        else:
+            separated = True
+        consumed = chunk[: newline + 1]
+        try:
+            size += len(consumed.encode("utf-8"))
+        except UnicodeError:
+            return None
+        if size > 8192:
+            return None
+        cursor += len(consumed)
+    return None if saw_bullet and not separated else cursor
 
 
 def normalize_header(text: str, *, seat: str | None = None, context: str = "message") -> str:
@@ -30,13 +62,20 @@ def normalize_header(text: str, *, seat: str | None = None, context: str = "mess
     Repo commas take one hair space; recipient/platform commas take two.  A real Operator
     letter identifies the thread, so its sender never carries a runtime session suffix.
     Legacy transport-only tags remain readable and keep their correlation fragment.  GitHub PR
-    context omits repositories and preserves the literal Kody command line."""
-    if context not in ("message", "github-pr"):
+    context omits repositories and preserves the literal Kody command line.  Only explicit PR
+    body context permits a bounded initial readiness-bullet block before the envelope."""
+    if context not in ("message", "github-pr", "github-pr-body"):
         raise ValueError("unknown header context")
-    command = re.match(r"^@kody start-review\r?\n", text) if context == "github-pr" else None
+    is_pr = context != "message"
+    command = re.match(r"^@kody start-review\r?\n", text) if is_pr else None
     prefix = command.group(0) if command else ""
+    if context == "github-pr-body" and not command:
+        end = _pr_body_prefix(text)
+        if end is None:
+            return text
+        prefix = text[:end]
     content = text[len(prefix) :]
-    match = _HEADER.match(content)
+    match = (_BODY_HEADER if context == "github-pr-body" else _HEADER).match(content)
     if not match:
         return text
     parts = re.split(r"\s*(?:→|->)\s*", match.group("inner"), maxsplit=1)
@@ -60,7 +99,7 @@ def normalize_header(text: str, *, seat: str | None = None, context: str = "mess
     inner = sender.group("seat") + transport
     if thread:
         inner += ":" + AFTER_COLON + thread
-    if repos and context != "github-pr":
+    if repos and not is_pr:
         inner += BEFORE_FOLDER + "📁" + AFTER_FOLDER + REPO_SEPARATOR.join(repos)
     if peers:
         inner += ARROW + RECIPIENT_SEPARATOR.join(peers)
