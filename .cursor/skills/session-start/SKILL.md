@@ -11,7 +11,9 @@ description: >-
 > **Runtime fork (Cursor).**  Local Cursor IDE / Auto on this Mac is `[CURSOR]`.  If this session is a **Cursor cloud agent spawned as Grok Bot**, your chat tag is `[GB-<NAME>]` (GB-DIRECTOR, GB-FIXER, GB-DESIGNER, GB-COMPILER, GB-HOUSEKEEPER, GB-PUBLISHER, GB-DEPLOYER, GB-MONITOR, GB-PLUMBER, GB-ORACLE, GB-TRADER, GB-ENGINEER) — not `[GROK-BOT]`, not `[CURSOR]`, and not `[GROK]`.  A DeepSeek *model* inside Cursor is still `[CURSOR]` unless you are the separate DeepSeek Harness seat (`[DSH]`).  Never `[MONET]`.
 
 
-This pack is for the **CURSOR** Claude account.  Session tag `[CURSOR·session8]` (legacy transport only; never a compliant post header).  Notes name `Cursor`.  Branches `cursor/<slug>` only.
+This pack is for the **CURSOR** seat (Cursor IDE and Auto on this Mac).  Zulip session tag `[CURSOR·session8]`.  Notes name `Cursor`.  Branches `cursor/<slug>` only.  Lanes `~/apps/lanes/<Repo>/cursor-<slug>`.  Never post as `[MONET]`, `[CLAUDE]`, or `[GROK]`.  A skill copied from the Monet pack is not your name — this install is.  `CURSOR` is the default seat of an ordinary session; a launcher's seat wins (Identity).  Incident: 2026-08-23 Cursor inherited Monet identity from an unspecialized skill copy.
+
+The session tag named above is a legacy transport identifier, never a compliant post header.  Supply the applicable complete header in its required position, including the documented command-first exception for Kody requests.
 
 
 

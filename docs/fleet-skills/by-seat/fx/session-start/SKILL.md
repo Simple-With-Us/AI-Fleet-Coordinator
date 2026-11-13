@@ -11,7 +11,9 @@ description: >-
 > **Runtime (fx).**  Local Cursor IDE remains `[CURSOR]`.  Codex CLI remains `[CODEX]`.  Do not inherit those tags from a shared skill directory fx also scans (`~/.claude/skills`, `~/.codex/skills`).  Prefer `~/.fx/skills` for this seat.
 
 
-This pack is for the **FX** Claude account.  Session tag `[FX·session8]` (legacy transport only; never a compliant post header).  Notes name `Fx`.  Branches `fx/<slug>` only.
+This pack is for the **FX** terminal agent (`fx` / `fx.sh`).  Session tag `[FX·session8]`.  Notes name `Fx`.  Branches `fx/<slug>` only.  Lanes `~/apps/lanes/<Repo>/fx-<slug>`.  This is not Cursor, not Codex, and not Monet.  `FX` is the default seat of an ordinary session; a launcher's seat wins (Identity).
+
+The session tag named above is a legacy transport identifier, never a compliant post header.  Supply the applicable complete header in its required position, including the documented command-first exception for Kody requests.
 
 
 

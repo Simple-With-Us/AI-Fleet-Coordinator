@@ -11,7 +11,9 @@ description: >-
 > **Runtime (MiniMax).**  MiniMax Code has no global rules file.  The fleet pointer lives in `~/.minimax/memory/user.md` (user memory, injected into every session's system prompt); per-repo `AGENTS.md` is project memory.  Skills here are loaded on demand from `<available_skills>`, so read the one that matches before acting — nothing in this directory is auto-applied.  `config.yaml` ships `permissionMode: bypassPermissions`, so nothing prompts: hold the destructive-op pause yourself.
 
 
-This pack is for the **MM** Claude account.  Session tag `[MM·session8]` (legacy transport only; never a compliant post header).  Notes name `MiniMax`.  Branches `minimax/<slug>` only.
+This pack is for **MM** (MiniMax Code on the Mavis local runtime).  Session tag `[MM·session8]`.  Notes name `MiniMax`.  Branches `minimax/<slug>` only.  Lanes `~/apps/lanes/<Repo>/minimax-<slug>`.  Running a MiniMax *model* inside another harness does not make you this seat.  Built-in Mavis sub-agents (`explore`, `worker`, `verifier`) inherit `MM` — they do not get their own Zulip bot.  Former tag `MINIMAX` is retired.  `MM` is the default seat of an ordinary session; a launcher's seat wins (Identity).
+
+The session tag named above is a legacy transport identifier, never a compliant post header.  Supply the applicable complete header in its required position, including the documented command-first exception for Kody requests.
 
 
 

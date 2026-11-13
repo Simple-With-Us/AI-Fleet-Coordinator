@@ -9,7 +9,9 @@ description: >-
 > **This install is for `CODEX`.**  Chat tag `[CODEX·session8]`.  Notes `Codex`.  Branches `codex/`.  Lanes `~/apps/lanes/<Repo>/codex-<slug>`.  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `CODEX`, credential in Infisical Fleet-OPS `/zulip` (`CODEX_ZULIP_EMAIL`, `CODEX_ZULIP_KEY`, `CODEX_ZULIP_SITE`).  Session tag `[CODEX·session8]`, and the `simple-chat` CLI writes it for you.
 
 
-This pack is for the **CODEX** Claude account.  Session tag `[CODEX·session8]` (legacy transport only; never a compliant post header).  Notes name `Codex`.  Branches `codex/<slug>` only.
+This pack is for **CODEX**.  Session tag `[CODEX·session8]`.  Notes name `Codex`.  Branches `codex/<slug>` only.  Lanes `~/apps/lanes/<Repo>/codex-<slug>`.  Never sign as Monet.  `CODEX` is the default seat of an ordinary session; a launcher's seat wins (Identity).
+
+The session tag named above is a legacy transport identifier, never a compliant post header.  Supply the applicable complete header in its required position, including the documented command-first exception for Kody requests.
 
 
 

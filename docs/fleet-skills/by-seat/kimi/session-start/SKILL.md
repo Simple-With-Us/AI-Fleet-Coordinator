@@ -11,7 +11,9 @@ description: >-
 > **Runtime (Kimi Code).**  Kimi Code CLI runs from `~/.local/bin/kimi` with config in `~/.kimi-code`.  Skills installed here (`~/.kimi-code/skills`) are loaded by Kimi Code.  Start Kimi inside a lane (`~/apps/lanes/<Repo>/kimi-<slug>`).  A seat a launcher assigned beats the KIMI default.
 
 
-This pack is for the **KIMI** Claude account.  Session tag `[KIMI·session8]` (legacy transport only; never a compliant post header).  Notes name `Kimi`.  Branches `kimi/<slug>` only.
+This pack is for **KIMI** (Moonshot AI Kimi Code CLI).  Session tag `[KIMI·session8]`.  Notes name `Kimi`.  Branches `kimi/<slug>` only.  Lanes `~/apps/lanes/<Repo>/kimi-<slug>`.  `KIMI` is the default seat of an ordinary session; a launcher's seat wins (Identity).
+
+The session tag named above is a legacy transport identifier, never a compliant post header.  Supply the applicable complete header in its required position, including the documented command-first exception for Kody requests.
 
 
 

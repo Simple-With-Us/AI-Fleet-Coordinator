@@ -8,7 +8,9 @@ description: DSH is retired.  Do not start a DeepSeek Harness session.  Do not
 > **Retired seat.**  DSH (DeepSeek Harness) is retired (2026-09-19): use `CLUTCH` for `Simple-With-Us/Clutch`.  Do not take work as DSH and do not install this pack to `~/.deepseek/skills`.  This catalog copy is inactive.
 
 
-This pack is for the **DSH** Claude account.  Session tag `[DSH·session8]` (legacy transport only; never a compliant post header).  Notes name `DeepSeek Harness`.  Branches `deepseek/<slug>` only.
+This pack is for the retired **DSH** (DeepSeek Harness) seat.  Use **CLUTCH** for `Simple-With-Us/Clutch` (DSH plus MiniMax, formerly Harness).  Notes name `DeepSeek Harness`.  Branches `deepseek/<slug>` stay readable.  A DeepSeek *model* inside Cursor is `[CURSOR]`.  Former tag `DEEPSEEK` is retired.  DSH has no Zulip bot.  Do not take new work as DSH.
+
+The session tag named above is a legacy transport identifier, never a compliant post header.  Supply the applicable complete header in its required position, including the documented command-first exception for Kody requests.
 
 
 

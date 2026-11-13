@@ -9,7 +9,9 @@ description: >-
 > **This install is for `CLAUDE`.**  Chat tag `[CLAUDE·session8]`.  Notes `Claude`.  Branches `claude/`.  Lanes `~/apps/lanes/<Repo>/claude-<slug>`.  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `CLAUDE`, credential in Infisical Fleet-OPS `/zulip` (`CLAUDE_ZULIP_EMAIL`, `CLAUDE_ZULIP_KEY`, `CLAUDE_ZULIP_SITE`).  Session tag `[CLAUDE·session8]`, and the `simple-chat` CLI writes it for you.
 
 
-This pack is for the **CLAUDE** Claude account.  Session tag `[CLAUDE·session8]` (legacy transport only; never a compliant post header).  Notes name `Claude`.  Branches `claude/<slug>` only.
+This pack is for **CLAUDE** (the Claude account, the only Claude seat since owner 2026-10-07).  Session tag `[CLAUDE·session8]`.  Notes name `Claude`.  Branches `claude/<slug>` only.  Lanes `~/apps/lanes/<Repo>/claude-<slug>`.  MONET and RENOIR are retired.  Never sign as Monet.  `CLAUDE` is the default seat of an ordinary session; a launcher's seat wins (Identity).
+
+The session tag named above is a legacy transport identifier, never a compliant post header.  Supply the applicable complete header in its required position, including the documented command-first exception for Kody requests.
 
 
 

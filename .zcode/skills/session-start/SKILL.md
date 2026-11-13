@@ -11,7 +11,9 @@ description: >-
 > **Runtime (Z Code).**  Z Code desktop IDE (`/Applications/ZCode.app`) with config in `~/.zcode`.  Skills installed here (`~/.zcode/skills`) are loaded by Z Code.  Start Z Code inside a lane (`~/apps/lanes/<Repo>/zcode-<slug>`).  A seat a launcher assigned beats the ZC default.
 
 
-This pack is for the **ZC** Claude account.  Session tag `[ZC·session8]` (legacy transport only; never a compliant post header).  Notes name `ZCode`.  Branches `zcode/<slug>` only.
+This pack is for **ZC** (Z Code desktop IDE by Z.ai / Zhipu AI).  Session tag `[ZC·session8]`.  Notes name `ZCode`.  Branches `zcode/<slug>` only.  Lanes `~/apps/lanes/<Repo>/zcode-<slug>`.  `ZC` is the default seat of an ordinary session; a launcher's seat wins (Identity).
+
+The session tag named above is a legacy transport identifier, never a compliant post header.  Supply the applicable complete header in its required position, including the documented command-first exception for Kody requests.
 
 
 

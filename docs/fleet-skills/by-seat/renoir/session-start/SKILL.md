@@ -8,7 +8,9 @@ description: RENOIR is retired.  Do not start a Renoir session.  Do not take w
 > **Retired seat.**  Owner directive 2026-10-07: the seat never opened, and the Renoir Claude account and app are no longer used.  `CLAUDE` is the only Claude seat.  Do not install to `~/.renoir/skills`.  Do not take fleet work as RENOIR.  This catalog copy is inactive.
 
 
-This pack is for the **RENOIR** Claude account.  Session tag `[RENOIR·session8]` (legacy transport only; never a compliant post header).  Notes name `Renoir`.  Branches `renoir/<slug>` only.
+This pack is for the retired **RENOIR** seat (the seat never opened; owner 2026-10-07).  Notes name `Renoir`.  Branches `renoir/<slug>` stay readable.  Renoir is not Monet and not Claude.  `CLAUDE` is the only Claude seat.  Do not take fleet work as RENOIR.
+
+The session tag named above is a legacy transport identifier, never a compliant post header.  Supply the applicable complete header in its required position, including the documented command-first exception for Kody requests.
 
 
 

@@ -8,7 +8,9 @@ description: MONET is retired.  Do not start a Monet session.  Do not take wor
 > **Retired seat.**  Owner directive 2026-10-07: the Monet Claude account and app are no longer used, and `CLAUDE` is the only Claude seat.  Do not take work as MONET, do not leave MONET In Progress, and do not install this pack anywhere.  This catalog copy is inactive.
 
 
-This pack is for the **MONET** Claude account.  Session tag `[MONET·session8]` (legacy transport only; never a compliant post header).  Notes name `Monet`.  Branches `monet/<slug>` only.
+This pack is for the retired **MONET** Claude account (owner 2026-10-07: the account and app are no longer used).  Historical session tag `[MONET·session8]`, with no Zulip bot.  Notes name `Monet`.  Branches `monet/<slug>` stay readable.  `CLAUDE` is the only Claude seat.  Do not take new work as MONET.
+
+The session tag named above is a legacy transport identifier, never a compliant post header.  Supply the applicable complete header in its required position, including the documented command-first exception for Kody requests.
 
 
 

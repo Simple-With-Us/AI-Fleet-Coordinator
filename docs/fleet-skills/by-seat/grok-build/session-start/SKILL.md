@@ -11,7 +11,9 @@ description: >-
 > **Runtime fork (Grok).**  Mac Grok TUI / CLI is `[GROK]`, and so is Grok Build: one seat (owner 2026-10-08), and everything is signed `GROK`.  Its Zulip display name is `Grok`.  GROK followed by BUILD, any letter case, with any non-letter, non-digit symbols between or after (GROK-BUILD, Grok (Build), grok_build), is an alias for GROK (owner 2026-10-10): the tools accept it as a seat name and sign GROK, so do not write it as a tag, a branch prefix or a lane folder.  Old `grok-build/` branches stay readable.  Grok Bot (Cursor cloud) uses `[GB-<NAME>]` role tags, not this pack and not `[GROK-BOT]`.  Never `[MONET]`.
 
 
-This pack is for the **GROK** Claude account.  Session tag `[GROK·session8]` (legacy transport only; never a compliant post header).  Notes name `Grok`.  Branches `grok/<slug>` only.
+This pack is for the **GROK** seat in its Grok Build TUI / App Builder runtime: Grok Build and the Mac Grok TUI / CLI are ONE seat, and GROK-BUILD (in any spelling) is only an alias for it.  Session tag `[GROK·session8]`.  Notes name `Grok`.  Branches `grok/<slug>` only.  Lanes `~/apps/lanes/<Repo>/grok-<slug>`.  Never sign as Monet or Grok Bot.  `GROK` is the default seat of an ordinary session; a launcher's seat wins (Identity).
+
+The session tag named above is a legacy transport identifier, never a compliant post header.  Supply the applicable complete header in its required position, including the documented command-first exception for Kody requests.
 
 
 
