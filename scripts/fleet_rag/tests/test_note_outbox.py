@@ -183,6 +183,26 @@ class ReceiverTests(unittest.TestCase):
 
 
 class ProviderReadTests(unittest.TestCase):
+    def test_coding_metadata_cap_precedes_provider_property_reads_and_refuses_overcap_before_enqueue(self):
+        from fleet_rag import notes_export
+        row=notes_export.US.join(('x-coredata://ABC/ICNote/p1','Title','modified','created'))+notes_export.RS
+        with tempfile.TemporaryDirectory() as temporary,mock.patch.object(notes_export,'_osascript',return_value=row) as run:
+            result=notes_export.list_current_coding_metadata()
+            self.assertEqual(len(result),1)
+            script=run.call_args.args[0]
+            self.assertIn('folder "Coding" of account "iCloud"',script)
+            self.assertIn('set metadataLimit to 10000',script)
+            self.assertIn('set outputLimit to 2097152',script)
+            self.assertLess(script.index('if (count of notes of f) > metadataLimit'),script.index('set ids to id of every note of f'))
+            self.assertNotIn('body of',script)
+            self.assertEqual(run.call_args.kwargs,{'timeout':15,'isolated_env':True})
+            run.return_value=row*(notes_export.MAX_CODING_NOTES+1)
+            with mock.patch.object(box,'enqueue_id') as enqueue,mock.patch.object(notes_export,'read_current_coding_note') as body_reader:
+                with self.assertRaisesRegex(notes_export.NotesUnavailable,'coding-metadata-too-large'):
+                    box.reconcile_coding(root=Path(temporary)/'outbox')
+            enqueue.assert_not_called();body_reader.assert_not_called()
+            self.assertFalse((Path(temporary)/'outbox').exists())
+
     def test_read_is_coding_only_bounded_and_revision_includes_content(self):
         from fleet_rag import notes_export
         raw_id='x-coredata://ABC/ICNote/p1'

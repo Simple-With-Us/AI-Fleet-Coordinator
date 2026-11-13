@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import subprocess
 import tempfile
 import unittest
@@ -51,7 +52,7 @@ class LibraryTests(unittest.TestCase):
         (self.docs/'legacy.md').write_bytes(self.raw)
         (self.docs/'unique.txt').write_text('A unique legacy operational lesson.')
         result=self.read()
-        self.assertEqual([d.doc_id for d in result],['doc/library/legacy/unique.txt'])
+        self.assertEqual([d.doc_id for d in result],['doc/library/legacy/' + hashlib.sha256((self.docs/'unique.txt').read_bytes()).hexdigest()])
         self.assertEqual(set(self.document.extra['source_aliases']),{str(child/'documents/docs/current.md'),str(self.docs/'legacy.md')})
 
     def test_different_historical_body_remains_a_separate_document(self):
@@ -61,6 +62,57 @@ class LibraryTests(unittest.TestCase):
         self.assertTrue(result[0].doc_id.startswith('doc/library/history/'))
         self.assertIn('previous authoritative version',result[0].text_markdown)
         self.assertNotIn('source_aliases',self.document.extra)
+
+    def test_missing_generated_content_marks_source_incomplete_but_absent_manifest_does_not(self):
+        child,_=self.collection()
+        missing=child/'documents/docs/current.md'
+        missing.unlink()
+        legacy=self.docs/'ordinary-legacy';legacy.mkdir()
+        (legacy/'lesson.txt').write_text('A legacy child without a manifest remains readable.')
+        sources.take_warnings();sources.take_source_read_receipt('doc')
+        with mock.patch.object(sources.mirror,'configured_root',return_value=None):
+            list(sources.iter_docs(fleet_repo=self.root/'absent',fleet_ops=self.root/'absent-ops',extra=[],code_dir=self.code,apps_dir=None,grok_home=None))
+        receipt=sources.take_source_read_receipt('doc')
+        self.assertFalse(receipt['source_complete'])
+        self.assertTrue(any('invalid or unreadable generated' in warning for warning in sources.take_warnings()))
+        missing.write_bytes(self.raw)
+        with mock.patch.object(sources.mirror,'configured_root',return_value=None):
+            list(sources.iter_docs(fleet_repo=self.root/'absent',fleet_ops=self.root/'absent-ops',extra=[],code_dir=self.code,apps_dir=None,grok_home=None))
+        self.assertTrue(sources.take_source_read_receipt('doc')['source_complete'])
+        self.assertFalse(sources.take_warnings())
+
+    def test_same_relative_path_in_server_and_fresh_mirror_keeps_both_bodies_through_ingest(self):
+        from fleet_rag import ingest, mirror
+        from fleet_rag.tests.test_ingest import FakeQdrant
+        mirrored=self.root/'mirror'
+        legacy=mirrored/'docs/legacy';legacy.mkdir(parents=True)
+        bodies=('A unique server operational handoff with durable instructions.',
+                'A distinct Mac operational handoff with historical decisions.')
+        (self.docs/'handoff.md').write_text(bodies[0])
+        (legacy/'handoff.md').write_text(bodies[1])
+        (legacy/'exact-server-copy.md').write_text(bodies[0])
+        def generate(limit=None):
+            return sources.iter_docs(fleet_repo=self.root/'absent',fleet_ops=self.root/'absent-ops',extra=[],code_dir=self.code,apps_dir=None,grok_home=None,limit=limit)
+        qd=FakeQdrant()
+        with mock.patch.object(mirror,'configured_root',return_value=mirrored),mock.patch.object(mirror,'mirror_status',return_value=SimpleNamespace(fresh=True)),mock.patch.object(ingest,'GENERATORS',{'doc':generate}),mock.patch.object(ingest,'embed',side_effect=lambda cfg,texts:[[0.1]*4 for _ in texts]),mock.patch.object(ingest,'gitleaks_gate',return_value=set()),mock.patch.object(ingest,'EMBED_RATE',1e9):
+            docs=list(generate())
+            report=ingest.run('doc',prune=False,heartbeat=False,cfg={'fixture':True},qd=qd,state_path=self.root/'state.json',last_run_path=self.root/'last.json',log_path=self.root/'log.jsonl',log=lambda *_args:None)
+        histories=[doc for doc in docs if doc.doc_id.startswith('doc/library/legacy/')]
+        self.assertEqual({doc.text_markdown for doc in histories},set(bodies))
+        self.assertEqual(len(histories),2)
+        for doc in histories:
+            digest=hashlib.sha256(doc.text_markdown.encode()).hexdigest()
+            self.assertEqual(doc.doc_id,'doc/library/legacy/'+digest)
+            self.assertEqual(doc.extra['source_sha256'],digest)
+            self.assertEqual(doc.extra['library_relative_path'],'handoff.md')
+        server=next(doc for doc in histories if doc.text_markdown==bodies[0])
+        self.assertEqual(server.extra['source_aliases'],[str(legacy/'exact-server-copy.md')])
+        self.assertTrue(report['ok'],report['errors'])
+        self.assertTrue(report['source_read_receipts']['doc']['source_complete'])
+        self.assertEqual(report['per_source']['doc']['docs_seen'],3)
+        self.assertEqual(len(qd.points),3)
+        for body in bodies:
+            self.assertTrue(any(body in point['payload']['text'] for point in qd.points.values()))
 
     def test_invalid_last_manifest_record_commits_no_partial_aliases(self):
         self.collection(record={'documents/../../escape.md':{'source_path':'../../escape.md','sha256':'0'*64}})

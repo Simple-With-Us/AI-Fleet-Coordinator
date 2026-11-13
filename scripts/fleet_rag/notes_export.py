@@ -40,6 +40,8 @@ OSA_TIMEOUT = 600
 CACHE_VERSION = 2     # v1 records carried the raw "html" body and unscrubbed text; never served
 CACHE_DIR_MODE = 0o700
 CACHE_FILE_MODE = 0o600
+MAX_CODING_NOTES = 10000
+MAX_CODING_METADATA_BYTES = 2 * 1024 * 1024
 
 
 class NotesUnavailable(RuntimeError):
@@ -51,8 +53,13 @@ class NotesUnavailable(RuntimeError):
 _META_SCRIPT = """
 set US to (ASCII character 31)
 set RS to (ASCII character 30)
+set metadataLimit to %(maximum_notes)d
+set outputLimit to %(maximum_output)d
 tell application "Notes"
   set f to folder "%(folder)s" of account "%(account)s"
+  if metadataLimit > 0 then
+    if (count of notes of f) > metadataLimit then error "coding-metadata-too-large"
+  end if
   set ids to id of every note of f
   set names to name of every note of f
   set mods to modification date of every note of f
@@ -67,6 +74,9 @@ repeat with i from 1 to count of ids
   if m is not missing value then set ms to ((m as «class isot») as string)
   if c is not missing value then set cs to ((c as «class isot») as string)
   set out to out & (item i of ids) & US & (item i of names) & US & ms & US & cs & RS
+  if outputLimit > 0 then
+    if (length of out) > outputLimit then error "coding-metadata-too-large"
+  end if
 end repeat
 return out
 """
@@ -185,7 +195,8 @@ def _records(raw: str) -> list[list[str]]:
 
 def list_notes(folder: str = FOLDER, account: str = ACCOUNT) -> list[dict]:
     """Metadata for every note in the folder, in Notes' own order: id, name, modified, created."""
-    raw = _osascript(_META_SCRIPT % {"folder": folder, "account": account})
+    raw = _osascript(_META_SCRIPT % {"folder": folder, "account": account,
+                                    "maximum_notes": 0, "maximum_output": 0})
     out = []
     for rec in _records(raw):
         if len(rec) < 4:
@@ -197,20 +208,22 @@ def list_notes(folder: str = FOLDER, account: str = ACCOUNT) -> list[dict]:
 
 def list_current_coding_metadata() -> list[dict]:
     """Bounded metadata only, for changed-note reconciliation in the existing runner."""
-    script = _META_SCRIPT % {'folder': 'Coding', 'account': 'iCloud'}
-    script = script.replace('set ids to id of notes of f', 'if (count of notes of f) > 10000 then error "coding-metadata-too-large"\n  set ids to id of notes of f')
-    script = script.replace('end repeat\nreturn out', '  if (length of out) > 2097152 then error "coding-metadata-too-large"\nend repeat\nreturn out')
+    script = _META_SCRIPT % {'folder': 'Coding', 'account': 'iCloud',
+                            'maximum_notes': MAX_CODING_NOTES,
+                            'maximum_output': MAX_CODING_METADATA_BYTES}
     try:
         raw = _osascript(script, timeout=15, isolated_env=True)
     except Exception:
         raise NotesUnavailable('coding-metadata-unavailable') from None
-    if len(raw.encode()) > 2 * 1024 * 1024:
+    if len(raw.encode()) > MAX_CODING_METADATA_BYTES:
         raise NotesUnavailable('coding-metadata-too-large')
     result = []
     for record in _records(raw):
         if len(record) != 4:
             raise NotesUnavailable('coding-metadata-invalid')
         result.append(dict(zip(('id', 'name', 'modified', 'created'), record)))
+        if len(result) > MAX_CODING_NOTES:
+            raise NotesUnavailable('coding-metadata-too-large')
     return result
 
 

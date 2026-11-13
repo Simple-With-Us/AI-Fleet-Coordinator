@@ -321,6 +321,8 @@ def library_documents(root, repositories, canonical, make_doc, excluded, warn, k
                 hashes.update(pending_hashes); shared.update(pending_hashes)
                 yield from historical
             except FileNotFoundError:
+                if child in generated_collections:
+                    warn('doc: invalid or unreadable generated manifest/content; no aliases trusted')
                 continue
             except (ValueError, TypeError, KeyError, OSError, UnicodeError):
                 warn('doc: invalid or unreadable generated manifest/content; no aliases trusted')
@@ -346,7 +348,7 @@ def library_documents(root, repositories, canonical, make_doc, excluded, warn, k
                 original.extra.setdefault('source_aliases', []).append(str(path))
                 continue
             doc = make_doc(path)
-            doc.doc_id = 'doc/library/legacy/' + relative
+            doc.doc_id = 'doc/library/legacy/' + hashlib.sha256(data).hexdigest()
             doc.text_markdown = text
             doc.extra.update(source_sha256=hashlib.sha256(data).hexdigest(), library_relative_path=relative)
             if path.suffix.casefold() == '.pdf':
