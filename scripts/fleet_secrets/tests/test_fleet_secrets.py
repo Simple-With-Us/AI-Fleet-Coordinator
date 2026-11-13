@@ -187,9 +187,10 @@ class Base(unittest.TestCase):
 
 class GetTests(Base):
     def test_get_prints_exact_value_without_newline(self):
-        self.use(World())
+        world = self.use(World())
         code, out, err = self.call("get", "ALPHA")
         self.assertEqual((code, out, err), (0, VAL_A, ""))
+        self.assertEqual(world.fetches[0][5], ("ALPHA",))
 
     def test_get_several_names_prints_one_json_object(self):
         w = self.use(World())

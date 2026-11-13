@@ -304,7 +304,7 @@ final class KnobFolderTests: XCTestCase {
                                    engineRoot: URL(fileURLWithPath: "/test/engine"))
         let groups = try secrets.secretNamesGrouped(paths: ["/wake-router"], project: FleetSecrets.knobProject)
         XCTAssertEqual(groups, [SecretNameGroup(path: "/wake-router", names: ["WAKE_ROUTER_CLAUDE_KEY"])])
-        XCTAssertEqual(fake.calls.map(\.1), [["-s", "-m", "fleet_infisical_cli", "names", "--path", "/wake-router", "--project", "ai-fleet-coordinator"]])
+        XCTAssertEqual(fake.calls.map(\.1), [["-I", "/test/engine/scripts/fleet_infisical_cli.py", "names", "--path", "/wake-router", "--project", "ai-fleet-coordinator"]])
     }
 }
 

@@ -30,8 +30,12 @@ import sys
 from collections.abc import Mapping, Sequence
 from typing import TextIO
 
-import fleet_infisical as core
-from fleet_infisical import SecretsError, UsageError
+if __name__ == "__main__":
+    # Isolated absolute-path callers import only this reviewed scripts directory.
+    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+import fleet_infisical as core  # noqa: E402
+from fleet_infisical import SecretsError, UsageError  # noqa: E402
 
 USAGE = (
     "usage: fleet-secrets run [--path /] [--only NAME,NAME] -- CMD [ARG...]\n"
@@ -120,12 +124,15 @@ def cmd_get(args: Sequence[str], env: Mapping[str, str], out: TextIO) -> int:
     project, rest = _take_project(args)
     opts = _parse(rest, False, -1)
     names = [core.check_name(str(a)) for a in opts["args"]]  # type: ignore[union-attr]
-    secrets = core.fetch_all(
-        core.check_path(str(opts["path"])), env, project, allow_session=sys.stdin.isatty()
-    )
-    # One export serves the whole batch:  a caller that needs an App's id and
-    # private key pays one round trip, and the other folder values never cross
-    # into its process.  Nothing is printed unless every name resolves.
+    path = core.check_path(str(opts["path"]))
+    project_id = core.infisical_project_id(env, core.home_dir(env), project)
+    if sys.stdin.isatty() and not (env.get(core.project_token_name(project)) or "").strip():
+        # Preserve the existing explicit interactive CLI-session route only.
+        secrets = core.fetch_all(path, env, project, allow_session=True)
+    else:
+        secrets = core.fetch_project(project_id, path, env, names=tuple(names))
+    # Bound token reads request only the named keys, never the rest of the folder.
+    # Nothing is printed unless every requested name resolves.
     missing = [n for n in names if n not in secrets]
     if missing:
         raise SecretsError(

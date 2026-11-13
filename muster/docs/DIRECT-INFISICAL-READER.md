@@ -2,9 +2,9 @@
 
 This source migration is not activated.  The installed Muster binary and its working route must remain in place until this consumer has its own verified binding and the replacement has passed CI and runtime checks.
 
-Muster uses its existing engine interpreter and package directory to invoke `python3 -s -m fleet_infisical_cli`.  That command imports the shared `fleet_infisical` REST client; Swift does not implement a second HTTP reader.  The old `fleet_secrets.cli` module is a compatibility alias for the same command implementation, so existing callers retain one implementation.
+Muster uses its existing engine interpreter to invoke `python3 -I /absolute/reviewed/scripts/fleet_infisical_cli.py`.  Isolated mode excludes the current directory and ambient Python paths; the entry imports the shared `fleet_infisical` REST client from its own reviewed directory.  Swift does not implement a second HTTP reader.  The old `fleet_secrets.cli` module is a compatibility alias for the same command implementation, so existing callers retain one implementation.
 
-The bridge passes only constructor-injected, explicitly named read bindings into the bounded subprocess.  It does not inherit ambient tokens, inspect another consumer's store, persist a token, or add a legacy credential fallback.  Constructor injection proves source behavior in tests; it does not configure an app launched from Finder.  No persistent Muster runtime token store or runtime data-reader grant has been verified for this migration.
+The bridge passes only constructor-injected, explicitly named read bindings into the bounded subprocess.  It does not inherit ambient tokens, inspect another consumer's store, persist a token, or add a legacy credential fallback.  Bound named reads request only the selected keys; metadata-only names never exports values.  The compatibility CLI retains its existing explicit interactive session route, which Muster's noninteractive subprocess cannot use.  Constructor injection proves source behavior in tests; it does not configure an app launched from Finder.  No persistent Muster runtime token store or runtime data-reader grant has been verified for this migration.
 
 ## Required Bindings And Scope
 

@@ -43,8 +43,7 @@ private final class B3bCommands: CommandRunning {
     func run(_ executable: String, _ arguments: [String]) throws -> String {
         calls.append((executable, arguments))
         if let failure { throw failure }
-        let verb = arguments.starts(with: ["-s", "-m", "fleet_infisical_cli"])
-            ? arguments.dropFirst(3).first : arguments.first
+        let verb = arguments.first == "-I" ? arguments.dropFirst(2).first : arguments.first
         return replies[verb ?? ""] ?? ""
     }
     func run(_ executable: String, _ arguments: [String], environment: [String: String], timeout: TimeInterval) throws -> String {
@@ -64,8 +63,8 @@ final class SecretNamesTests: XCTestCase {
                                                        "SIMPLE_TOOLS_OPERATOR_REGISTRY_INFISICAL_TOKEN": "must-not-borrow"])
         XCTAssertEqual(try secrets.secret(named: "A_KEY"), "synthetic-return-value")
         XCTAssertEqual(fake.calls.first?.0, "/test/python3")
-        XCTAssertEqual(fake.calls.first?.1, ["-s", "-m", "fleet_infisical_cli", "get", "A_KEY"])
-        XCTAssertEqual(fake.environments.first?["PYTHONPATH"], "/tmp/example-repo/scripts")
+        XCTAssertEqual(fake.calls.first?.1, ["-I", "/tmp/example-repo/scripts/fleet_infisical_cli.py", "get", "A_KEY"])
+        XCTAssertNil(fake.environments.first?["PYTHONPATH"])
         XCTAssertEqual(fake.environments.first?["INFISICAL_TOKEN"], "explicit-test-binding")
         XCTAssertNil(fake.environments.first?["INFISICAL_WRITE_TOKEN"])
         XCTAssertNil(fake.environments.first?["SIMPLE_TOOLS_OPERATOR_REGISTRY_INFISICAL_TOKEN"])
@@ -105,7 +104,7 @@ final class SecretNamesTests: XCTestCase {
         let fake = B3bCommands(); fake.replies["names"] = "A_KEY\n"
         let secrets = FleetSecrets(commands: fake, home: b3bHome, engineRoot: b3bRoot)
         XCTAssertEqual(try secrets.secretNames(path: "/"), ["A_KEY"])
-        XCTAssertEqual(fake.calls.first?.1, ["-s", "-m", "fleet_infisical_cli", "names", "--path", "/"])
+        XCTAssertEqual(fake.calls.first?.1, ["-I", "/tmp/example-repo/scripts/fleet_infisical_cli.py", "names", "--path", "/"])
         XCTAssertFalse(fake.calls.flatMap(\.1).contains("get"))
     }
     func test_names_exit_failure_is_refused_not_a_timeout() {

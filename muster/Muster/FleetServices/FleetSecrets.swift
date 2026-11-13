@@ -202,6 +202,7 @@ public extension FleetSecrets {
     private var secretsEnvironment: [String: String] {
         guard let location else { return [:] }
         var environment = EngineRunner.childEnvironment(location: location, home: home)
+        environment.removeValue(forKey: "PYTHONPATH")
         for (name, value) in infisicalBindings where Self.readerBindingNames.contains(name) {
             environment[name] = value
         }
@@ -211,7 +212,7 @@ public extension FleetSecrets {
     private func runReader(_ arguments: [String]) throws -> String {
         guard let location else { throw FleetSecretError.notInstalled }
         return try commands.run(location.interpreter.path,
-                                ["-s", "-m", "fleet_infisical_cli"] + arguments,
+                                ["-I", location.packageDirectory.appendingPathComponent("fleet_infisical_cli.py").path] + arguments,
                                 environment: secretsEnvironment, timeout: 20)
     }
 
