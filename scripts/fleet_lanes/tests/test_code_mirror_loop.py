@@ -16,6 +16,15 @@ from fleet_lanes import code_mirror_credentials as credentials
 
 
 class LoopTests(unittest.TestCase):
+    def test_only_fixed_docs_status_survives_the_sweep_bootstrap_boundary(self):
+        valid = "docs: state=unavailable reason=peer changed=1"
+        output = (valid + "\n" + valid + " private-sentinel\n" +
+                  "docs: state=unavailable reason=private-sentinel changed=1\n").encode()
+        with mock.patch.object(sync.subprocess, "run", return_value=mock.Mock(returncode=0, stdout=output)), \
+             mock.patch.object(sync, "log") as log:
+            self.assertEqual(sync.run_sweep_command([sys.executable]), 0)
+        log.assert_called_once_with(valid)
+
     def test_sweep_command_forwards_remainder_without_parsing_or_logging(self):
         command = [sys.executable, "private-sentinel", "--dry-run", "--loop"]
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sync, "run_loop", side_effect=lambda run: run()) as loop, mock.patch.object(sync.subprocess, "run", return_value=mock.Mock(returncode=0, stdout=b"")) as run:

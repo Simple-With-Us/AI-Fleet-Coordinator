@@ -28,7 +28,17 @@ FILES = (
     "fleet_knobs/values.py",
     "fleet_secrets/__init__.py",
     "fleet_secrets/core.py",
+    "collect-repo-documents.py",
+    "export-repo-git-source.py",
+    "remote_git_source.py",
+    "repo_catalog.py",
+    "fleet_docs/__init__.py",
+    "fleet_docs/__main__.py",
+    "fleet_docs/pipeline.py",
+    "fleet_docs/snapshot.py",
 )
+# The first shared runtime shipped this exact closure before Docs was added.
+LEGACY_FILES = FILES[:15]
 
 
 def _real_parents(path):
@@ -56,6 +66,7 @@ def install(source, destination, source_commit):
             "scripts/fleet_lanes",
             "scripts/fleet_knobs",
             "scripts/fleet_secrets",
+            "scripts/fleet_docs",
         }
         for root, dirs, files in os.walk(destination, followlinks=False):
             for name in dirs + files:
@@ -71,7 +82,7 @@ def install(source, destination, source_commit):
         if not (destination / "manifest.json").is_file():
             raise ValueError("Existing bundle has no source manifest")
         previous = json.loads((destination / "manifest.json").read_text())
-        if previous.get("schema") != 1 or set(previous.get("files", {})) != set(FILES):
+        if previous.get("schema") != 1 or set(previous.get("files", {})) not in (set(FILES), set(LEGACY_FILES)):
             raise ValueError("Existing bundle manifest is not recognized")
         for name, digest in previous["files"].items():
             target = destination / "scripts" / name

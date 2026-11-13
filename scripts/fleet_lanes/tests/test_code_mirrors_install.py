@@ -16,6 +16,16 @@ spec.loader.exec_module(installer)
 
 
 class InstalledRuntimeTests(unittest.TestCase):
+    def test_previous_mirror_only_closure_upgrades_to_shared_docs_closure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "installed"
+            with mock.patch.object(installer, "FILES", installer.LEGACY_FILES):
+                installer.install(SCRIPTS.parent, dest, "0" * 40)
+            self.assertFalse((dest / "scripts/fleet_docs").exists())
+            result = installer.install(SCRIPTS.parent, dest, "1" * 40)
+            self.assertTrue((dest / "scripts/fleet_docs/__main__.py").is_file())
+            self.assertTrue(Path(result["backup"]).is_dir())
+
     def test_installed_help_and_local_ref_sweep_need_no_other_packages(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -26,6 +36,10 @@ class InstalledRuntimeTests(unittest.TestCase):
                    "FLEET_APPS_ROOT":str(root/"apps"), "FLEET_LANES_ROOT":str(root/"apps/lanes")}
             result = subprocess.run([sys.executable,"-I",str(entry),"--help"],env=env,capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
+            docs = dest / "scripts/fleet_docs/__main__.py"
+            result = subprocess.run([sys.executable, "-I", "-B", str(docs), "--help"], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("receive", result.stdout)
             repo = root/"Code/BotFleet"
             repo.mkdir(parents=True)
             def git(*args):

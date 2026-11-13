@@ -586,10 +586,19 @@ def run_sweep_command(command: list[str]) -> int:
         r"(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2}) )?"
         r"(summary: updated=[0-9]{1,6} current=[0-9]{1,6} would_update=[0-9]{1,6} skipped=[0-9]{1,6} failed=[0-9]{1,6})"
     )
+    docs_pattern = re.compile(
+        r"(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2}) )?"
+        r"(docs: state=(?:current|synced|disabled|held|unavailable) "
+        r"reason=(?:none|peer|configuration|library|runtime|git) changed=[01])"
+    )
     for line in (result.stdout or b"").decode("utf-8", errors="replace").splitlines():
         match = summary_pattern.fullmatch(line)
         if match:
             log(match.group(1))
+        else:
+            docs = docs_pattern.fullmatch(line)
+            if docs:
+                log(docs.group(1))
     if result.returncode:
         print(f"Code mirror sweep command exit={int(result.returncode)}", file=sys.stderr)
     return result.returncode
