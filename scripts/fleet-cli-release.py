@@ -647,11 +647,11 @@ def root_exports(home: Path) -> str:
 #: Refresh removes legacy registry-env sourcing; the shared client owns its private bootstrap.
 #: Every other wrapper is only ever written when it is missing.
 REFRESHED_WRAPPERS = frozenset({"platform-letter"})
+
+
 def wrapper(
     home: Path, script: str, extra: list[str] | None = None, codex_only: bool = False
 ) -> bytes:
-    if script == REGISTRY_ENV_SCRIPT and not extra and not codex_only:
-        return registry_env_wrapper(home, script)
     guard = ""
     if codex_only:
         guard = """
