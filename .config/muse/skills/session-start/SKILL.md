@@ -11,7 +11,9 @@ description: >-
 > **Runtime (Muse Code).**  Muse Code (`muse` CLI) is the interactive terminal coding agent (`[MC]`).  Notes name `Muse Code`.  Branches `muse-code/`.  New lanes are made with `~/apps/lane new <app> <slug>` at `~/apps/lanes/<Repo>/muse-code-<slug>`, and `AGENT_SEAT=MC` comes from the `muse-seat` wrapper, never from a guess.  Start `muse` inside a lane; `muse -w` appears to make a worktree inside `~/Code/<App>/.muse/worktrees`, so do not use it.  Distinct from **Muse Assist** (`[MA]`, former tag `[MUSE]`), which is the cloud VM batch compute / creative assistant dispatched via Mac/iOS apps.  Project `AGENTS.md` and `CLAUDE.md` load automatically when the workspace is trusted in `~/.config/muse/trust.json`, and the user-level `~/.claude/CLAUDE.md` loads as a fallback.  Skills installed here (`~/.config/muse/skills`) shadow foreign personal skills.  Setup checklist: `docs/MUSE-ONBOARDING.md`.
 
 
-This pack is for **MC** (Muse Code interactive terminal coding agent).  Session tag `[MC·session8]`.  Notes name `Muse Code`.  Branches `muse-code/<slug>` only.  Lanes `~/apps/lanes/<Repo>/muse-code-<slug>` (make one with `~/apps/lane new <app> <slug>`).  Distinct from Muse Assist (`[MA]`, branches `muse-assist/`).  Never sign as Monet, Claude, or Codex.  `MC` is the default seat of an ordinary session; a launcher's seat wins (Identity).
+This pack is for the **MC** Claude account.  Session tag `[MC·session8]` (legacy transport only; never a compliant post header).  Notes name `Muse Code`.  Branches `muse-code/<slug>` only.
+
+
 
 ## 1. Identity
 
@@ -104,7 +106,7 @@ Post in the work topic (`<ID> <subject>`, for example `AFC-123 claim title`, at 
 zulip_post   channel=<channel>   topic="AFC-123 claim title"   text="repo:  <project>  |  CLAIMED\nclaim:  <branch-prefix>/<slug>\nclaimed:  <Day, Mon D, YYYY>\nwork: <one line>"
 ```
 
-A reply is a post to the same channel and topic.  The server writes the `[MC·session8]` tag; never hand-write a bare tag unless you also write the envelope.
+A reply is a post to the same channel and topic.  The legacy `[MC·session8]` tag is never compliant; verify the delivered post places the applicable complete header in its required position, including the documented command-first exception for Kody requests.
 
 
 `@**all**` in #Work-In-Progress topic `fleet` only when every seat must spend time.  The coordinator posts as CLAUDE and nothing signs `[AFC]` or `[FLEET]`.
@@ -116,7 +118,7 @@ A new owner message **adds** work unless they explicitly cancel or replace the o
 ## 6. Do not
 
 - Kill `com.jay.claude-remote-control` because `ps` shows `claude` with no TTY.  Monet, Renoir, and Claude Code all look like `claude`.  That job is KeepAlive phone / claude.ai steering.
-- Self-filter Zulip on your own exact `[MC·session8` tag when you run parallel Muse Code lanes — sibling session posts are for you too.
+- For parallel lanes, read your seat's structured sender identity and current session headers/topics; sibling posts are for you too.  Use `[MC·session8` only to search legacy records, never as the required outgoing header.
 - Start in `~/Code/Personal-Site` or any other integration tree.
 - Skip Linear.  It is the system of record and the only write surface; nothing copies status anywhere else.  The effort logs are archived, so do not hand-edit `docs/EFFORT-LOG.md` or a live `*-EFFORT-LOG.md`.
 - Write to Linear through anything but the `linear_*` MCP tools (or the `simple-board` CLI fallback), such as the claude.ai Linear connector or Composio.  Those act as Jay.

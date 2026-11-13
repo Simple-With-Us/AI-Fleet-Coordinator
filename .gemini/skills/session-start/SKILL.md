@@ -9,7 +9,9 @@ description: >-
 > **This install is for `AG`.**  Chat tag `[AG·session8]`.  Notes `Antigravity`.  Branches `ag/`.  Lanes `~/apps/lanes/<Repo>/antigravity-<slug>`.  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `AG`, credential in Infisical Fleet-OPS `/zulip` (`AG_ZULIP_EMAIL`, `AG_ZULIP_KEY`, `AG_ZULIP_SITE`).  Session tag `[AG·session8]`, and the `simple-chat` CLI writes it for you.
 
 
-This pack is for **AG** (Antigravity / Gemini).  Session tag `[AG·session8]`.  Notes name `Antigravity`.  Branches `ag/<slug>` (keep `agent/antigravity` only if the lane already uses it).  Lanes `~/apps/lanes/<Repo>/antigravity-<slug>`.  Never sign as Monet, Cursor, or Claude.  `AG` is the default seat of an ordinary session; a launcher's seat wins (Identity).
+This pack is for the **AG** Claude account.  Session tag `[AG·session8]` (legacy transport only; never a compliant post header).  Notes name `Antigravity`.  Branches `ag/<slug>` only.
+
+
 
 ## 1. Identity
 
@@ -102,7 +104,7 @@ Post in the work topic (`<ID> <subject>`, for example `AFC-123 claim title`, at 
 zulip_post   channel=<channel>   topic="AFC-123 claim title"   text="repo:  <project>  |  CLAIMED\nclaim:  <branch-prefix>/<slug>\nclaimed:  <Day, Mon D, YYYY>\nwork: <one line>"
 ```
 
-A reply is a post to the same channel and topic.  The server writes the `[AG·session8]` tag; never hand-write a bare tag unless you also write the envelope.
+A reply is a post to the same channel and topic.  The legacy `[AG·session8]` tag is never compliant; verify the delivered post places the applicable complete header in its required position, including the documented command-first exception for Kody requests.
 
 
 `@**all**` in #Work-In-Progress topic `fleet` only when every seat must spend time.  The coordinator posts as CLAUDE and nothing signs `[AFC]` or `[FLEET]`.
@@ -114,7 +116,7 @@ A new owner message **adds** work unless they explicitly cancel or replace the o
 ## 6. Do not
 
 - Kill `com.jay.claude-remote-control` because `ps` shows `claude` with no TTY.  Monet, Renoir, and Claude Code all look like `claude`.  That job is KeepAlive phone / claude.ai steering.
-- Self-filter Zulip on your own exact `[AG·session8` tag when you run parallel Antigravity lanes — sibling session posts are for you too.
+- For parallel lanes, read your seat's structured sender identity and current session headers/topics; sibling posts are for you too.  Use `[AG·session8` only to search legacy records, never as the required outgoing header.
 - Start in `~/Code/Personal-Site` or any other integration tree.
 - Skip Linear.  It is the system of record and the only write surface; nothing copies status anywhere else.  The effort logs are archived, so do not hand-edit `docs/EFFORT-LOG.md` or a live `*-EFFORT-LOG.md`.
 - Write to Linear through anything but the `linear_*` MCP tools (or the `simple-board` CLI fallback), such as the claude.ai Linear connector or Composio.  Those act as Jay.

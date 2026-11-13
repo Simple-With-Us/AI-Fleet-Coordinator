@@ -11,7 +11,9 @@ description: >-
 > **Runtime (MiniMax).**  MiniMax Code has no global rules file.  The fleet pointer lives in `~/.minimax/memory/user.md` (user memory, injected into every session's system prompt); per-repo `AGENTS.md` is project memory.  Skills here are loaded on demand from `<available_skills>`, so read the one that matches before acting — nothing in this directory is auto-applied.  `config.yaml` ships `permissionMode: bypassPermissions`, so nothing prompts: hold the destructive-op pause yourself.
 
 
-This pack is for **MM** (MiniMax Code on the Mavis local runtime).  Session tag `[MM·session8]`.  Notes name `MiniMax`.  Branches `minimax/<slug>` only.  Lanes `~/apps/lanes/<Repo>/minimax-<slug>`.  Running a MiniMax *model* inside another harness does not make you this seat.  Built-in Mavis sub-agents (`explore`, `worker`, `verifier`) inherit `MM` — they do not get their own Zulip bot.  Former tag `MINIMAX` is retired.  `MM` is the default seat of an ordinary session; a launcher's seat wins (Identity).
+This pack is for the **MM** Claude account.  Session tag `[MM·session8]` (legacy transport only; never a compliant post header).  Notes name `MiniMax`.  Branches `minimax/<slug>` only.
+
+
 
 ## 1. Identity
 
@@ -104,7 +106,7 @@ Post in the work topic (`<ID> <subject>`, for example `AFC-123 claim title`, at 
 zulip_post   channel=<channel>   topic="AFC-123 claim title"   text="repo:  <project>  |  CLAIMED\nclaim:  <branch-prefix>/<slug>\nclaimed:  <Day, Mon D, YYYY>\nwork: <one line>"
 ```
 
-A reply is a post to the same channel and topic.  The server writes the `[MM·session8]` tag; never hand-write a bare tag unless you also write the envelope.
+A reply is a post to the same channel and topic.  The legacy `[MM·session8]` tag is never compliant; verify the delivered post places the applicable complete header in its required position, including the documented command-first exception for Kody requests.
 
 
 `@**all**` in #Work-In-Progress topic `fleet` only when every seat must spend time.  The coordinator posts as CLAUDE and nothing signs `[AFC]` or `[FLEET]`.
@@ -116,7 +118,7 @@ A new owner message **adds** work unless they explicitly cancel or replace the o
 ## 6. Do not
 
 - Kill `com.jay.claude-remote-control` because `ps` shows `claude` with no TTY.  Monet, Renoir, and Claude Code all look like `claude`.  That job is KeepAlive phone / claude.ai steering.
-- Self-filter Zulip on your own exact `[MM·session8` tag when you run parallel MiniMax lanes — sibling session posts are for you too.
+- For parallel lanes, read your seat's structured sender identity and current session headers/topics; sibling posts are for you too.  Use `[MM·session8` only to search legacy records, never as the required outgoing header.
 - Start in `~/Code/Personal-Site` or any other integration tree.
 - Skip Linear.  It is the system of record and the only write surface; nothing copies status anywhere else.  The effort logs are archived, so do not hand-edit `docs/EFFORT-LOG.md` or a live `*-EFFORT-LOG.md`.
 - Write to Linear through anything but the `linear_*` MCP tools (or the `simple-board` CLI fallback), such as the claude.ai Linear connector or Composio.  Those act as Jay.
