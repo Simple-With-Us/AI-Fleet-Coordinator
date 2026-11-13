@@ -99,6 +99,18 @@ print('listener-reader-ok')
             self.assertNotIn("provider-secret", result["error"])
         self.fetch.assert_called_once()
 
+    def test_missing_required_registry_name_refuses_before_signed_transport(self):
+        complete = dict(self.fetch.return_value)
+        for name in (API.URL_ENV, API.KEY_VAR):
+            with self.subTest(name=name):
+                API.reset_knob_cache()
+                self.fetch.return_value = {key: value for key, value in complete.items() if key != name}
+                with mock.patch.object(API, "_open") as opened:
+                    answer = API.call(None, "assign", {})
+                self.assertEqual(answer["code"], "not_configured")
+                self.assertIn(name, answer["error"])
+                opened.assert_not_called()
+
     def test_failed_dedicated_route_never_uses_inherited_url_and_signing_key(self):
         os.environ[API.URL_ENV] = "https://inherited.example.test"
         os.environ[API.KEY_VAR] = "inherited-signing-key-" * 3

@@ -136,6 +136,11 @@ def _direct_values(env: Mapping[str, str]) -> dict[str, str]:
                 timeout=REGISTRY_FETCH_TIMEOUT,
             )
             url, key = values.get(URL_ENV, ""), values.get(KEY_VAR, "")
+            missing = [name for name in (URL_ENV, KEY_VAR) if not values.get(name)]
+            if missing:
+                _DIRECT_REASON = "required registry setting missing (%s)" % ", ".join(missing)
+                _DIRECT_MISS_UNTIL = time.monotonic() + KNOB_MISS_RETRY_S
+                return _DIRECT_CACHE
             parsed = urllib.parse.urlsplit(url)
             loopback = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
             valid_url = (
