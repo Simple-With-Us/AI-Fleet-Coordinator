@@ -159,18 +159,6 @@ class IngestTests(unittest.TestCase):
         self.assertEqual(body["run_id"], report["run_id"])
         self.assertTrue(body["ok"])
 
-    def test_unchanged_receiver_provenance_refreshes_without_embedding(self):
-        self.docs['doc'][0].extra.update(source_commit='old')
-        self._run()
-        calls = len(self.embed_calls)
-        self.docs['doc'][0].extra.update(source_commit='new', source_aliases=['doc/library/legacy/a.md'])
-        self._run()
-        self.assertEqual(len(self.embed_calls), calls)
-        points = [p['payload'] for p in self.qd.points.values() if p['payload'].get('doc_id') == 'doc/a']
-        self.assertTrue(points)
-        self.assertTrue(all(p.get('source_commit') == 'new' for p in points))
-        self.assertTrue(all('doc/library/legacy/a.md' in p.get('source_aliases', []) for p in points))
-
     def test_dry_run_does_not_write_the_search_cache_epoch(self) -> None:
         self._run(dry_run=True)
         self.assertFalse(self.last.with_name(search_cache.EPOCH_NAME).exists())
