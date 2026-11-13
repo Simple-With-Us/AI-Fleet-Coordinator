@@ -1005,7 +1005,7 @@ def fake_named_reader(test, values, codes=None):
 
 
 class ConnectionTests(Base):
-    TOKEN = "credential-value-never-logged"
+    TOKEN = secrets.token_urlsafe(32)
 
     def runner(self, values: dict, codes: dict | None = None):
         self.commands = []
