@@ -465,6 +465,8 @@ def validate_secret_name_record(
     """The shared provenance and name checks for value reads and names-only listing."""
     if not isinstance(record, dict) or record.get("type") != "shared":
         raise SecretsError("unverified-source")
+    if "secretValueHidden" in record and type(record["secretValueHidden"]) is not bool:
+        raise SecretsError("unverified-source")
     for field, expected in (
         ("workspace", project),
         ("environment", ENVIRONMENT),

@@ -5,6 +5,7 @@ import json
 import secrets
 import tempfile
 import unittest
+import uuid
 from pathlib import Path
 from unittest import mock
 
@@ -22,7 +23,7 @@ class WriteCallerTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.home = Path(temporary.name)
-        self.env = {"HOME": str(self.home), core.ENV_PROJECT: "00000000-0000-4000-8000-000000000001"}
+        self.env = {"HOME": str(self.home), core.ENV_PROJECT: str(uuid.uuid4())}
         self.intent = cli.write_intent_for_cli(self.env, "fleet-infisical-cli")
 
     def call(self, args, stdin=None):

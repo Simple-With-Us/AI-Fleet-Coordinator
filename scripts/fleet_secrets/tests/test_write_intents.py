@@ -477,6 +477,28 @@ class WriteIntentTests(unittest.TestCase):
         self.assertFalse(self.directory.exists())
         self.assertEqual(self.calls, [])
 
+    def test_value_and_names_routes_reject_present_nonboolean_hidden_flags(self):
+        metadata = dict(self.metadata, permissions=["read"])
+        for hidden in (1, 0, "true", "false", None):
+            for names_only in (False, True):
+                record = dict(secretKey=NAME, type="shared", workspace=PROJECT, environment="prod",
+                              secretPath=PATH, secretValueHidden=hidden)
+                if not names_only:
+                    record["secretValue"] = self.value
+
+                def respond(method, endpoint, *args, **kwargs):
+                    if endpoint == "/v2/service-token":
+                        return 200, metadata
+                    return 200, {"secrets": [record]} if names_only else {"secret": record}
+
+                with self.subTest(hidden=hidden, names_only=names_only), mock.patch.object(core, "_api_json", respond):
+                    with self.assertRaisesRegex(core.SecretsError, "unverified-source"):
+                        if names_only:
+                            core.list_project_names(PROJECT, PATH, {}, token=self.token)
+                        else:
+                            core.fetch_project(PROJECT, PATH, {}, token=self.token, names=(NAME,))
+        self.assertFalse(self.directory.exists())
+
 
 class ReadOnlyInstallTests(unittest.TestCase):
     def test_actual_linux_entrypoint_help_works_with_spec_loaded_fi_and_no_auth(self):
