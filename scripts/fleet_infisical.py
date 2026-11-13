@@ -152,13 +152,14 @@ NOT_INJECTED_PREFIXES = ("LD_", "DYLD_")
 class SecretsError(Exception):
     """A failure with a short message that never holds a secret value.  `code` is the exit code."""
 
-    def __init__(self, message: str, code: int = 4, *, failure_kind=None) -> None:
+    def __init__(self, message: str, code: int = 4, *, failure_kind=None, provider_status=None) -> None:
         super().__init__(message)
         self.message = message
         self.code = code
         # Stable policy reason; exit status remains backwards compatible.
         self.reason = message if message == "token-expired-or-invalid" else None
         self.failure_kind = failure_kind if failure_kind in ("unavailable", "refused") else None
+        self.provider_status = provider_status if type(provider_status) is int and 0 <= provider_status <= 599 else None
 
 
 class UsageError(SecretsError):
@@ -435,7 +436,7 @@ def verify_service_token(
     )
     if status != 200 or not isinstance(metadata, dict):
         unavailable = status in (0, 200, 408, 425, 429) or 500 <= status <= 599
-        raise SecretsError("token-verification-failed", failure_kind="unavailable" if unavailable else "refused")
+        raise SecretsError("token-verification-failed", failure_kind="unavailable" if unavailable else "refused", provider_status=status)
     try:
         validate_service_metadata(metadata, project, paths, ("read", "write") if writer else ("read",))
     except SecretsError as exc:
@@ -828,6 +829,7 @@ def _api_json(
     max_bytes: int | None = None,
     deadline: float | None = None,
     on_status=None,
+    on_unsent=None,
 ) -> tuple[int, object]:
     """One Infisical REST call.  The status and the parsed body,  never a message.
 
@@ -853,21 +855,26 @@ def _api_json(
     )
     max_bytes = MAX_OUTPUT_BYTES if max_bytes is None else max_bytes
     limit = max_bytes + 1
+    response_seen = False
     try:
         timeout = API_TIMEOUT if deadline is None else min(API_TIMEOUT, deadline - time.monotonic())
         if timeout <= 0:
             return 0, None
         with _opener().open(req, timeout=timeout) as resp:
+            response_seen = True
             status = resp.status
             if on_status is not None:
                 on_status(status)
             raw = resp.read(limit)
     except urllib.error.HTTPError as exc:
+        response_seen = True
         status = exc.code
         if on_status is not None:
             on_status(status)
         raw = exc.read(limit)
-    except (urllib.error.URLError, OSError, TimeoutError):
+    except (urllib.error.URLError, OSError, TimeoutError) as exc:
+        if not response_seen and on_unsent is not None and isinstance(getattr(exc, "reason", exc), ConnectionRefusedError):
+            on_unsent()
         return 0, None
     finally:
         data = None
@@ -964,6 +971,7 @@ WRITE_CAPACITY = 1000
 _WRITE_FIELDS = frozenset({
     "schema", "request_id", "created_at_ms", "purpose", "fingerprint", "provider",
     "project", "path", "name", "digest", "phase", "result", "ack_status",
+    "provider_status", "retryable", "failure_kind",
 })
 _WRITE_PHASES = frozenset({"prepared", "sending", "acknowledged", "verified", "refused", "cancelled"})
 
@@ -999,13 +1007,16 @@ class WriteReceipt(namedtuple("_WriteReceipt", "request_id created_at_ms result 
 class WriteError(SecretsError):
     """A fixed outcome plus the caller's nonsecret recovery identity."""
 
-    def __init__(self, outcome: str, intent: WriteIntent, *, reason=None, required_binding=None, name=None):
-        super().__init__("write-" + outcome)
+    def __init__(self, outcome: str, intent: WriteIntent, *, reason=None, required_binding=None, name=None,
+                 retryable=False, failure_kind=None, provider_status=None):
+        super().__init__("write-" + outcome, failure_kind=failure_kind, provider_status=provider_status)
         self.outcome = outcome
         self.request_id = intent.request_id
         self.created_at_ms = intent.created_at_ms
         self.purpose = intent.purpose
         self.name = name
+        self.request_may_have_been_sent = outcome in ("outcome_unknown", "accepted_unverified", "readback_conflict", "prior_outcome_unknown", "state_unavailable")
+        self.retryable = retryable is True and not self.request_may_have_been_sent
         self.reason = reason if reason == "token-expired-or-invalid" else None
         self.required_binding = required_binding if required_binding == ENV_WRITE_TOKEN else None
         if self.reason:
@@ -1084,7 +1095,7 @@ def _write_record(intent, provider, project, path, name, digest):
     return dict(schema=1, request_id=intent.request_id, created_at_ms=intent.created_at_ms,
                 purpose=intent.purpose, fingerprint=_write_digest(_write_json(binding)),
                 provider=provider, project=project, path=path, name=name, digest=digest,
-                phase="prepared", result="", ack_status=0)
+                phase="prepared", result="", ack_status=0, provider_status=0, retryable=False, failure_kind="")
 
 
 def _write_cached(raw, intent, provider, project, path, name, outcome):
@@ -1100,6 +1111,9 @@ def _write_cached(raw, intent, provider, project, path, name, outcome):
             or record["phase"] not in _WRITE_PHASES
             or record["result"] not in ("", "created", "updated")
             or type(record["ack_status"]) is not int or record["ack_status"] not in (0, 200, 201)
+            or type(record["provider_status"]) is not int or not 0 <= record["provider_status"] <= 599
+            or type(record["retryable"]) is not bool
+            or record["failure_kind"] not in ("", "unavailable", "refused")
             or not isinstance(record["digest"], str)
             or re.fullmatch(r"[a-f0-9]{64}", record["digest"]) is None):
             raise ValueError()
@@ -1108,6 +1122,13 @@ def _write_cached(raw, intent, provider, project, path, name, outcome):
             raise ValueError()
         acknowledged = record["phase"] in ("acknowledged", "verified")
         if acknowledged != (record["ack_status"] in (200, 201)) or acknowledged != bool(record["result"]):
+            raise ValueError()
+        if acknowledged and (record["provider_status"] != record["ack_status"] or record["retryable"] or record["failure_kind"]):
+            raise ValueError()
+        if record["phase"] == "refused":
+            if record["failure_kind"] not in ("unavailable", "refused") or record["retryable"] != (record["failure_kind"] == "unavailable"):
+                raise ValueError()
+        elif record["retryable"] or record["failure_kind"]:
             raise ValueError()
         allowed = {"verified": {"ok"}, "refused": {"refused"}, "cancelled": {"refused"}}
         if outcome not in allowed.get(record["phase"], {"pending", "outcome_unknown"}):
@@ -1119,6 +1140,11 @@ def _write_cached(raw, intent, provider, project, path, name, outcome):
 
 def _write_checkpoint(ledger, namespace, intent, record, outcome="pending"):
     ledger.settle(namespace, intent.request_id, outcome, _write_json(record))
+
+
+def _write_refusal(intent, record):
+    return WriteError("refused", intent, retryable=record["retryable"],
+                      failure_kind=record["failure_kind"], provider_status=record["provider_status"])
 
 
 def _write_validate_history(ledger, directory):
@@ -1187,10 +1213,10 @@ def _write_finish_readback(ledger, namespace, intent, record, token, env, deadli
         digest = _write_readback(record["name"], record["path"], record["project"], token, env, deadline)
     except Exception:
         _write_checkpoint(ledger, namespace, intent, record, "outcome_unknown")
-        raise WriteError("accepted_unverified", intent) from None
+        raise WriteError("accepted_unverified", intent, provider_status=record["provider_status"]) from None
     if digest != record["digest"]:
         _write_checkpoint(ledger, namespace, intent, record, "outcome_unknown")
-        raise WriteError("readback_conflict", intent)
+        raise WriteError("readback_conflict", intent, provider_status=record["provider_status"])
     record["phase"] = "verified"
     _write_checkpoint(ledger, namespace, intent, record, "ok")
     return WriteReceipt(intent.request_id, intent.created_at_ms, record["result"])
@@ -1238,7 +1264,9 @@ def put_secret(name: str, path: str, value: str, env: Mapping[str, str], token: 
                     raise WriteError("intent_conflict", intent)
                 if old[0] == "ok" and saved["phase"] == "verified":
                     return WriteReceipt(intent.request_id, intent.created_at_ms, saved["result"], replayed=True)
-                raise WriteError("refused" if old[0] == "refused" else "outcome_unknown", intent)
+                if old[0] == "refused":
+                    raise _write_refusal(intent, saved)
+                raise WriteError("outcome_unknown", intent)
             now_ms = time.time_ns() // 1_000_000
             if not now_ms - WRITE_INTENT_TTL_MS <= intent.created_at_ms <= now_ms + WRITE_CLOCK_SKEW_MS:
                 raise WriteError("intent_expired", intent)
@@ -1263,47 +1291,61 @@ def _write_dispatch(ledger, namespace, intent, record, value, token, env, deadli
         probe, _ = _api_json("GET", "/v3/secrets/raw?" + secret_query(record["project"], record["path"], values=False),
                              token, None, env, max_bytes=MAX_VERIFIED_BYTES, deadline=deadline)
         if probe != 200 or time.monotonic() >= deadline:
-            raise SecretsError("folder-missing-or-inaccessible")
+            unavailable = probe in (0, 408, 425, 429) or 500 <= probe <= 599 or time.monotonic() >= deadline
+            raise SecretsError("folder-missing-or-inaccessible", failure_kind="unavailable" if unavailable else "refused", provider_status=probe)
     except SecretsError as exc:
-        record["phase"] = "refused"
+        kind = exc.failure_kind or "refused"
+        record.update(phase="refused", failure_kind=kind, retryable=kind == "unavailable", provider_status=exc.provider_status or 0)
         _write_checkpoint(ledger, namespace, intent, record, "refused")
         missing = ENV_WRITE_TOKEN if token is None and not env.get(ENV_WRITE_TOKEN) else None
-        raise WriteError("refused", intent, reason=exc.reason, required_binding=missing) from None
+        raise WriteError("refused", intent, reason=exc.reason, required_binding=missing,
+                         retryable=record["retryable"], failure_kind=kind, provider_status=record["provider_status"]) from None
     endpoint = "/v3/secrets/raw/" + urllib.parse.quote(record["name"], safe="")
     body = dict(workspaceId=record["project"], environment=ENVIRONMENT,
                 secretPath=record["path"], secretValue=value, type="shared")
     try:
         for method, result in (("PATCH", "updated"), ("POST", "created")):
             if time.monotonic() >= deadline:
-                record["phase"] = "refused"
+                record.update(phase="refused", failure_kind="unavailable", retryable=True)
                 _write_checkpoint(ledger, namespace, intent, record, "refused")
-                raise WriteError("refused", intent)
+                raise _write_refusal(intent, record)
             record["phase"] = "sending"
             _write_checkpoint(ledger, namespace, intent, record)
 
             def acknowledge(status):
                 if status in (200, 201):
-                    record.update(phase="acknowledged", result=result, ack_status=status)
+                    record.update(phase="acknowledged", result=result, ack_status=status, provider_status=status)
                     _write_checkpoint(ledger, namespace, intent, record)
+
+            def unsent():
+                record.update(phase="refused", failure_kind="unavailable", retryable=True)
+                _write_checkpoint(ledger, namespace, intent, record, "refused")
 
             try:
                 status, _ = _api_json(method, endpoint, token, body, env,
-                                      max_bytes=MAX_VERIFIED_BYTES, deadline=deadline, on_status=acknowledge)
+                                      max_bytes=MAX_VERIFIED_BYTES, deadline=deadline, on_status=acknowledge, on_unsent=unsent)
             except Exception:
+                if record["phase"] == "refused":
+                    _write_checkpoint(ledger, namespace, intent, record, "refused")
+                    raise _write_refusal(intent, record) from None
                 _write_checkpoint(ledger, namespace, intent, record, "outcome_unknown")
-                raise WriteError("accepted_unverified" if record["phase"] == "acknowledged" else "outcome_unknown", intent) from None
+                raise WriteError("accepted_unverified" if record["phase"] == "acknowledged" else "outcome_unknown", intent, provider_status=record["provider_status"]) from None
             if record["phase"] == "acknowledged":
                 return _write_finish_readback(ledger, namespace, intent, record, token, env, deadline)
+            if record["phase"] == "refused":
+                raise _write_refusal(intent, record)
             if status == 404 and method == "PATCH":
                 record["phase"] = "prepared"
                 _write_checkpoint(ledger, namespace, intent, record)
                 continue
             if status in (400, 401, 403, 404, 405, 409, 422, 429):
-                record["phase"] = "refused"
+                record.update(phase="refused", failure_kind="unavailable" if status == 429 else "refused",
+                              retryable=status == 429, provider_status=status)
                 _write_checkpoint(ledger, namespace, intent, record, "refused")
-                raise WriteError("refused", intent)
+                raise _write_refusal(intent, record)
+            record["provider_status"] = status if type(status) is int and 0 <= status <= 599 else 0
             _write_checkpoint(ledger, namespace, intent, record, "outcome_unknown")
-            raise WriteError("outcome_unknown", intent)
+            raise WriteError("outcome_unknown", intent, provider_status=record["provider_status"])
     finally:
         body.clear()
 
@@ -1338,7 +1380,9 @@ def reconcile_secret(name: str, path: str, env: Mapping[str, str], *, intent: Wr
             if old[0] == "ok" and record["phase"] == "verified":
                 return WriteReceipt(intent.request_id, intent.created_at_ms, record["result"], replayed=True)
             if old[0] == "refused":
-                raise WriteError("cancelled" if record["phase"] == "cancelled" else "refused", intent)
+                if record["phase"] == "cancelled":
+                    raise WriteError("cancelled", intent)
+                raise _write_refusal(intent, record)
             if record["phase"] == "prepared":
                 # Sending is fsynced BEFORE dispatch, under this same lock.
                 record["phase"] = "cancelled"

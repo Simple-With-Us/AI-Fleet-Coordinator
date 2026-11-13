@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
+from urllib.error import URLError
 
 import fleet_infisical as core
 
@@ -200,6 +201,27 @@ class WriteIntentTests(unittest.TestCase):
         self.assertEqual(self.row()[1]["ack_status"], 200)
         self.assertIs(core._api_json, original)
 
+    def test_actual_failed_connect_is_unsent_but_timeouts_resets_and_generic_oserrors_stay_unknown(self):
+        for failure, outcome in ((URLError(ConnectionRefusedError()), "refused"),
+                                 (ConnectionRefusedError(), "refused"),
+                                 (URLError(TimeoutError()), "outcome_unknown"),
+                                 (ConnectionResetError(), "outcome_unknown"),
+                                 (OSError("synthetic provider text"), "outcome_unknown")):
+            with self.subTest(kind=type(failure).__name__), tempfile.TemporaryDirectory() as root:
+                self.directory = Path(root) / "writer"
+                self.intent = self.new_intent()
+                outer = self.api
+
+                def transport(method, *args, **kwargs):
+                    return self.actual_api(method, *args, **kwargs) if method == "PATCH" else outer(method, *args, **kwargs)
+
+                with mock.patch.object(core, "_api_json", transport), mock.patch.object(
+                    core, "_opener", return_value=SimpleNamespace(open=mock.Mock(side_effect=failure))
+                ):
+                    error = self.assert_outcome(outcome, self.put)
+                self.assertEqual((error.request_may_have_been_sent, error.retryable),
+                                 (outcome == "outcome_unknown", outcome == "refused"))
+
     def test_acknowledged_mismatch_remains_held_and_cannot_clear_from_old_value_or_aba(self):
         self.read_status = 503
         self.assert_outcome("accepted_unverified", self.put)
@@ -320,6 +342,29 @@ class WriteIntentTests(unittest.TestCase):
         error = self.assert_outcome("refused", lambda: self.put(self.new_intent()))
         self.assertEqual(error.required_binding, core.ENV_WRITE_TOKEN)
         self.assertIn(core.ENV_WRITE_TOKEN, error.message)
+
+    def test_definite_refusal_preserves_safe_status_retryability_and_terminal_id_on_restart(self):
+        for status in (401, 403, 429):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as root:
+                self.directory = Path(root) / "writer"
+                self.intent, self.statuses = self.new_intent(), [status]
+                error = self.assert_outcome("refused", self.put)
+                self.assertEqual((error.provider_status, error.retryable, error.request_may_have_been_sent),
+                                 (status, status == 429, False))
+                before = list(self.calls)
+                repeated = self.assert_outcome("refused", self.reconcile)
+                self.assertEqual((repeated.provider_status, repeated.retryable), (status, status == 429))
+                self.assertEqual(self.calls, before)
+                self.intent, self.statuses = self.new_intent(), [200]
+                self.assertEqual(self.put().outcome, "ok")
+
+    def test_preflight_outage_is_definitely_unsent_retryable_and_durable(self):
+        with mock.patch.object(core, "_api_json", return_value=(503, None)):
+            error = self.assert_outcome("refused", self.put)
+        self.assertEqual((error.retryable, error.request_may_have_been_sent, error.provider_status), (True, False, 503))
+        repeated = self.assert_outcome("refused", self.reconcile)
+        self.assertEqual((repeated.retryable, repeated.provider_status), (True, 503))
+        self.assertEqual(self.mutations, [])
 
     def test_shared_verifier_distinguishes_provider_outage_from_auth_scope_and_expiry_refusal(self):
         for status, metadata, kind in ((0, None, "unavailable"), (408, {}, "unavailable"),

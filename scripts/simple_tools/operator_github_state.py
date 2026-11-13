@@ -30,18 +30,7 @@ class NonceLedger:
         self._identity = None
         self._initializing = True
         try:
-            if retain_unsettled:
-                parent = self._private_parent(create=True)
-            else:
-                self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-                s = self.directory.lstat()
-                if (
-                    not stat.S_ISDIR(s.st_mode)
-                    or s.st_uid != os.getuid()
-                    or stat.S_IMODE(s.st_mode) & 0o077
-                ):
-                    raise LedgerError("private replay directory required")
-                parent = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            parent = self._private_parent(create=True)
             try:
                 flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
                 if retain_unsettled:

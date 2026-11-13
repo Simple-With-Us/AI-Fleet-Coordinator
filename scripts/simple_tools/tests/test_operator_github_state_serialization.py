@@ -107,3 +107,18 @@ class SerializationTests(unittest.TestCase):
                     NonceLedger(directory, retain_unsettled=True)
                 self.assertFalse((directory / "nonces.sqlite3").exists())
                 self.assertEqual(target.read_bytes(), NonceLedger.INITIALIZED_BYTES)
+
+    def test_default_constructor_validates_ancestors_before_creating_any_child(self):
+        for kind in ("symlink", "writable"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as root:
+                target = Path(root) / "target"
+                target.mkdir(mode=0o700)
+                if kind == "symlink":
+                    parent = Path(root) / "linked"
+                    parent.symlink_to(target, target_is_directory=True)
+                else:
+                    parent = target
+                    parent.chmod(0o777)
+                with self.assertRaises(LedgerError):
+                    NonceLedger(parent / "never-created")
+                self.assertEqual(list(target.iterdir()), [])
