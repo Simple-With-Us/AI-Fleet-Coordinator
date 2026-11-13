@@ -1306,7 +1306,7 @@ class RegistryEnvWrapperTests(unittest.TestCase):
 
     def test_a_legacy_helper_cannot_run_a_side_effect(self):
         marker = self.home / "legacy-helper-ran"
-        self.env_script("operator-registry-env", "touch \"$HOME/legacy-helper-ran\"\n")
+        self.env_script("operator-registry-env", 'touch "$HOME/legacy-helper-ran"\n')
         got = self.answer()
         self.assertFalse(got["url_set"])
         self.assertFalse(marker.exists())
