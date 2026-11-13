@@ -207,7 +207,8 @@ class GitUpdateTests(unittest.TestCase):
             second = U.update(self.home)
         self.assertEqual(result["wrappers_refreshed"], ["platform-letter"])
         self.assertTrue(wrapper.read_text().startswith("#!/usr/bin/python3 -I\n" + marker))
-        self.assertIn("platform-letter-registry-env", wrapper.read_text())
+        self.assertNotIn("platform-letter-registry-env", wrapper.read_text())
+        self.assertNotIn("operator-registry-env", wrapper.read_text())
         self.assertIn(
             "an older recall wrapper", other.read_text()
         )  # every other wrapper is only ever written when missing
