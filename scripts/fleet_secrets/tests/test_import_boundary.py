@@ -107,6 +107,86 @@ print('missing-refused')
 """, scripts=payload)
         self.assertEqual((result.returncode, result.stdout.strip()), (0, "missing-refused"), result.stderr)
 
+    def test_concurrent_direct_import_waits_for_alias_client_initialization(self):
+        self.concurrent_imports(alias_first=True)
+
+    def test_concurrent_alias_import_waits_for_canonical_client_initialization(self):
+        self.concurrent_imports(alias_first=False)
+
+    def concurrent_imports(self, *, alias_first):
+        with tempfile.TemporaryDirectory() as temporary:
+            payload = Path(temporary)
+            package = payload / "fleet_secrets"
+            package.mkdir()
+            for name in ("__init__.py", "core.py"):
+                shutil.copyfile(SCRIPTS / "fleet_secrets" / name, package / name)
+            (payload / "fleet_infisical.py").write_text(
+                "import builtins\n"
+                "builtins.fixture_started.set()\n"
+                "assert builtins.fixture_release.wait(5)\n"
+                "READY = True\n"
+            )
+            result = self.run_probe("FIRST_ALIAS = " + repr(alias_first) + "\n" + """
+import builtins, importlib, threading
+from concurrent.futures import ThreadPoolExecutor
+builtins.fixture_started = threading.Event()
+builtins.fixture_release = threading.Event()
+entered, returned = threading.Event(), threading.Event()
+if not FIRST_ALIAS:
+    sys.path.remove(sys.argv[2])
+first_name, second_name = ('fleet_secrets.core','fleet_infisical') if FIRST_ALIAS else ('fleet_infisical','fleet_secrets.core')
+def second_import():
+    entered.set()
+    module = importlib.import_module(second_name)
+    ready = getattr(module,'READY',False)
+    returned.set()
+    return module, ready
+with ThreadPoolExecutor(max_workers=2) as pool:
+    first = pool.submit(importlib.import_module,first_name)
+    assert builtins.fixture_started.wait(2)
+    second = pool.submit(second_import)
+    assert entered.wait(2)
+    try:
+        returned.wait(0.25)
+    finally:
+        builtins.fixture_release.set()
+    module, ready = second.result(timeout=2)
+    assert ready and module is first.result(timeout=2)
+print('initialization-serialized')
+""", scripts=payload)
+        self.assertEqual((result.returncode, result.stdout.strip()), (0, "initialization-serialized"), result.stderr)
+
+    def test_failed_or_interrupted_pinned_initialization_cleans_registration_and_flag(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            payload = Path(temporary)
+            package = payload / "fleet_secrets"
+            package.mkdir()
+            for name in ("__init__.py", "core.py"):
+                shutil.copyfile(SCRIPTS / "fleet_secrets" / name, package / name)
+            result = self.run_probe("""
+import builtins, importlib
+path = Path(sys.argv[1]) / 'fleet_infisical.py'
+for error, expected in (('RuntimeError','ImportError'),('KeyboardInterrupt','KeyboardInterrupt')):
+    sys.modules.pop('fleet_infisical',None)
+    sys.modules.pop('fleet_secrets.core',None)
+    path.write_text("import builtins,sys\\nbuiltins.failed_client=sys.modules[__name__]\\nraise " + error + "('synthetic failure marker')\\n")
+    try:
+        importlib.import_module('fleet_secrets.core')
+    except BaseException as exc:
+        assert type(exc).__name__ == expected
+        if expected == 'ImportError':
+            assert str(exc) == 'shared Infisical client unavailable'
+    else:
+        raise AssertionError('source failure accepted')
+    assert 'fleet_infisical' not in sys.modules and 'fleet_secrets.core' not in sys.modules
+    assert builtins.failed_client.__spec__._initializing is False
+    path.write_text('READY = True\\n')
+    client = importlib.import_module('fleet_secrets.core')
+    assert client.READY and client.__spec__._initializing is False
+print('failure-cleanup-verified')
+""", scripts=payload)
+        self.assertEqual((result.returncode, result.stdout.strip()), (0, "failure-cleanup-verified"), result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
