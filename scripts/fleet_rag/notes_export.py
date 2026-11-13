@@ -17,6 +17,7 @@ raises NotesUnavailable; the ingest orchestrator logs it and skips the source.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pathlib
@@ -115,7 +116,7 @@ return out
 """
 
 
-def _osascript(script: str, env: dict[str, str] | None = None) -> str:
+def _osascript(script: str, env: dict[str, str] | None = None, *, timeout: int = OSA_TIMEOUT, isolated_env: bool = False) -> str:
     exe = shutil.which("osascript")
     if not exe:
         raise NotesUnavailable("osascript not on PATH (not macOS?)")
@@ -123,8 +124,9 @@ def _osascript(script: str, env: dict[str, str] | None = None) -> str:
         fh.write(script)
         path = fh.name
     try:
-        proc = subprocess.run([exe, path], capture_output=True, timeout=OSA_TIMEOUT,
-                              env={**os.environ, **(env or {})}, check=False)
+        base = {'HOME': str(pathlib.Path.home()), 'PATH': '/usr/bin:/bin', 'LANG': 'en_US.UTF-8'} if isolated_env else dict(os.environ)
+        proc = subprocess.run([exe, path], capture_output=True, timeout=timeout,
+                              env={**base, **(env or {})}, check=False)
     except (subprocess.TimeoutExpired, OSError) as e:
         raise NotesUnavailable(f"osascript failed: {type(e).__name__}") from None
     finally:
@@ -136,6 +138,45 @@ def _osascript(script: str, env: dict[str, str] | None = None) -> str:
         err = proc.stderr.decode("utf-8", errors="replace").strip().splitlines()
         raise NotesUnavailable("osascript error: " + (err[-1][:200] if err else f"exit {proc.returncode}"))
     return proc.stdout.decode("utf-8", errors="replace")
+
+
+_CURRENT_CODING_SCRIPT = '''
+set requestedId to system attribute "NOTE_ID"
+set US to ASCII character 31
+tell application "Notes"
+  set f to folder "Coding" of account "iCloud"
+  set matches to every note of f whose id is requestedId
+  if (count of matches) is not 1 then error "coding-note-unavailable"
+  set n to item 1 of matches
+  set beforeModified to ((modification date of n) as «class isot») as string
+  set noteTitle to name of n
+  set noteBody to body of n
+  set afterModified to ((modification date of n) as «class isot») as string
+  if beforeModified is not afterModified then error "coding-note-changed"
+  if (length of noteBody) > 409600 then error "coding-note-too-large"
+  if (length of noteTitle) > 4096 then error "coding-note-too-large"
+  return (id of n) & US & noteTitle & US & afterModified & US & noteBody
+end tell
+'''
+
+
+def read_current_coding_note(doc_id: str) -> dict:
+    """Fresh bounded read of one canonical ID, restricted inside Coding by the provider."""
+    if not isinstance(doc_id, str) or not re.fullmatch(r'note/[A-Za-z0-9./_-]{1,220}', doc_id):
+        raise NotesUnavailable('invalid-canonical-note-id')
+    raw_id = 'x-coredata://' + doc_id[len('note/'):]
+    try:
+        answer = _osascript(_CURRENT_CODING_SCRIPT, {'NOTE_ID': raw_id}, timeout=30, isolated_env=True)
+    except Exception:
+        raise NotesUnavailable('coding-note-read-unavailable') from None
+    fields = answer.split(US, 3)
+    if len(fields) != 4 or fields[0] != raw_id or not fields[2] or len(answer.encode()) > 2 * 1024 * 1024:
+        raise NotesUnavailable('coding-note-read-invalid')
+    text = strip_title_line(html_to_text(fields[3]), fields[1])
+    if len(text.encode()) > 400 * 1024:
+        raise NotesUnavailable('coding-note-too-large')
+    fingerprint = hashlib.sha256(json.dumps({'id': fields[0], 'title': fields[1], 'modified': fields[2], 'body': fields[3]}, sort_keys=True).encode()).hexdigest()
+    return {'id': raw_id, 'name': fields[1], 'modified': fields[2], 'text': text, 'revision': fingerprint}
 
 
 def _records(raw: str) -> list[list[str]]:
@@ -152,6 +193,25 @@ def list_notes(folder: str = FOLDER, account: str = ACCOUNT) -> list[dict]:
         nid, name, mod, cre = rec[0].strip(), rec[1], rec[2].strip(), rec[3].strip()
         out.append({"id": nid, "name": name.strip(), "modified": mod, "created": cre})
     return out
+
+
+def list_current_coding_metadata() -> list[dict]:
+    """Bounded metadata only, for changed-note reconciliation in the existing runner."""
+    script = _META_SCRIPT % {'folder': 'Coding', 'account': 'iCloud'}
+    script = script.replace('set ids to id of notes of f', 'if (count of notes of f) > 10000 then error "coding-metadata-too-large"\n  set ids to id of notes of f')
+    script = script.replace('end repeat\nreturn out', '  if (length of out) > 2097152 then error "coding-metadata-too-large"\nend repeat\nreturn out')
+    try:
+        raw = _osascript(script, timeout=15, isolated_env=True)
+    except Exception:
+        raise NotesUnavailable('coding-metadata-unavailable') from None
+    if len(raw.encode()) > 2 * 1024 * 1024:
+        raise NotesUnavailable('coding-metadata-too-large')
+    result = []
+    for record in _records(raw):
+        if len(record) != 4:
+            raise NotesUnavailable('coding-metadata-invalid')
+        result.append(dict(zip(('id', 'name', 'modified', 'created'), record)))
+    return result
 
 
 def _fetch_bodies_range(start: int, end: int, folder: str, account: str) -> dict[str, str]:
