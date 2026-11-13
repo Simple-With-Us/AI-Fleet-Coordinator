@@ -142,7 +142,7 @@ class SourceImportBoundaryTests(unittest.TestCase):
             return {"WANTED": "public fixture"}
         def load():
             order.append("code")
-            return mock.Mock(bounded_fetch_project=read)
+            return mock.Mock(bounded_fetch_project=read, infisical_project_id=lambda env, home: env["INFISICAL_FLEET_OPS_PROJECT_ID"])
         original = self.source._token
         def token():
             order.append("binding")
@@ -150,6 +150,17 @@ class SourceImportBoundaryTests(unittest.TestCase):
         with mock.patch.object(app_tokens, "_shared_client", side_effect=load), mock.patch.object(self.source, "_token", side_effect=token):
             self.assertEqual(self.source.secret("WANTED"), "public fixture")
         self.assertEqual(order, ["code", "binding", "read"])
+
+    def test_invalid_project_is_refused_without_binding_provider_or_project_file_io(self):
+        self.source._environ = {"INFISICAL_FLEET_OPS_PROJECT_ID": "invalid-project-marker"}
+        reader = mock.Mock()
+        self.source._reader = reader
+        with mock.patch.object(self.source, "_token") as token, mock.patch.object(Path, "read_text", side_effect=AssertionError("project-file lookup")):
+            with self.assertRaisesRegex(app_tokens.AppTokenError, "must be a UUID") as raised:
+                self.source.secret("WANTED")
+        self.assertNotIn("invalid-project-marker", str(raised.exception))
+        token.assert_not_called()
+        reader.assert_not_called()
 
     def test_missing_or_symlinked_canonical_source_fails_before_binding_read(self):
         origin = self.root / "git-relay/git_relay/app_tokens.py"
@@ -316,6 +327,9 @@ print(json.dumps({"ok": True, "reads": len(calls)}))
         for metadata in (
             {"expiresAt": None},
             {"permissions": ["read", "write"]},
+            {"workspace": str(uuid.uuid4())},
+            {"scopes": [{"environment": "prod", "secretPath": "/tools"}]},
+            {"scopes": [{"environment": "dev", "secretPath": "/github-apps"}]},
             {"scopes": [{"environment": "prod", "secretPath": "/github-apps"},
                         {"environment": "prod", "secretPath": "/tools"}]},
         ):

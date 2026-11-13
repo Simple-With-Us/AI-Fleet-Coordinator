@@ -275,10 +275,19 @@ class FleetSecretsSource:
 
     def _read(self, wanted):
         # Pin and execute trusted code before opening the binding or passing any token.
-        reader = self._reader if self._reader is not None else _shared_client().bounded_fetch_project
-        project = (self._environ.get("INFISICAL_FLEET_OPS_PROJECT_ID") or "").strip()
+        client = _shared_client()
+        reader = self._reader if self._reader is not None else client.bounded_fetch_project
+        declared = self._environ.get("INFISICAL_FLEET_OPS_PROJECT_ID")
+        project = declared.strip() if isinstance(declared, str) else ""
         if not project:
             raise AppTokenError("INFISICAL_FLEET_OPS_PROJECT_ID is required for this source")
+        try:
+            # Nonempty explicit input makes the canonical resolver's project-file fallback unreachable.
+            project = client.infisical_project_id(
+                {"INFISICAL_FLEET_OPS_PROJECT_ID": project}, Path("/")
+            )
+        except client.SecretsError:
+            raise AppTokenError("INFISICAL_FLEET_OPS_PROJECT_ID must be a UUID") from None
         token = self._token()
         try:
             values = reader(
