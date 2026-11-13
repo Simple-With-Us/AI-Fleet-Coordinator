@@ -410,6 +410,8 @@ class WriteIntentTests(unittest.TestCase):
                          "https://app.infisical.com./api"):
             self.env[core.ENV_API] = provider
             self.assert_outcome("prior_outcome_unknown", lambda: self.put(self.new_intent()))
+        self.env[core.ENV_PROJECT] = PROJECT.upper()
+        self.assert_outcome("prior_outcome_unknown", lambda: self.put(self.new_intent()))
         self.assertEqual(self.calls, before)
 
     def test_same_uuid_cannot_bind_a_second_folder_provider_or_project(self):

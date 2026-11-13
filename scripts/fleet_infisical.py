@@ -1148,6 +1148,7 @@ def _write_validate_history(ledger, directory):
         check_path(record["path"])
         check_writable(record["name"], record["path"])
         if (not isinstance(record["project"], str) or not _UUID_RE.fullmatch(record["project"])
+            or str(uuid.UUID(record["project"])) != record["project"]
             or _write_provider({ENV_API: record["provider"]}) != record["provider"]
             or namespace != _write_namespace(record["provider"], record["project"], record["path"])
             or nonce != intent.request_id):
@@ -1227,7 +1228,7 @@ def _write_context(name, path, env, intent, timeout):
     check_writable(name, path)
     if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 120:
         raise SecretsError("write-timeout-invalid", 2)
-    project = infisical_project_id(env, home_dir(env))
+    project = str(uuid.UUID(infisical_project_id(env, home_dir(env))))
     provider = _write_provider(env)
     return project, provider, _write_namespace(provider, project, path), time.monotonic() + timeout
 
