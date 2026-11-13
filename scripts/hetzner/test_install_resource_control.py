@@ -12,10 +12,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from fleet_secrets.tests.installed_writer_fixture import assert_installed_writer
-
 HERE = Path(__file__).resolve().parent
 SCRIPTS = HERE.parent
+# Standalone installer-test discovery must resolve the same repo-only fixture package.
+sys.path.insert(0, str(SCRIPTS))
+
+from fleet_secrets.tests.installed_writer_fixture import assert_installed_writer
+
 SETTINGS = json.dumps({"applyEnabled": False})
 
 
