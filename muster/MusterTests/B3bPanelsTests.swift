@@ -158,10 +158,12 @@ final class SecretNamesTests: XCTestCase {
 final class RecallSettingsTests: XCTestCase {
     func test_request_builder_uses_bearer_without_embedding_token_in_url() throws {
         let config = RecallSettingsConfig(baseURLString: "https://recall.example.test", tokenKeyName: "RECALL_ADMIN_TOKEN")
-        let request = try RecallSettingsClient.buildRequest(config: config, token: "fake-token-for-test")
+        // A fresh synthetic token exercises the real bearer header contract.
+        let token = UUID().uuidString
+        let request = try RecallSettingsClient.buildRequest(config: config, token: token)
         XCTAssertEqual(request.url?.absoluteString, "https://recall.example.test/admin/settings")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fake-token-for-test")
-        XCTAssertFalse(request.url?.absoluteString.contains("fake-token-for-test") ?? true)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer \(token)")
+        XCTAssertFalse(request.url?.absoluteString.contains(token) ?? true)
     }
     func test_request_builder_rejects_bad_config() {
         XCTAssertThrowsError(try RecallSettingsClient.buildRequest(
