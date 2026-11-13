@@ -123,10 +123,17 @@ class LoopTests(unittest.TestCase):
 
 
 class BindingTests(unittest.TestCase):
+    def test_loaded_credential_is_redacted_in_repr_and_str(self):
+        material = "st."+"fixture-sensitive-material"
+        credential = credentials._Credential(material)
+        self.assertNotIn(material, repr(credential))
+        self.assertNotIn(material, str(credential))
+        self.assertIn("redacted", repr(credential))
+
     def test_mac_reads_only_named_account_and_captures_output(self):
         result = mock.Mock(returncode=0, stdout="st."+"x"*30+"\n")
         with mock.patch.object(credentials.sys, "platform", "darwin"), mock.patch.object(credentials.subprocess, "run", return_value=result) as run:
-            self.assertEqual(credentials._load_token(), "st."+"x"*30)
+            self.assertIsInstance(credentials._load_token(), credentials._Credential)
         self.assertEqual(run.call_args.args[0], ["/usr/bin/security", "find-generic-password", "-s", "infisical-service-token", "-a", credentials.NAME, "-w"])
         self.assertTrue(run.call_args.kwargs["capture_output"])
 
@@ -137,10 +144,11 @@ class BindingTests(unittest.TestCase):
             load.assert_not_called()
 
     def test_binding_restored_even_after_fetch_exception(self):
-        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(credentials, "_load_token", return_value="private-sentinel"):
+        material = "st."+"fixture-sensitive-material"
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(credentials, "_load_token", return_value=credentials._Credential(material)):
             with self.assertRaises(RuntimeError):
                 with credentials.settings_read_binding():
-                    self.assertEqual(os.environ[credentials.ENV], "private-sentinel")
+                    self.assertEqual(os.environ[credentials.ENV], material)
                     raise RuntimeError
             self.assertNotIn(credentials.ENV, os.environ)
 
@@ -149,7 +157,7 @@ class BindingTests(unittest.TestCase):
             path = Path(tmp)/credentials.NAME
             path.write_text("st."+"x"*30)
             path.chmod(0o600)
-            self.assertEqual(credentials._load_token(), "st."+"x"*30)
+            self.assertIsInstance(credentials._load_token(), credentials._Credential)
             path.chmod(0o644)
             with self.assertRaises(ValueError): credentials._load_token()
             path.chmod(0o600)
