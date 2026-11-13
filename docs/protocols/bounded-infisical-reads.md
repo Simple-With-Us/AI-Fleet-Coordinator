@@ -2,7 +2,7 @@
 
 `fleet_infisical.bounded_fetch_project` runs one logical named-read operation in a disposable process using the same canonical client.  The child performs the existing grant metadata checks, bounded concurrent named GETs, record provenance validation and decoding.  It can select only `named-fetch`; no mutation, arbitrary callable or source dispatch is available.
 
-The parent starts a monotonic budget before launch, reserves the smaller of 100 ms or one fifth of the remaining budget for cleanup, and caps both private pipe directions independently.  Requests are limited to 128 KiB; the caller selects a bounded result cap.  The parent accepts only a complete version-one result from an exited child before expiry.  Partial, malformed, excessive or late output fails closed and cannot update the caller's cache.
+The parent starts a monotonic budget before launch, reserves the smaller of 100 ms or one fifth of the remaining budget for cleanup, and caps both private pipe directions independently.  Requests are limited to 128 KiB; the serialized whole-batch result defaults to 1 MiB and callers can select a narrower cap.  The parent accepts only a complete version-one result from an exited child before expiry.  Partial, malformed, excessive or late output fails closed and cannot update the caller's cache.
 
 Only the explicit consumer binding and selected provider/prod/path metadata enter private stdin.  The token is absent from argv, inherited environment, files and diagnostics.  The child uses the current absolute Python in isolated mode and the same reviewed module, with a minimal environment and discarded stderr.  Provider text and arbitrary exception strings are excluded from errors.
 
