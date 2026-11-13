@@ -13,6 +13,13 @@ from unittest import mock
 
 from simple_tools import registry_api as API
 from fleet_knobs.tests._fake import ScopedReadAPI
+from fleet_knobs.source import PROJECT_ID as SHARED_PROJECT_ID
+
+
+class RegistryProjectContractTests(unittest.TestCase):
+    def test_registry_project_metadata_cannot_drift_from_the_shared_catalog(self):
+        # The minimal listener payload excludes knobs; enforce metadata parity in CI.
+        self.assertEqual(API.REGISTRY_PROJECT_ID, SHARED_PROJECT_ID)
 
 
 class DirectRegistryTests(unittest.TestCase):
