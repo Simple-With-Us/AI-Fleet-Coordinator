@@ -1,6 +1,7 @@
 """Hermetic durable writer tests; no credential store or real provider is available."""
 
 import json
+import contextlib
 import secrets
 import subprocess
 import sys
@@ -312,7 +313,8 @@ class WriteIntentTests(unittest.TestCase):
         self.assert_outcome("intent_conflict", lambda: self.put(value="changed"))
         other = core.WriteIntent(self.directory, self.intent.purpose, self.intent.request_id,
                                  self.intent.created_at_ms + 1)
-        self.assert_outcome("state-invalid", lambda: self.put(other))
+        error = self.assert_outcome("state-invalid", lambda: self.put(other))
+        self.assertTrue(error.request_may_have_been_sent)
         self.assertEqual(self.mutations, ["PATCH"])
 
     def test_bad_cached_record_is_fixed_nonreflecting_and_never_dispatches(self):
@@ -321,7 +323,8 @@ class WriteIntentTests(unittest.TestCase):
         namespace = core._write_namespace(core.API_BASE, PROJECT, PATH)
         ledger.settle(namespace, self.intent.request_id, "ok", json.dumps({"secretValue": self.value}))
         before = list(self.calls)
-        self.assert_outcome("state_unavailable", self.reconcile)
+        error = self.assert_outcome("state_unavailable", self.reconcile)
+        self.assertTrue(error.request_may_have_been_sent)
         self.assertEqual(self.calls, before)
 
     def test_scope_expiry_and_writer_binding_refuse_before_mutation(self):
@@ -421,7 +424,7 @@ class WriteIntentTests(unittest.TestCase):
     def test_shortened_terminal_expiry_cannot_prune_tombstone_or_allow_old_id_to_write(self):
         self.assert_outcome("cancelled", self.reconcile)
         ledger = core._write_ledger(self.directory)
-        with ledger.connect() as db:
+        with contextlib.closing(ledger.connect()) as db, db:
             db.execute("UPDATE nonces SET expires=1")
         self.assert_outcome("state_unavailable", lambda: self.put(self.new_intent()))
         self.assert_outcome("state_unavailable", self.put)

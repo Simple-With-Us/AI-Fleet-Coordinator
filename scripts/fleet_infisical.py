@@ -910,17 +910,10 @@ def check_writable(name: str, path: str) -> None:
 
 
 def ensure_folder(path: str, env: Mapping[str, str], token: str) -> None:
-    """Make sure the folder path exists,  creating the levels that do not.
+    """Verify an existing folder without requesting values; provisioning is separate.
 
-    ``put_secret`` refuses to write into a folder that is not there,  which is the right
-    rule for a secret but not for a path the fleet owns the shape of:  a seat's own
-    folder is not a secret,  and every seat should not need a human to create one
-    before its first sync.  A folder that is already there is not an error,  and the
-    400 that says so is read rather than assumed,  so a rejected request is not
-    mistaken for a folder that is there.
-
-    The request carries the folder name and the parent path,  never a value,  and the
-    token is the one the caller already resolved.
+    This compatibility helper never creates a folder or writes a secret.  The
+    caller supplies its own exact scoped writer, verified before the bounded GET.
     """
     refusal = environment_refusal(env)
     if refusal:
@@ -929,7 +922,7 @@ def ensure_folder(path: str, env: Mapping[str, str], token: str) -> None:
     verify_service_token(token, project, path, env, writer=True)
     status, _ = _api_json(
         "GET",
-        "/v3/secrets/raw?" + secret_query(project, path),
+        "/v3/secrets/raw?" + secret_query(project, path, values=False),
         token,
         None,
         env,
@@ -1015,7 +1008,7 @@ class WriteError(SecretsError):
         self.created_at_ms = intent.created_at_ms
         self.purpose = intent.purpose
         self.name = name
-        self.request_may_have_been_sent = outcome in ("outcome_unknown", "accepted_unverified", "readback_conflict", "prior_outcome_unknown", "state_unavailable")
+        self.request_may_have_been_sent = outcome in ("outcome_unknown", "accepted_unverified", "readback_conflict", "prior_outcome_unknown", "state_unavailable", "state-invalid")
         self.retryable = retryable is True and not self.request_may_have_been_sent
         self.reason = reason if reason == "token-expired-or-invalid" else None
         self.required_binding = required_binding if required_binding == ENV_WRITE_TOKEN else None
