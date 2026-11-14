@@ -45,7 +45,7 @@ SHARED_ENV = "prod"
 NAMESPACE = uuid.UUID("00000000-0000-0000-0000-00000000fee7")
 
 READ_KEYS = ("TEI_URL", "TEI_API_KEY", "QDRANT_URL", "QDRANT_FLEET_COLLECTION")
-INFISICAL_READ_TOKEN = "FLEET_RECALL_INFISICAL_TOKEN"
+INFISICAL_READ_TOKEN: str = "FLEET_RECALL_INFISICAL_TOKEN"
 # The same binding kept in a file of the caller's own, so every caller of recall (the CLI, the MCP servers, the
 # nightly) gets it without the value sitting in a config file or a shell profile.  FLEET_RECALL_INFISICAL_TOKEN_FILE
 # names it;  otherwise ~/.secrets/fleet-recall-infisical.env is used when it exists.  The variable always wins.
@@ -406,8 +406,10 @@ def infisical_fetch(wanted: Iterable[str]) -> dict[str, str]:
     env = dict(os.environ)
     env[secrets.ENV_API] = infisical_api()
     try:
+        project = infisical_project()
+        read_token = read_token_binding()
         return secrets.fetch_project(
-            infisical_project(), "/", env, token=read_token_binding(), names=wanted
+            project, "/", env, token=read_token, names=wanted
         )
     except secrets.SecretsError as exc:
         raise FleetRagError("Infisical scoped read failed: " + exc.message) from None
