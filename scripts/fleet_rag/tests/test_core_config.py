@@ -13,6 +13,7 @@ import json
 import os
 import pathlib
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -549,6 +550,34 @@ class ReadTokenFileTests(unittest.TestCase):
         with self.assertRaises(core.FleetRagError):
             self.named_binding()
         self.assertLess(__import__("time").monotonic() - before, 1)
+
+    def test_shared_intermediate_ancestor_refuses_before_credential_content(self):
+        shared = self.home / "shared-intermediate"
+        shared.mkdir()
+        protected = shared / "protected-store"
+        protected.mkdir(mode=0o700)
+        token_file = self.write(protected / "recall.token", self.TOKEN)
+        for mode in (0o777, 0o1777):
+            shared.chmod(mode)
+            with self.subTest(mode=mode), mock.patch.object(
+                core.os, "read", side_effect=AssertionError("shared ancestor allowed content read")
+            ):
+                with self.assertRaises(core.FleetRagError) as caught:
+                    self.binding(FLEET_RECALL_INFISICAL_TOKEN_FILE=str(token_file))
+                self.assertIn("protected store", str(caught.exception))
+
+    def test_root_owned_sticky_tmp_anchor_allows_a_protected_store(self):
+        anchor = pathlib.Path("/tmp")
+        info = anchor.stat()
+        if info.st_uid != 0 or not info.st_mode & stat.S_ISVTX:
+            self.skipTest("this host has no root-owned sticky /tmp anchor")
+        with tempfile.TemporaryDirectory(dir=anchor) as tmp:
+            store = pathlib.Path(tmp) / "protected-store"
+            store.mkdir(mode=0o700)
+            token_file = self.write(store / "recall.token", self.TOKEN)
+            self.assertEqual(
+                self.binding(FLEET_RECALL_INFISICAL_TOKEN_FILE=str(token_file)), self.TOKEN
+            )
 
     def test_bad_duplicate_unrelated_and_oversized_content_has_fixed_errors(self):
         for content in ("", "not-a-token", "OTHER=1\n",

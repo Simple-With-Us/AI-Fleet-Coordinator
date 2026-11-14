@@ -395,20 +395,32 @@ def _open_read_token_file(
     )
     opened = []
     file_fd = None
+    uid = os.getuid()
+
+    def check_directory(fd: int, location: pathlib.Path) -> None:
+        info = os.fstat(fd)
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid not in (0, uid):
+            raise _ReadTokenError("token-file-mode")
+        if info.st_mode & 0o022:
+            # Only the standard root-owned sticky temporary anchors may be shared.
+            # Sticky custody protects each caller's owned subtree beneath them.
+            if not (
+                info.st_uid == 0
+                and info.st_mode & stat.S_ISVTX
+                and location in (pathlib.Path("/tmp"), pathlib.Path("/private/tmp"))
+            ):
+                raise _ReadTokenError("token-file-mode")
+
     try:
         directory = os.open(path.anchor, flags)
         opened.append(directory)
+        location = pathlib.Path(path.anchor)
+        check_directory(directory, location)
         for part in path.parent.parts[1:]:
             directory = os.open(part, flags, dir_fd=directory)
             opened.append(directory)
-        parent_info = os.fstat(directory)
-        uid = os.getuid()
-        if (
-            not stat.S_ISDIR(parent_info.st_mode)
-            or parent_info.st_uid not in (0, uid)
-            or parent_info.st_mode & 0o022
-        ):
-            raise _ReadTokenError("token-file-mode")
+            location /= part
+            check_directory(directory, location)
         file_fd = os.open(
             path.name,
             os.O_RDONLY
