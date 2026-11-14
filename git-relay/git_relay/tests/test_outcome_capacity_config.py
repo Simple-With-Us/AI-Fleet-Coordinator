@@ -243,13 +243,16 @@ class OutcomeCapacityRealSourceTests(unittest.TestCase):
                 "INFISICAL_READ_PATHS": "/github-apps",
             },
         )
-        self.assertEqual(options, {
-            "token": self.api.token,
-            "names": (server.OUTCOMES_CAPACITY_KEY,),
-            "timeout": 30,
-            "max_output_bytes": 1048576,
-            "strict_records": True,
-        })
+        self.assertEqual(
+            options,
+            {
+                "token": self.api.token,
+                "names": (server.OUTCOMES_CAPACITY_KEY,),
+                "timeout": 30,
+                "max_output_bytes": 1048576,
+                "strict_records": True,
+            },
+        )
         self.assertEqual(len(self.api.requests), 2)
         self.assertEqual(self.api.requests[0], "/api/v2/service-token")
         self.assertIn("/raw/" + server.OUTCOMES_CAPACITY_KEY + "?", self.api.requests[1])
