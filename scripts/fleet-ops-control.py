@@ -172,6 +172,7 @@ import time
 import types
 import urllib.error
 import urllib.parse
+import uuid
 from pathlib import Path
 
 TOOL = "fleet-ops-control"
@@ -256,7 +257,8 @@ REDUCED_STATUS_MAX_BYTES = 256 * 1024
 # container the module is at its image path.  Every word of the docker argv is a constant here.
 EAVESDROPPER_SETTINGS_VERB = "eavesdropper-settings"
 EAVESDROPPER_SETTINGS_TARGET = "server"
-EAVESDROPPER_SETTINGS_ACTIONS = ("get", "plan", "apply")
+# The server-route action set; direct CLI choices remain get/plan/apply.
+EAVESDROPPER_SETTINGS_ACTIONS = ("get", "plan", "apply", "save", "initialize", "reconcile")
 EAVESDROPPER_SETTINGS_ALLOWLIST_NAME = "fleet-ops-eavesdropper-settings.json"
 EAVESDROPPER_SETTINGS_ALLOWLIST_MAX_BYTES = 64 * 1024
 EAVESDROPPER_SETTINGS_EDITOR_PARTS = ("simple_tools", "server", "eavesdropper_settings_edit.py")
@@ -271,7 +273,16 @@ EAVESDROPPER_SETTINGS_AUDIT_TARGET = "eavesdropper settings"
 EAVESDROPPER_SETTINGS_CODE_RE = re.compile(r"[a-z][a-z0-9_]{0,47}")
 # The shape of a plan's `planSHA256`, which the server `--yes` form must carry as `expectPlanSHA256`.
 EAVESDROPPER_SETTINGS_PLAN_SHA256_RE = re.compile(r"[0-9a-f]{64}")
-EAVESDROPPER_SETTINGS_RESULTS = ("read", "planned", "unchanged", "applied", "refused", "failed")
+EAVESDROPPER_SETTINGS_RESULTS = (
+    "read",
+    "planned",
+    "unchanged",
+    "applied",
+    "saved",
+    "initialized",
+    "refused",
+    "failed",
+)
 
 EAVESDROPPER_UNAVAILABLE = {
     "docker_unavailable": "docker could not be run",
@@ -1796,22 +1807,28 @@ def run_eavesdropper_settings_editor_in_container(ctx, request):
     return document, (status if status in (0, 1, 2) else 1)
 
 
-def eavesdropper_settings(ctx, action, changes, expect=None, file=None, remove=None):
+def eavesdropper_settings(
+    ctx, action, changes, expect=None, file=None, remove=None, request_id=None, created_at=None
+):
     """(answer fields, exit status) of one eavesdropper-settings request, or Refused / Failed.
 
     `file` runs the editor in this process on that file;  without it the editor runs in the
     server's container.  The fields are the usual `ok`, `result`, `detail` (and `errorCode`), the
     editor's whole answer as `eavesdropperSettings`, and a plain-text `output` for a terminal."""
     if action not in EAVESDROPPER_SETTINGS_ACTIONS:
-        raise Refused("the eavesdropper settings action is get, plan or apply")
+        raise Refused("unsupported eavesdropper settings action")
     request = {"action": action, "allowlist": load_eavesdropper_settings_allowlist(ctx)}
-    if action != "get":
+    if action in ("save", "initialize", "reconcile"):
+        request.update(requestID=request_id, requestCreatedAt=created_at)
+    if action not in ("get", "initialize", "reconcile"):
         if not isinstance(changes, dict) or not changes:
             raise Refused("name at least one setting to change", error_code="usage")
         request["set"] = changes
         if remove:
             request["remove"] = list(remove)
-    if action == "apply" and expect is not None:
+    if action in ("save", "initialize") and expect is not None:
+        request["expectBaseSHA256"] = expect
+    elif action == "apply" and expect is not None:
         request["expectPlanSHA256"] = expect
     if file is not None:
         module = _load_eavesdropper_settings_editor(ctx)
@@ -1851,6 +1868,12 @@ def eavesdropper_settings(ctx, action, changes, expect=None, file=None, remove=N
                     "take" if check.get("ok") else "NOT take",
                 )
             )
+        elif result == "initialized":
+            fields["detail"] = (
+                "canonical settings initialized and read back; runtime source is not activated"
+            )
+        elif result == "saved":
+            fields["detail"] = "saved to Infisical and verified by the listener"
         else:
             reload = document.get("reload") if isinstance(document.get("reload"), dict) else {}
             fields["detail"] = "%d setting(s) changed; %s" % (
@@ -1903,14 +1926,56 @@ def eavesdropper_settings_request_from_stdin(ctx, mode):
     if not raw.strip():
         if mode != "plan":
             raise Refused("an apply needs the changes on standard input", error_code="usage")
-        return "get", None, None, None
+        return "get", None, None, None, None, None
     try:
         request = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError, RecursionError):
         request = None
+    request_id = created_at = None
+    if isinstance(request, dict) and request.get("action") in ("save", "initialize", "reconcile"):
+        request_id, created_at = request.get("requestID"), request.get("requestCreatedAt")
+        try:
+            if not isinstance(request_id, str) or str(uuid.UUID(request_id)) != request_id:
+                raise ValueError()
+        except (ValueError, AttributeError):
+            raise Refused(
+                "a canonical requestID is required", error_code="request_id_required"
+            ) from None
+        if type(created_at) is not int or created_at <= 0:
+            raise Refused("requestCreatedAt is required", error_code="request_time_required")
+    if isinstance(request, dict) and request.get("action") == "reconcile":
+        if set(request) != {"action", "requestID", "requestCreatedAt"} or mode != "yes":
+            raise Refused(
+                "reconcile requires --yes and the original request identity only",
+                error_code="usage",
+            )
+        return "reconcile", None, None, None, request_id, created_at
+    if isinstance(request, dict) and request.get("action") == "initialize":
+        if (
+            set(request) != {"action", "expectBaseSHA256", "requestID", "requestCreatedAt"}
+            or mode != "yes"
+        ):
+            raise Refused(
+                "initialize requires --yes and the runtime-file revision only", error_code="usage"
+            )
+        expected = request["expectBaseSHA256"]
+        if not isinstance(expected, str) or not EAVESDROPPER_SETTINGS_PLAN_SHA256_RE.fullmatch(
+            expected
+        ):
+            raise Refused("initialize requires expectBaseSHA256", error_code="version_required")
+        return "initialize", None, None, expected, request_id, created_at
     if (
         not isinstance(request, dict)
-        or set(request) - {"set", "remove", "expectPlanSHA256"}
+        or set(request)
+        - {
+            "action",
+            "set",
+            "remove",
+            "expectPlanSHA256",
+            "expectBaseSHA256",
+            "requestID",
+            "requestCreatedAt",
+        }
         or not isinstance(request.get("set"), dict)
         or not request["set"]
         or not isinstance(request.get("remove", []), list)
@@ -1918,6 +1983,17 @@ def eavesdropper_settings_request_from_stdin(ctx, mode):
         raise Refused(
             "standard input must be one JSON object with a non-empty set", error_code="usage"
         )
+    if request.get("action") == "save":
+        expected = request.get("expectBaseSHA256")
+        if mode != "yes" or request.get("expectPlanSHA256") is not None:
+            raise Refused("save requires --yes and a canonical revision", error_code="usage")
+        if not isinstance(expected, str) or not EAVESDROPPER_SETTINGS_PLAN_SHA256_RE.fullmatch(
+            expected
+        ):
+            raise Refused("save requires expectBaseSHA256", error_code="version_required")
+        return "save", request["set"], request.get("remove"), expected, request_id, created_at
+    if set(request) & {"action", "expectBaseSHA256", "requestID", "requestCreatedAt"}:
+        raise Refused("unknown settings action or revision field", error_code="usage")
     expect = request.get("expectPlanSHA256")
     if mode != "yes":
         if expect is not None:
@@ -1933,7 +2009,7 @@ def eavesdropper_settings_request_from_stdin(ctx, mode):
             error_code="plan_hash_invalid",
         )
     action = "plan" if mode == "plan" else "apply"
-    return action, request["set"], request.get("remove"), expect
+    return action, request["set"], request.get("remove"), expect, None, None
 
 
 # MARK: - The server Operator's sessions and wakes (read only)
@@ -3561,14 +3637,20 @@ def handle(
             _server_only(ctx)
             if target != EAVESDROPPER_SETTINGS_TARGET:
                 raise Refused("only the server's Eavesdropper has settings here")
-            edit_action, changes, remove, expect = eavesdropper_settings_request_from_stdin(
-                ctx, mode
+            edit_action, changes, remove, expect, request_id, created_at = (
+                eavesdropper_settings_request_from_stdin(ctx, mode)
             )
             with contextlib.ExitStack() as held:
                 if mode == "yes" and not lock_held:
                     held.enter_context(action_lock(ctx))
                 fields, code = eavesdropper_settings(
-                    ctx, edit_action, changes, expect, remove=remove
+                    ctx,
+                    edit_action,
+                    changes,
+                    expect,
+                    remove=remove,
+                    request_id=request_id,
+                    created_at=created_at,
                 )
             answer.update(fields)
             if mode == "yes":
@@ -4177,7 +4259,9 @@ def run_eavesdropper_settings(argv, ctx, out):
     code = 2
     try:
         parser = _QuietParser(prog=TOOL, add_help=False)
-        parser.add_argument("action", choices=EAVESDROPPER_SETTINGS_ACTIONS)
+        # Canonical writes use only the owner-authenticated server route, which
+        # requires --yes and owns the action lock and audit row.
+        parser.add_argument("action", choices=("get", "plan", "apply"))
         parser.add_argument("--set", action="append", default=[], dest="changes")
         parser.add_argument("--remove", action="append", default=[])
         parser.add_argument("--file")
