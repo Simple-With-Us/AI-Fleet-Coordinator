@@ -53,11 +53,11 @@
           "daemon.coalesce_seconds": 2.0
         },
         "expectBaseSHA256": "2df096a8457fcfb4c819565b03a67b220224a031ca79ef1f3ace4e7985bbad3c",
-        "requestID": "c465c024-e9a8-460f-a559-6c37723d75f3",
-        "requestCreatedAt": 1794615566839
+        "requestID": "27fd3b0a-0a8c-41ee-b3d6-32b44d995f06",
+        "requestCreatedAt": 1794630701703
       },
       "response": {
-        "auditID": "6e175bee99ea",
+        "auditID": "9c44c5e02837",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
@@ -82,7 +82,7 @@
             "ok": true,
             "revision": "a87e84f20ff0522f7e0a35a8da17125aa4c749e2095d29aa591698b8fe593ba0"
           },
-          "requestID": "c465c024-e9a8-460f-a559-6c37723d75f3",
+          "requestID": "27fd3b0a-0a8c-41ee-b3d6-32b44d995f06",
           "result": "saved",
           "revision": "a87e84f20ff0522f7e0a35a8da17125aa4c749e2095d29aa591698b8fe593ba0",
           "runtimeApplied": true,
@@ -115,11 +115,11 @@
           "daemon.coalesce_seconds": 3.0
         },
         "expectBaseSHA256": "a87e84f20ff0522f7e0a35a8da17125aa4c749e2095d29aa591698b8fe593ba0",
-        "requestID": "884652e9-a867-41ad-b179-842b2fbbe45f",
-        "requestCreatedAt": 1794615566883
+        "requestID": "b28bb147-a0e5-48e1-a9b4-414298a177ea",
+        "requestCreatedAt": 1794630701745
       },
       "response": {
-        "auditID": "85994551b633",
+        "auditID": "958991de4a31",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
@@ -144,7 +144,7 @@
             "ok": true,
             "revision": "3f298ad53200662ec584018a94ae07ba6610920f03ff77f3d1249369facf5dbb"
           },
-          "requestID": "884652e9-a867-41ad-b179-842b2fbbe45f",
+          "requestID": "b28bb147-a0e5-48e1-a9b4-414298a177ea",
           "result": "saved",
           "revision": "3f298ad53200662ec584018a94ae07ba6610920f03ff77f3d1249369facf5dbb",
           "runtimeApplied": true,
@@ -177,11 +177,11 @@
           "daemon.coalesce_seconds": 4.0
         },
         "expectBaseSHA256": "3f298ad53200662ec584018a94ae07ba6610920f03ff77f3d1249369facf5dbb",
-        "requestID": "351def6f-19bd-48fa-912b-45e7dee736d0",
-        "requestCreatedAt": 1794615566924
+        "requestID": "37d6ace0-66fb-4075-9802-45a2b5f867a5",
+        "requestCreatedAt": 1794630701787
       },
       "response": {
-        "auditID": "d89a0f1fa420",
+        "auditID": "31050897f0c5",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "Saved to Infisical; runtime acceptance remains pending",
@@ -206,7 +206,7 @@
             "confirmed": false,
             "ok": true
           },
-          "requestID": "351def6f-19bd-48fa-912b-45e7dee736d0",
+          "requestID": "37d6ace0-66fb-4075-9802-45a2b5f867a5",
           "result": "failed",
           "revision": "b5b58a25fb5ccac01c61384dce49c6c1b7d49b478a371cb671e3b40f9e2fb8b3",
           "runtimeApplied": false,
@@ -236,11 +236,11 @@
     "reconcile_unknown": {
       "request": {
         "action": "reconcile",
-        "requestID": "351def6f-19bd-48fa-912b-45e7dee736d0",
-        "requestCreatedAt": 1794615566924
+        "requestID": "37d6ace0-66fb-4075-9802-45a2b5f867a5",
+        "requestCreatedAt": 1794630701787
       },
       "response": {
-        "auditID": "33b0dc16e438",
+        "auditID": "07ef9bc62b1f",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "Canonical persistence is verified; prior runtime acceptance remains unconfirmed",
@@ -261,7 +261,7 @@
           "outcome": "unknown",
           "persisted": true,
           "readback": true,
-          "requestID": "351def6f-19bd-48fa-912b-45e7dee736d0",
+          "requestID": "37d6ace0-66fb-4075-9802-45a2b5f867a5",
           "result": "failed",
           "revision": "b5b58a25fb5ccac01c61384dce49c6c1b7d49b478a371cb671e3b40f9e2fb8b3",
           "runtimeApplied": false,
@@ -290,11 +290,11 @@
     "reconcile_saved": {
       "request": {
         "action": "reconcile",
-        "requestID": "351def6f-19bd-48fa-912b-45e7dee736d0",
-        "requestCreatedAt": 1794615566924
+        "requestID": "37d6ace0-66fb-4075-9802-45a2b5f867a5",
+        "requestCreatedAt": 1794630701787
       },
       "response": {
-        "auditID": "b75c04a79509",
+        "auditID": "304d8066df46",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
@@ -310,7 +310,7 @@
           "outcome": "ok",
           "persisted": true,
           "readback": true,
-          "requestID": "351def6f-19bd-48fa-912b-45e7dee736d0",
+          "requestID": "37d6ace0-66fb-4075-9802-45a2b5f867a5",
           "result": "saved",
           "revision": "b5b58a25fb5ccac01c61384dce49c6c1b7d49b478a371cb671e3b40f9e2fb8b3",
           "runtimeApplied": true,
@@ -342,11 +342,11 @@
           "daemon.coalesce_seconds": 2.0
         },
         "expectBaseSHA256": "2df096a8457fcfb4c819565b03a67b220224a031ca79ef1f3ace4e7985bbad3c",
-        "requestID": "c465c024-e9a8-460f-a559-6c37723d75f3",
-        "requestCreatedAt": 1794615566839
+        "requestID": "27fd3b0a-0a8c-41ee-b3d6-32b44d995f06",
+        "requestCreatedAt": 1794630701703
       },
       "response": {
-        "auditID": "fa01ee5cc2ac",
+        "auditID": "c6bb9fe4e982",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "Current settings differ from this request; no write was repeated",
@@ -363,7 +363,7 @@
           "outcome": "ok",
           "persisted": false,
           "readback": false,
-          "requestID": "c465c024-e9a8-460f-a559-6c37723d75f3",
+          "requestID": "27fd3b0a-0a8c-41ee-b3d6-32b44d995f06",
           "result": "failed",
           "revision": "b5b58a25fb5ccac01c61384dce49c6c1b7d49b478a371cb671e3b40f9e2fb8b3",
           "runtimeApplied": false,
@@ -396,11 +396,11 @@
           "daemon.coalesce_seconds": 2.0
         },
         "expectBaseSHA256": "2df096a8457fcfb4c819565b03a67b220224a031ca79ef1f3ace4e7985bbad3c",
-        "requestID": "c465c024-e9a8-460f-a559-6c37723d75f3",
-        "requestCreatedAt": 1794615566839
+        "requestID": "27fd3b0a-0a8c-41ee-b3d6-32b44d995f06",
+        "requestCreatedAt": 1794630701703
       },
       "response": {
-        "auditID": "3353293fe1ba",
+        "auditID": "a410f9e2f25b",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "The previous outcome has no current verified runtime receipt; no write was repeated",
@@ -414,7 +414,7 @@
           "outcome": "ok",
           "persisted": false,
           "readback": false,
-          "requestID": "c465c024-e9a8-460f-a559-6c37723d75f3",
+          "requestID": "27fd3b0a-0a8c-41ee-b3d6-32b44d995f06",
           "result": "failed",
           "runtimeApplied": false,
           "source": "infisical",
@@ -431,11 +431,11 @@
     "cancelled": {
       "request": {
         "action": "reconcile",
-        "requestID": "323cc932-20e7-4923-89e2-a03b179fc7d7",
-        "requestCreatedAt": 1794615567143
+        "requestID": "d39a3060-30a5-4e56-b12f-d40ef9e9b215",
+        "requestCreatedAt": 1794630701997
       },
       "response": {
-        "auditID": "c006c59b2485",
+        "auditID": "cb636dae173c",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "This absent request was durably cancelled; its ID cannot write",
@@ -450,7 +450,7 @@
           "outcome": "refused",
           "persisted": false,
           "readback": false,
-          "requestID": "323cc932-20e7-4923-89e2-a03b179fc7d7",
+          "requestID": "d39a3060-30a5-4e56-b12f-d40ef9e9b215",
           "result": "failed",
           "runtimeApplied": false,
           "source": "infisical",
@@ -471,11 +471,11 @@
           "daemon.coalesce_seconds": 5.0
         },
         "expectBaseSHA256": "b5b58a25fb5ccac01c61384dce49c6c1b7d49b478a371cb671e3b40f9e2fb8b3",
-        "requestID": "550db202-a332-493f-9d81-90daa5b7ef20",
-        "requestCreatedAt": 1794615567186
+        "requestID": "2aa9fa42-fb2d-4ab0-9541-b42dccf6a0fa",
+        "requestCreatedAt": 1794630702039
       },
       "response": {
-        "auditID": "007929a9dd63",
+        "auditID": "310fadeb815b",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "Configure the required binding OPERATOR_SETTINGS_INFISICAL_WRITE_TOKEN",
@@ -489,7 +489,7 @@
           "persisted": false,
           "readback": false,
           "refusalCode": "writer_not_configured",
-          "requestID": "550db202-a332-493f-9d81-90daa5b7ef20",
+          "requestID": "2aa9fa42-fb2d-4ab0-9541-b42dccf6a0fa",
           "requiredBinding": "OPERATOR_SETTINGS_INFISICAL_WRITE_TOKEN",
           "result": "failed",
           "runtimeApplied": false,
@@ -547,11 +547,11 @@
       "request": {
         "action": "initialize",
         "expectBaseSHA256": "90c7a6e5eef0147d8d6e44a7c14fb271fd41294d46076d90e97fc6d6a85a3b30",
-        "requestID": "01a4a726-1cbf-4e20-8793-deed687741bc",
-        "requestCreatedAt": 1794615567277
+        "requestID": "8f21006c-169d-48de-989e-6a97fffaef26",
+        "requestCreatedAt": 1794630702124
       },
       "response": {
-        "auditID": "ed4e2c5cfb90",
+        "auditID": "2b5ca59856eb",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "canonical settings initialized and read back; runtime source is not activated",
@@ -566,7 +566,7 @@
           "outcome": "ok",
           "persisted": true,
           "readback": true,
-          "requestID": "01a4a726-1cbf-4e20-8793-deed687741bc",
+          "requestID": "8f21006c-169d-48de-989e-6a97fffaef26",
           "result": "initialized",
           "revision": "2df096a8457fcfb4c819565b03a67b220224a031ca79ef1f3ace4e7985bbad3c",
           "runtimeApplied": false,
@@ -638,11 +638,11 @@
           "seat.GROK.bracket_recipient_wakes": true
         },
         "expectBaseSHA256": "2df096a8457fcfb4c819565b03a67b220224a031ca79ef1f3ace4e7985bbad3c",
-        "requestID": "1492257f-92ee-4202-947c-9d74075d5107",
-        "requestCreatedAt": 1794615567378
+        "requestID": "669c05f6-3f32-400d-817d-c79b240ede7b",
+        "requestCreatedAt": 1794630702205
       },
       "response": {
-        "auditID": "f934b067921b",
+        "auditID": "a46b17c2ce15",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
@@ -663,7 +663,7 @@
             "ok": true,
             "revision": "f2d991160da510082bd050d132125f3126f9e6c5aaea79dbae65e5adc57fa804"
           },
-          "requestID": "1492257f-92ee-4202-947c-9d74075d5107",
+          "requestID": "669c05f6-3f32-400d-817d-c79b240ede7b",
           "result": "saved",
           "revision": "f2d991160da510082bd050d132125f3126f9e6c5aaea79dbae65e5adc57fa804",
           "runtimeApplied": true,
@@ -697,11 +697,11 @@
           "seat.GROK.bracket_recipient_wakes": false
         },
         "expectBaseSHA256": "f2d991160da510082bd050d132125f3126f9e6c5aaea79dbae65e5adc57fa804",
-        "requestID": "43b8e2a0-37a6-4e31-8129-24e6e7ded54a",
-        "requestCreatedAt": 1794615567425
+        "requestID": "9610f825-157e-4442-9a59-8e1f6cca41a8",
+        "requestCreatedAt": 1794630702248
       },
       "response": {
-        "auditID": "b86ccfc5926d",
+        "auditID": "e5e2efaf677e",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
@@ -722,7 +722,7 @@
             "ok": true,
             "revision": "b0f8c56c1067c752c7f7fb4da94f491ebb1471b69d31ac1aa009c3f1cfd4db8d"
           },
-          "requestID": "43b8e2a0-37a6-4e31-8129-24e6e7ded54a",
+          "requestID": "9610f825-157e-4442-9a59-8e1f6cca41a8",
           "result": "saved",
           "revision": "b0f8c56c1067c752c7f7fb4da94f491ebb1471b69d31ac1aa009c3f1cfd4db8d",
           "runtimeApplied": true,
@@ -751,7 +751,7 @@
     }
   },
   "producer_sha256": {
-    "scripts/fleet-ops-control.py": "d489f629083a67ee92c02687dea6124fbcd7ca0c49b199ac62c4730a4435e691",
+    "scripts/fleet-ops-control.py": "181ea4132acd2297886f2d2534c16a79bb1b3cb064e40ac107635e2988137a07",
     "scripts/simple_tools/server/eavesdropper_settings_edit.py": "27696b0e57b52ed48e34a7838fe60781dcb63bc5b69211d2a5218c7bf8e5527f",
     "scripts/simple_tools/server/operator_settings.py": "30db9898f9706a6c666fcb343e990b7e8475346dfd4f07febb779f16ad6d77a4",
     "scripts/simple_tools/operator_github_state.py": "a86f230b4902252be43b918bef1768c645744b0106d3edfade5a169f97f1cf89"
