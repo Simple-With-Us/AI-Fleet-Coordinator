@@ -75,6 +75,7 @@ class ScopedReadAPI:
         self.allow_bulk = allow_bulk
         self.token = fixture_service_token()
         self.metadata_override = {}
+        self.record_override = {}
         self.requests = []
         self.status = 200
         fake = self
@@ -121,6 +122,7 @@ class ScopedReadAPI:
                                 "type": "shared",
                             }
                         }
+                        payload["secret"].update(fake.record_override)
                 elif (
                     fake.allow_bulk
                     and parsed.path == "/api/v3/secrets/raw"
