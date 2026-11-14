@@ -146,6 +146,49 @@ class AutosaveTests(unittest.TestCase):
         self.assertFalse(answer["ok"] or answer["runtimeApplied"])
         self.assertEqual(answer["errorCode"], "runtime_pending")
 
+    def test_actual_wire_bracket_switch_round_trips_through_canonical_readback(self):
+        from simple_tools import config
+
+        envelope, code = self.canonical_wire()
+        self.assertEqual(code, 0)
+        previous = envelope["eavesdropperSettings"]
+        key = "seat.GROK.bracket_recipient_wakes"
+        self.assertNotIn(key, previous["settings"])
+        for value in (True, False):
+            identity = self.identity()
+            request = dict(identity, action="save", set={key: value},
+                           expectBaseSHA256=previous["revision"])
+            envelope, code = self.canonical_wire(request)
+            answer = envelope["eavesdropperSettings"]
+            self.assertEqual((code, answer["result"], answer["outcome"]), (0, "saved", "ok"))
+            self.assertEqual(answer["requestID"], identity["requestID"])
+            self.assertTrue(all(answer[flag] is True for flag in
+                                ("persisted", "readback", "runtimeApplied", "autosaveEnabled")))
+            self.assertIs(answer["settings"][key], value)
+            self.assertIs(self.store.document["settings"][key], value)
+            self.assertEqual(answer["revision"], settings.revision(self.store.document))
+            self.assertEqual(answer["reload"]["revision"], answer["revision"])
+            self.assertEqual({name: setting for name, setting in answer["settings"].items() if name != key},
+                             self.document["settings"])
+            parsed = editor._parse(self.path.read_text(), "fixture")
+            self.assertIs(config.from_dict(parsed).seats["GROK"].bracket_recipient_wakes, value)
+            self.assertIn("# unrelated comment survives", self.path.read_text())
+            previous = answer
+        self.assertEqual(len(self.store.writes), 2)
+
+    def test_actual_wire_bracket_switch_wrong_types_do_not_write(self):
+        for value in ("true", 1, None, []):
+            with self.subTest(value=value):
+                envelope, code = self.canonical_wire({
+                    "action": "save", "set": {"seat.GROK.bracket_recipient_wakes": value},
+                    "expectBaseSHA256": settings.revision(self.document),
+                })
+                self.assertEqual((code, envelope["errorCode"]), (2, "value_not_allowed"))
+                self.assertFalse(envelope["ok"])
+                self.assertEqual(self.store.writes, [])
+                self.assertEqual(self.store.document, self.document)
+                self.assertEqual(self.path.read_text(), self.original)
+
     def test_actual_early_refusal_keeps_unknown_metadata_absent_and_recovers_after_fresh_get(self):
         baseline, _ = self.canonical_wire()
         baseline = baseline["eavesdropperSettings"]
