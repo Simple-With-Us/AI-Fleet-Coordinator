@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import contextlib
 import io
 import json
 import os
@@ -89,15 +90,43 @@ class AutosaveTests(unittest.TestCase):
         control = load_control()
         home = self.path.parent / "helper-home"
         home.mkdir(mode=0o700, exist_ok=True)
+        cid, image = "a" * 64, "sha256:" + "b" * 64
 
-        def reader(_argv, *, data, **_kwargs):
+        @contextlib.contextmanager
+        def directory(_ctx, create=False):
+            # Model the external control-account directory using this test's protected home.
+            fd = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                yield fd
+            finally:
+                os.close(fd)
+
+        with directory(None) as fd:
+            if not (home / control.SETTINGS_STORE).exists():
+                values = {control.SETTINGS_PROJECT: str(uuid.uuid4()),
+                          control.SETTINGS_WRITER: "st." + secrets.token_urlsafe(32)}
+                control._settings_publish(fd, control.SETTINGS_STORE,
+                    "".join(key + "=" + value + "\n" for key, value in values.items()).encode())
+                control._settings_publish(fd, control.SETTINGS_IMAGE, json.dumps(dict(
+                    protocol="operator-settings-image/1", imageID=image,
+                    storeInode=(home / control.SETTINGS_STORE).stat().st_ino)).encode())
+
+        def reader(_argv, *, data=None, **_kwargs):
+            if _argv[1] == "inspect":
+                return 0, (cid + " " + image + " true\n").encode(), b"", False
             proposed = json.loads(data)
-            answer, code = editor.run_request(
-                proposed, path=self.path, checker=lambda *_: {"ok": True},
-                reloader=reloader or (lambda _: {
-                    "ok": True, "confirmed": True, "code": "reloaded", "revision": settings.revision(self.store.document),
-                }),
-            )
+            actual_run = editor.run_request
+
+            def run(request):
+                return actual_run(request, path=self.path, checker=lambda *_: {"ok": True},
+                    reloader=reloader or (lambda _: {"ok": True, "confirmed": True,
+                        "code": "reloaded", "revision": settings.revision(self.store.document)}))
+
+            if _argv[-1] == "--bootstrap-request-stdin":
+                with mock.patch.object(editor, "run_request", side_effect=run):
+                    answer, code = editor.bootstrap_request(data)
+            else:
+                answer, code = run(proposed)
             return code, json.dumps(answer).encode(), b"", False
 
         if request is not None and request.get("action") in ("save", "initialize", "reconcile"):
@@ -109,7 +138,7 @@ class AutosaveTests(unittest.TestCase):
         )
         out = io.StringIO()
         env = {settings.READ_BINDING: "st." + secrets.token_urlsafe(32)} if reader_enabled else {}
-        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(settings, "InfisicalStore", return_value=self.store, side_effect=store_error):
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(settings, "InfisicalStore", return_value=self.store, side_effect=store_error), mock.patch.object(control, "_settings_directory", side_effect=directory):
             code = control.main(
                 ["server", "eavesdropper-settings", "server", "--plan" if request is None else "--yes", "--json"],
                 ctx=ctx, out=out,
