@@ -76,6 +76,7 @@ class ScopedReadAPI:
         self.token = fixture_service_token()
         self.metadata_override = {}
         self.record_override = {}
+        self.record_omissions = ()
         self.requests = []
         self.status = 200
         fake = self
@@ -124,6 +125,8 @@ class ScopedReadAPI:
                             }
                         }
                         payload["secret"].update(fake.record_override)
+                        for field in fake.record_omissions:
+                            payload["secret"].pop(field, None)
                 elif (
                     fake.allow_bulk
                     and parsed.path == "/api/v3/secrets/raw"
