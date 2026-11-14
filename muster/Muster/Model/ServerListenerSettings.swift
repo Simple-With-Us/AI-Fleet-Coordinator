@@ -877,8 +877,8 @@ struct ServerSettingRow: Identifiable, Equatable {
     /// For a table's setting, the whole table as the server answered it, every sub-key included,
     /// so an edit is laid over it and nothing the server holds is dropped.
     var table: [String: ServerSettingValue]? = nil
-    /// The value the daemon takes when the file sets none, for a seat's `enabled` (on) and `wake`
-    /// (`inbox`) only.  `current` stays nil, so a plan still reads "not set" for the old value.
+    /// The daemon's defaults for sendable seat settings, including bracket-recipient wakes Off.
+    /// `current` stays nil, so a plan still reads "not set" for the old value.
     var defaultValue: ServerSettingValue? = nil
 
     var isEditable: Bool { control != nil }
