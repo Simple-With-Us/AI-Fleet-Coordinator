@@ -2908,7 +2908,10 @@ class CredentialTests(Base):
         for record in cases:
             with self.subTest(fields=tuple(record)):
                 self.api.record_override = ({"secretValueHidden": False, **record} if record else {})
+                self.api.record_omissions = () if record else ("secretValueHidden",)
                 self.api.requests.clear()
+                self.http_calls.clear()
+                self.assertEqual((self.api.requests, self.http_calls), ([], []))
                 code, ans = self.redeploy()
                 self.assertEqual((code, ans["detail"]), (1, "the Coolify token is not available"))
                 self.assertEqual(len(self.api.requests), 2)
