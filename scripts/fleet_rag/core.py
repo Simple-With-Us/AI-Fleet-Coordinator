@@ -287,8 +287,7 @@ def fleet_secrets_many(names: Iterable[str]) -> dict[str, str]:
             callable(getattr(secrets, name, None))
             for name in ("infisical_project_id", "home_dir", "bounded_fetch_project")
         )
-        or not isinstance(default_project, str)
-        or not default_project
+        or default_project != "fleet-ops"
         or not isinstance(error_type, type)
         or not issubclass(error_type, Exception)
     ):

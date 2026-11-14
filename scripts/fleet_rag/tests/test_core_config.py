@@ -250,6 +250,7 @@ class OptionalReaderCompatibilityTests(unittest.TestCase):
             "home_dir = None", "infisical_project_id = None", "bounded_fetch_project = None",
             "SecretsError = 3", "SecretsError = BaseException", "DEFAULT_PROJECT = None",
             "DEFAULT_PROJECT = ''",
+            "DEFAULT_PROJECT = 'wrong-project'", "DEFAULT_PROJECT = 'ai-fleet-coordinator'",
         ]
         program = (
             "import json,sys;sys.path[:0]=sys.argv[1:];"
