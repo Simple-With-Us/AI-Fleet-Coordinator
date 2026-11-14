@@ -144,7 +144,9 @@ else:
                     )
                     self.assertNotIn(own, proc.stdout + proc.stderr)
                     self.assertEqual(proc.returncode, 0, proc.stderr)
-                    self.assertEqual(proc.stdout.strip(), "fleet_infisical write token verifier unavailable")
+                    self.assertEqual(
+                        proc.stdout.strip(), "fleet_infisical write token verifier unavailable"
+                    )
 
     def test_missing_shared_client_keeps_import_safe_and_returns_process_local_reason(self):
         scripts = str(Path(__file__).resolve().parents[2])
