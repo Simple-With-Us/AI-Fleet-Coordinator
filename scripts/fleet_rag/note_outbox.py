@@ -31,6 +31,39 @@ class OutboxError(RuntimeError):
     pass
 
 
+class DeliveryError(OutboxError):
+    """Only fixed diagnostic codes cross the delivery boundary."""
+    def __init__(self, category, code):
+        self.category = category if category in {"retryable", "permanent", "outcome-unknown"} else "outcome-unknown"
+        self.code = code if code in {"provider-contract-invalid", "delivery-http-retryable", "delivery-http-permanent", "delivery-outcome-unknown", "note-secret-gate-refused"} else "delivery-outcome-unknown"
+        super().__init__(self.code)
+
+
+def delivery_failure(error):
+    if isinstance(error, DeliveryError):
+        return error
+    pending = [error]
+    seen = set()
+    for _ in range(8):
+        if not pending:
+            break
+        current_error = pending.pop(0)
+        if id(current_error) in seen:
+            continue
+        seen.add(id(current_error))
+        for field in ("status", "code"):
+            status = getattr(current_error, field, None)
+            if type(status) is int and (status in (408, 429) or 500 <= status <= 599):
+                return DeliveryError("retryable", "delivery-http-retryable")
+            if type(status) is int and 400 <= status <= 499:
+                return DeliveryError("permanent", "delivery-http-permanent")
+        for field in ("__cause__", "__context__"):
+            nested = getattr(current_error, field, None)
+            if isinstance(nested, BaseException):
+                pending.append(nested)
+    return DeliveryError("outcome-unknown", "delivery-outcome-unknown")
+
+
 def default_root():
     return Path.home() / ".local/state/fleet-rag-note-outbox"
 
@@ -117,6 +150,8 @@ def _pending_record(name, record):
         "queued_at",
         "cancelled",
         "state",
+        "failure_code",
+        "delivery_state",
     }
     if not isinstance(record, dict) or set(record) - allowed or record.get("schema") != 2:
         raise OutboxError("invalid-outbox-record")
@@ -178,6 +213,19 @@ def prepare_document(document):
     from .scrub import gitleaks_flagged, scrub
 
     data = asdict(document)
+    original = [data]
+    while original:
+        value = original.pop()
+        if isinstance(value, str):
+            # JSON escaping changes newlines and can hide header/assignment
+            # patterns, so inspect each exact original string before encoding.
+            if scan(value):
+                raise DeliveryError("permanent", "note-secret-gate-refused")
+        elif isinstance(value, dict):
+            original.extend(value.keys())
+            original.extend(value.values())
+        elif isinstance(value, (list, tuple)):
+            original.extend(value)
     data.pop("extra", None)
     for name, value in data.items():
         if isinstance(value, str):
@@ -263,6 +311,8 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
     root = default_root() if root is None else Path(root)
     stamp = time.time() if now is None else now
     quarantined = 0
+    item_failed = 0
+    permanent = 0
     if only_key is not None and not re.fullmatch(r"[0-9a-f]{64}", only_key):
         raise OutboxError("invalid-outbox-key")
     with _locked(root) as directory:
@@ -276,14 +326,33 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
             try:
                 record = _pending_record(name, _read(directory, name))
             except (OSError, ValueError, TypeError, OutboxError):
-                _quarantine(directory, name)
-                quarantined += 1
+                try:
+                    _quarantine(directory, name)
+                    quarantined += 1
+                except Exception:
+                    item_failed += 1
                 continue
-            if record and not record.get("cancelled") and record.get("next_attempt", 0) <= stamp:
+            except Exception:
+                item_failed += 1
+                continue
+            if record and record.get("cancelled"):
+                try:
+                    os.unlink(name, dir_fd=directory)
+                    os.fsync(directory)
+                except Exception:
+                    item_failed += 1
+                continue
+            if record and record.get("delivery_state") == "permanent":
+                permanent += 1
+            if record and record.get("delivery_state") != "permanent" and record.get("next_attempt", 0) <= stamp:
                 pending.append((name, record))
             if len(pending) >= limit:
                 break
     result = {"verified": 0, "pending": 0, "superseded": 0, "quarantined": quarantined}
+    if item_failed:
+        result["item_failed"] = item_failed
+    if permanent:
+        result["permanent"] = permanent
     for name, record in pending:
         key = name[:-5]
         try:
@@ -291,9 +360,11 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                 if not current(root, key, record["version"]):
                     result["superseded"] += 1
                     continue
+                failure = None
                 try:
                     verified = deliver(record) is True
-                except Exception:
+                except Exception as error:
+                    failure = delivery_failure(error)
                     verified = False
                 with _locked(root) as directory:
                     latest = _read(directory, name)
@@ -317,6 +388,10 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                         os.fsync(directory)
                         result["verified"] += 1
                     else:
+                        if failure is not None:
+                            record["failure_code"] = failure.code
+                            record["delivery_state"] = failure.category
+                            result[failure.category] = result.get(failure.category, 0) + 1
                         record["attempts"] = min(int(record.get("attempts", 0)) + 1, 1000)
                         record["next_attempt"] = stamp + min(
                             3600, 30 * 2 ** min(record["attempts"] - 1, 7)
@@ -325,6 +400,10 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                         result["pending"] += 1
         except BlockingIOError:
             result["pending"] += 1
+        except Exception:
+            # Fixed metadata only; an arbitrary exception may contain provider bodies or secrets.
+            result["pending"] += 1
+            result["item_failed"] = result.get("item_failed", 0) + 1
     return result
 
 

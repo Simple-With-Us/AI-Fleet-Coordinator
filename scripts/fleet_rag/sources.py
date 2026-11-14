@@ -1393,7 +1393,12 @@ def iter_docs(
             except (OSError, ValueError):
                 raw = None
             if raw is not None:
-                text = docs_library.text_from_bytes(raw, p.suffix)
+                try:
+                    text = docs_library.text_from_bytes(raw, p.suffix)
+                except (ValueError, UnicodeError):
+                    DOC_HELD_IDS.add("doc/" + repository.name + "/" + relative)
+                    warn("doc: unreadable-or-excluded repository document; held from prune")
+                    break
                 document = Doc(
                     doc_id="doc/" + repository.name + "/" + relative,
                     title=first_heading(text, p.name),
