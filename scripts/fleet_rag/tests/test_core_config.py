@@ -585,6 +585,37 @@ class ReadTokenFileTests(unittest.TestCase):
 
 
 class PrimaryBindingTests(unittest.TestCase):
+    def test_oversized_iterator_stops_at_shared_limit_before_provider_access(self):
+        consumed = []
+
+        def requested_names():
+            for index in range(1025):
+                consumed.append(index)
+                yield f"KEY_{index}"
+            raise AssertionError("the caller consumed beyond the shared reader's cap")
+
+        with ScopedReadAPI({}, project=str(uuid.uuid4())) as api:
+            env = {
+                "FLEET_RECALL_INFISICAL_TOKEN": api.token,
+                "FLEET_RAG_INFISICAL_PROJECT": api.project,
+                "FLEET_RAG_INFISICAL_API": api.env["FLEET_SECRETS_API"],
+            }
+            with mock.patch.dict(os.environ, env, clear=True):
+                with self.assertRaises(core.FleetRagError) as caught:
+                    core.infisical_fetch(requested_names())
+            self.assertEqual(len(consumed), 1025)
+            self.assertIn("bounded-read-invalid", str(caught.exception))
+            self.assertEqual(api.requests, [])
+
+    def test_empty_iterator_remains_offline_without_an_own_binding(self):
+        with (
+            mock.patch.dict(os.environ, {}, clear=True),
+            mock.patch.object(
+                core, "read_token_binding", side_effect=AssertionError("empty read used auth")
+            ),
+        ):
+            self.assertEqual(core.infisical_fetch(iter(())), {})
+
     def test_missing_own_binding_cannot_become_a_project_env_fallback(self):
         import fleet_infisical as shared
         with tempfile.TemporaryDirectory() as tmp, ScopedReadAPI({"TEI_URL": "https://tei.invalid"}, project=str(uuid.uuid4())) as api:
@@ -614,7 +645,7 @@ class PrimaryBindingTests(unittest.TestCase):
             self.assertEqual(args[0:2], (project, "/"))
             self.assertEqual(args[2]["INFISICAL_READ_PATHS"], "/")
             self.assertNotIn("INFISICAL_TOKEN", args[2])
-            self.assertEqual((kwargs["token"], kwargs["names"], kwargs["timeout"]), (api.token, ("TEI_URL",), 30.0))
+            self.assertEqual((kwargs["token"], kwargs["timeout"]), (api.token, 30.0))
             self.assertEqual(len(api.requests), 2)
             for change in (
                 {"permissions": ["read", "write"]},

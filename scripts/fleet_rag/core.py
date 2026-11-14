@@ -31,6 +31,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import Iterable, Mapping
+from itertools import chain
 from typing import Any
 
 from .storage_guard import StorageGuard, StorageGuardError
@@ -524,8 +525,10 @@ def infisical_fetch(wanted: Iterable[str]) -> dict[str, str]:
     from fleet_secrets import core as secrets
 
     infisical_env()
-    names = tuple(wanted)
-    if not names:
+    iterator = iter(wanted)
+    empty = object()
+    first = next(iterator, empty)
+    if first is empty:
         return {}
     read_token = read_token_binding()
     if read_token is None:
@@ -537,7 +540,12 @@ def infisical_fetch(wanted: Iterable[str]) -> dict[str, str]:
     env[secrets.ENV_READ_PATHS] = "/"
     try:
         return secrets.bounded_fetch_project(
-            infisical_project(), "/", env, token=read_token, names=names, timeout=30.0
+            infisical_project(),
+            "/",
+            env,
+            token=read_token,
+            names=chain((first,), iterator),
+            timeout=30.0,
         )
     except TimeoutError:
         raise FleetRagError("Infisical scoped read timed out") from None
