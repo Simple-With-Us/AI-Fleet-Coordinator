@@ -3183,6 +3183,14 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
         answer = registry_api.call(env, *_api_call_for(args))
         print(json.dumps(answer))
         return 0 if "error" not in answer else 2
+    db = getattr(args, "db", "") or default_db(env)
+    if not os.path.isfile(db):
+        # Never bring a registry into being:  a second registry would hand out letters
+        # that collide with the ones the Operator keeps.  Every op that takes a
+        # database refuses the same way, so the transport that runs this CLI directly
+        # is guarded as well as the passthrough that runs it through simple-chat.
+        print(json.dumps({"error": "no Operator registry on this host"}))
+        return 3
     if args.command in (
         "register",
         "relabel",
@@ -3206,14 +3214,6 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
             )
         )
         return 2
-    db = getattr(args, "db", "") or default_db(env)
-    if not os.path.isfile(db):
-        # Never bring a registry into being:  a second registry would hand out letters
-        # that collide with the ones the Operator keeps.  Every op that takes a
-        # database refuses the same way, so the transport that runs this CLI directly
-        # is guarded as well as the passthrough that runs it through simple-chat.
-        print(json.dumps({"error": "no Operator registry on this host"}))
-        return 3
     if args.command == "pending-outbox":
         print(json.dumps(pending_outbox(args.db, args.limit)))
         return 0
