@@ -1213,6 +1213,20 @@ class SessionFragments(Base):
         )
         self.assertEqual(self.from_excerpt(excerpt).session_fragments, ())
 
+    def test_the_senders_own_quoted_tag_is_not_an_address(self) -> None:
+        # A mid-body bracket line of the wake's own seat is the sender quoting itself;  its
+        # fragment would otherwise pick the sender's own chat (AFC-694 adversarial pass).
+        wake = self.from_excerpt("wake for the team\n[CLAUDE\u00b7aaaaaaaa] my own tag quoted later")
+        self.assertEqual((wake.session_fragments, wake.sender_fragment), ((), ""))
+
+    def test_the_senders_own_session_header_quote_is_not_an_address(self) -> None:
+        wake = self.from_excerpt("context below\n[CLAUDE: AA.4.S \U0001F4C1AFC] earlier status\nhey bbbbbbbb look")
+        self.assertEqual(wake.session_fragments, ("bbbbbbbb",))
+
+    def test_another_seats_quoted_tag_is_still_an_address(self) -> None:
+        wake = self.from_excerpt("wake for the team\n[ZC\u00b71bfb06c3] the zc chat asked")
+        self.assertEqual(wake.session_fragments, ("1bfb06c3",))
+
     def test_the_header_is_found_after_the_no_wake_mark(self) -> None:
         for marker in ("\U0001F440", ":eyes: "):
             wake = self.from_excerpt(marker + self.HEADER + "hello")
