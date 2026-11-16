@@ -160,6 +160,13 @@ def trusted_seat(env: Mapping, registry):
         # present without a seat still names no fleet identity, tag or not.
         tag = str(env.get("AGENT_TAG") or "").strip()
         if tag:
+            # The tag may only ever yield a Z Code seat:  it is the Z Code chat tag the
+            # installed rules define for this seat, so a session cannot claim another
+            # seat's lanes by naming them (Kody, high:  tag-derived seat authority
+            # without pinned-owner verification).  Other seats need AGENT_SEAT from
+            # launch infrastructure or AGENT_LAUNCH_SEAT from a launcher.
+            if tag.upper() not in ("ZC", "ZCODE"):
+                return None
             seat_name = tag
     seat = registry.seat_by_name(seat_name) if seat_name else None
     if seat is None and seat_name:

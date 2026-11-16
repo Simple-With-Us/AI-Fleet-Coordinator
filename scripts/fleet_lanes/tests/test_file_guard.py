@@ -130,6 +130,9 @@ class CoreTests(unittest.TestCase):
         )
         # an unknown tag names no seat
         self.assertIsNone(fg.trusted_seat({"AGENT_TAG": "NOPE"}, registry))
+        # a tag cannot claim another seat's lanes:  the tag namespace is Z Code only
+        self.assertIsNone(fg.trusted_seat({"AGENT_TAG": "CLAUDE"}, registry))
+        self.assertIsNone(fg.trusted_seat({"AGENT_TAG": "CODEX"}, registry))
 
     def test_trusted_seat_tag_ranks_below_the_launcher_decision(self):
         registry = self.ctx().registry
