@@ -424,6 +424,24 @@ test("every refusal records one gr_bearer diagnostics row, naming the seat only 
   const resp = await serveGrBearerVerify(forged, {}, fakeGates(store), { resolveKey: async () => KEY, recordRefusal: async (r) => void diagnostics.push(r) });
   assert.equal(resp.status, 401);
   assert.deepEqual(diagnostics, [row("bad_signature", 401)]);
+  // The route's own refusals before the signature:  a GET and an oversized body.
+  const direct = async (init) => {
+    const rows = [];
+    const answer = await serveGrBearerVerify(new Request("https://x.test/internal/gr-bearer-verify", init), {}, fakeGates(store), { resolveKey: async () => KEY, recordRefusal: async (r) => void rows.push(r) });
+    return { status: answer.status, reason: (await answer.json()).reason, rows };
+  };
+  assert.deepEqual(await direct({ method: "GET" }), { status: 405, reason: "method_not_allowed", rows: [row("method_not_allowed", 405)] });
+  assert.deepEqual(
+    await direct({ method: "POST", headers: { "Content-Type": "application/json", "Content-Length": "5000" }, body: "x".repeat(5000) }),
+    { status: 413, reason: "too_large", rows: [row("too_large", 413)] },
+  );
+});
+
+test("a verify key that cannot be read stays the route error it was, and leaves a row", async () => {
+  const diagnostics = [];
+  const outage = async () => { throw new Error("infisical down"); };
+  await assert.rejects(verifyCall(ID, "a".repeat(64), fakeGates(memStore()), { resolveKey: outage, recordRefusal: async (r) => void diagnostics.push(r) }), /infisical down/);
+  assert.deepEqual(diagnostics, [{ kind: "gr_bearer", reason: "key_unavailable", seat: null, status: 500 }]);
 });
 
 test("a failing diagnostics log never changes the bearer verify answer", async () => {

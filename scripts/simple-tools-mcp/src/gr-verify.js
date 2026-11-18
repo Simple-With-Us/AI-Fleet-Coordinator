@@ -20,19 +20,24 @@
 //
 // Logging discipline matches serveGbBearerMcp:  fixed reason codes only, the
 // body and the hash are never echoed, and only an EXPIRED-but-matching bearer
-// writes an audit row (wrong guesses are free to send and would push real
-// rows out of the capped log).
+// writes a SeatGate audit row (wrong guesses are free to send and would push
+// real rows out of that capped log).
 //
-// Every refusal, and a gate that could not answer, also goes to the Worker's
-// diagnostics log (AFC-844) through the injected `recordRefusal`:  one row of
-// kind `gr_bearer`, the fixed reason code and the HTTP status.  The seat is
-// named only when the bearer's hash matched (expired, paused, events_only):
-// a guess cannot spread rows across identities, and that log aggregates by
-// kind, reason and seat, so a flood raises a count.  Any seat can read it
-// with worker_diagnostics.  The relay reports every one of these as
+// Every refusal, a gate that could not answer, and a verify key that could not
+// be read also go to the Worker's diagnostics log (AFC-844) through the
+// injected `recordRefusal`:  one row of kind `gr_bearer`, the fixed reason
+// code and the HTTP status.  The seat is named only when the bearer's hash
+// matched (expired, paused, events_only), so a guess cannot spread rows across
+// identities.  That log aggregates by kind, reason and seat;  index.js also
+// coalesces each key to one write a minute per isolate (src/diagnostic-
+// coalesce.js) and hands it to waitUntil, so a flood raises a count, cannot use
+// up the shared diagnostics budget, and never delays an answer.  Any seat can
+// read it with worker_diagnostics.  The relay reports every one of these as
 // bearer_rejected or verifier_unavailable and records no reason (AFC-694,
-// Nov 18), so without this row a refusal left no cause anywhere.  Recording
-// never changes the answer, and a failing log is ignored.
+// Nov 18), so without this row a refusal left no cause anywhere.  A refusal the
+// relay makes itself (its 30 s refusal cache, or a check call that timed out)
+// never reaches this route and leaves no row.  Recording never changes the
+// answer, and a failing log is ignored.
 //
 // Pure module for the checker;  the route handler takes its gate factory so
 // node --test can drive it without a Worker runtime.
@@ -133,17 +138,29 @@ export async function resolveGrVerifyKey(env) {
  * injectable for tests.
  */
 export async function serveGrBearerVerify(request, env, gates, { resolveKey = resolveGrVerifyKey, eventsOnlySeats = [], identityCache = null, cacheMs = 0, recordRefusal = async () => {} } = {}) {
-  // Every refusal leaves through here:  the diagnostics row is written first and
-  // never changes the response, which is exactly the one the route always gave.
-  const refuse = async (reason, status, { identity = null, response = null } = {}) => {
+  // Every refusal leaves through here:  recording it never changes or delays the
+  // response (index.js hands the write to waitUntil), which is exactly the one the
+  // route always gave.
+  const record = async (reason, status, identity = null) => {
     try {
       await recordRefusal({ kind: GR_BEARER_DIAGNOSTIC_KIND, reason, seat: HOLDER_REASONS.has(reason) ? identity : null, status });
     } catch {
       // A diagnostics outage must not turn a refusal into a route error.
     }
+  };
+  const refuse = async (reason, status, { identity = null, response = null } = {}) => {
+    await record(reason, status, identity);
     return response ?? jsonResponse({ ok: false, reason }, status);
   };
-  const key = await resolveKey(env);
+  let key;
+  try {
+    key = await resolveKey(env);
+  } catch (error) {
+    // In required mode an Infisical outage throws, as it always did (the relay sees a
+    // 500 and reports verifier_unavailable);  now the row says why.
+    await record("key_unavailable", 500);
+    throw error;
+  }
   if (request.method !== "POST") return refuse("method_not_allowed", 405);
   const declared = Number(request.headers.get("content-length") ?? "0");
   const bytes = Number.isFinite(declared) && declared > GR_VERIFY_MAX_BODY ? null : await readBodyBytes(request, GR_VERIFY_MAX_BODY);
