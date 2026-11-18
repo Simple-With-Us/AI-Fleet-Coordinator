@@ -138,6 +138,15 @@ class MuseTurns(base.MuseWakeDeliveryTest):
         )
         self.assertEqual(answer["turn"], self.echo(["w-rider-1", "w-rider-2"], []))
 
+    def test_turn_exec_runs_the_resume_limit_once_per_wake_it_carries(self) -> None:
+        resume = MW.DEFAULTS["resume_timeout_seconds"]
+        self._deliver(self.turn_request([rider(1), rider(2)]))
+        self.assertEqual(self.calls[-1]["timeout"], resume * 3)
+        self._deliver(self.turn_request([rider(1)]))
+        self.assertEqual(self.calls[-1]["timeout"], resume * 2)
+        self._deliver(self.turn_request(dispatch=False))  # a single wake keeps its own limit
+        self.assertEqual(self.calls[-1]["timeout"], resume)
+
     def test_turn_exec_oserror_is_failed_and_carries_nothing(self) -> None:
         answer = self._deliver(self.turn_request(), runner=self._runner(OSError("no such file")))
         self.assertEqual(
@@ -192,6 +201,7 @@ class MuseTurns(base.MuseWakeDeliveryTest):
         self.assertTrue(callable(platform.deliver_turn))
         self.assertEqual(MW.TURNS, WR.TURN_CONTRACT)
         self.assertEqual(MW.PREFIX, "[MC wake] ")
+        self.assertLessEqual(len(MW.PREFIX), WR.TURN_PREFIX_MAX)  # the router's prompt cap
 
     def test_turn_router_platform_sends_a_mac_turn_through_the_shared_route(self) -> None:
         target = WR.Target(session_id=base.SID, letter="CC", host="mac", generation=1)

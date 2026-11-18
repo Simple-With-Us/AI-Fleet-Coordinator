@@ -165,18 +165,26 @@ above, unchanged.  Only exact addresses ride (`certain`:  a letter, a reply or a
 only to the same session, letter, generation and host as the head, so a pick the router is not
 sure of is delivered alone, as before, and a turn never makes it certain.  A run is contiguous:
 the walk from the head stops at the first wake of that chat that cannot ride, so one chat's wakes
-still run in the order they came.  Membership is fixed before any effect:  each rider's pending
-file is marked first (an attempt, the in-flight mark and `ride`), then the head's file takes the
-manifest (`turn`) with its in-flight mark as the last write before `deliver_turn`.  A crash at
-any point closes every member it marked through the replay rule above, as `unknown` with the code
-`interrupted-during-delivery` (a wake outside a turn keeps `dead`), and never runs one twice.  A
-rider counts as carried only when the far side names it, in order, in a readable echo of the offer
-(`Turn.carried`):  no echo means only the head was carried, and an echo that cannot be read after
-a turn ran closes the riders `unknown` with `turn-unconfirmed`.  A rider not carried goes back to
-pending with nothing used, and leads or rides a later turn.  Each member keeps its own receipt id,
-done file and ledger row, and its receipt adds a `turn` object:  its id and role, and for the head
-the members, their message ids and what was carried.  The prompt is one fixed core text
-(`turn_text`):  ids and the router's own notes only, at most TURN_MAX_PROMPT_CHARS long.
+still run in the order they came.  A head whose chat has answered it `busy` goes alone from then
+on (`busy_seen`, kept in its pending file):  riders are not marked for every try at a chat that is
+in a live turn, and the wakes behind that head ride the next turn.  Membership is fixed before any
+effect:  each rider's pending file is marked first (an attempt, the in-flight mark and `ride`),
+then the head's file takes the manifest (`turn`) with its in-flight mark as the last write before
+`deliver_turn`.  A crash after that commit closes every member the turn may have carried through
+the replay rule above, as `unknown` with the code `interrupted-during-delivery` (a wake outside a
+turn keeps `dead`), and never runs one twice.  A rider whose head holds no committed manifest of
+its turn, or whose settled head says the turn did not carry it, ran nothing:  the replay takes its
+marks back with nothing used.  A rider counts as carried only when the far side names it, in
+order, in a readable echo of the offer (`Turn.carried`):  no echo means only the head was
+carried, and an echo that cannot be read after a turn ran closes the riders `unknown` with
+`turn-unconfirmed`.  A rider not carried goes back to pending with nothing used, and leads or
+rides a later turn.  Each member keeps its own receipt id, done file and ledger row, and its
+receipt adds a `turn` object:  its id and role, and for the head the members, their message ids
+and what was carried (`[]` when nothing was, null when the answer could not say).  The prompt is
+one fixed core text (`turn_text`):  ids and the router's own notes only, at most
+TURN_MAX_PROMPT_CHARS long.  A platform gives a turn its one-wake time limit once per member, so a
+turn can outlast `shutdown_wait_seconds`:  a restart during one closes its members as above and
+never runs one twice.
 
 A delivery can run for many minutes, so it does not keep a place in the worker pool:  a worker that
 starts one hands its place to a fresh thread and ends once that wake is settled, and a chat that
@@ -1131,7 +1139,9 @@ def turn_key(target: Target) -> tuple[str, str, int, str]:
 def turn_text(prefix: str, head: Wake, riders: Sequence[Wake], turn_id: str) -> str:
     """The one prompt of a turn:  the platform's fixed prefix, the fixed core text, and one line
     per wake, head first.  Only router values reach it:  ids, int message ids and the router's
-    own link notes.  Topic, sender, channel and link never do."""
+    own link notes.  Topic, sender, channel and link never do.  The prefix is cut to
+    TURN_PREFIX_MAX, the length the router's prompt cap allows for."""
+    prefix = prefix[:TURN_PREFIX_MAX]
     members = (head, *riders)
     lines = [
         TURN_LINE.format(
@@ -1628,11 +1638,13 @@ class Router:
         """Load every pending file.  One with a final receipt finished just before a crash, so it
         is only removed.  One that is not a whole entry stays on disk, set aside and named on
         stderr, and is never run.  One still marked in flight may have run its turn, so it is
-        settled as interrupted and only its receipt is left to write."""
+        settled as interrupted and only its receipt is left to write, unless it is a rider whose
+        turn provably did not carry it (`_ride_released`):  that one is plain again."""
         self._prune()
         folder = self.state / "pending"
         loaded = 0
         with self._cond:
+            found: dict[str, dict[str, Any]] = {}
             for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
                 wake_id = path.name[: -len(".json")]
                 if self._done(wake_id).exists():
@@ -1642,9 +1654,17 @@ class Router:
                 if not _loadable(entry, wake_id):
                     self._log("pending-unreadable", wake_id)
                     continue
+                found[wake_id] = entry
+            # Decided on the files as they were found, before any of them is changed below.
+            released = {wake_id for wake_id, e in found.items() if self._ride_released(e, found)}
+            for wake_id, entry in found.items():
                 entry["wake"] = asdict(Wake(**entry["wake"]))
                 entry["replayed"] = True
                 entry["next_at"] = 0.0
+                if wake_id in released:
+                    self._log("ride-released", wake_id)
+                    entry["attempts"] = max(0, entry["attempts"] - 1)
+                    entry.pop("in_flight", None)
                 if not entry.get("in_flight") and entry.get("receipt") is None:
                     # A turn mark with no in-flight mark ran nothing:  the wake is plain again.
                     entry.pop("turn", None)
@@ -1656,6 +1676,44 @@ class Router:
                 loaded += 1
             self._cond.notify_all()
         return loaded
+
+    def _ride_released(self, entry: Mapping[str, Any], found: Mapping[str, Any]) -> bool:
+        """Whether a rider still marked in flight provably was not carried by its turn, read from
+        its head:  the head's pending file holds no manifest of that turn (it was never
+        committed, or its try came back with nothing run and the head was retried), or the
+        head's settled receipt of that turn lists what it carried and this rider is not in it.
+        Anything less certain (the head's file set aside, gone with no receipt, or a turn still
+        in flight) is no proof, and the rider is closed as interrupted."""
+        ride = entry.get("ride")
+        if not isinstance(ride, dict) or not entry.get("in_flight"):
+            return False
+        if entry.get("receipt") is not None:
+            return False
+        turn_id, head_id = ride["turn"], ride["head"]
+        if not TURN_ID_RE.fullmatch(turn_id) or not WAKE_ID_RE.fullmatch(head_id):
+            return False
+        wake_id = entry["wake"]["wake_id"]
+        head = found.get(head_id)
+        if head is not None:
+            turn = head.get("turn")
+            if not isinstance(turn, dict) or turn.get("id") != turn_id:
+                return True  # no manifest of this turn:  it never reached `deliver_turn`
+            record = head.get("receipt")
+            if record is None and not head.get("in_flight"):
+                return True  # a manifest with no in-flight mark ran nothing (`replay`)
+        elif self._pending(head_id).exists():
+            return False  # the head's file is there and could not be read
+        else:
+            record = _read_json(self._done(head_id))
+            if not isinstance(record, dict):
+                return False  # no head and no receipt:  nothing says what the turn did
+        if not isinstance(record, dict):
+            return False  # the head's turn is still in flight
+        told = record.get("turn")
+        if not isinstance(told, dict) or told.get("id") != turn_id:
+            return True  # the head was settled by another try:  this turn ran nothing
+        carried = told.get("carried")
+        return isinstance(carried, list) and wake_id not in carried
 
     def _interrupted(self, entry: Mapping[str, Any]) -> dict[str, Any]:
         """The final receipt of a wake that may have run its turn:  dead, and delivered unknown.
@@ -1835,10 +1893,10 @@ class Router:
                     result=Delivery("failed", code=stale, note=stale_note),
                 )
                 return
-            if self._turn_cap() >= 2:
+            if self._turn_cap() >= 2 and not entry.get("busy_seen"):
                 # A platform that takes turns:  the riders this idle turn may carry, marked on
-                # disk before the head's commit (module docstring, Turns).  None, and the wake
-                # goes alone, exactly as below.
+                # disk before the head's commit (module docstring, Turns).  None, or a head
+                # whose chat has answered it busy, and the wake goes alone, exactly as below.
                 turn_id = "t-" + secrets.token_hex(8)
                 riders = self._board(self._gather(entry, pick, turn_id), wake.wake_id, turn_id)
                 if riders:
@@ -1925,6 +1983,10 @@ class Router:
             # receipt keeps it visible, so an operator can see what is not settled.
             self._finish(entry, pick, status="unknown", delivered=None, result=result)
         else:
+            if outcome == "busy" and self._turn_cap() >= 2:
+                # Its chat is in a live turn:  this wake goes alone from now on, so no rider is
+                # marked for every try until the chat lets go (module docstring, Turns).
+                entry["busy_seen"] = True
             self._retry(entry, counted=False, code=result.code or outcome, pick=pick, result=result)
 
     def _retry_outage(
@@ -2173,7 +2235,12 @@ class Router:
             self._settle_turn(entry, pick, riders, turn)
         except Exception:
             self._abandon(riders, called)
-            raise  # `_run` closes the head as it closes any wake
+            if not called and entry.get("receipt") is None and entry.pop("in_flight", None):
+                # `deliver_turn` was never called, so nothing ran:  the head's commit is taken
+                # back and `_run` retries it as a failed try, instead of closing it unknown.
+                entry["attempts"] -= 1
+                entry.pop("turn", None)
+            raise  # `_run` closes a head that may have run, and retries any other
 
     def _abandon(self, riders: Iterable[dict[str, Any]], called: bool) -> None:
         """A worker's exception in a turn:  a rider still marked is closed as interrupted when
@@ -2243,7 +2310,10 @@ class Router:
                 close(rider, "dead", None, ack, result.code)
             else:
                 close(rider, "unknown", None, ack, result.code)
-        entry["turn"]["carried"] = [i for i in ids if i in carried] if readable else None
+        # What the head's receipt says was carried:  null only when the riders were closed
+        # because nobody can tell;  [] when none was carried and they went back.
+        carried_ids = [i for i in ids if i in carried]
+        entry["turn"]["carried"] = None if ran and unreadable else carried_ids
         self._settle(entry, pick, result)
 
     # ---- the receipt ------------------------------------------------------------------------
@@ -2631,10 +2701,13 @@ def _loadable(entry: object, wake_id: str) -> bool:
 
 def _turn_marks_ok(entry: Mapping[str, Any]) -> bool:
     """Whether a pending file's turn marks are absent or whole:  `ride` and `turn` are objects
-    of the shapes the router writes (module docstring, Turns), so a receipt can be made of them.
-    An older router ignores both keys and still reads the in-flight mark beside them."""
+    of the shapes the router writes (module docstring, Turns), so a receipt can be made of them,
+    and `busy_seen` is a bool.  An older router ignores these keys and still reads the in-flight
+    mark beside them."""
     ride, turn = entry.get("ride"), entry.get("turn")
     if not isinstance(ride, (dict, type(None))) or not isinstance(turn, (dict, type(None))):
+        return False
+    if type(entry.get("busy_seen", False)) is not bool:
         return False
     if ride is not None and not (
         isinstance(ride.get("turn"), str)

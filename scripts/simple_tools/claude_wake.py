@@ -62,8 +62,10 @@ the old request, which would skip the Mac's recheck and the ids.
 A turn (wake_router, Turns) adds one key to the request, `turn`:  the offer, `{"contract", "id",
 "riders": [{"wake_id", "message_id", "picked", "reason", "link_note"}, ...]}`, router values only.
 `deliver_remote_turn` sends it only while the whole request stays TURN_STDIN_MARGIN under
-STDIN_LIMIT, and otherwise sends the head alone.  On the Mac, `_handle` sets the offer apart and
-drops any `turn_dispatch` the sender wrote.  Claude's own handler never sees a turn.
+STDIN_LIMIT, and otherwise sends the head alone.  It waits for the answer for the resume limit
+once per wake it carries, plus the margin, since the Mac gives the turn that long.  On the Mac,
+`_handle` sets the offer apart and drops any `turn_dispatch` the sender wrote.  Claude's own
+handler never sees a turn.
 `_module_delivery` hands it on, marked `turn_dispatch`, only to a module that declares `TURNS`
 and only with at least one valid rider (`wake_router.turn_riders_from`), and only then does the
 answer carry `turn`:  the handler's echo of what the prompt carried and what the chat recorded,
@@ -637,8 +639,10 @@ def deliver_remote_turn(
     if size > STDIN_LIMIT - TURN_STDIN_MARGIN:
         single = deliver_remote(env, config, target, head, platform=platform, runner=runner)
         return WR.Turn(single)
+    # The Mac gives the turn its one-wake time limit once per member, and so does this wait.
     delivery, answer, sent = _remote(
-        env, config, target, head, request, platform=platform, runner=runner
+        env, config, target, head, request, platform=platform, runner=runner,
+        members=1 + len(riders),
     )
     if not sent or delivery.code == "remote-needs-update":
         return WR.Turn(delivery)  # nothing reached a handler that takes turns:  the riders return
@@ -656,9 +660,12 @@ def _remote(
     *,
     platform: str,
     runner: Runner,
+    members: int = 1,
 ) -> tuple[WR.Delivery, Mapping[str, Any] | None, bool]:
     """(the delivery, the Mac's answer when the delivery was read from it, whether the real
-    command was started) for this request.  The request goes on stdin as JSON, unchanged."""
+    command was started) for this request.  The request goes on stdin as JSON, unchanged.  The
+    wait for the answer is the resume limit once per wake the request carries (`members`),
+    plus the margin."""
     from . import wake_service as SVC  # the router's own host, where it is always there
 
     entry = SVC.by_platform(platform)
@@ -698,7 +705,7 @@ def _remote(
             input=text,
             capture_output=True,
             text=True,
-            timeout=int(config["resume_timeout_seconds"]) + SSH_MARGIN_SECONDS,
+            timeout=int(config["resume_timeout_seconds"]) * members + SSH_MARGIN_SECONDS,
             check=False,
         )
     except subprocess.TimeoutExpired:

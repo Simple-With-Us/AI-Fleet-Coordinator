@@ -788,7 +788,8 @@ REGISTRY: tuple[Spec, ...] = (
         minimum=1,
         maximum=8,
         note="most wakes one idle turn may carry for one chat;  1 is off, and only a platform "
-        "that declares turns uses more",
+        "that declares turns uses more;  a turn may run the resume limit once per wake it "
+        "carries, so it can outlast the shutdown wait",
         group="Wake Router",
         label="Most Wakes In One Turn",
         hosts="server",

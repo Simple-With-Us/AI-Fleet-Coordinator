@@ -55,7 +55,8 @@ A request that names no generation to check against is not this module's to deli
 
 Turns (wake_router, Turns).  This module takes them (`TURNS`), and only by the Mac
 dispatcher's mark:  a request marked `turn_dispatch` puts its valid riders into the same one
-headless run, as the router's turn text with this module's prefix, and the answer echoes them:
+headless run, as the router's turn text with this module's prefix, given the resume limit once
+per wake it carries, and the answer echoes them:
 every rider as carried once the run may have started, none when it never started, and every
 one as confirmed when the turn id shows up in the transcript.  `router_platform` declares
 `deliver_turn`, by the same routes as `deliver`.  A request without the mark is delivered
@@ -548,8 +549,9 @@ def _via_exec(
     echo: dict[str, Any] | None = None,
 ) -> WR.Delivery:
     """One headless prompt in an unheld chat, in that same session.  With riders it is the
-    router's turn text, and `echo` records what the prompt carried and what the chat recorded:
-    every rider once the run may have started, none when it never did."""
+    router's turn text, run for the resume limit once per wake it carries, and `echo` records
+    what the prompt carried and what the chat recorded:  every rider once the run may have
+    started, none when it never did."""
     try:
         resume_timeout = int(config["resume_timeout_seconds"])
         confirm_seconds = int(config["confirm_seconds"])
@@ -589,7 +591,7 @@ def _via_exec(
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=resume_timeout,
+            timeout=resume_timeout * (1 + len(riders)),
             check=False,
         )
     except subprocess.TimeoutExpired:
@@ -628,16 +630,13 @@ def deliver_local(
     runner: Runner = subprocess.run,
     sleep: Callable[[float], None] = time.sleep,
     _locked: bool = False,
-    riders: tuple[WR.Wake, ...] = (),
-    turn_id: str = "",
-    echo: dict[str, Any] | None = None,
+    _turn: Mapping[str, Any] | None = None,
 ) -> WR.Delivery:
     """Deliver one wake to a Muse chat on this host.  Not knowing whether a process
     holds it is `busy`, and a sub-agent's session is never a target.  `_locked` is for
     `deliver_request`, which already holds this session's lock:  taking it again on a
-    second file description would refuse itself.  `riders`, `turn_id` and `echo` are a
-    turn's (`_via_exec`)."""
-    turn = {"riders": riders, "turn_id": turn_id, "echo": echo}
+    second file description would refuse itself.  `_turn` is a turn's, for `_via_exec`."""
+    turn = dict(_turn or {})
     if not isinstance(session_id, str) or not SESSION_RE.fullmatch(session_id):
         return WR.Delivery("refused", code="bad-session-id")
     chat_env = _chat_env(env, session_id)
@@ -700,6 +699,7 @@ def deliver_request(
         riders = WR.turn_riders_from(request.get("turn"), wake.wake_id)
     turn_id = request["turn"]["id"] if riders else ""
     echo: dict[str, Any] = {"carried": (), "confirmed": ()}
+    turn = {"riders": riders, "turn_id": turn_id, "echo": echo}
     config = _config(settings)
     if settings is None:
         # This entry point is the Mac-side handler (`wake-deliver`); a server router passes
@@ -726,16 +726,8 @@ def deliver_request(
             return _answer(request, stale)
         try:
             delivery = deliver_local(
-                here,
-                config,
-                target.session_id,
-                wake,
-                runner=runner,
-                sleep=sleep,
-                _locked=True,
-                riders=riders,
-                turn_id=turn_id,
-                echo=echo,
+                here, config, target.session_id, wake, runner=runner, sleep=sleep, _locked=True,
+                _turn=turn,
             )
         except OSError as exc:
             delivery = WR.Delivery("failed", code="deliver-%s" % type(exc).__name__)
@@ -756,14 +748,17 @@ def router_platform(
     function for seat MC).  A chat on this router's host goes through `deliver_request`, so
     the registry recheck under the per-session lock and the exact-id answer apply exactly as
     they do under the ssh forced command.  A Mac chat goes through the one fixed ssh route
-    in `claude_wake.deliver_remote` (a turn through `deliver_remote_turn`); any other host is
-    refused."""
+    in `claude_wake.deliver_remote`; any other host is refused."""
     here = dict(env)
     config = _config(settings)
     local_host = str(config.get("local_host") or "server")
 
-    def request_for(target: WR.Target, wake: WR.Wake) -> dict[str, Any]:
-        return {
+    def deliver(target: WR.Target, wake: WR.Wake) -> WR.Delivery:
+        if target.host == "mac" and local_host != "mac":
+            return CW.deliver_remote(here, config, target, wake, platform=PLATFORM, runner=runner)
+        if target.host != local_host:
+            return WR.Delivery("refused", code="unknown-host")
+        request = {
             "platform": PLATFORM,
             "target": {
                 "session_id": target.session_id,
@@ -773,15 +768,17 @@ def router_platform(
             },
             "wake": asdict(wake),
         }
-
-    def deliver(target: WR.Target, wake: WR.Wake) -> WR.Delivery:
-        if target.host == "mac" and local_host != "mac":
-            return CW.deliver_remote(here, config, target, wake, platform=PLATFORM, runner=runner)
-        if target.host != local_host:
-            return WR.Delivery("refused", code="unknown-host")
-        request = request_for(target, wake)
         answer = deliver_request(request, env=here, settings=config, runner=runner, sleep=sleep)
-        return _read_answer(answer)
+        delivery = answer.get("delivery") if isinstance(answer, Mapping) else None
+        if not isinstance(delivery, Mapping) or delivery.get("outcome") not in WR.OUTCOMES:
+            return WR.Delivery("refused", code="platform-bad-answer")
+        return WR.Delivery(
+            str(delivery["outcome"]),
+            _short(delivery.get("route")),
+            ack=_short(delivery.get("ack")) or "unknown",
+            code=_short(delivery.get("code")),
+            note=_short(delivery.get("note")),
+        )
 
     def turn(
         target: WR.Target, head: WR.Wake, riders: tuple[WR.Wake, ...], turn_id: str
@@ -795,7 +792,14 @@ def router_platform(
         if target.host != local_host:
             return WR.Turn(WR.Delivery("refused", code="unknown-host"))
         request = {
-            **request_for(target, head),
+            "platform": PLATFORM,
+            "target": {
+                "session_id": target.session_id,
+                "letter": target.letter,
+                "host": target.host,
+                "generation": target.generation,
+            },
+            "wake": asdict(head),
             "turn": WR.turn_offer(turn_id, riders),
             "turn_dispatch": WR.TURN_CONTRACT,
         }

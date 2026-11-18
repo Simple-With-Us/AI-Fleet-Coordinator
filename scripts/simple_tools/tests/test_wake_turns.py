@@ -360,6 +360,22 @@ class Defaults(TurnBase):
         self.assertNotIn("turn", record)
         self.assertEqual(self.calls, [])
 
+    def test_a_busy_answer_adds_no_mark_where_turns_are_off(self) -> None:
+        for label in ("no deliver_turn", "the knob at its default"):
+            with self.subTest(label):
+                self.fresh()
+                if label == "no deliver_turn":
+                    router = self.plain(turn_max_wakes=8)
+                else:
+                    router = self.turns()
+                    router.config = self.config()
+                self.results = [WR.Delivery("busy", code="chat-live")]
+                self.letters(router, "w-1")
+                self.assertTrue(router.run_once())
+                kept = self.kept("w-1")
+                self.assertEqual(kept["attempts"], 1)
+                self.assertFalse({"busy_seen", "turn", "ride", "in_flight"} & set(kept))
+
 
 class Gather(TurnBase):
     def test_certain_same_target_wakes_share_one_turn(self) -> None:
@@ -570,23 +586,64 @@ class Gather(TurnBase):
                     self.calls, [("D", "w-1"), ("D", "w-2"), ("T", "w-3", ("w-4",))]
                 )
 
-    def test_the_stuck_head_leads_the_turn_when_the_chat_goes_idle(self) -> None:
+    def test_a_head_whose_chat_answered_busy_goes_alone_and_marks_no_rider_again(self) -> None:
         router = self.turns()
         self.letters(router, "w-1", "w-2", "w-3")
         self.prime(router)
-        self.answers = [WR.Turn(WR.Delivery("busy", code="chat-live")) for _ in range(5)]
-        for _try in range(5):
-            self.assertTrue(router.run_once())
-            self.assertFalse(router.run_once())  # the chat waits;  nothing of it runs
-            for wake_id in ("w-2", "w-3"):
-                self.assertClean(router, wake_id)
-            self.clock.now += router.config["busy_retry_seconds"]
-        self.drain(router)
-        self.assertEqual(self.calls, [("T", "w-1", ("w-2", "w-3"))] * 6)
-        self.assertEqual(self.done("w-1")["attempts"], 6)
+        self.answers = [WR.Turn(WR.Delivery("busy", code="chat-live"))]
+        self.results = [WR.Delivery("busy", code="chat-live") for _ in range(4)]
+        self.assertTrue(router.run_once())  # the first try offers the riders, and is busy
+        self.assertIs(self.kept("w-1")["busy_seen"], True)
+        written: list[str] = []
+        real = WR.atomic_write
+
+        def write(path, obj):
+            written.append(path.name)
+            return real(path, obj)
+
+        with mock.patch.object(WR, "atomic_write", write):
+            for _try in range(4):
+                self.clock.now += router.config["busy_retry_seconds"]
+                self.assertTrue(router.run_once())
+                self.assertFalse(router.run_once())  # the chat waits;  nothing of it runs
+                for wake_id in ("w-2", "w-3"):
+                    self.assertClean(router, wake_id)
+        self.assertEqual(set(written), {"w-1.json"})  # no rider's file was marked again
+        self.clock.now += router.config["busy_retry_seconds"]
+        self.drain(router)  # the chat lets go:  the head alone, then the rest as one turn
+        self.assertEqual(
+            self.calls,
+            [("T", "w-1", ("w-2", "w-3"))] + [("D", "w-1")] * 5 + [("T", "w-2", ("w-3",))],
+        )
+        head = self.done("w-1")
+        self.assertEqual((head["status"], head["attempts"]), ("delivered", 6))
+        self.assertNotIn("turn", head)
         for wake_id in ("w-2", "w-3"):
             record = self.done(wake_id)
             self.assertEqual((record["status"], record["attempts"]), ("delivered", 1))
+
+    def test_busy_seen_survives_a_restart_and_a_malformed_one_is_set_aside(self) -> None:
+        router = self.turns()
+        self.letters(router, "w-1", "w-2", "w-3")
+        self.prime(router)
+        self.answers = [WR.Turn(WR.Delivery("busy", code="chat-live"))]
+        self.assertTrue(router.run_once())
+        again = self.turns()
+        self.assertEqual(again.replay(), 3)
+        self.assertIs(again._entries["w-1"]["busy_seen"], True)
+        self.drain(again)
+        self.assertEqual(
+            self.calls,
+            [("T", "w-1", ("w-2", "w-3")), ("D", "w-1"), ("T", "w-2", ("w-3",))],
+        )
+        self.fresh()
+        router = self.turns()
+        self.letters(router, "w-1")
+        kept = self.kept("w-1")
+        kept["busy_seen"] = "yes"
+        self.pending("w-1").write_text(json.dumps(kept), encoding="utf-8")
+        self.assertEqual(self.turns().replay(), 0)
+        self.assertIn("w-1 pending-unreadable", self.stderr.getvalue())
 
     def test_twenty_distinct_sources_none_dropped_none_merged(self) -> None:
         order = "LLULRUULSLUULRULUULU"
@@ -699,6 +756,9 @@ class Caps(TurnBase):
         text = WR.turn_text(prefix, wakes[0], wakes[1:], "t-" + "f" * 16)
         self.assertLessEqual(len(text), WR.TURN_MAX_PROMPT_CHARS)
         self.assertEqual(len(re.findall(r"wake id ", text)), WR.TURN_MAX_WAKES)
+        # A longer prefix is cut to the length the cap allows for, so the cap still holds.
+        longer = WR.turn_text(prefix + "y" * 500, wakes[0], wakes[1:], "t-" + "f" * 16)
+        self.assertEqual(longer, text)
 
 
 class Records(TurnBase):
@@ -869,28 +929,89 @@ class Crash(TurnBase):
                 {"id": turn_id, "role": "rider", "head": "w-1", "index": index},
             )
 
-    def test_a_kill_between_rider_marks_and_the_commit_closes_marked_riders_and_replays_the_head(
-        self,
-    ) -> None:
+    def test_a_kill_between_rider_marks_and_the_commit_releases_the_riders(self) -> None:
         router = self.turns()
         self.letters(router, "w-1", "w-2", "w-3")
         self.prime(router)
         with self.flaky({"w-1": 1}, Killed()), self.assertRaises(Killed):
             router.run_once()
         self.assertEqual(self.turn_args, [])
+        for wake_id in ("w-2", "w-3"):
+            self.assertIs(self.kept(wake_id)["in_flight"], True)  # marked before the kill
+        self.assertNotIn("in_flight", self.kept("w-1"))  # and the head's commit never landed
         again = self.turns()
-        again.replay()
+        self.assertEqual(again.replay(), 3)
+        for wake_id in ("w-2", "w-3"):
+            entry = again._entries[wake_id]
+            self.assertEqual(entry["attempts"], 0)
+            self.assertFalse({"in_flight", "ride", "receipt"} & set(entry))
+            self.assertIn("%s ride-released" % wake_id, self.stderr.getvalue())
         self.drain(again)
-        self.assertEqual(self.calls, [("D", "w-1")])
-        self.assertEqual(self.done("w-1")["status"], "delivered")
-        self.assertNotIn("turn", self.done("w-1"))
-        for index, wake_id in enumerate(("w-2", "w-3"), start=1):
+        self.assertEqual(self.calls, [("T", "w-1", ("w-2", "w-3"))])
+        for wake_id in ("w-1", "w-2", "w-3"):
             record = self.done(wake_id)
-            self.assertEqual(
-                (record["status"], record["delivered"], record["code"]),
-                ("unknown", None, WR.INTERRUPTED),
-            )
-            self.assertEqual((record["turn"]["role"], record["turn"]["index"]), ("rider", index))
+            self.assertEqual((record["status"], record["attempts"]), ("delivered", 1))
+
+    def marked_rider(self, head: dict | None) -> None:
+        """w-3 still marked as riding turn TURN_ID behind w-1, and w-1 as `head` says:  a
+        pending entry, None for no pending file, or "receipt" plus the carry list for a settled
+        head whose done file names that turn."""
+        rider = self.kept("w-3")
+        rider.update(attempts=1, in_flight=True, ride={"turn": TURN_ID, "head": "w-1", "index": 2})
+        self.pending("w-3").write_text(json.dumps(rider), encoding="utf-8")
+        if head is None:
+            self.pending("w-1").unlink()
+        elif "receipt" in head:
+            done = self.state / "done"
+            done.mkdir(mode=0o700, exist_ok=True)
+            turn = {"id": TURN_ID, "role": "head", "members": ["w-1", "w-2", "w-3"]}
+            record = {"wake_id": "w-1", "status": "delivered", "turn": {**turn, **head["receipt"]}}
+            (done / "w-1.json").write_text(json.dumps(record), encoding="utf-8")
+            self.pending("w-1").unlink()
+        else:
+            self.pending("w-1").write_text(json.dumps({**self.kept("w-1"), **head}), "utf-8")
+
+    def test_replay_releases_a_marked_rider_only_when_its_head_proves_it_was_not_carried(
+        self,
+    ) -> None:
+        manifest = {"id": TURN_ID, "riders": ["w-2", "w-3"], "message_ids": [1001, 1002, 1003]}
+        other = {**manifest, "id": "t-" + "b" * 16}
+        cases = {
+            "settled, carried others": ({"receipt": {"carried": ["w-2"]}}, True),
+            "settled, carried none": ({"receipt": {"carried": []}}, True),
+            "settled, carried it": ({"receipt": {"carried": ["w-2", "w-3"]}}, False),
+            "settled, could not say": ({"receipt": {"carried": None}}, False),
+            "settled by another try": ({"receipt": {"id": other["id"], "carried": []}}, True),
+            "head retried, no manifest": ({"attempts": 1}, True),
+            "head on another turn": ({"attempts": 2, "in_flight": True, "turn": other}, True),
+            "the turn in flight": ({"attempts": 1, "in_flight": True, "turn": manifest}, False),
+            "head gone, no receipt": (None, False),
+            "head set aside": ({"wake": "not a wake"}, False),
+        }
+        for label, (head, released) in cases.items():
+            with self.subTest(label):
+                self.fresh()
+                router = self.turns()
+                self.letters(router, "w-1", "w-3")
+                self.prime(router)
+                self.marked_rider(head)
+                again = self.turns()
+                again.replay()
+                self.drain(again)
+                named = [c[1] for c in self.calls]
+                named += [m for c in self.calls if c[0] == "T" for m in c[2]]
+                record = self.done("w-3")
+                if released:
+                    self.assertEqual(named.count("w-3"), 1)
+                    self.assertEqual((record["status"], record["attempts"]), ("delivered", 1))
+                    self.assertNotEqual(record.get("turn", {}).get("id"), TURN_ID)
+                else:
+                    self.assertNotIn("w-3", named)
+                    self.assertEqual(
+                        (record["status"], record["delivered"], record["code"]),
+                        ("unknown", None, WR.INTERRUPTED),
+                    )
+                    self.assertEqual(record["turn"]["id"], TURN_ID)
 
     def test_a_kill_mid_settle_keeps_written_riders_and_closes_the_rest_unknown(self) -> None:
         router = self.turns()
@@ -917,7 +1038,7 @@ class Crash(TurnBase):
             record = self.done(wake_id)
             self.assertEqual((record["status"], record["code"]), ("unknown", WR.INTERRUPTED))
 
-    def test_a_worker_exception_after_the_call_closes_riders_unknown_and_before_it_unboards(
+    def test_a_worker_exception_after_the_call_closes_members_unknown_and_before_it_retries(
         self,
     ) -> None:
         with self.subTest("after the call"):
@@ -940,11 +1061,17 @@ class Crash(TurnBase):
             with mock.patch.object(router, "_give_up_slot", side_effect=RuntimeError("boom")):
                 self.assertTrue(router.run_once())
             self.assertEqual(self.turn_args, [])
-            self.assertEqual(self.done("w-1")["code"], WR.INTERRUPTED)
+            self.assertFalse((self.state / "done" / "w-1.json").exists())  # nothing ran
+            head = self.kept("w-1")
+            self.assertEqual((head["attempts"], head["failures"]), (0, 1))
+            self.assertFalse({"in_flight", "turn"} & set(head))
             for wake_id in ("w-2", "w-3"):
                 self.assertClean(router, wake_id)
+            self.clock.now += router.config["retry_backoff"][0]
             self.drain(router)
-            self.assertEqual(self.calls, [("T", "w-2", ("w-3",))])
+            self.assertEqual(self.calls, [("T", "w-1", ("w-2", "w-3"))])
+            for wake_id in ("w-1", "w-2", "w-3"):
+                self.assertEqual(self.done(wake_id)["status"], "delivered")
 
 
 class Settle(TurnBase):
@@ -966,11 +1093,16 @@ class Settle(TurnBase):
                 self.assertEqual(head["next_at"], now + wait)
                 self.assertEqual((head["attempts"], head["failures"]), (1, failures))
                 self.assertFalse({"in_flight", "turn"} & set(head))
+                self.assertEqual(head.get("busy_seen", False), outcome == "busy")
                 for wake_id in ("w-2", "w-3"):
                     self.assertClean(router, wake_id)
                 self.clock.now += wait
                 self.drain(router)
-                self.assertEqual(self.calls, [("T", "w-1", ("w-2", "w-3"))] * 2)
+                if outcome == "busy":  # its chat answered busy:  the head goes alone from now on
+                    after = [("D", "w-1"), ("T", "w-2", ("w-3",))]
+                else:
+                    after = [("T", "w-1", ("w-2", "w-3"))]
+                self.assertEqual(self.calls, [("T", "w-1", ("w-2", "w-3"))] + after)
 
     def test_a_never_ran_refusal_kills_the_head_alone_and_returns_riders(self) -> None:
         router = self.turns()
@@ -979,6 +1111,7 @@ class Settle(TurnBase):
         self.assertTrue(router.run_once())
         record = self.done("w-1")
         self.assertEqual((record["status"], record["delivered"]), ("dead", False))
+        self.assertEqual(record["turn"]["carried"], [])  # the riders went back
         for wake_id in ("w-2", "w-3"):
             self.assertClean(router, wake_id)
         self.drain(router)
@@ -1038,7 +1171,8 @@ class Settle(TurnBase):
         self.answers = [WR.Turn(WR.Delivery("sent", "fake", ack="confirmed"))]
         self.assertTrue(router.run_once())
         self.assertEqual(self.done("w-1")["status"], "delivered")
-        self.assertIsNone(self.done("w-1")["turn"]["carried"])
+        # [] and not null:  the riders went back, which is not an outcome nobody can tell.
+        self.assertEqual(self.done("w-1")["turn"]["carried"], [])
         for wake_id in ("w-2", "w-3"):
             self.assertEqual(router.receipt(wake_id)["status"], "accepted")
             self.assertClean(router, wake_id)
@@ -1232,7 +1366,10 @@ class Concurrency(TurnBase):
 
 
 class ReceiptCompat(TurnBase):
-    def test_every_member_receipt_reads_terminal_to_the_listener_contract(self) -> None:
+    def member_receipts(self) -> list[dict]:
+        """Every member's receipt from one turn of each kind:  delivered, dead, unknown,
+        unconfirmed and interrupted, three members each."""
+
         def killed(head, riders, turn_id):
             raise Killed()
 
@@ -1266,13 +1403,12 @@ class ReceiptCompat(TurnBase):
             ]
             self.assertEqual(len(found), 3, label)
             receipts += found
+        return receipts
+
+    def test_every_member_receipt_reads_terminal_to_the_listener_contract(self) -> None:
+        receipts = self.member_receipts()
         self.assertEqual({r["status"] for r in receipts}, {"delivered", "dead", "unknown"})
         self.assertLessEqual({WR.TURN_UNCONFIRMED, WR.INTERRUPTED}, {r["code"] for r in receipts})
-        try:
-            wakes = importlib.import_module("simple_tools.wakes")
-        except Exception:  # noqa: BLE001 - the reader is only checked where it is there
-            wakes = None
-        reader = getattr(wakes, "receipt_outcome", None)
         for record in receipts:
             with self.subTest(record["wake_id"], status=record["status"], code=record["code"]):
                 self.assertIn(record["status"], LISTENER_TERMINAL)
@@ -1285,9 +1421,18 @@ class ReceiptCompat(TurnBase):
                 self.assertIs(type(record["attempts"]), int)
                 self.assertIn(record["delivered"], (True, False, None))
                 self.assertIn("turn", record)
-                if callable(reader):
-                    answer = reader(200, record, seat="CLAUDE", wake_id=record["wake_id"])
-                    self.assertIsNotNone(answer)
+
+    def test_the_listeners_own_reader_reads_every_member_receipt_as_final(self) -> None:
+        # The reader is AFC-824's (scripts/simple_tools/wakes.py);  until it merges this says so
+        # in the test output instead of passing without reading anything.
+        wakes = importlib.import_module("simple_tools.wakes")
+        reader = getattr(wakes, "receipt_outcome", None)
+        if not callable(reader):
+            self.skipTest("simple_tools.wakes.receipt_outcome (AFC-824) is not on this branch")
+        for record in self.member_receipts():
+            with self.subTest(record["wake_id"], status=record["status"], code=record["code"]):
+                answer = reader(200, record, seat="CLAUDE", wake_id=record["wake_id"])
+                self.assertIsNotNone(answer)
 
     def test_the_turn_object_is_absent_outside_a_turn(self) -> None:
         router = self.plain()
@@ -1466,6 +1611,27 @@ class Wire(RemoteBase):
         stdin = self.runs[1][1]["input"]
         self.assertEqual(len(json.loads(stdin)["turn"]["riders"]), 7)
         self.assertLessEqual(len(stdin.encode("utf-8")), CW.STDIN_LIMIT - CW.TURN_STDIN_MARGIN)
+
+    def test_the_turn_waits_the_resume_limit_once_per_member(self) -> None:
+        resume = int(self.cfg["resume_timeout_seconds"])
+        riders = (self.rider(1), self.rider(2))
+        CW.deliver_remote_turn(
+            self.env, self.cfg, self.target, self.head(), riders, TURN_ID, platform="muse",
+            runner=self.remote,
+        )
+        self.assertEqual(self.runs[1][1]["timeout"], resume * 3 + CW.SSH_MARGIN_SECONDS)
+        self.runs.clear()
+        with mock.patch.object(CW, "TURN_STDIN_MARGIN", 16000):  # the head alone
+            CW.deliver_remote_turn(
+                self.env, self.cfg, self.target, self.head(), riders, TURN_ID, platform="muse",
+                runner=self.remote,
+            )
+        self.assertEqual(self.runs[1][1]["timeout"], resume + CW.SSH_MARGIN_SECONDS)
+        self.runs.clear()
+        CW.deliver_remote(
+            self.env, self.cfg, self.target, self.w, platform="muse", runner=self.remote
+        )
+        self.assertEqual(self.runs[1][1]["timeout"], resume + CW.SSH_MARGIN_SECONDS)
 
     def test_an_oversized_offer_falls_back_to_the_head_alone(self) -> None:
         riders = (self.rider(1), self.rider(2))

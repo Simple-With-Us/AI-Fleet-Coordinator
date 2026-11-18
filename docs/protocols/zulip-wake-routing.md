@@ -144,6 +144,10 @@ message.
 - Order:  the run is contiguous.  The walk from the head stops at the first wake of that chat
   that cannot ride or is not picked yet, so one chat's wakes still run in the order they came;
   another chat's wake is passed over.
+- A busy chat:  a head whose chat has answered it `busy` goes alone from then on (`busy_seen` in
+  its pending file, so a restart keeps it).  Riders are not marked again for every try at a chat
+  that is in a live turn, where a lost answer or a crash would close them;  the wakes behind that
+  head ride the next turn.
 - Before any effect:  each rider's pending file is marked first (an attempt, the in-flight mark
   and `ride`), then the head's pending file takes the manifest (`turn`:  its id, the riders and
   every message id) with its in-flight mark, as the last write before `deliver_turn`.  The
@@ -157,16 +161,25 @@ message.
   nothing closes them `unknown` with `turn-answer-conflict`.
 - Receipts:  each member's receipt is the usual one plus a `turn` object, `{id, role: "head",
   members, message_ids, carried}` for the head and `{id, role: "rider", head, index}` for a
-  rider.  A rider is `delivered` only when it was carried, and its `delivered` is true only with
-  the chat's own confirmation or a completed turn.  A wake outside a turn has no `turn` object.
-- Crashes:  every member a crash leaves marked is closed by the replay as `unknown`, with
-  `delivered` null and the code `interrupted-during-delivery`, and none is ever run again;  a
-  wake outside a turn keeps `dead`.
+  rider.  The head's `carried` lists the riders the turn carried:  `[]` when it carried none and
+  they went back, and null only when the answer could not say and they were closed.  A rider is
+  `delivered` only when it was carried, and its `delivered` is true only with the chat's own
+  confirmation or a completed turn.  A wake outside a turn has no `turn` object.
+- Crashes:  every member a committed turn may have carried is closed by the replay as `unknown`,
+  with `delivered` null and the code `interrupted-during-delivery`, and none is ever run again;
+  a wake outside a turn keeps `dead`.  A rider whose head holds no committed manifest of its
+  turn, or whose settled head says the turn did not carry it, ran nothing:  the replay takes its
+  marks back with nothing used, and it is delivered later.
+- Time:  a platform gives a turn its one-wake limit (`WAKE_ROUTER_RESUME_TIMEOUT_SECONDS`) once
+  per member, and the ssh route waits that long plus its margin, so each wake keeps the time it
+  would have had alone.  A turn can therefore outlast `WAKE_ROUTER_SHUTDOWN_WAIT_SECONDS`:  a
+  restart during one closes its members as above and never runs one twice.
 - Caps:  at most 8 wakes per turn, and a prompt of at most 3,500 characters (one fixed core
   text, pointer-only:  ids and the router's own notes, never a topic, a sender or the message).
   Over the ssh route the whole request stays 1 KiB under the Mac's 16 KiB stdin limit, or the
-  head goes alone.  The woken chat reads each message with `zulip_get_message`, so a turn costs
-  at most 8 reads.  Whatever does not fit waits, untouched, for the next turn.
+  head goes alone.  The woken chat reads each message with `zulip_get_message`, at the default
+  length first and in full only when it needs the rest, so a turn asks it to read at most 8
+  messages, each at most twice.  Whatever does not fit waits, untouched, for the next turn.
 
 The reference implementation is `scripts/simple_tools/wake_router.py` and its tests;  `scripts/simple_tools/claude_wake.py` is its current registered plugin.  The standalone `scripts/zc-wake-bridge` and `scripts/ag-wake-bridge` still run their own picks during the cutover, and their link and refusal semantics are not guaranteed to match the shared router's until each migrates.
 
