@@ -14,9 +14,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
-  DEFAULT_LOCK, drainThreadRows, ERROR_BODY_READ_BYTES, KEY_CHECK_CHUNK, makeSheetsAdapter,
-  MAX_CELL_CHARS, MAX_READ_ROWS, planUpserts, rowFitsSheet, runCli, SHEET_TAB,
-  SHEETS_CALL_TIMEOUT_MS, SPREADSHEET_ID, THREAD_HEADERS, USAGE, validatePayload,
+  a1Range, DEFAULT_LOCK, drainThreadRows, ERROR_BODY_READ_BYTES, KEY_CHECK_CHUNK,
+  makeSheetsAdapter, MAX_CELL_CHARS, MAX_READ_ROWS, planUpserts, rowFitsSheet, rowIsSendable,
+  runCli, SHEET_TAB, SHEETS_CALL_TIMEOUT_MS, SPREADSHEET_ID, STORE_STATES, THREAD_HEADERS, USAGE,
+  validatePayload,
 } from "./simple_tools/thread_registry_export.mjs";
 
 // An HTTP failure's message carries the body's detail for diagnosis (#2197), redacted
@@ -76,14 +77,28 @@ function memorySheet({
 // A fake Sheets API over one in-memory tab, answering the way Google does:  the grid row
 // count from the workbook metadata, value pages without their trailing blank rows (a
 // blank row inside a page comes back as []), appends at the end, batchGet and
-// batchUpdate.  A grid entry of null is a blank row.  calls names each request.
+// batchUpdate.  A grid entry of null is a blank row.  calls names each request.  Like
+// Google, it refuses (HTTP 400) any A1 range whose tab title is not in single quotes:
+// "Zulip Threads" has a space.
 function fakeSheetsApi(grid, { blankGridRows = 0 } = {}) {
   const api = { grid: grid.map((cells) => (cells ? [...cells] : [])), calls: [], bodies: [] };
   const rowCount = () => api.grid.length + 1 + blankGridRows;
   const column = (letter) => letter.charCodeAt(0) - 65;
+  const quoted = `'${SHEET_TAB}'!`;
+  const unparsable = (range) => new Response(JSON.stringify({
+    error: { code: 400, message: `Unable to parse range: ${range}`, status: "INVALID_ARGUMENT" },
+  }), { status: 400 });
   api.fetchImpl = async (url, init = {}) => {
     const u = new URL(url);
     const path = decodeURIComponent(u.pathname);
+    const ranges = path.endsWith("/values:batchGet") ? u.searchParams.getAll("ranges")
+      : path.endsWith("/values:batchUpdate") ? JSON.parse(init.body).data.map((d) => d.range)
+        : path.includes("/values/") ? [path.slice(path.indexOf("/values/") + 8)] : [];
+    const bad = ranges.find((range) => !range.startsWith(quoted));
+    if (bad !== undefined) {
+      api.calls.push("refused");
+      return unparsable(bad);
+    }
     if (path.endsWith(":append")) {
       api.calls.push("append");
       api.grid.push([...JSON.parse(init.body).values[0]]);
@@ -104,7 +119,7 @@ function fakeSheetsApi(grid, { blankGridRows = 0 } = {}) {
     if (path.endsWith("/values:batchGet")) {
       api.calls.push("batchGet");
       return json({
-        valueRanges: u.searchParams.getAll("ranges").map((range) => {
+        valueRanges: ranges.map((range) => {
           const at = Number(/!A(\d+)$/.exec(range)[1]);
           const key = api.grid[at - 2]?.[0];
           return { range: `'${SHEET_TAB}'!A${at}`, ...(key ? { values: [[key]] } : {}) };
@@ -366,8 +381,8 @@ test("adapter: an update writes B:M and O, never the key, and Purpose only when 
     assert.deepEqual(api.bodies[0], {
       valueInputOption: "RAW",
       data: [
-        { range: `${SHEET_TAB}!B2:M2`, values: [desired.slice(1, 13)] },
-        { range: `${SHEET_TAB}!O2:O2`, values: [["later"]] },
+        { range: `'${SHEET_TAB}'!B2:M2`, values: [desired.slice(1, 13)] },
+        { range: `'${SHEET_TAB}'!O2:O2`, values: [["later"]] },
       ],
     });
     assert.equal(api.grid[0][7], "9");
@@ -375,9 +390,50 @@ test("adapter: an update writes B:M and O, never the key, and Purpose only when 
     await adapter.updateRow(2, row("10:a", { purpose: "from the projection" }), {
       writePurpose: true,
     });
-    assert.deepEqual(api.bodies[1].data.map((d) => d.range), [`${SHEET_TAB}!B2:O2`]);
+    assert.deepEqual(api.bodies[1].data.map((d) => d.range), [`'${SHEET_TAB}'!B2:O2`]);
     assert.equal(api.grid[0][13], "from the projection");
     assert.deepEqual(api.calls, ["batchUpdate", "batchUpdate"]);
+  });
+
+// Kody on PR 2311:  "Zulip Threads" has a space, so every A1 range must quote it.  The
+// fake refuses an unquoted range the way Google does, so each call is checked here.
+test("adapter: every A1 range quotes the tab title, on every call", async () => {
+  assert.equal(a1Range(SHEET_TAB, "A1:O1"), `'${SHEET_TAB}'!A1:O1`);
+  assert.equal(a1Range("Jay's tab", "A2"), "'Jay''s tab'!A2"); // a quote in it is doubled
+  const api = fakeSheetsApi([row("10:a")]);
+  const adapter = makeSheetsAdapter("tok", "wb", SHEET_TAB, { fetchImpl: api.fetchImpl });
+  assert.deepEqual(await adapter.validateHeaders(), THREAD_HEADERS);
+  assert.equal((await adapter.readRows()).length, 1);
+  assert.deepEqual(await adapter.readKeys([2]), ["10:a"]);
+  assert.equal(await adapter.appendRow(row("10:b")), 3);
+  await adapter.updateRow(2, row("10:a", { count: "4" }));
+  await adapter.updateRow(3, row("10:b", { purpose: "p" }), { writePurpose: true });
+  assert.deepEqual(api.calls,
+    ["header", "meta", "page", "batchGet", "append", "batchUpdate", "batchUpdate"]);
+  // An unquoted range is refused (HTTP 400), so the fake would catch a regression.
+  const raw = await api.fetchImpl(
+    `https://sheets.googleapis.com/v4/spreadsheets/wb/values/${encodeURIComponent(
+      `${SHEET_TAB}!A1:O1`)}`);
+  assert.equal(raw.status, 400);
+});
+
+test("adapter: an answer that is not a JSON object fails coded before any field is read",
+  async () => {
+    for (const body of ["null", "[]", "7"]) {
+      const fetchImpl = async () => new Response(body, { status: 200 });
+      const adapter = makeSheetsAdapter("tok", "wb", SHEET_TAB, { fetchImpl });
+      const read = await adapter.validateHeaders().catch((e) => e);
+      assert.equal(read.code, "invalid_response", body);
+      assert.equal(read.uncertain, false, body);
+      const write = await adapter.appendRow(row("10:a")).catch((e) => e);
+      assert.equal(write.code, "invalid_response", body);
+      assert.equal(write.uncertain, true, body); // a 200 to a write may have landed
+    }
+    // A header answer of the wrong shape reads as no header, which the drain refuses.
+    const odd = makeSheetsAdapter("tok", "wb", SHEET_TAB, {
+      fetchImpl: async () => json({ values: "not rows" }),
+    });
+    assert.deepEqual(await odd.validateHeaders(), []);
   });
 
 test("adapter: readKeys reads column A at the asked rows, in order, in one call", async () => {
@@ -442,6 +498,55 @@ test("drainThreadRows: a failed write stops it and records code and status", asy
     assert.deepEqual(state.writes, ["append", "append"]); // nothing after the failure
   }
 });
+
+// Kody on PR 2311:  a Sheets error's message carries the response body's detail, so a
+// failure is logged, and recorded, by its fixed code and status only.
+test("drainThreadRows: a failure logs and records its code and status, never its message",
+  async () => {
+    const http = Object.assign(
+      new Error(`Sheets API POST -> 403: ${BODY_DETAIL} ${BODY_SECRET_VALUE}`),
+      { code: "http_error", status: 403, uncertain: false },
+    );
+    const { adapter } = memorySheet({ fail: [http] });
+    const logs = [];
+    const result = await drainThreadRows({
+      adapter, desired: [row("10:a")], log: (m) => logs.push(m),
+    });
+    assert.deepEqual(logs, ["thread registry drain stopped: code=http_error status=403"]);
+    assert.equal(result.code, "http_error");
+    assert.equal(result.status, 403);
+    assert.equal("error" in result, false);
+    const shown = JSON.stringify(result) + logs.join("\n");
+    assert.doesNotMatch(shown, /PERMISSION_DENIED|google-error-detail|secret-never/);
+    // A thrown value with no fixed code is recorded as write_failed, status none.
+    const odd = memorySheet({ fail: [Object.assign(new Error("odd"), { code: "Not A Code" })] });
+    const oddLogs = [];
+    await drainThreadRows({
+      adapter: odd.adapter, desired: [row("10:a")], log: (m) => oddLogs.push(m),
+    });
+    assert.deepEqual(oddLogs, ["thread registry drain stopped: code=write_failed status=none"]);
+  });
+
+// Kody on PR 2311:  the manual CLI drained payload rows with no credential filter.  The
+// filter now lives in drainThreadRows, the only Google writer, so every caller has it.
+test("drainThreadRows: a row with a credential-shaped cell is counted and never sent",
+  async () => {
+    const credentialShaped = ["gh", "p_", "Z".repeat(36)].join(""); // built here, never a literal
+    const leaky = row("10:leak");
+    leaky[3] = `topic ${credentialShaped}`;
+    assert.equal(rowIsSendable(leaky), false);
+    assert.equal(rowIsSendable(row("10:a")), true);
+    const big = row("10:big");
+    big[12] = "x".repeat(MAX_CELL_CHARS + 1);
+    assert.equal(rowIsSendable(big), false);
+    const { adapter, state } = memorySheet();
+    const result = await drainThreadRows({ adapter, desired: [row("10:a"), leaky, big] });
+    assert.equal(result.refused, 1);
+    assert.equal(result.oversized, 1);
+    assert.equal(result.appended, 1);
+    assert.equal(result.remaining, 0);
+    assert.doesNotMatch(JSON.stringify(state.rows), /gh.?p_Z/i);
+  });
 
 test("drainThreadRows: the same rows again write nothing; dry run never writes", async () => {
   const { adapter, state } = memorySheet();
@@ -538,12 +643,14 @@ const cliPayload = JSON.stringify({
   spreadsheetId: SPREADSHEET_ID, tab: SHEET_TAB, headers: THREAD_HEADERS, rows: [row("10:a")],
 });
 
-async function runCliWith(argv, { lease = { close: async () => {} }, env = {} } = {}) {
-  const { adapter, state } = memorySheet();
+async function runCliWith(argv, {
+  lease = { close: async () => {} }, env = {}, payload = cliPayload, sheet = memorySheet(),
+} = {}) {
+  const { adapter, state } = sheet;
   const seen = { out: [], err: [], leases: [], tokens: 0 };
   const code = await runCli(argv, {
     env,
-    readText: () => cliPayload,
+    readText: () => payload,
     getToken: async () => {
       seen.tokens += 1;
       return "tok";
@@ -586,6 +693,84 @@ test("CLI: reads and plans only unless --write; --write holds the drain's lease"
   assert.equal(usage.code, 2);
   assert.equal(usage.seen.err[0], USAGE);
   assert.match(USAGE, /--write/);
+});
+
+// A lock path no test creates:  a --write below releases its fake lease there, so no real
+// drain's lock file is ever touched.
+const UNUSED_LOCK = join(tmpdir(), "afc-823-no-such-dir", "drain.lock");
+
+// Kody on PR 2311:  a manual --write sends no credential-shaped cell, as the scheduled
+// sync does not.
+test("CLI: --write never sends a credential-shaped row and counts it", async () => {
+  const credentialShaped = ["gh", "p_", "Z".repeat(36)].join(""); // built here, never a literal
+  const leaky = row("10:leak");
+  leaky[3] = `topic ${credentialShaped}`;
+  const payload = JSON.stringify({
+    spreadsheetId: SPREADSHEET_ID, tab: SHEET_TAB, headers: THREAD_HEADERS,
+    rows: [row("10:a"), leaky],
+  });
+  const write = await runCliWith(["rows.json", "--write"], {
+    payload, env: { OPERATOR_SHEETS_LOCK: UNUSED_LOCK },
+  });
+  assert.equal(write.code, 0);
+  assert.deepEqual(write.state.writes, ["append"]);
+  assert.deepEqual(write.state.rows.map((r) => r[0]), ["10:a"]);
+  const summary = JSON.parse(write.seen.out[0]);
+  assert.equal(summary.refused, 1);
+  assert.equal(summary.appended, 1);
+  assert.doesNotMatch(write.seen.out.join("\n") + write.seen.err.join("\n"), /gh.?p_Z/i);
+});
+
+// Kody on PR 2311:  the whole payload is validated before any field is read or any lease,
+// token or Google call is taken.
+test("CLI: a payload that is not this drain's is refused before the lease or a token",
+  async () => {
+    const good = {
+      spreadsheetId: SPREADSHEET_ID, tab: SHEET_TAB, headers: THREAD_HEADERS, rows: [row("10:a")],
+    };
+    const { headers, ...noHeaders } = good;
+    assert.ok(headers);
+    const cases = [
+      [noHeaders, /headers are not this drain's columns/],
+      [{ ...good, tab: "Sessions" }, /different workbook or tab/],
+      [{ ...good, store: "elsewhere" }, /not a known store state/],
+      [{ ...good, rows: [row("10:a").slice(1)] }, /row 0 is not 15 cells/],
+    ];
+    for (const [payload, message] of cases) {
+      const taken = { leases: 0, tokens: 0 };
+      const failure = await runCli(["rows.json", "--write"], {
+        env: { OPERATOR_SHEETS_LOCK: UNUSED_LOCK },
+        readText: () => JSON.stringify(payload),
+        takeLease: async () => {
+          taken.leases += 1;
+          return { close: async () => {} };
+        },
+        getToken: async () => {
+          taken.tokens += 1;
+          return "tok";
+        },
+        makeAdapter: () => memorySheet().adapter,
+        out: () => {},
+        err: () => {},
+      }).then(() => null, (e) => e);
+      assert.ok(failure instanceof Error, String(message));
+      assert.match(failure.message, message);
+      assert.deepEqual(taken, { leases: 0, tokens: 0 }, String(message));
+    }
+  });
+
+// Kody on PR 2311:  a Sheets HTTP failure before the writes prints its code and status
+// only, never the response body's detail.
+test("CLI: a refused header read prints code and status only", async () => {
+  const http = Object.assign(new Error(`Sheets API GET -> 403: ${BODY_DETAIL}`), {
+    code: "http_error", status: 403,
+  });
+  const sheet = memorySheet();
+  sheet.adapter.validateHeaders = async () => { throw http; };
+  const run = await runCliWith(["rows.json"], { sheet });
+  assert.equal(run.code, 1);
+  assert.deepEqual(run.seen.err, ["thread registry drain stopped: code=http_error status=403"]);
+  assert.deepEqual(run.seen.out, []);
 });
 
 test("CLI: --write shares the drain's real lock file and releases it after", async () => {
@@ -632,17 +817,42 @@ test("planUpserts: Updated At ignored, a human Purpose kept, duplicates reported
   assert.deepEqual(plan.appends.map((r) => r[0]), ["10:c"]);
 });
 
-test("validatePayload: refuses anything but rows of 15 string cells with a key", () => {
-  validatePayload({ rows: [row("10:a")] });
+// Kody on PR 2311:  the whole payload is checked at the boundary, and callers use only the
+// validated copy it answers.
+test("validatePayload: checks the whole payload and answers a frozen copy", () => {
+  const good = {
+    spreadsheetId: SPREADSHEET_ID, tab: SHEET_TAB, headers: [...THREAD_HEADERS],
+    rows: [row("10:a")],
+  };
+  const checked = validatePayload(good);
+  assert.deepEqual(checked.rows, [row("10:a")]);
+  assert.equal(checked.store, null); // an image from before the store field
+  assert.ok(Object.isFrozen(checked) && Object.isFrozen(checked.rows));
+  assert.ok(Object.isFrozen(checked.rows[0]));
+  good.rows[0][1] = "changed after the check";
+  assert.equal(checked.rows[0][1], "Work-In-Progress"); // a copy, not the caller's arrays
+  for (const store of STORE_STATES) {
+    assert.equal(validatePayload({ ...good, store }).store, store);
+  }
   const bad = [
-    null,
-    [],
-    { rows: "no" },
-    { rows: [row("10:a").slice(1)] },
-    { rows: [[...row("10:a").slice(0, 14), 7]] },
-    { rows: [["", ...row("10:a").slice(1)]] },
+    [null, "invalid"],
+    [[], "invalid"],
+    [{ rows: [row("10:a")] }, "destination_mismatch"],
+    [{ ...good, spreadsheetId: "another_workbook" }, "destination_mismatch"],
+    [{ ...good, tab: "Sessions" }, "destination_mismatch"],
+    [{ ...good, headers: undefined }, "headers_mismatch"],
+    [{ ...good, headers: [...THREAD_HEADERS].reverse() }, "headers_mismatch"],
+    [{ ...good, store: "elsewhere" }, "invalid"],
+    [{ ...good, rows: "no" }, "invalid"],
+    [{ ...good, rows: [row("10:a").slice(1)] }, "invalid"],
+    [{ ...good, rows: [[...row("10:a").slice(0, 14), 7]] }, "invalid"],
+    [{ ...good, rows: [["", ...row("10:a").slice(1)]] }, "invalid"],
   ];
-  for (const payload of bad) {
-    assert.throws(() => validatePayload(payload), /refusing to drain/);
+  for (const [payload, code] of bad) {
+    assert.throws(() => validatePayload(payload), (e) => {
+      assert.match(e.message, /refusing to drain/);
+      assert.equal(e.code, code, JSON.stringify(payload));
+      return true;
+    });
   }
 });

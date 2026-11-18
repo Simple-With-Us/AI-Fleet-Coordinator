@@ -38,6 +38,12 @@ from the same scoped Infisical read).
   first, upsert by Thread Key, duplicate rows reported and never touched.  Writes go through
   the same `pacedAdapter`, 1.1 s apart with the same HTTP 429 back-off.  The sync never
   touches `export_outbox` or `export_attempts`.
+- Store state.  The listener reads a missing or unparsable store file as an empty store, so
+  `export-rows` also names the file's state (`store`: `present`, `missing` or `unreadable`).  The
+  sync fails with `payload_store_missing` or `payload_store_unreadable`, before any Sheets call,
+  instead of logging a healthy run with no threads.  A brand-new store is missing until the
+  listener routes its first stream message;  an image from before the field names no state and
+  syncs as before.
 - A human-edited tab.  The read pages to the tab's grid row count, so a blank row never hides
   the rows below it (Google leaves trailing blank rows out of a page, and a short page would
   otherwise end the read and get those rows appended again).  Just before each run of 10
@@ -63,7 +69,8 @@ from the same scoped Infisical read).
   credential-shaped or oversized cell), `updated`, `appended`, `unchanged`, `duplicates`,
   `moved`, `remaining`, `failed` and `ms`, plus a `stopped` reason
   (`signal`, `deadline` or `max_writes`) and one fixed `error` code when set, such as
-  `registry_timeout`, `payload_destination_mismatch`, `sheet_header_mismatch` or `sheet_http_403`.
+  `registry_timeout`, `payload_destination_mismatch`, `payload_store_missing`,
+  `sheet_header_mismatch` or `sheet_http_403`.
   It never logs topic, participant or header text, or an error message.
 - The service account needs Editor on the Operator Thread Registry workbook as well as on the SWU
   Operator workbook.  Without it every run logs `sheet_http_403` and writes no thread rows.
@@ -101,7 +108,8 @@ Before step 1 the script checks that `/etc/operator-sheets`, if it exists, is ro
    only the row counts).  The second read fails on an image without the
    export fence CLI or a store not yet at schema v2.  On a failure it
    prints one line and stops before the units, and leaves a timer it stopped in step 1 stopped.  It
-   also checks that `thread_registry export-rows` returns the thread rows, and prints only their
+   also checks that `thread_registry export-rows` returns the thread rows from a store that is
+   present (not missing or unreadable), and prints only their
    count.  A failure there is a warning and the install goes on, because the Sessions and Events
    drain does not depend on it;
 5. installs `operator-sheets-drain.service` and `operator-sheets-drain.timer` into `/etc/systemd/system/` and runs `systemctl daemon-reload` when a unit changed.  It never enables the timer, and starts it again only if step 1 stopped it.
@@ -138,7 +146,10 @@ The app redeploy (Eavesdropper image) must land before the first fenced drain: t
   `node thread_registry_export.mjs rows.json` on a host with the key prints the plan and
   writes nothing.  `--write` writes, and only while no drain run holds the writer lease
   (`OPERATOR_SHEETS_LOCK`, default `/tmp/operator-sheets-drain.lock`);  stop
-  `operator-sheets-drain.timer` and let a running drain finish first.
+  `operator-sheets-drain.timer` and let a running drain finish first.  Like the scheduled sync,
+  it checks the whole payload first, skips and counts (`refused`, `oversized`) any row with a
+  credential-shaped or oversized cell, and reports a failed Sheets call by its code and HTTP
+  status only, never the response body.
 - Inspect the fence in the store: `docker exec -w /app/scripts eavesdropper python3 -m simple_tools.operator_registry export-attempts --db /data/operator/registry.sqlite3 --limit 20`.
 - Pending backlog: same CLI, `pending-outbox --limit 5`.
 - An `ambiguous` fence row names the duplicated ID and its sheet rows; resolve by hand in the sheet (delete the wrong duplicate), then let the next timer run reconcile.

@@ -54,6 +54,7 @@ __all__ = [
     "SHEET_TAB",
     "SPREADSHEET_ID",
     "SPREADSHEET_URL",
+    "STORE_STATES",
     "SheetHeaderError",
     "ThreadRegistryStore",
     "extract_linear_issues",
@@ -61,6 +62,7 @@ __all__ = [
     "participant_tag",
     "plan_upserts",
     "status_for",
+    "store_state",
     "sync_to_sheet",
     "thread_key",
     "thread_store_path",
@@ -99,6 +101,11 @@ COL_UPDATED = 14
 
 ENV_STORE_PATH = "AGENT_SYNC_OPERATOR_THREAD_REGISTRY"
 STORE_VERSION = 1
+#: What export-rows says about the store file beside the rows.  The store reads a missing or
+#: unreadable file as empty, so without this a reader could not tell an empty registry from a
+#: store it never found (a wrong state root) or could not parse:  all three project no rows.
+#: thread_registry_export.mjs keeps the same list (a test keeps the two equal).
+STORE_STATES = ["present", "missing", "unreadable"]
 #: How many processed message ids the dedupe set retains.  Ids are Zulip-global and roughly
 #: monotonic per realm, so the newest ids are the ones a replay can actually re-deliver;
 #: evicting the oldest is safe in practice and bounds the store file.
@@ -130,6 +137,24 @@ def thread_store_path(root: str, env: Mapping[str, str] | None = None) -> str:
         if override:
             return os.path.expanduser(override)
     return os.path.join(str(root), "operator", "thread-registry.json")
+
+
+def store_state(path: str) -> str:
+    """One of STORE_STATES for the store file at `path`:  "missing" when there is no file,
+    "unreadable" when it cannot be read or parsed into a store (a JSON object whose threads
+    is an object), else "present".  ThreadRegistryStore itself reads both of the first two as
+    an empty store (live.read_json), which is right for the listener, so export-rows reports
+    this beside the rows instead.  It only reads."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except FileNotFoundError:
+        return "missing"
+    except (OSError, ValueError):
+        return "unreadable"
+    if not isinstance(data, dict) or not isinstance(data.get("threads"), dict):
+        return "unreadable"
+    return "present"
 
 
 def thread_key(stream_id: int, topic: str) -> str:
@@ -502,11 +527,15 @@ def _main(argv: list[str]) -> int:
             )
         )
         return 0
+    rows = store.rows()
     payload = {
         "spreadsheetId": SPREADSHEET_ID,
         "tab": SHEET_TAB,
         "headers": HEADERS,
-        "rows": store.rows(),
+        # Read after the rows:  a store the listener creates in between is reported present
+        # with this run's empty rows, and the next run carries its rows.
+        "store": store_state(store.path),
+        "rows": rows,
     }
     text = json.dumps(payload, indent=1)
     if args.out:

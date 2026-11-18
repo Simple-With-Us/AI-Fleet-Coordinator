@@ -58,7 +58,6 @@ import { drainOutbox, EVENTS_HEADERS, SESSIONS_HEADERS } from "./operator_sheets
 import {
   createServiceAccountTokenProvider,
   OperatorSheetsGoogle,
-  scanCellText,
 } from "./operator_sheets_google.mjs";
 
 const run = promisify(execFile);
@@ -493,28 +492,29 @@ export async function syncThreadsOnce({
       container: env.OPERATOR_REGISTRY_CONTAINER || "eavesdropper",
       db: env.OPERATOR_REGISTRY_DB || "/data/operator/registry.sqlite3",
     });
-    const payload = await registry.threads.exportRows();
+    const answer = await registry.threads.exportRows();
     stage = "payload";
-    if (!payload || typeof payload !== "object" ||
-        payload.spreadsheetId !== mod.SPREADSHEET_ID || payload.tab !== mod.SHEET_TAB) {
-      throw coded("destination_mismatch");
-    }
-    // An image whose projection is not this module's column order is refused, not
-    // written under the wrong headers.
-    if (JSON.stringify(payload.headers) !== JSON.stringify(mod.THREAD_HEADERS)) {
-      throw coded("headers_mismatch");
-    }
+    // The whole payload is validated before any field of it is read, and only the
+    // validated copy is used after: the workbook, tab and column order this module
+    // carries (an image whose projection differs is refused, not written under the wrong
+    // headers), the store state and every row.
+    let payload;
     try {
-      mod.validatePayload(payload);
-    } catch {
-      throw coded("invalid");
+      payload = mod.validatePayload(answer);
+    } catch (err) {
+      throw coded(typeof err?.code === "string" ? err.code : "invalid");
+    }
+    // An image that reports its store missing or unreadable (a wrong state root, a
+    // corrupt file) is a failure, not a healthy run with no threads: both read as an
+    // empty store. An image from before the store field reports none and runs as before.
+    if (payload.store === "missing" || payload.store === "unreadable") {
+      throw coded(`store_${payload.store}`);
     }
     // Credential-shaped cell text never leaves the host, and a cell over Google's
     // 50,000-character limit would be refused on every run and stop every write after
     // it: either row is skipped and counted, the way the Sessions transport refuses
-    // such a cell. The length check runs first, so no huge cell is scanned.
-    const desired = payload.rows.filter((cells) =>
-      mod.rowFitsSheet(cells) && cells.every((c) => scanCellText(c) === null));
+    // such a cell. drainThreadRows applies the same check again to whatever it is given.
+    const desired = payload.rows.filter(mod.rowIsSendable);
     result.rows = payload.rows.length;
     result.refused = payload.rows.length - desired.length;
     if (timeUp()) return result;

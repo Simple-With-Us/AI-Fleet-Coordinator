@@ -579,9 +579,10 @@ if not isinstance(rows, list):
 print(len(rows))'
 }
 
-# The Zulip Threads sync's read (AFC-823):  prints the number of thread rows when export-rows
-# returns its payload object in time; prints nothing and fails otherwise.  The rows carry topic
-# names and are never printed.
+# The Zulip Threads sync's read (AFC-823):  prints the number of thread rows and the store's
+# state (present, missing or unreadable; an image from before the store field counts as
+# present) when export-rows returns its payload object in time; prints nothing and fails
+# otherwise.  The rows carry topic names and are never printed.
 thread_rows() {
   local out
   out="$(timeout "$PREFLIGHT_TIMEOUT" docker exec -w /app/scripts "$CONTAINER" \
@@ -593,7 +594,10 @@ except ValueError:
     raise SystemExit(1)
 if not isinstance(payload, dict) or not isinstance(payload.get("rows"), list):
     raise SystemExit(1)
-print(len(payload["rows"]))'
+store = payload.get("store", "present")
+if store not in ("present", "missing", "unreadable"):
+    raise SystemExit(1)
+print(len(payload["rows"]), store)'
 }
 
 if [[ "$DRY" -eq 1 ]]; then
@@ -611,7 +615,17 @@ else
   # A thread read problem never stops the install:  the Sessions and Events drain does not
   # depend on it, and the thread sync logs its own failure code each run until it is fixed.
   if threads="$(thread_rows)"; then
-    say "preflight ok: thread_registry export-rows returned $threads thread row(s)"
+    read -r thread_count thread_store <<<"$threads"
+    if [[ "$thread_store" == present ]]; then
+      say "preflight ok: thread_registry export-rows returned $thread_count thread row(s)"
+    else
+      # Both read as an empty store, so the sync would otherwise look like a healthy run
+      # with no threads (Sentry, PR 2311).
+      say "warning: thread_registry export-rows in $CONTAINER found the thread store" \
+        "$thread_store; the Zulip Threads sync will log payload_store_$thread_store each run" \
+        "until the listener's thread-registry.json is there and readable (the Sessions and" \
+        "Events drain is not affected)" >&2
+    fi
   else
     say "warning: thread_registry export-rows in $CONTAINER did not return the thread rows" \
       "within ${PREFLIGHT_TIMEOUT} s; the Zulip Threads sync will log a failure each run" \

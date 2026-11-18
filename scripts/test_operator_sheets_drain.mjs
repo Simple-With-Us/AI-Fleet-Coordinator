@@ -681,13 +681,14 @@ test("thread sync: one log line of counts, never topic or header text", async ()
 test("thread sync: a payload for another tab or layout is refused unsent", async () => {
   const good = [threadRow(1)];
   const cases = [
-    [null, "payload_destination_mismatch"],
+    [null, "payload_invalid"], // not an object: checked before any field is read
     [threadPayload(good, { tab: "Sessions" }), "payload_destination_mismatch"],
     [threadPayload(good, { spreadsheetId: "another_workbook" }), "payload_destination_mismatch"],
     [threadPayload(good, { headers: [...THREAD_HEADERS].reverse() }), "payload_headers_mismatch"],
     [threadPayload([["only-a-key"]]), "payload_invalid"],
     [threadPayload([[...threadRow(1).slice(0, 14), 15]]), "payload_invalid"],
     [threadPayload([["", ...threadRow(1).slice(1)]]), "payload_invalid"],
+    [threadPayload(good, { store: "somewhere" }), "payload_invalid"],
   ];
   for (const [payload, code] of cases) {
     const { adapter, state } = threadSheet();
@@ -697,6 +698,40 @@ test("thread sync: a payload for another tab or layout is refused unsent", async
     assert.deepEqual(state.calls, [], `${code}: no sheet call`);
   }
 });
+
+// Sentry on PR 2311:  a store export-rows could not find or read (a wrong state root, a
+// corrupt file) reads as an empty store, so the payload names its state and the sync
+// fails with a fixed code instead of logging a healthy run with no threads.
+test("thread sync: a missing or unreadable store fails coded; an older image runs as before",
+  async () => {
+    for (const store of ["missing", "unreadable"]) {
+      const { adapter, state } = threadSheet();
+      const { result, logs } = await syncThreads({
+        bridge: threadBridge(threadPayload([], { store })).bridge, adapter,
+      });
+      assert.equal(result.failed, 1, store);
+      assert.equal(result.error, `payload_store_${store}`);
+      assert.equal(result.remaining, null);
+      assert.deepEqual(state.calls, [], `${store}: no sheet call`);
+      assert.equal(logs.length, 1);
+    }
+    const present = threadSheet();
+    const ok = await syncThreads({
+      bridge: threadBridge(threadPayload([threadRow(1)], { store: "present" })).bridge,
+      adapter: present.adapter,
+    });
+    assert.deepEqual([ok.result.failed, ok.result.appended], [0, 1]);
+    const empty = await syncThreads({
+      bridge: threadBridge(threadPayload([], { store: "present" })).bridge,
+      adapter: threadSheet().adapter,
+    });
+    assert.deepEqual([empty.result.failed, empty.result.rows], [0, 0]); // truly empty
+    // threadPayload carries no store field, as an image from before it does.
+    const older = await syncThreads({
+      bridge: threadBridge(threadPayload([threadRow(1)])).bridge, adapter: threadSheet().adapter,
+    });
+    assert.deepEqual([older.result.failed, older.result.appended], [0, 1]);
+  });
 
 test("thread sync: a registry read failure is one fixed code and touches no sheet", async () => {
   const cases = [
@@ -955,6 +990,11 @@ test("thread sync: end to end through the thread module's real adapter", async (
     }
     // The header, the grid size, both pages of the 1,000-row grid, then the appends.
     assert.equal(seen.filter(({ url }) => isMetadata(url)).length, 1);
+    // Every A1 range names the tab in quotes ("Zulip Threads" has a space; Kody, PR 2311).
+    for (const { url } of seen.filter(({ url }) => !isMetadata(url))) {
+      const path = decodeURIComponent(new URL(url).pathname);
+      assert.ok(path.includes(`/values/'${SHEET_TAB}'!`), path);
+    }
     assert.doesNotMatch(logs.join("\n"), new RegExp(`${TOPIC_MARKER}|fixture-access-token`));
   } finally {
     globalThis.fetch = realFetch;

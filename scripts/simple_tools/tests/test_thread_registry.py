@@ -349,7 +349,8 @@ class ExportRowsCliTest(unittest.TestCase):
         with open(self.path, "rb") as fh:
             before = fh.read()
         payload = self.run_cli("export-rows")
-        self.assertEqual(sorted(payload), ["headers", "rows", "spreadsheetId", "tab"])
+        self.assertEqual(sorted(payload), ["headers", "rows", "spreadsheetId", "store", "tab"])
+        self.assertEqual(payload["store"], "present")
         self.assertEqual(payload["spreadsheetId"], TR.SPREADSHEET_ID)
         self.assertEqual(payload["tab"], TR.SHEET_TAB)
         self.assertEqual(payload["headers"], TR.HEADERS)
@@ -362,10 +363,32 @@ class ExportRowsCliTest(unittest.TestCase):
         with open(self.path, "rb") as fh:
             self.assertEqual(fh.read(), before)  # a read only:  the store is unchanged
 
-    def test_export_rows_on_a_missing_store_is_empty_and_creates_nothing(self):
+    def test_export_rows_on_a_missing_store_says_so_and_creates_nothing(self):
+        # Sentry on PR 2311:  a wrong state root reads as an empty store, so the payload
+        # names the store's state and the drain can refuse it instead of reporting a
+        # healthy zero-row run.
         payload = self.run_cli("export-rows")
         self.assertEqual(payload["rows"], [])
+        self.assertEqual(payload["store"], "missing")
         self.assertFalse(os.path.exists(self.path))
+
+    def test_export_rows_on_an_unreadable_store_says_so_and_leaves_it(self):
+        os.makedirs(os.path.dirname(self.path))
+        for text in ("{not json", "[]", '{"threads": []}'):
+            with self.subTest(text=text):
+                with open(self.path, "w", encoding="utf-8") as fh:
+                    fh.write(text)
+                payload = self.run_cli("export-rows")
+                self.assertEqual(payload["rows"], [])
+                self.assertEqual(payload["store"], "unreadable")
+                with open(self.path, encoding="utf-8") as fh:
+                    self.assertEqual(fh.read(), text)  # a read only
+
+    def test_store_state_names_every_state_and_only_those(self):
+        self.assertEqual(TR.STORE_STATES, ["present", "missing", "unreadable"])
+        self.assertEqual(TR.store_state(self.path), "missing")
+        TR.ThreadRegistryStore(self.path).observe(message(1))
+        self.assertEqual(TR.store_state(self.path), "present")
 
     def test_stats_counts_threads_and_messages(self):
         store = TR.ThreadRegistryStore(self.path)
@@ -403,6 +426,10 @@ class JsConstantsParityTest(unittest.TestCase):
     def test_headers_are_equal_in_order(self):
         block = self.constant(r"export const THREAD_HEADERS = \[(.*?)\];")
         self.assertEqual(re.findall(r'"([^"]*)"', block), TR.HEADERS)
+
+    def test_store_states_are_equal_in_order(self):
+        block = self.constant(r"export const STORE_STATES = Object\.freeze\(\[(.*?)\]\);")
+        self.assertEqual(re.findall(r'"([^"]*)"', block), TR.STORE_STATES)
 
     def test_column_indexes_are_equal(self):
         for name in ("COL_KEY", "COL_PURPOSE", "COL_UPDATED"):

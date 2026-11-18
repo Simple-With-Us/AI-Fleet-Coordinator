@@ -391,6 +391,30 @@ class StubbedInstallTests(unittest.TestCase):
                 # The timer it stopped is started again, as on any successful install.
                 self.assertIn("systemctl start operator-sheets-drain.timer", self.calls())
 
+    def test_a_missing_or_unreadable_thread_store_warns_and_still_installs(self):
+        # Sentry on PR 2311:  a store export-rows cannot find or read projects no rows, the
+        # same as an empty one, so the preflight names the store's state instead of "ok".
+        for store in ("missing", "unreadable"):
+            with self.subTest(store=store):
+                out = json.dumps({"tab": "Zulip Threads", "store": store, "rows": []})
+                result = self.run_install(STUB_THREADS_OUT=out)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"found the thread store {store}", result.stderr)
+                self.assertIn(f"payload_store_{store}", result.stderr)
+                self.assertIn("the Sessions and Events drain is not affected", result.stderr)
+                self.assertNotIn("preflight ok: thread_registry", result.stdout)
+                self.assertTrue((self.units / "operator-sheets-drain.service").is_file())
+        present = json.dumps({"tab": "Zulip Threads", "store": "present", "rows": []})
+        result = self.run_install(STUB_THREADS_OUT=present)
+        self.assertIn(
+            "preflight ok: thread_registry export-rows returned 0 thread row(s)", result.stdout
+        )
+        # A store state the preflight does not know is an unreadable answer, a plain warning.
+        odd = json.dumps({"tab": "Zulip Threads", "store": "elsewhere", "rows": []})
+        result = self.run_install(STUB_THREADS_OUT=odd)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("did not return the thread rows", result.stderr)
+
     def test_a_dirty_checkout_is_refused_before_any_change(self):
         (self.repo / "scripts" / "simple_tools" / "operator_sheets_google.mjs").write_text("edit\n")
         result = self.run_install()

@@ -24,7 +24,9 @@
 // and skips a row that moved, and an update never writes the Thread Key or the Purpose
 // column (a human's Purpose typed after the read survives).  A row with a cell over
 // Google's 50,000-character limit is skipped and counted rather than refused by Google
-// on every run.
+// on every run, and a row with a credential-shaped cell (the Sessions transport's
+// scanCellText) is skipped and counted and never leaves the host, on every path that
+// writes, the manual CLI included.
 //
 // Auth:  the existing fleet Sheets service account, reused for the Operator registries
 // (owner ruling, 2026-11-03: no dedicated SA).  The CLI reads its key JSON
@@ -50,6 +52,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import crypto from "node:crypto";
 
+import { scanCellText } from "./operator_sheets_google.mjs";
+
 export const SPREADSHEET_ID = "1JEY34a5Gd2GYazbpGZZqq2ZZ80Fp0nenCpeH8AT4wPE";
 export const SHEET_TAB = "Zulip Threads";
 export const THREAD_HEADERS = [
@@ -67,6 +71,10 @@ export const MAX_CELL_CHARS = 50_000;
 // Updates re-read their rows' Thread Keys this many at a time, just before writing them.
 export const KEY_CHECK_CHUNK = 10;
 export const DEFAULT_LOCK = "/tmp/operator-sheets-drain.lock";
+// What export-rows says about the listener's store file, the same list as
+// thread_registry.py's STORE_STATES (a test keeps the two equal).  A payload from an
+// image that predates the field carries none.
+export const STORE_STATES = Object.freeze(["present", "missing", "unreadable"]);
 
 // Error diagnostics carry the Google error body, never its secrets:  credential-shaped
 // content (bearer/access tokens, JWTs, API keys, private-key blocks, JSON credential
@@ -167,8 +175,9 @@ export const MAX_READ_ROWS = 100_000;
 // Errors carry the fields the drain runner's pacing reads (operator_sheets_drain.mjs
 // pacedAdapter):  code, status, uncertain and a numeric retryAfterSeconds.  The message
 // names the method, path and status, and after an HTTP failure the response body's
-// detail in redactForError's redacted, capped form only, never a credential.  The drain
-// runner logs the fixed code and status, never the message.
+// detail in redactForError's redacted, capped form only, never a credential.  Nothing
+// here logs or prints that message:  the drain runner and the manual CLI report a Sheets
+// failure by its fixed code and status only.
 function sheetsError(message, {
   code, status = null, uncertain = false, retryAfterSeconds = null,
 }) {
@@ -230,6 +239,12 @@ async function errorDetail(res) {
   }
 }
 
+// An A1 range on one tab:  the title in single quotes, any quote in it doubled, the way
+// Sheets spells a title with a space or a symbol ('Zulip Threads'!A1:O1).
+export function a1Range(tab, cells) {
+  return `'${String(tab).replace(/'/g, "''")}'!${cells}`;
+}
+
 // The Sheets adapter with the surface thread_registry.py documents:  validateHeaders(),
 // readRows() -> [{rowNumber, cells}], appendRow(cells), updateRow(rowNumber, cells),
 // plus readKeys(rowNumbers) -> the Thread Key now at each of those rows.
@@ -239,12 +254,16 @@ async function errorDetail(res) {
 // would otherwise hide every row below it and they would be appended again.  shouldStop
 // is checked between read pages:  a stop ends the read with an error (code "stopped")
 // instead of a partial index.  updateRow writes B:M and O, never the Thread Key and,
-// unless writePurpose is set, never the human-owned Purpose (N).
+// unless writePurpose is set, never the human-owned Purpose (N).  Every A1 range quotes
+// the tab title ('Zulip Threads'!A1:O1):  Sheets needs a title with a space in quotes,
+// the way the Sessions transport writes its ranges.  Every answer must be a JSON object
+// before any of its fields is read.
 export function makeSheetsAdapter(token, spreadsheetId = SPREADSHEET_ID, tab = SHEET_TAB, {
   fetchImpl = globalThis.fetch, timeoutMs = SHEETS_CALL_TIMEOUT_MS, shouldStop = () => false,
 } = {}) {
   const auth = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}`;
+  const range = (cells) => a1Range(tab, cells);
   async function call(path, init = {}) {
     const method = init.method || "GET";
     const write = method !== "GET";
@@ -279,13 +298,22 @@ export function makeSheetsAdapter(token, spreadsheetId = SPREADSHEET_ID, tab = S
           retryAfterSeconds: retryAfter(res),
         });
       }
+      let data;
       try {
-        return await res.json();
+        data = await res.json();
       } catch {
         throw sheetsError(`${where} -> unreadable response`, {
           code: "transport_or_response_error", uncertain: write,
         });
       }
+      // Every Sheets answer this module reads is an object:  anything else is refused
+      // here, before a caller reads a field of it.
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw sheetsError(`${where} -> answer is not an object`, {
+          code: "invalid_response", uncertain: write,
+        });
+      }
+      return data;
     } finally {
       clearTimeout(timer);
     }
@@ -307,8 +335,10 @@ export function makeSheetsAdapter(token, spreadsheetId = SPREADSHEET_ID, tab = S
   }
   return {
     async validateHeaders() {
-      const data = await call(`/values/${encodeURIComponent(tab + "!A1:O1")}`);
-      return (data.values && data.values[0]) || [];
+      const data = await call(`/values/${encodeURIComponent(range("A1:O1"))}`);
+      // Anything but a row of cells reads as no header, which the drain refuses.
+      const first = Array.isArray(data.values) ? data.values[0] : null;
+      return Array.isArray(first) ? first : [];
     },
     async readRows() {
       const rowCount = await gridRowCount();
@@ -321,8 +351,8 @@ export function makeSheetsAdapter(token, spreadsheetId = SPREADSHEET_ID, tab = S
           throw sheetsError("Sheets read stopped before its last page", { code: "stopped" });
         }
         const endRow = Math.min(startRow + PAGE_SIZE - 1, rowCount);
-        const data = await call(`/values/${encodeURIComponent(`${tab}!A${startRow}:O${endRow}`)}`);
-        const values = data.values || [];
+        const data = await call(`/values/${encodeURIComponent(range(`A${startRow}:O${endRow}`))}`);
+        const values = data.values ?? [];
         if (!Array.isArray(values) || values.length > endRow - startRow + 1 ||
             values.some((cells) => !Array.isArray(cells))) {
           throw sheetsError("Sheets read returned an invalid page", {
@@ -337,9 +367,9 @@ export function makeSheetsAdapter(token, spreadsheetId = SPREADSHEET_ID, tab = S
     async readKeys(rowNumbers) {
       if (!rowNumbers.length) return [];
       const ranges = rowNumbers
-        .map((r) => `ranges=${encodeURIComponent(`${tab}!A${r}`)}`).join("&");
+        .map((r) => `ranges=${encodeURIComponent(range(`A${r}`))}`).join("&");
       const data = await call(`/values:batchGet?${ranges}`);
-      const found = data?.valueRanges;
+      const found = data.valueRanges;
       if (!Array.isArray(found) || found.length !== rowNumbers.length) {
         throw sheetsError("Sheets key read returned an invalid answer", {
           code: "invalid_keys_response",
@@ -358,10 +388,12 @@ export function makeSheetsAdapter(token, spreadsheetId = SPREADSHEET_ID, tab = S
     },
     async appendRow(cells) {
       const data = await call(
-        `/values/${encodeURIComponent(tab + "!A:O")}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+        `/values/${encodeURIComponent(range("A:O"))}:append` +
+          "?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
         { method: "POST", body: JSON.stringify({ values: [cells] }) }
       );
-      const match = /!A(\d+):/.exec(data.updates?.updatedRange || "");
+      const updated = data.updates?.updatedRange;
+      const match = /!A(\d+):/.exec(typeof updated === "string" ? updated : "");
       return match ? Number(match[1]) : null;
     },
     async updateRow(rowNumber, cells, { writePurpose = false } = {}) {
@@ -370,10 +402,10 @@ export function makeSheetsAdapter(token, spreadsheetId = SPREADSHEET_ID, tab = S
       // next run repairs it.  Purpose (N) is written only when the caller asks.
       const r = rowNumber;
       const data = writePurpose
-        ? [{ range: `${tab}!B${r}:O${r}`, values: [cells.slice(1, 15)] }]
+        ? [{ range: range(`B${r}:O${r}`), values: [cells.slice(1, 15)] }]
         : [
-          { range: `${tab}!B${r}:M${r}`, values: [cells.slice(1, COL_PURPOSE)] },
-          { range: `${tab}!O${r}:O${r}`, values: [[cells[COL_UPDATED]]] },
+          { range: range(`B${r}:M${r}`), values: [cells.slice(1, COL_PURPOSE)] },
+          { range: range(`O${r}:O${r}`), values: [[cells[COL_UPDATED]]] },
         ];
       await call("/values:batchUpdate", {
         method: "POST",
@@ -386,6 +418,13 @@ export function makeSheetsAdapter(token, spreadsheetId = SPREADSHEET_ID, tab = S
 // A row Google would refuse:  any cell longer than MAX_CELL_CHARS.
 export function rowFitsSheet(cells) {
   return cells.every((cell) => String(cell).length <= MAX_CELL_CHARS);
+}
+
+// A row that may leave the host:  every cell fits (checked first, so no huge cell is
+// scanned) and none is credential-shaped by the Sessions transport's scanCellText, the
+// fleet scanner's patterns.  drainThreadRows applies it to every row it is given.
+export function rowIsSendable(cells) {
+  return rowFitsSheet(cells) && cells.every((cell) => scanCellText(String(cell)) === null);
 }
 
 function cellsMatch(existing, desired) {
@@ -435,9 +474,12 @@ export function planUpserts(existing, desired) {
 // writes with stopped set, the rows so far written, and the rest left for the next run,
 // which plans them again by Thread Key.  remaining counts the planned writes not
 // confirmed (a failed write's row and a moved row included).  A failed write records its
-// code and status beside the message, so a caller can report it without the message.
+// fixed code and HTTP status only, and log gets those two and nothing else:  a Sheets
+// error's message carries the response body's detail, which is not logged anywhere.
 //
-// Rows with a cell over MAX_CELL_CHARS are left out of the plan and counted (oversized).
+// Rows with a cell over MAX_CELL_CHARS are left out of the plan and counted (oversized),
+// and so are rows with a credential-shaped cell (refused):  neither is ever sent, on any
+// caller's path.
 // Before each run of KEY_CHECK_CHUNK updates the adapter's readKeys re-reads the Thread
 // Key at those row numbers, and an update whose row no longer holds its key (a human
 // sorted, inserted or deleted rows since the read) is skipped and counted (moved);  the
@@ -457,10 +499,12 @@ export async function drainThreadRows({
     throw err;
   }
   const fitting = desired.filter(rowFitsSheet);
-  const plan = planUpserts(await adapter.readRows(), fitting);
+  const sendable = fitting.filter(rowIsSendable);
+  const plan = planUpserts(await adapter.readRows(), sendable);
   const result = {
     updated: 0, appended: 0, unchanged: plan.unchanged, duplicateRows: plan.duplicateRows,
-    oversized: desired.length - fitting.length, moved: 0, failed: 0, partial: false,
+    oversized: desired.length - fitting.length, refused: fitting.length - sendable.length,
+    moved: 0, failed: 0, partial: false,
   };
   const planned = plan.updates.length + plan.appends.length;
   const finish = () => {
@@ -468,7 +512,7 @@ export async function drainThreadRows({
     return result;
   };
   if (dryRun) return finish();
-  const purposeByKey = new Map(fitting.map((cells) => [cells[COL_KEY], cells[COL_PURPOSE]]));
+  const purposeByKey = new Map(sendable.map((cells) => [cells[COL_KEY], cells[COL_PURPOSE]]));
   const checkKeys = typeof adapter.readKeys === "function";
   try {
     let keys = null;
@@ -502,35 +546,64 @@ export async function drainThreadRows({
   } catch (err) {
     result.failed = 1;
     result.partial = true;
-    result.error = err.message;
-    result.code = typeof err?.code === "string" ? err.code : "write_failed";
+    result.code = typeof err?.code === "string" && FIXED_CODE.test(err.code)
+      ? err.code : "write_failed";
     result.status = Number.isSafeInteger(err?.status) ? err.status : null;
-    log(`thread registry drain stopped: ${err.message}`);
+    log(failureLine(result));
   }
   return finish();
 }
 
-// The payload contract thread_registry.py's export-rows writes:  an object
-// whose rows are arrays of THREAD_HEADERS.length string cells, key first.
-// A malformed file aborts here with the exact row, before any Google call,
-// instead of producing partial or corrupt sheet writes mid-drain.
+const FIXED_CODE = /^[a-z][a-z0-9_]{0,63}$/;
+
+// The one line a failure is reported by:  the allow-listed fixed code and HTTP status,
+// never an error message (a Sheets message carries the response body's detail).
+export function failureLine({ code, status }) {
+  return `thread registry drain stopped: code=${code} status=${status ?? "none"}`;
+}
+
+// The payload contract thread_registry.py's export-rows writes:  an object naming this
+// module's workbook, tab and THREAD_HEADERS, an optional store state (STORE_STATES), and
+// rows of THREAD_HEADERS.length string cells, key first.  The whole payload is checked
+// here, at the boundary, before any caller reads a field of it, and a caller uses only the
+// answer:  a frozen copy holding those fields, the rows copied cell by cell.  This drain
+// runs under bare node with no packages (no zod), so the check is written out.  A refusal
+// throws before any Google call, with a fixed code (invalid, destination_mismatch or
+// headers_mismatch) and a message that names the field or row number, never its text.
 export function validatePayload(payload) {
+  const refuse = (code, why) => {
+    throw Object.assign(new Error(`thread-rows ${why}; refusing to drain`), { code });
+  };
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new Error("thread-rows payload is not an object; refusing to drain");
+    refuse("invalid", "payload is not an object");
   }
-  if (!Array.isArray(payload.rows)) {
-    throw new Error("thread-rows payload rows is not an array; refusing to drain");
+  const { spreadsheetId, tab, headers, store, rows } = payload;
+  if (spreadsheetId !== SPREADSHEET_ID || tab !== SHEET_TAB) {
+    refuse("destination_mismatch", "payload names a different workbook or tab");
   }
-  payload.rows.forEach((row, i) => {
+  // An image whose projection is not this module's column order is refused, not written
+  // under the wrong headers.
+  if (!Array.isArray(headers) || headers.length !== THREAD_HEADERS.length ||
+      headers.some((name, i) => name !== THREAD_HEADERS[i])) {
+    refuse("headers_mismatch", "payload headers are not this drain's columns");
+  }
+  if (store !== undefined && !STORE_STATES.includes(store)) {
+    refuse("invalid", "payload store is not a known store state");
+  }
+  if (!Array.isArray(rows)) refuse("invalid", "payload rows is not an array");
+  const copied = rows.map((row, i) => {
     if (!Array.isArray(row) || row.length !== THREAD_HEADERS.length) {
-      throw new Error(`thread-rows row ${i} is not ${THREAD_HEADERS.length} cells; refusing to drain`);
+      refuse("invalid", `row ${i} is not ${THREAD_HEADERS.length} cells`);
     }
     if (row.some((cell) => typeof cell !== "string")) {
-      throw new Error(`thread-rows row ${i} holds a non-string cell; refusing to drain`);
+      refuse("invalid", `row ${i} holds a non-string cell`);
     }
-    if (!row[COL_KEY]) {
-      throw new Error(`thread-rows row ${i} has an empty Thread Key; refusing to drain`);
-    }
+    if (!row[COL_KEY]) refuse("invalid", `row ${i} has an empty Thread Key`);
+    return Object.freeze([...row]);
+  });
+  return Object.freeze({
+    spreadsheetId, tab, headers: THREAD_HEADERS, store: store ?? null,
+    rows: Object.freeze(copied),
   });
 }
 
@@ -542,8 +615,11 @@ export const USAGE =
   "stop operator-sheets-drain.timer and let a running drain finish first.";
 
 // The manual CLI, with its effects injectable for tests.  Answers the exit code:  0 done,
-// 1 a failed write, 2 usage, 3 the drain holds the writer lease.  Writing needs --write
-// (--dry-run wins over it), and a write holds the drain's lease for its whole run.
+// 1 a failed write or Sheets call, 2 usage, 3 the drain holds the writer lease.  Writing
+// needs --write (--dry-run wins over it), and a write holds the drain's lease for its
+// whole run.  It drains only validatePayload's answer, through drainThreadRows, so a
+// credential-shaped or oversized row is counted and never sent here either, and a Sheets
+// HTTP failure is reported by its code and status only, never its message.
 export async function runCli(argv, {
   env = process.env,
   readText = (file) => readFileSync(file, "utf8"),
@@ -562,11 +638,7 @@ export async function runCli(argv, {
     err(USAGE);
     return 2;
   }
-  const payload = JSON.parse(readText(file));
-  if (payload?.spreadsheetId !== SPREADSHEET_ID || payload?.tab !== SHEET_TAB) {
-    throw new Error("thread-rows payload names a different workbook or tab; refusing to drain");
-  }
-  validatePayload(payload);
+  const payload = validatePayload(JSON.parse(readText(file)));
   const lockPath = env.OPERATOR_SHEETS_LOCK || DEFAULT_LOCK;
   const lease = write ? await takeLease(lockPath) : null;
   if (write && lease === null) {
@@ -582,6 +654,12 @@ export async function runCli(argv, {
     });
     out(JSON.stringify({ dryRun: !write, ...result }));
     return result.failed ? 1 : 0;
+  } catch (error) {
+    // A read before the writes (the header or the tab) that Google refused:  the same
+    // allow-listed line as a failed write.
+    if (error?.code !== "http_error") throw error;
+    err(failureLine({ code: error.code, status: error.status }));
+    return 1;
   } finally {
     if (lease) {
       await lease.close().catch(() => {});
