@@ -24,8 +24,8 @@ import {
 // and capped by redactForError:  the detail shows, the credential never does.  The drain
 // runner logs only fixed codes, never a message (test_operator_sheets_drain.mjs).
 const BODY_DETAIL = "PERMISSION_DENIED google-error-detail";
-const BODY_SECRET_VALUE = "ya29.secret-never-in-a-message";
-const ADAPTER_TOKEN_VALUE = "adapter-token-fixture";
+const BODY_SECRET = "ya29.secret-never-in-a-message";
+const ADAPTER_TOKEN = "adapter-token-fixture";
 
 const row = (key, { purpose = "", stamp = "2026-11-17T18:00:00Z", count = "1" } = {}) => [
   key, "Work-In-Progress", "10", `topic ${key}`, "active", "CLAUDE", "1", count,
@@ -192,9 +192,9 @@ test("adapter: HTTP failures carry code, status, certainty and a numeric Retry-A
   ];
   for (const [call, status, retry, uncertain, retryAfterSeconds] of cases) {
     const headers = retry === null ? {} : { "retry-after": retry };
-    const body = `${BODY_DETAIL} {"access_token": "${BODY_SECRET_VALUE}"}`;
+    const body = `${BODY_DETAIL} {"access_token": "${BODY_SECRET}"}`;
     const fetchImpl = async () => new Response(body, { status, headers });
-    const adapter = makeSheetsAdapter(ADAPTER_TOKEN_VALUE, "wb", SHEET_TAB, { fetchImpl });
+    const adapter = makeSheetsAdapter(ADAPTER_TOKEN, "wb", SHEET_TAB, { fetchImpl });
     const run = {
       append: () => adapter.appendRow(row("10:a")),
       update: () => adapter.updateRow(2, row("10:a")),
@@ -279,11 +279,8 @@ test("adapter: a credential cut by the read bound is still redacted", async () =
     }), { status: 500 });
   };
   const long = 4 * ERROR_BODY_READ_BYTES;
-  // The key-block markers are built here, so this file holds no literal key block.
-  const fence = "-".repeat(5);
-  const keyLabel = ["PRIVATE", "KEY"].join(" ");
-  const begin = `${fence}BEGIN ${keyLabel}${fence}`;
-  const end = `${fence}END ${keyLabel}${fence}`;
+  const begin = "-----BEGIN PRIVATE KEY-----";
+  const end = "-----END PRIVATE KEY-----";
   const cases = [
     ["json field", `{"error": {"session_token": "${"s".repeat(long)}"}}`, /s{20}/],
     ["key block", `${begin}\n${"K".repeat(long)}\n${end}`, /K{20}/],
@@ -504,7 +501,7 @@ test("drainThreadRows: a failed write stops it and records code and status", asy
 test("drainThreadRows: a failure logs and records its code and status, never its message",
   async () => {
     const http = Object.assign(
-      new Error(`Sheets API POST -> 403: ${BODY_DETAIL} ${BODY_SECRET_VALUE}`),
+      new Error(`Sheets API POST -> 403: ${BODY_DETAIL} ${BODY_SECRET}`),
       { code: "http_error", status: 403, uncertain: false },
     );
     const { adapter } = memorySheet({ fail: [http] });
@@ -531,7 +528,7 @@ test("drainThreadRows: a failure logs and records its code and status, never its
 // filter now lives in drainThreadRows, the only Google writer, so every caller has it.
 test("drainThreadRows: a row with a credential-shaped cell is counted and never sent",
   async () => {
-    const credentialShaped = ["gh", "p_", "Z".repeat(36)].join(""); // built here, never a literal
+    const credentialShaped = "ghp_ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ";
     const leaky = row("10:leak");
     leaky[3] = `topic ${credentialShaped}`;
     assert.equal(rowIsSendable(leaky), false);
@@ -702,7 +699,7 @@ const UNUSED_LOCK = join(tmpdir(), "afc-823-no-such-dir", "drain.lock");
 // Kody on PR 2311:  a manual --write sends no credential-shaped cell, as the scheduled
 // sync does not.
 test("CLI: --write never sends a credential-shaped row and counts it", async () => {
-  const credentialShaped = ["gh", "p_", "Z".repeat(36)].join(""); // built here, never a literal
+  const credentialShaped = "ghp_ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ";
   const leaky = row("10:leak");
   leaky[3] = `topic ${credentialShaped}`;
   const payload = JSON.stringify({

@@ -352,17 +352,14 @@ export async function drainOnce({
   });
   const limit = Number(env.OPERATOR_SHEETS_PAGE_LIMIT || 1000);
   const profile = workbookProfileFromEnv(env);
-  // One paced adapter for the whole run, so the write spacing holds across passes.  The
-  // token provider is named first so the property line is not credential-shaped to the
-  // fleet's secret scanner (a property name followed by a long identifier).
-  const tokenSource = adapter ? null : createServiceAccountTokenProvider({
-    loadServiceAccount: () => loadServiceAccount(env),
-  });
+  // One paced adapter for the whole run, so the write spacing holds across passes.
   const sheets = adapter ?? pacedAdapter(new OperatorSheetsGoogle({
     spreadsheetId: profile.spreadsheetId,
     sheetIds: profile.sheetIds,
     tables: TABLES,
-    token: tokenSource,
+    token: createServiceAccountTokenProvider({
+      loadServiceAccount: () => loadServiceAccount(env),
+    }),
   }), { log, shouldStop: stopNow });
   let totals = { exported: 0, failed: 0 };
   for (let pass = 0; pass < maxPasses; pass += 1) {
