@@ -1008,6 +1008,9 @@ async function serveApp(request, env, _ctx) {
   if (route === "gr_assert_verify") return serveGrAssertVerify(request, env, gate, {
     hostedSeats: config.hostedSeats,
     eventsOnlySeats: config.eventsOnlySeats,
+    // Each refusal is one aggregated diagnostics row (kind gr_assert, AFC-844), so the
+    // next bearer_rejected the relay reports has a readable cause in worker_diagnostics.
+    recordRefusal: (entry) => recordDiagnostic(env, entry),
     // The signed grant_ref must name a grant that still exists for the
     // seat:  listUserGrants is the provider's own view (the same one the
     // admin revoke and consent replacement paths maintain), filtered to
@@ -1731,7 +1734,8 @@ async function serveRequest(request, env, ctx) {
       return response;
     }
     // Neither verify route is rate limited:  the relay reads any non-200 as a refusal.
-    if (route === "gr_verify") return serveGrBearerVerify(request, env, gate, { eventsOnlySeats: config.eventsOnlySeats, identityCache: IDENTITY_CACHE, cacheMs: config.grVerifyCacheMs });
+    // Each refusal is one aggregated diagnostics row (kind gr_bearer, AFC-844).
+    if (route === "gr_verify") return serveGrBearerVerify(request, env, gate, { eventsOnlySeats: config.eventsOnlySeats, identityCache: IDENTITY_CACHE, cacheMs: config.grVerifyCacheMs, recordRefusal: (entry) => recordDiagnostic(env, entry) });
     // Enter through the provider so its request-local OAuth helpers exist.
     if (route === "gr_assert_verify") return fetchProvider(request, env, ctx);
     const credential = route === "mcp" ? await credentialHash(request) : null;

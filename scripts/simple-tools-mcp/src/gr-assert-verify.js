@@ -26,8 +26,21 @@
 //
 // Logging discipline matches serveGrBearerVerify:  fixed reason codes only,
 // the token is never echoed, and only a REPLAYED well-formed assertion writes
-// an audit row (wrong guesses are free to send and would push real rows out
-// of the capped log).
+// a SeatGate audit row (wrong guesses are free to send and would push real
+// rows out of that capped log).
+//
+// Every refusal also goes to the Worker's diagnostics log (AFC-844), through
+// the injected `recordRefusal`:  one row of kind `gr_assert`, the fixed
+// reason code, the HTTP status, and the seat only once the assertion's own
+// signature has checked out.  That log aggregates by kind, reason and seat,
+// so a flood of guesses raises a count and cannot push other rows out, and
+// any seat can read it with worker_diagnostics.  Without it a refused call
+// left no reason anywhere:  the relay reports every refusal as
+// bearer_rejected and records no verifier reason (AFC-694, Nov 18).  A
+// refusal the relay sees as grant_invalid is recorded with its cause:
+// `grant_invalid:no_live_grant` for the provider's grant list, or
+// `grant_invalid:<gate code>` for the SeatGate check.  Recording never
+// changes the answer, and a failing log is ignored.
 
 import { safeEqual } from "./policy.js";
 import { readBodyBytes, wakeSignature, WAKE_SIGNATURE_HEADER, WAKE_MAX_AGE_S, WAKE_MAX_SKEW_S, WAKE_MIN_KEY_LEN } from "./wake.js";
@@ -41,6 +54,16 @@ export const GR_ASSERT_VERIFY_MAX_BODY = 4096;
 
 const HEX64_RE = /^[0-9a-f]{64}$/;
 const ACTION_RE = /^[a-z][a-z0-9_]{1,63}$/;
+
+/** The diagnostics kind of a refused verify (AFC-844), read with worker_diagnostics. */
+export const GR_ASSERT_DIAGNOSTIC_KIND = "gr_assert";
+// The diagnostics log's own seat rule (src/seat-state.js SAFE_DIAGNOSTIC_SEAT):  a seat
+// that does not fit is recorded as none, so the row is still written.
+const DIAGNOSTIC_SEAT_RE = /^[A-Z][A-Z0-9_-]{0,39}$/;
+
+function diagnosticSeat(seat) {
+  return typeof seat === "string" && DIAGNOSTIC_SEAT_RE.test(seat) ? seat : null;
+}
 
 // The signed payload's strict shape.  sent_at is an epoch-seconds integer.
 const GrAssertVerifySchema = z
@@ -146,26 +169,37 @@ export async function cachedGrantExists(cache, { seat, grantRef, ttlMs, lookup }
  * `gates` defaults to the real SeatGate factory and both key resolvers are
  * injectable, so node --test drives this without a Worker runtime.
  */
-export async function serveGrAssertVerify(request, env, gates, { resolveKey = resolveGrVerifyKey, resolveSignKey = resolveGrAssertionKey, hostedSeats = [], eventsOnlySeats = [], grantExists = async () => false } = {}) {
+export async function serveGrAssertVerify(request, env, gates, { resolveKey = resolveGrVerifyKey, resolveSignKey = resolveGrAssertionKey, hostedSeats = [], eventsOnlySeats = [], grantExists = async () => false, recordRefusal = async () => {} } = {}) {
+  // Every refusal leaves through here:  the answer is exactly the one the route
+  // always gave, and the diagnostics row is written first and never changes it.
+  const refuse = async (reason, status, { seat = null, detail = reason } = {}) => {
+    try {
+      await recordRefusal({ kind: GR_ASSERT_DIAGNOSTIC_KIND, reason: detail, seat: diagnosticSeat(seat), status });
+    } catch {
+      // A diagnostics outage must not turn a refusal into a route error.
+    }
+    return jsonResponse({ ok: false, reason }, status);
+  };
   const key = await resolveKey(env);
-  if (request.method !== "POST") return jsonResponse({ ok: false, reason: "method_not_allowed" }, 405);
+  if (request.method !== "POST") return refuse("method_not_allowed", 405);
   const declared = Number(request.headers.get("content-length") ?? "0");
   const bytes = Number.isFinite(declared) && declared > GR_ASSERT_VERIFY_MAX_BODY ? null : await readBodyBytes(request, GR_ASSERT_VERIFY_MAX_BODY);
-  if (bytes === null) return jsonResponse({ ok: false, reason: "too_large" }, 413);
+  if (bytes === null) return refuse("too_large", 413);
   const checked = await verifyGrAssertRequest({ bytes, signature: request.headers.get(WAKE_SIGNATURE_HEADER), key });
-  if (!checked.ok) return jsonResponse({ ok: false, reason: checked.reason }, checked.status);
+  if (!checked.ok) return refuse(checked.reason, checked.status);
 
   // The mint key, from the Worker-only folder.  Its absence fails closed:
   // nothing here can mint, and nothing else can verify.
   const signKey = await resolveSignKey(env);
   const { token, action, bodySha256 } = checked.query;
-  if (!ASSERTION_RE.test(token)) return jsonResponse({ ok: false, reason: "bad_token" }, 200);
+  if (!ASSERTION_RE.test(token)) return refuse("bad_token", 200);
   const verdict = await verifyGrAssertionToken({ key: signKey, token, action, bodySha256 });
-  if (!verdict.ok) return jsonResponse({ ok: false, reason: verdict.reason }, 200);
+  // verifyGrAssertionToken names the seat only past the assertion's own signature.
+  if (!verdict.ok) return refuse(verdict.reason, 200, { seat: verdict.seat });
 
   const { claims } = verdict;
-  if (!hostedSeats.includes(claims.seat)) return jsonResponse({ ok: false, reason: "bad_seat" }, 200);
-  if (eventsOnlySeats.includes(claims.seat)) return jsonResponse({ ok: false, reason: "events_only" }, 200);
+  if (!hostedSeats.includes(claims.seat)) return refuse("bad_seat", 200, { seat: claims.seat });
+  if (eventsOnlySeats.includes(claims.seat)) return refuse("events_only", 200, { seat: claims.seat });
   const seatGate = gates(env, claims.seat);
   // The signed grant_ref must still name a LIVE grant of this seat - checked
   // BEFORE the one-use jti is claimed (kody 4428074149):  a transient
@@ -182,7 +216,7 @@ export async function serveGrAssertVerify(request, env, gates, { resolveKey = re
   // call;  every assertion is per-call and expires within 120 seconds, and
   // the next call mints fresh and re-runs both checks.
   if (!(await grantExists(claims.seat, claims.grant_ref))) {
-    return jsonResponse({ ok: false, reason: "grant_invalid" }, 200);
+    return refuse("grant_invalid", 200, { seat: claims.seat, detail: "grant_invalid:no_live_grant" });
   }
   // Revocation equivalence + one use in ONE Durable Object RPC
   // (src/seat-state.js claimGrAssert):  the gate check and the jti claim are
@@ -198,7 +232,10 @@ export async function serveGrAssertVerify(request, env, gates, { resolveKey = re
       // row is a real security signal, unlike free wrong guesses.
       await seatGate.audit({ event: "gr_assert_refused", reason: "replayed", via: "gr-assert-verify" });
     }
-    return jsonResponse({ ok: false, reason: gateResult.reason }, 200);
+    const detail = gateResult.reason === "grant_invalid" && typeof gateResult.gate === "string"
+      ? `grant_invalid:${gateResult.gate}`
+      : gateResult.reason;
+    return refuse(gateResult.reason, 200, { seat: claims.seat, detail });
   }
   return jsonResponse({ ok: true, seat: claims.seat }, 200);
 }

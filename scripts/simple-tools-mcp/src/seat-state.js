@@ -1791,7 +1791,10 @@ export async function claimGrAssert(store, { epoch, approvedAt, phase, jti, expi
     // Revocation equivalence, per call:  the same gate check serveMcp runs.
     // A refusal spends nothing - a paused-then-unpaused assertion still works.
     const gate = await check(txn, { epoch, approvedAt, phase }, now);
-    if (gate.code !== "ok") return { ok: false, reason: gate.code === "paused" ? "paused" : "grant_invalid" };
+    // The relay sees only `paused` or `grant_invalid`;  `gate` keeps the gate's own code
+    // (stale_epoch, stale_phase, grant_too_old, bad_props) for the diagnostics row (AFC-844).
+    if (gate.code === "paused") return { ok: false, reason: "paused" };
+    if (gate.code !== "ok") return { ok: false, reason: "grant_invalid", gate: gate.code };
     const seen = (await txn.get(GR_JTI_KEY)) ?? {};
     for (const [k, v] of Object.entries(seen)) {
       if (!(Number.isFinite(v) && v > now)) delete seen[k];
