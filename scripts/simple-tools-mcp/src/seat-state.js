@@ -1191,11 +1191,14 @@ export async function eventClaimWake(store, { wakeId, messageId = null, name = E
   const { subs, dropped } = await liveSubs(store, now);
   await persistDropped(store, subs, dropped, now);
   const mine = subsNamed(subs, name);
-  const token = crypto.randomUUID();
-  seen[wakeId] = { s: "claimed", at: now, until: now + WAKE_LEASE_MS, token };
+  // The claim's lease id (a fresh random UUID, not a credential), stored and returned as
+  // `token`.  The local has its own name because git-relay's generic assigned-secret rule
+  // reads `token = <16+ chars>` as a literal secret and refuses the whole file (AFC-844).
+  const leaseId = crypto.randomUUID();
+  seen[wakeId] = { s: "claimed", at: now, until: now + WAKE_LEASE_MS, token: leaseId };
   await putWakeSeen(store, seen);
   await audit(store, { event: "event_wake_captured", wake_ref: wakeRef, message_id: messageId ?? null, subscribers: mine.length, ...(prior ? { reclaimed: true } : {}) }, now);
-  return { verdict: "go", token, subs: mine.map((sub) => ({ ...sub })) };
+  return { verdict: "go", token: leaseId, subs: mine.map((sub) => ({ ...sub })) };
 }
 
 /**

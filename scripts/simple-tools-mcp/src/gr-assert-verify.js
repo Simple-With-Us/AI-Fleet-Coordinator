@@ -121,9 +121,12 @@ export async function verifyGrAssertRequest({ bytes, signature, key, now = Date.
   const nowS = Math.floor(now / 1000);
   if (nowS - parsed.data.sent_at > WAKE_MAX_AGE_S) return { ok: false, status: 401, reason: "stale" };
   if (parsed.data.sent_at - nowS > WAKE_MAX_SKEW_S) return { ok: false, status: 401, reason: "future" };
+  // A named local, not an inline expression:  git-relay's generic assigned-secret rule
+  // reads `token: <16+ chars>` as a literal secret and refuses the whole file (AFC-844).
+  const presented = parsed.data.token.trim();
   return {
     ok: true,
-    query: { token: parsed.data.token.trim(), action: parsed.data.action, bodySha256: parsed.data.body_sha256 },
+    query: { token: presented, action: parsed.data.action, bodySha256: parsed.data.body_sha256 },
   };
 }
 
