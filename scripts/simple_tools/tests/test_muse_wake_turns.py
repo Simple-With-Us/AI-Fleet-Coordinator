@@ -196,6 +196,56 @@ class MuseTurns(base.MuseWakeDeliveryTest):
         self.assertNotIn("turn", answer)
         self.assertEqual(self.calls, [])
 
+    def configured(self) -> dict:
+        """This fixture's env on a host that is configured to reach the registry."""
+        return {
+            **self.env,
+            WR.registry_api.URL_ENV: "https://registry.example/api",
+            WR.registry_api.KEY_VAR: "registry-" + "0" * 16,
+        }
+
+    def test_turn_registry_outage_is_busy_runs_nothing_and_carries_no_echo(self) -> None:
+        def boom(_env, _letter):
+            raise OSError("registry down")
+
+        self.env = self.configured()
+        answer = self._deliver(self.turn_request(), resolve_row=boom)
+        self.assertEqual(
+            (answer["delivery"]["outcome"], answer["delivery"]["code"]),
+            ("busy", WR.REGISTRY_UNAVAILABLE),
+        )
+        self.assertNotIn("turn", answer)
+        self.assertEqual(self.calls, [])
+
+    def test_turn_on_a_host_with_no_registry_fails_closed_and_carries_no_echo(self) -> None:
+        def boom(_env, _letter):
+            raise OSError("registry down")
+
+        answer = self._deliver(self.turn_request(), resolve_row=boom)
+        self.assertEqual(
+            (answer["delivery"]["outcome"], answer["delivery"]["code"]),
+            ("failed", WR.NOT_CONFIGURED),
+        )
+        self.assertNotIn("turn", answer)
+        self.assertEqual(self.calls, [])
+
+    def test_turn_router_platform_answers_an_outage_with_no_rider_carried(self) -> None:
+        target = WR.Target(session_id=base.SID, letter="CC", host="mac", generation=1)
+        head, riders = self.wakes()
+        with (
+            mock.patch.object(MW.WR.registry_api, "call", side_effect=OSError("down")),
+            mock.patch.object(MW, "_registry_env", side_effect=dict),
+        ):
+            platform = MW.router_platform(
+                self.configured(), {}, runner=self._runner(), sleep=lambda _s: None
+            )
+            turn = platform.deliver_turn(target, head, riders, TURN_ID)
+        self.assertEqual(
+            (turn.delivery.outcome, turn.delivery.code, turn.carried, turn.unreadable),
+            ("busy", WR.REGISTRY_UNAVAILABLE, None, False),
+        )
+        self.assertEqual(self.calls, [])
+
     def test_turn_router_platform_declares_deliver_turn_and_TURNS(self) -> None:
         platform = MW.router_platform(self.env, {})
         self.assertTrue(callable(platform.deliver_turn))

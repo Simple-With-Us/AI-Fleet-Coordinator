@@ -140,7 +140,8 @@ message.
   with the router's own note for it, for the same session, letter, generation and host as the
   head.  A pick the router is not sure of (`sole-live-chat`, `most-recent`, `consultant-pick`)
   and any it inferred (a Linear issue, a topic, a tie) is delivered alone, as before, and a turn
-  never makes it certain.
+  never makes it certain.  The pick is the router's own, made on the addressing without the
+  sender's own quoted tags, so a sender quoting itself never makes a wake ride.
 - Order:  the run is contiguous.  The walk from the head stops at the first wake of that chat
   that cannot ride or is not picked yet, so one chat's wakes still run in the order they came;
   another chat's wake is passed over.
@@ -148,6 +149,11 @@ message.
   its pending file, so a restart keeps it).  Riders are not marked again for every try at a chat
   that is in a live turn, where a lost answer or a crash would close them;  the wakes behind that
   head ride the next turn.
+- A registry outage:  a turn answers it exactly as a wake alone does.  The check before delivery
+  runs before any rider is marked, and an outage there, or a turn whose answer is the outage
+  (`registry-unavailable`), sends the head back with none of its attempts spent and no
+  `busy_seen`, and every rider back with nothing used.  A host with no registry address or key
+  spends one of the head's attempts, as it would alone, and the riders still go back untouched.
 - Before any effect:  each rider's pending file is marked first (an attempt, the in-flight mark
   and `ride`), then the head's pending file takes the manifest (`turn`:  its id, the riders and
   every message id) with its in-flight mark, as the last write before `deliver_turn`.  The

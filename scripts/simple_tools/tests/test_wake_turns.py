@@ -1272,6 +1272,130 @@ class Settle(TurnBase):
             self.assertEqual((record["status"], record["code"]), ("unknown", WR.TURN_UNCONFIRMED))
 
 
+class MergedRules(TurnBase):
+    """A turn follows the rules every wake follows:  a registry outage is waited out as it is for
+    a wake alone (AFC-809), and the sender's own quoted tag is never an address (#2252)."""
+
+    def three(self, router) -> None:
+        self.letters(router, "w-1", "w-2", "w-3")
+        self.prime(router)
+
+    def test_an_outage_before_the_turn_marks_no_rider_and_spends_no_attempt(self) -> None:
+        router = self.turns()
+        self.three(router)
+        self.registry.down = True  # the check before delivery cannot read the registry
+        now = self.clock.now
+        self.assertTrue(router.run_once())
+        self.assertEqual(self.calls, [])
+        head = self.kept("w-1")
+        self.assertEqual((head["attempts"], head["failures"], head["outages"]), (0, 0, 1))
+        self.assertEqual(head["next_at"], now + router.config["retry_backoff"][0])
+        self.assertFalse({"in_flight", "turn", "busy_seen"} & set(head))
+        for wake_id in ("w-2", "w-3"):
+            self.assertClean(router, wake_id)
+        self.registry.down = False
+        self.clock.now += router.config["retry_backoff"][0]
+        self.drain(router)
+        self.assertEqual(self.calls, [("T", "w-1", ("w-2", "w-3"))])
+
+    def test_a_turn_answered_with_the_outage_waits_it_out_and_returns_every_rider(self) -> None:
+        outage = WR.Delivery("busy", "fake", code=WR.REGISTRY_UNAVAILABLE)
+        cases = {
+            "busy, no echo": WR.Turn(outage),
+            "busy, an unreadable echo": WR.Turn(outage, unreadable=True),
+            "busy, nothing carried": WR.Turn(outage, ()),
+            "failed, from an older Mac": WR.Turn(replace(outage, outcome="failed")),
+            "sent, with the outage code": WR.Turn(replace(outage, outcome="sent")),
+        }
+        for label, answer in cases.items():
+            with self.subTest(label):
+                self.fresh()
+                router = self.turns(max_attempts=1)  # an attempt spent would end the head
+                self.three(router)
+                self.answers = [answer]
+                now = self.clock.now
+                self.assertTrue(router.run_once())
+                head = self.kept("w-1")
+                self.assertEqual((head["attempts"], head["failures"], head["outages"]), (1, 0, 1))
+                self.assertEqual(head["next_at"], now + router.config["retry_backoff"][0])
+                self.assertFalse({"in_flight", "turn", "busy_seen"} & set(head))
+                for wake_id in ("w-2", "w-3"):
+                    self.assertClean(router, wake_id)
+                self.clock.now += router.config["retry_backoff"][0]
+                self.drain(router)
+                # The chat was never busy, so the head leads the same turn once the registry is
+                # back, and every member is delivered once.
+                self.assertEqual(self.calls, [("T", "w-1", ("w-2", "w-3"))] * 2)
+                for wake_id in ("w-1", "w-2", "w-3"):
+                    self.assertEqual(self.done(wake_id)["status"], "delivered")
+
+    def test_an_outage_answer_that_names_riders_carried_is_a_conflict(self) -> None:
+        router = self.turns()
+        self.three(router)
+        outage = WR.Delivery("sent", "fake", code=WR.REGISTRY_UNAVAILABLE)
+        self.answers = [WR.Turn(outage, ("w-2", "w-3"))]
+        self.assertTrue(router.run_once())
+        for wake_id in ("w-2", "w-3"):
+            record = self.done(wake_id)
+            self.assertEqual(
+                (record["status"], record["delivered"], record["code"]),
+                ("unknown", None, WR.TURN_CONFLICT),
+            )
+        head = self.kept("w-1")
+        self.assertEqual((head["failures"], head["outages"]), (0, 1))
+
+    def test_a_host_with_no_registry_spends_the_heads_attempt_and_returns_riders(self) -> None:
+        router = self.turns(max_attempts=1)
+        self.three(router)
+        failed = WR.Delivery("failed", "fake", code=WR.NOT_CONFIGURED, note=WR.registry_api.URL_ENV)
+        self.answers = [WR.Turn(failed)]
+        self.assertTrue(router.run_once())
+        head = self.done("w-1")
+        self.assertEqual(
+            (head["status"], head["code"], head["note"]),
+            ("dead", WR.NOT_CONFIGURED, WR.registry_api.URL_ENV),
+        )
+        for wake_id in ("w-2", "w-3"):
+            self.assertClean(router, wake_id)
+        self.drain(router)
+        self.assertEqual(self.calls, [("T", "w-1", ("w-2", "w-3")), ("T", "w-2", ("w-3",))])
+
+    def test_the_senders_own_quoted_tag_never_makes_a_rider(self) -> None:
+        header = "[CLAUDE: BB.2.S \U0001f4c1AFC] "  # the sender's header names no session
+        cases = {
+            "the sender's own tag": ("[CLAUDE·aaaaaaaa] said this earlier", False),
+            "another seat's tag": ("[ZC·aaaaaaaa] said this earlier", True),
+        }
+        for label, (quote, rides) in cases.items():
+            with self.subTest(label):
+                self.fresh()
+                router = self.turns()
+                self.letters(router, "w-1")
+                self.clock.now += 1
+                payload = {
+                    "wake_id": "w-2",
+                    "seat": "CLAUDE",
+                    "message_id": 1002,
+                    "topic": "unrelated",
+                    "channel": "wip",
+                    "excerpt": header + quote,
+                }
+                status, _answer = router.accept(WR.wake_from_payload(payload, "Claude"))
+                self.assertEqual(status, 202)
+                self.letters(router, "w-3", start=1003)
+                self.prime(router)
+                picked = router._entries["w-2"]["pick"]["reason"]
+                self.assertEqual(picked == "session-id", rides, picked)
+                self.drain(router)
+                if rides:
+                    self.assertEqual(self.calls, [("T", "w-1", ("w-2", "w-3"))])
+                else:
+                    self.assertIn(("D", "w-2"), self.calls)
+                    for call in self.calls:
+                        if call[0] == "T":
+                            self.assertNotIn("w-2", call[2])
+
+
 class Concurrency(TurnBase):
     def test_a_wake_arriving_during_a_turn_is_not_absorbed(self) -> None:
         router = self.turns()
@@ -1534,6 +1658,9 @@ class Wire(RemoteBase):
                     "note": "",
                 },
             }
+            if echo == "outage":  # as a module's recheck answers a registry it cannot read
+                answer["delivery"] = asdict(WR.registry_outage())
+                return answer
             if request.get("turn_dispatch") == WR.TURN_CONTRACT:
                 riders = WR.turn_riders_from(request.get("turn"), request["wake"]["wake_id"])
                 ids = [w.wake_id for w in riders]
@@ -1817,6 +1944,35 @@ class Wire(RemoteBase):
         handled = self.handled[0]
         self.assertEqual(handled["turn_dispatch"], WR.TURN_CONTRACT)
         self.assertEqual([r["wake_id"] for r in handled["turn"]["riders"]], ["w-r1", "w-r2"])
+
+    def test_a_mac_outage_comes_back_as_the_outage_with_no_rider_carried(self) -> None:
+        self.install(turns=True, echo="outage")
+        riders = (self.rider(1), self.rider(2))
+        turn = CW.deliver_remote_turn(
+            self.env, self.cfg, self.target, self.head(), riders, TURN_ID, platform="turnplat",
+            runner=self.over_the_wire,
+        )
+        self.assertEqual(
+            (turn.delivery.outcome, turn.delivery.code), ("busy", WR.REGISTRY_UNAVAILABLE)
+        )
+        # The module ran nothing and said so with no echo:  no rider counts as carried, and the
+        # router waits the outage out with the head (MergedRules).
+        self.assertEqual((turn.carried, turn.confirmed, turn.unreadable), (None, (), True))
+
+    def test_a_lost_loader_on_the_mac_hands_the_module_no_turn(self) -> None:
+        self.install(turns=True)
+        riders = (self.rider(1), self.rider(2))
+        with mock.patch.object(WR, "registry_loader_lost", return_value=True):
+            turn = CW.deliver_remote_turn(
+                self.env, self.cfg, self.target, self.head(), riders, TURN_ID,
+                platform="turnplat", runner=self.over_the_wire,
+            )
+        self.assertEqual(self.handled, [])  # nothing reached the handler
+        self.assertEqual(
+            (turn.delivery.outcome, turn.delivery.code, turn.delivery.note),
+            ("failed", WR.NOT_CONFIGURED, WR.REGISTRY_LOADER_SOURCE),
+        )
+        self.assertEqual((turn.carried, turn.confirmed, turn.unreadable), (None, (), False))
 
     def test_an_answer_without_a_turn_echo_returns_riders(self) -> None:
         riders = (self.rider(1), self.rider(2))

@@ -163,11 +163,16 @@ with the same rules as `deliver` (an exception is `failed`), and only while the 
 never goes past TURN_MAX_WAKES.  Every other seat, and every wake that cannot ride, takes the path
 above, unchanged.  Only exact addresses ride (`certain`:  a letter, a reply or a session id) and
 only to the same session, letter, generation and host as the head, so a pick the router is not
-sure of is delivered alone, as before, and a turn never makes it certain.  A run is contiguous:
-the walk from the head stops at the first wake of that chat that cannot ride, so one chat's wakes
-still run in the order they came.  A head whose chat has answered it `busy` goes alone from then
-on (`busy_seen`, kept in its pending file):  riders are not marked for every try at a chat that is
-in a live turn, and the wakes behind that head ride the next turn.  Membership is fixed before any
+sure of is delivered alone, as before, and a turn never makes it certain.  The pick is the
+router's own, made on the addressing without the sender's own quoted tags, so a sender quoting
+itself never makes a wake ride.  A run is contiguous:  the walk from the head stops at the first
+wake of that chat that cannot ride, so one chat's wakes still run in the order they came.  A head
+whose chat has answered it `busy` goes alone from then on (`busy_seen`, kept in its pending
+file):  riders are not marked for every try at a chat that is in a live turn, and the wakes
+behind that head ride the next turn.  A registry outage is answered as it is for a wake alone:
+the check before delivery runs before any rider is marked, and an outage there or in the turn's
+answer sends the head back with no attempt spent and no `busy_seen`, and every rider back with
+nothing used (`_settle_turn`).  Membership is fixed before any
 effect:  each rider's pending file is marked first (an attempt, the in-flight mark and `ride`),
 then the head's file takes the manifest (`turn`) with its in-flight mark as the last write before
 `deliver_turn`.  A crash after that commit closes every member the turn may have carried through
@@ -2274,8 +2279,12 @@ class Router:
         names it, and none is ever recorded as carried by a turn that cannot have run."""
         result = turn.delivery
         outcome = result.outcome if result.outcome in OUTCOMES else "failed"
-        ran = outcome in ("sent", "completed", "unknown") or (
-            outcome == "refused" and result.code not in self.never_ran
+        # An answer `_settle` waits out as a registry outage ran nothing, whatever its outcome
+        # says:  the head goes back with no attempt spent, so its riders go back with it.
+        outage = result.code == REGISTRY_UNAVAILABLE and outcome not in ("unknown", "refused")
+        ran = not outage and (
+            outcome in ("sent", "completed", "unknown")
+            or (outcome == "refused" and result.code not in self.never_ran)
         )
         ids = [rider["wake"]["wake_id"] for rider in riders]
         # A module may build its Turn itself, so its carry list is checked here too.
