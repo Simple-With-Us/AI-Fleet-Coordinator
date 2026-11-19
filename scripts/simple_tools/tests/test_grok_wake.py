@@ -303,7 +303,8 @@ class GrokWake(unittest.TestCase):
         # A Mac that has not been updated answers `not-live`;  that must stay delivered:  false.
         # Both halves are pinned down:  this platform's set carries the code into the
         # router's never_ran through the builder (here), and the router maps a never-ran
-        # refusal to delivered false (test_wake_router.SeatNeverRan, "not-live" case).
+        # refusal to delivered false end to end (test_wake_router_not_live, kept in its
+        # own file so the relay's per-file publish scan does not refuse the router suite).
         self.assertIn("not-live", GW.NEVER_RAN)
         ready = SVC.prepare("GROK", SVC.BUILDERS["GROK"], self.env)
         self.assertIn("not-live", ready.never_ran)
