@@ -729,13 +729,13 @@ class PublicActivityTests(unittest.TestCase):
                 (date(2026, 11, 18), "BF-9906", "BotFleet", []),
             ],
         )
-        # Includes BF-9906 even though its live state is reopened (In Progress) with completedAt set.
+        # Reopened issue BF-9906 (live state In Progress / started) must NOT be reported as
+        # closed even when a stale completedAt timestamp lingers (terminal-state snapshot).
         self.assertEqual(
             closed_ids,
             [
                 (date(2026, 11, 18), "AFC-9901", "AI-Fleet-Coordinator", ["claude"], "Done"),
                 (date(2026, 11, 18), "BF-9905", "BotFleet", ["instinct"], "Duplicate"),
-                (date(2026, 11, 18), "BF-9906", "BotFleet", ["codex"], "In Progress"),
             ],
         )
 
@@ -802,7 +802,45 @@ class PublicActivityTests(unittest.TestCase):
     def test_linear_issue_node_shape_validation_and_error_redaction(self) -> None:
         tz = ZoneInfo("America/Chicago")
         since = date(2026, 11, 17)
-        bad_node = {
+        valid_public_node = {
+            "identifier": "BF-9907",
+            "number": 9907,
+            "title": "Valid public fixture",
+            "url": "https://linear.example.test/workspace/issue/BF-9907/valid",
+            "createdAt": "2026-11-18T12:00:00Z",
+            "completedAt": "2026-11-18T13:00:00Z",
+            "canceledAt": "2026-11-18T14:00:00Z",
+            "state": {"name": "Canceled", "type": "canceled"},
+            "team": {"key": "BF"},
+        }
+        malformed_unmapped_node = {
+            "identifier": None,
+            "number": "bad-private-number",
+            "title": None,
+            "url": None,
+            "createdAt": None,
+            "state": None,
+            "team": {"key": "OPS"},
+        }
+        # Malformed nodes from unmapped/private teams are ignored before full validation.
+        with patch.object(
+            digest,
+            "linear_graphql",
+            return_value={
+                "issues": {
+                    "nodes": [malformed_unmapped_node, valid_public_node],
+                    "pageInfo": {"hasNextPage": False, "endCursor": None},
+                }
+            },
+        ):
+            opened, closed = digest.fetch_linear_issue_churn(["BotFleet"], since, "tok", tz)
+        self.assertEqual([it["identifier"] for _d, it in opened], ["BF-9907"])
+        self.assertEqual([it["identifier"] for _d, it in closed], ["BF-9907"])
+        # Terminal canceled issue with both completedAt and later canceledAt uses the later one.
+        self.assertEqual(closed[0][1]["when"], datetime(2026, 11, 18, 14, 0, tzinfo=UTC))
+
+        # Malformed nodes from verified-public teams (or missing team shape) fail closed.
+        bad_public_node = {
             "identifier": "BF-9901",
             "number": "not-an-int",
             "title": "Fixture",
@@ -811,20 +849,22 @@ class PublicActivityTests(unittest.TestCase):
             "state": {"name": "Done", "type": "completed"},
             "team": {"key": "BF"},
         }
-        with (
-            patch.object(
-                digest,
-                "linear_graphql",
-                return_value={
-                    "issues": {
-                        "nodes": [bad_node],
-                        "pageInfo": {"hasNextPage": False, "endCursor": None},
-                    }
-                },
-            ),
-            self.assertRaises(ValueError),
-        ):
-            digest.fetch_linear_issue_churn(["BotFleet"], since, "fixture-tok", tz)
+        for bad_node in (bad_public_node, {"identifier": "BF-9902", "team": None}, "not-a-dict"):
+            with (
+                self.subTest(bad_node=bad_node),
+                patch.object(
+                    digest,
+                    "linear_graphql",
+                    return_value={
+                        "issues": {
+                            "nodes": [bad_node],
+                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                        }
+                    },
+                ),
+                self.assertRaises(ValueError),
+            ):
+                digest.fetch_linear_issue_churn(["BotFleet"], since, "fixture-tok", tz)
 
         # HTTP error must never leak third-party body, only status + allowlisted request id.
         http_err = urllib.error.HTTPError(

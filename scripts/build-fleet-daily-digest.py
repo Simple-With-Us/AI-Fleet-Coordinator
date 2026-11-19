@@ -448,12 +448,19 @@ def fetch_linear_issue_churn(
         if not isinstance(nodes, list):
             raise RuntimeError("Linear GraphQL missing issues nodes list")
         for raw_node in nodes:
-            node = _validate_linear_issue_node(raw_node)
-            team_key = node["team"]["key"].strip().upper()
-            # Defense in depth: ignore any issue outside the verified-public team map.
+            if not isinstance(raw_node, dict):
+                raise ValueError("invalid Linear issue node shape: node must be a dict")
+            raw_team = raw_node.get("team")
+            if not isinstance(raw_team, dict) or not isinstance(raw_team.get("key"), str):
+                raise ValueError("invalid Linear issue node shape: invalid team")
+            team_key = raw_team["key"].strip().upper()
+            # Defense in depth: ignore any issue outside the verified-public team map
+            # before full node validation so malformed unmapped/private nodes never
+            # abort the public digest.
             repo = team_map.get(team_key)
             if not repo:
                 continue
+            node = _validate_linear_issue_node(raw_node)
             identifier = node["identifier"].strip()
             number = node["number"]
             title = node["title"].strip()
@@ -485,8 +492,16 @@ def fetch_linear_issue_churn(
                         },
                     )
                 )
+            # Terminal-state snapshot (matches GitHub closed_at semantics): only issues
+            # currently in a terminal state (completed, canceled, or duplicate) belong
+            # in the public "Issues closed" bucket; reopened issues are excluded even if
+            # a prior timestamp lingers.
             closed_candidates = [ts for ts in (completed, canceled) if ts is not None]
-            closed_at = max(closed_candidates) if closed_candidates else None
+            closed_at = (
+                max(closed_candidates)
+                if closed_candidates and state_type in ("completed", "canceled", "duplicate")
+                else None
+            )
             if closed_at and to_local_day(closed_at, tz) >= since:
                 closed.append(
                     (
