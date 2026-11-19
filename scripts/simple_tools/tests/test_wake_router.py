@@ -5932,9 +5932,11 @@ class SeatNeverRan(Base):
     def test_a_seats_own_code_is_known_not_to_have_run(self) -> None:
         self.assertNotIn("workspace-mismatch", WR.NEVER_RAN)
         self.registry.rows = [row(SID_A, "AA", "Only chat")]
-        for never_ran, delivered in (((), None), (("workspace-mismatch",), False)):
+        # "not-live" is GROK's pre-update answer (PR 2306):  a Mac that has not taken
+        # the new wake module answers it, and the router must read it as never ran.
+        for never_ran, delivered in (((), None), (("workspace-mismatch",), False), (("not-live",), False)):
             with self.subTest(never_ran=never_ran):
-                self.results = [WR.Delivery("refused", code="workspace-mismatch")]
+                self.results = [WR.Delivery("refused", code="workspace-mismatch" if "workspace-mismatch" in never_ran else "not-live")]
                 router = self.router()
                 router.never_ran = WR.NEVER_RAN | frozenset(never_ran)
                 wake_id = "w-%d" % len(never_ran)
