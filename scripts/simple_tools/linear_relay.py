@@ -272,7 +272,9 @@ _BARE_GIT_SHA = re.compile(r"\b[0-9a-f]{40}(?![A-Za-z0-9+/=])")
 
 def _sha_is_exposed(text: str, start: int) -> bool:
     """True when the 40-character run at `start` sits in commit prose or a commit-ish URL
-    path, and is therefore a quotable git SHA rather than a credential context."""
+    path, and is therefore a quotable git SHA rather than a credential context.  A quoted
+    run never qualifies:  a quoted 40-hex value is exactly as much a credential as a
+    commit, and withholding it is the safe side (Kody, PR 2344 rounds 3-4)."""
     before = text[:start]
     for segment in ("commit/", "commits/", "tree/", "blob/"):
         if before.endswith(segment):
@@ -280,18 +282,8 @@ def _sha_is_exposed(text: str, start: int) -> bool:
     if before == "":
         return True
     last = before[-1]
-    if last in " \t([{":
+    if last.isspace() or last in "([{":
         return True
-    if last == '"':
-        # A quote that closes a JSON key/value (`": "`) is a keyed context;  a quote after
-        # prose words (`merged "…`) is prose;  a quote with nothing or only punctuation
-        # before it is ambiguous and keeps withholding, the safer side.
-        stem = before[:-1]
-        if not stem:
-            return False
-        if stem.endswith(":"):
-            return False
-        return stem[-1].isalnum()
     return False
 
 

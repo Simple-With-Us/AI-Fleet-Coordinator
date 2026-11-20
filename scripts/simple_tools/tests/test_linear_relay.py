@@ -844,13 +844,16 @@ class RelayTests(unittest.TestCase):
         self.assertTrue(lr.has_secret("https://x.test/files/%s" % sha))
         self.assertTrue(lr.has_secret('"registry_hash": "%s"' % sha))
         self.assertTrue(lr.has_secret(sha + "Zk9+/=="))
-        # Quoted forms keep withholding because `_sha_is_exposed` refuses to exempt
-        # quote-adjacent runs (a quote makes the run credential-shaped for the
-        # exemption's purposes), so the relay's wide-hex row still sees them;  the
-        # canonical scanner has no quoted-hex rule of its own (Kody, PR 2344 round 3).
+        # Quoted forms keep withholding:  `_sha_is_exposed` never exempts a
+        # quote-adjacent run, so the relay's wide-hex row still sees them;  the
+        # canonical scanner has no quoted-hex rule of its own (Kody, PR 2344 rounds
+        # 3-4).  A newline counts as a prose boundary, matching `safe_text`'s
+        # whitespace collapse on the withheld-log path.
         self.assertTrue(lr.has_secret('"' + sha + '"'))
         self.assertTrue(lr.has_secret('("%s")' % sha))
         self.assertTrue(lr.has_secret('merged "%s" into main' % sha))
+        self.assertFalse(lr.has_secret("line one\n" + sha))
+        self.assertFalse(lr.has_secret("line one\r\n" + sha))
 
     # -- the Linear client ---------------------------------------------------------------
     def test_a_missing_issue_is_not_an_auth_failure(self) -> None:
