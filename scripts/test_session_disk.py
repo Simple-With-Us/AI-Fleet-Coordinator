@@ -426,6 +426,44 @@ class InstallScriptTests(unittest.TestCase):
         self.assertIn("127.0.0.1:8793", src)
         self.assertNotIn("print(token", src)
 
+    def test_seat_launcher_classifies_child_failures_without_echoing_stderr(self) -> None:
+        source = REPO / "scripts" / "seat-mcp" / "start.sh"
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            runtime = root / "seat-mcp"
+            runtime.mkdir()
+            launcher = runtime / "start.sh"
+            shutil.copyfile(source, launcher)
+            child = root / "fleet_infisical_cli.py"
+            child.write_text(
+                "import os, sys\n"
+                "sys.stderr.write('test-only-private-diagnostic')\n"
+                "sys.exit(int(os.environ['CHILD_STATUS']))\n",
+                encoding="utf-8",
+            )
+            for status, reason in (
+                (2, "configuration refused"),
+                (3, "missing"),
+                (4, "fetch or authentication failed"),
+                (5, "unresolved reference"),
+                (7, "reader failed (exit 7)"),
+            ):
+                with self.subTest(status=status):
+                    result = subprocess.run(
+                        ["/bin/bash", str(launcher)],
+                        env={"HOME": str(root), "PATH": os.defpath, "CHILD_STATUS": str(status)},
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(
+                        result.stderr.strip(),
+                        f"SEAT_MCP_TOKEN {reason} in Infisical /seat-mcp",
+                    )
+                    self.assertNotIn("test-only-private-diagnostic", result.stderr)
+
     def test_installed_runtime_closure_and_loaders_ignore_hostile_python_path(self) -> None:
         repo_scripts = REPO / "scripts"
         with tempfile.TemporaryDirectory() as td:
