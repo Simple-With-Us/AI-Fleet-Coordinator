@@ -17,7 +17,7 @@ SCRIPTS = pathlib.Path(__file__).resolve().parents[2]
 SOURCE = SCRIPTS / "simple-tools-mcp" / "infra_phase0.py"
 PROJECT_ID = "00000000-0000-4000-8000-000000000001"
 WRONG_PROJECT_ID = "00000000-0000-4000-8000-000000000002"
-TEST_TOKEN = "st.test-only-grok-key"
+FIXTURE_CREDENTIAL = "st.test-only-grok-key"
 TEST_VALUE = "fixture-only-cloudflare-api-key"
 TEST_NAME = "CLOUDFLARE_JAY_API_KEY"
 FIXED_ERROR = (
@@ -100,7 +100,7 @@ class ManualInfisicalConsumerTests(unittest.TestCase):
     def test_production_loader_uses_its_own_project_root_and_named_key(self):
         value, error = self.call_production_loader(
             {
-                "INFISICAL_TOKEN": TEST_TOKEN,
+                "INFISICAL_TOKEN": FIXTURE_CREDENTIAL,
                 "INFISICAL_FLEET_OPS_PROJECT_ID": PROJECT_ID,
             }
         )
@@ -108,11 +108,11 @@ class ManualInfisicalConsumerTests(unittest.TestCase):
         self.assertEqual(value, TEST_VALUE)
         self.assertEqual(len(FixtureInfisical.requests), 2)
         metadata, secret = FixtureInfisical.requests
-        self.assertEqual(metadata, ("/api/v2/service-token", f"Bearer {TEST_TOKEN}", "GET"))
+        self.assertEqual(metadata, ("/api/v2/service-token", f"Bearer {FIXTURE_CREDENTIAL}", "GET"))
         parsed = urllib.parse.urlsplit(secret[0])
         query = urllib.parse.parse_qs(parsed.query)
         self.assertEqual(parsed.path, f"/api/v3/secrets/raw/{TEST_NAME}")
-        self.assertEqual(secret[1:], (f"Bearer {TEST_TOKEN}", "GET"))
+        self.assertEqual(secret[1:], (f"Bearer {FIXTURE_CREDENTIAL}", "GET"))
         self.assertEqual(query["workspaceId"], [PROJECT_ID])
         self.assertEqual(query["environment"], ["prod"])
         self.assertEqual(query["secretPath"], ["/"])
@@ -120,7 +120,7 @@ class ManualInfisicalConsumerTests(unittest.TestCase):
 
     def test_missing_or_other_project_token_refuses_before_provider_access(self):
         bindings = {
-            "INFISICAL_AI_FLEET_COORDINATOR_TOKEN": TEST_TOKEN,
+            "INFISICAL_AI_FLEET_COORDINATOR_TOKEN": FIXTURE_CREDENTIAL,
             "INFISICAL_AI_FLEET_COORDINATOR_PROJECT_ID": PROJECT_ID,
             "INFISICAL_FLEET_OPS_PROJECT_ID": PROJECT_ID,
         }
@@ -133,7 +133,7 @@ class ManualInfisicalConsumerTests(unittest.TestCase):
     def test_wrong_own_project_id_refuses_before_named_value_read(self):
         value, error = self.call_production_loader(
             {
-                "INFISICAL_TOKEN": TEST_TOKEN,
+                "INFISICAL_TOKEN": FIXTURE_CREDENTIAL,
                 "INFISICAL_FLEET_OPS_PROJECT_ID": WRONG_PROJECT_ID,
             }
         )
@@ -142,7 +142,7 @@ class ManualInfisicalConsumerTests(unittest.TestCase):
         self.assertEqual(len(FixtureInfisical.requests), 1)
         self.assertEqual(
             FixtureInfisical.requests[0],
-            ("/api/v2/service-token", f"Bearer {TEST_TOKEN}", "GET"),
+            ("/api/v2/service-token", f"Bearer {FIXTURE_CREDENTIAL}", "GET"),
         )
         self.assertNotIn(TEST_VALUE, error)
 
