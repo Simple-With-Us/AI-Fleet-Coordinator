@@ -9,7 +9,7 @@ cp ~/Code/AI-Fleet-Coordinator/scripts/github-outbox-bridge.py ~/apps/github-out
 cp ~/Code/AI-Fleet-Coordinator/scripts/fleet_infisical.py ~/apps/fleet_infisical.py
 ```
 
-The reader uses only the caller's explicit Fleet-OPS project declaration and its own scoped service-token transport, requesting the selected bot's missing names from prod /zulip.  An explicit rc file retains its existing route.  Missing canonical code refuses before the token is consulted; no installed secrets application supplies a fallback.  Preparing these code files proves no live grant, installation, launchd activation or runtime acceptance.  Qualify those separately before changing the working installation.
+The reader uses only the caller's explicit Fleet-OPS project declaration and its own scoped service-token transport, requesting the selected bot's names from prod /zulip.  An explicit rc file retains its existing route.  Missing canonical code refuses before the token is consulted; no installed secrets application supplies a fallback.  Preparing these code files proves no live grant, installation, launchd activation or runtime acceptance.  Qualify those separately before changing the working installation.
 
 PR #251.  Branch `claude/instinct-imessage-onboarding-n6u9oh` (Claude Code cloud, seat CLAUDE).
 
