@@ -137,7 +137,11 @@ def _take_project(args: Sequence[str]) -> tuple[str, list[str]]:
 def cmd_get(args: Sequence[str], env: Mapping[str, str], out: TextIO) -> int:
     project, rest = _take_project(args)
     opts = _parse(rest, False, -1)
-    names = [core.check_name(str(a)) for a in opts["args"]]  # type: ignore[union-attr]
+    names = list(
+        dict.fromkeys(core.check_name(str(a)) for a in opts["args"])  # type: ignore[union-attr]
+    )
+    if len(names) > MAX_RUN_NAMES:
+        raise UsageError(f"get accepts at most {MAX_RUN_NAMES} distinct key names")
     path = core.check_path(str(opts["path"]))
     project_id = core.infisical_project_id(env, core.home_dir(env), project)
     secrets = core.fetch_project(project_id, path, env, names=tuple(names))
