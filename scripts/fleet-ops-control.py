@@ -4267,6 +4267,7 @@ def read_coolify_token(ctx):
             writer=False,
             max_output_bytes=COOLIFY_READER_MAX_OUTPUT_BYTES,
             strict_records=True,
+            require_finite_expiry=True,
         )
         token = values.get(COOLIFY_TOKEN_NAME, "").strip()
     except Exception:  # noqa: BLE001 - provider/source text and values never become diagnostics

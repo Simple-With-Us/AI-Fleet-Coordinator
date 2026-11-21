@@ -2878,6 +2878,7 @@ class CredentialTests(Base):
                 "writer": False,
                 "max_output_bytes": 8192,
                 "strict_records": True,
+                "require_finite_expiry": True,
             },
         )
         self.assertEqual(len(self.api.requests), 2)
@@ -2932,13 +2933,13 @@ class CredentialTests(Base):
                     (self.api.requests, self.read_calls, self.http_calls), ([], [], [])
                 )
 
-    def test_explicit_null_expiry_read_only_binding_redeploys_via_named_value(self):
+    def test_control_consumer_refuses_explicit_null_expiry_before_named_value_or_coolify(self):
         self.api.metadata_override = {"expiresAt": None}
         code, ans = self.redeploy()
-        self.assertEqual((code, ans["result"]), (0, "submitted"), ans)
-        self.assertEqual(len(self.api.requests), 2)
-        self.assertEqual(self.api.requests[0], "/api/v2/service-token")
-        self.assertTrue(self.http_calls)
+        self.assertEqual((code, ans["result"], ans["detail"]),
+                         (1, "failed", "the Coolify token is not available"), ans)
+        self.assertEqual(self.api.requests, ["/api/v2/service-token"])
+        self.assertEqual(self.http_calls, [])
 
     def test_wrong_scope_permission_project_and_expiry_stop_before_named_values(self):
         cases = (
