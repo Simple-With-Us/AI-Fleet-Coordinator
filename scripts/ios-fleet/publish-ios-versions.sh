@@ -120,7 +120,7 @@ resolve_token() {
   local scripts_dir="$(cd -- "${FLEET_DIR}/.." && pwd)"
   local infisical_cli="${scripts_dir}/fleet_infisical_cli.py"
   if [[ -f "$infisical_cli" ]]; then
-    pat="$(python3 -I "$infisical_cli" get GH_PAT --path / --project fleet-ops 2>/dev/null || true)"
+    pat="$(/usr/bin/python3 -I "$infisical_cli" get GH_PAT --path / --project fleet-ops 2>/dev/null || true)"
   fi
   if [[ -z "$pat" ]]; then
     echo "error: no GH_TOKEN and the shared Infisical reader could not return GH_PAT; cannot publish the manifest" >&2

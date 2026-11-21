@@ -28,10 +28,10 @@ root holds its keys as references, INFISICAL.md) and refuses an unresolved one
 (exit 5), so a literal ${...} is never copied;  exit 3 means absent.  The values
 are deliberately NOT taken from the environment first:  the copy's source of
 truth is the named project and path, and a same-named variable in this shell
-(a seat's FLEETLINK_TOKEN_<SEAT>, say) would copy a different value.  Only the
-write uses Infisical's API, because the former CLI write command was unavailable to this
-allowlisted names (core.WRITE_ALLOWLIST:  CACHE_* under /linear and the CLI
-logins under /cli-logins).
+(a seat's FLEETLINK_TOKEN_<SEAT>, say) would copy a different value.  Writes
+remain direct Infisical API calls under the explicit writer-token guards; the
+shared CLI's own writer is separately allowlisted to CACHE_* under /linear and
+CLI-login tokens under /cli-logins.
 
 Values transit this process's memory only: never printed, logged, or persisted.
 Step 0 fails safe: the read-tools token's own metadata (GET /api/v2/service-token,
@@ -324,6 +324,8 @@ def infisical_get(token, ws, path, name):
     None when it exits 3 (absent).  The value comes back byte for byte (stdout
     as bytes, decoded as UTF-8, never stripped).  Any other exit raises
     ReadError with the code only;  stderr is discarded unread."""
+    if not FLEET_INFISICAL_CLI.is_file():
+        raise ReadError(MISSING_EXECUTABLE)
     env = {k: v for k, v in os.environ.items() if k not in CHILD_DROPPED_ENV}
     env["INFISICAL_AI_FLEET_COORDINATOR_TOKEN" if ws == AFC else "INFISICAL_TOKEN"] = token
     env[INFISICAL_PROJECT_ID_ENV[ws]] = ws
@@ -486,6 +488,9 @@ def check_scoped_tokens(read_tokens, write_token):
 
 
 def main():
+    if not FLEET_INFISICAL_CLI.is_file():
+        print("GATE: shared Infisical get is not installed.  Aborting before credential/provider access.")
+        sys.exit(MISSING_EXECUTABLE)
     dry = "--apply" not in sys.argv
     print(f"{'DRY RUN - no writes' if dry else 'APPLYING'}: {len(MAPPING)} copies")
     for sws, spath, sname, dpath, dname in MAPPING:

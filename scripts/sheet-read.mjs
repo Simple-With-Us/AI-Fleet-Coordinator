@@ -28,7 +28,7 @@ function loadServiceAccount() {
   if (!raw) {
     const cli = join(dirname(fileURLToPath(import.meta.url)), "fleet_infisical_cli.py");
     try {
-      raw = execFileSync("python3", ["-I", cli, "get", "GOOGLE_SHEETS_SA", "--path", "/google-sheets-sa", "--project", "fleet-ops"], {
+      raw = execFileSync("/usr/bin/python3", ["-I", cli, "get", "GOOGLE_SHEETS_SA", "--path", "/google-sheets-sa", "--project", "fleet-ops"], {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "ignore"]
       }).replace(/\n$/, "");

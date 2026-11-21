@@ -439,18 +439,18 @@ class TestApply(Base):
         self.assertEqual(self.fake.values[(psf.FLEETOPS, dpath, dname)], "VALUE-padded é\n")
 
     def test_missing_infisical_cli_exits_127(self):
-        # kody 4366921905:  a missing executable is the shell's 127, apart from 1.
+        # Missing canonical source refuses before spawning Python or reaching the provider.
         seeded(self.fake)
-
-        def missing(argv, **kwargs):
-            raise FileNotFoundError(argv[0])
-
-        subprocess.run = missing
-        code, out = self.run_main("--apply")
+        with tempfile.TemporaryDirectory() as directory:
+            missing_cli = pathlib.Path(directory) / "missing-cli.py"
+            with mock.patch.object(psf, "FLEET_INFISICAL_CLI", missing_cli):
+                code, out = self.run_main("--apply")
         self.assertEqual(code, psf.MISSING_EXECUTABLE)
         self.assertEqual(code, 127)
         self.assertIn("Infisical get is not installed", out)
         self.assertEqual(self.fake.upserts, [])
+        self.assertEqual(self.fake.reads, [])
+        self.assertEqual(self.fake.authorizations, [])
 
     def test_infisical_read_timeout_exits_124(self):
         # kody 4367021960:  a timed-out read is timeout(1)'s 124, apart from 1 and 127.

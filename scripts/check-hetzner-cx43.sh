@@ -22,7 +22,7 @@ STAMP="$(date '+%Y-%m-%d %H:%M:%S')"
 # Environment first, then the shared direct Infisical reader (the old flat secrets file is retired, AFC-359).
 TOKEN="${HCLOUD_TOKEN:-}"
 if [ -z "$TOKEN" ] && [ -f "$FLEET_INFISICAL_CLI" ]; then
-  TOKEN="$(python3 -I "$FLEET_INFISICAL_CLI" get HCLOUD_TOKEN --path / --project fleet-ops 2>/dev/null || true)"
+  TOKEN="$(/usr/bin/python3 -I "$FLEET_INFISICAL_CLI" get HCLOUD_TOKEN --path / --project fleet-ops 2>/dev/null || true)"
 fi
 if [ -z "$TOKEN" ]; then
   echo "$STAMP  ERROR: HCLOUD_TOKEN missing/empty" >> "$LOG"
