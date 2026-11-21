@@ -487,10 +487,14 @@ def verify_service_token(
             provider_status=status,
         )
     try:
-        validate_service_metadata(
-            metadata, project, paths, ("read", "write") if writer else ("read",),
-            require_finite_expiry=require_finite_expiry,
-        )
+        permissions = ("read", "write") if writer else ("read",)
+        if require_finite_expiry:
+            validate_service_metadata(
+                metadata, project, paths, permissions, require_finite_expiry=True
+            )
+        else:
+            # Existing consumers wrap the four-positional verifier to strengthen their grant.
+            validate_service_metadata(metadata, project, paths, permissions)
     except SecretsError as exc:
         exc.failure_kind = "refused"
         raise
@@ -564,10 +568,15 @@ def fetch_project(
         project_name = project_name_for_id(project, env)
         token = resolve_token(env, writer=writer, project_name=project_name)
     deadline = time.monotonic() + timeout
-    paths = verify_service_token(
-        token, project, path, env, writer=writer, deadline=deadline,
-        require_finite_expiry=require_finite_expiry,
-    )
+    if type(require_finite_expiry) is not bool:
+        raise UsageError("finite-expiry-option-invalid")
+    if require_finite_expiry:
+        paths = verify_service_token(
+            token, project, path, env, writer=writer, deadline=deadline,
+            require_finite_expiry=True,
+        )
+    else:
+        paths = verify_service_token(token, project, path, env, writer=writer, deadline=deadline)
     wanted = None if names is None else set(names)
     found: dict[str, str] = {}
     if wanted is None:

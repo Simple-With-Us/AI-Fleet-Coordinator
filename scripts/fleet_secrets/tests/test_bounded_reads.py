@@ -1,6 +1,7 @@
 """Actual isolated reader, provider trickle and bounded private IPC regressions."""
 
 import errno
+import datetime
 import io
 import json
 import os
@@ -31,6 +32,7 @@ class BoundedReadTests(unittest.TestCase):
         self.omitted_fields = ()
         self.record_changes = {}
         self.expiry = "2099-01-01T00:00:00Z"
+        self.permissions = ["read"]
         self.mixed = threading.Barrier(2)
         case = self
 
@@ -49,7 +51,7 @@ class BoundedReadTests(unittest.TestCase):
                 if metadata:
                     payload = {
                         "workspace": case.project,
-                        "permissions": ["read"],
+                        "permissions": case.permissions,
                         "scopes": [{"environment": "prod", "secretPath": "/operator-registry"}],
                         "expiresAt": case.expiry,
                     }
@@ -495,6 +497,49 @@ class FileNamedReadTests(unittest.TestCase):
             env={"HOME": str(self.home), core.ENV_PROJECT: self.project,
                  core.ENV_API: self.env[core.ENV_API], "INFISICAL_ENVIRONMENT": "prod"},
         )
+
+    def test_legacy_four_positional_receiver_wrapper_preserves_real_grant_validation(self):
+        original = core.validate_service_metadata
+        calls = []
+
+        def finite_grant(metadata, project, paths, permissions):
+            # Same four-positional call contract as the settings bootstrap receiver.
+            calls.append((project, paths, permissions))
+            original(metadata, project, paths, permissions)
+            expiry = datetime.datetime.fromisoformat(metadata["expiresAt"].replace("Z", "+00:00"))
+            if expiry > datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=90):
+                raise core.SecretsError("receiver-expiry-refused")
+
+        self.permissions = ["read", "write"]
+        self.expiry = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=30)).isoformat()
+        with mock.patch.object(core, "validate_service_metadata", new=finite_grant):
+            self.assertEqual(core.verify_service_token(
+                self.sample, self.project, "/operator-registry", self.env, writer=True,
+            ), ("/operator-registry",))
+            self.expiry = "2099-01-01T00:00:00Z"
+            with self.assertRaisesRegex(core.SecretsError, "receiver-expiry-refused"):
+                core.verify_service_token(self.sample, self.project, "/operator-registry", self.env, writer=True)
+            self.mode = "wrong-scope"
+            with self.assertRaisesRegex(core.SecretsError, "token-scope-mismatch"):
+                core.verify_service_token(self.sample, self.project, "/operator-registry", self.env, writer=True)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(self.calls), 3, "every attempt uses the actual provider metadata verifier")
+
+    def test_fetch_preserves_legacy_verifier_call_shape_and_real_named_read(self):
+        original = core.verify_service_token
+        calls = []
+
+        def legacy_verifier(token, project, path, env, *, writer=False, deadline=None):
+            calls.append((project, path, writer))
+            return original(token, project, path, env, writer=writer, deadline=deadline)
+
+        with mock.patch.object(core, "verify_service_token", new=legacy_verifier):
+            self.assertEqual(core.fetch_project(
+                self.project, "/operator-registry", self.env, token=self.sample,
+                names=["A_KEY"], strict_records=True, require_finite_expiry=False,
+            ), {"A_KEY": "value-A_KEY"})
+        self.assertEqual(calls, [(self.project, "/operator-registry", False)])
+        self.assertEqual(len(self.calls), 2)
 
     def run_worker(self, request=None, command=None):
         child = core.subprocess.Popen(
