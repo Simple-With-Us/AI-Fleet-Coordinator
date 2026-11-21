@@ -12,12 +12,14 @@ import datetime
 import importlib.util
 import io
 import json
+import http.server
 import os
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import uuid
@@ -141,17 +143,20 @@ class Base(unittest.TestCase):
         for directory in (self.home / ".local", self.home / ".local/state"):
             directory.chmod(0o700)
         self.http_calls = []
+        self.http_methods = []
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def http(self, url, headers):
+    def http(self, url, headers, method="GET"):
         self.http_calls.append((url, dict(headers)))
-        return self.http_status
+        self.http_methods.append(method)
+        return self.http_status, self.http_body
 
-    def ctx(self, platform="linux", runner=None, environ=None, http_status=200):
+    def ctx(self, platform="linux", runner=None, environ=None, http_status=200, http_body=""):
         self.runner = runner or FakeRunner()
         self.http_status = http_status
+        self.http_body = http_body
         return foc.Context(
             platform=platform,
             uid=os.getuid(),
@@ -2354,7 +2359,7 @@ class RedeployTests(Base):
         self.write_status(self.ROWS)
         code, ans = self.run_main(["server", "redeploy", UUID, "--plan", "--json"], self.ctx())
         self.assertEqual(code, 0)
-        self.assertEqual(ans["commands"], [["coolify", "GET", f"/api/v1/deploy?uuid={UUID}"]])
+        self.assertEqual(ans["commands"], [["coolify", "POST", f"/api/v1/deploy?uuid={UUID}"]])
         self.assertEqual(self.http_calls, [])
         self.assertEqual(self.runner.calls, [])
 
@@ -2366,6 +2371,7 @@ class RedeployTests(Base):
         ((url, headers),) = self.http_calls
         self.assertEqual(url, f"http://127.0.0.1:8000/api/v1/deploy?uuid={UUID}")
         self.assertEqual(headers["Authorization"], "Bearer " + TOKEN)
+        self.assertEqual(self.http_methods, ["POST"])
         for argv, _env in self.runner.calls:
             self.assertNotIn(TOKEN, " ".join(argv))
         self.assertNotIn(TOKEN, json.dumps(ans))
@@ -2709,7 +2715,7 @@ class RedeployResourceNameTests(Base):
     def test_the_name_never_carries_the_uuid(self):
         code, answer = self.redeploy("fleet-recall")
         self.assertNotIn(UUID, answer["resourceName"])
-        self.assertEqual(answer["commands"], [["coolify", "GET", f"/api/v1/deploy?uuid={UUID}"]])
+        self.assertEqual(answer["commands"], [["coolify", "POST", f"/api/v1/deploy?uuid={UUID}"]])
 
     def test_a_refused_redeploy_has_no_resource_name(self):
         self.write_status([self.row("fleet-recall", status="absent")])
@@ -2793,7 +2799,7 @@ class CredentialTests(Base):
         self.enterContext(mock.patch.object(foc, "HELPER_DIR", reader_dir))
         self.project = str(uuid.uuid4())
         self.api = ScopedReadAPI(
-            {foc.COOLIFY_TOKEN_NAME: TOKEN}, project=self.project, path="/coolify"
+            {foc.COOLIFY_TOKEN_NAME: TOKEN}, project=self.project, path=foc.COOLIFY_TOKEN_PATH
         )
         self.api.record_override = {"secretValueHidden": False}
         self.api.__enter__()
@@ -2850,24 +2856,24 @@ class CredentialTests(Base):
         self.credentials(self.pair_text())
         inherited = self.env(**self.SHARED_AUTH)
         inherited[self.TOKEN_NAME] = "st.different-process-reader-token"
-        inherited["INFISICAL_READ_PATHS"] = "/,/coolify,/other"
+        inherited["INFISICAL_READ_PATHS"] = ",".join(("/", foc.COOLIFY_TOKEN_PATH, "/other"))
         code, ans = self.redeploy(inherited)
         self.assertEqual((code, ans["result"], ans["verified"]), (0, "submitted", False), ans)
         ((project, folder, env, kwargs),) = self.read_calls
-        self.assertEqual((project, folder), (self.project, "/coolify"))
+        self.assertEqual((project, folder), (self.project, foc.COOLIFY_TOKEN_PATH))
         self.assertEqual(
             env,
             {
                 "FLEET_SECRETS_API": self.api.env["FLEET_SECRETS_API"],
                 "INFISICAL_ENVIRONMENT": "prod",
-                "INFISICAL_READ_PATHS": "/coolify",
+                "INFISICAL_READ_PATHS": foc.COOLIFY_TOKEN_PATH,
             },
         )
         self.assertEqual(
             kwargs,
             {
                 "token": self.VALUE,
-                "names": ("COOLIFY_API_TOKEN",),
+                "names": (foc.COOLIFY_TOKEN_NAME,),
                 "timeout": 30,
                 "writer": False,
                 "max_output_bytes": 8192,
@@ -2876,7 +2882,7 @@ class CredentialTests(Base):
         )
         self.assertEqual(len(self.api.requests), 2)
         self.assertEqual(self.api.requests[0], "/api/v2/service-token")
-        self.assertTrue(self.api.requests[1].startswith("/api/v3/secrets/raw/COOLIFY_API_TOKEN?"))
+        self.assertTrue(self.api.requests[1].startswith("/api/v3/secrets/raw/" + foc.COOLIFY_TOKEN_NAME + "?"))
         text = json.dumps(ans) + (self.state / "ops-audit.jsonl").read_text()
         self.assertNotIn(self.VALUE, text)
         self.assertNotIn(TOKEN, text)
@@ -2938,10 +2944,11 @@ class CredentialTests(Base):
         cases = (
             {"workspace": str(uuid.uuid4())},
             {"scopes": [{"environment": "prod", "secretPath": "/"}]},
-            {"scopes": [{"environment": "dev", "secretPath": "/coolify"}]},
+            {"scopes": [{"environment": "prod", "secretPath": "/coolify"}]},
+            {"scopes": [{"environment": "dev", "secretPath": foc.COOLIFY_TOKEN_PATH}]},
             {
                 "scopes": [
-                    {"environment": "prod", "secretPath": "/coolify"},
+                    {"environment": "prod", "secretPath": foc.COOLIFY_TOKEN_PATH},
                     {"environment": "prod", "secretPath": "/other"},
                 ]
             },
@@ -3059,7 +3066,7 @@ class CredentialTests(Base):
 
     def test_read_timeout_is_known_failure_but_sent_coolify_failure_stays_uncertain(self):
         ctx = self.ctx(environ=self.env())
-        commands = [["coolify", "GET", "/api/v1/deploy?uuid=" + UUID]]
+        commands = [["coolify", "POST", "/api/v1/deploy?uuid=" + UUID]]
         with mock.patch.object(foc, "SECRET_TIMEOUT", 0.001):
             with self.assertRaises(foc.Failed) as caught:
                 foc.execute(ctx, "server", "redeploy", UUID, commands)
@@ -3072,10 +3079,16 @@ class CredentialTests(Base):
         self.assertEqual(len(self.http_calls), 1)
 
     def test_check_token_uses_same_real_reader_without_an_audit_write(self):
-        code, ans = self.run_main(["--check-token"], self.ctx(environ=self.env()))
+        self.assertEqual(foc.COOLIFY_TOKEN_NAME, "COOLIFY_DEPLOY_ONLY")
+        self.assertEqual(foc.COOLIFY_TOKEN_PATH, "/coolify-deploy-only-token")
+        code, ans = self.run_main(
+            ["--check-token"],
+            self.ctx(environ=self.env(), http_status=404, http_body='{"message":"No resources found."}'),
+        )
         self.assertEqual((code, ans["result"]), (0, "done"), ans)
         ((url, headers),) = self.http_calls
-        self.assertEqual(url, "http://127.0.0.1:8000/api/v1/version")
+        self.assertEqual(url, "http://127.0.0.1:8000/api/v1/deploy?uuid=" + foc.COOLIFY_CHECK_UUID)
+        self.assertEqual(self.http_methods, ["POST"])
         self.assertEqual(headers["Authorization"], "Bearer " + TOKEN)
         self.assertNotIn(TOKEN, json.dumps(ans))
         self.assertEqual(self.audit_rows(), [])
@@ -3092,6 +3105,97 @@ class CredentialTests(Base):
         code, ans = self.run_main(["--check-token"], self.ctx("darwin", environ=self.env()))
         self.assertEqual((code, ans["result"]), (2, "refused"))
         self.assertEqual(self.api.requests, [])
+
+
+class CoolifyHTTPTests(Base):
+    """Exercise real HTTP method/body and bounded replies using a disposable loopback server."""
+
+    def serve(self, status, body, headers=None, content_length=True, drip=False):
+        requests = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(inner):
+                size = int(inner.headers.get("Content-Length", "0"))
+                requests.append((inner.command, inner.path, inner.rfile.read(size)))
+                inner.send_response(status)
+                for name, value in (headers or {}).items():
+                    inner.send_header(name, value)
+                if content_length:
+                    inner.send_header("Content-Length", str(len(body)))
+                inner.end_headers()
+                try:
+                    if drip:
+                        inner.wfile.write(body[:1])
+                        inner.wfile.flush()
+                        time.sleep(0.15)
+                        inner.wfile.write(body[1:])
+                    else:
+                        inner.wfile.write(body)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
+            def log_message(inner, *_args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=lambda: server.serve_forever(poll_interval=0.01))
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(server.shutdown)
+        return "http://127.0.0.1:%d" % server.server_address[1], requests
+
+    def probe(self, status, body, headers=None, **kwargs):
+        base, requests = self.serve(status, body, headers, **kwargs)
+        ctx = self.ctx(environ={"COOLIFY_BASE_URL": base})
+        ctx.http = foc.http_request
+        code, answer = self.run_main(["--check-token"], ctx)
+        self.assertEqual(requests, [("POST", "/api/v1/deploy?uuid=" + foc.COOLIFY_CHECK_UUID, b"")])
+        self.assertNotIn(TOKEN, json.dumps(answer))
+        self.assertEqual(self.audit_rows(), [])
+        return code, answer
+
+    def test_nil_probe_posts_empty_body_and_accepts_only_the_observed_application_response(self):
+        code, answer = self.probe(404, b'{"message":"No resources found."}')
+        self.assertEqual((code, answer["result"]), (0, "done"), answer)
+
+    def test_proxy_route_auth_and_malformed_answers_never_prove_acceptance(self):
+        for status, body in (
+            (200, b'{"message":"No resources found."}'),
+            (403, b'{"message":"No resources found."}'),
+            (404, b'<html>No resources found.</html>'),
+            (404, b'{"message":"prefix No resources found. suffix"}'),
+            (404, b'{"message":"no resources found."}'),
+            (404, b'{"message":"No resources found.","proxy":true}'),
+            (404, b'{"message":"wrong","message":"No resources found."}'),
+            (404, b'{"message":"Not Found"}'),
+            (404, b'not-json'),
+        ):
+            with self.subTest(status=status, body=body):
+                code, answer = self.probe(status, body)
+                self.assertEqual((code, answer["result"]), (1, "failed"), answer)
+                self.assertEqual(answer["detail"], "Coolify answered HTTP %d" % status)
+                self.assertNotIn(body.decode(), json.dumps(answer))
+
+    def test_redirect_and_oversized_response_are_refused_without_a_second_request(self):
+        code, answer = self.probe(302, b"", {"Location": "http://127.0.0.1:1/unreachable"})
+        self.assertEqual((code, answer["detail"]), (1, "Coolify answered HTTP 302"))
+        code, answer = self.probe(404, b'{"message":"No resources found."}' + b" " * foc.COOLIFY_HTTP_MAX_BYTES)
+        self.assertEqual((code, answer["detail"]), (1, "Coolify did not answer"))
+        code, answer = self.probe(
+            404, b'{"message":"No resources found."}' + b" " * foc.COOLIFY_HTTP_MAX_BYTES,
+            content_length=False,
+        )
+        self.assertEqual((code, answer["detail"]), (1, "Coolify did not answer"))
+
+    def test_response_body_deadline_keeps_sent_outcome_uncertain(self):
+        base, requests = self.serve(404, b'{"message":"No resources found."}', drip=True)
+        started = time.monotonic()
+        status, body = foc.http_request(base + "/probe", {}, method="POST", timeout=0.05)
+        self.assertLess(time.monotonic() - started, 0.5)
+        self.assertEqual((status, body), (0, ""))
+        self.assertTrue(status.sent)
+        self.assertEqual(requests, [("POST", "/probe", b"")])
 
 
 class SshGateTests(Base):

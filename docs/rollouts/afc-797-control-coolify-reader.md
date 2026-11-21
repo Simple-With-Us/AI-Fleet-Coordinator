@@ -39,3 +39,10 @@ These passed 315 control tests, 21 installer tests and 20 shared bounded-reader 
 - Separately approve and verify the managed copied payload and its normal authorized control/read-only diagnostic behavior.  Preserve the working installed route until acceptance is established; no install, service restart or live `--check-token` is performed by this source unit.
 - When root composes this change into the settings backend, regenerate and verify the actual helper wire fixture because `fleet-ops-control.py` is one of its producer files.  Do not manually rewrite another lane's fixture metadata.
 - Parent AFC-785 remains active; global application retirement, the separately observed retired RAG fallback and draft native CODEX delivery are not completed here.
+
+
+## Deploy-Only Contract Composition
+
+The current control consumer reads only `COOLIFY_DEPLOY_ONLY` from Fleet-OPS `prod` `/coolify-deploy-only-token` through its existing protected `FLEET_OPS_CONTROL_INFISICAL_TOKEN` binding.  Redeploy plans and execution use POST, and `--check-token` probes that route with the fixed no-resource UUID rather than requesting version information.  It accepts only Coolify's exact application JSON no-resource response.  The bounded strict canonical reader, credential custody, fixed failure diagnostics and newer operator-settings paths remain intact.
+
+This source composition draws the deploy contract from PR #2339 without taking its unrelated pause-control work or rewriting its unique history.  Offline HTTP tests and signed-plan vectors cover the contract; they do not prove installation, private-consumer acceptance or a real deployment.  The dated source-audit statements above remain historical evidence.

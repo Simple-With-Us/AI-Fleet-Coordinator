@@ -52,8 +52,8 @@ What it promises:
     the adjacent shared Infisical reader into memory, sent in one request header and never
     printed, logged or passed in an argv.  The reader accepts only the control consumer's
     scoped token from `ops-control.env` (0600) or its existing explicit process binding.
-    `--check-token` reads the token the same way and asks
-    Coolify for its version, which proves the whole path and changes nothing.
+    `--check-token` reads the token the same way and probes the deploy route with a
+    UUID that names no resource, so it checks deploy permission without deploying.
   * `--from-ssh` is the forced command of the `fleet-ops-ctl` key.  It reads
     `SSH_ORIGINAL_COMMAND`, refuses any shell metacharacter, splits it with `shlex`, and
     accepts only a `server` verb, one target, one of `--plan` or `--yes` and an optional
@@ -804,8 +804,10 @@ PM2_CANDIDATES = (
     "/opt/homebrew/lib/node_modules/pm2/bin/pm2",
     "/usr/local/lib/node_modules/pm2/bin/pm2",
 )
-COOLIFY_TOKEN_NAME = "COOLIFY_API_TOKEN"
-COOLIFY_TOKEN_PATH = "/coolify"
+COOLIFY_TOKEN_NAME = "COOLIFY_DEPLOY_ONLY"
+COOLIFY_TOKEN_PATH = "/coolify-deploy-only-token"
+COOLIFY_CHECK_UUID = "00000000-0000-4000-8000-000000000000"
+COOLIFY_HTTP_MAX_BYTES = 64 * 1024
 COOLIFY_READER_MAX_OUTPUT_BYTES = 8192
 INFISICAL_READER_NAME = "fleet_infisical.py"
 INFISICAL_READER_MAX_BYTES = 512 * 1024
@@ -1312,19 +1314,19 @@ def run_bounded_read(argv, timeout, env, max_bytes, stderr_max=DOCKER_STDERR_MAX
 
 
 class NoAnswer(int):
-    """Zero, the status of a GET that got no answer, and `sent` true: the request may have reached
+    """Zero, the status of a request that got no answer, and `sent` true: it may have reached
     the server (a timeout, a reset, an answer cut short), so its effect cannot be told.  A plain 0 is
-    a GET that never left (a refused connection, a name that did not resolve, a bad URL)."""
+    a request that never left (a refused connection, a name that did not resolve, a bad URL)."""
 
     sent = True
 
 
-def http_get(url, headers, timeout=HTTP_TIMEOUT):
-    """The HTTP status of one GET, or 0 when there was no answer.  The body is discarded.
+def http_request(url, headers, method="GET", timeout=HTTP_TIMEOUT):
+    """The bounded (status, body) of one request, or (0, "") when there was no answer.
 
     A `NoAnswer` (it is 0 too) means the request may have been sent.  `urllib.request` is imported
     here and not at the top of the file so that `ssl`, the proxy variables and the opener are set up
-    only when a GET is made, after the `--from-muster` branch has emptied the environment.  That is
+    only when a request is made, after the `--from-muster` branch has emptied the environment.  That is
     all it does: OpenSSL reads its configuration when `hashlib` is imported at the top of the file,
     before the environment is emptied, so a clean start comes from the forced command line, which
     starts the interpreter with an empty environment (the module docstring of `muster_approval`)."""
@@ -1338,24 +1340,45 @@ def http_get(url, headers, timeout=HTTP_TIMEOUT):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
             return None
 
-    opener = urllib.request.build_opener(NoRedirect)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+    deadline = time.monotonic() + timeout
+
+    def answer(response, status):
+        declared = _declared_length(response)
+        if declared is not None and declared > COOLIFY_HTTP_MAX_BYTES:
+            return NoAnswer(0), ""
+        raw = _read_router_health_body(response, COOLIFY_HTTP_MAX_BYTES, deadline)
+        if len(raw) > COOLIFY_HTTP_MAX_BYTES or (declared is not None and len(raw) != declared):
+            return NoAnswer(0), ""
+        return status, raw.decode("utf-8", "strict")
+
     try:
-        request = urllib.request.Request(url, method="GET", headers=headers)
+        request = urllib.request.Request(
+            url, data=b"" if method == "POST" else None, method=method, headers=headers
+        )
     except ValueError:
-        return 0
+        return 0, ""
     try:
-        with opener.open(request, timeout=timeout) as response:
-            response.read(64 * 1024)
-            return response.status
-    except urllib.error.HTTPError as exc:
-        return exc.code
+        try:
+            response = opener.open(request, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            response = exc
+        with response:
+            return answer(response, response.code)
+    except UnicodeError:
+        return NoAnswer(0), ""
     except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
         reason = getattr(exc, "reason", exc)
         if isinstance(exc, ValueError) or isinstance(
             reason, (ConnectionRefusedError, socket.gaierror, FileNotFoundError, PermissionError)
         ):
-            return 0
-        return NoAnswer(0)
+            return 0, ""
+        return NoAnswer(0), ""
+
+
+def http_get(url, headers, timeout=HTTP_TIMEOUT):
+    """Legacy status-only GET interface; body-aware callers use http_request."""
+    return http_request(url, headers, timeout=timeout)[0]
 
 
 def _declared_length(response):
@@ -1504,7 +1527,7 @@ class Context:
         self.home = Path(home) if home else Path.home()
         self.environ = dict(os.environ if environ is None else environ)
         self.runner = runner or run_command
-        self.http = http or http_get
+        self.http = http or http_request
         self.now = now or time.time
         self.config_path = config_path
         self.status_path = status_path or (
@@ -4322,9 +4345,26 @@ def secrets_env(ctx):
     return env
 
 
+def _coolify_probe_accepted(status, body):
+    """Only the observed deploy-route response proves this no-resource probe."""
+    if status != 404:
+        return False
+
+    def pairs(items):
+        value = dict(items)
+        if len(value) != len(items):
+            raise ValueError("duplicate key")
+        return value
+
+    try:
+        return json.loads(body, object_pairs_hook=pairs) == {"message": "No resources found."}
+    except (ValueError, TypeError, RecursionError):
+        return False
+
+
 def check_token(ctx):
     """(answer, exit status) for `--check-token`: read the token as a redeploy would, then
-    ask Coolify for its version with it.  Nothing is changed and the token is not shown."""
+    probe deploy permission without naming a real resource.  The token is not shown."""
     answer = _refusal("")
     answer["verb"] = "check-token"
     try:
@@ -4332,13 +4372,14 @@ def check_token(ctx):
         base = coolify_base(ctx)
         coolify_token = read_coolify_token(ctx)
         try:
-            status = ctx.http(
-                base + "/api/v1/version",
+            status, body = ctx.http(
+                base + "/api/v1/deploy?uuid=" + COOLIFY_CHECK_UUID,
                 {"Authorization": "Bearer " + coolify_token, "Accept": "application/json"},
+                method="POST",
             )
         finally:
             coolify_token = ""
-        if not 200 <= status < 300:
+        if not _coolify_probe_accepted(status, body):
             raise Failed(f"Coolify answered HTTP {status}" if status else "Coolify did not answer")
     except Refused as exc:
         answer.update(detail=str(exc))
@@ -4389,7 +4430,7 @@ def plan_request(ctx, config, scope, action, target):
         service = row.get("service")
         if isinstance(service, str) and name.endswith(f" ({service})"):
             name = name[: -len(f" ({service})")]
-        return [["coolify", "GET", f"/api/v1/deploy?{query}"]], "redeploy", name[:120]
+        return [["coolify", "POST", f"/api/v1/deploy?{query}"]], "redeploy", name[:120]
     raise Refused("unknown server verb")
 
 
@@ -4399,9 +4440,10 @@ def execute(ctx, scope, action, target, commands):
         base = coolify_base(ctx)
         coolify_token = read_coolify_token(ctx)
         try:
-            status = ctx.http(
+            status, _body = ctx.http(
                 base + commands[0][2],
                 {"Authorization": "Bearer " + coolify_token, "Accept": "application/json"},
+                method="POST",
             )
         finally:
             coolify_token = ""
