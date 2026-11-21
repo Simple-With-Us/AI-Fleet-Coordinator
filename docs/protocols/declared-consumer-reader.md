@@ -4,6 +4,8 @@
 
 The declaration selects one existing grant; it does not create a grant, credential, registry row, installation, or release authorization.  The held native Muster migration and its own grant, registry, custody, Finder acceptance, and explicit hold-release gates remain separate.
 
+Normal fleet CLI bundles carry `scripts/infisical-scoped.py` beside the canonical shared client.  The release manifest requires the reader for new bundles; retained older rollback bundles remain valid without it.  The staged-payload regression runs the actual reader's help under isolated Python without store or provider access.  The legacy compatibility installer is not this deployment route.
+
 ## Declaration Schema
 
 The JSON object has exactly these keys; duplicate and unknown keys at every level are refused.
