@@ -484,8 +484,8 @@ else:
 print("copied-loaders-ok")
 '''
                 for mode, token in (
-                    ("grok", "st.synthetic-grok-runtime-token"),
-                    ("seat", "st.synthetic-seat-runtime-token"),
+                    ("grok", "st.test-only-grok-key"),
+                    ("seat", "st.test-only-seat-key"),
                 ):
                     env = {
                         "HOME": str(home),
@@ -570,7 +570,7 @@ else:
                         "PATH": os.defpath,
                         "PYTHONPATH": str(hostile),
                         "FLEET_SECRETS_API": provider.url,
-                        "INFISICAL_TOKEN": "st.synthetic-grok-runtime-token",
+                        "INFISICAL_TOKEN": "st.test-only-grok-key",
                         "INFISICAL_FLEET_OPS_PROJECT_ID": provider.project,
                         "INFISICAL_ENVIRONMENT": "prod",
                     }
@@ -584,7 +584,7 @@ else:
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn("GROK_AGENT_SECRET missing in Infisical /grok-acp", result.stdout)
-                    self.assertNotIn("st.synthetic-grok-runtime-token", result.stdout + result.stderr)
+                    self.assertNotIn("st.test-only-grok-key", result.stdout + result.stderr)
                     self.assertFalse(any("/v3/secrets/raw/" in call for call in provider.calls))
 
 
@@ -607,8 +607,8 @@ class RuntimeInfisicalFixture:
                 fixture.calls.append(self.path)
                 token = self.headers.get("Authorization", "").removeprefix("Bearer ")
                 folder_for_token = {
-                    "st.synthetic-grok-runtime-token": "/grok-acp",
-                    "st.synthetic-seat-runtime-token": "/seat-mcp",
+                    "st.test-only-grok-key": "/grok-acp",
+                    "st.test-only-seat-key": "/seat-mcp",
                 }
                 if token not in folder_for_token:
                     self.send_error(403)

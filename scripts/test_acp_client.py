@@ -48,7 +48,7 @@ class PermissionTests(unittest.TestCase):
                 "PATH": "/usr/bin:/bin",
                 "PYTHONPATH": "/hostile",
                 "FLEET_SECRETS_API": provider.url,
-                "INFISICAL_TOKEN": "st.synthetic-grok-runtime-token",
+                "INFISICAL_TOKEN": "st.test-only-grok-key",
                 "INFISICAL_FLEET_OPS_PROJECT_ID": provider.project,
                 "INFISICAL_ENVIRONMENT": "prod",
             }
