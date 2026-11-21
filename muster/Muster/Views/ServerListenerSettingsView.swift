@@ -133,7 +133,10 @@ private struct ServerSettingRowView: View {
         case .pairs?:
             ServerPresencePairsEditor(draft: $draft, channelNames: row.channelNames)
         case .seats?:
-            TextField("[\"CODEX\", \"CLAUDE\"]", text: $draft).textFieldStyle(.roundedBorder)
+            TextField("Seat Names", text: Binding(
+                get: { ServerSeatNames.text(from: draft) },
+                set: { draft = ServerSeatNames.draft(from: $0) }
+            )).textFieldStyle(.roundedBorder)
                 .font(.system(size: 11, design: .monospaced)).frame(width: 240)
                 .accessibilityLabel(row.title)
         case nil:

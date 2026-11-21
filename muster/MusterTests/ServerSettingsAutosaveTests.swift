@@ -380,6 +380,22 @@ final class ServerSettingsAutosaveReceiptTests: XCTestCase {
         }
     }
 
+    func test_plain_seat_names_round_trip_to_typed_drafts_without_hiding_incomplete_names() throws {
+        let rows = ServerSettingsBuilder.groups(settings: settingsBaseline, allowlist: try settingsSchema(), editable: true)
+            .flatMap(\.rows)
+        let row = try XCTUnwrap(rows.first { $0.id == "notes_queue.worker_seats" })
+        let draft = ServerSeatNames.draft(from: "CODEX, GROK-WEB")
+        XCTAssertEqual(ServerSeatNames.text(from: draft), "CODEX, GROK-WEB")
+        XCTAssertEqual(try ServerSettingsBuilder.value(draft, for: row).get(), .list([.text("CODEX"), .text("GROK-WEB")]))
+        XCTAssertEqual(try ServerSettingsBuilder.value(ServerSeatNames.draft(from: ""), for: row).get(), .list([]))
+        let unfinished = ServerSeatNames.draft(from: "CODEX,")
+        XCTAssertEqual(ServerSeatNames.text(from: unfinished), "CODEX, ")
+        XCTAssertThrowsError(try ServerSettingsBuilder.value(unfinished, for: row).get())
+        let mixedCase = ServerSeatNames.draft(from: "Codex")
+        XCTAssertEqual(ServerSeatNames.text(from: mixedCase), "Codex")
+        XCTAssertThrowsError(try ServerSettingsBuilder.value(mixedCase, for: row).get())
+    }
+
     func test_typed_controls_cover_all_exposed_config_and_preserve_presence_case() throws {
         let schema = try settingsSchema()
         let groups = ServerSettingsBuilder.groups(settings: settingsBaseline, allowlist: schema, editable: true,
