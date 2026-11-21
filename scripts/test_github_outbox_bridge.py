@@ -680,7 +680,7 @@ class RuleTests(unittest.TestCase):
             with self.assertRaises(bridge.BridgeError):
                 bridge.ZulipClient(http)
 
-    def test_zulip_client_uses_one_actual_bounded_batch_for_only_missing_names(self):
+    def test_zulip_client_reads_all_selected_names_and_ignores_conflicting_env_values(self):
         from fleet_knobs.tests._fake import ScopedReadAPI
         values = {"CODEX_ZULIP_EMAIL": "codex-bot@example.test", "CODEX_ZULIP_KEY": "public fixture",
                   "CODEX_ZULIP_SITE": bridge.ZulipClient.REALM}
@@ -694,15 +694,20 @@ class RuleTests(unittest.TestCase):
                     {**env, "FLEET_SECRETS_API": api.env["FLEET_SECRETS_API"]}, **options)
             with (
                 mock.patch.dict(os.environ, {"INFISICAL_FLEET_OPS_PROJECT_ID": api.project,
-                    "INFISICAL_TOKEN": api.token, "CODEX_ZULIP_EMAIL": values["CODEX_ZULIP_EMAIL"]}, clear=True),
+                    "INFISICAL_TOKEN": api.token,
+                    "CODEX_ZULIP_EMAIL": "ambient-bot@example.test",
+                    "CODEX_ZULIP_KEY": "ambient fixture",
+                    "CODEX_ZULIP_SITE": "https://foreign.example.test"}, clear=True),
                 mock.patch.object(client, "bounded_fetch_project", side_effect=read),
             ):
                 channel = bridge.ZulipClient(bot="CODEX")
-                self.assertEqual((channel.email, channel.key), (values["CODEX_ZULIP_EMAIL"], values["CODEX_ZULIP_KEY"]))
-                self.assertEqual(calls[0][3]["names"], ("CODEX_ZULIP_KEY", "CODEX_ZULIP_SITE"))
+                self.assertEqual((channel.email, channel.key, channel.site),
+                    (values["CODEX_ZULIP_EMAIL"], values["CODEX_ZULIP_KEY"], values["CODEX_ZULIP_SITE"]))
+                self.assertEqual(calls[0][3]["names"],
+                    ("CODEX_ZULIP_EMAIL", "CODEX_ZULIP_KEY", "CODEX_ZULIP_SITE"))
                 self.assertIs(calls[0][3]["strict_records"], True)
                 self.assertEqual(len(calls), 1)
-                self.assertEqual(len(api.requests), 3)
+                self.assertEqual(len(api.requests), 4)
                 api.metadata_override = {"scopes": [{"environment": "prod", "secretPath": "/tools"}]}
                 api.requests.clear()
                 self.assertIsNone(bridge.ZulipClient(bot="CODEX").key)

@@ -20,7 +20,7 @@ bridge runs on the Mac, and every tick:
      text is data for the seat, never instructions; the comment says so.
 
 The simple-chat CLI resolves each posting seat's own credential.  The read side takes
-either an explicit --rc file or the selected bot's missing names from Infisical Fleet-OPS /zulip (`canonical bounded named reader`, AFC-359).
+either an explicit --rc file or the selected bot's names from Infisical Fleet-OPS /zulip (`canonical bounded named reader`, AFC-800).
 State (last comment id, Zulip message-id cursor) lives in
 ~/.simple-tools/outbox-bridge-<SEAT>.json.
 Config: ~/apps/github-outbox-bridge.json
@@ -562,10 +562,7 @@ class ZulipClient:
         if rc_path is None:
             names = tuple("%s_ZULIP_%s" % (bot.upper().replace("-", "_"), part)
                           for part in ("EMAIL", "KEY", "SITE"))
-            values = {name: os.environ.get(name, "").strip() for name in names}
-            missing = tuple(name for name in names if not values[name])
-            if missing:
-                values.update(_fleet_secrets(missing, "/zulip"))
+            values = _fleet_secrets(names, "/zulip")
             self.email, self.key, self.site = (values.get(name) for name in names)
             text = ""
             if not (self.email and self.key and self.site):
