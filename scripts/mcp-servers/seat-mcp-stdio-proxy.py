@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """stdio MCP proxy to local seat-mcp (127.0.0.1:8793).
 
-Reads SEAT_MCP_TOKEN from the environment, else the canonical Infisical CLI at Fleet-OPS /seat-mcp.
+Uses existing Infisical-synced SEAT_MCP_TOKEN transport, else the canonical CLI at Fleet-OPS /seat-mcp.
 Never prints it.  Never puts the token on argv.  Loopback only.
 """
 

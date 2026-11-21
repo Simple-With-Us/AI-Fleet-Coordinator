@@ -13,7 +13,6 @@ from scripts.test_session_disk import RuntimeInfisicalFixture
 ROOT = Path(__file__).resolve().parents[1]
 ACP = ROOT / "scripts" / "grok-acp-runtime"
 sys.path.insert(0, str(ACP))
-sys.modules.setdefault("websockets", types.SimpleNamespace())
 
 
 def _load():
@@ -23,7 +22,11 @@ def _load():
     spec = importlib.util.spec_from_file_location("acp_client_under_test", path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["acp_client_under_test"] = mod
-    spec.loader.exec_module(mod)
+    if importlib.util.find_spec("websockets") is None:
+        with mock.patch.dict(sys.modules, {"websockets": types.SimpleNamespace()}):
+            spec.loader.exec_module(mod)
+    else:
+        spec.loader.exec_module(mod)
     return mod
 
 

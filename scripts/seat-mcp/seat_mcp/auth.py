@@ -17,7 +17,7 @@ FLEET_INFISICAL_CLI = Path(__file__).resolve().parents[2] / "fleet_infisical_cli
 
 
 def load_token() -> str:
-    """SEAT_MCP_TOKEN from the environment, else Infisical Fleet-OPS /seat-mcp."""
+    """Use existing Infisical-synced transport, else read Fleet-OPS /seat-mcp."""
     token = os.environ.get(TOKEN_NAME, "").strip()
     if not token:
         try:

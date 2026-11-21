@@ -38,7 +38,7 @@ FLEET_INFISICAL_CLI = Path(__file__).resolve().parent.parent / "fleet_infisical_
 
 
 def load_secret() -> str:
-    """GROK_AGENT_SECRET from the environment, else Infisical Fleet-OPS /grok-acp."""
+    """Use existing Infisical-synced transport, else read Fleet-OPS /grok-acp."""
     secret = os.environ.get("GROK_AGENT_SECRET", "").strip()
     if not secret:
         try:
