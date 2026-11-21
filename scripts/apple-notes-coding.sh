@@ -2350,7 +2350,7 @@ if printf '%s' "$TITLE" | grep -Eiq 'session'; then
   echo "warning: do not put 'session' in Apple Note titles" >&2
 fi
 
-# One secret on stdout:  the environment value, else the shared isolated Infisical CLI, else nothing.
+# One secret on stdout: existing Infisical-synced transport, else the shared isolated CLI, else nothing.
 _pushover_secret() {
   local name="$1" value="${!1:-}"
   if [[ -z "$value" ]]; then

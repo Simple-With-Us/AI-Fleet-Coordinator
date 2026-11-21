@@ -95,7 +95,7 @@ def _infisical_api_key() -> str | None:
 
 
 def load_api_key() -> str | None:
-    """CURSOR_API_KEY or CURSOR_SYNC_API_KEY from the environment, else the shared Infisical CLI."""
+    """Use existing Infisical-synced key transport, else the shared Infisical CLI."""
     env = _env_api_key()
     if env:
         return env
