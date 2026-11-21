@@ -7176,6 +7176,26 @@ class UnknownOutcomeTests(Checks):
         self.assertEqual((code, answer["body"]["outcome"]), (0, "submitted"))
         self.assertEqual([row["result"] for row in rows], ["submitted"])
 
+    def test_a_body_read_failure_after_post_acceptance_is_signed_and_audited_unknown(self):
+        requests = []
+
+        def accepted(connection):
+            requests.append(connection.recv(4096))
+            connection.sendall(b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+
+        port = self.serve(accepted)
+
+        def request(_url, headers, method="GET"):
+            return foc.http_request("http://127.0.0.1:%d/deploy" % port, headers, method=method)
+
+        with mock.patch.object(foc, "_read_router_health_body", side_effect=ValueError("closed stream")):
+            answer, code, _, rows = self.run_redeploy(request)
+        self.assertEqual((code, answer["kind"], answer["body"]["outcome"]), (1, "result", "unknown"))
+        self.assertEqual([row["result"] for row in rows], ["unknown"])
+        self.assertEqual(answer["body"]["auditId"], rows[0]["id"])
+        self.assertEqual(len(requests), 1)
+        self.assertTrue(requests[0].startswith(b"POST /deploy HTTP/1.1\r\n"))
+
     def serve(self, behaviour):
         """A one-shot server on a loopback port, run by `behaviour(connection)`; returns its port."""
         import socket

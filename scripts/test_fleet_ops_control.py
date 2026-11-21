@@ -3197,6 +3197,17 @@ class CoolifyHTTPTests(Base):
         self.assertTrue(status.sent)
         self.assertEqual(requests, [("POST", "/probe", b"")])
 
+    def test_response_read_errors_after_a_real_post_are_uncertain(self):
+        for status_code in (202, 404):
+            base, requests = self.serve(status_code, b"response")
+            for failure in (ValueError("closed stream"), PermissionError("closed descriptor")):
+                with self.subTest(status=status_code, error=type(failure).__name__):
+                    with mock.patch.object(foc, "_read_router_health_body", side_effect=failure):
+                        status, body = foc.http_request(base + "/probe", {}, method="POST")
+                    self.assertEqual((status, body), (0, ""))
+                    self.assertTrue(status.sent)
+            self.assertEqual(requests, [("POST", "/probe", b"")] * 2)
+
 
 class SshGateTests(Base):
     def ssh(self, command, argv=("--from-ssh",)):

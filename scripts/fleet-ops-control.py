@@ -1358,19 +1358,22 @@ def http_request(url, headers, method="GET", timeout=HTTP_TIMEOUT):
         )
     except ValueError:
         return 0, ""
+    response_received = False
     try:
         try:
             response = opener.open(request, timeout=timeout)
         except urllib.error.HTTPError as exc:
             response = exc
+        response_received = True
         with response:
             return answer(response, response.code)
     except UnicodeError:
         return NoAnswer(0), ""
     except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
         reason = getattr(exc, "reason", exc)
-        if isinstance(exc, ValueError) or isinstance(
-            reason, (ConnectionRefusedError, socket.gaierror, FileNotFoundError, PermissionError)
+        if not response_received and (
+            isinstance(exc, ValueError)
+            or isinstance(reason, (ConnectionRefusedError, socket.gaierror, FileNotFoundError, PermissionError))
         ):
             return 0, ""
         return NoAnswer(0), ""
