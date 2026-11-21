@@ -174,10 +174,13 @@ class RunNamedReadTests(unittest.TestCase):
         self.assertNotIn("/v3/secrets/raw", self.requests)
         self.assertFalse(self.executions)
 
-    def test_get_duplicate_single_name_preserves_raw_output(self):
+    def test_get_duplicate_single_name_preserves_json_output(self):
         out, err = io.StringIO(), io.StringIO()
         self.assertEqual(cli.main(["get", "ALPHA", "ALPHA"], self.env, out, err), 0)
-        self.assertTrue(out.getvalue() == self.values["ALPHA"], "get changed single-key raw output")
+        self.assertTrue(
+            json.loads(out.getvalue()) == {"ALPHA": self.values["ALPHA"]},
+            "get changed duplicate-argument JSON output",
+        )
         self.assertEqual(err.getvalue(), "")
         self.assertEqual(self.requests, ["/v2/service-token", "/v3/secrets/raw/ALPHA"])
         self.assertFalse(self.executions)
