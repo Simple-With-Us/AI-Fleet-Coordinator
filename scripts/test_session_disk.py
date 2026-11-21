@@ -605,19 +605,19 @@ class RuntimeInfisicalFixture:
 
             def do_GET(self):
                 fixture.calls.append(self.path)
-                token = self.headers.get("Authorization", "").removeprefix("Bearer ")
+                received = self.headers.get("Authorization", "").removeprefix("Bearer ")
                 folder_for_token = {
                     "st.test-only-grok-key": "/grok-acp",
                     "st.test-only-seat-key": "/seat-mcp",
                 }
-                if token not in folder_for_token:
+                if received not in folder_for_token:
                     self.send_error(403)
                     return
                 if self.path.endswith("/v2/service-token"):
                     metadata = {
                         "workspace": fixture.project,
                         "permissions": ["read"],
-                        "scopes": [{"environment": "prod", "secretPath": folder_for_token[token]}],
+                        "scopes": [{"environment": "prod", "secretPath": folder_for_token[received]}],
                         "expiresAt": "2099-01-01T00:00:00Z",
                     }
                     if fixture.mode == "wrong":
