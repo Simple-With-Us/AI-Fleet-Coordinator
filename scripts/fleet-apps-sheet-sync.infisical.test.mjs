@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { loadServiceAccount } from "./fleet-apps-sheet-sync.mjs";
 
-const token = "st.test-only-grok-key";
+const fixtureCredential = "st.test-only-grok-key";
 const project = "12345678-1234-1234-1234-123456789abc";
 const serviceAccount = '{"client_email":"synthetic@example.invalid"}';
 let server;
@@ -25,8 +25,8 @@ test.before(async () => {
       res.writeHead(status, { "content-type": "application/json", "content-length": raw.length });
       res.end(raw);
     };
-    if (req.url === "/api/v2/service-token") {
-      if (req.headers.authorization !== `Bearer ${token}`) return send(401, {});
+    if (req.url === "/api/v2/service-fixtureCredential") {
+      if (req.headers.authorization !== `Bearer ${fixtureCredential}`) return send(401, {});
       return send(200, {
         workspace: project,
         permissions: ["read"],
@@ -37,7 +37,7 @@ test.before(async () => {
     const requestUrl = new URL(req.url, "http://127.0.0.1");
     const name = decodeURIComponent(requestUrl.pathname.split("/").at(-1));
     requests.push(`${name}:${requestUrl.searchParams.get("secretPath")}`);
-    if (req.headers.authorization !== `Bearer ${token}` || name !== "GOOGLE_SHEETS_SA") {
+    if (req.headers.authorization !== `Bearer ${fixtureCredential}` || name !== "GOOGLE_SHEETS_SA") {
       return send(404, {});
     }
     return send(200, {
@@ -62,7 +62,7 @@ test.before(async () => {
   process.chdir(hostile);
   delete process.env.GOOGLE_SHEETS_SA;
   Object.assign(process.env, {
-    INFISICAL_TOKEN: token,
+    INFISICAL_TOKEN: fixtureCredential,
     INFISICAL_FLEET_OPS_PROJECT_ID: project,
     INFISICAL_ENVIRONMENT: "prod",
     INFISICAL_READ_PATHS: "/google-sheets-sa",
@@ -120,7 +120,7 @@ test("an explicit environment value still wins without a provider call", () => {
   delete process.env.GOOGLE_SHEETS_SA;
 });
 
-test("missing or invalid service-token bindings return no credential value", async () => {
+test("missing or invalid service-fixtureCredential bindings return no credential value", async () => {
   for (const value of [undefined, "st.invalid-test-binding"]) {
     const childEnv = { ...process.env };
     if (value === undefined) delete childEnv.INFISICAL_TOKEN;

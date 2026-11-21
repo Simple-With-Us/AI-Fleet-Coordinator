@@ -26,7 +26,7 @@ worker = importlib.util.module_from_spec(WORKER_SPEC)
 assert WORKER_SPEC and WORKER_SPEC.loader
 WORKER_SPEC.loader.exec_module(worker)
 
-TOKEN = "st.test-only-grok-key"
+FIXTURE_CREDENTIAL = "st.test-only-grok-key"
 PROJECT = "12345678-1234-1234-1234-123456789abc"
 VALUES = {
     "HEALTH_HMAC_KEY": "synthetic-health-key",
@@ -58,7 +58,7 @@ class Provider(BaseHTTPRequestHandler):
     def do_GET(self):
         auth = self.headers.get("Authorization", "")
         if self.path == "/api/v2/service-token":
-            if auth != "Bearer " + TOKEN:
+            if auth != "Bearer " + FIXTURE_CREDENTIAL:
                 self._send(401, {})
                 return
             self._send(
@@ -81,7 +81,7 @@ class Provider(BaseHTTPRequestHandler):
         name = parsed.path.rsplit("/", 1)[-1]
         path = parse_qs(parsed.query).get("secretPath", [""])[0]
         self.requests.append(f"{name}:{path}")
-        if auth != "Bearer " + TOKEN or path not in self.allowed_paths or name not in VALUES:
+        if auth != "Bearer " + FIXTURE_CREDENTIAL or path not in self.allowed_paths or name not in VALUES:
             self._send(404, {})
             return
         self._send(
@@ -122,7 +122,7 @@ class IsolatedInfisicalLoaders(unittest.TestCase):
             os.environ.pop(name, None)
         os.environ.update(
             {
-                "INFISICAL_TOKEN": TOKEN,
+                "INFISICAL_TOKEN": FIXTURE_CREDENTIAL,
                 "INFISICAL_FLEET_OPS_PROJECT_ID": PROJECT,
                 "INFISICAL_ENVIRONMENT": "prod",
                 "FLEET_SECRETS_API": f"http://127.0.0.1:{self.server.server_port}/api",
