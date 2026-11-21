@@ -2462,16 +2462,19 @@ def token_from_store(
     if bounded_keychain:
         if not _is_macos():
             return "", "keychain-unavailable"
-        return _bounded_keychain_token(account)
+        return _bounded_keychain_token(account, home)
     if _is_macos():
         return _token_from_keychain(account)
     return _token_from_file(home, account)
 
 
-def _bounded_keychain_token(account: str) -> tuple[str, str]:
+def _bounded_keychain_token(account: str, home: Path) -> tuple[str, str]:
     """Read the same exact item with bounded capture, without another store attempt."""
+    if not home.is_absolute() or "\0" in str(home):
+        return "", "token-unreadable"
+    keychain = home / "Library" / "Keychains" / "login.keychain-db"
     command = [SECURITY_BIN, "find-generic-password", "-s", SCOPED_KEYCHAIN_SERVICE,
-               "-a", account, "-w"]
+               "-a", account, "-w", str(keychain)]
     deadline = time.monotonic() + 5.0
     child = None
     try:

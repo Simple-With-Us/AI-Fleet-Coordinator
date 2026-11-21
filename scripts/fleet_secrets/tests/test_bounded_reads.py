@@ -891,9 +891,13 @@ class DeclaredConsumerReaderTests(unittest.TestCase):
         self.home = Path(self.temp.name)
         self.home.chmod(0o700)
         self.declaration = self.home / "consumer.json"
-        self.store = self.home / "consumer-ro"
+        self.store = self.home / "Library" / "Keychains" / "login.keychain-db"
+        self.store.parent.mkdir(parents=True, mode=0o700)
         self.store.write_text(self.sample)
         self.store.chmod(0o600)
+        self.alternate_keychain = self.home / "alternate.keychain-db"
+        self.alternate_keychain.write_text(self.sample)
+        self.alternate_keychain.chmod(0o600)
         self.selection = {
             "schemaVersion": 1, "consumer": "fixture-reader", "project": "fleet-ops",
             "projectId": self.project, "environment": "prod", "secretPath": "/operator-registry",
@@ -915,14 +919,19 @@ class DeclaredConsumerReaderTests(unittest.TestCase):
         # Change only the provider origin in a private source fixture so the isolated
         # worker executes the canonical implementation without accepting an override.
         worker = self.home / "fleet_infisical.py"
-        worker.write_text(Path(core.__file__).read_text().replace(
-            'API_BASE = "https://app.infisical.com/api"', 'API_BASE = ' + repr(self.env[core.ENV_API])
-        ))
+        source = Path(core.__file__).read_text()
+        origin_needle = 'API_BASE = "https://app.infisical.com/api"'
+        self.assertEqual(source.count(origin_needle), 1, "loopback fixture must replace exactly one origin")
+        worker.write_text(source.replace(origin_needle, 'API_BASE = ' + repr(self.env[core.ENV_API])))
         security = self.home / "security"
         security.write_text(
             "#!" + sys.executable + "\nimport sys\nfrom pathlib import Path\n"
-            "assert sys.argv[1:] == ['find-generic-password','-s','infisical-service-token','-a','consumer-ro','-w']\n"
-            "sys.stdout.write(Path(__file__).with_name('consumer-ro').read_text())\n"
+            "args = sys.argv[1:]\n"
+            "assert args[:6] == ['find-generic-password','-s','infisical-service-token','-a','consumer-ro','-w']\n"
+            "assert len(args) in (6, 7)\n"
+            "selected = Path(args[6]) if len(args) == 7 else Path(__file__).with_name('alternate.keychain-db')\n"
+            "try:\n    sys.stdout.write(selected.read_text())\n"
+            "except FileNotFoundError:\n    sys.exit(44)\n"
         )
         security.chmod(0o700)
         for patch in (
@@ -961,6 +970,32 @@ class DeclaredConsumerReaderTests(unittest.TestCase):
         code, out, err = self.run_reader()
         self.assertEqual((code, out), (4, ""))
         self.assertEqual(len(self.calls), 1)
+
+    def test_login_keychain_is_pinned_and_alternate_search_item_cannot_satisfy_it(self):
+        prefix = [str(self.home / "security"), "find-generic-password", "-s",
+                  "infisical-service-token", "-a", "consumer-ro", "-w"]
+        # The synthetic search list really has a usable alternate item.  An
+        # unpinned call would succeed, which makes the refusal below meaningful.
+        unpinned = subprocess.run(
+            prefix, capture_output=True, text=True, check=True, env={"PATH": os.defpath},
+        )
+        self.assertEqual(unpinned.stdout, self.sample)
+        with mock.patch.object(core.subprocess, "Popen", wraps=core.subprocess.Popen) as calls:
+            self.assertEqual(self.run_reader("names")[:2], (0, "A_KEY\n"))
+        self.assertEqual(calls.call_args.args[0], [*prefix, str(self.store)])
+
+        self.calls.clear()
+        self.store.unlink()
+        with mock.patch.object(core.subprocess, "Popen", wraps=core.subprocess.Popen) as calls:
+            self.assertEqual(self.run_reader()[:2], (4, ""))
+        self.assertEqual(calls.call_count, 1, "missing login item must not try another store")
+        self.assertEqual(calls.call_args.args[0], [*prefix, str(self.store)])
+        self.assertEqual(self.calls, [], "missing login item must precede provider access")
+
+        self.store.write_text("st." + secrets.token_urlsafe(40))
+        self.store.chmod(0o600)
+        self.assertEqual(self.run_reader()[:2], (4, ""))
+        self.assertEqual(len(self.calls), 1, "different login item must fail at token metadata")
 
     def test_names_and_doctor_are_strict_metadata_only(self):
         for verb in ("names", "doctor"):

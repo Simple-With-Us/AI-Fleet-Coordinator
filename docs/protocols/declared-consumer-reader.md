@@ -30,7 +30,7 @@ The absolute declaration path is walked through held descriptors without followi
 
 The declared route refuses `--account`, ambient authentication bindings, folder-binding markers, and API overrides, including empty markers.  Existing project-ID metadata may resolve the requested project, but its result must equal the declaration; the declaration never replaces the resolver.  The provider environment contains only prod and the exact folder, and uses the canonical provider origin.
 
-The shared `token_from_store(..., bounded_keychain=True)` route reads only the named login Keychain service/account, with a five-second maximum and 8 KiB stdout capture limit.  Stderr is discarded.  It refuses other platforms and never falls back to a file, another account, a session, or an environment token.  The unselected store API keeps its existing behavior.
+The shared `token_from_store(..., bounded_keychain=True)` route reads only the named service/account in the caller home's `Library/Keychains/login.keychain-db`, passed explicitly to `security` without consulting the keychain search list.  It has a five-second maximum and 8 KiB stdout capture limit.  Stderr is discarded.  It refuses other platforms and never falls back to a file, another keychain or account, a session, or an environment token.  The unselected store API keeps its existing behavior.
 
 The existing token-metadata request verifies exact live ID, name, project, prod folder, read permission, and finite future expiry before any value request.  A conflicting `_id` is refused.  Expected and live expiry must represent the same instant.  There is no second token-metadata request for identity verification.
 
