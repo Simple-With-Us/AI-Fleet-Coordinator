@@ -79,6 +79,25 @@ class Provider(BaseHTTPRequestHandler):
             self._send(200, metadata)
             return
         parsed = urlsplit(self.path)
+        if parsed.path == "/api/v3/secrets/raw":
+            path = parse_qs(parsed.query).get("secretPath", [""])[0]
+            self.requests.append(f"folder:{path}")
+            if auth != "Bearer " + FIXTURE_CREDENTIAL or path not in self.allowed_paths:
+                self._send(404, {})
+                return
+            self._send(200, {"secrets": [
+                {
+                    "secretKey": name,
+                    "secretValue": value,
+                    "secretValueHidden": False,
+                    "type": "shared",
+                    "workspace": PROJECT,
+                    "environment": "prod",
+                    "secretPath": path,
+                }
+                for name, value in VALUES.items()
+            ]})
+            return
         if not parsed.path.startswith("/api/v3/secrets/raw/"):
             self._send(404, {})
             return
@@ -215,6 +234,27 @@ class IsolatedInfisicalLoaders(unittest.TestCase):
         self.assertTrue(result.stdout == VALUES["HEALTH_HMAC_KEY"])
         self.assertEqual(Provider.metadata_requests, ["metadata"])
         self.assertEqual(Provider.requests, ["HEALTH_HMAC_KEY:/"])
+
+    def test_actual_doctor_uses_http_without_executing_discoverable_issuer_cli(self):
+        trap = Path(self.home.name) / "infisical"
+        trap.write_text('#!/bin/sh\n: > "$0.started"\nexit 99\n')
+        trap.chmod(0o700)
+        os.environ["PATH"] = self.home.name
+        result = self.run_cli("doctor", "--json", "--project", "fleet-ops", "--path", "/")
+        self.assertEqual(result.returncode, 0)
+        report = json.loads(result.stdout)
+        self.assertTrue(report["cli_present"])
+        self.assertIsNone(report["cli_version"])
+        self.assertTrue(report["ok"])
+        self.assertTrue(report["fetch_names_ok"])
+        self.assertEqual(report["auth_mode"], "token")
+        self.assertEqual(report["names_count"], len(VALUES))
+        self.assertFalse(Path(str(trap) + ".started").exists())
+        self.assertEqual(Provider.metadata_requests, ["metadata"])
+        self.assertEqual(Provider.requests, ["folder:/"])
+        self.assertEqual(Provider.health_requests, [])
+        for value in (FIXTURE_CREDENTIAL, *VALUES.values()):
+            self.assertFalse(value in result.stdout + result.stderr, "fixture value escaped")
 
     def test_synced_health_value_keeps_precedence_without_a_provider_read(self):
         os.environ["HEALTH_HMAC_KEY"] = VALUES["HEALTH_HMAC_KEY"]
