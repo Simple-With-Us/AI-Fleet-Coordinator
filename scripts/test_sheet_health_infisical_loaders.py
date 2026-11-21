@@ -27,6 +27,7 @@ assert WORKER_SPEC and WORKER_SPEC.loader
 WORKER_SPEC.loader.exec_module(worker)
 
 FIXTURE_CREDENTIAL = "st.test-only-grok-key"
+BAD_INPUT = "st.invalid-test-binding"
 PROJECT = "12345678-1234-1234-1234-123456789abc"
 VALUES = {
     "HEALTH_HMAC_KEY": "synthetic-health-key",
@@ -252,7 +253,7 @@ class IsolatedInfisicalLoaders(unittest.TestCase):
             hostile = Path(temp)
             (hostile / "fleet_infisical.py").write_text("raise AssertionError('wrong client')\n")
             (hostile / "fleet_infisical_cli.py").write_text("raise AssertionError('wrong CLI')\n")
-            bad_env = dict(os.environ, INFISICAL_TOKEN="st.invalid-test-binding", PYTHONPATH=temp)
+            bad_env = dict(os.environ, INFISICAL_TOKEN=BAD_INPUT, PYTHONPATH=temp)
             result = subprocess.run(
                 [sys.executable, "-I", str(ROOT / "fleet_infisical_cli.py"), "get", "HEALTH_HMAC_KEY", "--path", "/", "--project", "fleet-ops"],
                 cwd=hostile,

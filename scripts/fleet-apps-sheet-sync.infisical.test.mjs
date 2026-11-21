@@ -25,7 +25,7 @@ test.before(async () => {
       res.writeHead(status, { "content-type": "application/json", "content-length": raw.length });
       res.end(raw);
     };
-    if (req.url === "/api/v2/service-fixtureCredential") {
+    if (req.url === "/api/v2/service-token") {
       if (req.headers.authorization !== `Bearer ${fixtureCredential}`) return send(401, {});
       return send(200, {
         workspace: project,
@@ -120,7 +120,7 @@ test("an explicit environment value still wins without a provider call", () => {
   delete process.env.GOOGLE_SHEETS_SA;
 });
 
-test("missing or invalid service-fixtureCredential bindings return no credential value", async () => {
+test("missing or invalid service-token bindings return no credential value", async () => {
   for (const value of [undefined, "st.invalid-test-binding"]) {
     const childEnv = { ...process.env };
     if (value === undefined) delete childEnv.INFISICAL_TOKEN;
