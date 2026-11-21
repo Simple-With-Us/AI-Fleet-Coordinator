@@ -1,48 +1,47 @@
 # Control Coolify Direct Reader
 
-Refs AFC-797, child of AFC-785.  This is a source change; it does not install a payload, qualify a grant, contact a live provider or perform a control action.
+Refs AFC-797, child of AFC-785.  This record describes the final source composition and offline verification; it does not claim payload installation, live consumer acceptance or a deployment.
 
-## Change
+## Current Contract
 
-The control helper reads only `COOLIFY_API_TOKEN` from Fleet-OPS prod `/coolify` through the canonical bounded named reader.  It no longer discovers or executes a separately installed fleet-secrets application.
+The control helper reads only `COOLIFY_DEPLOY_ONLY` from Fleet-OPS `prod` `/coolify-deploy-only-token` through the canonical bounded named reader.  It retains the existing `FLEET_OPS_CONTROL_INFISICAL_TOKEN` process binding and protected `~/.config/fleet-tools/ops-control.env` parser.  A valid file wins over the process binding; malformed, unowned, shared or symlinked files refuse.  A missing own binding never selects another consumer's token, a writer, machine identity, CLI login or retired flat file.
 
-The helper retains its existing `FLEET_OPS_CONTROL_INFISICAL_TOKEN` process binding and protected `~/.config/fleet-tools/ops-control.env` parser.  A valid file still wins over the process binding; malformed, unowned, shared or symlinked files refuse.  An absent own binding never selects another consumer's token, a writer, machine identity, CLI login or retired flat file.
+The fixed adjacent `fleet_infisical.py` is read through descriptor, no-follow, ownership, mode and size checks.  Its private module handle carries the actual adjacent path for the canonical isolated worker and ignores public module-cache and executable-path substitutes.  No separately installed secrets application, second client or persistent process is needed.
 
-The shared source is the fixed adjacent `fleet_infisical.py`, read through the helper's existing descriptor, no-follow, ownership, mode and size checks.  The private module handle carries the actual adjacent path for the canonical isolated worker and ignores public module-cache and executable-path substitutes.  No second client or persistent process is added.
+The named read is bounded to 30 seconds and an 8 KiB result.  It requires strict record provenance and a read-only grant for the exact project, `prod` environment and folder.  The shared verifier accepts a valid future expiry or explicit non-expiring metadata for this read-only path; missing or invalid expiry refuses.  Explicit non-prod configuration refuses.  The project coordinate is resolved by the canonical helper, never embedded or inferred from another grant.
 
-The operation is bounded to 30 seconds and an 8 KiB result, requests one exact name, and requires strict record provenance and a read-only finite-expiry grant for the exact project, prod environment and folder.  Explicit non-prod configuration refuses.  The existing Fleet-OPS project coordinate is resolved by the canonical helper; no project ID is embedded or inferred from another grant.
+Redeploy plans contain `POST` and the path built from `/api/v1/deploy` plus the URL-encoded `uuid` query parameter.  Plans read no credential and send no request.  Execution sends one empty-body POST with the token only in the authorization header.  Approval signatures bind the exact returned plan bytes and hash; the updated signed vectors and Swift expectations use the same POST contract.  The literal executable signed-vector transcript in `docs/muster-ios/server-route-spec.md` retains its historical GET snapshot for independent verification; the current helper and generated `scripts/fixtures/muster-vectors-v5.json` are authoritative for the POST plan and its hash, as explained in the adjacent design document.
 
-Plans still read no authentication and contact no provider.  Read failures have fixed safe diagnostics and remain known credential failures before the Coolify HTTP request.  The existing request-sent uncertainty handling, approval/nonce discipline, action lock, audit and GUI wire meanings are unchanged.  A successful redeploy still means `submitted`, not verified healthy.
+`--check-token` uses the same protected binding and strict named read, then sends an empty-body POST naming the fixed no-resource probe UUID.  Only HTTP 404 with exactly the parsed object `{"message":"No resources found."}` proves acceptance.  Generic 200 responses, route/proxy 404s, extra or duplicate JSON keys, substring matches, invalid JSON and redirects fail.  HTTP responses have a 64 KiB limit and a deadline; proxies and redirects are disabled, and response bodies never become diagnostics.
 
-## Payload And Verification
+Credential-read failures have fixed safe diagnostics and are known failures before a Coolify request.  Once a response has arrived, a body-read failure remains a potentially sent request: the signed approval path reports and audits `unknown` once.  The approval/nonce discipline, action lock, audit and existing operator-settings behavior remain intact.  A successful redeploy means `submitted`, not verified healthy.
 
-The existing resource-control installer already ships the exact canonical reader beside the control helper.  Its finite inventory is unchanged.  The reader requires a protected payload; a group-writable source checkout is not a qualified runtime install.
+## Offline Verification
 
-Tests cross the actual disposable worker and loopback provider metadata/named-record verifier.  They cover exact successful reads, own-binding precedence, rejected ambient credentials, custody failures, wrong scope/project/environment/access, missing or invalid expiry, strict row failures, absence, whitespace, result size and the distinction between a credential-read timeout and an actually sent Coolify request.
+Synthetic credential tests cross the actual isolated worker and loopback metadata/named-record verifier.  The copied payload is tested with an empty executable search path, an untrusted working directory and a preloaded foreign public module.  Missing or broken reader payloads fail closed before provider or Coolify access, and no writer state is created.
 
-The copied payload is exercised with Python isolation, an empty executable search path, an untrusted working directory and a preloaded foreign public module.  A two-file read-only copy succeeds without the compatibility package or writer ledger.  Missing/broken reader payloads fail closed before provider or Coolify access; the test checks no writer state is created.  All provider and credential data in these tests are synthetic.
+Real local HTTP tests verify the POST method, empty body, exact no-resource response, rejection cases, response size/deadline and uncertainty after an actual POST receives a response.  A signed approval test verifies that a later read failure yields one `unknown` audit result.  All provider and credential data are synthetic.
 
-Commands:
+Final source verification passed:
 
-```text
-cd scripts && python3 -m unittest test_fleet_ops_control
-cd scripts/hetzner && python3 -m unittest test_install_resource_control
-cd scripts && python3 -m unittest fleet_secrets.tests.test_bounded_reads
-```
+- `python3 scripts/test_fleet_ops_control.py`: 365 tests.
+- `python3 scripts/test_muster_approval.py`: 524 tests.
+- `python3 scripts/hetzner/test_install_resource_control.py`: 30 tests.
+- `python3 scripts/make_muster_vectors.py --check`: signed vectors match the actual generator.
+- From `docs/muster-ios`, `python3 check_vectors_v5.py`: zero failures.
+- `python3 muster/script/make_operator_settings_fixture.py --check`: all 15 receipt cases and producer/schema hashes match.
+- `python3 muster/script/test_operator_settings_fixture.py`: two tests.
 
-These passed 315 control tests, 21 installer tests and 20 shared bounded-reader tests.  The control suite includes the real scoped-reader credential cases; these counts describe the named suites, not fleet-wide runtime acceptance.
+The settings wire fixture was regenerated from the actual final helper, preserving its typed cases and native fields.  These results establish source/test behavior, not runtime acceptance.
 
-## Gates
+## Remaining Gates
 
-- Merge the canonical strict/bounded reader dependency and complete source CI/review before this unit lands.
-- Verify this control consumer's actual Fleet-OPS prod `/coolify` read-only finite-expiry grant, registry metadata and existing protected binding before activation.  The source tests do not prove these facts.
-- Separately approve and verify the managed copied payload and its normal authorized control/read-only diagnostic behavior.  Preserve the working installed route until acceptance is established; no install, service restart or live `--check-token` is performed by this source unit.
-- When root composes this change into the settings backend, regenerate and verify the actual helper wire fixture because `fleet-ops-control.py` is one of its producer files.  Do not manually rewrite another lane's fixture metadata.
-- Parent AFC-785 remains active; global application retirement, the separately observed retired RAG fallback and draft native CODEX delivery are not completed here.
+- Complete current-head review and required source CI before landing.
+- Verify the actual consumer's exact grant, registry metadata, protected binding, account/home and managed copied payload separately before activation.  Offline fixtures do not prove those facts.
+- Preserve the working installed route until its replacement is accepted; source composition alone performs no installation, service restart, live token check or deployment.
+- Refresh the actual settings wire fixture whenever its helper producer changes; never manually rewrite another lane's fixture metadata.
+- Keep parent AFC-785 and unrelated retirement or native-delivery work separate from this unit's completion.
 
+## History
 
-## Deploy-Only Contract Composition
-
-The current control consumer reads only `COOLIFY_DEPLOY_ONLY` from Fleet-OPS `prod` `/coolify-deploy-only-token` through its existing protected `FLEET_OPS_CONTROL_INFISICAL_TOKEN` binding.  Redeploy plans and execution use POST, and `--check-token` probes that route with the fixed no-resource UUID rather than requesting version information.  It accepts only Coolify's exact application JSON no-resource response.  The bounded strict canonical reader, credential custody, fixed failure diagnostics and newer operator-settings paths remain intact.
-
-This source composition draws the deploy contract from PR #2339 without taking its unrelated pause-control work or rewriting its unique history.  Offline HTTP tests and signed-plan vectors cover the contract; they do not prove installation, private-consumer acceptance or a real deployment.  The dated source-audit statements above remain historical evidence.
+The initial AFC-797 source audit replaced external secrets-application discovery with the canonical bounded reader.  The later composition takes the deploy-only binding and POST contract from PR #2339 while preserving its unrelated pause-control work and unique history.  The current contract and verification above supersede the earlier candidate's folder, secret-name and test-count descriptions.

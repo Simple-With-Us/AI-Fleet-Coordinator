@@ -175,6 +175,8 @@ The two server agents, `muster_spool.py` and the shared `muster_trust_files.py` 
 - **Runs only with an approval:**  the helper checks the device's approval key on the stored list and the two-minute window before it takes `ops-control.lock`;  then, under the lock, it re-reads the list (refusing `trust_list_changed` if it moved), checks the ledger, takes the runs rate step, records the approval nonce durably, and runs only if its own plan hashes to the approved hash.
 - **Signs every answer** with its own key (made in Milestone 5).  Results and verified refusals name the job, both nonces, the device and the plan hash, so each answer is bound to one approval.  A refusal carries job fields as verified only after the approval's signature has checked, and otherwise only as `claimed`.
 
+The current redeploy contract is an empty-body POST to `/api/v1/deploy` with the resource UUID as a URL-encoded query parameter.  `scripts/fleet-ops-control.py` and its generated signed `scripts/fixtures/muster-vectors-v5.json` define the current POST plan bytes and hash; the phone signs the plan returned by that helper.  The executable signed-vector transcript embedded in `server-route-spec.md` remains a historical snapshot that records GET for redeploy.  Its literal signed examples are preserved for the independent transcript checker; they do not override the current helper or generated POST fixture.  `docs/rollouts/afc-797-control-coolify-reader.md` records the deploy-only credential contract and final offline verification.
+
 Every server seat can still run the `--from-ssh` entry, read the helper key, or rewrite the trust list and ledger in jay's state.  That is the out-of-scope class;  none of the in-scope attackers is jay.
 
 ### Which Server Report Is Canonical
