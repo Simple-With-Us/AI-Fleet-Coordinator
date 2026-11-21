@@ -1009,6 +1009,7 @@ class BootstrapTests(unittest.TestCase):
             ["fleet-recall-service/server.py", "fleet_infisical.py", "fleet_rag/__init__.py"],
         )
         self.assertTrue((work / "app" / "fleet-recall-service" / "server.py").is_file())
+        self.assertEqual((work / "app/simple_tools/secretscan.py").read_bytes(), (SERVICE_DIR.parent / "simple_tools/secretscan.py").read_bytes())
         self.assertTrue((work / "app" / "fleet_rag" / "__init__.py").is_file())
         self.assertFalse((work / "app" / "fleet_secrets").exists())
         self.assertFalse((work / "app" / "fleet-secrets").exists())
@@ -1096,6 +1097,24 @@ class BootstrapTests(unittest.TestCase):
         copies = [line for line in docker.splitlines() if line.startswith("COPY ") and "fleet_secrets" in line]
         self.assertEqual(copies, [])
         self.assertIn("COPY fleet_infisical.py /app/", docker)
+        self.assertIn("COPY simple_tools/secretscan.py /app/simple_tools/secretscan.py", docker)
+
+    def test_missing_scanner_fails_even_when_an_old_scanner_exists(self):
+        source = self.www / "missing-scanner.tgz"
+        prefix = "fixture/scripts/"
+        _tgz(source, {
+            prefix + "fleet-recall-service/server.py": b"# stub\n",
+            prefix + "fleet_infisical.py": (SERVICE_DIR.parent / "fleet_infisical.py").read_bytes(),
+            **{prefix + "fleet_secrets/" + name: (SERVICE_DIR.parent / "fleet_secrets" / name).read_bytes()
+               for name in ("__init__.py", "core.py")},
+        })
+        work = pathlib.Path(tempfile.mkdtemp(prefix="missing-scanner-", dir=self.tmp.name))
+        package = work / "app/simple_tools"
+        package.mkdir(parents=True)
+        (package / "secretscan.py").write_text("# stale scanner must not satisfy a source package\n")
+        proc, _ = self.run_bootstrap(None, RECALL_GITLEAKS_SKIP="1", RECALL_TARBALL=str(source), RECALL_APP_DIR=str(work / "app"))
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("credential scanner missing from source; aborting", proc.stdout)
 
     def test_download_failure_continues_only_with_explicit_opt_out(self):
         proc, work = self.run_bootstrap(self.base + "/missing.tgz", RECALL_GITLEAKS_REQUIRED="0")
