@@ -1261,14 +1261,12 @@ class TestApiProvider(unittest.TestCase):
                 response.status = 200
                 with mock.patch.object(core, "_opener") as opener:
                     opener.return_value.open.return_value = response
-                    result = core._api_json(
-                        "GET", "/v2/service-token", "synthetic-binding", None, env
-                    )
+                    result = core._api_json("GET", "/v2/service-token", "fixture", None, env)
                 self.assertEqual(result, (200, {"ok": True}))
                 request = opener.return_value.open.call_args.args[0]
                 self.assertIsInstance(request, core.urllib.request.Request)
                 self.assertEqual(request.full_url, expected + "/v2/service-token")
-                self.assertEqual(request.get_header("Authorization"), "Bearer synthetic-binding")
+                self.assertEqual(request.get_header("Authorization"), "Bearer fixture")
                 self.assertEqual(core._write_provider(env), expected)
 
     def test_writer_normalization_compatibility_is_separate_from_strict_reader_syntax(self):
