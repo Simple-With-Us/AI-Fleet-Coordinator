@@ -50,6 +50,7 @@ else:
 
 wanted = ("fleet_rag/", "fleet-recall-service/")
 verifier_files = ("fleet_infisical.py",)
+scanner_files = ("simple_tools/secretscan.py",)
 n = 0
 os.makedirs(app, exist_ok=True)
 with tarfile.open(tarball, "r:gz") as t:

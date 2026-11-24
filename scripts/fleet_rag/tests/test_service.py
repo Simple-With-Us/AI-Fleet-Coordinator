@@ -946,6 +946,7 @@ class BootstrapTests(unittest.TestCase):
             "AI-Fleet-Coordinator-main/scripts/fleet_rag/__init__.py": b"__version__ = 'test'\n",
             "AI-Fleet-Coordinator-main/scripts/fleet-recall-service/server.py": b"# stub\n",
             "AI-Fleet-Coordinator-main/scripts/fleet_infisical.py": (SERVICE_DIR.parent / "fleet_infisical.py").read_bytes(),
+            "AI-Fleet-Coordinator-main/scripts/simple_tools/secretscan.py": (SERVICE_DIR.parent / "simple_tools/secretscan.py").read_bytes(),
             # The retired CLI package and its binary are in the source and must not ship.
             "AI-Fleet-Coordinator-main/scripts/fleet_secrets/__init__.py": b"raise AssertionError('must not ship')\n",
             "AI-Fleet-Coordinator-main/scripts/fleet_secrets/core.py": b"raise AssertionError('must not ship')\n",
@@ -997,8 +998,8 @@ class BootstrapTests(unittest.TestCase):
     def test_installs_gitleaks_from_release_tarball(self):
         proc, work = self.run_bootstrap(self.base + "/gitleaks_8.30.1_linux_arm64.tar.gz")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("bootstrap: extracted 3 files", proc.stdout)
-        # Only the shared verifier library, the service and fleet_rag ship.
+        self.assertIn("bootstrap: extracted 4 files", proc.stdout)
+        # Only the shared verifier library, the credential scanner, the service and fleet_rag ship.
         shipped = sorted(
             str(p.relative_to(work / "app"))
             for p in (work / "app").rglob("*")
@@ -1006,7 +1007,7 @@ class BootstrapTests(unittest.TestCase):
         )
         self.assertEqual(
             shipped,
-            ["fleet-recall-service/server.py", "fleet_infisical.py", "fleet_rag/__init__.py"],
+            ["fleet-recall-service/server.py", "fleet_infisical.py", "fleet_rag/__init__.py", "simple_tools/secretscan.py"],
         )
         self.assertTrue((work / "app" / "fleet-recall-service" / "server.py").is_file())
         self.assertEqual((work / "app/simple_tools/secretscan.py").read_bytes(), (SERVICE_DIR.parent / "simple_tools/secretscan.py").read_bytes())
@@ -1045,6 +1046,7 @@ class BootstrapTests(unittest.TestCase):
             prefix + "fleet_rag/infisical_settings.py": (SERVICE_DIR.parent / "fleet_rag/infisical_settings.py").read_bytes(),
             prefix + "fleet-recall-service/server.py": b"# bootstrap fixture\n",
             prefix + "fleet_infisical.py": (SERVICE_DIR.parent / "fleet_infisical.py").read_bytes(),
+            prefix + "simple_tools/secretscan.py": (SERVICE_DIR.parent / "simple_tools/secretscan.py").read_bytes(),
             prefix + "fleet_secrets/__init__.py": b"raise AssertionError('must not ship')\n",
             prefix + "fleet_secrets/core.py": b"raise AssertionError('must not ship')\n",
             prefix + "fleet_secrets/cli.py": b"raise AssertionError('must not ship')\n",
@@ -1105,8 +1107,6 @@ class BootstrapTests(unittest.TestCase):
         _tgz(source, {
             prefix + "fleet-recall-service/server.py": b"# stub\n",
             prefix + "fleet_infisical.py": (SERVICE_DIR.parent / "fleet_infisical.py").read_bytes(),
-            **{prefix + "fleet_secrets/" + name: (SERVICE_DIR.parent / "fleet_secrets" / name).read_bytes()
-               for name in ("__init__.py", "core.py")},
         })
         work = pathlib.Path(tempfile.mkdtemp(prefix="missing-scanner-", dir=self.tmp.name))
         package = work / "app/simple_tools"
