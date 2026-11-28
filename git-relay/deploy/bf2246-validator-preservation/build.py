@@ -23,11 +23,11 @@ import re
 from pathlib import Path
 
 BEFORE = "97cac773211630c55e8bf507b47cd6ee6b7c2167505721388c73ad3849437fb0"
-AFTER = "3b953d6874f12437e79a71fa5d99f69c51ed3fc0b39b2c364e82239756188e4e"
+AFTER = "8df3bbca4ee08d5d30624efa948d7aab094e3ad3a86cb7066ca334b82acd8fed"
 DEFAULT_NAME = "bf2246-validator-preservation"
 TRANSACTIONS = "/opt/git-relay/transactions"
 NAME = re.compile(r"bf2246-validator-preservation(?:-a[0-9]{2,3})?")
-PROOF_TEMPLATE = "fb93111d29dfa094e092f4f87ef0a25cd75f770756c1854960dd923caeee0dd5"
+PROOF_TEMPLATE = "330e85646b1b0f03afc69cd8267263345bde90deca7672666c83f3ad82ec745e"
 MODULES = {
     "__init__.py": "e9c5519a796eab24d04e416e5bd30598015b5a03c09141d856a39d898d92c423",
     "deploy_guard.py": "536787ce91394b13e11620785d3a781aaac8ab8f38d5e7fa25757d82eba0d262",

@@ -9,7 +9,7 @@ The fixed transaction family preservation-pairs-2426 replaces only
 `3f72088feb8e69b29431fb8811a4a29d3c0e5c51cbed947de34cecf2783323a3` (the
 image installed by the Nov 24, 2026 transaction, byte-identical to the
 `origin/main` blob after #2513) to
-`3b953d6874f12437e79a71fa5d99f69c51ed3fc0b39b2c364e82239756188e4e` (the
+`8df3bbca4ee08d5d30624efa948d7aab094e3ad3a86cb7066ca334b82acd8fed` (the
 reviewed module carrying the exact-pair admission fix: a registered record
 admits its own owner-approved result bytes, which the AFC-793 recall pair
 requires).  The registry content is unchanged: the #2424 AFC-797 tuple, the
