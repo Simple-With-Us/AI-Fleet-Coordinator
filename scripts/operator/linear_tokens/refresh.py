@@ -125,7 +125,14 @@ def write_cached(cache_dir, seat, record, previous=None):
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(json.dumps(merged))
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, final)
+    dfd = os.open(d, os.O_RDONLY)
+    try:
+        os.fsync(dfd)
+    finally:
+        os.close(dfd)
 
 
 def needs_refresh(record, now=None, margin_days=REFRESH_MARGIN_DAYS):
