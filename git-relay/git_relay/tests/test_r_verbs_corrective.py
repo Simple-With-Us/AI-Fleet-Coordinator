@@ -797,6 +797,66 @@ class MergeGuardedTests(unittest.TestCase):
             )
 
 
+class MergeUnresolvedThreadsTests(unittest.TestCase):
+    """OPS-1134: a 405 on merge is named when open review threads are the cause."""
+
+    @staticmethod
+    def graph(*pages):
+        return [
+            {
+                "data": {
+                    "repository": {
+                        "pullRequest": {
+                            "reviewThreads": {
+                                "pageInfo": {"hasNextPage": more, "endCursor": "c1" if more else None},
+                                "nodes": [{"isResolved": r} for r in flags],
+                            }
+                        }
+                    }
+                }
+            }
+            for flags, more in pages
+        ]
+
+    def run_merge(self, replies):
+        class C(Client):
+            def _call(self, method, path, payload=None, bearer=None, **kw):
+                self.calls.append((method, path, payload, bearer))
+                reply = self.replies.pop(0)
+                if isinstance(reply, Exception):
+                    raise reply
+                return reply
+
+        c = C(*replies)
+        from git_relay.workflow_verbs import WorkflowVerbs
+
+        s = WorkflowVerbs(c, Policy(), "swu-wise", "own", "swu-wise", "wf_merge_guarded", REPO)
+        args = {"repo": REPO, "number": 7, "method": "squash", "expected_head_sha": SHA}
+        return s, c, args
+
+    def test_405_with_open_thread_on_a_later_page_is_named(self):
+        s, c, args = self.run_merge(
+            [RelayGitHubError(405, "x")] + self.graph(([True] * 5, True), ([True, False], False))
+        )
+        with self.assertRaises(Refused) as ctx:
+            s.run("wf_merge_guarded", args)
+        self.assertEqual(str(ctx.exception), "merge was refused: unresolved review threads")
+        self.assertEqual([x[0] for x in c.calls], ["PUT", "POST", "POST"])
+
+    def test_405_without_open_threads_or_unreadable_threads_keeps_the_provider_error(self):
+        for tail in (self.graph(([True, True], False)), [RelayGitHubError(502, "x")]):
+            s, c, args = self.run_merge([RelayGitHubError(405, "x")] + tail)
+            with self.assertRaises(RelayGitHubError) as ctx:
+                s.run("wf_merge_guarded", args)
+            self.assertEqual(ctx.exception.status, 405)
+
+    def test_other_statuses_do_not_read_threads(self):
+        s, c, args = self.run_merge([RelayGitHubError(409, "x")])
+        with self.assertRaises(RelayGitHubError):
+            s.run("wf_merge_guarded", args)
+        self.assertEqual([x[0] for x in c.calls], ["PUT"])
+
+
 class LargeTextTests(unittest.TestCase):
     TEXT = "x" * 83854  # over the 40000 base cap, under the 100000 opt-in cap
 

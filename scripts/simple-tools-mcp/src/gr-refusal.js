@@ -50,6 +50,7 @@ const BAD_REQUEST_REASONS = new Map([
   ["auto-merge was refused: the pull request is not mergeable", "bad_request_auto_merge_not_mergeable"],
   ["auto-merge was refused: the repository does not allow auto-merge", "bad_request_auto_merge_not_allowed"],
   ["auto-merge was refused: the base branch does not allow auto-merge", "bad_request_auto_merge_base_not_allowed"],
+  ["merge was refused: unresolved review threads", "bad_request_merge_unresolved_threads"],
   ["auto-merge is armed with a different method", "bad_request_auto_merge_method_mismatch"],
   ["base file unverifiable", "bad_request_base_unverifiable"],
   ["base commit unverifiable", "bad_request_base_unverifiable"],
@@ -279,6 +280,7 @@ const REASON_TEXT = Object.freeze({
   bad_request_auto_merge_not_mergeable: "GitHub refused the enable because the pull request is not mergeable.  Resolve the conflict or bring the base up, then enable auto-merge again.",
   bad_request_auto_merge_not_allowed: "GitHub refused the enable because this repository does not allow auto-merge.  Turn the setting on in the repository, or merge the pull request another way.",
   bad_request_auto_merge_base_not_allowed: "GitHub refused the enable because the base branch does not allow auto-merge.  Turn the setting on for that branch, or merge the pull request another way.",
+  bad_request_merge_unresolved_threads: "GitHub refused the merge because the pull request still has unresolved review threads.  Read every thread page with gr_wf_review_threads (follow hasNextPage), resolve the open ones, then merge again.",
   bad_request_auto_merge_method_mismatch: "A follow-up read shows auto-merge is on with a different merge method.  Read the pull request before enabling again.",
   bad_request_base_unverifiable: "The base the call pins (file, blob or commit) could not be verified:  the head moved, the blob id does not match, or the base is unreadable at that pin.  Read the current state, then send the call again with the fresh value.  Nothing was written.",
 });
