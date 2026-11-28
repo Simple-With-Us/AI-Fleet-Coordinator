@@ -268,4 +268,5 @@ test("OPS-1128: file verbs say sentence_gap covers the commit message only, neve
     assert.match(description, /file content is always written byte for byte/, name);
   }
   assert.doesNotMatch(HOSTED_TOOLS_BY_NAME.gr_wf_pr_edit.inputSchema.properties.sentence_gap.description, /byte for byte, so/);
+  assert.doesNotMatch(HOSTED_TOOLS_BY_NAME.gr_wf_git_commit_create.inputSchema.properties.sentence_gap.description, /file content is always written byte for byte/);
 });

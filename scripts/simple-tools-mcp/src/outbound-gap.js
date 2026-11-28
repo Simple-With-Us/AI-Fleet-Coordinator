@@ -100,7 +100,7 @@ export function withGapOption(tool) {
   return { ...tool, inputSchema: { ...schema, properties: { ...schema.properties, [SENTENCE_GAP_ARG]: option } } };
 }
 
-const FILE_WRITE_TOOLS = new Set(["gr_wf_file_put", "gr_wf_files_put", "gr_wf_file_patch", "gr_wf_file_rename", "gr_wf_file_delete", "gr_wf_git_commit_create"]);
+const FILE_WRITE_TOOLS = new Set(["gr_wf_file_put", "gr_wf_files_put", "gr_wf_file_patch", "gr_wf_file_rename", "gr_wf_file_delete"]);
 
 const storage = new AsyncLocalStorage();
 
