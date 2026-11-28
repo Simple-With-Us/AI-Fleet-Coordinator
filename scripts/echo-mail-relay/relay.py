@@ -188,8 +188,9 @@ def main():
     try: __import__('os').remove('/data/capture.jsonl')
     except OSError: pass
     os.umask(0o077)
-    if os.environ.get('ECHO_LISTENER_HMAC_KEY') and os.environ.get('ECHO_LISTENER_HMAC_KEY') == os.environ.get('ECHO_ZULIP_WEBHOOK_TOKEN'):
-        raise RuntimeError('Ingress credentials must differ')
+    for seat in DESTINATIONS:
+        if os.environ.get(seat+'_LISTENER_HMAC_KEY') and os.environ.get(seat+'_LISTENER_HMAC_KEY') == os.environ.get(seat+'_ZULIP_WEBHOOK_TOKEN'):
+            raise RuntimeError('Ingress credentials must differ')
     relay=Relay(os.environ.get('RELAY_DB','/data/outbox.sqlite'))
     def worker():
         while True:
