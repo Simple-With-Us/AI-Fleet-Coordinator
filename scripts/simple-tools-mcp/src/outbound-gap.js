@@ -92,8 +92,15 @@ export const githubToolName = (action) => `gr_${action}`;
 export function withGapOption(tool) {
   const schema = tool.inputSchema;
   if (!schema || typeof schema !== "object" || !schema.properties) return tool;
-  return { ...tool, inputSchema: { ...schema, properties: { ...schema.properties, [SENTENCE_GAP_ARG]: OPTION_SCHEMA } } };
+  // OPS-1128: the file and commit verbs gap only their commit message, never file content.
+  const fields = FILE_WRITE_TOOLS.has(tool.name) ? GITHUB_GAP_FIELDS[String(tool.name).replace(/^gr_/, "")] : null;
+  const option = fields
+    ? { ...OPTION_SCHEMA, description: `${OPTION_SCHEMA.description}  On this tool it applies to ${fields.join(", ")} only:  file content is always written byte for byte, so to write U+00A0 gaps into a file use gr_wf_file_put with content_b64.` }
+    : OPTION_SCHEMA;
+  return { ...tool, inputSchema: { ...schema, properties: { ...schema.properties, [SENTENCE_GAP_ARG]: option } } };
 }
+
+const FILE_WRITE_TOOLS = new Set(["gr_wf_file_put", "gr_wf_files_put", "gr_wf_file_patch", "gr_wf_file_rename", "gr_wf_file_delete", "gr_wf_git_commit_create"]);
 
 const storage = new AsyncLocalStorage();
 
