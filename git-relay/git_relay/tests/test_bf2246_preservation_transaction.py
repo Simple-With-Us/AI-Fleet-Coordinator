@@ -179,7 +179,9 @@ class BuildTests(unittest.TestCase):
                     ValueError, "finite recovery module drift: deploy_transaction.py"
                 ),
             ):
-                builder.build(root, before, output, CONFIG, POLICY, "bf2246-validator-preservation-a01")
+                builder.build(
+                    root, before, output, CONFIG, POLICY, "bf2246-validator-preservation-a01"
+                )
             self.assertFalse(output.exists())
 
     def test_output_directory_is_never_reused(self):
