@@ -263,7 +263,14 @@ class Tests(unittest.TestCase):
         s.run("wf_code_search", {"repo": REPO, "term": "relay_refused path:git-relay"})
         self.assertIn("relay_refused+path:git-relay+repo:" + REPO, c.calls[0][1])
         s.run("wf_code_search", {"repo": REPO, "term": "x extension:py language:python"})
-        for term in ("x repo:o/r", "x user:u", "x org:o", "x in:file", "path:git-relay", "x path:../a"):
+        for term in (
+            "x repo:o/r",
+            "x user:u",
+            "x org:o",
+            "x in:file",
+            "path:git-relay",
+            "x path:../a",
+        ):
             with self.assertRaises(Refused, msg=term):
                 s.run("wf_code_search", {"repo": REPO, "term": term})
         with self.assertRaises(Refused) as ctx:
