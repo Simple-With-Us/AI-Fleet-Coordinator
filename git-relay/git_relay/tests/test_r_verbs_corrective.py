@@ -808,7 +808,10 @@ class MergeUnresolvedThreadsTests(unittest.TestCase):
                     "repository": {
                         "pullRequest": {
                             "reviewThreads": {
-                                "pageInfo": {"hasNextPage": more, "endCursor": "c1" if more else None},
+                                "pageInfo": {
+                                    "hasNextPage": more,
+                                    "endCursor": "c1" if more else None,
+                                },
                                 "nodes": [{"isResolved": r} for r in flags],
                             }
                         }
