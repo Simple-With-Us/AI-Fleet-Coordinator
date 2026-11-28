@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-11-28 02:58 CST · timezone America/Chicago_
+_Generated 2026-11-28 15:05 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-11-28
 
-*21 PRs merged · 0 issues opened · 0 issues closed*
+*34 PRs merged · 0 issues opened · 0 issues closed*
 
 ### Merged PRs
 
@@ -26,16 +26,29 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#2641](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2641): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `Z Code` [#2643](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2643): JET-CHAT Reads JET's Records And Wake Keys Take Their Real Shapes _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2644](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2644): Correct native fallback host propagation fixture _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#2645](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2645): Wrap The Race-Case Call The Way Ruff Formats It _(by jaywedgeworth22)_
+- **AFC** [#2646](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2646): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Muse Code` [#2255](https://github.com/Simple-With-Us/BotFleet/pull/2255): BF-2718: Sync The Mac Info.plist With XcodeGen And Gate The Drift _(by jaywedgeworth22)_
 - **BF** `Muse Code` [#2256](https://github.com/Simple-With-Us/BotFleet/pull/2256): BF-2719: Canonicalize Temp Roots In The Gate-State Tests _(by jaywedgeworth22)_
 - **BF** `Muse Code` [#2260](https://github.com/Simple-With-Us/BotFleet/pull/2260): Add The Live P-BF-6 Status And Handoff Note _(by jaywedgeworth22)_
 - **C** `MiniMax` [#362](https://github.com/Simple-With-Us/Clutch/pull/362): C-144 follow-up: key the host push relay thread identity by engine _(by jaywedgeworth22)_
+- **C** `Instinct` [#363](https://github.com/Simple-With-Us/Clutch/pull/363): Autofix: pin callers to f8e13e6b (OpenRouter route) _(by jaywedgeworth22)_
+- **CL** `Instinct` [#354](https://github.com/Simple-With-Us/ContactLogo/pull/354): Autofix: pin callers to f8e13e6b (OpenRouter route) _(by jaywedgeworth22)_
+- **DD** `Instinct` [#614](https://github.com/Simple-With-Us/DealDex/pull/614): Autofix: pin callers to f8e13e6b (OpenRouter route) _(by jaywedgeworth22)_
 - **FL** `Instinct` `Claude` [#228](https://github.com/Simple-With-Us/FleetLink/pull/228): autofix caller: case-insensitive bot gate _(by jaywedgeworth22)_
+- **FL** `Instinct` [#229](https://github.com/Simple-With-Us/FleetLink/pull/229): Autofix: pin callers to f8e13e6b (OpenRouter route) _(by jaywedgeworth22)_
 - **HH** `Instinct` [#412](https://github.com/Simple-With-Us/HogHunter/pull/412): No secrets in files: gitignore, CI check, AGENTS.md rule _(by jaywedgeworth22)_
 - **HH** [#413](https://github.com/Simple-With-Us/HogHunter/pull/413): Add Docker prune rule to reclaim engine _(by jaywedgeworth22)_
+- **HH** `Instinct` [#416](https://github.com/Simple-With-Us/HogHunter/pull/416): Autofix: pin callers to f8e13e6b (OpenRouter route) _(by jaywedgeworth22)_
+- **PS** `Instinct` [#308](https://github.com/Simple-With-Us/Personal-Site/pull/308): Autofix: pin callers to f8e13e6b (OpenRouter route) _(by jaywedgeworth22)_
 - **SWU** `Instinct` [#119](https://github.com/Simple-With-Us/Simple-With-Us/pull/119): Autofix: add the standard autofix callers _(by jaywedgeworth22)_
+- **SWU** `Instinct` [#121](https://github.com/Simple-With-Us/Simple-With-Us/pull/121): Autofix: pin callers to f8e13e6b (OpenRouter route) _(by jaywedgeworth22)_
 - **ST** `Z Code` [#5493](https://github.com/Simple-With-Us/Socratic-Trade/pull/5493): ST-4690: sargable hourly notional + live universe manifest (owner merge) _(by jaywedgeworth22)_
+- **ST** `Instinct` [#5500](https://github.com/Simple-With-Us/Socratic-Trade/pull/5500): No secrets in files: gitignore, CI check, AGENTS.md rule _(by jaywedgeworth22)_
+- **ST** `Muse Assist` [#5505](https://github.com/Simple-With-Us/Socratic-Trade/pull/5505): [ROB] Residual stalls: sliced embed-stage stats, chunked SEC companyfacts ingest, yielding securities-import twins _(by jaywedgeworth22)_
 - **CC** `Instinct` [#561](https://github.com/Simple-With-Us/codecaps/pull/561): No secrets in files: gitignore, CI check, AGENTS.md rule _(by jaywedgeworth22)_
+- **CC** `Instinct` [#562](https://github.com/Simple-With-Us/codecaps/pull/562): Autofix: pin callers to f8e13e6b (OpenRouter route) _(by jaywedgeworth22)_
+- **CTS** `Instinct` [#429](https://github.com/Simple-With-Us/congress-trading-shared/pull/429): Autofix: pin callers to f8e13e6b (OpenRouter route) _(by jaywedgeworth22)_
 
 ## 2026-11-27
 
