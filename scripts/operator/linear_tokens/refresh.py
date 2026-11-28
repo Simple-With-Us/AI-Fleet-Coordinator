@@ -66,10 +66,14 @@ def mint(seat, loader, post=default_post):
     cid, secret = loader(seat)
     if not cid or not secret:
         raise LinearTokenError("no client credentials for seat " + seat)
-    body = urllib.parse.urlencode({
-        "grant_type": "client_credentials", "client_id": cid,
-        "client_secret": secret, "scope": SCOPE,
-    }).encode()
+    body = urllib.parse.urlencode(
+        {
+            "grant_type": "client_credentials",
+            "client_id": cid,
+            "client_secret": secret,
+            "scope": SCOPE,
+        }
+    ).encode()
     out = post(TOKEN_URL, body, {"Content-Type": "application/x-www-form-urlencoded"})
     token = out.get("access_token")
     granted = set((out.get("scope") or "").replace(",", " ").split())
@@ -80,15 +84,21 @@ def mint(seat, loader, post=default_post):
     except (KeyError, TypeError, ValueError):
         raise LinearTokenError("minted token for " + seat + " has no expiry") from None
     q = json.dumps({"query": "{viewer{name}}"}).encode()
-    v = post(GRAPHQL_URL, q, {"Content-Type": "application/json", "Authorization": "Bearer " + token})
+    v = post(
+        GRAPHQL_URL, q, {"Content-Type": "application/json", "Authorization": "Bearer " + token}
+    )
     name = ((v.get("data") or {}).get("viewer") or {}).get("name")
     if not name:
         raise LinearTokenError("minted token for " + seat + " does not identify an app user")
     now = time.time()
     return {
-        "access_token": token, "token_type": out.get("token_type", "Bearer"),
-        "expires_in": expires_in, "scope": out.get("scope"),
-        "minted_at": now, "expires_at": now + expires_in, "viewer": {"name": name},
+        "access_token": token,
+        "token_type": out.get("token_type", "Bearer"),
+        "expires_in": expires_in,
+        "scope": out.get("scope"),
+        "minted_at": now,
+        "expires_at": now + expires_in,
+        "viewer": {"name": name},
     }
 
 
@@ -163,8 +173,12 @@ def seat_status(record, now=None):
         state = "near_expiry"
     else:
         state = "ok"
-    return {"state": state, "days_left": round(days, 1), "alert": state != "ok",
-            "app": (record.get("viewer") or {}).get("name")}
+    return {
+        "state": state,
+        "days_left": round(days, 1),
+        "alert": state != "ok",
+        "app": (record.get("viewer") or {}).get("name"),
+    }
 
 
 def status_report(seats, cache_dir, now=None):

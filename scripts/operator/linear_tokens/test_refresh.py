@@ -8,7 +8,9 @@ import unittest
 import refresh as R
 
 
-def fake_post(scope="read write app:assignable app:mentionable", viewer="Bot", expires_in=2591999, fail=None):
+def fake_post(
+    scope="read write app:assignable app:mentionable", viewer="Bot", expires_in=2591999, fail=None
+):
     calls = []
 
     def post(url, data, headers):
@@ -16,8 +18,14 @@ def fake_post(scope="read write app:assignable app:mentionable", viewer="Bot", e
         if fail:
             raise R.LinearTokenError("linear refused the request", status=fail)
         if url == R.TOKEN_URL:
-            return {"access_token": "tok-" + str(len(calls)), "token_type": "Bearer", "expires_in": expires_in, "scope": scope}
+            return {
+                "access_token": "tok-" + str(len(calls)),
+                "token_type": "Bearer",
+                "expires_in": expires_in,
+                "scope": scope,
+            }
         return {"data": {"viewer": {"name": viewer}}}
+
     post.calls = calls
     return post
 
@@ -70,7 +78,9 @@ class RefreshTests(unittest.TestCase):
     def test_expired_token_is_refreshed(self):
         R.refresh_seat("WISE", self.dir, loader, fake_post())
         later = time.time() + 40 * 86400
-        self.assertEqual(R.refresh_seat("WISE", self.dir, loader, fake_post(), now=later), "refreshed")
+        self.assertEqual(
+            R.refresh_seat("WISE", self.dir, loader, fake_post(), now=later), "refreshed"
+        )
 
     def test_failure_keeps_old_cache_and_hides_values(self):
         R.refresh_seat("WISE", self.dir, loader, fake_post(expires_in=5 * 86400))
@@ -95,7 +105,12 @@ class RefreshTests(unittest.TestCase):
 
     def test_status_states(self):
         now = time.time()
-        rec = lambda d, scope="read write": {"access_token": "t", "expires_at": now + d * 86400, "scope": scope, "viewer": {"name": "B"}}
+        rec = lambda d, scope="read write": {
+            "access_token": "t",
+            "expires_at": now + d * 86400,
+            "scope": scope,
+            "viewer": {"name": "B"},
+        }
         self.assertEqual(R.seat_status(rec(20), now)["state"], "ok")
         self.assertEqual(R.seat_status(rec(3), now)["state"], "near_expiry")
         self.assertEqual(R.seat_status(rec(-1), now)["state"], "expired")
