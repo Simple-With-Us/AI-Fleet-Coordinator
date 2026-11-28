@@ -1225,7 +1225,6 @@ def _wake_from(data: Mapping[str, Any]) -> WR.Wake:
     return replace(wake, source_event=proof)
 
 
-
 def _request_too_large(request: object) -> bool:
     """Whether the parsed request is over the byte cap.
 
