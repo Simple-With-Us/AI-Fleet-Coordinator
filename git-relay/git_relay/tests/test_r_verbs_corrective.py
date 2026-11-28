@@ -808,10 +808,7 @@ class MergeUnresolvedThreadsTests(unittest.TestCase):
                     "repository": {
                         "pullRequest": {
                             "reviewThreads": {
-                                "pageInfo": {
-                                    "hasNextPage": more,
-                                    "endCursor": "c1" if more else None,
-                                },
+                                "pageInfo": {"hasNextPage": more, "endCursor": "c1" if more else None},
                                 "nodes": [{"isResolved": r} for r in flags],
                             }
                         }
@@ -843,7 +840,7 @@ class MergeUnresolvedThreadsTests(unittest.TestCase):
         )
         with self.assertRaises(Refused) as ctx:
             s.run("wf_merge_guarded", args)
-        self.assertEqual(str(ctx.exception), "merge was refused: unresolved review threads")
+        self.assertEqual(str(ctx.exception), "merge was refused and the pull request has unresolved review threads")
         self.assertEqual([x[0] for x in c.calls], ["PUT", "POST", "POST"])
 
     def test_405_without_open_threads_or_unreadable_threads_keeps_the_provider_error(self):

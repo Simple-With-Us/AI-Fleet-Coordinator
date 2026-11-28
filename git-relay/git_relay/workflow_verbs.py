@@ -91,7 +91,7 @@ AUTO_MERGE_REFUSED_REPO = "auto-merge was refused: the repository does not allow
 AUTO_MERGE_REFUSED_BASE = "auto-merge was refused: the base branch does not allow auto-merge"
 # OPS-1134: GitHub answers a merge blocked by unresolved review threads with a bare 405.  The relay
 # reads the threads itself and answers this fixed string, never the provider's text.
-MERGE_REFUSED_THREADS = "merge was refused: unresolved review threads"
+MERGE_REFUSED_THREADS = "merge was refused and the pull request has unresolved review threads"
 
 # The provider's own wording, matched only to classify it.  A message that matches
 # no known reason keeps the generic refusal.

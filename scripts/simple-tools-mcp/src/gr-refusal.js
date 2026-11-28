@@ -50,7 +50,7 @@ const BAD_REQUEST_REASONS = new Map([
   ["auto-merge was refused: the pull request is not mergeable", "bad_request_auto_merge_not_mergeable"],
   ["auto-merge was refused: the repository does not allow auto-merge", "bad_request_auto_merge_not_allowed"],
   ["auto-merge was refused: the base branch does not allow auto-merge", "bad_request_auto_merge_base_not_allowed"],
-  ["merge was refused: unresolved review threads", "bad_request_merge_unresolved_threads"],
+  ["merge was refused and the pull request has unresolved review threads", "bad_request_merge_unresolved_threads"],
   ["auto-merge is armed with a different method", "bad_request_auto_merge_method_mismatch"],
   ["base file unverifiable", "bad_request_base_unverifiable"],
   ["base commit unverifiable", "bad_request_base_unverifiable"],
