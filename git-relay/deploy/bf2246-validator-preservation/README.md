@@ -1,0 +1,5 @@
+# BF2246 validator restoration, exact pair
+
+Owner approved the exact-file scanner exception Nov28, scoped to restoring the original validator in scripts/package-native-host.mjs at BotFleet2246. This source adds one repository/path/full-base/full-result tuple. It does not change scanners, raw uploads, providers, seats, secrets or other fixtures. The exact result contains a key-header validation string, not a key. Wrong base, result or path remains refused.
+
+Candidate activation package uses the existing one-module transactional engine with new immutable attempt roots. It installs only reviewed_preservation.py from the current97cac773 baseline. Existing freeze, stop, backup, rollback, policy/config pins, process proof and two runtime passes stay intact. No source merge activates runtime. Runtime execution follows the normal reviewed transaction gates. Only after qualified adoption can the exact restoration patch be submitted. BotFleet2246 merge and release holds are not authorized by this exception.
