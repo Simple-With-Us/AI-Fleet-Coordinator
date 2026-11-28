@@ -260,3 +260,13 @@ test("review:  Linear reads keep U+00A0, so a stored gap is visible, and markers
   assert.equal(linearClean("ﬁ​")[0], "fi", "the rest of the fold is unchanged");
   assert.equal(linearClean(`ab${NBSP}cd`, 3)[0], `ab${NBSP}`, "the limit still counts U+00A0 as one");
 });
+
+test("OPS-1128: file verbs say sentence_gap covers the commit message only, never file content", () => {
+  for (const name of ["gr_wf_file_patch", "gr_wf_file_put", "gr_wf_files_put", "gr_wf_file_rename", "gr_wf_file_delete"]) {
+    const description = HOSTED_TOOLS_BY_NAME[name]?.inputSchema?.properties?.sentence_gap?.description ?? "";
+    assert.match(description, /message only/, name);
+    assert.match(description, /file content is always written byte for byte/, name);
+  }
+  assert.doesNotMatch(HOSTED_TOOLS_BY_NAME.gr_wf_pr_edit.inputSchema.properties.sentence_gap.description, /byte for byte, so/);
+  assert.doesNotMatch(HOSTED_TOOLS_BY_NAME.gr_wf_git_commit_create.inputSchema.properties.sentence_gap.description, /file content is always written byte for byte/);
+});
