@@ -89,6 +89,9 @@ AUTO_MERGE_REFUSED_CHECKS = "auto-merge was refused: required checks are not pas
 AUTO_MERGE_REFUSED_MERGEABLE = "auto-merge was refused: the pull request is not mergeable"
 AUTO_MERGE_REFUSED_REPO = "auto-merge was refused: the repository does not allow auto-merge"
 AUTO_MERGE_REFUSED_BASE = "auto-merge was refused: the base branch does not allow auto-merge"
+# OPS-1134: GitHub answers a merge blocked by unresolved review threads with a bare 405.  The relay
+# reads the threads itself and answers this fixed string, never the provider's text.
+MERGE_REFUSED_THREADS = "merge was refused and the pull request has unresolved review threads"
 
 # The provider's own wording, matched only to classify it.  A message that matches
 # no known reason keeps the generic refusal.
@@ -8917,6 +8920,35 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             }
         }
 
+    def _has_unresolved_threads(self, repo, number):
+        """Whether any review thread on the pull request is still open (up to 500 threads)."""
+        owner, name = repo.split("/")
+        query = "query($owner:String!, $name:String!, $number:Int!, $cursor:String) { repository(owner:$owner,name:$name) { pullRequest(number:$number) { reviewThreads(first:100, after:$cursor) { pageInfo { hasNextPage endCursor } nodes { isResolved } } } } }"
+        cursor = None
+        for _ in range(5):
+            try:
+                result = self._fixed_graph(
+                    query,
+                    {"owner": owner, "name": name, "number": number, "cursor": cursor},
+                    "repository",
+                    write=False,
+                )
+                threads = _sub(_sub(result, "pullRequest"), "reviewThreads")
+            except (RelayGitHubError, Refused):
+                return False
+            nodes = threads.get("nodes")
+            if not isinstance(nodes, list):
+                return False
+            if any(isinstance(n, dict) and n.get("isResolved") is False for n in nodes):
+                return True
+            info = threads.get("pageInfo")
+            if not isinstance(info, dict) or info.get("hasNextPage") is not True:
+                return False
+            cursor = info.get("endCursor")
+            if not isinstance(cursor, str) or not re.fullmatch(r"[A-Za-z0-9_/=+-]{1,256}", cursor):
+                return False
+        return False
+
     def wf_merge_guarded(self, repo, args):
         _only(
             args,
@@ -8933,12 +8965,17 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
                 args, "commit_message", 65536, allow_blank=True
             )
         bearer = self._bearer_for_pr(repo, number, "wf_merge_guarded")
-        data = self.client._call(
-            "PUT",
-            f"/repos/{repo}/pulls/{number}/merge",
-            payload,
-            bearer=bearer,
-        )
+        try:
+            data = self.client._call(
+                "PUT",
+                f"/repos/{repo}/pulls/{number}/merge",
+                payload,
+                bearer=bearer,
+            )
+        except RelayGitHubError as exc:
+            if exc.status == 405 and self._has_unresolved_threads(repo, number):
+                raise Refused(MERGE_REFUSED_THREADS) from None
+            raise
         if (
             not isinstance(data, dict)
             or data.get("merged") is not True
