@@ -2,7 +2,7 @@
 import hashlib,unittest
 from dataclasses import asdict
 from simple_tools import wake_router as WR,zcode_wake as Z
-SID='sess_0c411062-620e-4acf-8b5d-e55d5e246af1'
+SID='sess_00000000-0000-4000-8000-000000000000'
 class ReviewEnvelope(unittest.TestCase):
  def row(self):
   p=dict(repo='Simple-With-Us/BotFleet',number=2246,kind='review_completed',event_id='123',epoch=0,source_epoch=1234567)
