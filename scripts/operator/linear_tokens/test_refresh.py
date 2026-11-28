@@ -91,6 +91,16 @@ class RefreshTests(unittest.TestCase):
         self.assertNotIn("tok-", out)
         self.assertEqual(R.cache_path(self.dir, "WISE").read_text(), before)
 
+    def test_loader_error_does_not_abort_the_batch_or_leak(self):
+        def bad_loader(seat):
+            if seat == "WISE":
+                raise RuntimeError("secret-leak-attempt")
+            return loader(seat)
+
+        out = R.refresh_all(["WISE", "ECHO"], self.dir, bad_loader, fake_post())
+        self.assertEqual(out["WISE"], "failed:RuntimeError")
+        self.assertEqual(out["ECHO"], "refreshed")
+
     def test_ma_is_skipped(self):
         post = fake_post()
         self.assertEqual(R.refresh_seat("MA", self.dir, loader, post), "skipped")

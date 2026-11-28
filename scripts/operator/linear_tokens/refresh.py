@@ -147,7 +147,13 @@ def refresh_seat(seat, cache_dir, loader, post=default_post, now=None):
         record = mint(seat, loader, post)
     except LinearTokenError as e:
         return "failed:" + str(e) + ("" if e.status is None else " (HTTP %d)" % e.status)
-    write_cached(cache_dir, seat, record, old)
+    except Exception as e:  # a loader or transport error must not abort the batch
+        # Only the exception type is reported: its message could carry a credential.
+        return "failed:" + type(e).__name__
+    try:
+        write_cached(cache_dir, seat, record, old)
+    except OSError:
+        return "failed:cache write"
     return "refreshed"
 
 
