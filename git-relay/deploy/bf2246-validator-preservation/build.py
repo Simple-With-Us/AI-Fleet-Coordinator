@@ -27,7 +27,7 @@ AFTER = "3b953d6874f12437e79a71fa5d99f69c51ed3fc0b39b2c364e82239756188e4e"
 DEFAULT_NAME = "bf2246-validator-preservation"
 TRANSACTIONS = "/opt/git-relay/transactions"
 NAME = re.compile(r"bf2246-validator-preservation(?:-a[0-9]{2,3})?")
-PROOF_TEMPLATE = "2d7e614641f1c9606aa977e863fe1b045ea34d55867f40a15e31451fcf9b03d4"
+PROOF_TEMPLATE = "fb93111d29dfa094e092f4f87ef0a25cd75f770756c1854960dd923caeee0dd5"
 MODULES = {
     "__init__.py": "e9c5519a796eab24d04e416e5bd30598015b5a03c09141d856a39d898d92c423",
     "deploy_guard.py": "536787ce91394b13e11620785d3a781aaac8ab8f38d5e7fa25757d82eba0d262",

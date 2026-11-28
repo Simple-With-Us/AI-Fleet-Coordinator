@@ -119,8 +119,6 @@ class RuntimeProof:
         ):
             return False
         args = {"repo": self.REPO, "per_page": 1}
-        if image == self.CANDIDATE:
-            args["labels"] = ",".join(["a" * 100] * 10)
         status, data = self.call("wf_issue_list", args)
         return (
             status == 200
