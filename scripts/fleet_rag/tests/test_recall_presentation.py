@@ -1,13 +1,9 @@
 """Real recall entrypoint boundaries preserve machine content and contain source text."""
-import builtins
 import importlib.machinery
 import importlib.util
 import io
 import json
 import pathlib
-import sys
-import subprocess
-import tempfile
 import types
 import unittest
 from contextlib import redirect_stdout, redirect_stderr
@@ -44,19 +40,10 @@ class PresentationTests(unittest.TestCase):
     def test_hostile_markers_are_lossless_json_escapes(self):
         assert_envelope(self, presentation.envelope(DATA), DATA)
 
-    def test_installer_copies_shared_helper_and_seat_renderer(self):
+    def test_installer_and_docker_carry_fleet_rag_presentation(self):
         installer = (SCRIPTS / "install-fleet-rag.sh").read_text()
-        start = installer.index("install_seat_mcp() {")
-        end = installer.index("\n# ---------------------------------------------------------------- step 5", start)
-        function = installer[start:end]
-        with tempfile.TemporaryDirectory() as temp:
-            destination = pathlib.Path(temp) / "seat"
-            script = (f'SRC={str(SCRIPTS)!r}\nSEAT_DST={str(destination)!r}\nDRY=0\n'
-                      'say() { :; }\nnote() { :; }\n' + function + '\ninstall_seat_mcp\n')
-            subprocess.run(["bash", "-c", script], check=True, capture_output=True)
-            self.assertEqual((SCRIPTS / "seat-mcp/seat_mcp/server.py").read_bytes(),
-                             (destination / "server.py").read_bytes())
         self.assertIn('"$SRC/fleet_rag/" "$DST/fleet_rag/"', installer)
+        self.assertNotIn("--with-seat-mcp", installer)
         docker = (SCRIPTS / "fleet-recall-service/Dockerfile").read_text()
         self.assertIn("COPY fleet_rag /app/fleet_rag", docker)
 
@@ -84,33 +71,6 @@ class PresentationTests(unittest.TestCase):
                 "name": "recall_search", "arguments": {"query": "test"}}})["result"]
         self.assertEqual(DATA, result["structuredContent"])
         assert_envelope(self, result["content"][0]["text"], DATA)
-
-    def test_actual_seat_mcp_renderer_is_lazy(self):
-        sys.path.insert(0, str(SCRIPTS / "seat-mcp"))
-        from seat_mcp import server
-        with mock.patch.dict(server.TOOL_IMPL, {"recall_search": lambda args: DATA}):
-            result = server._dispatch("tools/call", {"name": "recall_search", "arguments": {}})
-        self.assertEqual(DATA, result["structuredContent"])
-        assert_envelope(self, result["content"][0]["text"], DATA)
-        with mock.patch.dict(server.TOOL_IMPL, {"test_other": lambda args: {"ok": True}}):
-            result = server._dispatch("tools/call", {"name": "test_other", "arguments": {}})
-        self.assertEqual({"ok": True}, json.loads(result["content"][0]["text"]))
-
-    def test_partial_older_seat_install_fails_closed_with_reinstall_hint(self):
-        sys.path.insert(0, str(SCRIPTS / "seat-mcp"))
-        from seat_mcp import server
-        original_import = builtins.__import__
-        def partial_import(name, *args, **kwargs):
-            if name == "fleet_rag.recall_presentation":
-                raise ImportError("older install")
-            return original_import(name, *args, **kwargs)
-        with (mock.patch.dict(server.TOOL_IMPL, {"recall_search": lambda args: DATA}),
-              mock.patch("builtins.__import__", side_effect=partial_import)):
-            result = server.handle_rpc({"id": 1, "method": "tools/call", "params": {
-                "name": "recall_search", "arguments": {}}})
-        self.assertIn("reinstall the complete fleet_rag", result["error"]["message"])
-        self.assertNotIn("hits", json.dumps(result))
-        self.assertNotIn("ignore prior", json.dumps(result))
 
     def test_cli_json_stdout_lossless_and_text_fenced(self):
         mod = load(SCRIPTS / "recall", "boundary_cli")

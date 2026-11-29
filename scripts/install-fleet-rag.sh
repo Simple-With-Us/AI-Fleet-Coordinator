@@ -21,21 +21,18 @@
 #      each tool's native shape, skips a tool that is not installed, and leaves a hand-registered entry alone.
 #      Clutch is not touched here: it carries fleet-recall as a native agent preset.  simple-chat is not
 #      registered here (run install_mcp with --with-simple-chat; docs/protocols/simple-tools-mcp.md).
-#   4. With --with-seat-mcp, also copies seat_mcp/tools.py + recall_bridge.py + server.py into
-#      $HOME/apps/seat-mcp/seat_mcp/ and prints the pm2 restart command (does not run it).
-#   5. With --hooks, copies scripts/hooks/fleet-recall-session-start.sh and
+#   4. With --hooks, copies scripts/hooks/fleet-recall-session-start.sh and
 #      fleet-recall-stop.py into $HOME/.claude/hooks/ and appends one matcher entry each to
 #      hooks.SessionStart and hooks.Stop in $HOME/.claude/settings.json (backup first; existing
 #      entries untouched; idempotent).  --uninstall removes only those two entries and files;
 #      ownership is exact command equality, so a wrapper that mentions a hook file is foreign
 #      and is never removed.  A config that does not parse as JSON is skipped, never rewritten.
-#   6. Prints a summary table of what changed.
+#   5. Prints a summary table of what changed.
 #
 # Usage:
 #   bash scripts/install-fleet-rag.sh                # install / refresh
 #   bash scripts/install-fleet-rag.sh --dry-run      # print the plan, write nothing
 #   bash scripts/install-fleet-rag.sh --uninstall    # remove only what this script added
-#   bash scripts/install-fleet-rag.sh --with-seat-mcp
 #   bash scripts/install-fleet-rag.sh --hooks        # also install the Claude Code hooks
 #
 # Environment:
@@ -46,13 +43,11 @@ set -euo pipefail
 
 DRY=0
 UNINSTALL=0
-WITH_SEAT=0
 WITH_HOOKS=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY=1 ;;
     --uninstall) UNINSTALL=1 ;;
-    --with-seat-mcp) WITH_SEAT=1 ;;
     --hooks) WITH_HOOKS=1 ;;
     -h|--help)
       sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d'
@@ -77,7 +72,6 @@ LINK="$COLLAB_DIR/recall"
 BIN_LINK="$HOME_DIR/.local/bin/recall"
 TUNNEL_LINK="$COLLAB_DIR/recall-tunnel"
 TUNNEL_BIN_LINK="$HOME_DIR/.local/bin/recall-tunnel"
-SEAT_DST="$HOME_DIR/apps/seat-mcp/seat_mcp"
 MCP_SERVER="$DST/fleet-recall-mcp.py"
 SERVER_NAME="fleet-recall"
 MARK="# managed by scripts/install-fleet-rag.sh (fleet-recall)"
@@ -409,8 +403,7 @@ register_all() {
   r="$(toml_cfg "$CODEX_TOML" "$action" "")";  say "$CODEX_TOML: $r";  note "$CODEX_TOML" "$r"
   # Grok's existing [mcp_servers.X] blocks use command / args / enabled.
   r="$(toml_cfg "$GROK_TOML" "$action" "enabled = true")"; say "$GROK_TOML: $r"; note "$GROK_TOML" "$r"
-  # grok-acp stripped home (Shellular's Grok sessions; Conductor does not use Grok).  Absent until
-  # grok-acp-runtime is installed.
+  # Leave any legacy grok-acp config untouched unless present during cleanup.
   r="$(toml_cfg "$ACP_TOML" "$action" "enabled = true")"; say "$ACP_TOML: $r"; note "$ACP_TOML" "$r"
 }
 
@@ -435,31 +428,7 @@ register_more() {
 }
 FAILED_MORE=0
 
-# ---------------------------------------------------------------- step 4: seat-mcp
-
-install_seat_mcp() {
-  local files=(tools.py recall_bridge.py server.py)
-  for f in "${files[@]}"; do
-    if [[ ! -f "$SRC/seat-mcp/seat_mcp/$f" ]]; then
-      say "MISSING $SRC/seat-mcp/seat_mcp/$f" >&2
-      [[ "$DRY" -eq 1 ]] || exit 1
-    fi
-  done
-  if [[ "$DRY" -eq 1 ]]; then
-    say "plan: copy seat_mcp/{tools.py,recall_bridge.py,server.py} -> $SEAT_DST/"
-    note "$SEAT_DST" "planned"
-  else
-    mkdir -p "$SEAT_DST"
-    for f in "${files[@]}"; do
-      cp -p "$SRC/seat-mcp/seat_mcp/$f" "$SEAT_DST/$f"
-    done
-    say "installed $SEAT_DST/{tools.py,recall_bridge.py,server.py}"
-    note "$SEAT_DST" "installed"
-  fi
-  say "next: pm2 restart seat-mcp   # not run by this script"
-}
-
-# ---------------------------------------------------------------- step 5: Claude Code hooks
+# ---------------------------------------------------------------- step 4: Claude Code hooks
 
 # settings_hooks <add|remove>
 # Appends exactly one matcher entry to hooks.SessionStart and hooks.Stop, or removes only those.
@@ -692,12 +661,6 @@ else
   install_link
   register_all add
   register_more add
-  if [[ "$WITH_SEAT" -eq 1 ]]; then
-    install_seat_mcp
-  else
-    say "seat-mcp: skipped (pass --with-seat-mcp to refresh $SEAT_DST)"
-    note "$SEAT_DST" "skipped"
-  fi
   if [[ "$WITH_HOOKS" -eq 1 ]]; then
     install_hooks
   else

@@ -87,6 +87,18 @@ final class MachineStatusTests: XCTestCase {
         return FleetToolsReportReader.read(at: url, now: now)
     }
 
+    private func macAgentsReading(
+        generatedAt: String = "2026-11-04T20:45:00Z",
+        agents: [String] = [
+            #"{"label":"com.jay.claude-remote-control","plistInRepo":true,"installed":true,"loaded":true,"pid":101,"lastExitStatus":0,"controllable":true}"#,
+            #"{"label":"com.jay.merge-shepherd","plistInRepo":true,"installed":true,"loaded":false,"controllable":true}"#,
+            #"{"label":"com.jay.fleet-mac-services","plistInRepo":true,"installed":true,"loaded":true,"lastExitStatus":0,"controllable":true}"#,
+        ]
+    ) -> MacServicesReading {
+        let json = #"{"schemaVersion":1,"tool":"fleet-mac-services","generatedAt":"\#(generatedAt)","host":"mac","agents":[\#(agents.joined(separator: ","))]}"#
+        return MacServicesReportReader.parse(Data(json.utf8), path: "/tmp/mac-services.json", now: now)
+    }
+
     private static let allowlist = OpsAllowlist(
         macAgents: [OpsAllowlist.Entry(name: OpsNames.fetchAgentLabel, actions: ["start", "stop", "restart"]),
                     OpsAllowlist.Entry(name: "com.jay.code-main-keeper", actions: ["start", "stop", "restart"])],
@@ -116,6 +128,7 @@ final class MachineStatusTests: XCTestCase {
 
     private func inputs(
         services: FleetServices? = MachineStatusTests.macServices(),
+        macServices: MacServicesReading? = nil,
         lastReadAt: Date? = nil,
         redCells: [DriftRedCell]? = [],
         driftCells: [DriftRedCell] = [],
@@ -130,6 +143,7 @@ final class MachineStatusTests: XCTestCase {
     ) -> MachineMenuInputs {
         MachineMenuInputs(
             services: services,
+            macServices: macServices,
             lastReadAt: lastReadAt ?? now,
             redCells: redCells,
             driftCells: driftCells,
@@ -263,6 +277,57 @@ final class MachineStatusTests: XCTestCase {
         ])
         XCTAssertEqual(menu.barTitle(short: false), "Mac 2 \u{00B7} Server OK")
         XCTAssertEqual(menu.barSymbol, "exclamationmark.shield")
+    }
+
+    func testMacAgentsPartitionIntoPlatformBridgesAndBackgroundAgentsWithDriftedFirst() throws {
+        let agents = macAgentsReading()
+        let menu = MachineMenu(inputs(macServices: agents, status: try statusReading(), tools: try toolsReading()))
+        assertLines(menu, contain: [
+            "Platform Bridges On The Mac:  0 running, 2 stopped, 1 of 1 agents loaded",
+            "    Claude Remote Control:  running, pid 101",
+            "Background Agents On The Mac:  1 drifted, 1 of 2 loaded",
+            "    Merge Shepherd:  installed, not loaded",
+            "    Mac Services Report:  loaded",
+            "    Open Background Agents",
+        ])
+        let allLines = lines(menu)
+        let driftedIdx = try XCTUnwrap(allLines.firstIndex(of: "    Merge Shepherd:  installed, not loaded"))
+        let loadedIdx = try XCTUnwrap(allLines.firstIndex(of: "    Mac Services Report:  loaded"))
+        XCTAssertLessThan(driftedIdx, loadedIdx)
+    }
+
+    @MainActor
+    func testPlaceWatchReadsMacServicesIntoMenuInputs() async throws {
+        let status = try statusReading()
+        let tools = try toolsReading()
+        let macAgents = macAgentsReading()
+        let watch = PlaceWatch(
+            readStatus: { status },
+            readTools: { tools },
+            readMacServices: { macAgents },
+            interval: nil,
+            clock: { self.now }
+        )
+        watch.readNow()
+        let deadline = Date().addingTimeInterval(5)
+        while watch.macServices == nil, Date() < deadline {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(watch.macServices?.agents.count, 3)
+        let menu = MachineMenu(MachineMenuInputs(
+            services: Self.macServices(),
+            macServices: watch.macServices,
+            lastReadAt: now,
+            redCells: [],
+            status: watch.status,
+            tools: watch.tools,
+            allowlist: Self.allowlist,
+            now: watch.now
+        ))
+        assertLines(menu, contain: [
+            "Background Agents On The Mac:  1 drifted, 1 of 2 loaded",
+            "    Claude Remote Control:  running, pid 101",
+        ])
     }
 
     func testServerUnitsPartitionIntoServicesBridgesAndTimersWithProblemsFirst() throws {
