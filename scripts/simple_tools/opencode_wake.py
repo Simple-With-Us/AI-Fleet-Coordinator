@@ -815,7 +815,9 @@ def _native_deliver(
         fd = os.open(attempted_tmp, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
         with os.fdopen(fd, "w") as out:
             out.write(
-                json.dumps({"message_id": message_id, "session_id": session_id, "at": int(time.time())})
+                json.dumps(
+                    {"message_id": message_id, "session_id": session_id, "at": int(time.time())}
+                )
                 + "\n"
             )
             out.flush()
