@@ -16,8 +16,9 @@ def fake_post(url, data, headers):
     return {"data": {"viewer": {"name": "Bot"}}}
 
 
-def fetch_ok(project, folder, env):
+def fetch_ok(project, folder, env, names=None):
     assert project == "proj" and folder == "/linear"
+    assert "LINEAR_AG_CLIENT_ID" in names and all(n.startswith("LINEAR_") for n in names)
     return {"LINEAR_AG_CLIENT_ID": "id-ag", "LINEAR_AG_CLIENT_SECRET": "sec-ag",
             "LINEAR_BF_TRADER_CLIENT_ID": "id-bf", "LINEAR_BF_TRADER_CLIENT_SECRET": "sec-bf"}
 
@@ -62,7 +63,7 @@ class RunTests(unittest.TestCase):
         self.assertIn("refused", json.load(open(self.status))["results"])
 
     def test_infisical_failure_reports_type_only(self):
-        def bad(project, folder, env):
+        def bad(project, folder, env, names=None):
             raise RuntimeError("secret-value-in-message")
         code = U.run(self.args("--apply"), env=self.env, post=fake_post, fetch=bad)
         self.assertEqual(code, 2)
@@ -71,11 +72,27 @@ class RunTests(unittest.TestCase):
         self.assertNotIn("secret-value-in-message", text)
 
     def test_missing_pair_for_a_seat_is_a_failure_not_a_crash(self):
-        def partial(project, folder, env):
+        def partial(project, folder, env, names=None):
             return {"LINEAR_BF_TRADER_CLIENT_ID": "x", "LINEAR_BF_TRADER_CLIENT_SECRET": "y"}
         code = U.run(self.args("--apply"), env=self.env, post=fake_post, fetch=partial)
         self.assertEqual(code, 1)
         self.assertTrue(json.load(open(self.status))["results"]["AG"].startswith("failed"))
+
+    def test_no_cache_dir_is_refused(self):
+        self.assertEqual(U.run(["--status-path", self.status], env={}), 2)
+
+    def test_seats_list_with_spaces_and_a_bad_code(self):
+        self.assertEqual(U.run(self.args("--seats", "AG, BF-TRADER"), env={}), 0)
+        self.assertEqual(sorted(json.load(open(self.status))["results"]), ["AG", "BF-TRADER"])
+        self.assertEqual(U.run(self.args("--seats", "AG,bad seat"), env={}), 2)
+
+    def test_status_dir_symlink_is_refused(self):
+        real = os.path.join(self.d, "real")
+        os.mkdir(real)
+        link = os.path.join(self.d, "link")
+        os.symlink(real, link)
+        self.assertEqual(U.run(["--cache-dir", self.cache, "--status-path", os.path.join(link, "s.json")], env={}), 1)
+        self.assertEqual(os.listdir(real), [])
 
 
 if __name__ == "__main__":
