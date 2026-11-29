@@ -100,6 +100,16 @@ GitHub work goes through the fleet's GitHub tools: `git-relay` is the GitHub rel
 
 **Linear project linkifiers (AFC-565).**  New Linear projects are linkified automatically - a Linear webhook on Project create/update hits the Operator listener at /linear/v1/projects, which verifies the Linear-Signature and runs scripts/linear_project_linkifiers.py: it upserts the literal P-TEAM-N Zulip linkifier with an ID-only project link using the Operator's realm-admin key, then opens a PR that updates TARGET in scripts/zulip_linkifiers.py and PROJECT_PATHS in scripts/apple-notes-coding.sh (the generated BEGIN/END blocks; never hand-edit inside them), and the parity test keeps them equal.  Its secrets (ZULIP_OPERATOR_EMAIL, ZULIP_OPERATOR_API_KEY, LINEAR_API_KEY, LINEAR_WEBHOOK_SECRET, GITHUB_TOKEN) are read only from Infisical AI Fleet Coordinator prod /operator-linkifiers through its own scoped read-only Infisical service token (AFC_OPERATOR_LINKIFIERS_READ_TOKEN, bound to the container as OPERATOR_LINKIFIERS_INFISICAL_TOKEN), no env fallbacks, per the owner's 10/26 service-token policy.  Backfill by hand with `python3 scripts/linear_project_linkifiers.py backfill --token-file F --apply-zulip --write-files`, where F holds the scoped read-only Infisical service token (AFC_OPERATOR_LINKIFIERS_READ_TOKEN) in a 0600 file whose permissions are checked before use.
 
+## Fleet Tools: CLAUDE and DUET share one connector (owner, 2026-11-29, ALL Claude sessions)
+
+Source: Jay, iMessages to Instinct, November 29, 2026, 2:28 to 2:33 AM CST.  Claude.ai refuses a second connector with the same server URL, so the Claude app and the Duet app use ONE hosted Fleet Tools (ST-MCP) connector.  Code: AFC #2614 and #2619, `scripts/simple-tools-mcp/src/delegated-identities.js`.
+
+- **One connector, either client ID.**  Add it once.  The client ID only decides which seat the sign-in is granted to; a grant for CLAUDE or DUET may act as either.  Nothing else joins them: no other seat and no GB bot.  This sharing is owner-approved for these two seats only and is not permission to borrow any other identity.
+- **Name who is acting on every call.**  Pass `identity: CLAUDE` in a Claude session and `identity: DUET` in a Duet session.  A write without `identity` is refused (`identity_required`).  A read without it uses the seat the grant was made for, which may not be you.
+- **Check once per session.**  Call `identities` (it lists the granted seat and its peer) and `whoami`.  Do not guess the seat from the client ID.
+- **Peer limits.**  When acting as the peer, the GitHub relay tools (`gr_*`) are unavailable; posts and actions appear under the named identity's own bot.  Both identities can reach both accounts, so the name you pass is what keeps posts under the right bot.
+- **No secrets.**  Never paste a client secret, token or key into a chat, file or post.  Client IDs are public and may be named.
+
 ## Peer requests (owner — ALL agents, ALL platforms, 2026-11-11)
 
 Source: Jay, Zulip #Policy, topic "Peer Requests (notify, act, log)", November 11, 2026 (https://simplewithus.zulipchat.com/#narrow/near/639610865).  Follow it whenever a peer agent in the fleet asks for help or gives you a task and you are unsure Jay authorized it.

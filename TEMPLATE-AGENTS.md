@@ -52,6 +52,16 @@ Kodus runs in manual mode, so a push does not start a review.  Source: Zulip #P
 **Never generate or deliver app icons / logos solely in a pre-baked squircle format.**
 All icon assets and explorations must be generated as standard, uncropped, full-bleed 1:1 squares with 90° sharp corners extending edge-to-edge across the canvas.  Apple, Google, and web platforms apply their own dynamic squircle masks at runtime; pre-baked squircles cause double-rounding and edge clipping.  If generating a squircle mockup preview, **always generate and present the full-bleed uncropped square master first and alongside it**.  Canonical: `/Users/jay/apps/FLEET-PROTOCOL.md`.
 
+## Fleet Tools: CLAUDE and DUET share one connector (owner, 2026-11-29, ALL Claude sessions)
+
+Source: Jay, iMessages to Instinct, November 29, 2026, 2:28 to 2:33 AM CST.  Claude.ai refuses a second connector with the same server URL, so the Claude app and the Duet app use ONE hosted Fleet Tools (ST-MCP) connector.  Code: AFC #2614 and #2619, `scripts/simple-tools-mcp/src/delegated-identities.js`.
+
+- **One connector, either client ID.**  Add it once.  The client ID only decides which seat the sign-in is granted to; a grant for CLAUDE or DUET may act as either.  Nothing else joins them: no other seat and no GB bot.  This sharing is owner-approved for these two seats only and is not permission to borrow any other identity.
+- **Name who is acting on every call.**  Pass `identity: CLAUDE` in a Claude session and `identity: DUET` in a Duet session.  A write without `identity` is refused (`identity_required`).  A read without it uses the seat the grant was made for, which may not be you.
+- **Check once per session.**  Call `identities` (it lists the granted seat and its peer) and `whoami`.  Do not guess the seat from the client ID.
+- **Peer limits.**  When acting as the peer, the GitHub relay tools (`gr_*`) are unavailable; posts and actions appear under the named identity's own bot.  Both identities can reach both accounts, so the name you pass is what keeps posts under the right bot.
+- **No secrets.**  Never paste a client secret, token or key into a chat, file or post.  Client IDs are public and may be named.
+
 ## Mac local processes (binding)
 
 Always-on LaunchAgents, cron, login items, pm2 jobs, **and shared helper
