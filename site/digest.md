@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-11-28 15:05 CST · timezone America/Chicago_
+_Generated 2026-11-29 02:53 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -9,9 +9,24 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
 
+## 2026-11-29
+
+*8 PRs merged · 0 issues opened · 0 issues closed*
+
+### Merged PRs
+
+- **AFC** `Instinct` [#2659](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2659): Keep exact native alert qualification working while the owning session runs _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2661](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2661): Add durable OpenCode native wake inbox and exact receipts _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2662](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2662): recall CLI: seat bearer is the hosted route, Infisical is optional local mode _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2663](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2663): Mac auto-deploy: copy-installed tools follow main with stamp, smoke test and rollback _(by jaywedgeworth22)_
+- **AFC** [#2664](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2664): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **BF** `Z Code` [#2263](https://github.com/Simple-With-Us/BotFleet/pull/2263): BF-2723: Close The Register's Seat-Side Items In The Docs And Skills _(by jaywedgeworth22)_
+- **BF** `Z Code` [#2264](https://github.com/Simple-With-Us/BotFleet/pull/2264): BF-2726: Queue A Web Send Into A Viewed Conversation While The Bot Works _(by jaywedgeworth22)_
+- **BF** `Z Code` [#2267](https://github.com/Simple-With-Us/BotFleet/pull/2267): BF-2727: List A Bot's Other Conversations In The Mac Window _(by jaywedgeworth22)_
+
 ## 2026-11-28
 
-*34 PRs merged · 0 issues opened · 0 issues closed*
+*47 PRs merged · 0 issues opened · 0 issues closed*
 
 ### Merged PRs
 
@@ -28,9 +43,21 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Instinct` [#2644](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2644): Correct native fallback host propagation fixture _(by jaywedgeworth22)_
 - **AFC** `Z Code` [#2645](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2645): Wrap The Race-Case Call The Way Ruff Formats It _(by jaywedgeworth22)_
 - **AFC** [#2646](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2646): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2647](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2647): Operator: Linear bot-app token refresh, RAG ingest identity and Muster status data _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2648](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2648): Admit exact BF2246 validator restoration through reviewed exception _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2649](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2649): Preserve authenticated review contracts in ZCode Mac envelope decoder _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2650](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2650): Relay: gr_wf_code_search takes narrowing qualifiers (OPS-1139) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2651](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2651): simple-tools: sentence_gap note on file verbs says commit message only (OPS-1128) _(by jaywedgeworth22)_
+- **AFC** `Muse Assist` [#2652](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2652): [ROB] [AFC, ] Echo Mail Relay: Distinct Ingress-Secret Guard For Every Seat _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2653](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2653): Relay: name unresolved review threads when a merge is refused with 405 (OPS-1134) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2654](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2654): Relay: branch create reads the ref back before answering success (OPS-1132) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2655](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2655): Deliver authenticated owning-chat alerts through official ZCode extension _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2656](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2656): Relay: gr_wf_repo_list lists every repository of the installation the seat may name (AFC-639) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2660](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2660): Carry CI and merge-blocker evidence through exact native alert routing _(by jaywedgeworth22)_
 - **BF** `Muse Code` [#2255](https://github.com/Simple-With-Us/BotFleet/pull/2255): BF-2718: Sync The Mac Info.plist With XcodeGen And Gate The Drift _(by jaywedgeworth22)_
 - **BF** `Muse Code` [#2256](https://github.com/Simple-With-Us/BotFleet/pull/2256): BF-2719: Canonicalize Temp Roots In The Gate-State Tests _(by jaywedgeworth22)_
 - **BF** `Muse Code` [#2260](https://github.com/Simple-With-Us/BotFleet/pull/2260): Add The Live P-BF-6 Status And Handoff Note _(by jaywedgeworth22)_
+- **BF** `Z Code` [#2262](https://github.com/Simple-With-Us/BotFleet/pull/2262): BF-2721: Let The Mac Window Show A Server And Chat With Its Bots _(by jaywedgeworth22)_
 - **C** `MiniMax` [#362](https://github.com/Simple-With-Us/Clutch/pull/362): C-144 follow-up: key the host push relay thread identity by engine _(by jaywedgeworth22)_
 - **C** `Instinct` [#363](https://github.com/Simple-With-Us/Clutch/pull/363): Autofix: pin callers to f8e13e6b (OpenRouter route) _(by jaywedgeworth22)_
 - **CL** `Instinct` [#354](https://github.com/Simple-With-Us/ContactLogo/pull/354): Autofix: pin callers to f8e13e6b (OpenRouter route) _(by jaywedgeworth22)_
@@ -45,6 +72,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **SWU** `Instinct` [#121](https://github.com/Simple-With-Us/Simple-With-Us/pull/121): Autofix: pin callers to f8e13e6b (OpenRouter route) _(by jaywedgeworth22)_
 - **ST** `Z Code` [#5493](https://github.com/Simple-With-Us/Socratic-Trade/pull/5493): ST-4690: sargable hourly notional + live universe manifest (owner merge) _(by jaywedgeworth22)_
 - **ST** `Instinct` [#5500](https://github.com/Simple-With-Us/Socratic-Trade/pull/5500): No secrets in files: gitignore, CI check, AGENTS.md rule _(by jaywedgeworth22)_
+- **ST** `Instinct` [#5503](https://github.com/Simple-With-Us/Socratic-Trade/pull/5503): Fix daily cap timestamp parser parity _(by jaywedgeworth22)_
 - **ST** `Muse Assist` [#5505](https://github.com/Simple-With-Us/Socratic-Trade/pull/5505): [ROB] Residual stalls: sliced embed-stage stats, chunked SEC companyfacts ingest, yielding securities-import twins _(by jaywedgeworth22)_
 - **CC** `Instinct` [#561](https://github.com/Simple-With-Us/codecaps/pull/561): No secrets in files: gitignore, CI check, AGENTS.md rule _(by jaywedgeworth22)_
 - **CC** `Instinct` [#562](https://github.com/Simple-With-Us/codecaps/pull/562): Autofix: pin callers to f8e13e6b (OpenRouter route) _(by jaywedgeworth22)_
@@ -9467,123 +9495,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AR** `Grok` [#44](https://github.com/Simple-With-Us/Autorotate/issues/44): Merge — App Builder PWA with this monorepo — · merged as
 - **AR** `Kimi` `Cursor` [#45](https://github.com/Simple-With-Us/Autorotate/issues/45): Apache-2.0 + — dump backup + catalog fold-in — · PR
 - **AR** `Cursor` [#46](https://github.com/Simple-With-Us/Autorotate/issues/46): Dependabot leftover radix/react PRs — · after #16. Remaining npm PRs
-
-## 2026-08-20
-
-*113 PRs merged · 0 issues opened · 0 issues closed*
-
-### Merged PRs
-
-- **AFC** [#44](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/44): docs: STATUS pointer for ST audit #2802 follow-ups _(by jaywedgeworth22)_
-- **AFC** [#45](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/45): docs: match README and About to the live fleet _(by jaywedgeworth22)_
-- **AFC** `Kimi` [#46](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/46): effort-log: bootstrap fleet-infra board + setup-audit findings _(by jaywedgeworth22)_
-- **AFC** `Claude` [#52](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/52): docs: — fleet-skills pack (current policy, all apps) _(by jaywedgeworth22)_
-- **AFC** `Claude` [#53](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/53): docs: tighten — fleet-skills land/deploy facts _(by jaywedgeworth22)_
-- **AFC** [#54](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/54): Add fleet-coordination skill (meta protocol for THE BOARD, triple claim, Slack, effort logs, Notes, consistency) _(by jaywedgeworth22)_
-- **AFC** `DeepSeek` [#55](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/55): chore(seats): onboard — fleet seat _(by jaywedgeworth22)_
-- **AFC** [#56](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/56): docs(processes): record mac-collab orphan-port self-heal and sync overlap _(by jaywedgeworth22)_
-- **AFC** [#57](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/57): feat(fleet): onboard TopSpin (TS) as fleet app _(by jaywedgeworth22)_
-- **CT** [#1978](https://github.com/Simple-With-Us/Congress.Trade/pull/1978): Audit analytics accuracy (report-only) _(by jaywedgeworth22)_
-- **CT** [#1979](https://github.com/Simple-With-Us/Congress.Trade/pull/1979): Blind-spots audit: strategy, ethics, legal, tests, observability _(by jaywedgeworth22)_
-- **CT** [#2011](https://github.com/Simple-With-Us/Congress.Trade/pull/2011): Classify OpenRouter replies so garbage/Unauthorized skip one doc _(by jaywedgeworth22)_
-- **CT** [#2036](https://github.com/Simple-With-Us/Congress.Trade/pull/2036): IOSENGINEERING-14: iOS compile + XCTest must fail CI _(by jaywedgeworth22)_
-- **CT** [#2061](https://github.com/Simple-With-Us/Congress.Trade/pull/2061): fix: scout.jays.services GET / matches mac.jays.services _(by jaywedgeworth22)_
-- **CT** [#2075](https://github.com/Simple-With-Us/Congress.Trade/pull/2075): feat(seo): open render paths, add sitemap, real entity links, per-view titles _(by jaywedgeworth22)_
-- **CT** [#2076](https://github.com/Simple-With-Us/Congress.Trade/pull/2076): Serve the AASA manifest — web half of iOS Universal Links _(by jaywedgeworth22)_
-- **CT** [#2077](https://github.com/Simple-With-Us/Congress.Trade/pull/2077): feat(web): dismissible App Store banner, dark until IOS_APP_STORE_ID is set _(by jaywedgeworth22)_
-- **CT** [#2078](https://github.com/Simple-With-Us/Congress.Trade/pull/2078): docs: production is Coolify, not a Cloudflare Worker _(by jaywedgeworth22)_
-- **CT** [#2079](https://github.com/Simple-With-Us/Congress.Trade/pull/2079): docs: cite Coolify/Deno proof on README + DEPLOY _(by jaywedgeworth22)_
-- **CT** [#2080](https://github.com/Simple-With-Us/Congress.Trade/pull/2080): feat(latency): bracket competitor publish time with probe-run history _(by jaywedgeworth22)_
-- **CT** [#2081](https://github.com/Simple-With-Us/Congress.Trade/pull/2081): fix(web-mobile): restore centered tab labels, shrink six-tab dock, avatar hamburger _(by jaywedgeworth22)_
-- **CT** [#2083](https://github.com/Simple-With-Us/Congress.Trade/pull/2083): fix(admin): gate Admin/Review Queue on real admin status, add admin grant/revoke _(by jaywedgeworth22)_
-- **CT** [#2086](https://github.com/Simple-With-Us/Congress.Trade/pull/2086): fix(latency): repair price-snapshot pipeline (live/backfill split, +15m, no FMP) _(by jaywedgeworth22)_
-- **CT** [#2087](https://github.com/Simple-With-Us/Congress.Trade/pull/2087): fix(iap): remove forced registration from Apple purchase (Guideline 5.1.1(v)) _(by jaywedgeworth22)_
-- **CT** [#2088](https://github.com/Simple-With-Us/Congress.Trade/pull/2088): fix(iap): do not resurrect a refunded Apple subscription on redeem _(by jaywedgeworth22)_
-- **CT** [#2090](https://github.com/Simple-With-Us/Congress.Trade/pull/2090): fix(iap): keep claimed Apple owner across racing anonymous redeem _(by jaywedgeworth22)_
-- **CT** [#2092](https://github.com/Simple-With-Us/Congress.Trade/pull/2092): fix(iap): tombstone Apple REFUND/REVOKE that arrives before first redeem _(by jaywedgeworth22)_
-- **CT** [#2093](https://github.com/Simple-With-Us/Congress.Trade/pull/2093): fix(iap): grant legacy /billing/apple/confirm through the Apple ledger _(by jaywedgeworth22)_
-- **CT** [#2094](https://github.com/Simple-With-Us/Congress.Trade/pull/2094): fix(ios): iPad Air layout fixes — full-width sheets, Assets grid, Delivery width, executive titles _(by jaywedgeworth22)_
-- **CT** [#2096](https://github.com/Simple-With-Us/Congress.Trade/pull/2096): fix(iap): accept Apple-signed Sandbox purchases by default _(by jaywedgeworth22)_
-- **CT** [#2098](https://github.com/Simple-With-Us/Congress.Trade/pull/2098): fix(iap): do not let a stale DID_RENEW resurrect a refunded Apple row _(by jaywedgeworth22)_
-- **CT** [#2099](https://github.com/Simple-With-Us/Congress.Trade/pull/2099): fix(iap): keep refunded Apple rows revoked across stale ASSN retries _(by jaywedgeworth22)_
-- **CT** [#2100](https://github.com/Simple-With-Us/Congress.Trade/pull/2100): fix(iap): do not let DID_CHANGE_RENEWAL_STATUS brick a paid resubscribe _(by jaywedgeworth22)_
-- **CT** [#2102](https://github.com/Simple-With-Us/Congress.Trade/pull/2102): fix(extract): lift 200-tx cap and publish on type-code plurality (#2101) _(by jaywedgeworth22)_
-- **CT** [#2103](https://github.com/Simple-With-Us/Congress.Trade/pull/2103): fix(ui): Light vs Sepia palettes, Trends layout, combined disclaimer _(by jaywedgeworth22)_
-- **CT** [#2104](https://github.com/Simple-With-Us/Congress.Trade/pull/2104): fix(extract): do not publish truncated review payloads from drain _(by jaywedgeworth22)_
-- **CT** [#2107](https://github.com/Simple-With-Us/Congress.Trade/pull/2107): fix(extract): reclaim review queue autonomously — worker selection, scanned drain guard, ?worker=local reclaim _(by jaywedgeworth22)_
-- **CT** [#2108](https://github.com/Simple-With-Us/Congress.Trade/pull/2108): fix(extract): do not let local vision shrink a stored review extract _(by jaywedgeworth22)_
-- **CT** [#2109](https://github.com/Simple-With-Us/Congress.Trade/pull/2109): fix(extract): split glued House PTR rows so typed filings auto-publish _(by jaywedgeworth22)_
-- **CT** [#2111](https://github.com/Simple-With-Us/Congress.Trade/pull/2111): fix(extract): do not inherit House PTR owner onto later blank rows _(by jaywedgeworth22)_
-- **CT** [#2114](https://github.com/Simple-With-Us/Congress.Trade/pull/2114): fix(extract): do not skip truncated OpenRouter JSON as garbage _(by jaywedgeworth22)_
-- **CT** [#2116](https://github.com/Simple-With-Us/Congress.Trade/pull/2116): docs: CHECKLIST_FOR_ASC_PUBLIC_RELEASE — what agents do, what the owner does _(by jaywedgeworth22)_
-- **CL** [#1](https://github.com/Simple-With-Us/ContactLogo/pull/1): one product from Crest + BadgeBook _(by jaywedgeworth22)_
-- **CL** [#2](https://github.com/Simple-With-Us/ContactLogo/pull/2): GitHub About, homepage, and visitor docs _(by jaywedgeworth22)_
-- **DD** [#85](https://github.com/Simple-With-Us/DealDex/pull/85): ci(ios): add TestFlight ship workflow for native/ios _(by jaywedgeworth22)_
-- **DD** [#93](https://github.com/Simple-With-Us/DealDex/pull/93): docs: effort-log pointer for ST audit #2802 follow-ups _(by jaywedgeworth22)_
-- **DD** [#96](https://github.com/Simple-With-Us/DealDex/pull/96): docs: match README and About to how DealDex ships _(by jaywedgeworth22)_
-- **DD** `Kimi` [#101](https://github.com/Simple-With-Us/DealDex/pull/101): effort-log: fleet setup-audit findings _(by jaywedgeworth22)_
-- **DD** [#103](https://github.com/Simple-With-Us/DealDex/pull/103): feat(ios): official chips, 3D title, unsigned scan, Google OAuth _(by jaywedgeworth22)_
-- **DD** [#105](https://github.com/Simple-With-Us/DealDex/pull/105): docs: close iOS desk + 3D title on the effort board _(by jaywedgeworth22)_
-- **PS** [#9](https://github.com/Simple-With-Us/Personal-Site/pull/9): docs: refresh public work list hosting copy _(by jaywedgeworth22)_
-- **ST** [#2785](https://github.com/Simple-With-Us/Socratic-Trade/pull/2785): feat(brand): crop offset candlestick ST website favicon _(by jaywedgeworth22)_
-- **ST** [#2792](https://github.com/Simple-With-Us/Socratic-Trade/pull/2792): Keep FilingAPI; skip missing/401 keys (#2778) _(by jaywedgeworth22)_
-- **ST** [#2793](https://github.com/Simple-With-Us/Socratic-Trade/pull/2793): feat(ui): console/admin entry for curl-only diagnostics (#2563) _(by jaywedgeworth22)_
-- **ST** [#2794](https://github.com/Simple-With-Us/Socratic-Trade/pull/2794): fix(ios): #2560 release-readiness leftovers — privacy manifest + console handoffs _(by jaywedgeworth22)_
-- **ST** [#2795](https://github.com/Simple-With-Us/Socratic-Trade/pull/2795): fix(a11y): console chip AA, stacked Escape, tooltip/columns/meter _(by jaywedgeworth22)_
-- **ST** [#2803](https://github.com/Simple-With-Us/Socratic-Trade/pull/2803): RAG audit P0 follow-ups: parsed-text SEC, chat asOf, production eval path _(by jaywedgeworth22)_
-- **ST** [#2804](https://github.com/Simple-With-Us/Socratic-Trade/pull/2804): docs: web / mobile-web / iOS parity audit (2026-08-17) _(by jaywedgeworth22)_
-- **ST** [#2805](https://github.com/Simple-With-Us/Socratic-Trade/pull/2805): docs(audit): brokers + data-cascade reliability report (2026-08-17) _(by jaywedgeworth22)_
-- **ST** [#2806](https://github.com/Simple-With-Us/Socratic-Trade/pull/2806): docs: 2026-08-17 security and reliability audit (report-only) _(by jaywedgeworth22)_
-- **ST** [#2807](https://github.com/Simple-With-Us/Socratic-Trade/pull/2807): docs(audit): 2026-08-17 architecture and backend report _(by jaywedgeworth22)_
-- **ST** [#2808](https://github.com/Simple-With-Us/Socratic-Trade/pull/2808): docs(audit): trading-outcomes validation review (2026-08-17) _(by jaywedgeworth22)_
-- **ST** [#2816](https://github.com/Simple-With-Us/Socratic-Trade/pull/2816): fix(ops): page health JSON flags, require OPS token, cap R2 retain at 1 _(by jaywedgeworth22)_
-- **ST** [#2817](https://github.com/Simple-With-Us/Socratic-Trade/pull/2817): Latch Coolify RTH unless HOTFIX=1; record live watch_paths (do not re-apply) _(by jaywedgeworth22)_
-- **ST** [#2828](https://github.com/Simple-With-Us/Socratic-Trade/pull/2828): fix(console): shrink Safari tab-bar chrome gap and paint it white _(by jaywedgeworth22)_
-- **ST** [#2841](https://github.com/Simple-With-Us/Socratic-Trade/pull/2841): Notification history on website and iOS _(by jaywedgeworth22)_
-- **ST** [#2842](https://github.com/Simple-With-Us/Socratic-Trade/pull/2842): fix(tax): wire existing IRA Ignore/Block and min-loss _(by jaywedgeworth22)_
-- **ST** [#2854](https://github.com/Simple-With-Us/Socratic-Trade/pull/2854): fix(gather): no Pinecone inventory + 502/429 fail-open during Manual Run once _(by jaywedgeworth22)_
-- **ST** [#2860](https://github.com/Simple-With-Us/Socratic-Trade/pull/2860): fix(ci): do not skip verify for build-imported docs/benchmarks _(by jaywedgeworth22)_
-- **ST** [#2861](https://github.com/Simple-With-Us/Socratic-Trade/pull/2861): fix(green): make Bull strict schema valid (required ⊇ properties) _(by jaywedgeworth22)_
-- **ST** [#2862](https://github.com/Simple-With-Us/Socratic-Trade/pull/2862): fix(approve): report placement outcome, not command resolve _(by jaywedgeworth22)_
-- **ST** [#2863](https://github.com/Simple-With-Us/Socratic-Trade/pull/2863): fix(ios): clear session snapshot, show edit errors, decode nested stop-loss _(by jaywedgeworth22)_
-- **ST** [#2873](https://github.com/Simple-With-Us/Socratic-Trade/pull/2873): fix(mobile): chrome budget and 44px touch targets _(by jaywedgeworth22)_
-- **ST** [#2878](https://github.com/Simple-With-Us/Socratic-Trade/pull/2878): fix(pnl): stop zeroing Day P&L and minting phantom short deposits _(by jaywedgeworth22)_
-- **ST** [#2883](https://github.com/Simple-With-Us/Socratic-Trade/pull/2883): fix(auth): fail closed when AUTH_SECRET is missing in live _(by jaywedgeworth22)_
-- **ST** [#2884](https://github.com/Simple-With-Us/Socratic-Trade/pull/2884): fix(console): keep server DB out of the client bundle _(by jaywedgeworth22)_
-- **ST** [#2885](https://github.com/Simple-With-Us/Socratic-Trade/pull/2885): fix(fts): indexed mirror idempotency and yield during strategy runs _(by jaywedgeworth22)_
-- **ST** [#2886](https://github.com/Simple-With-Us/Socratic-Trade/pull/2886): fix(broker): deadlines on quotes/place/cancel and scoped order history _(by jaywedgeworth22)_
-- **ST** [#2944](https://github.com/Simple-With-Us/Socratic-Trade/pull/2944): test(contract): pin GET /api/policy to the Swift FullPolicy decoder _(by jaywedgeworth22)_
-- **ST** [#2945](https://github.com/Simple-With-Us/Socratic-Trade/pull/2945): docs: fix stale Coolify / PWA / preview hosting copy _(by jaywedgeworth22)_
-- **ST** [#2946](https://github.com/Simple-With-Us/Socratic-Trade/pull/2946): fix(prompt): put the trust boundary at the sink, contain untrusted directives _(by jaywedgeworth22)_
-- **ST** [#2947](https://github.com/Simple-With-Us/Socratic-Trade/pull/2947): fix(broker): keep Tradier order paging past 5 pages _(by jaywedgeworth22)_
-- **ST** [#2949](https://github.com/Simple-With-Us/Socratic-Trade/pull/2949): fix(orders): tombstone owner-cancelled stops when lookup misses _(by jaywedgeworth22)_
-- **ST** [#2950](https://github.com/Simple-With-Us/Socratic-Trade/pull/2950): fix(perf): make every performance number state its basis and window _(by jaywedgeworth22)_
-- **ST** [#2951](https://github.com/Simple-With-Us/Socratic-Trade/pull/2951): fix(fts): do not delete a reused FTS rowid from a stale index _(by jaywedgeworth22)_
-- **ST** [#2952](https://github.com/Simple-With-Us/Socratic-Trade/pull/2952): fix(broker): keep Tradier live pending_cancel stops in default order list _(by jaywedgeworth22)_
-- **ST** [#2953](https://github.com/Simple-With-Us/Socratic-Trade/pull/2953): feat(market): serve CT real-time quotes and intraday bars without FMP _(by jaywedgeworth22)_
-- **ST** [#2954](https://github.com/Simple-With-Us/Socratic-Trade/pull/2954): test(ios): make the Swift test target compile and fix three stale assertions _(by jaywedgeworth22)_
-- **ST** [#2955](https://github.com/Simple-With-Us/Socratic-Trade/pull/2955): fix(pnl): read the whole fill ledger and grade the whole round trip _(by jaywedgeworth22)_
-- **ST** [#2956](https://github.com/Simple-With-Us/Socratic-Trade/pull/2956): docs(ops): record that the B2 restore is proven, unblocking the historic R2 prune _(by jaywedgeworth22)_
-- **ST** [#2957](https://github.com/Simple-With-Us/Socratic-Trade/pull/2957): fix(auth): let peer token reach #2953 quotes/intraday routes _(by jaywedgeworth22)_
-- **ST** [#2959](https://github.com/Simple-With-Us/Socratic-Trade/pull/2959): fix(market): return 502 when #2953 intraday providers fail _(by jaywedgeworth22)_
-- **ST** [#2960](https://github.com/Simple-With-Us/Socratic-Trade/pull/2960): fix(broker): do not retry Alpaca createOrder after a dropped socket _(by jaywedgeworth22)_
-- **ST** [#2962](https://github.com/Simple-With-Us/Socratic-Trade/pull/2962): fix(orders): tombstone owner-cancelled stops when cancel times out _(by jaywedgeworth22)_
-- **ST** [#2963](https://github.com/Simple-With-Us/Socratic-Trade/pull/2963): fix(broker): include terminal orders on Alpaca MCP list _(by jaywedgeworth22)_
-- **ST** [#2965](https://github.com/Simple-With-Us/Socratic-Trade/pull/2965): fix(console): commit numeric fields on blur and stop writing a fallback when cleared _(by jaywedgeworth22)_
-- **ST** [#2966](https://github.com/Simple-With-Us/Socratic-Trade/pull/2966): fix(auth): gate the operator page tree, attribute knob writes, split the admin transcript _(by jaywedgeworth22)_
-- **ST** [#2968](https://github.com/Simple-With-Us/Socratic-Trade/pull/2968): fix(run): do not adopt a frozen-but-live Manual Run worker _(by jaywedgeworth22)_
-- **ST** [#2973](https://github.com/Simple-With-Us/Socratic-Trade/pull/2973): fix(broker): cancel what you time out, and stop launching duplicates on live orders _(by jaywedgeworth22)_
-- **ST** [#2974](https://github.com/Simple-With-Us/Socratic-Trade/pull/2974): fix(ios): resolve iOS/web parity divergence by divergence, not by syncing one way _(by jaywedgeworth22)_
-- **ST** `Kimi` [#2975](https://github.com/Simple-With-Us/Socratic-Trade/pull/2975): effort-log: fleet setup-audit findings _(by jaywedgeworth22)_
-- **ST** `DeepSeek` [#2982](https://github.com/Simple-With-Us/Socratic-Trade/pull/2982): docs(review): — full-stack review — desktop web, mobile web, iOS (zero-code) _(by jaywedgeworth22)_
-- **ST** `DeepSeek` [#2983](https://github.com/Simple-With-Us/Socratic-Trade/pull/2983): docs(effort): — review row COMPLETED/MERGED #2982 _(by jaywedgeworth22)_
-- **ST** `DeepSeek` [#2984](https://github.com/Simple-With-Us/Socratic-Trade/pull/2984): docs(review): — review track reports — backend, desktop web, iOS, mobile web _(by jaywedgeworth22)_
-- **UM** `Grok` [#1233](https://github.com/Simple-With-Us/Usage-Monitor/pull/1233): docs(effort): board hygiene — close stale In Progress _(by jaywedgeworth22)_
-- **UM** [#1234](https://github.com/Simple-With-Us/Usage-Monitor/pull/1234): docs: provider-connectors accuracy audit (2026-08-17) _(by jaywedgeworth22)_
-- **UM** [#1237](https://github.com/Simple-With-Us/Usage-Monitor/pull/1237): docs: web / iOS parity audit (2026-08-17) _(by jaywedgeworth22)_
-- **UM** [#1238](https://github.com/Simple-With-Us/Usage-Monitor/pull/1238): docs: outcomes and projections audit (2026-08-17) _(by jaywedgeworth22)_
-- **UM** [#1239](https://github.com/Simple-With-Us/Usage-Monitor/pull/1239): docs: 2026-08-17 backend durability audit (report only) _(by jaywedgeworth22)_
-- **UM** [#1240](https://github.com/Simple-With-Us/Usage-Monitor/pull/1240): docs: 2026-08-17 purchase-path scan (UM + DealDex) _(by jaywedgeworth22)_
-- **UM** [#1242](https://github.com/Simple-With-Us/Usage-Monitor/pull/1242): Say Deno Deploy is retired; Coolify hosts Congress.Trade _(by jaywedgeworth22)_
-- **UM** [#1247](https://github.com/Simple-With-Us/Usage-Monitor/pull/1247): docs: align GitHub About and current docs with Hetzner production _(by jaywedgeworth22)_
-- **UM** `Kimi` [#1292](https://github.com/Simple-With-Us/Usage-Monitor/pull/1292): effort-log: fleet setup-audit findings _(by jaywedgeworth22)_
