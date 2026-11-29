@@ -71,3 +71,26 @@ test("redirects and transport failures are normalized, never relayed", async () 
   const t = await serveV1Proof(post("wf_repo_get"), ENV, { fetchImpl: async () => { throw new Error("x"); }, secrets: SECRETS });
   assert.equal(t.status, 502);
 });
+
+
+test("compressed upstream bytes keep manual response encoding", async () => {
+  const NativeResponse = globalThis.Response;
+  const compressed = new Uint8Array([31, 139, 8, 0, 0, 0, 0, 0, 0, 3, 171, 174, 5, 0, 67, 191, 166, 163, 2, 0, 0, 0]);
+  const answer = new NativeResponse(compressed, { status: 200, headers: { "Content-Type": "application/json", "Content-Encoding": "gzip" } });
+  const inits = [];
+  globalThis.Response = class extends NativeResponse {
+    constructor(body, init) {
+      inits.push(init);
+      super(body, init);
+    }
+  };
+  try {
+    const resp = await serveV1Proof(post("wf_repo_get"), ENV, { fetchImpl: async () => answer, secrets: SECRETS });
+    assert.equal(inits.length, 1);
+    assert.equal(inits[0].encodeBody, "manual");
+    assert.equal(resp.headers.get("Content-Encoding"), "gzip");
+    assert.deepEqual(new Uint8Array(await resp.arrayBuffer()), compressed);
+  } finally {
+    globalThis.Response = NativeResponse;
+  }
+});

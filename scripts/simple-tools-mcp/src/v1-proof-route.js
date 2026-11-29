@@ -90,5 +90,5 @@ export async function serveV1Proof(request, env, { fetchImpl = globalThis.fetch?
   }
   // Status and body pass verbatim:  the proof matches the relay's exact
   // refusal strings, and a collapsed or rewritten answer is no proof.
-  return new Response(upstream.body, { status: upstream.status, headers: out });
+  return new Response(upstream.body, { status: upstream.status, headers: out, encodeBody: "manual" });
 }
