@@ -90,8 +90,7 @@ an independently owned allowlist entry.
 
 Claude.ai refuses a second connector with the same server URL, so CLAUDE and DUET share ONE connector.
 
-- Add the connector once, with either seat's manual client ID.  The client ID only decides which seat the sign-in
-  is granted to; it does not limit who the session can act as.
+- Add the connector once, using the one shared client.  The sign-in does not limit who the session can act as.
 - A grant for either seat may act as either (`allowedIdentities` in `src/delegated-identities.js`).  Nothing else
   joins them: no other seat and no GB bot.
 - Every call names who is acting.  Writes without `identity` are refused (`identity_required`); reads without it
