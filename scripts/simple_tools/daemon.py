@@ -5460,7 +5460,13 @@ class Daemon:
             scrub=self.scrub,
             held_back=held,
         )
-        data = A.routine_bytes(body)
+        if target.payload == "zulip-webhook":
+            held, listed, lost = None, [], 0  # this receiver takes the Zulip shape, no held-back list
+            data = A.routine_bytes(
+                A.zulip_webhook_body(row=row, token=target.key, bot_email=target.bot_email, now=now)
+            )
+        else:
+            data = A.routine_bytes(body)
         while held is not None and held["items"] and len(data) > A.ROUTINE_MAX_BODY:
             held[
                 "items"
