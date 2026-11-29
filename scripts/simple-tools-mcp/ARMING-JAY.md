@@ -86,6 +86,21 @@ Linear access is added.  No CIMD URL should be guessed: if choosing Claude's
 published identity later, first verify the exact document and callback and add
 an independently owned allowlist entry.
 
+### One connector for CLAUDE and DUET (AFC #2614, #2619)
+
+Claude.ai refuses a second connector with the same server URL, so CLAUDE and DUET share ONE connector.
+
+- Add the connector once, with either seat's manual client ID.  The client ID only decides which seat the sign-in
+  is granted to; it does not limit who the session can act as.
+- A grant for either seat may act as either (`allowedIdentities` in `src/delegated-identities.js`).  Nothing else
+  joins them: no other seat and no GB bot.
+- Every call names who is acting.  Writes without `identity` are refused (`identity_required`); reads without it
+  use the granted seat.  In a Duet session say `identity: DUET`, in a Claude session `identity: CLAUDE`.
+- The peer is acted as with its own server-held bot key, verified as that bot on every call, and the audit row
+  records the grant's seat and the claimed identity.  The peer's GitHub relay (`gr_*`) tools are unavailable.
+- Access is the same for both identities, so naming one is about which account a post or action appears under.
+- Check: call `identities`.  It lists the granted seat and the peer.
+
 Sources: [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp),
 [authentication and hosted callback](https://claude.com/docs/connectors/building/authentication),
 and [Claude Code connector delivery](https://code.claude.com/docs/en/mcp#use-mcp-servers-from-claudeai).
