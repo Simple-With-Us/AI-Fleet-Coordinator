@@ -100,16 +100,15 @@ GitHub work goes through the fleet's GitHub tools: `git-relay` is the GitHub rel
 
 **Linear project linkifiers (AFC-565).**  New Linear projects are linkified automatically - a Linear webhook on Project create/update hits the Operator listener at /linear/v1/projects, which verifies the Linear-Signature and runs scripts/linear_project_linkifiers.py: it upserts the literal P-TEAM-N Zulip linkifier with an ID-only project link using the Operator's realm-admin key, then opens a PR that updates TARGET in scripts/zulip_linkifiers.py and PROJECT_PATHS in scripts/apple-notes-coding.sh (the generated BEGIN/END blocks; never hand-edit inside them), and the parity test keeps them equal.  Its secrets (ZULIP_OPERATOR_EMAIL, ZULIP_OPERATOR_API_KEY, LINEAR_API_KEY, LINEAR_WEBHOOK_SECRET, GITHUB_TOKEN) are read only from Infisical AI Fleet Coordinator prod /operator-linkifiers through its own scoped read-only Infisical service token (AFC_OPERATOR_LINKIFIERS_READ_TOKEN, bound to the container as OPERATOR_LINKIFIERS_INFISICAL_TOKEN), no env fallbacks, per the owner's 10/26 service-token policy.  Backfill by hand with `python3 scripts/linear_project_linkifiers.py backfill --token-file F --apply-zulip --write-files`, where F holds the scoped read-only Infisical service token (AFC_OPERATOR_LINKIFIERS_READ_TOKEN) in a 0600 file whose permissions are checked before use.
 
-## Fleet Tools: CLAUDE and DUET share one connector (owner, 2026-11-29, ALL Claude sessions)
+## Fleet Tools: CLAUDE and DUET (owner, 2026-11-29, ALL Claude sessions)
 
-Source: Jay, iMessages to Instinct, November 29, 2026, 2:28 to 3:03 AM CST.  Claude.ai refuses a second connector with the same server URL, so the Claude app and the Duet app use ONE hosted Fleet Tools (ST-MCP) connector.  Code: AFC #2614 and #2619, `scripts/simple-tools-mcp/src/delegated-identities.js`.
+Source: Jay, iMessages to Instinct, November 29, 2026, 2:28 to 3:05 AM CST (the bullets are his own wording).
 
-Ensure confidence in whether you are CLAUDE (Claude Code) or DUET.
-
-- Add your identity to the tool argument for every call except `identities` (which takes no arguments), with the value "CLAUDE" for Claude Code or "DUET" for Duet, for example {"identity": "DUET"}.  A write is refused without it (identity_required).
-- Locally registered tools named fleet-tools always act as CLAUDE and cannot act as DUET.  Local CLIs in ~/.local/bin include simple-git, simple-board, simple-chat, simple-notes, simple-peer-actions, recall and lane.
-- The hosted connector (fleet tools via https://agents.simplewithus.com/mcp) is what CLAUDE and DUET can both use.
-- ALWAYS use the hosted gr_wf_* Git tools (and/or local simple-git for Claude Code) for all git related actions, NOT using the gh cli or personal gh writes.  Never copy a bearer token or borrow another seat's tools.
+- Know your seat: if your instructions say you run in Claude Duet, you are DUET.  Otherwise (Claude Code, web or terminal) you are CLAUDE.
+- Pass your identity on every fleet tool call, reads included (except `identities`, which takes no arguments): {"identity": "DUET"} or {"identity": "CLAUDE"}.  A write without it is refused (identity_required), and a read without it acts as DUET.
+- The hosted connector (agents.simplewithus.com/mcp) serves both CLAUDE and DUET.
+- Claude Code in the Mac terminal only: the local fleet-tools MCP always acts as CLAUDE, and the local CLIs in ~/.local/bin are simple-git, simple-board, simple-chat, simple-notes, simple-peer-actions, recall and lane.  DUET never uses them.
+- Do all git work with the hosted gr_wf_* tools, or local simple-git from the Mac terminal.  Never use the gh CLI or personal gh writes, never copy a bearer token, and never use another seat's tools.
 
 ## Peer requests (owner — ALL agents, ALL platforms, 2026-11-11)
 
