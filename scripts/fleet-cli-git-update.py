@@ -336,7 +336,11 @@ def with_block(current: str, block: str) -> str:
     end = current.find(SECTION_END, begin) if begin >= 0 else -1
     if begin >= 0 and end >= 0:
         return current[:begin] + block + current[end + len(SECTION_END) :].lstrip("\n")
-    sep = "" if not current or current.endswith("\n\n") else ("\n" if current.endswith("\n") else "\n\n")
+    sep = (
+        ""
+        if not current or current.endswith("\n\n")
+        else ("\n" if current.endswith("\n") else "\n\n")
+    )
     return current + sep + block
 
 
@@ -387,7 +391,10 @@ def apply_section(home: Path, repo: Path) -> dict:
             private_directory(p["backups"])
             backup = None
             if path.exists():
-                backup = p["backups"] / f"{name}.{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.{uuid.uuid4().hex[:6]}"
+                backup = (
+                    p["backups"]
+                    / f"{name}.{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.{uuid.uuid4().hex[:6]}"
+                )
                 backup.write_text(current)
                 backup.chmod(0o600)
             write_text(path, updated)
@@ -528,7 +535,12 @@ def rollback(home: Path) -> dict:
         log(
             f"ROLLED-BACK  {current[:7]} -> {previous[:7]}  ({current[:7]} skipped until main moves)"
         )
-        return {"status": "rolled_back", "commit": previous, "bad": current, **restore_sections(home)}
+        return {
+            "status": "rolled_back",
+            "commit": previous,
+            "bad": current,
+            **restore_sections(home),
+        }
 
 
 def status(home: Path) -> dict:
