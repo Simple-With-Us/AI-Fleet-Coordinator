@@ -2452,7 +2452,7 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
         rows = []
         try:
             rows = self._scan_installation_pages(wide)
-        except Exception as exc:
+        except BaseException as exc:  # revoke even on interrupts, then re-raise
             scan_error = exc
         if wide != self.bearer:
             try:
