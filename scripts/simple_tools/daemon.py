@@ -374,12 +374,10 @@ class SeatRunner:
             raise RoleRefused(role_refusal(self.seat, role))
         self.me_person = dict(me)
         bot_type = me.get("bot_type", R.GENERIC_BOT)
-        if bot_type != R.GENERIC_BOT and not (
-            bot_type == 3 and self.seat in self.daemon.config.outgoing_webhook_seats
-        ):
+        if bot_type not in R.FLEET_AGENT_BOT_TYPES:
             raise RoleRefused(
-                "the bot type for seat %s is not enabled by daemon.outgoing_webhook_seats"
-                % self.seat
+                "the bot type for seat %s is not a fleet agent bot type "
+                "(generic or outgoing webhook)" % self.seat
             )
         # A seat holds only its own bot.  The partition is checked by seat name, so a section
         # under another name (bot = "GB-Compiler" in [seat.CLAUDE], or email_env and key_env
@@ -548,6 +546,23 @@ class SeatRunner:
 
     def is_bot_map(self) -> dict[int, bool]:
         return {uid: bool(u.get("is_bot")) for uid, u in self.users.items()}
+
+    def bot_type_map(self) -> dict[int, int]:
+        """Zulip bot_type per active bot user in the realm list:  the router's sender classification
+        is a positive match on this type alone (owner 2026-11-28).  A bot whose record omits the
+        type counts as generic, as fleet_bot_ids has always assumed;  people, deactivated bots and
+        unknown ids have no entry, so they match no sender class."""
+        found: dict[int, int] = {}
+        for uid, user in self.users.items():
+            if not user.get("is_bot") or user.get("is_active", True) is False:
+                continue
+            bot_type = user.get("bot_type", R.GENERIC_BOT)
+            found[uid] = (
+                bot_type
+                if isinstance(bot_type, int) and not isinstance(bot_type, bool)
+                else R.GENERIC_BOT
+            )
+        return found
 
     def disconnect(self) -> None:
         self.connected = False
@@ -1138,7 +1153,9 @@ class Daemon:
             )
 
     def _configure_outgoing_webhook(self) -> None:
-        """Start the optional receiver using only tokens for explicitly allowlisted seats."""
+        """Start the optional receiver, discovering each seat's token from the environment:  any
+        held seat with ZULIP_OUTGOING_<CODE>_TOKEN set can be delivered for, and no seat list
+        gates it (owner 2026-11-28)."""
         old = self.outgoing_webhook_server
         self.outgoing_webhook_server = None
         if old is not None:
@@ -1146,9 +1163,7 @@ class Daemon:
         if not self.config.outgoing_webhook_enabled:
             return
         tokens: dict[str, str] = {}
-        for seat in sorted(self.config.outgoing_webhook_seats):
-            if seat not in self.seats:
-                continue
+        for seat in sorted(self.seats):
             # The name is C.outgoing_webhook_token_env's, which the config check holds to one seat.
             name = C.outgoing_webhook_token_env(seat)
             token = self.env.get(name) or ""
@@ -1836,7 +1851,6 @@ class Daemon:
         runner = self.seats.get(seat)
         if (
             runner is None
-            or seat not in self.config.outgoing_webhook_seats
             or runner.creds is None
             or runner.me is None
             or runner.client is None
@@ -2189,15 +2203,17 @@ class Daemon:
         return list(found.values())
 
     # ---- routing -------------------------------------------------------------------------------
-    def eligible_ids(self, runner: SeatRunner) -> set[int]:
-        """The eligible senders besides the owner:  every fleet bot in the seat's realm user list
-        (router.fleet_bot_ids over the partition's tags, owned by the owner), plus the optional
-        eligible_user_ids pins.  Cached until the user list, the tags or the owner pin changes."""
+    def fleet_attribution_ids(self, runner: SeatRunner) -> set[int]:
+        """The fleet bots of the seat's realm user list (router.fleet_bot_ids over the partition's
+        tags, owned by the owner), plus the optional eligible_user_ids pins.  This set attributes
+        a post to its seat for the topic ledger (record_topic_post);  it no longer decides who may
+        wake a seat — sender classification is a positive match on the sender's bot type alone
+        (router.classify, owner 2026-11-28).  Cached until the user list, the tags or the owner
+        pin changes."""
         key = (
             runner.users_version,
             self.fleet_tags,
             self.config.owner_user_id,
-            self.config.outgoing_webhook_seats,
         )
         if runner.fleet_cache is None or runner.fleet_cache[0] != key:
             runner.fleet_cache = (
@@ -2206,7 +2222,6 @@ class Daemon:
                     runner.users,
                     self.fleet_tags,
                     self.config.owner_user_id,
-                    outgoing_webhook_seats=self.config.outgoing_webhook_seats,
                 ),
             )
         return set(self.config.eligible_user_ids) | runner.fleet_cache[1]
@@ -2216,7 +2231,7 @@ class Daemon:
         return R.Context(
             owner_user_id=cfg.owner_user_id,
             owner_clients=cfg.owner_clients,
-            eligible_user_ids=self.eligible_ids(runner),
+            bot_types=runner.bot_type_map(),
             is_bot=runner.is_bot_map(),
             now=self.clock.time(),
             stale_after=cfg.stale_after,
@@ -2232,12 +2247,11 @@ class Daemon:
     def fleet_bot_names(self, runner: SeatRunner) -> dict[str, str]:
         """The fleet bots' full names (case-folded) mapped to their seat tags, so a loud `@**Name**`
         mention in a post reads as a tagged seat.  Cached until the user list, the tags or the owner pin
-        changes, like `eligible_ids`.  Only the realm's own fleet bots count (router.fleet_bots_by_seat)."""
+        changes, like `fleet_attribution_ids`.  Only the realm's own fleet bots count (router.fleet_bots_by_seat)."""
         key = (
             runner.users_version,
             self.fleet_tags,
             self.config.owner_user_id,
-            self.config.outgoing_webhook_seats,
         )
         if runner.bot_names_cache is None or runner.bot_names_cache[0] != key:
             names: dict[str, str] = {}
@@ -2245,7 +2259,6 @@ class Daemon:
                 runner.users,
                 self.fleet_tags,
                 self.config.owner_user_id,
-                outgoing_webhook_seats=self.config.outgoing_webhook_seats,
             )
             for seat, bots in by_seat.items():
                 for bot in bots:
@@ -2268,7 +2281,7 @@ class Daemon:
             return  # the first seat to route it kept it
         sender = message.get("sender_id")
         seat = ""
-        if isinstance(sender, int) and sender in self.eligible_ids(runner):
+        if isinstance(sender, int) and sender in self.fleet_attribution_ids(runner):
             seat = seat_tag_for({"is_bot": True, "email": message.get("sender_email")})
         post = R.topic_post(message, seat=seat, names=self.fleet_bot_names(runner))
         if post is not None:
