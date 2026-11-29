@@ -84,9 +84,7 @@ def deliver(socket_path, target, wake, source_server_id, *, connect=socket.socke
     try:
         event = event_for(target, wake, expected_config)
     except (ValueError, OSError, KeyError, TypeError):
-        return WR.Delivery(
-            "refused", "official-extension", code="native-exact-origin-required"
-        )
+        return WR.Delivery("refused", "official-extension", code="native-exact-origin-required")
     # Directory custody prevents another OS user from reaching the local endpoint.
     try:
         parent = os.lstat(os.path.dirname(socket_path))
@@ -119,14 +117,10 @@ def deliver(socket_path, target, wake, source_server_id, *, connect=socket.socke
                     raise ValueError("receipt-size")
             result = json.loads(body)
         if not receipt_shape(result):
-            return WR.Delivery(
-                "unknown", "official-extension", code="native-receipt-malformed"
-            )
+            return WR.Delivery("unknown", "official-extension", code="native-receipt-malformed")
         state = result.get("state")
         if state == "retry" and result.get("code") == "owner-source-unavailable":
-            return WR.Delivery(
-                "failed", "official-extension", code=WR.REGISTRY_UNAVAILABLE
-            )
+            return WR.Delivery("failed", "official-extension", code=WR.REGISTRY_UNAVAILABLE)
         if (
             state == "retry"
             and result.get("code") == "native-preflight-failed"
@@ -168,16 +162,10 @@ def deliver(socket_path, target, wake, source_server_id, *, connect=socket.socke
                 note="exact-command-row-persisted",
             )
         if state == "rejected":
-            return WR.Delivery(
-                "refused", "official-extension", code="extension-rejected"
-            )
-        return WR.Delivery(
-            "unknown", "official-extension", code="native-receipt-unknown"
-        )
+            return WR.Delivery("refused", "official-extension", code="extension-rejected")
+        return WR.Delivery("unknown", "official-extension", code="native-receipt-unknown")
     except Exception:
-        return WR.Delivery(
-            "unknown" if sent else "failed", "official-extension", code="bridge-io"
-        )
+        return WR.Delivery("unknown" if sent else "failed", "official-extension", code="bridge-io")
 
 
 def endpoint(env):
