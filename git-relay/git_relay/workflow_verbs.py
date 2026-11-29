@@ -2461,6 +2461,12 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
                 revoked = False
             if not revoked and scan_error is None:
                 raise Refused("owner-wide token revocation failed+revocation-failed")
+            if not revoked and scan_error is not None:
+                # Keep the primary error, flag the cleanup failure beside it.
+                try:
+                    scan_error.revoke_failed = True
+                except Exception:
+                    pass
         if scan_error is not None:
             # The scan's own failure is the answer; a failed revoke never hides it.
             raise scan_error

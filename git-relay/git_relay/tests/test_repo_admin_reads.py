@@ -206,6 +206,7 @@ class RepoAdminReadTests(unittest.TestCase):
         with self.assertRaises(RelayGitHubError) as ctx:
             handle.run("wf_repo_list", {"repo": REPO})
         self.assertIn("unverifiable", str(ctx.exception))
+        self.assertTrue(getattr(ctx.exception, "revoke_failed", False))
 
     def test_repo_list_revokes_the_wide_token_when_the_scan_is_interrupted(self):
         revoked = []
