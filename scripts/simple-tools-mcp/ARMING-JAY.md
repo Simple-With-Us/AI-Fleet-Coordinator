@@ -96,7 +96,7 @@ Claude.ai refuses a second connector with the same server URL, so CLAUDE and DUE
 - Every call names who is acting.  Writes without `identity` are refused (`identity_required`); reads without it
   use the granted seat.  In a Duet session say `identity: DUET`, in a Claude session `identity: CLAUDE`.
 - The peer is acted as with its own server-held bot key, verified as that bot on every call, and the audit row
-  records the grant's seat and the claimed identity.  The peer's GitHub relay (`gr_*`) tools are unavailable.
+  records the grant's seat and the claimed identity.
 - Access is the same for both identities, so naming one is about which account a post or action appears under.
 - Check: call `identities`.  It lists the granted seat and the peer.
 
