@@ -40,6 +40,22 @@ class BodyTests(unittest.TestCase):
         self.assertEqual(b["message"]["display_recipient"], [{"id": 10}, {"id": 77}])
         self.assertIsNone(b["message"]["stream_id"])
 
+    def test_content_is_scrubbed_and_capped(self):
+        b = A.zulip_webhook_body(row=row(content="see SECRETVALUE " + "x" * 500), token=TOKEN, bot_email=EMAIL,
+                                 now=1.0, scrub=lambda t: t.replace("SECRETVALUE", "[hidden]"), max_content=100)
+        self.assertNotIn("SECRETVALUE", b["message"]["content"])
+        self.assertLessEqual(len(b["message"]["content"]), 100)
+        self.assertTrue(b["message"]["content"].endswith("[cut]"))
+
+    def test_a_malformed_bot_email_is_not_reported_as_unset(self):
+        cfg = C.RoutineConfig(url_env="U", key_env="K", method="POST", header="X-Routine-Key",
+                              auth="body-token", timeout=5, cost_usd=0.0, signature_prefix="",
+                              payload="zulip-webhook", bot_email_env="B")
+        env = {"U": "https://relay.example.test/zulip/wise", "K": TOKEN, "B": "a b@example.test"}
+        target, why, detail = A.resolve_routine(cfg, env)
+        self.assertEqual((target, why), (None, "routine_not_configured"))
+        self.assertNotIn("not set", detail)
+
     def test_a_missing_time_falls_back_to_now(self):
         b = A.zulip_webhook_body(row=row(ts=None), token=TOKEN, bot_email=EMAIL, now=1790000500.0)
         self.assertEqual(b["message"]["timestamp"], 1790000500)
@@ -78,6 +94,7 @@ class ConfigTests(unittest.TestCase):
         self.assertTrue(self.problems({"auth": "body-token"}))
         self.assertTrue(self.problems({"bot_email_env": "X_BOT_EMAIL"}))
         self.assertTrue(self.problems({"payload": "nope"}))
+        self.assertTrue(self.problems({"payload": "zulip-webhook", "auth": "body-token", "bot_email_env": "WISE_ROUTINE_URL"}))
 
 
 class MergeEnvTests(unittest.TestCase):

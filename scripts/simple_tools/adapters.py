@@ -838,11 +838,18 @@ def resolve_routine(
     target = RoutineTarget(url, key, cfg)
     if target.payload == "zulip-webhook":
         email = Z._strip_quotes(env.get(cfg.bot_email_env or "") or "")
-        if not email or any(ch in email for ch in "\r\n\x00 "):
+        if not email:
             return (
                 None,
                 "routine_not_configured",
                 "environment variable not set: %s" % cfg.bot_email_env,
+            )
+        if any(ch in email for ch in "\r\n\x00 "):
+            return (
+                None,
+                "routine_not_configured",
+                "environment variable %s is set but holds a space or control character: clean the value"
+                % cfg.bot_email_env,
             )
         target.bot_email = email
     return target, None, ""
@@ -1228,7 +1235,13 @@ def routine_body(
 
 
 def zulip_webhook_body(
-    *, row: Mapping[str, Any], token: str, bot_email: str, now: float
+    *,
+    row: Mapping[str, Any],
+    token: str,
+    bot_email: str,
+    now: float,
+    scrub: Callable[[str], str] = lambda text: text,
+    max_content: int | None = None,
 ) -> dict[str, Any]:
     """The body Zulip's own outgoing-webhook bot sends, for a seat whose receiver speaks that shape
     (the Echo mail relay's /zulip/<seat> route).  The Operator saw the real message, so it forwards the
@@ -1242,16 +1255,19 @@ def zulip_webhook_body(
         for i in row.get("recipients") or []
         if isinstance(i, int) and not isinstance(i, bool)
     ]
+    content = scrub(str(row.get("content") or ""))
+    if max_content is not None and len(content) > max_content:
+        content = content[: max(0, max_content - 12)] + " [cut]"
     message = {
         "id": int(row["id"]),
         "sender_id": row.get("sender_id"),
         "sender_email": row.get("sender_email"),
-        "sender_full_name": str(row.get("sender") or ""),
+        "sender_full_name": scrub(str(row.get("sender") or "")),
         "type": "private" if dm else "stream",
         "stream_id": None if dm else row.get("stream_id"),
-        "display_recipient": recipients if dm else str(row.get("channel") or ""),
-        "subject": "" if dm else str(row.get("topic") or ""),
-        "content": str(row.get("content") or ""),
+        "display_recipient": recipients if dm else scrub(str(row.get("channel") or "")),
+        "subject": "" if dm else scrub(str(row.get("topic") or "")),
+        "content": content,
         "timestamp": int(ts)
         if isinstance(ts, (int, float)) and not isinstance(ts, bool)
         else int(now),

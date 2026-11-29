@@ -5468,9 +5468,21 @@ class Daemon:
                 [],
                 0,
             )  # this receiver takes the Zulip shape, no held-back list
-            data = A.routine_bytes(
-                A.zulip_webhook_body(row=row, token=target.key, bot_email=target.bot_email, now=now)
-            )
+            limit = A.ROUTINE_MAX_BODY
+            while True:
+                data = A.routine_bytes(
+                    A.zulip_webhook_body(
+                        row=row,
+                        token=target.key,
+                        bot_email=target.bot_email,
+                        now=now,
+                        scrub=self.scrub,
+                        max_content=limit,
+                    )
+                )
+                if len(data) <= A.ROUTINE_MAX_BODY or limit <= 256:
+                    break
+                limit = max(256, limit - (len(data) - A.ROUTINE_MAX_BODY) - 64)
         else:
             data = A.routine_bytes(body)
         while held is not None and held["items"] and len(data) > A.ROUTINE_MAX_BODY:
