@@ -823,7 +823,9 @@ def cmd_init(rt: Any, args: argparse.Namespace) -> int:
                     "file mode" if seat_cfg.creds == "file" and secrets_dir else "Infisical /zulip"
                 ),
                 role,
-                "" if ok_role else " (REFUSED: the listener takes administrator, moderator or member bots only)",
+                ""
+                if ok_role
+                else " (REFUSED: the listener takes administrator, moderator or member bots only)",
                 Z.DEFAULT_CHANNEL,
                 "yes"
                 if Z.DEFAULT_CHANNEL.casefold() in {str(s).casefold() for s in subs}
