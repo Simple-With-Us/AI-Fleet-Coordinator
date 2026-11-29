@@ -367,7 +367,7 @@ Every seat can use FleetLink through the local simple-chat MCP mode, not only th
 - **Sync.**  Infisical's Cloudflare connection takes an API token and account id, with Workers Scripts Edit and Account Settings Read.  Whether it accepts a token scoped to Specified Workers is UNVERIFIED (Phase 2).  If not, the token Infisical stores can edit every Worker on the account (residual, D8).  Enable "Disable Secret Deletion", or keep every Worker secret in the synced path, because "Overwrite Destination Secrets" removes destination secrets missing from Infisical.
 - **Propagation.**  Whether a sync update takes effect without `wrangler deploy` is UNVERIFIED.  Phase 2 rotates a key and confirms a call succeeds, because kill-switch step 3 depends on it.
 - **Least privilege.**  Only the hosted seats' keys are synced.  Bot emails, the realm and the owner user id are plain vars.  Budgets and allowlists are Infisical settings, synced the same way (AGENTS.md rule).
-- **Role check.**  Hosted seats accept member (400) only.  On first use, and every 10 minutes after, the Worker calls `users/me` and refuses anything else.
+- **Role check.**  Hosted seats accept member (400) or admin (200).  On first use, and every 10 minutes after, the Worker calls `users/me` and refuses anything else.
 
 **3.7 Per-seat Durable Object (`SeatGate`, SQLite, `idFromName(seat)`).**  It serializes all Zulip calls for its seat.
 - **Writes** (posts, replies, reactions) are at least 3 seconds apart, and a call waits at most 6 seconds.  Past that it returns `rate_limited` with `retry_after_s`.  Reads are at least 0.5 seconds apart.

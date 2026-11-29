@@ -1098,7 +1098,7 @@ async function serveLinearHealth(request, env, config) {
 
 /**
  * The seat's allowed channels for a wake (src/channels.js), read with the
- * seat's own key after the same member-only role check the tools make.  Null
+ * seat's own key after the same member-or-admin role check the tools make.  Null
  * (every channel wake refused) when no key is installed or the bot is
  * refused;  a Zulip failure throws, which deliverWake answers with a retry.
  */

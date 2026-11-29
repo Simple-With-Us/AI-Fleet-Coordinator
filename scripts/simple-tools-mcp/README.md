@@ -5,7 +5,7 @@ Every tool, the identity rule and the error codes are in `docs/protocols/simple-
 | Seat | Bot | State |
 | --- | --- | --- |
 | GROK-WEB | `grok-web-bot@` (member) | Served.  Grok on the web, iOS and Android, through grok.com connectors. |
-| JET | `openai-dot-bot@` (member) | Served.  ChatGPT and the Jet dots, through ChatGPT custom connectors.  Enabled Fri, Oct 9, after Jay demoted the bot from administrator to member (hosted seats accept member (400) only, spec 3.6). |
+| JET | `openai-dot-bot@` (member) | Served.  ChatGPT and the Jet dots, through ChatGPT custom connectors.  Enabled Fri, Oct 9, after Jay demoted the bot from administrator to member (hosted seats accepted member (400) only then, spec 3.6). |
 
 CLAUDE hosted configuration is prepared by AFC-296; its key, deployment, public manual client and real hosted `whoami` acceptance remain pending.  CODEX hosted binding awaits its actual connection identity; [surface and server alternatives](../../docs/protocols/claude-codex-bridge-access.md).
 
