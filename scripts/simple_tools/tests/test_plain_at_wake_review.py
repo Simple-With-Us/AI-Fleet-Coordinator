@@ -122,7 +122,7 @@ def _ctx(**kw):
     options = dict(
         owner_user_id=OWNER,
         owner_clients=["website", "ZulipMobile"],
-        eligible_user_ids=[11, CLAUDE, CURSOR],
+        bot_types={11: 1, CLAUDE: 1, CURSOR: 1},
         is_bot={11: True, CLAUDE: True, CURSOR: True, OWNER: False},
         now=NOW,
         stale_after=7200.0,

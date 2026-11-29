@@ -2149,14 +2149,10 @@ def _dm_check_user(agent: Agent, user: Mapping[str, Any], raw: str) -> None:
         raise UsageError(
             "%r is a deactivated user; a direct message to them would never be read" % raw
         )
-    if user.get("is_bot") and user.get("bot_type", GENERIC_BOT) != GENERIC_BOT:
-        cfg = listener_cli._load(agent.rt)
-        allowed = getattr(cfg, "outgoing_webhook_seats", ())
-        uid = user.get("user_id")
-        if uid in ROUTER.fleet_bot_ids(
-            {uid: user}, allowed, cfg.owner_user_id, outgoing_webhook_seats=allowed
-        ):
-            return
+    if user.get("is_bot") and user.get("bot_type", GENERIC_BOT) not in ROUTER.FLEET_AGENT_BOT_TYPES:
+        # The sender classes are a positive match on the bot type alone (owner 2026-11-28):  a
+        # generic or outgoing-webhook bot is a fleet agent a DM may reach, and an incoming-webhook
+        # or embedded bot is not a fleet agent.  No config list is consulted.
         raise UsageError(
             "%r is a webhook or integration bot, not a fleet seat; direct messages go to people and "
             "fleet bots only" % raw

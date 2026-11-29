@@ -375,21 +375,17 @@ class DmTests(Harness):
         self.assertIn("dm_owner_not_participant", result.err)
         self.assertEqual(self.fake.requests_to("POST", "messages"), [])
 
-    def test_dm_to_outgoing_seat_requires_allowlist_and_owner(self) -> None:
+    def test_dm_to_an_outgoing_webhook_bot_needs_only_its_type_and_the_owner_guard(self) -> None:
+        #  Owner 2026-11-28:  the sender classes are a positive match on the bot type alone, so a
+        #  DM may reach an outgoing-webhook bot by its type — no seat list, and whoever owns the
+        #  bot makes no difference.  The AFC-469 owner-in-the-conversation guard still applies.
         self.pin_owner()
-        path = self.state_dir / "listener.toml"
-        path.write_text(path.read_text() + 'outgoing_webhook_seats = ["JET"]\n')
         bot = self.fake.add_user("openai-dot-bot@zulip.test", "Jet", is_bot=True)
         bot.update(bot_type=3, bot_owner_id=self.OWNER_ID)
         self.assertEqual(self.run_cli("dm", "--owner", "--to", "Jet", "hello").code, 0)
         bot["bot_owner_id"] = 999
-        self.assertEqual(self.run_cli("dm", "--owner", "--to", "Jet", "hello").code, 2)
-        bot["bot_owner_id"] = self.OWNER_ID
-        self.pin_owner()
-        self.assertEqual(self.run_cli("dm", "--owner", "--to", "Jet", "hello").code, 2)
-        #  Without the owner in the conversation the guard refuses it (AFC-469), whatever the
-        #  allowlist says.
-        path.write_text(path.read_text() + 'outgoing_webhook_seats = ["JET"]\n')
+        self.assertEqual(self.run_cli("dm", "--owner", "--to", "Jet", "hello").code, 0,
+                         "ownership is not part of the type-only rule")
         self.assertEqual(self.run_cli("dm", "--to", "Jet", "hello").code, 3)
 
     def test_dm_to_a_peer_needs_a_pinned_owner(self) -> None:

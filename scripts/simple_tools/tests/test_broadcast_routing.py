@@ -35,7 +35,7 @@ def ctx(**kw):
     options = dict(
         owner_user_id=OWNER,
         owner_clients=["website"],
-        eligible_user_ids=[20],
+        bot_types={20: 1},
         is_bot={20: True, OWNER: False},
         now=NOW,
         stale_after=7200.0,
@@ -137,7 +137,7 @@ class OwnerAllWakeTests(unittest.TestCase):
     def test_peer_at_all_wakes_as_a_peer(self) -> None:
         """Jay's Oct 27 2026 rule:  a fleet bot's `@all` wakes like the owner's."""
         peer = msg(sender=11, content="@all look", client="ZulipPython", **POLICY)
-        c, d = R.route(peer, ME, ctx(eligible_user_ids=[11], is_bot={11: True, 20: True}), [])
+        c, d = R.route(peer, ME, ctx(bot_types={11: 1, 20: 1}, is_bot={11: True, 20: True}), [])
         self.assertEqual((d.seat_inbox, d.wake, d.wake_block), (True, "peer", None))
         self.assertTrue(c.peer_broadcast)
         self.assertIn("peer_broadcast", c.labels())
@@ -460,7 +460,7 @@ class PeerBroadcastRuleTests(unittest.TestCase):
     """Jay's Oct 27 2026 rule, at the router level:  a fleet bot's `@all` wakes like the owner's."""
 
     def peer_ctx(self, **kw):
-        return ctx(eligible_user_ids=[11], is_bot={11: True, 20: True}, **kw)
+        return ctx(bot_types={11: 1, 20: 1}, is_bot={11: True, 20: True}, **kw)
 
     def peer(self, content, **kw):
         return msg(sender=11, content=content, client="ZulipPython", **kw)
