@@ -42,7 +42,11 @@ class SeatScopeTests(unittest.TestCase):
         def post(url, data, headers):
             if url == R.TOKEN_URL:
                 seen["scope"] = urllib.parse.parse_qs(data.decode())["scope"][0]
-                return {"access_token": "t", "expires_in": 2591999, "scope": "read write app:assignable"}
+                return {
+                    "access_token": "t",
+                    "expires_in": 2591999,
+                    "scope": "read write app:assignable",
+                }
             return {"data": {"viewer": {"name": "Bot"}}}
 
         R.mint("DUET", loader, post)
