@@ -23,7 +23,7 @@ final class FleetAdminTests: XCTestCase {
 
         XCTAssertNotNil(admin.services, "The admin never read the fleet services.")
         XCTAssertEqual(admin.entries.count, FleetServiceRegistry.all.count, "The admin did not read every fleet service.")
-        XCTAssertEqual(admin.entries.count, 111, The admin did not read every supported fleet service.")
+        XCTAssertEqual(admin.entries.count, 111, "he admin did not read every supported fleet service.")
         XCTAssertFalse(admin.entries.contains { $0.id == "seat-mcp" })
         XCTAssertFalse(admin.entries.contains { $0.id == "grok-acp" })
     }
