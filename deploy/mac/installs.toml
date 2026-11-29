@@ -1,0 +1,61 @@
+# Mac copies of AFC tools, kept on main by scripts/mac-deploy.py (run from simple-tools-runtime-sync.sh).
+# A unit is a COPY that no other mechanism keeps current.  Tools run from the managed runtime checkout
+# (simple-chat, board, fleet-tools-doctor, ...) already follow main and are not listed.
+# Placeholders: $HOME, $REPO (the runtime checkout).  Every unit needs watch, smoke and either an
+# installer command or an exact file map.  stamp_file is written after a successful install.
+
+[[unit]]
+id = "fleet-rag"
+description = "recall, recall-tunnel, fleet-recall-mcp, fleet_rag/, linear-board (install-fleet-rag.sh)"
+watch = ["scripts/recall", "scripts/recall-tunnel", "scripts/fleet-recall-mcp.py", "scripts/fleet-rag.py",
+         "scripts/fleet_rag", "scripts/linear-board", "scripts/install-fleet-rag.sh",
+         "scripts/simple_tools/secretscan.py", "scripts/fleet_infisical.py", "scripts/fleet_lanes"]
+env = { FLEET_RAG_SKIP_ABSENT_GEMINI = "1" }
+expect = ["$HOME/apps/fleet-rag/recall", "$HOME/apps/fleet-rag/recall-tunnel",
+          "$HOME/apps/fleet-rag/fleet-recall-mcp.py", "$HOME/apps/fleet-rag/fleet_rag/core.py",
+          "$HOME/apps/fleet-rag/fleet_infisical.py", "$HOME/apps/fleet-rag/simple_tools/secretscan.py"]
+installer = ["/bin/bash", "$REPO/scripts/install-fleet-rag.sh"]
+backup = ["$HOME/apps/fleet-rag/recall", "$HOME/apps/fleet-rag/recall-tunnel",
+          "$HOME/apps/fleet-rag/fleet-recall-mcp.py", "$HOME/apps/fleet-rag/fleet-rag.py",
+          "$HOME/apps/fleet-rag/fleet_rag", "$HOME/apps/fleet-rag/linear-board",
+          "$HOME/apps/fleet-rag/fleet_infisical.py", "$HOME/apps/fleet-rag/simple_tools",
+          "$HOME/.local/bin/recall", "$HOME/.local/bin/recall-tunnel"]
+# Shared harness configs the installer edits in place: copied into each backup for forensics, never
+# restored (other tools write them too, so a whole-file restore would discard their changes).
+snapshot = ["$HOME/.claude.json",
+          "$HOME/.cursor/mcp.json", "$HOME/.gemini/config/mcp_config.json",
+          "$HOME/.codex/config.toml", "$HOME/.grok/config.toml",
+          "$HOME/.grok-acp-runtime/acp-home-config.toml"]
+smoke = ["/opt/homebrew/bin/python3", "$HOME/apps/fleet-rag/recall", "--help"]
+stamp_file = "$HOME/apps/fleet-rag/.installed-commit"
+
+[[unit]]
+id = "fleet-mode"
+description = "fleet-mode briefing printer and the FLEET-MODE.md copy it reads"
+watch = ["scripts/fleet-mode", "docs/FLEET-MODE.md"]
+files = [
+  { src = "scripts/fleet-mode", dst = "$HOME/apps/fleet-mode", mode = "0o755" },
+  { src = "docs/FLEET-MODE.md", dst = "$HOME/apps/FLEET-MODE.md", mode = "0o644" },
+]
+smoke = ["/bin/bash", "$HOME/apps/fleet-mode"]
+stamp_file = "$HOME/apps/.fleet-mode.installed-commit"
+
+[[unit]]
+id = "fleet-bearer-status"
+description = "fleet-bearer-status.py used by com.jay.fleet-bearer-status"
+watch = ["scripts/fleet-bearer-status.py"]
+files = [
+  { src = "scripts/fleet-bearer-status.py", dst = "$HOME/.local/share/fleet-tools/fleet-bearer-status.py", mode = "0o755" },
+]
+smoke = ["/opt/homebrew/bin/python3", "-B", "-m", "py_compile", "$HOME/.local/share/fleet-tools/fleet-bearer-status.py"]
+stamp_file = "$HOME/.local/share/fleet-tools/.installed-commit"
+
+[[unit]]
+id = "runtime-sync"
+description = "the 120-second runtime sync job itself (a regular file by design, never a symlink into the checkout)"
+watch = ["scripts/simple-tools-runtime-sync.sh"]
+files = [
+  { src = "scripts/simple-tools-runtime-sync.sh", dst = "$HOME/apps/simple-tools-runtime-sync.sh", mode = "0o755" },
+]
+smoke = ["/bin/bash", "-n", "$HOME/apps/simple-tools-runtime-sync.sh"]
+stamp_file = "$HOME/apps/.simple-tools-runtime-sync.installed-commit"
