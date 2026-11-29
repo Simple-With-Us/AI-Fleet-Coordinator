@@ -128,7 +128,8 @@ class Base(unittest.TestCase):
         fake_bin.chmod(0o755)
         self.env["MCODE_BIN"] = str(fake_bin)
 
-    def _runner(self, exit_code: int = 0, timeout: bool = False, interrupt: bool = False):
+    def _runner(self, exit_code: int = 0, timeout: bool = False, interrupt: bool = False,
+                stderr: bytes = b""):
         """The `mcode` child, faked:  the argv and the prompt it was given are kept.
 
         It is the module's one runner seam, so a stub here replaces the whole run."""
@@ -143,9 +144,34 @@ class Base(unittest.TestCase):
                 raise KeyboardInterrupt()
             if timeout:
                 raise subprocess.TimeoutExpired(cmd="mcode", timeout=kwargs.get("timeout") or 0)
-            return SimpleNamespace(returncode=exit_code)
+            return SimpleNamespace(returncode=exit_code, stderr=stderr)
 
         return runner
+
+    def _add_transcript_row(self, session_id, content, role="user"):
+        """The runtime's own transcript:  a message row in this session carrying `content`."""
+        con = sqlite3.connect(self.store)
+        con.execute(
+            "CREATE TABLE IF NOT EXISTS local_runtime_message_rows ("
+            "id INTEGER PRIMARY KEY, session_id TEXT, msg_id TEXT, role TEXT, turn_id TEXT, "
+            "created_at_ms INTEGER, data_json TEXT, source TEXT)"
+        )
+        con.execute(
+            "INSERT INTO local_runtime_message_rows "
+            "(session_id, msg_id, role, turn_id, created_at_ms, data_json, source) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                session_id,
+                "msg-1",
+                role,
+                "turn-1",
+                1,
+                json.dumps({"role": role, "msg_content": content, "source": "api"}),
+                "api",
+            ),
+        )
+        con.commit()
+        con.close()
 
     def _wake(self, **fields):
         """The Wake the router would hand over, with the fields a test bends."""
@@ -188,7 +214,7 @@ class Base(unittest.TestCase):
 
     def _deliver_local(self, session_id=SID, wake=None, config=None, recheck=False,
                        exit_code=0, registry_rows=None, runner=None, timeout=False,
-                       real_runner=False):
+                       real_runner=False, stderr=b""):
         holding = _holding_row(session_id)
         rows = registry_rows or [holding]
         target = WR.Target(session_id=session_id, letter="CC", host="server", generation=2)
@@ -216,7 +242,7 @@ class Base(unittest.TestCase):
             chosen = (
                 minimax_wake._run_child
                 if real_runner
-                else (runner or self._runner(exit_code, timeout=timeout))
+                else (runner or self._runner(exit_code, timeout=timeout, stderr=stderr))
             )
             delivery = minimax_wake.deliver_local(
                 self.env,
@@ -356,6 +382,63 @@ class DeliverLocalTests(Base):
         delivery = self._deliver_local(exit_code=3)
         self.assertEqual(delivery.outcome, "refused")
         self.assertEqual(delivery.code, "wake-exit-3")
+
+    def test_nonzero_exit_with_the_prompt_in_the_transcript_is_sent(self):
+        """The runtime took the wake before the CLI gave up:  the receipt says delivered.
+
+        The CLI's exit is not the outcome.  A wake that reached the chat is `sent` with an
+        unknown ack, so the ledger stops calling a delivery that happened a dead one."""
+        wake = self._wake()
+        self._add_transcript_row(SID, minimax_wake.wake_text(wake))
+        delivery = self._deliver_local(exit_code=4)
+        self.assertEqual(delivery.outcome, "sent")
+        self.assertEqual(delivery.ack, "unknown")
+        self.assertEqual(delivery.note, "mminimax-prompt-persisted:wake-exit-4")
+        self.assertEqual(delivery.code, "")
+
+    def test_an_assistant_row_that_quotes_the_wake_is_not_evidence(self):
+        """Only a user turn is transport evidence:  an assistant quoting the id is not."""
+        wake = self._wake()
+        self._add_transcript_row(SID, minimax_wake.wake_text(wake), role="assistant")
+        delivery = self._deliver_local(exit_code=4)
+        self.assertEqual(delivery.outcome, "refused")
+        self.assertEqual(delivery.code, "wake-exit-4")
+
+    def test_a_row_without_the_message_id_is_not_evidence(self):
+        """Both identities must be there:  one wake id alone proves nothing."""
+        wake = self._wake()
+        self._add_transcript_row(SID, "wake id %s and nothing else" % wake.wake_id)
+        delivery = self._deliver_local(exit_code=4)
+        self.assertEqual(delivery.outcome, "refused")
+
+    def test_a_row_in_another_session_is_not_evidence(self):
+        wake = self._wake()
+        self._add_transcript_row(SID_OTHER, minimax_wake.wake_text(wake))
+        delivery = self._deliver_local(exit_code=4)
+        self.assertEqual(delivery.outcome, "refused")
+
+    def test_the_exit_category_names_the_cause(self):
+        """The CLI's own line becomes the code:  diagnostic only, never the outcome."""
+        line = (
+            b"mcode exec failed: The run failed: Session already has an active Turn. "
+            b"Use queue send to deliver the message after it.. Retry after the connection "
+            b"recovers.\n"
+        )
+        delivery = self._deliver_local(exit_code=4, stderr=line)
+        self.assertEqual(delivery.code, "cli-active-turn")
+        self.assertEqual(delivery.outcome, "refused")
+
+    def test_the_exit_category_never_overrides_the_evidence(self):
+        wake = self._wake()
+        self._add_transcript_row(SID, minimax_wake.wake_text(wake))
+        line = (
+            b"mcode exec failed: The run failed: Session already has an active Turn. "
+            b"Use queue send to deliver the message after it.. Retry after the connection "
+            b"recovers.\n"
+        )
+        delivery = self._deliver_local(exit_code=4, stderr=line)
+        self.assertEqual(delivery.outcome, "sent")
+        self.assertEqual(delivery.note, "mminimax-prompt-persisted:cli-active-turn")
 
     def test_exit_zero_is_sent_never_completed(self):
         delivery = self._deliver_local(exit_code=0)

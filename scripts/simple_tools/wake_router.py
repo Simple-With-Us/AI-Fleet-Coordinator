@@ -782,6 +782,33 @@ class Delivery:
     note: str = ""
 
 
+def delivery_after_nonzero_exit(
+    code: str,
+    *,
+    landed: bool,
+    landed_note: str,
+    route: str = "wake",
+) -> Delivery:
+    """The delivery a platform records after its CLI child exited nonzero.
+
+    A nonzero exit says the CLI could not finish; it does not say the wake did not land.  A
+    platform that can show the wake was accepted into the chat (`landed`) passes True, and
+    the delivery is then `sent` with an unknown ack:  the hand-over happened, and only the
+    turn's own outcome is still unknown.  Without that evidence the exit stays a refusal,
+    exactly as before.
+
+    This is the one rule every platform shares, so a platform that grows the evidence calls
+    this and never writes its own copy of the decision.  `landed_note` names the evidence in
+    the receipt, so a receipt says which proof carried it and which code the child left
+    behind.  A `refused` delivery is never retried and a `sent` delivery is never repeated,
+    so this decision never changes what happens next:  only what the receipt says about a
+    delivery that already happened.
+    """
+    if landed:
+        return Delivery("sent", route, ack="unknown", note="%s:%s" % (landed_note, code))
+    return Delivery("refused", route, code=code)
+
+
 @dataclass(frozen=True)
 class Turn:
     """What a platform's deliver_turn did.  `delivery` is the head's, exactly as deliver returns

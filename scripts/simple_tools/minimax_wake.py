@@ -130,6 +130,20 @@ MCODE_PERMISSION = "off"
 #: The step cap `mcode exec` runs under:  at 8 a woken turn does not fit, and 16 is the cap the
 #: fleet measured.
 MCODE_MAX_STEPS = 16
+#: The bound on the child's own error text the receipt may be read from:  a child's output can
+#: quote the prompt, the session or a token, and a receipt is a durable record.
+OUTPUT_SCAN_CAP = 8192
+#: How many candidate message rows the transport evidence reads for one wake.
+EVIDENCE_CANDIDATES = 8
+#: Diagnostic categories only for an already nonzero child exit.  Exact CLI-owned line
+#: templates, never arbitrary exception text.  A category names the cause in the receipt and
+#: never decides the outcome, the retry, or a clean exit.
+CLI_EXIT_CATEGORIES = (
+    (
+        r"^mcode exec failed: The run failed: Session already has an active Turn\..*$",
+        "cli-active-turn",
+    ),
+)
 #: How many session ids one store query binds.  SQLite's variable limit is 999 on the builds
 #: before 3.32 and 32766 after, and a candidate list longer than the limit would fail the whole
 #: query and leave the non-interactive filter off.
@@ -429,6 +443,21 @@ def _stop(proc: Any) -> None:
         pass
 
 
+def _close_pipes(proc: Any) -> None:
+    """Close the child's own pipes.
+
+    `communicate` closes them on the path that reads them, but a child that timed out or was
+    interrupted leaves them open, and a pipe left open is a descriptor nobody owns."""
+    for name in ("stdin", "stdout", "stderr"):
+        stream = getattr(proc, name, None)
+        if stream is None:
+            continue
+        try:
+            stream.close()
+        except OSError:
+            pass
+
+
 def _run_child(
     argv: list[str],
     *,
@@ -474,6 +503,7 @@ def _run_child(
         # A timeout, an error or an interrupt:  the child is stopped and reaped before the
         # exception goes on.
         _stop(proc)
+        _close_pipes(proc)
         raise
     if text:
         out = out.decode("utf-8", "replace") if out is not None else None
@@ -501,6 +531,91 @@ def wake_text(wake: WR.Wake) -> str:
         note=note + "\u00a0 " if note else "",
         fields=json.dumps(fields, ensure_ascii=False, sort_keys=True),
     )
+
+
+def _child_output(proc: object) -> str:
+    """The child's own error text, from a bounded tail of its stderr.
+
+    A child's output can quote the prompt, the session or a token, so only the tail is read
+    and only the tail is scanned.  The text never leaves this module:  it is scanned for an
+    exact category and nothing else."""
+    raw = getattr(proc, "stderr", None)
+    if raw is None:
+        return ""
+    if isinstance(raw, bytes):
+        text = raw[-OUTPUT_SCAN_CAP:].decode("utf-8", "replace")
+    elif isinstance(raw, str):
+        text = raw[-OUTPUT_SCAN_CAP:]
+    else:
+        return ""
+    return text
+
+
+def _exit_category(output: str) -> str:
+    """The typed code for a documented failure in the child's own output, or "".
+
+    The raw output never leaves this function:  it is scanned in a bounded tail, because a
+    child's output can quote the prompt, the session or a token, and a receipt is a durable
+    record.  Only complete CLI-owned lines are matched, never arbitrary exception text, and
+    a match is a category and nothing more:  it never decides the outcome, the retry, or a
+    clean exit.  No match is no code:  the cause is never guessed."""
+    if not output:
+        return ""
+    window = output[-OUTPUT_SCAN_CAP:]
+    for line in window.splitlines():
+        for pattern, code in CLI_EXIT_CATEGORIES:
+            if re.fullmatch(pattern, line):
+                return code
+    return ""
+
+
+def _wake_prompt_evidence(env: Mapping[str, str], session_id: str, wake: WR.Wake) -> bool | None:
+    """Is this wake's prompt in the session's own transcript as a user turn?  `True` or `None`.
+
+    `True` only on exact identity:  a message row of this session whose role is `user` and
+    whose content carries BOTH this wake's id and the Zulip message id the prompt names.  An
+    assistant message that merely quotes a wake id, a prefix, or a part of the prompt is not a
+    match.  It is transport evidence only:  the prompt reached the session, never that anyone
+    read or handled it.
+
+    There is no `False`.  Absence from the tables read proves nothing about a child that may
+    have started (the store may be partial, lagging, or shaped differently), so no caller may
+    repeat a try on it.  `None` covers no store, an unreadable table, a runtime without the
+    tables, or no exact match.
+
+    Read only, bounded by the session:  both identities are matched as the literal strings
+    they are (no `_` or `%` widens the match)."""
+    db = store_path(env)
+    if not db.is_file():
+        return None
+    identities = [i for i in (wake.wake_id, str(wake.message_id or "")) if i]
+    if len(identities) < 2:
+        return None
+    try:
+        conn = sqlite3.connect(
+            "file:" + quote(str(db)) + "?mode=ro", uri=True, timeout=2.0
+        )
+    except (OSError, sqlite3.Error):
+        return None
+    try:
+        clauses = " AND ".join(
+            "json_extract(data_json, '$.msg_content') LIKE ? ESCAPE '\\'" for _ in identities
+        )
+        args = [session_id]
+        for needle in identities:
+            literal = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            args.append("%" + literal + "%")
+        rows = conn.execute(
+            "SELECT 1 FROM local_runtime_message_rows WHERE session_id = ? AND role = 'user' AND "
+            + clauses
+            + " ORDER BY created_at_ms DESC LIMIT %d" % EVIDENCE_CANDIDATES,
+            tuple(args),
+        ).fetchall()
+    except sqlite3.Error:
+        return None
+    finally:
+        conn.close()
+    return True if rows else None
 
 
 def deliver_local(
@@ -629,7 +744,9 @@ def deliver_local(
                     env=child_env,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    # The child's own error line, so the receipt can name the cause:  only a
+                    # bounded tail of it is ever read.
+                    stderr=subprocess.PIPE,
                     input=text.encode("utf-8"),
                     timeout=timeout_seconds,
                 )
@@ -648,7 +765,18 @@ def deliver_local(
 
             if proc.returncode == 0:
                 return WR.Delivery("sent", "wake", ack="unknown", note="mcode-exit-0")
-            return WR.Delivery("refused", "wake", code="wake-exit-%d" % proc.returncode)
+            # The child did not end well.  Its exit is not the outcome:  the runtime may have
+            # accepted the wake into the chat before the CLI gave up, and the receipt has to
+            # say what the runtime's own ledger holds.  A refusal and a delivery that already
+            # happened are both final, so this decides what the receipt says and never what
+            # happens next.
+            code = _exit_category(_child_output(proc)) or "wake-exit-%d" % proc.returncode
+            landed = _wake_prompt_evidence(env, session_id, wake)
+            return WR.delivery_after_nonzero_exit(
+                code,
+                landed=landed is True,
+                landed_note="mminimax-prompt-persisted",
+            )
         except OSError as exc:
             return WR.Delivery("failed", "wake", code="wake-%s" % type(exc).__name__)
 
