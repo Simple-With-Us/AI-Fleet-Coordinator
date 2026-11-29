@@ -1,6 +1,6 @@
 {
   "name": "fleet-review-alerts",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Task-scoped owning-chat review alert integration",
   "extension": {
     "engines": {
