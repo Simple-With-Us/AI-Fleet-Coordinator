@@ -277,7 +277,10 @@ def main(argv: list[str] | None = None, out=sys.stdout) -> int:
     unknown = sorted(extra - in_sample)
     if unknown:
         # A typo (or GB_COMPILER for GB-COMPILER) would otherwise read as "no changes" and exit 0.
-        print("refused:  --seats names no seat section in the sample: %s" % ", ".join(unknown), file=out)
+        print(
+            "refused:  --seats names no seat section in the sample: %s" % ", ".join(unknown),
+            file=out,
+        )
         return 2
     try:
         new, changes = merge(live, sample, extra)
