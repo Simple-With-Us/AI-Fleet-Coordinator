@@ -20,8 +20,15 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from simple_tools import minimax_wake
+#: The repo's own descriptor probe:  it looks at /proc/self/fd first and skips
+#: the test when the host has no descriptor listing at all.
+from simple_tools.tests.test_antigravity_wake import open_fds
 from simple_tools import wake_router as WR
 from simple_tools import wake_settings as WS
+
+#: The cap on live stderr read ends as the module ships it, so a test that patches
+#: the cap can put the real one back.
+REAL_STDERR_TAIL_CAP = minimax_wake.MAX_LIVE_STDERR_TAILS
 
 SID = "mvs_1a2b3c4d11112222333344445555abcd"
 SID_OTHER = "mvs_9999ffff11112222333344445555abcd"
@@ -682,20 +689,229 @@ class DeliverLocalTests(Base):
         self.assertLessEqual(len(proc.stderr), minimax_wake.OUTPUT_SCAN_CAP)
         self.assertGreater(len(proc.stderr), 0)
 
-    def test_a_descendant_holding_the_pipe_does_not_outlive_the_delivery(self):
-        """A child that leaves a descendant holding the pipe never ends the pipe.
+    def test_a_descendant_that_outlives_the_wake_is_not_killed(self):
+        """A descendant of the child can outlive the wake and still hold the pipe.
 
-        The reader must not be left blocked inside it, and the descriptor it owns must not
-        outlive it, so one delivery cannot keep a thread and an fd for the life of the
-        router process."""
-        self._write_mcode("(sleep 30) 2>&2 >/dev/null &\nexit 4\n")
+        The reader must not be stopped while that writer is alive:  closing the only
+        read end would give the writer's next write a broken pipe, and the kernel's
+        default SIGPIPE action would kill it.  The reader is left running instead, and it
+        closes the descriptor itself when the last writer is gone."""
+        marker = self.home / "descendant-survived"
+        self._write_mcode(
+            "(sleep 2; echo late >&2; echo survived > \"%s\") &\nexit 4\n" % marker
+        )
         started = time.monotonic()
         delivery = self._deliver_local(real_runner=True)
         took = time.monotonic() - started
         self.assertEqual(delivery.code, "wake-exit-4")
-        alive = [t for t in threading.enumerate() if t.name == "minimax-wake-stderr"]
-        self.assertEqual(alive, [], "the stderr reader must not outlive the delivery")
         self.assertLess(took, 4.0, "the delivery must not wait for a descendant forever")
+        deadline = time.monotonic() + 15.0
+        while time.monotonic() < deadline and not marker.exists():
+            time.sleep(0.1)
+        self.assertTrue(
+            marker.exists(), "a descendant that writes after the delivery must not be killed"
+        )
+
+    def test_repeated_deliveries_with_a_descendant_holding_the_pipe_do_not_grow(self):
+        """One supervisor drains every live read end, so the readers do not pile up.
+
+        A descendant that outlives its wake keeps the pipe's write end, so the read end
+        has to stay open, and one read end used to leave a thread of its own behind.  One
+        supervisor owns them all, so the thread count does not move with the number of
+        deliveries, and the number of live read ends is capped, so the descriptors the
+        router holds for those descendants are bounded too."""
+        self._write_mcode("(sleep 20) 2>&2 >/dev/null &\nexit 4\n")
+        supervisor = minimax_wake._stderr_supervisor()
+
+        def readers():
+            return [
+                t for t in threading.enumerate() if t.name == minimax_wake.STDERR_READER_THREAD
+            ]
+
+        before_readers = len(readers())
+        before_fds = len(open_fds())
+        for _ in range(3):
+            delivery = self._deliver_local(real_runner=True)
+            self.assertEqual(delivery.code, "wake-exit-4")
+        after_readers = len(readers())
+        after_fds = len(open_fds())
+
+        self.assertLessEqual(
+            after_readers - before_readers,
+            1,
+            "one supervisor must drain every live read end, not one thread per delivery",
+        )
+        self.assertLessEqual(
+            supervisor.live_count(),
+            minimax_wake.MAX_LIVE_STDERR_TAILS,
+            "the number of live read ends must stay under the cap",
+        )
+        self.assertLessEqual(
+            after_fds - before_fds,
+            minimax_wake.MAX_LIVE_STDERR_TAILS,
+            "the router must not hold an unbounded number of descriptors for descendants",
+        )
+
+    def test_the_live_stderr_read_ends_are_capped(self):
+        """Past the cap a delivery takes no pipe, so it holds no descriptor.
+
+        A delivery whose descendant outlives the wake must not be able to grow the
+        router's descriptors without bound, and the cap is what stops it.  The delivery
+        itself still goes on, and it still reports the child's exit."""
+        original = REAL_STDERR_TAIL_CAP
+        minimax_wake.MAX_LIVE_STDERR_TAILS = 2
+        try:
+            self._write_mcode("(sleep 20) 2>&2 >/dev/null &\nexit 4\n")
+            supervisor = minimax_wake._stderr_supervisor()
+            before = supervisor.live_count()
+            for _ in range(4):
+                delivery = self._deliver_local(real_runner=True)
+                self.assertEqual(delivery.code, "wake-exit-4")
+            self.assertLessEqual(
+                supervisor.live_count() - before,
+                2,
+                "the cap must hold however many deliveries strand a descendant",
+            )
+        finally:
+            minimax_wake.MAX_LIVE_STDERR_TAILS = original
+
+    def test_a_pipe_that_cannot_be_created_does_not_fail_the_delivery(self):
+        """One pipe that cannot be made is not a failed wake.
+
+        The read end is a diagnostic, so a router that has run out of descriptors
+        delivers the wake without the CLI's own error line instead of refusing every
+        later wake."""
+        self._write_mcode("exit 4" + chr(10))
+        with patch.object(minimax_wake, "_STDERR_PIPE", side_effect=OSError("EMFILE")):
+            delivery = self._deliver_local(real_runner=True)
+        self.assertEqual(delivery.code, "wake-exit-4")
+
+    def test_one_failing_tail_does_not_stop_the_supervisor(self):
+        """A read end that cannot be drained must not kill the drainer for the others.
+
+        The supervisor is the only drainer for every live read end, so one bad tail has
+        to be isolated:  the thread stays up, the bad read end is named once, and the
+        next delivery's own tail still reaches the receipt."""
+        self._write_mcode(
+            "echo 'mcode exec failed: The run failed: Session already has an active Turn. "
+            "Use queue send to deliver the message after it.. Retry after the connection "
+            "recovers.' >&2" + chr(10) + "exit 4" + chr(10)
+        )
+        with patch.object(minimax_wake._StderrTail, "_append", side_effect=OSError("broken")):
+            delivery = self._deliver_local(real_runner=True)
+        self.assertEqual(delivery.code, "wake-exit-4")
+        readers = [
+            t for t in threading.enumerate() if t.name == minimax_wake.STDERR_READER_THREAD
+        ]
+        self.assertTrue(readers, "the supervisor must survive a tail that cannot be drained")
+        delivery = self._deliver_local(real_runner=True)
+        self.assertEqual(
+            delivery.code,
+            "cli-active-turn",
+            "the next delivery's own tail must still reach the receipt",
+        )
+
+    def _end_any_cap_episode(self, supervisor):
+        # Leave the shared supervisor with no cap episode open.
+        #
+        # The latch is cleared only when a tail retires under the real cap, so a
+        # test that capped the tail and left the latch set would make the next
+        # test's count wrong, and the order of the tests would decide the result.
+        minimax_wake.MAX_LIVE_STDERR_TAILS = REAL_STDERR_TAIL_CAP
+        self._deliver_local(real_runner=True)
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline and supervisor.cap_reported():
+            time.sleep(0.1)
+        self.assertFalse(
+            supervisor.cap_reported(),
+            "the leftover episode must end once a tail retires under the real cap",
+        )
+
+    def test_a_capped_delivery_reports_the_cap_once(self):
+        # A delivery past the cap has no stderr tail, and that must not look silent.
+        #
+        # The cap is reported once on the router's own stderr, so a receipt that cannot
+        # name the CLI's cause is not read as a CLI that printed nothing.
+        original = REAL_STDERR_TAIL_CAP
+        supervisor = minimax_wake._stderr_supervisor()
+        try:
+            self._end_any_cap_episode(supervisor)
+            minimax_wake.MAX_LIVE_STDERR_TAILS = 0
+            self._write_mcode("exit 4" + chr(10))
+            before = supervisor.cap_reports()
+            for _ in range(3):
+                delivery = self._deliver_local(real_runner=True)
+                self.assertEqual(delivery.code, "wake-exit-4")
+            self.assertEqual(
+                supervisor.cap_reports() - before,
+                1,
+                "the cap must be reported once, not once per delivery",
+            )
+        finally:
+            minimax_wake.MAX_LIVE_STDERR_TAILS = original
+
+    def test_a_later_cap_episode_is_reported_again(self):
+        """The cap report is not latched for the life of the router.
+
+        The router is one long-lived listener, so the cap can be reached more than once.
+        A later episode writes its own line, so a capped delivery is never silent."""
+        original = REAL_STDERR_TAIL_CAP
+        supervisor = minimax_wake._stderr_supervisor()
+        try:
+            self._end_any_cap_episode(supervisor)
+            self._write_mcode("exit 4" + chr(10))
+            minimax_wake.MAX_LIVE_STDERR_TAILS = 0
+            before = supervisor.cap_reports()
+            self._deliver_local(real_runner=True)
+            self.assertEqual(supervisor.cap_reports() - before, 1)
+            self.assertTrue(supervisor.cap_reported())
+            # A tail that retires ends the episode, because the count is back under the cap.
+            minimax_wake.MAX_LIVE_STDERR_TAILS = original
+            self._deliver_local(real_runner=True)
+            deadline = time.monotonic() + 10.0
+            while time.monotonic() < deadline and supervisor.cap_reported():
+                time.sleep(0.1)
+            self.assertFalse(
+                supervisor.cap_reported(), "the episode must end when the tails retire"
+            )
+            # And the next episode is reported again.
+            minimax_wake.MAX_LIVE_STDERR_TAILS = 0
+            before = supervisor.cap_reports()
+            self._deliver_local(real_runner=True)
+            self.assertEqual(supervisor.cap_reports() - before, 1)
+        finally:
+            minimax_wake.MAX_LIVE_STDERR_TAILS = original
+
+    def test_the_supervisor_failure_line_is_written_outside_the_lock(self):
+        """A blocked stderr must not stop the drain thread or a delivery.
+
+        The line is written after the supervisor's lock is released, so a stderr that
+        stalls cannot hold the lock the drain loop and every delivery need."""
+        supervisor = minimax_wake._stderr_supervisor()
+        seen = []
+        original = minimax_wake._StderrSupervisor._write_line
+
+        def spy(self, text):
+            free = self._lock.acquire(blocking=False)
+            if free:
+                self._lock.release()
+            seen.append((text, free))
+            return original(self, text)
+
+        original_thread = supervisor._thread
+        try:
+            supervisor._thread = None
+            with patch.object(minimax_wake._StderrSupervisor, "_write_line", spy):
+                with patch.object(
+                    minimax_wake.threading.Thread, "start", side_effect=RuntimeError("no")
+                ):
+                    tail = minimax_wake._StderrTail(64)
+        finally:
+            supervisor._thread = original_thread
+        self.assertFalse(tail.active, "a tail with no supervisor takes no pipe")
+        self.assertTrue(seen, "the supervisor failure must be reported")
+        for text, free in seen:
+            self.assertTrue(free, "the line must be written with the supervisor lock released")
 
     def test_the_module_s_own_runner_names_the_cause_from_the_tail(self):
         """The default runner is the one that is asked for the bounded tail, so the CLI's own
