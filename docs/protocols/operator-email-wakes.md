@@ -101,7 +101,16 @@ Rollback: re-add the seat to the list, restart, re-enable the endpoint.
 
 ## Live config
 
-The Eavesdropper reads `/data/listener.toml`, not the image copy.  The route reaches it only by
-`apply_live_config.py --seats WISE,ECHO --apply` (opt-in, backs up first, refuses an invalid result), then a restart.
-Rollback: restore the `.bak-*` file and restart.  Today both seats use an HMAC route to the relay's listener
-paths; this replaces that route for the seat.
+Merge order: the payload PR (#2668) first.  It adds the `--seats` option to `apply_live_config.py` and the
+`<SEAT>_WEBHOOK_URL`, `<SEAT>_WEBHOOK_TOKEN` and `<SEAT>_BOT_EMAIL` names to the loader allowlist
+(`server/infisical_env.py` `allowed_names()` and `seat_value_usable`), so this page describes the state after it
+merges.  The activation PR (#2672) merges last.
+
+The Eavesdropper reads `/data/listener.toml` (SIMPLE_TOOLS_CONFIG), not the image copy.  The route reaches it only by
+`apply_live_config.py --seats WISE,ECHO --apply`: seats-only, prints the per-key diff, backs up first, refuses an
+invalid result or a changed `[daemon]`.  Then restart.  Rollback: restore the `.bak-*` file and restart.
+
+Current state: the repo sample and the Oct 9 fixture have both seats on `wake = "inbox"`.  Echo reports (not verified
+by Wise) that the live mounted file already has both on an HMAC route to the relay's listener paths, and that the
+existing `<SEAT>_ROUTINE_URL/KEY` hold that route's URL and key.  Either way those names are left untouched, and
+restoring the backup restores whichever state was live before.
