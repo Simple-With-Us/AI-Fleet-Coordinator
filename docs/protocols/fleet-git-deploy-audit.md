@@ -17,10 +17,10 @@ Mechanisms, in the order to prefer:
 | fleet CLIs (`simple-chat`, `simple-board`, `recall`, `lane`, `fleet-mode`) | `scripts/` | yes, units `fleet-rag`, `fleet-mode` | yes, git checkout of main | runtime-sync; server updater |
 | `fleet-bearer-status.py`, the runtime-sync script itself | `scripts/` | yes | n/a | runtime-sync |
 | simple-tools-mcp Worker code | `scripts/simple-tools-mcp/` | n/a | n/a (Cloudflare) | Worker deploy on merge |
-| Relay (git-relay) | `git-relay/` | n/a | by relay deploy, drift watched hourly | host autodeploy |
 
 ## Not covered by the section markers (still hand-edited)
 
+- The relay (`git-relay/`).  Every relay deploy is an owner-executed, transactional gate (`git-relay/deploy/*/README.md`: merging activates nothing).  A merge does not update it.  A separate hourly watch compares the live files with main and reports drift; it does not deploy.
 - The rest of `~/AGENTS.md` and `~/.claude/CLAUDE.md` outside the managed block.  Next step: move more of the body under tracked sections, one section per PR.
 - `com.jay.*` LaunchAgent plists not listed in `deploy/mac/manifest.toml`.  Several are excluded on purpose (operator, wake alerter, Muster services).
 - Infisical secret values and Worker bindings.  These are secrets, so they are set by the owner or a scoped secret write, never from git.  Names and folders are tracked in docs only.
