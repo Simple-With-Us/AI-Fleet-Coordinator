@@ -592,9 +592,7 @@ def _wake_prompt_evidence(env: Mapping[str, str], session_id: str, wake: WR.Wake
     if len(identities) < 2:
         return None
     try:
-        conn = sqlite3.connect(
-            "file:" + quote(str(db)) + "?mode=ro", uri=True, timeout=2.0
-        )
+        conn = sqlite3.connect("file:" + quote(str(db)) + "?mode=ro", uri=True, timeout=2.0)
     except (OSError, sqlite3.Error):
         return None
     try:
