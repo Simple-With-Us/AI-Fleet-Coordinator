@@ -19,6 +19,7 @@
   <key>ProgramArguments</key>
   <array>
     <string>/usr/bin/python3</string>
+    <string>-I</string>
     <string>/Users/jay/apps/lanes/_managed/fleet/simple-tools-runtime/scripts/operator/linear_tokens/run.py</string>
   </array>
   <key>EnvironmentVariables</key>
