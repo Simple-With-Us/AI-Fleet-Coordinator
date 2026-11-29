@@ -334,10 +334,11 @@ def section_text(repo: Path) -> str | None:
 
 
 def with_block(current: str, block: str) -> str:
-    """`current` with the managed block replaced in place, or appended when it has none.  A begin marker with no end
-    marker (a hand-edited file) is left alone and the block is appended, so nothing after it is lost."""
-    begin = current.find(SECTION_BEGIN)
-    end = current.find(SECTION_END, begin) if begin >= 0 else -1
+    """`current` with the managed block replaced in place, or appended when it has none.  The block is the last begin
+    marker before the first end marker, so an orphaned begin marker (a hand-edited file) is left alone and the text
+    between it and the block stays;  a begin marker with no end marker after it gets the block appended."""
+    end = current.find(SECTION_END)
+    begin = current.rfind(SECTION_BEGIN, 0, end) if end >= 0 else -1
     if begin >= 0 and end >= 0:
         return current[:begin] + block + current[end + len(SECTION_END) :].lstrip("\n")
     sep = (
@@ -348,7 +349,7 @@ def with_block(current: str, block: str) -> str:
     return current + sep + block
 
 
-def write_text(path: Path, text: str) -> None:
+def write_text(path: Path, text: str, mode: int | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".fleet-section-", dir=path.parent)
     try:
@@ -356,11 +357,18 @@ def write_text(path: Path, text: str) -> None:
             stream.write(text)
             stream.flush()
             os.fsync(stream.fileno())
-        if path.exists():
+        if mode is not None:
+            os.chmod(temporary, mode)
+        elif path.exists():
             os.chmod(temporary, stat.S_IMODE(path.stat().st_mode))
         else:
             os.chmod(temporary, 0o644)
         os.replace(temporary, path)
+        directory = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
     finally:
         Path(temporary).unlink(missing_ok=True)
 
@@ -399,12 +407,14 @@ def apply_section(home: Path, repo: Path) -> dict:
                     p["backups"]
                     / f"{name}.{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.{uuid.uuid4().hex[:6]}"
                 )
-                backup.write_text(current)
-                backup.chmod(0o600)
+                write_text(backup, current, 0o600)
             write_text(path, updated)
             files[name] = {"backup": str(backup) if backup else None, "path": str(path)}
             changed.append(rel)
         except OSError:
+            if changed:  # keep the rollback pointers of the files already written
+                record.update(files=files, updated_at=int(time.time()))
+                save_state(p["instructions"], record)
             return {"instructions_error": "write_failed:" + name, "instructions_written": changed}
     if changed:
         record.update(files=files, digest=digest, updated_at=int(time.time()))

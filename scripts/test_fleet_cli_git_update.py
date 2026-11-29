@@ -458,6 +458,37 @@ class InstructionSectionTests(unittest.TestCase):
         self.assertIn("hand text", text)
         self.assertIn("- one", text)
 
+    def test_an_orphaned_begin_marker_before_a_full_block_keeps_the_text_between(self) -> None:
+        (self.home / "AGENTS.md").write_text(
+            U.SECTION_BEGIN + "\nhand text\n" + U.SECTION_BEGIN + "\n- old\n" + U.SECTION_END + "\ntail\n"
+        )
+        self.put("## Fleet Tools\n\n- one\n")
+        U.apply_section(self.home, self.repo)
+        text = (self.home / "AGENTS.md").read_text()
+        self.assertIn("hand text", text)
+        self.assertIn("- one", text)
+        self.assertNotIn("- old", text)
+        self.assertIn("tail", text)
+
+    def test_a_failed_write_keeps_the_rollback_pointer_of_the_file_already_written(self) -> None:
+        (self.home / "AGENTS.md").write_text("original\n")
+        self.put("## Fleet Tools\n\n- one\n")
+        real, targets = U.write_text, []
+
+        def flaky(path, text, mode=None):
+            if path.parent != U.paths(self.home)["backups"]:
+                targets.append(path)
+                if len(targets) == 2:
+                    raise OSError("disk")
+            return real(path, text, mode)
+
+        with mock.patch.object(U, "write_text", flaky):
+            result = U.apply_section(self.home, self.repo)
+        self.assertTrue(result["instructions_error"].startswith("write_failed:"))
+        record = U.load_state(U.paths(self.home)["instructions"])
+        self.assertEqual(len(record["files"]), 1)
+        U.restore_sections(self.home)
+
     def test_the_tracked_section_text_names_the_identity_rule(self) -> None:
         text = (HERE / "fleet-instructions/fleet-tools-section.md").read_text()
         self.assertIn('{"identity": "CLAUDE"}', text)
