@@ -68,7 +68,8 @@ class HostedReport(unittest.TestCase):
 
         rep = doctor_setup.hosted_report({"SIMPLE_TOOLS_BEARER": BEARER}, verify=reject)
         self.assertFalse(rep["ok"])
-        self.assertIn("did not accept", rows(rep)["hosted:seat-bearer"]["detail"])
+        self.assertIn("hosted verification failed", rows(rep)["hosted:seat-bearer"]["detail"])
+        self.assertNotIn("did not accept", rows(rep)["hosted:seat-bearer"]["detail"])
 
     def test_unverified_row_does_not_claim_hosted_works(self):
         row = rows(doctor_setup.hosted_report({"SIMPLE_TOOLS_BEARER": BEARER}))["hosted:seat-bearer"]
@@ -141,6 +142,15 @@ class Cli(unittest.TestCase):
         msg = str(ctx.exception)
         self.assertIn("seat bearer is needed", msg)
         self.assertIn("no Infisical, Qdrant or embedder keys", msg)
+
+    def test_new_text_does_not_point_agents_at_the_secrets_tree(self):
+        rep = doctor_setup.hosted_report({"HOME": "/nonexistent-home"})
+        self.assertNotIn(".secrets", json.dumps(rep))
+        self.assertNotIn(".secrets", recall.__doc__)
+        with mock.patch.dict(os.environ, {"HOME": "/nonexistent-home"}, clear=True):
+            with self.assertRaises(FleetRagError) as ctx:
+                recall.remote_call("recall_stats", {})
+        self.assertNotIn(".secrets", str(ctx.exception))
 
     def test_help_header_states_seat_bearer_is_enough(self):
         doc = recall.__doc__

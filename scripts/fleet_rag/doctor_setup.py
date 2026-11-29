@@ -362,8 +362,8 @@ def hosted_report(
     says the bearer is present and well formed."""
     env_map = dict(os.environ if env is None else env)
     need = (
-        "a seat bearer is needed: set SIMPLE_TOOLS_BEARER, or declare AGENT_SEAT with the "
-        "seat's file ~/.secrets/fleet-tools/<seat>"
+        "a seat bearer is needed: set SIMPLE_TOOLS_BEARER to this seat's bearer, loaded from "
+        "your approved source"
     )
     try:
         bearer = fleet_bearer.own_bearer(env_map)
@@ -394,8 +394,9 @@ def hosted_report(
                 first = _row(
                     "FAIL",
                     "hosted:seat-bearer",
-                    f"the hosted server did not accept this bearer: {str(exc)[:120]}",
-                    hint=need,
+                    f"hosted verification failed: {str(exc)[:120]}",
+                    hint="if the cause above is a rejected credential, re-set SIMPLE_TOOLS_BEARER; "
+                    "otherwise check the network and retry",
                 )
             else:
                 first = _row("OK", "hosted:seat-bearer", f"hosted server accepted the bearer (seat {seat})")

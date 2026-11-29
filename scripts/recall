@@ -2,7 +2,7 @@
 """recall -- search and grow the fleet knowledge corpus.
 
 AGENTS: a seat bearer is the ONLY credential hosted recall needs.  Set SIMPLE_TOOLS_BEARER
-(or keep the seat's own file ~/.secrets/fleet-tools/<seat> and declare AGENT_SEAT) and run
+(loaded from your approved source, never pasted into a command line) and run
 `recall "query"`: reads are hosted by default.  To contribute, correct or retract, also set
 SIMPLE_RECALL_REMOTE=1 and SIMPLE_RECALL_REMOTE_WRITES=1.  Infisical, Qdrant and embedder (TEI)
 keys are NOT needed by agents; do not ask for them or look for an Infisical identity.
@@ -1201,8 +1201,8 @@ def remote_call(tool: str, arguments: dict, write: bool = False, *, _bearer: str
     bearer = _own_bearer() if _bearer is None else _bearer
     if not bearer:
         raise FleetRagError(
-            f"a seat bearer is needed for hosted recall: set {REMOTE_BEARER_ENV} or declare the seat "
-            "(AGENT_SEAT) with its file ~/.secrets/fleet-tools/<seat>.  It is the only credential "
+            f"a seat bearer is needed for hosted recall: set {REMOTE_BEARER_ENV} to your seat's "
+            "bearer, loaded from your approved source.  It is the only credential "
             "agents need (no Infisical, Qdrant or embedder keys), and there is no fallback "
             "to direct or public credentials"
         )
