@@ -34,7 +34,6 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from simple_tools import config as CFG
 from simple_tools import dm_policy as DMP
 from simple_tools import operator_candidates as OC
 from simple_tools import operator_send as OS
@@ -677,13 +676,15 @@ class RoutingTests(Base):
     def test_the_router_drops_the_status_dm_without_waking_the_recipient(self) -> None:
         self.assertEqual(self.send()["status"], "sent")
         msg = dict(self.direct_messages()[0], flags=[])
-        users = {u["user_id"]: u for u in self.fake.users}
-        eligible = R.fleet_bot_ids(users, CFG.fleet_tags(None), OWNER_ID)
+        # The sender classes are a positive match on the bot type alone (owner 2026-11-28), and
+        # the Operator is its own class by its pinned id, as the daemon's context passes it:  its
+        # status DM is eligible through no class, so it wakes no one.
         me = R.SeatIdentity("CODEX", CODEX_ID, "Codex", "codex-bot@zulip.test", OWNER_ID)
         ctx = R.Context(
             owner_user_id=OWNER_ID,
             owner_clients=set(),
-            eligible_user_ids=eligible,
+            bot_types={u["user_id"]: u.get("bot_type", 1) for u in self.fake.users if u["is_bot"]},
+            operator_user_id=OPERATOR_ID,
             is_bot={u["user_id"]: u["is_bot"] for u in self.fake.users},
             now=msg["timestamp"] + 5,
             stale_after=600,

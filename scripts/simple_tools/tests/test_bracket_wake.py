@@ -69,7 +69,7 @@ def ctx(bracket: bool = True, **kw: Any) -> R.Context:
     options: dict[str, Any] = dict(
         owner_user_id=OWNER,
         owner_clients=["website", "ZulipMobile"],
-        eligible_user_ids=[11, CLAUDE, CURSOR],
+        bot_types={11: 1, CLAUDE: 1, CURSOR: 1, SENTRY: 2},
         is_bot={11: True, CLAUDE: True, CURSOR: True, OWNER: False, SENTRY: True},
         now=NOW,
         stale_after=7200.0,
@@ -164,9 +164,10 @@ class BracketRecipientTest(unittest.TestCase):
         self.assertTrue(d.seat_inbox)
 
     def test_ineligible_sender_does_not_wake(self) -> None:
-        # Exactly like a direct mention from a sender who is not eligible:  the inbox copy is
-        # kept and nothing wakes.
-        c, d = routed(msg(sender=SENTRY))
+        # Exactly like a direct mention from a sender in no class (owner 2026-11-28:  the classes
+        # are positive matches on the bot type, and this sender resolves to none):  the inbox copy
+        # is kept and nothing wakes.
+        c, d = routed(msg(sender=SENTRY), ctx(bot_types={11: 1, CLAUDE: 1, CURSOR: 1}))
         self.assertFalse(c.eligible)
         self.assertIsNone(d.wake)
         self.assertEqual(d.wake_block, "not_eligible")
