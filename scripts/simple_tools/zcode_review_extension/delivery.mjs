@@ -30,6 +30,7 @@ export function makeDelivery({sessions,pluginId,target,journal,checkOwner}){
   let cursor,found=[],seen=new Set();
   while(true){
    let r;try{r=await sessions.listSessions({...(target.project?{project:{...target.project}}:{}),archived:'include',limit:200,...(cursor?{cursor}:{})});}catch(e){if(/grant|permission|denied|forbidden/i.test(String(e?.message)))throw Error('target-grant-denied');throw Error('target-source-unavailable');}
+   if(!r||typeof r!=='object')throw Error('target-source-unavailable');
    if(!Array.isArray(r.sessions))throw Error('target-discovery-shape-invalid');
    found.push(...r.sessions.filter(x=>x.session?.sessionId===id()).map(x=>x.session));
    if(r.nextCursor===undefined||r.nextCursor===null){if(found.length!==1||!sameRef(found[0],target))throw Error('target-reference-mismatch');break;}
