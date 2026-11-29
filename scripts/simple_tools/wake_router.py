@@ -597,7 +597,11 @@ def source_event(value, wake):
     import math
 
     base = {"repo", "number", "kind", "event_id", "epoch", "source_epoch"}
-    if not isinstance(value, dict) or not (set(value) == base or set(value) == base | {"members"}):
+    if not isinstance(value, dict) or not (
+        set(value) == base
+        or set(value) == base | {"members"}
+        or set(value) == base | {"observation"}
+    ):
         return None
     repo, number, kind, event_id = (value.get(k) for k in ("repo", "number", "kind", "event_id"))
     if (
@@ -609,19 +613,68 @@ def source_event(value, wake):
         return None
     if kind in ("review_submitted", "review_completed"):
         if (
-            "members" in value
+            ("members" in value or "observation" in value)
             or not isinstance(event_id, str)
             or not re.fullmatch(r"[1-9][0-9]{0,19}", event_id)
         ):
             return None
-    elif kind == "findings_added":
+    elif kind == "merge_blocked":
+        o = value.get("observation")
+        if not isinstance(o, dict) or set(o) not in ({"head", "base", "blockers"}, {"head", "base", "blockers", "sources"}):
+            return None
+        if "sources" in o:
+            sources = o["sources"]
+            if not isinstance(sources, dict) or set(sources) != {"checks", "reviews"}:
+                return None
+            if any(not isinstance(v, list) or (v and not _findings_members_valid(v)) for v in sources.values()):
+                return None
+        head, base_sha, blockers = o["head"], o["base"], o["blockers"]
+        if (
+            not isinstance(head, str)
+            or not re.fullmatch(r"[0-9a-f]{40}", head)
+            or not isinstance(blockers, list)
+            or not blockers
+            or any(
+                not isinstance(x, str)
+                or x not in ("checks_failed", "changes_requested", "conflicts", "merge_gate")
+                for x in blockers
+            )
+            or len(set(blockers)) != len(blockers)
+            or not isinstance(base_sha, str)
+            or (
+                not re.fullmatch(r"[0-9a-f]{40}", base_sha)
+                if "conflicts" in blockers
+                else base_sha != ""
+            )
+            or event_id
+            != "mb"
+            + head
+            + ":"
+            + (base_sha + ":" if "conflicts" in blockers else "")
+            + "+".join(blockers)
+            or "members" in value
+        ):
+            return None
+    elif kind in ("findings_added", "ci_failed"):
+        if "observation" in value:
+            return None
         # A findings batch qualifies only on exact constituent membership;
         # the event id names the newest member.
         if (
             not isinstance(event_id, str)
-            or not re.fullmatch(r"c[1-9][0-9]{0,19}", event_id)
+            or not re.fullmatch(
+                r"c[1-9][0-9]{0,19}"
+                if kind == "findings_added"
+                else r"ci[1-9][0-9]{0,19}(?:\+[1-9][0-9]{0,19}){0,99}",
+                event_id,
+            )
             or not _findings_members_valid(value.get("members"))
-            or event_id != "c%d" % value["members"][-1]["id"]
+            or event_id
+            != (
+                "c%d" % value["members"][-1]["id"]
+                if kind == "findings_added"
+                else "ci" + "+".join(str(m["id"]) for m in value["members"])
+            )
         ):
             return None
     else:
@@ -645,6 +698,14 @@ def source_event(value, wake):
         # Nested membership is copied independently:  later mutation of the
         # caller's row never rewrites the validated, persisted identity.
         proof["members"] = [dict(member) for member in proof["members"]]
+    if "observation" in proof:
+        proof["observation"] = {
+            **proof["observation"],
+            "blockers": list(proof["observation"]["blockers"]),
+        }
+    import copy
+    if "observation" in proof:
+        proof["observation"] = copy.deepcopy(proof["observation"])
     return proof
 
 
