@@ -294,6 +294,7 @@ final class MachineStatusTests: XCTestCase {
         let driftedIdx = try XCTUnwrap(allLines.firstIndex(of: "    Merge Shepherd:  installed, not loaded"))
         let loadedIdx = try XCTUnwrap(allLines.firstIndex(of: "    Mac Services Report:  loaded"))
         XCTAssertLessThan(driftedIdx, loadedIdx)
+        XCTAssertEqual(menu.mac.health, .attention(1, someUnread: false))
     }
 
     @MainActor
