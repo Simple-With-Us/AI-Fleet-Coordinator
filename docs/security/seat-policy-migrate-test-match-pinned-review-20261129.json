@@ -1,0 +1,36 @@
+{
+  "admission_scope": "admits only this repository, full path and exact full-file digest for the generic-assignment categories, with the exact match census pinned; a changed byte, another match or a removed match refuses. Loaded-credential and dedicated-shape enforcement remain absolute.",
+  "candidate_state": "the admitted bytes are the frozen candidate packet's test file, unpublished until the packet lands; any further edit re-spins the digest and voids this admission. The record does not authorize publication, migration, restart or credential use by itself.",
+  "findings": {
+    "enumeration": "exactly one effective generic assignment; no assigned-credential hits, no dedicated-provider hits, no bearer-header hits and no Zulip-shaped key hits. The only other auth-shaped strings are digest constants, backup and journal paths and policy field names.",
+    "full_content": "the complete 767-line file was read consecutively. It is the migration tool's test suite: digest round-trip and compare-and-swap validation, backup and journal handling, shared-only refusal behavior and the mixed-auth preservation test. No stored real credential literal, no encoded payload, no exfiltration destination and no embedded instruction content was found.",
+    "one_match": "exactly one effective generic assignment. Line 276 binds the local name secret to a quoted 32-character synthetic fixture literal standing in for the operator private token. The fixture is load-bearing for the mixed-auth preservation test, which asserts a mixed-auth policy is preserved unchanged and the secret value never reaches stdout or the migration report.",
+    "runtime_handling": "the fixture is test-only; the migration tool reads the real operator token from the root-only 0600 backing at run time, and no value from this file is ever used as a credential."
+  },
+  "provenance_source": {
+    "admission": "the test file of the frozen mixed-auth seat-policy migration candidate packet, a test-only diff on the named merged main base; the full-file digest, not the packet or a commit, binds admission",
+    "base_commit": "69990f93010cd25c7f7daedeca317226cd3900c2",
+    "packet_sha256": "3103b412ee97c6ec7a341b5d33389fd2a0f88ad03763cbb8bc370a91594cbbe6",
+    "path": "git-relay/git_relay/tests/test_seat_policy_migrate.py",
+    "sha256": "dcfca57338cf40b6ea1660806bf751f7919066e1d6b251a3c4bdfdad79339a54"
+  },
+  "review": "AI-Fleet-Coordinator seat-policy migration test match-pinned generic-assignment admission",
+  "reviewed_at": "2026-11-29",
+  "reviewed_file": {
+    "bytes": 33206,
+    "effective_matches": [
+      [
+        "assigned secret",
+        10506,
+        10548,
+        10516,
+        10548
+      ]
+    ],
+    "lines": 767,
+    "path": "git-relay/git_relay/tests/test_seat_policy_migrate.py",
+    "repository": "Simple-With-Us/AI-Fleet-Coordinator",
+    "sha256": "dcfca57338cf40b6ea1660806bf751f7919066e1d6b251a3c4bdfdad79339a54"
+  },
+  "reviewer": "Independent source review of the frozen two-file candidate packet: the complete file was read, the full-file digest recomputed, and every scanner hit re-enumerated from the exact bytes; this record is not an owner approval"
+}
