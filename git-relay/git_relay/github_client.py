@@ -1011,8 +1011,21 @@ class GitHubClient:
             payload["body"] = body
         if not payload:
             raise ValueError("edit_pr needs a title or a body")
+        try:
+            current = self._call("GET", f"/repos/{repo}/pulls/{number}", None, bearer=bearer)
+        except RelayGitHubError:
+            current = None
+        if (
+            isinstance(current, dict)
+            and all(
+                isinstance(current.get(k), str) and current[k] == v
+                or (k == "body" and current.get(k) is None and v == "")
+                for k, v in payload.items()
+            )
+        ):
+            return {"number": current.get("number"), "url": current.get("html_url"), "changed": False}
         data = self._call("PATCH", f"/repos/{repo}/pulls/{number}", payload, bearer=bearer)
-        return {"number": data.get("number"), "url": data.get("html_url")}
+        return {"number": data.get("number"), "url": data.get("html_url"), "changed": True}
 
     def reply_thread(self, repo: str, number: int, comment_id: int, body: str, bearer=None) -> dict:
         self._check_repo(repo)

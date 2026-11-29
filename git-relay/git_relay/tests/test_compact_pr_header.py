@@ -32,7 +32,7 @@ class CompactPrHeaderTests(unittest.TestCase):
                     client.comment_pr("example/fixture-repo", 7, body)
                 else:
                     client.reply_thread("example/fixture-repo", 7, 9, body)
-                payload = json.loads(opener.requests[0].data)
+                payload = json.loads([r for r in opener.requests if r.data][-1].data)
                 self.assertEqual(payload["body"], body)
                 if "title" in payload:
                     self.assertEqual(payload["title"], header + " Title")
