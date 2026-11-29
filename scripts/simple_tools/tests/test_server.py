@@ -579,11 +579,15 @@ class EnvCredentialTests(ServerHarness):
         )
 
 
-class AdminRefusalTests(ServerHarness):
-    def test_an_admin_persona_is_refused_and_logged_while_the_other_seats_run(self) -> None:
+class RoleRefusalTests(ServerHarness):
+    def test_a_guest_persona_is_refused_and_logged_while_the_other_seats_run(self) -> None:
+        # A guest (600) persona stands in for every refused role here:  since 2026-11-28 an
+        # administrator (200) serves, and an owner (100) bot is not a realistic seat fixture
+        # (the daemon's people layer treats role 100 as the owner person).  Owner refusal at
+        # connect is covered directly by the daemon tests.
         director_key = secrets.token_hex(16)
         self.extra_keys.append((DIRECTOR_EMAIL, director_key))
-        self.fake.add_bot(DIRECTOR_EMAIL, "GB-Director", director_key, role=200)
+        self.fake.add_bot(DIRECTOR_EMAIL, "GB-Director", director_key, role=600)
         self.write_server_config(
             seats=textwrap.dedent("""\
             [seat.GB-DIRECTOR]
@@ -597,12 +601,12 @@ class AdminRefusalTests(ServerHarness):
         )
         daemon = self.server_daemon(env=env)
         self.assertFalse(daemon.connect_seat("GB-DIRECTOR"))
-        self.assertIn("refuses admin and owner keys", daemon.seats["GB-DIRECTOR"].error)
+        self.assertIn("refuses owner keys", daemon.seats["GB-DIRECTOR"].error)
         self.assertTrue(daemon.connect_seat(SEAT))
         log = (self.state_dir / "logs" / "listener.log").read_text()
         refused = [json.loads(line) for line in log.splitlines() if '"seat-refused"' in line]
         self.assertEqual([r["seat"] for r in refused], ["GB-DIRECTOR"])
-        self.assertIn("role 200", refused[0]["error"])
+        self.assertIn("role 600", refused[0]["error"])
         self.assertEqual(
             [r["user_id"] for r in self.fake.registrations],
             [self.gb["user_id"]],
@@ -617,7 +621,7 @@ class AdminRefusalTests(ServerHarness):
         self.assertEqual(self.ledger("GB-DIRECTOR"), [])
         daemon.write_status()
         status = L.read_json(os.path.join(self.root, "listener", "status.json"))
-        self.assertIn("refuses admin", " ".join(status["seats"]["GB-DIRECTOR"]["red"]))
+        self.assertIn("refuses owner", " ".join(status["seats"]["GB-DIRECTOR"]["red"]))
 
 
 # --------------------------------------------------------------------------------------------
@@ -1889,14 +1893,14 @@ class CloudSeatTests(CloudSeatHarness):
         self.assertEqual(got.header("Authorization"), "Bearer " + hook_key)
         self.assertEqual((got.json()["seat"], got.json()["topic"]), ("GB-FIXER", "fixer wake"))
 
-    def test_a_cloud_bot_that_is_still_an_admin_is_refused_while_the_others_run(self) -> None:
+    def test_a_cloud_bot_that_is_an_admin_still_connects(self) -> None:
+        # Jay's 2026-11-28 ruling:  an administrator bot serves like a member bot.
         self.fake.set_role(self.cloud["JET"]["user_id"], 200)
         daemon = self.server_daemon(env=self.cloud_env())
-        self.assertFalse(daemon.connect_seat("JET"))
-        self.assertIn("refuses admin and owner keys", daemon.seats["JET"].error)
+        self.assertTrue(daemon.connect_seat("JET"), daemon.seats["JET"].error)
         for seat in ("MA", "GROK-WEB", "WISE", "ECHO"):
             self.assertTrue(daemon.connect_seat(seat), "%s: %s" % (seat, daemon.seats[seat].error))
-        self.assertNotIn(
+        self.assertIn(
             self.cloud["JET"]["user_id"], [r["user_id"] for r in self.fake.registrations]
         )
 
