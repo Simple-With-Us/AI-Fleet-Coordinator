@@ -362,12 +362,14 @@ FLEET_SEATS = (
 DEFAULT_SITE_ENV = "ZULIP_SITE"
 # The CLI's single-seat triple.  A listener seat never reads it, so two seats cannot alias one bot.
 GENERIC_ENV = frozenset({"ZULIP_EMAIL", "ZULIP_API_KEY", "ZULIP_RC"})
-ROUTINE_AUTH = ("header", "bearer", "hmac-sha256")
+ROUTINE_AUTH = ("header", "bearer", "hmac-sha256", "body-token")
+ROUTINE_PAYLOADS = ("wake", "zulip-webhook")
 ROUTINE_METHODS = ("POST", "PUT", "PATCH")
 ROUTINE_DEFAULT_HEADER = {
     "header": "X-Routine-Key",
     "bearer": "Authorization",
     "hmac-sha256": "X-Simple-Tools-Signature",
+    "body-token": "X-Routine-Key",  # unused: the token travels in the Zulip-shaped body
 }
 ROUTINE_RESERVED_HEADERS = frozenset(
     {
@@ -416,7 +418,11 @@ class RoutineConfig:
         timeout: float,
         cost_usd: float,
         signature_prefix: str,
+        payload: str = "wake",
+        bot_email_env: str | None = None,
     ) -> None:
+        self.payload = payload
+        self.bot_email_env = bot_email_env
         self.url_env = url_env
         self.key_env = key_env
         self.method = method
@@ -435,6 +441,8 @@ class RoutineConfig:
             "auth": self.auth,
             "timeout": self.timeout,
             "cost_usd": self.cost_usd,
+            "payload": self.payload,
+            "bot_email_env": self.bot_email_env,
         }
 
 
@@ -736,15 +744,24 @@ def _routine(seat: str, given: Any, problems: list[str]) -> RoutineConfig | None
         "timeout_seconds",
         "cost_usd",
         "signature_prefix",
+        "payload",
+        "bot_email_env",
     }
     for key in sorted(set(given) - known):
         problems.append("seat.%s.routine.%s is not a known routine setting" % (seat, key))
     code = env_code(seat)
+    # A zulip-webhook route has its own names, so the seat's <CODE>_ROUTINE_URL/KEY (the HMAC route and the
+    # listener read key) stay untouched.
+    hook = given.get("payload") == "zulip-webhook"
     url_env = _env_name(
-        given.get("url_env", code + "_ROUTINE_URL"), "seat.%s.routine.url_env" % seat, problems
+        given.get("url_env", code + ("_WEBHOOK_URL" if hook else "_ROUTINE_URL")),
+        "seat.%s.routine.url_env" % seat,
+        problems,
     )
     key_env = _env_name(
-        given.get("key_env", code + "_ROUTINE_KEY"), "seat.%s.routine.key_env" % seat, problems
+        given.get("key_env", code + ("_WEBHOOK_TOKEN" if hook else "_ROUTINE_KEY")),
+        "seat.%s.routine.key_env" % seat,
+        problems,
     )
     method = str(given.get("method", "POST")).upper()
     if method not in ROUTINE_METHODS:
@@ -783,6 +800,34 @@ def _routine(seat: str, given: Any, problems: list[str]) -> RoutineConfig | None
     )
     if timeout is not None and timeout > 60:
         problems.append("seat.%s.routine.timeout_seconds must be 60 or less" % seat)
+    payload = given.get("payload", "wake")
+    if payload not in ROUTINE_PAYLOADS:
+        problems.append(
+            "seat.%s.routine.payload must be one of %s" % (seat, ", ".join(ROUTINE_PAYLOADS))
+        )
+        payload = "wake"
+    bot_email_env = None
+    if payload == "zulip-webhook":
+        if auth != "body-token":
+            problems.append(
+                'seat.%s.routine.payload "zulip-webhook" needs auth = "body-token"' % seat
+            )
+        bot_email_env = _env_name(
+            given.get("bot_email_env", code + "_BOT_EMAIL"),
+            "seat.%s.routine.bot_email_env" % seat,
+            problems,
+        )
+    else:
+        if auth == "body-token":
+            problems.append(
+                'seat.%s.routine.auth "body-token" applies only to payload = "zulip-webhook"' % seat
+            )
+        if "bot_email_env" in given:
+            problems.append(
+                'seat.%s.routine.bot_email_env applies only to payload = "zulip-webhook"' % seat
+            )
+    if bot_email_env and bot_email_env in (url_env, key_env):
+        problems.append("seat.%s.routine.bot_email_env must differ from url_env and key_env" % seat)
     cost = _number(given.get("cost_usd", 0.0), "seat.%s.routine.cost_usd" % seat, problems)
     if url_env and key_env and url_env == key_env:
         problems.append("seat.%s.routine.url_env and key_env must be different variables" % seat)
@@ -797,6 +842,8 @@ def _routine(seat: str, given: Any, problems: list[str]) -> RoutineConfig | None
         timeout=timeout,
         cost_usd=cost,
         signature_prefix=prefix,
+        payload=payload,
+        bot_email_env=bot_email_env,
     )
 
 
