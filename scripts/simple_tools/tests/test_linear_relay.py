@@ -3081,5 +3081,23 @@ class ReadablePostTests(WorkerCase):
         self.assertEqual(self.topic.whole_calls, 1)  # one read for the topic, not one an entry
 
 
+class RelayBotProblemTests(unittest.TestCase):
+    """The relay's own Zulip bot may hold any non-owner bot role (owner decision
+    2026-11-28:  an admin bot is at least as trusted as a member).  Only the realm
+    owner's key and a human account are refused."""
+
+    def test_member_and_administrator_bots_are_accepted(self) -> None:
+        member = {"is_bot": True, "is_admin": False, "is_owner": False, "role": 400}
+        admin = {"is_bot": True, "is_admin": True, "is_owner": False, "role": 200}
+        self.assertIsNone(lr.relay_bot_problem(member))
+        self.assertIsNone(lr.relay_bot_problem(admin))
+
+    def test_owner_and_human_accounts_are_refused(self) -> None:
+        owner = {"is_bot": True, "is_admin": True, "is_owner": True, "role": 100}
+        human = {"is_bot": False, "is_admin": False, "is_owner": False, "role": 400}
+        self.assertIsNotNone(lr.relay_bot_problem(owner))
+        self.assertIsNotNone(lr.relay_bot_problem(human))
+
+
 if __name__ == "__main__":
     unittest.main()

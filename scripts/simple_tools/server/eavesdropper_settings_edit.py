@@ -140,7 +140,6 @@ HARD_DENY = {
             "owner_user_id",
             "eligible_user_ids",
             "owner_clients",
-            "outgoing_webhook_seats",
         }
     ),
 }

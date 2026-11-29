@@ -202,6 +202,28 @@ class FirstSeatAdmitTests(unittest.TestCase):
 
         return proof
 
+    def test_deployed_parser_rejects_candidate_before_first_seat_effects(self):
+        for apply in (False, True):
+            with self.subTest(apply=apply):
+                before = self.seats_path.read_bytes()
+                proof = mock.Mock(side_effect=AssertionError("proof must not run"))
+                with mock.patch.object(
+                    sp, "validate_with", side_effect=ValueError("private parser detail")
+                ) as validate:
+                    rc, output, fake = self.install(self.first_args(apply=apply), proof)
+                self.assertEqual(rc, 2)
+                self.assertIn("invalid for the deployed relay", output)
+                self.assertNotIn("private parser detail", output)
+                validate.assert_called_once_with(
+                    self.unit.relay, {**self.policy, "swu-zc": dict(NEW_ROW)}
+                )
+                self.assertEqual(self.seats_path.read_bytes(), before)
+                self.assertFalse(self.marker().exists())
+                self.assertFalse(list(self.root.glob("seats.json.backup-seat-add-*")))
+                self.assertFalse(ReplayStore(str(self.relay_dir / sp.REPLAY_STORE)).seen(PROOF_ID))
+                self.assertEqual(fake.calls, [])
+                proof.assert_not_called()
+
     def test_success_keeps_the_row_after_external_proof(self):
         rc, out, fake = self.install(self.first_args(), self.watching_proof(self.record))
         self.assertEqual(rc, 0)

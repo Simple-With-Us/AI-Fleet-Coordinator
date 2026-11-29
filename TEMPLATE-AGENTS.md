@@ -52,6 +52,16 @@ Kodus runs in manual mode, so a push does not start a review.  Source: Zulip #P
 **Never generate or deliver app icons / logos solely in a pre-baked squircle format.**
 All icon assets and explorations must be generated as standard, uncropped, full-bleed 1:1 squares with 90° sharp corners extending edge-to-edge across the canvas.  Apple, Google, and web platforms apply their own dynamic squircle masks at runtime; pre-baked squircles cause double-rounding and edge clipping.  If generating a squircle mockup preview, **always generate and present the full-bleed uncropped square master first and alongside it**.  Canonical: `/Users/jay/apps/FLEET-PROTOCOL.md`.
 
+## Fleet Tools: CLAUDE and DUET (owner, 2026-11-29, ALL Claude sessions)
+
+Source: Jay, iMessages to Instinct, November 29, 2026, 2:28 to 3:05 AM CST (the bullets are his own wording).
+
+- Know your seat: if your instructions say you run in Claude Duet, you are DUET.  Otherwise (Claude Code, web or terminal) you are CLAUDE.
+- Pass your identity on every fleet tool call, reads included (except `identities`, which takes no arguments): {"identity": "DUET"} or {"identity": "CLAUDE"}.  A write without it is refused (identity_required), and a read without it acts as the seat that granted the connector.
+- The hosted connector (agents.simplewithus.com/mcp) serves both CLAUDE and DUET.
+- Claude Code in the Mac terminal only: the local fleet-tools MCP always acts as CLAUDE, and the local CLIs in ~/.local/bin are simple-git, simple-board, simple-chat, simple-notes, simple-peer-actions, recall and lane.  DUET never uses them.
+- Do all git work with the hosted gr_wf_* tools, or local simple-git from the Mac terminal.  Never use the gh CLI or personal gh writes, never copy a bearer token, and never use another seat's tools.
+
 ## Mac local processes (binding)
 
 Always-on LaunchAgents, cron, login items, pm2 jobs, **and shared helper

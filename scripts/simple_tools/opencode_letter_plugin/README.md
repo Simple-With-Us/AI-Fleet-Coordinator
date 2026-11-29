@@ -62,12 +62,67 @@ Read from a live service (v2.1.1) for this version of the plugin: the plugin is 
 
 OpenCode with a Claude model is still OpenCode.  The string `CLAUDE_CODE_ENTRYPOINT`, which the Claude row of the letter table gates on, is not in the OpenCode binary on either host (0 matches in `~/.opencode/bin/opencode` v2.1.1 and in `OpenCode.app/Contents/Resources/opencode-cli` v2.2.2), and Claude's hook lives in the `hooks` of `~/.claude/settings.json`, which only Claude Code runs.  Measured on a scratch OpenCode on each host: the environment carried `CLAUDE_CODE_ENTRYPOINT=cli`, and `~/.claude/settings.json` held SessionStart, UserPromptSubmit and SessionEnd hooks that write a marker file.  After parent, child, rename, archive, unarchive and delete, no marker existed and the registry held no `claude` row; every row was `opencode`, seat `OPENCODE`.  The plugin registers the platform `opencode` only.  Going the other way, a launcher's session (`AGENT_LAUNCHER`, `AGENT_LAUNCH_SEAT`) and `SESSION_LETTER=0` turn the plugin off in a private server; see Who Takes No Letter for the shared service.
 
+## The Native Wake Inbox (wake.js)
+
+The same plugin also answers the wake-router's native route.  `opencode_wake.py` writes one
+`<wake_id>.request.json` (atomic hard-link publication, 0600) per wake into `<state dir>/wake-inbox/` (the router state
+dir, `$OPENCODE_ROUTER_STATE` or `~/.local/state/wake-router/opencode`, made 0700), and the engine
+in `wake.js` - one per process, next to the letter engine - polls it, sends with the plugin-facing
+`ctx.session.prompt({ sessionID, id, text, metadata, delivery: "queue" })`
+(SessionPromptInput in the pinned client api.ts;  the caller-fixed id is `id`), and writes
+`<wake_id>.receipt.json` (0600, tmp-and-rename, echoing wake id, session id and message id).  The
+message id is fixed by the caller (`msg_wake_<sha256(wake_id)[:24]>`), which the pinned server
+source (v2.2.2 and v2.1.1, `packages/core/src/session/session.ts` and `session/inbox.ts`) makes
+idempotent:  `prompt` reconciles the id against durable records first - a matching one is
+returned as-is, a conflicting one (same id, another session or type) is the 409 path - and
+returns the durable `SessionInbox.User` row only after the admission completes.
+
+The workspace binding fails closed:  Session.Info carries `location.directory` in both pinned
+versions, so the engine refuses (`workspace-mismatch`) a request whose directory is not the
+session's own, and one the session cannot answer for - and `session-subagent` for a chat another
+chat started (`parentID`), mirroring the adapter's store-side preflight.  The comparison is
+byte-exact after trimming and dropping trailing slashes;  any deeper spelling difference
+(symlinks, unicode form) between the store's recorded directory and the session's own is a
+live-service adoption check the host must run, not something source settles.
+
+Receipts:  `persisted` only when the returned row matches the request exactly - id, sessionID,
+type "user", payload.text - because reconcile matches on session and type, not words, so a
+retried wake id with changed text re-presents the earlier row and the content check is what
+refuses to confirm it (a `conflict`, `prompt-identity-mismatch`).  `enqueued_seen` says the
+`session.inbox.enqueued` event for the pair was seen, which a fresh admit publishes and a
+re-present does not.  A return that is not the pinned row at all (void, or an id that is not the
+request's) is `error` (`unverified-return`), not a confirmation.  `refused` carries a pre-send
+code only (`bad-request`, `session-not-found`, `session-archived`, `session-subagent`,
+`workspace-mismatch` - prompt was never reached).  `session-not-found` is answered only on
+ownership proof:  the folder is shared by every OpenCode process using the same state dir, so a
+process answers a definitive dead only for a session its own handles returned or its own event
+stream carried.  Without that proof the request stays in the folder for the owning process, and
+a wake whose session exists nowhere ends through the adapter's await as `unknown` rather than as
+a stranger's dead answer.  Every uncertain outcome - conflict, error, a
+receipt that does not match the request, no receipt in time - is the router's own `unknown`
+outcome:  delivered null, final, kept visible, never retried and never fallen back from.
+
+The file protocol is crash- and race-safe by construction.  A request is written to a private
+tmp name the engine's `*.request.json` filter never matches, fsynced, and linked into place
+(link(2):  atomic, and EEXIST when a request for the wake is already there, the
+one-request-in-flight rule).  When the request lands, the adapter writes a `<wake_id>.attempted`
+marker that receipt consumption never removes;  a consumed receipt is archived to
+`<wake_id>.receipt.last` (rename), not erased, and the request is deleted only after the archive
+lands.  So the CLI child route runs only when no capable marker is fresh AND none of request,
+attempted marker, fresh receipt or archived receipt exists for the wake:  an engine that is gone now says
+nothing about a request written while it was live, and a consumed receipt still says the native
+route was used, so neither can be read as "nothing was ever sent".  An engine that dies between
+request and receipt is answered by its own restart:  the leftover request is re-presented under
+the same caller-fixed id, which the source-verified reconcile makes duplicate-safe.  A context
+without `session.prompt` loads the plugin for letters exactly as before, and the marker says it
+cannot send.
+
 ## Limits
 
 - The plugin cannot tell an `opencode run` one-shot from a chat in the app: both create the session and send the prompt within milliseconds.  A one-shot takes a letter and a title unless it is marked (`--title "[no-letter] ..."`), because the shared service outlives the client and finishes the registration and the title; the hook is started detached, so it also finishes when a private server (`--standalone`) exits first.  The sweep's workers are marked.  Anything else that runs `opencode run` unattended (cron, a wake path) must be too, or use `--standalone` with `SESSION_LETTER=0`.
 - A launcher's environment cannot reach the shared service, so a launcher that starts the OpenCode chats of its bots there (not through ACP) is not recognised; its chats take a letter under OpenCode, besides any BotFleet takes for them, unless they carry the mark or the metadata.
 - The runtime sync moves the Mac's checkout to origin/main and never runs `install.sh`, so the Mac gets `~/.local/bin/platform-letter` only when someone reruns `scripts/simple_tools/install.sh` there (see the Platform Session Letters section of `../README.md`).
-- Shipping: the plugin is `index.js` in this directory.  The managed checkouts (the Mac's runtime, the server's `fleet-cli` `current` link) hold the whole repository, so it is there once a merge lands.  The paused bundle path of `scripts/fleet-cli-release.py` allows only `scripts/simple_tools/*.py` and the files in `EXACT`; if that path is ever turned back on, `scripts/simple_tools/opencode_letter_plugin/index.js` has to be added to `EXACT` (and counts one file against `MAX_FILES`).
+- Shipping: the plugin is `index.js` and `wake.js` in this directory.  The managed checkouts (the Mac's runtime, the server's `fleet-cli` `current` link) hold the whole repository, so it is there once a merge lands.  The paused bundle path of `scripts/fleet-cli-release.py` allows only `scripts/simple_tools/*.py` and the files in `EXACT`; if that path is ever turned back on, both assets are listed in release `EXACT` and the doctor fallback (and count two files against `MAX_FILES`).
 
 ## Verified
 

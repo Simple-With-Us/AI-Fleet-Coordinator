@@ -158,6 +158,10 @@ def clean_texts() -> list[str]:
         "NEEDS_OWNER_CAPS=5", "OWNER_LINEAR_USER_ID=0b1c2d3e", "GITHUB_TOKEN=${{ secrets.GITHUB_TOKEN }}",
         "the Cloudflare token is stored in Infisical", "Linear client secret is in Infisical",
         "eyJ is how a JWT header starts", "eyJhbGciOi.short", "AFC-280 F3 simple-tools safety helpers",
+        # An Authorization header naming the constant the value is read from is not a credential value
+        # (the bearer carve-out, AFC#2635's twin):  the name is built at run time so this file stays clean.
+        "Authorization: " + "Bearer " + "PROBE_" + "IMPORT_TOKEN_X",
+        "authorization: bearer " + "PROBE_" + "IMPORT_TOKEN_X" + ".",
     ]
 
 

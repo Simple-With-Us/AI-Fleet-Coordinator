@@ -100,3 +100,31 @@ class ReceiptTests(Test):
   t,w=self.fixture()
   with patch.object(m,'read_config',side_effect=FileNotFoundError):self.assertEqual(m.deliver('/none',t,w,'local').outcome,'failed')
   self.assertEqual(m.deliver('/none',t,replace(w,require_generation=3),'local').outcome,'refused')
+
+class PreflightReceiptTests(ReceiptTests):
+ def test_preflight_stages_retry_without_content(self):
+  for stage in ('target-discovery','target-readability'):
+   result=self.reply(dict(state='retry',code='native-preflight-failed',stage=stage))
+   self.assertEqual(result.outcome,'failed');self.assertEqual(result.code,'native-preflight-'+stage)
+   self.assertEqual(result.note,'proven-pre-reservation-read-failure')
+ def test_unknown_preflight_stage_remains_unknown(self):
+  result=self.reply(dict(state='retry',code='native-preflight-failed',stage='after-send'))
+  self.assertEqual(result.outcome,'unknown')
+
+ def test_preflight_asserted_command_is_never_retryable(self):
+  for command in ('reserved-command', 'app-control-example'):
+   result=self.reply(dict(state='retry',code='native-preflight-failed',stage='target-readability',commandId=command))
+   self.assertEqual(result.outcome,'unknown')
+ def test_legacy_preflight_outage_receipt_is_not_retryable(self):
+  result=self.reply(dict(state='retry',code='native-preflight-unavailable',stage='target-readability'))
+  self.assertEqual(result.outcome,'unknown')
+ def test_preflight_failure_spends_router_attempt_not_outage(self):
+  t,w=self.fixture()
+  result=self.reply(dict(state='retry',code='native-preflight-failed',stage='target-readability'))
+  router=object.__new__(WR.Router)
+  with patch.object(router,'_retry')as retry,patch.object(router,'_retry_outage')as outage:
+   router._settle({'wake':__import__('dataclasses').asdict(w)},None,result)
+   retry.assert_called_once()
+   self.assertTrue(retry.call_args.kwargs['counted'])
+   self.assertEqual(retry.call_args.kwargs['code'],'native-preflight-target-readability')
+   outage.assert_not_called()
