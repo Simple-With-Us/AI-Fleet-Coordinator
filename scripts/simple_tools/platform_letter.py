@@ -261,7 +261,7 @@ KINDS = ("chat", "headless", "subagent")
 OUTPUT_STYLES = ("hook", "text", "json")
 _HOOK_NAMES = {"start": "SessionStart", "prompt": "UserPromptSubmit", "rename": "SessionRename"}
 
-LETTER_PREFIX = re.compile(r"^[A-Z]{1,2}: ")
+LETTER_PREFIX = re.compile(r"^[A-Z]{1,2}(?:\.[1-9][0-9]*)?: ")
 #: The no-letter mark at the head of a title, as many times as a platform stacked it.
 UNLETTERED_PREFIX = re.compile(r"^(?:\?\?: ?)+")
 # A word starts with a letter or digit of any script (accents, Cyrillic, CJK) and goes on with letters, digits and the
@@ -794,19 +794,38 @@ def bare(title: object, labels: tuple[str, ...] | list[str] = ()) -> str:
     held = [label for label in labels if label]
     if held:
         for label in held:
-            if line == label + ":":
-                return ""  # the name was cleared down to the letter alone
-            if line.startswith(label + ": "):
-                return line[len(label) + 2 :]
+            qualified = re.match(r"^%s(?:\.[1-9][0-9]*)?:" % re.escape(label), line)
+            if qualified:
+                if line == qualified.group(0):
+                    return ""  # the name was cleared down to the letter alone
+                if line.startswith(qualified.group(0) + " "):
+                    return line[len(qualified.group(0)) + 1 :]
         return line
     if re.fullmatch(r"[A-Z]{1,2}:", line):
         return ""
     return LETTER_PREFIX.sub("", line, count=1) if LETTER_PREFIX.match(line) else line
 
 
-def compose(label: str, words: object) -> str:
-    """The title a chat carries: its letter, a colon, a space, and its words (the placeholder while it has none)."""
-    return "%s: %s" % (label, one_line(words) or PLACEHOLDER)
+def label_prefix(label: str, generation: int | None = None) -> str:
+    """The title prefix a letter carries:  the pair, the generation when it is above one, a colon
+    and a space.  Generation one keeps the plain pair, so its titles do not change."""
+    shown = label
+    if isinstance(generation, int) and not isinstance(generation, bool) and generation > 1:
+        shown = "%s.%d" % (label, generation)
+    return shown + ": "
+
+
+def compose(label: str, words: object, *, generation: int | None = None) -> str:
+    """The title a chat carries, with later generations visible but generation one compatible."""
+    return "%s%s" % (label_prefix(label, generation), one_line(words) or PLACEHOLDER)
+
+
+def compose_note(note: Mapping[str, Any], label: str, words: object) -> str:
+    """The title for the label a note holds, carrying the generation that note holds.
+
+    The unlettered mark carries no generation:  a chat with no letter has none to show."""
+    generation = note.get("generation") if label != UNLETTERED else None
+    return compose(label, words, generation=generation if type(generation) is int else None)
 
 
 def title_case(words: list[str]) -> str:
@@ -2074,7 +2093,10 @@ def advice(
     label = str(note.get("label") or "") if lettered(note) else ""
     mark = label or UNLETTERED
     want = str(note.get("want") or "")
-    title = want if want.startswith(mark + ": ") else compose(mark, str(note.get("title") or ""))
+    prefix = label_prefix(label, note.get("generation")) if label else UNLETTERED + ": "
+    title = (
+        want if want.startswith(prefix) else compose_note(note, mark, str(note.get("title") or ""))
+    )
     request = TitleRequest(
         platform=chat.spec.platform,
         session_id=chat.session_id,
@@ -2165,7 +2187,7 @@ def ask_again(
     chat.write(dict(note, failed_at=chat.now))
     fresh = _apply(chat, _enroll(chat, words, parent), dict(note, parent=parent))
     if lettered(fresh):
-        fresh.update(announce=True, placeholder=compose(str(fresh["label"]), ""))
+        fresh.update(announce=True, placeholder=compose_note(fresh, str(fresh["label"]), ""))
         # The chat holds a letter now, so the topic it carries is English:  the words it asked with, or the
         # English topic it already had, and never a name in another script.  A refused title is not taken
         # back out of the note either:  the chat waits to be named, and the fallback is scanned too.
@@ -2227,11 +2249,11 @@ def _follow_title(note: dict[str, Any], prior: str, shown: str) -> str:
     in the note's history, so a later prompt still reads a title that carries it as this chat's own."""
     label = str(note["label"])
     note["labels"] = list(held(note, label, prior))[:8]
-    note["placeholder"] = compose(label, "")
+    note["placeholder"] = compose_note(note, label, "")
     words = bare(shown, held(note))
     if not words or words == PLACEHOLDER:
         words = str(note.get("title") or "")
-    return compose(label, "" if words == PLACEHOLDER else words)
+    return compose_note(note, label, "" if words == PLACEHOLDER else words)
 
 
 def relabeled(prior: str, label: str) -> str:
@@ -2913,7 +2935,7 @@ def on_turn(chat: Chat, data: Mapping[str, Any]) -> int:
         note = ask_again(chat, note, str(note.get("title") or ""), parent)
         if lettered(note) and note.get("announce"):
             current = chat_name(chat.spec.current_title(data, chat.env))
-            title = compose(str(note["label"]), str(note.get("title") or ""))
+            title = compose_note(note, str(note["label"]), str(note.get("title") or ""))
             present(chat, note, title, current, data, "retry", settable=False)
             note["titled"] = note.get("shown") == title
         chat.write(note)
@@ -3290,10 +3312,10 @@ def on_start(chat: Chat, data: Mapping[str, Any], out: Out, home: str) -> int:
         note["title"] = text
         if text != words:
             _push(chat, note, "title", text)
-    placeholder = compose(label, "")
+    placeholder = compose_note(note, label, "")
     note["titled"] = bool(text)
     note["placeholder"] = placeholder
-    title = compose(label, text)
+    title = compose_note(note, label, text)
     shown = present(
         chat, note, title, current, data, "start", settable=source in spec.title_sources
     )
@@ -3352,8 +3374,9 @@ def _renamed(note: Mapping[str, Any], current: str) -> tuple[str, str]:
         # it has of its own, or over the placeholder when it has none, and the chat waits to be named, in
         # English, by the seat that reads it.
         known = lettered_topic(note.get("title") or "")
-        return ("", compose(label, known))
-    show = "" if current.startswith(label + ": ") else compose(label, topic)
+        return ("", compose_note(note, label, known))
+    expected_prefix = label_prefix(label, note.get("generation"))
+    show = "" if current.startswith(expected_prefix) else compose_note(note, label, topic)
     return (topic if topic != note.get("title") else ""), show
 
 
@@ -3426,13 +3449,13 @@ def on_prompt(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
     text = "" if note.get("titled") else _first_lettered_title(note, current, data.get("prompt"))
     if announce and not text and not note.get("titled"):
         # A letter that came on a prompt with no words (a bare slash command):  the "??" goes now, the words later.
-        title = compose(note["label"], "")
+        title = compose_note(note, str(note["label"]), "")
     if text:
-        title = compose(note["label"], text)
+        title = compose_note(note, str(note["label"]), text)
         note.update(
             titled=True,
             title=text,
-            placeholder=note.get("placeholder") or compose(note["label"], ""),
+            placeholder=note.get("placeholder") or compose_note(note, str(note["label"]), ""),
         )
         answer = _push(chat, note, "title", text)
     else:
@@ -3468,8 +3491,12 @@ def on_prompt(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
         note = _apply(chat, _enroll(chat, words, parent), note)
         if note["state"] == "open":
             note.pop("unsent", None)
-            note.update(titled=bool(words), title=words, placeholder=compose(note["label"], ""))
-            title = compose(note["label"], words)
+            note.update(
+                titled=bool(words),
+                title=words,
+                placeholder=compose_note(note, str(note["label"]), ""),
+            )
+            title = compose_note(note, str(note["label"]), words)
             announce = True  # the letter may have changed
         else:
             # The letter is gone and no new one came:  the chat is a "??" chat now.
@@ -3531,7 +3558,9 @@ def on_rename(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
                 # already had.
                 topic = lettered_topic(note.get("title") or "")
                 note["titled"] = bool(topic)
-            shown = present(chat, note, compose(str(note["label"]), topic), current, data, "rename")
+            shown = present(
+                chat, note, compose_note(note, str(note["label"]), topic), current, data, "rename"
+            )
             context = reminder(chat.spec, note)
             note.pop("announce", None)
         else:
@@ -3675,9 +3704,10 @@ def _run_hook(
     )
     home = str(env.get("HOME") or os.path.expanduser("~"))
     if event == "start":
-        code = on_start(chat, data, out, home)
         if _text(data.get("source")) != "compact":
             _report_gone_after_start(chat, stdout)
+        code = on_start(chat, data, out, home)
+        if _text(data.get("source")) != "compact":
             reconcile_after_start(chat)
             repair_after_start(chat)
         return code
@@ -4092,7 +4122,7 @@ def request_main(
     parent = str(note.get("parent") or "")
     note = ask_again(chat, note, "" if words == PLACEHOLDER else words, parent, force=True)
     if lettered(note):
-        title = compose(str(note["label"]), str(note.get("title") or ""))
+        title = compose_note(note, str(note["label"]), str(note.get("title") or ""))
         payload = dict(spec.chat_payload(sid)) if spec.chat_payload else {"session_id": sid}
         present(chat, note, title, str(note.get("shown") or ""), payload, "retry", settable=False)
         note["titled"] = note.get("shown") == title
@@ -4384,7 +4414,7 @@ def adopted_note(
     if not isinstance(label, str) or not LABEL_RE.fullmatch(label) or location not in LOCATIONS:
         return None
     title = clean_title(old.get("title"))
-    return {
+    note = {
         "session_id": sid,
         "platform": spec.platform,
         "state": "open",
@@ -4393,10 +4423,13 @@ def adopted_note(
         "location": location,
         "title": title,
         "titled": bool(title),
-        "placeholder": compose(label, ""),
         "touched_at": 0,
         "updated_at": _seconds(old.get("seen")),
     }
+    # The placeholder carries the note's own generation, so the note is built first and the
+    # placeholder is written into it afterwards.
+    note["placeholder"] = compose_note(note, label, "")
+    return note
 
 
 def upgraded_note(note: Mapping[str, Any], platform: str) -> dict[str, Any] | None:
@@ -4757,7 +4790,10 @@ def _retire(chat: Chat, note: dict[str, Any], now: float) -> dict[str, Any]:
         # The prefix to take off is one of the letters this chat holds or held:  a retry after a failed write
         # finds the live label already cleared, and the history is what is left.
         stripped = bare(source, held_labels)
-        if stripped != source and (not label or source.startswith(label + ": ")):
+        own_prefix = (
+            re.match(r"^%s(?:\.[1-9][0-9]*)?: " % re.escape(label), source) if label else None
+        )
+        if stripped != source and (not label or own_prefix is not None):
             words = stripped
     written = False
     if words and words != PLACEHOLDER:
@@ -5006,7 +5042,7 @@ def _restore_letter(chat: Chat, note: Mapping[str, Any], data: Mapping[str, Any]
         topic = lettered_topic(bare(str(note.get("title") or ""), held(note))) or lettered_topic(
             bare(want, held(note))
         )
-    title = compose(label, topic)
+    title = compose_note(note, label, topic)
     if title == current:
         return False
     if note.get("pending") and str(note.get("want") or "") == title:
@@ -5722,7 +5758,13 @@ def _report_gone_after_start(chat: Chat, stdout: TextIO) -> None:
         pass
     try:
         report_gone(
-            spec, chat.env, chat.seat, chat.location, now=chat.now, transport=chat.transport
+            spec,
+            chat.env,
+            chat.seat,
+            chat.location,
+            now=chat.now,
+            transport=chat.transport,
+            force=True,
         )
     except Exception:  # noqa: BLE001 - a report never blocks a chat, whatever an adapter or the host does
         pass
@@ -5731,7 +5773,7 @@ def _report_gone_after_start(chat: Chat, stdout: TextIO) -> None:
             continue
         try:
             report_gone_elsewhere(
-                spec, chat.env, chat.seat, there, now=chat.now, transport=chat.transport
+                spec, chat.env, chat.seat, there, now=chat.now, transport=chat.transport, force=True
             )
         except Exception:  # noqa: BLE001 - a report never blocks a chat, whatever an adapter or the host does
             pass

@@ -1222,19 +1222,23 @@ class GoneElsewhereTests(HookBase):
         self.assertEqual(PC._load(path, PC._project_remote),
                          {"cliSessionId": "r-0001", "isArchived": True, "remote": True})
 
-    def test_the_remote_report_is_throttled_by_its_own_stamp(self) -> None:
+    def test_a_start_forces_the_remote_report_past_its_time_throttle(self) -> None:
+        """The start-triggered report runs on every non-compact start:  the time throttle does not
+        hold it back, and what it reported already is not reported again."""
         for sid in ("r-0001", "r-0002", "r-0003", "r-0004"):
             self.server_chat(sid)
         with self.reports() as sent:
             self.begin("m-0001", now=self.t0)
             self.record("local_aaaaaaaa-0001", "r-0001")
             self.begin("m-0002", now=self.t0 + 60)  # inside the window of the first start's report
-            self.assertEqual(sent, [])
-            self.begin("m-0003", now=self.due)
             self.assertEqual([body["native_session_ids"] for body in sent], [["r-0001"]])
+            self.assertEqual(self.row_state("r-0001", "server"), "closed")
+            self.begin("m-0003", now=self.due)
+            self.assertEqual(len(sent), 1)  # r-0001 was reported already, so it is not named again
             self.record("local_aaaaaaaa-0002", "r-0002")
             self.begin("m-0004", now=self.due + 60)
-            self.assertEqual(len(sent), 1)
+            self.assertEqual([body["native_session_ids"] for body in sent], [["r-0001"], ["r-0002"]])
+            self.assertEqual(self.row_state("r-0002", "server"), "closed")
             self.begin("m-0005", now=self.due + PL.GONE_REPORT_SECONDS + 1)
         # The second report names only the new one:  r-0001 is still archived, and it was reported.
         self.assertEqual([body["native_session_ids"] for body in sent], [["r-0001"], ["r-0002"]])

@@ -68,6 +68,29 @@ class RegisterPathTests(unittest.TestCase):
             self.assertEqual(found["label"], "AA")
             self.assertEqual(found["ref"], "MM AA")
 
+    def test_saturated_main_chat_gets_next_generation_of_least_issued_pair(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = OR.registry_db_path(tmp)
+            first = None
+            for index, pair in enumerate(OR.PRIMARY_ORDER):
+                out = OR.register_session(
+                    db, platform="minimax", verified_host="mac", profile_scope="default",
+                    native_session_id="main-%04d" % index, seat="MM", source="test",
+                    issuer=OR.ISSUER_OPERATOR,
+                )
+                self.assertEqual(out["label"], pair)
+                if index == 0:
+                    first = out
+            next_chat = OR.register_session(
+                db, platform="minimax", verified_host="mac", profile_scope="default",
+                native_session_id="main-next", seat="MM", source="test",
+                issuer=OR.ISSUER_OPERATOR,
+            )
+            self.assertEqual((next_chat["label"], next_chat["generation"]), ("AA", 2))
+            self.assertEqual(OR.resolve_label(db, "minimax", "AA", 1)["record_id"], first["record_id"])
+            self.assertEqual(OR.resolve_label(db, "minimax", "AA", 2)["record_id"], next_chat["record_id"])
+            self.assertEqual(len(OR.candidates_for(db, "minimax", "AA")), 2)
+
     def test_the_next_session_takes_the_next_letter(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             db = OR.registry_db_path(tmp)
@@ -437,6 +460,81 @@ class RegisterPathTests(unittest.TestCase):
             out = json.loads(buffer.getvalue())
             self.assertEqual(out["native_session_id"], "mvs_abc")
             self.assertEqual(out["ref"], "MM AA")
+
+
+    def test_last_free_doubled_pair_wins_before_any_concurrent_generation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = OR.registry_db_path(tmp)
+            for index, pair in enumerate(OR.PRIMARY_ORDER[:-1]):
+                out = OR.register_session(
+                    db, platform="minimax", verified_host="mac", profile_scope="default",
+                    native_session_id="main-%04d" % index, seat="MM", source="test",
+                    issuer=OR.ISSUER_OPERATOR,
+                )
+                self.assertEqual(out["label"], pair)
+            final = OR.register_session(
+                db, platform="minimax", verified_host="mac", profile_scope="default",
+                native_session_id="main-last-free", seat="MM", source="test",
+                issuer=OR.ISSUER_OPERATOR,
+            )
+            self.assertEqual((final["label"], final["generation"]), (OR.PRIMARY_ORDER[-1], 1))
+
+    def test_saturated_allocations_keep_generations_unique_and_counts_deterministic(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = OR.registry_db_path(tmp)
+            original = []
+            for index, pair in enumerate(OR.PRIMARY_ORDER):
+                original.append(OR.register_session(
+                    db, platform="minimax", verified_host="mac", profile_scope="default",
+                    native_session_id="main-%04d" % index, seat="MM", source="test",
+                    issuer=OR.ISSUER_OPERATOR,
+                ))
+            next_rows = [OR.register_session(
+                db, platform="minimax", verified_host="mac", profile_scope="default",
+                native_session_id="main-next-%02d" % index, seat="MM", source="test",
+                issuer=OR.ISSUER_OPERATOR,
+            ) for index in range(3)]
+            self.assertEqual(
+                [(row["label"], row["generation"]) for row in next_rows],
+                [("AA", 2), ("BB", 2), ("CC", 2)],
+            )
+            for index, row in enumerate(original):
+                active = OR.lookup_entry(db, "minimax", "mac", "default", "main-%04d" % index)
+                self.assertEqual(active["label"], row["label"])
+                self.assertEqual(active["generation"], 1)
+
+
+    def test_active_pair_resolution_is_ambiguous_but_explicit_generation_is_exact(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = OR.registry_db_path(tmp)
+            first = OR.register_session(
+                db, platform="minimax", verified_host="mac", profile_scope="default",
+                native_session_id="active-1", seat="MM", source="test", issuer=OR.ISSUER_OPERATOR,
+            )
+            # Seed a second live generation directly, as the v6 allocator does after saturation.
+            registry = OR.SessionRegistry(db)
+            try:
+                second = registry.resolve_or_register(dict(
+                    IDENTITY, native_session_id="active-2", title="Second"
+                ))
+                with registry._conn:
+                    registry._conn.execute(
+                        "UPDATE alias_assignments SET letter = 'BB' WHERE record_id = ?",
+                        (second["record_id"],),
+                    )
+                    registry._conn.execute(
+                        "UPDATE alias_assignments SET letter = 'AA', generation = 2 WHERE record_id = ?",
+                        (second["record_id"],),
+                    )
+            finally:
+                registry.close_db()
+            self.assertEqual(OR.resolve_active_label(db, "minimax", "AA"), {"ambiguous": True})
+            self.assertEqual(
+                OR.resolve_active_label(db, "minimax", "AA", 2)["record_id"], second["record_id"]
+            )
+            self.assertEqual(
+                OR.resolve_active_label(db, "minimax", "AA", 1)["record_id"], first["record_id"]
+            )
 
 
 class RegistryLookupTests(unittest.TestCase):
