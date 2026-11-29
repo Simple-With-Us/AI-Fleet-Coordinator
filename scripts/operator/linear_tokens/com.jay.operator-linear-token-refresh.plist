@@ -7,7 +7,7 @@
   ~/.local/state/fleet-tools/linear-token-status.json.  Credentials come from Infisical only.
 
   NOT INSTALLED.  This template is ProgramArguments without the apply flag on purpose: loaded as is it only does a dry run.
-  Cutover (owner approval needed): add the apply flag (two hyphens, apply), set OPERATOR_LINEAR_INFISICAL_PROJECT, run once by hand,
+  Cutover (owner approval needed): add the apply flag (two hyphens, apply), set OPERATOR_LINEAR_INFISICAL_PROJECT and OPERATOR_LINEAR_CACHE_DIR (the run refuses without a cache directory), run once by hand,
   check one seat refreshed, then bootout com.jaywedgeworth.linear-cache-refresh.
   Install:  cp to ~/Library/LaunchAgents/ and launchctl bootstrap gui/$(id -u) it.
   Stop:     launchctl bootout gui/$(id -u)/com.jay.operator-linear-token-refresh
