@@ -193,7 +193,7 @@
       "worktreePrefix": "fleetlink",
       "badgeClass": "repo-fl",
       "digestColor": "#155e75",
-      "hasAppIcon": false,
+      "hasAppIcon": true, "iconFile": "agent-logos/app-fl.png",
       "kind": "product",
       "notes": "Expiring artifact sharing and static hosting (fleetlink.online, fleetlink.app) with an iOS App Clip.  Public repo included in the public-activity allowlist (scripts/public_activity_repos.py); feed builds still verify current GitHub visibility.  The acronym FL was chosen on 2026-10-11 (AFC-252):  no other registry row, Linear team key or Zulip linkifier uses it, and Jay creates the Linear team FL.  FL#n links to FleetLink issues and FL-n to its Linear team (zulip-fleet-guide.md, Current Linkifiers).  The live fleetlink.online worker (fleet-share-api) is still built from fleetlink-legacy until cutover, so a fix to production today lands there."
     },
@@ -216,7 +216,7 @@
       "worktreePrefix": "swu",
       "badgeClass": "repo-swu",
       "digestColor": "#4b5563",
-      "hasAppIcon": false,
+      "hasAppIcon": true, "iconFile": "agent-logos/app-swu.png",
       "kind": "marketing",
       "notes": "The fleet marketing repo:  the static catalog at https://simplewithus.com/ and one page per app.  It holds no product code;  each shipped tool lives in its own fleet repo.  Its row exists so lane new can make marketing-site lanes (AFC-297), and it is the reason the handbook records the swu lane prefix.  SWU is a registry key and the Linear team for Simple With Us website work.  Public catalog activity is included in the public-activity allowlist (scripts/public_activity_repos.py); feed builds still verify current GitHub visibility.  Its integration tree is ~/Code/Simple-With-Us, reset by a daemon, so all agent work happens in a lane."
     }

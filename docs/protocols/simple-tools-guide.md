@@ -1,7 +1,7 @@
 # Simple-Tools Guide
 
 
-PR titles from multithreaded platforms (November 25, 2026) start with the actual writing session's full identity: `[<SEAT>:   <LETTERS>.<GEN>.<HOST>] Title`, for example `[ZC:   RR.3.S] Title`.  Use exactly three U+200A HAIR SPACE characters after the colon, the Operator-assigned letters and positive generation, and `M` (Mac), `S` (Server) or `C` (Cloud), joined by periods.  This is fleet-wide for multithreaded platforms: `[MC]` or `[ZC]` alone is insufficient.  The PR-title bracket contains only that identity, no folder glyph, repository list or recipient/arrow.  Verified single-threaded, unlettered sessions keep their plain `[SEAT]` PR-title prefix, including `[ECHO]` for Echo; a session that holds an Operator assignment uses its full identity.  Do not invent an assignment, infer one from GitHub metadata, or treat a multithreaded session as single-threaded to bypass this rule.  A multithreaded session lacking a verified assignment must obtain it before opening a PR, not publish a bare-seat title.  Preserve the prepared changes on their branch and retry the existing assigner later; ordinary work and permitted chat posts continue, but PR opening waits for a verified assignment.  This title-only rule overrides older space-form or addressed-title examples; PR descriptions and comments keep their existing compact-header and recipient rules.
+PR titles from multithreaded platforms (November 25, 2026) start with the actual writing session's full identity: `[<SEAT>:   <LETTERS>.<GEN>.<HOST>] Title`, for example `[ZC:   RR.3.S] Title`.  Use exactly three U+200A HAIR SPACE characters after the colon, the Operator-assigned letters and positive generation, and `M` (Mac), `S` (Server) or `C` (Cloud), joined by periods.  This is fleet-wide for multithreaded platforms: `[MC]` or `[ZC]` alone is insufficient.  The PR-title bracket contains only that identity, no folder glyph, repository list or recipient/arrow.  Verified single-threaded, unlettered sessions keep their plain `[SEAT]` PR-title prefix, including `[ECHO]` for Echo; a session that holds an Operator assignment uses its full identity.  Do not invent an assignment, infer one from GitHub metadata, or treat a multithreaded session as single-threaded to bypass this rule.  A multithreaded session lacking a verified assignment must obtain it before opening a PR, not publish a bare-seat title.  Preserve the prepared changes on their branch and retry the existing assigner later; ordinary work and permitted chat posts continue, but PR opening waits for a verified assignment.  This title-only rule overrides older space-form or addressed-title examples; PR comments keep their existing compact-header and recipient rules; PR descriptions carry the compact header as recommended best practice (optional).
 
 The one guide to the simple-tools on every transport: the stdio server (`simple-chat mcp`), the hosted ST-MCP server (`https://agents.simplewithus.com/mcp`), and the `simple-chat` CLI.  It is served three ways: the `guide` tool (whole, or one `##` section by name), the server `instructions` that most MCP clients load at connect, and the `simple-tools-guide` skill.  Design and rules: `docs/protocols/per-call-identity.md`.  Source of this page: `docs/protocols/simple-tools-guide.md` in AI-Fleet-Coordinator; edit it there, never only a copy.
 
@@ -214,7 +214,7 @@ Hosted only, JET-CHAT (the full Jet login) only, and only while the WhatsApp bri
 
 ## GitHub Tools: git-relay and GR-MCP
 
-PR descriptions and comments use the actual writing session in a compact header, for example `[CODEX:   GG.1.S]`, without the folder symbol or repository names.  A held PR description puts its readiness criteria bullets and a blank line before the compact header.  Kody requests retain the literal command on line 1, that header on line 2 and the full reviewed head SHA and context afterward.  Hosted explicit PR text routes normalize supplied headers; direct GR-MCP/HTTP callers and byte-for-byte opt-outs supply the compact form themselves.  Generic workflow issue-comment verbs preserve ordinary issue context; use the explicit PR comment verb for PR context.  Ordinary GitHub issue, Zulip and Linear headers retain repository names, and no formatter assigns or infers a session letter.
+PR comments use the actual writing session in a compact header, for example `[CODEX:   GG.1.S]`, without the folder symbol or repository names.  PR descriptions carry the compact header as recommended best practice (optional).  A held PR description puts its readiness criteria bullets and a blank line before the compact header.  Kody requests retain the literal command on line 1, that header on line 2 and the full reviewed head SHA and context afterward.  Hosted explicit PR text routes normalize supplied headers; direct GR-MCP/HTTP callers and byte-for-byte opt-outs supply the compact form themselves.  Generic workflow issue-comment verbs preserve ordinary issue context; use the explicit PR comment verb for PR context.  Ordinary GitHub issue, Zulip and Linear headers may carry repository names but need not, and no formatter assigns or infers a session letter.
 
 GitHub work is not a simple-tools family.  It has its own relay and its own MCP server, and a seat reaches them with a bearer token rather than with a bot identity.
 
@@ -449,6 +449,23 @@ threads. Issue comments are never a substitute. It follows thread cursors and
 review pages to a bounded end, rejects duplicate/missing pagination and incomplete
 check censuses, and reads head/base/lifecycle again at the end. A changed head or
 base requires a new report. The same overall CLI time budget covers every read.
+
+`simple-git watch OWNER/REPO NUMBER [--interval SECONDS] [--timeout SECONDS] [--fail-fast]
+[--ready] [--expected-head FULL_SHA]` is the read-only wait, the counterpart of
+`gh pr checks --watch`. It polls the same readiness report (minimum 10 seconds
+between polls, each poll with its own time budget) and prints one line when the
+state changes: pending, failed and passed check counts, unresolved review threads,
+whether a review exists on this head, and the GitHub merge state. Exit 0 means every
+check passed (or the PR merged), 1 means a check failed (at once with `--fail-fast`,
+otherwise when the rest finish) or the PR closed unmerged, 8 means the timeout ended
+with checks pending, 2 means a relay refusal (printed as is) or three incomplete
+reports in a row. `--ready` also waits for the full report to be clean. It never
+merges and exit 0 is not merge authority.
+
+`simple-git run-log OWNER/REPO RUN_ID [--failed] [--lines N]` is the read-only
+counterpart of `gh run view --log-failed`. It lists the run's jobs, the failed steps
+of each failed job, and the error lines (with context) from that job's log, read page
+by page up to 16 pages, with colour codes and timestamps removed.
 
 Missing tools, refused reads, malformed coverage, missing current-head reviews,
 and unknown mergeability are not a clean result. The report retains known

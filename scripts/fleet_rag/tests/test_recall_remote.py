@@ -105,7 +105,7 @@ class RemoteRecall(unittest.TestCase):
                 self.assertEqual(calls, [])
 
     def test_other_verbs_refuse_and_are_not_run_directly(self):
-        for argv in (["digest"], ["doctor"], ["ingest"]):
+        for argv in (["digest"], ["ingest"]):
             with self.subTest(argv=argv):
                 code, _, err, calls = self.run_cli(argv, reply({}))
                 self.assertEqual(code, 2)

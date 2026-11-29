@@ -1,5 +1,7 @@
 # AFC-925 Concurrent Operator Generations
 
+Pull request: [#2693](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2693).
+
 ## Summary
 
 The Operator registry now lets two live chats share one doubled main-chat pair, and the wake router addresses a chat by the pair and the generation the sender named.

@@ -134,7 +134,7 @@ ENTRY = "platform-letter"
 SCOPE = "default"
 LOCATIONS = ("mac", "server")
 # The locations the registry side takes:  a hook runs on the Mac or the server, and a chat no hook runs in (a Cursor
-# Cloud agent, which `cursor_cloud_letters` registers from the Cursor API) is in the cloud.
+# Cloud agent, which the shared Operator feed registers from the Cursor API) is in the cloud.
 REGISTRY_LOCATIONS = LOCATIONS + ("cloud",)
 PLATFORM_RE = re.compile(r"[a-z][a-z0-9-]{1,31}")
 LABEL_RE = re.compile(r"[A-Z]{1,2}")
@@ -655,6 +655,40 @@ def note_path(env: Mapping[str, str], who: str, sid: str) -> str:
     return os.path.join(L.state_root(env), safe, "letters", sid + ".json")
 
 
+def lettered_ids(env: Mapping[str, str], who: str, platform: str, where: str) -> set[str] | None:
+    """The session ids of this host's chats that hold a letter, from the host's own notes.
+
+    The live-chat report names the chats the host still holds open, and the sweep can only act on
+    a chat that holds a letter:  a chat with no letter has nothing to recycle.  So the report carries
+    the lettered chats only, and a host with a thousand open chats sends a report of a few dozen
+    (AFC-923:  the full report was refused as too large, and the host could never say what it still
+    held).
+
+    None when the notes cannot be read at all:  a host that cannot say which of its chats hold a
+    letter cannot say which of them it still holds open either,  and a report of nothing would tell
+    the registry that every one of them ended (AFC-878)."""
+    folder = os.path.dirname(note_path(env, who, "stamp"))
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return None
+    held: set[str] = set()
+    for name in names:
+        if not name.endswith(".json") or name.startswith("."):
+            continue
+        note = _read_json(os.path.join(folder, name))
+        if not isinstance(note, dict):
+            continue
+        if note.get("platform") != platform or note.get("location") != where:
+            continue
+        if not lettered(note):
+            continue
+        sid = str(note.get("session_id") or name[: -len(".json")]).strip()
+        if sid:
+            held.add(sid)
+    return held
+
+
 def note_holds_letter(env: Mapping[str, str], who: str, sid: str) -> bool:
     """True when the chat's own note on this host says it holds a letter (open, with a label):  the hook's
     record of what the assigner issued it, read with no call.  A chat with no note, one that was refused or
@@ -1053,10 +1087,17 @@ def with_registry_env(env: Mapping[str, str]) -> Mapping[str, str]:
 
 
 def _call_api(
-    env: Mapping[str, str], op: str, params: Mapping[str, Any], timeout: int = 0
+    env: Mapping[str, Any],
+    op: str,
+    params: Mapping[str, Any],
+    timeout: int = 0,
+    api_call: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    """The ``timeout`` bounds remote registry transport only; an injected adapter is synchronous local work."""
     from . import registry_api
 
+    if api_call is not None:
+        return api_call(env, op, params)
     return registry_api.call(env, op, params, timeout=timeout or _API_TIMEOUT)
 
 
@@ -1095,7 +1136,12 @@ def refused_text(OR: Any, platform: str, limit: int = 0) -> str:
 
 
 def _register_api(
-    OR: Any, env: Mapping[str, str], args: Any, sid: str, timeout: int = 0
+    OR: Any,
+    env: Mapping[str, str],
+    args: Any,
+    sid: str,
+    timeout: int = 0,
+    api_call: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Register one chat through the registry API:  resume it, or reopen it when it comes back closed.
 
@@ -1122,7 +1168,7 @@ def _register_api(
     }
     if parent:
         params["parent_session_id"] = parent
-    out = _call_api(env, "register", params, timeout=timeout)
+    out = _call_api(env, "register", params, timeout=timeout, api_call=api_call)
     if out.get("code") == "labels_exhausted":
         return {"error": refused_text(OR, args.platform), "code": "labels_exhausted", "swept": 0}
     error = _api_error(out)
@@ -1137,7 +1183,7 @@ def _register_api(
         }
         if parent:
             reopen_params["parent_session_id"] = parent
-        reopened = _call_api(env, "reopen", reopen_params, timeout=timeout)
+        reopened = _call_api(env, "reopen", reopen_params, timeout=timeout, api_call=api_call)
         if reopened.get("code") == "labels_exhausted":
             return {
                 "error": refused_text(OR, args.platform),
@@ -1163,7 +1209,11 @@ def _register_api(
         }
     if title and out.get("outcome") in ("resumed", "reopened"):
         updated = _call_api(
-            env, "update", {**_api_identity(args, sid), "title": title}, timeout=timeout
+            env,
+            "update",
+            {**_api_identity(args, sid), "title": title},
+            timeout=timeout,
+            api_call=api_call,
         )
         error = _api_error(updated)
         if error is not None:
@@ -1269,7 +1319,13 @@ def _touch_answer(probe: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
-def live_report(spec: PlatformSpec, env: Mapping[str, str]) -> dict[str, str] | None:
+def live_report(
+    spec: PlatformSpec,
+    env: Mapping[str, str],
+    *,
+    seat: str = "",
+    where: str = "",
+) -> dict[str, str] | None:
     """The chats this host still holds open, with the host's own last-activity time for each.
 
     The adapter answers from its own store,  so the report is the host's own answer and not the
@@ -1281,7 +1337,10 @@ def live_report(spec: PlatformSpec, env: Mapping[str, str]) -> dict[str, str] | 
     None means the host could not answer:  it has no adapter,  its store cannot be read,  or its
     store holds more chats than one report may name.  An empty map means the host answered and
     holds nothing.  The two are not the same thing:  a report of nothing is a statement that
-    every chat on this host ended,  and a store that could not be read must never say that."""
+    every chat on this host ended,  and a store that could not be read must never say that.
+
+    With a seat and a location,  the report carries the chats that hold a letter only:  the sweep
+    can only recycle a letter,  and a chat with no letter has none to recycle (AFC-923)."""
     if spec.live_chats is None:
         return None
     try:
@@ -1299,7 +1358,14 @@ def live_report(spec: PlatformSpec, env: Mapping[str, str]) -> dict[str, str] | 
         if not text:
             continue
         live[key] = text
-    return live
+    if not seat or not where:
+        return live
+    held = lettered_ids(env, seat, spec.platform, where)
+    if held is None:
+        # The host cannot say which of its chats hold a letter,  so it cannot say which of them it
+        # still holds open:  it reports nothing,  and the registry keeps its letters.
+        return None
+    return {sid: stamp for sid, stamp in live.items() if sid in held}
 
 
 def _report_live_api(env: Mapping[str, str], args: Any, timeout: int = 0) -> dict[str, Any]:
@@ -1318,7 +1384,8 @@ def _report_live_api(env: Mapping[str, str], args: Any, timeout: int = 0) -> dic
             "error": "%s has no live-chat report,  so this host cannot say which chats are open"
             % spec.platform
         }
-    live = live_report(spec, env)
+    seat = spec.seat_for({}, env)
+    live = live_report(spec, env, seat=seat, where=str(args.location or "").strip().lower())
     if live is None:
         # The host could not answer,  so it does not report:  a report of nothing would tell
         # the sweep that every chat on this host ended.
@@ -1469,6 +1536,7 @@ def registry_main(
     stdout: TextIO,
     now: float | None = None,
     call_timeout: int = 0,
+    api_call: Callable[..., dict[str, Any]] | None = None,
 ) -> int:
     """`registry OP --platform P --location L --session-id S [--seat SEAT] [--title T] [--source SRC]
     [--parent-session-id PID] [--letter-space single|double] [--letter-pick PICK]`, one JSON line out.  The
@@ -1503,7 +1571,7 @@ def registry_main(
         else:
             sid = SI.check(args.session_id, "the session id")
             if args.op == "register":
-                out = _register_api(OR, env, args, sid, timeout=call_timeout)
+                out = _register_api(OR, env, args, sid, timeout=call_timeout, api_call=api_call)
             else:
                 out = _on_record_api(OR, env, args, sid, timeout=call_timeout)
     except ValueError as exc:
@@ -1626,9 +1694,10 @@ class Chat:
         now: float,
         transport: Transport | None = None,
         seat: str = "",
+        api_call: Callable[..., dict[str, Any]] | None = None,
     ):
         self.spec, self.env, self.location, self.session_id = spec, env, where, sid
-        self.now, self.transport = now, transport
+        self.now, self.transport, self.api_call = now, transport, api_call
         self.seat = seat or spec.seat_for({}, env)
         self.path = note_path(env, self.seat, sid)
 
@@ -1745,18 +1814,24 @@ class Chat:
             self.env,
             self.transport,
             timeout or self.spec.call_timeout,
+            api_call=self.api_call,
         )
 
 
 def _registry_side(
-    argv: list[str], env: Mapping[str, str], transport: Transport | None, call_timeout: int = 0
+    argv: list[str],
+    env: Mapping[str, str],
+    transport: Transport | None,
+    call_timeout: int = 0,
+    *,
+    api_call: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The registry side's answer to one command line:  through the test's transport when there is one, else in
     process, where it makes its one API call."""
     if transport is not None:
         return _answer(dict(transport(argv)))
     out = io.StringIO()
-    registry_main(argv, env=env, stdout=out, call_timeout=call_timeout)
+    registry_main(argv, env=env, stdout=out, call_timeout=call_timeout, api_call=api_call)
     return _answer(_last_json(out.getvalue()))
 
 

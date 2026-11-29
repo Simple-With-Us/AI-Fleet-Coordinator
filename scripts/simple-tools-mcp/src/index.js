@@ -39,12 +39,13 @@ import {
   GATE_LOG_NAME,
   PROPS_PHASE,
   SEAT_SECRETS,
-  OPERATOR_NOTES_SECRET,
+  OPERATOR_NOTES_SECRET_NAME,
   SEAT_LABELS,
   WAKE_SECRETS,
   LISTENER_KEY_SECRET_NAMES,
   KNOWN_SEATS,
   GRANT_MAX_AGE_MS,
+  SHARED_CLAUDE_SEATS,
 } from "./config.js";
 import {
   hostAllowed,
@@ -67,6 +68,7 @@ import {
 } from "./policy.js";
 import { verifyAccessJwt, parseServiceClientIds } from "./access.js";
 import { serveMcpConfig } from "./mcp-config.js";
+import { canaryBearerFromRequest, verifyCanaryBearer, serveCanaryMcp } from "./service-canary-mcp.js";
 import { consentPage, noConnectionPage, errorPage, adminPage, htmlResponse, sentences, withReferrerPolicy, gbBearerMintCompletedPage, gbBearerRevealPage, gbBearerMintRefusedPage } from "./pages.js";
 import { gbBearerFromRequest, sbtBearerFromRequest, parseGbBearer, parseSbtBearer, newGbBearer, newSeatBearer, sha256Hex, GB_BEARER_TTL_MS } from "./gb-bearer.js";
 import { BEARER_SEATS, ADDITIONAL_BEARER_SEATS, resolveBearerSeatCredentials, seatCredentialRecordNames } from "./bearer-identities.js";
@@ -83,13 +85,14 @@ function wireGrFront({ grSecrets, env, grClient, relayAuthAvailable }) {
   return { gr: null, grUnavailableReason: reason, grMissingEnv: missing };
 }
 import { isGitPath, serveGit } from "./git-route.js";
+import { isV1ProofPath, serveV1Proof } from "./v1-proof-route.js";
 import { HostedTools, HOSTED_READ_TOOLS } from "./hosted-tools.js";
 import { IdentityRouter, resolveDelegatedCredentials, adminDelegatedReadiness, GB_IDENTITIES } from "./delegated-identities.js";
 import { gate, linearQuotaFromEnv } from "./gate.js";
 import { ToolError } from "./contract.js";
 import { recallClientFromResolved, resolveRecallSecrets } from "./recall.js";
 import { fleetlinkClientFromSecret, resolveFleetlinkSeatTokens } from "./fleetlink.js";
-import { LinearClient, linearClientFromPair, resolveLinearPair, LINEAR_SEATS, linearSecretNames, seatTagForSeat } from "./linear.js";
+import { LinearClient, linearClientFromPair, resolveLinearAppId, resolveLinearPair, LINEAR_SEATS, linearSecretNames, seatTagForSeat } from "./linear.js";
 import { ZulipClient } from "./zulip.js";
 import { listenerClientFromEnv, listenerSecretName, listenerBaseUrl } from "./eavesdropper.js";
 import { operatorNotesClientFromEnv } from "./notes.js";
@@ -554,7 +557,66 @@ async function serveMcp(request, env, ctx) {
   });
   // The authenticated grant assigns the acting principal. No per-call peer or
   // bot credential loader is installed, even for legacy shared OAuth seats.
-  const routedTools = new IdentityRouter({ callerTools: tools, credentials: null, createIdentity: null });
+  // CLAUDE and DUET share one Claude.ai connector, so a grant for either may act as the other
+  // (allowedIdentities).  The peer is built from ITS OWN server-held credentials, verified as its own
+  // member bot on every call (callerGate differs), audited under the grant's seat and the claimed
+  // identity.  The peer's git-relay assertion names the peer and is verified against this grant (gr-assert-verify.js).
+  const createPeer = SHARED_CLAUDE_SEATS.includes(seat) ? async (identity) => {
+    if (!SHARED_CLAUDE_SEATS.includes(identity) || identity === seat || !config.hostedSeats.includes(identity) || config.eventsOnlySeats.includes(identity)) {
+      throw new ToolError("not_configured", `This server cannot act as ${identity}.`);
+    }
+    const peerGate = gate(env, identity);
+    const peerWakeName = listenerSecretName(identity);
+    // Four independent secret reads, issued together.  The router builds a peer once per request.
+    const [peerKey, peerLinearPair, peerFleetlinkTokens, peerWakeKey] = await Promise.all([
+      seatKeyRead(SEAT_SECRETS[identity]),
+      resolveLinearPair(env, seatTagForSeat(identity)),
+      resolveFleetlinkSeatTokens(env, [identity]),
+      peerWakeName ? resolveSecret(env, { name: peerWakeName, path: "/wake", envName: peerWakeName, optional: true }) : "",
+    ]);
+    // The peer's Git assertion names the peer and carries THIS grant's own scopes, epoch, approval time and
+    // reference;  the verify route accepts it because the grant belongs to the other seat of the pair.  A
+    // paused grant mints nothing, as for the granted seat.
+    const peerMinter = result.code === "paused"
+      ? null
+      : grAssertionMinter(env, { seat: identity, scopes, epoch: props.epoch, approvedAt: props.approved_at, phase: props.phase, grantRef });
+    const peerGr = wireGrFront({
+      grSecrets,
+      env,
+      grClient: peerMinter ? grClientFromResolved(grSecrets, env, { minter: peerMinter }) : null,
+      relayAuthAvailable: !!peerMinter,
+    });
+    return new HostedTools({
+      seat: identity,
+      callerSeat: seat,
+      callerGate: seatGate,
+      verifySeat: true,
+      scopes,
+      clientId: typeof auth.clientId === "string" ? auth.clientId : "",
+      grantRef,
+      paused: result.code === "paused",
+      config,
+      zulip: peerKey ? new ZulipClient({ email: config.botEmails[identity], key: peerKey, ownerUserId: config.ownerUserId }) : null,
+      key: peerKey,
+      gate: peerGate,
+      audit: auditSinkFor(ctx),
+      whatsappGate: gate(env, "JET"),
+      cf: { asn: request.cf?.asn, country: request.cf?.country },
+      recall: recallClientFromResolved(recallSecrets, env),
+      gr: peerGr.gr,
+      grUnavailableReason: peerGr.grUnavailableReason,
+      grMissingEnv: peerGr.grMissingEnv,
+      linear: linearClientFromPair(peerLinearPair, identity, { gate: peerGate, quota: linearQuotaFromEnv(env) }),
+      linearWrites: String(env.LINEAR_TOOLS_WRITES ?? "") === "1",
+      // The shared FleetLink fallback secret is never lent to the peer (as for an additional bearer identity):  only its own seat token.
+      fleetlink: fleetlinkClientFromSecret("", env, { resolvedTokens: peerFleetlinkTokens }),
+      listener: listenerClientFromEnv(env, identity, { wakeKey: peerWakeKey }),
+      notes: operatorNotesClientFromEnv(env),
+      diagnosticsGate: gate(env, GATE_LOG_NAME),
+      workerEnv: env,
+    });
+  } : null;
+  const routedTools = new IdentityRouter({ callerTools: tools, credentials: null, createIdentity: createPeer });
   const authInfo = {
     token: auth.token,
     clientId: auth.clientId,
@@ -668,6 +730,13 @@ async function serveGbBearerMcp(request, env, token, ctx, credential = null) {
   const fleetlinkSecret = await resolveSecret(env, { name: "FLEETLINK_AGENT_SECRET", path: "/fleetlink", envName: "FLEETLINK_AGENT_SECRET", optional: true });
   const fleetlinkTokens = await resolveFleetlinkSeatTokens(env, [identity]);
   const recallSecrets = await resolveRecallSecrets(env);
+  // The eavesdropper key resolves through Infisical too (optional:  no wake key
+  // means no eavesdropper tools, never a 500 - src/eavesdropper.js).  Same pass
+  // as the sbt-bearer path, for the GB bearer seats in the read map.
+  const listenerSecret = listenerSecretName(identity);
+  const listenerWakeKey = listenerSecret
+    ? await resolveSecret(env, { name: listenerSecret, path: "/wake", envName: listenerSecret, optional: true })
+    : "";
   const grSecrets = await resolveGrSecrets(env);
   const grWire = wireGrFront({
     grSecrets,
@@ -697,6 +766,7 @@ async function serveGbBearerMcp(request, env, token, ctx, credential = null) {
     cf: { asn: request.cf?.asn, country: request.cf?.country },
     recall: recallClientFromResolved(recallSecrets, env),
     fleetlink: fleetlinkClientFromSecret(fleetlinkSecret, env, { resolvedTokens: fleetlinkTokens }),
+    listener: listenerClientFromEnv(env, identity, { wakeKey: listenerWakeKey }),
     notes: operatorNotesClientFromEnv(env),
     diagnosticsGate: gate(env, GATE_LOG_NAME),
     workerEnv: env,
@@ -711,6 +781,7 @@ async function serveGbBearerMcp(request, env, token, ctx, credential = null) {
       clientSecret: credentials.linearClientSecret,
       gate: identityGate,
       quota: linearQuotaFromEnv(env),
+      appId: await resolveLinearAppId(env, identity),
       fetch: globalThis.fetch.bind(globalThis),
     }),
   });
@@ -843,6 +914,19 @@ async function serveSbtBearerMcp(request, env, token, ctx, credential = null) {
   const routed = new IdentityRouter({ callerTools: tools, credentials: null, createIdentity: null });
   const authInfo = { token: grantRef, clientId: "sbt-bearer", scopes, extra: { seat } };
   return serveRoutedMcp(request, routed, authInfo, null);
+}
+
+
+// ---------------------------------------------------------------- /mcp with the service canary bearer
+
+/** The deployment canary's own bearer (src/service-canary-mcp.js):  no seat, gate or credential behind it.  A
+ *  wrong or unconfigured bearer is the same generic 401 and the same bad-bearer memory as a seat bearer's. */
+async function serveServiceCanary(request, env, token, credential) {
+  if (!(await verifyCanaryBearer(env, token))) {
+    if (credential) rememberBadBearer(credential);
+    return invalidToken("This token is not valid.");
+  }
+  return serveCanaryMcp(request);
 }
 
 // ---------------------------------------------------------------- /internal/wake/<SEAT>
@@ -1397,7 +1481,7 @@ async function serveAdmin(request, env, config, oauth, email, scope = "owner") {
       fleetlinkBySeat = new Map(await Promise.all(config.hostedSeats.map(async (seat) => [seat, await settle(() => resolveFleetlinkSeatTokens(env, [seat]))])));
     }
     const listenerUrlOk = listenerBaseUrl(env?.LISTENER_API_URL) !== null;
-    const notesRaw = env?.[OPERATOR_NOTES_SECRET];
+    const notesRaw = env?.[OPERATOR_NOTES_SECRET_NAME];
     const rows = await Promise.all(config.hostedSeats.map(async (seat) => {
       const names = SEAT_SECRETS[seat];
       const tag = seatTagForSeat(seat);
@@ -1833,6 +1917,8 @@ async function serveRequest(request, env, ctx) {
     // The read-only git route (src/git-route.js):  the relay authenticates the caller's bearer, so it never reaches the
     // OAuth library.
     if (isGitPath(new URL(request.url).pathname)) return serveGit(request, env);
+    // The bounded proof route (src/v1-proof-route.js):  two relay actions, bearer passed unchanged.
+    if (isV1ProofPath(new URL(request.url).pathname)) return serveV1Proof(request, env);
     const route = classifyPath(new URL(request.url).pathname);
     if (!route) return notFound();
     if (route === "health") {
@@ -1883,12 +1969,15 @@ async function serveRequest(request, env, ctx) {
     }
     const gbBearer = route === "mcp" ? gbBearerFromRequest(request) : null;
     const sbtBearer = route === "mcp" && !gbBearer ? sbtBearerFromRequest(request) : null;
+    const canaryBearer = route === "mcp" && !gbBearer && !sbtBearer ? canaryBearerFromRequest(request) : null;
     const hasAuthorization = request.headers.has("authorization");
     const response = gbBearer
       ? await serveGbBearerMcp(request, env, gbBearer, ctx, credential)
       : sbtBearer
         ? await serveSbtBearerMcp(request, env, sbtBearer, ctx, credential)
-        : await fetchProvider(request, env, ctx);
+        : canaryBearer
+          ? await serveServiceCanary(request, env, canaryBearer, credential)
+          : await fetchProvider(request, env, ctx);
     // A failed authentication counts against its IP, and past the limit it writes nothing.
     const writeRow = !(route === "mcp" && response.status === 401 && hasAuthorization) || await noteAuthFailure(request, env, credential);
     // An unauthenticated MCP discovery 401 is normal OAuth negotiation.

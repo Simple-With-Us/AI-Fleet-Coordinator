@@ -153,6 +153,35 @@ class InstallSeatTests(unittest.TestCase):
             rc = self.install(self.args2(), self.unit)
         self.assertEqual(rc, 2)
 
+    def test_deployed_mint_ceiling_refuses_before_receipt_or_restart(self):
+        from git_relay import app_tokens
+
+        row = {**NEW_ROW, "mint_permissions": {"merge_queues": "write"}}
+        self.row_path.write_text(json.dumps(row))
+        after = sp.canonical_digest({**self.policy, "swu-zc": row})
+        ceiling = tuple(k for k in app_tokens.MINT_PERMISSION_CEILING if k != "merge_queues")
+        for apply in (False, True):
+            with self.subTest(apply=apply):
+                out = io.StringIO()
+                with (
+                    mock.patch.object(app_tokens, "MINT_PERMISSION_CEILING", ceiling),
+                    mock.patch.object(sp, "_load_proof_key") as key,
+                    mock.patch.object(sp, "_write_atomic_as") as write,
+                    mock.patch.object(sp, "subprocess", _FakeSubprocess()) as runner,
+                    contextlib.redirect_stdout(out),
+                ):
+                    rc = self.install(self.args2(apply=apply, expect_after=after), self.unit)
+                self.assertEqual(rc, 2)
+                self.assertIn("invalid for the deployed relay", out.getvalue())
+                self.assertEqual(json.loads(self.seats_path.read_text()), self.policy)
+                self.assertFalse(list(self.seats_path.parent.glob("seats.json.backup-seat-add-*")))
+                self.assertFalse(
+                    ReplayStore(str(self.relay_dir / sp.REPLAY_STORE)).seen("proof-t1")
+                )
+                key.assert_not_called()
+                write.assert_not_called()
+                self.assertEqual(runner.calls, [])
+
     def test_dry_run_checks_every_gate_without_writing_or_consuming(self):
         rc = self.install(self.args2(), self.unit)
         self.assertEqual(rc, 0)

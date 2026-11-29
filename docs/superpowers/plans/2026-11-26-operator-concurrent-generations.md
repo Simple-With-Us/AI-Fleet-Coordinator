@@ -1,12 +1,14 @@
 # Concurrent Operator Generations Implementation Plan
 
-> **Status (Nov 28, 2026):** implemented in the lane `minimax-minimax-letter-lifecycle` on top of the
-> approved design, with the changes left uncommitted and no PR opened.  The record of what was
-> actually done, with the exact test counts and the failures that are environmental, is the comment
-> on Linear AFC-925 and the Zulip topic "AFC-925 concurrent Operator generations".  The steps below
-> are the plan as it was written and are left unticked on purpose:  the work took a different shape
-> in places (the migration tests live in `scripts/simple_tools/tests/test_operator_registry_migration.py`,
-> not in the registry-bootstrap module), and the plan is a snapshot of its authoring date.
+> **Status (Nov 29, 2026):** implemented and landed from the lane `minimax-minimax-letter-lifecycle`
+> on top of the approved design, as PR [#2693](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2693).
+> The record of what was actually done, with the exact test counts and the failures that are
+> environmental, is the comment on Linear AFC-925, the Zulip topic "AFC-925 concurrent Operator
+> generations", and the rollout `docs/rollouts/2026-11-29-afc-925-concurrent-operator-generations.md`.
+> The steps below are the plan as it was written and are left unticked on purpose:  the work took
+> a different shape in places (the migration tests live in
+> `scripts/simple_tools/tests/test_operator_registry_migration.py`, not in the registry-bootstrap
+> module), and the plan is a snapshot of its authoring date.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

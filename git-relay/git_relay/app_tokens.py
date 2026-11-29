@@ -32,6 +32,7 @@ MINT_PERMISSION_CEILING = (
     "contents",
     "workflows",
     "pull_requests",
+    "merge_queues",
     "issues",
     "actions",
     "checks",
@@ -734,12 +735,63 @@ class AppTokenMinter:
 
     def _mint_installation_token(self, iid, bearer, repositories, permissions):
         """The service lane's installation issuance request, not its answer validation."""
-        return self._api(
-            "POST",
-            f"/app/installations/{iid}/access_tokens",
-            bearer,
-            {"repositories": repositories, "permissions": permissions},
-        )
+        body = {"permissions": permissions}
+        if repositories is not None:
+            body["repositories"] = repositories
+        return self._api("POST", f"/app/installations/{iid}/access_tokens", bearer, body)
+
+    def token_for_owner_metadata(self, slug: str, repo: str) -> tuple[str, float]:
+        """One read-only (metadata:read) installation token that covers every
+        repository of the installation, for the owner-wide repository list only.
+
+        Seat tokens are minted for one repository; the list verb needs the
+        installation's whole set.  The grant is metadata read and nothing else;
+        the answer is checked for exactly that, an over-grant is revoked at once,
+        and the token is never cached.  The caller filters by the seat's allowlist.
+        """
+        now = self._clock()
+        app_id, pem = self._app_credentials(slug)
+        bearer = self._signer(app_id, pem, int(now))
+        del pem
+        app = self._api("GET", "/app", bearer)
+        if not isinstance(app, dict) or app.get("id") != app_id:
+            raise AppTokenError("app key belongs to a different app")
+        owner, name = repo.split("/", 1)
+        install = self._api("GET", f"/repos/{owner}/{name}/installation", bearer)
+        iid = install.get("id") if isinstance(install, dict) else None
+        if (
+            not isinstance(iid, int)
+            or iid <= 0
+            or install.get("suspended_at")
+            or str((install.get("account") or {}).get("login", "")).casefold() != owner.casefold()
+        ):
+            raise AppTokenError("app installation is missing, suspended, or on another account")
+        permissions = {"metadata": "read"}
+        data = self._mint_installation_token(iid, bearer, None, permissions)
+        token = data.get("token") if isinstance(data, dict) else None
+        expires_at = str((data or {}).get("expires_at") or "") if isinstance(data, dict) else ""
+        granted = data.get("permissions") if isinstance(data, dict) else None
+        if not isinstance(token, str) or not token:
+            raise AppTokenError("minted-token response was malformed: token missing")
+        def refuse(why: str):
+            # Same audit signal as the strict mint path: a failed revoke of a
+            # mis-granted token is carried on the error, reason only.
+            revoke_failed = not self.revoke_installation_token(token)
+            error = AppTokenError(why + ("+revocation-failed" if revoke_failed else ""))
+            error.revoke_failed = revoke_failed
+            raise error
+
+        if not expires_at:
+            refuse("minted-token response was malformed: expires_at missing")
+        if granted != permissions:
+            refuse("owner-wide token grant was not exactly metadata read")
+        import datetime as dt
+
+        try:
+            expiry = dt.datetime.fromisoformat(expires_at.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            refuse("minted-token expiry was malformed")
+        return token, expiry
 
     def token_for_service(self, slug: str, repo: str, permissions: dict) -> tuple[str, float]:
         """Mint one installation token for the dedicated service-read lane and

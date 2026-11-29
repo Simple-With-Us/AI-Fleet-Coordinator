@@ -53,7 +53,7 @@ _HEADER_RE = re.compile(r"^\[([^\[\]]+)\]\s*(#.*)?$")
 ADD_ONLY = ("listener_api", "notes_queue", "linear_projects", "linear_comments")
 
 
-# The Mac CLI seats the server has held since the Nov 10 one-listener cutover.
+# The Mac CLI seats the server has held since the Nov 10 one-listener cutover, and DUET (hosted app seat, Nov 29).
 MAC_CLI_SEATS = frozenset(
     {
         "CLAUDE",
@@ -69,6 +69,7 @@ MAC_CLI_SEATS = frozenset(
         "ZC",
         "KIMI",
         "AMP",
+        "DUET",  # the Claude hosted-app seat (owner, Nov 25 2026):  captured to the inbox, no wake route yet
     }
 )
 

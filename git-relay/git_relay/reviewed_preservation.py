@@ -18,6 +18,14 @@ from .provenance_patch import MAX_BYTES, apply_patch
 # Source review does not itself approve the security-policy change.
 REVIEWED_PRESERVATIONS: frozenset[tuple[str, str, str, str]] = frozenset(
     {
+        # BF2246 exact validator-literal restoration, owner approved Nov28.
+        # Only these complete source/output bytes; no key material or raw uploads.
+        (
+            "Simple-With-Us/BotFleet",
+            "scripts/package-native-host.mjs",
+            "1c867d5e370d336639f3f750c3976274caced7bd44620cb5a9e522a49d1aa586",
+            "70f8e05ee21aaafe35b3d95295f02b4a20df39306f45656f9cbfa1842cbfe661",
+        ),
         # Owner-approved AFC-797 public test signatures; complete review and
         # provenance: docs/security/reviewed-muster-vector-preservation.md.
         (
