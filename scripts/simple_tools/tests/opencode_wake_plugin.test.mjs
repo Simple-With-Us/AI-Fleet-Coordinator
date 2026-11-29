@@ -321,6 +321,21 @@ test("only a process that saw the session may answer a definitive not-found", as
   assert.equal(existsSync(join(dir, "w1-abcdef.request.json")), false);
 });
 
+test("a session this process returned stays owned through a later silent deletion", async () => {
+  const sessions = { [SID]: CHAT };
+  const { engine, dir } = harness({ sessions });
+  writeRequest(dir, request());
+  await engine.tick();
+  assert.equal(receipt(dir).status, "persisted"); // the handles returned it: ownership is recorded
+  delete sessions[SID]; // deleted while this process's event stream is disconnected: no event
+  writeRequest(dir, request({ wake_id: "w2-gone" }), "w2-gone.request.json");
+  await engine.tick();
+  const gone = receipt(dir, "w2-gone");
+  assert.equal(gone.status, "refused");
+  assert.equal(gone.code, "session-not-found"); // an owner can say dead even for a silent deletion
+  assert.equal(existsSync(join(dir, "w2-gone.request.json")), false);
+});
+
 test("ownership follows session events only, in both carried shapes", async () => {
   const { engine, dir } = harness();
   writeRequest(dir, request({ wake_id: "w2-upd", session_id: "ses_updated01" }), "w2-upd.request.json");
