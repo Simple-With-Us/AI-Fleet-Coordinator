@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-11-29 05:56 CST · timezone America/Chicago_
+_Generated 2026-11-29 15:22 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,10 +11,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-11-29
 
-*27 PRs merged · 12 issues opened · 5 issues closed*
+*64 PRs merged · 17 issues opened · 11 issues closed*
 
 ### Merged PRs
 
+- **AFC** `Instinct` [#2657](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2657): Require key body after PEM private-key marker without bearer relaxation _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2659](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2659): Keep exact native alert qualification working while the owning session runs _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2661](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2661): Add durable OpenCode native wake inbox and exact receipts _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2662](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2662): recall CLI: seat bearer is the hosted route, Infisical is optional local mode _(by jaywedgeworth22)_
@@ -22,14 +23,38 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#2664](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2664): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `MiniMax` [#2665](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2665): AFC-875: the wake receipt follows the runtime's evidence, not the CLI's exit _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2666](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2666): Operator email wakes: sender spec, tests and cutover gate _(by jaywedgeworth22)_
+- **AFC** `Z Code` `Grok` [#2667](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2667): Retire the legacy ZC wake bridge and record the — wake ruling _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2668](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2668): Operator: zulip-webhook routine payload (wake any seat through the relay /zulip/<seat> route) _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2669](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2669): Preserve native alert retries only for proven pre-send read failures _(by jaywedgeworth22)_
+- **AFC** `Muse Assist` [#2670](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2670): [ROB] SeatGate: accept administrator role at every seat gate _(by jaywedgeworth22)_
+- **AFC** `Muse Assist` [#2671](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2671): [ROB] Listener: sender classes by bot type, outgoing_webhook_seats retired, excerpt truncation signal _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2672](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2672): HOLD: activate Operator email wakes for WISE and ECHO (listener.toml sample) _(by jaywedgeworth22)_
+- **AFC** `Instinct` `Claude` [#2674](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2674): Document one connector for — and DUET, identity named per call _(by jaywedgeworth22)_
+- **AFC** `Instinct` `Claude` [#2675](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2675): AGENTS.md: — and DUET share one Fleet Tools connector, identity named per call _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2676](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2676): Let a CLAUDE/DUET peer use the Git relay: mint a peer assertion, verify it against the shared grant _(by jaywedgeworth22)_
 - **AFC** [#2677](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2677): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` `Claude` [#2678](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2678): WISE: server updater keeps a managed Fleet Tools section in ~/. .md and ~/AGENTS.md, tracked in AFC _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2679](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2679): WISE: enable Linear for the DUET seat on its own Linear app pair _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2680](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2680): WISE: let apply_live_config carry the DUET seat section into the live Eavesdropper file _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2681](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2681): Admit exact reviewed migration-test synthetic fixture _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2682](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2682): Preserve mixed-auth policy in credential-input migration _(by jaywedgeworth22)_
+- **AFC** [#2683](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2683): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2684](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2684): DUET Linear: mint with its own least scope, not the shared four _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2685](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2685): Re-pin reviewed migration fixture after autofix formatting _(by jaywedgeworth22)_
 - **AFC** `Muse Assist` [#2686](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2686): [ROB] [AFC, ] Daily Log: 3-Month Window, Linear Reconnected, Refreshed Logos _(by jaywedgeworth22)_
+- **AFC** `MiniMax` [#2687](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2687): AFC-875: leave the stderr reader running so a live descendant is not killed _(by jaywedgeworth22)_
+- **AFC** [#2688](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2688): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2689](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2689): Refuse incompatible additive seat policy before restart _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2690](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2690): Restore bounded hosted transport for external seat proof _(by jaywedgeworth22)_
+- **AFC** `Muse Assist` [#2691](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2691): [ROB] [AFC, ] Fail loudly when a main Sparkle run cannot publish _(by jaywedgeworth22)_
+- **AFC** `Muse Assist` [#2692](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2692): [ROB] [AFC, ] Fleet Tools: scanner bearer twin, size-refusal mapping, issue_list paging _(by jaywedgeworth22)_
+- **AFC** `MiniMax` [#2693](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2693): AFC-925: Concurrent Operator Generations _(by jaywedgeworth22)_
+- **AFC** `Muse Assist` [#2694](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2694): [ROB] [AFC, ] Fleet Tools: deploy transaction packages for the two scanner modules _(by jaywedgeworth22)_
+- **AFC** [#2695](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2695): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Muse Assist` [#2696](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2696): [ROB] [AFC, ] Fleet Tools: refresh patchscan package pin to the merged image; document scanner ordering _(by jaywedgeworth22)_
+- **AFC** `Instinct` `BotFleet` [#2697](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2697): Linear token refresher: — mints with its own least scope _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2698](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2698): Docs: audit of what the fleet deploys from git to the Mac and server _(by jaywedgeworth22)_
+- **AFC** [#2699](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2699): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Muse Code` [#2259](https://github.com/Simple-With-Us/BotFleet/pull/2259): BF-2720: Show Hosted-Mode simple-board Forms In Fleet Docs _(by jaywedgeworth22)_
 - **BF** `Muse Code` [#2261](https://github.com/Simple-With-Us/BotFleet/pull/2261): Update Live P-BF-6 Status: Kody Round 1 Fixed _(by jaywedgeworth22)_
 - **BF** `Z Code` [#2263](https://github.com/Simple-With-Us/BotFleet/pull/2263): BF-2723: Close The Register's Seat-Side Items In The Docs And Skills _(by jaywedgeworth22)_
@@ -40,19 +65,38 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Z Code` [#2269](https://github.com/Simple-With-Us/BotFleet/pull/2269): BF-2723: Record Where The Control Disposition Stands And What Landed On Nov 29 _(by jaywedgeworth22)_
 - **BF** `Z Code` [#2270](https://github.com/Simple-With-Us/BotFleet/pull/2270): BF-2720: State One Hosted Contract In AGENTS.md And Both Skills _(by jaywedgeworth22)_
 - **BF** `Z Code` [#2271](https://github.com/Simple-With-Us/BotFleet/pull/2271): BF-2727: Send Into The Conversation On Screen Without Moving The Bot's Active One _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2273](https://github.com/Simple-With-Us/BotFleet/pull/2273): BF-2724: Keep The Private Deployment Inventory Out Of The Tracked Files _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2274](https://github.com/Simple-With-Us/BotFleet/pull/2274): BF-2725: Fix The Four High-Severity Dependency Advisories _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2275](https://github.com/Simple-With-Us/BotFleet/pull/2275): BF-2728: Give The macOS Check Its Own Test Budget _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2276](https://github.com/Simple-With-Us/BotFleet/pull/2276): BF-2733: Measure The FTS5 Search As A Median And Name A Refused Simulator Boot _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2277](https://github.com/Simple-With-Us/BotFleet/pull/2277): BF-2733: Kick A Simulator That Stays Down And Give It The Whole Budget _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2278](https://github.com/Simple-With-Us/BotFleet/pull/2278): BF-2733: Wait For The Delivered Notice To Leave The Queue _(by jaywedgeworth22)_
+- **HH** `Muse Code` [#415](https://github.com/Simple-With-Us/HogHunter/pull/415): HH-238: Make iPhone Mac and Server peer tabs and add host-focused widgets _(by jaywedgeworth22)_
 - **HH** `Claude` [#417](https://github.com/Simple-With-Us/HogHunter/pull/417): HH-239: Server orphan reaper and escalating regimen partial-run backoff _(by jaywedgeworth22)_
+- **HH** `Muse Assist` [#418](https://github.com/Simple-With-Us/HogHunter/pull/418): [ROB] [HH, ] Fail loudly when a main Sparkle run cannot publish _(by jaywedgeworth22)_
+- **HH** `Muse Assist` [#419](https://github.com/Simple-With-Us/HogHunter/pull/419): [ROB] [HH, ] Bring hh-agent Linux companion source onto main + CI build workflow _(by jaywedgeworth22)_
+- **UM** `Muse Assist` [#2101](https://github.com/Simple-With-Us/Usage-Monitor/pull/2101): [ROB] [UM, ] Fail loudly when a main Sparkle run cannot publish _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#563](https://github.com/Simple-With-Us/codecaps/pull/563): Improve iPhone quota readability, history, and fallback readings _(by jaywedgeworth22)_
+- **CC** `Muse Assist` [#564](https://github.com/Simple-With-Us/codecaps/pull/564): [ROB] [CC, ] Fail loudly when a main Sparkle run cannot publish _(by jaywedgeworth22)_
+- **CTS** `Muse Assist` [#430](https://github.com/Simple-With-Us/congress-trading-shared/pull/430): [ROB] [CTS, ] Add Release Workflow That Tags Every Version Bump _(by jaywedgeworth22)_
 
 ### Issues closed
 
 - **AFC** `MiniMax` [AFC-875](https://linear.app/simple-with-us/issue/AFC-875/a-minimax-wake-that-lands-is-recorded-as-refused-the-resume-process): A — wake that lands is recorded as refused: the resume process exits 7 after the turn starts
+- **AFC** `MiniMax` [AFC-925](https://linear.app/simple-with-us/issue/AFC-925/allow-concurrent-generations-when-all-doubled-operator-pairs-are): Allow concurrent generations when all doubled Operator pairs are active
 - **BF** `Muse Code` [BF-2720](https://linear.app/simple-with-us/issue/BF-2720/fleet-docs-show-local-mode-simple-board-forms-that-hosted-remote-mode): Fleet docs show local-mode simple-board forms that hosted remote mode rejects
 - **BF** `Z Code` [BF-2723](https://linear.app/simple-with-us/issue/BF-2723/close-the-p-bf-6-registers-seat-side-items-runbook-rollback-wording): Close The P-BF-6 Register's Seat-Side Items: Runbook Rollback Wording, Hosted Examples, Stale Skills, Two Decommission Answers, Private Host Details
+- **BF** `MiniMax` [BF-2724](https://linear.app/simple-with-us/issue/BF-2724/resolved-server-host-name-tailnet-domain-and-runtime-root-appear-in-16): Resolved Server Host Name, Tailnet Domain And Runtime Root Appear In 16 Tracked Files
+- **BF** `MiniMax` [BF-2725](https://linear.app/simple-with-us/issue/BF-2725/fix-the-high-severity-dependency-advisories-mcp-sdk-body-parser-brace): Fix The High-Severity Dependency Advisories: MCP SDK, body-parser, brace-expansion, undici
 - **BF** `Z Code` [BF-2727](https://linear.app/simple-with-us/issue/BF-2727/the-native-mac-window-cannot-open-a-bots-other-conversations): The Native Mac Window Cannot Open A Bot's Other Conversations
+- **BF** `MiniMax` [BF-2728](https://linear.app/simple-with-us/issue/BF-2728/raise-the-time-limit-of-the-ci-leg-named-typecheck-test-macos-latest): Raise The Time Limit Of The CI Leg Named typecheck + test (macos-latest) While It Runs On Ubuntu
+- **BF** `MiniMax` [BF-2733](https://linear.app/simple-with-us/issue/BF-2733/make-the-hosted-ios-job-deterministic-a-median-fts5-sample-and-a): Make The Hosted iOS Job Deterministic: A Median FTS5 Sample And A Simulator Boot That Reports Its Own Failure
+- **HH** `Muse Code` [HH-238](https://linear.app/simple-with-us/issue/HH-238/iphone-make-mac-and-server-peer-tabs-and-add-host-focused-widgets): iPhone: make Mac and Server peer tabs and add host-focused widgets
 - **HH** `Claude` [HH-239](https://linear.app/simple-with-us/issue/HH-239/keep-the-server-and-mac-maintained-without-agent-help-orphan-reaper): Keep the Server and Mac Maintained Without Agent Help: Orphan Reaper and Regimen Backoff
 
 ### Issues opened
 
+- **AFC** `MiniMax` [AFC-933](https://linear.app/simple-with-us/issue/AFC-933/relay-gr-wf-git-commit-get-cannot-read-a-merge-commit-the-relay-just): Relay: gr_wf_git_commit_get cannot read a merge commit the relay just created
 - **BF** `Z Code` [BF-2723](https://linear.app/simple-with-us/issue/BF-2723/close-the-p-bf-6-registers-seat-side-items-runbook-rollback-wording): Close The P-BF-6 Register's Seat-Side Items: Runbook Rollback Wording, Hosted Examples, Stale Skills, Two Decommission Answers, Private Host Details
 - **BF** `Z Code` [BF-2724](https://linear.app/simple-with-us/issue/BF-2724/resolved-server-host-name-tailnet-domain-and-runtime-root-appear-in-16): Resolved Server Host Name, Tailnet Domain And Runtime Root Appear In 16 Tracked Files
 - **BF** `Z Code` [BF-2725](https://linear.app/simple-with-us/issue/BF-2725/fix-the-high-severity-dependency-advisories-mcp-sdk-body-parser-brace): Fix The High-Severity Dependency Advisories: MCP SDK, body-parser, brace-expansion, undici
@@ -60,6 +104,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Z Code` [BF-2727](https://linear.app/simple-with-us/issue/BF-2727/the-native-mac-window-cannot-open-a-bots-other-conversations): The Native Mac Window Cannot Open A Bot's Other Conversations
 - **BF** `Z Code` [BF-2728](https://linear.app/simple-with-us/issue/BF-2728/raise-the-time-limit-of-the-ci-leg-named-typecheck-test-macos-latest): Raise The Time Limit Of The CI Leg Named typecheck + test (macos-latest) While It Runs On Ubuntu
 - **BF** `Z Code` [BF-2729](https://linear.app/simple-with-us/issue/BF-2729/menu-bar-parity-for-the-native-mac-app-file-view-and-help-items-the): Menu Bar Parity For The Native Mac App: File, View And Help Items The Electron App Had
+- **BF** `Z Code` [BF-2730](https://linear.app/simple-with-us/issue/BF-2730/exports-on-the-native-engine-a-playbook-and-a-conversations-file-from): Exports On The Native Engine: A Playbook And A Conversations File From The App's Own Store
+- **BF** `Z Code` [BF-2731](https://linear.app/simple-with-us/issue/BF-2731/import-bots-for-the-native-mac-window-the-team-library-panel-the): Import Bots For The Native Mac Window: The Team Library Panel The Electron App Had
+- **BF** `Z Code` [BF-2732](https://linear.app/simple-with-us/issue/BF-2732/rooms-and-a-second-conversation-on-the-native-engine-so-new-thread-and): Rooms And A Second Conversation On The Native Engine, So New Thread And New Room Turn On
+- **BF** `MiniMax` [BF-2733](https://linear.app/simple-with-us/issue/BF-2733/make-the-hosted-ios-job-deterministic-a-median-fts5-sample-and-a): Make The Hosted iOS Job Deterministic: A Median FTS5 Sample And A Simulator Boot That Reports Its Own Failure
 - **HH** `Claude` [HH-239](https://linear.app/simple-with-us/issue/HH-239/keep-the-server-and-mac-maintained-without-agent-help-orphan-reaper): Keep the Server and Mac Maintained Without Agent Help: Orphan Reaper and Regimen Backoff
 - **HH** `Codex` [HH-240](https://linear.app/simple-with-us/issue/HH-240/mac-and-iphone-make-server-activity-and-capacity-easier-to-read): Mac and iPhone: Make Server Activity and Capacity Easier to Read
 - **ST** `Z Code` [ST-4691](https://linear.app/simple-with-us/issue/ST-4691/od-6od-7-operator-runs-fail-against-the-live-db-quadratic-census-100): OD-6/OD-7 operator runs fail against the live DB: quadratic census + 100 ms busy pin
