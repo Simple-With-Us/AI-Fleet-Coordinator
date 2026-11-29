@@ -85,7 +85,10 @@ class BlockerEligibility(unittest.TestCase):
                     self.assertFalse(eligible_event(boundary,{**proof,'members':members},wid,55))
             else:
                 for change in [dict(base=''),dict(head='bad'),dict(blockers=[]),dict(blockers=['conflicts','conflicts']),dict(blockers=['unknown']),dict(blockers=['conflicts','checks_failed']),dict(blockers=['conflicts','changes_requested']),dict(blockers=['conflicts','merge_gate'])]:
-                    self.assertFalse(eligible_event(boundary,{**proof,'observation':{**proof['observation'],**change}},wid,55))
+                    observation={**proof['observation'],**change}
+                    event_id='mb'+observation['head']+':'+(observation['base']+':' if 'conflicts' in observation['blockers'] else '')+'+'.join(observation['blockers'])
+                    changed_wid=wakes.wake_id_for(REPO,1,'merge_blocked',event_id)
+                    self.assertFalse(eligible_event(boundary,{**proof,'observation':observation,'event_id':event_id,'wake_id':changed_wid},changed_wid,55))
 
 class MixedBlockerSources(unittest.TestCase):
     def test_exact_mixed_sources_apply_both_census_floors(self):
@@ -114,3 +117,18 @@ class MixedBlockerSources(unittest.TestCase):
         row=next(x for x in detect.derive(REPO,1,HEAD,reviews,[],runs,{},pull=pull()) if x['kind']=='merge_blocked')
         self.assertEqual(row['observation']['sources']['checks'][0]['id'],21)
         self.assertEqual(row['observation']['sources']['reviews'][0]['id'],11)
+
+class IncompleteNamedBlockerSources(unittest.TestCase):
+    def test_one_complete_component_never_promotes_unsupported_named_component(self):
+        from simple_tools.native_candidate.native_event_eligibility import eligible_event
+        from review_alerts.tests.test_conflicts import pull
+        reviews=[dict(id=11,state='CHANGES_REQUESTED',user=dict(login='reviewer'),commit_id=HEAD)]
+        runs=[dict(id=21,name='test',head_sha=HEAD,status='completed',conclusion='failure',completed_at='1970-01-01T00:16:41Z')]
+        row=next(x for x in detect.derive(REPO,1,HEAD,reviews,[],runs,{},pull=pull()) if x['kind']=='merge_blocked')
+        self.assertIsNone(row['observation']['sources']['reviews'])
+        self.assertEqual(row['observation']['sources']['checks'][0]['id'],21)
+        row.update(epoch=0,source_epoch=1002,message_id=55)
+        wid=wakes.wake_id_for(REPO,1,'merge_blocked',row['event_id']);row['wake_id']=wid
+        boundary=dict(repo=REPO,number=1,review_floor=10,check_floor=20,complete=True,epoch=1000)
+        self.assertFalse(eligible_event(boundary,row,wid,55))
+        self.assertIsNone(W.source_event({k:v for k,v in row.items() if k not in ('message_id','wake_id','summary','actor','head','current_head','head_matches')},W.Wake(wake_id=wid,require_pr=REPO+'#1')))
