@@ -773,16 +773,22 @@ class AppTokenMinter:
         granted = data.get("permissions") if isinstance(data, dict) else None
         if not isinstance(token, str) or not token or not expires_at:
             raise AppTokenError("minted-token response was malformed")
+        def refuse(why: str):
+            # Same audit signal as the strict mint path: a failed revoke of a
+            # mis-granted token is carried on the error, reason only.
+            revoke_failed = not self.revoke_installation_token(token)
+            error = AppTokenError(why + ("+revocation-failed" if revoke_failed else ""))
+            error.revoke_failed = revoke_failed
+            raise error
+
         if granted != permissions:
-            self.revoke_installation_token(token)
-            raise AppTokenError("owner-wide token grant was not exactly metadata read")
+            refuse("owner-wide token grant was not exactly metadata read")
         import datetime as dt
 
         try:
             expiry = dt.datetime.fromisoformat(expires_at.replace("Z", "+00:00")).timestamp()
         except ValueError:
-            self.revoke_installation_token(token)
-            raise AppTokenError("minted-token expiry was malformed") from None
+            refuse("minted-token expiry was malformed")
         return token, expiry
 
     def token_for_service(self, slug: str, repo: str, permissions: dict) -> tuple[str, float]:

@@ -33,6 +33,11 @@ ITEM = {
 }
 
 
+class _WideMinter(Minter):
+    def token_for_owner_metadata(self, slug, repo):
+        return "owner-wide-bearer", 0
+
+
 class RepoAdminReadTests(unittest.TestCase):
     def setUp(self):
         workflow_verbs._INSTALLATION_REPOS_CACHE.clear()
@@ -163,7 +168,7 @@ class RepoAdminReadTests(unittest.TestCase):
         out = handle.run("wf_repo_list", {"repo": REPO})
         self.assertEqual([r["full_name"] for r in out["repositories"]], [REPO])
 
-    def test_repo_list_falls_back_to_the_seat_token_when_the_wide_mint_fails(self):
+    def test_repo_list_refuses_when_the_wide_mint_fails(self):
         class Broken(Minter):
             def token_for_owner_metadata(self, slug, repo):
                 raise RuntimeError("secret detail")
@@ -177,9 +182,24 @@ class RepoAdminReadTests(unittest.TestCase):
             "wf_repo_list",
             REPO,
         )
-        out = handle.run("wf_repo_list", {"repo": REPO})
-        self.assertEqual(client.calls[0][3], "opaque-installation-bearer")
-        self.assertEqual(out["total_count"], 1)
+        with self.assertRaises(workflow_verbs.Refused) as ctx:
+            handle.run("wf_repo_list", {"repo": REPO})
+        self.assertNotIn("secret detail", str(ctx.exception))
+        self.assertEqual(client.calls, [])
+
+    def test_repo_list_without_the_wide_mint_is_not_cached(self):
+        client = Client(
+            {"total_count": 1, "repositories": [REPO_ITEM]},
+            {"total_count": 1, "repositories": [REPO_ITEM]},
+        )
+        ceiling = {**CEILING, "metadata": "read"}
+        for _ in range(2):
+            handle = WorkflowVerbs.for_action(
+                client, Policy(ceiling, repos=(REPO,)), Minter(), "swu-wise", "wf_repo_list", REPO
+            )
+            handle.run("wf_repo_list", {"repo": REPO})
+        scans = [c for c in client.calls if c[1].startswith("/installation/repositories")]
+        self.assertEqual(len(scans), 2)
 
     def test_repo_list_allows_empty_default_branch(self):
         item = dict(REPO_ITEM, default_branch="")
@@ -281,7 +301,7 @@ class RepoAdminReadTests(unittest.TestCase):
     def run_action_shared(self, client, action, args, repos=(REPO,)):
         ceiling = {**CEILING, "metadata": "read", "pull_requests": "read"}
         handle = WorkflowVerbs.for_action(
-            client, Policy(ceiling, repos=repos), Minter(), "swu-wise", action, REPO
+            client, Policy(ceiling, repos=repos), _WideMinter(), "swu-wise", action, REPO
         )
         return handle.run(action, {"repo": REPO, **args})
 

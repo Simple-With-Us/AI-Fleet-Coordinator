@@ -2367,8 +2367,8 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
     def _owner_list_bearer(self):
         """metadata:read token for the whole installation (seat tokens cover one repository).
 
-        Falls back to the seat's own token when the mint is unavailable, which keeps the
-        old one-repository answer rather than failing the read.
+        A minter without the owner-wide read keeps the seat's own token (the old
+        one-repository answer, never cached). A mint that fails refuses the read.
         """
         elevation = getattr(self, "_elevation", None)
         minter = elevation[0] if elevation else None
@@ -2378,8 +2378,12 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
         try:
             token, _ = mint(elevation[1], self.repo)
         except Exception:
-            return self.bearer
-        return token or self.bearer
+            # Fail fast: a partial one-repository answer must not pass for the
+            # installation's list when the wide read was expected to work.
+            raise Refused("owner-wide repository listing unavailable: metadata token mint failed") from None
+        if not token:
+            raise Refused("owner-wide repository listing unavailable: metadata token mint failed")
+        return token
 
     def _scan_installation_pages(self, wide):
         rows = []
@@ -2448,6 +2452,10 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
                     self._elevation[0].revoke_installation_token(wide)
                 except Exception:
                     pass
+        if wide == self.bearer:
+            # Seat-token scan (minter without the owner-wide read): a one-repo
+            # view is never cached as the installation's answer.
+            return rows
         with _INSTALLATION_REPOS_CACHE_LOCK:
             stale = [
                 k

@@ -11,7 +11,7 @@ INSTALL_POST = re.compile(r"/app/installations/(\d+)/[a-z_]+")
 
 class Source:
     def secrets(self, names):
-        return {n: "5380164" if n.endswith("_ID") else "mock-private-material" for n in names}
+        return {n: "1111111" if n.endswith("_ID") else "mock-private-material" for n in names}
 
 
 class OwnerWideMetadataTests(unittest.TestCase):
@@ -21,7 +21,7 @@ class OwnerWideMetadataTests(unittest.TestCase):
         def api(method, path, bearer, payload=None):
             calls.append((method, path, payload))
             if path == "/app":
-                return {"id": 5380164}
+                return {"id": 1111111}
             if path.endswith("/installation"):
                 return {"id": 7, "suspended_at": None, "account": {"login": "Fixture-Org"}}
             if method == "POST" and INSTALL_POST.fullmatch(path):
