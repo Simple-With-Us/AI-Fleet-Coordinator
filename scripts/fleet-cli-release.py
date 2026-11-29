@@ -117,17 +117,16 @@ AFC331_FILES = (
 )
 EXACT = frozenset(
     {
-        'scripts/simple_tools/zcode_review_extension/bridge.mjs',
-        'scripts/simple_tools/zcode_review_extension/bridge.test.mjs',
-        'scripts/simple_tools/zcode_review_extension/delivery.mjs',
-        'scripts/simple_tools/zcode_review_extension/delivery.test.mjs',
-        'scripts/simple_tools/zcode_review_extension/extension.mjs',
-        'scripts/simple_tools/zcode_review_extension/journal.mjs',
-        'scripts/simple_tools/zcode_review_extension/journal.test.mjs',
-        'scripts/simple_tools/zcode_review_extension/owner.mjs',
-        'scripts/simple_tools/zcode_review_extension/plugin.json',
-        'scripts/simple_tools/zcode_review_extension/runtime.mjs',
-
+        "scripts/simple_tools/zcode_review_extension/bridge.mjs",
+        "scripts/simple_tools/zcode_review_extension/bridge.test.mjs",
+        "scripts/simple_tools/zcode_review_extension/delivery.mjs",
+        "scripts/simple_tools/zcode_review_extension/delivery.test.mjs",
+        "scripts/simple_tools/zcode_review_extension/extension.mjs",
+        "scripts/simple_tools/zcode_review_extension/journal.mjs",
+        "scripts/simple_tools/zcode_review_extension/journal.test.mjs",
+        "scripts/simple_tools/zcode_review_extension/owner.mjs",
+        "scripts/simple_tools/zcode_review_extension/plugin.json",
+        "scripts/simple_tools/zcode_review_extension/runtime.mjs",
         "scripts/simple-chat",
         "scripts/simple-notes",
         "scripts/simple-peer-actions",

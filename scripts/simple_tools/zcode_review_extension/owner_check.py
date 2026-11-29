@@ -10,7 +10,6 @@ sys.path.insert(0, str((Path.home() / ".local/bin/simple-chat").resolve().parent
 from simple_tools import registry_api as RA
 from simple_tools import wake_router as WR
 from simple_tools.claude_wake import _registry_env
-
 from simple_tools.zcode_review_bridge import read_config
 
 
@@ -18,9 +17,9 @@ def check(e, resolve, expected):
     if (
         not isinstance(e, dict)
         or e.get("host") != "mac"
-        or e.get("letter") != expected['letter']
-        or e.get("generation") != expected['generation']
-        or e.get("sessionId") != expected['sessionId']
+        or e.get("letter") != expected["letter"]
+        or e.get("generation") != expected["generation"]
+        or e.get("sessionId") != expected["sessionId"]
     ):
         return False
     if (
@@ -31,7 +30,12 @@ def check(e, resolve, expected):
     ):
         return False
     row = resolve()
-    target = WR.Target(session_id=expected['sessionId'], letter=expected['letter'], host='mac', generation=expected['generation'])
+    target = WR.Target(
+        session_id=expected["sessionId"],
+        letter=expected["letter"],
+        host="mac",
+        generation=expected["generation"],
+    )
     return WR.holds(
         row, target, "ZC", re.compile(r"^sess_[A-Za-z0-9._-]+$")
     ) is True and WR._pr_bound(row, e["repo"] + "#" + str(e["number"]), expected["generation"])
