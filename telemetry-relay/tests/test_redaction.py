@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import ast
 import sys
 import unittest
 from pathlib import Path
@@ -10,7 +11,7 @@ from pathlib import Path
 from relay_common import SCRIPTS, block, config_text
 
 sys.path.insert(0, str(SCRIPTS))
-from simple_tools.secretscan import scan
+from simple_tools.secretscan import scan, _PRIVATE_KEY_BODY
 
 
 def _canon(pattern: str) -> str:
@@ -25,6 +26,7 @@ def _canon(pattern: str) -> str:
 # Patterns that cannot be transcribed 1:1 into the collector's RE2
 # blocked_values.  Each has a documented stand-in or a deliberate skip.
 _DIVERGENCES = {
+    _PRIVATE_KEY_BODY.pattern: "PEM body grammar uses RE2-incompatible lookahead; collector deliberately keeps stricter marker-only masking",
     r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b": "split into two RE2 alternatives",
     r"(?<![A-Za-z0-9])\d{1,5}\|[A-Za-z0-9]{36,}(?![A-Za-z0-9])": "lookarounds rewritten as (^|[^A-Za-z0-9])...([^A-Za-z0-9]|$)",
 }
@@ -35,7 +37,23 @@ def _secretscan_raw_patterns() -> list[str]:
     chunk = src[src.index("_PATTERNS") : src.index("_ZULIP_SHAPED")]
     # File text, not eval: r"\b..." in the source is backslash + b, which is the pattern.
     found = re.findall(r're\.compile\(r("(?:\\.|[^"\\])*")\)', chunk)
-    return [item[1:-1].replace('\\"', '"') for item in found]
+    raw = [item[1:-1].replace('\\"', '"') for item in found]
+    # Resolve the named compiled PEM grammar without executing scanner source.
+    tree = ast.parse(src)
+    def joined(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            return joined(node.left) + joined(node.right)
+        raise ValueError("nonliteral scanner pattern")
+    assignments = [n for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "_PRIVATE_KEY_BODY" for t in n.targets)]
+    if len(assignments) != 1:
+        raise ValueError("missing named PEM pattern")
+    call = assignments[0].value
+    if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute) or not isinstance(call.func.value, ast.Name) or call.func.value.id != "re" or call.func.attr != "compile" or len(call.args) != 1 or call.keywords:
+        raise ValueError("unexpected PEM pattern declaration")
+    raw.append(joined(call.args[0]))
+    return raw
 
 
 def _yaml_single(quoted: str) -> str:
@@ -74,6 +92,11 @@ class RedactionParityTests(unittest.TestCase):
                 "secretscan pattern has no blocked_values row and no documented divergence: %s"
                 % pattern,
             )
+
+    def test_named_pem_pattern_is_counted_and_divergence_is_explicit(self) -> None:
+        self.assertIn(_PRIVATE_KEY_BODY.pattern, _secretscan_raw_patterns())
+        self.assertIn(_PRIVATE_KEY_BODY.pattern, _DIVERGENCES)
+        self.assertIn("marker-only", _DIVERGENCES[_PRIVATE_KEY_BODY.pattern])
 
     def test_capture_normalization_preserves_literal_matching_boundaries(self) -> None:
         raw = r"token=[A-Za-z0-9]{16,}"
