@@ -529,12 +529,12 @@ class _StderrSupervisor:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._tails: dict[int, "_StderrTail"] = {}
+        self._tails: dict[int, _StderrTail] = {}
         self._thread: threading.Thread | None = None
         #: Set when a read end arrives, so an idle supervisor sleeps instead of polling.
         self._work = threading.Event()
 
-    def register(self, tail: "_StderrTail") -> bool:
+    def register(self, tail: _StderrTail) -> bool:
         """Take ownership of a tail's read end.  False when the cap is already reached."""
         with self._lock:
             if len(self._tails) >= MAX_LIVE_STDERR_TAILS:
@@ -595,7 +595,7 @@ class _StderrSupervisor:
             return
         tail._append(chunk)
 
-    def _retire(self, fd: int, tail: "_StderrTail") -> None:
+    def _retire(self, fd: int, tail: _StderrTail) -> None:
         with self._lock:
             if self._tails.pop(fd, None) is None:
                 return
