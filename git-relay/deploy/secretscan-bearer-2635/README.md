@@ -19,8 +19,9 @@ This transaction replaces only the relay's full-text secret scanner,
 | After (reviewed candidate) | `d872d8fbc40dc36503771c1e4e8be7fb4578934df40d4b2e4b041561a80f5398` |
 
 The before image is `secret_scan.py` at `c56683e5`, the parent of the AFC#2635
-squash merge `2e4cf2e8`; the after image is that merge's file, unchanged on
-main since. Nothing else changes: the finite recovery engine closure in the
+squash merge `2e4cf2e8`; the after image is that merge's file at `2e4cf2e8`,
+pinned deliberately (main's file has moved since — see Ordering). Nothing
+else changes: the finite recovery engine closure in the
 runner package is pinned byte-for-byte to the engine modules on main, and the
 runtime proof pins the execution-time policy digest, so a policy file that
 differs from the one observed at build time aborts the attempt instead of
