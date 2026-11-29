@@ -79,8 +79,10 @@ def eligible_event(boundary, row, wake_id, message_id):
     if type(row.get("number")) is not int:
         return False
     kind = row.get("kind")
-    if kind == FINDINGS_KIND:
+    if kind in (FINDINGS_KIND, "ci_failed"):
         return _eligible_findings(boundary, row, wake_id, message_id)
+    if kind == "merge_blocked":
+        return _eligible_blocker(boundary, row, wake_id, message_id)
     if kind not in SINGLE_SOURCE_KINDS:
         return False
     event_id = row.get("event_id")
@@ -109,7 +111,9 @@ def _eligible_findings(boundary, row, wake_id, message_id):
     # member must postdate the frozen census individually, the event id names
     # the newest member, the batch carries ONE exact head (never the lossy
     # max aggregate), and source_epoch is the newest member's own time.
-    if "comment_floor" not in boundary:
+    kind = row["kind"]
+    floor = "comment_floor" if kind == FINDINGS_KIND else "check_floor"
+    if floor not in boundary or "observation" in row:
         return False
     members = row.get("members")
     if not isinstance(members, list) or not 1 <= len(members) <= FINDINGS_MEMBER_LIMIT:
@@ -135,11 +139,11 @@ def _eligible_findings(boundary, row, wake_id, message_id):
     if any(b <= a for a, b in zip(ids, ids[1:])):
         return False
     event_id = row.get("event_id")
-    if event_id != "c%d" % ids[-1]:
+    if event_id != ("c%d" % ids[-1] if kind == FINDINGS_KIND else "ci" + "+".join(str(i) for i in ids)):
         return False
     if len(heads) != 1:
         return False
-    if ids[0] <= boundary["comment_floor"] or min(instants) <= boundary["epoch"]:
+    if ids[0] <= boundary[floor] or min(instants) <= boundary["epoch"]:
         return False
     source_epoch = row.get("source_epoch")
     if (
@@ -148,7 +152,7 @@ def _eligible_findings(boundary, row, wake_id, message_id):
         or source_epoch != max(instants)
     ):
         return False
-    semantic = "%s#%d:%s:%s:e%d" % (row["repo"], row["number"], FINDINGS_KIND, event_id, 0)
+    semantic = "%s#%d:%s:%s:e%d" % (row["repo"], row["number"], kind, event_id, 0)
     return (
         wake_id == "ra-" + hashlib.sha256(semantic.encode()).hexdigest()[:24]
         and type(row.get("epoch")) is int
@@ -159,6 +163,58 @@ def _eligible_findings(boundary, row, wake_id, message_id):
         and type(row.get("message_id")) is int
         and row["message_id"] == message_id
     )
+
+
+def _eligible_blocker(boundary, row, wake_id, message_id):
+    observation = row.get("observation")
+    if "members" in row or not isinstance(observation, dict) or set(observation) not in ({"head", "base", "blockers"}, {"head", "base", "blockers", "sources"}):
+        return False
+    head, base, blockers = (observation[k] for k in ("head", "base", "blockers"))
+    if (not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40}", head)
+        or not isinstance(base, str) or not isinstance(blockers, list) or not blockers
+        or any(not isinstance(b, str) or b not in ("checks_failed", "changes_requested", "conflicts", "merge_gate") for b in blockers)
+        or len(set(blockers)) != len(blockers)):
+        return False
+    source_epoch = row.get("source_epoch")
+    if type(source_epoch) not in (int, float) or not math.isfinite(source_epoch):
+        return False
+    sources = observation.get("sources")
+    external = any(b != "conflicts" for b in blockers)
+    if external and sources is None:
+        return False
+    if sources is not None:
+        if not isinstance(sources, dict) or set(sources) != {"checks", "reviews"}:
+            return False
+        for name, floor, required in [("checks", "check_floor", any(b in blockers for b in ("checks_failed", "merge_gate"))), ("reviews", "review_floor", "changes_requested" in blockers)]:
+            members = sources[name]
+            if not isinstance(members, list) or len(members) > FINDINGS_MEMBER_LIMIT or (bool(members) != required):
+                return False
+            last = boundary[floor]
+            for member in members:
+                if not isinstance(member, dict) or set(member) != {"id", "at", "head"}:
+                    return False
+                stamp = _epoch_of(member["at"])
+                if (type(member["id"]) is not int or member["id"] <= last
+                    or stamp is None or stamp <= boundary["epoch"] or stamp > row.get("source_epoch", 0)
+                    or not isinstance(member["head"], str) or not re.fullmatch(r"[0-9a-f]{40}", member["head"])
+                    or (name == "checks" and member["head"] != head)):
+                    return False
+                last = member["id"]
+    if "conflicts" in blockers:
+        if not re.fullmatch(r"[0-9a-f]{40}", base):
+            return False
+    elif base != "":
+        return False
+    event_id = "mb" + head + ":" + (base + ":" if "conflicts" in blockers else "") + "+".join(blockers)
+    semantic = "%s#%d:merge_blocked:%s:e0" % (row["repo"], row["number"], event_id)
+    source_epoch = row.get("source_epoch")
+    return (row.get("event_id") == event_id
+        and type(source_epoch) in (int, float) and math.isfinite(source_epoch) and source_epoch > boundary["epoch"]
+        and type(row.get("epoch")) is int and row["epoch"] == 0
+        and wake_id == "ra-" + hashlib.sha256(semantic.encode()).hexdigest()[:24]
+        and row.get("wake_id") == wake_id
+        and type(message_id) is int and message_id > 0
+        and type(row.get("message_id")) is int and row["message_id"] == message_id)
 
 
 def persisted_event(state, generation, boundary, head):
