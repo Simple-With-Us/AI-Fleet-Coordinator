@@ -546,6 +546,9 @@ def _prefixed_default_message(message, *, encoded=False):
     return prefixed
 
 
+_CODE_SEARCH_QUALIFIERS = ("path", "filename", "extension", "language")
+
+
 def _workflow_path(path):
     """A relay write targeting the workflows dir itself, its parent, or anything under it."""
     return path == ".github" or path == ".github/workflows" or path.startswith(".github/workflows/")
@@ -6707,12 +6710,26 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
     def wf_code_search(self, repo, args):
         _only(args, ("repo", "term", "per_page"))
         term = args.get("term")
-        if (
-            not isinstance(term, str)
-            or not re.fullmatch(r"[A-Za-z0-9_.\- ]{1,128}", term)
-            or re.search(r"\b(repo|org|user|path):", term)
-        ):
+        if not isinstance(term, str) or not re.fullmatch(r"[A-Za-z0-9_.:*/\- ]{1,128}", term):
             raise Refused("invalid term")
+        # Collapse edge and doubled spaces, as the old accepted charset allowed them.
+        words = term.split()
+        if not words:
+            raise Refused("invalid term")
+        term = " ".join(words)
+        # Narrowing qualifiers are allowed; anything that could widen scope or
+        # select another search type is refused by name, never silently.
+        for word in words:
+            if ":" in word:
+                key, _, value = word.partition(":")
+                if key not in _CODE_SEARCH_QUALIFIERS:
+                    raise Refused(f"search qualifier {key}: is not allowed")
+                if not re.fullmatch(r"[A-Za-z0-9_.*/\-]{1,64}", value) or ".." in value:
+                    raise Refused(f"invalid value for search qualifier {key}:")
+            elif not re.fullmatch(r"[A-Za-z0-9_.\-]+", word):
+                raise Refused("invalid term")
+        if all(":" in w for w in words):
+            raise Refused("search needs at least one plain term")
         q = (term + f" repo:{repo}").replace(" ", "+")
         data = _obj(self._get(f"/search/code?q={q}&per_page={_page(args)}"))
         return {
