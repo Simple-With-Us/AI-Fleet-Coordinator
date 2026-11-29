@@ -1,6 +1,6 @@
 # Operator Linear token refresh
 
-Status: OFFLINE. Not installed, scheduled or deployed. Mock tokens only in the tests. `run.py` is the command a scheduler runs; the launchd template is `scripts/launchd/com.jay.operator-linear-token-refresh.plist` (listed as excluded in `deploy/mac/manifest.toml`, so no reconciler installs it).
+Status: OFFLINE. Not installed, scheduled or deployed. Mock tokens only in the tests. `run.py` is the command a scheduler runs; the launchd template is `scripts/operator/linear_tokens/com.jay.operator-linear-token-refresh.plist`, kept outside `scripts/launchd` on purpose: it is not installed, so it needs no ops-control allowlist or Muster policy row yet (listed as excluded in `deploy/mac/manifest.toml`, so no reconciler installs it).
 
 The Operator owns two things (owner decision 2026-11-28, "Both"):
 
@@ -46,4 +46,4 @@ The Mac job `~/.local/bin/linear-cache-refresh` (LaunchAgent `com.jaywedgeworth.
 1. Give the Mac a read-only Infisical token for Fleet-OPS `/linear` and set the project variable.
 2. Run `run.py --apply` once by hand; confirm one seat refreshed and the status file shows no alert.
 3. Add `--apply` to the plist, install it, then boot out `com.jaywedgeworth.linear-cache-refresh`.
-
+4. When it is installed, move the template to `scripts/launchd/` and add its rows: `scripts/fleet-ops-control.json`, `scripts/fleet_app_processes.py`, and the Muster `ServicePolicyTable` and `FleetServiceRegistry`.
