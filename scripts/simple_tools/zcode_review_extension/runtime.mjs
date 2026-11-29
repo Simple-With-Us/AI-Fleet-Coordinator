@@ -19,7 +19,8 @@ export async function startRuntime(ctx,{python,ownerScript,registryEnvironment,e
  target=matches[0];
  if(target.kind!=='app'||target.workspacePath!==expected.workspacePath||typeof target.sourceServerId!=='string'||!target.sourceServerId)throw Error('host-reference-not-qualified');
  const delivery=makeDelivery({sessions:ctx.sessions,pluginId:ctx.extension.id,target,journal:openJournal(path.join(ctx.extension.dataPath,'send-journal')),checkOwner:makeOwnerCheck({python,script:ownerScript,env:registryEnvironment,expected})});
- await delivery.qualify();
+ // Exact task-tree reference was just qualified above; only row readability remains.
+ await ctx.sessions.readRows({sessionId,limit:1});
  const bridge=await startBridge({directory:path.join(registryEnvironment.HOME,'.local/state/fleet-review-alerts/bridge'),delivery});
  return {target,socket:bridge.socket,dispose:()=>bridge.dispose()};
 }

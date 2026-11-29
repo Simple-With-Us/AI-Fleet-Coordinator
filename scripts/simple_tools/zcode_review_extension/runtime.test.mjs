@@ -5,7 +5,7 @@ const expected={sessionId:'sess_target',workspacePath:'/w'};
 const good={kind:'app',sessionId:'sess_target',workspacePath:'/w',sourceServerId:'local'};
 function ctx(pages){let calls=0;return{sessions:{listSessions:async()=>pages[calls++],readSession:async()=>{throw Error('legacy parser must not run')},readRows:async()=>{throw Error('row-read-marker')}},extension:{id:'plugin',dataPath:'/not-written'}}}
 const opts={expected,registryEnvironment:{HOME:'/not-written'},python:'/usr/bin/python',ownerScript:'/owner.py'};
-test('activation uses supported task-tree exact reference, never legacy summary',async()=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'runtime-test-'));try{const c=ctx([{sessions:[{session:good}]},{sessions:[{session:good}]}]);c.extension.dataPath=dir;await assert.rejects(startRuntime(c,opts),/row-read-marker/)}finally{fs.rmSync(dir,{recursive:true,force:true})}});
+test('activation uses supported task-tree exact reference, never legacy summary',async()=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'runtime-test-'));try{const c=ctx([{sessions:[{session:good}]}]);c.extension.dataPath=dir;await assert.rejects(startRuntime(c,opts),/row-read-marker/)}finally{fs.rmSync(dir,{recursive:true,force:true})}});
 test('activation rejects duplicate target refs before journal opens',async()=>{await assert.rejects(startRuntime(ctx([{sessions:[{session:good},{session:good}]}]),opts),/host-reference/)});
 test('activation refuses workspace mismatch and cursor cycle',async()=>{await assert.rejects(startRuntime(ctx([{sessions:[{session:{...good,workspacePath:'/other'}}]}]),opts),/host-reference/);await assert.rejects(startRuntime(ctx([{sessions:[],nextCursor:'x'},{sessions:[],nextCursor:'x'}]),opts),/host-reference/)});
 
