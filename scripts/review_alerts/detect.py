@@ -433,18 +433,18 @@ def derive(
         more = len(names) - CI_NAMED
         if more > 0:
             shown += " (+%d more)" % more
+        members = sorted(
+            [dict(id=run["id"], at=str(run.get("completed_at") or ""), head=current_head) for run in failed],
+            key=lambda m: m["id"],
+        )
+        if len(members) > FINDINGS_MEMBER_LIMIT or any(not m["at"] for m in members):
+            members = None
         events.append(
             {
                 "repo": repo,
                 "number": number,
                 "kind": "ci_failed",
-                "members": sorted(
-                    [
-                        dict(id=run["id"], at=str(run.get("completed_at") or ""), head=current_head)
-                        for run in failed
-                    ],
-                    key=lambda m: m["id"],
-                ),
+                "members": members,
                 "event_id": "ci" + "+".join(str(i) for i in sorted(run["id"] for run in failed)),
                 "actor": "",
                 "head": current_head,
