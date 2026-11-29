@@ -351,7 +351,7 @@ export function okResult(text, structured) {
 // ---------------------------------------------------------------- secret scan (secretscan.py)
 
 const SECRET_PATTERNS = [
-  ["private key block", /-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s"'+,]|\\[nr])*(?:(?:Proc-Type|DEK-Info):[^\r\n]*(?:\r?\n|\\n)(?:[\s"'+,]|\\[nr])*)*(?!Proc-Type:|DEK-Info:)[A-Za-z0-9+/=]/],
+  ["private key block", /-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s"'+,>|*#&;]|\\[nr])*(?:(?:Proc-Type|DEK-Info):[^\r\n]*(?:\r?\n|\\n)(?:[\s"'+,>|*#&;]|\\[nr])*)*(?!Proc-Type:|DEK-Info:)[A-Za-z0-9+/=]/],
   ["AWS access key", /\b(AKIA|ASIA)[0-9A-Z]{16}\b/],
   ["GitHub token", /\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b/],
   ["Anthropic or OpenAI key", /\bsk-(ant-)?[A-Za-z0-9_-]{20,}\b/],

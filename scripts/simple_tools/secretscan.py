@@ -45,8 +45,8 @@ WITHHELD = "[withheld: secret-shaped]"
 # marker and body.
 _PRIVATE_KEY_BODY = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----"
-    + r"(?:[\s\"'+,]|\\[nr])*"
-    + r"(?:(?:Proc-Type|DEK-Info):[^\r\n]*(?:\r?\n|\\n)(?:[\s\"'+,]|\\[nr])*)*"
+    + r"(?:[\s\"'+,>|*#&;]|\\[nr])*"
+    + r"(?:(?:Proc-Type|DEK-Info):[^\r\n]*(?:\r?\n|\\n)(?:[\s\"'+,>|*#&;]|\\[nr])*)*"
     + r"(?!Proc-Type:|DEK-Info:)[A-Za-z0-9+/=]"
 )
 
