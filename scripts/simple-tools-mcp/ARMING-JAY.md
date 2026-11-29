@@ -97,9 +97,9 @@ Claude.ai refuses a second connector with the same server URL, so CLAUDE and DUE
   (`identity_required`); reads without it act as the granted seat.
 - The peer is acted as with its own server-held bot key, verified as that bot on every call, and the audit row
   records the grant's seat and the claimed identity.
-- Zulip and the granted scopes work under either name.  Linear and FleetLink answer only when that identity's own credentials are installed; `identities` reports which are missing.
-- Check: call `identities`.  It lists the granted seat and the peer.
-- Claude Code on this Mac also has a local registration, `fleet-tools` (`~/.local/libexec/claude-simple-tools`), that uses only the CLAUDE bearer, so it always acts as CLAUDE.  The Mac CLIs (`simple-git`, `simple-board`, `simple-chat`, `simple-notes`, `simple-peer-actions`, `recall`, `lane`) are in `~/.local/bin`.  The server (`~/.local/bin`, updated from AFC main) has only `simple-chat`, `simple-board`, `recall`, `lane` and `fleet-mode`, and no `claude-simple-tools`.
+- Zulip and the granted scopes work under either name.  Linear and FleetLink answer only when that identity's own credentials are installed.
+- Check: call `identities` for the granted seat and the peer (its peer provisioning row is not live-checked, so a `missing` there does not prove a failure), and `whoami` with `identity: DUET` or `identity: CLAUDE` to confirm that identity works.
+- Claude Code on this Mac also has a local registration, `fleet-tools` (`~/.local/libexec/claude-simple-tools`), that uses only the CLAUDE bearer, so it always acts as CLAUDE.  The Mac CLIs (`simple-git`, `simple-board`, `simple-chat`, `simple-notes`, `simple-peer-actions`, `recall`, `lane`) are in `~/.local/bin`.  The server has its own subset of the CLIs (see `docs/protocols/fleet-cli-from-git.md`) and no `claude-simple-tools`.
 
 Sources: [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp),
 [authentication and hosted callback](https://claude.com/docs/connectors/building/authentication),
