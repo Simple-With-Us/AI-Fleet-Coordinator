@@ -328,13 +328,21 @@ export function createWake({ api, log = () => {}, inboxDir, pollMs = POLL_MS } =
     tick,
     promptCapable: () => false, // replaced by start(): the value the marker carries
     start(capable = () => true) {
-      privateDir(dir);
-      engine.promptCapable = capable;
-      writeMarker(capable());
-      timer = setInterval(() => {
-        tick().catch((err) => note("tick.error", { error: String(err).slice(0, 120) }));
-      }, pollMs);
-      timer.unref();
+      try {
+        privateDir(dir);
+        writeMarker(capable());
+        timer = setInterval(() => {
+          tick().catch((err) => note("tick.error", { error: String(err).slice(0, 120) }));
+        }, pollMs);
+        timer.unref();
+        engine.promptCapable = capable;
+      } catch (err) {
+        if (timer) clearInterval(timer);
+        timer = null;
+        engine.promptCapable = () => false;
+        try { rmSync(join(dir, ENGINE_FILE), { force: true }); } catch { /* unusable marker path */ }
+        throw err;
+      }
       // No start line in the letter log:  the marker file is the liveness record, and the log
       // stays the letters' own plus wake receipts.
       return engine;

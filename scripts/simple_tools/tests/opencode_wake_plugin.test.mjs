@@ -251,6 +251,17 @@ test("a wake id that is not one is never a receipt path", async () => {
   assert.equal(existsSync(join(dir, "..", "escape.receipt.json")), false);
 });
 
+test("start refuses an unusable inbox folder and stop stays safe", async () => {
+  const root = mkdtempSync(join(tmpdir(), "wake-blocked-"));
+  const blocker = join(root, "blocker");
+  writeFileSync(blocker, "not a folder"); // a file where the folder's parent level must be
+  const { api } = harness();
+  const engine = createWake({ api, inboxDir: join(blocker, "wake-inbox"), log: () => {} });
+  assert.throws(() => engine.start(), (err) => err && err.code === "ENOTDIR");
+  assert.equal(engine.promptCapable(), false); // a start that threw replaced nothing
+  await engine.stop(); // nothing was started, and stop must not throw either
+});
+
 test("wakeInboxDir honors OPENCODE_ROUTER_STATE and the default under HOME", () => {
   assert.equal(
     wakeInboxDir({ OPENCODE_ROUTER_STATE: "/tmp/state-x" }),
@@ -278,4 +289,13 @@ test("only complete request files are picked up:  tmp and foreign names are left
   assert.equal(readdirSync(dir).filter((n) => n.endsWith(".receipt.json")).length, 0);
   assert.equal(existsSync(join(dir, ".w1-abcdef.999.reqtmp")), true);
   assert.equal(existsSync(join(dir, "notes.txt")), true);
+});
+
+test("a capability callback failure rolls back native state and leaves stop safe", async () => {
+ const dir=mkdtempSync(join(tmpdir(),"wake-marker-blocked-"));
+ const {api}=harness();
+ const engine=createWake({api,inboxDir:dir,log:()=>{}});
+ assert.throws(()=>engine.start(()=>{throw Error("capability failure")}));
+ assert.equal(engine.promptCapable(),false);
+ await engine.stop();
 });

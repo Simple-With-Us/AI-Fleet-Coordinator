@@ -760,6 +760,34 @@ test("the plugin starts a chat through the real spawn and writes the title the h
   assert.doesNotMatch(readFileSync(log, "utf8"), /prompt/);
 });
 
+test("an unusable wake inbox folder never stops the letter engine", async () => {
+  const blocker = join(mkdtempSync(join(tmpdir(), "letter-wake-blocker-")), "blocker");
+  writeFileSync(blocker, "not a folder"); // mkdir of the inbox levels fails with ENOTDIR
+  const saved = process.env.OPENCODE_ROUTER_STATE;
+  process.env.OPENCODE_ROUTER_STATE = join(blocker, "inner");
+  try {
+    const { dir, file } = script(
+      'cat > "$0.in"\n' +
+        'echo \'{"platform_letter": {"event": "start", "platform": "opencode", "label": "AF", "title": "AF: New Chat"}}\'',
+    );
+    const log = join(dir, "log");
+    const { ctx, updates } = fakeContext(
+      [{ type: "session.created", data: { sessionID: "ses_live", parentID: "" } }],
+      { options: { command: file, log, location: "server", settle: 0, shared: false } },
+    );
+    const dispose = plugin.setup(ctx);
+    assert.equal(typeof dispose, "function"); // the throw stayed inside the optional wake start
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await dispose();
+    assert.deepEqual(updates, [{ sessionID: "ses_live", title: "AF: New Chat" }]); // letters still work
+    const kinds = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l).kind);
+    assert.deepEqual(kinds, ["wake.start.error", "setup", "hook", "title", "dispose", "disposed"]);
+  } finally {
+    if (saved === undefined) delete process.env.OPENCODE_ROUTER_STATE;
+    else process.env.OPENCODE_ROUTER_STATE = saved;
+  }
+});
+
 test("the plugin does nothing when it is switched off or lacks what it needs", () => {
   const { ctx } = fakeContext([], { options: {} });
   const saved = process.env.SESSION_LETTER;

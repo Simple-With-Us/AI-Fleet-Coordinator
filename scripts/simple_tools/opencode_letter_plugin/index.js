@@ -666,7 +666,13 @@ function joinEngine(settings, handle) {
     // requests the wake-router's OpenCode adapter writes to its inbox folder on this host;  with
     // no adapter there is no folder and the poll is a marker refresh and an empty listing.
     const wake = createWake({ api, log });
-    wake.start(() => handles.some((h) => h.prompt));
+    try {
+      wake.start(() => handles.some((h) => h.prompt));
+    } catch (err) {
+      // Optional native wake startup must not prevent the existing letter engine.
+      // start() rolls back its timer/capability/marker before rethrowing.
+      log("wake.start.error", { error: String(err).slice(0, 120) });
+    }
     shared = { handles, users: 0, letters, wake, log };
     globalThis[SLOT] = shared;
   }
