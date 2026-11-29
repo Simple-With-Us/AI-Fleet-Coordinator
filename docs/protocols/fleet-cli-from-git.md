@@ -55,3 +55,7 @@ systemctl daemon-reload && systemctl enable --now fleet-cli-git-update.timer fle
 ```
 
 Then add the signal key to `/root/.ssh/authorized_keys` as `restrict,command="/usr/bin/systemctl start --no-block fleet-cli-git-update.service" ssh-ed25519 ...`.
+
+## Instruction files (2026-11-29)
+
+The Fleet Tools section of `~/.claude/CLAUDE.md` and `~/AGENTS.md` is tracked in `scripts/fleet-instructions/fleet-tools-section.md` (owner:  "AFC", iMessages 2026-11-29).  The server updater keeps it between `fleet-tools-section:begin` and `:end` marker lines in both files (CLAUDE.md is created when missing;  AGENTS.md only when the host has one), on every `setup` and `update`, so a merge to main deploys it.  Text outside the markers is never touched.  The file is backed up to `~/.local/share/fleet-cli/instruction-backups/` before each change, `rollback` restores the files and keeps the block off until the section text changes, and the update JSON carries `instructions_written` or `instructions_restored` as the receipt.  The write scope is these two files and that backup directory, nothing else.
