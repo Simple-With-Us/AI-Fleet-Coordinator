@@ -2565,9 +2565,14 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
         }
 
     def wf_issue_list(self, repo, args):
-        _only(args, ("repo", "state", "per_page", "labels"))
+        _only(args, ("repo", "state", "per_page", "labels", "page"))
         state = _enum(args, "state", ("open", "closed", "all"), "open")
-        path = f"/repos/{repo}/issues?state={state}&per_page={_page(args)}"
+        # GitHub's issues page mixes pull requests in; they are filtered out
+        # below, so a pull-request-heavy page can hold no issues at all. The
+        # optional page argument lets a caller page past such a page instead
+        # of reading the empty result as "this repo has no issues".
+        page = _int(args, "page", 1, 100) if "page" in args else 1
+        path = f"/repos/{repo}/issues?state={state}&per_page={_page(args)}&page={page}"
         if "labels" in args:
             labels = args["labels"]
             if not isinstance(labels, str):
