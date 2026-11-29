@@ -105,7 +105,7 @@ GitHub work goes through the fleet's GitHub tools: `git-relay` is the GitHub rel
 Source: Jay, iMessages to Instinct, November 29, 2026, 2:28 to 3:05 AM CST (the bullets are his own wording).
 
 - Know your seat: if your instructions say you run in Claude Duet, you are DUET.  Otherwise (Claude Code, web or terminal) you are CLAUDE.
-- Pass your identity on every fleet tool call, reads included (except `identities`, which takes no arguments): {"identity": "DUET"} or {"identity": "CLAUDE"}.  A write without it is refused (identity_required), and a read without it acts as DUET.
+- Pass your identity on every fleet tool call, reads included (except `identities`, which takes no arguments): {"identity": "DUET"} or {"identity": "CLAUDE"}.  A write without it is refused (identity_required), and a read without it acts as the seat that granted the connector.
 - The hosted connector (agents.simplewithus.com/mcp) serves both CLAUDE and DUET.
 - Claude Code in the Mac terminal only: the local fleet-tools MCP always acts as CLAUDE, and the local CLIs in ~/.local/bin are simple-git, simple-board, simple-chat, simple-notes, simple-peer-actions, recall and lane.  DUET never uses them.
 - Do all git work with the hosted gr_wf_* tools, or local simple-git from the Mac terminal.  Never use the gh CLI or personal gh writes, never copy a bearer token, and never use another seat's tools.
