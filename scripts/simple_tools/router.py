@@ -796,6 +796,14 @@ def classify(message: Mapping[str, Any], me: SeatIdentity, ctx: Context) -> Clas
     # message from the pinned Operator bot (its user id, known to be a bot) whose first line is a
     # `·route` tag.  Anything else the Operator posts, its status messages and questions included,
     # stays ineligible, and a `·route` post is no wider than the one a peer bot could already write.
+    # The Operator's own account is never opened up by `wake_all_senders`: its posts (reminders and status
+    # messages, some carrying @all) stay ineligible unless they are the one `·route` shape below.
+    from_operator_account = (
+        isinstance(sender_id, int)
+        and not isinstance(sender_id, bool)
+        and ctx.operator_user_id > 0
+        and sender_id == ctx.operator_user_id
+    )
     from_operator_route = (
         isinstance(sender_id, int)
         and not isinstance(sender_id, bool)
@@ -808,7 +816,7 @@ def classify(message: Mapping[str, Any], me: SeatIdentity, ctx: Context) -> Clas
         c.owner
         or (c.fleet_agent and not from_owner_account)
         or from_operator_route
-        or (ctx.wake_all_senders and not c.owner_api)
+        or (ctx.wake_all_senders and not c.owner_api and not from_operator_account)
     )
     c.owner_topic = not c.dm and is_owner_topic(c.topic)
     if c.owner_topic and c.eligible and not c.owner:
