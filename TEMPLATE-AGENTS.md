@@ -60,11 +60,7 @@ Source: Jay, iMessages to Instinct, November 29, 2026, 2:28 to 2:33 AM CST.  Cla
 - **Check once per session.**  Call `identities` (it lists the granted seat and its peer) and `whoami`.  Do not guess the seat; the sign-in does not tell you who you are.
 - **Peer limits.**  When acting as the peer, the GitHub relay tools (`gr_*`) are unavailable; posts and actions appear under the named identity's own bot.  Both identities can reach both accounts, so the name you pass is what keeps posts under the right bot.
 - **Local tools on this Mac (Claude Code).**  Besides the hosted connector, Claude Code has a local stdio registration `fleet-tools` (`/Users/jay/.local/libexec/claude-simple-tools`) that privately uses only the CLAUDE bearer, so it always acts as CLAUDE and cannot act as DUET.  The hosted connector is what the Claude and Duet apps use.  Local CLIs in `~/.local/bin` include `simple-git`, `simple-board`, `simple-chat`, `simple-notes`, `simple-peer-actions`, `recall` and `lane`; recall is also the `fleet-recall` MCP entry.  Use the hosted `gr_wf_*` Git tools, not personal `gh` writes.  Never copy a bearer or borrow another seat's tools.
-<<<<<<< Updated upstream
-- **No secrets.**  Never paste a client secret, token or key into a chat, file or post.  Client IDs are public and may be named.
-=======
 - **No secrets.**  Never paste a client secret, token or key into a chat, file or post.
->>>>>>> Stashed changes
 
 ## Mac local processes (binding)
 
