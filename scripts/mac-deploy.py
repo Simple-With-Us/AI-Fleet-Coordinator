@@ -268,17 +268,23 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
         if dry:
             print(f"would install {uid} at {head[:8]}: {why}")
             continue
-        backup = make_backup(unit, home, repo)
+        backup: Path | None = None
         try:
+            backup = make_backup(unit, home, repo)
             install_unit(unit, head, home, repo)
-        except Failed as exc:
-            try:
-                restore_backup(backup)
-                outcome = "restored the previous install"
-            except (OSError, ValueError) as rexc:
-                outcome = f"RESTORE FAILED ({type(rexc).__name__}); backup at {backup}"
+        except (Failed, OSError, shutil.Error) as exc:
+            # A filesystem error (full disk, permissions) is a failed install like any other:
+            # restore, remember the bad commit, and go on to the next unit.
+            if backup is None:
+                outcome = "no backup was made, so nothing was changed"
+            else:
+                try:
+                    restore_backup(backup)
+                    outcome = "restored the previous install"
+                except (OSError, ValueError) as rexc:
+                    outcome = f"RESTORE FAILED ({type(rexc).__name__}); backup at {backup}"
             entry.update(
-                {"bad": head, "ok": False, "failed_at": int(time.time()), "error": str(exc)}
+                {"bad": head, "ok": False, "failed_at": int(time.time()), "error": str(exc)[:200]}
             )
             log(home, f"FAILED {uid} at {head[:8]}: {exc}; {outcome}")
             failures += 1

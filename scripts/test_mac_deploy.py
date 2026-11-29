@@ -147,6 +147,28 @@ class Deploy(Base):
         self.assertEqual(self.run_deploy("--only", "files"), 1)
         self.assertFalse((self.home / "bin/tool.txt").exists())
 
+    def test_oserror_during_install_restores_and_continues_to_next_unit(self):
+        self.run_deploy()
+        (self.repo / "tool.txt").write_text("ok v2\n")
+        (self.repo / "inst/payload").write_text("good v2\n")
+        head = self.commit("both")
+        real = md.shutil.copyfile
+
+        def boom(src, dst, *a, **k):
+            if str(dst).endswith("tool.txt.fleet-deploy.tmp"):
+                raise OSError(28, "No space left on device")
+            return real(src, dst, *a, **k)
+
+        md.shutil.copyfile = boom
+        try:
+            self.assertEqual(self.run_deploy(), 1)
+        finally:
+            md.shutil.copyfile = real
+        self.assertEqual((self.home / "bin/tool.txt").read_text(), "ok v1\n")
+        self.assertEqual(self.state()["files"]["bad"], head)
+        self.assertEqual((self.home / "root/payload").read_text(), "good v2\n")
+        self.assertTrue(self.state()["inst"]["ok"])
+
     def test_dry_run_writes_nothing(self):
         self.assertEqual(self.run_deploy("--dry-run"), 0)
         self.assertFalse((self.home / "bin/tool.txt").exists())
