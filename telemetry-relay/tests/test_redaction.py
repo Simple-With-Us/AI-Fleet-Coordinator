@@ -29,6 +29,7 @@ _DIVERGENCES = {
     _PRIVATE_KEY_BODY.pattern: "PEM body grammar uses RE2-incompatible lookahead; collector deliberately keeps stricter marker-only masking",
     r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b": "split into two RE2 alternatives",
     r"(?<![A-Za-z0-9])\d{1,5}\|[A-Za-z0-9]{36,}(?![A-Za-z0-9])": "lookarounds rewritten as (^|[^A-Za-z0-9])...([^A-Za-z0-9]|$)",
+    r"(?i)\bauthorization:\s*bearer\s+(?!(?-i:[A-Z_][A-Z0-9_]*_[A-Z0-9_]*)\.?(?![A-Za-z0-9+/=._-]))[A-Za-z0-9+/=._-]{16,}": "identifier carve-out lookahead is not RE2-expressible; blocked_values keeps the stricter un-narrowed bearer row",
 }
 
 
