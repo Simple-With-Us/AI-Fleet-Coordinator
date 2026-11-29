@@ -76,7 +76,11 @@ def deliver(socket_path, target, wake, source_server_id, *, connect=socket.socke
     try:
         expected_config = read_config()
     except (ValueError, OSError, KeyError, TypeError):
-        return WR.Delivery("failed", "official-extension", code="review-target-config-target.json-unavailable")
+        return WR.Delivery(
+            "failed",
+            "official-extension",
+            code="review-target-config-target.json-unavailable",
+        )
     try:
         event = event_for(target, wake, expected_config)
     except (ValueError, OSError, KeyError, TypeError):
@@ -113,12 +117,30 @@ def deliver(socket_path, target, wake, source_server_id, *, connect=socket.socke
                     raise ValueError("receipt-size")
             result = json.loads(body)
         if not receipt_shape(result):
-            return WR.Delivery("unknown","official-extension",code="native-receipt-malformed")
+            return WR.Delivery("unknown", "official-extension", code="native-receipt-malformed")
         state = result.get("state")
         if state == "retry" and result.get("code") == "owner-source-unavailable":
             return WR.Delivery("failed", "official-extension", code=WR.REGISTRY_UNAVAILABLE)
-        identity_ok = (result.get("pluginId") == PLUGIN_ID and result.get("wakeId") == wake.wake_id
-            and result.get("sessionId") == target.session_id and isinstance(result.get("sourceServerId"),str) and bool(result.get("sourceServerId")) and result.get("sourceServerId")==source_server_id)
+        if (
+            state == "retry"
+            and result.get("code") == "native-preflight-failed"
+            and result.get("stage") in {"target-discovery", "target-readability"}
+            and result.get("commandId") in (None, "")
+        ):
+            return WR.Delivery(
+                "failed",
+                "official-extension",
+                code="native-preflight-" + result["stage"],
+                note="proven-pre-reservation-read-failure",
+            )
+        identity_ok = (
+            result.get("pluginId") == PLUGIN_ID
+            and result.get("wakeId") == wake.wake_id
+            and result.get("sessionId") == target.session_id
+            and isinstance(result.get("sourceServerId"), str)
+            and bool(result.get("sourceServerId"))
+            and result.get("sourceServerId") == source_server_id
+        )
         expected = (
             "app-control-"
             + hashlib.sha256(
@@ -134,7 +156,10 @@ def deliver(socket_path, target, wake, source_server_id, *, connect=socket.socke
         )
         if state == "persisted" and identity_ok and result.get("commandId") == expected:
             return WR.Delivery(
-                "sent", "official-extension", ack="confirmed", note="exact-command-row-persisted"
+                "sent",
+                "official-extension",
+                ack="confirmed",
+                note="exact-command-row-persisted",
             )
         if state == "rejected":
             return WR.Delivery("refused", "official-extension", code="extension-rejected")
@@ -152,4 +177,8 @@ def endpoint(env):
 
 
 def receipt_shape(value):
-    return isinstance(value,dict) and isinstance(value.get("state"),(str,type(None))) and isinstance(value.get("commandId"),(str,type(None)))
+    return (
+        isinstance(value, dict)
+        and isinstance(value.get("state"), (str, type(None)))
+        and isinstance(value.get("commandId"), (str, type(None)))
+    )
