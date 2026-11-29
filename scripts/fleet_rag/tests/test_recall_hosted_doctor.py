@@ -50,6 +50,12 @@ class HostedReport(unittest.TestCase):
         self.assertIn("SIMPLE_RECALL_REMOTE_WRITES=1", r["hosted:contribute"]["hint"])
         self.assertIn("not needed by agents", r["local:infisical-qdrant-tei"]["detail"])
 
+    def test_remote_switched_off_does_not_claim_hosted_works(self):
+        rep = doctor_setup.hosted_report({"SIMPLE_TOOLS_BEARER": BEARER, "SIMPLE_RECALL_REMOTE": "0"})
+        row = rows(rep)["hosted:seat-bearer"]
+        self.assertEqual(row["status"], "WARN")
+        self.assertIn("direct route", row["detail"])
+
     def test_writes_enabled(self):
         env = {"SIMPLE_TOOLS_BEARER": BEARER, "SIMPLE_RECALL_REMOTE": "1", "SIMPLE_RECALL_REMOTE_WRITES": "1"}
         self.assertEqual(rows(doctor_setup.hosted_report(env))["hosted:contribute"]["status"], "OK")

@@ -371,9 +371,17 @@ def hosted_report(env: dict[str, str] | None = None) -> dict:
             "FAIL", "hosted:seat-bearer", "configured value is not a bearer token", hint=need
         )
     else:
-        first = _row(
-            "OK", "hosted:seat-bearer", "seat bearer present; hosted search and stats work"
-        )
+        if (env_map.get("SIMPLE_RECALL_REMOTE") or "").strip() == "0":
+            first = _row(
+                "WARN",
+                "hosted:seat-bearer",
+                "seat bearer present, but SIMPLE_RECALL_REMOTE=0 keeps recall on the direct route",
+                hint="unset SIMPLE_RECALL_REMOTE (or set it to 1) to use hosted recall",
+            )
+        else:
+            first = _row(
+                "OK", "hosted:seat-bearer", "seat bearer present; hosted search and stats work"
+            )
     if (env_map.get("SIMPLE_RECALL_REMOTE") or "").strip() == "1" and (
         env_map.get("SIMPLE_RECALL_REMOTE_WRITES") or ""
     ) == "1":
