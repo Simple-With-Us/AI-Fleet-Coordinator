@@ -126,6 +126,29 @@ class Deploy(Base):
         self.assertEqual(self.run_deploy(), 0)  # same bad commit: left alone
         self.assertEqual((self.home / "root/payload").read_text(), "good v1 mark\n")
 
+    def test_missing_installer_binary_is_terminal_not_retried(self):
+        self.run_deploy()
+        m = self.repo / "deploy/mac/installs.toml"
+        m.write_text(m.read_text().replace('installer = ["/bin/sh"', 'installer = ["/nonexistent/sh"', 1))
+        (self.repo / "inst/payload").write_text("good v2\n")
+        bad = self.commit("missing binary")
+        self.assertEqual(self.run_deploy(), 1)
+        entry = self.state()["inst"]
+        self.assertEqual(entry["bad"], bad)
+        self.assertNotIn("retry_after", entry)
+
+    def test_snapshot_paths_are_copied_but_never_restored(self):
+        self.run_deploy()
+        cfg = self.home / "shared.json"
+        cfg.write_text("before\n")
+        m = self.repo / "deploy/mac/installs.toml"
+        m.write_text(m.read_text().replace("backup = [", 'snapshot = ["$HOME/shared.json"]\nbackup = [', 1))
+        (self.repo / "inst/payload").write_text("broken\n")
+        self.commit("bad with snapshot")
+        cfg.write_text("edited by another tool\n")
+        self.assertEqual(self.run_deploy(), 1)
+        self.assertEqual(cfg.read_text(), "edited by another tool\n")
+
     def test_main_moving_retries_after_a_bad_commit(self):
         self.run_deploy()
         (self.repo / "inst/payload").write_text("broken\n")

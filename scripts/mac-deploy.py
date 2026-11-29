@@ -55,6 +55,7 @@ class Retryable(Failed):
 
 
 RETRY_PAUSE_S = 600
+MAX_RETRIES = 3
 
 
 def expand(text: str, home: Path, repo: Path) -> str:
@@ -185,9 +186,12 @@ def needs_install(unit: dict, entry: dict, head: str, repo: Path, home: Path) ->
     return "watched paths changed" if changed else None
 
 
-def backup_targets(unit: dict, home: Path, repo: Path) -> list[Path]:
-    paths = [Path(expand(p, home, repo)) for p in unit.get("backup", [])]
-    paths += [dst for _s, dst, _m in file_pairs(unit, home, repo)]
+def backup_targets(unit: dict, home: Path, repo: Path) -> list[tuple[Path, bool]]:
+    """(path, restore).  "snapshot" paths are shared live configs other tools also edit: they are
+    copied for forensics but never restored, so a rollback cannot discard unrelated edits."""
+    paths = [(Path(expand(p, home, repo)), True) for p in unit.get("backup", [])]
+    paths += [(dst, True) for _s, dst, _m in file_pairs(unit, home, repo)]
+    paths += [(Path(expand(p, home, repo)), False) for p in unit.get("snapshot", [])]
     return paths
 
 
@@ -196,16 +200,16 @@ def make_backup(unit: dict, home: Path, repo: Path) -> Path:
     root = state_dir(home) / "backups" / unit["id"] / stamp
     root.mkdir(parents=True)
     manifest = []
-    for i, target in enumerate(backup_targets(unit, home, repo)):
+    for i, (target, restore) in enumerate(backup_targets(unit, home, repo)):
         if not (target.exists() or target.is_symlink()):
-            manifest.append({"path": str(target), "slot": None})
+            manifest.append({"path": str(target), "slot": None, "restore": restore})
             continue
         slot = root / str(i)
         if target.is_dir() and not target.is_symlink():
             shutil.copytree(target, slot, symlinks=True)
         else:
             shutil.copy2(target, slot, follow_symlinks=False)
-        manifest.append({"path": str(target), "slot": str(i)})
+        manifest.append({"path": str(target), "slot": str(i), "restore": restore})
     (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     olds = sorted(p for p in root.parent.iterdir() if p.is_dir())
     for old in olds[:-KEEP_BACKUPS]:
@@ -215,6 +219,8 @@ def make_backup(unit: dict, home: Path, repo: Path) -> Path:
 
 def restore_backup(root: Path) -> None:
     for item in json.loads((root / "manifest.json").read_text(encoding="utf-8")):
+        if not item.get("restore", True):
+            continue
         target = Path(item["path"])
         if target.is_dir() and not target.is_symlink():
             shutil.rmtree(target)
@@ -249,6 +255,9 @@ def run_cmd(
             check=False,
             env={**os.environ, "HOME": str(home), **(extra_env or {})},
         )
+    except (FileNotFoundError, PermissionError, NotADirectoryError) as exc:
+        # The command itself cannot run (missing or not executable): deterministic, not transient.
+        raise Failed(f"{Path(argv[0]).name}: {type(exc).__name__}") from None
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Retryable(f"{Path(argv[0]).name}: {type(exc).__name__}") from None
     if result.returncode != 0:
@@ -343,6 +352,11 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
             if isinstance(exc, (Retryable, OSError, shutil.Error)):
                 # Transient: no bad commit, retry after a pause (the install is restored above).
                 entry["retry_after"] = int(time.time()) + RETRY_PAUSE_S
+                entry["retries"] = entry.get("retries", 0) + 1 if entry.get("retry_commit") == head else 1
+                entry["retry_commit"] = head
+                if entry["retries"] >= MAX_RETRIES:
+                    entry["bad"] = head  # still failing after repeated tries: park until main moves
+                    entry.pop("retry_after", None)
             else:
                 entry["bad"] = head
             log(home, f"FAILED {uid} at {head[:8]}: {exc}; {outcome}")
@@ -351,7 +365,8 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
             entry.update({"commit": head, "ok": True, "at": int(time.time())})
             entry.pop("bad", None)
             entry.pop("error", None)
-            entry.pop("retry_after", None)
+            for k in ("retry_after", "retries", "retry_commit"):
+                entry.pop(k, None)
             log(home, f"INSTALLED {uid} at {head[:8]} ({why})")
         save_state(home, state)
     if not dry:

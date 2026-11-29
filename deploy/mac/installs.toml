@@ -19,7 +19,10 @@ backup = ["$HOME/apps/fleet-rag/recall", "$HOME/apps/fleet-rag/recall-tunnel",
           "$HOME/apps/fleet-rag/fleet-recall-mcp.py", "$HOME/apps/fleet-rag/fleet-rag.py",
           "$HOME/apps/fleet-rag/fleet_rag", "$HOME/apps/fleet-rag/linear-board",
           "$HOME/apps/fleet-rag/fleet_infisical.py", "$HOME/apps/fleet-rag/simple_tools",
-          "$HOME/.local/bin/recall", "$HOME/.local/bin/recall-tunnel", "$HOME/.claude.json",
+          "$HOME/.local/bin/recall", "$HOME/.local/bin/recall-tunnel"]
+# Shared harness configs the installer edits in place: copied into each backup for forensics, never
+# restored (other tools write them too, so a whole-file restore would discard their changes).
+snapshot = ["$HOME/.claude.json",
           "$HOME/.cursor/mcp.json", "$HOME/.gemini/config/mcp_config.json",
           "$HOME/.codex/config.toml", "$HOME/.grok/config.toml",
           "$HOME/.grok-acp-runtime/acp-home-config.toml"]
