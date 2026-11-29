@@ -191,7 +191,9 @@ STDERR_READER_THREAD = "minimax-wake-stderr"
 #: delivery belongs to a descendant that still holds the write end, and it stays open so
 #: that descendant never meets a broken pipe.  The cap bounds how many descriptors the router
 #: holds for that reason:  past it a delivery takes no pipe at all, so its child's stderr
-#: goes to /dev/null, no descriptor is taken, and no descendant is broken.
+#: goes to /dev/null, no descriptor is taken, and no descendant is broken.  The cap is
+#: reported once, so a receipt without a cause is not read as a CLI that printed
+#: nothing.
 MAX_LIVE_STDERR_TAILS = 16
 #: The pipe factory the stderr tail uses.  A module-level name so a test can stand in a
 #: pipe that cannot be created.
@@ -533,15 +535,26 @@ class _StderrSupervisor:
         #: The read ends already reported, so a tail that keeps failing does not fill
         #: the router's own stderr with the same line twenty times a second.
         self._reported: set[int] = set()
+        #: How many times the cap has been reported:  it is reported once.
+        self._cap_reports = 0
         self._thread: threading.Thread | None = None
         #: Set when a read end arrives, so an idle supervisor sleeps instead of polling.
         self._work = threading.Event()
 
-    def register(self, tail: _StderrTail) -> bool:
-        """Take ownership of a tail's read end.  False when the cap is already reached."""
+    def has_room(self) -> bool:
+        # Whether another read end can be taken right now.
+        with self._lock:
+            return len(self._tails) < MAX_LIVE_STDERR_TAILS
+
+    def register(self, tail: _StderrTail) -> str:
+        # Take ownership of a tail's read end.
+        #
+        # The empty string means the tail is registered.  'cap' means the cap on live
+        # read ends is already reached, and 'no-supervisor' means the drain thread
+        # could not be started.
         with self._lock:
             if len(self._tails) >= MAX_LIVE_STDERR_TAILS:
-                return False
+                return "cap"
             self._tails[tail.read_fd] = tail
             if self._thread is None or not self._thread.is_alive():
                 try:
@@ -553,9 +566,38 @@ class _StderrSupervisor:
                     # The supervisor cannot start:  the tail is dropped, the caller takes
                     # no pipe, and the delivery goes on without the CLI's own error line.
                     self._tails.pop(tail.read_fd, None)
-                    return False
+                    self._write_line("minimax-wake-stderr: the stderr supervisor could not start")
+                    return "no-supervisor"
         self._work.set()
-        return True
+        return ""
+
+    def report_cap(self) -> None:
+        # One scrubbed line saying that a delivery's stderr tail was refused.
+        #
+        # A delivery past the cap has no stderr tail, so its receipt cannot name the
+        # CLI's cause.  The line is written once, on the same scrubbed channel a drain
+        # failure uses, so a capped delivery is not mistaken for a CLI that printed
+        # nothing.
+        with self._lock:
+            if self._cap_reports:
+                return
+            self._cap_reports += 1
+        self._write_line(
+            "minimax-wake-stderr: the stderr tail cap was reached, "
+            "so this receipt will not name the CLI's cause"
+        )
+
+    def cap_reports(self) -> int:
+        # How many times the cap has been reported:  it is reported once.
+        with self._lock:
+            return self._cap_reports
+
+    def _write_line(self, text: str) -> None:
+        # One line on the router's own stderr, and nothing about the child's output.
+        try:
+            os.write(2, (text + chr(10)).encode("utf-8", "replace"))
+        except OSError:
+            pass
 
     def live_count(self) -> int:
         """How many read ends are live right now:  the cap is the bound on descriptors."""
@@ -594,11 +636,9 @@ class _StderrSupervisor:
             if fd in self._reported:
                 return
             self._reported.add(fd)
-        line = "minimax-wake-stderr: drain of fd %d failed: %s" % (fd, type(exc).__name__)
-        try:
-            os.write(2, (line + chr(10)).encode("utf-8", "replace"))
-        except OSError:
-            pass
+        self._write_line(
+            "minimax-wake-stderr: drain of fd %d failed: %s" % (fd, type(exc).__name__)
+        )
 
     def _drain_one(self, fd: int) -> None:
         with self._lock:
@@ -658,6 +698,14 @@ class _StderrTail:
         self._active = False
         self.read_fd = -1
         self.write_fd = -1
+        supervisor = _stderr_supervisor()
+        if not supervisor.has_room():
+            # The cap is reached:  this delivery takes no pipe, so it holds no descriptor
+            # and no descendant is left with a broken pipe, and the refusal is reported
+            # so that a receipt without a cause is not read as a CLI that printed
+            # nothing.
+            supervisor.report_cap()
+            return
         try:
             self.read_fd, self.write_fd = _STDERR_PIPE()
             os.set_blocking(self.read_fd, False)
@@ -666,9 +714,12 @@ class _StderrTail:
             # pipe that cannot be made never becomes a failed wake.
             self._close_pair()
             return
-        if not _stderr_supervisor().register(self):
-            # The cap is reached:  this delivery takes no pipe, so it holds no descriptor
-            # and no descendant is left with a broken pipe.
+        reason = supervisor.register(self)
+        if reason:
+            # The cap was reached between the check and the registration, or the
+            # supervisor could not start.  Either way this delivery takes no pipe.
+            if reason == "cap":
+                supervisor.report_cap()
             self._close_pair()
             return
         self._active = True

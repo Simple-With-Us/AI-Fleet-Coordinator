@@ -20,6 +20,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from simple_tools import minimax_wake
+#: The repo's own descriptor probe:  it looks at /proc/self/fd first and skips
+#: the test when the host has no descriptor listing at all.
+from simple_tools.tests.test_antigravity_wake import open_fds
 from simple_tools import wake_router as WR
 from simple_tools import wake_settings as WS
 
@@ -722,12 +725,12 @@ class DeliverLocalTests(Base):
             ]
 
         before_readers = len(readers())
-        before_fds = len(os.listdir("/dev/fd"))
+        before_fds = len(open_fds())
         for _ in range(3):
             delivery = self._deliver_local(real_runner=True)
             self.assertEqual(delivery.code, "wake-exit-4")
         after_readers = len(readers())
-        after_fds = len(os.listdir("/dev/fd"))
+        after_fds = len(open_fds())
 
         self.assertLessEqual(
             after_readers - before_readers,
@@ -803,6 +806,28 @@ class DeliverLocalTests(Base):
             "cli-active-turn",
             "the next delivery's own tail must still reach the receipt",
         )
+
+    def test_a_capped_delivery_reports_the_cap_once(self):
+        # A delivery past the cap has no stderr tail, and that must not look silent.
+        #
+        # The cap is reported once on the router's own stderr, so a receipt that cannot
+        # name the CLI's cause is not read as a CLI that printed nothing.
+        original = minimax_wake.MAX_LIVE_STDERR_TAILS
+        minimax_wake.MAX_LIVE_STDERR_TAILS = 0
+        try:
+            self._write_mcode("exit 4" + chr(10))
+            supervisor = minimax_wake._stderr_supervisor()
+            before = supervisor.cap_reports()
+            for _ in range(3):
+                delivery = self._deliver_local(real_runner=True)
+                self.assertEqual(delivery.code, "wake-exit-4")
+            self.assertEqual(
+                supervisor.cap_reports() - before,
+                1,
+                "the cap must be reported once, not once per delivery",
+            )
+        finally:
+            minimax_wake.MAX_LIVE_STDERR_TAILS = original
 
     def test_the_module_s_own_runner_names_the_cause_from_the_tail(self):
         """The default runner is the one that is asked for the bounded tail, so the CLI's own
