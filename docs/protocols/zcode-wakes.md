@@ -22,9 +22,9 @@ one decision still open.
                     zcode --cwd <workspace> --resume <session> -p "<[ZC·wake] ... thread link ...>"
 
 The legacy bridge chain, which was the fallback and retired on Nov 21, 2026 (its script and
-tests are deleted from the repo;  the unit template stays only until the live
-`afc-zc-wake-bridge.service` unit on the server stops at the owner's hand, and goes in the same
-follow-up):
+tests were deleted from the repo then;  the live `afc-zc-wake-bridge.service` unit and its TLS
+front `zc-wake-tls.service` were stopped and disabled on Nov 29, 2026 at the owner's direction,
+and the unit template left the repo with them;  the chain below is the record of what it was):
 
     Zulip tag @ZC or DM zc-bot
       -> [seat.ZC] wake = "http"  POSTs simple-tools-wake/1, bearer-signed with ZC_ROUTINE_KEY
@@ -192,9 +192,13 @@ Step 5 is proven and the legacy bridge (`scripts/zc-wake-bridge`, the unit
 `zc-wake-bridge.service`) has retired:  it held the same per-session lock, so the two paths
 could never run one session at the same time, and its dedupe ledger is replaced by the router's
 own receipts.  The proof that released it:  wakes routed through the router's front arrived in
-the seat's open chats and their turns ran (Nov 19-21, 2026).  The script and its suite were
-deleted on Nov 21, 2026;  the live `afc-zc-wake-bridge.service` unit on the server stops at the
-owner's hand, and the rollback names stay in place until it does:  the bridge's own URL is
+the seat's open chats and their turns ran (Nov 19-21, 2026).  The proof covered
+server-hosted chats:  since Nov 27, 2026 a wake to a Mac-hosted ZCode chat has died at the
+platform step (`ssh:resume`), and that last mile is tracked as AFC-932.  The script and its
+suite were deleted on Nov 21, 2026, and the live `afc-zc-wake-bridge.service` unit and its TLS front
+`zc-wake-tls.service` were stopped and disabled on Nov 29, 2026 at the owner's direction (the
+unit template left the repo with them).  The rollback names stay in place until the owner
+retires them:  the bridge's own URL is
 governed in AFC prod `/zulip` under `ZC_BRIDGE_ROUTINE_URL`, its own key is in the loader's
 secondary read, and restoring the bridge means restoring its deleted files from git history
 first.  The sample keeps carrying the router's binding for this seat.
@@ -245,9 +249,9 @@ made explicit.
 
 The bridge parts of this list retired on Nov 21, 2026:  `scripts/zc-wake-bridge` and its test
 file are deleted (the delivered-and-executed wake proof released them), and the unit template
-stays only until the live unit stops, then goes in the same follow-up.  The bullets below
-describe what was removed or is waiting for that stop.  The target rules live on in the
-router's module (`scripts/simple_tools/zcode_wake.py`).
+was deleted on Nov 29, 2026, the day the live unit stopped.  The bullets below are the record
+of what was removed.  The target rules live on in the router's module
+(`scripts/simple_tools/zcode_wake.py`).
 
 - `scripts/zc-wake-bridge`  the receiver, the dedupe, the target resolution and the delivery
   executor.  State under `~/.local/state/zc-wake/` (0700):  `routine-key` (0600, the only
@@ -256,8 +260,9 @@ router's module (`scripts/simple_tools/zcode_wake.py`).
   per wake the bridge attempted, with `delivered` true or false;  count distinct `wake_id`
   values and not lines).  `zc-wake-bridge deliver --wake-id ... --topic ...` runs one delivery
   by hand, the same code the POST path runs.
-- `scripts/simple_tools/server/zc-wake-bridge.service`  the unit template.  It sources the shared
-  registry env file (`~/.local/bin/operator-registry-env`) itself.  This unit is a separate consumer from the
+- `scripts/simple_tools/server/zc-wake-bridge.service`  the unit template (deleted Nov 29, 2026;
+  it is in git history).  It sourced the shared
+  registry env file (`~/.local/bin/operator-registry-env`) itself.  This unit was a separate consumer from the
   letter client, whose [dedicated registry-only bootstrap](../rollouts/afc-785-letter-bootstrap.md) replaces
   env-helper sourcing; verify each consumer's own approved binding before activation.  The unit binds the
   address `/etc/zc-wake-bridge.env` names (the tailnet IP;  loopback without one), and runs the
@@ -320,7 +325,8 @@ one wake router's, and the names below are the bridge's.
     `_secondary_names` in `server/infisical_env.py`) and the URL from AFC `prod` `/zulip`,
     both once at the container's start, so a restart (a redeploy) picks them up and a
     `daemon reload` does not.
-4.  Server:  install the unit (`/etc/zc-wake-bridge.env` carries `ZC_WAKE_BIND=<tailnet ip>`),
+4.  Server:  restore the unit template from git history (it left the repo on Nov 29, 2026) and
+    install it (`/etc/zc-wake-bridge.env` carries `ZC_WAKE_BIND=<tailnet ip>`),
     enable it, `curl -s http://127.0.0.1:8791/health`.
 5.  Prove it:  mention @ZC in a test topic;  the server listener's wake ledger (`simple-chat wakes` inside the container) records the POST,
     and `~/.local/state/zc-wake/wakes.jsonl` carries the receipt with the resolved session.

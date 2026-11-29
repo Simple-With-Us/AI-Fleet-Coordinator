@@ -133,13 +133,11 @@ EXPLICIT_RULES = (
     ("AFC", "systemd", "operator-sheets-drain.service", True),
     # AFC-665:  the AG seat's wake bridge (the template installs as
     # afc-ag-wake-bridge.service, but the attribution matches the shipped file name).
-    # OPS-1048:  the ZC seat's wake bridge (the template installs as
-    # afc-zc-wake-bridge.service, but the attribution matches the shipped file name).
     # Retired Nov 21, 2026:  the one wake router serves the seat and the bridge script
     # and suite are deleted from the repo;  the row and the unit template stay while
     # the live unit still runs so accounting keeps attributing it, and both go at the
-    # stop in one follow-up.
-    ("AFC", "systemd", "zc-wake-bridge.service", True),
+    # stop in one follow-up.  The ZC bridge's row and template left on Nov 29, 2026,
+    # when its live unit stopped.
     ("AFC", "systemd", "ag-wake-bridge.service", True),
     # The wake router for every platform (OPS-1048), a systemd --user unit installed under the
     # name it ships with.
