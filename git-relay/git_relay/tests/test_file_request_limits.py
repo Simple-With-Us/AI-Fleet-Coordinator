@@ -75,7 +75,7 @@ class FileEnvelopeTests(unittest.TestCase):
             scan_args(args, _budget=[2000, MAX_FILE_REQUEST_BYTES])
             WorkflowVerbs.check_shape("wf_file_put", args, args["repo"])
         args["content_b64"] = base64.b64encode(
-            b"a" * 60000 + b"\n-----BEGIN " + b"PRIVATE KEY-----"
+            b"a" * 60000 + b"\n-----BEGIN " + b"PRIVATE KEY-----\nQUJD"
         ).decode()
         with self.assertRaises(Refused):
             WorkflowVerbs.check_shape("wf_file_put", args, args["repo"])
@@ -126,7 +126,7 @@ class DecodedFileBudgetTests(unittest.TestCase):
             scan_args({"text": "a" * 300000})
         with self.assertRaises(SecretInputError):
             scan_args(
-                {"text": "a" * 300000 + "-----BEGIN " + "PRIVATE KEY-----"},
+                {"text": "a" * 300000 + "-----BEGIN " + "PRIVATE KEY-----\nQUJD"},
                 _budget=[2000, MAX_FILE_REQUEST_BYTES],
             )
 
@@ -276,7 +276,7 @@ class LargeTextEndToEndTests(unittest.TestCase):
         # large-text class this body was rejected unread; the scan budget now
         # covers the full body and must catch a secret at its very end.
         before = len(self.client.calls)
-        text = "a" * 83800 + "\n-----BEGIN " + "PRIVATE KEY-----"
+        text = "a" * 83800 + "\n-----BEGIN " + "PRIVATE KEY-----\nQUJD"
         status, _ = self.post(
             "wf_git_blob_create", {"repo": "example/repo", "text": text, "allow_large_text": True}
         )

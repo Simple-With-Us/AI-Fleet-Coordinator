@@ -12,14 +12,14 @@ from __future__ import annotations
 
 import re
 
-from .patch_secretscan import scan as patch_scan
+from .patch_secretscan import _PRIVATE_KEY_BODY, scan as patch_scan
 
 _PATTERNS = (
     ("github_fine_grained_pat", re.compile(r"github_pat_[A-Za-z0-9_]{20,}")),
     ("github_token", re.compile(r"gh[opusr]_[A-Za-z0-9]{20,}")),
     (
         "private_key_block",
-        re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----"),
+        _PRIVATE_KEY_BODY,
     ),
     ("infisical_service_token", re.compile(r"\bst\.[A-Za-z0-9]{20,}")),
     ("aws_access_key_id", re.compile(r"\b(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}\b")),

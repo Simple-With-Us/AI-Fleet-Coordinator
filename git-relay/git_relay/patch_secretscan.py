@@ -39,8 +39,19 @@ __all__ = ["WITHHELD", "basic_forms", "main", "redact_fields", "scan"]
 
 WITHHELD = "[withheld: secret-shaped]"
 
+# A marker alone is documentation, not key material. Remain conservative for
+# partial keys: even one base64 body character is enough, with no size floor.
+# Accept source-string separators and legacy encrypted-PEM metadata between
+# marker and body.
+_PRIVATE_KEY_BODY = re.compile(
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    + r"(?:[\s\"'+,]|\\[nr])*"
+    + r"(?:(?:Proc-Type|DEK-Info):[^\r\n]*(?:\r?\n|\\n)(?:[\s\"'+,]|\\[nr])*)*"
+    + r"(?!Proc-Type:|DEK-Info:)[A-Za-z0-9+/=]"
+)
+
 _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("private key block", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("private key block", _PRIVATE_KEY_BODY),
     ("AWS access key", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("GitHub token", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b")),
     ("Anthropic or OpenAI key", re.compile(r"\bsk-(ant-)?[A-Za-z0-9_-]{20,}\b")),

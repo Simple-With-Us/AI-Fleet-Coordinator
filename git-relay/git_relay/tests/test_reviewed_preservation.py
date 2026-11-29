@@ -243,7 +243,7 @@ class ReviewedPreservationTests(unittest.TestCase):
         lines = [
             "gh" + "p_" + "a" * 40,
             "AK" + "IA" + "A" * 16,
-            "-----BEGIN " + "PRIVATE KEY-----",
+            "-----BEGIN " + "PRIVATE KEY-----\nQUJD",
             shaped,
         ]
         for line in lines:

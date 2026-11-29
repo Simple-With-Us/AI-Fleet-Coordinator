@@ -987,7 +987,7 @@ class LargeTextTests(unittest.TestCase):
             frozenset({"wf_git_blob_create", "wf_git_tree_create"}),
         )
         self.assertGreaterEqual(MAX_LARGE_TEXT_REQUEST_BYTES, 100000)
-        text = "a" * 150000 + "\n-----BEGIN " + "PRIVATE KEY-----"
+        text = "a" * 150000 + "\n-----BEGIN " + "PRIVATE KEY-----\nQUJD"
         with self.assertRaises(SecretInputError):
             scan_args({"text": text}, _budget=[MAX_SCAN_NODES, MAX_LARGE_TEXT_REQUEST_BYTES])
 
