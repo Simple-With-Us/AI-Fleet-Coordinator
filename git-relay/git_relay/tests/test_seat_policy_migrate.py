@@ -274,10 +274,16 @@ class MigrateTests(unittest.TestCase):
 
     def test_mixed_auth_policy_preserved_without_secret_output(self):
         secret = "synthetic-operator-private-token"
-        policy = {"swu-old": dict(ROW), "swu-operator": {
-            **ROW, "app_slug": "swu-operator", "identity": "OPERATOR",
-            "auth": "token", "token": secret,
-        }}
+        policy = {
+            "swu-old": dict(ROW),
+            "swu-operator": {
+                **ROW,
+                "app_slug": "swu-operator",
+                "identity": "OPERATOR",
+                "auth": "token",
+                "token": secret,
+            },
+        }
         original = (json.dumps(policy, indent=3) + "\n").encode()
         self.seats.write_bytes(original)
         self.args.expect_digest = sp.canonical_digest(policy)
