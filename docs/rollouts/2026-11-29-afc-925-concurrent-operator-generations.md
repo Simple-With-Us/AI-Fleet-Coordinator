@@ -46,7 +46,7 @@ cd scripts && TMPDIR=/tmp/afc925-tt1 python3 -m unittest \
   simple_tools.tests.test_wake_router.Generations.test_two_registry_reads_that_disagree_cannot_spin
 ```
 
-The focused suites pass together: 1656 tests, OK (2 skipped) across `test_wake_router`, `test_wake_session_letters`, `test_platform_letter`, `test_platform_letter_claude`, `test_platform_letter_minimax`, `test_cursor_cloud_letters`, `test_operator_registry_migration`, `test_listener_registry`, `test_registry_api`, `test_registry_bootstrap`, `test_letter_reconcile` and `test_letter_retire`.
+The focused suites pass together: 1665 tests, OK (2 skipped) across `test_wake_router`, `test_wake_session_letters`, `test_platform_letter`, `test_platform_letter_claude`, `test_platform_letter_minimax`, `test_cursor_cloud_letters`, `test_operator_registry_migration`, `test_listener_registry`, `test_registry_api`, `test_registry_bootstrap`, `test_letter_reconcile` and `test_letter_retire`.
 
 The four CI shards of `scripts/simple_tools/tests` were run on the candidate tree and on a clean base worktree at `982b878cb`, with a private temp directory for each:
 
@@ -58,6 +58,8 @@ The four CI shards of `scripts/simple_tools/tests` were run on the candidate tre
 | `test_[s-z]*` | Ran 1878, 19 failures, 1 error | Ran 1864, 19 failures, 1 error |
 
 Every failing test identifier on the candidate is also failing on the base: 0 new failures in each shard, compared shard by shard on the module-qualified test identifiers (34, 138, 3 and 16 distinct failures).  Every residual failure is environmental: a missing bearer, operator settings that need GitHub, the self-test, systemd, a process check, and the docker-dependent eavesdropper settings.
+
+The operator registry suite, `scripts/test_operator_registry.py`, sits outside the shard directories and runs as its own CI step, so a shard run does not cover it.  The CI caught six assertions there that still expected the old refusal; they now assert the coexistence contract (a saturated pair space issues the next generation of the least-issued pair, the live holders are untouched, and a subthread in a full parent row is still a refusal that names the pair space and the row's capacity), and the suite passes 186 tests.
 
 `git diff --check` is clean.
 
