@@ -95,13 +95,16 @@ class ConfigTests(unittest.TestCase):
         out: list[str] = []
         cfg = C._routine("WISE", {"payload": "zulip-webhook", "auth": "body-token"}, out)
         self.assertEqual(cfg.bot_email_env, "WISE_BOT_EMAIL")
+        self.assertEqual((cfg.url_env, cfg.key_env), ("WISE_WEBHOOK_URL", "WISE_WEBHOOK_TOKEN"))
+        plain = C._routine("WISE", {"auth": "hmac-sha256"}, [])
+        self.assertEqual((plain.url_env, plain.key_env), ("WISE_ROUTINE_URL", "WISE_ROUTINE_KEY"))
 
     def test_payload_and_auth_must_go_together(self):
         self.assertTrue(self.problems({"payload": "zulip-webhook", "auth": "bearer"}))
         self.assertTrue(self.problems({"auth": "body-token"}))
         self.assertTrue(self.problems({"bot_email_env": "X_BOT_EMAIL"}))
         self.assertTrue(self.problems({"payload": "nope"}))
-        self.assertTrue(self.problems({"payload": "zulip-webhook", "auth": "body-token", "bot_email_env": "WISE_ROUTINE_URL"}))
+        self.assertTrue(self.problems({"payload": "zulip-webhook", "auth": "body-token", "bot_email_env": "WISE_WEBHOOK_URL"}))
 
 
 class MergeEnvTests(unittest.TestCase):
@@ -139,8 +142,8 @@ class WakeTests(DaemonHarness):
         routine.start()
         self.addCleanup(routine.stop)
         self.write_config(rewake=True, seats=self.SEAT)
-        daemon = self.started(env=self.env(CLAUDE_ROUTINE_URL=routine.url + "/zulip/claude",
-                                           CLAUDE_ROUTINE_KEY=TOKEN, CLAUDE_BOT_EMAIL=EMAIL))
+        daemon = self.started(env=self.env(CLAUDE_WEBHOOK_URL=routine.url + "/zulip/claude",
+                                           CLAUDE_WEBHOOK_TOKEN=TOKEN, CLAUDE_BOT_EMAIL=EMAIL))
         mid = self.fake.add_message("Codex", "simple-tools", "t", "@**Claude** AB can you check this?")
         self.pump_until(daemon, lambda: len(self.inbox()) >= 1)
         self.wake_cycle(daemon)

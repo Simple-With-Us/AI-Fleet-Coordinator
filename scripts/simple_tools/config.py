@@ -751,11 +751,18 @@ def _routine(seat: str, given: Any, problems: list[str]) -> RoutineConfig | None
     for key in sorted(set(given) - known):
         problems.append("seat.%s.routine.%s is not a known routine setting" % (seat, key))
     code = env_code(seat)
+    # A zulip-webhook route has its own names, so the seat's <CODE>_ROUTINE_URL/KEY (the HMAC route and the
+    # listener read key) stay untouched.
+    hook = given.get("payload") == "zulip-webhook"
     url_env = _env_name(
-        given.get("url_env", code + "_ROUTINE_URL"), "seat.%s.routine.url_env" % seat, problems
+        given.get("url_env", code + ("_WEBHOOK_URL" if hook else "_ROUTINE_URL")),
+        "seat.%s.routine.url_env" % seat,
+        problems,
     )
     key_env = _env_name(
-        given.get("key_env", code + "_ROUTINE_KEY"), "seat.%s.routine.key_env" % seat, problems
+        given.get("key_env", code + ("_WEBHOOK_TOKEN" if hook else "_ROUTINE_KEY")),
+        "seat.%s.routine.key_env" % seat,
+        problems,
     )
     method = str(given.get("method", "POST")).upper()
     if method not in ROUTINE_METHODS:

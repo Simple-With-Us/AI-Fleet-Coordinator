@@ -73,9 +73,13 @@ MAC_CLI_SEATS = frozenset(
 )
 
 
-def target(seat: str) -> bool:
+def target(seat: str, extra: frozenset[str] = frozenset()) -> bool:
     return (
-        seat == "JET" or seat.startswith("GB-") or seat.startswith("BF-") or seat in MAC_CLI_SEATS
+        seat == "JET"
+        or seat.startswith("GB-")
+        or seat.startswith("BF-")
+        or seat in MAC_CLI_SEATS
+        or seat in extra
     )
 
 
@@ -131,11 +135,13 @@ def section_diff(old: str | None, new: str) -> list[str]:
     return changes or ["comments only"]
 
 
-def merge(live: str, sample: str) -> tuple[str, dict[str, list[str]]]:
+def merge(
+    live: str, sample: str, extra: frozenset[str] = frozenset()
+) -> tuple[str, dict[str, list[str]]]:
     """(the new live text, {table name: changes}) for every target seat that differs and every ADD_ONLY section the
     live file lacks.  A table name is as its header writes it:  `seat.JET`, `notes_queue`."""
     _, sample_blocks = blocks(sample)
-    replace = {name: body for name, body in sample_blocks if _seat(name) and target(_seat(name))}
+    replace = {name: body for name, body in sample_blocks if _seat(name) and target(_seat(name), extra)}
     add_only = {name: body for name, body in sample_blocks if name in ADD_ONLY}
     preamble, live_blocks = blocks(live)
     changes: dict[str, list[str]] = {}
@@ -246,7 +252,14 @@ def main(argv: list[str] | None = None, out=sys.stdout) -> int:
     ap.add_argument(
         "--apply", action="store_true", help="back up the live file, then write the change"
     )
+    ap.add_argument(
+        "--seats",
+        default="",
+        help="comma-separated extra seats to copy from the sample for this run only (opt-in, e.g. WISE,ECHO "
+        "for the Operator email-wake route); the default targets are unchanged",
+    )
     args = ap.parse_args(argv)
+    extra = frozenset(s.strip().upper() for s in args.seats.split(",") if s.strip())
     live_path, sample_path = Path(args.live), Path(args.sample)
     try:
         live, sample = (
@@ -257,7 +270,7 @@ def main(argv: list[str] | None = None, out=sys.stdout) -> int:
         print("cannot read %s: %s" % (exc.filename, exc.strerror), file=out)
         return 1
     try:
-        new, changes = merge(live, sample)
+        new, changes = merge(live, sample, extra)
     except tomllib.TOMLDecodeError as exc:
         print("a section does not parse: %s" % exc, file=out)
         return 2
