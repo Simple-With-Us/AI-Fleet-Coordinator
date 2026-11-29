@@ -513,11 +513,49 @@ class SessionRegistry:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.executescript(DDL)
+        self._migrate_schema()
+
+    def _migrate_schema(self) -> None:
+        """Apply schema upgrades atomically after idempotent base-table creation.
+
+        The upgrade runs once:  a registry already at this version with its indexes in
+        place is left alone, so opening a registry does not rebuild them.  A registry
+        whose version was stamped but whose indexes are not in place is repaired, so an
+        interrupted upgrade is safe to rerun.
+
+        The unique index over the live pair is replaced by two non-unique ones:  the pair
+        lookup and the pair-with-generation lookup.  The pair lookup keeps the name the
+        unique index had, so a binary from before this change opens a migrated registry
+        without trying to create a unique index over two live generations of one pair.
+        """
         with self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            if self._schema_is_current():
+                return
+            self._conn.execute("DROP INDEX IF EXISTS idx_alias_active")
+            self._conn.execute("DROP INDEX IF EXISTS idx_alias_active_live")
+            self._conn.execute(
+                "CREATE INDEX idx_alias_active"
+                " ON alias_assignments (platform, letter) WHERE retired_at IS NULL"
+            )
+            self._conn.execute(
+                "CREATE INDEX idx_alias_active_live"
+                " ON alias_assignments (platform, letter, generation) WHERE retired_at IS NULL"
+            )
             self._conn.execute(
                 "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (?, ?)",
                 (SCHEMA_VERSION, _utcnow()),
             )
+
+    def _schema_is_current(self) -> bool:
+        """Whether this registry already carries this version and the indexes it needs."""
+        stamped = self._conn.execute(
+            "SELECT 1 FROM schema_migrations WHERE version = ?", (SCHEMA_VERSION,)
+        ).fetchone()
+        if stamped is None:
+            return False
+        names = {row[1] for row in self._conn.execute("PRAGMA index_list(alias_assignments)")}
+        return {"idx_alias_active", "idx_alias_active_live"} <= names
 
     def close_db(self) -> None:
         self._conn.close()
@@ -908,13 +946,14 @@ class SessionRegistry:
         main = sorted((p for p in doubled if p not in live), key=lambda p: (counts.get(p, 0), p))
         if main:
             return issue(main[0])
-        # Owner, Nov 11 2026:  "ok just refuse actually is fine".  A main chat never takes a non-doubled pair.
-        exhausted = LabelExhausted(
-            f"all {len(doubled)} letters are active on platform {platform!r}:  a seat holds at most {len(doubled)}"
-            " live main chats (the doubled pairs AA to ZZ), so this one is refused a letter"
-        )
+        # Concurrent generations are the last-resort capacity path, and only main chats use it.
+        # The historical issue count and alphabetic tie-break remain the same as the free-pair rule.
+        saturated = sorted(doubled, key=lambda p: (counts.get(p, 0), p))
+        if saturated:
+            return issue(saturated[0])
+        exhausted = LabelExhausted(f"no doubled pairs are configured on platform {platform!r}")
         exhausted.space = "double"
-        exhausted.limit = len(doubled)
+        exhausted.limit = 0
         raise exhausted
 
     def _insert_event(
@@ -2774,6 +2813,74 @@ def resolve_label(
     found["found"] = True
     if held_issues:
         found["issues"] = held_issues  # AFC-694, when the session has any
+    return found
+
+
+def resolve_active_label(
+    db_path: str,
+    platform: str,
+    letter: str,
+    generation: int | None = None,
+) -> dict[str, Any] | None:
+    """Resolve a current active label, returning an explicit ambiguity marker for pair collisions.
+
+    Historical cross-seat references use `resolve_label`; this resolver is intentionally live-only.
+    """
+    if not isinstance(platform, str) or not platform.strip():
+        raise ValueError("platform is required")
+    if not isinstance(letter, str) or not letter.strip():
+        raise ValueError("letter is required")
+    want = letter.strip().upper()
+    if want not in ALL_LETTERS:
+        raise ValueError("letter must be A-Z, or two letters for a subthread")
+    _check_generation(generation)
+    if not db_path or not os.path.isfile(str(db_path)):
+        raise RegistryUnavailable("the registry is not there")
+    namespace = normalize_platform(platform)
+    columns = (
+        "a.letter AS label, a.generation AS generation, a.record_id AS record_id,"
+        " s.seat AS seat, s.native_session_id AS native_session_id, s.title AS title,"
+        " s.verified_host AS verified_host, s.profile_scope AS profile_scope, s.state AS state"
+    )
+    try:
+        registry = SessionRegistry(str(db_path), read_only=True)
+    except Exception as exc:
+        raise RegistryUnavailable(type(exc).__name__) from exc
+    try:
+        query = (
+            "SELECT %s FROM alias_assignments a JOIN sessions s ON s.record_id = a.record_id"
+            " WHERE a.platform = ? AND a.letter = ? AND a.retired_at IS NULL AND s.closed_at IS NULL"
+        ) % columns
+        params: tuple[Any, ...] = (namespace, want)
+        if generation is not None:
+            query += " AND a.generation = ?"
+            params += (int(generation),)
+        query += " ORDER BY a.generation DESC LIMIT 2"
+        rows = registry._conn.execute(query, params).fetchall()
+        if generation is None and len(rows) > 1:
+            return {"ambiguous": True}
+        row = rows[0] if rows else None
+        held_issues = _stored_issues(registry._conn, row["record_id"]) if row is not None else []
+        held_prs = _bound_prs(registry._conn, row["record_id"]) if row is not None else []
+    except Exception as exc:
+        raise RegistryUnavailable(type(exc).__name__) from exc
+    finally:
+        registry.close_db()
+    if row is None:
+        return None
+    found = dict(row)
+    found["bound_prs"] = held_prs
+    found["ref"] = cross_seat_ref(
+        str(found.get("seat") or ""),
+        str(found.get("label") or ""),
+        int(found.get("generation") or 0),
+    )
+    found["title_display"] = display_title(
+        str(found.get("label") or ""), str(found.get("title") or "")
+    )
+    found["found"] = True
+    if held_issues:
+        found["issues"] = held_issues
     return found
 
 
