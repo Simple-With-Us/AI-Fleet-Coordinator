@@ -114,7 +114,6 @@ EXPLICIT_RULES = (
     ("AFC", "launchd", "com.jay.mac-seat-watch", True),
     ("AFC", "launchd", "com.jay.needs-owner-notify", True),
     ("AFC", "launchd", "com.jay.operator-notes-runner", True),
-    ("AFC", "launchd", "com.jay.operator-linear-token-refresh", True),
     ("AFC", "launchd", "com.jay.operator-wake-alerter", True),
     ("AFC", "launchd", "com.jay.sim-idle-reaper", True),
     ("AFC", "launchd", "com.jays.weekly-fleet-mode-digest", True),
