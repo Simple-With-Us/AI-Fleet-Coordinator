@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import re
 
-from .patch_secretscan import _PRIVATE_KEY_BODY, scan as patch_scan
+from .patch_secretscan import _PRIVATE_KEY_BODY
+from .patch_secretscan import scan as patch_scan
 
 _PATTERNS = (
     ("github_fine_grained_pat", re.compile(r"github_pat_[A-Za-z0-9_]{20,}")),
