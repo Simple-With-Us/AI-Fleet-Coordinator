@@ -47,6 +47,7 @@ and `checked_at` keys in ~/.local/share/fleet-cli/git-state.json.
 from __future__ import annotations
 
 import argparse
+import errno
 import fcntl
 import hashlib
 import importlib.util
@@ -336,7 +337,14 @@ def section_text(repo: Path) -> str | None:
 def with_block(current: str, block: str) -> str:
     """`current` with the managed block replaced in place, or appended when it has none.  The block is the last begin
     marker before the first end marker, so an orphaned begin marker (a hand-edited file) is left alone and the text
-    between it and the block stays;  a begin marker with no end marker after it gets the block appended."""
+    between it and the block stays;  a begin marker with no end marker after it gets the block appended.  An end
+    marker with no begin marker before it is an orphan:  the marker itself is dropped, or every run would append
+    another copy of the block below it."""
+    while True:
+        end = current.find(SECTION_END)
+        if end < 0 or current.rfind(SECTION_BEGIN, 0, end) >= 0:
+            break
+        current = current[:end] + current[end + len(SECTION_END) :]
     end = current.find(SECTION_END)
     begin = current.rfind(SECTION_BEGIN, 0, end) if end >= 0 else -1
     if begin >= 0 and end >= 0:
@@ -350,7 +358,9 @@ def with_block(current: str, block: str) -> str:
 
 
 def write_text(path: Path, text: str, mode: int | None = None) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.parent.is_symlink():
+        raise Failed("unsafe_parent_directory")
+    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".fleet-section-", dir=path.parent)
     try:
         with os.fdopen(fd, "w") as stream:
@@ -366,7 +376,14 @@ def write_text(path: Path, text: str, mode: int | None = None) -> None:
         os.replace(temporary, path)
         directory = os.open(path.parent, os.O_RDONLY)
         try:
-            os.fsync(directory)
+            try:
+                os.fsync(directory)
+            except OSError as exc:
+                # A filesystem that refuses a directory fsync answers EINVAL or
+                # ENOTSUP (the set fleet-tools-doctor.py tolerates):  the replace
+                # already landed, so only those answers are let through.
+                if exc.errno not in (errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP):
+                    raise
         finally:
             os.close(directory)
     finally:
@@ -429,8 +446,11 @@ def restore_sections(home: Path) -> dict:
     """Put the instruction files back as they were before the last managed change (a file the updater created is
     removed), and keep the block off until the section text changes."""
     p = paths(home)
-    record = load_state(p["instructions"])
-    restored = []
+    try:
+        record = load_state(p["instructions"])
+    except Failed:
+        return {"instructions_error": "state_unreadable"}
+    restored, failed = [], []
     for name, info in sorted(record.get("files", {}).items()):
         path = Path(info["path"])
         try:
@@ -439,8 +459,16 @@ def restore_sections(home: Path) -> dict:
             else:
                 path.unlink(missing_ok=True)
         except OSError:
+            failed.append(name)
             continue
         restored.append(name)
+    if failed:
+        # Keep the rollback pointers and leave the block on:  a retry must still be
+        # able to restore the files that failed here, so nothing is marked rolled back.
+        result = {"instructions_error": "restore_failed:" + ",".join(failed)}
+        if restored:
+            result["instructions_restored"] = restored
+        return result
     if record.get("digest"):
         record.update(skip=record["digest"], files={})
         save_state(p["instructions"], record)
@@ -583,12 +611,19 @@ def instructions(args: argparse.Namespace) -> int:
                 result = restore_sections(home)
         elif args.check:
             text = section_text(repo)
-            block = None if text is None else SECTION_BEGIN + "\n" + text + SECTION_END + "\n"
+            if text is None:
+                # This commit has no section source:  apply_section writes nothing
+                # and succeeds, so the check passes the same way.
+                print(json.dumps({"status": "ok"}))
+                return 0
+            block = SECTION_BEGIN + "\n" + text + SECTION_END + "\n"
             target = home.absolute() / SECTION_TARGETS["claude"][0]
-            held = block is not None and target.is_file() and block in target.read_text()
+            held = target.is_file() and block in target.read_text()
             skipped = load_state(p["instructions"]).get("skip") is not None
-            print(json.dumps({"status": "ok" if held or skipped else "missing_block"}))
-            return 0 if held or skipped else 1
+            unmanaged = target.is_symlink()  # the writer never writes a symlinked file
+            ok = held or skipped or unmanaged
+            print(json.dumps({"status": "ok" if ok else "missing_block"}))
+            return 0 if ok else 1
         else:
             with locked_instructions(p):
                 result = apply_section(home, repo)
