@@ -12,6 +12,8 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -679,6 +681,81 @@ class DeliverLocalTests(Base):
         self.assertEqual(proc.returncode, 4)
         self.assertLessEqual(len(proc.stderr), minimax_wake.OUTPUT_SCAN_CAP)
         self.assertGreater(len(proc.stderr), 0)
+
+    def test_a_descendant_holding_the_pipe_does_not_outlive_the_delivery(self):
+        """A child that leaves a descendant holding the pipe never ends the pipe.
+
+        The reader must not be left blocked inside it, and the descriptor it owns must not
+        outlive it, so one delivery cannot keep a thread and an fd for the life of the
+        router process."""
+        self._write_mcode("(sleep 30) 2>&2 >/dev/null &\nexit 4\n")
+        started = time.monotonic()
+        delivery = self._deliver_local(real_runner=True)
+        took = time.monotonic() - started
+        self.assertEqual(delivery.code, "wake-exit-4")
+        alive = [t for t in threading.enumerate() if t.name == "minimax-wake-stderr"]
+        self.assertEqual(alive, [], "the stderr reader must not outlive the delivery")
+        self.assertLess(took, 4.0, "the delivery must not wait for a descendant forever")
+
+    def test_the_module_s_own_runner_names_the_cause_from_the_tail(self):
+        """The default runner is the one that is asked for the bounded tail, so the CLI's own
+        error line reaches the receipt."""
+        self._write_mcode(
+            "echo 'mcode exec failed: The run failed: Session already has an active Turn. "
+            "Use queue send to deliver the message after it.. Retry after the connection "
+            "recovers.' >&2\nexit 4\n"
+        )
+        delivery = self._deliver_local(real_runner=True)
+        self.assertEqual(delivery.code, "cli-active-turn")
+        self.assertEqual(delivery.outcome, "refused")
+
+    def test_an_injected_runner_keeps_the_call_shape_it_was_written_for(self):
+        """A seam runner written for the old call shape still works.
+
+        The bounded stderr tail is this module's own child's, so the new keyword is asked
+        for only when this module runs the child, and a caller that hands over its own
+        runner never sees it."""
+
+        def fixed_runner(
+            argv,
+            cwd=None,
+            env=None,
+            stdin=None,
+            stdout=None,
+            stderr=None,
+            input=None,
+            timeout=None,
+        ):
+            return SimpleNamespace(returncode=0, stderr=b"")
+
+        delivery = self._deliver_local(runner=fixed_runner)
+        self.assertEqual(delivery.outcome, "sent")
+
+    def test_a_store_whose_id_is_not_numeric_proves_nothing(self):
+        """The floor reads the store's own id, so a store whose id is not a number is a store
+        this module cannot read.
+
+        It must degrade to no evidence, and it must not end the delivery:  a store that
+        cannot be read is never a failed wake."""
+        con = sqlite3.connect(self.store)
+        con.execute("DROP TABLE local_runtime_message_rows")
+        con.execute(
+            "CREATE TABLE local_runtime_message_rows ("
+            "id TEXT, session_id TEXT NOT NULL, msg_id TEXT NOT NULL, role TEXT, turn_id TEXT, "
+            "created_at_ms INTEGER NOT NULL, data_json TEXT NOT NULL)"
+        )
+        con.execute(
+            "INSERT INTO local_runtime_message_rows "
+            "(id, session_id, msg_id, role, turn_id, created_at_ms, data_json) "
+            "VALUES ('row-one', ?, 'msg-1', 'user', 'turn-1', 1, ?)",
+            (SID, json.dumps({"role": "user", "msg_content": "hello"})),
+        )
+        con.commit()
+        con.close()
+        wake = self._wake()
+        delivery = self._deliver_local(wake=wake, exit_code=4)
+        self.assertEqual(delivery.outcome, "refused")
+        self.assertEqual(delivery.code, "wake-exit-4")
 
     def test_exit_zero_is_sent_never_completed(self):
         delivery = self._deliver_local(exit_code=0)

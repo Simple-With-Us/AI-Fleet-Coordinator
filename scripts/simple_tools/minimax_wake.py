@@ -35,7 +35,9 @@ twice.
 The one seam.  Every child in the fleet is run through a runner, and this module runs its
 `mcode` child through one too:  the default runner stops the child and reaps it before it
 raises, and a caller that hands over its own runner replaces the whole run, so a stub never
-runs beside the real binary.
+runs beside the real binary.  The bounded stderr tail is this module's own child's, so it is
+asked for only when this module runs the child;  a runner that came from a caller keeps the
+call shape it was written for, and a keyword this module adds never breaks it.
 
 The store.  MiniMax Code's own SQLite table, `local_runtime_sessions` in
 `~/.minimax/v2/sqlite/runtime-state.sqlite` (MINIMAX_DATA_DIR moves `~/.minimax`), read only.
@@ -84,6 +86,7 @@ import shutil
 import sqlite3
 import subprocess
 import threading
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -166,8 +169,11 @@ CLI_EXIT_CATEGORIES = (
     ),
 )
 #: How long the stderr reader is given to reach the end of the child's output after the child
-#: is gone:  the pipe ends when the child's own copy of it is closed.
-STDERR_JOIN_SECONDS = 5.0
+#: is gone:  the pipe ends when the child's own copy of it is closed.  The reader polls, so a
+#: fraction of a second is many polls and the pipe's own buffer holds the rest of the output;
+#: a longer wait only stalls the delivery when a descendant of the child still holds the
+#: write end, and the delivery is holding the session lock while it waits.
+STDERR_JOIN_SECONDS = 1.0
 #: How many session ids one store query binds.  SQLite's variable limit is 999 on the builds
 #: before 3.32 and 32766 after, and a candidate list longer than the limit would fail the whole
 #: query and leave the non-interactive filter off.
@@ -487,10 +493,18 @@ class _StderrTail:
 
     A child can be chatty, so its stderr is drained into a rolling buffer that never holds
     more than the tail the classifier reads:  the whole output is never in memory, and a child
-    that loops cannot cost the router its memory.  The reader is a daemon thread, so an
-    interruption never leaves it holding the pipe."""
+    that loops cannot cost the router its memory.
 
-    __slots__ = ("_buffer", "_cap", "_lock", "_read_fd", "_thread", "write_fd")
+    The reader never blocks.  The read end is non-blocking and the reader polls it, so it can
+    always be told to stop.  A child that leaves a descendant holding the write end never
+    reaches the end of the pipe, and a reader stuck inside `os.read` would hold the descriptor
+    and the thread for the life of the router process.  The stop flag ends that reader, and it
+    closes the descriptor it owns on its way out."""
+
+    __slots__ = ("_buffer", "_cap", "_lock", "_read_fd", "_stop", "_thread", "write_fd")
+
+    #: How long the reader waits between two polls of the read end.
+    POLL_SECONDS = 0.05
 
     def __init__(self, cap: int) -> None:
         self._cap = cap
@@ -498,6 +512,8 @@ class _StderrTail:
         self._lock = threading.Lock()
         self._read_fd, self.write_fd = os.pipe()
         try:
+            os.set_blocking(self._read_fd, False)
+            self._stop = threading.Event()
             self._thread = threading.Thread(
                 target=self._drain, name="minimax-wake-stderr", daemon=True
             )
@@ -509,8 +525,14 @@ class _StderrTail:
 
     def _drain(self) -> None:
         try:
-            while True:
-                chunk = os.read(self._read_fd, 65536)
+            while not self._stop.is_set():
+                try:
+                    chunk = os.read(self._read_fd, 65536)
+                except BlockingIOError:
+                    # No output yet.  The pipe is polled and never blocked on, so this
+                    # reader can always be stopped.
+                    time.sleep(self.POLL_SECONDS)
+                    continue
                 if not chunk:
                     break
                 with self._lock:
@@ -520,6 +542,8 @@ class _StderrTail:
         except OSError:
             pass
         finally:
+            # The reader owns the read end, and it closes it on the way out, so the
+            # descriptor never outlives the thread that holds it.
             try:
                 os.close(self._read_fd)
             except OSError:
@@ -536,9 +560,19 @@ class _StderrTail:
         self.write_fd = -1
 
     def finish(self, wait: float) -> bytes:
-        """The tail of what the child wrote, once the pipe has ended."""
+        """The tail of what the child wrote, once the pipe has ended.
+
+        The child is gone, but a descendant it started can still hold the write end, so the
+        pipe may never reach its end.  The reader is given `wait` seconds to finish on its
+        own, and then it is told to stop, so neither the thread nor the descriptor outlives
+        the delivery."""
         self.close_write()
         self._thread.join(timeout=wait)
+        if self._thread.is_alive():
+            # A descendant still holds the write end:  the reader is stopped, and it closes
+            # the descriptor it owns as it goes.
+            self._stop.set()
+            self._thread.join(timeout=1.0)
         with self._lock:
             return bytes(self._buffer)
 
@@ -710,23 +744,31 @@ def _evidence_floor(env: Mapping[str, str], session_id: str) -> int | None:
     the session's whole history.  None means the store cannot answer:  no file, an
     unreadable table, a store without the columns this reads, or a session with no rows at
     all is no evidence."""
-    conn = _open_store(env)
-    if conn is None:
-        return None
     try:
-        if not set(EVIDENCE_COLUMNS) <= _evidence_columns(conn):
+        conn = _open_store(env)
+        if conn is None:
             return None
-        row = conn.execute(
-            "SELECT MAX(id) FROM %s WHERE session_id = ? AND role = 'user'" % EVIDENCE_TABLE,
-            (session_id,),
-        ).fetchone()
-    except sqlite3.Error:
+        try:
+            if not set(EVIDENCE_COLUMNS) <= _evidence_columns(conn):
+                return None
+            row = conn.execute(
+                "SELECT MAX(id) FROM %s WHERE session_id = ? AND role = 'user'" % EVIDENCE_TABLE,
+                (session_id,),
+            ).fetchone()
+        except (OSError, sqlite3.Error):
+            return None
+        finally:
+            conn.close()
+        if not row or row[0] is None:
+            return 0
+        try:
+            return int(row[0])
+        except (TypeError, ValueError):
+            # A store whose id column is not numeric is a store this module cannot read,
+            # and an unreadable store is no evidence, never a failed delivery.
+            return None
+    except Exception:  # noqa: BLE001 - an unreadable store is no evidence, never a failure
         return None
-    finally:
-        conn.close()
-    if not row or row[0] is None:
-        return 0
-    return int(row[0])
 
 
 def _evidence_query() -> str:
@@ -938,26 +980,32 @@ def deliver_local(
             timeout_seconds = int(config.get("resume_timeout_seconds") or 900)
             # The floor of the evidence read, taken before the child runs:  the runtime
             # writes the prompt row after this read, so the evidence query walks only the
-            # rows this attempt could have written.
+            # rows this attempt could have written.  It cannot raise:  a store this module
+            # cannot read is no evidence, and it never ends the delivery.
             floor_id = _evidence_floor(env, session_id)
+            # The stderr tail is this module's own child's, so it is asked for only when
+            # this module runs the child:  a caller that hands over its own runner keeps
+            # the call shape that runner was written for.
+            tail = OUTPUT_SCAN_CAP if runner is _run_child else None
+            child_kwargs: dict[str, Any] = {
+                "cwd": recorded,
+                "env": child_env,
+                "stdin": subprocess.PIPE,
+                "stdout": subprocess.DEVNULL,
+                # The child's own error line, so the receipt can name the cause:  it is
+                # drained into a bounded tail while the child runs, so a chatty child
+                # costs the router its tail and never its memory.
+                "stderr": subprocess.PIPE if tail is not None else subprocess.DEVNULL,
+                "input": text.encode("utf-8"),
+                "timeout": timeout_seconds,
+            }
+            if tail is not None:
+                child_kwargs["stderr_tail"] = tail
             try:
                 # The one seam:  an injected runner replaces the whole run, and the default
                 # runner stops and reaps the child before it raises, so no wake keeps running
                 # after the router has given up on it.
-                proc = runner(
-                    argv,
-                    cwd=recorded,
-                    env=child_env,
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.DEVNULL,
-                    # The child's own error line, so the receipt can name the cause:  it is
-                    # drained into a bounded tail while the child runs, so a chatty child
-                    # costs the router its tail and never its memory.
-                    stderr=subprocess.PIPE,
-                    stderr_tail=OUTPUT_SCAN_CAP,
-                    input=text.encode("utf-8"),
-                    timeout=timeout_seconds,
-                )
+                proc = runner(argv, **child_kwargs)
             except subprocess.TimeoutExpired:
                 # The child was running the wake when the deadline passed, so the turn may have
                 # started:  the house outcome for that is a refusal whose code is outside
