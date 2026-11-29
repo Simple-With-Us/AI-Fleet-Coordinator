@@ -191,13 +191,18 @@ class PublicActivityTests(unittest.TestCase):
         self.assertIn("Simple With Us", rendered)
         self.assertIn("--swu: #4b5563;", rendered)
         self.assertIn(".repo-swu { background: var(--swu); }", rendered)
-        self.assertIn('<span class="repo repo-swu">SWU</span>', rendered)
+        self.assertIn(
+            '<span class="repo repo-with-icon repo-icon-only repo-swu" title="Simple With Us">'
+            '<img class="repo-app-icon" src="agent-logos/app-swu.png" alt="Simple With Us" width="14" height="14" /></span>',
+            rendered,
+        )
+        self.assertNotIn('<span class="repo repo-swu">SWU</span>', rendered)
         self.assertIn('href="agent-logos/app-afc.png"', rendered)
         self.assertIn(
             'href="agent-logos/app-afc-dark.webp" media="(prefers-color-scheme: dark)"', rendered
         )
         self.assertNotIn("app-fleet.", rendered)
-        self.assertNotIn("app-swu.", rendered)
+        self.assertIn("app-swu.png", rendered)
         for filename in re.findall(r'(?:src|href)="agent-logos/([^"<>]+)"', rendered):
             self.assertTrue((digest.LOGO_DIR / filename).is_file(), filename)
 
@@ -212,12 +217,15 @@ class PublicActivityTests(unittest.TestCase):
         self.assertIn("--swu: #4b5563;", fixture_html)
         self.assertIn(".repo-swu { background: var(--swu); }", fixture_html)
         self.assertIn(
-            '<span class="repo repo-swu">SWU</span><span class="legend-label">Simple With Us</span>',
+            '<span class="repo repo-with-icon repo-icon-only repo-swu" title="Simple With Us">'
+            '<img class="repo-app-icon" src="agent-logos/app-swu.png" alt="Simple With Us" width="14" height="14" /></span>'
+            '<span class="legend-label">Simple With Us</span>',
             fixture_html,
         )
+        self.assertNotIn('<span class="repo repo-swu">SWU</span>', fixture_html)
         self.assertIn('href="agent-logos/app-afc.png"', fixture_html)
         self.assertNotIn("app-fleet.", fixture_html)
-        self.assertNotIn("app-swu.", fixture_html)
+        self.assertIn("app-swu.png", fixture_html)
 
     def test_built_public_artifacts_contain_only_allowlisted_links(self) -> None:
         """Published snapshots live on published/fleet-activity, not stale main copies."""
@@ -952,7 +960,7 @@ class PublicActivityTests(unittest.TestCase):
         )
         self.assertIn("agent-logos/claude.svg", html_doc)
         self.assertIn("agent-logos/ag.svg", html_doc)
-        self.assertIn('title="Instinct">Instinct</span>', html_doc)
+        self.assertIn('title="Instinct"><img src="agent-logos/instinct.png"', html_doc)
         self.assertIn("agent-logos/app-cc.png", html_doc)
         self.assertIn("BF-9900 Scope 3: Editable fixture threshold", html_doc)
         self.assertIn('<span class="issue-state">(Duplicate)</span>', html_doc)
@@ -1085,7 +1093,10 @@ class PublicActivityTests(unittest.TestCase):
         ]
         self.assertEqual(len(infisical_steps), 1)
         fetch_step = infisical_steps[0]
-        self.assertIn("INFISICAL_NAMES: LINEAR_API_KEY", fetch_step)
+        self.assertIn(
+            "INFISICAL_NAMES: LINEAR_APP_CLIENT_ID LINEAR_APP_CLIENT_SECRET", fetch_step
+        )
+        self.assertIn("node scripts/infisical-universal-fetch.mjs", fetch_step)
         self.assertIn("INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN", fetch_step)
         self.assertNotIn("INFISICAL_REQUIRED", fetch_step)
         self.assertNotIn("GH_FALLBACK_LINEAR_API_KEY", fetch_step)
@@ -1099,8 +1110,13 @@ class PublicActivityTests(unittest.TestCase):
         self.assertEqual(len(digest_steps), 1)
         self.assertRegex(
             digest_steps[0],
-            r"(?m)^\s*LINEAR_API_KEY:\s*\$\{\{\s*env\.LINEAR_API_KEY\s*\}\}\s*$",
+            r"(?m)^\s*LINEAR_APP_CLIENT_ID:\s*\$\{\{\s*env\.LINEAR_APP_CLIENT_ID\s*\}\}\s*$",
         )
+        self.assertRegex(
+            digest_steps[0],
+            r"(?m)^\s*LINEAR_APP_CLIENT_SECRET:\s*\$\{\{\s*env\.LINEAR_APP_CLIENT_SECRET\s*\}\}\s*$",
+        )
+        self.assertNotIn("LINEAR_API_KEY:", digest_steps[0])
 
 
 if __name__ == "__main__":

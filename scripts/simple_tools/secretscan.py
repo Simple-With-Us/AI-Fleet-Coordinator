@@ -399,7 +399,7 @@ _REVIEWED_GENERIC_MATCHES: dict[tuple[str, str, str], frozenset[tuple[str, int, 
         "git-relay/git_relay/tests/test_seat_policy_migrate.py",
         # Mixed-auth seat-policy migration test candidate: one synthetic
         # operator-token fixture; record seat-policy-migrate-test-match-pinned-review-20261129.json.
-        "dcfca57338cf40b6ea1660806bf751f7919066e1d6b251a3c4bdfdad79339a54",
+        "0cf6528113aaba16e51f96f9d4da07a56ca178a025f7734d169843471815a015",
     ): frozenset({("assigned secret", 10506, 10548, 10516, 10548)}),
 }
 

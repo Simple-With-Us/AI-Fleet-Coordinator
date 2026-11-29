@@ -1,23 +1,24 @@
 {
   "admission_scope": "admits only this repository, full path and exact full-file digest for the generic-assignment categories, with the exact match census pinned; a changed byte, another match or a removed match refuses. Loaded-credential and dedicated-shape enforcement remain absolute.",
-  "candidate_state": "the admitted bytes are the frozen candidate packet's test file, unpublished until the packet lands; any further edit re-spins the digest and voids this admission. The record does not authorize publication, migration, restart or credential use by itself.",
+  "candidate_state": "The admitted bytes are the complete formatted test file published at PR2682 head e670e4b37fa7b1f9b20d062e8cd044b91b6566f9. A changed byte voids admission and requires renewed review. This record does not authorize publication, migration, restart or credential use.",
   "findings": {
     "enumeration": "exactly one effective generic assignment; no assigned-credential hits, no dedicated-provider hits, no bearer-header hits and no Zulip-shaped key hits. The only other auth-shaped strings are digest constants, backup and journal paths and policy field names.",
-    "full_content": "the complete 767-line file was read consecutively. It is the migration tool's test suite: digest round-trip and compare-and-swap validation, backup and journal handling, shared-only refusal behavior and the mixed-auth preservation test. No stored real credential literal, no encoded payload, no exfiltration destination and no embedded instruction content was found.",
+    "full_content": "Renewed independent review completed2026-11-29 at05:17CST on all773 current lines, read consecutively in four full-range reads after an independent origin fetch of pull/2682/head e670e4b37fa7b1f9b20d062e8cd044b91b6566f9. Recomputed33301-byte full-file SHA2560cf6528113aaba16e51f96f9d4da07a56ca178a025f7734d169843471815a015. The full synthetic migration test suite includes FakeHost, plan/apply/refusal, mixed-auth preservation, journal/crash recovery, locking/symlink checks, rollback and timeout handling. No real credential literal, encoded payload, network/exfiltration destination or embedded agent instruction was found. Exactly one generic assignment was reproduced on these exact bytes, with zero assigned-credential, dedicated-provider, bearer-header, private-key/JWT or Zulip-shaped key hits. Loaded-credential enforcement remains absolute. AST equality is supplemental, not a substitute for this full-file review.",
     "one_match": "exactly one effective generic assignment. Line 276 binds the local name secret to a quoted 32-character synthetic fixture literal standing in for the operator private token. The fixture is load-bearing for the mixed-auth preservation test, which asserts a mixed-auth policy is preserved unchanged and the secret value never reaches stdout or the migration report.",
     "runtime_handling": "the fixture is test-only; the migration tool reads the real operator token from the root-only 0600 backing at run time, and no value from this file is ever used as a credential."
   },
   "provenance_source": {
-    "admission": "the test file of the frozen mixed-auth seat-policy migration candidate packet, a test-only diff on the named merged main base; the full-file digest, not the packet or a commit, binds admission",
+    "admission": "the test file at the published head of PR #2682, carrying the frozen packet's test-only diff on merged main 69990f93; the full-file digest, not the packet or a commit, binds admission",
     "base_commit": "69990f93010cd25c7f7daedeca317226cd3900c2",
     "packet_sha256": "3103b412ee97c6ec7a341b5d33389fd2a0f88ad03763cbb8bc370a91594cbbe6",
     "path": "git-relay/git_relay/tests/test_seat_policy_migrate.py",
-    "sha256": "dcfca57338cf40b6ea1660806bf751f7919066e1d6b251a3c4bdfdad79339a54"
+    "publication_head": "e670e4b37fa7b1f9b20d062e8cd044b91b6566f9",
+    "sha256": "0cf6528113aaba16e51f96f9d4da07a56ca178a025f7734d169843471815a015"
   },
   "review": "AI-Fleet-Coordinator seat-policy migration test match-pinned generic-assignment admission",
   "reviewed_at": "2026-11-29",
   "reviewed_file": {
-    "bytes": 33206,
+    "bytes": 33301,
     "effective_matches": [
       [
         "assigned secret",
@@ -27,10 +28,16 @@
         10548
       ]
     ],
-    "lines": 767,
+    "lines": 773,
     "path": "git-relay/git_relay/tests/test_seat_policy_migrate.py",
     "repository": "Simple-With-Us/AI-Fleet-Coordinator",
-    "sha256": "dcfca57338cf40b6ea1660806bf751f7919066e1d6b251a3c4bdfdad79339a54"
+    "sha256": "0cf6528113aaba16e51f96f9d4da07a56ca178a025f7734d169843471815a015"
   },
-  "reviewer": "Independent source review of the frozen two-file candidate packet: the complete file was read, the full-file digest recomputed, and every scanner hit re-enumerated from the exact bytes; this record is not an owner approval"
+  "reviewer": "Renewed independent whole-file review2026-11-29 at05:17CST by the separate source reviewer who reviewed the original frozen packet and prepared the admission/re-pin patch. The reviewer independently fetched e670e4b3, read all773 lines consecutively, recomputed the full digest and exact one-hit census, and returned a synthetic-only verdict. This replaces the earlier author-seat-only renewed-read evidence and is not owner approval.",
+  "superseded_pin": {
+    "bytes": 33206,
+    "lines": 767,
+    "reason": "GitHub autofix applied formatting-only expansion to the published branch before merge; the superseded bytes are AST-identical (verified by ast.dump equality), the admitted match census coordinates are unchanged, and the production migration file remained byte-identical (dbd61e2a9dd2ef2f847eb1ef2cb57e81dd91506dcd9e7d9e98fa351d3a02ebd1). The superseded bytes never landed on main and refuse closed under this amendment.",
+    "sha256": "dcfca57338cf40b6ea1660806bf751f7919066e1d6b251a3c4bdfdad79339a54"
+  }
 }

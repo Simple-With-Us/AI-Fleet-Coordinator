@@ -1234,6 +1234,8 @@ test("MA mints once with its own installed scope (not the standard four), then r
   assert.notEqual(L.mintScopeFor("MA"), L.LINEAR_SCOPE);
   assert.ok(!own.includes("assignable") && !own.includes("mentionable"), "no scope beyond the installed one");
   assert.equal(L.mintScopeFor("BF-ENGINEER"), L.LINEAR_SCOPE);
+  assert.equal(L.mintScopeFor("DUET"), "read,write,app:assignable", "a new app mints its own least scope, never the shared four");
+  assert.notEqual(L.mintScopeFor("DUET"), L.LINEAR_SCOPE);
   const { tools, fake, gate } = harness({ seat: "MA", viewer: { id: "u-ma", name: "Muse Assist (MA)", app: true } });
   assert.equal(await gate.linearTokenGet(), null);
   ok(await tools.call("linear_list", {}), "linear_list");
