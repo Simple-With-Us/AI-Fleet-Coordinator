@@ -102,12 +102,14 @@ GitHub work goes through the fleet's GitHub tools: `git-relay` is the GitHub rel
 
 ## Fleet Tools: CLAUDE and DUET share one connector (owner, 2026-11-29, ALL Claude sessions)
 
-Source: Jay, iMessages to Instinct, November 29, 2026, 2:28 to 2:33 AM CST.  Claude.ai refuses a second connector with the same server URL, so the Claude app and the Duet app use ONE hosted Fleet Tools (ST-MCP) connector.  Code: AFC #2614 and #2619, `scripts/simple-tools-mcp/src/delegated-identities.js`.
+Source: Jay, iMessages to Instinct, November 29, 2026, 2:28 to 3:03 AM CST.  Claude.ai refuses a second connector with the same server URL, so the Claude app and the Duet app use ONE hosted Fleet Tools (ST-MCP) connector.  Code: AFC #2614 and #2619, `scripts/simple-tools-mcp/src/delegated-identities.js`.
 
-- **Name who is acting on every call.**  Add the tool argument `identity` to every call except `identities` (which takes no arguments), with the value `"CLAUDE"` or `"DUET"` (your own name; case and `_` or `-` are normalised), for example `{"identity": "DUET", ...}`.  If you leave it out, a write is refused (`identity_required`) and a read acts as the seat the sign-in was granted to, which may not be you.
-- **Check once per session.**  Call `identities` (it lists the granted seat and its peer) and `whoami`.  Do not guess the seat; the sign-in does not tell you who you are.
-- **Local tools on this Mac (Claude Code).**  Besides the hosted connector, Claude Code has a local stdio registration `fleet-tools` (`~/.local/libexec/claude-simple-tools`) that privately uses only the CLAUDE bearer, so it always acts as CLAUDE and cannot act as DUET.  The hosted connector is what the Claude and Duet apps use.  `recall` is also the `fleet-recall` MCP entry.  On the Mac the CLIs in `~/.local/bin` include `simple-git`, `simple-board`, `simple-chat`, `simple-notes`, `simple-peer-actions`, `recall` and `lane`.  The server has its own subset of the CLIs (see `docs/protocols/fleet-cli-from-git.md`) and no `claude-simple-tools`.  Never copy a bearer or borrow another seat's tools.
-- **No secrets.**  Never paste a client secret, token or key into a chat, file or post.
+Ensure confidence in whether you are CLAUDE (Claude Code) or DUET.
+
+- Add your identity to the tool argument for every call except `identities` (which takes no arguments), with the value "CLAUDE" for Claude Code or "DUET" for Duet, for example {"identity": "DUET"}.  A write is refused without it (identity_required).
+- Locally registered tools named fleet-tools always act as CLAUDE and cannot act as DUET.  Local CLIs in ~/.local/bin include simple-git, simple-board, simple-chat, simple-notes, simple-peer-actions, recall and lane.
+- The hosted connector (fleet tools via https://agents.simplewithus.com/mcp) is what CLAUDE and DUET can both use.
+- ALWAYS use the hosted gr_wf_* Git tools (and/or local simple-git for Claude Code) for all git related actions, NOT using the gh cli or personal gh writes.  Never copy a bearer token or borrow another seat's tools.
 
 ## Peer requests (owner — ALL agents, ALL platforms, 2026-11-11)
 
