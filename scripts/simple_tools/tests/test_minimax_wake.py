@@ -26,6 +26,10 @@ from simple_tools.tests.test_antigravity_wake import open_fds
 from simple_tools import wake_router as WR
 from simple_tools import wake_settings as WS
 
+#: The cap on live stderr read ends as the module ships it, so a test that patches
+#: the cap can put the real one back.
+REAL_STDERR_TAIL_CAP = minimax_wake.MAX_LIVE_STDERR_TAILS
+
 SID = "mvs_1a2b3c4d11112222333344445555abcd"
 SID_OTHER = "mvs_9999ffff11112222333344445555abcd"
 SID_SUB = "mvs_deadbeef11112222333344445555abcd"
@@ -754,7 +758,7 @@ class DeliverLocalTests(Base):
         A delivery whose descendant outlives the wake must not be able to grow the
         router's descriptors without bound, and the cap is what stops it.  The delivery
         itself still goes on, and it still reports the child's exit."""
-        original = minimax_wake.MAX_LIVE_STDERR_TAILS
+        original = REAL_STDERR_TAIL_CAP
         minimax_wake.MAX_LIVE_STDERR_TAILS = 2
         try:
             self._write_mcode("(sleep 20) 2>&2 >/dev/null &\nexit 4\n")
@@ -807,16 +811,33 @@ class DeliverLocalTests(Base):
             "the next delivery's own tail must still reach the receipt",
         )
 
+    def _end_any_cap_episode(self, supervisor):
+        # Leave the shared supervisor with no cap episode open.
+        #
+        # The latch is cleared only when a tail retires under the real cap, so a
+        # test that capped the tail and left the latch set would make the next
+        # test's count wrong, and the order of the tests would decide the result.
+        minimax_wake.MAX_LIVE_STDERR_TAILS = REAL_STDERR_TAIL_CAP
+        self._deliver_local(real_runner=True)
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline and supervisor.cap_reported():
+            time.sleep(0.1)
+        self.assertFalse(
+            supervisor.cap_reported(),
+            "the leftover episode must end once a tail retires under the real cap",
+        )
+
     def test_a_capped_delivery_reports_the_cap_once(self):
         # A delivery past the cap has no stderr tail, and that must not look silent.
         #
         # The cap is reported once on the router's own stderr, so a receipt that cannot
         # name the CLI's cause is not read as a CLI that printed nothing.
-        original = minimax_wake.MAX_LIVE_STDERR_TAILS
-        minimax_wake.MAX_LIVE_STDERR_TAILS = 0
+        original = REAL_STDERR_TAIL_CAP
+        supervisor = minimax_wake._stderr_supervisor()
         try:
+            self._end_any_cap_episode(supervisor)
+            minimax_wake.MAX_LIVE_STDERR_TAILS = 0
             self._write_mcode("exit 4" + chr(10))
-            supervisor = minimax_wake._stderr_supervisor()
             before = supervisor.cap_reports()
             for _ in range(3):
                 delivery = self._deliver_local(real_runner=True)
@@ -834,9 +855,10 @@ class DeliverLocalTests(Base):
 
         The router is one long-lived listener, so the cap can be reached more than once.
         A later episode writes its own line, so a capped delivery is never silent."""
-        original = minimax_wake.MAX_LIVE_STDERR_TAILS
+        original = REAL_STDERR_TAIL_CAP
         supervisor = minimax_wake._stderr_supervisor()
         try:
+            self._end_any_cap_episode(supervisor)
             self._write_mcode("exit 4" + chr(10))
             minimax_wake.MAX_LIVE_STDERR_TAILS = 0
             before = supervisor.cap_reports()
