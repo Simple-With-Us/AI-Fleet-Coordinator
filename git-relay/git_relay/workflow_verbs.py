@@ -2364,22 +2364,43 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             raise Refused("seat repository scope cannot be expressed as a bounded search")
         return " ".join(f"repo:{name}" for name in sorted(exact))
 
-    def _installation_repositories(self):
-        # One bounded scan of the installation's pages, cached briefly per
-        # installation (see _INSTALLATION_REPOS_CACHE). Validation is unchanged
-        # and still fails closed; the seat filter runs per call in wf_repo_list.
-        now = time.monotonic()
-        key = hashlib.sha256(self.bearer.encode("utf-8")).hexdigest()
-        with _INSTALLATION_REPOS_CACHE_LOCK:
-            entry = _INSTALLATION_REPOS_CACHE.get(key)
-        if entry is not None and now - entry[0] < _INSTALLATION_REPOS_TTL_S:
-            return entry[1]
+    def _owner_list_bearer(self):
+        """metadata:read token for the whole installation (seat tokens cover one repository).
+
+        A minter without the owner-wide read keeps the seat's own token (the old
+        one-repository answer, never cached). A mint that fails refuses the read.
+        """
+        elevation = getattr(self, "_elevation", None)
+        minter = elevation[0] if elevation else None
+        mint = getattr(minter, "token_for_owner_metadata", None)
+        if mint is None:
+            return self.bearer
+        try:
+            token, _ = mint(elevation[1], self.repo)
+        except Exception as exc:
+            # Fail fast: a partial one-repository answer must not pass for the
+            # installation's list when the wide read was expected to work.
+            # Only the secret-free revoke flag is carried, never the error text.
+            suffix = "+revocation-failed" if getattr(exc, "revoke_failed", False) else ""
+            raise Refused(
+                "owner-wide repository listing unavailable: metadata token mint failed" + suffix
+            ) from None
+        if not token:
+            raise Refused("owner-wide repository listing unavailable: metadata token mint failed")
+        return token
+
+    def _scan_installation_pages(self, wide):
         rows = []
         upstream_page = 0
         exhausted = False
         while not exhausted and upstream_page < 10:
             upstream_page += 1
-            data = self._get(f"/installation/repositories?per_page={MAX_PAGE}&page={upstream_page}")
+            path = f"/installation/repositories?per_page={MAX_PAGE}&page={upstream_page}"
+            data = (
+                self._get(path)
+                if wide == self.bearer
+                else self.client._call("GET", path, None, bearer=wide)
+            )
             if (
                 not isinstance(data, dict)
                 or type(data.get("total_count")) is not int
@@ -2414,6 +2435,45 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             exhausted = upstream_page * MAX_PAGE >= data["total_count"]
         if not exhausted:
             raise Refused("installation too large to filter to the seat's repositories")
+        return rows
+
+    def _installation_repositories(self):
+        # One bounded scan of the installation's pages, cached briefly per
+        # installation (see _INSTALLATION_REPOS_CACHE). Validation is unchanged
+        # and still fails closed; the seat filter runs per call in wf_repo_list.
+        now = time.monotonic()
+        key = hashlib.sha256(self.bearer.encode("utf-8")).hexdigest()
+        with _INSTALLATION_REPOS_CACHE_LOCK:
+            entry = _INSTALLATION_REPOS_CACHE.get(key)
+        if entry is not None and now - entry[0] < _INSTALLATION_REPOS_TTL_S:
+            return entry[1]
+        wide = self._owner_list_bearer()
+        scan_error = None
+        rows = []
+        try:
+            rows = self._scan_installation_pages(wide)
+        except BaseException as exc:  # revoke even on interrupts, then re-raise
+            scan_error = exc
+        if wide != self.bearer:
+            try:
+                revoked = bool(self._elevation[0].revoke_installation_token(wide))
+            except Exception:
+                revoked = False
+            if not revoked and scan_error is None:
+                raise Refused("owner-wide token revocation failed+revocation-failed")
+            if not revoked and scan_error is not None:
+                # Keep the primary error, flag the cleanup failure beside it.
+                try:
+                    scan_error.revoke_failed = True
+                except Exception:
+                    pass
+        if scan_error is not None:
+            # The scan's own failure is the answer; a failed revoke never hides it.
+            raise scan_error
+        if wide == self.bearer:
+            # Seat-token scan (minter without the owner-wide read): a one-repo
+            # view is never cached as the installation's answer.
+            return rows
         with _INSTALLATION_REPOS_CACHE_LOCK:
             stale = [
                 k
