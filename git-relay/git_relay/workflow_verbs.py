@@ -2448,16 +2448,22 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
         if entry is not None and now - entry[0] < _INSTALLATION_REPOS_TTL_S:
             return entry[1]
         wide = self._owner_list_bearer()
+        scan_error = None
+        rows = []
         try:
             rows = self._scan_installation_pages(wide)
-        finally:
-            if wide != self.bearer:
-                try:
-                    revoked = bool(self._elevation[0].revoke_installation_token(wide))
-                except Exception:
-                    revoked = False
-                if not revoked:
-                    raise Refused("owner-wide token revocation failed+revocation-failed") from None
+        except Exception as exc:
+            scan_error = exc
+        if wide != self.bearer:
+            try:
+                revoked = bool(self._elevation[0].revoke_installation_token(wide))
+            except Exception:
+                revoked = False
+            if not revoked and scan_error is None:
+                raise Refused("owner-wide token revocation failed+revocation-failed")
+        if scan_error is not None:
+            # The scan's own failure is the answer; a failed revoke never hides it.
+            raise scan_error
         if wide == self.bearer:
             # Seat-token scan (minter without the owner-wide read): a one-repo
             # view is never cached as the installation's answer.
