@@ -552,7 +552,7 @@ class Config:
         self.operator_user_id = 0
         self.operator_email = ""
         self.eligible_user_ids: set[int] = set()
-        # `daemon.wake_all_senders` (off by default):  any sender but the seat itself may wake it, so a tag from a
+        # `daemon.wake_all_senders` (off by default):  any bot or human sender but the seat itself may wake it (incoming-webhook integrations are still dropped by route()), so a tag from a
         # person, a webhook or an integration wakes the seat as a peer.  The owner account used through a non-human
         # client stays ineligible (`owner_api`), and the loop guard, the stale rule and the budgets still apply.
         self.wake_all_senders = False
