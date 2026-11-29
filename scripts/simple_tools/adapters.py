@@ -839,7 +839,11 @@ def resolve_routine(
     if target.payload == "zulip-webhook":
         email = Z._strip_quotes(env.get(cfg.bot_email_env or "") or "")
         if not email or any(ch in email for ch in "\r\n\x00 "):
-            return None, "routine_not_configured", "environment variable not set: %s" % cfg.bot_email_env
+            return (
+                None,
+                "routine_not_configured",
+                "environment variable not set: %s" % cfg.bot_email_env,
+            )
         target.bot_email = email
     return target, None, ""
 
@@ -1234,7 +1238,9 @@ def zulip_webhook_body(
     dm = row.get("type") == "private"
     ts = row.get("ts")
     recipients = [
-        {"id": i} for i in row.get("recipients") or [] if isinstance(i, int) and not isinstance(i, bool)
+        {"id": i}
+        for i in row.get("recipients") or []
+        if isinstance(i, int) and not isinstance(i, bool)
     ]
     message = {
         "id": int(row["id"]),
@@ -1246,7 +1252,9 @@ def zulip_webhook_body(
         "display_recipient": recipients if dm else str(row.get("channel") or ""),
         "subject": "" if dm else str(row.get("topic") or ""),
         "content": str(row.get("content") or ""),
-        "timestamp": int(ts) if isinstance(ts, (int, float)) and not isinstance(ts, bool) else int(now),
+        "timestamp": int(ts)
+        if isinstance(ts, (int, float)) and not isinstance(ts, bool)
+        else int(now),
     }
     return {
         "token": token,

@@ -803,7 +803,9 @@ def _routine(seat: str, given: Any, problems: list[str]) -> RoutineConfig | None
     bot_email_env = None
     if payload == "zulip-webhook":
         if auth != "body-token":
-            problems.append('seat.%s.routine.payload "zulip-webhook" needs auth = "body-token"' % seat)
+            problems.append(
+                'seat.%s.routine.payload "zulip-webhook" needs auth = "body-token"' % seat
+            )
         bot_email_env = _env_name(
             given.get("bot_email_env", code + "_BOT_EMAIL"),
             "seat.%s.routine.bot_email_env" % seat,
@@ -811,9 +813,13 @@ def _routine(seat: str, given: Any, problems: list[str]) -> RoutineConfig | None
         )
     else:
         if auth == "body-token":
-            problems.append('seat.%s.routine.auth "body-token" applies only to payload = "zulip-webhook"' % seat)
+            problems.append(
+                'seat.%s.routine.auth "body-token" applies only to payload = "zulip-webhook"' % seat
+            )
         if "bot_email_env" in given:
-            problems.append('seat.%s.routine.bot_email_env applies only to payload = "zulip-webhook"' % seat)
+            problems.append(
+                'seat.%s.routine.bot_email_env applies only to payload = "zulip-webhook"' % seat
+            )
     cost = _number(given.get("cost_usd", 0.0), "seat.%s.routine.cost_usd" % seat, problems)
     if url_env and key_env and url_env == key_env:
         problems.append("seat.%s.routine.url_env and key_env must be different variables" % seat)

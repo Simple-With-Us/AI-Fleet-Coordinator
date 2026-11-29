@@ -5461,7 +5461,11 @@ class Daemon:
             held_back=held,
         )
         if target.payload == "zulip-webhook":
-            held, listed, lost = None, [], 0  # this receiver takes the Zulip shape, no held-back list
+            held, listed, lost = (
+                None,
+                [],
+                0,
+            )  # this receiver takes the Zulip shape, no held-back list
             data = A.routine_bytes(
                 A.zulip_webhook_body(row=row, token=target.key, bot_email=target.bot_email, now=now)
             )
