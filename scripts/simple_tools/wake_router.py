@@ -597,7 +597,11 @@ def source_event(value, wake):
     import math
 
     base = {"repo", "number", "kind", "event_id", "epoch", "source_epoch"}
-    if not isinstance(value, dict) or not (set(value) == base or set(value) == base | {"members"} or set(value) == base | {"observation"}):
+    if not isinstance(value, dict) or not (
+        set(value) == base
+        or set(value) == base | {"members"}
+        or set(value) == base | {"observation"}
+    ):
         return None
     repo, number, kind, event_id = (value.get(k) for k in ("repo", "number", "kind", "event_id"))
     if (
@@ -619,14 +623,31 @@ def source_event(value, wake):
         if not isinstance(o, dict) or set(o) != {"head", "base", "blockers"}:
             return None
         head, base_sha, blockers = o["head"], o["base"], o["blockers"]
-        if (not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40}", head)
-            or not isinstance(blockers, list) or not blockers
-            or any(not isinstance(x, str) or x not in ("checks_failed", "changes_requested", "conflicts", "merge_gate") for x in blockers)
+        if (
+            not isinstance(head, str)
+            or not re.fullmatch(r"[0-9a-f]{40}", head)
+            or not isinstance(blockers, list)
+            or not blockers
+            or any(
+                not isinstance(x, str)
+                or x not in ("checks_failed", "changes_requested", "conflicts", "merge_gate")
+                for x in blockers
+            )
             or len(set(blockers)) != len(blockers)
             or not isinstance(base_sha, str)
-            or (not re.fullmatch(r"[0-9a-f]{40}", base_sha) if "conflicts" in blockers else base_sha != "")
-            or event_id != "mb" + head + ":" + (base_sha + ":" if "conflicts" in blockers else "") + "+".join(blockers)
-            or "members" in value):
+            or (
+                not re.fullmatch(r"[0-9a-f]{40}", base_sha)
+                if "conflicts" in blockers
+                else base_sha != ""
+            )
+            or event_id
+            != "mb"
+            + head
+            + ":"
+            + (base_sha + ":" if "conflicts" in blockers else "")
+            + "+".join(blockers)
+            or "members" in value
+        ):
             return None
     elif kind in ("findings_added", "ci_failed"):
         if "observation" in value:
@@ -635,9 +656,19 @@ def source_event(value, wake):
         # the event id names the newest member.
         if (
             not isinstance(event_id, str)
-            or not re.fullmatch(r"c[1-9][0-9]{0,19}" if kind == "findings_added" else r"ci[1-9][0-9]{0,19}(?:\+[1-9][0-9]{0,19}){0,99}", event_id)
+            or not re.fullmatch(
+                r"c[1-9][0-9]{0,19}"
+                if kind == "findings_added"
+                else r"ci[1-9][0-9]{0,19}(?:\+[1-9][0-9]{0,19}){0,99}",
+                event_id,
+            )
             or not _findings_members_valid(value.get("members"))
-            or event_id != ("c%d" % value["members"][-1]["id"] if kind == "findings_added" else "ci" + "+".join(str(m["id"]) for m in value["members"]))
+            or event_id
+            != (
+                "c%d" % value["members"][-1]["id"]
+                if kind == "findings_added"
+                else "ci" + "+".join(str(m["id"]) for m in value["members"])
+            )
         ):
             return None
     else:
@@ -662,7 +693,10 @@ def source_event(value, wake):
         # caller's row never rewrites the validated, persisted identity.
         proof["members"] = [dict(member) for member in proof["members"]]
     if "observation" in proof:
-        proof["observation"] = {**proof["observation"], "blockers": list(proof["observation"]["blockers"])}
+        proof["observation"] = {
+            **proof["observation"],
+            "blockers": list(proof["observation"]["blockers"]),
+        }
     return proof
 
 

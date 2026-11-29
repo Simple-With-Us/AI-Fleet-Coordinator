@@ -438,7 +438,13 @@ def derive(
                 "repo": repo,
                 "number": number,
                 "kind": "ci_failed",
-                "members": sorted([dict(id=run["id"], at=str(run.get("completed_at") or ""), head=current_head) for run in failed], key=lambda m: m["id"]),
+                "members": sorted(
+                    [
+                        dict(id=run["id"], at=str(run.get("completed_at") or ""), head=current_head)
+                        for run in failed
+                    ],
+                    key=lambda m: m["id"],
+                ),
                 "event_id": "ci" + "+".join(str(i) for i in sorted(run["id"] for run in failed)),
                 "actor": "",
                 "head": current_head,
