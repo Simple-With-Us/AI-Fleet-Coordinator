@@ -620,8 +620,14 @@ def source_event(value, wake):
             return None
     elif kind == "merge_blocked":
         o = value.get("observation")
-        if not isinstance(o, dict) or set(o) != {"head", "base", "blockers"}:
+        if not isinstance(o, dict) or set(o) not in ({"head", "base", "blockers"}, {"head", "base", "blockers", "sources"}):
             return None
+        if "sources" in o:
+            sources = o["sources"]
+            if not isinstance(sources, dict) or set(sources) != {"checks", "reviews"}:
+                return None
+            if any(not isinstance(v, list) or (v and not _findings_members_valid(v)) for v in sources.values()):
+                return None
         head, base_sha, blockers = o["head"], o["base"], o["blockers"]
         if (
             not isinstance(head, str)
@@ -697,6 +703,9 @@ def source_event(value, wake):
             **proof["observation"],
             "blockers": list(proof["observation"]["blockers"]),
         }
+    import copy
+    if "observation" in proof:
+        proof["observation"] = copy.deepcopy(proof["observation"])
     return proof
 
 

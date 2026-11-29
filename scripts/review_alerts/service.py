@@ -433,7 +433,7 @@ class AlertService:
             event = dict(event)
             parts = event["event_id"][2:].split(":")
             event["observed_time"] = datetime.fromtimestamp(self.clock(), UTC).isoformat()
-            event["observation"] = dict(
+            event["observation"] = event.get("observation") or dict(
                 head=parts[0],
                 base=parts[1] if len(parts) == 3 else "",
                 blockers=parts[-1].split("+"),

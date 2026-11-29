@@ -252,6 +252,25 @@ def merge_blockers(
     return [name for name in BLOCKER_LABELS if name in blockers]
 
 
+def blocker_sources(blockers, reviews, check_runs, current_head, exclude):
+    """Exact external identities behind named blockers, never dispatch timestamps."""
+    checks = failed_checks(check_runs, current_head) if "checks_failed" in blockers else []
+    gate = newest_runs(check_runs, current_head).get(MERGE_GATE_CHECK)
+    if "merge_gate" in blockers and gate:
+        checks = checks + [gate]
+    standing = {}
+    for row in reviews:
+        rid, login = row.get("id"), _login(row)
+        if type(rid) is int and login and row.get("state") in _DECISION_STATES:
+            if login not in standing or rid > standing[login]["id"]:
+                standing[login] = row
+    blocking = [row for login,row in standing.items() if login not in exclude and row.get("state")=="CHANGES_REQUESTED"] if "changes_requested" in blockers else []
+    def members(rows, at, head):
+        values = sorted({row["id"]: dict(id=row["id"],at=str(row.get(at) or ""),head=str(row.get(head) or "")) for row in rows if type(row.get("id")) is int}.values(),key=lambda m:m["id"])
+        return values if len(values)<=FINDINGS_MEMBER_LIMIT and all(m["at"] and m["head"] for m in values) else None
+    return dict(checks=members(checks,"completed_at","head_sha"),reviews=members(blocking,"submitted_at","commit_id"))
+
+
 def derive(
     repo: str,
     number: int,
@@ -434,10 +453,7 @@ def derive(
         if more > 0:
             shown += " (+%d more)" % more
         members = sorted(
-            [
-                dict(id=run["id"], at=str(run.get("completed_at") or ""), head=current_head)
-                for run in failed
-            ],
+            [dict(id=run["id"], at=str(run.get("completed_at") or ""), head=current_head) for run in failed],
             key=lambda m: m["id"],
         )
         if len(members) > FINDINGS_MEMBER_LIMIT or any(not m["at"] for m in members):
@@ -494,6 +510,7 @@ def derive(
                     "repo": repo,
                     "number": number,
                     "kind": "merge_blocked",
+                    "observation": dict(head=current_head,base=base if "conflicts" in blockers else "",blockers=list(blockers),sources=blocker_sources(blockers,blocker_reviews,check_runs,current_head,(review_actor,))),
                     "event_id": identity,
                     "actor": "",
                     "head": current_head,
