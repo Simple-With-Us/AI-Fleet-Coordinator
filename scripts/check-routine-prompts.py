@@ -138,6 +138,9 @@ _SCAN = _load_secretscan()
 
 
 def _secret_kind(line: str) -> str | None:
+    # This caller scans one line at a time, so a body may be on a later line.
+    if re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", line):
+        return "private key block"
     if _SCAN is not None:
         kind = _SCAN(line)
         if kind:

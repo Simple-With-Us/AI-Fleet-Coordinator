@@ -1291,7 +1291,9 @@ class TestSecretScan(unittest.TestCase):
 
         self.assertEqual(find_secret("token: ghp_" + "a" * 30), "github_token")
         self.assertEqual(find_secret("use github_pat_" + "b" * 40), "github_fine_grained_pat")
-        self.assertEqual(find_secret("-----BEGIN " + "RSA PRIVATE KEY-----"), "private_key_block")
+        self.assertEqual(
+            find_secret("-----BEGIN " + "RSA PRIVATE KEY-----\nQUJD"), "private_key_block"
+        )
         self.assertEqual(find_secret("st." + "c" * 30), "infisical_service_token")
 
     def test_clean_text_passes(self):
@@ -1337,7 +1339,7 @@ class TestSecretScan(unittest.TestCase):
                     "repo": "example/fixture-repo",
                     "number": 1,
                     "comment_id": 2,
-                    "body": "-----BEGIN " + "OPENSSH PRIVATE KEY-----",
+                    "body": "-----BEGIN " + "OPENSSH PRIVATE KEY-----\nQUJD",
                 },
             )
             self.assertEqual(code, 400)
