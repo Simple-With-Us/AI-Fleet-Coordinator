@@ -17,6 +17,17 @@ Commands:
             fleet-cli-git-update systemd unit:  started by GitHub on a merge to main, and hourly.
   rollback  go back to the previous good commit and skip the current one until main moves.
   status    the live commit, the previous one, and any skipped commit, as JSON.
+  instructions [--repo DIR] [--check | --rollback]
+            apply (or verify, or roll back) only the instruction section below, from DIR (default:  the host's
+            checkout).  The Mac runs it from scripts/mac-deploy.py (deploy/mac/installs.toml, unit
+            fleet-instructions) so a merge to main reaches the Mac as it reaches the server.
+
+Instruction section:  every setup and update also keeps one managed block, the Fleet Tools section in
+scripts/fleet-instructions/fleet-tools-section.md of the checked-out commit, between marker lines in
+~/.claude/CLAUDE.md (created if missing) and ~/AGENTS.md (only if the host has one).  Text outside the markers is never
+touched.  The file is backed up to ~/.local/share/fleet-cli/instruction-backups/ before the first change and before each
+later one;  `rollback` puts the files back as they were before the last change and leaves the block off until the
+section text changes again.
 
 Never reads credentials.  Python 3.11+, standard library only.
 
@@ -36,7 +47,9 @@ and `checked_at` keys in ~/.local/share/fleet-cli/git-state.json.
 from __future__ import annotations
 
 import argparse
+import errno
 import fcntl
+import hashlib
 import importlib.util
 import json
 import os
@@ -74,6 +87,11 @@ SMOKE_CASES = (
     ("release_help", "scripts/fleet-cli-release.py", ["--help"], 0),
 )
 BASH_SCRIPTS = frozenset({"scripts/fleet_lanes/bin/lane", "scripts/fleet-mode"})
+SECTION_SOURCE = "scripts/fleet-instructions/fleet-tools-section.md"
+SECTION_BEGIN = "<!-- fleet-tools-section:begin (managed by fleet-cli-git-update.py, edit scripts/fleet-instructions) -->"
+SECTION_END = "<!-- fleet-tools-section:end -->"
+# name -> (path under home, create when missing)
+SECTION_TARGETS = {"claude": (".claude/CLAUDE.md", True), "agents": ("AGENTS.md", False)}
 PAUSE_NOTE = b"retired 2026-10-19:  this host runs the tools from git (fleet-cli-git-update.py)\n"
 
 
@@ -92,6 +110,8 @@ def paths(home: Path) -> dict[str, Path]:
         "repo": base / "repo",
         "state": base / "git-state.json",
         "lock": base / "update.lock",
+        "instructions": base / "instructions.json",
+        "backups": base / "instruction-backups",
     }
 
 
@@ -304,6 +324,159 @@ def restore_validated(repo: Path, state: dict) -> None:
         log(f"RESTORED  HEAD to the validated {good[:7]}")
 
 
+def section_text(repo: Path) -> str | None:
+    """The section of the checked-out commit, or None when that commit has none (nothing is written then)."""
+    try:
+        text = (repo / SECTION_SOURCE).read_text()
+    except OSError:
+        return None
+    text = text.strip("\n")
+    return text + "\n" if text.strip() else None
+
+
+def with_block(current: str, block: str) -> str:
+    """`current` with the managed block replaced in place, or appended when it has none.  The block is the last begin
+    marker before the first end marker, so an orphaned begin marker (a hand-edited file) is left alone and the text
+    between it and the block stays;  a begin marker with no end marker after it gets the block appended.  An end
+    marker with no begin marker before it is an orphan:  the marker itself is dropped, or every run would append
+    another copy of the block below it."""
+    while True:
+        end = current.find(SECTION_END)
+        if end < 0 or current.rfind(SECTION_BEGIN, 0, end) >= 0:
+            break
+        current = current[:end] + current[end + len(SECTION_END) :]
+    end = current.find(SECTION_END)
+    begin = current.rfind(SECTION_BEGIN, 0, end) if end >= 0 else -1
+    if begin >= 0 and end >= 0:
+        return current[:begin] + block + current[end + len(SECTION_END) :].lstrip("\n")
+    sep = (
+        ""
+        if not current or current.endswith("\n\n")
+        else ("\n" if current.endswith("\n") else "\n\n")
+    )
+    return current + sep + block
+
+
+def write_text(path: Path, text: str, mode: int | None = None) -> None:
+    if path.parent.is_symlink():
+        raise Failed("unsafe_parent_directory")
+    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".fleet-section-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if mode is not None:
+            os.chmod(temporary, mode)
+        elif path.exists():
+            os.chmod(temporary, stat.S_IMODE(path.stat().st_mode))
+        else:
+            os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+        directory = os.open(path.parent, os.O_RDONLY)
+        try:
+            try:
+                os.fsync(directory)
+            except OSError as exc:
+                # A filesystem that refuses a directory fsync answers EINVAL or
+                # ENOTSUP (the set fleet-tools-doctor.py tolerates):  the replace
+                # already landed, so only those answers are let through.
+                if exc.errno not in (errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP):
+                    raise
+        finally:
+            os.close(directory)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def apply_section(home: Path, repo: Path) -> dict:
+    """Keep the managed Fleet Tools block in the host's instruction files.  Runs on every setup and update, so a failed
+    write is retried next time;  a failure never fails the update."""
+    p = paths(home)
+    text = section_text(repo)
+    if text is None:
+        return {}
+    block = SECTION_BEGIN + "\n" + text + SECTION_END + "\n"
+    digest = hashlib.sha256(block.encode()).hexdigest()
+    try:
+        record = load_state(p["instructions"])
+    except Failed:
+        return {"instructions_error": "state_unreadable"}
+    if record.get("skip") == digest:  # rolled back:  off until the text changes
+        return {}
+    changed, files = [], dict(record.get("files", {}))
+    for name, (rel, create) in SECTION_TARGETS.items():
+        path = home.absolute() / rel
+        try:
+            if path.is_symlink() or (path.exists() and not path.is_file()):
+                continue
+            if not path.exists() and not create:
+                continue
+            current = path.read_text() if path.exists() else ""
+            updated = with_block(current, block)
+            if updated == current:
+                continue
+            private_directory(p["backups"])
+            backup = None
+            if path.exists():
+                backup = (
+                    p["backups"]
+                    / f"{name}.{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.{uuid.uuid4().hex[:6]}"
+                )
+                write_text(backup, current, 0o600)
+            write_text(path, updated)
+            files[name] = {"backup": str(backup) if backup else None, "path": str(path)}
+            changed.append(rel)
+        except OSError:
+            if changed:  # keep the rollback pointers of the files already written
+                record.update(files=files, updated_at=int(time.time()))
+                save_state(p["instructions"], record)
+            return {"instructions_error": "write_failed:" + name, "instructions_written": changed}
+    if changed:
+        record.update(files=files, digest=digest, updated_at=int(time.time()))
+        record.pop("skip", None)
+        save_state(p["instructions"], record)
+        log("INSTRUCTIONS  " + ", ".join(changed))
+        return {"instructions_written": changed}
+    return {}
+
+
+def restore_sections(home: Path) -> dict:
+    """Put the instruction files back as they were before the last managed change (a file the updater created is
+    removed), and keep the block off until the section text changes."""
+    p = paths(home)
+    try:
+        record = load_state(p["instructions"])
+    except Failed:
+        return {"instructions_error": "state_unreadable"}
+    restored, failed = [], []
+    for name, info in sorted(record.get("files", {}).items()):
+        path = Path(info["path"])
+        try:
+            if info.get("backup"):
+                write_text(path, Path(info["backup"]).read_text())
+            else:
+                path.unlink(missing_ok=True)
+        except OSError:
+            failed.append(name)
+            continue
+        restored.append(name)
+    if failed:
+        # Keep the rollback pointers and leave the block on:  a retry must still be
+        # able to restore the files that failed here, so nothing is marked rolled back.
+        result = {"instructions_error": "restore_failed:" + ",".join(failed)}
+        if restored:
+            result["instructions_restored"] = restored
+        return result
+    if record.get("digest"):
+        record.update(skip=record["digest"], files={})
+        save_state(p["instructions"], record)
+    if restored:
+        log("INSTRUCTIONS RESTORED  " + ", ".join(restored))
+    return {"instructions_restored": restored} if restored else {}
+
+
 def wrappers(home: Path, repo: Path, result: dict) -> dict:
     """Every run writes any wrapper the host still lacks, so a failed write is retried next time."""
     written = write_new_wrappers(home, repo)
@@ -314,6 +487,7 @@ def wrappers(home: Path, repo: Path, result: dict) -> dict:
     if refreshed:
         result["wrappers_refreshed"] = refreshed
         log("WRAPPERS REFRESHED  " + ", ".join(refreshed))
+    result.update(apply_section(home, repo))
     return result
 
 
@@ -403,7 +577,12 @@ def rollback(home: Path) -> dict:
         log(
             f"ROLLED-BACK  {current[:7]} -> {previous[:7]}  ({current[:7]} skipped until main moves)"
         )
-        return {"status": "rolled_back", "commit": previous, "bad": current}
+        return {
+            "status": "rolled_back",
+            "commit": previous,
+            "bad": current,
+            **restore_sections(home),
+        }
 
 
 def status(home: Path) -> dict:
@@ -422,13 +601,70 @@ def status(home: Path) -> dict:
     }
 
 
+def instructions(args: argparse.Namespace) -> int:
+    home = args.home
+    p = paths(home)
+    repo = args.repo or p["repo"]
+    try:
+        if args.rollback:
+            with locked_instructions(p):
+                result = restore_sections(home)
+        elif args.check:
+            text = section_text(repo)
+            if text is None:
+                # This commit has no section source:  apply_section writes nothing
+                # and succeeds, so the check passes the same way.
+                print(json.dumps({"status": "ok"}))
+                return 0
+            block = SECTION_BEGIN + "\n" + text + SECTION_END + "\n"
+            target = home.absolute() / SECTION_TARGETS["claude"][0]
+            held = target.is_file() and block in target.read_text()
+            skipped = load_state(p["instructions"]).get("skip") is not None
+            unmanaged = target.is_symlink()  # the writer never writes a symlinked file
+            ok = held or skipped or unmanaged
+            print(json.dumps({"status": "ok" if ok else "missing_block"}))
+            return 0 if ok else 1
+        else:
+            with locked_instructions(p):
+                result = apply_section(home, repo)
+    except Failed as exc:
+        print(json.dumps({"status": "error", "code": str(exc)}))
+        return 2
+    print(
+        json.dumps(
+            {"status": "error" if "instructions_error" in result else "ok", **result},
+            sort_keys=True,
+        )
+    )
+    return 1 if "instructions_error" in result else 0
+
+
+def locked_instructions(p: dict):
+    private_directory(p["base"])
+    return locked(p["base"])
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("command", choices=["setup", "update", "rollback", "status"])
+    parser.add_argument(
+        "command", choices=["setup", "update", "rollback", "status", "instructions"]
+    )
     parser.add_argument("--home", type=Path, default=Path.home())
+    parser.add_argument(
+        "--repo", type=Path, default=None, help="instructions: the checkout to read"
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--check", action="store_true", help="instructions: exit 1 unless the files hold the block"
+    )
+    mode.add_argument(
+        "--rollback", action="store_true", help="instructions: restore the files, block off"
+    )
     args = parser.parse_args(argv)
+    if args.command == "instructions":
+        return instructions(args)
     if args.command == "update":
         # Unlettered-repair tick:  replay the start of this host's chats still showing "??: " - an app-driven
         # chat's hook never runs, so only the scheduled update reaches it.  platform-letter's own stamp

@@ -366,5 +366,159 @@ class SmokeCaseTests(unittest.TestCase):
         self.assertEqual(result.returncode, case[3])
 
 
+class InstructionSectionTests(unittest.TestCase):
+    """The managed Fleet Tools block in ~/.claude/CLAUDE.md and ~/AGENTS.md."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.home = Path(self._tmp.name) / "home"
+        self.repo = Path(self._tmp.name) / "repo"
+        (self.repo / "scripts/fleet-instructions").mkdir(parents=True)
+        self.home.mkdir()
+        self.source = self.repo / U.SECTION_SOURCE
+
+    def put(self, text: str) -> None:
+        self.source.write_text(text)
+
+    def claude(self) -> Path:
+        return self.home / ".claude/CLAUDE.md"
+
+    def test_creates_claude_md_but_not_a_missing_agents_md(self) -> None:
+        self.put("## Fleet Tools\n\n- one\n")
+        result = U.apply_section(self.home, self.repo)
+        self.assertEqual(result["instructions_written"], [".claude/CLAUDE.md"])
+        text = self.claude().read_text()
+        self.assertTrue(text.startswith(U.SECTION_BEGIN) and text.rstrip().endswith(U.SECTION_END))
+        self.assertIn("- one", text)
+        self.assertFalse((self.home / "AGENTS.md").exists())
+
+    def test_text_outside_the_markers_is_kept_and_the_block_is_replaced_in_place(self) -> None:
+        (self.home / "AGENTS.md").write_text("# mine\n\nkeep this\n")
+        self.put("## Fleet Tools\n\n- one\n")
+        U.apply_section(self.home, self.repo)
+        self.put("## Fleet Tools\n\n- two\n")
+        U.apply_section(self.home, self.repo)
+        text = (self.home / "AGENTS.md").read_text()
+        self.assertTrue(text.startswith("# mine\n\nkeep this\n"))
+        self.assertIn("- two", text)
+        self.assertNotIn("- one", text)
+        self.assertEqual(text.count(U.SECTION_BEGIN), 1)
+
+    def test_a_second_run_with_the_same_text_changes_nothing_and_makes_no_backup(self) -> None:
+        self.put("## Fleet Tools\n\n- one\n")
+        U.apply_section(self.home, self.repo)
+        before = self.claude().read_text()
+        backups = sorted(U.paths(self.home)["backups"].glob("*"))
+        self.assertEqual(U.apply_section(self.home, self.repo), {})
+        self.assertEqual(self.claude().read_text(), before)
+        self.assertEqual(sorted(U.paths(self.home)["backups"].glob("*")), backups)
+
+    def test_a_changed_file_is_backed_up_first(self) -> None:
+        (self.home / "AGENTS.md").write_text("original\n")
+        self.put("## Fleet Tools\n\n- one\n")
+        U.apply_section(self.home, self.repo)
+        backups = list(U.paths(self.home)["backups"].glob("agents.*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(), "original\n")
+        self.assertEqual(backups[0].stat().st_mode & 0o777, 0o600)
+
+    def test_rollback_restores_the_files_and_stays_off_until_the_text_changes(self) -> None:
+        (self.home / "AGENTS.md").write_text("original\n")
+        self.put("## Fleet Tools\n\n- one\n")
+        U.apply_section(self.home, self.repo)
+        result = U.restore_sections(self.home)
+        self.assertEqual(sorted(result["instructions_restored"]), ["agents", "claude"])
+        self.assertEqual((self.home / "AGENTS.md").read_text(), "original\n")
+        self.assertFalse(self.claude().exists())  # the updater created it, so it is removed
+        self.assertEqual(U.apply_section(self.home, self.repo), {})
+        self.assertFalse(self.claude().exists())
+        self.put("## Fleet Tools\n\n- two\n")
+        self.assertTrue(U.apply_section(self.home, self.repo))
+        self.assertIn("- two", self.claude().read_text())
+
+    def test_a_commit_without_the_section_file_writes_nothing(self) -> None:
+        self.assertEqual(U.apply_section(self.home, self.repo), {})
+        self.assertFalse(self.claude().exists())
+
+    def test_a_symlinked_instruction_file_is_never_written(self) -> None:
+        target = Path(self._tmp.name) / "elsewhere.md"
+        target.write_text("x\n")
+        self.claude().parent.mkdir()
+        self.claude().symlink_to(target)
+        self.put("## Fleet Tools\n\n- one\n")
+        U.apply_section(self.home, self.repo)
+        self.assertEqual(target.read_text(), "x\n")
+
+    def test_a_begin_marker_without_an_end_keeps_everything_after_it(self) -> None:
+        (self.home / "AGENTS.md").write_text(U.SECTION_BEGIN + "\nhand text\n")
+        self.put("## Fleet Tools\n\n- one\n")
+        U.apply_section(self.home, self.repo)
+        text = (self.home / "AGENTS.md").read_text()
+        self.assertIn("hand text", text)
+        self.assertIn("- one", text)
+
+    def test_an_orphaned_begin_marker_before_a_full_block_keeps_the_text_between(self) -> None:
+        (self.home / "AGENTS.md").write_text(
+            U.SECTION_BEGIN + "\nhand text\n" + U.SECTION_BEGIN + "\n- old\n" + U.SECTION_END + "\ntail\n"
+        )
+        self.put("## Fleet Tools\n\n- one\n")
+        U.apply_section(self.home, self.repo)
+        text = (self.home / "AGENTS.md").read_text()
+        self.assertIn("hand text", text)
+        self.assertIn("- one", text)
+        self.assertNotIn("- old", text)
+        self.assertIn("tail", text)
+
+    def test_an_orphaned_end_marker_does_not_stack_another_block_on_every_run(self) -> None:
+        (self.home / "AGENTS.md").write_text("hand text\n" + U.SECTION_END + "\n")
+        self.put("## Fleet Tools\n\n- one\n")
+        U.apply_section(self.home, self.repo)
+        text = (self.home / "AGENTS.md").read_text()
+        self.assertIn("hand text", text)
+        self.assertEqual(text.count(U.SECTION_END), 1)
+        self.assertEqual(U.apply_section(self.home, self.repo), {})
+        self.assertEqual((self.home / "AGENTS.md").read_text(), text)
+
+    def test_a_failed_write_keeps_the_rollback_pointer_of_the_file_already_written(self) -> None:
+        (self.home / "AGENTS.md").write_text("original\n")
+        self.put("## Fleet Tools\n\n- one\n")
+        real, targets = U.write_text, []
+
+        def flaky(path, text, mode=None):
+            if path.parent != U.paths(self.home)["backups"]:
+                targets.append(path)
+                if len(targets) == 2:
+                    raise OSError("disk")
+            return real(path, text, mode)
+
+        with mock.patch.object(U, "write_text", flaky):
+            result = U.apply_section(self.home, self.repo)
+        self.assertTrue(result["instructions_error"].startswith("write_failed:"))
+        record = U.load_state(U.paths(self.home)["instructions"])
+        self.assertEqual(len(record["files"]), 1)
+        U.restore_sections(self.home)
+
+    def test_the_tracked_section_text_names_the_identity_rule(self) -> None:
+        text = (HERE / "fleet-instructions/fleet-tools-section.md").read_text()
+        self.assertIn('{"identity": "CLAUDE"}', text)
+        self.assertIn("identities", text)
+
+    def test_the_instructions_command_applies_checks_and_rolls_back(self) -> None:
+        self.put("## Fleet Tools\n\n- one\n")
+        base = ["--home", str(self.home), "--repo", str(self.repo)]
+        self.assertEqual(U.main(["instructions", *base]), 0)
+        self.assertIn("- one", self.claude().read_text())
+        self.assertEqual(U.main(["instructions", *base, "--check"]), 0)
+        self.put("## Fleet Tools\n\n- two\n")
+        self.assertEqual(U.main(["instructions", *base, "--check"]), 1)
+        self.assertEqual(U.main(["instructions", *base]), 0)
+        self.assertEqual(U.main(["instructions", *base, "--check"]), 0)
+        self.assertEqual(U.main(["instructions", "--home", str(self.home), "--rollback"]), 0)
+        self.assertEqual(
+            U.main(["instructions", *base, "--check"]), 0
+        )  # off on purpose after a rollback
+
+
 if __name__ == "__main__":
     unittest.main()
