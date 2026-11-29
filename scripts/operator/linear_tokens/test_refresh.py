@@ -51,6 +51,8 @@ class SeatScopeTests(unittest.TestCase):
 
         R.mint("DUET", loader, post)
         self.assertEqual(seen["scope"], "read,write,app:assignable")
+        R.mint("BF-TRADER", loader, post)
+        self.assertEqual(seen["scope"], "read,write,app:assignable")
         R.mint("ZC", loader, post)
         self.assertEqual(seen["scope"], R.SCOPE)
 
