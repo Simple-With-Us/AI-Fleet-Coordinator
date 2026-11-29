@@ -844,7 +844,7 @@ def resolve_routine(
                 "routine_not_configured",
                 "environment variable not set: %s" % cfg.bot_email_env,
             )
-        if any(ch in email for ch in "\r\n\x00 "):
+        if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in email):
             return (
                 None,
                 "routine_not_configured",

@@ -597,7 +597,7 @@ def merge_routine_env(seats, env, home, *, fetch=None):
         routine = getattr(runner.cfg, "routine", None)
         if routine is not None:
             names.extend((routine.url_env, routine.key_env))
-            if getattr(routine, "bot_email_env", None):
+            if getattr(routine, "bot_email_env", None) and not env.get(routine.bot_email_env):
                 names.append(routine.bot_email_env)
     if not names:
         return []
@@ -5482,7 +5482,9 @@ class Daemon:
                 )
                 if len(data) <= A.ROUTINE_MAX_BODY or limit <= 256:
                     break
-                limit = max(256, limit - (len(data) - A.ROUTINE_MAX_BODY) - 64)
+                # a character is one to four bytes: shed a quarter of the byte overflow at least,
+                # so the loop converges without cutting far more than the body needs
+                limit = max(256, limit - (len(data) - A.ROUTINE_MAX_BODY) // 4 - 16)
         else:
             data = A.routine_bytes(body)
         while held is not None and held["items"] and len(data) > A.ROUTINE_MAX_BODY:

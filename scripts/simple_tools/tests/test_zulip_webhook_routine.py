@@ -55,6 +55,8 @@ class BodyTests(unittest.TestCase):
         target, why, detail = A.resolve_routine(cfg, env)
         self.assertEqual((target, why), (None, "routine_not_configured"))
         self.assertNotIn("not set", detail)
+        target, why, detail = A.resolve_routine(cfg, dict(env, B="a\tb@example.test"))
+        self.assertEqual((target, why), (None, "routine_not_configured"))
 
     def test_a_missing_time_falls_back_to_now(self):
         b = A.zulip_webhook_body(row=row(ts=None), token=TOKEN, bot_email=EMAIL, now=1790000500.0)
@@ -89,6 +91,11 @@ class ConfigTests(unittest.TestCase):
     def test_valid_shape(self):
         self.assertEqual(self.problems({"payload": "zulip-webhook", "auth": "body-token"}), [])
 
+    def test_the_bot_email_defaults_to_the_seat_bot_email_name(self):
+        out: list[str] = []
+        cfg = C._routine("WISE", {"payload": "zulip-webhook", "auth": "body-token"}, out)
+        self.assertEqual(cfg.bot_email_env, "WISE_BOT_EMAIL")
+
     def test_payload_and_auth_must_go_together(self):
         self.assertTrue(self.problems({"payload": "zulip-webhook", "auth": "bearer"}))
         self.assertTrue(self.problems({"auth": "body-token"}))
@@ -114,6 +121,9 @@ class MergeEnvTests(unittest.TestCase):
         names = D.merge_routine_env({"WISE": NS(cfg=NS(routine=cfg))}, env, "/nonexistent", fetch=fetch)
         self.assertEqual(sorted(names), ["B", "K", "U"])
         self.assertEqual(env.get("B"), "v-B")
+        asked.clear()
+        D.merge_routine_env({"WISE": NS(cfg=NS(routine=cfg))}, {"B": "already@example.test"}, "/nonexistent", fetch=fetch)
+        self.assertNotIn("B", asked[0], "a bot email the loader already put in the environment is not fetched again")
 
 
 class WakeTests(DaemonHarness):

@@ -146,7 +146,7 @@ ENVIRONMENT = "prod"
 RETIRED_KNOBS = ("INFISICAL_SECRET_PATH", "INFISICAL_ENVIRONMENT")
 #: Every per-seat name, for any seat:  none of them may come from the container.
 SEAT_NAME_RE = re.compile(
-    r"ZULIP_(?:OUTGOING_|ALERT_)?[A-Z0-9_]+_(?:EMAIL|API_KEY|TOKEN|ENDPOINT|KEY)|[A-Z0-9_]+_ROUTINE_(?:URL|KEY)"
+    r"ZULIP_(?:OUTGOING_|ALERT_)?[A-Z0-9_]+_(?:EMAIL|API_KEY|TOKEN|ENDPOINT|KEY)|[A-Z0-9_]+_ROUTINE_(?:URL|KEY)|[A-Z0-9_]+_BOT_EMAIL"
 )
 # The Operator's notes-queue keys (AFC-486, docs/protocols/operator-notes.md), read from their own folder.
 OPERATOR_PATH = "/operator"
@@ -243,6 +243,9 @@ def allowed_names(codes: set[str]) -> set[str]:
             "ZULIP_ALERT_%s_KEY" % code,
             "%s_ROUTINE_URL" % code,
             "%s_ROUTINE_KEY" % code,
+            # The seat's own bot address for a zulip-webhook routine (the Operator email wakes):
+            # the address the receiving relay holds for that seat.
+            "%s_BOT_EMAIL" % code,
             # A seat's own legacy bridge, when it still has one, is named under its own name
             # and never under the seat's routine name:  the router's front and the bridge are
             # two names, so a rollback has a URL to point at.
@@ -749,6 +752,8 @@ def seat_value_usable(name: str, value: str) -> bool:
         return bool(re.fullmatch(r"[!-~]{32,4096}", _strip_quotes(value)))
     if name.endswith("_ROUTINE_URL"):
         return routine_url_usable(_strip_quotes(value))
+    if name.endswith("_BOT_EMAIL"):
+        return bool(re.fullmatch(r"[^\s\x00-\x1f\x7f@]+@[^\s\x00-\x1f\x7f@]+", _strip_quotes(value)))
     return True
 
 
