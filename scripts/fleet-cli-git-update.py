@@ -17,6 +17,10 @@ Commands:
             fleet-cli-git-update systemd unit:  started by GitHub on a merge to main, and hourly.
   rollback  go back to the previous good commit and skip the current one until main moves.
   status    the live commit, the previous one, and any skipped commit, as JSON.
+  instructions [--repo DIR] [--check | --rollback]
+            apply (or verify, or roll back) only the instruction section below, from DIR (default:  the host's
+            checkout).  The Mac runs it from scripts/mac-deploy.py (deploy/mac/installs.toml, unit
+            fleet-instructions) so a merge to main reaches the Mac as it reaches the server.
 
 Instruction section:  every setup and update also keeps one managed block, the Fleet Tools section in
 scripts/fleet-instructions/fleet-tools-section.md of the checked-out commit, between marker lines in
@@ -336,11 +340,7 @@ def with_block(current: str, block: str) -> str:
     end = current.find(SECTION_END, begin) if begin >= 0 else -1
     if begin >= 0 and end >= 0:
         return current[:begin] + block + current[end + len(SECTION_END) :].lstrip("\n")
-    sep = (
-        ""
-        if not current or current.endswith("\n\n")
-        else ("\n" if current.endswith("\n") else "\n\n")
-    )
+    sep = "" if not current or current.endswith("\n\n") else ("\n" if current.endswith("\n") else "\n\n")
     return current + sep + block
 
 
@@ -391,10 +391,7 @@ def apply_section(home: Path, repo: Path) -> dict:
             private_directory(p["backups"])
             backup = None
             if path.exists():
-                backup = (
-                    p["backups"]
-                    / f"{name}.{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.{uuid.uuid4().hex[:6]}"
-                )
+                backup = p["backups"] / f"{name}.{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.{uuid.uuid4().hex[:6]}"
                 backup.write_text(current)
                 backup.chmod(0o600)
             write_text(path, updated)
@@ -535,12 +532,7 @@ def rollback(home: Path) -> dict:
         log(
             f"ROLLED-BACK  {current[:7]} -> {previous[:7]}  ({current[:7]} skipped until main moves)"
         )
-        return {
-            "status": "rolled_back",
-            "commit": previous,
-            "bad": current,
-            **restore_sections(home),
-        }
+        return {"status": "rolled_back", "commit": previous, "bad": current, **restore_sections(home)}
 
 
 def status(home: Path) -> dict:
@@ -559,13 +551,50 @@ def status(home: Path) -> dict:
     }
 
 
+def instructions(args: argparse.Namespace) -> int:
+    home = args.home
+    p = paths(home)
+    repo = args.repo or p["repo"]
+    try:
+        if args.rollback:
+            with locked_instructions(p):
+                result = restore_sections(home)
+        elif args.check:
+            text = section_text(repo)
+            block = None if text is None else SECTION_BEGIN + "\n" + text + SECTION_END + "\n"
+            target = home.absolute() / SECTION_TARGETS["claude"][0]
+            held = block is not None and target.is_file() and block in target.read_text()
+            skipped = load_state(p["instructions"]).get("skip") is not None
+            print(json.dumps({"status": "ok" if held or skipped else "missing_block"}))
+            return 0 if held or skipped else 1
+        else:
+            with locked_instructions(p):
+                result = apply_section(home, repo)
+    except Failed as exc:
+        print(json.dumps({"status": "error", "code": str(exc)}))
+        return 2
+    print(json.dumps({"status": "error" if "instructions_error" in result else "ok", **result}, sort_keys=True))
+    return 1 if "instructions_error" in result else 0
+
+
+def locked_instructions(p: dict):
+    private_directory(p["base"])
+    return locked(p["base"])
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("command", choices=["setup", "update", "rollback", "status"])
+    parser.add_argument("command", choices=["setup", "update", "rollback", "status", "instructions"])
     parser.add_argument("--home", type=Path, default=Path.home())
+    parser.add_argument("--repo", type=Path, default=None, help="instructions: the checkout to read")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="instructions: exit 1 unless the files hold the block")
+    mode.add_argument("--rollback", action="store_true", help="instructions: restore the files, block off")
     args = parser.parse_args(argv)
+    if args.command == "instructions":
+        return instructions(args)
     if args.command == "update":
         # Unlettered-repair tick:  replay the start of this host's chats still showing "??: " - an app-driven
         # chat's hook never runs, so only the scheduled update reaches it.  platform-letter's own stamp

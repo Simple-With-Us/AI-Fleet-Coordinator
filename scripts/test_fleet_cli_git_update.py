@@ -463,6 +463,19 @@ class InstructionSectionTests(unittest.TestCase):
         self.assertIn('{"identity": "CLAUDE"}', text)
         self.assertIn("identities", text)
 
+    def test_the_instructions_command_applies_checks_and_rolls_back(self) -> None:
+        self.put("## Fleet Tools\n\n- one\n")
+        base = ["--home", str(self.home), "--repo", str(self.repo)]
+        self.assertEqual(U.main(["instructions", *base]), 0)
+        self.assertIn("- one", self.claude().read_text())
+        self.assertEqual(U.main(["instructions", *base, "--check"]), 0)
+        self.put("## Fleet Tools\n\n- two\n")
+        self.assertEqual(U.main(["instructions", *base, "--check"]), 1)
+        self.assertEqual(U.main(["instructions", *base]), 0)
+        self.assertEqual(U.main(["instructions", *base, "--check"]), 0)
+        self.assertEqual(U.main(["instructions", "--home", str(self.home), "--rollback"]), 0)
+        self.assertEqual(U.main(["instructions", *base, "--check"]), 0)  # off on purpose after a rollback
+
 
 if __name__ == "__main__":
     unittest.main()
