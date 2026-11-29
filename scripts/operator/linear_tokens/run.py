@@ -26,7 +26,6 @@ except ImportError:  # run as a script or from the tests' directory
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import refresh as R
 
-DEFAULT_CACHE = "~/.secrets/Linear/cache"
 DEFAULT_STATUS = "~/.local/state/fleet-tools/linear-token-status.json"
 DEFAULT_FOLDER = "/linear"
 PROJECT_ENV = "OPERATOR_LINEAR_INFISICAL_PROJECT"
@@ -52,8 +51,8 @@ def cache_seats(cache_dir):
     return out
 
 
-def infisical_loader(env, fetch=None):
-    """Return loader(seat) -> (client_id, secret), reading the folder once."""
+def infisical_loader(env, seats, fetch=None):
+    """Return loader(seat) -> (client_id, secret), reading only the named seat pairs, once."""
     project = env.get(PROJECT_ENV, "").strip()
     if not project:
         raise Refusal("Infisical project not configured (" + PROJECT_ENV + ")")
@@ -63,8 +62,13 @@ def infisical_loader(env, fetch=None):
         import fleet_infisical
 
         fetch = fleet_infisical.fetch_project
+    names = sorted(
+        "LINEAR_" + R.seat_code(s).replace("-", "_") + suffix
+        for s in seats
+        for suffix in ("_CLIENT_ID", "_CLIENT_SECRET")
+    )
     try:
-        values = fetch(project, folder, env)
+        values = fetch(project, folder, env, names=names)
     except Exception as e:  # the message could carry a credential: report the type only
         raise Refusal("Infisical read refused: " + type(e).__name__)
 
@@ -77,13 +81,24 @@ def infisical_loader(env, fetch=None):
 
 def write_status(path, report):
     p = Path(path).expanduser()
+    if p.parent.is_symlink():
+        raise OSError("status directory is a symlink")
     p.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if p.parent.is_symlink():
+        raise OSError("status directory is a symlink")
     fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=".linear-token-status.")
     try:
         with os.fdopen(fd, "w") as f:
             f.write(json.dumps(report, indent=1, sort_keys=True) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
         os.chmod(tmp, 0o600)
         os.replace(tmp, p)
+        dfd = os.open(p.parent, os.O_RDONLY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -96,18 +111,25 @@ def run(argv=None, env=None, post=R.default_post, fetch=None, now=None):
     env = os.environ if env is None else env
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--apply", action="store_true", help="mint and write tokens (default: dry run)")
-    ap.add_argument("--cache-dir", default=env.get(CACHE_ENV) or DEFAULT_CACHE)
+    ap.add_argument("--cache-dir", default=env.get(CACHE_ENV) or "")
     ap.add_argument("--status-path", default=env.get(STATUS_ENV) or DEFAULT_STATUS)
     ap.add_argument("--seats", default="", help="comma list; default: seats with a cached token file")
     a = ap.parse_args(argv)
+    if not a.cache_dir:
+        print("refused: no cache directory (--cache-dir or " + CACHE_ENV + ")")
+        return 2
     cache_dir = Path(a.cache_dir).expanduser()
-    seats = [R.seat_code(s) for s in a.seats.split(",") if s.strip()] or cache_seats(cache_dir)
+    try:
+        seats = [R.seat_code(s.strip()) for s in a.seats.split(",") if s.strip()] or cache_seats(cache_dir)
+    except R.LinearTokenError:
+        print("refused: --seats holds an invalid seat code")
+        return 2
     seats = [s for s in seats if s not in R.SKIP_SEATS]
     now = time.time() if now is None else now
     results, code = {}, 0
     try:
         if a.apply:
-            loader = infisical_loader(env, fetch)
+            loader = infisical_loader(env, seats, fetch)
             results = R.refresh_all(seats, cache_dir, loader, post, now)
         else:
             results = {
