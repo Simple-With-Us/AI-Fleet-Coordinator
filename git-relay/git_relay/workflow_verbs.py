@@ -2364,6 +2364,23 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             raise Refused("seat repository scope cannot be expressed as a bounded search")
         return " ".join(f"repo:{name}" for name in sorted(exact))
 
+    def _owner_list_bearer(self):
+        """metadata:read token for the whole installation (seat tokens cover one repository).
+
+        Falls back to the seat's own token when the mint is unavailable, which keeps the
+        old one-repository answer rather than failing the read.
+        """
+        elevation = getattr(self, "_elevation", None)
+        minter = elevation[0] if elevation else None
+        mint = getattr(minter, "token_for_owner_metadata", None)
+        if mint is None:
+            return self.bearer
+        try:
+            token, _ = mint(elevation[1], self.repo)
+        except Exception:
+            return self.bearer
+        return token or self.bearer
+
     def _installation_repositories(self):
         # One bounded scan of the installation's pages, cached briefly per
         # installation (see _INSTALLATION_REPOS_CACHE). Validation is unchanged
@@ -2374,12 +2391,18 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             entry = _INSTALLATION_REPOS_CACHE.get(key)
         if entry is not None and now - entry[0] < _INSTALLATION_REPOS_TTL_S:
             return entry[1]
+        wide = self._owner_list_bearer()
         rows = []
         upstream_page = 0
         exhausted = False
         while not exhausted and upstream_page < 10:
             upstream_page += 1
-            data = self._get(f"/installation/repositories?per_page={MAX_PAGE}&page={upstream_page}")
+            path = f"/installation/repositories?per_page={MAX_PAGE}&page={upstream_page}"
+            data = (
+                self._get(path)
+                if wide == self.bearer
+                else self.client._call("GET", path, None, bearer=wide)
+            )
             if (
                 not isinstance(data, dict)
                 or type(data.get("total_count")) is not int

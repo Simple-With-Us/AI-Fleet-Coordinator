@@ -105,6 +105,63 @@ class RepoAdminReadTests(unittest.TestCase):
         self.assertEqual(out["repositories"][0]["default_branch"], "main")
         self.assertFalse(out["has_more"])
 
+    def test_repo_list_uses_the_owner_wide_read_token_when_the_minter_has_one(self):
+        class Wide(Minter):
+            def token_for_owner_metadata(self, slug, repo):
+                self.calls.append((slug, repo, "owner-wide"))
+                return "owner-wide-bearer", 0
+
+        other = dict(REPO_ITEM, id=12, full_name="Simple-With-Us/Other")
+        client = Client({"total_count": 2, "repositories": [REPO_ITEM, other]})
+        ceiling = {**CEILING, "metadata": "read"}
+        handle = WorkflowVerbs.for_action(
+            client,
+            Policy(ceiling, repos=(REPO, "Simple-With-Us/Other")),
+            Wide(),
+            "swu-wise",
+            "wf_repo_list",
+            REPO,
+        )
+        out = handle.run("wf_repo_list", {"repo": REPO})
+        self.assertEqual(client.calls[0][3], "owner-wide-bearer")
+        self.assertEqual(out["total_count"], 2)
+
+    def test_repo_list_keeps_the_seat_allowlist_with_the_owner_wide_token(self):
+        class Wide(Minter):
+            def token_for_owner_metadata(self, slug, repo):
+                return "owner-wide-bearer", 0
+
+        other = dict(REPO_ITEM, id=12, full_name="Simple-With-Us/Other")
+        client = Client({"total_count": 2, "repositories": [REPO_ITEM, other]})
+        handle = WorkflowVerbs.for_action(
+            client,
+            Policy({**CEILING, "metadata": "read"}, repos=(REPO,)),
+            Wide(),
+            "swu-wise",
+            "wf_repo_list",
+            REPO,
+        )
+        out = handle.run("wf_repo_list", {"repo": REPO})
+        self.assertEqual([r["full_name"] for r in out["repositories"]], [REPO])
+
+    def test_repo_list_falls_back_to_the_seat_token_when_the_wide_mint_fails(self):
+        class Broken(Minter):
+            def token_for_owner_metadata(self, slug, repo):
+                raise RuntimeError("secret detail")
+
+        client = Client({"total_count": 1, "repositories": [REPO_ITEM]})
+        handle = WorkflowVerbs.for_action(
+            client,
+            Policy({**CEILING, "metadata": "read"}, repos=(REPO,)),
+            Broken(),
+            "swu-wise",
+            "wf_repo_list",
+            REPO,
+        )
+        out = handle.run("wf_repo_list", {"repo": REPO})
+        self.assertEqual(client.calls[0][3], "opaque-installation-bearer")
+        self.assertEqual(out["total_count"], 1)
+
     def test_repo_list_allows_empty_default_branch(self):
         item = dict(REPO_ITEM, default_branch="")
         out, _ = self.run_action("wf_repo_list", {}, {"total_count": 1, "repositories": [item]})
