@@ -19,15 +19,28 @@ This transaction replaces only the relay's full-text secret scanner,
 | Image | SHA-256 |
 |---|---|
 | Before (installed image this package expects) | `e5fa39aacb8e785ee7746886b568b21529f67adc01ea254fb6ef99bf7570bdeb` |
-| After (reviewed candidate) | `558413434fee160b2dab458d0bbd4455f97cebef4ebacea3e819a406ca24c508` |
+| After (reviewed candidate) | `b8c4e94fae4e66c06cf263687153c80edb19fa9ada46330587f4a640bbcf12ac` |
 
 The before image is `patch_secretscan.py` on main at `240cdaa5`, the parent
-of the twin fix's merge; the after image is the fixed file from that merge.
-Nothing else changes: the finite recovery engine closure in the
+of the twin fix's merge; the after image is the file on main at `28810127`
+(the twin fix's merge commit): the carve-out plus the private-key-body
+detector a parallel change added to the same file, re-validated on the
+bearer battery before the pin was refreshed. Nothing else changes: the
+finite recovery engine closure in the
 runner package is pinned byte-for-byte to the engine modules on main, and the
 runtime proof pins the execution-time policy digest, so a policy file that
 differs from the one observed at build time aborts the attempt instead of
 deploying against a different policy.
+
+## Ordering
+
+This transaction is safe to run before or after `secretscan-bearer-2635`:
+this module imports nothing from the full-text scanner. The reverse is not
+true for images newer than the secretscan package's pinned AFTER — current
+main's `secret_scan.py` imports `_PRIVATE_KEY_BODY` from this module, so a
+future refresh of that package's AFTER beyond its pinned image requires
+this transaction (at an image that defines `_PRIVATE_KEY_BODY`, as the
+AFTER here does) to have run first.
 
 ## The change
 
