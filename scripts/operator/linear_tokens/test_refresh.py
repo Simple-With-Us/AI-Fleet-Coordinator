@@ -4,6 +4,7 @@ import stat
 import tempfile
 import time
 import unittest
+import urllib.parse
 
 import refresh as R
 
@@ -32,6 +33,22 @@ def fake_post(
 
 def loader(seat):
     return ("id-" + seat, "secret-" + seat)
+
+
+class SeatScopeTests(unittest.TestCase):
+    def test_duet_mints_its_own_least_scope_like_the_worker(self):
+        seen = {}
+
+        def post(url, data, headers):
+            if url == R.TOKEN_URL:
+                seen["scope"] = urllib.parse.parse_qs(data.decode())["scope"][0]
+                return {"access_token": "t", "expires_in": 2591999, "scope": "read write app:assignable"}
+            return {"data": {"viewer": {"name": "Bot"}}}
+
+        R.mint("DUET", loader, post)
+        self.assertEqual(seen["scope"], "read,write,app:assignable")
+        R.mint("ZC", loader, post)
+        self.assertEqual(seen["scope"], R.SCOPE)
 
 
 class RefreshTests(unittest.TestCase):
