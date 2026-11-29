@@ -474,7 +474,9 @@ class InstructionSectionTests(unittest.TestCase):
         self.assertEqual(U.main(["instructions", *base]), 0)
         self.assertEqual(U.main(["instructions", *base, "--check"]), 0)
         self.assertEqual(U.main(["instructions", "--home", str(self.home), "--rollback"]), 0)
-        self.assertEqual(U.main(["instructions", *base, "--check"]), 0)  # off on purpose after a rollback
+        self.assertEqual(
+            U.main(["instructions", *base, "--check"]), 0
+        )  # off on purpose after a rollback
 
 
 if __name__ == "__main__":

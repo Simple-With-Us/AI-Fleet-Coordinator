@@ -340,7 +340,11 @@ def with_block(current: str, block: str) -> str:
     end = current.find(SECTION_END, begin) if begin >= 0 else -1
     if begin >= 0 and end >= 0:
         return current[:begin] + block + current[end + len(SECTION_END) :].lstrip("\n")
-    sep = "" if not current or current.endswith("\n\n") else ("\n" if current.endswith("\n") else "\n\n")
+    sep = (
+        ""
+        if not current or current.endswith("\n\n")
+        else ("\n" if current.endswith("\n") else "\n\n")
+    )
     return current + sep + block
 
 
@@ -391,7 +395,10 @@ def apply_section(home: Path, repo: Path) -> dict:
             private_directory(p["backups"])
             backup = None
             if path.exists():
-                backup = p["backups"] / f"{name}.{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.{uuid.uuid4().hex[:6]}"
+                backup = (
+                    p["backups"]
+                    / f"{name}.{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.{uuid.uuid4().hex[:6]}"
+                )
                 backup.write_text(current)
                 backup.chmod(0o600)
             write_text(path, updated)
@@ -532,7 +539,12 @@ def rollback(home: Path) -> dict:
         log(
             f"ROLLED-BACK  {current[:7]} -> {previous[:7]}  ({current[:7]} skipped until main moves)"
         )
-        return {"status": "rolled_back", "commit": previous, "bad": current, **restore_sections(home)}
+        return {
+            "status": "rolled_back",
+            "commit": previous,
+            "bad": current,
+            **restore_sections(home),
+        }
 
 
 def status(home: Path) -> dict:
@@ -573,7 +585,12 @@ def instructions(args: argparse.Namespace) -> int:
     except Failed as exc:
         print(json.dumps({"status": "error", "code": str(exc)}))
         return 2
-    print(json.dumps({"status": "error" if "instructions_error" in result else "ok", **result}, sort_keys=True))
+    print(
+        json.dumps(
+            {"status": "error" if "instructions_error" in result else "ok", **result},
+            sort_keys=True,
+        )
+    )
     return 1 if "instructions_error" in result else 0
 
 
@@ -586,12 +603,20 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("command", choices=["setup", "update", "rollback", "status", "instructions"])
+    parser.add_argument(
+        "command", choices=["setup", "update", "rollback", "status", "instructions"]
+    )
     parser.add_argument("--home", type=Path, default=Path.home())
-    parser.add_argument("--repo", type=Path, default=None, help="instructions: the checkout to read")
+    parser.add_argument(
+        "--repo", type=Path, default=None, help="instructions: the checkout to read"
+    )
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true", help="instructions: exit 1 unless the files hold the block")
-    mode.add_argument("--rollback", action="store_true", help="instructions: restore the files, block off")
+    mode.add_argument(
+        "--check", action="store_true", help="instructions: exit 1 unless the files hold the block"
+    )
+    mode.add_argument(
+        "--rollback", action="store_true", help="instructions: restore the files, block off"
+    )
     args = parser.parse_args(argv)
     if args.command == "instructions":
         return instructions(args)
