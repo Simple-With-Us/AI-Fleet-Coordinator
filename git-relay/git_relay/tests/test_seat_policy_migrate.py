@@ -272,12 +272,34 @@ class MigrateTests(unittest.TestCase):
             self.assertEqual(self.config.read_bytes(), before)
         self.assertFalse(os.path.lexists(self.backing))
 
-    def test_static_token_seat_refuses(self):
-        policy = {"swu-old": {**ROW, "token": "x"}}
-        self.seats.write_text(json.dumps(policy))
+    def test_mixed_auth_policy_preserved_without_secret_output(self):
+        secret = "synthetic-operator-private-token"
+        policy = {
+            "swu-old": dict(ROW),
+            "swu-operator": {
+                **ROW,
+                "app_slug": "swu-operator",
+                "identity": "OPERATOR",
+                "auth": "token",
+                "token": secret,
+            },
+        }
+        original = (json.dumps(policy, indent=3) + "\n").encode()
+        self.seats.write_bytes(original)
         self.args.expect_digest = sp.canonical_digest(policy)
-        self._refused()
-        self.assertFalse(os.path.lexists(self.backing))
+        for fn in (mg.plan, mg.apply):
+            rc, output = self.run_cmd(fn)
+            self.assertEqual(rc, 0, output)
+            self.assertNotIn(secret, output)
+        self.assertEqual(Path(self.backing).read_bytes(), original)
+        self.assertEqual(self.seats.read_bytes(), original)
+        served = Path(self.host.credentials_root) / UNIT / sp.SEATS_CREDENTIAL
+        self.assertEqual(served.read_bytes(), original)
+        rc, output = self.run_cmd(mg.recover)
+        self.assertEqual(rc, 0, output)
+        self.assertNotIn(secret, output)
+        self.assertEqual(self.config.read_bytes(), self.config_bytes)
+        self.assertEqual(self.seats.read_bytes(), original)
 
     def test_already_on_credential_refuses(self):
         self.host._dropin().parent.mkdir(parents=True)
