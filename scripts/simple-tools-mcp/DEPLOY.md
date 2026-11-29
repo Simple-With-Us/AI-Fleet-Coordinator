@@ -58,8 +58,8 @@ nowhere, which every mode answers the same way, so `required` changes nothing
 that works.  A fallback event names the Infisical record that is missing and
 the binding that served it, and either the record is created or the binding
 was serving a capability that is meant to go.  Absent reads do not hold the
-gate:  the wake keys of GROK-WEB (disregarded for wakes since Nov 29, 2026) and
-WISE, which neither a binding nor an Infisical record holds (so those seats
+gate:  the wake keys of GROK-WEB (disregarded for wakes since Nov 29, 2026),
+ECHO and WISE, which neither a binding nor an Infisical record holds (so those seats
 get no events), and the FleetLink tokens of MA
 and JET-CHAT, which have none (so those seats keep the agent secret with
 `X-Fleet-Seat`, as on main).
