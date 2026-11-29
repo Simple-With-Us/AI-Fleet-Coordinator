@@ -100,3 +100,13 @@ class ReceiptTests(Test):
   t,w=self.fixture()
   with patch.object(m,'read_config',side_effect=FileNotFoundError):self.assertEqual(m.deliver('/none',t,w,'local').outcome,'failed')
   self.assertEqual(m.deliver('/none',t,replace(w,require_generation=3),'local').outcome,'refused')
+
+class PreflightReceiptTests(ReceiptTests):
+ def test_preflight_stages_retry_without_content(self):
+  for stage in ('target-discovery','target-readability'):
+   result=self.reply(dict(state='retry',code='native-preflight-unavailable',stage=stage))
+   self.assertEqual(result.outcome,'failed');self.assertEqual(result.code,WR.REGISTRY_UNAVAILABLE)
+   self.assertEqual(result.note,'native-preflight-'+stage)
+ def test_unknown_preflight_stage_remains_unknown(self):
+  result=self.reply(dict(state='retry',code='native-preflight-unavailable',stage='after-send'))
+  self.assertEqual(result.outcome,'unknown')

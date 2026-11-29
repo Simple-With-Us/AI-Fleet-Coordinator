@@ -117,6 +117,9 @@ def deliver(socket_path, target, wake, source_server_id, *, connect=socket.socke
         state = result.get("state")
         if state == "retry" and result.get("code") == "owner-source-unavailable":
             return WR.Delivery("failed", "official-extension", code=WR.REGISTRY_UNAVAILABLE)
+        if state == "retry" and result.get("code") == "native-preflight-unavailable" and result.get("stage") in {"target-discovery", "target-readability"}:
+            return WR.Delivery("failed", "official-extension", code=WR.REGISTRY_UNAVAILABLE,
+                note="native-preflight-" + result["stage"])
         identity_ok = (result.get("pluginId") == PLUGIN_ID and result.get("wakeId") == wake.wake_id
             and result.get("sessionId") == target.session_id and isinstance(result.get("sourceServerId"),str) and bool(result.get("sourceServerId")) and result.get("sourceServerId")==source_server_id)
         expected = (
