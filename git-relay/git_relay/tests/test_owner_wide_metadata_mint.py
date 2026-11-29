@@ -5,7 +5,7 @@ import unittest
 
 from git_relay.app_tokens import AppTokenError, AppTokenMinter
 
-REPO = "Simple-With-Us/AI-Fleet-Coordinator"
+REPO = "Fixture-Org/Fixture-Repo"
 INSTALL_POST = re.compile(r"/app/installations/(\d+)/[a-z_]+")
 
 
@@ -23,7 +23,7 @@ class OwnerWideMetadataTests(unittest.TestCase):
             if path == "/app":
                 return {"id": 5380164}
             if path.endswith("/installation"):
-                return {"id": 7, "suspended_at": None, "account": {"login": "Simple-With-Us"}}
+                return {"id": 7, "suspended_at": None, "account": {"login": "Fixture-Org"}}
             if method == "POST" and INSTALL_POST.fullmatch(path):
                 return {
                     "token": "mock-owner-result",
