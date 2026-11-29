@@ -93,8 +93,8 @@ Claude.ai refuses a second connector with the same server URL, so CLAUDE and DUE
 - Add the connector once, using the one shared client.  The sign-in does not limit who the session can act as.
 - A grant for either seat may act as either (`allowedIdentities` in `src/delegated-identities.js`).  Nothing else
   joins them: no other seat and no GB bot.
-- Every call names who is acting.  Writes without `identity` are refused (`identity_required`); reads without it
-  use the granted seat.  In a Duet session say `identity: DUET`, in a Claude session `identity: CLAUDE`.
+- Every call passes the tool argument `identity` with `"CLAUDE"` or `"DUET"` (your own name).  Writes without it are refused
+  (`identity_required`); reads without it act as the granted seat.
 - The peer is acted as with its own server-held bot key, verified as that bot on every call, and the audit row
   records the grant's seat and the claimed identity.
 - Access is the same for both identities, so naming one is about which account a post or action appears under.
