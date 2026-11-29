@@ -1702,6 +1702,24 @@ class PartitionTests(ServerHarness):
                         "",
                     ),
                 )
+            elif seat in ("WISE", "ECHO"):
+                # Email-wake route (docs/protocols/operator-email-wakes.md): the relay /zulip/<seat>.
+                r = seat_cfg.routine
+                self.assertEqual(
+                    (seat_cfg.wake, seat_cfg.creds, seat_cfg.instance), ("http", "env", "server")
+                )
+                self.assertEqual(
+                    (r.payload, r.auth, r.url_env, r.key_env, r.bot_email_env, r.method),
+                    (
+                        "zulip-webhook",
+                        "body-token",
+                        "%s_WEBHOOK_URL" % code,
+                        "%s_WEBHOOK_TOKEN" % code,
+                        "%s_BOT_EMAIL" % code,
+                        "POST",
+                    ),
+                    seat,
+                )
             else:
                 self.assertEqual(
                     (seat_cfg.wake, seat_cfg.creds, seat_cfg.instance, seat_cfg.routine),
@@ -1817,7 +1835,7 @@ class CloudSeatTests(CloudSeatHarness):
         for seat in CLOUD_SEATS:
             self.pump_until(daemon, lambda seat=seat: len(self.inbox(seat)) >= 1, seat=seat)
             self.assertEqual([row["id"] for row in self.inbox(seat)], [sent[seat]], seat)
-            if seat != "JET":
+            if seat not in ("JET", "WISE", "ECHO"):
                 self.assertEqual(
                     self.ledger(seat), [], "%s has no wake adapter, so nothing is ever woken" % seat
                 )
