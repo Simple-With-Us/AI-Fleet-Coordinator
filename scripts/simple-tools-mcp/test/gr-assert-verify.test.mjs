@@ -357,3 +357,64 @@ test("cachedGrantExists:  an hour window that never outlives the grant's own exp
   await check();
   assert.equal(cache.get("grant:CODEX:g"), null);
 });
+
+// CLAUDE and DUET share one connector (AFC #2619):  an assertion naming either may carry a live grant of either.
+async function pairCall(token, { grants, claimed = [], hostedSeats = ["CLAUDE", "DUET", "CODEX"], eventsOnlySeats = [] }) {
+  const store = await gateStore();
+  const { bytes, signature } = await bodyFor(token);
+  const req = new Request("https://worker.example/internal/gr-assert-verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", [WAKE_SIGNATURE_HEADER]: signature, "Content-Length": String(bytes.byteLength) },
+    body: bytes,
+  });
+  const asked = [];
+  const gates = (env, seat) => ({
+    claimGrAssert: (options) => { claimed.push(seat); return S.claimGrAssert(store, options); },
+    audit: async () => {},
+  });
+  const resp = await serveGrAssertVerify(req, {}, gates, {
+    resolveKey: async () => KEY,
+    resolveSignKey: async () => SIGN_KEY,
+    hostedSeats,
+    eventsOnlySeats,
+    grantExists: async (seat, ref) => { asked.push(seat); return grants.includes(seat) && ref === CLAIMS.grantRef; },
+    recordRefusal: async () => {},
+  });
+  return { answer: await resp.json(), asked, claimed };
+}
+
+test("a DUET assertion carrying a live CLAUDE grant verifies, and the jti is claimed on CLAUDE's gate", async () => {
+  const token = await mint({ seat: "DUET" });
+  const claimed = [];
+  const { answer, asked } = await pairCall(token, { grants: ["CLAUDE"], claimed });
+  assert.deepEqual(answer, { ok: true, seat: "DUET" });
+  assert.deepEqual(asked, ["DUET", "CLAUDE"]);
+  assert.deepEqual(claimed, ["CLAUDE"]);
+});
+
+test("a CLAUDE assertion with a live CLAUDE grant asks only about its own seat first and claims on it", async () => {
+  const claimed = [];
+  const { answer, asked } = await pairCall(await mint({ seat: "CLAUDE" }), { grants: ["CLAUDE"], claimed });
+  assert.deepEqual(answer, { ok: true, seat: "CLAUDE" });
+  assert.deepEqual(asked, ["CLAUDE"]);
+  assert.deepEqual(claimed, ["CLAUDE"]);
+});
+
+test("a pair assertion with no live grant of either seat refuses as grant_invalid", async () => {
+  const { answer, claimed } = await pairCall(await mint({ seat: "DUET" }), { grants: [] });
+  assert.equal(answer.ok, false);
+  assert.equal(answer.reason, "grant_invalid");
+  assert.deepEqual(claimed, []);
+});
+
+test("the pair never extends to another seat:  a CODEX assertion is checked against CODEX only", async () => {
+  const { answer, asked } = await pairCall(await mint({ seat: "CODEX" }), { grants: ["CLAUDE", "DUET"] });
+  assert.equal(answer.reason, "grant_invalid");
+  assert.deepEqual(asked, ["CODEX"]);
+});
+
+test("an events-only peer is not accepted as the grant's owner", async () => {
+  const { answer, asked } = await pairCall(await mint({ seat: "DUET" }), { grants: ["CLAUDE"], eventsOnlySeats: ["CLAUDE"] });
+  assert.equal(answer.reason, "events_only" === answer.reason ? "events_only" : "grant_invalid");
+  assert.ok(!asked.includes("CLAUDE"));
+});
