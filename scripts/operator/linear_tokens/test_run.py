@@ -78,6 +78,13 @@ class RunTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertTrue(json.load(open(self.status))["results"]["AG"].startswith("failed"))
 
+    def test_empty_cache_dir_is_refused_not_a_quiet_success(self):
+        empty = os.path.join(self.d, "empty")
+        os.mkdir(empty)
+        for extra in ([], ["--apply"]):
+            code = U.run(["--cache-dir", empty, "--status-path", self.status, *extra], env=self.env, post=fake_post, fetch=fetch_ok)
+            self.assertEqual(code, 2)
+
     def test_no_cache_dir_is_refused(self):
         self.assertEqual(U.run(["--status-path", self.status], env={}), 2)
 
