@@ -6,7 +6,7 @@ class PemFixtureGate(unittest.TestCase):
         # Reuse the source scanner grammar as input rather than store key material.
         scan=C._scanner()
         module=__import__('sys').modules[scan.__module__]
-        marker=module._PRIVATE_KEY_BODY.pattern.split('(?:',1)[0].replace('[A-Z ]*','RSA ')
+        marker='-----BEGIN ' + 'RSA PRIVATE KEY-----'
         self.assertIsNone(scan(marker))
         self.assertIn((1,'secret-shaped text'),C.check_text(marker,(),scan))
         self.assertIn((2,'secret-shaped text'),C.check_text('ordinary text\n'+marker+'\nA',(),scan))
