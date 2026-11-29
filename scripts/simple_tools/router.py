@@ -598,8 +598,12 @@ class Context:
         seat_has_routine: bool = False,
         topic_ledger: Any = None,
         bracket_recipient_wakes: bool = False,
+        wake_all_senders: bool = False,
     ) -> None:
         self.owner_user_id = owner_user_id
+        # `daemon.wake_all_senders`:  every sender except the seat itself and the owner account on a non-human
+        # client is eligible.  Off by default.
+        self.wake_all_senders = bool(wake_all_senders)
         self.owner_clients = set(owner_clients)
         self.bot_types = dict(bot_types or {})
         # The pinned Operator bot's Zulip user id (0 when the host pins none).  It is not an eligible
@@ -801,7 +805,10 @@ def classify(message: Mapping[str, Any], me: SeatIdentity, ctx: Context) -> Clas
         and _ROUTE_TAG_RE.match(content) is not None
     )
     c.eligible = not c.own and (
-        c.owner or (c.fleet_agent and not from_owner_account) or from_operator_route
+        c.owner
+        or (c.fleet_agent and not from_owner_account)
+        or from_operator_route
+        or (ctx.wake_all_senders and not c.owner_api)
     )
     c.owner_topic = not c.dm and is_owner_topic(c.topic)
     if c.owner_topic and c.eligible and not c.owner:

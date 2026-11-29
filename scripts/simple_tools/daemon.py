@@ -2240,6 +2240,7 @@ class Daemon:
             seat_has_routine=runner.cfg.routine is not None,
             topic_ledger=self.topic_ledger,
             bracket_recipient_wakes=runner.cfg.bracket_recipient_wakes,
+            wake_all_senders=cfg.wake_all_senders,
         )
 
     def fleet_bot_names(self, runner: SeatRunner) -> dict[str, str]:

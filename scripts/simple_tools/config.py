@@ -552,6 +552,10 @@ class Config:
         self.operator_user_id = 0
         self.operator_email = ""
         self.eligible_user_ids: set[int] = set()
+        # `daemon.wake_all_senders` (off by default):  any sender but the seat itself may wake it, so a tag from a
+        # person, a webhook or an integration wakes the seat as a peer.  The owner account used through a non-human
+        # client stays ineligible (`owner_api`), and the loop guard, the stale rule and the budgets still apply.
+        self.wake_all_senders = False
         # `[operator] dm_allow`:  the user ids besides the pinned owner that the Operator may hand a
         # tagged address's candidate list to (AFC-412).  The list carries internal session ids and
         # titles, so it is empty by default and only the owner is served.
@@ -1020,6 +1024,11 @@ def from_dict(raw: Mapping[str, Any]) -> Config:
         errors.append("daemon.eligible_user_ids must be a list of user ids")
     else:
         cfg.eligible_user_ids = set(eligible)
+    wake_all = daemon.get("wake_all_senders", False)
+    if not isinstance(wake_all, bool):
+        errors.append("daemon.wake_all_senders must be true or false")
+    else:
+        cfg.wake_all_senders = wake_all
     clients = daemon.get("owner_clients", DEFAULT_OWNER_CLIENTS)
     if not isinstance(clients, list) or not all(isinstance(c, str) for c in clients):
         errors.append("daemon.owner_clients must be a list of client names")

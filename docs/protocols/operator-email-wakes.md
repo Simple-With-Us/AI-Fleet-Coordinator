@@ -42,7 +42,7 @@ human posts.  The Eavesdropper's native event listener sees every message.  Seat
 Every @-mention or DM of the seat's own bot from an eligible sender is a signal: the owner, a fleet bot, or a
 user pinned in `daemon.eligible_user_ids`.  The daemon's prefilter drops any other sender as `not_eligible` before a
 wake is scheduled, and this page does not change that.  To wake on tags from other users or integrations, the
-operator pins each such sender in `daemon.eligible_user_ids` first.  Suppressions: the loop
+operator pins each such sender in `daemon.eligible_user_ids` first.  With `daemon.wake_all_senders = true` (off by default) every sender but the seat itself wakes it, except the owner account used through a non-human client (`owner_api`); the loop guard, dedupe, the stale rule and the budgets still apply.  Suppressions: the loop
 guard (a `·wake`-tagged reply never wakes), dedupe, and the daemon's budgets.  A seat does not trust a
 message because it woke it.
 

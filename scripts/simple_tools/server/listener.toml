@@ -41,6 +41,7 @@ instance = "server"
 # renames the volume's [seat.INSTINCT] section and /data/INSTINCT state to WISE.
 owner_user_id = 0                 # pinned by `simple-chat daemon init`, never derived at runtime
 eligible_user_ids = []            # optional extra pins:  every fleet bot is eligible at runtime (owner 2026-10-09)
+wake_all_senders = false          # true: a tag from any sender but the seat itself and the owner account on a non-human client wakes the seat
 owner_clients = ["website", "ZulipMobile", "ZulipFlutter", "ZulipElectron", "ZulipDesktop"]
 stale_after_minutes = 120
 coalesce_seconds = 20
