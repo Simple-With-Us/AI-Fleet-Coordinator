@@ -91,7 +91,8 @@ def check_text(text: str, keys: tuple[str, ...], scan=None) -> list[tuple[int, s
             findings.append((number, "non-synthetic UUID"))
         if any(word in lowered for word in BANNED_WORDS):
             findings.append((number, "real identity"))
-        if scan is not None and scan(line) is not None:
+        # Line readers cannot demand a body on the same line as its marker.
+        if re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", line) or (scan is not None and scan(line) is not None):
             findings.append((number, "secret-shaped text"))
     return findings
 
