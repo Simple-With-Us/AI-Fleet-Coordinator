@@ -50,7 +50,7 @@ jobs:
             echo "Scoped token INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN is not set; falling back to machine-identity universal auth."
             node scripts/infisical-universal-fetch.mjs
           else
-            echo "::warning::No Infisical credential is set for the fleet-activity loader; Linear issues will be omitted until provisioned."
+            echo "::warning::Neither INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN nor the INFISICAL_AUTOMATION_CLIENT_ID / INFISICAL_AUTOMATION_CLIENT_SECRET pair is set for the fleet-activity loader; Linear issues will be omitted until provisioned."
           fi
 
       - name: Restore site and daily-digest ICS from published branch
