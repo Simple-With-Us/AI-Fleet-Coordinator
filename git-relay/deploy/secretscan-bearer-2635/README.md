@@ -19,12 +19,23 @@ This transaction replaces only the relay's full-text secret scanner,
 | After (reviewed candidate) | `d872d8fbc40dc36503771c1e4e8be7fb4578934df40d4b2e4b041561a80f5398` |
 
 The before image is `secret_scan.py` at `c56683e5`, the parent of the AFC#2635
-squash merge `2e4cf2e8`; the after image is that merge's file, unchanged on
-main since. Nothing else changes: the finite recovery engine closure in the
+squash merge `2e4cf2e8`; the after image is that merge's file at `2e4cf2e8`,
+pinned deliberately (main's file has moved since — see Ordering). Nothing
+else changes: the finite recovery engine closure in the
 runner package is pinned byte-for-byte to the engine modules on main, and the
 runtime proof pins the execution-time policy digest, so a policy file that
 differs from the one observed at build time aborts the attempt instead of
 deploying against a different policy.
+
+## Ordering
+
+The AFTER pinned here is the exact AFC#2635 image and is self-contained.
+Current main's `secret_scan.py` has since gained a private-key-body
+detector imported from `patch_secretscan` (`_PRIVATE_KEY_BODY`), so
+refreshing this package's AFTER to a newer image requires the
+`patchscan-bearer-twin` transaction — at an image that defines
+`_PRIVATE_KEY_BODY` — to have run first; without it the new module would
+fail to import against the host's older patch scanner.
 
 ## The change
 
