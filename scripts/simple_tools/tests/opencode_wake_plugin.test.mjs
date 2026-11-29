@@ -348,6 +348,76 @@ test("ownership follows session events only, in both carried shapes", async () =
   assert.equal(existsSync(join(dir, "w3-msg.request.json")), true);
 });
 
+test("declined requests yield the slice: stranded not-mine names never starve an answerable one", async () => {
+  const { engine, prompts, dir } = harness({ sessions: { [SID]: CHAT } });
+  for (let i = 0; i < 8; i++) {
+    writeRequest(
+      dir,
+      request({ wake_id: "a" + i + "-stray", session_id: "ses_stray00" + i }),
+      "a" + i + "-stray.request.json",
+    );
+  }
+  writeRequest(dir, request({ wake_id: "zz-owner" }), "zz-owner.request.json");
+  await engine.tick(); // the fixed slice is all 8 stranded names: they decline, zz waits one poll
+  assert.equal(existsSync(join(dir, "zz-owner.receipt.json")), false);
+  assert.equal(prompts.length, 0);
+  await engine.tick(); // declined names yield the slice: zz is answered now, never starved
+  assert.equal(receipt(dir, "zz-owner").status, "persisted");
+  assert.equal(prompts.length, 1);
+  for (let i = 0; i < 8; i++) {
+    assert.equal(existsSync(join(dir, "a" + i + "-stray.request.json")), true); // custody kept
+    assert.equal(existsSync(join(dir, "a" + i + "-stray.receipt.json")), false); // no false dead
+  }
+});
+
+test("round-robin reaches the last of more than two full declined slices once it is owned", async () => {
+  const sessions = {};
+  const { engine, dir } = harness({ sessions });
+  for (let i = 0; i < 17; i++) {
+    const id = "a" + String(i).padStart(2, "0") + "-stray";
+    writeRequest(dir, request({ wake_id: id, session_id: "ses_stray" + String(i).padStart(3, "0") }), id + ".request.json");
+  }
+  await engine.tick(); // 8 served and declined
+  await engine.tick(); // 16 served and declined:  more than two full slices
+  assert.equal(existsSync(join(dir, "a16-stray.receipt.json")), false);
+  sessions["ses_stray016"] = CHAT; // the last name becomes owned
+  await engine.tick(); // the rotation reaches it on the third poll
+  assert.equal(receipt(dir, "a16-stray").status, "persisted");
+});
+
+test("round-robin serves an old declined name through sustained full fresh arrivals", async () => {
+  const sessions = {};
+  const { engine, dir } = harness({ sessions });
+  writeRequest(dir, request({ wake_id: "a0-old", session_id: "ses_old00001" }), "a0-old.request.json");
+  const fresh = (n) => {
+    const id = "f" + String(n).padStart(2, "0") + "-fresh";
+    sessions["ses_fresh" + String(n).padStart(3, "0")] = CHAT;
+    writeRequest(dir, request({ wake_id: id, session_id: "ses_fresh" + String(n).padStart(3, "0") }), id + ".request.json");
+  };
+  for (let i = 0; i < 8; i++) fresh(i);
+  await engine.tick(); // a0-old declines, seven fresh are answered
+  assert.equal(existsSync(join(dir, "a0-old.receipt.json")), false);
+  for (let i = 8; i < 16; i++) fresh(i); // another full slice arrives
+  sessions["ses_old00001"] = CHAT; // the old declined name becomes owned
+  await engine.tick(); // a full fresh slice is served;  the wrap has not reached a0-old yet
+  assert.equal(existsSync(join(dir, "a0-old.receipt.json")), false);
+  await engine.tick(); // the wrap reaches it:  answered, not starved
+  assert.equal(receipt(dir, "a0-old").status, "persisted");
+});
+
+test("a declined request is picked up once the session becomes answerable", async () => {
+  const sessions = {};
+  const { engine, dir } = harness({ sessions });
+  writeRequest(dir, request());
+  await engine.tick();
+  assert.equal(existsSync(join(dir, "w1-abcdef.receipt.json")), false); // declined, left in place
+  assert.equal(existsSync(join(dir, "w1-abcdef.request.json")), true);
+  sessions[SID] = CHAT; // ownership arrives later
+  await engine.tick();
+  assert.equal(receipt(dir).status, "persisted"); // retried and answered
+  assert.equal(existsSync(join(dir, "w1-abcdef.request.json")), false);
+});
+
 test("wakeInboxDir honors OPENCODE_ROUTER_STATE and the default under HOME", () => {
   assert.equal(
     wakeInboxDir({ OPENCODE_ROUTER_STATE: "/tmp/state-x" }),
@@ -384,4 +454,33 @@ test("a capability callback failure rolls back native state and leaves stop safe
  assert.throws(()=>engine.start(()=>{throw Error("capability failure")}));
  assert.equal(engine.promptCapable(),false);
  await engine.stop();
+});
+
+test("qualification: later declined request receives service beyond two full slices", async () => {
+  const sessions = {};
+  const { engine, dir } = harness({ sessions });
+  for (let i=0;i<24;i++) {
+    const id="a"+String(i).padStart(2,"0")+"-stray";
+    writeRequest(dir,request({wake_id:id,session_id:"ses_stray"+String(i).padStart(4,"0")}),id+".request.json");
+  }
+  for(let i=0;i<3;i++) await engine.tick();
+  sessions.ses_stray0023 = {...CHAT,id:"ses_stray0023"};
+  for(let i=0;i<12;i++) await engine.tick();
+  assert.equal(existsSync(join(dir,"a23-stray.receipt.json")),true);
+});
+
+test("qualification: sustained fresh arrivals cannot starve an owned declined request", async () => {
+  const sessions = {};
+  const {engine,dir} = harness({sessions});
+  writeRequest(dir,request({wake_id:"zz-old"}),"zz-old.request.json");
+  await engine.tick();
+  sessions[SID]=CHAT;
+  for(let round=0;round<12;round++) {
+    for(let i=0;i<8;i++) {
+      const id="fresh"+round+"-"+i;
+      writeRequest(dir,request({wake_id:id,session_id:"ses_fresh"+String(round*8+i).padStart(4,"0")}),id+".request.json");
+    }
+    await engine.tick();
+  }
+  assert.equal(existsSync(join(dir,"zz-old.receipt.json")),true);
 });

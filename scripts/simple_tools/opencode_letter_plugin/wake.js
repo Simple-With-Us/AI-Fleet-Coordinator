@@ -141,6 +141,7 @@ export function createWake({ api, log = () => {}, inboxDir, pollMs = POLL_MS } =
   const dir = inboxDir || wakeInboxDir();
   const seen = new Set(); // "sessionID\ninboxID" of session.inbox.enqueued events, for enqueued_seen
   const owned = new Set(); // session ids this process's own events or handles carried:  proof
+  let cursor = null; // the request name the last tick ended on:  round-robin service
   let timer = null;
 
   function note(kind, fields) {
@@ -342,6 +343,17 @@ export function createWake({ api, log = () => {}, inboxDir, pollMs = POLL_MS } =
 
   // One poll:  refresh the liveness marker, then answer the oldest requests.  Exported for tests:
   // a test calls tick() itself and never starts the timer.
+  //
+  // Fairness:  the slice rotates across ALL pending names instead of always taking the sorted
+  // prefix.  A fixed prefix starves twice over:  more than PER_TICK stranded requests (kept for
+  // their owning process under the not-mine rule) would keep every later name out of the slice
+  // forever, and a sustained full slice of new arrivals would keep every stranded name out.
+  // The cursor remembers the last name served and the next poll starts after it, wrapping
+  // around, so every pending name - declined, fresh, or behind a full slice of either - is
+  // reached within ceil(count / PER_TICK) polls for a fixed backlog. Dynamic arrivals can extend
+  // that bound; this does not promise a deadline under unbounded input. Custody is unchanged: names are only read
+  // here, and a request is still consumed only by the process that answers it.  The cursor is
+  // in-process memory;  a restart begins at the beginning, the same bounded delay.
   async function tick(promptCapable = engine.promptCapable()) {
     writeMarker(promptCapable);
     let names;
@@ -352,10 +364,13 @@ export function createWake({ api, log = () => {}, inboxDir, pollMs = POLL_MS } =
     } catch {
       return 0;
     }
+    const after = cursor === null ? names : names.filter((name) => name > cursor);
+    const ordered = [...after, ...names.slice(0, names.length - after.length)];
     let done = 0;
-    for (const name of names.slice(0, PER_TICK)) {
+    for (const name of ordered.slice(0, PER_TICK)) {
       if (!existsSync(join(dir, name))) continue; // another tick of a shutting-down copy took it
       await handle(name);
+      cursor = name;
       done++;
     }
     return done;
