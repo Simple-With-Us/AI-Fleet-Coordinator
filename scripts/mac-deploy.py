@@ -50,6 +50,13 @@ class Failed(Exception):
     pass
 
 
+class Retryable(Failed):
+    """A transient failure (timeout, full disk): restore, then retry after a pause, same commit."""
+
+
+RETRY_PAUSE_S = 600
+
+
 def expand(text: str, home: Path, repo: Path) -> str:
     return text.replace("$HOME", str(home)).replace("$REPO", str(repo))
 
@@ -243,7 +250,7 @@ def run_cmd(
             env={**os.environ, "HOME": str(home), **(extra_env or {})},
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise Failed(f"{Path(argv[0]).name}: {type(exc).__name__}") from None
+        raise Retryable(f"{Path(argv[0]).name}: {type(exc).__name__}") from None
     if result.returncode != 0:
         tail = (result.stderr or result.stdout).strip().splitlines()[-1:] or [""]
         raise Failed(f"{Path(argv[0]).name} exited {result.returncode}: {tail[0][:160]}")
@@ -303,9 +310,11 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
         if only and uid != only:
             continue
         entry = state["units"].setdefault(uid, {})
+        if not dry and entry.get("retry_after", 0) > time.time():
+            continue  # a transient failure is pausing; the next tick after the pause retries
         why = needs_install(unit, entry, head, repo, home)
         if why is None:
-            if entry.get("ok") and entry.get("commit") != head and entry.get("bad") != head:
+            if not dry and entry.get("ok") and entry.get("commit") != head and entry.get("bad") != head:
                 entry["commit"] = head  # nothing watched changed: advance the stamp, no install
                 write_stamp(unit, head, home, repo)
             continue
@@ -330,15 +339,19 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
                     outcome = "restored the previous install"
                 except (OSError, ValueError) as rexc:
                     outcome = f"RESTORE FAILED ({type(rexc).__name__}); backup at {backup}"
-            entry.update(
-                {"bad": head, "ok": False, "failed_at": int(time.time()), "error": str(exc)[:200]}
-            )
+            entry.update({"ok": False, "failed_at": int(time.time()), "error": str(exc)[:200]})
+            if isinstance(exc, (Retryable, OSError, shutil.Error)):
+                # Transient: no bad commit, retry after a pause (the install is restored above).
+                entry["retry_after"] = int(time.time()) + RETRY_PAUSE_S
+            else:
+                entry["bad"] = head
             log(home, f"FAILED {uid} at {head[:8]}: {exc}; {outcome}")
             failures += 1
         else:
             entry.update({"commit": head, "ok": True, "at": int(time.time())})
             entry.pop("bad", None)
             entry.pop("error", None)
+            entry.pop("retry_after", None)
             log(home, f"INSTALLED {uid} at {head[:8]} ({why})")
         save_state(home, state)
     if not dry:

@@ -18,7 +18,11 @@ installer = ["/bin/bash", "$REPO/scripts/install-fleet-rag.sh"]
 backup = ["$HOME/apps/fleet-rag/recall", "$HOME/apps/fleet-rag/recall-tunnel",
           "$HOME/apps/fleet-rag/fleet-recall-mcp.py", "$HOME/apps/fleet-rag/fleet-rag.py",
           "$HOME/apps/fleet-rag/fleet_rag", "$HOME/apps/fleet-rag/linear-board",
-          "$HOME/apps/fleet-rag/fleet_infisical.py", "$HOME/apps/fleet-rag/simple_tools"]
+          "$HOME/apps/fleet-rag/fleet_infisical.py", "$HOME/apps/fleet-rag/simple_tools",
+          "$HOME/.local/bin/recall", "$HOME/.local/bin/recall-tunnel", "$HOME/.claude.json",
+          "$HOME/.cursor/mcp.json", "$HOME/.gemini/config/mcp_config.json",
+          "$HOME/.codex/config.toml", "$HOME/.grok/config.toml",
+          "$HOME/.grok-acp-runtime/acp-home-config.toml"]
 smoke = ["/opt/homebrew/bin/python3", "$HOME/apps/fleet-rag/recall", "--help"]
 stamp_file = "$HOME/apps/fleet-rag/.installed-commit"
 

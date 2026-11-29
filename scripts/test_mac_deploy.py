@@ -165,7 +165,15 @@ class Deploy(Base):
         finally:
             md.shutil.copyfile = real
         self.assertEqual((self.home / "bin/tool.txt").read_text(), "ok v1\n")
-        self.assertEqual(self.state()["files"]["bad"], head)
+        self.assertNotIn("bad", self.state()["files"])  # transient: not a bad commit
+        self.assertGreater(self.state()["files"]["retry_after"], 0)
+        self.assertEqual(self.run_deploy(), 0)  # paused: nothing retried yet
+        self.assertEqual((self.home / "bin/tool.txt").read_text(), "ok v1\n")
+        st = self.state()
+        st["files"]["retry_after"] = 1
+        (self.home / ".fleet-deploy/state.json").write_text(json.dumps({"units": st}))
+        self.assertEqual(self.run_deploy(), 0)  # pause over: retried at the same commit
+        self.assertEqual((self.home / "bin/tool.txt").read_text(), "ok v2\n")
         self.assertEqual((self.home / "root/payload").read_text(), "good v2\n")
         self.assertTrue(self.state()["inst"]["ok"])
 
