@@ -9,7 +9,7 @@ Standard library only, Python 3.11+.
 
 from __future__ import annotations
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 DDL = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -48,13 +48,18 @@ CREATE TABLE IF NOT EXISTS alias_assignments (
     retired_at TEXT,
     PRIMARY KEY (platform, letter, generation)
 );
--- Active-assignment uniqueness:  at most one live holder of (platform, letter).
-CREATE UNIQUE INDEX IF NOT EXISTS idx_alias_active
-    ON alias_assignments (platform, letter) WHERE retired_at IS NULL;
+-- Active rows are looked up by pair and generation.  Generation is unique via the table's primary key;
+-- concurrent live generations are permitted after main-chat pair saturation.
 -- The wake path looks a session's live alias up by record, once per catalog row it
 -- shows.  Without this index every one of those lookups scans the whole table.
 CREATE INDEX IF NOT EXISTS idx_alias_record
     ON alias_assignments (record_id);
+-- The two live-row indexes are created by the versioned migration, not here:  a fresh
+-- database and a migrated one must end with the same schema, and the migration is the
+-- one place that knows it.  `idx_alias_active` is the live-pair lookup, and it keeps the
+-- name the old UNIQUE index had, so a binary from before the migration opens a migrated
+-- registry without creating a unique index over two live generations of one pair.
+-- `idx_alias_active_live` is the live-pair-and-generation lookup the wake path uses.
 
 CREATE TABLE IF NOT EXISTS events (
     event_id TEXT PRIMARY KEY,

@@ -185,6 +185,11 @@ class TitleTests(unittest.TestCase):
     def test_compose(self) -> None:
         self.assertEqual(PL.compose("CC", "Fix  Login\n"), "CC: Fix Login")
         self.assertEqual(PL.compose("CC", ""), "CC: New Chat")
+        self.assertEqual(PL.compose("AA", "Fix Login", generation=4), "AA.4: Fix Login")
+        self.assertEqual(PL.compose("AA", "", generation=4), "AA.4: New Chat")
+        self.assertEqual(PL.bare("AA.4: Fix Login", ("AA",)), "Fix Login")
+        self.assertEqual(PL.bare("AA.4:" , ("AA",)), "")
+        self.assertEqual(PL.bare("AA.0: Fix Login", ("AA",)), "AA.0: Fix Login")
 
     def test_title_from_prompt(self) -> None:
         self.assertEqual(
@@ -626,15 +631,21 @@ class RegistrySideTests(Base):
         self.assertEqual(self.lookup("s-0001")["title"], "use now")
         self.assertNotIn(token, json.dumps(out))
 
-    def test_full_letters_are_the_assigners_refusal_and_no_chat_is_evicted(self) -> None:
+    def test_full_letters_issue_a_second_generation_and_evict_nothing(self) -> None:
+        """Every doubled pair is live:  the next chat takes the next generation of the pair
+        issued the fewest times, and no live chat is closed or relabeled to make room."""
         with mock.patch.dict(OR.LETTER_SPACES, {"double": ("AA", "BB")}):
             for sid in ("s-0001", "s-0002"):
                 self.register(sid)
             code, out = self.registry(*self.reg_argv("register", "s-0003", letter_pick="lowest"))
-        self.assertEqual(code, 5)
-        self.assertIn("are live", out["error"])
+        self.assertEqual(code, 0)
+        # AA and BB were issued once each:  the alphabetically earliest of the tied takes it.
+        self.assertEqual((out["label"], out["generation"]), ("AA", 2))
         for sid in ("s-0001", "s-0002"):
             self.assertEqual(self.lookup(sid)["state"], "active")
+            self.assertEqual(self.lookup(sid)["generation"], 1)
+        self.assertEqual((self.lookup("s-0001")["label"], self.lookup("s-0002")["label"]),
+                         ("AA", "BB"))
 
     @unittest.skipUnless(PL._accepts(OR.register_session, "parent_session_id"), "this registry has no parent")
     def test_a_sub_thread_takes_the_pair_after_its_parent(self) -> None:
@@ -810,7 +821,9 @@ class HookTests(Base):
             return
         new = self.label("s-0001")
         self.assertNotEqual(new, old)
-        self.assertEqual(out["sessionTitle"], "%s: Old Name" % new)
+        generation = self.lookup("s-0001")["generation"]
+        self.assertEqual(generation, 2)
+        self.assertEqual(out["sessionTitle"], "%s.%d: Old Name" % (new, generation))
         self.assertIn("earlier letter %s went to another chat" % old, out["additionalContext"])
         self.assertIn("  ", out["additionalContext"])  # rendered copy takes U+00A0 sentence gaps
 
@@ -870,7 +883,10 @@ class HookTests(Base):
             return
         new = self.label("s-0001")
         self.assertNotEqual(new, old)
-        self.assertEqual(out["sessionTitle"], "%s: First Task" % new)
+        # The pair was issued before:  this chat holds its next generation, and the title says so.
+        generation = self.lookup("s-0001")["generation"]
+        self.assertEqual(generation, 2)
+        self.assertEqual(out["sessionTitle"], "%s.%d: First Task" % (new, generation))
         self.assertEqual(self.lookup("s-0001")["label"], new)
 
     def test_a_placeholder_is_never_taken_for_a_title(self) -> None:
@@ -2359,16 +2375,19 @@ class HookTests(Base):
     # ---- No letter:  "??: <Title>", asking again, and `simple-chat letter request` (owner, Nov 11, 2026) ----
 
     def no_letters(self):
-        """Every pair live:  the assigner refuses the next chat."""
+        """One pair, so every pair is live as soon as one chat holds it."""
         return mock.patch.dict(OR.LETTER_SPACES, {"double": ("AA",)})
 
     def test_every_way_of_getting_no_letter_titles_the_chat_with_the_mark(self) -> None:
         start = {"hook_event_name": "SessionStart", "source": "startup"}
-        with self.subTest("the assigner refuses: every pair is live"), self.no_letters():
+        with self.subTest("every pair is live: the next generation is issued"), self.no_letters():
             self.start("s-0001")
             out = self.hook(dict(start, session_id="s-0002"))
-            self.assertEqual(out["sessionTitle"], "??: New Chat")
-            self.assertIn("are live", out["additionalContext"])
+            # Every pair is live:  this chat takes the next generation of the one pair, and the
+            # chat that holds the first generation keeps it.
+            self.assertEqual(out["sessionTitle"], "AA.2: New Chat")
+            self.assertEqual((self.note("s-0001")["generation"], self.note("s-0002")["generation"]),
+                             (1, 2))
         with self.subTest("not configured"):
             bare_env = {k: v for k, v in self.server_env().items() if k != registry_api.URL_ENV}
 
@@ -2388,7 +2407,7 @@ class HookTests(Base):
             out = self.hook(dict(start, session_id="s-0005"), transport=lambda argv: {"error": "boom"})
             self.assertEqual(out["sessionTitle"], "??: New Chat")
             self.assertIn("(boom)", out["additionalContext"])
-        for sid in ("s-0002", "s-0003", "s-0004", "s-0005"):
+        for sid in ("s-0003", "s-0004", "s-0005"):
             note = self.note(sid)
             self.assertEqual((note["state"], note["label"]), ("failed", ""))
 
@@ -2527,17 +2546,48 @@ class HookTests(Base):
         self.assertEqual(self.note("s-0002")["state"], "mismatch")
         self.assertEqual(asked, [])
 
-    def test_a_refused_chat_gets_its_letter_once_one_is_free(self) -> None:
+    def test_a_renamed_chat_on_a_later_generation_gets_its_qualified_prefix_back(self) -> None:
+        """A chat that holds a later generation of its pair is renamed under that generation,
+        and the prefix is never stacked in front of itself."""
+        with self.no_letters():
+            self.start("s-0001")  # AA, generation 1
+            self.start("s-0002")  # AA, generation 2
+            self.assertEqual(self.note("s-0002")["generation"], 2)
+            out = self.prompt("s-0002", "next", session_title="Better Name")
+        self.assertEqual(out["sessionTitle"], "AA.2: Better Name")
+        self.assertEqual(self.lookup("s-0002")["title"], "Better Name")
+
+    def test_a_retry_titles_the_chat_under_the_generation_it_took(self) -> None:
+        """A chat that asks again and takes the next generation of a pair is titled under it."""
+        with self.no_letters():
+            self.start("s-0001")  # AA, generation 1
+            down = Calls(self, fail=TimeoutError("down"))
+            self.hook({"hook_event_name": "SessionStart", "session_id": "s-0002", "source": "startup"},
+                      transport=down)  # the registry did not answer:  no letter
+            self.assertEqual(self.note("s-0002")["state"], "failed")
+            later = time.time() + PL.RETRY_SECONDS + 5
+            code, line = self.request("--session-id", "s-0002", now=later)
+        self.assertEqual(code, 0)
+        self.assertEqual(line, "letter AA: Codex chat s-0002\n")
+        self.assertEqual(self.note("s-0002")["generation"], 2)
+        self.assertEqual(self.note("s-0002")["want"], "AA.2: New Chat")
+
+    def test_a_chat_that_finds_every_pair_live_takes_the_next_generation_of_one(self) -> None:
+        """Every pair is live:  the chat takes the next generation of the one pair instead of
+        waiting for a pair to be freed, and it keeps that generation."""
         with self.no_letters():
             self.start("s-0001")
             self.start("s-0002")
-            self.assertEqual(self.note("s-0002")["state"], "failed")
-            self.end("s-0001", "logout")  # the owner archives a chat:  its pair is free
+            self.assertEqual((self.note("s-0002")["state"], self.label("s-0002")), ("open", "AA"))
+            self.assertEqual(self.note("s-0002")["generation"], 2)
+            self.assertEqual(self.note("s-0001")["generation"], 1)
+            self.end("s-0001", "logout")  # the owner archives a chat:  its generation is free
             later = time.time() + PL.RETRY_SECONDS + 5
             out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0002", "prompt": "fix login",
-                             "session_title": "??: New Chat"}, now=later)
-        self.assertEqual(out["sessionTitle"], "AA: Fix Login")
+                             "session_title": "AA.2: New Chat"}, now=later)
+        self.assertEqual(out["sessionTitle"], "AA.2: Fix Login")
         self.assertEqual((self.note("s-0002")["state"], self.label("s-0002")), ("open", "AA"))
+        self.assertEqual(self.note("s-0002")["generation"], 2)
 
     def test_a_turn_end_asks_again_and_a_writer_swaps_the_mark(self) -> None:
         written = []
@@ -2615,18 +2665,20 @@ class HookTests(Base):
             with self.no_letters():
                 self.start("s-0001")
                 self.start("s-0002")
+                # Every pair is live:  this chat holds the next generation of the one pair, so the
+                # assigner answers with it and never says that every pair is live.
+                self.assertEqual((self.note("s-0001")["generation"], self.note("s-0002")["generation"]),
+                                 (1, 2))
                 code, line = self.request("--session-id", "s-0002")
-                self.assertEqual(code, 1)
-                self.assertEqual(line.count("\n"), 1)
-                self.assertTrue(line.startswith("no letter: all 26 codex main-chat pairs (AA to ZZ) are live"), line)
+                self.assertEqual((code, line), (0, "letter AA: Codex chat s-0002\n"))
                 self.end("s-0001", "logout")
                 code, line = self.request("--session-id", "s-0002")  # inside the wait, and asked anyway
             self.assertEqual((code, line), (0, "letter AA: Codex chat s-0002\n"))
             note = self.note("s-0002")
             self.assertEqual((note["state"], note["label"], note["titled"]), ("open", "AA", False))
             out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0002", "prompt": "fix login",
-                             "session_title": "??: New Chat"})
-            self.assertEqual(out["sessionTitle"], "AA: Fix Login")  # the next prompt swaps the mark
+                             "session_title": "AA.2: New Chat"})
+            self.assertEqual(out["sessionTitle"], "AA.2: Fix Login")  # the next prompt titles it under its generation
             code, line = self.request("--session-id", "s-0002")  # a lettered chat:  the assigner confirms it
             self.assertEqual((code, line), (0, "letter AA: Codex chat s-0002\n"))
 
@@ -3281,14 +3333,11 @@ class GoneReportTests(Base):
             yield seen
 
     def test_the_gone_report_honours_the_platforms_own_deadline(self) -> None:
-        # A row whose runtime stops its hook sooner declares its own deadline, and the gone report is one
-        # of that hook's calls:  it must not wait for the shared one.
+        spec = make_spec(platform="faux", source="faux-hook", display="Faux", call_timeout=2)
+        self.start("s-0001", self.t0, spec=spec)  # register before enabling gone reporting
         spec = make_spec(
-            platform="faux",
-            source="faux-hook",
-            display="Faux",
-            gone_sessions=lambda env, sids: {"s-0001"},
-            call_timeout=2,
+            platform="faux", source="faux-hook", display="Faux",
+            gone_sessions=lambda env, sids: {"s-0001"}, call_timeout=2,
         )
         seen: list[int] = []
         real = registry_api._open
@@ -3299,35 +3348,27 @@ class GoneReportTests(Base):
             return real(request, timeout)
 
         with mock.patch.object(registry_api, "_open", capture):
-            self.start("s-0001", self.t0, spec=spec)  # the chat the adapter will name:  the report is due now
-        # The adapter names an archived chat, so the report is made at the first start:  the quiet hour does not
-        # hold an archived chat back, and the call carries the platform's own deadline.
+            self.start("s-0002", self.t0 + 1, spec=spec)
         self.assertEqual(seen, [2])
-        self.start("s-0003", self.t0, spec=spec)
-        with mock.patch.object(registry_api, "_open", capture):
-            self.start("s-0004", self.t0 + self.window + 1, spec=spec)  # the report is due again
-        self.assertEqual(seen, [2])  # the chat the adapter named is retired, so there is nothing left to report
+        self.assertEqual(self.row_state("s-0001"), "closed")
+        self.assertEqual(self.row_state("s-0002"), "active")
 
     def test_a_start_reports_this_hosts_gone_chats_in_one_call(self) -> None:
+        for sid in ("s-0001", "s-0002", "s-0003"):
+            self.start(sid, self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
+        # A fourth live row with no local note keeps the normal half-share guard from
+        # refusing the two archived sessions in the pre-registration report.
+        self.registry("register", "--platform", "faux", "--location", "mac", "--session-id", "s-0000",
+                      "--seat", "CODEX", "--source", "faux-hook")
+        self.gone = {"s-0001", "s-0002"}
         with self.reports() as sent:
-            for sid in ("s-0001", "s-0002", "s-0003"):
-                self.start(sid, self.t0)
-            self.assertEqual(sent, [])
-            # The adapter is asked about every lettered chat of this host, not only the quiet ones:  it has named
-            # nothing yet, so nothing was reported.
-            self.assertEqual(self.asked, [frozenset({"s-0001"})])
-            self.gone = {"s-0001", "s-0002"}
             out = self.start("s-0004", self.t0 + self.window + 1)
-        # One call, in the assigner's own request shape:  the platform, this host, the scope and the ids.  No title.
         self.assertEqual(sent, [{"platform": "faux", "verified_host": "mac", "profile_scope": "default",
                                  "native_session_ids": ["s-0001", "s-0002"]}])
-        # The adapter was asked about every lettered chat of this host, the chat that just started among them.
-        self.assertEqual(self.asked[-1], frozenset({"s-0001", "s-0002", "s-0003", "s-0004"}))
+        self.assertEqual(self.asked[-1], frozenset({"s-0001", "s-0002", "s-0003"}))
         self.assertEqual([self.row_state(sid) for sid in ("s-0001", "s-0002", "s-0003", "s-0004")],
                          ["closed", "closed", "active", "active"])
-        # The chat that started is answered as ever.
         self.assertEqual(out["sessionTitle"], "%s: New Chat" % self.note("s-0004")["label"])
-        # A chat the report named is retired:  it holds no letter any more, and it is not named again.
         for sid in ("s-0001", "s-0002"):
             note = self.note(sid)
             self.assertEqual((note["state"], note["gone_at"], note["touched_at"]),
@@ -3335,29 +3376,21 @@ class GoneReportTests(Base):
             self.assertEqual(note["label"], "")
         self.assertNotIn("gone_at", self.note("s-0003"))
         self.assertEqual(self.stamp(), {"at": self.t0 + self.window + 1})
-        with self.reports() as sent:
-            self.start("s-0005", self.t0 + 2 * self.window + 5)
-        self.assertEqual(sent, [])  # the adapter still calls them gone, and they are not reported every window
-        # The retired chats are not offered again:  the adapter is asked about the lettered chats that are left.
-        self.assertEqual(self.asked[-1], frozenset({"s-0003", "s-0004", "s-0005"}))
 
-    def test_a_second_start_inside_the_window_sends_nothing(self) -> None:
-        self.start("s-0001", self.t0)
-        self.start("s-0002", self.t0)
-        self.gone = {"s-0001", "s-0002"}
+    def test_a_start_forces_a_bounded_report_inside_the_window(self) -> None:
+        self.start("s-0001", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
+        self.start("s-0002", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
+        self.registry("register", "--platform", "faux", "--location", "mac", "--session-id", "s-0000",
+                      "--seat", "CODEX", "--source", "faux-hook")
+        self.gone = {"s-0001"}
         with self.reports() as sent:
-            self.start("s-0003", self.t0 + self.window - 5)  # the stamp of the first start still holds
-            self.assertEqual(sent, [])  # inside the window:  nothing is sent
-            self.assertEqual(len(self.asked), 1)  # and the adapter was asked once, at the first start
-            self.start("s-0004", self.t0 + self.window + 1)  # due:  the window has passed
-            self.assertEqual(len(sent), 1)
-            self.gone = {"s-0003"}
-            asked = len(self.asked)
-            self.start("s-0005", self.t0 + 2 * self.window)  # inside the window of that report
-            self.assertEqual(len(sent), 1)
-            self.assertEqual(len(self.asked), asked)  # the adapter is not even asked
-            self.start("s-0006", self.t0 + 2 * self.window + 2)
-            self.assertEqual([body["native_session_ids"] for body in sent], [["s-0001", "s-0002"], ["s-0003"]])
+            self.start("s-0003", self.t0 + self.window - 5)
+            self.assertEqual([body["native_session_ids"] for body in sent], [["s-0001"]])
+            self.assertEqual(self.row_state("s-0001"), "closed")
+            self.gone = {"s-0002"}
+            self.start("s-0004", self.t0 + self.window + 1)
+            self.assertEqual([body["native_session_ids"] for body in sent], [["s-0001"], ["s-0002"]])
+            self.assertEqual(self.row_state("s-0002"), "closed")
 
     def test_nothing_gone_makes_no_call_and_still_stamps_the_window(self) -> None:
         self.start("s-0001", self.t0)
@@ -3367,7 +3400,7 @@ class GoneReportTests(Base):
         self.assertEqual(sent, [])
         # The adapter is asked about every lettered chat of this host and names none of them:  nothing is reported.
         self.assertEqual(self.asked, [frozenset({"s-0001"}), frozenset({"s-0001", "s-0002"})])
-        self.assertEqual(self.stamp(), {"at": self.t0 + self.window + 1})
+        self.assertEqual(self.stamp(), {"at": self.t0 + self.window + 2})
 
     def test_only_this_hosts_own_lettered_chats_of_the_platform_are_candidates(self) -> None:
         self.start("s-0001", self.t0)
@@ -3388,7 +3421,7 @@ class GoneReportTests(Base):
             self.start("s-0009", self.t0 + self.window + 1)
         # The adapter is asked about every lettered chat of this host and platform:  s-0003 holds no letter,
         # s-0004 ended, s-0002 is at another location and c-0001 belongs to another platform.
-        self.assertEqual(self.asked[-1], frozenset({"s-0001", "s-0005", "s-0009"}))
+        self.assertEqual(self.asked[-1], frozenset({"s-0001", "s-0005"}))
         # Only the chats the adapter names are gone for good, and the assigner closes their rows.
         self.assertEqual([body["native_session_ids"] for body in sent], [["s-0001"]])
         self.assertEqual(self.row_state("s-0001"), "closed")
@@ -3400,14 +3433,17 @@ class GoneReportTests(Base):
 
     def test_a_chat_archived_days_after_its_last_hook_event_is_still_reported(self) -> None:
         # A chat is usually archived well after its last prompt, and the host may see no start for days after that.
-        self.start("s-0001", self.t0 - 30 * 86400)
-        self.start("s-0002", self.t0 - 3 * 86400)
-        self.start("s-0003", self.t0)
+        quiet_spec = make_spec(platform="faux", source="faux-hook", display="Faux")
+        self.start("s-0001", self.t0 - 30 * 86400, spec=quiet_spec)
+        self.start("s-0002", self.t0 - 3 * 86400, spec=quiet_spec)
+        self.start("s-0003", self.t0, spec=quiet_spec)
+        self.registry("register", "--platform", "faux", "--location", "mac", "--session-id", "s-0000",
+                      "--seat", "CODEX", "--source", "faux-hook")
         self.gone = {"s-0001", "s-0002"}
         with self.reports() as sent:
             self.start("s-0004", self.t0 + self.window + 1)
         # The adapter is asked about every lettered chat of this host, the chat that just started among them.
-        self.assertEqual(self.asked[-1], frozenset({"s-0001", "s-0002", "s-0003", "s-0004"}))
+        self.assertEqual(self.asked[-1], frozenset({"s-0001", "s-0002", "s-0003"}))
         self.assertEqual([body["native_session_ids"] for body in sent], [["s-0001", "s-0002"]])  # longest quiet first
         self.assertEqual([self.row_state(sid) for sid in ("s-0001", "s-0002", "s-0003")],
                          ["closed", "closed", "active"])
@@ -3430,7 +3466,7 @@ class GoneReportTests(Base):
 
     def test_a_refused_report_changes_no_note_and_the_next_one_names_what_the_assigner_allows(self) -> None:
         for sid in ("s-0001", "s-0002", "s-0003", "s-0004"):
-            self.start(sid, self.t0)
+            self.start(sid, self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
         self.gone = {"s-0001", "s-0002", "s-0003"}
         before = {sid: self.note(sid) for sid in self.gone}
         with self.reports() as sent:
@@ -3442,20 +3478,46 @@ class GoneReportTests(Base):
             self.assertEqual(self.note(sid), before[sid], sid)
         self.assertEqual(self.stamp(), {"at": self.t0 + self.window + 1, "allowed": 2})
         with self.reports() as sent:
-            self.start("s-0006", self.t0 + self.window + 60)  # refused or not, the window holds
-            self.assertEqual(sent, [])
+            self.start("s-0006", self.t0 + self.window + 60)  # every non-compact start forces a bounded retry
+            self.assertEqual([body["native_session_ids"] for body in sent], [["s-0001", "s-0002"]])
             self.start("s-0007", self.t0 + 2 * self.window + 2)
-        self.assertEqual([body["native_session_ids"] for body in sent], [["s-0001", "s-0002"]])
+        self.assertEqual([body["native_session_ids"] for body in sent], [["s-0001", "s-0002"], ["s-0003"]])
         self.assertEqual([self.row_state(sid) for sid in ("s-0001", "s-0002", "s-0003")],
-                         ["closed", "closed", "active"])
+                         ["closed", "closed", "closed"])
         self.assertEqual(self.stamp(), {"at": self.t0 + 2 * self.window + 2})
-        with self.reports() as sent:
-            self.start("s-0008", self.t0 + 3 * self.window + 3)
-        self.assertEqual([body["native_session_ids"] for body in sent], [["s-0003"]])
-        self.assertEqual(self.row_state("s-0003"), "closed")
+
+    def test_noncompact_start_forces_gone_report_before_registration(self) -> None:
+        self.start("s-0001", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
+        self.gone = {"s-0001"}
+        calls = Calls(self)
+        out = self.start("s-0002", self.t0 + 10, transport=calls)
+        self.assertEqual(calls.ops(), ["report-gone", "register"])
+        self.assertEqual(self.row_state("s-0001"), "closed")
+        self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}: New Chat$")
+
+    def test_retirement_removes_the_generation_qualified_prefix(self) -> None:
+        chat = PL.Chat(self.spec, self.env(), "mac", "s-retire", now=self.t0, transport=Calls(self), seat="CODEX")
+        note = {"state": "open", "label": "AA", "generation": 4, "labels": ["AA"], "title": "Fix Login", "shown": "AA.4: Fix Login"}
+        chat.write(note)
+        self.spec = make_spec(platform="faux", source="faux-hook", display="Faux", title_writer=lambda request: True)
+        chat.spec = self.spec
+        retired = PL._retire(chat, note, self.t0 + 1)
+        self.assertEqual(retired["label"], "")
+        self.assertEqual(retired["shown"], "Fix Login")
+
+    def test_retirement_removes_the_qualified_prefix_without_a_label_history(self) -> None:
+        """A note that lost its label history still clears the qualified prefix it shows."""
+        chat = PL.Chat(self.spec, self.env(), "mac", "s-retire", now=self.t0, transport=Calls(self), seat="CODEX")
+        note = {"state": "open", "label": "AA", "generation": 4, "labels": [], "title": "Fix Login", "shown": "AA.4: Fix Login"}
+        chat.write(note)
+        self.spec = make_spec(platform="faux", source="faux-hook", display="Faux", title_writer=lambda request: True)
+        chat.spec = self.spec
+        retired = PL._retire(chat, note, self.t0 + 1)
+        self.assertEqual(retired["label"], "")
+        self.assertEqual(retired["shown"], "Fix Login")
 
     def test_a_start_still_succeeds_when_the_report_fails(self) -> None:
-        self.start("s-0001", self.t0)
+        self.start("s-0001", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
         self.gone = {"s-0001"}
         calls = Calls(self)
 
@@ -3469,10 +3531,10 @@ class GoneReportTests(Base):
         self.assertIn('"@**Faux** %s"' % self.note("s-0002")["label"], out["additionalContext"])
         self.assertEqual(self.row_state("s-0001"), "active")
         self.assertNotIn("gone_at", self.note("s-0001"))
-        # It is tried again after the window, never on every start.
+        # The next non-compact start forces another attempt; this test's later start still sees nothing to close.
         with self.reports() as sent:
             self.start("s-0003", self.t0 + self.window + 30)
-            self.assertEqual(sent, [])
+            self.assertEqual([body["native_session_ids"] for body in sent], [["s-0001"]])
             self.start("s-0004", self.t0 + 2 * self.window + 2)
         self.assertEqual([body["native_session_ids"] for body in sent], [["s-0001"]])
 
@@ -3494,14 +3556,14 @@ class GoneReportTests(Base):
         down = Calls(self, fail=TimeoutError("down"))
         out = self.start("s-0009", self.t0 + 4 * self.window, transport=down)
         self.assertEqual(out["sessionTitle"], "??: New Chat")
-        self.assertEqual([call[0] for call in down.calls], ["register", "report-gone"])
+        self.assertEqual([call[0] for call in down.calls], ["report-gone", "register"])
         # A state folder that cannot hold the stamp sends nothing at all:  with no stamp there is no throttle.
         with mock.patch.object(PL, "_save_json", return_value=False), self.reports() as sent:
             self.start("s-0010", self.t0 + 4 * self.window + 2 * self.window)
         self.assertEqual(sent, [])
 
     def test_a_compact_start_and_a_platform_with_no_accessor_report_nothing(self) -> None:
-        self.start("s-0001", self.t0)
+        self.start("s-0001", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
         self.gone = {"s-0001"}
         with self.reports() as sent:
             self.start("s-0001", self.t0 + self.window + 1, source="compact")
@@ -3509,14 +3571,14 @@ class GoneReportTests(Base):
         self.assertEqual(sent, [])
         # The adapter was asked about the lettered chats of this host, but a compact start reports nothing and a
         # platform with no accessor names no gone chats at all.
-        self.assertEqual(self.asked, [frozenset({"s-0001"})])
+        self.assertEqual(self.asked, [])  # no candidate report on seed; compact start asks nothing
         self.assertFalse(os.path.exists(PL.gone_stamp_path(self.env(), "CODEX", "codex", "mac")))
         self.assertIsNone(make_spec().gone_sessions)  # no platform reports gone chats unless its adapter says how
 
     def test_a_chat_the_assigner_keeps_because_it_is_in_use_is_not_marked_and_is_offered_again(self) -> None:
         self.fake.service.gone_report_live_minutes = 45  # the assigner's own rule
         for sid in ("s-0001", "s-0002", "s-0003"):
-            self.start(sid, self.t0)
+            self.start(sid, self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
         self.set_seen("s-0002", "2026-01-01T00:00:00.000Z")  # its hook has been quiet;  s-0001's ran a moment ago
         self.gone = {"s-0001", "s-0002"}
         with self.reports() as sent:
@@ -3548,8 +3610,8 @@ class GoneReportTests(Base):
         self.assertEqual((code, answer["kept"]), (0, []))
 
     def test_a_chat_reported_gone_that_prompts_again_registers_again(self) -> None:
-        self.start("s-0001", self.t0)
-        self.start("s-0002", self.t0)
+        self.start("s-0001", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
+        self.start("s-0002", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
         self.gone = {"s-0001"}
         self.start("s-0003", self.t0 + self.window + 1)
         self.assertEqual(self.row_state("s-0001"), "closed")
@@ -3588,8 +3650,8 @@ class GoneReportTests(Base):
         self.assertEqual(self.row_state(long_id), "active")
 
     def test_apply_reports_now_whatever_the_stamp_says(self) -> None:
-        self.start("s-0001", self.t0)
-        self.start("s-0002", self.t0)
+        self.start("s-0001", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
+        self.start("s-0002", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
         self.start("s-0003", self.t0 + self.window + 1)  # the hooks' report for this window is spent
         self.gone = {"s-0001"}
         label = self.note("s-0001")["label"]
@@ -3604,8 +3666,8 @@ class GoneReportTests(Base):
         self.assertEqual(len(sent), 1)
 
     def test_a_chat_the_assigner_closed_already_is_not_named_twice(self) -> None:
-        self.start("s-0001", self.t0)
-        self.start("s-0002", self.t0)
+        self.start("s-0001", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
+        self.start("s-0002", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
         code, answer = self.registry("close", "--platform", "faux", "--location", "mac", "--session-id", "s-0001")
         self.assertEqual(code, 0, answer)
         self.gone = {"s-0001"}
@@ -3620,8 +3682,9 @@ class GoneReportTests(Base):
                          "Faux gone report, mac:  0 gone  (dry run:  nothing sent;  --apply reports them now)")
 
     def test_a_refused_or_failed_apply_says_so(self) -> None:
+        self.fake.service.gone_report_max_share = 0.5
         for sid in ("s-0001", "s-0002", "s-0003"):
-            self.start(sid, self.t0)
+            self.start(sid, self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
         self.gone = {"s-0001", "s-0002", "s-0003"}
         code, out = self.verb("--platform", "faux", "--apply", at=self.t0 + self.window + 5)
         self.assertEqual(code, 1, out)
@@ -3674,8 +3737,10 @@ class GoneReportTests(Base):
         self.assertEqual(PL.gone_error({"error": hostile}), "the assigner did not take it")
 
     def test_a_report_answer_is_typed_before_it_is_used(self) -> None:
-        self.start("s-0001", self.t0)
-        self.start("s-0002", self.t0)
+        self.start("s-0001", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
+        self.start("s-0002", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
+        self.registry("register", "--platform", "faux", "--location", "mac", "--session-id", "s-0000",
+                      "--seat", "CODEX", "--source", "faux-hook")
         self.gone = {"s-0001", "s-0002"}
         # `gone` as a string would be read a character at a time:  it is no list, so it names no chat.
         answer = {"gone": "s-0001s-0002", "kept": {"s-0002": 1}, "closed": []}
@@ -3706,8 +3771,8 @@ class GoneReportTests(Base):
         self.assertEqual((code, out.splitlines()[-1].split("  (")[0]), (0, "Faux gone report, server:  0 gone"))
 
     def test_without_a_platform_every_platform_that_names_its_gone_chats_is_shown(self) -> None:
-        self.start("s-0001", self.t0)
-        self.start("s-0002", self.t0)
+        self.start("s-0001", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
+        self.start("s-0002", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
         self.gone = {"s-0001"}
         label = self.note("s-0001")["label"]
         out = io.StringIO()
@@ -3729,8 +3794,9 @@ class GoneReportTests(Base):
     # ---- the registry side's `report-gone` op ----
 
     def test_the_registry_side_reports_gone_chats_in_one_api_call(self) -> None:
+        self.fake.service.gone_report_max_share = 0.5
         for sid in ("s-0001", "s-0002", "s-0003", "s-0004"):
-            self.start(sid, self.t0)
+            self.start(sid, self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
         argv = ["report-gone", "--platform", "faux", "--location", "mac"]
         with self.reports() as sent:
             code, answer = self.registry(*argv, "--gone=" + json.dumps(["s-0001", "s-0001", "s-7777"]))
@@ -3804,11 +3870,11 @@ class GoneElsewhereTests(Base):
         self.window = PL.GONE_REPORT_SECONDS
         self.fake.service.gone_report_live_minutes = 0  # as in GoneReportTests:  on again where it is tested
 
-    def start(self, sid: str, at: float, *, transport=None, **flags) -> dict:
+    def start(self, sid: str, at: float, *, transport=None, source: str = "startup", **flags) -> dict:
         out, err = io.StringIO(), io.StringIO()
         flags.setdefault("platform", "darwin")
         code = PL.hook(self.spec, self.env(), io.StringIO(json.dumps(
-            {"hook_event_name": "SessionStart", "session_id": sid, "source": "startup"})), out, now=at,
+            {"hook_event_name": "SessionStart", "session_id": sid, "source": source})), out, now=at,
             transport=transport, stderr=err, **flags)
         self.assertEqual((code, err.getvalue()), (0, ""))
         return json.loads(out.getvalue())["hookSpecificOutput"] if out.getvalue().strip() else {}
@@ -3913,13 +3979,13 @@ class GoneElsewhereTests(Base):
         with self.reports() as sent:
             self.start("m-0001", self.t0)
             self.elsewhere = {"server": ["r-0001"]}
-            self.start("m-0002", self.t0 + self.window - 5)  # inside the window:  the adapter is not even asked
-            self.assertEqual((sent, self.asked), ([], ["server"]))
+            self.start("m-0002", self.t0 + self.window - 5)  # start bypasses only the time throttle
+            self.assertEqual((len(sent), self.asked), (1, ["server", "server"]))
             self.start("m-0003", self.t0 + self.window + 1)
-            self.assertEqual(len(sent), 1)
+            self.assertEqual(len(sent), 1)  # the sent ID remains deduplicated
             self.elsewhere = {"server": ["r-0001", "r-0002"]}
             self.start("m-0004", self.t0 + self.window + 30)
-            self.assertEqual(len(sent), 1)
+            self.assertEqual(len(sent), 2)
         # A host that is the other location asks about this one in turn.
         self.asked.clear()
         self.start("s-0001", self.t0, platform="linux", location_flag="server")
@@ -3935,6 +4001,7 @@ class GoneElsewhereTests(Base):
         self.assertEqual(self.asked, ["server", "mac"])
 
     def test_a_refused_report_keeps_nothing_as_sent_and_the_next_names_what_the_assigner_allows(self) -> None:
+        self.fake.service.gone_report_max_share = 0.5
         for sid in ("r-0001", "r-0002", "r-0003", "r-0004"):
             self.server_chat(sid)
         self.elsewhere = {"server": ["r-0001", "r-0002", "r-0003"]}
@@ -3944,13 +4011,15 @@ class GoneElsewhereTests(Base):
             self.assertEqual([self.row_state(sid, "server") for sid in ("r-0001", "r-0002", "r-0003")],
                              ["active"] * 3)
             self.assertEqual(self.stamp(), {"at": self.t0, "sent": [], "allowed": 2})
-            self.start("m-0002", self.t0 + 60)  # refused or not, the window holds
-            self.assertEqual(len(sent), 1)
+            self.start("m-0002", self.t0 + 60)  # the forced retry uses the saved allowance
+            self.assertEqual(len(sent), 2)
             self.start("m-0003", self.t0 + self.window + 1)
-        self.assertEqual(sent[-1]["native_session_ids"], ["r-0001", "r-0002"])
+        self.assertEqual([body["native_session_ids"] for body in sent],
+                         [["r-0001", "r-0002", "r-0003"], ["r-0001", "r-0002"], ["r-0003"]])
+        # r-0003 remains active:  the registry's recent-close share window still applies to forced retries.
         self.assertEqual([self.row_state(sid, "server") for sid in ("r-0001", "r-0002", "r-0003")],
                          ["closed", "closed", "active"])
-        self.assertEqual(self.stamp(), {"at": self.t0 + self.window + 1, "sent": ["r-0001", "r-0002"]})
+        self.assertEqual(self.stamp(), {"at": self.t0 + self.window + 1, "sent": ["r-0001", "r-0002"], "allowed": 1})
 
     def test_nothing_the_adapter_or_the_assigner_does_fails_a_start(self) -> None:
         self.server_chat("r-0001")
@@ -3981,7 +4050,7 @@ class GoneElsewhereTests(Base):
         self.assertEqual((self.row_state("r-0001", "server"), self.stamp()), ("active", {"at": at, "sent": []}))
         with self.reports() as sent:
             self.start("m-0002", at + 30)
-            self.assertEqual(sent, [])
+            self.assertEqual([body["native_session_ids"] for body in sent], [["r-0001"]])
             self.start("m-0003", at + self.window + 1)
         self.assertEqual([body["native_session_ids"] for body in sent], [["r-0001"]])
 
@@ -4080,14 +4149,15 @@ class RetiredNoteTests(Base):
 
     def test_bare_knows_the_letters_the_old_client_remembered(self) -> None:
         # The chat still shows a title under a letter it held two letters ago:  the hook takes that letter off, where
-        # a note that had lost its history would stack the new letter in front of it.
+        # a note that had lost its history would stack the new letter in front of it.  The note's own generation shows
+        # in the title, so the letter it holds is the one the fleet reads.
         self.put("s-0001", self.old_note("s-0001", updated_at=time.time()))
         out = io.StringIO()
         PL.hook(self.spec, self.env(), io.StringIO(json.dumps(
             {"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "go",
              "session_title": "QP: Fix Login"})), out, platform="darwin",
             transport=lambda argv: {"ok": True, "record_id": "rec-1"})
-        self.assertEqual(json.loads(out.getvalue())["hookSpecificOutput"]["sessionTitle"], "QR: Fix Login")
+        self.assertEqual(json.loads(out.getvalue())["hookSpecificOutput"]["sessionTitle"], "QR.2: Fix Login")
 
     def test_an_old_note_becomes_a_gone_report_candidate(self) -> None:
         gone: set[str] = set()
