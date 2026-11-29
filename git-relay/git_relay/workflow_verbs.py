@@ -4089,6 +4089,18 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             or result["object"].get("sha") != sha
         ):
             raise RelayGitHubError(502, "branch write outcome unverifiable")
+        # OPS-1132: a create answer is not proof the ref exists. Read it back and
+        # answer success only when the provider shows the ref at the requested sha.
+        try:
+            seen = _obj(self._get(f"/repos/{repo}/git/ref/heads/{quote(branch, safe='/')}"))
+        except RelayGitHubError:
+            raise RelayGitHubError(502, "branch write outcome unverifiable") from None
+        if (
+            seen.get("ref") != "refs/heads/" + branch
+            or not isinstance(seen.get("object"), dict)
+            or seen["object"].get("sha") != sha
+        ):
+            raise RelayGitHubError(502, "branch write outcome unverifiable")
         return {"ref": result["ref"], "sha": sha}
 
     def wf_labels_set(self, repo, args):
