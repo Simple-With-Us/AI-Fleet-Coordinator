@@ -45,7 +45,7 @@ const ERROR_GUIDANCE = {
   window_expired: ["The seat's connection window expired.", "Arm the intended seat again and immediately restart connection."],
   ambiguous_armed_seats: ["More than one seat sharing this callback is armed.", "Disarm all but the intended seat, then restart connection."],
   missing_key: ["The seat has no installed Zulip key.", "Install the seat's key through the approved credential flow, then verify connectivity."],
-  role_refused: ["The Zulip account does not have an eligible member role.", "Restore the bot's member role and refresh the role check."],
+  role_refused: ["The Zulip account's role is not one a seat may use.", "Give the bot a member (400) or administrator (200) role and refresh the role check."],
 };
 
 function failure(record) {

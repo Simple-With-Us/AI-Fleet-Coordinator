@@ -71,11 +71,13 @@ from .cli import format_time, seat_tag_for
 # "stream" and "subscription" keep the bot on every public channel and `streams` current (owner 2026-10-10).
 EVENT_TYPES = ["message", "update_message", "user_topic", "realm_user", "stream", "subscription"]
 FLEET_ROLES = (
+    200,
     300,
     400,
-)  # moderator and member (owner decision 2026-10-07); owner 100 and admin 200 refused
+)  # administrator, moderator and member (owner 2026-11-28:  admin status must not stop the
+# listener; before that, owner decision 2026-10-07 refused admin 200); owner 100 refused
 # The Operator seat is Z.OPERATOR_SEAT:  the admin [Operator] Zulip bot (owner decision, Oct 22 2026).
-# It is the only seat whose key may be an administrator's;  see admin_allowed.
+# It was the only seat whose key could be an administrator's until 2026-11-28;  see admin_allowed.
 OPERATOR_SEAT = Z.OPERATOR_SEAT
 BACKOFF = (5.0, 30.0, 60.0, 120.0)
 DEAD_QUEUE_SECONDS = 180.0
@@ -180,9 +182,12 @@ class RoleRefused(Z.SimpleToolsError):
 
 
 def role_refused(person: Mapping[str, Any], admin_ok: bool = False) -> bool:
-    """True for an admin or owner bot (or an unknown role):  the listener refuses those keys.  With
-    admin_ok (see admin_allowed) an administrator (200) is accepted, never an owner."""
-    if admin_ok and person.get("role") == 200 and not person.get("is_owner"):
+    """True for an owner bot (or an unknown role):  the listener refuses those keys.  An
+    administrator (200) is accepted for every seat (owner 2026-11-28:  admin status must not stop
+    the listener), never an owner.  admin_ok is kept for call-site compatibility;  since
+    2026-11-28 it no longer changes the answer."""
+    del admin_ok
+    if person.get("role") == 200 and not person.get("is_owner"):
         return False
     return bool(
         person.get("is_admin") or person.get("is_owner") or person.get("role") not in FLEET_ROLES
@@ -190,23 +195,21 @@ def role_refused(person: Mapping[str, Any], admin_ok: bool = False) -> bool:
 
 
 def admin_allowed(config: Any, seat_cfg: Any) -> bool:
-    """Whether this seat may hold an administrator (200) key:  only the OPERATOR seat (owner decision,
-    Oct 22 2026).  The #notes-relay seat's exception (AFC-331) went with the relay (AFC-486).
-
-    OPERATOR is the admin [Operator] Zulip bot (role 200, GitHub `swu-operator`), so the
-    refusal below would otherwise stop it from ever authenticating.  The exception is by seat name and
-    only for an administrator:  an owner (100) key is still refused, and every other seat keeps the
-    member-only rule.  A fixed rule, not a setting, so nothing can be misconfigured.  `config` is
-    unused and kept so every caller reads the same."""
-    del config
-    return seat_cfg.seat == OPERATOR_SEAT
+    """Whether this seat may hold an administrator (200) key:  every seat (owner 2026-11-28:  admin
+    status must not stop the listener).  Until that ruling only the OPERATOR seat could (owner
+    decision, Oct 22 2026), because OPERATOR is the admin [Operator] Zulip bot (role 200, GitHub
+    `swu-operator`), so the refusal below would otherwise have stopped it from ever
+    authenticating.  An owner (100) key is still refused for every seat;  role_refused enforces
+    that, not this function.  A fixed rule, not a setting, so nothing can be misconfigured.
+    `config` and `seat_cfg` are unused and kept so every caller reads the same."""
+    del config, seat_cfg
+    return True
 
 
 def role_refusal(seat: str, role: Any) -> str:
     return (
-        "the %s bot has role %s; the listener accepts only moderator (300) and member (400) bots and refuses "
-        "admin and owner keys, except for the OPERATOR seat, which accepts an administrator (200) but never an "
-        "owner" % (seat, role)
+        "the %s bot has role %s; the listener refuses owner keys and accepts administrator (200), "
+        "moderator (300) and member (400) bots" % (seat, role)
     )
 
 

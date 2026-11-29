@@ -81,6 +81,7 @@ class BindingRefused(Exception):
 REALM = "https://simplewithus.zulipchat.com"
 ACCOUNT_ID = "3a9368057468d0909cafaa85df12d1b7"  # Usage.Jays.Services (decision D1)
 MEMBER_ROLE = 400
+ADMIN_ROLE = 200
 UUID_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 )
@@ -526,10 +527,15 @@ def main() -> int:
             str(me.get("bot_owner_id")) == handoff("ZULIP_OWNER_USER_ID"),
         )
     )
+    # Member (400) and administrator (200) both serve (owner 2026-11-28:  admin
+    # status must not break a seat);  the is_admin flag must agree with the role.
+    role_ok = (role == MEMBER_ROLE and not me.get("is_admin")) or (
+        role == ADMIN_ROLE and me.get("is_admin") is True
+    )
     checks.append(
         (
-            f"role is member (400), live role {role}",
-            role == MEMBER_ROLE and not me.get("is_admin") and not me.get("is_owner"),
+            f"role is member (400) or admin (200), live role {role}",
+            role_ok and not me.get("is_owner"),
         )
     )
     for label, ok in checks:
