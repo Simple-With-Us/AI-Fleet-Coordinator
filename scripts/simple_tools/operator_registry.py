@@ -516,11 +516,28 @@ class SessionRegistry:
         self._migrate_schema()
 
     def _migrate_schema(self) -> None:
-        """Apply schema upgrades atomically after idempotent base-table creation."""
+        """Apply schema upgrades atomically after idempotent base-table creation.
+
+        The upgrade runs once:  a registry already at this version with its indexes in
+        place is left alone, so opening a registry does not rebuild them.  A registry
+        whose version was stamped but whose indexes are not in place is repaired, so an
+        interrupted upgrade is safe to rerun.
+
+        The unique index over the live pair is replaced by two non-unique ones:  the pair
+        lookup and the pair-with-generation lookup.  The pair lookup keeps the name the
+        unique index had, so a binary from before this change opens a migrated registry
+        without trying to create a unique index over two live generations of one pair.
+        """
         with self._conn:
             self._conn.execute("BEGIN IMMEDIATE")
+            if self._schema_is_current():
+                return
             self._conn.execute("DROP INDEX IF EXISTS idx_alias_active")
             self._conn.execute("DROP INDEX IF EXISTS idx_alias_active_live")
+            self._conn.execute(
+                "CREATE INDEX idx_alias_active"
+                " ON alias_assignments (platform, letter) WHERE retired_at IS NULL"
+            )
             self._conn.execute(
                 "CREATE INDEX idx_alias_active_live"
                 " ON alias_assignments (platform, letter, generation) WHERE retired_at IS NULL"
@@ -529,6 +546,16 @@ class SessionRegistry:
                 "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (?, ?)",
                 (SCHEMA_VERSION, _utcnow()),
             )
+
+    def _schema_is_current(self) -> bool:
+        """Whether this registry already carries this version and the indexes it needs."""
+        stamped = self._conn.execute(
+            "SELECT 1 FROM schema_migrations WHERE version = ?", (SCHEMA_VERSION,)
+        ).fetchone()
+        if stamped is None:
+            return False
+        names = {row[1] for row in self._conn.execute("PRAGMA index_list(alias_assignments)")}
+        return {"idx_alias_active", "idx_alias_active_live"} <= names
 
     def close_db(self) -> None:
         self._conn.close()

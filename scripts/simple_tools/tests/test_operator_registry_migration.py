@@ -55,6 +55,10 @@ class AliasIndexMigrationTests(unittest.TestCase):
                 indexes = {row[1]: row for row in registry._conn.execute("PRAGMA index_list(alias_assignments)")}
                 self.assertIn("idx_alias_active_live", indexes)
                 self.assertEqual(indexes["idx_alias_active_live"][2], 0)
+                # The live-pair lookup is not unique either:  two generations of one pair
+                # are live at once, and the index keeps the name the old one had.
+                self.assertIn("idx_alias_active", indexes)
+                self.assertEqual(indexes["idx_alias_active"][2], 0)
                 registry._conn.execute(
                     "INSERT INTO sessions(record_id, seat, platform, verified_host, profile_scope,"
                     " native_session_id, registered_at, last_seen_at, source)"
@@ -103,3 +107,96 @@ class AliasIndexMigrationTests(unittest.TestCase):
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM alias_assignments").fetchone()[0], 1)
             finally:
                 conn.close()
+
+    def test_a_binary_from_before_the_migration_opens_a_migrated_registry(self) -> None:
+        """A rollback to a pre-migration binary must not fail on the unique index.
+
+        The old bootstrap ran `CREATE UNIQUE INDEX IF NOT EXISTS idx_alias_active` over
+        the live rows.  With two live generations of one pair that statement would raise
+        an IntegrityError, so the live-pair lookup keeps that name and is not unique.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            db = os.path.join(tmp, "registry.sqlite3")
+            self._prior_registry(db)
+            registry = OR.SessionRegistry(db)
+            try:
+                registry._conn.execute(
+                    "INSERT INTO sessions(record_id, seat, platform, verified_host, profile_scope,"
+                    " native_session_id, registered_at, last_seen_at, source)"
+                    " VALUES ('record-2', 'MM', 'minimax', 'mac', 'default', 'session-2',"
+                    " '2026-11-26T00:00:01Z', '2026-11-26T00:00:01Z', 'test')"
+                )
+                registry._conn.execute(
+                    "INSERT INTO alias_assignments(platform, letter, generation, record_id, assigned_at)"
+                    " VALUES ('minimax', 'AA', 2, 'record-2', '2026-11-26T00:00:01Z')"
+                )
+                registry._conn.commit()
+            finally:
+                registry.close_db()
+            old_bootstrap = (
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_alias_active"
+                " ON alias_assignments (platform, letter) WHERE retired_at IS NULL"
+            )
+            conn = sqlite3.connect(db)
+            try:
+                conn.execute(old_bootstrap)
+                conn.commit()
+                indexes = {row[1]: row for row in conn.execute("PRAGMA index_list(alias_assignments)")}
+                self.assertEqual(indexes["idx_alias_active"][2], 0)
+            finally:
+                conn.close()
+
+    def test_the_migration_does_not_rebuild_its_indexes_on_every_open(self) -> None:
+        """A registry already at this version is left alone when it is opened again."""
+        with tempfile.TemporaryDirectory() as tmp:
+            db = os.path.join(tmp, "registry.sqlite3")
+            self._prior_registry(db)
+            registry = OR.SessionRegistry(db)
+            registry.close_db()
+            conn = sqlite3.connect(db)
+            try:
+                conn.execute("DROP INDEX idx_alias_active_live")
+                conn.execute("CREATE INDEX idx_alias_active_live ON alias_assignments(letter)")
+                conn.commit()
+            finally:
+                conn.close()
+            registry = OR.SessionRegistry(db)
+            try:
+                columns = [
+                    row[2]
+                    for row in registry._conn.execute("PRAGMA index_info(idx_alias_active_live)")
+                ]
+                # The sentinel definition is untouched:  the migration ran once already.
+                self.assertEqual(columns, ["letter"])
+                versions = [row[0] for row in registry._conn.execute(
+                    "SELECT version FROM schema_migrations ORDER BY version"
+                )]
+                self.assertEqual(versions, [5, 6])
+            finally:
+                registry.close_db()
+
+    def test_an_interrupted_migration_is_repaired_on_the_next_open(self) -> None:
+        """A stamped version whose indexes are missing is repaired, not left broken."""
+        with tempfile.TemporaryDirectory() as tmp:
+            db = os.path.join(tmp, "registry.sqlite3")
+            self._prior_registry(db)
+            registry = OR.SessionRegistry(db)
+            registry.close_db()
+            conn = sqlite3.connect(db)
+            try:
+                conn.execute("DROP INDEX idx_alias_active_live")
+                conn.commit()
+            finally:
+                conn.close()
+            registry = OR.SessionRegistry(db)
+            try:
+                indexes = {row[1]: row for row in registry._conn.execute("PRAGMA index_list(alias_assignments)")}
+                self.assertIn("idx_alias_active_live", indexes)
+                self.assertEqual(indexes["idx_alias_active_live"][2], 0)
+                columns = [
+                    row[2]
+                    for row in registry._conn.execute("PRAGMA index_info(idx_alias_active_live)")
+                ]
+                self.assertEqual(columns, ["platform", "letter", "generation"])
+            finally:
+                registry.close_db()
