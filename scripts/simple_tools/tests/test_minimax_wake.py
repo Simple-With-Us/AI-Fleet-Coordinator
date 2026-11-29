@@ -779,6 +779,31 @@ class DeliverLocalTests(Base):
             delivery = self._deliver_local(real_runner=True)
         self.assertEqual(delivery.code, "wake-exit-4")
 
+    def test_one_failing_tail_does_not_stop_the_supervisor(self):
+        """A read end that cannot be drained must not kill the drainer for the others.
+
+        The supervisor is the only drainer for every live read end, so one bad tail has
+        to be isolated:  the thread stays up, the bad read end is named once, and the
+        next delivery's own tail still reaches the receipt."""
+        self._write_mcode(
+            "echo 'mcode exec failed: The run failed: Session already has an active Turn. "
+            "Use queue send to deliver the message after it.. Retry after the connection "
+            "recovers.' >&2" + chr(10) + "exit 4" + chr(10)
+        )
+        with patch.object(minimax_wake._StderrTail, "_append", side_effect=OSError("broken")):
+            delivery = self._deliver_local(real_runner=True)
+        self.assertEqual(delivery.code, "wake-exit-4")
+        readers = [
+            t for t in threading.enumerate() if t.name == minimax_wake.STDERR_READER_THREAD
+        ]
+        self.assertTrue(readers, "the supervisor must survive a tail that cannot be drained")
+        delivery = self._deliver_local(real_runner=True)
+        self.assertEqual(
+            delivery.code,
+            "cli-active-turn",
+            "the next delivery's own tail must still reach the receipt",
+        )
+
     def test_the_module_s_own_runner_names_the_cause_from_the_tail(self):
         """The default runner is the one that is asked for the bounded tail, so the CLI's own
         error line reaches the receipt."""

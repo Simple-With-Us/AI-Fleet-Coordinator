@@ -530,6 +530,9 @@ class _StderrSupervisor:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._tails: dict[int, _StderrTail] = {}
+        #: The read ends already reported, so a tail that keeps failing does not fill
+        #: the router's own stderr with the same line twenty times a second.
+        self._reported: set[int] = set()
         self._thread: threading.Thread | None = None
         #: Set when a read end arrives, so an idle supervisor sleeps instead of polling.
         self._work = threading.Event()
@@ -575,7 +578,27 @@ class _StderrSupervisor:
                 # pass;  nothing is lost, because the tail is still in the registry.
                 ready = []
             for fd in ready:
-                self._drain_one(fd)
+                try:
+                    self._drain_one(fd)
+                except Exception as exc:  # noqa: BLE001 - one bad tail must not stop the rest
+                    # One bad tail must not kill the supervisor that drains the others:
+                    # the read end stays registered and is retried on the next pass.
+                    self._report(fd, exc)
+
+    def _report(self, fd: int, exc: BaseException) -> None:
+        """One scrubbed line about a read end that could not be drained.
+
+        The type of the failure is named and nothing else:  an exception message can
+        carry the child's own output, and this line goes to the router's stderr."""
+        with self._lock:
+            if fd in self._reported:
+                return
+            self._reported.add(fd)
+        line = "minimax-wake-stderr: drain of fd %d failed: %s" % (fd, type(exc).__name__)
+        try:
+            os.write(2, (line + chr(10)).encode("utf-8", "replace"))
+        except OSError:
+            pass
 
     def _drain_one(self, fd: int) -> None:
         with self._lock:
@@ -599,6 +622,7 @@ class _StderrSupervisor:
         with self._lock:
             if self._tails.pop(fd, None) is None:
                 return
+            self._reported.discard(fd)
         tail._close_read()
 
 
