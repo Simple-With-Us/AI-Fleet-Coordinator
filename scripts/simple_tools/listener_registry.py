@@ -498,7 +498,11 @@ class RegistryService:
         if found is None:
             return 200, {"label": str(payload.get("letter") or ""), "found": False}
         if found.get("ambiguous") is True:
-            return 200, {"label": str(payload.get("letter") or ""), "found": False, "ambiguous": True}
+            return 200, {
+                "label": str(payload.get("letter") or ""),
+                "found": False,
+                "ambiguous": True,
+            }
         if principal != OPERATOR and str(found.get("seat") or "").strip().upper() != principal:
             return _error(403, "forbidden", "a seat may act only on its own sessions")
         return 200, found

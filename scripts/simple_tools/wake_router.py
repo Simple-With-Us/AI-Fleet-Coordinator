@@ -1126,7 +1126,11 @@ def header_addresses(excerpt: str, names: str) -> list[tuple[str, str]]:
         r"[ \t\u200a]*(?:@_?\*\*%s(?:\|\d+)?\*\*|@?%s)[ \t]+([A-Z]{2})(?:\.([1-9][0-9]*))?(?:\.[A-Z])?[ \t\u200a]*"
         % (name, name)
     )
-    return [(found.group(1), found.group(2) or "") for found in map(item.fullmatch, listed.split(",")) if found]
+    return [
+        (found.group(1), found.group(2) or "")
+        for found in map(item.fullmatch, listed.split(","))
+        if found
+    ]
 
 
 def uncoded(text: str) -> str:

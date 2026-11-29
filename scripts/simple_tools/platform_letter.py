@@ -2094,7 +2094,9 @@ def advice(
     mark = label or UNLETTERED
     want = str(note.get("want") or "")
     prefix = label_prefix(label, note.get("generation")) if label else UNLETTERED + ": "
-    title = want if want.startswith(prefix) else compose_note(note, mark, str(note.get("title") or ""))
+    title = (
+        want if want.startswith(prefix) else compose_note(note, mark, str(note.get("title") or ""))
+    )
     request = TitleRequest(
         platform=chat.spec.platform,
         session_id=chat.session_id,
@@ -3489,7 +3491,11 @@ def on_prompt(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
         note = _apply(chat, _enroll(chat, words, parent), note)
         if note["state"] == "open":
             note.pop("unsent", None)
-            note.update(titled=bool(words), title=words, placeholder=compose_note(note, str(note["label"]), ""))
+            note.update(
+                titled=bool(words),
+                title=words,
+                placeholder=compose_note(note, str(note["label"]), ""),
+            )
             title = compose_note(note, str(note["label"]), words)
             announce = True  # the letter may have changed
         else:
@@ -3552,7 +3558,9 @@ def on_rename(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
                 # already had.
                 topic = lettered_topic(note.get("title") or "")
                 note["titled"] = bool(topic)
-            shown = present(chat, note, compose_note(note, str(note["label"]), topic), current, data, "rename")
+            shown = present(
+                chat, note, compose_note(note, str(note["label"]), topic), current, data, "rename"
+            )
             context = reminder(chat.spec, note)
             note.pop("announce", None)
         else:
@@ -4782,7 +4790,9 @@ def _retire(chat: Chat, note: dict[str, Any], now: float) -> dict[str, Any]:
         # The prefix to take off is one of the letters this chat holds or held:  a retry after a failed write
         # finds the live label already cleared, and the history is what is left.
         stripped = bare(source, held_labels)
-        own_prefix = re.match(r"^%s(?:\.[1-9][0-9]*)?: " % re.escape(label), source) if label else None
+        own_prefix = (
+            re.match(r"^%s(?:\.[1-9][0-9]*)?: " % re.escape(label), source) if label else None
+        )
         if stripped != source and (not label or own_prefix is not None):
             words = stripped
     written = False
@@ -5748,7 +5758,13 @@ def _report_gone_after_start(chat: Chat, stdout: TextIO) -> None:
         pass
     try:
         report_gone(
-            spec, chat.env, chat.seat, chat.location, now=chat.now, transport=chat.transport, force=True
+            spec,
+            chat.env,
+            chat.seat,
+            chat.location,
+            now=chat.now,
+            transport=chat.transport,
+            force=True,
         )
     except Exception:  # noqa: BLE001 - a report never blocks a chat, whatever an adapter or the host does
         pass

@@ -2844,9 +2844,13 @@ def resolve_active_label(
     found = dict(row)
     found["bound_prs"] = held_prs
     found["ref"] = cross_seat_ref(
-        str(found.get("seat") or ""), str(found.get("label") or ""), int(found.get("generation") or 0)
+        str(found.get("seat") or ""),
+        str(found.get("label") or ""),
+        int(found.get("generation") or 0),
     )
-    found["title_display"] = display_title(str(found.get("label") or ""), str(found.get("title") or ""))
+    found["title_display"] = display_title(
+        str(found.get("label") or ""), str(found.get("title") or "")
+    )
     found["found"] = True
     if held_issues:
         found["issues"] = held_issues
