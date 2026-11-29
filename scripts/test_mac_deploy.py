@@ -169,6 +169,57 @@ class Deploy(Base):
         self.assertEqual((self.home / "root/payload").read_text(), "good v2\n")
         self.assertTrue(self.state()["inst"]["ok"])
 
+    def test_installer_unit_missing_expected_output_is_drift(self):
+        self.run_deploy()
+        (self.home / "root/payload").unlink()
+        text = (self.repo / "deploy/mac/installs.toml").read_text()
+        (self.repo / "deploy/mac/installs.toml").write_text(
+            text.replace('backup = ["$HOME/root"]', 'backup = ["$HOME/root"]\nexpect = ["$HOME/root/payload"]')
+        )
+        self.commit("expect")
+        self.run_deploy()
+        self.assertEqual((self.home / "root/payload").read_text(), "good v1\n")
+
+    def test_state_dir_is_private_and_refuses_a_symlink(self):
+        self.run_deploy()
+        mode = (self.home / ".fleet-deploy").stat().st_mode & 0o777
+        self.assertEqual(mode, 0o700)
+        import shutil as _sh
+
+        _sh.rmtree(self.home / ".fleet-deploy")
+        elsewhere = Path(self._tmp.name) / "elsewhere"
+        elsewhere.mkdir()
+        (self.home / ".fleet-deploy").symlink_to(elsewhere)
+        self.assertEqual(self.run_deploy(), 2)
+        self.assertEqual(list(elsewhere.iterdir()), [])
+
+    def test_stamp_is_written_atomically_with_no_temp_left(self):
+        self.run_deploy()
+        self.assertEqual(list((self.home / "root").glob("*.tmp")), [])
+        self.assertEqual(list((self.home / ".fleet-deploy").glob("*.tmp")), [])
+
+    def test_unit_env_reaches_the_installer(self):
+        text = (self.repo / "deploy/mac/installs.toml").read_text()
+        text = text.replace(
+            'installer = ["/bin/sh", "-c", "cp $REPO/inst/payload $HOME/root/payload"]',
+            'installer = ["/bin/sh", "-c", "cp $REPO/inst/payload $HOME/root/payload; echo $MARK > $HOME/root/mark"]\nenv = { MARK = "seen" }',
+        )
+        (self.repo / "deploy/mac/installs.toml").write_text(text)
+        self.commit("env")
+        self.run_deploy()
+        self.assertEqual((self.home / "root/mark").read_text().strip(), "seen")
+
+    def test_run_budget_defers_later_units(self):
+        real = md.RUN_BUDGET_S
+        md.RUN_BUDGET_S = -1
+        try:
+            self.assertEqual(self.run_deploy(), 0)
+        finally:
+            md.RUN_BUDGET_S = real
+        self.assertFalse((self.home / "bin/tool.txt").exists())
+        self.assertEqual(self.run_deploy(), 0)
+        self.assertTrue((self.home / "bin/tool.txt").exists())
+
     def test_dry_run_writes_nothing(self):
         self.assertEqual(self.run_deploy("--dry-run"), 0)
         self.assertFalse((self.home / "bin/tool.txt").exists())

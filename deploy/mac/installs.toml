@@ -9,11 +9,16 @@ id = "fleet-rag"
 description = "recall, recall-tunnel, fleet-recall-mcp, fleet_rag/, linear-board (install-fleet-rag.sh)"
 watch = ["scripts/recall", "scripts/recall-tunnel", "scripts/fleet-recall-mcp.py", "scripts/fleet-rag.py",
          "scripts/fleet_rag", "scripts/linear-board", "scripts/install-fleet-rag.sh",
-         "scripts/simple_tools/secretscan.py", "scripts/fleet_infisical.py"]
+         "scripts/simple_tools/secretscan.py", "scripts/fleet_infisical.py", "scripts/fleet_lanes"]
+env = { FLEET_RAG_SKIP_ABSENT_GEMINI = "1" }
+expect = ["$HOME/apps/fleet-rag/recall", "$HOME/apps/fleet-rag/recall-tunnel",
+          "$HOME/apps/fleet-rag/fleet-recall-mcp.py", "$HOME/apps/fleet-rag/fleet_rag/core.py",
+          "$HOME/apps/fleet-rag/fleet_infisical.py", "$HOME/apps/fleet-rag/simple_tools/secretscan.py"]
 installer = ["/bin/bash", "$REPO/scripts/install-fleet-rag.sh"]
 backup = ["$HOME/apps/fleet-rag/recall", "$HOME/apps/fleet-rag/recall-tunnel",
           "$HOME/apps/fleet-rag/fleet-recall-mcp.py", "$HOME/apps/fleet-rag/fleet-rag.py",
-          "$HOME/apps/fleet-rag/fleet_rag", "$HOME/apps/fleet-rag/linear-board"]
+          "$HOME/apps/fleet-rag/fleet_rag", "$HOME/apps/fleet-rag/linear-board",
+          "$HOME/apps/fleet-rag/fleet_infisical.py", "$HOME/apps/fleet-rag/simple_tools"]
 smoke = ["/opt/homebrew/bin/python3", "$HOME/apps/fleet-rag/recall", "--help"]
 stamp_file = "$HOME/apps/fleet-rag/.installed-commit"
 

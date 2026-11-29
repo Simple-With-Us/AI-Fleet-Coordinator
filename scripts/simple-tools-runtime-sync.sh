@@ -122,7 +122,7 @@ fetch_public_runtime() (
 deploy_tick() {
   [ -f "$RUNTIME/scripts/mac-deploy.py" ] || return 0
   [ -e "$STATE_DIR/mac-deploy.pause" ] && return 0
-  if ! perl -e 'alarm 100; exec @ARGV' /opt/homebrew/bin/python3 -I \
+  if ! perl -e 'alarm 400; exec @ARGV' /opt/homebrew/bin/python3 -I \
       "$RUNTIME/scripts/mac-deploy.py" run --repo "$RUNTIME" >/dev/null 2>>"$LOG"; then
     log "MAC-DEPLOY-FAILED  see ~/.fleet-deploy/deploy.log; the next tick retries"
   fi

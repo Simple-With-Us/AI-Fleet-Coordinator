@@ -32,6 +32,7 @@ import fcntl
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -41,6 +42,8 @@ from pathlib import Path
 GIT = "/usr/bin/git"
 KEEP_BACKUPS = 5
 STEP_TIMEOUT = 90
+# No new unit starts after this many seconds into a run, so one run stays under the sync wrapper alarm.
+RUN_BUDGET_S = 150
 
 
 class Failed(Exception):
@@ -55,13 +58,37 @@ def state_dir(home: Path) -> Path:
     return home / ".fleet-deploy"
 
 
-def log(home: Path, message: str) -> None:
+def private_state_dir(home: Path) -> Path:
+    """Create ~/.fleet-deploy mode 0700 and refuse a symlinked path."""
     d = state_dir(home)
-    d.mkdir(parents=True, exist_ok=True)
+    if d.is_symlink():
+        raise Failed(f"{d} is a symlink; refusing to use it")
+    d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(d, 0o700)
+    return d
+
+
+def log(home: Path, message: str) -> None:
+    d = private_state_dir(home)
     line = f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {message}\n"
     with open(d / "deploy.log", "a", encoding="utf-8") as fh:
         fh.write(line)
     print(message, file=sys.stderr)
+
+
+def atomic_write(path: Path, text: str) -> None:
+    """Temp file in the same directory, fsync, rename over the target, fsync the directory."""
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+    dir_fd = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(dir_fd)
+    finally:
+        os.close(dir_fd)
 
 
 def load_state(home: Path) -> dict:
@@ -76,11 +103,8 @@ def load_state(home: Path) -> dict:
 
 
 def save_state(home: Path, state: dict) -> None:
-    d = state_dir(home)
-    d.mkdir(parents=True, exist_ok=True)
-    tmp = d / "state.json.tmp"
-    tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(tmp, d / "state.json")
+    d = private_state_dir(home)
+    atomic_write(d / "state.json", json.dumps(state, indent=2, sort_keys=True) + "\n")
 
 
 def git(repo: Path, *args: str) -> str:
@@ -121,6 +145,12 @@ def file_pairs(unit: dict, home: Path, repo: Path) -> list[tuple[Path, Path, int
 def drifted(unit: dict, home: Path, repo: Path) -> list[str]:
     """Exact-copy units: destinations whose bytes differ from the checkout (or are missing)."""
     out = []
+    # Installer units have no file map: every expected output (and the stamp) must exist.
+    for raw in unit.get("expect", []):
+        if not Path(expand(raw, home, repo)).exists():
+            out.append(expand(raw, home, repo))
+    if unit.get("stamp_file") and not Path(expand(unit["stamp_file"], home, repo)).exists():
+        out.append(expand(unit["stamp_file"], home, repo))
     for src, dst, _mode in file_pairs(unit, home, repo):
         try:
             if src.read_bytes() != dst.read_bytes():
@@ -193,7 +223,13 @@ def restore_backup(root: Path) -> None:
             shutil.copy2(slot, target, follow_symlinks=False)
 
 
-def run_cmd(cmd: list[str], home: Path, repo: Path, cwd: str | None = None) -> None:
+def run_cmd(
+    cmd: list[str],
+    home: Path,
+    repo: Path,
+    cwd: str | None = None,
+    extra_env: dict[str, str] | None = None,
+) -> None:
     argv = [expand(a, home, repo) for a in cmd]
     work = expand(cwd, home, repo) if cwd else str(repo)
     try:
@@ -204,7 +240,7 @@ def run_cmd(cmd: list[str], home: Path, repo: Path, cwd: str | None = None) -> N
             text=True,
             timeout=STEP_TIMEOUT,
             check=False,
-            env={**os.environ, "HOME": str(home)},
+            env={**os.environ, "HOME": str(home), **(extra_env or {})},
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Failed(f"{Path(argv[0]).name}: {type(exc).__name__}") from None
@@ -219,9 +255,9 @@ def write_stamp(unit: dict, head: str, home: Path, repo: Path) -> None:
         return
     path = Path(expand(stamp, home, repo))
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
+    atomic_write(
+        path,
         json.dumps({"unit": unit["id"], "commit": head, "installed_at": int(time.time())}) + "\n",
-        encoding="utf-8",
     )
 
 
@@ -233,14 +269,21 @@ def install_unit(unit: dict, head: str, home: Path, repo: Path) -> None:
         os.chmod(tmp, mode)
         os.replace(tmp, dst)
     if "installer" in unit:
-        run_cmd(unit["installer"], home, repo, unit.get("cwd"))
-    run_cmd(unit["smoke"], home, repo, unit.get("cwd"))
+        run_cmd(unit["installer"], home, repo, unit.get("cwd"), unit.get("env"))
+    run_cmd(unit["smoke"], home, repo, unit.get("cwd"), unit.get("env"))
     write_stamp(unit, head, home, repo)
 
 
 def run(home: Path, repo: Path, only: str | None, dry: bool) -> int:
-    d = state_dir(home)
-    d.mkdir(parents=True, exist_ok=True)
+    d = private_state_dir(home)
+
+    def interrupted(signum, _frame):
+        # SIGALRM from the sync wrapper or SIGTERM: unwind through the install's own except
+        # clause so the backup is restored and the state saved, never an orphaned half install.
+        raise Failed(f"interrupted by signal {signum}")
+
+    signal.signal(signal.SIGALRM, interrupted)
+    signal.signal(signal.SIGTERM, interrupted)
     with open(d / "run.lock", "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -254,6 +297,7 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
     head = git(repo, "rev-parse", "HEAD")
     state = load_state(home)
     failures = 0
+    started = time.monotonic()
     for unit in load_manifest(repo):
         uid = unit["id"]
         if only and uid != only:
@@ -267,6 +311,9 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
             continue
         if dry:
             print(f"would install {uid} at {head[:8]}: {why}")
+            continue
+        if time.monotonic() - started > RUN_BUDGET_S:
+            log(home, f"DEFERRED {uid}: run time budget used; the next tick installs it")
             continue
         backup: Path | None = None
         try:
