@@ -85,6 +85,7 @@ function wireGrFront({ grSecrets, env, grClient, relayAuthAvailable }) {
   return { gr: null, grUnavailableReason: reason, grMissingEnv: missing };
 }
 import { isGitPath, serveGit } from "./git-route.js";
+import { isV1ProofPath, serveV1Proof } from "./v1-proof-route.js";
 import { HostedTools, HOSTED_READ_TOOLS } from "./hosted-tools.js";
 import { IdentityRouter, resolveDelegatedCredentials, adminDelegatedReadiness, GB_IDENTITIES } from "./delegated-identities.js";
 import { gate, linearQuotaFromEnv } from "./gate.js";
@@ -1916,6 +1917,8 @@ async function serveRequest(request, env, ctx) {
     // The read-only git route (src/git-route.js):  the relay authenticates the caller's bearer, so it never reaches the
     // OAuth library.
     if (isGitPath(new URL(request.url).pathname)) return serveGit(request, env);
+    // The bounded proof route (src/v1-proof-route.js):  two relay actions, bearer passed unchanged.
+    if (isV1ProofPath(new URL(request.url).pathname)) return serveV1Proof(request, env);
     const route = classifyPath(new URL(request.url).pathname);
     if (!route) return notFound();
     if (route === "health") {
