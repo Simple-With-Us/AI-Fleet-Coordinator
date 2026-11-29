@@ -801,9 +801,7 @@ def _deliver_prompt(
                 # existing per-session/legacy locks and registry/store checks above.
                 from . import zcode_review_bridge as extension
 
-                return extension.deliver(
-                    extension.endpoint(env), target, native_wake, "local"
-                )
+                return extension.deliver(extension.endpoint(env), target, native_wake, "local")
 
             child_env = _child_env(env)
             if config.get("zcode_bin"):
