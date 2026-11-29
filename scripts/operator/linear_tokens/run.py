@@ -9,6 +9,9 @@ Credentials come from Infisical only (project from OPERATOR_LINEAR_INFISICAL_PRO
 scripts/fleet_infisical.py.  There is no file or environment fallback for the pair.  Nothing
 here prints, logs or stores a credential or token value: output names seats and outcomes.
 
+The cache directory has no default: pass --cache-dir or set OPERATOR_LINEAR_CACHE_DIR, or the
+run exits 2.  The status file path comes from OPERATOR_LINEAR_STATUS_PATH when set.
+
 Exit codes: 0 ok, 1 at least one seat failed, 2 refused before any work (config or access).
 """
 
