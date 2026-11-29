@@ -85,7 +85,13 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
             r"\b[A-Z][A-Z0-9_]*(SECRET|TOKEN|PASSWORD|API_?KEY)\s*=\s*['\"]?(?P<value>[A-Za-z0-9+/=._-]{16,})"
         ),
     ),
-    ("bearer token", re.compile(r"(?i)\bauthorization:\s*(basic|bearer)\s+[A-Za-z0-9+/=._-]{16,}")),
+    # A bearer token that is entirely an ALL-CAPS_SNAKE identifier names the
+    # constant or environment variable the value is read from; it is not a
+    # credential value. Same carve-out as secret_scan.find_secret (AFC#2635);
+    # the copies of this pattern move in lockstep. Basic is unchanged: its
+    # values are encoded, never identifier names.
+    ("bearer token", re.compile(r"(?i)\bauthorization:\s*basic\s+[A-Za-z0-9+/=._-]{16,}")),
+    ("bearer token", re.compile(r"(?i)\bauthorization:\s*bearer\s+(?!(?-i:[A-Z_][A-Z0-9_]*_[A-Z0-9_]*)\.?(?![A-Za-z0-9+/=._-]))[A-Za-z0-9+/=._-]{16,}")),
     (
         "assigned secret",
         re.compile(
