@@ -59,3 +59,12 @@ files = [
 ]
 smoke = ["/bin/bash", "-n", "$HOME/apps/simple-tools-runtime-sync.sh"]
 stamp_file = "$HOME/apps/.simple-tools-runtime-sync.installed-commit"
+
+[[unit]]
+id = "fleet-instructions"
+description = "the Fleet Tools section between markers in ~/.claude/CLAUDE.md and ~/AGENTS.md (scripts/fleet-instructions)"
+watch = ["scripts/fleet-instructions", "scripts/fleet-cli-git-update.py"]
+installer = ["/opt/homebrew/bin/python3", "-I", "$REPO/scripts/fleet-cli-git-update.py", "instructions", "--repo", "$REPO"]
+backup = ["$HOME/.claude/CLAUDE.md", "$HOME/AGENTS.md"]
+smoke = ["/opt/homebrew/bin/python3", "-I", "$REPO/scripts/fleet-cli-git-update.py", "instructions", "--repo", "$REPO", "--check"]
+stamp_file = "$HOME/.local/share/fleet-cli/.instructions-installed-commit"
