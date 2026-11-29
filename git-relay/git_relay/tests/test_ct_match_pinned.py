@@ -518,7 +518,7 @@ class SeatPolicyMigrateTestAdmissionTests(unittest.TestCase):
     key = (
         "Simple-With-Us/AI-Fleet-Coordinator",
         "git-relay/git_relay/tests/test_seat_policy_migrate.py",
-        "dcfca57338cf40b6ea1660806bf751f7919066e1d6b251a3c4bdfdad79339a54",
+        "0cf6528113aaba16e51f96f9d4da07a56ca178a025f7734d169843471815a015",
     )
     census = frozenset({("assigned secret", 10506, 10548, 10516, 10548)})
 
@@ -531,8 +531,8 @@ class SeatPolicyMigrateTestAdmissionTests(unittest.TestCase):
         )
         doc = record["reviewed_file"]
         self.assertEqual((doc["repository"], doc["path"], doc["sha256"]), self.key)
-        self.assertEqual(doc["bytes"], 33206)
-        self.assertEqual(doc["lines"], 767)
+        self.assertEqual(doc["bytes"], 33301)
+        self.assertEqual(doc["lines"], 773)
         census = frozenset(tuple(row) for row in doc["effective_matches"])
         self.assertEqual(census, self.census)
         self.assertEqual(relay._REVIEWED_GENERIC_MATCHES[self.key], census)
@@ -553,7 +553,7 @@ class SeatPolicyMigrateTestAdmissionTests(unittest.TestCase):
             self.skipTest(
                 "UNREPRODUCED: checkout does not hold the admitted test bytes " + self.key[2][:8]
             )
-        self.assertEqual(len(raw), 33206)
+        self.assertEqual(len(raw), 33301)
         self.assertIsNone(relay.scan_file(self.key[0], self.key[1], raw.decode("utf-8")))
         computed = MatchPinnedReview().metadata(relay, raw.decode("utf-8"))
         self.assertEqual(computed, self.census)
