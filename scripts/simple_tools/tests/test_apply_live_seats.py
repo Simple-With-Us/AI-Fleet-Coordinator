@@ -72,6 +72,13 @@ class ApplyLiveSeatsTests(_Base):
         code = AL.main(["--live", str(self.live), "--sample", str(SERVER_DIR / "listener.toml"), "--seats", "WISE,NOPE"], out=out)
         self.assertEqual(code, 2)
 
+    def test_empty_seats_value_is_refused_not_a_default_rollout(self):
+        for empty in ("", ",", " , "):
+            out = io.StringIO()
+            code = AL.main(["--live", str(self.live), "--sample", str(SERVER_DIR / "listener.toml"), "--apply", "--seats", empty], out=out)
+            self.assertEqual(code, 2)
+            self.assertIn("no seat names", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
