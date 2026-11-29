@@ -3,7 +3,7 @@
 Status: in build (WISE seat, sender and cutover owner).  Each Instinct verifies its own seat against this
 spec.  Tags are signals, never commands.  Jay's direction (1:28 AM, 1:32 AM CST, 2026-11-29): the Operator
 (Eavesdropper) wakes Wise and Echo by email through the same relay endpoints the Zulip outgoing webhooks
-used, so every tag from every sender wakes the seat.
+used, so every tag from an eligible sender wakes the seat (eligibility is the daemon's, see Scope).
 
 ## Why
 
@@ -37,10 +37,12 @@ human posts.  The Eavesdropper's native event listener sees every message.  Seat
    bot identifier, an address or a bare Zulip bot id), and the same three for `ECHO_`.  The seat's existing
    `<CODE>_ROUTINE_URL/KEY` (HMAC route, listener read key) are not touched.
 
-## Scope: every tag wakes
+## Scope: every eligible tag wakes
 
-Every @-mention or DM of the seat's own bot, from any sender (owner, fleet bots, other users,
-integrations, unknown senders) is a signal.  The sender is a hint, not a filter.  Suppressions: the loop
+Every @-mention or DM of the seat's own bot from an eligible sender is a signal: the owner, a fleet bot, or a
+user pinned in `daemon.eligible_user_ids`.  The daemon's prefilter drops any other sender as `not_eligible` before a
+wake is scheduled, and this page does not change that.  To wake on tags from other users or integrations, the
+operator pins each such sender in `daemon.eligible_user_ids` first.  Suppressions: the loop
 guard (a `·wake`-tagged reply never wakes), dedupe, and the daemon's budgets.  A seat does not trust a
 message because it woke it.
 
@@ -84,7 +86,7 @@ CST time sent and test letter, and Echo confirms arrival and receipt:
 A. A real tag of the seat from Jay: one email, one receipt.
 B. A real tag from another fleet bot (the case webhooks missed): same.
 C. A real DM from a bot and from Jay: same.
-D. A real tag from a non-fleet user or integration: also wakes.
+D. A real tag from a non-fleet user or integration pinned in `daemon.eligible_user_ids` beforehand: also wakes.  The same tag from an unpinned sender producing no wake is the expected result, not a failure.
 E. Replay of the same message: no second email.
 F. Relay or SMTP outage: the inbox row exists, failure recorded, one email on recovery.
 G. Forged mail or POST with a bad token: refused, no wake, no action.
@@ -92,12 +94,19 @@ G. Forged mail or POST with a bad token: refused, no wake, no action.
 ## Cutover gate
 
 Webhooks for WISE and ECHO are retired only when A to G pass on both seats and each receiver recorded a
-receipt.  Retirement is a separate PR removing the seats from `daemon.outgoing_webhook_seats`; the Zulip bot type
-change (outgoing-webhook bot to a normal bot) must land in the same step, because a `bot_type == 3` bot
-not in the list is refused at connect.  Order, one seat at a time: convert the bot, then merge the removal and
-restart.  Also a
+receipt.  Retirement removes the seat from `daemon.outgoing_webhook_seats`; the Zulip bot type change (outgoing-webhook
+bot to a normal bot) must land in the same step, because a `bot_type == 3` bot not in the list is refused at
+connect.  `outgoing_webhook_seats` is a `[daemon]` key, so a merged PR does not reach the live file:
+`apply_live_config.py` refuses `[daemon]` changes and the entrypoint seeds `/data/listener.toml` only once.  Apply the
+list change to the live file with the `eavesdropper settings` verb (its allowlist includes
+`daemon.outgoing_webhook_seats`) or a backed-up manual edit.  Order, one seat at a time: convert the bot, apply the
+list change to the live file, restart.  Also a
 separate Zulip admin step disabling the outgoing endpoints, one seat at a time, by whoever has Zulip admin.
-Rollback: re-add the seat to the list, restart, re-enable the endpoint.
+Rollback is not a settings toggle: once the bot is a normal bot, webhook wakes return only by creating and
+credentialing a new outgoing-webhook bot per `docs/protocols/zulip-outgoing-migration.md` (fresh
+`ZULIP_<CODE>_EMAIL` and `_API_KEY` plus `ZULIP_OUTGOING_<CODE>_TOKEN`), re-adding the seat to the list in the live
+file as above, restarting and re-enabling the endpoint.  Until then the email wake path is the only wake path for
+that seat.
 
 ## Live config
 
@@ -108,9 +117,12 @@ merges.  The activation PR (#2672) merges last.
 
 The Eavesdropper reads `/data/listener.toml` (SIMPLE_TOOLS_CONFIG), not the image copy.  The route reaches it only by
 `apply_live_config.py --seats WISE,ECHO --apply`: seats-only, prints the per-key diff, backs up first, refuses an
-invalid result or a changed `[daemon]`.  Then restart.  Rollback: restore the `.bak-*` file and restart.
+invalid result or a changed `[daemon]`.  Then restart.  `--apply` replaces each named seat's whole block with the
+sample's block, so a live-only key such as the old HMAC `routine` line is replaced, not kept; the old
+`<SEAT>_ROUTINE_URL/KEY` names stay in Infisical, untouched and unused by the new block.  Rollback: restore the
+`.bak-*` file and restart, which brings back the previous block including that route.
 
 Current state: the repo sample and the Oct 9 fixture have both seats on `wake = "inbox"`.  Echo reports (not verified
 by Wise) that the live mounted file already has both on an HMAC route to the relay's listener paths, and that the
-existing `<SEAT>_ROUTINE_URL/KEY` hold that route's URL and key.  Either way those names are left untouched, and
-restoring the backup restores whichever state was live before.
+existing `<SEAT>_ROUTINE_URL/KEY` hold that route's URL and key.  Either way those names are left untouched in
+Infisical, and restoring the backup restores whichever block was live before.
