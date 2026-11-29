@@ -73,6 +73,16 @@ class Cli(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("hosted:seat-bearer", out.getvalue())
 
+    def test_doctor_runs_with_remote_selected(self):
+        out = io.StringIO()
+        env = {"SIMPLE_TOOLS_BEARER": BEARER, "SIMPLE_RECALL_REMOTE": "1"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(recall, "remote_main", side_effect=AssertionError("sent to hosted")), \
+                contextlib.redirect_stdout(out):
+            rc = recall.main(["doctor", "--json"])
+        self.assertEqual(rc, 0)
+        self.assertIn("hosted:seat-bearer", out.getvalue())
+
     def test_doctor_local_flag_uses_local_report(self):
         sentinel = {"rows": [], "ok": True, "counts": {}}
         out = io.StringIO()

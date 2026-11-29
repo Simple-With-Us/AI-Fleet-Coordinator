@@ -1369,7 +1369,8 @@ def main(argv: list[str] | None = None) -> int:
         a = ap.parse_args(argv)
     except SystemExit as e:
         return 0 if e.code == 0 else 2
-    if remote_selected() or hosted_default(a.cmd):
+    # `doctor` is a local health check on either route; it must not be sent to the hosted transport.
+    if a.cmd != "doctor" and (remote_selected() or hosted_default(a.cmd)):
         try:
             return remote_main(a)
         except FleetRagError as e:
