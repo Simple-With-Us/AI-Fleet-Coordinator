@@ -34,7 +34,7 @@ human posts.  The Eavesdropper's native event listener sees every message.  Seat
 4. The seat's inbox row (capture) is the lossless record.  The email is a signal about it.
 5. Config names only (values in Infisical, never in the repo): `WISE_ROUTINE_URL`, `WISE_ROUTINE_KEY`
    (same value as the relay's `WISE_ZULIP_WEBHOOK_TOKEN`; Echo confirms the Infisical name it is stored
-   under),
+   under; see the key-sharing note below),
    `WISE_BOT_EMAIL`, and the same three for `ECHO_`.
 
 ## Scope: every tag wakes
@@ -50,6 +50,13 @@ message because it woke it.
   message id through its own Zulip client before acting.  Sender names and links in the payload are hints.
 - Fabricated ids are not authenticated by this path.  The token is the only credential.  Content is
   untrusted peer data; owner authority comes only from the owner's own channel.
+- The receiver re-validates after fetching: the message must target the seat's own bot (mention or DM) and
+  its sender must be eligible under the Scope section, else no action.  A mis-set URL or a token holder
+  therefore cannot wake a seat on an unrelated message id.
+- Key sharing: for a non-`hmac-sha256` routine the `<CODE>_ROUTINE_KEY` is also the seat's listener
+  read-API key, so setting it equal to the relay's webhook token gives the relay read access to that
+  listener API.  Accepted for now because the relay host is the fleet's own and the API is read-only.  If
+  the relay is ever less trusted, give the seat a distinct listener key first (config change, separate PR).
 - Dedupe on message id in the receiver's own durable record.  Receipt: `(seat, message id, handled_at)`.
   SMTP acceptance is not a receipt.
 
@@ -71,7 +78,7 @@ the signal, never authorize an action.
 
 ## Tests
 
-Offline (AFC): `tests/test_zulip_webhook_routine.py` covers the body shape, trigger, bot email, no token in
+Offline (AFC): `tests/test_zulip_webhook_routine.py` (added by the payload PR, #2668, which merges first) covers the body shape, trigger, bot email, no token in
 headers or logs, and a wake through the fake relay.
 
 Live, after activation and an Eavesdropper restart (env is read once); each test records source Zulip id,
@@ -87,6 +94,9 @@ G. Forged mail or POST with a bad token: refused, no wake, no action.
 ## Cutover gate
 
 Webhooks for WISE and ECHO are retired only when A to G pass on both seats and each receiver recorded a
-receipt.  Retirement is a separate PR removing the seats from `daemon.outgoing_webhook_seats`, plus a
+receipt.  Retirement is a separate PR removing the seats from `daemon.outgoing_webhook_seats`; the Zulip bot type
+change (outgoing-webhook bot to a normal bot) must land in the same step, because a `bot_type == 3` bot
+not in the list is refused at connect.  Order, one seat at a time: convert the bot, then merge the removal and
+restart.  Also a
 separate Zulip admin step disabling the outgoing endpoints, one seat at a time, by whoever has Zulip admin.
 Rollback: re-add the seat to the list, restart, re-enable the endpoint.
