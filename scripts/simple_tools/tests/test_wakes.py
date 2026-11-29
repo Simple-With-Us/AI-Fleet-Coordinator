@@ -134,7 +134,7 @@ class ReplyTextTests(unittest.TestCase):
             "github": "here " + prefix + "A" * 36,
             "anthropic": "sk-" + "ant-" + "b" * 30,
             "aws": "AKIA" + "ABCDEFGHIJKLMNOP",
-            "private": "-----BEGIN " + "RSA PRIVATE KEY-----",
+            "private": "-----BEGIN " + "RSA PRIVATE KEY-----" + "\nA",
             "zulip": "key " + "aB3" + "x" * 29,
             "assigned": "api_key = " + "Z" * 20,
             "loaded": "oops " + loaded,
