@@ -1,6 +1,6 @@
 # Operator Linear token refresh
 
-Status: OFFLINE. Not installed, scheduled or deployed. Mock tokens only in the tests.
+Status: OFFLINE. Not installed, scheduled or deployed. Mock tokens only in the tests. `run.py` is the command a scheduler runs; the launchd template is `scripts/launchd/com.jay.operator-linear-token-refresh.plist` (listed as excluded in `deploy/mac/manifest.toml`, so no reconciler installs it).
 
 The Operator owns two things (owner decision 2026-11-28, "Both"):
 
@@ -32,3 +32,18 @@ The Mac job `~/.local/bin/linear-cache-refresh` (LaunchAgent `com.jaywedgeworth.
 ## Checks
 
 `python3 -m unittest -v` in this folder.
+
+## Running it (`run.py`)
+
+- Dry run is the default: reads the cache, says which seats would refresh, writes the Muster status file, calls nothing external. `--apply` mints and writes tokens.
+- Credentials: Infisical only, through `scripts/fleet_infisical.py`. Project from `OPERATOR_LINEAR_INFISICAL_PROJECT` (required for `--apply`), folder `OPERATOR_LINEAR_INFISICAL_PATH` (default `/linear`), names `LINEAR_<SEAT>_CLIENT_ID/_SECRET`. Without a project or a usable Infisical token it exits 2 and changes nothing.
+- Cache dir: `--cache-dir`, else `OPERATOR_LINEAR_CACHE_DIR`, else `~/.secrets/Linear/cache` (the files the seats and the old job already use, `<SEAT>.token`). Seats default to those with a cached token file.
+- Muster status feed: `~/.local/state/fleet-tools/linear-token-status.json` (0600, atomic; override `--status-path` or `OPERATOR_LINEAR_STATUS_PATH`). It holds `status_report` plus `mode`, `ran_at` and per-seat `results`. Muster reads the file; a Swift panel is a separate change.
+- Exit codes: 0 ok, 1 a seat failed, 2 refused before any work.
+
+## Cutover (owner approval needed, nothing here does it)
+
+1. Give the Mac a read-only Infisical token for Fleet-OPS `/linear` and set the project variable.
+2. Run `run.py --apply` once by hand; confirm one seat refreshed and the status file shows no alert.
+3. Add `--apply` to the plist, install it, then boot out `com.jaywedgeworth.linear-cache-refresh`.
+
