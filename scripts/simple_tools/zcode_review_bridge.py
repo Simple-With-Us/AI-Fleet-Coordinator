@@ -118,13 +118,13 @@ def deliver(socket_path, target, wake, source_server_id, *, connect=socket.socke
         if state == "retry" and result.get("code") == "owner-source-unavailable":
             return WR.Delivery("failed", "official-extension", code=WR.REGISTRY_UNAVAILABLE)
         identity_ok = (result.get("pluginId") == PLUGIN_ID and result.get("wakeId") == wake.wake_id
-            and result.get("sessionId") == target.session_id and isinstance(result.get("sourceServerId"),str) and bool(result.get("sourceServerId")))
+            and result.get("sessionId") == target.session_id and isinstance(result.get("sourceServerId"),str) and bool(result.get("sourceServerId")) and result.get("sourceServerId")==source_server_id)
         expected = (
             "app-control-"
             + hashlib.sha256(
                 json.dumps(
                     [
-                        str(result.get("sourceServerId", ""))
+                        source_server_id
                         + ":client:extension:fleet-review-alerts@fleet-local-alerts",
                         wake.wake_id,
                     ],

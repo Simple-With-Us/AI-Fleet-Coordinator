@@ -83,14 +83,14 @@ class ReceiptTests(Test):
    def sendall(self,*a):pass
    def recv(self,*a):return (json.dumps(result)+'\n').encode()
   nodes=[SimpleNamespace(st_mode=stat.S_IFDIR|0o700,st_uid=m.os.getuid()),SimpleNamespace(st_mode=stat.S_IFSOCK|0o600,st_uid=m.os.getuid())]
-  with patch.object(m.os,'lstat',side_effect=nodes):return m.deliver('/fixture/socket',t,w,'not-live',connect=lambda *a:Socket())
+  with patch.object(m.os,'lstat',side_effect=nodes):return m.deliver('/fixture/socket',t,w,'fixture-source',connect=lambda *a:Socket())
  def test_live_identity_confirmed_and_mismatch_unknown(self):
   import json
   t,w=self.fixture();source='fixture-source';plugin=m.PLUGIN_ID
   command='app-control-'+hashlib.sha256(json.dumps([source+':client:extension:'+plugin,w.wake_id],separators=(',',':')).encode()).hexdigest()
   result=dict(state='persisted',commandId=command,sourceServerId=source,pluginId=plugin,wakeId=w.wake_id,sessionId=t.session_id)
   self.assertEqual(self.reply(result).outcome,'sent')
-  for key in ('pluginId','wakeId','sessionId'):
+  for key in ('pluginId','wakeId','sessionId','sourceServerId'):
    self.assertEqual(self.reply({**result,key:'other'}).outcome,'unknown')
  def test_pre_send_registry_failure_retries_without_attempt(self):
   result=self.reply(dict(state='retry',code='owner-source-unavailable'))
