@@ -1008,6 +1008,11 @@ def deliver_turn_local(
     exit carried every offered rider, and anything else names no rider.  A refusal or an
     unknown may have run the turn, so its carry list is unreadable and the router closes the
     riders unknown, never a second run."""
+    if head.credential_scope == WR.REVIEW_ALERT_SCOPE:
+        if riders:
+            return WR.Turn(WR.Delivery("refused", "official-extension", code="review-riders-refused"), unreadable=True)
+        delivery=deliver_local(env,config,target.session_id,head,target=target,runner=runner)
+        return WR.Turn(delivery,carried=(),confirmed=(),unreadable=delivery.outcome in ("refused","unknown"))
     base = int(config.get("resume_timeout_seconds") or 900)
     delivery = _deliver_prompt(
         env,
