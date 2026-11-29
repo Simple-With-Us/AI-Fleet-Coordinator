@@ -84,6 +84,7 @@ extension OpsNames {
         case "com.jays.antigravity-usage-collector": return "Antigravity Usage Collector"
         case "com.jays.mac-server-watchdog": return "Mac Server Watchdog"
         case "com.jays.subscription-quota-collector": return "Subscription Quota Collector"
+        case "com.jay.fleet-mac-services": return "Mac Services Report"
         default: return agentTitle(label)
         }
     }
