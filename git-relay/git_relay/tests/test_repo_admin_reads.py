@@ -207,6 +207,32 @@ class RepoAdminReadTests(unittest.TestCase):
             handle.run("wf_repo_list", {"repo": REPO})
         self.assertIn("unverifiable", str(ctx.exception))
 
+    def test_repo_list_revokes_the_wide_token_when_the_scan_is_interrupted(self):
+        revoked = []
+
+        class Wide(_WideMinter):
+            def revoke_installation_token(self, token):
+                revoked.append(token)
+                return True
+
+        client = Client({"total_count": 1, "repositories": [REPO_ITEM]})
+        handle = WorkflowVerbs.for_action(
+            client,
+            Policy({**CEILING, "metadata": "read"}, repos=(REPO,)),
+            Wide(),
+            "swu-wise",
+            "wf_repo_list",
+            REPO,
+        )
+
+        def interrupted(_wide):
+            raise KeyboardInterrupt
+
+        handle._scan_installation_pages = interrupted
+        with self.assertRaises(KeyboardInterrupt):
+            handle.run("wf_repo_list", {"repo": REPO})
+        self.assertEqual(revoked, ["owner-wide-bearer"])
+
     def test_repo_list_refuses_when_the_wide_mint_fails(self):
         class Broken(Minter):
             def token_for_owner_metadata(self, slug, repo):
