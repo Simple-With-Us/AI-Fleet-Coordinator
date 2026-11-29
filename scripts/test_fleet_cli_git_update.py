@@ -470,6 +470,16 @@ class InstructionSectionTests(unittest.TestCase):
         self.assertNotIn("- old", text)
         self.assertIn("tail", text)
 
+    def test_an_orphaned_end_marker_does_not_stack_another_block_on_every_run(self) -> None:
+        (self.home / "AGENTS.md").write_text("hand text\n" + U.SECTION_END + "\n")
+        self.put("## Fleet Tools\n\n- one\n")
+        U.apply_section(self.home, self.repo)
+        text = (self.home / "AGENTS.md").read_text()
+        self.assertIn("hand text", text)
+        self.assertEqual(text.count(U.SECTION_END), 1)
+        self.assertEqual(U.apply_section(self.home, self.repo), {})
+        self.assertEqual((self.home / "AGENTS.md").read_text(), text)
+
     def test_a_failed_write_keeps_the_rollback_pointer_of_the_file_already_written(self) -> None:
         (self.home / "AGENTS.md").write_text("original\n")
         self.put("## Fleet Tools\n\n- one\n")
