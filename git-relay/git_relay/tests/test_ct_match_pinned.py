@@ -526,8 +526,7 @@ class SeatPolicyMigrateTestAdmissionTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         record = json.loads(
             (
-                root
-                / "docs/security/seat-policy-migrate-test-match-pinned-review-20261129.json"
+                root / "docs/security/seat-policy-migrate-test-match-pinned-review-20261129.json"
             ).read_text()
         )
         doc = record["reviewed_file"]
@@ -547,14 +546,12 @@ class SeatPolicyMigrateTestAdmissionTests(unittest.TestCase):
             # yet, so the census is UNREPRODUCED against the checkout until
             # the frozen packet lands.
             self.skipTest(
-                "UNREPRODUCED: checkout does not hold the admitted test bytes "
-                + self.key[2][:8]
+                "UNREPRODUCED: checkout does not hold the admitted test bytes " + self.key[2][:8]
             )
         raw = target.read_bytes()
         if hashlib.sha256(raw).hexdigest() != self.key[2]:
             self.skipTest(
-                "UNREPRODUCED: checkout does not hold the admitted test bytes "
-                + self.key[2][:8]
+                "UNREPRODUCED: checkout does not hold the admitted test bytes " + self.key[2][:8]
             )
         self.assertEqual(len(raw), 33206)
         self.assertIsNone(relay.scan_file(self.key[0], self.key[1], raw.decode("utf-8")))
