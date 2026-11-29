@@ -305,10 +305,18 @@ class TestClient(unittest.TestCase):
         client = GitHubClient("tok", base_url="https://api.test", opener=opener)
         with self.assertRaises(ValueError):
             client.edit_pr("o/r", 3, None, None)
-        client.edit_pr("o/r", 3, "new title", None)
-        req = opener.requests[0]
+        out = client.edit_pr("o/r", 3, "new title", None)
+        req = opener.requests[-1]
         self.assertEqual(req.get_method(), "PATCH")
         self.assertEqual(json.loads(req.data), {"title": "new title"})
+        self.assertTrue(out["changed"])
+
+    def test_edit_pr_reports_no_change_and_skips_the_patch(self):
+        opener = FakeOpener({"number": 3, "html_url": "u", "title": "same", "body": "text"})
+        client = GitHubClient("tok", base_url="https://api.test", opener=opener)
+        out = client.edit_pr("o/r", 3, "same", "text")
+        self.assertFalse(out["changed"])
+        self.assertEqual([r.get_method() for r in opener.requests], ["GET"])
 
     def test_bad_repo_shape_is_rejected_before_any_call(self):
         opener = FakeOpener({})
