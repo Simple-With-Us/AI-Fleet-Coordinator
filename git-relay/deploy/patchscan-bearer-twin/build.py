@@ -23,11 +23,11 @@ import re
 from pathlib import Path
 
 BEFORE = "e5fa39aacb8e785ee7746886b568b21529f67adc01ea254fb6ef99bf7570bdeb"
-AFTER = "558413434fee160b2dab458d0bbd4455f97cebef4ebacea3e819a406ca24c508"
+AFTER = "b8c4e94fae4e66c06cf263687153c80edb19fa9ada46330587f4a640bbcf12ac"
 DEFAULT_NAME = "patchscan-bearer-twin"
 TRANSACTIONS = "/opt/git-relay/transactions"
 NAME = re.compile(r"patchscan-bearer-twin(?:-a[0-9]{2,3})?")
-PROOF_TEMPLATE = "93595dbd00f25b561c4799bec107c213ed4499ef0e2662f542660e64f963f588"
+PROOF_TEMPLATE = "6faa16c1e29a3769f6870dda8fca829be26847bfe8c791575ad332fd1bc0751a"
 MODULES = {
     "__init__.py": "e9c5519a796eab24d04e416e5bd30598015b5a03c09141d856a39d898d92c423",
     "deploy_guard.py": "536787ce91394b13e11620785d3a781aaac8ab8f38d5e7fa25757d82eba0d262",
