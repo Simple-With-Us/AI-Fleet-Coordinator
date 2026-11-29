@@ -148,6 +148,12 @@ class Base(unittest.TestCase):
 
         return runner
 
+    def _write_mcode(self, body: str) -> None:
+        """The `mcode` child, as a script that does exactly what it says."""
+        path = self.home / "bin" / "mcode"
+        path.write_text("#!/bin/sh\n" + body)
+        path.chmod(0o755)
+
     def _add_transcript_row(self, session_id, content, role="user"):
         """The runtime's own transcript:  a message row in this session carrying `content`."""
         con = sqlite3.connect(self.store)
@@ -393,7 +399,7 @@ class DeliverLocalTests(Base):
         delivery = self._deliver_local(exit_code=4)
         self.assertEqual(delivery.outcome, "sent")
         self.assertEqual(delivery.ack, "unknown")
-        self.assertEqual(delivery.note, "mminimax-prompt-persisted:wake-exit-4")
+        self.assertEqual(delivery.note, "minimax-prompt-persisted:wake-exit-4")
         self.assertEqual(delivery.code, "")
 
     def test_an_assistant_row_that_quotes_the_wake_is_not_evidence(self):
@@ -438,7 +444,68 @@ class DeliverLocalTests(Base):
         )
         delivery = self._deliver_local(exit_code=4, stderr=line)
         self.assertEqual(delivery.outcome, "sent")
-        self.assertEqual(delivery.note, "mminimax-prompt-persisted:cli-active-turn")
+        self.assertEqual(delivery.note, "minimax-prompt-persisted:cli-active-turn")
+
+    def test_a_chatty_child_costs_the_router_its_tail_and_not_its_memory(self):
+        """A verbose child's stderr is never held whole in the router.
+
+        The child's own error line is still found, because it is at the end of the output and
+        the end is what the tail keeps."""
+        self._write_mcode(
+            "i=0\n"
+            "while [ $i -lt 4000 ]; do\n"
+            "  printf 'noise noise noise noise noise noise noise noise\\n' >&2\n"
+            "  i=$((i+1))\n"
+            "done\n"
+            "printf '%s\\n' 'mcode exec failed: The run failed: Session already has an active"
+            " Turn. Use queue send to deliver the message after it.. Retry after the connection"
+            " recovers.' >&2\n"
+            "exit 4\n"
+        )
+        delivery = self._deliver_local(exit_code=4, real_runner=True)
+        self.assertEqual(delivery.code, "cli-active-turn")
+        self.assertEqual(delivery.outcome, "refused")
+
+    def test_a_cause_outside_the_bounded_tail_is_not_found(self):
+        """The tail is the window the cause is read from:  what fell out of it is no cause.
+
+        The cause is never guessed from what is left, so an unread cause is no code at all."""
+        self._write_mcode(
+            "printf '%s\\n' 'mcode exec failed: The run failed: Session already has an active"
+            " Turn. Use queue send to deliver the message after it.. Retry after the connection"
+            " recovers.' >&2\n"
+            "i=0\n"
+            "while [ $i -lt 4000 ]; do\n"
+            "  printf 'noise noise noise noise noise noise noise noise\\n' >&2\n"
+            "  i=$((i+1))\n"
+            "done\n"
+            "exit 4\n"
+        )
+        delivery = self._deliver_local(exit_code=4, real_runner=True)
+        self.assertEqual(delivery.code, "wake-exit-4")
+        self.assertEqual(delivery.outcome, "refused")
+
+    def test_the_runner_returns_a_bounded_stderr(self):
+        """The runner hands back the tail of the child's stderr, never the whole of it."""
+        self._write_mcode(
+            "i=0\n"
+            "while [ $i -lt 4000 ]; do\n"
+            "  printf 'noise noise noise noise noise noise noise noise\\n' >&2\n"
+            "  i=$((i+1))\n"
+            "done\n"
+            "exit 4\n"
+        )
+        proc = minimax_wake._run_child(
+            [str(self.home / "bin" / "mcode")],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            stderr_tail=minimax_wake.OUTPUT_SCAN_CAP,
+            timeout=30,
+        )
+        self.assertEqual(proc.returncode, 4)
+        self.assertLessEqual(len(proc.stderr), minimax_wake.OUTPUT_SCAN_CAP)
+        self.assertGreater(len(proc.stderr), 0)
 
     def test_exit_zero_is_sent_never_completed(self):
         delivery = self._deliver_local(exit_code=0)

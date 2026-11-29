@@ -69,6 +69,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -144,6 +145,9 @@ CLI_EXIT_CATEGORIES = (
         "cli-active-turn",
     ),
 )
+#: How long the stderr reader is given to reach the end of the child's output after the child
+#: is gone:  the pipe ends when the child's own copy of it is closed.
+STDERR_JOIN_SECONDS = 5.0
 #: How many session ids one store query binds.  SQLite's variable limit is 999 on the builds
 #: before 3.32 and 32766 after, and a candidate list longer than the limit would fail the whole
 #: query and leave the non-interactive filter off.
@@ -458,6 +462,67 @@ def _close_pipes(proc: Any) -> None:
             pass
 
 
+class _StderrTail:
+    """The child's stderr, drained into a bounded tail while it runs.
+
+    A child can be chatty, so its stderr is drained into a rolling buffer that never holds
+    more than the tail the classifier reads:  the whole output is never in memory, and a child
+    that loops cannot cost the router its memory.  The reader is a daemon thread, so an
+    interruption never leaves it holding the pipe."""
+
+    __slots__ = ("_buffer", "_cap", "_lock", "_read_fd", "_thread", "write_fd")
+
+    def __init__(self, cap: int) -> None:
+        self._cap = cap
+        self._buffer = bytearray()
+        self._lock = threading.Lock()
+        self._read_fd, self.write_fd = os.pipe()
+        try:
+            self._thread = threading.Thread(
+                target=self._drain, name="minimax-wake-stderr", daemon=True
+            )
+            self._thread.start()
+        except BaseException:
+            os.close(self._read_fd)
+            os.close(self.write_fd)
+            raise
+
+    def _drain(self) -> None:
+        try:
+            while True:
+                chunk = os.read(self._read_fd, 65536)
+                if not chunk:
+                    break
+                with self._lock:
+                    self._buffer.extend(chunk)
+                    if len(self._buffer) > self._cap:
+                        del self._buffer[: len(self._buffer) - self._cap]
+        except OSError:
+            pass
+        finally:
+            try:
+                os.close(self._read_fd)
+            except OSError:
+                pass
+
+    def close_write(self) -> None:
+        """Close this process's write end:  the child's own copy is what keeps the pipe open."""
+        if self.write_fd < 0:
+            return
+        try:
+            os.close(self.write_fd)
+        except OSError:
+            pass
+        self.write_fd = -1
+
+    def finish(self, wait: float) -> bytes:
+        """The tail of what the child wrote, once the pipe has ended."""
+        self.close_write()
+        self._thread.join(timeout=wait)
+        with self._lock:
+            return bytes(self._buffer)
+
+
 def _run_child(
     argv: list[str],
     *,
@@ -471,6 +536,7 @@ def _run_child(
     capture_output: bool = False,
     text: bool = False,
     check: bool = False,
+    stderr_tail: int | None = None,
 ) -> subprocess.CompletedProcess[Any]:
     """Run one child the way `subprocess.run` runs it, with one difference:  the child is asked
     to stop before it is killed, and it is reaped before the exception goes on.
@@ -478,25 +544,46 @@ def _run_child(
     `subprocess.run` kills a child that runs past its deadline, and it kills it outright.  Here
     the child gets the chance to stop first, and whatever happens, it is gone before this
     returns or raises:  no wake keeps running behind the router's back.
+
+    `stderr_tail` is how a child's own error text is captured:  the child's stderr is drained
+    into a rolling tail of that many bytes while it runs, and only that tail is returned, so
+    the router's memory does not grow with the child's output.  It cannot be combined with
+    `capture_output`, which asks for the whole of a child's output.
     """
     if capture_output:
         if stdout is not None or stderr is not None:
             raise ValueError("capture_output cannot be used with stdout or stderr")
         stdout = subprocess.PIPE
         stderr = subprocess.PIPE
+    if stderr_tail is not None:
+        if capture_output:
+            raise ValueError("stderr_tail cannot be used with capture_output")
+        if stderr not in (None, subprocess.PIPE):
+            raise ValueError("stderr_tail needs stderr=subprocess.PIPE")
+        stderr = subprocess.PIPE
     payload = input
     if isinstance(payload, str):
         payload = payload.encode("utf-8")
     if payload is not None and stdin is None:
         stdin = subprocess.PIPE
-    proc = subprocess.Popen(
-        argv,
-        cwd=cwd,
-        env=dict(env) if env is not None else None,
-        stdin=stdin,
-        stdout=stdout,
-        stderr=stderr,
-    )
+    sink = _StderrTail(stderr_tail) if stderr_tail is not None else None
+    try:
+        proc = subprocess.Popen(
+            argv,
+            cwd=cwd,
+            env=dict(env) if env is not None else None,
+            stdin=stdin,
+            stdout=stdout,
+            stderr=sink.write_fd if sink is not None else stderr,
+        )
+    except BaseException:
+        if sink is not None:
+            sink.finish(0)
+        raise
+    if sink is not None:
+        # The child has the pipe now:  this process's write end goes, so the reader reaches
+        # the end of the output when the child is gone.
+        sink.close_write()
     try:
         out, err = proc.communicate(payload, timeout=timeout)
     except BaseException:
@@ -505,6 +592,9 @@ def _run_child(
         _stop(proc)
         _close_pipes(proc)
         raise
+    finally:
+        if sink is not None:
+            err = sink.finish(STDERR_JOIN_SECONDS)
     if text:
         out = out.decode("utf-8", "replace") if out is not None else None
         err = err.decode("utf-8", "replace") if err is not None else None
@@ -742,9 +832,11 @@ def deliver_local(
                     env=child_env,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.DEVNULL,
-                    # The child's own error line, so the receipt can name the cause:  only a
-                    # bounded tail of it is ever read.
+                    # The child's own error line, so the receipt can name the cause:  it is
+                    # drained into a bounded tail while the child runs, so a chatty child
+                    # costs the router its tail and never its memory.
                     stderr=subprocess.PIPE,
+                    stderr_tail=OUTPUT_SCAN_CAP,
                     input=text.encode("utf-8"),
                     timeout=timeout_seconds,
                 )
@@ -773,7 +865,7 @@ def deliver_local(
             return WR.delivery_after_nonzero_exit(
                 code,
                 landed=landed is True,
-                landed_note="mminimax-prompt-persisted",
+                landed_note="minimax-prompt-persisted",
             )
         except OSError as exc:
             return WR.Delivery("failed", "wake", code="wake-%s" % type(exc).__name__)
