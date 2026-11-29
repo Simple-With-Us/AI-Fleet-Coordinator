@@ -134,6 +134,7 @@ export const LINEAR_SECRETS = Object.freeze({
   WISE: Object.freeze({ clientId: "LINEAR_INSTINCT_CLIENT_ID", clientSecret: "LINEAR_INSTINCT_CLIENT_SECRET" }),
   CURSOR: Object.freeze({ clientId: "LINEAR_CURSOR_CLIENT_ID", clientSecret: "LINEAR_CURSOR_CLIENT_SECRET" }),
   CLAUDE: Object.freeze({ clientId: "LINEAR_CLAUDE_CLIENT_ID", clientSecret: "LINEAR_CLAUDE_CLIENT_SECRET" }),
+  DUET: Object.freeze({ clientId: "LINEAR_DUET_CLIENT_ID", clientSecret: "LINEAR_DUET_CLIENT_SECRET" }),
   CODEX: Object.freeze({ clientId: "LINEAR_CODEX_CLIENT_ID", clientSecret: "LINEAR_CODEX_CLIENT_SECRET" }),
   "MA": ownAppPair(OWN_APP_LINEAR_PREFIXES["MA"]),
   "AG": ownAppPair(OWN_APP_LINEAR_PREFIXES["AG"]),
@@ -193,6 +194,7 @@ export const LINEAR_INFISICAL = Object.freeze({
   WISE: Object.freeze({ clientId: "LINEAR_WISE_CLIENT_ID", clientSecret: "LINEAR_WISE_CLIENT_SECRET" }),
   CURSOR: Object.freeze({ clientId: "LINEAR_CURSOR_CLIENT_ID", clientSecret: "LINEAR_CURSOR_CLIENT_SECRET" }),
   CLAUDE: Object.freeze({ clientId: "LINEAR_CLAUDE_CLIENT_ID", clientSecret: "LINEAR_CLAUDE_CLIENT_SECRET" }),
+  DUET: Object.freeze({ clientId: "LINEAR_DUET_CLIENT_ID", clientSecret: "LINEAR_DUET_CLIENT_SECRET" }),
   CODEX: Object.freeze({ clientId: "LINEAR_CODEX_CLIENT_ID", clientSecret: "LINEAR_CODEX_CLIENT_SECRET" }),
   "MA": ownAppPair(OWN_APP_LINEAR_PREFIXES["MA"]),
   "AG": ownAppPair(OWN_APP_LINEAR_PREFIXES["AG"]),
@@ -303,7 +305,7 @@ export const LINEAR_OWN_APP_ENABLED = Object.freeze([
 // Seats whose installed app cannot be an issue delegate (no app:assignable).  linear_claim claims by the
 // claim label only for them and sends no delegateId, as the stdio board CLI does;  linear_status never clears a delegate.
 export const LINEAR_NO_DELEGATE_SEATS = Object.freeze(["MA"]);
-export const LINEAR_SEATS = Object.freeze(["GROK-WEB", "CURSOR", "JET", "JET-CHAT", "ECHO", "WISE", "CLAUDE", "CODEX", ...LINEAR_OWN_APP_ENABLED]);
+export const LINEAR_SEATS = Object.freeze(["GROK-WEB", "CURSOR", "JET", "JET-CHAT", "ECHO", "WISE", "CLAUDE", "DUET", "CODEX", ...LINEAR_OWN_APP_ENABLED]);
 
 // ---------------------------------------------------------------- ported board rules
 
@@ -398,6 +400,7 @@ export const SEAT_APP_NAMES = Object.freeze({
   MA: "Muse Assist",
   CURSOR: "Cursor",
   CLAUDE: "Claude",
+  DUET: "Duet",
   CODEX: "Codex",
   // Own-app seats: the viewer name Linear returned for each seat's existing cached
   // app token in a read-only GraphQL viewer query (2026-10-29, app:true).  A name here
@@ -448,6 +451,10 @@ export const SEAT_APP_ALIASES = Object.freeze({
   MA: Object.freeze(["Muse Assist (MA)", "Muse-Assist", "Rob", "Rob-Muse", "Rob (MA)"]),
   // Jay renames this app in Linear from time to time; the viewer check accepts every spelling he has used.
   ZC: Object.freeze(["ZCode (ZC)", "ZCode"]),
+  // DUET is the Claude Duet app (owner Nov 25 2026, its own Linear app and client pair, never CLAUDE's).  Its display name
+  // is unread until the first viewer check, so the spellings the owner has used are accepted;  a registration id in
+  // LINEAR_SEAT_APP_IDS then pins it.
+  DUET: Object.freeze(["Claude Duet", "Duet (Claude)"]),
 });
 // The seat's own Linear app, by registration id:  the id Linear's
 // applicationInfo returns for the seat's canonical client id.  A registration
