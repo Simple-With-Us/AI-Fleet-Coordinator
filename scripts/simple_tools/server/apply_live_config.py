@@ -143,7 +143,9 @@ def merge(
     """(the new live text, {table name: changes}) for every target seat that differs and every ADD_ONLY section the
     live file lacks.  A table name is as its header writes it:  `seat.JET`, `notes_queue`."""
     _, sample_blocks = blocks(sample)
-    replace = {name: body for name, body in sample_blocks if _seat(name) and target(_seat(name), extra)}
+    replace = {
+        name: body for name, body in sample_blocks if _seat(name) and target(_seat(name), extra)
+    }
     add_only = {} if extra else {name: body for name, body in sample_blocks if name in ADD_ONLY}
     preamble, live_blocks = blocks(live)
     changes: dict[str, list[str]] = {}

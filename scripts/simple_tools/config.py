@@ -828,9 +828,7 @@ def _routine(seat: str, given: Any, problems: list[str]) -> RoutineConfig | None
                 'seat.%s.routine.bot_email_env applies only to payload = "zulip-webhook"' % seat
             )
     if bot_email_env and bot_email_env in (url_env, key_env):
-        problems.append(
-            "seat.%s.routine.bot_email_env must differ from url_env and key_env" % seat
-        )
+        problems.append("seat.%s.routine.bot_email_env must differ from url_env and key_env" % seat)
     cost = _number(given.get("cost_usd", 0.0), "seat.%s.routine.cost_usd" % seat, problems)
     if url_env and key_env and url_env == key_env:
         problems.append("seat.%s.routine.url_env and key_env must be different variables" % seat)
