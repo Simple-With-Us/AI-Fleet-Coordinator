@@ -56,6 +56,25 @@ class HostedReport(unittest.TestCase):
         self.assertEqual(row["status"], "WARN")
         self.assertIn("direct route", row["detail"])
 
+    def test_verify_accepts_and_names_the_seat(self):
+        rep = doctor_setup.hosted_report({"SIMPLE_TOOLS_BEARER": BEARER}, verify=lambda: "WISE")
+        row = rows(rep)["hosted:seat-bearer"]
+        self.assertEqual(row["status"], "OK")
+        self.assertIn("seat WISE", row["detail"])
+
+    def test_verify_rejection_fails(self):
+        def reject():
+            raise FleetRagError("hosted server answered 401")
+
+        rep = doctor_setup.hosted_report({"SIMPLE_TOOLS_BEARER": BEARER}, verify=reject)
+        self.assertFalse(rep["ok"])
+        self.assertIn("did not accept", rows(rep)["hosted:seat-bearer"]["detail"])
+
+    def test_unverified_row_does_not_claim_hosted_works(self):
+        row = rows(doctor_setup.hosted_report({"SIMPLE_TOOLS_BEARER": BEARER}))["hosted:seat-bearer"]
+        self.assertIn("not verified", row["detail"])
+        self.assertNotIn("work", row["detail"])
+
     def test_writes_enabled(self):
         env = {"SIMPLE_TOOLS_BEARER": BEARER, "SIMPLE_RECALL_REMOTE": "1", "SIMPLE_RECALL_REMOTE_WRITES": "1"}
         self.assertEqual(rows(doctor_setup.hosted_report(env))["hosted:contribute"]["status"], "OK")
@@ -70,9 +89,23 @@ class HostedReport(unittest.TestCase):
 
 
 class Cli(unittest.TestCase):
+    def test_doctor_hosted_does_not_probe_tailscale(self):
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"SIMPLE_TOOLS_BEARER": BEARER}, clear=True), \
+                mock.patch.object(recall, "remote_call", return_value={}), \
+                mock.patch.object(recall, "_remote_principal", return_value="WISE"), \
+                mock.patch.object(recall.public_fallback, "tailscale_status_text",
+                                  side_effect=AssertionError("probed tailscale")), \
+                contextlib.redirect_stdout(out):
+            rc = recall.main(["doctor", "--json"])
+        self.assertEqual(rc, 0)
+        self.assertIn("seat WISE", out.getvalue())
+
     def test_doctor_defaults_to_hosted(self):
         out = io.StringIO()
         with mock.patch.dict(os.environ, {"SIMPLE_TOOLS_BEARER": BEARER}, clear=True), \
+                mock.patch.object(recall, "remote_call", return_value={}), \
+                mock.patch.object(recall, "_remote_principal", return_value="WISE"), \
                 mock.patch.object(doctor_setup, "setup_report", side_effect=AssertionError("local used")), \
                 contextlib.redirect_stdout(out):
             rc = recall.main(["doctor", "--json"])
@@ -83,6 +116,8 @@ class Cli(unittest.TestCase):
         out = io.StringIO()
         env = {"SIMPLE_TOOLS_BEARER": BEARER, "SIMPLE_RECALL_REMOTE": "1"}
         with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(recall, "remote_call", return_value={}), \
+                mock.patch.object(recall, "_remote_principal", return_value="WISE"), \
                 mock.patch.object(recall, "remote_main", side_effect=AssertionError("sent to hosted")), \
                 contextlib.redirect_stdout(out):
             rc = recall.main(["doctor", "--json"])

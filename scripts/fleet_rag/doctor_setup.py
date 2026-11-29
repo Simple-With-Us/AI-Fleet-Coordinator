@@ -352,9 +352,14 @@ def setup_report(
     return _finalize_rows(rows)
 
 
-def hosted_report(env: dict[str, str] | None = None) -> dict:
+def hosted_report(
+    env: dict[str, str] | None = None, verify: Callable[[], str] | None = None
+) -> dict:
     """`recall doctor` default: the hosted route needs only a seat bearer.  Local-mode rows
-    (Infisical, Qdrant, TEI) are optional and live behind `recall doctor --local`."""
+    (Infisical, Qdrant, TEI) are optional and live behind `recall doctor --local`.
+    `verify` asks the hosted server who this bearer is (one identities call) and returns the seat;
+    it raises FleetRagError when the server does not accept the bearer.  Without it the row only
+    says the bearer is present and well formed."""
     env_map = dict(os.environ if env is None else env)
     need = (
         "a seat bearer is needed: set SIMPLE_TOOLS_BEARER, or declare AGENT_SEAT with the "
@@ -378,10 +383,22 @@ def hosted_report(env: dict[str, str] | None = None) -> dict:
                 "seat bearer present, but SIMPLE_RECALL_REMOTE=0 keeps recall on the direct route",
                 hint="unset SIMPLE_RECALL_REMOTE (or set it to 1) to use hosted recall",
             )
-        else:
+        elif verify is None:
             first = _row(
-                "OK", "hosted:seat-bearer", "seat bearer present; hosted search and stats work"
+                "OK", "hosted:seat-bearer", "seat bearer present and well formed (not verified)"
             )
+        else:
+            try:
+                seat = verify()
+            except FleetRagError as exc:
+                first = _row(
+                    "FAIL",
+                    "hosted:seat-bearer",
+                    f"the hosted server did not accept this bearer: {str(exc)[:120]}",
+                    hint=need,
+                )
+            else:
+                first = _row("OK", "hosted:seat-bearer", f"hosted server accepted the bearer (seat {seat})")
     if (env_map.get("SIMPLE_RECALL_REMOTE") or "").strip() == "1" and (
         env_map.get("SIMPLE_RECALL_REMOTE_WRITES") or ""
     ) == "1":

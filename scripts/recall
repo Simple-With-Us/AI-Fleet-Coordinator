@@ -513,13 +513,16 @@ def cmd_ingest(a: argparse.Namespace) -> int:
 
 
 def cmd_doctor(a: argparse.Namespace) -> int:
-    blocked = (
-        not public_fallback.using_fake_backend()
-        and not public_fallback.local_override_active()
-        and public_fallback.direct_path_blocked(public_fallback.tailscale_status_text())
-    )
+    def blocked_now() -> bool:
+        # Tailscale probing costs seconds; only the local and platforms reports use it.
+        return (
+            not public_fallback.using_fake_backend()
+            and not public_fallback.local_override_active()
+            and public_fallback.direct_path_blocked(public_fallback.tailscale_status_text())
+        )
+
     if a.platforms:
-        rep = doctor.platforms_report(box=a.box, direct_path_blocked=blocked)
+        rep = doctor.platforms_report(box=a.box, direct_path_blocked=blocked_now())
         if a.json:
             print(json.dumps(rep, indent=2))
         else:
@@ -530,9 +533,11 @@ def cmd_doctor(a: argparse.Namespace) -> int:
     from fleet_rag import doctor_setup
 
     if not a.local and not os.environ.get("QDRANT_URL", "").strip():
-        rep = doctor_setup.hosted_report()
+        rep = doctor_setup.hosted_report(
+            verify=lambda: _remote_principal(remote_call("identities", {}))
+        )
     else:
-        rep = doctor_setup.setup_report(direct_path_blocked=blocked)
+        rep = doctor_setup.setup_report(direct_path_blocked=blocked_now())
     if a.json:
         print(json.dumps(rep, indent=2))
     else:
