@@ -93,17 +93,18 @@ Claude.ai refuses a second connector with the same server URL, so CLAUDE and DUE
 - Add the connector once, using the one shared client.  The sign-in does not limit who the session can act as.
 - A grant for either seat may act as either (`allowedIdentities` in `src/delegated-identities.js`).  Nothing else
   joins them: no other seat and no GB bot.
-- Every call except `identities` passes the tool argument `identity` with `"CLAUDE"` or `"DUET"` (your own name).  Writes without it are refused
-  (`identity_required`); reads without it act as the granted seat.
+- Add your identity to the tool argument for every call except `identities` (which takes no arguments), with the value "CLAUDE" for Claude Code or "DUET" for Duet, for example {"identity": "DUET"}.  A write is refused without it (identity_required).
 - The peer is acted as with its own server-held bot key, verified as that bot on every call, and the audit row
   records the grant's seat and the claimed identity.
 - Zulip and the granted scopes work under either name.  Linear and FleetLink answer only when that identity's own credentials are installed.
 - Check: call `identities` for the granted seat and the peer (its peer provisioning row is not live-checked, so a `missing` there does not prove a failure), and `whoami` with `identity: DUET` or `identity: CLAUDE` to confirm that identity works.
-- Claude Code on this Mac also has a local registration, `fleet-tools` (`~/.local/libexec/claude-simple-tools`), that uses only the CLAUDE bearer, so it always acts as CLAUDE.  The Mac CLIs (`simple-git`, `simple-board`, `simple-chat`, `simple-notes`, `simple-peer-actions`, `recall`, `lane`) are in `~/.local/bin`.  The server has its own subset of the CLIs (see `docs/protocols/fleet-cli-from-git.md`) and no `claude-simple-tools`.
+- Locally registered tools named fleet-tools always act as CLAUDE and cannot act as DUET.  Local CLIs in ~/.local/bin include simple-git, simple-board, simple-chat, simple-notes, simple-peer-actions, recall and lane.
 
 Sources: [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp),
 [authentication and hosted callback](https://claude.com/docs/connectors/building/authentication),
 and [Claude Code connector delivery](https://code.claude.com/docs/en/mcp#use-mcp-servers-from-claudeai).
+- The hosted connector (fleet tools via https://agents.simplewithus.com/mcp) is what CLAUDE and DUET can both use.
+- ALWAYS use the hosted gr_wf_* Git tools (and/or local simple-git for Claude Code) for all git related actions, NOT using the gh cli or personal gh writes.  Never copy a bearer token or borrow another seat's tools.
 
 ## Fleet recall
 
