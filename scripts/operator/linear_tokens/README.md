@@ -37,7 +37,7 @@ The Mac job `~/.local/bin/linear-cache-refresh` (LaunchAgent `com.jaywedgeworth.
 
 - Dry run is the default: reads the cache, says which seats would refresh, writes the Muster status file, calls nothing external. `--apply` mints and writes tokens.
 - Credentials: Infisical only, through `scripts/fleet_infisical.py`. Project from `OPERATOR_LINEAR_INFISICAL_PROJECT` (required for `--apply`), folder `OPERATOR_LINEAR_INFISICAL_PATH` (default `/linear`), names `LINEAR_<SEAT>_CLIENT_ID/_SECRET`. Without a project or a usable Infisical token it exits 2 and changes nothing.
-- Cache dir: `--cache-dir`, else `OPERATOR_LINEAR_CACHE_DIR`, else `~/.secrets/Linear/cache` (the files the seats and the old job already use, `<SEAT>.token`). Seats default to those with a cached token file.
+- Cache dir: `--cache-dir` or `OPERATOR_LINEAR_CACHE_DIR`, no default; without one it exits 2. The owner sets it at cutover to the directory the seats read (`<SEAT>.token` files). Seats default to those with a cached token file; `--seats` takes a comma list.
 - Muster status feed: `~/.local/state/fleet-tools/linear-token-status.json` (0600, atomic; override `--status-path` or `OPERATOR_LINEAR_STATUS_PATH`). It holds `status_report` plus `mode`, `ran_at` and per-seat `results`. Muster reads the file; a Swift panel is a separate change.
 - Exit codes: 0 ok, 1 a seat failed, 2 refused before any work.
 
