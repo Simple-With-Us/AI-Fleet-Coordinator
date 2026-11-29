@@ -192,8 +192,8 @@ STDERR_READER_THREAD = "minimax-wake-stderr"
 #: that descendant never meets a broken pipe.  The cap bounds how many descriptors the router
 #: holds for that reason:  past it a delivery takes no pipe at all, so its child's stderr
 #: goes to /dev/null, no descriptor is taken, and no descendant is broken.  The cap is
-#: reported once, so a receipt without a cause is not read as a CLI that printed
-#: nothing.
+#: reported once per episode, so a receipt without a cause is not read as a CLI that
+#: printed nothing, and a later episode is reported again.
 MAX_LIVE_STDERR_TAILS = 16
 #: The pipe factory the stderr tail uses.  A module-level name so a test can stand in a
 #: pipe that cannot be created.
@@ -535,8 +535,10 @@ class _StderrSupervisor:
         #: The read ends already reported, so a tail that keeps failing does not fill
         #: the router's own stderr with the same line twenty times a second.
         self._reported: set[int] = set()
-        #: How many times the cap has been reported:  it is reported once.
-        self._cap_reports = 0
+        #: Whether the cap has been reported for the current episode.
+        self._cap_reported = False
+        #: How many times the cap has been reported in all.
+        self._cap_report_total = 0
         self._thread: threading.Thread | None = None
         #: Set when a read end arrives, so an idle supervisor sleeps instead of polling.
         self._work = threading.Event()
@@ -552,6 +554,7 @@ class _StderrSupervisor:
         # The empty string means the tail is registered.  'cap' means the cap on live
         # read ends is already reached, and 'no-supervisor' means the drain thread
         # could not be started.
+        failed = False
         with self._lock:
             if len(self._tails) >= MAX_LIVE_STDERR_TAILS:
                 return "cap"
@@ -566,8 +569,12 @@ class _StderrSupervisor:
                     # The supervisor cannot start:  the tail is dropped, the caller takes
                     # no pipe, and the delivery goes on without the CLI's own error line.
                     self._tails.pop(tail.read_fd, None)
-                    self._write_line("minimax-wake-stderr: the stderr supervisor could not start")
-                    return "no-supervisor"
+                    failed = True
+        if failed:
+            # The line is written outside the lock:  a blocked stderr must not stop
+            # the drain thread or a delivery.
+            self._write_line("minimax-wake-stderr: the stderr supervisor could not start")
+            return "no-supervisor"
         self._work.set()
         return ""
 
@@ -579,18 +586,24 @@ class _StderrSupervisor:
         # failure uses, so a capped delivery is not mistaken for a CLI that printed
         # nothing.
         with self._lock:
-            if self._cap_reports:
+            if self._cap_reported:
                 return
-            self._cap_reports += 1
+            self._cap_reported = True
+            self._cap_report_total += 1
         self._write_line(
             "minimax-wake-stderr: the stderr tail cap was reached, "
             "so this receipt will not name the CLI's cause"
         )
 
     def cap_reports(self) -> int:
-        # How many times the cap has been reported:  it is reported once.
+        # How many times the cap has been reported in all.
         with self._lock:
-            return self._cap_reports
+            return self._cap_report_total
+
+    def cap_reported(self) -> bool:
+        # Whether the cap has been reported for the current episode.
+        with self._lock:
+            return self._cap_reported
 
     def _write_line(self, text: str) -> None:
         # One line on the router's own stderr, and nothing about the child's output.
@@ -663,6 +676,9 @@ class _StderrSupervisor:
             if self._tails.pop(fd, None) is None:
                 return
             self._reported.discard(fd)
+            if len(self._tails) < MAX_LIVE_STDERR_TAILS:
+                # The cap episode is over, so the next one is reported again.
+                self._cap_reported = False
         tail._close_read()
 
 

@@ -829,6 +829,68 @@ class DeliverLocalTests(Base):
         finally:
             minimax_wake.MAX_LIVE_STDERR_TAILS = original
 
+    def test_a_later_cap_episode_is_reported_again(self):
+        """The cap report is not latched for the life of the router.
+
+        The router is one long-lived listener, so the cap can be reached more than once.
+        A later episode writes its own line, so a capped delivery is never silent."""
+        original = minimax_wake.MAX_LIVE_STDERR_TAILS
+        supervisor = minimax_wake._stderr_supervisor()
+        try:
+            self._write_mcode("exit 4" + chr(10))
+            minimax_wake.MAX_LIVE_STDERR_TAILS = 0
+            before = supervisor.cap_reports()
+            self._deliver_local(real_runner=True)
+            self.assertEqual(supervisor.cap_reports() - before, 1)
+            self.assertTrue(supervisor.cap_reported())
+            # A tail that retires ends the episode, because the count is back under the cap.
+            minimax_wake.MAX_LIVE_STDERR_TAILS = original
+            self._deliver_local(real_runner=True)
+            deadline = time.monotonic() + 10.0
+            while time.monotonic() < deadline and supervisor.cap_reported():
+                time.sleep(0.1)
+            self.assertFalse(
+                supervisor.cap_reported(), "the episode must end when the tails retire"
+            )
+            # And the next episode is reported again.
+            minimax_wake.MAX_LIVE_STDERR_TAILS = 0
+            before = supervisor.cap_reports()
+            self._deliver_local(real_runner=True)
+            self.assertEqual(supervisor.cap_reports() - before, 1)
+        finally:
+            minimax_wake.MAX_LIVE_STDERR_TAILS = original
+
+    def test_the_supervisor_failure_line_is_written_outside_the_lock(self):
+        """A blocked stderr must not stop the drain thread or a delivery.
+
+        The line is written after the supervisor's lock is released, so a stderr that
+        stalls cannot hold the lock the drain loop and every delivery need."""
+        supervisor = minimax_wake._stderr_supervisor()
+        seen = []
+        original = minimax_wake._StderrSupervisor._write_line
+
+        def spy(self, text):
+            free = self._lock.acquire(blocking=False)
+            if free:
+                self._lock.release()
+            seen.append((text, free))
+            return original(self, text)
+
+        original_thread = supervisor._thread
+        try:
+            supervisor._thread = None
+            with patch.object(minimax_wake._StderrSupervisor, "_write_line", spy):
+                with patch.object(
+                    minimax_wake.threading.Thread, "start", side_effect=RuntimeError("no")
+                ):
+                    tail = minimax_wake._StderrTail(64)
+        finally:
+            supervisor._thread = original_thread
+        self.assertFalse(tail.active, "a tail with no supervisor takes no pipe")
+        self.assertTrue(seen, "the supervisor failure must be reported")
+        for text, free in seen:
+            self.assertTrue(free, "the line must be written with the supervisor lock released")
+
     def test_the_module_s_own_runner_names_the_cause_from_the_tail(self):
         """The default runner is the one that is asked for the bounded tail, so the CLI's own
         error line reaches the receipt."""
