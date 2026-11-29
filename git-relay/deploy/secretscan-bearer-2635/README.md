@@ -26,6 +26,16 @@ runtime proof pins the execution-time policy digest, so a policy file that
 differs from the one observed at build time aborts the attempt instead of
 deploying against a different policy.
 
+## Ordering
+
+The AFTER pinned here is the exact AFC#2635 image and is self-contained.
+Current main's `secret_scan.py` has since gained a private-key-body
+detector imported from `patch_secretscan` (`_PRIVATE_KEY_BODY`), so
+refreshing this package's AFTER to a newer image requires the
+`patchscan-bearer-twin` transaction — at an image that defines
+`_PRIVATE_KEY_BODY` — to have run first; without it the new module would
+fail to import against the host's older patch scanner.
+
 ## The change
 
 AFC#2635 narrowed the bearer detector in `find_secret`: a token that is
