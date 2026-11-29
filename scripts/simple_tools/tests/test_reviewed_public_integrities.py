@@ -87,7 +87,7 @@ class ReviewedPublicIntegrityTests(unittest.TestCase):
                 self.assertIsNotNone(secretscan.scan_file(self.repo, self.path, body))
 
     def test_marker_documentation_does_not_restore_bodyless_key_detection(self):
-        marker = secretscan._PRIVATE_KEY_BODY.pattern.split("(?:", 1)[0].replace("[A-Z ]*", "")
+        marker = "-----BEGIN " + "PRIVATE KEY-----"
         self.assertIsNone(secretscan.scan(marker))
         body = synthetic_lock() + marker
         with self.approve(body):
