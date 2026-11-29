@@ -1015,15 +1015,17 @@ class GitHubClient:
             current = self._call("GET", f"/repos/{repo}/pulls/{number}", None, bearer=bearer)
         except RelayGitHubError:
             current = None
-        if (
-            isinstance(current, dict)
-            and all(
-                isinstance(current.get(k), str) and current[k] == v
-                or (k == "body" and current.get(k) is None and v == "")
-                for k, v in payload.items()
-            )
+        if isinstance(current, dict) and all(
+            isinstance(current.get(k), str)
+            and current[k] == v
+            or (k == "body" and current.get(k) is None and v == "")
+            for k, v in payload.items()
         ):
-            return {"number": current.get("number"), "url": current.get("html_url"), "changed": False}
+            return {
+                "number": current.get("number"),
+                "url": current.get("html_url"),
+                "changed": False,
+            }
         data = self._call("PATCH", f"/repos/{repo}/pulls/{number}", payload, bearer=bearer)
         return {"number": data.get("number"), "url": data.get("html_url"), "changed": True}
 
@@ -1150,8 +1152,7 @@ class GitHubClient:
         if comment.isdigit():
             database_id = int(comment)
             data = self._budget_call(
-                deadline,
-                "GET", f"/repos/{repo}/pulls/comments/{database_id}", None, bearer=bearer
+                deadline, "GET", f"/repos/{repo}/pulls/comments/{database_id}", None, bearer=bearer
             )
             url = data.get("pull_request_url") if isinstance(data, dict) else None
             tail = url.rsplit("/", 1)[-1] if isinstance(url, str) else ""
