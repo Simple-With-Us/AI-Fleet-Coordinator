@@ -4,14 +4,16 @@ from simple_tools import zcode_review_bridge as m
 from simple_tools import wake_router as WR
 from dataclasses import replace
 class Test(unittest.TestCase):
+ def setUp(self):
+  self.cfg=__import__("unittest.mock").mock.patch.object(m,"read_config",return_value=dict(sessionId="sess_00000000-0000-4000-8000-000000000000",workspacePath="/fixture",letter="MM",generation=2));self.cfg.start();self.addCleanup(self.cfg.stop)
  def fixture(self):
-  p=dict(repo='Simple-With-Us/BotFleet',number=2246,kind='review_completed',event_id='123',epoch=0,source_epoch=1234567)
-  key='ra-'+hashlib.sha256(b'Simple-With-Us/BotFleet#2246:review_completed:123:e0').hexdigest()[:24]
-  t=WR.Target(m.EXPECTED,letter='MM',host='mac',generation=2)
-  w=WR.Wake(key,credential_scope='review-alerts',required_session=m.EXPECTED,require_letter='MM',require_generation=2,require_pr='Simple-With-Us/BotFleet#2246',source_event=p)
+  p=dict(repo='Fixture-Owner/Fixture-Repo',number=1001,kind='review_completed',event_id='123',epoch=0,source_epoch=1234567)
+  key='ra-'+hashlib.sha256(b'Fixture-Owner/Fixture-Repo#1001:review_completed:123:e0').hexdigest()[:24]
+  t=WR.Target('sess_00000000-0000-4000-8000-000000000000',letter='MM',host='mac',generation=2)
+  w=WR.Wake(key,credential_scope='review-alerts',required_session='sess_00000000-0000-4000-8000-000000000000',require_letter='MM',require_generation=2,require_pr='Fixture-Owner/Fixture-Repo#1001',source_event=p)
   return t,w
  def test_exact_authenticated_source(self):
-  t,w=self.fixture();e=m.event_for(t,w);self.assertEqual(e['wakeId'],w.wake_id);self.assertEqual(e['sessionId'],m.EXPECTED)
+  t,w=self.fixture();e=m.event_for(t,w);self.assertEqual(e['wakeId'],w.wake_id);self.assertEqual(e['sessionId'],'sess_00000000-0000-4000-8000-000000000000')
  def test_untrusted_general_message_not_native_alert(self):
   t,w=self.fixture()
   with self.assertRaises(ValueError):m.event_for(t,replace(w,credential_scope=''))

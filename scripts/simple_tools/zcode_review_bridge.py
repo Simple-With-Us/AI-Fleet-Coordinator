@@ -13,20 +13,30 @@ import stat
 from simple_tools import wake_router as WR
 
 PLUGIN_ID = "fleet-review-alerts@fleet-local-alerts"
-EXPECTED = "sess_0c411062-620e-4acf-8b5d-e55d5e246af1"
+def read_config():
+    from pathlib import Path
+    p=Path.home()/'.local/state/fleet-review-alerts/target.json'
+    info=p.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)!=0o600 or info.st_nlink!=1:
+        raise ValueError('review-target-custody')
+    d=json.loads(p.read_text())
+    if not isinstance(d,dict) or set(d)!={'sessionId','workspacePath','letter','generation'} or not isinstance(d['sessionId'],str) or not d['sessionId'].startswith('sess_') or not isinstance(d['workspacePath'],str) or not os.path.isabs(d['workspacePath']) or not isinstance(d['letter'],str) or type(d['generation'])is not int or d['generation']<1:
+        raise ValueError('review-target-config')
+    return d
 
 
 def event_for(target, wake):
+    expected=read_config()
     if (
         target is None
         or target.host != "mac"
-        or target.session_id != EXPECTED
-        or target.letter != "MM"
-        or target.generation != 2
+        or target.session_id != expected['sessionId']
+        or target.letter != expected['letter']
+        or target.generation != expected['generation']
         or wake.credential_scope != "review-alerts"
-        or wake.required_session != EXPECTED
-        or wake.require_letter != "MM"
-        or wake.require_generation != 2
+        or wake.required_session != expected['sessionId']
+        or wake.require_letter != expected['letter']
+        or wake.require_generation != expected['generation']
     ):
         raise ValueError("native-exact-origin-required")
     proof = WR.source_event(wake.source_event, wake)
@@ -37,18 +47,18 @@ def event_for(target, wake):
         repo=proof["repo"],
         number=proof["number"],
         kind=proof["kind"],
-        sessionId=EXPECTED,
+        sessionId=expected['sessionId'],
         host="mac",
-        letter="MM",
-        generation=2,
+        letter=expected['letter'],
+        generation=expected['generation'],
     )
 
 
 def deliver(socket_path, target, wake, source_server_id, *, connect=socket.socket):
     try:
         event = event_for(target, wake)
-    except ValueError as e:
-        return WR.Delivery("refused", "official-extension", code=str(e))
+    except (ValueError,OSError,KeyError,TypeError) as e:
+        return WR.Delivery("refused", "official-extension", code="review-contract-unavailable")
     # Directory custody prevents another OS user from reaching the local endpoint.
     try:
         parent = os.lstat(os.path.dirname(socket_path))

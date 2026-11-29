@@ -11,16 +11,16 @@ from simple_tools import registry_api as RA
 from simple_tools import wake_router as WR
 from simple_tools.claude_wake import _registry_env
 
-EXPECTED = "sess_0c411062-620e-4acf-8b5d-e55d5e246af1"
+from simple_tools.zcode_review_bridge import read_config
 
 
-def check(e, resolve):
+def check(e, resolve, expected):
     if (
         not isinstance(e, dict)
         or e.get("host") != "mac"
-        or e.get("letter") != "MM"
-        or e.get("generation") != 2
-        or e.get("sessionId") != EXPECTED
+        or e.get("letter") != expected['letter']
+        or e.get("generation") != expected['generation']
+        or e.get("sessionId") != expected['sessionId']
     ):
         return False
     if (
@@ -31,10 +31,10 @@ def check(e, resolve):
     ):
         return False
     row = resolve()
-    target = WR.Target(session_id=EXPECTED, letter="MM", host="mac", generation=2)
+    target = WR.Target(session_id=expected['sessionId'], letter=expected['letter'], host='mac', generation=expected['generation'])
     return WR.holds(
         row, target, "ZC", re.compile(r"^sess_[A-Za-z0-9._-]+$")
-    ) is True and WR._pr_bound(row, e["repo"] + "#" + str(e["number"]), 2)
+    ) is True and WR._pr_bound(row, e["repo"] + "#" + str(e["number"]), expected["generation"])
 
 
 if __name__ == "__main__":
@@ -47,9 +47,10 @@ if __name__ == "__main__":
             lambda: RA.call(
                 _registry_env(os.environ),
                 "resolve",
-                {"platform": "zcode", "letter": "MM"},
+                {"platform": "zcode", "letter": read_config()["letter"]},
                 timeout=WR.REGISTRY_TIMEOUT,
             ),
+            read_config(),
         )
     except Exception:
         ok = False
