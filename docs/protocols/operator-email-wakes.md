@@ -32,10 +32,10 @@ human posts.  The Eavesdropper's native event listener sees every message.  Seat
 3. `bot_email` is the target seat's own bot (env `<CODE>_BOT_EMAIL`), never the original sender.  The
    original sender is only in `message`, as a hint.
 4. The seat's inbox row (capture) is the lossless record.  The email is a signal about it.
-5. Config names only (values in Infisical, never in the repo): `WISE_ROUTINE_URL`, `WISE_ROUTINE_KEY`
-   (same value as the relay's `WISE_ZULIP_WEBHOOK_TOKEN`; Echo confirms the Infisical name it is stored
-   under; see the key-sharing note below),
-   `WISE_BOT_EMAIL`, and the same three for `ECHO_`.
+5. Config names only (values in Infisical AFC prod `/zulip`, never in the repo): `WISE_WEBHOOK_URL`,
+   `WISE_WEBHOOK_TOKEN` (same value as the relay's `WISE_ZULIP_WEBHOOK_TOKEN`), `WISE_BOT_EMAIL` (the relay's
+   bot identifier, an address or a bare Zulip bot id), and the same three for `ECHO_`.  The seat's existing
+   `<CODE>_ROUTINE_URL/KEY` (HMAC route, listener read key) are not touched.
 
 ## Scope: every tag wakes
 
@@ -53,10 +53,8 @@ message because it woke it.
 - The receiver re-validates after fetching: the message must target the seat's own bot (mention or DM) and
   its sender must be eligible under the Scope section, else no action.  A mis-set URL or a token holder
   therefore cannot wake a seat on an unrelated message id.
-- Key sharing: for a non-`hmac-sha256` routine the `<CODE>_ROUTINE_KEY` is also the seat's listener
-  read-API key, so setting it equal to the relay's webhook token gives the relay read access to that
-  listener API.  Accepted for now because the relay host is the fleet's own and the API is read-only.  If
-  the relay is ever less trusted, give the seat a distinct listener key first (config change, separate PR).
+- The webhook token is a separate name from `<CODE>_ROUTINE_KEY`, so the relay never holds the seat's
+  listener read key.
 - Dedupe on message id in the receiver's own durable record.  Receipt: `(seat, message id, handled_at)`.
   SMTP acceptance is not a receipt.
 
@@ -100,3 +98,10 @@ not in the list is refused at connect.  Order, one seat at a time: convert the b
 restart.  Also a
 separate Zulip admin step disabling the outgoing endpoints, one seat at a time, by whoever has Zulip admin.
 Rollback: re-add the seat to the list, restart, re-enable the endpoint.
+
+## Live config
+
+The Eavesdropper reads `/data/listener.toml`, not the image copy.  The route reaches it only by
+`apply_live_config.py --seats WISE,ECHO --apply` (opt-in, backs up first, refuses an invalid result), then a restart.
+Rollback: restore the `.bak-*` file and restart.  Today both seats use an HMAC route to the relay's listener
+paths; this replaces that route for the seat.
