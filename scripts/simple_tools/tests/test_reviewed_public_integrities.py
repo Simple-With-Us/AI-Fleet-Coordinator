@@ -80,11 +80,19 @@ class ReviewedPublicIntegrityTests(unittest.TestCase):
             body = synthetic_lock() + value
             with self.subTest(label=label), self.approve(body):
                 self.assertEqual(secretscan.scan_file(self.repo, self.path, body), label)
-        for value in ("gh" + "p_" + "a" * 40, "-----BEGIN " + "PRIVATE KEY-----"):
+        for value in ("gh" + "p_" + "a" * 40, "-----BEGIN " + "PRIVATE KEY-----" + "\nA"):
             body = synthetic_lock() + value
             with self.approve(body):
                 self.assertEqual(secretscan.scan_file(self.repo, self.path, body), secretscan.scan(body))
                 self.assertIsNotNone(secretscan.scan_file(self.repo, self.path, body))
+
+    def test_marker_documentation_does_not_restore_bodyless_key_detection(self):
+        marker = secretscan._PRIVATE_KEY_BODY.pattern.split("(?:", 1)[0].replace("[A-Z ]*", "")
+        self.assertIsNone(secretscan.scan(marker))
+        body = synthetic_lock() + marker
+        with self.approve(body):
+            self.assertIsNone(secretscan.scan_file(self.repo, self.path, body))
+            self.assertEqual(secretscan.scan(body), "a Zulip-shaped API key")
 
     def test_real_reviewed_path_is_not_a_general_integrity_exemption(self):
         body = synthetic_lock()
