@@ -289,8 +289,8 @@ enum MachineMenuCopy {
         items.append(seatItem(inputs))
         items.append(.command(title: "Check The Mac Again", .checkMac))
 
-        let health = macHeallet agentProblems = macAgents.filter { $0.state == .drift }.count
-        let health = macHealth(inputs, problems: problems.count + agentProblemstopped,
+        let agentProblems = macAgents.filter { $0.state == .drift }.count
+        let health = macHealth(inputs, problems: problems.count + agentProblems, fetchStopped: fetchStopped,
                                macIsCurrent: macIsCurrent, pm2Answered: pm2Answered)
         return MacPlaceSummary(health: health, items: items)
     }
