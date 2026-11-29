@@ -367,9 +367,13 @@ def hosted_report(env: dict[str, str] | None = None) -> dict:
     if not bearer:
         first = _row("FAIL", "hosted:seat-bearer", "no seat bearer configured", hint=need)
     elif not fleet_bearer_re().fullmatch(bearer):
-        first = _row("FAIL", "hosted:seat-bearer", "configured value is not a bearer token", hint=need)
+        first = _row(
+            "FAIL", "hosted:seat-bearer", "configured value is not a bearer token", hint=need
+        )
     else:
-        first = _row("OK", "hosted:seat-bearer", "seat bearer present; hosted search and stats work")
+        first = _row(
+            "OK", "hosted:seat-bearer", "seat bearer present; hosted search and stats work"
+        )
     if (env_map.get("SIMPLE_RECALL_REMOTE") or "").strip() == "1" and (
         env_map.get("SIMPLE_RECALL_REMOTE_WRITES") or ""
     ) == "1":
