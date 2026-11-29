@@ -568,7 +568,7 @@ class NotesToolTests(McpHarness):
                 {"title": '[AFC, Claude] "q"'},
                 {"title": "[AFC, Claude] t", "activate": True},
                 {"title": "[AFC, Claude] t", "transport": "relay"},
-                {"title": "[AFC, Claude] t", "markdown": "-----BEGIN " + "RSA PRIVATE KEY-----"},
+                {"title": "[AFC, Claude] t", "markdown": "-----BEGIN " + "RSA PRIVATE KEY-----\nQUJD"},
             ):
                 with self.subTest(args):
                     self.assertTrue(session.call("notes_create", args).get("isError"), args)
