@@ -705,6 +705,80 @@ class DeliverLocalTests(Base):
             marker.exists(), "a descendant that writes after the delivery must not be killed"
         )
 
+    def test_repeated_deliveries_with_a_descendant_holding_the_pipe_do_not_grow(self):
+        """One supervisor drains every live read end, so the readers do not pile up.
+
+        A descendant that outlives its wake keeps the pipe's write end, so the read end
+        has to stay open, and one read end used to leave a thread of its own behind.  One
+        supervisor owns them all, so the thread count does not move with the number of
+        deliveries, and the number of live read ends is capped, so the descriptors the
+        router holds for those descendants are bounded too."""
+        self._write_mcode("(sleep 20) 2>&2 >/dev/null &\nexit 4\n")
+        supervisor = minimax_wake._stderr_supervisor()
+
+        def readers():
+            return [
+                t for t in threading.enumerate() if t.name == minimax_wake.STDERR_READER_THREAD
+            ]
+
+        before_readers = len(readers())
+        before_fds = len(os.listdir("/dev/fd"))
+        for _ in range(3):
+            delivery = self._deliver_local(real_runner=True)
+            self.assertEqual(delivery.code, "wake-exit-4")
+        after_readers = len(readers())
+        after_fds = len(os.listdir("/dev/fd"))
+
+        self.assertLessEqual(
+            after_readers - before_readers,
+            1,
+            "one supervisor must drain every live read end, not one thread per delivery",
+        )
+        self.assertLessEqual(
+            supervisor.live_count(),
+            minimax_wake.MAX_LIVE_STDERR_TAILS,
+            "the number of live read ends must stay under the cap",
+        )
+        self.assertLessEqual(
+            after_fds - before_fds,
+            minimax_wake.MAX_LIVE_STDERR_TAILS,
+            "the router must not hold an unbounded number of descriptors for descendants",
+        )
+
+    def test_the_live_stderr_read_ends_are_capped(self):
+        """Past the cap a delivery takes no pipe, so it holds no descriptor.
+
+        A delivery whose descendant outlives the wake must not be able to grow the
+        router's descriptors without bound, and the cap is what stops it.  The delivery
+        itself still goes on, and it still reports the child's exit."""
+        original = minimax_wake.MAX_LIVE_STDERR_TAILS
+        minimax_wake.MAX_LIVE_STDERR_TAILS = 2
+        try:
+            self._write_mcode("(sleep 20) 2>&2 >/dev/null &\nexit 4\n")
+            supervisor = minimax_wake._stderr_supervisor()
+            before = supervisor.live_count()
+            for _ in range(4):
+                delivery = self._deliver_local(real_runner=True)
+                self.assertEqual(delivery.code, "wake-exit-4")
+            self.assertLessEqual(
+                supervisor.live_count() - before,
+                2,
+                "the cap must hold however many deliveries strand a descendant",
+            )
+        finally:
+            minimax_wake.MAX_LIVE_STDERR_TAILS = original
+
+    def test_a_pipe_that_cannot_be_created_does_not_fail_the_delivery(self):
+        """One pipe that cannot be made is not a failed wake.
+
+        The read end is a diagnostic, so a router that has run out of descriptors
+        delivers the wake without the CLI's own error line instead of refusing every
+        later wake."""
+        self._write_mcode("exit 4" + chr(10))
+        with patch.object(minimax_wake, "_STDERR_PIPE", side_effect=OSError("EMFILE")):
+            delivery = self._deliver_local(real_runner=True)
+        self.assertEqual(delivery.code, "wake-exit-4")
+
     def test_the_module_s_own_runner_names_the_cause_from_the_tail(self):
         """The default runner is the one that is asked for the bounded tail, so the CLI's own
         error line reaches the receipt."""
