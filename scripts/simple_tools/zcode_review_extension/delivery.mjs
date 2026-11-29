@@ -24,15 +24,17 @@ export function makeDelivery({sessions,pluginId,target,journal,checkOwner}){
   return false;
  }
  async function qualify(){
+  if(typeof sessions.listSessions!=='function')throw Error('target-source-unavailable');
   // Discovery reads the task tree, avoiding the host's legacy event-page parser.
   // Replay the host-qualified project and require one complete exact reference.
   let cursor,found=[],seen=new Set();
-  for(let page=0;page<50;page++){
+  while(true){
    const r=await sessions.listSessions({...(target.project?{project:{...target.project}}:{}),archived:'include',limit:200,...(cursor?{cursor}:{})});
    if(!Array.isArray(r.sessions))throw Error('target-source-unavailable');
    found.push(...r.sessions.filter(x=>x.session?.sessionId===id()).map(x=>x.session));
-   if(!r.nextCursor){if(found.length!==1||!sameRef(found[0],target))throw Error('target-reference-mismatch');break;}
-   if(page===49||seen.has(r.nextCursor))throw Error('target-source-unavailable');
+   if(r.nextCursor===undefined||r.nextCursor===null){if(found.length!==1||!sameRef(found[0],target))throw Error('target-reference-mismatch');break;}
+   if(typeof r.nextCursor!=='string'||!r.nextCursor)throw Error('target-source-unavailable');
+   if(seen.has(r.nextCursor))throw Error('target-source-unavailable');
    seen.add(r.nextCursor);cursor=r.nextCursor;
   }
   await sessions.readRows({sessionId:id(),limit:1});

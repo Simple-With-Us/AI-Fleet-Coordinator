@@ -4,13 +4,15 @@ import{openJournal}from'./journal.mjs';import{makeDelivery}from'./delivery.mjs';
 import{startBridge}from'./bridge.mjs';import{makeOwnerCheck}from'./owner.mjs';
 export async function startRuntime(ctx,{python,ownerScript,registryEnvironment,expected}){
  const sessionId=expected.sessionId;
+ if(typeof ctx.sessions.listSessions!=='function')throw Error('host-reference-not-qualified');
  let cursor,target,seen=new Set(),matches=[];
- for(let page=0;page<50;page++){
+ while(true){
   const r=await ctx.sessions.listSessions({archived:'include',limit:200,...(cursor?{cursor}:{})});
   if(!Array.isArray(r.sessions))throw Error('host-reference-not-qualified');
   matches.push(...r.sessions.filter(x=>x.session?.sessionId===sessionId).map(x=>x.session));
-  if(!r.nextCursor)break;
-  if(page===49||seen.has(r.nextCursor))throw Error('host-reference-not-qualified');
+  if(r.nextCursor===undefined||r.nextCursor===null)break;
+  if(typeof r.nextCursor!=='string'||!r.nextCursor)throw Error('host-reference-not-qualified');
+  if(seen.has(r.nextCursor))throw Error('host-reference-not-qualified');
   seen.add(r.nextCursor);cursor=r.nextCursor;
  }
  if(matches.length!==1)throw Error('host-reference-not-qualified');
