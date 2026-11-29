@@ -51,7 +51,7 @@ export async function main() {
   const secretPath = String(process.env.INFISICAL_SECRET_PATH ?? "/").trim() || "/";
   const names = splitNames(process.env.INFISICAL_NAMES);
   if (!clientId || !clientSecret) {
-    console.log("::warning::Machine-identity client pair is not set; skipping Infisical universal-auth fetch.");
+    console.log("::warning::INFISICAL_AUTOMATION_CLIENT_ID and INFISICAL_AUTOMATION_CLIENT_SECRET are not set; skipping Infisical universal-auth fetch.");
     return;
   }
   if (!projectId || names.length === 0) {
@@ -66,12 +66,12 @@ export async function main() {
     signal: AbortSignal.timeout(30000),
   });
   if (!login.ok) {
-    console.log(`::warning::Infisical universal-auth login failed (HTTP ${login.status}); named secrets stay empty.`);
+    console.log(`::warning::Infisical universal-auth login failed (HTTP ${login.status}) using INFISICAL_AUTOMATION_CLIENT_ID and INFISICAL_AUTOMATION_CLIENT_SECRET; named secrets stay empty.`);
     return;
   }
   const { accessToken } = await login.json();
   if (!accessToken) {
-    console.log("::warning::Infisical universal-auth login returned no access token; named secrets stay empty.");
+    console.log("::warning::Infisical universal-auth login with INFISICAL_AUTOMATION_CLIENT_ID and INFISICAL_AUTOMATION_CLIENT_SECRET returned no access token; named secrets stay empty.");
     return;
   }
 
