@@ -37,7 +37,15 @@ The one seam.  Every child in the fleet is run through a runner, and this module
 raises, and a caller that hands over its own runner replaces the whole run, so a stub never
 runs beside the real binary.  The bounded stderr tail is this module's own child's, so it is
 asked for only when this module runs the child;  a runner that came from a caller keeps the
-call shape it was written for, and a keyword this module adds never breaks it.
+the call shape it was written for, and a keyword this module adds never breaks it.
+
+The child's stderr.  A chatty child must not cost the router its output size, so its stderr
+is drained into a rolling tail that never holds more than the classifier reads.  One
+supervisor thread drains every live read end, so a delivery never starts a thread of its
+own, and the number of read ends the router holds is capped, so a delivery whose descendant
+outlives the wake cannot grow the router's descriptors without bound.  A read end is never
+closed while a writer still holds the write end, because that writer's next write would
+arrive on a broken pipe, where the kernel's default SIGPIPE action kills it.
 
 The store.  MiniMax Code's own SQLite table, `local_runtime_sessions` in
 `~/.minimax/v2/sqlite/runtime-state.sqlite` (MINIMAX_DATA_DIR moves `~/.minimax`), read only.
@@ -82,6 +90,7 @@ import fcntl
 import json
 import os
 import re
+import select
 import shutil
 import sqlite3
 import subprocess
@@ -172,8 +181,26 @@ CLI_EXIT_CATEGORIES = (
 #: is gone:  the pipe ends when the child's own copy of it is closed.  The reader polls, so a
 #: fraction of a second is many polls and the pipe's own buffer holds the rest of the output;
 #: a longer wait only stalls the delivery when a descendant of the child still holds the
-#: write end, and the delivery is holding the session lock while it waits.
+#: write end, and the delivery is holding the session lock while it waits.  A read end that is
+#: still live when the wait is over stays live under the one supervisor, so that a descendant
+#: which outlives the wake never writes to a broken pipe.
 STDERR_JOIN_SECONDS = 1.0
+#: The name of the one thread that drains every live stderr read end in this process.
+STDERR_READER_THREAD = "minimax-wake-stderr"
+#: How many stderr read ends may be live at once.  A read end that is still live after its
+#: delivery belongs to a descendant that still holds the write end, and it stays open so
+#: that descendant never meets a broken pipe.  The cap bounds how many descriptors the router
+#: holds for that reason:  past it a delivery takes no pipe at all, so its child's stderr
+#: goes to /dev/null, no descriptor is taken, and no descendant is broken.  The cap is
+#: reported once per episode, so a receipt without a cause is not read as a CLI that
+#: printed nothing, and a later episode is reported again.
+MAX_LIVE_STDERR_TAILS = 16
+#: The pipe factory the stderr tail uses.  A module-level name so a test can stand in a
+#: pipe that cannot be created.
+_STDERR_PIPE = os.pipe
+#: The one supervisor that drains every live stderr read end in this process.
+_STDERR_SUPERVISOR: Any = None
+_STDERR_SUPERVISOR_LOCK = threading.Lock()
 #: How many session ids one store query binds.  SQLite's variable limit is 999 on the builds
 #: before 3.32 and 32766 after, and a candidate list longer than the limit would fail the whole
 #: query and leave the non-interactive filter off.
@@ -488,6 +515,173 @@ def _close_pipes(proc: Any) -> None:
             pass
 
 
+class _StderrSupervisor:
+    """One thread that drains every live stderr read end in this process.
+
+    A delivery whose descendant still holds the pipe's write end cannot stop its reader:
+    closing the only read end would give that descendant a broken pipe, where the
+    kernel's default SIGPIPE action kills it.  So a read end stays open until its last
+    writer is gone, and one supervisor thread owns all of them.  The number of threads
+    therefore does not grow with the number of deliveries, and the number of descriptors
+    the router holds for those descendants is bounded by the cap on live read ends.
+    """
+
+    #: How long the supervisor waits between two passes over the live read ends.
+    POLL_SECONDS = 0.05
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._tails: dict[int, _StderrTail] = {}
+        #: The read ends already reported, so a tail that keeps failing does not fill
+        #: the router's own stderr with the same line twenty times a second.
+        self._reported: set[int] = set()
+        #: Whether the cap has been reported for the current episode.
+        self._cap_reported = False
+        #: How many times the cap has been reported in all.
+        self._cap_report_total = 0
+        self._thread: threading.Thread | None = None
+        #: Set when a read end arrives, so an idle supervisor sleeps instead of polling.
+        self._work = threading.Event()
+
+    def has_room(self) -> bool:
+        # Whether another read end can be taken right now.
+        with self._lock:
+            return len(self._tails) < MAX_LIVE_STDERR_TAILS
+
+    def register(self, tail: _StderrTail) -> str:
+        # Take ownership of a tail's read end.
+        #
+        # The empty string means the tail is registered.  'cap' means the cap on live
+        # read ends is already reached, and 'no-supervisor' means the drain thread
+        # could not be started.
+        failed = False
+        with self._lock:
+            if len(self._tails) >= MAX_LIVE_STDERR_TAILS:
+                return "cap"
+            self._tails[tail.read_fd] = tail
+            if self._thread is None or not self._thread.is_alive():
+                try:
+                    self._thread = threading.Thread(
+                        target=self._run, name=STDERR_READER_THREAD, daemon=True
+                    )
+                    self._thread.start()
+                except RuntimeError:
+                    # The supervisor cannot start:  the tail is dropped, the caller takes
+                    # no pipe, and the delivery goes on without the CLI's own error line.
+                    self._tails.pop(tail.read_fd, None)
+                    failed = True
+        if failed:
+            # The line is written outside the lock:  a blocked stderr must not stop
+            # the drain thread or a delivery.
+            self._write_line("minimax-wake-stderr: the stderr supervisor could not start")
+            return "no-supervisor"
+        self._work.set()
+        return ""
+
+    def report_cap(self) -> None:
+        # One scrubbed line saying that a delivery's stderr tail was refused.
+        #
+        # A delivery past the cap has no stderr tail, so its receipt cannot name the
+        # CLI's cause.  The line is written once, on the same scrubbed channel a drain
+        # failure uses, so a capped delivery is not mistaken for a CLI that printed
+        # nothing.
+        with self._lock:
+            if self._cap_reported:
+                return
+            self._cap_reported = True
+            self._cap_report_total += 1
+        self._write_line(
+            "minimax-wake-stderr: the stderr tail cap was reached, "
+            "so this receipt will not name the CLI's cause"
+        )
+
+    def cap_reports(self) -> int:
+        # How many times the cap has been reported in all.
+        with self._lock:
+            return self._cap_report_total
+
+    def cap_reported(self) -> bool:
+        # Whether the cap has been reported for the current episode.
+        with self._lock:
+            return self._cap_reported
+
+    def _write_line(self, text: str) -> None:
+        # One line on the router's own stderr, and nothing about the child's output.
+        try:
+            os.write(2, (text + chr(10)).encode("utf-8", "replace"))
+        except OSError:
+            pass
+
+    def live_count(self) -> int:
+        """How many read ends are live right now:  the cap is the bound on descriptors."""
+        with self._lock:
+            return len(self._tails)
+
+    def _run(self) -> None:
+        while True:
+            with self._lock:
+                fds = list(self._tails)
+            if not fds:
+                # Nothing to drain:  sleep until a read end arrives.
+                self._work.wait()
+                self._work.clear()
+                continue
+            try:
+                ready, _, _ = select.select(fds, [], [], self.POLL_SECONDS)
+            except (OSError, ValueError):
+                # A descriptor that went away under the selector is picked up on the next
+                # pass;  nothing is lost, because the tail is still in the registry.
+                ready = []
+            for fd in ready:
+                try:
+                    self._drain_one(fd)
+                except Exception as exc:  # noqa: BLE001 - one bad tail must not stop the rest
+                    # One bad tail must not kill the supervisor that drains the others:
+                    # the read end stays registered and is retried on the next pass.
+                    self._report(fd, exc)
+
+    def _report(self, fd: int, exc: BaseException) -> None:
+        """One scrubbed line about a read end that could not be drained.
+
+        The type of the failure is named and nothing else:  an exception message can
+        carry the child's own output, and this line goes to the router's stderr."""
+        with self._lock:
+            if fd in self._reported:
+                return
+            self._reported.add(fd)
+        self._write_line(
+            "minimax-wake-stderr: drain of fd %d failed: %s" % (fd, type(exc).__name__)
+        )
+
+    def _drain_one(self, fd: int) -> None:
+        with self._lock:
+            tail = self._tails.get(fd)
+        if tail is None:
+            return
+        try:
+            chunk = os.read(fd, 65536)
+        except BlockingIOError:
+            # No output yet.  The read end is polled and never blocked on.
+            return
+        except OSError:
+            chunk = b""
+        if not chunk:
+            # The last writer is gone:  the read end can close now, and the tail is final.
+            self._retire(fd, tail)
+            return
+        tail._append(chunk)
+
+    def _retire(self, fd: int, tail: _StderrTail) -> None:
+        with self._lock:
+            if self._tails.pop(fd, None) is None:
+                return
+            self._reported.discard(fd)
+            if len(self._tails) < MAX_LIVE_STDERR_TAILS:
+                # The cap episode is over, so the next one is reported again.
+                self._cap_reported = False
+        tail._close_read()
+
+
 class _StderrTail:
     """The child's stderr, drained into a bounded tail while it runs.
 
@@ -495,57 +689,88 @@ class _StderrTail:
     more than the tail the classifier reads:  the whole output is never in memory, and a child
     that loops cannot cost the router its memory.
 
-    The reader never blocks.  The read end is non-blocking and the reader polls it, so it can
-    always be told to stop.  A child that leaves a descendant holding the write end never
-    reaches the end of the pipe, and a reader stuck inside `os.read` would hold the descriptor
-    and the thread for the life of the router process.  The stop flag ends that reader, and it
-    closes the descriptor it owns on its way out."""
+    The reader never blocks.  The read end is non-blocking and the supervisor polls it, so a
+    read end that is left open is never stuck inside a syscall.
 
-    __slots__ = ("_buffer", "_cap", "_lock", "_read_fd", "_stop", "_thread", "write_fd")
+    A child that leaves a descendant holding the write end never reaches the end of the pipe,
+    and that descendant may well outlive the wake.  A reader that is still live then is left
+    live rather than stopped:  stopping it would close the only read end while a live writer
+    still holds the write end, and that writer's next write would arrive on a broken pipe,
+    where the kernel's default SIGPIPE action kills it.  The supervisor keeps draining into
+    the bounded tail, and it closes the descriptor when the last writer is gone.
 
-    #: How long the reader waits between two polls of the read end.
-    POLL_SECONDS = 0.05
+    One supervisor thread drains every live read end, so a delivery never starts a thread of
+    its own, and the number of read ends the router holds is capped:  past the cap a
+    delivery takes no pipe at all, so it holds no descriptor and breaks no descendant.
+    """
+
+    __slots__ = ("_active", "_buffer", "_cap", "_closed", "_lock", "read_fd", "write_fd")
 
     def __init__(self, cap: int) -> None:
         self._cap = cap
         self._buffer = bytearray()
         self._lock = threading.Lock()
-        self._read_fd, self.write_fd = os.pipe()
+        self._closed = False
+        self._active = False
+        self.read_fd = -1
+        self.write_fd = -1
+        supervisor = _stderr_supervisor()
+        if not supervisor.has_room():
+            # The cap is reached:  this delivery takes no pipe, so it holds no descriptor
+            # and no descendant is left with a broken pipe, and the refusal is reported
+            # so that a receipt without a cause is not read as a CLI that printed
+            # nothing.
+            supervisor.report_cap()
+            return
         try:
-            os.set_blocking(self._read_fd, False)
-            self._stop = threading.Event()
-            self._thread = threading.Thread(
-                target=self._drain, name="minimax-wake-stderr", daemon=True
-            )
-            self._thread.start()
-        except BaseException:
-            os.close(self._read_fd)
-            os.close(self.write_fd)
-            raise
-
-    def _drain(self) -> None:
-        try:
-            while not self._stop.is_set():
-                try:
-                    chunk = os.read(self._read_fd, 65536)
-                except BlockingIOError:
-                    # No output yet.  The pipe is polled and never blocked on, so this
-                    # reader can always be stopped.
-                    time.sleep(self.POLL_SECONDS)
-                    continue
-                if not chunk:
-                    break
-                with self._lock:
-                    self._buffer.extend(chunk)
-                    if len(self._buffer) > self._cap:
-                        del self._buffer[: len(self._buffer) - self._cap]
+            self.read_fd, self.write_fd = _STDERR_PIPE()
+            os.set_blocking(self.read_fd, False)
         except OSError:
-            pass
-        finally:
-            # The reader owns the read end, and it closes it on the way out, so the
-            # descriptor never outlives the thread that holds it.
+            # No pipe is available:  the delivery goes on without a stderr tail, and one
+            # pipe that cannot be made never becomes a failed wake.
+            self._close_pair()
+            return
+        reason = supervisor.register(self)
+        if reason:
+            # The cap was reached between the check and the registration, or the
+            # supervisor could not start.  Either way this delivery takes no pipe.
+            if reason == "cap":
+                supervisor.report_cap()
+            self._close_pair()
+            return
+        self._active = True
+
+    @property
+    def active(self) -> bool:
+        """Whether this delivery has a pipe at all."""
+        return self._active
+
+    def _close_pair(self) -> None:
+        for fd in (self.read_fd, self.write_fd):
+            if fd >= 0:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+        self.read_fd = -1
+        self.write_fd = -1
+
+    def _append(self, chunk: bytes) -> None:
+        with self._lock:
+            self._buffer.extend(chunk)
+            if len(self._buffer) > self._cap:
+                del self._buffer[: len(self._buffer) - self._cap]
+
+    def _close_read(self) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            fd = self.read_fd
+            self.read_fd = -1
+        if fd >= 0:
             try:
-                os.close(self._read_fd)
+                os.close(fd)
             except OSError:
                 pass
 
@@ -563,18 +788,35 @@ class _StderrTail:
         """The tail of what the child wrote, once the pipe has ended.
 
         The child is gone, but a descendant it started can still hold the write end, so the
-        pipe may never reach its end.  The reader is given `wait` seconds to finish on its
-        own, and then it is told to stop, so neither the thread nor the descriptor outlives
-        the delivery."""
+        pipe may never reach its end.  The tail is given `wait` seconds to finish on its own,
+        and a read end that is still live then stays live:  a descendant that outlives the
+        wake must not meet a broken pipe.  The supervisor keeps draining it into the bounded
+        tail, so it costs the router its tail and never its memory, and it closes the
+        descriptor when the last writer is gone."""
         self.close_write()
-        self._thread.join(timeout=wait)
-        if self._thread.is_alive():
-            # A descendant still holds the write end:  the reader is stopped, and it closes
-            # the descriptor it owns as it goes.
-            self._stop.set()
-            self._thread.join(timeout=1.0)
+        if not self._active:
+            # There was no pipe, so there is no tail to wait for.
+            return b""
+        deadline = time.monotonic() + wait
+        while time.monotonic() < deadline:
+            with self._lock:
+                if self._closed:
+                    break
+            time.sleep(_StderrSupervisor.POLL_SECONDS)
         with self._lock:
             return bytes(self._buffer)
+
+
+def _stderr_supervisor() -> _StderrSupervisor:
+    """The one supervisor that drains every live stderr read end in this process."""
+    global _STDERR_SUPERVISOR
+    supervisor = _STDERR_SUPERVISOR
+    if supervisor is not None:
+        return supervisor
+    with _STDERR_SUPERVISOR_LOCK:
+        if _STDERR_SUPERVISOR is None:
+            _STDERR_SUPERVISOR = _StderrSupervisor()
+        return _STDERR_SUPERVISOR
 
 
 def _run_child(
@@ -621,6 +863,11 @@ def _run_child(
     if payload is not None and stdin is None:
         stdin = subprocess.PIPE
     sink = _StderrTail(stderr_tail) if stderr_tail is not None else None
+    if sink is not None and not sink.active:
+        # No pipe is available for this delivery:  the child's stderr goes to /dev/null,
+        # the delivery goes on without the CLI's own error line, and no descriptor is held.
+        sink = None
+        stderr = subprocess.DEVNULL
     try:
         proc = subprocess.Popen(
             argv,
