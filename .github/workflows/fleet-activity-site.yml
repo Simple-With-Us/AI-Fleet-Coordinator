@@ -18,6 +18,7 @@ on:
       - "scripts/build-agent-calendar.py"
       - "scripts/ics_utils.py"
       - "scripts/infisical-fetch.mjs"
+      - "scripts/infisical-universal-fetch.mjs"
       - "scripts/public_activity_repos.py"
       - "agent-logos/**"
       - ".github/workflows/fleet-activity-site.yml"
@@ -51,26 +52,32 @@ jobs:
           CALENDAR_OUT: calendar/agent-activity.ics
         run: python3 scripts/build-agent-calendar.py
 
-      - name: Load Linear API key (scoped Infisical token)
+      - name: Load Linear app credentials (scoped Infisical token)
         env:
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_AFC_PROJECT_ID || vars.WORKER_SECRET_SYNC_INFISICAL_PROJECT_ID }}
           INFISICAL_ENVIRONMENT: prod
           INFISICAL_SECRET_PATH: /fleet-activity
-          INFISICAL_NAMES: LINEAR_API_KEY
+          INFISICAL_NAMES: LINEAR_APP_CLIENT_ID LINEAR_APP_CLIENT_SECRET
           INFISICAL_TOKEN: ${{ secrets.INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN }}
+          INFISICAL_AUTOMATION_CLIENT_ID: ${{ secrets.INFISICAL_AUTOMATION_CLIENT_ID }}
+          INFISICAL_AUTOMATION_CLIENT_SECRET: ${{ secrets.INFISICAL_AUTOMATION_CLIENT_SECRET }}
         run: |
           if [ -n "${INFISICAL_TOKEN:-}" ]; then
             node scripts/infisical-fetch.mjs
+          elif [ -n "${INFISICAL_AUTOMATION_CLIENT_ID}" ] && [ -n "${INFISICAL_AUTOMATION_CLIENT_SECRET}" ]; then
+            echo "Scoped token INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN is not set; falling back to machine-identity universal auth."
+            node scripts/infisical-universal-fetch.mjs
           else
-            echo "::warning::INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN is not set; Linear issues will be omitted until provisioned."
+            echo "::warning::No Infisical credential is set for the fleet-activity loader; Linear issues will be omitted until provisioned."
           fi
 
       - name: Build daily digest (MD + HTML + ICS)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          LINEAR_API_KEY: ${{ env.LINEAR_API_KEY }}
+          LINEAR_APP_CLIENT_ID: ${{ env.LINEAR_APP_CLIENT_ID }}
+          LINEAR_APP_CLIENT_SECRET: ${{ env.LINEAR_APP_CLIENT_SECRET }}
           FLEET_OWNER: Simple-With-Us
-          DIGEST_LOOKBACK_DAYS: "100"
+          DIGEST_LOOKBACK_DAYS: "120"
           DIGEST_TZ: America/Chicago
           SITE_OUT: site
           ICS_OUT: calendar/daily-digest.ics
