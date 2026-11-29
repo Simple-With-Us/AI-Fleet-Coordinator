@@ -256,17 +256,20 @@ def plain(text: object) -> str:
     return line[:200]
 
 
-def wanted_title(label: str, current: object) -> str:
-    """The title the chat should carry: its letter, then its words, cut to what rename-chat accepts."""
+def wanted_title(label: str, current: object, generation: int = 1) -> str:
+    """The title the chat should carry: its letter, then its words, cut to what rename-chat accepts.
+
+    A chat on a later generation of its pair carries that generation in its title, so the prefix
+    the title is cut at is the one it shows."""
     words = PL.bare(current)
     # The title goes into an instruction to the agent and on to the app:  a title that reads as a secret (as a line or in
     # any one word) contributes nothing, so the chat is titled with its letter and the placeholder and no text of it.
     if PL.secretscan.scan(words) or any(PL.secretscan.scan(word) for word in words.split(" ")):
         words = ""
-    title = PL.compose(label, words)
+    title = PL.compose(label, words, generation=generation)
     if len(title) <= TITLE_LIMIT:
         return title
-    prefix = "%s: " % label
+    prefix = PL.label_prefix(label, generation)
     return prefix + title[len(prefix) : TITLE_LIMIT].rstrip()
 
 
@@ -575,9 +578,9 @@ def sweep(
         answer = register(env, agent, now=now, transport=transport, api_only=api_only)
         label = str(answer.get("label") or "")
         if answer.get("code") in REFUSAL_CODES:
-            # Jay's rule:  when every main-chat pair is live the letter is refused and the chat carries on.  A closed
-            # chat that cannot have a pair again yet (space_lost) waits the same way.  Both are the registry working as
-            # designed, so each is a refused row, not an error, and neither fails the run.
+            # The registry refused the chat a letter and the chat carries on.  A closed chat that cannot have a pair
+            # again yet (space_lost) waits the same way.  Both are the registry working as designed, so each is a
+            # refused row, not an error, and neither fails the run.
             row["refused"] = str(answer.get("error") or answer.get("code"))[:200]
             return
         if "error" in answer or not label:
@@ -587,7 +590,7 @@ def sweep(
         row["label"] = label
         told = state.get(sid) if isinstance(state.get(sid), dict) else {}
         current = PL.one_line(agent.get("title"))
-        if current.startswith(label + ": "):
+        if current.startswith(PL.label_prefix(label, generation)):
             row["title"] = "set"
             return
         just_steered = False
@@ -596,7 +599,7 @@ def sweep(
                 row["steer"] = "deferred"  # the next run sends it
                 return
             outcome = steer(
-                sid, rename_prompt(wanted_title(label, current), agent.get("state") == "busy")
+                sid, rename_prompt(wanted_title(label, current, generation), agent.get("state") == "busy")
             )
             row["steer"] = outcome
             # A sent steer is done for this pass, and so is one whose outcome is unknown: it may have reached the

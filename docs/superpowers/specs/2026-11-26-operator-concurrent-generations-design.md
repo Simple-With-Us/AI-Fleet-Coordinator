@@ -1,6 +1,6 @@
 # Shared Operator Concurrent Generations Design
 
-**Status:** Design draft for owner review; no implementation has started.  This file is intentionally uncommitted pending approval.
+**Status:** Approved for implementation.  The owner approved concurrent generations and clarified that the existing MiniMax archive/deletion report must run before the current chat requests its own letter.
 
 ## Context
 
@@ -17,14 +17,14 @@ The desired behavior is to continue using doubled pairs after all 26 are live. 
 - Make generation greater than one visible in the chat title, for example `AA.4: Title`; keep generation-one titles in the existing `AA: Title` form.
 - Resolve a bare pair only when it names exactly one live holder.  When concurrent generations make it ambiguous, require an explicit generation and never guess a target.
 - Keep the behavior shared in the Operator registry and shared letter client, not in a MiniMax-specific allocator or watcher.
-- Keep child allocation and archive/gone reporting behavior unchanged.
+- Keep child allocation unchanged.  Move the existing start-triggered archive/gone report before the current chat registration/allocation, so archived/deleted assignments are released before the new chat requests a letter.
 
 ## Non-Goals
 
 - Do not close, recycle, retire, or otherwise alter an existing live chat to make room.
 - Do not change the child-pair rule or let children consume doubled main-chat pairs.
 - Do not add a platform-specific allocator, watcher, service, command, credential, or configuration path.
-- Do not add an instant archive hook.  Archive detection remains opportunistic through the existing adapter/session-store report and the existing gone-report path.
+- Do not add an instant archive hook, periodic polling, or a platform-specific watcher.  Archive detection remains opportunistic through the existing adapter/session-store report, invoked synchronously at each non-compact chat start before that chat registers or allocates a letter.
 - Do not infer whether a chat is live or archived from its title, local session counts, or a missing registry assignment.
 
 ## Chosen Allocation And Data Model
@@ -68,7 +68,7 @@ The shared title/message active-label parser must recognize `AA.4` as pair `AA` 
 
 ## Archive And Gone Reporting
 
-There is no archive-triggered registry action in this change.  Keep the MiniMax adapter's current behavior: it reads the session store's archived state when the existing hook/start path runs, and the existing gone-report path closes registrations later.  Do not change stale sweeping, gone-report guardrails, or retirement semantics.  An active generation is considered occupied until the existing registry lifecycle closes or retires that exact assignment.
+Keep the shared gone-report machinery, adapter contract, throttling, batching, share guardrails, stale sweeping, and retirement semantics.  Change only the ordering in the shared start flow: for a non-compact start, run the existing local and cross-location gone reports before `on_start` registers or allocates the current chat.  The report remains best-effort and must never fail or block a chat start; failures are swallowed as today, and the current chat proceeds to request a letter.  The start-triggered report bypasses the existing one-hour time throttle and runs on every non-compact start; batching, report-share limits, and refusal handling remain in force. This is event-triggered work, not polling.  MiniMax continues to determine archived/deleted status from its session store through the existing adapter.  Compact starts keep their current behavior and do not run the report.  No registry row is retired without explicit adapter evidence, and no stale/live guardrail is weakened.
 
 ## Validation Plan
 
@@ -83,7 +83,7 @@ Focused tests should cover:
 - Generation-one and later-generation title formatting, placeholder/retry/rename paths, and removal of existing qualified prefixes.
 - Active pair-only resolution for zero, one, and multiple live generations; explicit active-generation resolution selects only the requested live holder; ambiguity never invokes wake delivery.
 - Historical cross-seat references continue to resolve their exact generation without being redirected to a newer holder; structured generation-qualified wake targets remain exact.
-- No archive/watcher behavior is introduced or altered.
+- An archived/deleted chat reported by the adapter is closed before the current start registers; ordering tests assert the report precedes registration.  A reporting failure remains non-fatal and allows registration.  No watcher or timer is introduced.
 
 Run the focused registry, letter-client, registry API, and wake-routing suites first, then the repository's required verification suite.  Review migration behavior against a temporary copy of a prior-schema database; do not inspect or alter a live registry.
 
@@ -98,4 +98,4 @@ Expected implementation files are the shared `scripts/simple_tools/operator_regi
 - Concurrent active generations are allowed only after all doubled pairs have live holders; no live chat is closed or recycled to create capacity.
 - Generation greater than one is always shown in the title (`AA.4: Title`).
 - A bare pair resolves only when unique; collisions require explicit generation.
-- Child allocation and archive/gone behavior remain unchanged.
+- Child allocation is unchanged.  Existing archive/gone behavior is preserved except that the start-triggered report now runs before the current chat’s allocation.

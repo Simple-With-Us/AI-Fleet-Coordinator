@@ -9,7 +9,7 @@ Standard library only, Python 3.11+.
 
 from __future__ import annotations
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 DDL = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -48,9 +48,8 @@ CREATE TABLE IF NOT EXISTS alias_assignments (
     retired_at TEXT,
     PRIMARY KEY (platform, letter, generation)
 );
--- Active-assignment uniqueness:  at most one live holder of (platform, letter).
-CREATE UNIQUE INDEX IF NOT EXISTS idx_alias_active
-    ON alias_assignments (platform, letter) WHERE retired_at IS NULL;
+-- Active rows are looked up by pair and generation.  Generation is unique via the table's primary key;
+-- concurrent live generations are permitted after main-chat pair saturation.
 -- The wake path looks a session's live alias up by record, once per catalog row it
 -- shows.  Without this index every one of those lookups scans the whole table.
 CREATE INDEX IF NOT EXISTS idx_alias_record

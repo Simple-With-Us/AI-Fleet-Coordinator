@@ -1,5 +1,11 @@
 # Status
 
+## 2026-11-29 MM — Concurrent Operator Generations (AFC-925)
+
+The Operator registry can hold two live chats on one doubled main-chat pair, and the wake router addresses a chat by the pair and the generation the sender named.  The wake keeps its address type through the pick, the delivery re-check and the retry: a bare pair resolves only when exactly one live chat holds it, a pair that names two live chats is ambiguous and waits under its own code, and an address that names a generation never falls through to another chat.  Titles carry the generation (`AA.4: Title`), the allocation issues the next generation of the least-issued pair when all 26 pairs are live, and a non-compact start runs the bounded gone report before it registers.  The focused suites pass 1656 tests with 2 skipped, and the four CI shards fail no test the clean base passes; the residual failures are environmental.  Next action: merge, then let the Operator listener open the registry so the version 6 migration runs.
+
+Rollout: `docs/rollouts/2026-11-29-afc-925-concurrent-operator-generations.md`.
+
 ## 2026-11-21 CODEX — Operator Sheets Drain Uses A Stable Flock Lease (AFC-859)
 
 The drain and manual CLI now hold a kernel `flock` on one persistent owner-only lock inode, preserving the live-PID fence for old runners and refusing unsafe lock metadata.  The drain and thread-export CLI suites pass 82/82, including cross-process exclusion, ambiguous empty inodes, crash release, inode stability, malformed-content preservation and helper failure bounds.  Rollout remains pending: old PID-only runners must be quiescent, and both Sheets source units must be installed together through the approved code-only path.  This change does not modify the live runtime or arming.
