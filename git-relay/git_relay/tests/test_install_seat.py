@@ -175,7 +175,9 @@ class InstallSeatTests(unittest.TestCase):
                 self.assertIn("invalid for the deployed relay", out.getvalue())
                 self.assertEqual(json.loads(self.seats_path.read_text()), self.policy)
                 self.assertFalse(list(self.seats_path.parent.glob("seats.json.backup-seat-add-*")))
-                self.assertFalse(ReplayStore(str(self.relay_dir / sp.REPLAY_STORE)).seen("proof-t1"))
+                self.assertFalse(
+                    ReplayStore(str(self.relay_dir / sp.REPLAY_STORE)).seen("proof-t1")
+                )
                 key.assert_not_called()
                 write.assert_not_called()
                 self.assertEqual(runner.calls, [])
