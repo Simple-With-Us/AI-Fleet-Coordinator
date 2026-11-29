@@ -110,7 +110,7 @@ class MatchPinnedReview(unittest.TestCase):
     def test_actual_registry_and_preserved_admissions(self):
         self.assertEqual(len(relay._REVIEWED_GENERIC_FIXTURES), 5)
         self.assertEqual(len(relay._REVIEWED_PUBLIC_INTEGRITIES), 4)
-        self.assertEqual(len(relay._REVIEWED_GENERIC_MATCHES), 9)
+        self.assertEqual(len(relay._REVIEWED_GENERIC_MATCHES), 10)
         server_key = (
             "Simple-With-Us/AI-Fleet-Coordinator",
             "git-relay/git_relay/server.py",
@@ -487,6 +487,91 @@ class WakeRouterInstallerAdmissionTests(unittest.TestCase):
 
     def test_extra_match_in_candidate_bytes_cannot_ride_the_digest(self):
         body = "const secret = '" + "a" * 24 + "'; const token = '" + "b" * 24 + "';"
+        key = (self.key[0], self.key[1], hashlib.sha256(body.encode()).hexdigest())
+        with patch.object(
+            relay,
+            "_REVIEWED_GENERIC_MATCHES",
+            {key: frozenset(list(MatchPinnedReview().metadata(relay, body))[:1])},
+        ):
+            self.assertIsNotNone(relay.scan_file(self.key[0], self.key[1], body))
+        self.assertEqual(relay.scan(body), "assigned secret")
+
+    def test_loaded_credential_stays_absolute_on_the_admission_path(self):
+        body = "prefix " + "KnownCredentialValue123"
+        key = (self.key[0], self.key[1], hashlib.sha256(body.encode()).hexdigest())
+        with patch.object(relay, "_REVIEWED_GENERIC_MATCHES", {key: self.census}):
+            self.assertEqual(
+                relay.scan_file(self.key[0], self.key[1], body, known=("KnownCredentialValue123",)),
+                "a loaded credential",
+            )
+
+    def test_dedicated_pattern_stays_absolute_on_the_admission_path(self):
+        body = "token = ghp_" + "A" * 30
+        key = (self.key[0], self.key[1], hashlib.sha256(body.encode()).hexdigest())
+        with patch.object(relay, "_REVIEWED_GENERIC_MATCHES", {key: self.census}):
+            self.assertEqual(relay.scan_file(self.key[0], self.key[1], body), "GitHub token")
+
+
+class SeatPolicyMigrateTestAdmissionTests(unittest.TestCase):
+    """The mixed-auth seat-policy migration test candidate: exact bytes, exact one-match census."""
+
+    key = (
+        "Simple-With-Us/AI-Fleet-Coordinator",
+        "git-relay/git_relay/tests/test_seat_policy_migrate.py",
+        "dcfca57338cf40b6ea1660806bf751f7919066e1d6b251a3c4bdfdad79339a54",
+    )
+    census = frozenset({("assigned secret", 10506, 10548, 10516, 10548)})
+
+    def test_durable_record_binds_registry(self):
+        root = Path(__file__).resolve().parents[3]
+        record = json.loads(
+            (
+                root / "docs/security/seat-policy-migrate-test-match-pinned-review-20261129.json"
+            ).read_text()
+        )
+        doc = record["reviewed_file"]
+        self.assertEqual((doc["repository"], doc["path"], doc["sha256"]), self.key)
+        self.assertEqual(doc["bytes"], 33206)
+        self.assertEqual(doc["lines"], 767)
+        census = frozenset(tuple(row) for row in doc["effective_matches"])
+        self.assertEqual(census, self.census)
+        self.assertEqual(relay._REVIEWED_GENERIC_MATCHES[self.key], census)
+        self.assertNotIn(self.key, relay._REVIEWED_GENERIC_FIXTURES)
+
+    def test_census_holds_against_the_admitted_bytes_when_present(self):
+        root = Path(__file__).resolve().parents[3]
+        target = root / self.key[1]
+        if not target.exists():
+            # Loud on purpose: the admitted candidate bytes are not published
+            # yet, so the census is UNREPRODUCED against the checkout until
+            # the frozen packet lands.
+            self.skipTest(
+                "UNREPRODUCED: checkout does not hold the admitted test bytes " + self.key[2][:8]
+            )
+        raw = target.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != self.key[2]:
+            self.skipTest(
+                "UNREPRODUCED: checkout does not hold the admitted test bytes " + self.key[2][:8]
+            )
+        self.assertEqual(len(raw), 33206)
+        self.assertIsNone(relay.scan_file(self.key[0], self.key[1], raw.decode("utf-8")))
+        computed = MatchPinnedReview().metadata(relay, raw.decode("utf-8"))
+        self.assertEqual(computed, self.census)
+
+    def test_stale_or_incomplete_census_refuses(self):
+        body = "secret = '" + "a" * 32 + "'"
+        key = (self.key[0], self.key[1], hashlib.sha256(body.encode()).hexdigest())
+        real = MatchPinnedReview().metadata(relay, body)
+        self.assertEqual(len(real), 1)
+        for metadata in (frozenset(), frozenset({("assigned secret", 0, 1, 0, 1)})):
+            with patch.object(relay, "_REVIEWED_GENERIC_MATCHES", {key: metadata}):
+                self.assertIsNotNone(relay.scan_file(self.key[0], self.key[1], body))
+        with patch.object(relay, "_REVIEWED_GENERIC_MATCHES", {key: real}):
+            self.assertIsNone(relay.scan_file(self.key[0], self.key[1], body))
+        self.assertEqual(relay._REVIEWED_GENERIC_MATCHES[self.key], self.census)
+
+    def test_extra_match_in_candidate_bytes_cannot_ride_the_digest(self):
+        body = "secret = '" + "a" * 32 + "'; token = '" + "b" * 24 + "'"
         key = (self.key[0], self.key[1], hashlib.sha256(body.encode()).hexdigest())
         with patch.object(
             relay,
