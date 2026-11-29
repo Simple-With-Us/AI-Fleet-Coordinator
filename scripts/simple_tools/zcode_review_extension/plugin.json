@@ -1,0 +1,29 @@
+{
+  "name": "fleet-review-alerts",
+  "version": "0.2.0",
+  "description": "Task-scoped owning-chat review alert integration",
+  "extension": {
+    "engines": {
+      "zcode": "^1.4.0"
+    },
+    "main": "./extension.mjs",
+    "grants": [
+      "sessions.write"
+    ],
+    "protocols": {
+      "sessions": 1,
+      "rows": 4
+    },
+    "contributes": {
+      "commands": [
+        {
+          "id": "qualify",
+          "title": "Qualify review alert endpoint (read only)"
+        }
+      ]
+    },
+    "activationEvents": [
+      "onAvailable"
+    ]
+  }
+}

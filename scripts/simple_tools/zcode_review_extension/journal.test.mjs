@@ -1,0 +1,8 @@
+import{test}from'node:test';import assert from'node:assert/strict';import fs from'node:fs';import os from'node:os';import path from'node:path';import{openJournal}from'./journal.mjs';
+function temp(t){const d=fs.mkdtempSync(path.join(os.tmpdir(),'alert-journal-'));t.after(()=>fs.rmSync(d,{recursive:true,force:true}));return d}
+test('exclusive reserve persists and survives reopen',async t=>{const d=temp(t),j=openJournal(d);assert.equal(await j.get('a'),null);assert.equal(await j.reserve('a',{keyHash:'x'}),true);assert.equal(await j.reserve('a',{keyHash:'y'}),false);assert.deepEqual(await openJournal(d).get('a'),{keyHash:'x'})});
+test('parallel reserve has one winner',async t=>{const j=openJournal(temp(t));assert.equal((await Promise.all(Array.from({length:8},()=>j.reserve('a',{keyHash:'x'})))).filter(Boolean).length,1)});
+test('symlink parent refuses',t=>{const d=temp(t),link=path.join(d,'link');fs.symlinkSync(d,link);assert.throws(()=>openJournal(link),/custody/)});
+test('unsafe mode refuses',t=>{const d=temp(t);fs.chmodSync(d,0o755);assert.throws(()=>openJournal(d),/custody/)});
+test('partial existing marker never permits new send',async t=>{const d=temp(t),j=openJournal(d);await j.reserve('a',{});fs.writeFileSync(path.join(d,fs.readdirSync(d)[0]),'{');await assert.rejects(j.get('a'));assert.equal(await j.reserve('a',{}),false)});
+test('symlink record refuses read and cannot reserve',async t=>{const d=temp(t),j=openJournal(d);await j.reserve('a',{});const p=path.join(d,fs.readdirSync(d)[0]);fs.unlinkSync(p);fs.symlinkSync(path.join(d,'absent'),p);await assert.rejects(j.get('a'));assert.equal(await j.reserve('a',{}),false)});

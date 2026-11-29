@@ -1,0 +1,60 @@
+import {createHash} from 'node:crypto';
+export function expectedCommandId(sourceServerId,pluginId,requestId){
+ return 'app-control-'+createHash('sha256').update(JSON.stringify([
+  `${sourceServerId}:client:extension:${pluginId}`,requestId,
+ ])).digest('hex');
+}
+function sameRef(a,b){return !!a&&!!b&&['kind','sessionId','workspacePath','sourceServerId','workspaceIdentity'].every(k=>a[k]===b[k])&&((!a.project&&!b.project)||(!!a.project&&!!b.project&&['kind','sourceServerId','projectId'].every(k=>a.project[k]===b.project[k])))}
+export function makeDelivery({sessions,pluginId,target,journal,checkOwner}){
+ const id=()=>target.sessionId;
+ const digest=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
+ async function find(text,commandId){
+  let before,seen=new Set();
+  for(let page=0;page<10;page++){
+   const r=await sessions.readRows({sessionId:id(),limit:200,...(before===undefined?{}:{beforeRowId:before})});
+   if(!Array.isArray(r.rows))return false;
+   const matches=r.rows.filter(row=>row.kind==='userInput'&&row.sourceCommandId===commandId);
+   if(matches.length)return matches.length===1&&matches[0].text===text&&matches[0].source?.kind==='extension'&&matches[0].source.pluginId===pluginId;
+   if(!r.hasMore)return false;
+   const nums=r.rows.map(x=>x.rowId).filter(Number.isSafeInteger);
+   if(!nums.length)return false;
+   const next=Math.min(...nums);if(seen.has(next)||(before!==undefined&&next>=before))return false;
+   seen.add(next);before=next;
+  }
+  return false;
+ }
+ async function qualify(){
+  const r=await sessions.readSession({sessionId:id(),view:'summary'});
+  if(!sameRef(r.summary?.session,target))throw Error('target-reference-mismatch');
+  await sessions.readRows({sessionId:id(),limit:1});
+  return {target:{...target},readable:true,sendTested:false};
+ }
+ return {qualify,async deliver(event){
+  if(!event||!/^ra-[a-zA-Z0-9._:-]{1,124}$/.test(event.wakeId)||
+    !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(event.repo)||!Number.isSafeInteger(event.number)||event.number<=0||
+    !['review_submitted','review_completed','findings_added','merge_conflict','check_failure','changes_requested','ci_failed','merge_blocked'].includes(event.kind))throw Error('event-invalid');
+  const requestId=event.wakeId,commandId=expectedCommandId(target.sourceServerId,pluginId,requestId);
+  const text=`[review alert ${requestId}] ${event.repo}#${event.number}: ${event.kind}. Read current PR state and ownership before acting. The notification was addressed to this chat before dispatch. https://github.com/${event.repo}/pull/${event.number}`;
+  const key={requestId,commandId,target,textHash:digest(text)},keyHash=digest(key);
+  const old=await journal.get(requestId);
+  if(old){
+   if(old.keyHash!==keyHash)throw Error('request-conflict');
+   return {state:await find(text,commandId)?'persisted':'unknown',commandId,replayed:false};
+  }
+  await qualify();
+  // Final remote authority check. Later retirement can leave one stale alert here,
+  // never redirects the operation or recalls an already dispatched notification.
+  if(!await checkOwner(event,target))return {state:'rejected',commandId,replayed:false};
+  // Exclusive durable create before send. Crashes, exceptions and absent readback
+  // never release this marker or authorize another send.
+  if(!await journal.reserve(requestId,{keyHash,...key}))return {state:'unknown',commandId,replayed:false};
+  try{
+   const result=await sessions.sendToSession({session:{...target},requestId,prompt:text});
+   if(result.requestId!==requestId||!sameRef(result.session,target)||
+      result.operation?.commandId!==commandId||result.operation?.sessionId!==id()||
+      !sameRef(result.operation?.session,target))return {state:'unknown',commandId,replayed:false};
+   if(await find(text,commandId))return {state:'persisted',commandId,replayed:false};
+   return {state:result.admission==='rejected'?'rejected':'unknown',commandId,replayed:false};
+  }catch{return {state:'unknown',commandId,replayed:false}}
+ }};
+}
