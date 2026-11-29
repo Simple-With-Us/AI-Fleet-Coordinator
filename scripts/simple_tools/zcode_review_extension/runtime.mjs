@@ -4,8 +4,18 @@ import{openJournal}from'./journal.mjs';import{makeDelivery}from'./delivery.mjs';
 import{startBridge}from'./bridge.mjs';import{makeOwnerCheck}from'./owner.mjs';
 export async function startRuntime(ctx,{python,ownerScript,registryEnvironment,expected}){
  const sessionId=expected.sessionId;
- const r=await ctx.sessions.readSession({sessionId,view:'summary'});const target=r.summary?.session;
- if(!target||target.kind!=='app'||target.sessionId!==sessionId||target.workspacePath!==expected.workspacePath||typeof target.sourceServerId!=='string'||!target.sourceServerId)throw Error('host-reference-not-qualified');
+ let cursor,target,seen=new Set(),matches=[];
+ for(let page=0;page<50;page++){
+  const r=await ctx.sessions.listSessions({archived:'include',limit:200,...(cursor?{cursor}:{})});
+  if(!Array.isArray(r.sessions))throw Error('host-reference-not-qualified');
+  matches.push(...r.sessions.filter(x=>x.session?.sessionId===sessionId).map(x=>x.session));
+  if(!r.nextCursor)break;
+  if(page===49||seen.has(r.nextCursor))throw Error('host-reference-not-qualified');
+  seen.add(r.nextCursor);cursor=r.nextCursor;
+ }
+ if(matches.length!==1)throw Error('host-reference-not-qualified');
+ target=matches[0];
+ if(target.kind!=='app'||target.workspacePath!==expected.workspacePath||typeof target.sourceServerId!=='string'||!target.sourceServerId)throw Error('host-reference-not-qualified');
  const delivery=makeDelivery({sessions:ctx.sessions,pluginId:ctx.extension.id,target,journal:openJournal(path.join(ctx.extension.dataPath,'send-journal')),checkOwner:makeOwnerCheck({python,script:ownerScript,env:registryEnvironment,expected})});
  await delivery.qualify();
  const bridge=await startBridge({directory:path.join(registryEnvironment.HOME,'.local/state/fleet-review-alerts/bridge'),delivery});
