@@ -76,7 +76,7 @@ def deliver(socket_path, target, wake, source_server_id, *, connect=socket.socke
     try:
         event = event_for(target, wake)
     except (ValueError, OSError, KeyError, TypeError):
-        return WR.Delivery("refused", "official-extension", code="review-contract-unavailable")
+        return WR.Delivery("refused", "official-extension", code="review-target-config-target.json-unavailable")
     # Directory custody prevents another OS user from reaching the local endpoint.
     try:
         parent = os.lstat(os.path.dirname(socket_path))
@@ -108,6 +108,8 @@ def deliver(socket_path, target, wake, source_server_id, *, connect=socket.socke
                 if len(body) > 2048:
                     raise ValueError("receipt-size")
             result = json.loads(body)
+        if not receipt_shape(result):
+            return WR.Delivery("unknown","official-extension",code="native-receipt-malformed")
         state = result.get("state")
         expected = (
             "app-control-"
@@ -139,3 +141,7 @@ def endpoint(env):
 
     root = Path(env.get("HOME") or Path.home()) / ".local/state/fleet-review-alerts"
     return str(root / "bridge/delivery.sock")
+
+
+def receipt_shape(value):
+    return isinstance(value,dict) and isinstance(value.get("state"),(str,type(None))) and isinstance(value.get("commandId"),(str,type(None)))

@@ -117,16 +117,6 @@ AFC331_FILES = (
 )
 EXACT = frozenset(
     {
-        "scripts/simple_tools/zcode_review_extension/bridge.mjs",
-        "scripts/simple_tools/zcode_review_extension/bridge.test.mjs",
-        "scripts/simple_tools/zcode_review_extension/delivery.mjs",
-        "scripts/simple_tools/zcode_review_extension/delivery.test.mjs",
-        "scripts/simple_tools/zcode_review_extension/extension.mjs",
-        "scripts/simple_tools/zcode_review_extension/journal.mjs",
-        "scripts/simple_tools/zcode_review_extension/journal.test.mjs",
-        "scripts/simple_tools/zcode_review_extension/owner.mjs",
-        "scripts/simple_tools/zcode_review_extension/plugin.json",
-        "scripts/simple_tools/zcode_review_extension/runtime.mjs",
         "scripts/simple-chat",
         "scripts/simple-notes",
         "scripts/simple-peer-actions",
@@ -202,6 +192,18 @@ EXACT = frozenset(
 # A new module still ships by default:  this list only ever names a path that nothing runs.
 REPO_ONLY = frozenset(
     {
+        # Official plugin is installed explicitly through its marketplace, not CLI sync.
+        'scripts/simple_tools/zcode_review_extension/bridge.mjs',
+        'scripts/simple_tools/zcode_review_extension/bridge.test.mjs',
+        'scripts/simple_tools/zcode_review_extension/delivery.mjs',
+        'scripts/simple_tools/zcode_review_extension/delivery.test.mjs',
+        'scripts/simple_tools/zcode_review_extension/extension.mjs',
+        'scripts/simple_tools/zcode_review_extension/journal.mjs',
+        'scripts/simple_tools/zcode_review_extension/journal.test.mjs',
+        'scripts/simple_tools/zcode_review_extension/owner.mjs',
+        'scripts/simple_tools/zcode_review_extension/plugin.json',
+        'scripts/simple_tools/zcode_review_extension/runtime.mjs',
+
         # Default-off native qualification candidate. Explicit private host staging only;
         # never shipped or loaded by regular fleet CLI sync.
         "scripts/simple_tools/native_candidate/PROVENANCE.md",

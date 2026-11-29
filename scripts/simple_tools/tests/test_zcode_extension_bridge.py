@@ -54,3 +54,17 @@ class AdapterTests(Test):
  def test_no_target_refuses(self):
   _,w=self.fixture()
   with self.assertRaises(ValueError):m.event_for(None,w)
+
+ def test_review_local_turn_cannot_cli_fallback(self):
+  t,w=self.fixture()
+  with patch.object(Z,'deliver_local',return_value=WR.Delivery('sent','official-extension'))as send,patch.object(Z,'_deliver_prompt',side_effect=AssertionError('CLI fallback')):
+   result=Z.deliver_turn_local({}, {},t,w,(),'t-fixture')
+   self.assertEqual(result.delivery.outcome,'sent');self.assertEqual(send.call_count,1)
+ def test_missing_config_names_source(self):
+  t,w=self.fixture()
+  with patch.object(m,'read_config',side_effect=FileNotFoundError):
+   result=m.deliver('/missing',t,w,'local');self.assertIn('target.json',result.code)
+
+ def test_receipt_shape(self):
+  for value in [None,[],1,'bad',{'state':[]},{'commandId':3}]:self.assertFalse(m.receipt_shape(value))
+  self.assertTrue(m.receipt_shape({'state':'persisted','commandId':'fixture'}))
