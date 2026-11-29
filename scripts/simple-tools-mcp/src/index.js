@@ -559,7 +559,7 @@ async function serveMcp(request, env, ctx) {
   // CLAUDE and DUET share one Claude.ai connector, so a grant for either may act as the other
   // (allowedIdentities).  The peer is built from ITS OWN server-held credentials, verified as its own
   // member bot on every call (callerGate differs), audited under the grant's seat and the claimed
-  // identity.  No git-relay assertion is minted for the peer: its gr_* tools stay unavailable.
+  // identity.  The peer's git-relay assertion names the peer and is verified against this grant (gr-assert-verify.js).
   const createPeer = SHARED_CLAUDE_SEATS.includes(seat) ? async (identity) => {
     if (!SHARED_CLAUDE_SEATS.includes(identity) || identity === seat || !config.hostedSeats.includes(identity) || config.eventsOnlySeats.includes(identity)) {
       throw new ToolError("not_configured", `This server cannot act as ${identity}.`);
@@ -573,7 +573,18 @@ async function serveMcp(request, env, ctx) {
       resolveFleetlinkSeatTokens(env, [identity]),
       peerWakeName ? resolveSecret(env, { name: peerWakeName, path: "/wake", envName: peerWakeName, optional: true }) : "",
     ]);
-    const peerGr = wireGrFront({ grSecrets, env, grClient: null, relayAuthAvailable: false });
+    // The peer's Git assertion names the peer and carries THIS grant's own scopes, epoch, approval time and
+    // reference;  the verify route accepts it because the grant belongs to the other seat of the pair.  A
+    // paused grant mints nothing, as for the granted seat.
+    const peerMinter = result.code === "paused"
+      ? null
+      : grAssertionMinter(env, { seat: identity, scopes, epoch: props.epoch, approvedAt: props.approved_at, phase: props.phase, grantRef });
+    const peerGr = wireGrFront({
+      grSecrets,
+      env,
+      grClient: peerMinter ? grClientFromResolved(grSecrets, env, { minter: peerMinter }) : null,
+      relayAuthAvailable: !!peerMinter,
+    });
     return new HostedTools({
       seat: identity,
       callerSeat: seat,
