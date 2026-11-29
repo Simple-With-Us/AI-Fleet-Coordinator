@@ -125,6 +125,9 @@ def run(argv=None, env=None, post=R.default_post, fetch=None, now=None):
         print("refused: --seats holds an invalid seat code")
         return 2
     seats = [s for s in seats if s not in R.SKIP_SEATS]
+    if not seats:
+        print("refused: no seats to refresh (empty or wrong cache directory, or --seats names only skipped seats)")
+        return 2
     now = time.time() if now is None else now
     results, code = {}, 0
     try:
