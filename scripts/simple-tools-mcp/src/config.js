@@ -44,6 +44,10 @@ export const SCOPES = Object.freeze(["zulip:read", "zulip:write"]);
 // the others' access.  Any other seat or any other https callback listed twice is refused at load.
 export const SHARED_CHATGPT_REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect";
 export const SHARED_CHATGPT_SEATS = Object.freeze(["JET", "JET-CHAT", "CODEX"]);
+// Claude.ai sends one hosted callback for every Claude app, so CLAUDE and DUET (a Claude
+// seat that cannot auto-register) share it, each through its own tagged manual client.
+export const SHARED_CLAUDE_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
+export const SHARED_CLAUDE_SEATS = Object.freeze(["CLAUDE", "DUET"]);
 
 export const KNOWN_SEATS = Object.freeze(["JET", "JET-CHAT", "GROK-WEB", "ECHO", "WISE", "CURSOR", "CLAUDE", "MA", "CODEX", "DUET"]);
 
@@ -107,7 +111,7 @@ export const SEAT_SECRETS = Object.freeze({
   CURSOR: Object.freeze({ key: "ZULIP_KEY_CURSOR", email: "ZULIP_EMAIL_CURSOR", infisical: Object.freeze({ name: "CURSOR_ZULIP_KEY", path: "/zulip" }) }),
   CLAUDE: Object.freeze({ key: "ZULIP_CLAUDE_API_KEY", email: "ZULIP_CLAUDE_EMAIL", infisical: Object.freeze({ name: "CLAUDE_ZULIP_KEY", path: "/zulip" }) }),
   // DUET (Claude's hosted-app seat, owner Nov 25 2026) is prepared the way CLAUDE was:  its bot key and
-  // the duet-bot user are created by the owner, so DUET is not in HOSTED_SEATS until they exist.
+  // the duet-bot user are created by the owner, so the key must exist before the Worker is deployed with DUET hosted.
   DUET: Object.freeze({ key: "ZULIP_KEY_DUET", email: "ZULIP_EMAIL_DUET", infisical: Object.freeze({ name: "DUET_ZULIP_KEY", path: "/zulip" }) }),
   // CODEX's key already lives in Fleet-OPS /zulip as CODEX_ZULIP_KEY
   // (install_seat_key.py, names verified live 2026-10-23).
@@ -148,11 +152,51 @@ export const WAKE_SECRETS = Object.freeze({
 // Owner, Nov 10 2026 ("make the wake key for everyone"):  every hosted seat gets a read key.  CLAUDE, CODEX and CURSOR have
 // no wake route either (their wake is `inbox`), so they are listed here like MA.  Each is the same value as the listener's
 // <CODE>_ROUTINE_KEY (Infisical AI Fleet Coordinator, prod, /zulip) and is installed as a Worker secret of this name.
+// Nov 27, 2026:  every remaining live seat becomes a read-key seat,  so its eavesdropper_*
+// tools sign /listener/v1/<SEAT> with the listener's own <CODE>_ROUTINE_KEY value (Fleet-OPS
+// prod /wake, resolved Infisical-first).  Seats in WAKE_SECRETS keep their wake keys.
 export const LISTENER_READ_SECRETS = Object.freeze({
   MA: "WAKE_HMAC_KEY_MA",
   CLAUDE: "WAKE_HMAC_KEY_CLAUDE",
+  DUET: "WAKE_HMAC_KEY_DUET",
   CODEX: "WAKE_HMAC_KEY_CODEX",
   CURSOR: "WAKE_HMAC_KEY_CURSOR",
+  // ZC's wake rides the server-side zcode delivery, not /internal/wake, so it is a read-key
+  // seat like MA:  the eavesdropper_* tools sign /listener/v1/ZC with this key (Nov 27, 2026).
+  ZC: "WAKE_HMAC_KEY_ZC",
+  AG: "WAKE_HMAC_KEY_AG",
+  CLUTCH: "WAKE_HMAC_KEY_CLUTCH",
+  FX: "WAKE_HMAC_KEY_FX",
+  GROK: "WAKE_HMAC_KEY_GROK",
+  KIMI: "WAKE_HMAC_KEY_KIMI",
+  MC: "WAKE_HMAC_KEY_MC",
+  MM: "WAKE_HMAC_KEY_MM",
+  OPENCODE: "WAKE_HMAC_KEY_OPENCODE",
+  AMP: "WAKE_HMAC_KEY_AMP",
+  "GB-COMPILER": "WAKE_HMAC_KEY_GB_COMPILER",
+  "GB-DIRECTOR": "WAKE_HMAC_KEY_GB_DIRECTOR",
+  "GB-FIXER": "WAKE_HMAC_KEY_GB_FIXER",
+  "GB-DESIGNER": "WAKE_HMAC_KEY_GB_DESIGNER",
+  "GB-HOUSEKEEPER": "WAKE_HMAC_KEY_GB_HOUSEKEEPER",
+  "GB-PUBLISHER": "WAKE_HMAC_KEY_GB_PUBLISHER",
+  "GB-DEPLOYER": "WAKE_HMAC_KEY_GB_DEPLOYER",
+  "GB-MONITOR": "WAKE_HMAC_KEY_GB_MONITOR",
+  "GB-PLUMBER": "WAKE_HMAC_KEY_GB_PLUMBER",
+  "GB-ORACLE": "WAKE_HMAC_KEY_GB_ORACLE",
+  "GB-TRADER": "WAKE_HMAC_KEY_GB_TRADER",
+  "GB-ENGINEER": "WAKE_HMAC_KEY_GB_ENGINEER",
+  "BF-DIRECTOR": "WAKE_HMAC_KEY_BF_DIRECTOR",
+  "BF-COMPILER": "WAKE_HMAC_KEY_BF_COMPILER",
+  "BF-DEPLOYER": "WAKE_HMAC_KEY_BF_DEPLOYER",
+  "BF-DESIGNER": "WAKE_HMAC_KEY_BF_DESIGNER",
+  "BF-ENGINEER": "WAKE_HMAC_KEY_BF_ENGINEER",
+  "BF-FIXER": "WAKE_HMAC_KEY_BF_FIXER",
+  "BF-HOUSEKEEPER": "WAKE_HMAC_KEY_BF_HOUSEKEEPER",
+  "BF-MONITOR": "WAKE_HMAC_KEY_BF_MONITOR",
+  "BF-PLUMBER": "WAKE_HMAC_KEY_BF_PLUMBER",
+  "BF-ORACLE": "WAKE_HMAC_KEY_BF_ORACLE",
+  "BF-TRADER": "WAKE_HMAC_KEY_BF_TRADER",
+  "BF-PUBLISHER": "WAKE_HMAC_KEY_BF_PUBLISHER",
 });
 
 // Every secret name that holds a seat's listener key, wake or read-only.  The spike, health and WhatsApp keys must never equal
@@ -165,7 +209,7 @@ export const LISTENER_KEY_SECRET_NAMES = Object.freeze([...Object.values(WAKE_SE
 // OPERATOR_NOTES_WORKER_KEY (AI Fleet Coordinator, prod, /operator).  One key for every seat:  the seat comes only
 // from the grant, and the Operator checks it against [notes_queue] worker_seats.  A Worker secret, never a var.
 // Unset (or shorter than 32 characters) means every notes tool answers not_configured (src/notes.js).
-export const OPERATOR_NOTES_SECRET = "OPERATOR_NOTES_KEY";
+export const OPERATOR_NOTES_SECRET_NAME = "OPERATOR_NOTES_KEY";
 
 // What /admin and a manual client's name call each seat's app.
 export const SEAT_LABELS = Object.freeze({ CLAUDE: "Claude", CURSOR: "Cursor Cloud", JET: "ChatGPT", "JET-CHAT": "ChatGPT", "GROK-WEB": "Grok", ECHO: "Echo", WISE: "Wise", MA: "Rob", CODEX: "Codex", DUET: "Duet" });
@@ -284,7 +328,9 @@ export function loadConfig(env) {
       // seat at consent GET and POST. No other HTTPS callback/seat is shared.
       const sharedChatGpt = uri === SHARED_CHATGPT_REDIRECT
         && [seat, ...listed].every((candidate) => SHARED_CHATGPT_SEATS.includes(candidate));
-      if (listed.length > 0 && !isLoopbackRedirect(uri) && !sharedChatGpt) throw new Error("config: a redirect URI is listed under two seats (only loopback or the pinned JET/JET-CHAT/CODEX ChatGPT callback may be shared)");
+      const sharedClaude = uri === SHARED_CLAUDE_REDIRECT
+        && [seat, ...listed].every((candidate) => SHARED_CLAUDE_SEATS.includes(candidate));
+      if (listed.length > 0 && !isLoopbackRedirect(uri) && !sharedChatGpt && !sharedClaude) throw new Error("config: a redirect URI is listed under two seats (only loopback or the pinned JET/JET-CHAT/CODEX ChatGPT callback may be shared)");
       redirectSeats.set(uri, [...listed, seat]);
     }
     for (const id of cimdClientIds) {

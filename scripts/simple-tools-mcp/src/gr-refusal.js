@@ -50,11 +50,16 @@ const BAD_REQUEST_REASONS = new Map([
   ["auto-merge was refused: the pull request is not mergeable", "bad_request_auto_merge_not_mergeable"],
   ["auto-merge was refused: the repository does not allow auto-merge", "bad_request_auto_merge_not_allowed"],
   ["auto-merge was refused: the base branch does not allow auto-merge", "bad_request_auto_merge_base_not_allowed"],
+  ["merge was refused and the pull request has unresolved review threads", "bad_request_merge_unresolved_threads"],
   ["auto-merge is armed with a different method", "bad_request_auto_merge_method_mismatch"],
   ["base file unverifiable", "bad_request_base_unverifiable"],
   ["base commit unverifiable", "bad_request_base_unverifiable"],
   ["patch path refused", "bad_request_workflow_path_permission"],
   ["invalid patch message", "bad_request_invalid_arguments"],
+  ["GitHub declined the enqueue and the PR is not queued", "bad_request_merge_queue_declined"],
+  ["GitHub declined the enqueue and the PR is still not queued", "bad_request_merge_queue_declined"],
+  ["GitHub declined the dequeue and the PR is still queued", "bad_request_merge_queue_declined"],
+  ["GitHub declined the dequeue and the PR is not queued", "bad_request_merge_queue_declined"],
 ]);
 
 /** The relay's fixed head, ref and identity fences:  the caller's expected
@@ -256,7 +261,8 @@ const REASON_TEXT = Object.freeze({
   bad_request_default_branch_protected: "The relay refuses to write the default branch, except wf_file_put and wf_file_delete for an exact path in that seat's default_branch_paths.  Anything else stays on a feature branch and a pull request.",
   bad_request_pr_not_open: "The pull request is not open.",
   bad_request_pr_merged: "The pull request is already merged and cannot change state.",
-  bad_request_workflow_path_permission: "The change touches a workflow path, which needs the workflow permission this seat's App does not have.",
+  bad_request_workflow_path_permission: "The change touches a workflow path and this call was not granted the workflow permission.  Workflow files can be written with wf_file_put, wf_files_put, wf_file_patch or wf_git_tree_create when the seat ceiling includes workflows;  other verbs refuse workflow paths.",
+  bad_request_merge_queue_declined: "GitHub declined the merge-queue change and the queue state did not change.  Usual causes:  the minted token lacks the merge_queues permission, the pull request's checks or the repository's queue rules do not allow it yet, or the head moved.  Read the pull request and its checks, then retry.",
   bad_request_review_not_pending: "Only a pending review can be deleted.",
   bad_request_nothing_to_change: "The call would change nothing.  Send at least one field that differs.",
   bad_request_invalid_files: "The files argument is not acceptable.  Check each path and content.",
@@ -274,6 +280,7 @@ const REASON_TEXT = Object.freeze({
   bad_request_auto_merge_not_mergeable: "GitHub refused the enable because the pull request is not mergeable.  Resolve the conflict or bring the base up, then enable auto-merge again.",
   bad_request_auto_merge_not_allowed: "GitHub refused the enable because this repository does not allow auto-merge.  Turn the setting on in the repository, or merge the pull request another way.",
   bad_request_auto_merge_base_not_allowed: "GitHub refused the enable because the base branch does not allow auto-merge.  Turn the setting on for that branch, or merge the pull request another way.",
+  bad_request_merge_unresolved_threads: "GitHub refused the merge, and the pull request has unresolved review threads.  Resolve the open ones (read every page of gr_wf_review_threads).  If none are open, the refusal has another cause: read the pull request and its checks.",
   bad_request_auto_merge_method_mismatch: "A follow-up read shows auto-merge is on with a different merge method.  Read the pull request before enabling again.",
   bad_request_base_unverifiable: "The base the call pins (file, blob or commit) could not be verified:  the head moved, the blob id does not match, or the base is unreadable at that pin.  Read the current state, then send the call again with the fresh value.  Nothing was written.",
 });

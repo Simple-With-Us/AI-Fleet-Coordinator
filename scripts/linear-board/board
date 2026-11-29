@@ -354,7 +354,7 @@ SEAT_APP_ALIASES = {
     "MM": ("MiniMax", "MiniMax (MM)"),
     "FX": ("FX.sh",),
     "MC": ("Muse Code (MC)",),
-    "MA": ("Muse Assist (MA)", "Muse-Assist", "Rob", "Rob-Muse"),
+    "MA": ("Muse Assist (MA)", "Muse-Assist", "Rob", "Rob-Muse", "Rob (MA)"),
     "JET": ("Jet (OpenAI dot)",),
     # Deliberate JET/JET-CHAT share (owner, Oct 23 2026):  two logins, one Linear
     # app, mirroring the Worker tables in scripts/simple-tools-mcp/src/linear.js.
@@ -963,6 +963,9 @@ class Infisical:
         ):
             self._off("token-scope-mismatch")
             return None
+        if "expiresAt" not in payload:
+            self._off("token-expired-or-invalid")
+            return None
         expiry = payload.get("expiresAt")
         if expiry is not None:
             try:
@@ -1173,6 +1176,8 @@ def tools_verify_key() -> str:
         or sorted(permissions) != ["read"]
     ):
         return ""
+    if "expiresAt" not in metadata:
+        return ""
     expiry = metadata.get("expiresAt")
     if expiry is not None:
         try:
@@ -1373,7 +1378,7 @@ def opens_with_own_intro(seat: str, text: str) -> bool:
     if not text.startswith("[" + seat, start):
         return False
     after = start + 1 + len(seat)
-    folder = re.match(r"\s*📁", text[after:]) is not None
+    folder = re.match(r"\s*[📁📂]", text[after:]) is not None
     if not folder and text[after : after + 1] not in ("]", " ", ":", "·", "→", "\t"):
         return False
     end = text.find("]", start)

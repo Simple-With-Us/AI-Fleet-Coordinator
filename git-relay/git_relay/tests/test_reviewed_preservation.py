@@ -60,6 +60,7 @@ class ReviewedPreservationTests(unittest.TestCase):
             candidate.REVIEWED_PRESERVATIONS,
             frozenset(
                 {
+                    ("Simple-With-Us/BotFleet", "scripts/package-native-host.mjs", "1c867d5e370d336639f3f750c3976274caced7bd44620cb5a9e522a49d1aa586", "70f8e05ee21aaafe35b3d95295f02b4a20df39306f45656f9cbfa1842cbfe661"),
                     (
                         "Simple-With-Us/AI-Fleet-Coordinator",
                         "scripts/fixtures/muster-vectors-v5.json",
