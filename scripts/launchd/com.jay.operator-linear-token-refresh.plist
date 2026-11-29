@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  com.jay.operator-linear-token-refresh:  the Operator's replacement for com.jaywedgeworth.linear-cache-refresh.
+  Daily at 04:17 it runs scripts/operator/linear_tokens/run.py from the managed runtime (so a merge updates it),
+  renews Linear bot-app cache tokens with under 10 days left, and writes the Muster status file
+  ~/.local/state/fleet-tools/linear-token-status.json.  Credentials come from Infisical only.
+
+  NOT INSTALLED.  This template is ProgramArguments with no --apply on purpose: loaded as is it only does a dry run.
+  Cutover (owner approval needed): add the apply flag, set OPERATOR_LINEAR_INFISICAL_PROJECT, run once by hand,
+  check one seat refreshed, then bootout com.jaywedgeworth.linear-cache-refresh.
+  Install:  cp to ~/Library/LaunchAgents/ and launchctl bootstrap gui/$(id -u) it.
+  Stop:     launchctl bootout gui/$(id -u)/com.jay.operator-linear-token-refresh
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.jay.operator-linear-token-refresh</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>/Users/jay/apps/lanes/_managed/fleet/simple-tools-runtime/scripts/operator/linear_tokens/run.py</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>OPERATOR_LINEAR_INFISICAL_PATH</key>
+    <string>/linear</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>4</integer>
+    <key>Minute</key>
+    <integer>17</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>/Users/jay/Library/Logs/operator-linear-token-refresh.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/jay/Library/Logs/operator-linear-token-refresh.log</string>
+</dict>
+</plist>
