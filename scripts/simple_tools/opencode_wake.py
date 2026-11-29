@@ -668,7 +668,10 @@ def _native_receipt(
         data = None
     if not isinstance(data, dict) or data.get("wake_id") != wake_id:
         data = None
-    elif str(data.get("session_id") or "") != session_id or str(data.get("message_id") or "") != message_id:
+    elif (
+        str(data.get("session_id") or "") != session_id
+        or str(data.get("message_id") or "") != message_id
+    ):
         # A bad-request receipt for a request the plugin could not parse at all carries neither
         # id:  it is still believed, because prompt is unreachable from that branch.  Any other
         # mismatch means this receipt does not answer the request that was written.
