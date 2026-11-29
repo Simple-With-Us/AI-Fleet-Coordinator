@@ -804,7 +804,7 @@ def cmd_init(rt: Any, args: argparse.Namespace) -> int:
             continue
         user = by_email.get(seat_creds.email.casefold()) or {}
         role = user.get("role")
-        ok_role = role in (300, 400)
+        ok_role = role in (200, 300, 400)
         try:
             seat_client = Z.ZulipClient(seat_creds, realm, timeout=rt.timeout, sleep=rt.sleep)
             subs = {
@@ -823,7 +823,9 @@ def cmd_init(rt: Any, args: argparse.Namespace) -> int:
                     "file mode" if seat_cfg.creds == "file" and secrets_dir else "Infisical /zulip"
                 ),
                 role,
-                "" if ok_role else " (REFUSED: the listener takes moderator or member bots only)",
+                ""
+                if ok_role
+                else " (REFUSED: the listener takes administrator, moderator or member bots only)",
                 Z.DEFAULT_CHANNEL,
                 "yes"
                 if Z.DEFAULT_CHANNEL.casefold() in {str(s).casefold() for s in subs}

@@ -28,7 +28,7 @@ test("wrangler.jsonc vars load, and Access fails closed until the AUD is set", (
   const cfg = loadConfig(vars);
   assert.equal(cfg.host, "agents.simplewithus.com");
   // Production serves both seats.  JET was held back while openai-dot-bot was a
-  // realm administrator (hosted seats accept member (400) only, spec 3.6);  Jay
+  // realm administrator (hosted seats accepted member (400) only then, spec 3.6);  Jay
   // demoted it on Fri, Oct 9, and JET was deployed with its key at about 8:10am
   // (DEPLOY.md, "Re-enable JET").
   // ECHO and WISE (the Instinct app) were added on Fri, Oct 9.

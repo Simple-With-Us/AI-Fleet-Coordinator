@@ -3159,6 +3159,18 @@ def run_check(client: ZulipClient, linear: LinearClient, env: Mapping[str, str],
     return 0
 
 
+def relay_bot_problem(me: Mapping[str, Any]) -> str | None:
+    """Why the relay may not run under this Zulip account, or None when it may.  The account is
+    the relay's own Zulip bot, read through users/me:  any non-owner bot role may run it,
+    administrator (200) included (owner decision 2026-11-28:  an admin bot is at least as
+    trusted as a member);  the realm owner's key and a human account are refused."""
+    if me.get("is_owner"):
+        return "the relay bot must not be the realm owner"
+    if not me.get("is_bot"):
+        return "the relay bot must be a bot account"
+    return None
+
+
 def run(env: Mapping[str, str], *, check_only: bool = False) -> int:
     creds = load_zulip_creds(env)
     realm = realm_url(env)
@@ -3171,8 +3183,9 @@ def run(env: Mapping[str, str], *, check_only: bool = False) -> int:
         ) from None
     client = ZulipClient(creds, realm)
     me = client.get("users/me")
-    if me.get("is_admin") or me.get("is_owner") or not me.get("is_bot"):
-        raise SystemExit("the relay bot must be a non-admin bot (member role)")
+    problem = relay_bot_problem(me)
+    if problem:
+        raise SystemExit(problem)
     if str(me.get("email", "")).lower() != creds.email.lower():
         raise SystemExit("users/me does not match the configured relay bot")
     token = (env.get("LINEAR_RELAY_TOKEN") or "").strip()
