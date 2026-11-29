@@ -37,6 +37,9 @@ class _WideMinter(Minter):
     def token_for_owner_metadata(self, slug, repo):
         return "owner-wide-bearer", 0
 
+    def revoke_installation_token(self, token):
+        return True
+
 
 class RepoAdminReadTests(unittest.TestCase):
     def setUp(self):
@@ -111,17 +114,17 @@ class RepoAdminReadTests(unittest.TestCase):
         self.assertFalse(out["has_more"])
 
     def test_repo_list_uses_the_owner_wide_read_token_when_the_minter_has_one(self):
-        class Wide(Minter):
+        class Wide(_WideMinter):
             def token_for_owner_metadata(self, slug, repo):
                 self.calls.append((slug, repo, "owner-wide"))
                 return "owner-wide-bearer", 0
 
-        other = dict(REPO_ITEM, id=12, full_name="Simple-With-Us/Other")
+        other = dict(REPO_ITEM, id=12, full_name="Fixture-Org/Other")
         client = Client({"total_count": 2, "repositories": [REPO_ITEM, other]})
         ceiling = {**CEILING, "metadata": "read"}
         handle = WorkflowVerbs.for_action(
             client,
-            Policy(ceiling, repos=(REPO, "Simple-With-Us/Other")),
+            Policy(ceiling, repos=(REPO, "Fixture-Org/Other")),
             Wide(),
             "swu-wise",
             "wf_repo_list",
@@ -134,7 +137,7 @@ class RepoAdminReadTests(unittest.TestCase):
     def test_repo_list_revokes_the_owner_wide_token_after_the_scan(self):
         revoked = []
 
-        class Wide(Minter):
+        class Wide(_WideMinter):
             def token_for_owner_metadata(self, slug, repo):
                 return "owner-wide-bearer", 0
 
@@ -151,11 +154,11 @@ class RepoAdminReadTests(unittest.TestCase):
         self.assertEqual(revoked, ["owner-wide-bearer"])
 
     def test_repo_list_keeps_the_seat_allowlist_with_the_owner_wide_token(self):
-        class Wide(Minter):
+        class Wide(_WideMinter):
             def token_for_owner_metadata(self, slug, repo):
                 return "owner-wide-bearer", 0
 
-        other = dict(REPO_ITEM, id=12, full_name="Simple-With-Us/Other")
+        other = dict(REPO_ITEM, id=12, full_name="Fixture-Org/Other")
         client = Client({"total_count": 2, "repositories": [REPO_ITEM, other]})
         handle = WorkflowVerbs.for_action(
             client,
@@ -167,6 +170,24 @@ class RepoAdminReadTests(unittest.TestCase):
         )
         out = handle.run("wf_repo_list", {"repo": REPO})
         self.assertEqual([r["full_name"] for r in out["repositories"]], [REPO])
+
+    def test_repo_list_refuses_when_the_wide_token_cannot_be_revoked(self):
+        class Stuck(_WideMinter):
+            def revoke_installation_token(self, token):
+                return False
+
+        client = Client({"total_count": 1, "repositories": [REPO_ITEM]})
+        handle = WorkflowVerbs.for_action(
+            client,
+            Policy({**CEILING, "metadata": "read"}, repos=(REPO,)),
+            Stuck(),
+            "swu-wise",
+            "wf_repo_list",
+            REPO,
+        )
+        with self.assertRaises(workflow_verbs.Refused) as ctx:
+            handle.run("wf_repo_list", {"repo": REPO})
+        self.assertIn("revocation-failed", str(ctx.exception))
 
     def test_repo_list_refuses_when_the_wide_mint_fails(self):
         class Broken(Minter):

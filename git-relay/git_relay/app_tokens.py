@@ -771,8 +771,8 @@ class AppTokenMinter:
         token = data.get("token") if isinstance(data, dict) else None
         expires_at = str((data or {}).get("expires_at") or "") if isinstance(data, dict) else ""
         granted = data.get("permissions") if isinstance(data, dict) else None
-        if not isinstance(token, str) or not token or not expires_at:
-            raise AppTokenError("minted-token response was malformed")
+        if not isinstance(token, str) or not token:
+            raise AppTokenError("minted-token response was malformed: token missing")
         def refuse(why: str):
             # Same audit signal as the strict mint path: a failed revoke of a
             # mis-granted token is carried on the error, reason only.
@@ -781,6 +781,8 @@ class AppTokenMinter:
             error.revoke_failed = revoke_failed
             raise error
 
+        if not expires_at:
+            refuse("minted-token response was malformed: expires_at missing")
         if granted != permissions:
             refuse("owner-wide token grant was not exactly metadata read")
         import datetime as dt

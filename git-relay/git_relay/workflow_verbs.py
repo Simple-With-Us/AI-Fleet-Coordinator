@@ -2377,10 +2377,14 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             return self.bearer
         try:
             token, _ = mint(elevation[1], self.repo)
-        except Exception:
+        except Exception as exc:
             # Fail fast: a partial one-repository answer must not pass for the
             # installation's list when the wide read was expected to work.
-            raise Refused("owner-wide repository listing unavailable: metadata token mint failed") from None
+            # Only the secret-free revoke flag is carried, never the error text.
+            suffix = "+revocation-failed" if getattr(exc, "revoke_failed", False) else ""
+            raise Refused(
+                "owner-wide repository listing unavailable: metadata token mint failed" + suffix
+            ) from None
         if not token:
             raise Refused("owner-wide repository listing unavailable: metadata token mint failed")
         return token
@@ -2449,9 +2453,11 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
         finally:
             if wide != self.bearer:
                 try:
-                    self._elevation[0].revoke_installation_token(wide)
+                    revoked = bool(self._elevation[0].revoke_installation_token(wide))
                 except Exception:
-                    pass
+                    revoked = False
+                if not revoked:
+                    raise Refused("owner-wide token revocation failed+revocation-failed") from None
         if wide == self.bearer:
             # Seat-token scan (minter without the owner-wide read): a one-repo
             # view is never cached as the installation's answer.
