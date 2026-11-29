@@ -597,6 +597,8 @@ def merge_routine_env(seats, env, home, *, fetch=None):
         routine = getattr(runner.cfg, "routine", None)
         if routine is not None:
             names.extend((routine.url_env, routine.key_env))
+            if getattr(routine, "bot_email_env", None):
+                names.append(routine.bot_email_env)
     if not names:
         return []
     if fetch is None:

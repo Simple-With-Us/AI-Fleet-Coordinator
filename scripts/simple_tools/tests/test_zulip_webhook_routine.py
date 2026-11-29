@@ -80,6 +80,25 @@ class ConfigTests(unittest.TestCase):
         self.assertTrue(self.problems({"payload": "nope"}))
 
 
+class MergeEnvTests(unittest.TestCase):
+    def test_the_bot_email_name_is_fetched_with_the_url_and_key(self):
+        from types import SimpleNamespace as NS
+        from simple_tools import daemon as D
+        cfg = C.RoutineConfig(url_env="U", key_env="K", method="POST", header="X-Routine-Key",
+                              auth="body-token", timeout=5, cost_usd=0.0, signature_prefix="",
+                              payload="zulip-webhook", bot_email_env="B")
+        asked = []
+
+        def fetch(names):
+            asked.append(names)
+            return [(n, "v-" + n) for n in names]
+
+        env: dict = {}
+        names = D.merge_routine_env({"WISE": NS(cfg=NS(routine=cfg))}, env, "/nonexistent", fetch=fetch)
+        self.assertEqual(sorted(names), ["B", "K", "U"])
+        self.assertEqual(env.get("B"), "v-B")
+
+
 class WakeTests(DaemonHarness):
     SEAT = textwrap.dedent("""\
         [seat.CLAUDE]
