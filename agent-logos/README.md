@@ -23,9 +23,14 @@ names like `[GROK]` / `[CODEX]` / `[CLAUDE]`.
 | `owner.svg` / `owner.png` | Jay signature (asset kept for future use) |
 | `app-st.svg` / `app-st.png` | Socratic Trade — the offset-candlestick mark.  The SVG is transparent; the PNG is the App Store icon (`Socratic.Trade/graphics/asc-app-icon-1024.png`, black plate) for surfaces that need a solid tile. |
 | `app-ct.png` / `app-um.png` / `app-dd.png` / `app-ps.png` / `app-ar.png` / `app-cl.png` / `app-bf.png` | Product app icons (CT, UM, DealDex, Personal Site, Autorotate, ContactLogo, BotFleet) |
-| `app-hh.png` | Hog Hunter — the Mac app icon from `HogHunter/Assets.xcassets/AppIcon.appiconset` |
-| `app-clutch.png` | Clutch — placeholder C-monogram icon from `Clutch/assets/clutch-icon-1024.png` (formerly `app-harness.png`) |
-| `app-cc.png` | CodeCaps — teal "C-with-cap" mark from `codecaps/assets/icon-1024.png` |
+| `app-hh.png` | Hog Hunter — the current app icon (boar-head silhouette) from `HogHunter/ios/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`, 256 px (refreshed 2026-11-29; the previous circular-emblem file no longer matched the shipped icon) |
+| `app-clutch.png` | Clutch — the current app icon (brain-in-ring mark) from `Clutch/ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png`, 256 px (refreshed 2026-11-29; replaces the retired placeholder C-monogram, formerly `app-harness.png`) |
+| `app-cc.png` | CodeCaps — teal "C-with-cap" mark from `codecaps/assets/icon-1024.png`, 256 px (refreshed 2026-11-29; the previous orange circuit file no longer matched this documented source) |
+| `app-fl.png` | FleetLink — the iOS app icon (chain-link + bolt) from `FleetLink/ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png`, 256 px (added 2026-11-29) |
+| `app-swu.png` | Simple With Us — the GitHub org avatar (stacked SIMPLE WITH US lockup), 256 px (added 2026-11-29) |
+| `instinct.png` | Instinct (Echo / Wise seats) — the wordmark from `~/Code/Icons-Logos/AI Platforms : Models/Instinct.png`, 256 px (added 2026-11-29) |
+| `chatgpt.svg` | ChatGPT (Jet seat) — from `~/Code/Icons-Logos/AI Platforms : Models/chatgpt-icon.svg` (added 2026-11-29) |
+| `amp.svg` | Amp — the app icon from `~/Code/Icons-Logos/AI Platforms : Models/Amp/amp-app-icon.svg` (added 2026-11-29) |
 | `app-afc.png` | Muster / AI Fleet Coordinator — transparent-background M mark cropped from the owner light artwork (`muster/icon-source/light.webp`), 256 px; also the public feed favicon. |
 | `app-afc-dark.webp` | Muster — transparent-background M mark cropped from the owner dark artwork (`muster/icon-source/dark.webp`), 256 px; the public feed's dark appearance favicon. |
 | `app-mm.png` | Retired 2026-09-30: MiniMax Remote app icon (app superseded by the Harness iOS app); historical only |
