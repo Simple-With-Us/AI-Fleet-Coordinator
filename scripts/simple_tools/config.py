@@ -595,7 +595,6 @@ class Config:
         self.auto_subscribe = (
             True  # daemon.auto_subscribe:  held seats join every public channel (owner 2026-10-10)
         )
-        self.outgoing_webhook_seats: frozenset[str] = frozenset()
         self.outgoing_webhook_enabled = False
         self.outgoing_webhook_bind = "127.0.0.1"
         self.outgoing_webhook_port = OUTGOING_WEBHOOK_DEFAULT_PORT
@@ -1131,20 +1130,8 @@ def from_dict(raw: Mapping[str, Any]) -> Config:
             cfg.host_wake_max_running = value
     elif cfg.host_wake_defer:
         cfg.host_wake_max_running = 2
-    webhook_seats = daemon.get("outgoing_webhook_seats", [])
-    if not isinstance(webhook_seats, list) or not all(
-        isinstance(value, str) for value in webhook_seats
-    ):
-        errors.append("daemon.outgoing_webhook_seats must be a list of seat names")
-    else:
-        normalized = [value.upper() for value in webhook_seats]
-        invalid = [value for value in normalized if not _SEAT_RE.fullmatch(value)]
-        if invalid:
-            errors.append("daemon.outgoing_webhook_seats contains an invalid seat name")
-        elif len(set(normalized)) != len(normalized):
-            errors.append("daemon.outgoing_webhook_seats must not contain duplicates")
-        else:
-            cfg.outgoing_webhook_seats = frozenset(normalized)
+    # daemon.outgoing_webhook_seats is retired (owner 2026-11-28):  the key is no longer read,
+    # and a config still carrying it is ignored, as unknown [daemon] keys always are.
     webhook = raw.get("outgoing_webhook") or {}
     if not isinstance(webhook, dict):
         errors.append("[outgoing_webhook] must be a table")
@@ -1560,9 +1547,9 @@ def router_routine(seat: str, sent: Any) -> RoutineConfig | None:
 
 def outgoing_webhook_token_env(seat: str) -> str:
     """The variable that holds a seat's Zulip outgoing-webhook token
-    (daemon._configure_outgoing_webhook), ZULIP_OUTGOING_<CODE>_TOKEN, read for a seat in
-    daemon.outgoing_webhook_seats though no setting of the seat names it.  The server loader
-    exports it for every server seat (server/infisical_env.py), listed or not."""
+    (daemon._configure_outgoing_webhook), ZULIP_OUTGOING_<CODE>_TOKEN, read for a seat though no
+    setting of the seat names it.  The server loader exports it for every server seat
+    (server/infisical_env.py)."""
     return "ZULIP_OUTGOING_%s_TOKEN" % env_code(seat)
 
 
@@ -1573,8 +1560,8 @@ def _refuse_shared_env(cfg: Config) -> None:
     `url_env` and `key_env`, the variable its read-API key is read from (listener_api_key_env),
     which a seat on the router's bearer still reads though its config no longer names it, and its
     Zulip outgoing-webhook token ZULIP_OUTGOING_<CODE>_TOKEN (outgoing_webhook_token_env), which no
-    setting of the seat names either and which the server loader exports for every server seat,
-    listed in daemon.outgoing_webhook_seats or not.  Enabled and disabled seats are checked alike.
+    setting of the seat names either and which the server loader exports for every server seat.
+    Enabled and disabled seats are checked alike.
 
     One exception, ROUTER_BEARER_ENV, the one wake router's bearer (One Operator rule:  one router,
     one bearer, nothing per seat).  Any number of seats may name it as `routine.key_env` with
@@ -1596,7 +1583,7 @@ def _refuse_shared_env(cfg: Config) -> None:
             (seat_cfg.key_env, False),
             (listener_api_key_env(seat_cfg.seat, routine), False),
         ]
-        # The loader exports every server seat's outgoing-webhook token, listed or not, so no other
+        # The loader exports every server seat's outgoing-webhook token, so no other
         # seat may name it and send it out.  Only a seat's own token is ever its own.
         uses.append((outgoing_webhook_token_env(seat_cfg.seat), False))
         if seat_cfg.site_env == ROUTER_BEARER_ENV:

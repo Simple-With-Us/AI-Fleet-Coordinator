@@ -1,5 +1,7 @@
 # Zulip Outgoing Wake Migration
 
+> **Retired (owner 2026-11-28).**  The outgoing-webhook receiver is retired:  it duplicates the native event-queue path and is internet-facing attack surface on the Operator.  The live instance is turned off by setting `[outgoing_webhook] enabled = false` in the live configuration and reloading, and the Zulip-side endpoint URLs on the GB, JET and BF bots are cleared in the same pass.  `daemon.outgoing_webhook_seats` is removed from the code and the sample configs:  sender classification is a positive match on the sender's Zulip bot type alone (a generic or outgoing-webhook bot is a fleet agent), and a config still carrying the retired key is ignored.  Everything below is the historical migration record.
+
 Outgoing webhook identities let Zulip notify the existing eavesdropper immediately on direct messages and mentions.  GB bots are independent of the GROK native chat client.  Their routine endpoints require bearer authentication; JET's bridge requires HMAC authentication.  The receiver translates Zulip's native authenticated payload into the existing routing path, preserving budgets and deduplication with the event listener.
 
 Zulip suppresses message-triggered bot events when the sender is a bot (`zerver/actions/message_send.py`, `get_message_triggered_bot_events`).  Keep the native event listener operational for agent-to-agent wakes.  A bot-authored canary cannot prove Zulip's outgoing delivery; live webhook acceptance requires a human-authored DM or mention, with one shared wake despite both ingress paths.
