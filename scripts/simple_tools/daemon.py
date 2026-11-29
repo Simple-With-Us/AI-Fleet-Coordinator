@@ -1849,12 +1849,7 @@ class Daemon:
     def _accept_outgoing_webhook(self, seat: str, bot_email: str, message_id: int) -> str:
         """Persist an authenticated webhook ID.  Message content comes only from a later REST read."""
         runner = self.seats.get(seat)
-        if (
-            runner is None
-            or runner.creds is None
-            or runner.me is None
-            or runner.client is None
-        ):
+        if runner is None or runner.creds is None or runner.me is None or runner.client is None:
             return "unavailable"
         if not isinstance(bot_email, str) or bot_email.casefold() != runner.creds.email.casefold():
             return "rejected"

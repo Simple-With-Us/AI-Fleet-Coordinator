@@ -691,6 +691,8 @@ def excerpt_truncation_notice(message_id: Any = None) -> str:
             % message_id
         )
     return "[excerpt truncated — this is not the whole message; read it in Zulip]"
+
+
 ROUTINE_RESPONSE_CAP = 65536
 # The hosted MCP Worker refuses a wake body over 64 KiB (src/wake.js WAKE_MAX_BODY).  A body with
 # `held_back` stays far below it;  run_routine lists fewer items rather than ever cross it.
