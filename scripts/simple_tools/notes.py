@@ -938,7 +938,7 @@ def withhold_secrets(body: str) -> tuple[str, int]:
             begin = _KEY_BEGIN_RE.search(line)
             if begin and "-----END %s-----" % begin.group(1) not in line[begin.end() :]:
                 block_end = "-----END %s-----" % begin.group(1)
-        if line and (inside or secretscan.scan(line)):
+        if line and (inside or _KEY_BEGIN_RE.search(line) or secretscan.scan(line)):
             withheld += 1
             line = (
                 "<div>%s</div>" % WITHHELD if line.lstrip().lower().startswith("<div") else WITHHELD
@@ -1377,7 +1377,16 @@ def retry_rag_outbox(env: Mapping[str, Any]) -> dict:
             record = json.loads(process.stdout)
             summary = {
                 name: int(record.get(name, 0))
-                for name in ("verified", "pending", "superseded", "quarantined", "item_failed", "retryable", "permanent", "outcome-unknown")
+                for name in (
+                    "verified",
+                    "pending",
+                    "superseded",
+                    "quarantined",
+                    "item_failed",
+                    "retryable",
+                    "permanent",
+                    "outcome-unknown",
+                )
             }
             metadata = record.get("coding_metadata")
             if isinstance(metadata, dict):
