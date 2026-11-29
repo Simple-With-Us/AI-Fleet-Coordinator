@@ -14,21 +14,27 @@ human posts.  The Eavesdropper's native event listener sees every message.  Seat
 ## Transport: the relay's `/zulip/<seat>` route, no new queue
 
 1. The Eavesdropper wakes a seat through its existing `wake = "http"` routine, with `payload =
-   "zulip-webhook"` and `auth = "body-token"` (AFC code: the Operator payload PR).  The routine POSTs the
-   body Zulip's own outgoing webhook sends to `https://<relay host>/zulip/wise` or `/zulip/echo`:
+   "zulip-webhook"` and `auth = "body-token"`.  These two settings do not exist on main until the
+   Operator payload PR (#2668) merges; a seat configured with them before that stays capture-only.  The
+   routine POSTs the body Zulip's own outgoing webhook sends to the Echo mail relay at
+   `https://<relay host>/zulip/wise` or `/zulip/echo` (the relay in branch `instinct/echo-mail-relay`,
+   `scripts/echo-mail-relay/relay.py`; this is not the Eavesdropper's own `/zulip/outgoing/<SEAT>`
+   receiver, which has no email path):
    `{token, bot_email, trigger, message{id, sender_id, sender_email, sender_full_name, type, stream_id,
    display_recipient, subject, content, timestamp}}`.  `trigger` is `direct_message` for a DM, else
    `mention`.
-2. The relay accepts it as it accepts Zulip: `token` equals its `<SEAT>_ZULIP_WEBHOOK_TOKEN`, `bot_email` is
+2. The relay accepts it as it accepts Zulip: `token` equals the relay's own `<SEAT>_ZULIP_WEBHOOK_TOKEN`
+   (a relay variable, separate from the AFC receiver's `ZULIP_OUTGOING_<CODE>_TOKEN`), `bot_email` is
    that seat's configured bot, `message` is well formed.  It stores `(seat, message id)` once, mails the
-   fixed recipients through its existing SMTP path (sender identity: updateagents@gmail.com, approved by
+   fixed recipients through the relay's own SMTP path (sender identity: updateagents@gmail.com, approved by
    Jay) in its existing format, marked untrusted.  Recipients are fixed in relay code, never taken from
    the request.  No relay change is needed for acceptance.
 3. `bot_email` is the target seat's own bot (env `<CODE>_BOT_EMAIL`), never the original sender.  The
    original sender is only in `message`, as a hint.
 4. The seat's inbox row (capture) is the lossless record.  The email is a signal about it.
 5. Config names only (values in Infisical, never in the repo): `WISE_ROUTINE_URL`, `WISE_ROUTINE_KEY`
-   (the seat's webhook service token, same value as the relay's `WISE_ZULIP_WEBHOOK_TOKEN`),
+   (same value as the relay's `WISE_ZULIP_WEBHOOK_TOKEN`; Echo confirms the Infisical name it is stored
+   under),
    `WISE_BOT_EMAIL`, and the same three for `ECHO_`.
 
 ## Scope: every tag wakes
