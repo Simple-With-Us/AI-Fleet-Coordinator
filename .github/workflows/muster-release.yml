@@ -17,7 +17,8 @@ name: Muster Release (Sparkle)
 #       read with INFISICAL_MUSTER_SPARKLE_READ_TOKEN;  signs each update archive.
 # With any of them missing, or with no public key in muster/project.yml, the job still
 # builds the bundle and verifies its signature, then names what is missing and publishes
-# nothing.
+# nothing.  On a pull request that ends the run green;  on main the run fails, because a
+# merged change that does not publish is a broken release, not a verified build.
 
 on:
   push:
@@ -130,6 +131,7 @@ jobs:
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
             echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "missing=$missing" >> "$GITHUB_OUTPUT"
             echo "::notice title=Muster release not published::Missing: $missing.  The bundle is still built and its signature verified.  See muster/docs/AUTO-UPDATE.md, Secrets."
           fi
 
@@ -304,6 +306,14 @@ jobs:
             sleep "$wait"
           done
           echo "::error::$FEED does not name build $BUILD after $(( tries * wait ))s ($tries tries, ${wait}s apart)."
+          exit 1
+
+      - name: Fail when a main run did not publish
+        if: steps.gate.outputs.publish != 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          MISSING: ${{ steps.gate.outputs.missing }}
+        run: |
+          echo "::error title=Muster release not published::This run is on main, so it must publish, but release credentials are missing: ${MISSING:-unknown}.  See muster/docs/AUTO-UPDATE.md, Secrets."
           exit 1
 
       - name: Remove the signing keychain and keys
