@@ -296,7 +296,7 @@ def run(home: Path, repo: Path, only: str | None, dry: bool) -> int:
     def interrupted(signum, _frame):
         # SIGALRM from the sync wrapper or SIGTERM: unwind through the install's own except
         # clause so the backup is restored and the state saved, never an orphaned half install.
-        raise Failed(f"interrupted by signal {signum}")
+        raise Retryable(f"interrupted by signal {signum}")
 
     signal.signal(signal.SIGALRM, interrupted)
     signal.signal(signal.SIGTERM, interrupted)

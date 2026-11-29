@@ -124,8 +124,14 @@ deploy_tick() {
   [ -e "$STATE_DIR/mac-deploy.pause" ] && return 0
   # Install only committed bytes: a dirty tracked worktree (SKIP-DIRTY) is never promoted to HEAD.
   local dirty
-  dirty="$(rgit status --porcelain --untracked-files=no 2>/dev/null)" || return 0
-  [ -z "$dirty" ] || return 0
+  dirty="$(rgit status --porcelain --untracked-files=no 2>/dev/null)" || {
+    log "MAC-DEPLOY-SKIPPED  cannot read runtime worktree status; copies not checked this tick"
+    return 0
+  }
+  [ -z "$dirty" ] || {
+    log "MAC-DEPLOY-SKIPPED  runtime worktree has tracked changes; copies not checked this tick"
+    return 0
+  }
   if ! perl -e 'alarm 400; exec @ARGV' /opt/homebrew/bin/python3 -I \
       "$RUNTIME/scripts/mac-deploy.py" run --repo "$RUNTIME" >/dev/null 2>>"$LOG"; then
     log "MAC-DEPLOY-FAILED  see ~/.fleet-deploy/deploy.log; the next tick retries"
