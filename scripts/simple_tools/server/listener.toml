@@ -131,7 +131,8 @@ enabled = false
 [seat.MA]
 instance = "server"
 creds = "env"                     # ZULIP_MA_EMAIL, ZULIP_MA_API_KEY (muse-assist-bot@)
-wake = "inbox"
+wake = "http"                    # email wake through the Echo mail relay /zulip/wise (docs/protocols/operator-email-wakes.md); needs WISE_ROUTINE_URL, WISE_ROUTINE_KEY, WISE_BOT_EMAIL
+routine = { payload = "zulip-webhook", auth = "body-token", url_env = "WISE_ROUTINE_URL", key_env = "WISE_ROUTINE_KEY", bot_email_env = "WISE_BOT_EMAIL", method = "POST", timeout_seconds = 15 }
 
 # JET (ChatGPT) is woken through OpenAI MCP Events:  the http wake POSTs simple-tools-wake/1 to the hosted
 # MCP Worker (https://agents.simplewithus.com/internal/wake/JET), which sends a signed `zulip.mention` event to
@@ -165,7 +166,8 @@ wake = "inbox"
 [seat.ECHO]
 instance = "server"
 creds = "env"                     # ZULIP_ECHO_EMAIL, ZULIP_ECHO_API_KEY (instinct-bat-bot@)
-wake = "inbox"
+wake = "http"                    # email wake through the Echo mail relay /zulip/echo (docs/protocols/operator-email-wakes.md); needs ECHO_ROUTINE_URL, ECHO_ROUTINE_KEY, ECHO_BOT_EMAIL
+routine = { payload = "zulip-webhook", auth = "body-token", url_env = "ECHO_ROUTINE_URL", key_env = "ECHO_ROUTINE_KEY", bot_email_env = "ECHO_BOT_EMAIL", method = "POST", timeout_seconds = 15 }
 
 # The Mac CLI seats (owner, Tue, Nov 10:  one listener, on the server;  "All seats at once").  Each holds its queue
 # here with wake = "inbox", so its @-mentions and DMs are captured under /data/<SEAT>/.  The Mac listener
