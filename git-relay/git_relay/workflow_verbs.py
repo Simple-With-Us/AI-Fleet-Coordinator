@@ -6700,9 +6700,11 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
         term = args.get("term")
         if not isinstance(term, str) or not re.fullmatch(r"[A-Za-z0-9_.:*/\- ]{1,128}", term):
             raise Refused("invalid term")
+        # Collapse edge and doubled spaces, as the old accepted charset allowed them.
         words = term.split()
-        if not words or " ".join(words) != term:
+        if not words:
             raise Refused("invalid term")
+        term = " ".join(words)
         # Narrowing qualifiers are allowed; anything that could widen scope or
         # select another search type is refused by name, never silently.
         for word in words:
