@@ -20,12 +20,17 @@ refuses (`session-not-found`);  one whose recorded workspace is gone refuses
 (`session-cwd-gone`);  one that is not a chat (a `cron` run) refuses (`session-not-a-chat`);  a
 row with a `parent_session_id` is a sub-agent child and refuses (`session-subagent`);  an
 archived chat refuses (`session-archived`);  a session whose status says a turn is running is
-`busy` and retried after `busy_retry_seconds`.  Once `mcode` has started, any exit code other
-than 0 is final (`refused`), because the turn may have already run;  exit 0 is only `sent`,
-because the runtime's own log shows a failed turn exiting 0.  A timeout is neither of those:
-the child was running the wake when the deadline passed, so the turn may have started.  It is a
-refusal whose code is outside `NEVER_RAN`, which the receipt records as nobody knows, and it is
-not retried, because a retry could run the turn twice.
+`busy` and retried after `busy_retry_seconds`.  Once `mcode` has started, its exit code is not
+the outcome:  a nonzero exit says the CLI could not finish, never that the wake did not land,
+so the runtime's own transcript decides what the receipt says.  A prompt the transcript shows
+is `sent` with an unknown ack (the hand-over happened;  only the turn's own outcome is still
+unknown);  without that evidence the exit stays a `refused`.  Both are terminal, so the rule
+never decides what happens next, only what the receipt says about a delivery that already
+happened.  Exit 0 is only `sent`, because the runtime's own log shows a failed turn exiting
+0.  A timeout is neither of those:  the child was running the wake when the deadline passed,
+so the turn may have started.  It is a refusal whose code is outside `NEVER_RAN`, which the
+receipt records as nobody knows, and it is not retried, because a retry could run the turn
+twice.
 
 The one seam.  Every child in the fleet is run through a runner, and this module runs its
 `mcode` child through one too:  the default runner stops the child and reaps it before it
@@ -39,6 +44,15 @@ The columns this module uses are `session_id`, `session_kind`, `parent_session_i
 `parent_session_id` is a sub-thread of that chat, and any other kind (a `cron` run) is not a
 chat.  The same store is the one `platform_letter_minimax` reads, so the letter half and the
 wake half agree on what a chat is.
+
+The second table in the same store is the runtime's own transcript,
+`local_runtime_message_rows`:  one row per message, with `id`, `session_id`, `role`,
+`data_json` and the rest.  That table is where the evidence of a wake lives.  Its columns are
+read back with `PRAGMA table_info` before the evidence query runs, and a store that does not
+have them answers nothing, so the evidence is never read off a shape this module guessed.  The
+read is bounded twice:  by the floor taken before the attempt started (the rows the runtime
+wrote while the child ran) and by a cap on the rows it may look at, so it never walks the
+session's whole history.
 
 The wake text is metadata:  who, where, the link and an instruction to read the message in
 Zulip.  The message body is never in it.  Topic and sender are Zulip-authored data, so they go
@@ -134,8 +148,14 @@ MCODE_MAX_STEPS = 16
 #: The bound on the child's own error text the receipt may be read from:  a child's output can
 #: quote the prompt, the session or a token, and a receipt is a durable record.
 OUTPUT_SCAN_CAP = 8192
-#: How many candidate message rows the transport evidence reads for one wake.
-EVIDENCE_CANDIDATES = 8
+#: The runtime's own transcript:  the table its SQLite store keeps one row per message in.
+#: The columns the evidence reads are named here, and they are checked against the store's
+#: own schema before the query runs, so a store shaped differently is never guessed at.
+EVIDENCE_TABLE = "local_runtime_message_rows"
+EVIDENCE_COLUMNS = ("id", "session_id", "role", "data_json")
+#: How many candidate message rows the transport evidence may read for one wake.  The read
+#: is bounded twice:  by the floor taken before the attempt started, and by this cap.
+EVIDENCE_CANDIDATES = 64
 #: Diagnostic categories only for an already nonzero child exit.  Exact CLI-owned line
 #: templates, never arbitrary exception text.  A category names the cause in the receipt and
 #: never decides the outcome, the retry, or a clean exit.
@@ -659,51 +679,145 @@ def _exit_category(output: str) -> str:
     return ""
 
 
-def _wake_prompt_evidence(env: Mapping[str, str], session_id: str, wake: WR.Wake) -> bool | None:
-    """Is this wake's prompt in the session's own transcript as a user turn?  `True` or `None`.
+def _evidence_columns(conn: sqlite3.Connection) -> set[str]:
+    """The message table's own column names, so a store shaped differently is not guessed at.
 
-    `True` only on exact identity:  a message row of this session whose role is `user` and
-    whose content carries BOTH this wake's id and the Zulip message id the prompt names.  An
-    assistant message that merely quotes a wake id, a prefix, or a part of the prompt is not a
-    match.  It is transport evidence only:  the prompt reached the session, never that anyone
-    read or handled it.
+    The same idiom the letter half uses on the session table (`platform_letter_minimax`):
+    ask the store what it has, and read only what it says it has."""
+    try:
+        return {str(row[1]) for row in conn.execute("PRAGMA table_info(%s)" % EVIDENCE_TABLE)}
+    except sqlite3.Error:
+        return set()
 
-    There is no `False`.  Absence from the tables read proves nothing about a child that may
-    have started (the store may be partial, lagging, or shaped differently), so no caller may
-    repeat a try on it.  `None` covers no store, an unreadable table, a runtime without the
-    tables, or no exact match.
 
-    Read only, bounded by the session:  both identities are matched as the literal strings
-    they are (no `_` or `%` widens the match)."""
+def _open_store(env: Mapping[str, str]) -> sqlite3.Connection | None:
+    """The runtime's store, opened read only, or None when it cannot be read at all."""
     db = store_path(env)
     if not db.is_file():
         return None
-    identities = [i for i in (wake.wake_id, str(wake.message_id or "")) if i]
-    if len(identities) < 2:
-        return None
     try:
-        conn = sqlite3.connect("file:" + quote(str(db)) + "?mode=ro", uri=True, timeout=2.0)
+        return sqlite3.connect("file:" + quote(str(db)) + "?mode=ro", uri=True, timeout=2.0)
     except (OSError, sqlite3.Error):
         return None
+
+
+def _evidence_floor(env: Mapping[str, str], session_id: str) -> int | None:
+    """The newest user row id of this session, read before the child runs.  None if unknown.
+
+    It is the floor of the evidence read:  the runtime writes the prompt row after this
+    read, so that row gets a higher id, and the evidence query walks only the rows this
+    attempt could have written.  One indexed lookup, so the bound is the attempt and not
+    the session's whole history.  None means the store cannot answer:  no file, an
+    unreadable table, a store without the columns this reads, or a session with no rows at
+    all is no evidence."""
+    conn = _open_store(env)
+    if conn is None:
+        return None
     try:
-        clauses = " AND ".join(
-            "json_extract(data_json, '$.msg_content') LIKE ? ESCAPE '\\'" for _ in identities
-        )
-        args = [session_id]
-        for needle in identities:
-            literal = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            args.append("%" + literal + "%")
-        rows = conn.execute(
-            "SELECT 1 FROM local_runtime_message_rows WHERE session_id = ? AND role = 'user' AND "
-            + clauses
-            + " ORDER BY created_at_ms DESC LIMIT %d" % EVIDENCE_CANDIDATES,
-            tuple(args),
-        ).fetchall()
+        if not set(EVIDENCE_COLUMNS) <= _evidence_columns(conn):
+            return None
+        row = conn.execute(
+            "SELECT MAX(id) FROM %s WHERE session_id = ? AND role = 'user'" % EVIDENCE_TABLE,
+            (session_id,),
+        ).fetchone()
     except sqlite3.Error:
         return None
     finally:
         conn.close()
-    return True if rows else None
+    if not row or row[0] is None:
+        return 0
+    return int(row[0])
+
+
+def _evidence_query() -> str:
+    """The evidence query, one statement, built in one place so a test can read its plan."""
+    return (
+        "SELECT data_json FROM %s WHERE session_id = ? AND role = 'user' AND id >= ? "
+        "ORDER BY id DESC LIMIT %d" % (EVIDENCE_TABLE, EVIDENCE_CANDIDATES)
+    )
+
+
+def _row_content(raw: object) -> str | None:
+    """The text a message row carries, or None when the row cannot be read.
+
+    The row's JSON is parsed here and never handed on:  the content is the only field this
+    reads, and a row whose JSON is malformed, or whose content is not text, says nothing,
+    so it is skipped and the rows around it are still read."""
+    if not isinstance(raw, str) or not raw:
+        return None
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(value, dict):
+        return None
+    content = value.get("msg_content")
+    return content if isinstance(content, str) else None
+
+
+def _has_token(content: str, token: str, edge: str) -> bool:
+    """Is this token in the content as a whole token, bounded by the given edge characters?"""
+    pattern = "(?<!" + edge + ")" + re.escape(token) + "(?!" + edge + ")"
+    return re.search(pattern, content) is not None
+
+
+def _carries_both(content: str, wake: WR.Wake) -> bool:
+    """Does this content carry BOTH identities, each as a whole token?
+
+    A longer id that merely contains one of them (`w1-abcdef9` against `w1-abcdef`, or a
+    ten digit message id against a nine digit one) is not the identity, and a match on a
+    substring would turn an unrelated turn into evidence of a delivery."""
+    wake_id = str(wake.wake_id or "")
+    message_id = str(wake.message_id or "")
+    if not wake_id or not message_id:
+        return False
+    if not _has_token(content, wake_id, "[0-9A-Za-z-]"):
+        return False
+    return _has_token(content, message_id, "[0-9]")
+
+
+def _wake_prompt_evidence(
+    env: Mapping[str, str], session_id: str, wake: WR.Wake, *, floor_id: int | None
+) -> bool | None:
+    """Is this wake's prompt in the session's own transcript as a user turn?  `True` or `None`.
+
+    `True` only on exact identity:  a message row of this session whose role is `user`,
+    whose id is at or above the floor read before the attempt started, and whose content
+    carries BOTH this wake's id and the Zulip message id the prompt names, each at its own
+    boundary.  An assistant message that merely quotes a wake id, a prefix, or a part of
+    the prompt is not a match, and neither is a longer id that only contains one of them.
+    It is transport evidence only:  the prompt reached the session, never that anyone read
+    or handled it.
+
+    There is no `False`.  Absence from the tables read proves nothing about a child that may
+    have started (the store may be partial, lagging, or shaped differently), so no caller may
+    repeat a try on it.  `None` covers no store, an unreadable table, a store without the
+    columns this reads, or no exact match.
+
+    Read only, and bounded twice:  by the floor (the rows written since the attempt
+    started) and by `EVIDENCE_CANDIDATES` (the cap on the rows this read may look at).  The
+    identity check happens here, on the rows the index already served, so the store never
+    parses a row of the session to look for an identity in it."""
+    if floor_id is None:
+        return None
+    conn = _open_store(env)
+    if conn is None:
+        return None
+    try:
+        if not set(EVIDENCE_COLUMNS) <= _evidence_columns(conn):
+            return None
+        rows = conn.execute(_evidence_query(), (session_id, int(floor_id))).fetchall()
+    except sqlite3.Error:
+        return None
+    finally:
+        conn.close()
+    for row in rows:
+        content = _row_content(row[0])
+        if content is None:
+            continue
+        if _carries_both(content, wake):
+            return True
+    return None
 
 
 def deliver_local(
@@ -822,6 +936,10 @@ def deliver_local(
             ]
             text = wake_text(wake)
             timeout_seconds = int(config.get("resume_timeout_seconds") or 900)
+            # The floor of the evidence read, taken before the child runs:  the runtime
+            # writes the prompt row after this read, so the evidence query walks only the
+            # rows this attempt could have written.
+            floor_id = _evidence_floor(env, session_id)
             try:
                 # The one seam:  an injected runner replaces the whole run, and the default
                 # runner stops and reaps the child before it raises, so no wake keeps running
@@ -861,7 +979,7 @@ def deliver_local(
             # happened are both final, so this decides what the receipt says and never what
             # happens next.
             code = _exit_category(_child_output(proc)) or "wake-exit-%d" % proc.returncode
-            landed = _wake_prompt_evidence(env, session_id, wake)
+            landed = _wake_prompt_evidence(env, session_id, wake, floor_id=floor_id)
             return WR.delivery_after_nonzero_exit(
                 code,
                 landed=landed is True,
