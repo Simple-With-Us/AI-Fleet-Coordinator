@@ -203,6 +203,7 @@ REPO_ONLY = frozenset(
         'scripts/simple_tools/zcode_review_extension/owner.mjs',
         'scripts/simple_tools/zcode_review_extension/plugin.json',
         'scripts/simple_tools/zcode_review_extension/runtime.mjs',
+        'scripts/simple_tools/zcode_review_extension/runtime.test.mjs',
 
         # Default-off native qualification candidate. Explicit private host staging only;
         # never shipped or loaded by regular fleet CLI sync.
