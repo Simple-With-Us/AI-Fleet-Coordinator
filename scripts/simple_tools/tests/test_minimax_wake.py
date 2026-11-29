@@ -682,20 +682,28 @@ class DeliverLocalTests(Base):
         self.assertLessEqual(len(proc.stderr), minimax_wake.OUTPUT_SCAN_CAP)
         self.assertGreater(len(proc.stderr), 0)
 
-    def test_a_descendant_holding_the_pipe_does_not_outlive_the_delivery(self):
-        """A child that leaves a descendant holding the pipe never ends the pipe.
+    def test_a_descendant_that_outlives_the_wake_is_not_killed(self):
+        """A descendant of the child can outlive the wake and still hold the pipe.
 
-        The reader must not be left blocked inside it, and the descriptor it owns must not
-        outlive it, so one delivery cannot keep a thread and an fd for the life of the
-        router process."""
-        self._write_mcode("(sleep 30) 2>&2 >/dev/null &\nexit 4\n")
+        The reader must not be stopped while that writer is alive:  closing the only
+        read end would give the writer's next write a broken pipe, and the kernel's
+        default SIGPIPE action would kill it.  The reader is left running instead, and it
+        closes the descriptor itself when the last writer is gone."""
+        marker = self.home / "descendant-survived"
+        self._write_mcode(
+            "(sleep 2; echo late >&2; echo survived > \"%s\") &\nexit 4\n" % marker
+        )
         started = time.monotonic()
         delivery = self._deliver_local(real_runner=True)
         took = time.monotonic() - started
         self.assertEqual(delivery.code, "wake-exit-4")
-        alive = [t for t in threading.enumerate() if t.name == "minimax-wake-stderr"]
-        self.assertEqual(alive, [], "the stderr reader must not outlive the delivery")
         self.assertLess(took, 4.0, "the delivery must not wait for a descendant forever")
+        deadline = time.monotonic() + 15.0
+        while time.monotonic() < deadline and not marker.exists():
+            time.sleep(0.1)
+        self.assertTrue(
+            marker.exists(), "a descendant that writes after the delivery must not be killed"
+        )
 
     def test_the_module_s_own_runner_names_the_cause_from_the_tail(self):
         """The default runner is the one that is asked for the bounded tail, so the CLI's own

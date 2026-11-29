@@ -172,7 +172,9 @@ CLI_EXIT_CATEGORIES = (
 #: is gone:  the pipe ends when the child's own copy of it is closed.  The reader polls, so a
 #: fraction of a second is many polls and the pipe's own buffer holds the rest of the output;
 #: a longer wait only stalls the delivery when a descendant of the child still holds the
-#: write end, and the delivery is holding the session lock while it waits.
+#: write end, and the delivery is holding the session lock while it waits.  A reader that is
+#: still running when the wait is over is left running, so that a descendant which outlives
+#: the wake never writes to a broken pipe.
 STDERR_JOIN_SECONDS = 1.0
 #: How many session ids one store query binds.  SQLite's variable limit is 999 on the builds
 #: before 3.32 and 32766 after, and a candidate list longer than the limit would fail the whole
@@ -495,16 +497,21 @@ class _StderrTail:
     more than the tail the classifier reads:  the whole output is never in memory, and a child
     that loops cannot cost the router its memory.
 
-    The reader never blocks.  The read end is non-blocking and the reader polls it, so it can
-    always be told to stop.  A child that leaves a descendant holding the write end never
-    reaches the end of the pipe, and a reader stuck inside `os.read` would hold the descriptor
-    and the thread for the life of the router process.  The stop flag ends that reader, and it
-    closes the descriptor it owns on its way out."""
+    The reader never blocks.  The read end is non-blocking and the reader polls it, so a
+    reader that is left running is never stuck inside a syscall and never costs the router
+    anything but a poll.
 
-    __slots__ = ("_buffer", "_cap", "_lock", "_read_fd", "_stop", "_thread", "write_fd")
+    A child that leaves a descendant holding the write end never reaches the end of the pipe,
+    and that descendant may well outlive the wake.  A reader that is still running then is
+    left running rather than stopped:  stopping it would close the only read end while a live
+    writer still holds the write end, and that writer's next write would arrive on a broken
+    pipe, where the kernel's default SIGPIPE action kills it.  The reader keeps draining into
+    the bounded tail, and it closes the descriptor itself when the last writer is gone."""
+
+    __slots__ = ("_buffer", "_cap", "_lock", "_read_fd", "_thread", "write_fd")
 
     #: How long the reader waits between two polls of the read end.
-    POLL_SECONDS = 0.05
+    POLL_SECONDS = 0.1
 
     def __init__(self, cap: int) -> None:
         self._cap = cap
@@ -513,7 +520,6 @@ class _StderrTail:
         self._read_fd, self.write_fd = os.pipe()
         try:
             os.set_blocking(self._read_fd, False)
-            self._stop = threading.Event()
             self._thread = threading.Thread(
                 target=self._drain, name="minimax-wake-stderr", daemon=True
             )
@@ -525,12 +531,12 @@ class _StderrTail:
 
     def _drain(self) -> None:
         try:
-            while not self._stop.is_set():
+            while True:
                 try:
                     chunk = os.read(self._read_fd, 65536)
                 except BlockingIOError:
-                    # No output yet.  The pipe is polled and never blocked on, so this
-                    # reader can always be stopped.
+                    # No output yet.  The pipe is polled and never blocked on, so a reader
+                    # that outlives the delivery is never stuck inside a syscall.
                     time.sleep(self.POLL_SECONDS)
                     continue
                 if not chunk:
@@ -542,8 +548,7 @@ class _StderrTail:
         except OSError:
             pass
         finally:
-            # The reader owns the read end, and it closes it on the way out, so the
-            # descriptor never outlives the thread that holds it.
+            # The reader owns the read end, and it closes it when the last writer is gone.
             try:
                 os.close(self._read_fd)
             except OSError:
@@ -564,15 +569,12 @@ class _StderrTail:
 
         The child is gone, but a descendant it started can still hold the write end, so the
         pipe may never reach its end.  The reader is given `wait` seconds to finish on its
-        own, and then it is told to stop, so neither the thread nor the descriptor outlives
-        the delivery."""
+        own, and a reader that is still running then is left running:  a descendant that
+        outlives the wake must not meet a broken pipe.  It is a daemon thread that drains into
+        the bounded tail, so it costs the router its tail and never its memory, and it closes
+        the descriptor when the last writer is gone."""
         self.close_write()
         self._thread.join(timeout=wait)
-        if self._thread.is_alive():
-            # A descendant still holds the write end:  the reader is stopped, and it closes
-            # the descriptor it owns as it goes.
-            self._stop.set()
-            self._thread.join(timeout=1.0)
         with self._lock:
             return bytes(self._buffer)
 
