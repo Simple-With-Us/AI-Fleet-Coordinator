@@ -198,7 +198,12 @@ def run_cmd(cmd: list[str], home: Path, repo: Path, cwd: str | None = None) -> N
     work = expand(cwd, home, repo) if cwd else str(repo)
     try:
         result = subprocess.run(
-            argv, cwd=work, capture_output=True, text=True, timeout=STEP_TIMEOUT, check=False,
+            argv,
+            cwd=work,
+            capture_output=True,
+            text=True,
+            timeout=STEP_TIMEOUT,
+            check=False,
             env={**os.environ, "HOME": str(home)},
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -272,7 +277,9 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
                 outcome = "restored the previous install"
             except (OSError, ValueError) as rexc:
                 outcome = f"RESTORE FAILED ({type(rexc).__name__}); backup at {backup}"
-            entry.update({"bad": head, "ok": False, "failed_at": int(time.time()), "error": str(exc)})
+            entry.update(
+                {"bad": head, "ok": False, "failed_at": int(time.time()), "error": str(exc)}
+            )
             log(home, f"FAILED {uid} at {head[:8]}: {exc}; {outcome}")
             failures += 1
         else:
