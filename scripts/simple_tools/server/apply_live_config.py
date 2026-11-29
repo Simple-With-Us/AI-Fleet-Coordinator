@@ -258,12 +258,16 @@ def main(argv: list[str] | None = None, out=sys.stdout) -> int:
     )
     ap.add_argument(
         "--seats",
-        default="",
+        default=None,
         help="seats-only run: copy exactly these seats' sections from the sample (e.g. WISE,ECHO for the Operator "
         "email-wake route) and nothing else: no default targets, no added sections",
     )
     args = ap.parse_args(argv)
-    extra = frozenset(s.strip().upper() for s in args.seats.split(",") if s.strip())
+    extra = frozenset(s.strip().upper() for s in (args.seats or "").split(",") if s.strip())
+    if args.seats is not None and not extra:
+        # `--seats ""` or an unset shell variable must not fall through to the bare default rollout.
+        print("refused:  --seats was given with no seat names", file=out)
+        return 2
     live_path, sample_path = Path(args.live), Path(args.sample)
     try:
         live, sample = (
