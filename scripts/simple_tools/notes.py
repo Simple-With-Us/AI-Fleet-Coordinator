@@ -1377,7 +1377,16 @@ def retry_rag_outbox(env: Mapping[str, Any]) -> dict:
             record = json.loads(process.stdout)
             summary = {
                 name: int(record.get(name, 0))
-                for name in ("verified", "pending", "superseded", "quarantined", "item_failed", "retryable", "permanent", "outcome-unknown")
+                for name in (
+                    "verified",
+                    "pending",
+                    "superseded",
+                    "quarantined",
+                    "item_failed",
+                    "retryable",
+                    "permanent",
+                    "outcome-unknown",
+                )
             }
             metadata = record.get("coding_metadata")
             if isinstance(metadata, dict):

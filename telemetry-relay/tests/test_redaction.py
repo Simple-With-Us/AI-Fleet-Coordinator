@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import re
 import ast
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -11,7 +11,7 @@ from pathlib import Path
 from relay_common import SCRIPTS, block, config_text
 
 sys.path.insert(0, str(SCRIPTS))
-from simple_tools.secretscan import scan, _PRIVATE_KEY_BODY
+from simple_tools.secretscan import _PRIVATE_KEY_BODY, scan
 
 
 def _canon(pattern: str) -> str:
@@ -40,17 +40,32 @@ def _secretscan_raw_patterns() -> list[str]:
     raw = [item[1:-1].replace('\\"', '"') for item in found]
     # Resolve the named compiled PEM grammar without executing scanner source.
     tree = ast.parse(src)
+
     def joined(node):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             return node.value
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
             return joined(node.left) + joined(node.right)
         raise ValueError("nonliteral scanner pattern")
-    assignments = [n for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "_PRIVATE_KEY_BODY" for t in n.targets)]
+
+    assignments = [
+        n
+        for n in tree.body
+        if isinstance(n, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "_PRIVATE_KEY_BODY" for t in n.targets)
+    ]
     if len(assignments) != 1:
         raise ValueError("missing named PEM pattern")
     call = assignments[0].value
-    if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute) or not isinstance(call.func.value, ast.Name) or call.func.value.id != "re" or call.func.attr != "compile" or len(call.args) != 1 or call.keywords:
+    if (
+        not isinstance(call, ast.Call)
+        or not isinstance(call.func, ast.Attribute)
+        or not isinstance(call.func.value, ast.Name)
+        or call.func.value.id != "re"
+        or call.func.attr != "compile"
+        or len(call.args) != 1
+        or call.keywords
+    ):
         raise ValueError("unexpected PEM pattern declaration")
     raw.append(joined(call.args[0]))
     return raw

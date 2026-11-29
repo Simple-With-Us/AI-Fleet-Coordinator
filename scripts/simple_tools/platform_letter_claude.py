@@ -765,7 +765,11 @@ def shown_title(
 
 
 def _reads_secret(line: str) -> bool:
-    return bool(re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", line)) or bool(secretscan.scan(line)) or any(secretscan.scan(word) for word in line.split(" "))
+    return (
+        bool(re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", line))
+        or bool(secretscan.scan(line))
+        or any(secretscan.scan(word) for word in line.split(" "))
+    )
 
 
 def _own_words(line: str, labels: Iterable[str]) -> str:
