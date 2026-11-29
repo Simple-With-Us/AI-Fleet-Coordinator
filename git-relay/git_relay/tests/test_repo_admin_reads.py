@@ -126,6 +126,25 @@ class RepoAdminReadTests(unittest.TestCase):
         self.assertEqual(client.calls[0][3], "owner-wide-bearer")
         self.assertEqual(out["total_count"], 2)
 
+    def test_repo_list_revokes_the_owner_wide_token_after_the_scan(self):
+        revoked = []
+
+        class Wide(Minter):
+            def token_for_owner_metadata(self, slug, repo):
+                return "owner-wide-bearer", 0
+
+            def revoke_installation_token(self, token):
+                revoked.append(token)
+                return True
+
+        client = Client({"total_count": 1, "repositories": [REPO_ITEM]})
+        ceiling = {**CEILING, "metadata": "read"}
+        handle = WorkflowVerbs.for_action(
+            client, Policy(ceiling, repos=(REPO,)), Wide(), "swu-wise", "wf_repo_list", REPO
+        )
+        handle.run("wf_repo_list", {"repo": REPO})
+        self.assertEqual(revoked, ["owner-wide-bearer"])
+
     def test_repo_list_keeps_the_seat_allowlist_with_the_owner_wide_token(self):
         class Wide(Minter):
             def token_for_owner_metadata(self, slug, repo):

@@ -2381,17 +2381,7 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             return self.bearer
         return token or self.bearer
 
-    def _installation_repositories(self):
-        # One bounded scan of the installation's pages, cached briefly per
-        # installation (see _INSTALLATION_REPOS_CACHE). Validation is unchanged
-        # and still fails closed; the seat filter runs per call in wf_repo_list.
-        now = time.monotonic()
-        key = hashlib.sha256(self.bearer.encode("utf-8")).hexdigest()
-        with _INSTALLATION_REPOS_CACHE_LOCK:
-            entry = _INSTALLATION_REPOS_CACHE.get(key)
-        if entry is not None and now - entry[0] < _INSTALLATION_REPOS_TTL_S:
-            return entry[1]
-        wide = self._owner_list_bearer()
+    def _scan_installation_pages(self, wide):
         rows = []
         upstream_page = 0
         exhausted = False
@@ -2437,6 +2427,27 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             exhausted = upstream_page * MAX_PAGE >= data["total_count"]
         if not exhausted:
             raise Refused("installation too large to filter to the seat's repositories")
+        return rows
+
+    def _installation_repositories(self):
+        # One bounded scan of the installation's pages, cached briefly per
+        # installation (see _INSTALLATION_REPOS_CACHE). Validation is unchanged
+        # and still fails closed; the seat filter runs per call in wf_repo_list.
+        now = time.monotonic()
+        key = hashlib.sha256(self.bearer.encode("utf-8")).hexdigest()
+        with _INSTALLATION_REPOS_CACHE_LOCK:
+            entry = _INSTALLATION_REPOS_CACHE.get(key)
+        if entry is not None and now - entry[0] < _INSTALLATION_REPOS_TTL_S:
+            return entry[1]
+        wide = self._owner_list_bearer()
+        try:
+            rows = self._scan_installation_pages(wide)
+        finally:
+            if wide != self.bearer:
+                try:
+                    self._elevation[0].revoke_installation_token(wide)
+                except Exception:
+                    pass
         with _INSTALLATION_REPOS_CACHE_LOCK:
             stale = [
                 k
