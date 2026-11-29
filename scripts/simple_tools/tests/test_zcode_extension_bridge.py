@@ -68,3 +68,35 @@ class AdapterTests(Test):
  def test_receipt_shape(self):
   for value in [None,[],1,'bad',{'state':[]},{'commandId':3}]:self.assertFalse(m.receipt_shape(value))
   self.assertTrue(m.receipt_shape({'state':'persisted','commandId':'fixture'}))
+
+class ReceiptTests(Test):
+ def reply(self,result):
+  from unittest.mock import patch
+  from types import SimpleNamespace
+  import json,stat
+  t,w=self.fixture()
+  class Socket:
+   def __enter__(self):return self
+   def __exit__(self,*a):pass
+   def settimeout(self,*a):pass
+   def connect(self,*a):pass
+   def sendall(self,*a):pass
+   def recv(self,*a):return (json.dumps(result)+'\n').encode()
+  nodes=[SimpleNamespace(st_mode=stat.S_IFDIR|0o700,st_uid=m.os.getuid()),SimpleNamespace(st_mode=stat.S_IFSOCK|0o600,st_uid=m.os.getuid())]
+  with patch.object(m.os,'lstat',side_effect=nodes):return m.deliver('/fixture/socket',t,w,'not-live',connect=lambda *a:Socket())
+ def test_live_identity_confirmed_and_mismatch_unknown(self):
+  import json
+  t,w=self.fixture();source='fixture-source';plugin=m.PLUGIN_ID
+  command='app-control-'+hashlib.sha256(json.dumps([source+':client:extension:'+plugin,w.wake_id],separators=(',',':')).encode()).hexdigest()
+  result=dict(state='persisted',commandId=command,sourceServerId=source,pluginId=plugin,wakeId=w.wake_id,sessionId=t.session_id)
+  self.assertEqual(self.reply(result).outcome,'sent')
+  for key in ('pluginId','wakeId','sessionId'):
+   self.assertEqual(self.reply({**result,key:'other'}).outcome,'unknown')
+ def test_pre_send_registry_failure_retries_without_attempt(self):
+  result=self.reply(dict(state='retry',code='owner-source-unavailable'))
+  self.assertEqual(result.outcome,'failed');self.assertEqual(result.code,WR.REGISTRY_UNAVAILABLE)
+ def test_missing_config_retryable_but_wrong_origin_refused(self):
+  from unittest.mock import patch
+  t,w=self.fixture()
+  with patch.object(m,'read_config',side_effect=FileNotFoundError):self.assertEqual(m.deliver('/none',t,w,'local').outcome,'failed')
+  self.assertEqual(m.deliver('/none',t,replace(w,require_generation=3),'local').outcome,'refused')

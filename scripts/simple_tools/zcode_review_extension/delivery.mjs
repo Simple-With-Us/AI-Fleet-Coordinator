@@ -39,7 +39,7 @@ export function makeDelivery({sessions,pluginId,target,journal,checkOwner}){
   const old=await journal.get(requestId);
   if(old){
    if(old.keyHash!==keyHash)throw Error('request-conflict');
-   if(await find(text,commandId)){await journal.settle?.(requestId,'persisted');return {state:'persisted',commandId,replayed:false};}
+   if(await find(text,commandId)){await journal.settle?.(requestId,'persisted');return {state:'persisted',commandId,replayed:false,sourceServerId:target.sourceServerId,pluginId,wakeId:requestId,sessionId:id()};}
    return {state:(await journal.outcome?.(requestId))==='rejected'?'rejected':'unknown',commandId,replayed:false};
   }
   await qualify();
@@ -54,7 +54,7 @@ export function makeDelivery({sessions,pluginId,target,journal,checkOwner}){
    if(result.requestId!==requestId||!sameRef(result.session,target)||
       result.operation?.commandId!==commandId||result.operation?.sessionId!==id()||
       !sameRef(result.operation?.session,target))return {state:'unknown',commandId,replayed:false};
-   if(await find(text,commandId)){await journal.settle?.(requestId,'persisted');return {state:'persisted',commandId,replayed:false};}
+   if(await find(text,commandId)){await journal.settle?.(requestId,'persisted');return {state:'persisted',commandId,replayed:false,sourceServerId:target.sourceServerId,pluginId,wakeId:requestId,sessionId:id()};}
    if(result.admission==='rejected')await journal.settle?.(requestId,'rejected');
    return {state:result.admission==='rejected'?'rejected':'unknown',commandId,replayed:false};
   }catch{return {state:'unknown',commandId,replayed:false}}

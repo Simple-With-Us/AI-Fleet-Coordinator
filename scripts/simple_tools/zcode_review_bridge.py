@@ -43,8 +43,8 @@ def read_config():
     return d
 
 
-def event_for(target, wake):
-    expected = read_config()
+def event_for(target, wake, expected=None):
+    expected = read_config() if expected is None else expected
     if (
         target is None
         or target.host != "mac"
@@ -74,9 +74,13 @@ def event_for(target, wake):
 
 def deliver(socket_path, target, wake, source_server_id, *, connect=socket.socket):
     try:
-        event = event_for(target, wake)
+        expected_config = read_config()
     except (ValueError, OSError, KeyError, TypeError):
-        return WR.Delivery("refused", "official-extension", code="review-target-config-target.json-unavailable")
+        return WR.Delivery("failed", "official-extension", code="review-target-config-target.json-unavailable")
+    try:
+        event = event_for(target, wake, expected_config)
+    except (ValueError, OSError, KeyError, TypeError):
+        return WR.Delivery("refused", "official-extension", code="native-exact-origin-required")
     # Directory custody prevents another OS user from reaching the local endpoint.
     try:
         parent = os.lstat(os.path.dirname(socket_path))
@@ -111,12 +115,16 @@ def deliver(socket_path, target, wake, source_server_id, *, connect=socket.socke
         if not receipt_shape(result):
             return WR.Delivery("unknown","official-extension",code="native-receipt-malformed")
         state = result.get("state")
+        if state == "retry" and result.get("code") == "owner-source-unavailable":
+            return WR.Delivery("failed", "official-extension", code=WR.REGISTRY_UNAVAILABLE)
+        identity_ok = (result.get("pluginId") == PLUGIN_ID and result.get("wakeId") == wake.wake_id
+            and result.get("sessionId") == target.session_id and isinstance(result.get("sourceServerId"),str) and bool(result.get("sourceServerId")))
         expected = (
             "app-control-"
             + hashlib.sha256(
                 json.dumps(
                     [
-                        source_server_id
+                        str(result.get("sourceServerId", ""))
                         + ":client:extension:fleet-review-alerts@fleet-local-alerts",
                         wake.wake_id,
                     ],
@@ -124,7 +132,7 @@ def deliver(socket_path, target, wake, source_server_id, *, connect=socket.socke
                 ).encode()
             ).hexdigest()
         )
-        if state == "persisted" and result.get("commandId") == expected:
+        if state == "persisted" and identity_ok and result.get("commandId") == expected:
             return WR.Delivery(
                 "sent", "official-extension", ack="confirmed", note="exact-command-row-persisted"
             )
