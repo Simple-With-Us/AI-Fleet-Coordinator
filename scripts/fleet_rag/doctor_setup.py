@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from . import core, recall_api
+from . import core, fleet_bearer, recall_api
 from .core import FleetRagError
 from .doctor import DIRECT_PATH_BLOCKED_DETAIL, _finalize_rows, _row
 
@@ -110,7 +110,7 @@ def _infisical_read_row(load_config: Callable[..., dict[str, str]]) -> dict:
         return _row(
             "FAIL",
             "infisical:read-keys",
-            str(exc)[:200],
+            str(exc)[:600],
             hint="fix the service-token scope or export QDRANT_* and TEI_* in the environment",
         )
     missing = [k for k in core.READ_KEYS if k not in cfg]
@@ -350,6 +350,81 @@ def setup_report(
         _ingest_lock_row(lock_path),
     ]
     return _finalize_rows(rows)
+
+
+def hosted_report(
+    env: dict[str, str] | None = None, verify: Callable[[], str] | None = None
+) -> dict:
+    """`recall doctor` default: the hosted route needs only a seat bearer.  Local-mode rows
+    (Infisical, Qdrant, TEI) are optional and live behind `recall doctor --local`.
+    `verify` asks the hosted server who this bearer is (one identities call) and returns the seat;
+    it raises FleetRagError when the server does not accept the bearer.  Without it the row only
+    says the bearer is present and well formed."""
+    env_map = dict(os.environ if env is None else env)
+    need = (
+        "a seat bearer is needed: set SIMPLE_TOOLS_BEARER to this seat's bearer, loaded from "
+        "your approved source"
+    )
+    try:
+        bearer = fleet_bearer.own_bearer(env_map)
+    except fleet_bearer.FleetError as exc:
+        bearer, need = "", f"{exc}; {need}"
+    if not bearer:
+        first = _row("FAIL", "hosted:seat-bearer", f"no seat bearer configured; {need}", hint=need)
+    elif not fleet_bearer_re().fullmatch(bearer):
+        first = _row(
+            "FAIL", "hosted:seat-bearer", f"configured value is not a bearer token; {need}",
+            hint=need,
+        )
+    else:
+        route = (env_map.get("SIMPLE_RECALL_REMOTE") or "").strip()
+        if route not in ("", "1"):
+            first = _row(
+                "WARN",
+                "hosted:seat-bearer",
+                "seat bearer present, but SIMPLE_RECALL_REMOTE is set to something other than 1, which keeps recall on the direct route",
+                hint="unset SIMPLE_RECALL_REMOTE (or set it to 1) to use hosted recall",
+            )
+        elif verify is None:
+            first = _row(
+                "OK", "hosted:seat-bearer", "seat bearer present and well formed (not verified)"
+            )
+        else:
+            try:
+                seat = verify()
+            except FleetRagError as exc:
+                first = _row(
+                    "FAIL",
+                    "hosted:seat-bearer",
+                    f"hosted verification failed: {str(exc)[:120]}",
+                    hint="if the cause above is a rejected credential, re-set SIMPLE_TOOLS_BEARER; "
+                    "otherwise check the network and retry",
+                )
+            else:
+                first = _row("OK", "hosted:seat-bearer", f"hosted server accepted the bearer (seat {seat})")
+    if (env_map.get("SIMPLE_RECALL_REMOTE") or "").strip() == "1" and (
+        env_map.get("SIMPLE_RECALL_REMOTE_WRITES") or ""
+    ) == "1":
+        writes = _row("OK", "hosted:contribute", "contribute, correct and retract enabled")
+    else:
+        writes = _row(
+            "WARN",
+            "hosted:contribute",
+            "writes off; to contribute, set SIMPLE_RECALL_REMOTE=1 and SIMPLE_RECALL_REMOTE_WRITES=1",
+            hint="to contribute, set SIMPLE_RECALL_REMOTE=1 and SIMPLE_RECALL_REMOTE_WRITES=1",
+        )
+    local = _row(
+        "SKIP",
+        "local:infisical-qdrant-tei",
+        "not needed by agents (optional local mode: recall doctor --local)",
+    )
+    return _finalize_rows([first, writes, local])
+
+
+def fleet_bearer_re():
+    import re
+
+    return re.compile(r"[A-Za-z0-9_\-]{20,200}")
 
 
 def format_platforms(report: dict) -> str:

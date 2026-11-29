@@ -669,8 +669,10 @@ def load_config(need_write: bool = False, extra: Iterable[str] = ()) -> dict[str
         raise FleetRagError(
             "missing credentials: "
             + ", ".join(missing)
-            + " (set them in the environment, or in the configured Infisical"
-            + ' project; see docs/RAG-FLEET-INFRA.md "Run your own")'
+            + ".  A seat bearer is needed: agents set SIMPLE_TOOLS_BEARER (loaded from"
+            + " their approved source) and use hosted recall, which needs no Infisical, Qdrant"
+            + " or embedder keys.  Only operators running a local corpus set these keys in the"
+            + ' environment or Infisical; see docs/RAG-FLEET-INFRA.md "Run your own"'
         )
     return cfg
 

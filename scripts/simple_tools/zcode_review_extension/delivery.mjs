@@ -24,8 +24,19 @@ export function makeDelivery({sessions,pluginId,target,journal,checkOwner}){
   return false;
  }
  async function qualify(){
-  const r=await sessions.readSession({sessionId:id(),view:'summary'});
-  if(!sameRef(r.summary?.session,target))throw Error('target-reference-mismatch');
+  if(typeof sessions.listSessions!=='function')throw Error('target-source-unavailable');
+  // Discovery reads the task tree, avoiding the host's legacy event-page parser.
+  // Replay the host-qualified project and require one complete exact reference.
+  let cursor,found=[],seen=new Set();
+  while(true){
+   const r=await sessions.listSessions({...(target.project?{project:{...target.project}}:{}),archived:'include',limit:200,...(cursor?{cursor}:{})});
+   if(!Array.isArray(r.sessions))throw Error('target-source-unavailable');
+   found.push(...r.sessions.filter(x=>x.session?.sessionId===id()).map(x=>x.session));
+   if(r.nextCursor===undefined||r.nextCursor===null){if(found.length!==1||!sameRef(found[0],target))throw Error('target-reference-mismatch');break;}
+   if(typeof r.nextCursor!=='string'||!r.nextCursor)throw Error('target-source-unavailable');
+   if(seen.has(r.nextCursor))throw Error('target-source-unavailable');
+   seen.add(r.nextCursor);cursor=r.nextCursor;
+  }
   await sessions.readRows({sessionId:id(),limit:1});
   return {target:{...target},readable:true,sendTested:false};
  }
