@@ -394,6 +394,13 @@ _REVIEWED_GENERIC_MATCHES: dict[tuple[str, str, str], frozenset[tuple[str, int, 
             ("assigned secret", 7067, 7093, 7075, 7093),
         }
     ),
+    (
+        "Simple-With-Us/AI-Fleet-Coordinator",
+        "git-relay/git_relay/tests/test_seat_policy_migrate.py",
+        # Mixed-auth seat-policy migration test candidate: one synthetic
+        # operator-token fixture; record seat-policy-migrate-test-match-pinned-review-20261129.json.
+        "dcfca57338cf40b6ea1660806bf751f7919066e1d6b251a3c4bdfdad79339a54",
+    ): frozenset({("assigned secret", 10506, 10548, 10516, 10548)}),
 }
 
 _GENERIC_ASSIGNMENTS = frozenset({"assigned credential", "assigned secret"})
