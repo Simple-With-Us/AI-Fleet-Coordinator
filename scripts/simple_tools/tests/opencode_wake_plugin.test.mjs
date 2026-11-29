@@ -114,12 +114,13 @@ test("enqueued_seen follows the event stream:  a fresh admit publishes it, a re-
   assert.equal(receipt(dir, "w1-fresh").enqueued_seen, true);
 });
 
-test("an unknown session is refused session-not-found and never prompted", async () => {
+test("an unknown session is refused session-not-found only with ownership proof, and never prompted", async () => {
   const { engine, prompts, dir } = harness();
+  engine.onEvent({ type: "session.created", data: { sessionID: SID } }); // this process knew it
   writeRequest(dir, request());
   await engine.tick();
   assert.equal(receipt(dir).status, "refused");
-  assert.equal(receipt(dir).code, "session-not-found");
+  assert.equal(receipt(dir).code, "session-not-found"); // owned and now gone: a real dead
   assert.equal(prompts.length, 0);
 });
 
@@ -260,6 +261,76 @@ test("start refuses an unusable inbox folder and stop stays safe", async () => {
   assert.throws(() => engine.start(), (err) => err && err.code === "ENOTDIR");
   assert.equal(engine.promptCapable(), false); // a start that threw replaced nothing
   await engine.stop(); // nothing was started, and stop must not throw either
+});
+
+test("a process that never saw the session leaves the request for its owner", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "wake-shared-"));
+  const logs = [];
+  const missing = {
+    get: async () => {
+      const err = new Error("session not found");
+      err.name = "NotFoundError";
+      throw err;
+    },
+    prompt: async () => {
+      throw new Error("a stranger must never prompt");
+    },
+  };
+  const stranger = createWake({ api: missing, inboxDir: dir, log: (kind, fields) => logs.push([kind, fields]) });
+  const prompts = [];
+  const owner = createWake({
+    api: {
+      get: async (sid) => (sid === SID ? CHAT : null),
+      prompt: async (input) => {
+        prompts.push(input);
+        return {
+          id: input.id,
+          sessionID: input.sessionID,
+          type: "user",
+          payload: { text: input.text, metadata: input.metadata },
+          delivery: input.delivery,
+          time: { created: 1 },
+        };
+      },
+    },
+    inboxDir: dir,
+  });
+  writeRequest(dir, request());
+  await stranger.tick();
+  assert.equal(existsSync(join(dir, "w1-abcdef.request.json")), true); // the request stays for its owner
+  assert.equal(existsSync(join(dir, "w1-abcdef.receipt.json")), false); // and no false dead is answered
+  assert.equal(prompts.length, 0);
+  assert.ok(logs.some(([kind]) => kind === "wake.not-mine"));
+  await owner.tick();
+  assert.equal(receipt(dir).status, "persisted"); // the owning process answers the same request
+  assert.equal(prompts.length, 1);
+  assert.equal(existsSync(join(dir, "w1-abcdef.request.json")), false);
+});
+
+test("only a process that saw the session may answer a definitive not-found", async () => {
+  const { engine, dir } = harness(); // no sessions: api.get says not-found for everything
+  writeRequest(dir, request());
+  await engine.tick();
+  assert.equal(existsSync(join(dir, "w1-abcdef.receipt.json")), false); // a stranger stays silent
+  assert.equal(existsSync(join(dir, "w1-abcdef.request.json")), true);
+  engine.onEvent({ type: "session.created", data: { sessionID: SID } }); // ownership proof arrives
+  await engine.tick();
+  const answer = receipt(dir);
+  assert.equal(answer.status, "refused");
+  assert.equal(answer.code, "session-not-found"); // an owner that watched it go can say dead
+  assert.equal(existsSync(join(dir, "w1-abcdef.request.json")), false);
+});
+
+test("ownership follows session events only, in both carried shapes", async () => {
+  const { engine, dir } = harness();
+  writeRequest(dir, request({ wake_id: "w2-upd", session_id: "ses_updated01" }), "w2-upd.request.json");
+  writeRequest(dir, request({ wake_id: "w3-msg", session_id: "ses_message01" }), "w3-msg.request.json");
+  engine.onEvent({ type: "session.updated", data: { info: { id: "ses_updated01" } } }); // the info shape
+  engine.onEvent({ type: "message.updated", data: { sessionID: "ses_message01" } }); // not a session event
+  await engine.tick();
+  assert.equal(receipt(dir, "w2-upd").code, "session-not-found"); // info-shape ownership counts
+  assert.equal(existsSync(join(dir, "w3-msg.receipt.json")), false); // a message event is not ownership
+  assert.equal(existsSync(join(dir, "w3-msg.request.json")), true);
 });
 
 test("wakeInboxDir honors OPENCODE_ROUTER_STATE and the default under HOME", () => {

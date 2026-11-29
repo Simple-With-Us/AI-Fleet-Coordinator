@@ -220,6 +220,23 @@ def state_dir(env: Mapping[str, str]) -> Path:
     return Path(base) / "wake-router" / "opencode"
 
 
+def _fsync_dir(folder: Path) -> None:
+    """Fsync a directory so a name linked or renamed into it survives a crash.
+
+    Best-effort:  a filesystem that cannot take it fails the same way the adapter's other
+    best-effort durability steps do, and the receipt/request protocol above it stays intact."""
+    try:
+        fd = os.open(folder, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
 def _private_dir(folder: Path) -> None:
     """Make this folder private, and every level of it that is missing.
 
@@ -778,6 +795,7 @@ def _native_deliver(
             out.flush()
             os.fsync(out.fileno())
         os.link(tmp_path, request_path)
+        _fsync_dir(folder)
     except FileExistsError:
         # A request for this same wake is still unanswered:  nothing new is written, so this is a
         # wait, and the router's busy retry asks again.
@@ -788,17 +806,24 @@ def _native_deliver(
         tmp_path.unlink(missing_ok=True)
     # The durable "the native route was used" marker, written after the request lands and never
     # removed by receipt consumption:  the child fallback is allowed only while nothing native
-    # was ever written for this wake, and this marker is what survives to say otherwise.
+    # was ever written for this wake, and this marker is what survives to say otherwise.  It is
+    # written with the same discipline as the request - private tmp name, fsync, atomic rename,
+    # directory fsync - because the duplicate-safety rule reads its existence after crashes:  a
+    # plain write_text could be lost by a crash that the request itself survives.
+    attempted_tmp = folder / (".%s.%d.atttmp" % (wake.wake_id, os.getpid()))
     try:
-        attempted = folder / ("%s.attempted" % wake.wake_id)
-        attempted.write_text(
-            json.dumps({"message_id": message_id, "session_id": session_id, "at": int(time.time())})
-            + "\n",
-            encoding="utf-8",
-        )
-        os.chmod(attempted, 0o600)
+        fd = os.open(attempted_tmp, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w") as out:
+            out.write(
+                json.dumps({"message_id": message_id, "session_id": session_id, "at": int(time.time())})
+                + "\n"
+            )
+            out.flush()
+            os.fsync(out.fileno())
+        os.rename(attempted_tmp, folder / ("%s.attempted" % wake.wake_id))
+        _fsync_dir(folder)
     except OSError:
-        pass
+        attempted_tmp.unlink(missing_ok=True)
 
     try:
         await_seconds = int(config.get("native_await_seconds") or _NATIVE_AWAIT_SECONDS)

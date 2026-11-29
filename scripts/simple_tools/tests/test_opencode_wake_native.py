@@ -316,6 +316,28 @@ class NativeRouteTests(NativeBase):
         self.assertEqual(second.outcome, "unknown")
         self.assertEqual(len(self.calls), 0)
 
+    def test_the_attempted_marker_is_atomic_fsynced_and_complete(self):
+        self._marker()  # a live capable engine, so the native request path runs
+        wake = self._wake()
+        delivery = self._native(wake=wake, config={"native_await_seconds": 2})
+        self.assertEqual(delivery.outcome, "unknown")  # no engine answers; the request waits
+        marker = self.inbox / ("w1-abcdef.attempted")
+        # A plain read parses whole:  the tmp+fsync+rename write never leaves a truncated marker.
+        body = json.loads(marker.read_text())
+        self.assertEqual(body["message_id"], opencode_wake._wake_message_id(wake))
+        self.assertEqual(body["session_id"], SID)
+        self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+        # No private tmp sibling is left behind.
+        self.assertEqual([p.name for p in self.inbox.glob("*.atttmp")], [])
+
+    def test_a_leftover_attempted_tmp_name_is_not_outstanding(self):
+        # A crash before the rename leaves only the private tmp name:  it is not the marker, so
+        # it neither blocks the fallback nor counts as proof - the fresh-receipt and archive
+        # signals cover the real evidence.
+        (self.inbox / (".w1-abcdef.%d.atttmp" % os.getpid())).write_text("partial")
+        self._remove_marker()
+        self.assertFalse(opencode_wake._native_outstanding(self.env, "w1-abcdef"))
+
     def test_a_fresh_receipt_is_outstanding_even_without_the_marker(self):
         # The crash window the review closed:  the request linked, the engine persisted and
         # removed it, and the writer died before the attempted marker landed.  The receipt the

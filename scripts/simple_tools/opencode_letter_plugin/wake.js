@@ -37,7 +37,11 @@
 //                re-present does not.
 //     refused    a definite pre-send rejection:  bad-request, session-not-found,
 //                session-archived, session-subagent, workspace-mismatch.  prompt was never
-//                reached.
+//                reached.  session-not-found is answered only on ownership proof (the session
+//                came through this process's own handles or its own event stream);  without it
+//                the request stays in the folder for the owning process, and a wake whose
+//                session simply does not exist ends through the adapter's await as unknown
+//                rather than as a dead answer from a stranger.
 //     conflict   prompt refused the id (the 409 path), or the returned row is not this request's
 //                content.  Something was persisted under that id, so the adapter records
 //                delivered-null (the router's `unknown` outcome), and never falls back or retries.
@@ -136,6 +140,7 @@ function writeReceipt(dir, wakeId, receipt) {
 export function createWake({ api, log = () => {}, inboxDir, pollMs = POLL_MS } = {}) {
   const dir = inboxDir || wakeInboxDir();
   const seen = new Set(); // "sessionID\ninboxID" of session.inbox.enqueued events, for enqueued_seen
+  const owned = new Set(); // session ids this process's own event stream carried:  ownership proof
   let timer = null;
 
   function note(kind, fields) {
@@ -153,11 +158,19 @@ export function createWake({ api, log = () => {}, inboxDir, pollMs = POLL_MS } =
 
   // The event stream the letter engine already subscribes to feeds this too:  a fresh admit
   // publishes session.inbox.enqueued with the caller-fixed id, a re-present does not, which is
-  // what lets a receipt say which of the two a success was.
+  // what lets a receipt say which of the two a success was.  Every session.* event also records
+  // ownership:  this folder is shared by every OpenCode process using the same state dir, and a
+  // process may answer a definitive session-not-found only for a session it has positive
+  // knowledge of - one its own event stream carried.  A process that never saw the session
+  // cannot tell "deleted" from "owned by another process sharing this inbox".
   function onEvent(event) {
     if (!event || typeof event !== "object") return;
-    if (event.type !== "session.inbox.enqueued") return;
     const data = event.data && typeof event.data === "object" ? event.data : {};
+    if (String(event.type || "").startsWith("session.")) {
+      const sid = text(data.sessionID) || text(data.info && data.info.id);
+      if (sid) owned.add(sid);
+    }
+    if (event.type !== "session.inbox.enqueued") return;
     if (text(data.sessionID) && text(data.inboxID)) remember(data.sessionID + "\n" + data.inboxID);
   }
 
@@ -172,6 +185,14 @@ export function createWake({ api, log = () => {}, inboxDir, pollMs = POLL_MS } =
     }
   }
 
+  // Answers a request, or returns null when this process has no positive knowledge of the
+  // session:  the request then stays in the folder for the process that owns it (or for the
+  // adapter's own await to end as the safe unknown).  A definitive session-not-found is answered
+  // only on ownership proof:  api.get succeeded through one of this process's own handles (the
+  // session is on a server this process is attached to), or this process's event stream carried
+  // the session and it is gone now (a deletion is visible to every attached process, so an
+  // owner that watched it can say dead).  Any other process must stay silent:  it cannot tell a
+  // deleted session from one another OpenCode process sharing this inbox owns.
   async function answer(request) {
     const wakeId = request.wake_id;
     const sessionId = request.session_id;
@@ -196,11 +217,16 @@ export function createWake({ api, log = () => {}, inboxDir, pollMs = POLL_MS } =
     try {
       session = await api.get(sessionId);
     } catch (err) {
-      if (/not.?found/i.test(String((err && err.name) || "") + " " + String((err && err.message) || "")))
-        return { ...base, status: "refused", code: "session-not-found" };
+      if (/not.?found/i.test(String((err && err.name) || "") + " " + String((err && err.message) || ""))) {
+        if (owned.has(sessionId)) return { ...base, status: "refused", code: "session-not-found" };
+        return null; // not this process's session to pronounce dead
+      }
       return { ...base, status: "error", error: String((err && err.name) || "error").slice(0, 80) };
     }
-    if (!session || typeof session !== "object") return { ...base, status: "refused", code: "session-not-found" };
+    if (!session || typeof session !== "object") {
+      if (owned.has(sessionId)) return { ...base, status: "refused", code: "session-not-found" };
+      return null;
+    }
     if (session.time && session.time.archived) return { ...base, status: "refused", code: "session-archived" };
     if (session.parentID) return { ...base, status: "refused", code: "session-subagent" }; // a chat another chat started
 
@@ -286,6 +312,13 @@ export function createWake({ api, log = () => {}, inboxDir, pollMs = POLL_MS } =
           error: String((err && err.name) || "error").slice(0, 80),
           at: Date.now(),
         };
+      }
+      if (receipt === null) {
+        // Another process sharing this inbox may own the session:  the request stays, unanswered
+        // by us, for its owner's next poll.  If no owner exists the adapter's own await ends the
+        // wake as unknown, which is the safe direction next to a false dead.
+        note("not-mine", { wake_id: request.wake_id || wakeId });
+        return;
       }
     }
     // The receipt is written under the request file's own name when the body's id is not one:

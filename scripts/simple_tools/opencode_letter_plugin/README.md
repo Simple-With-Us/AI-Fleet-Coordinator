@@ -93,7 +93,12 @@ refuses to confirm it (a `conflict`, `prompt-identity-mismatch`).  `enqueued_see
 re-present does not.  A return that is not the pinned row at all (void, or an id that is not the
 request's) is `error` (`unverified-return`), not a confirmation.  `refused` carries a pre-send
 code only (`bad-request`, `session-not-found`, `session-archived`, `session-subagent`,
-`workspace-mismatch` - prompt was never reached).  Every uncertain outcome - conflict, error, a
+`workspace-mismatch` - prompt was never reached).  `session-not-found` is answered only on
+ownership proof:  the folder is shared by every OpenCode process using the same state dir, so a
+process answers a definitive dead only for a session its own handles returned or its own event
+stream carried.  Without that proof the request stays in the folder for the owning process, and
+a wake whose session exists nowhere ends through the adapter's await as `unknown` rather than as
+a stranger's dead answer.  Every uncertain outcome - conflict, error, a
 receipt that does not match the request, no receipt in time - is the router's own `unknown`
 outcome:  delivered null, final, kept visible, never retried and never fallen back from.
 
