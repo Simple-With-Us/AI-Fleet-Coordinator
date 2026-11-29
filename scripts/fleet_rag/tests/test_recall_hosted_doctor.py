@@ -39,6 +39,7 @@ class HostedReport(unittest.TestCase):
         row = rows(rep)["hosted:seat-bearer"]
         self.assertEqual(row["status"], "FAIL")
         self.assertIn("seat bearer is needed", row["hint"])
+        self.assertIn("SIMPLE_TOOLS_BEARER", row["detail"])  # visible without --json
         self.assertIn("SIMPLE_TOOLS_BEARER", row["hint"])
 
     def test_bearer_present_ok_and_writes_hint(self):
@@ -48,6 +49,7 @@ class HostedReport(unittest.TestCase):
         self.assertEqual(r["hosted:seat-bearer"]["status"], "OK")
         self.assertEqual(r["hosted:contribute"]["status"], "WARN")
         self.assertIn("SIMPLE_RECALL_REMOTE_WRITES=1", r["hosted:contribute"]["hint"])
+        self.assertIn("SIMPLE_RECALL_REMOTE_WRITES=1", r["hosted:contribute"]["detail"])
         self.assertIn("not needed by agents", r["local:infisical-qdrant-tei"]["detail"])
 
     def test_remote_switched_off_does_not_claim_hosted_works(self):

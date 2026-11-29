@@ -370,10 +370,11 @@ def hosted_report(
     except fleet_bearer.FleetError as exc:
         bearer, need = "", f"{exc}; {need}"
     if not bearer:
-        first = _row("FAIL", "hosted:seat-bearer", "no seat bearer configured", hint=need)
+        first = _row("FAIL", "hosted:seat-bearer", f"no seat bearer configured; {need}", hint=need)
     elif not fleet_bearer_re().fullmatch(bearer):
         first = _row(
-            "FAIL", "hosted:seat-bearer", "configured value is not a bearer token", hint=need
+            "FAIL", "hosted:seat-bearer", f"configured value is not a bearer token; {need}",
+            hint=need,
         )
     else:
         if (env_map.get("SIMPLE_RECALL_REMOTE") or "").strip() == "0":
@@ -408,7 +409,7 @@ def hosted_report(
         writes = _row(
             "WARN",
             "hosted:contribute",
-            "writes off",
+            "writes off; to contribute, set SIMPLE_RECALL_REMOTE=1 and SIMPLE_RECALL_REMOTE_WRITES=1",
             hint="to contribute, set SIMPLE_RECALL_REMOTE=1 and SIMPLE_RECALL_REMOTE_WRITES=1",
         )
     local = _row(
