@@ -139,7 +139,9 @@ def _eligible_findings(boundary, row, wake_id, message_id):
     if any(b <= a for a, b in zip(ids, ids[1:])):
         return False
     event_id = row.get("event_id")
-    if event_id != ("c%d" % ids[-1] if kind == FINDINGS_KIND else "ci" + "+".join(str(i) for i in ids)):
+    if event_id != (
+        "c%d" % ids[-1] if kind == FINDINGS_KIND else "ci" + "+".join(str(i) for i in ids)
+    ):
         return False
     if len(heads) != 1:
         return False
@@ -167,29 +169,51 @@ def _eligible_findings(boundary, row, wake_id, message_id):
 
 def _eligible_blocker(boundary, row, wake_id, message_id):
     observation = row.get("observation")
-    if "members" in row or not isinstance(observation, dict) or set(observation) != {"head", "base", "blockers"}:
+    if (
+        "members" in row
+        or not isinstance(observation, dict)
+        or set(observation) != {"head", "base", "blockers"}
+    ):
         return False
     head, base, blockers = (observation[k] for k in ("head", "base", "blockers"))
-    if (not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40}", head)
-        or not isinstance(base, str) or not isinstance(blockers, list) or not blockers
-        or any(not isinstance(b, str) or b not in ("checks_failed", "changes_requested", "conflicts", "merge_gate") for b in blockers)
-        or len(set(blockers)) != len(blockers)):
+    if (
+        not isinstance(head, str)
+        or not re.fullmatch(r"[0-9a-f]{40}", head)
+        or not isinstance(base, str)
+        or not isinstance(blockers, list)
+        or not blockers
+        or any(
+            not isinstance(b, str)
+            or b not in ("checks_failed", "changes_requested", "conflicts", "merge_gate")
+            for b in blockers
+        )
+        or len(set(blockers)) != len(blockers)
+    ):
         return False
     if "conflicts" in blockers:
         if not re.fullmatch(r"[0-9a-f]{40}", base):
             return False
     elif base != "":
         return False
-    event_id = "mb" + head + ":" + (base + ":" if "conflicts" in blockers else "") + "+".join(blockers)
+    event_id = (
+        "mb" + head + ":" + (base + ":" if "conflicts" in blockers else "") + "+".join(blockers)
+    )
     semantic = "%s#%d:merge_blocked:%s:e0" % (row["repo"], row["number"], event_id)
     source_epoch = row.get("source_epoch")
-    return (row.get("event_id") == event_id
-        and type(source_epoch) in (int, float) and math.isfinite(source_epoch) and source_epoch > boundary["epoch"]
-        and type(row.get("epoch")) is int and row["epoch"] == 0
+    return (
+        row.get("event_id") == event_id
+        and type(source_epoch) in (int, float)
+        and math.isfinite(source_epoch)
+        and source_epoch > boundary["epoch"]
+        and type(row.get("epoch")) is int
+        and row["epoch"] == 0
         and wake_id == "ra-" + hashlib.sha256(semantic.encode()).hexdigest()[:24]
         and row.get("wake_id") == wake_id
-        and type(message_id) is int and message_id > 0
-        and type(row.get("message_id")) is int and row["message_id"] == message_id)
+        and type(message_id) is int
+        and message_id > 0
+        and type(row.get("message_id")) is int
+        and row["message_id"] == message_id
+    )
 
 
 def persisted_event(state, generation, boundary, head):
