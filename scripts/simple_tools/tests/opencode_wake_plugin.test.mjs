@@ -1,0 +1,281 @@
+// Tests for the OpenCode plugin wake engine (the native wake route's in-process half):
+// node --test scripts/simple_tools/tests/opencode_wake_plugin.test.mjs
+// The OpenCode side (session.get and session.prompt) is faked;  the inbox is a real temporary
+// folder, because the request/receipt protocol is the point.
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import { createWake, wakeInboxDir } from "../opencode_letter_plugin/wake.js";
+
+const SID = "ses_aaaaaaaaaaaaaaaaaaaaaaaaaa";
+const MID = "msg_wake_0123456789abcdef01234567";
+
+function harness({ sessions = {}, promptResult, promptError } = {}) {
+  const prompts = [];
+  const logs = [];
+  const api = {
+    get: async (sid) => {
+      if (!(sid in sessions)) {
+        const err = new Error("session not found");
+        err.name = "NotFoundError";
+        throw err;
+      }
+      return sessions[sid];
+    },
+    prompt: async (input) => {
+      prompts.push(input);
+      if (promptError) throw promptError;
+      if (promptResult) return typeof promptResult === "function" ? promptResult(input) : promptResult;
+      // The pinned return:  the durable SessionInbox.User row, after admission.
+      return {
+        id: input.id,
+        sessionID: input.sessionID,
+        type: "user",
+        payload: { text: input.text, metadata: input.metadata },
+        delivery: input.delivery,
+        time: { created: 1 },
+      };
+    },
+  };
+  const dir = mkdtempSync(join(tmpdir(), "wake-inbox-"));
+  const engine = createWake({ api, inboxDir: dir, log: (kind, fields) => logs.push([kind, fields]) });
+  return { engine, api, prompts, logs, dir };
+}
+
+function writeRequest(dir, body, name = "w1-abcdef.request.json") {
+  writeFileSync(join(dir, name), JSON.stringify(body) + "\n", { mode: 0o600 });
+}
+
+function request(overrides = {}) {
+  return {
+    wake_id: "w1-abcdef",
+    session_id: SID,
+    directory: "/fleet/work",
+    message_id: MID,
+    text: "[OpenCode wake] You were tagged in Zulip (wake id w1-abcdef).",
+    sent_at: 1,
+    ...overrides,
+  };
+}
+
+function receipt(dir, wakeId = "w1-abcdef") {
+  return JSON.parse(readFileSync(join(dir, `${wakeId}.receipt.json`), "utf8"));
+}
+
+const CHAT = { location: { directory: "/fleet/work" } };
+
+test("a request is answered persisted, with the caller-fixed id and queue delivery", async () => {
+  const { engine, prompts, dir } = harness({ sessions: { [SID]: CHAT } });
+  engine.promptCapable = () => true; // what start() sets when a loaded copy holds session.prompt
+  writeRequest(dir, request());
+  assert.equal(await engine.tick(), 1);
+  const answer = receipt(dir);
+  assert.equal(answer.status, "persisted");
+  assert.equal(answer.message_id, MID);
+  assert.equal(answer.session_id, SID);
+  assert.equal(answer.admitted_id, MID);
+  assert.equal(answer.delivery, "queue");
+  assert.equal(existsSync(join(dir, "w1-abcdef.request.json")), false); // the request is consumed
+  assert.equal(prompts.length, 1);
+  // The plugin-facing call (SessionPromptInput in the pinned client api.ts):  the caller-fixed id
+  // is `id`, the wake text is `text` - not the model-hook shape.
+  assert.deepEqual(prompts[0], {
+    sessionID: SID,
+    id: MID,
+    text: request().text,
+    metadata: { wake: "w1-abcdef", source: "wake-router" },
+    delivery: "queue",
+  });
+  // The liveness marker says the engine answers and can prompt.
+  const marker = JSON.parse(readFileSync(join(dir, "engine.json"), "utf8"));
+  assert.equal(marker.prompt, true);
+  assert.equal(marker.version, 1);
+});
+
+test("the marker carries the capability it is started with", async () => {
+  const { engine, dir } = harness();
+  engine.promptCapable = () => false;
+  await engine.tick(false);
+  assert.equal(JSON.parse(readFileSync(join(dir, "engine.json"), "utf8")).prompt, false);
+});
+
+test("enqueued_seen follows the event stream:  a fresh admit publishes it, a re-present does not", async () => {
+  const { engine, dir } = harness({ sessions: { [SID]: CHAT } });
+  writeRequest(dir, request());
+  await engine.tick();
+  assert.equal(receipt(dir).enqueued_seen, false); // no event arrived
+
+  writeRequest(dir, request({ wake_id: "w1-fresh" }), "w1-fresh.request.json");
+  engine.onEvent({ type: "session.inbox.enqueued", data: { sessionID: SID, inboxID: MID } });
+  await engine.tick();
+  assert.equal(receipt(dir, "w1-fresh").enqueued_seen, true);
+});
+
+test("an unknown session is refused session-not-found and never prompted", async () => {
+  const { engine, prompts, dir } = harness();
+  writeRequest(dir, request());
+  await engine.tick();
+  assert.equal(receipt(dir).status, "refused");
+  assert.equal(receipt(dir).code, "session-not-found");
+  assert.equal(prompts.length, 0);
+});
+
+test("an archived session is refused before prompt", async () => {
+  const sessions = { [SID]: { ...CHAT, time: { archived: 1700000000000 } } };
+  const { engine, prompts, dir } = harness({ sessions });
+  writeRequest(dir, request());
+  await engine.tick();
+  assert.equal(receipt(dir).code, "session-archived");
+  assert.equal(prompts.length, 0);
+});
+
+test("a chat another chat started is refused session-subagent", async () => {
+  const sessions = { [SID]: { ...CHAT, parentID: "ses_parent00000000000000000000" } };
+  const { engine, prompts, dir } = harness({ sessions });
+  writeRequest(dir, request());
+  await engine.tick();
+  assert.equal(receipt(dir).code, "session-subagent");
+  assert.equal(prompts.length, 0);
+});
+
+test("a directory that is not the session's own is refused workspace-mismatch", async () => {
+  const sessions = { [SID]: { location: { directory: "/elsewhere" } } };
+  const { engine, prompts, dir } = harness({ sessions });
+  writeRequest(dir, request());
+  await engine.tick();
+  assert.equal(receipt(dir).code, "workspace-mismatch");
+  assert.equal(prompts.length, 0);
+});
+
+test("a session that answers no directory is refused:  the binding check fails closed", async () => {
+  // Session.Info carries location.directory in both pinned versions, so its absence is a shape
+  // the source does not promise, and prompt is not called.
+  const { engine, prompts, dir } = harness({ sessions: { [SID]: { title: "BB: chat" } } });
+  writeRequest(dir, request());
+  await engine.tick();
+  assert.equal(receipt(dir).code, "workspace-mismatch");
+  assert.equal(prompts.length, 0);
+});
+
+test("a return that is not the pinned durable row is error, never persisted", async () => {
+  const { engine, dir } = harness({ sessions: { [SID]: CHAT }, promptResult: undefined });
+  // promptResult undefined keeps the default row;  a void return needs an explicit override:
+  writeRequest(dir, request());
+  await engine.tick();
+  assert.equal(receipt(dir).status, "persisted"); // control: the default row passes
+
+  const voidEngine = harness({ sessions: { [SID]: CHAT }, promptResult: () => undefined });
+  writeRequest(voidEngine.dir, request());
+  await voidEngine.engine.tick();
+  const answer = receipt(voidEngine.dir);
+  assert.equal(answer.status, "error");
+  assert.equal(answer.error, "unverified-return");
+
+  const bareId = harness({ sessions: { [SID]: CHAT }, promptResult: (input) => ({ id: input.id }) });
+  writeRequest(bareId.dir, request());
+  await bareId.engine.tick();
+  assert.equal(receipt(bareId.dir).status, "conflict"); // the row is not this request's content
+});
+
+test("a re-presented row with other words is a conflict, not a confirmation", async () => {
+  // The wake id was already used with a different text:  reconcile re-presents that row (it
+  // matches on session and type, not text), so the content check is what refuses to confirm it.
+  const prior = (input) => ({
+    id: input.id,
+    sessionID: input.sessionID,
+    type: "user",
+    payload: { text: "the earlier words", metadata: {} },
+    delivery: "queue",
+  });
+  const { engine, dir } = harness({ sessions: { [SID]: CHAT }, promptResult: prior });
+  writeRequest(dir, request());
+  await engine.tick();
+  const answer = receipt(dir);
+  assert.equal(answer.status, "conflict");
+  assert.equal(answer.code, "prompt-identity-mismatch");
+});
+
+test("a conflicting id is a conflict receipt, not a retry", async () => {
+  const err = new Error("Prompt message ID conflicts with an existing durable record");
+  err.name = "PromptConflictError";
+  const { engine, dir } = harness({ sessions: { [SID]: CHAT }, promptError: err });
+  writeRequest(dir, request());
+  await engine.tick();
+  const answer = receipt(dir);
+  assert.equal(answer.status, "conflict");
+  assert.equal(answer.code, "prompt-id-conflict");
+});
+
+test("any other prompt failure is an error receipt", async () => {
+  const { engine, dir } = harness({ sessions: { [SID]: CHAT }, promptError: new Error("boom") });
+  writeRequest(dir, request());
+  await engine.tick();
+  assert.equal(receipt(dir).status, "error");
+});
+
+test("a malformed request is refused bad-request and prompt is never reached", async () => {
+  const { engine, prompts, dir } = harness({ sessions: { [SID]: {} } });
+  writeRequest(dir, request({ session_id: "not-a-session" }));
+  await engine.tick();
+  assert.equal(receipt(dir).code, "bad-request");
+  writeRequest(dir, request({ wake_id: "w1-empty", text: "" }), "w1-empty.request.json");
+  await engine.tick();
+  assert.equal(receipt(dir, "w1-empty").code, "bad-request");
+  assert.equal(prompts.length, 0);
+});
+
+test("an unreadable request file is answered bad-request and removed", async () => {
+  const { engine, dir } = harness();
+  writeFileSync(join(dir, "w1-junk.request.json"), "{not json", { mode: 0o600 });
+  await engine.tick();
+  assert.equal(receipt(dir, "w1-junk").code, "bad-request");
+  assert.equal(existsSync(join(dir, "w1-junk.request.json")), false);
+});
+
+test("a wake id that is not one is never a receipt path", async () => {
+  const { engine, dir } = harness({ sessions: { [SID]: {} } });
+  // The file's own name fails the id rule:  it is dropped, and no receipt is written.
+  writeFileSync(join(dir, "..%2f.request.json"), JSON.stringify(request()), { mode: 0o600 });
+  await engine.tick();
+  assert.equal(readdirSync(dir).filter((n) => n.endsWith(".receipt.json")).length, 0);
+  assert.equal(existsSync(join(dir, "..%2f.request.json")), false);
+  // A well-named file whose body names another wake keeps the file's name for the receipt.
+  writeRequest(dir, request({ wake_id: "../escape" }), "w1-safe.request.json");
+  await engine.tick();
+  const answer = receipt(dir, "w1-safe");
+  assert.equal(answer.code, "bad-request");
+  assert.equal(answer.wake_id, "w1-safe");
+  assert.equal(existsSync(join(dir, "..", "escape.receipt.json")), false);
+});
+
+test("wakeInboxDir honors OPENCODE_ROUTER_STATE and the default under HOME", () => {
+  assert.equal(
+    wakeInboxDir({ OPENCODE_ROUTER_STATE: "/tmp/state-x" }),
+    join("/tmp/state-x", "wake-inbox"),
+  );
+  const fallback = wakeInboxDir({});
+  assert.match(fallback, /wake-router\/opencode\/wake-inbox$/);
+});
+
+test("stop removes the liveness marker", async () => {
+  const { engine, dir } = harness();
+  engine.start(() => true);
+  assert.equal(existsSync(join(dir, "engine.json")), true);
+  await engine.stop();
+  assert.equal(existsSync(join(dir, "engine.json")), false);
+});
+
+test("only complete request files are picked up:  tmp and foreign names are left alone", async () => {
+  const { engine, prompts, dir } = harness({ sessions: { [SID]: CHAT } });
+  writeFileSync(join(dir, ".w1-abcdef.999.reqtmp"), '{"wake_id": "w1-abcdef", "session_', { mode: 0o600 });
+  writeFileSync(join(dir, "notes.txt"), "not a request", { mode: 0o600 });
+  writeFileSync(join(dir, "w1-abcdef.receipt.last"), "{}", { mode: 0o600 });
+  assert.equal(await engine.tick(), 0);
+  assert.equal(prompts.length, 0);
+  assert.equal(readdirSync(dir).filter((n) => n.endsWith(".receipt.json")).length, 0);
+  assert.equal(existsSync(join(dir, ".w1-abcdef.999.reqtmp")), true);
+  assert.equal(existsSync(join(dir, "notes.txt")), true);
+});

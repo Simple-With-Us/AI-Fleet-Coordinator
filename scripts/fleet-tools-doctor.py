@@ -212,6 +212,7 @@ SHIPPED_EXACT = frozenset(
         "scripts/simple_tools/registry_export_reader.mjs",
         # AFC-564:  mirrors the release EXACT entry for the OpenCode letter plugin.
         "scripts/simple_tools/opencode_letter_plugin/index.js",
+        "scripts/simple_tools/opencode_letter_plugin/wake.js",
         # AFC-665:  mirror the release EXACT entry for the AG wake bridge (the receiver the seat's http
         # routine POSTs to).  The ZC bridge retired on Nov 21, 2026 and its entry went with it.
         "scripts/ag-wake-bridge",
