@@ -74,6 +74,8 @@ MAC_CLI_SEATS = frozenset(
 
 
 def target(seat: str, extra: frozenset[str] = frozenset()) -> bool:
+    if extra:  # seats-only run: exactly the named seats, none of the default targets
+        return seat in extra
     return (
         seat == "JET"
         or seat.startswith("GB-")
@@ -142,7 +144,7 @@ def merge(
     live file lacks.  A table name is as its header writes it:  `seat.JET`, `notes_queue`."""
     _, sample_blocks = blocks(sample)
     replace = {name: body for name, body in sample_blocks if _seat(name) and target(_seat(name), extra)}
-    add_only = {name: body for name, body in sample_blocks if name in ADD_ONLY}
+    add_only = {} if extra else {name: body for name, body in sample_blocks if name in ADD_ONLY}
     preamble, live_blocks = blocks(live)
     changes: dict[str, list[str]] = {}
     seen: set[str] = set()
@@ -255,8 +257,8 @@ def main(argv: list[str] | None = None, out=sys.stdout) -> int:
     ap.add_argument(
         "--seats",
         default="",
-        help="comma-separated extra seats to copy from the sample for this run only (opt-in, e.g. WISE,ECHO "
-        "for the Operator email-wake route); the default targets are unchanged",
+        help="seats-only run: copy exactly these seats' sections from the sample (e.g. WISE,ECHO for the Operator "
+        "email-wake route) and nothing else: no default targets, no added sections",
     )
     args = ap.parse_args(argv)
     extra = frozenset(s.strip().upper() for s in args.seats.split(",") if s.strip())
