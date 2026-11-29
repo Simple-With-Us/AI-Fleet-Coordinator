@@ -620,13 +620,19 @@ def source_event(value, wake):
             return None
     elif kind == "merge_blocked":
         o = value.get("observation")
-        if not isinstance(o, dict) or set(o) not in ({"head", "base", "blockers"}, {"head", "base", "blockers", "sources"}):
+        if not isinstance(o, dict) or set(o) not in (
+            {"head", "base", "blockers"},
+            {"head", "base", "blockers", "sources"},
+        ):
             return None
         if "sources" in o:
             sources = o["sources"]
             if not isinstance(sources, dict) or set(sources) != {"checks", "reviews"}:
                 return None
-            if any(not isinstance(v, list) or (v and not _findings_members_valid(v)) for v in sources.values()):
+            if any(
+                not isinstance(v, list) or (v and not _findings_members_valid(v))
+                for v in sources.values()
+            ):
                 return None
         head, base_sha, blockers = o["head"], o["base"], o["blockers"]
         if (
@@ -704,6 +710,7 @@ def source_event(value, wake):
             "blockers": list(proof["observation"]["blockers"]),
         }
     import copy
+
     if "observation" in proof:
         proof["observation"] = copy.deepcopy(proof["observation"])
     return proof
@@ -780,6 +787,33 @@ class Delivery:
     ack: str = "unknown"
     code: str = ""
     note: str = ""
+
+
+def delivery_after_nonzero_exit(
+    code: str,
+    *,
+    landed: bool,
+    landed_note: str,
+    route: str = "wake",
+) -> Delivery:
+    """The delivery a platform records after its CLI child exited nonzero.
+
+    A nonzero exit says the CLI could not finish; it does not say the wake did not land.  A
+    platform that can show the wake was accepted into the chat (`landed`) passes True, and
+    the delivery is then `sent` with an unknown ack:  the hand-over happened, and only the
+    turn's own outcome is still unknown.  Without that evidence the exit stays a refusal,
+    exactly as before.
+
+    This is the one rule every platform shares, so a platform that grows the evidence calls
+    this and never writes its own copy of the decision.  `landed_note` names the evidence in
+    the receipt, so a receipt says which proof carried it and which code the child left
+    behind.  A `refused` delivery is never retried and a `sent` delivery is never repeated,
+    so this decision never changes what happens next:  only what the receipt says about a
+    delivery that already happened.
+    """
+    if landed:
+        return Delivery("sent", route, ack="unknown", note="%s:%s" % (landed_note, code))
+    return Delivery("refused", route, code=code)
 
 
 @dataclass(frozen=True)

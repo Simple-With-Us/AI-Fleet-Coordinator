@@ -12,6 +12,8 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -120,18 +122,28 @@ class Base(unittest.TestCase):
         )
         con.commit()
         con.close()
+        # The runtime's own transcript table is always there:  it is the store the runtime
+        # keeps every message in, and the evidence read checks its columns before it runs.
+        con = sqlite3.connect(self.store)
+        self._create_message_table(con)
+        con.commit()
+        con.close()
         self.calls: list[list[str]] = []
         self.inputs: list[str] = []
+        self._msg_seq = 0
         fake_bin = self.home / "bin" / "mcode"
         minimax_wake._private_dir(fake_bin.parent)
         fake_bin.write_text("#!/bin/sh\nexit 0\n")
         fake_bin.chmod(0o755)
         self.env["MCODE_BIN"] = str(fake_bin)
 
-    def _runner(self, exit_code: int = 0, timeout: bool = False, interrupt: bool = False):
+    def _runner(self, exit_code: int = 0, timeout: bool = False, interrupt: bool = False,
+                stderr: bytes = b"", on_run=None):
         """The `mcode` child, faked:  the argv and the prompt it was given are kept.
 
-        It is the module's one runner seam, so a stub here replaces the whole run."""
+        It is the module's one runner seam, so a stub here replaces the whole run.  `on_run`
+        runs while the child runs, which is where the runtime writes the prompt row:  a row
+        written before the attempt started is not evidence of this attempt."""
 
         def runner(argv, **kwargs):
             self.calls.append(list(argv))
@@ -139,13 +151,77 @@ class Base(unittest.TestCase):
             self.inputs.append(
                 payload.decode("utf-8") if isinstance(payload, bytes) else payload
             )
+            if on_run is not None:
+                on_run()
             if interrupt:
                 raise KeyboardInterrupt()
             if timeout:
                 raise subprocess.TimeoutExpired(cmd="mcode", timeout=kwargs.get("timeout") or 0)
-            return SimpleNamespace(returncode=exit_code)
+            return SimpleNamespace(returncode=exit_code, stderr=stderr)
 
         return runner
+
+    def _write_mcode(self, body: str) -> None:
+        """The `mcode` child, as a script that does exactly what it says."""
+        path = self.home / "bin" / "mcode"
+        path.write_text("#!/bin/sh\n" + body)
+        path.chmod(0o755)
+
+    #: The runtime's own transcript table, as the live store has it:  the DDL and the
+    #: indexes were read back from the runtime's own SQLite file, so the fixture proves the
+    #: contract against the real shape instead of an invented one.
+    MESSAGE_TABLE_DDL = (
+        "CREATE TABLE local_runtime_message_rows ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, msg_id TEXT NOT NULL, "
+        "role TEXT, turn_id TEXT, created_at_ms INTEGER NOT NULL, data_json TEXT NOT NULL, "
+        '"source" TEXT, "source_context_json" TEXT, UNIQUE(session_id, msg_id))'
+    )
+    MESSAGE_INDEX_DDL = (
+        "CREATE INDEX idx_local_runtime_message_rows_session_id "
+        "ON local_runtime_message_rows(session_id, id)",
+        "CREATE INDEX idx_local_runtime_message_rows_session_msg_id "
+        "ON local_runtime_message_rows(session_id, msg_id)",
+        "CREATE UNIQUE INDEX local_runtime_message_rows_session_message "
+        "ON local_runtime_message_rows(session_id, msg_id)",
+        "CREATE INDEX idx_local_runtime_message_rows_session_role_id "
+        "ON local_runtime_message_rows(session_id, role, id)",
+        "CREATE INDEX idx_local_runtime_message_rows_turn_source "
+        "ON local_runtime_message_rows(session_id, turn_id, role, id)",
+    )
+
+    def _create_message_table(self, con, ddl=None):
+        """The runtime's own message table, created once, with the store's own indexes."""
+        ddl = ddl or self.MESSAGE_TABLE_DDL
+        exists = con.execute(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'local_runtime_message_rows'"
+        ).fetchone()[0]
+        if exists:
+            return
+        con.execute(ddl)
+        for index in self.MESSAGE_INDEX_DDL:
+            con.execute(index)
+
+    def _add_transcript_row(self, session_id, content, role="user", raw=None):
+        """The runtime's own transcript:  a message row in this session carrying `content`.
+
+        The table is the runtime's own shape, so the fixture proves the contract against
+        the real one.  `raw` writes a row whose JSON cannot be read, which is what an
+        unfinished write looks like."""
+        con = sqlite3.connect(self.store)
+        self._create_message_table(con)
+        self._msg_seq += 1
+        payload = raw if raw is not None else json.dumps(
+            {"role": role, "msg_content": content, "source": "api"}
+        )
+        con.execute(
+            "INSERT INTO local_runtime_message_rows "
+            "(session_id, msg_id, role, turn_id, created_at_ms, data_json, source) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (session_id, "msg-%d" % self._msg_seq, role, "turn-1", 1, payload, "api"),
+        )
+        con.commit()
+        con.close()
 
     def _wake(self, **fields):
         """The Wake the router would hand over, with the fields a test bends."""
@@ -188,7 +264,7 @@ class Base(unittest.TestCase):
 
     def _deliver_local(self, session_id=SID, wake=None, config=None, recheck=False,
                        exit_code=0, registry_rows=None, runner=None, timeout=False,
-                       real_runner=False):
+                       real_runner=False, stderr=b"", on_run=None):
         holding = _holding_row(session_id)
         rows = registry_rows or [holding]
         target = WR.Target(session_id=session_id, letter="CC", host="server", generation=2)
@@ -216,7 +292,10 @@ class Base(unittest.TestCase):
             chosen = (
                 minimax_wake._run_child
                 if real_runner
-                else (runner or self._runner(exit_code, timeout=timeout))
+                else (
+                    runner
+                    or self._runner(exit_code, timeout=timeout, stderr=stderr, on_run=on_run)
+                )
             )
             delivery = minimax_wake.deliver_local(
                 self.env,
@@ -356,6 +435,327 @@ class DeliverLocalTests(Base):
         delivery = self._deliver_local(exit_code=3)
         self.assertEqual(delivery.outcome, "refused")
         self.assertEqual(delivery.code, "wake-exit-3")
+
+    def test_nonzero_exit_with_the_prompt_in_the_transcript_is_sent(self):
+        """The runtime took the wake before the CLI gave up:  the receipt says delivered.
+
+        The CLI's exit is not the outcome.  A wake that reached the chat is `sent` with an
+        unknown ack, so the ledger stops calling a delivery that happened a dead one."""
+        wake = self._wake()
+        delivery = self._deliver_local(
+            wake=wake,
+            exit_code=4,
+            on_run=lambda: self._add_transcript_row(SID, minimax_wake.wake_text(wake)),
+        )
+        self.assertEqual(delivery.outcome, "sent")
+        self.assertEqual(delivery.ack, "unknown")
+        self.assertEqual(delivery.note, "minimax-prompt-persisted:wake-exit-4")
+        self.assertEqual(delivery.code, "")
+
+    def test_an_assistant_row_that_quotes_the_wake_is_not_evidence(self):
+        """Only a user turn is transport evidence:  an assistant quoting the id is not."""
+        wake = self._wake()
+        delivery = self._deliver_local(
+            wake=wake,
+            exit_code=4,
+            on_run=lambda: self._add_transcript_row(
+                SID, minimax_wake.wake_text(wake), role="assistant"
+            ),
+        )
+        self.assertEqual(delivery.outcome, "refused")
+        self.assertEqual(delivery.code, "wake-exit-4")
+
+    def test_a_row_without_the_message_id_is_not_evidence(self):
+        """Both identities must be there:  one wake id alone proves nothing."""
+        wake = self._wake()
+        delivery = self._deliver_local(
+            wake=wake,
+            exit_code=4,
+            on_run=lambda: self._add_transcript_row(
+                SID, "wake id %s and nothing else" % wake.wake_id
+            ),
+        )
+        self.assertEqual(delivery.outcome, "refused")
+
+    def test_a_row_in_another_session_is_not_evidence(self):
+        wake = self._wake()
+        delivery = self._deliver_local(
+            wake=wake,
+            exit_code=4,
+            on_run=lambda: self._add_transcript_row(
+                SID_OTHER, minimax_wake.wake_text(wake)
+            ),
+        )
+        self.assertEqual(delivery.outcome, "refused")
+
+    def test_the_exit_category_names_the_cause(self):
+        """The CLI's own line becomes the code:  diagnostic only, never the outcome."""
+        line = (
+            b"mcode exec failed: The run failed: Session already has an active Turn. "
+            b"Use queue send to deliver the message after it.. Retry after the connection "
+            b"recovers.\n"
+        )
+        delivery = self._deliver_local(exit_code=4, stderr=line)
+        self.assertEqual(delivery.code, "cli-active-turn")
+        self.assertEqual(delivery.outcome, "refused")
+
+    def test_the_exit_category_never_overrides_the_evidence(self):
+        wake = self._wake()
+        line = (
+            b"mcode exec failed: The run failed: Session already has an active Turn. "
+            b"Use queue send to deliver the message after it.. Retry after the connection "
+            b"recovers.\n"
+        )
+        delivery = self._deliver_local(
+            wake=wake,
+            exit_code=4,
+            stderr=line,
+            on_run=lambda: self._add_transcript_row(SID, minimax_wake.wake_text(wake)),
+        )
+        self.assertEqual(delivery.outcome, "sent")
+        self.assertEqual(delivery.note, "minimax-prompt-persisted:cli-active-turn")
+
+    def test_a_store_without_the_columns_the_evidence_reads_proves_nothing(self):
+        """The evidence is read off the store's own schema:  a store shaped differently
+        answers nothing, and nothing is never a delivery."""
+        wake = self._wake()
+        con = sqlite3.connect(self.store)
+        con.execute("DROP TABLE local_runtime_message_rows")
+        con.execute(
+            "CREATE TABLE local_runtime_message_rows ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, msg_id TEXT NOT NULL, "
+            "role TEXT, turn_id TEXT, created_at_ms INTEGER NOT NULL, payload TEXT NOT NULL)"
+        )
+        con.commit()
+        con.close()
+
+        def write_row():
+            con = sqlite3.connect(self.store)
+            con.execute(
+                "INSERT INTO local_runtime_message_rows "
+                "(session_id, msg_id, role, turn_id, created_at_ms, payload) "
+                "VALUES (?, 'msg-1', 'user', 'turn-1', 1, ?)",
+                (
+                    SID,
+                    json.dumps(
+                        {"role": "user", "msg_content": minimax_wake.wake_text(wake)}
+                    ),
+                ),
+            )
+            con.commit()
+            con.close()
+
+        delivery = self._deliver_local(wake=wake, exit_code=4, on_run=write_row)
+        self.assertEqual(delivery.outcome, "refused")
+        self.assertEqual(delivery.code, "wake-exit-4")
+
+    def test_a_row_the_runtime_cannot_read_is_skipped_and_the_next_row_still_counts(self):
+        """A row whose JSON is not readable says nothing, and it does not stop the rows
+        around it from being read."""
+        wake = self._wake()
+
+        def write_rows():
+            self._add_transcript_row(SID, "", raw="{not json")
+            self._add_transcript_row(SID, minimax_wake.wake_text(wake))
+
+        delivery = self._deliver_local(wake=wake, exit_code=4, on_run=write_rows)
+        self.assertEqual(delivery.outcome, "sent")
+        self.assertEqual(delivery.note, "minimax-prompt-persisted:wake-exit-4")
+
+    def test_a_longer_wake_id_is_not_this_wake(self):
+        """A longer id that only contains this one is not the identity."""
+        wake = self._wake()
+        content = "wake id %s9 and message id %d" % (wake.wake_id, wake.message_id)
+        delivery = self._deliver_local(
+            wake=wake,
+            exit_code=4,
+            on_run=lambda: self._add_transcript_row(SID, content),
+        )
+        self.assertEqual(delivery.outcome, "refused")
+
+    def test_a_longer_message_id_is_not_this_message(self):
+        """A longer number that only contains this one is not the identity."""
+        wake = self._wake()
+        content = "wake id %s and message id 1%d" % (wake.wake_id, wake.message_id)
+        delivery = self._deliver_local(
+            wake=wake,
+            exit_code=4,
+            on_run=lambda: self._add_transcript_row(SID, content),
+        )
+        self.assertEqual(delivery.outcome, "refused")
+
+    def test_a_prompt_the_runtime_wrote_before_this_attempt_is_still_evidence(self):
+        """The floor bounds the read, it does not hide the newest turn:  the prompt the
+        runtime already wrote is the newest user row, so it is in the window, and a wake
+        that landed is a landed wake."""
+        wake = self._wake()
+        self._add_transcript_row(SID, minimax_wake.wake_text(wake))
+        delivery = self._deliver_local(wake=wake, exit_code=4)
+        self.assertEqual(delivery.outcome, "sent")
+        self.assertEqual(delivery.note, "minimax-prompt-persisted:wake-exit-4")
+
+    def test_a_prompt_older_than_the_candidate_cap_is_not_evidence(self):
+        """The cap bounds what the evidence read may look at:  a prompt under that many
+        later turns is not found, and not found is a refusal that is never retried."""
+        wake = self._wake()
+
+        def write_rows():
+            self._add_transcript_row(SID, minimax_wake.wake_text(wake))
+            for n in range(minimax_wake.EVIDENCE_CANDIDATES):
+                self._add_transcript_row(SID, "a later turn %d" % n)
+
+        delivery = self._deliver_local(wake=wake, exit_code=4, on_run=write_rows)
+        self.assertEqual(delivery.outcome, "refused")
+        self.assertEqual(delivery.code, "wake-exit-4")
+
+    def test_the_evidence_read_is_served_by_the_index(self):
+        """The evidence read is an index range scan:  no table scan, and no sort."""
+        self._add_transcript_row(SID, "a turn")
+        con = sqlite3.connect(self.store)
+        plan = con.execute(
+            "EXPLAIN QUERY PLAN " + minimax_wake._evidence_query(), (SID, 0)
+        ).fetchall()
+        con.close()
+        text = " ".join(str(row[3]) for row in plan)
+        self.assertIn("USING INDEX", text)
+        self.assertNotIn("TEMP B-TREE", text)
+        self.assertNotIn("SCAN", text.replace("SEARCH", ""))
+
+    def test_a_chatty_child_costs_the_router_its_tail_and_not_its_memory(self):
+        """A verbose child's stderr is never held whole in the router.
+
+        The child's own error line is still found, because it is at the end of the output and
+        the end is what the tail keeps."""
+        self._write_mcode(
+            "i=0\n"
+            "while [ $i -lt 4000 ]; do\n"
+            "  printf 'noise noise noise noise noise noise noise noise\\n' >&2\n"
+            "  i=$((i+1))\n"
+            "done\n"
+            "printf '%s\\n' 'mcode exec failed: The run failed: Session already has an active"
+            " Turn. Use queue send to deliver the message after it.. Retry after the connection"
+            " recovers.' >&2\n"
+            "exit 4\n"
+        )
+        delivery = self._deliver_local(exit_code=4, real_runner=True)
+        self.assertEqual(delivery.code, "cli-active-turn")
+        self.assertEqual(delivery.outcome, "refused")
+
+    def test_a_cause_outside_the_bounded_tail_is_not_found(self):
+        """The tail is the window the cause is read from:  what fell out of it is no cause.
+
+        The cause is never guessed from what is left, so an unread cause is no code at all."""
+        self._write_mcode(
+            "printf '%s\\n' 'mcode exec failed: The run failed: Session already has an active"
+            " Turn. Use queue send to deliver the message after it.. Retry after the connection"
+            " recovers.' >&2\n"
+            "i=0\n"
+            "while [ $i -lt 4000 ]; do\n"
+            "  printf 'noise noise noise noise noise noise noise noise\\n' >&2\n"
+            "  i=$((i+1))\n"
+            "done\n"
+            "exit 4\n"
+        )
+        delivery = self._deliver_local(exit_code=4, real_runner=True)
+        self.assertEqual(delivery.code, "wake-exit-4")
+        self.assertEqual(delivery.outcome, "refused")
+
+    def test_the_runner_returns_a_bounded_stderr(self):
+        """The runner hands back the tail of the child's stderr, never the whole of it."""
+        self._write_mcode(
+            "i=0\n"
+            "while [ $i -lt 4000 ]; do\n"
+            "  printf 'noise noise noise noise noise noise noise noise\\n' >&2\n"
+            "  i=$((i+1))\n"
+            "done\n"
+            "exit 4\n"
+        )
+        proc = minimax_wake._run_child(
+            [str(self.home / "bin" / "mcode")],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            stderr_tail=minimax_wake.OUTPUT_SCAN_CAP,
+            timeout=30,
+        )
+        self.assertEqual(proc.returncode, 4)
+        self.assertLessEqual(len(proc.stderr), minimax_wake.OUTPUT_SCAN_CAP)
+        self.assertGreater(len(proc.stderr), 0)
+
+    def test_a_descendant_holding_the_pipe_does_not_outlive_the_delivery(self):
+        """A child that leaves a descendant holding the pipe never ends the pipe.
+
+        The reader must not be left blocked inside it, and the descriptor it owns must not
+        outlive it, so one delivery cannot keep a thread and an fd for the life of the
+        router process."""
+        self._write_mcode("(sleep 30) 2>&2 >/dev/null &\nexit 4\n")
+        started = time.monotonic()
+        delivery = self._deliver_local(real_runner=True)
+        took = time.monotonic() - started
+        self.assertEqual(delivery.code, "wake-exit-4")
+        alive = [t for t in threading.enumerate() if t.name == "minimax-wake-stderr"]
+        self.assertEqual(alive, [], "the stderr reader must not outlive the delivery")
+        self.assertLess(took, 4.0, "the delivery must not wait for a descendant forever")
+
+    def test_the_module_s_own_runner_names_the_cause_from_the_tail(self):
+        """The default runner is the one that is asked for the bounded tail, so the CLI's own
+        error line reaches the receipt."""
+        self._write_mcode(
+            "echo 'mcode exec failed: The run failed: Session already has an active Turn. "
+            "Use queue send to deliver the message after it.. Retry after the connection "
+            "recovers.' >&2\nexit 4\n"
+        )
+        delivery = self._deliver_local(real_runner=True)
+        self.assertEqual(delivery.code, "cli-active-turn")
+        self.assertEqual(delivery.outcome, "refused")
+
+    def test_an_injected_runner_keeps_the_call_shape_it_was_written_for(self):
+        """A seam runner written for the old call shape still works.
+
+        The bounded stderr tail is this module's own child's, so the new keyword is asked
+        for only when this module runs the child, and a caller that hands over its own
+        runner never sees it."""
+
+        def fixed_runner(
+            argv,
+            cwd=None,
+            env=None,
+            stdin=None,
+            stdout=None,
+            stderr=None,
+            input=None,
+            timeout=None,
+        ):
+            return SimpleNamespace(returncode=0, stderr=b"")
+
+        delivery = self._deliver_local(runner=fixed_runner)
+        self.assertEqual(delivery.outcome, "sent")
+
+    def test_a_store_whose_id_is_not_numeric_proves_nothing(self):
+        """The floor reads the store's own id, so a store whose id is not a number is a store
+        this module cannot read.
+
+        It must degrade to no evidence, and it must not end the delivery:  a store that
+        cannot be read is never a failed wake."""
+        con = sqlite3.connect(self.store)
+        con.execute("DROP TABLE local_runtime_message_rows")
+        con.execute(
+            "CREATE TABLE local_runtime_message_rows ("
+            "id TEXT, session_id TEXT NOT NULL, msg_id TEXT NOT NULL, role TEXT, turn_id TEXT, "
+            "created_at_ms INTEGER NOT NULL, data_json TEXT NOT NULL)"
+        )
+        con.execute(
+            "INSERT INTO local_runtime_message_rows "
+            "(id, session_id, msg_id, role, turn_id, created_at_ms, data_json) "
+            "VALUES ('row-one', ?, 'msg-1', 'user', 'turn-1', 1, ?)",
+            (SID, json.dumps({"role": "user", "msg_content": "hello"})),
+        )
+        con.commit()
+        con.close()
+        wake = self._wake()
+        delivery = self._deliver_local(wake=wake, exit_code=4)
+        self.assertEqual(delivery.outcome, "refused")
+        self.assertEqual(delivery.code, "wake-exit-4")
 
     def test_exit_zero_is_sent_never_completed(self):
         delivery = self._deliver_local(exit_code=0)
