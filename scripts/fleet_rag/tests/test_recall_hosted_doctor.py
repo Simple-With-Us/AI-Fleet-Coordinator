@@ -58,6 +58,11 @@ class HostedReport(unittest.TestCase):
         self.assertEqual(row["status"], "WARN")
         self.assertIn("direct route", row["detail"])
 
+    def test_any_non_one_remote_value_is_direct_route(self):
+        for val in ("true", "yes", "false", "0"):
+            rep = doctor_setup.hosted_report({"SIMPLE_TOOLS_BEARER": BEARER, "SIMPLE_RECALL_REMOTE": val})
+            self.assertEqual(rows(rep)["hosted:seat-bearer"]["status"], "WARN", val)
+
     def test_verify_accepts_and_names_the_seat(self):
         rep = doctor_setup.hosted_report({"SIMPLE_TOOLS_BEARER": BEARER}, verify=lambda: "WISE")
         row = rows(rep)["hosted:seat-bearer"]

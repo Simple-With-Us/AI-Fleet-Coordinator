@@ -110,7 +110,7 @@ def _infisical_read_row(load_config: Callable[..., dict[str, str]]) -> dict:
         return _row(
             "FAIL",
             "infisical:read-keys",
-            str(exc)[:200],
+            str(exc)[:600],
             hint="fix the service-token scope or export QDRANT_* and TEI_* in the environment",
         )
     missing = [k for k in core.READ_KEYS if k not in cfg]
@@ -377,11 +377,12 @@ def hosted_report(
             hint=need,
         )
     else:
-        if (env_map.get("SIMPLE_RECALL_REMOTE") or "").strip() == "0":
+        route = (env_map.get("SIMPLE_RECALL_REMOTE") or "").strip()
+        if route not in ("", "1"):
             first = _row(
                 "WARN",
                 "hosted:seat-bearer",
-                "seat bearer present, but SIMPLE_RECALL_REMOTE=0 keeps recall on the direct route",
+                "seat bearer present, but SIMPLE_RECALL_REMOTE is set to something other than 1, which keeps recall on the direct route",
                 hint="unset SIMPLE_RECALL_REMOTE (or set it to 1) to use hosted recall",
             )
         elif verify is None:
