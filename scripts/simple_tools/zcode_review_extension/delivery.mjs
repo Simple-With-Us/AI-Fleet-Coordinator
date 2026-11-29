@@ -24,20 +24,20 @@ export function makeDelivery({sessions,pluginId,target,journal,checkOwner}){
   return false;
  }
  async function qualify(){
-  if(typeof sessions.listSessions!=='function')throw Error('target-source-unavailable');
+  if(typeof sessions.listSessions!=='function')throw Error('target-capability-missing');
   // Discovery reads the task tree, avoiding the host's legacy event-page parser.
   // Replay the host-qualified project and require one complete exact reference.
   let cursor,found=[],seen=new Set();
   while(true){
-   let r;try{r=await sessions.listSessions({...(target.project?{project:{...target.project}}:{}),archived:'include',limit:200,...(cursor?{cursor}:{})});}catch{throw Error('target-source-unavailable');}
-   if(!Array.isArray(r.sessions))throw Error('target-source-unavailable');
+   let r;try{r=await sessions.listSessions({...(target.project?{project:{...target.project}}:{}),archived:'include',limit:200,...(cursor?{cursor}:{})});}catch(e){if(/grant|permission|denied|forbidden/i.test(String(e?.message)))throw Error('target-grant-denied');throw Error('target-source-unavailable');}
+   if(!Array.isArray(r.sessions))throw Error('target-discovery-shape-invalid');
    found.push(...r.sessions.filter(x=>x.session?.sessionId===id()).map(x=>x.session));
    if(r.nextCursor===undefined||r.nextCursor===null){if(found.length!==1||!sameRef(found[0],target))throw Error('target-reference-mismatch');break;}
-   if(typeof r.nextCursor!=='string'||!r.nextCursor)throw Error('target-source-unavailable');
-   if(seen.has(r.nextCursor))throw Error('target-source-unavailable');
+   if(typeof r.nextCursor!=='string'||!r.nextCursor)throw Error('target-cursor-invalid');
+   if(seen.has(r.nextCursor))throw Error('target-cursor-loop');
    seen.add(r.nextCursor);cursor=r.nextCursor;
   }
-  try{await sessions.readRows({sessionId:id(),limit:1});}catch{throw Error('target-rows-unavailable');}
+  try{await sessions.readRows({sessionId:id(),limit:1});}catch(e){if(/grant|permission|denied|forbidden/i.test(String(e?.message)))throw Error('target-grant-denied');throw Error('target-rows-unavailable');}
   return {target:{...target},readable:true,sendTested:false};
  }
  return {qualify,async deliver(event){
@@ -55,9 +55,10 @@ export function makeDelivery({sessions,pluginId,target,journal,checkOwner}){
   }
   try{await qualify();}catch(e){
    // Only this branch is known to precede reservation and send. Never attach
-   // retry semantics to journal/readback/send failures or an existing record.
+   // counted failure semantics to journal/readback/send failures or an existing record.
+   // A schema or read fault is not a registry outage: the bridge spends a bounded attempt.
    const stage=e?.message==='target-rows-unavailable'?'target-readability':e?.message==='target-source-unavailable'?'target-discovery':null;
-   if(stage)return {state:'retry',code:'native-preflight-unavailable',stage};
+   if(stage)return {state:'retry',code:'native-preflight-failed',stage};
    throw e;
   }
   // Final remote authority check. Later retirement can leave one stale alert here,
