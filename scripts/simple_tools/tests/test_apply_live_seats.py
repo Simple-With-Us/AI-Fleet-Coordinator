@@ -61,6 +61,17 @@ class ApplyLiveSeatsTests(_Base):
         )
         self.assertEqual(AL.problems(new), [])
 
+    def test_unknown_seat_name_is_refused_not_a_silent_no_change(self):
+        for bad in ("WISEE", "GB_COMPILER"):
+            out = io.StringIO()
+            code = AL.main(["--live", str(self.live), "--sample", str(SERVER_DIR / "listener.toml"), "--seats", bad], out=out)
+            self.assertEqual(code, 2)
+            self.assertIn("no seat section", out.getvalue())
+            self.assertIn(bad, out.getvalue())
+        out = io.StringIO()
+        code = AL.main(["--live", str(self.live), "--sample", str(SERVER_DIR / "listener.toml"), "--seats", "WISE,NOPE"], out=out)
+        self.assertEqual(code, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
