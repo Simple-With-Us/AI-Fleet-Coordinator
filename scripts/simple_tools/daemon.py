@@ -615,6 +615,8 @@ def merge_routine_env(seats, env, home, *, fetch=None):
         routine = getattr(runner.cfg, "routine", None)
         if routine is not None:
             names.extend((routine.url_env, routine.key_env))
+            if getattr(routine, "bot_email_env", None) and not env.get(routine.bot_email_env):
+                names.append(routine.bot_email_env)
     if not names:
         return []
     if fetch is None:
@@ -5471,7 +5473,31 @@ class Daemon:
             scrub=self.scrub,
             held_back=held,
         )
-        data = A.routine_bytes(body)
+        if target.payload == "zulip-webhook":
+            held, listed, lost = (
+                None,
+                [],
+                0,
+            )  # this receiver takes the Zulip shape, no held-back list
+            limit = A.ROUTINE_MAX_BODY
+            while True:
+                data = A.routine_bytes(
+                    A.zulip_webhook_body(
+                        row=row,
+                        token=target.key,
+                        bot_email=target.bot_email,
+                        now=now,
+                        scrub=self.scrub,
+                        max_content=limit,
+                    )
+                )
+                if len(data) <= A.ROUTINE_MAX_BODY or limit <= 256:
+                    break
+                # a character is one to four bytes: shed a quarter of the byte overflow at least,
+                # so the loop converges without cutting far more than the body needs
+                limit = max(256, limit - (len(data) - A.ROUTINE_MAX_BODY) // 4 - 16)
+        else:
+            data = A.routine_bytes(body)
         while held is not None and held["items"] and len(data) > A.ROUTINE_MAX_BODY:
             held[
                 "items"

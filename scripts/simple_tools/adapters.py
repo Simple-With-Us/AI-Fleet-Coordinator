@@ -724,6 +724,8 @@ class RoutineTarget:
         self.auth = cfg.auth
         self.timeout = cfg.timeout
         self.signature_prefix = cfg.signature_prefix
+        self.payload = getattr(cfg, "payload", "wake")
+        self.bot_email = ""
 
     def __repr__(self) -> str:
         return "RoutineTarget(host=%s, auth=%s)" % (self.host, self.auth)
@@ -744,6 +746,8 @@ class RoutineTarget:
     def header_value(self, body: bytes) -> str:
         """The auth header for these exact body bytes:  the key itself, `Bearer <key>`, or the
         hex HMAC-SHA256 of the raw body keyed with the sender key (after an optional prefix)."""
+        if self.auth == "body-token":
+            return ""  # the token is in the body, never in a header
         if self.auth == "bearer":
             return "Bearer " + self.key
         if self.auth == "header":
@@ -845,7 +849,24 @@ def resolve_routine(
     problem = routine_url_problem(url)
     if problem:
         return None, "routine_url_refused", "the URL in %s is refused: %s" % (cfg.url_env, problem)
-    return RoutineTarget(url, key, cfg), None, ""
+    target = RoutineTarget(url, key, cfg)
+    if target.payload == "zulip-webhook":
+        email = Z._strip_quotes(env.get(cfg.bot_email_env or "") or "")
+        if not email:
+            return (
+                None,
+                "routine_not_configured",
+                "environment variable not set: %s" % cfg.bot_email_env,
+            )
+        if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in email):
+            return (
+                None,
+                "routine_not_configured",
+                "environment variable %s is set but holds a space or control character: clean the value"
+                % cfg.bot_email_env,
+            )
+        target.bot_email = email
+    return target, None, ""
 
 
 class RoutineResult:
@@ -989,8 +1010,9 @@ class RoutineRunner:
             "Accept": "application/json",
             "User-Agent": Z.USER_AGENT,
             "Idempotency-Key": idempotency_key,
-            target.header: target.header_value(body),
         }
+        if target.auth != "body-token":
+            headers[target.header] = target.header_value(body)
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), Z._NoRedirect())
         for attempt in range(1, self.retries + 2):
             out.attempts = attempt
@@ -1246,6 +1268,52 @@ def routine_body(
             body["letter"] = letter
         body["linked_by"] = "reply"
     return body
+
+
+def zulip_webhook_body(
+    *,
+    row: Mapping[str, Any],
+    token: str,
+    bot_email: str,
+    now: float,
+    scrub: Callable[[str], str] = lambda text: text,
+    max_content: int | None = None,
+) -> dict[str, Any]:
+    """The body Zulip's own outgoing-webhook bot sends, for a seat whose receiver speaks that shape
+    (the Echo mail relay's /zulip/<seat> route).  The Operator saw the real message, so it forwards the
+    event Zulip would not (Zulip sends no outgoing webhook for a bot-authored message).  `trigger` is
+    `direct_message` for a DM and `mention` for everything else.  Built from the seat-inbox row; the
+    token is the seat's webhook service token and goes only in this body."""
+    dm = row.get("type") == "private"
+    ts = row.get("ts")
+    recipients = [
+        {"id": i}
+        for i in row.get("recipients") or []
+        if isinstance(i, int) and not isinstance(i, bool)
+    ]
+    content = scrub(str(row.get("content") or ""))
+    if max_content is not None and len(content) > max_content:
+        content = content[: max(0, max_content - 12)] + " [cut]"
+    message = {
+        "id": int(row["id"]),
+        "sender_id": row.get("sender_id"),
+        "sender_email": row.get("sender_email"),
+        "sender_full_name": scrub(str(row.get("sender") or "")),
+        "type": "private" if dm else "stream",
+        "stream_id": None if dm else row.get("stream_id"),
+        "display_recipient": recipients if dm else scrub(str(row.get("channel") or "")),
+        "subject": "" if dm else scrub(str(row.get("topic") or "")),
+        "content": content,
+        "timestamp": int(ts)
+        if isinstance(ts, (int, float)) and not isinstance(ts, bool)
+        else int(now),
+    }
+    return {
+        "token": token,
+        "bot_email": bot_email,
+        "trigger": "direct_message" if dm else "mention",
+        "message": message,
+    }
 
 
 def routine_bytes(body: Mapping[str, Any]) -> bytes:
