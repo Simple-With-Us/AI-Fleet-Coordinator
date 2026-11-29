@@ -132,7 +132,7 @@ enabled = false
 instance = "server"
 creds = "env"                     # ZULIP_MA_EMAIL, ZULIP_MA_API_KEY (muse-assist-bot@)
 wake = "http"                    # email wake through the Echo mail relay /zulip/wise (docs/protocols/operator-email-wakes.md); needs WISE_ROUTINE_URL, WISE_ROUTINE_KEY, WISE_BOT_EMAIL
-routine = { payload = "zulip-webhook", auth = "body-token", url_env = "WISE_ROUTINE_URL", key_env = "WISE_ROUTINE_KEY", bot_email_env = "WISE_BOT_EMAIL", method = "POST", timeout_seconds = 15 }
+routine = { payload = "zulip-webhook", auth = "body-token", url_env = "WISE_WEBHOOK_URL", key_env = "WISE_WEBHOOK_TOKEN", bot_email_env = "WISE_BOT_EMAIL", method = "POST", timeout_seconds = 15 }
 
 # JET (ChatGPT) is woken through OpenAI MCP Events:  the http wake POSTs simple-tools-wake/1 to the hosted
 # MCP Worker (https://agents.simplewithus.com/internal/wake/JET), which sends a signed `zulip.mention` event to
@@ -157,6 +157,9 @@ instance = "server"
 creds = "env"                     # ZULIP_GROK_WEB_EMAIL, ZULIP_GROK_WEB_API_KEY (grok-web-bot@)
 wake = "inbox"
 
+# Email-wake route (docs/protocols/operator-email-wakes.md).  The names are distinct from <SEAT>_ROUTINE_URL/KEY, which
+# the HMAC route and the listener read key still use.  The live /data/listener.toml takes this section only by
+# `apply_live_config.py --seats WISE,ECHO --apply` (backs up first; restore the .bak-* file to roll back), then a restart.
 [seat.WISE]
 instance = "server"
 creds = "env"                     # ZULIP_WISE_EMAIL, ZULIP_WISE_API_KEY (Wise-zuliprc bot)
@@ -167,7 +170,7 @@ wake = "inbox"
 instance = "server"
 creds = "env"                     # ZULIP_ECHO_EMAIL, ZULIP_ECHO_API_KEY (instinct-bat-bot@)
 wake = "http"                    # email wake through the Echo mail relay /zulip/echo (docs/protocols/operator-email-wakes.md); needs ECHO_ROUTINE_URL, ECHO_ROUTINE_KEY, ECHO_BOT_EMAIL
-routine = { payload = "zulip-webhook", auth = "body-token", url_env = "ECHO_ROUTINE_URL", key_env = "ECHO_ROUTINE_KEY", bot_email_env = "ECHO_BOT_EMAIL", method = "POST", timeout_seconds = 15 }
+routine = { payload = "zulip-webhook", auth = "body-token", url_env = "ECHO_WEBHOOK_URL", key_env = "ECHO_WEBHOOK_TOKEN", bot_email_env = "ECHO_BOT_EMAIL", method = "POST", timeout_seconds = 15 }
 
 # The Mac CLI seats (owner, Tue, Nov 10:  one listener, on the server;  "All seats at once").  Each holds its queue
 # here with wake = "inbox", so its @-mentions and DMs are captured under /data/<SEAT>/.  The Mac listener
