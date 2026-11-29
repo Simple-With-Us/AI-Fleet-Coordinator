@@ -41,6 +41,8 @@ const BAD_REQUEST_REASONS = new Map([
   ["files too large", "bad_request_content_too_large"],
   ["file too large", "bad_request_content_too_large"],
   ["file content budget exceeded", "bad_request_content_too_large"],
+  ["commit comment exceeds supported text size", "bad_request_content_too_large"],
+  ["issue body exceeds supported text size", "bad_request_content_too_large"],
   ["additive label does not exist", "bad_request_label_not_found"],
   ["additive label target not found", "bad_request_label_target_not_found"],
   ["additive label was not applied", "bad_request_label_not_applied"],
@@ -126,6 +128,17 @@ const REFUSAL_BASE_REASONS = Object.freeze([
  * of the same call gets the same answer. */
 const REPOSITORY_MOVED_ERROR = "repository moved";
 const READ_TOO_LARGE_ERROR = "workflow read result too large";
+
+/** The relay's fixed strings for a single read item over its own size cap
+ * (a blob, a referenced blob or a PR discussion page).  Same caller meaning
+ * as READ_TOO_LARGE_ERROR:  definite, nothing ran upstream. */
+const READ_SIZE_ERRORS = new Set([
+  "blob exceeds supported text size",
+  "binary blob exceeds supported size",
+  "binary blob exceeds supported response size",
+  "referenced blob exceeds supported response size",
+  "PR discussion page exceeds supported text size",
+]);
 
 /** A GitHub owner/name, strictly:  the only shape a relay `moved_to` may take. */
 export const MOVED_SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!.*\.\.)[A-Za-z0-9_.-]{1,100}$/;
@@ -236,6 +249,7 @@ export function classifyRelayRefusal(error, githubStatus) {
   if (error === "no_app_credential") return { reason: "no_app_credential" };
   if (error === REPOSITORY_MOVED_ERROR) return { reason: "repository_moved" };
   if (error === READ_TOO_LARGE_ERROR) return { reason: "read_too_large" };
+  if (READ_SIZE_ERRORS.has(error)) return { reason: "read_too_large" };
   if (SEAT_RATE_LIMIT_ERRORS.has(error)) return { reason: "seat_rate_limit" };
   if (SEAT_POLICY_ERRORS.has(error) || SEAT_POLICY_PATTERNS.some((re) => re.test(error))) return { reason: "seat_policy" };
   if (FENCE_MISMATCH_ERRORS.has(error)) return { reason: "fence_mismatch" };
@@ -256,7 +270,7 @@ const REASON_TEXT = Object.freeze({
   verifier_unavailable: "git-relay could not ask the credential checker, so this bearer was not confirmed.  Nothing was written.  Try again shortly.",
   no_app_credential: "git-relay authenticated this seat, but its GitHub App id or private key is missing or unusable.  Nothing was written.",
   repository_moved: repositoryMovedText(),
-  read_too_large: "GitHub's answer to this read is larger than git-relay's read bound.  Ask for less per call:  a smaller per_page, or the paged verb (for example gr_wf_pr_reviews_page, gr_wf_pr_comments_page or gr_wf_compare_commits_page).",
+  read_too_large: "GitHub's answer to this read is larger than git-relay's read bound.  Ask for less per call:  a smaller per_page, or the paged verb (for example gr_wf_pr_reviews_page, gr_wf_pr_comments_page or gr_wf_compare_commits_page).  For one blob, gr_wf_git_blob_get with allow_large_text: true raises the cap from 40,000 characters to 700 KiB.",
   bad_request_pr_not_issue_target: "The target is a pull request, not an issue.  Use the pull-request tool for it.",
   bad_request_default_branch_protected: "The relay refuses to write the default branch, except wf_file_put and wf_file_delete for an exact path in that seat's default_branch_paths.  Anything else stays on a feature branch and a pull request.",
   bad_request_pr_not_open: "The pull request is not open.",
