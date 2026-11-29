@@ -99,6 +99,7 @@ Claude.ai refuses a second connector with the same server URL, so CLAUDE and DUE
   records the grant's seat and the claimed identity.
 - Zulip and the granted scopes work under either name.  Linear and FleetLink answer only when that identity's own credentials are installed; `identities` reports which are missing.
 - Check: call `identities`.  It lists the granted seat and the peer.
+- Claude Code on this Mac also has a local registration, `fleet-tools` (`~/.local/libexec/claude-simple-tools`), that uses only the CLAUDE bearer, so it always acts as CLAUDE.  The CLIs (`simple-git`, `simple-board`, `simple-chat`, `simple-notes`, `simple-peer-actions`, `recall`, `lane`) are in `~/.local/bin`.  Paths are relative to the home directory, so they are the same on any host where `scripts/simple_tools/install.sh` has run.
 
 Sources: [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp),
 [authentication and hosted callback](https://claude.com/docs/connectors/building/authentication),
