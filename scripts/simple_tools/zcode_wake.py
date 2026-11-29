@@ -688,6 +688,7 @@ def deliver_local(
         target=target,
         recheck_registry=recheck_registry,
         runner=runner,
+        native_wake=wake,
     )
 
 
@@ -702,6 +703,7 @@ def _deliver_prompt(
     target: WR.Target | None = None,
     recheck_registry: bool = False,
     runner: Runner = subprocess.Popen,
+    native_wake: WR.Wake | None = None,
 ) -> WR.Delivery:
     """One `zcode --resume` child carrying `prompt`:  the per-session lock and every check."""
     if not isinstance(session_id, str) or not SESSION_RE.fullmatch(session_id):
@@ -793,6 +795,13 @@ def _deliver_prompt(
                 return WR.Delivery("failed", "resume", code="store-cli-db")
             if session_id in subagents:
                 return WR.Delivery("refused", "resume", code="session-subagent")
+
+            if native_wake is not None and native_wake.credential_scope == WR.REVIEW_ALERT_SCOPE:
+                # Authenticated review alerts never fall back to CLI resume. Keep the
+                # existing per-session/legacy locks and registry/store checks above.
+                from . import zcode_review_bridge as extension
+
+                return extension.deliver(extension.endpoint(env), target, native_wake, "local")
 
             child_env = _child_env(env)
             if config.get("zcode_bin"):
@@ -999,6 +1008,11 @@ def deliver_turn_local(
     exit carried every offered rider, and anything else names no rider.  A refusal or an
     unknown may have run the turn, so its carry list is unreadable and the router closes the
     riders unknown, never a second run."""
+    if head.credential_scope == WR.REVIEW_ALERT_SCOPE:
+        if riders:
+            return WR.Turn(WR.Delivery("refused", "official-extension", code="review-riders-refused"), unreadable=True)
+        delivery=deliver_local(env,config,target.session_id,head,target=target,runner=runner)
+        return WR.Turn(delivery,carried=(),confirmed=(),unreadable=delivery.outcome in ("refused","unknown"))
     base = int(config.get("resume_timeout_seconds") or 900)
     delivery = _deliver_prompt(
         env,
