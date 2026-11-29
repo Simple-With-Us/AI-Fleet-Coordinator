@@ -69,6 +69,8 @@ import { appendFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { createWake } from "./wake.js";
+
 export const PLUGIN_ID = "platform-letter-opencode";
 export const PLATFORM = "opencode";
 export const NO_LETTER_MARK = "[no-letter]"; // the same string as NO_LETTER_MARK in platform_letter_opencode.py
@@ -657,9 +659,21 @@ function joinEngine(settings, handle) {
     const api = {
       get: (sid) => anyHandle(handles, (h) => h.get(sid)),
       update: (sid, title) => anyHandle(handles, (h) => h.update(sid, title)),
+      prompt: (input) => anyHandle(handles, (h) => h.prompt(input)),
     };
     const letters = createLetters({ api, run: (payload) => runHook(settings, payload), log, settleMs: settings.settleMs });
-    shared = { handles, users: 0, letters, log };
+    // The native wake inbox (wake.js):  same process-wide engine, same handles.  It answers only
+    // requests the wake-router's OpenCode adapter writes to its inbox folder on this host;  with
+    // no adapter there is no folder and the poll is a marker refresh and an empty listing.
+    const wake = createWake({ api, log });
+    try {
+      wake.start(() => handles.some((h) => h.prompt));
+    } catch (err) {
+      // Optional native wake startup must not prevent the existing letter engine.
+      // start() rolls back its timer/capability/marker before rethrowing.
+      log("wake.start.error", { error: String(err).slice(0, 120) });
+    }
+    shared = { handles, users: 0, letters, wake, log };
     globalThis[SLOT] = shared;
   }
   shared.handles.push(handle);
@@ -674,14 +688,18 @@ async function leave(shared, handle) {
   if (shared.users > 0) return; // the other copies still feed the engine
   if (globalThis[SLOT] === shared) delete globalThis[SLOT];
   shared.log("dispose", { sessions: shared.letters.sessions.size });
+  await shared.wake.stop();
   await shared.letters.flush(DISPOSE_MS);
   shared.log("disposed", {});
 }
 
-async function listen(ctx, letters, signal, log) {
+async function listen(ctx, letters, wake, signal, log) {
   for (let attempt = 0; attempt < 5 && !signal.aborted; attempt++) {
     try {
-      for await (const event of ctx.event.subscribe({ signal })) letters.onEvent(event);
+      for await (const event of ctx.event.subscribe({ signal })) {
+        letters.onEvent(event);
+        wake.onEvent(event);
+      }
       return; // the stream ended with the directory
     } catch (err) {
       if (signal.aborted) return;
@@ -700,10 +718,16 @@ export default {
       get: (sid) => ctx.session.get({ sessionID: sid }),
       update: (sid, title) => ctx.session.update({ sessionID: sid, title }),
     };
+    // session.prompt is what the native wake route sends with.  An older context without it loads
+    // the plugin for letters as before, and the wake engine's marker says it cannot send, which
+    // the adapter reads as no engine and answers with the CLI child as before.
+    if (typeof ctx.session.prompt === "function") {
+      handle.prompt = (input) => ctx.session.prompt(input);
+    }
     const shared = joinEngine(settings, handle);
     const controller = new AbortController();
     shared.log("setup", { command: settings.command, args: settings.args, shared: settings.shared, users: shared.users });
-    void listen(ctx, shared.letters, controller.signal, shared.log).catch(() => {});
+    void listen(ctx, shared.letters, shared.wake, controller.signal, shared.log).catch(() => {});
     return async () => {
       controller.abort();
       await leave(shared, handle);
