@@ -28,7 +28,7 @@ export async function startBridge({directory,delivery}){
    if(closing||!r||Object.getPrototypeOf(r)!==Object.prototype||Object.keys(r).sort().join(',')!=='event,version'||r.version!==1){answer({state:'rejected',code:'bridge-contract'});return}
    // No raw prompt, target override, arbitrary command or facade method is accepted.
    c.setTimeout(30000,()=>c.destroy());
-   Promise.resolve().then(()=>delivery.deliver(r.event)).then(answer,()=>answer({state:'unknown',code:'bridge-delivery-failed'}));
+   Promise.resolve().then(()=>delivery.deliver(r.event)).then(answer,e=>answer({state:'unknown',code:e?.message==='owner-source-unavailable'?'owner-source-unavailable':'bridge-delivery-failed'}));
   });
  });
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(socket,resolve)});

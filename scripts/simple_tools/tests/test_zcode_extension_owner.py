@@ -18,4 +18,21 @@ class Test(unittest.TestCase):
   r=self.row();r['bound_prs'][0]['generation']=1;self.assertFalse(m.check(self.event(),lambda:r,self.expected))
  def test_other_target_before_registry(self):
   e=self.event();e['letter']='AA';self.assertFalse(m.check(e,lambda:self.fail('must not call registry'),self.expected))
+ def test_main_missing_config_is_distinct_source_failure(self):
+  from unittest.mock import patch
+  import io,json,contextlib
+  stream=type('Input',(),{'buffer':io.BytesIO(json.dumps(self.event()).encode())})()
+  output=io.StringIO()
+  with patch.object(m.sys,'stdin',stream),patch.object(m,'read_config',side_effect=FileNotFoundError('private-detail')),contextlib.redirect_stdout(output):
+   self.assertEqual(m.main(),3)
+  self.assertEqual(json.loads(output.getvalue()),dict(allowed=False,error='owner-source-unavailable',source='target.json'))
+ def test_main_registry_failure_names_source_without_details(self):
+  from unittest.mock import patch
+  import io,json,contextlib
+  stream=type('Input',(),{'buffer':io.BytesIO(json.dumps(self.event()).encode())})()
+  output=io.StringIO()
+  with patch.object(m.sys,'stdin',stream),patch.object(m,'read_config',return_value=self.expected),patch.object(m,'_registry_env',return_value={}),patch.object(m.RA,'call',side_effect=RuntimeError('private-detail')),contextlib.redirect_stdout(output):
+   self.assertEqual(m.main(),3)
+  self.assertEqual(json.loads(output.getvalue())['source'],'authoritative-registry')
+  self.assertNotIn('private-detail',output.getvalue())
 if __name__=='__main__':unittest.main()

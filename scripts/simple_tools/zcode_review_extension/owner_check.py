@@ -41,21 +41,33 @@ def check(e, resolve, expected):
     ) is True and WR._pr_bound(row, e["repo"] + "#" + str(e["number"]), expected["generation"])
 
 
-if __name__ == "__main__":
+def main():
+    source = "request"
     try:
         raw = sys.stdin.buffer.read(16385)
         if len(raw) > 16384:
             raise ValueError("size")
+        event = json.loads(raw)
+        source = "target.json"
+        expected = read_config()
+        source = "authoritative-registry"
         ok = check(
-            json.loads(raw),
+            event,
             lambda: RA.call(
                 _registry_env(os.environ),
                 "resolve",
-                {"platform": "zcode", "letter": read_config()["letter"]},
+                {"platform": "zcode", "letter": expected["letter"]},
                 timeout=WR.REGISTRY_TIMEOUT,
             ),
-            read_config(),
+            expected,
         )
     except Exception:
-        ok = False
+        # Stable source name only: exception text can contain private registry data.
+        print(json.dumps({"allowed": False, "error": "owner-source-unavailable", "source": source}))
+        return 3
     print(json.dumps({"allowed": ok}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
