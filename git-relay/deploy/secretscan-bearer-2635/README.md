@@ -106,23 +106,25 @@ and confirms the printed digest equals BEFORE above before continuing.
    the manifest, logs or command arguments, and it is removed after the
    attempt.
 
-5. Run the transaction as its own oneshot unit:
+5. Run via a transient oneshot supervisor unit (exact command line):
 
    ```sh
-   systemd-run \
-     --unit=git-relay-secretscan-bearer-2635.service \
+   systemd-run --unit=git-relay-secretscan-bearer-2635.service \
      --property=Type=oneshot \
      --property=User=root \
-     --property=Group=root \
-     --property=WorkingDirectory=/opt/git-relay/transactions/secretscan-bearer-2635 \
+     --property=TimeoutStartSec=120 \
+     --property=TimeoutStopSec=90 \
+     --property=KillMode=control-group \
+     --property=ExecStopPost=/usr/bin/python3\ -I\ /opt/git-relay/transactions/secretscan-bearer-2635/runner.py\ recover \
      --property=UMask=0077 \
-     --property=NoNewPrivileges=yes \
-     --property=PrivateTmp=yes \
-     --property=ProtectSystem=strict \
-     --property=ReadWritePaths=/opt/git-relay /run/systemd \
-     --wait --collect \
      /usr/bin/python3 -I /opt/git-relay/transactions/secretscan-bearer-2635/runner.py deploy
    ```
+
+   These are exactly the properties `supervisor_unit` requires and
+   `Runner.verify_unit` checks against actual systemd state. The outcome is
+   in the unit's journal: `freeze predicates=...` means the relay was busy at
+   the freeze and nothing was written (the relay was resumed unchanged);
+   continue with the next attempt root from step 2.
 
 6. Verify, beyond the engine's own proof (new process, pinned hashes,
    loopback `healthz` 200, two runtime proof passes):
