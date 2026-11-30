@@ -63,18 +63,28 @@ WAKE_UNKNOWN = "unknown"
 
 # Every platform the chat catalog scans, assessed against this tree, plus the
 # owner-named chatgpt exception below.  A platform not listed derives
-# WAKE_UNKNOWN, not WAKE_NONE.
+# WAKE_UNKNOWN, not WAKE_NONE.  The supported set is the tree's two delivery
+# routes:  the wake router's seats (`wake_service.BUILDERS`:  claude, codex,
+# muse, minimax, antigravity, opencode, zcode, grok-leader) and the Cursor
+# Cloud follow-up route (`cursor_cloud_letters` and `CursorCloudTransport`,
+# which wakes a Cloud Agent chat by following it up over the Cursor API).
+# This table must move with those routes:  a platform a route serves but this
+# table marks NONE stamps every chat that registers on it with a stored
+# "none", which no later derivation rewrites, and Muster shows the chat as
+# having no wake route (the Nov 2026 drift:  the table froze at #1348 while
+# the router grew to every seat at #1816, so six served platforms read NONE).
 _WAKE_SUPPORT: dict[str, str] = {
     "grok-leader": WAKE_SUPPORTED,
     "cursor-cloud": WAKE_SUPPORTED,
     "codex": WAKE_SUPPORTED,
-    "claude": WAKE_NONE,
+    "claude": WAKE_SUPPORTED,
+    "muse": WAKE_SUPPORTED,
+    "minimax": WAKE_SUPPORTED,
+    "antigravity": WAKE_SUPPORTED,
+    "opencode": WAKE_SUPPORTED,
+    "zcode": WAKE_SUPPORTED,
     "cursor-local": WAKE_NONE,
-    "muse": WAKE_NONE,
-    "minimax": WAKE_NONE,
     "fx": WAKE_NONE,
-    "antigravity": WAKE_NONE,
-    "opencode": WAKE_NONE,
     # Owner ask 2026-11-04:  "jet needs to wake also his own way".  chatgpt is
     # not a catalog platform - the JET/JET-CHAT seat is OpenAI-hosted with no
     # local store to scan - and this tree ships no chatgpt wake adapter:  his
@@ -1397,6 +1407,74 @@ class SessionRegistry:
             # before it:  the sheet's final row for this session keeps its Label.
             self._enqueue_session_upsert(conn, record_id, now, label=letter)
             return True
+
+    def correct_stale_wake_claims(
+        self, actor: str = "registry", source: str = "wake-support-table", at: str | None = None
+    ) -> dict[str, Any]:
+        """Correct open rows stamped "none" or "unknown" by a stale support table.
+
+        Registration derives a row's stored wake_capability from _WAKE_SUPPORT
+        once, and a stored non-"unknown" claim is never rewritten by a later
+        derivation, so fixing the table alone never reaches rows written while
+        it marked a served platform NONE (the #1348 table froze while
+        `wake_service.BUILDERS` grew to every seat at #1816).  This is the
+        bounded correction for those rows, the store owner's one-time op, run
+        on the store host after the table fix ships:  an OPEN row whose stored
+        claim trims and folds to "none" or "unknown" and whose platform's
+        CURRENT table value is WAKE_SUPPORTED is set to "code-supported", in
+        one write transaction with its `wake_capability_corrected` event (the
+        old value in details) and its session-upsert enqueue, so the exported
+        sheet and the panels that read it refresh.
+
+        A closed row keeps its history and is only counted (skipped_closed).
+        Any other stored value is a stored claim and is never touched.  A row
+        whose stored platform is a namespace that folds adapters of different
+        support ("cursor" covers cursor-cloud and cursor-local) is skipped:
+        the row does not record which adapter registered it, so its claim is
+        left for its own session's next registration to settle.  In this tree
+        no writer stores an explicit "none" (the schema default and both
+        caller fallbacks are "unknown", and only the derivation writes
+        "none"), so every stored "none" came from the table.
+        """
+        with self._write_txn() as conn:
+            now = at or _utcnow()
+            rows = conn.execute(
+                "SELECT record_id, platform, wake_capability, closed_at FROM sessions"
+            ).fetchall()
+            by_platform: dict[str, int] = {}
+            skipped_closed = 0
+            for row in rows:
+                stored = str(row["wake_capability"] or "unknown").strip().lower()
+                if stored not in (WAKE_NONE, WAKE_UNKNOWN):
+                    continue
+                if wake_capability_for_platform(row["platform"]) != WAKE_SUPPORTED:
+                    continue
+                if row["closed_at"]:
+                    skipped_closed += 1
+                    continue
+                conn.execute(
+                    "UPDATE sessions SET wake_capability = ? WHERE record_id = ?",
+                    (WAKE_SUPPORTED, row["record_id"]),
+                )
+                letter, _ = self._active_alias(conn, row["record_id"])
+                self._insert_event(
+                    conn,
+                    row["record_id"],
+                    letter,
+                    "wake_capability_corrected",
+                    actor,
+                    "corrected",
+                    source,
+                    f"wake_capability {stored} to {WAKE_SUPPORTED}",
+                    now,
+                )
+                self._enqueue_session_upsert(conn, row["record_id"], now)
+                by_platform[row["platform"]] = by_platform.get(row["platform"], 0) + 1
+            return {
+                "corrected": sum(by_platform.values()),
+                "by_platform": by_platform,
+                "skipped_closed": skipped_closed,
+            }
 
     def reopen(
         self,
@@ -3598,6 +3676,13 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
         default=EXPORT_KEEP_SECONDS,
         help="how long exported rows and their attempts stay (default: 7 days)",
     )
+    cw = sub.add_parser(
+        "correct-wake-claims",
+        help="correct open rows stamped none/unknown by the stale wake-support table",
+    )
+    cw.add_argument("--db", default="", help="the registry file (default: the shared path)")
+    cw.add_argument("--actor", default="registry")
+    cw.add_argument("--source", default="wake-support-table")
     ra = sub.add_parser(
         "record-export-attempt",
         help="record one export attempt in the store-side fence (OPS-1037)",
@@ -3802,14 +3887,19 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
         "trim-export-rows",
         "plan-session-snapshot",
         "enqueue-session-snapshot",
+        "correct-wake-claims",
     ):
         # The export fence is the store's own bookkeeping (OPS-1037):  it is handled
         # locally, before the registry-API cutover below, because the API carries no
         # fence ops and the fence's only caller (the Sheets drain) runs on the store's
         # host against the store file.  Snapshot planning and enqueue are also local:
         # enqueue changes only the export outbox under the store writer transaction,
-        # and the existing drain handles its fence and acknowledgement.  No session
-        # state operation or registry RPC is added.  The no-registry guard still
+        # and the existing drain handles its fence and acknowledgement.  The
+        # wake-claims correction is local too:  it is the store owner's one-time
+        # migration after the support table ships, and the registry API carries no
+        # correction RPC.  It is the one op in this group that touches session
+        # state, and it writes each change with its event and upsert enqueue under
+        # the store writer transaction.  The no-registry guard still
         # applies, so a stray local file is never brought into being for them either.
         db = getattr(args, "db", "") or default_db(env)
         if not os.path.isfile(db):
@@ -3908,6 +3998,23 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
                 print(json.dumps({"error": "registry_unavailable", "code": "registry_unavailable"}))
                 return 3
             print(json.dumps(counts))
+            return 0
+        if args.command == "correct-wake-claims":
+            registry = SessionRegistry(db)
+            try:
+                answer = registry.correct_stale_wake_claims(
+                    actor=args.actor, source=args.source
+                )
+            except sqlite3.Error:
+                print(
+                    json.dumps(
+                        {"error": "registry_unavailable", "code": "registry_unavailable"}
+                    )
+                )
+                return 3
+            finally:
+                registry.close_db()
+            print(json.dumps(answer))
             return 0
         print(json.dumps(export_attempts(db, args.outbox_id or None, args.limit)))
         return 0

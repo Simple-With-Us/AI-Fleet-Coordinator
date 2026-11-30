@@ -14,6 +14,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+# The platforms this transport dispatches, beside the one dispatch (adapter() below).
+# The nudge queue gates on this set (`chat_nudges.SUPPORTED_PLATFORMS`), never on the
+# registry's wake-support table:  a platform can ship a wake route (the router's
+# seats in `wake_service.BUILDERS`) without shipping a nudge transport here.
+TRANSPORT_PLATFORMS = frozenset({"grok-leader", "codex", "cursor-cloud"})
+
 _RUNTIME = Path(__file__).resolve().parents[1] / "grok-acp-runtime"
 _DISCOVERY_TIMEOUT = 25.0  # leader-client's supported total RPC budget; list can take 14-22s.
 _DISCOVERY_OUTER_TIMEOUT = _DISCOVERY_TIMEOUT + 2.0
@@ -437,6 +443,8 @@ class ChatTransport:
 
     def adapter(self, binding):
         platform = binding.get("platform")
+        if platform not in TRANSPORT_PLATFORMS:
+            raise ValueError("unsupported chat platform")
         if platform not in self.adapters:
             if platform == "grok-leader":
                 self.adapters[platform] = GrokTransport()
@@ -444,12 +452,10 @@ class ChatTransport:
                 from .codex_chat_transport import CodexChatTransport
 
                 self.adapters[platform] = CodexChatTransport()
-            elif platform == "cursor-cloud":
+            else:
                 from .cursor_chat_transport import CursorCloudTransport
 
                 self.adapters[platform] = CursorCloudTransport()
-            else:
-                raise ValueError("unsupported chat platform")
         return self.adapters[platform]
 
     def preflight(self, binding):
