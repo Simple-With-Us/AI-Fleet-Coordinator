@@ -458,7 +458,7 @@ class LetterParse(unittest.TestCase):
         codex = WR.command_platform("CODEX", "codex", "Codex", CW.SESSION_RE, argv)
         zcode = WR.command_platform("ZC", "zcode", "ZCode", CW.SESSION_RE, argv)
         raw = "[GROK: BB.2.M \U0001F4C1AFC → CLAUDE AA, CODEX BB, ZC NN] @**Codex** @**ZCode** look"
-        excerpt = A.routine_excerpt(raw, nonce="n1")
+        excerpt, _truncated = A.routine_excerpt(raw, nonce="n1")
         for platform, want in ((codex, "BB"), (zcode, "NN")):
             payload = {"wake_id": "w-1", "seat": platform.seat, "excerpt": excerpt}
             wake = WR.wake_from_payload(payload, platform.mention)
@@ -793,9 +793,13 @@ class LetterParse(unittest.TestCase):
         from simple_tools import adapters as A
 
         def cut(raw: str) -> str:
-            excerpt = A.routine_excerpt(raw, nonce="n1")
+            excerpt, truncated = A.routine_excerpt(raw, nonce="n1")
+            self.assertTrue(truncated)
             self.assertLessEqual(len(excerpt), A.ROUTINE_EXCERPT_LIMIT)
             self.assertIn(" [... cut, ", excerpt)
+            # The excerpt's last line inside the markers is the truncation notice (owner
+            # 2026-11-28), after the escaping layer's own cut note.
+            self.assertIn("\n" + A.excerpt_truncation_notice() + "\n", excerpt)
             self.assertNotIn("the body", excerpt)
             return excerpt
 
@@ -812,7 +816,9 @@ class LetterParse(unittest.TestCase):
         # (In the last row both capitals arrived and the cut note follows them.  They may be the
         # start of a longer item, so the list does not take them, and nothing else reads them.)
         note = " [... cut, 0000 chars]"
-        keep = A.ROUTINE_EXCERPT_LIMIT - len(A.routine_excerpt("", nonce="n1")) - len(note)
+        # The cut body now also reserves the truncation notice's line (owner 2026-11-28).
+        keep = (A.ROUTINE_EXCERPT_LIMIT - len(A.routine_excerpt("", nonce="n1")[0]) - len(note)
+                - len(A.excerpt_truncation_notice()) - 1)
         lead, item = "[GROK \U0001F4C1AFC → ", "CLAUDE AA"
         for size, want in ((6, ""), (7, ""), (8, ""), (9, "")):
             pad = "x" * (keep - len(lead) - len(", ") - size)
@@ -1574,7 +1580,7 @@ class ExcerptTrust(Base):
         from simple_tools import adapters as A
 
         raw = "[CLAUDE·aaaaaaaa: AA.4.S → bbbbbbbb] @**Claude** CC see OPS-1048"
-        excerpt = A.routine_excerpt(raw, nonce="n1")
+        excerpt, _truncated = A.routine_excerpt(raw, nonce="n1")
         self.assertTrue(excerpt.startswith("BEGIN_UNTRUSTED"))
         self.assertTrue(excerpt.endswith("nonce=n1"))
         wake = self.from_excerpt(excerpt)
@@ -1584,7 +1590,7 @@ class ExcerptTrust(Base):
     def test_nns_repro_through_the_listener_takes_no_sender(self) -> None:
         from simple_tools import adapters as A
 
-        excerpt = A.routine_excerpt(self.INJECTED + "the real body", nonce="n1")
+        excerpt, _truncated = A.routine_excerpt(self.INJECTED + "the real body", nonce="n1")
         self.assertEqual(self.from_excerpt(excerpt).sender_fragment, "")
 
     # F2:  quoted text addresses nobody.
