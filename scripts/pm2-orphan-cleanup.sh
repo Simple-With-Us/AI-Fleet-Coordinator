@@ -3,13 +3,13 @@
 # files that pm2-managed services should own, then reset+restart the pm2 entry.
 #
 # Why: pm2 entries that share a port with a manually-started orphan process
-# enter an errored-restart loop (agy-acp / grok-acp / seat-mcp / vision-worker
+# enter an errored-restart loop (agy-acp / grok-acp / vision-worker
 # have all hit 100-4600+ restarts).  The canonical owner is pm2 per
 # /Users/jay/Code/AI-Fleet-Coordinator/scripts/pm2-ecosystem.config.cjs.
 #
 # Usage:
 #   bash scripts/pm2-orphan-cleanup.sh             # clean up all errored entries
-#   bash scripts/pm2-orphan-cleanup.sh agy-acp seat-mcp    # only these
+#   bash scripts/pm2-orphan-cleanup.sh agy-acp grok-acp    # only these
 #   bash scripts/pm2-orphan-cleanup.sh --dry-run   # print what would happen
 #
 # Safety: only kills orphan processes when the orphan is functionally
@@ -72,7 +72,6 @@ declare -A PORT
 PORT[agy-acp]="8765"
 # Grok ACP itself binds 12419 (grok-1.0 binary). Its start.sh wrapper holds no extra port.
 PORT[grok-acp]="12419"
-PORT[seat-mcp]="8793"
 
 declare -A LOCKFILE
 LOCKFILE[vision-worker]="/Users/jay/vision-worker/attempt-state.json.lock"
@@ -80,7 +79,6 @@ LOCKFILE[vision-worker]="/Users/jay/vision-worker/attempt-state.json.lock"
 declare -A SCRIPT_PATTERN
 SCRIPT_PATTERN[agy-acp]="agy-acp-runtime/start.sh"
 SCRIPT_PATTERN[grok-acp]="grok-acp-runtime/start.sh"
-SCRIPT_PATTERN[seat-mcp]="seat_mcp"
 SCRIPT_PATTERN[vision-worker]="vision-worker/worker.py"
 
 for entry in "${ENTRIES[@]}"; do

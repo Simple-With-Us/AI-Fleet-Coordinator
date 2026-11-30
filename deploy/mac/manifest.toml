@@ -160,9 +160,6 @@ name = "grok-acp"
 name = "clutch-web"
 
 [[pm2.app]]
-name = "seat-mcp"
-
-[[pm2.app]]
 name = "botfleet-mcp"
 
 # --- Documented gaps (not invented; see docs/compliance/inventory.md and MAC-LOCAL-PROCESSES.md) ---
