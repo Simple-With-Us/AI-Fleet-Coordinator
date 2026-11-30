@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-11-29 15:22 CST · timezone America/Chicago_
+_Generated 2026-11-30 03:59 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -9,9 +9,33 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
 
+## 2026-11-30
+
+*12 PRs merged · 2 issues opened · 0 issues closed*
+
+### Merged PRs
+
+- **AFC** `Instinct` [#2700](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2700): Eavesdropper: optional daemon.wake_all_senders so a tag from any sender wakes the seat _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2702](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2702): Remove seat-mcp: code, tests, pm2, installers, docs _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2703](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2703): Seat MCP removal 2/3: drop the seat-mcp hop from fleet skills _(by jaywedgeworth22)_
+- **AFC** [#2705](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2705): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2706](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2706): secretscan: stop flagging object-field member-access values in source files _(by jaywedgeworth22)_
+- **BF** `Z Code` [#2272](https://github.com/Simple-With-Us/BotFleet/pull/2272): BF-2729: Bring The Two Exports And New Room To The File Menu _(by jaywedgeworth22)_
+- **BF** [#2279](https://github.com/Simple-With-Us/BotFleet/pull/2279): Update non-major dependencies _(by renovate[bot])_
+- **C** [#364](https://github.com/Simple-With-Us/Clutch/pull/364): Update non-major dependencies _(by renovate[bot])_
+- **CL** `Muse Assist` [#355](https://github.com/Simple-With-Us/ContactLogo/pull/355): [ROB] [CL, ] Fail loudly when a main Sparkle run cannot publish _(by jaywedgeworth22)_
+- **FL** `Instinct` [#232](https://github.com/Simple-With-Us/FleetLink/pull/232): CI and TestFlight ship: build with Xcode 27.2 / iOS 27 SDK (xcode-27 runner) _(by jaywedgeworth22)_
+- **FL** `Instinct` [#233](https://github.com/Simple-With-Us/FleetLink/pull/233): Follow-up to #232: visual fixture runtime pairing, hosted-label guard, DEPLOY runner note _(by jaywedgeworth22)_
+- **PS** [#310](https://github.com/Simple-With-Us/Personal-Site/pull/310): fix(deps): update non-major dependencies _(by renovate[bot])_
+
+### Issues opened
+
+- **ST** [ST-4693](https://linear.app/simple-with-us/issue/ST-4693/strategy-greenred-model-pickers-drop-recommendations-show-avg-cost-per): Strategy Green/Red model pickers: drop recommendations, show avg cost per run and closed-trade results
+- **ST** `Grok Bot` [ST-4694](https://linear.app/simple-with-us/issue/ST-4694/run-once-on-one-account-is-blocked-while-a-manual-run-is-in-progress): Run once on one account is blocked while a manual run is in progress on another account (per-user dedupe)
+
 ## 2026-11-29
 
-*64 PRs merged · 17 issues opened · 11 issues closed*
+*67 PRs merged · 17 issues opened · 11 issues closed*
 
 ### Merged PRs
 
@@ -55,6 +79,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Instinct` `BotFleet` [#2697](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2697): Linear token refresher: — mints with its own least scope _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2698](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2698): Docs: audit of what the fleet deploys from git to the Mac and server _(by jaywedgeworth22)_
 - **AFC** [#2699](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2699): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2701](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2701): Operator Linear token refresh: run.py, launchd template, status feed (offline) _(by jaywedgeworth22)_
 - **BF** `Muse Code` [#2259](https://github.com/Simple-With-Us/BotFleet/pull/2259): BF-2720: Show Hosted-Mode simple-board Forms In Fleet Docs _(by jaywedgeworth22)_
 - **BF** `Muse Code` [#2261](https://github.com/Simple-With-Us/BotFleet/pull/2261): Update Live P-BF-6 Status: Kody Round 1 Fixed _(by jaywedgeworth22)_
 - **BF** `Z Code` [#2263](https://github.com/Simple-With-Us/BotFleet/pull/2263): BF-2723: Close The Register's Seat-Side Items In The Docs And Skills _(by jaywedgeworth22)_
@@ -71,6 +96,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `MiniMax` [#2276](https://github.com/Simple-With-Us/BotFleet/pull/2276): BF-2733: Measure The FTS5 Search As A Median And Name A Refused Simulator Boot _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2277](https://github.com/Simple-With-Us/BotFleet/pull/2277): BF-2733: Kick A Simulator That Stays Down And Give It The Whole Budget _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2278](https://github.com/Simple-With-Us/BotFleet/pull/2278): BF-2733: Wait For The Delivered Notice To Leave The Queue _(by jaywedgeworth22)_
+- **FL** `Instinct` [#230](https://github.com/Simple-With-Us/FleetLink/pull/230): Links: clearer 'Show links from' picker and compact summary line _(by jaywedgeworth22)_
+- **FL** `Instinct` [#231](https://github.com/Simple-With-Us/FleetLink/pull/231): New link: choose Personal or team when creating _(by jaywedgeworth22)_
 - **HH** `Muse Code` [#415](https://github.com/Simple-With-Us/HogHunter/pull/415): HH-238: Make iPhone Mac and Server peer tabs and add host-focused widgets _(by jaywedgeworth22)_
 - **HH** `Claude` [#417](https://github.com/Simple-With-Us/HogHunter/pull/417): HH-239: Server orphan reaper and escalating regimen partial-run backoff _(by jaywedgeworth22)_
 - **HH** `Muse Assist` [#418](https://github.com/Simple-With-Us/HogHunter/pull/418): [ROB] [HH, ] Fail loudly when a main Sparkle run cannot publish _(by jaywedgeworth22)_
@@ -31929,128 +31956,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Claude` [ST-1990](https://linear.app/simple-with-us/issue/ST-1990/socratictrademonet-deploy-pipeline-repair-webhook-hmac-secret-mismatch): Deploy pipeline repair: webhook HMAC secret mismatch - COMPLETED + VERIFIED 2026-08-02
 - **ST** [ST-1991](https://linear.app/simple-with-us/issue/ST-1991/2026-08-02-exit-0-outage-audit-exit-code-hardening-branch-monetexit0): 2026-08-02 — Exit-0 outage audit + exit-code hardening (branch monet/exit0-outage-audit, throwaway worktree)
 - **UM** [UM-899](https://linear.app/simple-with-us/issue/UM-899/uptime-usage-monitor-production-is-stale-vs-main): [Uptime] Usage Monitor production is stale vs main
-
-## 2026-08-01
-
-*54 PRs merged · 37 issues opened · 21 issues closed*
-
-### Merged PRs
-
-- **CT** [#1215](https://github.com/Simple-With-Us/Congress.Trade/pull/1215): security: purge live secrets from app/.prod.vars _(by jaywedgeworth22)_
-- **CT** [#1216](https://github.com/Simple-With-Us/Congress.Trade/pull/1216): Durable failed-job requeue for extraction catch-up _(by jaywedgeworth22)_
-- **CT** [#1217](https://github.com/Simple-With-Us/Congress.Trade/pull/1217): Fix main-red: scrubbed KNOWN_PROJECT_IDS duplicate keys (TS1117) _(by jaywedgeworth22)_
-- **CT** [#1218](https://github.com/Simple-With-Us/Congress.Trade/pull/1218): feat(enrichment): FMP_ENRICHMENT_ENABLED gate (default off) — FMP keys latency-only _(by jaywedgeworth22)_
-- **CT** [#1219](https://github.com/Simple-With-Us/Congress.Trade/pull/1219): feat(cron): CT_TICK_DEADLINE_MS override for tick deadline _(by jaywedgeworth22)_
-- **CT** [#1220](https://github.com/Simple-With-Us/Congress.Trade/pull/1220): Fix requeue intra-batch duplicate dedupe violation _(by jaywedgeworth22)_
-- **CT** [#1221](https://github.com/Simple-With-Us/Congress.Trade/pull/1221): docs(board): fmp-latency-only closeout _(by jaywedgeworth22)_
-- **CT** `Claude` [#1222](https://github.com/Simple-With-Us/Congress.Trade/pull/1222): fix(ui): repair regex escapes eaten by the dashboard template literal _(by jaywedgeworth22)_
-- **CT** `Kimi` [#1223](https://github.com/Simple-With-Us/Congress.Trade/pull/1223): fix(ingest): retry transient fetch 403/404 + dual-stage ingest-retry-errored _(by jaywedgeworth22)_
-- **CT** `Claude` [#1224](https://github.com/Simple-With-Us/Congress.Trade/pull/1224): Handoff: cross-app integration audit (paused by owner) _(by jaywedgeworth22)_
-- **CT** `Kimi` [#1226](https://github.com/Simple-With-Us/Congress.Trade/pull/1226): docs: rollout note + effort-log mirror for #1223 _(by jaywedgeworth22)_
-- **CT** [#1228](https://github.com/Simple-With-Us/Congress.Trade/pull/1228): fix(security): trust X-Forwarded-Proto for Secure cookies + HSTS (P0-3) _(by jaywedgeworth22)_
-- **CT** [#1229](https://github.com/Simple-With-Us/Congress.Trade/pull/1229): fix(docker): fail closed on sqlite-web auth and remove hardcoded password literals (P1-3) _(by jaywedgeworth22)_
-- **CT** [#1230](https://github.com/Simple-With-Us/Congress.Trade/pull/1230): fix(admin): fail POST /migrate on unhandled SQL errors or schema readiness failure (P1-4) _(by jaywedgeworth22)_
-- **CT** [#1231](https://github.com/Simple-With-Us/Congress.Trade/pull/1231): fix(ci): repair broken workflows auto-update-prs and shared-package-pin-check (P1-9) _(by jaywedgeworth22)_
-- **CT** [#1232](https://github.com/Simple-With-Us/Congress.Trade/pull/1232): fix(db): enforce sequence-authoritative cursor_seq and repair poisoned cursors (P0-1) _(by jaywedgeworth22)_
-- **CT** [#1233](https://github.com/Simple-With-Us/Congress.Trade/pull/1233): fix(client): enforce one-time secret claim for command-issued credentials (P1-1) _(by jaywedgeworth22)_
-- **CT** [#1234](https://github.com/Simple-With-Us/Congress.Trade/pull/1234): fix: telemetry and budget gate fixes _(by jaywedgeworth22)_
-- **CT** `Claude` [#1235](https://github.com/Simple-With-Us/Congress.Trade/pull/1235): docs(effort-log): update effort log for completed — audit remediation tasks _(by jaywedgeworth22)_
-- **CT** [#1237](https://github.com/Simple-With-Us/Congress.Trade/pull/1237): fix(monitor): remove INGEST_TOKEN fallback trap in monitorBudgetGate _(by jaywedgeworth22)_
-- **CT** `Claude` [#1239](https://github.com/Simple-With-Us/Congress.Trade/pull/1239): docs(effort-log): cross-app audit closeout _(by jaywedgeworth22)_
-- **ST** `Kimi` [#2326](https://github.com/Simple-With-Us/Socratic-Trade/pull/2326): fix(r2-usage): per-metric alert basis — storage absolute, ops pace floored _(by jaywedgeworth22)_
-- **ST** [#2327](https://github.com/Simple-With-Us/Socratic-Trade/pull/2327): feat(tuning): time-bounded (PIT) proposal evidence — cut tuner evidence at the OOS fold start (§6 follow-up) _(by jaywedgeworth22)_
-- **ST** [#2330](https://github.com/Simple-With-Us/Socratic-Trade/pull/2330): docs(r2): alert-basis verification addendum _(by jaywedgeworth22)_
-- **ST** [#2331](https://github.com/Simple-With-Us/Socratic-Trade/pull/2331): fix(macro,regime): keyless VIX cascade + suppress Unknown-side regime flaps _(by jaywedgeworth22)_
-- **ST** `Kimi` [#2332](https://github.com/Simple-With-Us/Socratic-Trade/pull/2332): feat(r2-usage): monitor all three Cloudflare accounts' R2 free tiers _(by jaywedgeworth22)_
-- **ST** [#2333](https://github.com/Simple-With-Us/Socratic-Trade/pull/2333): Expose portfolio fetch errors in UI to fix hidden fallback _(by jaywedgeworth22)_
-- **ST** `Kimi` [#2334](https://github.com/Simple-With-Us/Socratic-Trade/pull/2334): chore(litestream): snapshot retention 720h → 168h (R2 free-tier headroom) _(by jaywedgeworth22)_
-- **ST** `Kimi` [#2335](https://github.com/Simple-With-Us/Socratic-Trade/pull/2335): feat(broker): per-broker order-status conformance tables — oss-lessons §7 slice 1 _(by jaywedgeworth22)_
-- **ST** `Claude` [#2337](https://github.com/Simple-With-Us/Socratic-Trade/pull/2337): feat: complete 's cross-app audit tasks _(by jaywedgeworth22)_
-- **ST** [#2339](https://github.com/Simple-With-Us/Socratic-Trade/pull/2339): docs(rollout): per-app R2 backup consolidation _(by jaywedgeworth22)_
-- **ST** [#2340](https://github.com/Simple-With-Us/Socratic-Trade/pull/2340): build: bump congress-trading-shared to v2.4.0 _(by jaywedgeworth22)_
-- **ST** `Codex` [#2341](https://github.com/Simple-With-Us/Socratic-Trade/pull/2341): feat(audit): — external-review remediation Wave 1 & 2 (30 findings) _(by jaywedgeworth22)_
-- **ST** [#2342](https://github.com/Simple-With-Us/Socratic-Trade/pull/2342): feat: meter OHLC cascade and rate limit peer reads _(by jaywedgeworth22)_
-- **ST** [#2343](https://github.com/Simple-With-Us/Socratic-Trade/pull/2343): feat: push all screener refs in nightly share _(by jaywedgeworth22)_
-- **ST** [#2344](https://github.com/Simple-With-Us/Socratic-Trade/pull/2344): build: bump congress-trading-shared to v2.4.1 _(by jaywedgeworth22)_
-- **ST** [#2345](https://github.com/Simple-With-Us/Socratic-Trade/pull/2345): build: restore allowScripts + regenerate lockfile for shared v2.4.1 _(by jaywedgeworth22)_
-- **ST** [#2348](https://github.com/Simple-With-Us/Socratic-Trade/pull/2348): docs(deploy): webhook-secret repair receipts, verified end-to-end; STATUS de-spliced; stale Coolify uuid fixed _(by jaywedgeworth22)_
-- **UM** [#869](https://github.com/Simple-With-Us/Usage-Monitor/pull/869): feat(litestream): update backup target to Cloudflare R2 and normalize AWS_ secret names _(by jaywedgeworth22)_
-- **UM** [#870](https://github.com/Simple-With-Us/Usage-Monitor/pull/870): feat(r2-usage): add daily Pushover updates & 70% free tier emergency kill-switch _(by jaywedgeworth22)_
-- **UM** [#871](https://github.com/Simple-With-Us/Usage-Monitor/pull/871): docs: flag Oracle production deploy stall on effort board _(by jaywedgeworth22)_
-- **UM** [#876](https://github.com/Simple-With-Us/Usage-Monitor/pull/876): build: bump congress-trading-shared to v2.4.0 _(by jaywedgeworth22)_
-- **UM** [#879](https://github.com/Simple-With-Us/Usage-Monitor/pull/879): ux(a11y): screen reader semantics, error boundary notices, and keyboard accessibility _(by jaywedgeworth22)_
-- **UM** [#880](https://github.com/Simple-With-Us/Usage-Monitor/pull/880): refactor(ios): push scaffold simplification and unit test suite _(by jaywedgeworth22)_
-- **UM** [#882](https://github.com/Simple-With-Us/Usage-Monitor/pull/882): fix(materializer): atomic writer-locked settlement and optimistic status/watermark revision predicate (P1) _(by jaywedgeworth22)_
-- **UM** [#884](https://github.com/Simple-With-Us/Usage-Monitor/pull/884): fix(ingest): aggregate batch and 30-day cumulative negative subscription adjustment limits (P2) _(by jaywedgeworth22)_
-- **UM** [#885](https://github.com/Simple-With-Us/Usage-Monitor/pull/885): fix(ingest): per-producer token scoping and isolated rate-limit buckets (P2) _(by jaywedgeworth22)_
-- **UM** [#886](https://github.com/Simple-With-Us/Usage-Monitor/pull/886): fix(project-resolver): resumable keyset sweep for unattributed events and dotted metadata matching (P2) _(by jaywedgeworth22)_
-- **UM** [#887](https://github.com/Simple-With-Us/Usage-Monitor/pull/887): fix(ingest): make top-level validated project field authoritative in metadata (P2) _(by jaywedgeworth22)_
-- **UM** [#889](https://github.com/Simple-With-Us/Usage-Monitor/pull/889): fix(projects): parse and validate Project creation and update payloads (P3) _(by jaywedgeworth22)_
-- **UM** [#890](https://github.com/Simple-With-Us/Usage-Monitor/pull/890): fix(providers): deduplicate allocation projectIds and cap array length (P3) _(by jaywedgeworth22)_
-- **UM** `Claude` [#892](https://github.com/Simple-With-Us/Usage-Monitor/pull/892): docs: update effort log for completed — audit remediation sweep _(by jaywedgeworth22)_
-- **CTS** [#256](https://github.com/Simple-With-Us/congress-trading-shared/pull/256): feat: export strict CongressTradeEvent payload shapes _(by jaywedgeworth22)_
-- **CTS** `Antigravity` [#257](https://github.com/Simple-With-Us/congress-trading-shared/pull/257): export congress trade event _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **CT** `Antigravity` `Claude` [CT-745](https://linear.app/simple-with-us/issue/CT-745/2026-08-01-antigravity-completed-deployed-monet-cross-app-audit-fixes): 2026-08-01 — COMPLETED + DEPLOYED — cross-app audit fixes
-- **CT** `Claude` `Codex` [CT-755](https://linear.app/simple-with-us/issue/CT-755/2026-08-01-monet-paused-owner-request-codex-audit-remediation): 2026-08-01 — PAUSED (owner request) — remediation
-- **CT** `Claude` [CT-756](https://linear.app/simple-with-us/issue/CT-756/2026-08-01monet-cross-app-integration-audit-ct-socratictrade): [2026-08-01] Cross-app integration audit (CT ↔ Socratic.Trade ↔
-- **ST** [ST-1916](https://linear.app/simple-with-us/issue/ST-1916/socratictrade-brokerage-model-order-state-hardening-planned-unassigned): Brokerage-model order-state hardening — PLANNED / UNASSIGNED
-- **ST** `Kimi` [ST-1942](https://linear.app/simple-with-us/issue/ST-1942/socratictradekimi-backtest-integrity-6-slice-3-qlib-walk-forward): Backtest-integrity §6 slice 3: qlib walk-forward window
-- **ST** [ST-1943](https://linear.app/simple-with-us/issue/ST-1943/socratictrade-time-bounded-proposal-evidence-for-the-auto-tuner): Time-bounded proposal evidence for the auto-tuner — PLANNED
-- **ST** `Antigravity` `Codex` [ST-1959](https://linear.app/simple-with-us/issue/ST-1959/socratictradeag-codex-external-review-remediation-30-findings): external-review remediation (30 findings) — COMPLETED 2026-08-01 (branch -remediation)
-- **ST** [ST-1960](https://linear.app/simple-with-us/issue/ST-1960/2026-08-01-r2-monitor-alert-basis-fix-month-start-false-positives): 2026-08-01 — R2 monitor alert-basis fix (month-start false positives)
-- **ST** [ST-1963](https://linear.app/simple-with-us/issue/ST-1963/2026-08-01-data-ingestion-free-tier-optimization-weekend-freshness): 2026-08-01 — Data-ingestion free-tier optimization + weekend freshness (branch monet/data-cascade-freshness, isolated worktree)
-- **ST** [ST-1964](https://linear.app/simple-with-us/issue/ST-1964/2026-08-01-dockercontainerd-data-root-migration-to-data-root-disk): 2026-08-01 — Docker+containerd data-root migration to /data — root disk 73%→34%
-- **ST** [ST-1965](https://linear.app/simple-with-us/issue/ST-1965/2026-08-01-per-app-r2-backup-consolidation-owner-directive-every-app): 2026-08-01 — Per-app R2 backup consolidation (owner directive: every app on its OWN account's R2, free-tier safe)
-- **ST** `Antigravity` [ST-1967](https://linear.app/simple-with-us/issue/ST-1967/socratictradeag-cboe-first-vix-cascade-optimization-completed-2026-08): CBOE-First VIX Cascade Optimization — COMPLETED 2026-08-01
-- **ST** `Antigravity` [ST-1968](https://linear.app/simple-with-us/issue/ST-1968/socratictradeag-app-icon-white-background-and-light-mode-candlesticks): App Icon White Background & Light-Mode Candlesticks — COMPLETED 2026-08-01
-- **UM** `Kimi` `Claude` [UM-886](https://linear.app/simple-with-us/issue/UM-886/kimi-open-source-lessons-litellm-pricing-claude-cost-cross-check): Open-source lessons: LiteLLM pricing + — cost cross-check
-- **UM** `Kimi` [UM-888](https://linear.app/simple-with-us/issue/UM-888/kimi-ingest-time-litellm-cost-derivation-default-off-flag-2026-07-29): Ingest-time LiteLLM cost derivation, default-off flag (2026-07-29)
-- **UM** `Antigravity` [UM-889](https://linear.app/simple-with-us/issue/UM-889/ag-integrate-infisical-project-usage-monitor-scope-and-shared-machine): Integrate Infisical project 'usage-monitor' scope & shared machine
-- **UM** `Grok` [UM-890](https://linear.app/simple-with-us/issue/UM-890/grok-infisical-project-usage-monitor-prod-populated-2026-07-30-done-76): Infisical project usage-monitor prod populated (2026-07-30) — DONE. 76
-- **UM** `Kimi` [UM-892](https://linear.app/simple-with-us/issue/UM-892/kimi-llm-burn-windows-ccusage-blocks-generalized-to-all-platforms): LLM burn windows — ccusage blocks generalized to all platforms
-- **UM** `Grok` [UM-895](https://linear.app/simple-with-us/issue/UM-895/grok-ios-provider-history-time-range-picker-parity-with-web-73090365d): iOS provider history time-range picker (parity with web 7/30/90/365d) (2026-07-31) — MERGED PR #865
-- **UM** `Kimi` [UM-897](https://linear.app/simple-with-us/issue/UM-897/2026-08-01-kimi-completed-data-recovery-blocked-deploy-infra-proddb): 2026-08-01 — COMPLETED (data recovery) + BLOCKED (deploy, infra) — prod.db deletion recovery on usagemonitor Oracle host (owner-approved)
-- **UM** `Kimi` [UM-898](https://linear.app/simple-with-us/issue/UM-898/kimi-flag-oracle-production-deploy-stalled-since-858-infisical-merge): FLAG: Oracle production deploy stalled since #858 Infisical merge
-
-### Issues opened
-
-- **CT** `Kimi` [CT-743](https://linear.app/simple-with-us/issue/CT-743/2026-08-01-kimi-in-progress-massive-5y-price-history-bulk-load-owner): 2026-08-01 — In Progress — Massive 5y price-history bulk load (owner-directed "bulk load the flat files")
-- **CT** `Kimi` [CT-744](https://linear.app/simple-with-us/issue/CT-744/2026-08-01-kimi-in-progress-ingestion-stall-investigation-owner): 2026-08-01 — In Progress — Ingestion-stall investigation (owner-approved)
-- **CT** `Antigravity` `Claude` [CT-745](https://linear.app/simple-with-us/issue/CT-745/2026-08-01-antigravity-completed-deployed-monet-cross-app-audit-fixes): 2026-08-01 — COMPLETED + DEPLOYED — cross-app audit fixes
-- **CT** `Kimi` [CT-746](https://linear.app/simple-with-us/issue/CT-746/2026-08-01-kimi-completed-deployed-fetch-403404-transient-retry-dual): 2026-08-01 — COMPLETED + DEPLOYED — Fetch 403/404 transient-retry + dual-stage /ingest-retry-errored (PR #1223 merged, Coolify deploy xzff1o1m8q2rzwrl
-- **CT** `Kimi` [CT-747](https://linear.app/simple-with-us/issue/CT-747/2026-08-01-kimi-update-massive-bulk-loader-built-locally-proven-prod): 2026-08-01 — UPDATE — Massive bulk loader built + locally proven; prod run still blocked on host SSH
-- **CT** `Kimi` [CT-748](https://linear.app/simple-with-us/issue/CT-748/2026-08-01-kimi-completed-deployed-fmp-latency-only-cutover-owner): 2026-08-01 — COMPLETED + DEPLOYED — FMP latency-only cutover (owner-directed)
-- **CT** `Kimi` [CT-749](https://linear.app/simple-with-us/issue/CT-749/2026-08-01-kimi-completed-ingestion-stall-root-cause-throughput-fix): 2026-08-01 — COMPLETED — Ingestion-stall root cause + throughput fix (owner-approved)
-- **CT** `Kimi` [CT-750](https://linear.app/simple-with-us/issue/CT-750/2026-08-01-kimi-completed-deployed-enrichment-time-slicing-hourly): 2026-08-01 — COMPLETED + DEPLOYED — Enrichment time-slicing + hourly drain (owner: "fix as thoroughly as possible")
-- **CT** `Kimi` [CT-751](https://linear.app/simple-with-us/issue/CT-751/2026-08-01-kimi-blocked-on-owner-billing-extraction-frozen-by): 2026-08-01 — BLOCKED ON OWNER (billing) — Extraction frozen by OpenRouter weekly budget
-- **CT** `Kimi` [CT-752](https://linear.app/simple-with-us/issue/CT-752/2026-08-01-kimi-completed-pushover-creds-wired-live-test-push): 2026-08-01 — COMPLETED — Pushover creds wired + live test push delivered
-- **CT** `Kimi` [CT-753](https://linear.app/simple-with-us/issue/CT-753/2026-08-01-kimi-completed-phantom-filing-root-cause-cleanup): 2026-08-01 — COMPLETED — Phantom-filing root cause + cleanup
-- **CT** `Kimi` [CT-754](https://linear.app/simple-with-us/issue/CT-754/2026-08-01-kimi-completed-scoped-outcome-manual-ptr-extraction-owner): 2026-08-01 — COMPLETED (scoped outcome) — Manual PTR extraction (owner: save OpenRouter spend)
-- **CT** `Claude` `Codex` [CT-755](https://linear.app/simple-with-us/issue/CT-755/2026-08-01-monet-paused-owner-request-codex-audit-remediation): 2026-08-01 — PAUSED (owner request) — remediation
-- **CT** `Claude` [CT-756](https://linear.app/simple-with-us/issue/CT-756/2026-08-01monet-cross-app-integration-audit-ct-socratictrade): [2026-08-01] Cross-app integration audit (CT ↔ Socratic.Trade ↔
-- **CT** `Antigravity` `Codex` `Claude` [CT-757](https://linear.app/simple-with-us/issue/CT-757/2026-08-01ag-codex-audit-remediation-in-progress-picked-up-monets): [2026-08-01] — audit remediation — IN PROGRESS. Picked up 's
-- **CT** `Claude` `Antigravity` [CT-758](https://linear.app/simple-with-us/issue/CT-758/2026-08-02monet-cross-app-audit-closeout-complete-owner-verify-ag): [2026-08-02] Cross-app audit closeout — COMPLETE (owner: verify
-- **CT** `Antigravity` `Codex` `Claude` [CT-759](https://linear.app/simple-with-us/issue/CT-759/2026-08-01ag-codex-audit-remediation-in-progress-picked-up-monets): [2026-08-01] — audit remediation — IN PROGRESS. Picked up 's
-- **ST** `Antigravity` `Codex` [ST-1959](https://linear.app/simple-with-us/issue/ST-1959/socratictradeag-codex-external-review-remediation-30-findings): external-review remediation (30 findings) — COMPLETED 2026-08-01 (branch -remediation)
-- **ST** [ST-1960](https://linear.app/simple-with-us/issue/ST-1960/2026-08-01-r2-monitor-alert-basis-fix-month-start-false-positives): 2026-08-01 — R2 monitor alert-basis fix (month-start false positives)
-- **ST** [ST-1961](https://linear.app/simple-with-us/issue/ST-1961/2026-08-01-r2-monitor-multi-account-owner-correction-3-cloudflare): 2026-08-01 — R2 monitor multi-account (owner correction: 3 Cloudflare accounts = 3 independent free tiers)
-- **ST** `Kimi` `Antigravity` [ST-1962](https://linear.app/simple-with-us/issue/ST-1962/socratictradekimi-free-tier-data-cascade-gap-fills-r2-kill-switch): Free-tier data cascade gap-fills + R2 kill-switch + litestream socket fix + stuck-order resolution — IN PROGRESS 2026-08-01, branch
-- **ST** [ST-1963](https://linear.app/simple-with-us/issue/ST-1963/2026-08-01-data-ingestion-free-tier-optimization-weekend-freshness): 2026-08-01 — Data-ingestion free-tier optimization + weekend freshness (branch monet/data-cascade-freshness, isolated worktree)
-- **ST** [ST-1964](https://linear.app/simple-with-us/issue/ST-1964/2026-08-01-dockercontainerd-data-root-migration-to-data-root-disk): 2026-08-01 — Docker+containerd data-root migration to /data — root disk 73%→34%
-- **ST** [ST-1965](https://linear.app/simple-with-us/issue/ST-1965/2026-08-01-per-app-r2-backup-consolidation-owner-directive-every-app): 2026-08-01 — Per-app R2 backup consolidation (owner directive: every app on its OWN account's R2, free-tier safe)
-- **ST** `Kimi` [ST-1966](https://linear.app/simple-with-us/issue/ST-1966/socratictradekimi-brokerage-model-order-state-hardening-7-slice-1-per): Brokerage-model order-state hardening §7 slice 1: per-broker order-status conformance tables — IMPLEMENTED 2026-08-01 (branch kimi/bro
-- **ST** `Antigravity` [ST-1967](https://linear.app/simple-with-us/issue/ST-1967/socratictradeag-cboe-first-vix-cascade-optimization-completed-2026-08): CBOE-First VIX Cascade Optimization — COMPLETED 2026-08-01
-- **ST** `Antigravity` [ST-1968](https://linear.app/simple-with-us/issue/ST-1968/socratictradeag-app-icon-white-background-and-light-mode-candlesticks): App Icon White Background & Light-Mode Candlesticks — COMPLETED 2026-08-01
-- **ST** `Kimi` [ST-1969](https://linear.app/simple-with-us/issue/ST-1969/socratictradekimi-backtest-integrity-6-slice-3-qlib-walk-forward): Backtest-integrity §6 slice 3: qlib walk-forward window report + in-sample disclosure — COMPLETED 2026-07-30 (PR #2305 merged to main;
-- **ST** `Kimi` [ST-1970](https://linear.app/simple-with-us/issue/ST-1970/socratictradekimi-backtest-integrity-6-slice-3-qlib-walk-forward): Backtest-integrity §6 slice 3: qlib walk-forward window
-- **ST** `Kimi` [ST-1971](https://linear.app/simple-with-us/issue/ST-1971/socratictradekimi-time-bounded-pit-proposal-evidence-for-the-auto): Time-bounded (PIT) proposal evidence for the auto-tuner — IMPLEMENTED 2026-08-01 (branch kimi/pit-evidence, PR #2327, auto-merge armed)
-- **ST** `Kimi` [ST-1972](https://linear.app/simple-with-us/issue/ST-1972/socratictradekimi-time-bounded-pit-proposal-evidence-for-the-auto): Time-bounded (PIT) proposal evidence for the auto-tuner
-- **ST** [ST-1973](https://linear.app/simple-with-us/issue/ST-1973/socratictrade-brokerage-model-order-state-hardening-partially): Brokerage-model order-state hardening — PARTIALLY IMPLEMENTED (slice 1 of 4 landed 2026-08-01, PR #2335)
-- **ST** [ST-1974](https://linear.app/simple-with-us/issue/ST-1974/socratictrade-brokerage-model-order-state-hardening-partially): Brokerage-model order-state hardening — PARTIALLY IMPLEMENTED
-- **ST** `Claude` [ST-1975](https://linear.app/simple-with-us/issue/ST-1975/2026-08-01monet-repair-pr-2344-shared-v241-bump-landing): [2026-08-01] Repair PR #2344 (shared v2.4.1 bump) — landing
-- **ST** `Claude` `Antigravity` [ST-1976](https://linear.app/simple-with-us/issue/ST-1976/2026-08-01monet-repair-pr-2344-shared-v241-bump-landing-ags-bump): [2026-08-01] Repair PR #2344 (shared v2.4.1 bump) — landing. 's bump
-- **UM** `Kimi` [UM-897](https://linear.app/simple-with-us/issue/UM-897/2026-08-01-kimi-completed-data-recovery-blocked-deploy-infra-proddb): 2026-08-01 — COMPLETED (data recovery) + BLOCKED (deploy, infra) — prod.db deletion recovery on usagemonitor Oracle host (owner-approved)
-- **UM** `Kimi` [UM-898](https://linear.app/simple-with-us/issue/UM-898/kimi-flag-oracle-production-deploy-stalled-since-858-infisical-merge): FLAG: Oracle production deploy stalled since #858 Infisical merge
