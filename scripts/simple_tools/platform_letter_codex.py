@@ -38,8 +38,8 @@ does not do is refresh a TUI that is already open: its footer shows the name it 
 Who takes a letter.  A thread of the store whose originator is one of Codex's own programs (codex-tui, codex_cli_rs,
 Codex Desktop, codex_vscode and the like, or none in a store from before the column), that is not an exec or MCP run,
 and whose `thread_source` is `user` or empty (or a sub-agent whose parent is such a thread).  Every other originator is
-a program that drives Codex as its engine (the Mac store shows Bitrig, editorts_native, botfleet and the MiniMax
-bridge), and its threads take none, as do the SDK and exec drivers that carry Codex's name (`DRIVER_ORIGINATORS`).  A
+a program that drives Codex as its engine (the Mac store shows editorts_native, botfleet and the MiniMax
+bridge; the Bitrig chat app, `CHAT_APP_ORIGINATORS`, is the exception and takes a letter), and its threads take none, as do the SDK and exec drivers that carry Codex's name (`DRIVER_ORIGINATORS`).  A
 thread the store does not show, or a store that cannot be read, takes none: the hook cannot tell the thread's owner,
 so it stays out.  A session a launcher started never does (the library checks AGENT_LAUNCHER and AGENT_LAUNCH_SEAT).
 
@@ -91,12 +91,17 @@ ENV_HOME = "CODEX_HOME"
 SUBAGENT_EVENTS = ("SubagentStart", "SubagentStop")
 # Codex's own programs (the CLI and TUI, Codex Desktop, the VS Code extension) name their originator "codex_cli_rs",
 # "codex-tui", "Codex Desktop", "codex_vscode" and the like, and a store from before the column has none.  Any other
-# originator is a program that drives Codex as its engine (Bitrig, editorts_native, BotFleet, the MiniMax bridge), and
-# its threads are that program's, not the fleet's chats.  The drivers that carry Codex's own name are listed here.
+# originator, except the chat apps in CHAT_APP_ORIGINATORS below, is a program that drives Codex as its engine
+# (editorts_native, BotFleet, the MiniMax bridge), and its threads are that program's, not the fleet's chats.  The drivers that carry Codex's own name are listed here.
 DRIVER_ORIGINATORS = ("codex_exec", "codex_sdk_ts")
 # The originators whose threads belong to something else: BotFleet's bots (their own platform letters) and the
 # MiniMax Codex bridge.  Exec runs and MCP runs are not chats at all.
 SKIP_ORIGINATORS = ("botfleet", "minimax-codex-mcp", *DRIVER_ORIGINATORS)
+# Chat apps that run Codex as their engine but that the owner talks to like any Codex chat.  Bitrig is the app the
+# owner's BotFleet and HogHunter projects live in (its threads carry originator "Bitrig", thread_source empty);  until
+# Nov 30, 2026 it was treated as a driver, so every chat in it had no session letter and the git relay held its PRs
+# (`origin_held`, no Operator letter).  Its chats take a letter now.  Anything else not named here stays a driver.
+CHAT_APP_ORIGINATORS = ("bitrig",)
 HEADLESS_SOURCES = ("exec", "mcp")
 # The `thread_source` of a chat someone talks to; an older store has none.  Anything else (an automation, a voice
 # session, a guardian review) is not a chat.
@@ -265,7 +270,9 @@ def own_originator(originator: str) -> bool:
     """Whether an originator is one of Codex's own programs (or empty, in a store from before the column) and not a
     program that drives Codex as its engine."""
     name = originator.strip().lower()
-    return name not in SKIP_ORIGINATORS and (name == "" or name.startswith("codex"))
+    return name not in SKIP_ORIGINATORS and (
+        name == "" or name.startswith("codex") or name in CHAT_APP_ORIGINATORS
+    )
 
 
 def classify(thread: Thread | None) -> str:
