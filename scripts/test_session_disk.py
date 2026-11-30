@@ -5,17 +5,13 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import unittest
 from datetime import UTC, datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
-from urllib.parse import parse_qs, unquote, urlsplit
 
 REPO = Path(__file__).resolve().parents[1]
 DISK = REPO / "scripts" / "grok-acp-runtime"
@@ -424,15 +420,125 @@ class InstallScriptTests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("grok-drive.py", proc.stdout)
+        self.assertIn("leader-client.py", proc.stdout)
+        self.assertIn("infisical-scoped.py", proc.stdout)
+        self.assertNotIn("seat-mcp", proc.stdout)
+        self.assertNotIn("acp-client.py", proc.stdout)
+        src = script.read_text(encoding="utf-8")
+        self.assertNotIn("seat-mcp-launch.sh", src)
+        self.assertNotIn("acp-client.py", src)
         self.assertNotIn("seat-mcp", proc.stdout)
 
+    def test_helpers_tracked_and_seat_mcp_retired(self) -> None:
+        for rel in (
+            "grok-acp-runtime/grok-drive.py",
+            "grok-acp-runtime/leader-client.py",
+            "grok-acp-runtime/session_disk.py",
+            "grok-acp-runtime/grok-idle-unload.py",
+            "infisical-scoped.py",
+        ):
+            self.assertTrue((REPO / "scripts" / rel).is_file(), rel)
+        for retired in (
+            "mcp-servers/seat-mcp-launch.sh",
+            "mcp-servers/seat-mcp-stdio-proxy.py",
+            "seat-mcp",
+            "grok-acp-runtime/acp-client.py",
+        ):
+            self.assertFalse((REPO / "scripts" / retired).exists(), retired)
+
+    def test_installed_runtime_closure_and_loaders_ignore_hostile_pythonpath(self) -> None:
+        repo_scripts = REPO / "scripts"
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            home = root / "home"
+            hostile = root / "hostile"
+            home.mkdir()
+            hostile.mkdir()
+            (hostile / "fleet_infisical_cli.py").write_text(
+                "raise AssertionError('hostile CLI executed')\n", encoding="utf-8"
+            )
+            (hostile / "fleet_infisical.py").write_text(
+                "raise AssertionError('hostile library executed')\n", encoding="utf-8"
+            )
+            (hostile / "fleet-secrets").write_text("#!/bin/sh\nexit 99\n", encoding="utf-8")
+            (hostile / "fleet-secrets").chmod(0o700)
+            install_env = {"HOME": str(home), "PATH": os.defpath}
+            installed = subprocess.run(
+                ["bash", str(repo_scripts / "install-grok-tui-drive.sh")],
+                env=install_env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(installed.returncode, 0, installed.stderr)
+
+            apps = home / "apps"
+            for name in ("fleet_infisical.py", "fleet_infisical_cli.py"):
+                self.assertEqual((apps / name).read_bytes(), (repo_scripts / name).read_bytes())
+            for source, destination in (
+                (
+                    repo_scripts / "fleet_infisical.py",
+                    apps / "infisical-scoped" / "fleet_infisical.py",
+                ),
+                (
+                    repo_scripts / "infisical-scoped.py",
+                    apps / "infisical-scoped" / "infisical-scoped.py",
+                ),
+                (
+                    repo_scripts / "grok-acp-runtime" / "grok-drive.py",
+                    apps / "grok-acp-runtime" / "grok-drive.py",
+                ),
+                (
+                    repo_scripts / "grok-acp-runtime" / "leader-client.py",
+                    apps / "grok-acp-runtime" / "leader-client.py",
+                ),
+                (
+                    repo_scripts / "grok-acp-runtime" / "session_disk.py",
+                    apps / "grok-acp-runtime" / "session_disk.py",
+                ),
+                (
+                    repo_scripts / "grok-acp-runtime" / "grok-idle-unload.py",
+                    apps / "grok-acp-runtime" / "grok-idle-unload.py",
+                ),
+                (
+                    repo_scripts / "grok-acp-runtime" / "README.md",
+                    apps / "grok-acp-runtime" / "README.md",
+                ),
+                (
+                    repo_scripts / "launchd" / "com.jay.grok-idle-unload.plist",
+                    home / "Library" / "LaunchAgents" / "com.jay.grok-idle-unload.plist",
+                ),
+            ):
+                self.assertEqual(destination.read_bytes(), source.read_bytes())
+            self.assertFalse((apps / "fleet-secrets").exists())
+            self.assertFalse((apps / "seat-mcp").exists())
+
+            help_proc = subprocess.run(
+                [sys.executable, str(apps / "infisical-scoped" / "infisical-scoped.py"), "--help"],
+                cwd=hostile,
+                env={
+                    "HOME": str(home),
+                    "PATH": os.defpath,
+                    "PYTHONPATH": str(hostile),
+                },
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(help_proc.returncode, 0, help_proc.stderr)
+            self.assertIn("infisical-scoped.py", help_proc.stdout)
+
     def test_seat_mcp_is_retired_and_fails_loudly(self) -> None:
-        for gone in ("scripts/seat-mcp", "scripts/mcp-servers/seat-mcp-launch.sh",
-                     "scripts/mcp-servers/seat-mcp-stdio-proxy.py"):
+        for gone in (
+            "scripts/seat-mcp",
+            "scripts/mcp-servers/seat-mcp-launch.sh",
+            "scripts/mcp-servers/seat-mcp-stdio-proxy.py",
+        ):
             self.assertFalse((REPO / gone).exists(), gone)
         script = REPO / "scripts" / "install-grok-tui-drive.sh"
-        proc = subprocess.run(["bash", str(script), "--restart-seat-mcp"],
-                              capture_output=True, text=True, check=False)
+        proc = subprocess.run(
+            ["bash", str(script), "--restart-seat-mcp"], capture_output=True, text=True, check=False
+        )
         self.assertEqual(proc.returncode, 2)
         self.assertIn("retired", proc.stderr)
 

@@ -66,7 +66,6 @@ def mcp_config_paths(home: pathlib.Path) -> list[tuple[str, pathlib.Path, str, b
         ("gemini", home / ".gemini" / "config" / "mcp_config.json", "json", False),
         ("codex", home / ".codex" / "config.toml", "toml", False),
         ("grok", home / ".grok" / "config.toml", "toml", False),
-        ("grok-acp", home / "apps" / "grok-acp-runtime" / "acp-home-config.toml", "toml", True),
     ]
 
 

@@ -2,9 +2,9 @@ import AppKit
 import Combine
 import Foundation
 
-/// What the menu knows about the server,  kept fresh away from the menu.
+/// What the menu knows about the server and local launchd report,  kept fresh away from the menu.
 ///
-/// It reads the two local files the Mac already holds,  off the main thread,  every minute
+/// It reads the local files the Mac already holds,  off the main thread,  every minute
 /// and after an action runs.  Opening the menu reads memory:  it never touches a file and
 /// never contacts the server.
 ///
@@ -15,13 +15,15 @@ import Foundation
 /// bar to OK,  because only a current report does that.
 @MainActor
 final class PlaceWatch: ObservableObject {
-    /// How often the two files are read.
+    /// How often the report files are read.
     nonisolated static let readInterval: TimeInterval = 60
 
     /// The server's own report,  or nil before the first read.
     @Published private(set) var status: ServerStatusReading?
     /// The doctor's report,  or nil before the first read.
     @Published private(set) var tools: FleetToolsReading?
+    /// The Mac LaunchAgents report,  or nil before the first read.
+    @Published private(set) var macServices: MacServicesReading?
     /// The time of the last tick,  which is what a window is measured against.
     @Published private(set) var now: Date
     /// What came of the last Ask The Server Now.
@@ -31,6 +33,7 @@ final class PlaceWatch: ObservableObject {
 
     private let readStatus: @Sendable () -> ServerStatusReading
     private let readTools: @Sendable () -> FleetToolsReading
+    private let readMacServices: @Sendable () -> MacServicesReading
     private let runner: OpsRunning
     private let makeBuilder: () -> OpsCommandBuilder
     private let clock: () -> Date
@@ -44,6 +47,7 @@ final class PlaceWatch: ObservableObject {
     ///   - onWake:  Called when the Mac wakes,  or nil for a test,  which then does not watch.
     init(readStatus: @escaping @Sendable () -> ServerStatusReading = { PlaceWatchReports.readStatus() },
          readTools: @escaping @Sendable () -> FleetToolsReading = { PlaceWatchReports.readTools() },
+         readMacServices: @escaping @Sendable () -> MacServicesReading = { PlaceWatchReports.readMacServices() },
          runner: OpsRunning = OpsProcessRunner(),
          makeBuilder: @escaping () -> OpsCommandBuilder = {
              OpsCommandBuilder(repoRoot: FleetConfigLocation.resolve().repoRoot)
@@ -54,6 +58,7 @@ final class PlaceWatch: ObservableObject {
          onWake: (() -> Void)? = nil) {
         self.readStatus = readStatus
         self.readTools = readTools
+        self.readMacServices = readMacServices
         self.runner = runner
         self.makeBuilder = makeBuilder
         self.clock = clock
@@ -94,16 +99,20 @@ final class PlaceWatch: ObservableObject {
         loop?.cancel()
     }
 
-    /// Reads the two files again,  off the main thread.  Only the newest read may write.
+    /// Reads the local report files again,  off the main thread.  Only the newest read may write.
     func readNow() {
         let generation = sequencer.begin()
         let readStatus = self.readStatus
         let readTools = self.readTools
+        let readMacServices = self.readMacServices
         Task { [weak self] in
-            let read = await Task.detached(priority: .utility) { (readStatus(), readTools()) }.value
+            let read = await Task.detached(priority: .utility) {
+                (readStatus(), readTools(), readMacServices())
+            }.value
             guard let self, self.sequencer.isCurrent(generation) else { return }
             self.status = read.0
             self.tools = read.1
+            self.macServices = read.2
             self.now = self.clock()
         }
     }
@@ -136,12 +145,12 @@ final class PlaceWatch: ObservableObject {
     }
 }
 
-// MARK: - The two report files,  read again only when they changed
+// MARK: - The report files,  read again only when they changed
 
 /// A report file's last reading,  kept until the file changes.
 ///
-/// The menu reads its two report files every minute for as long as the app runs.  Most
-/// minutes neither file has changed,  so the reading is kept with the file's size and
+/// The menu reads its report files every minute for as long as the app runs.  Most
+/// minutes a file has not changed,  so the reading is kept with the file's size and
 /// modification time,  and the file is read and decoded again only when one of those moves.
 /// A kept reading is brought up to the minute by `reuse`,  which may also turn it down:  a
 /// reading whose verdict depends on the time (a report that has just gone out of its window)
@@ -221,7 +230,7 @@ final class ReportStampCache<Reading>: @unchecked Sendable {
     }
 }
 
-/// The menu's two report files,  each behind its own cache.
+/// The menu's report files,  each behind its own cache.
 enum PlaceWatchReports {
     /// The largest report file the menu reads.  The collector's reports are far smaller;  a
     /// file this large is not one it wrote,  and it is refused rather than read whole every
@@ -230,6 +239,7 @@ enum PlaceWatchReports {
 
     static let statusCache = ReportStampCache<ServerStatusReading>()
     static let toolsCache = ReportStampCache<FleetToolsReading>()
+    static let macServicesCache = ReportStampCache<MacServicesReading>()
 
     /// The server's own report,  read again only when the file changed.
     static func readStatus(
@@ -277,6 +287,30 @@ enum PlaceWatchReports {
                 return reading
             },
             reuse: { reused(tools: $0, now: $1) }
+        )
+    }
+
+    /// The Mac's LaunchAgents report,  read again only when the file changed.
+    static func readMacServices(
+        at url: URL = MacServicesReportReader.reportURL(),
+        now: Date = Date(),
+        cache: ReportStampCache<MacServicesReading> = PlaceWatchReports.macServicesCache,
+        maximumBytes: Int = PlaceWatchReports.maximumFileBytes
+    ) -> MacServicesReading {
+        cache.read(
+            url: url,
+            now: now,
+            maximumBytes: maximumBytes,
+            decode: { MacServicesReportReader.read(at: $0, now: $1) },
+            tooLarge: { url, size in
+                var reading = MacServicesReading()
+                reading.path = url.path
+                reading.problem = "The report could not be read:\(ServerStatusCopy.sentenceGap)"
+                    + "the file is \(ServerStatusFormat.bytes(Int(clamping: size))), "
+                    + "more than the \(ServerStatusFormat.bytes(maximumBytes)) Muster reads"
+                return reading
+            },
+            reuse: { reused(macServices: $0, now: $1) }
         )
     }
 
@@ -341,6 +375,15 @@ enum PlaceWatchReports {
         }
         return copy
     }
+
+    /// A kept Mac LaunchAgents reading brought up to `now`,  or nil when it must be decoded again.
+    static func reused(macServices reading: MacServicesReading, now: Date) -> MacServicesReading? {
+        guard let generated = reading.generatedAt else { return nil }
+        let seconds = Int(now.timeIntervalSince(generated))
+        guard seconds >= -60 else { return nil }
+        if (seconds <= MacServicesContract.maxAgeSeconds) != reading.isCurrent { return nil }
+        return reading.aged(at: now)
+    }
 }
 
 extension MachineMenuInputs {
@@ -349,6 +392,7 @@ extension MachineMenuInputs {
     init(admin: FleetAdmin, monitor: DriftMonitor, watch: PlaceWatch, router: ServiceActionRouter) {
         self.init(
             services: admin.services,
+            macServices: watch.macServices,
             lastReadAt: admin.lastReadAt,
             redCells: monitor.redCount == nil ? nil : monitor.redCells,
             driftCells: monitor.driftCells,

@@ -117,13 +117,12 @@ class CredentialGateTests(unittest.TestCase):
                     stack.enter_context(mock.patch.object(credential_gate, '_scanner', side_effect=ImportError('fixture')))
                 index = stack.enter_context(mock.patch.object(service, 'ensure_retracted_index'))
                 stack.enter_context(no_effects())
-                for gateway, error in ((service.call_tool, core.FleetRagError),):
-                    with self.assertRaises(error) as failure:
-                        gateway('recall_search', {'query': synthetic_credential()})
-                    self.assertIn(('credential_scan_unavailable:' if missing else 'refused_secret:') + 'query', str(failure.exception))
-                    with self.assertRaises(error) as failure:
-                        gateway('recall_contribute', {'text': GOOD, 'title': synthetic_credential(), 'category': 'lesson', 'seat': 'CODEX'})
-                    self.assertIn(('credential_scan_unavailable:text' if missing else 'refused_secret:title'), str(failure.exception))
+                with self.assertRaises(core.FleetRagError) as failure:
+                    service.call_tool('recall_search', {'query': synthetic_credential()})
+                self.assertIn(('credential_scan_unavailable:' if missing else 'refused_secret:') + 'query', str(failure.exception))
+                with self.assertRaises(core.FleetRagError) as failure:
+                    service.call_tool('recall_contribute', {'text': GOOD, 'title': synthetic_credential(), 'category': 'lesson', 'seat': 'CODEX'})
+                self.assertIn(('credential_scan_unavailable:text' if missing else 'refused_secret:title'), str(failure.exception))
                 index.assert_not_called()
 
     def test_benign_api_calls_preserve_scrub_and_optional_gitleaks(self):
