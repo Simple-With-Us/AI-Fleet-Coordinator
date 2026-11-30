@@ -548,6 +548,12 @@ class ConfigTests(unittest.TestCase):
                 self.assertEqual((seat.wake, seat.routine), ("inbox", None))
                 self.assertTrue(seat.config_problems)
 
+    def test_a_malformed_webhook_seat_list_is_still_refused(self) -> None:
+        for bad in ('outgoing_webhook_seats = "CLAUDE"', 'outgoing_webhook_seats = ["CLAUDE", "claude"]', 'outgoing_webhook_seats = ["not a seat"]'):
+            with self.subTest(bad=bad):
+                cfg = self.router_cfg(self.router_routine("CLAUDE_ROUTINE_URL"), "enabled = false", daemon=bad)
+                self.assertTrue(any("outgoing_webhook_seats" in e for e in cfg.errors), cfg.errors)
+
     def test_seats_named_by_the_retired_webhook_key_still_load(self) -> None:
         # The key is retired (owner 2026-11-28) and ignored:  the same config loads the same seats.
         cfg = self.router_cfg(
