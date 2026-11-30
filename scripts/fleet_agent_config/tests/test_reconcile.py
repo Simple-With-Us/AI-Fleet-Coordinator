@@ -18,6 +18,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from fleet_lanes import install_mcp as mcp
+
 from fleet_agent_config.__main__ import main
 from fleet_agent_config.reconcile import (
     Finding,
@@ -361,6 +363,260 @@ class ApplyContractTests(TempHome):
             real, {"HOME": real, "FLEET_APPS_ROOT": "/opt/fleet-apps", "PATH": "/usr/bin"}
         )
         self.assertEqual(env["FLEET_APPS_ROOT"], "/opt/fleet-apps")
+
+
+class ManagedRecallTests(TempHome):
+    """A host whose ``recall`` command is the fleet-cli managed wrapper, not this repo's link."""
+
+    @staticmethod
+    def _managed_wrapper(path: Path) -> None:
+        path.write_text(
+            "#!/usr/bin/python3 -I\n# fleet-cli managed wrapper v1\nimport os, sys\n",
+            encoding="utf-8",
+        )
+
+    def _write_bin_recall(self, make) -> Path:
+        bin_dir = self.home / ".local" / "bin"
+        bin_dir.mkdir(parents=True)
+        path = bin_dir / "recall"
+        make(path)
+        return path
+
+    @staticmethod
+    def _runners(calls: list[str]) -> dict:
+        def recall(home: str, env: dict) -> int:
+            calls.append("recall")
+            return 0
+
+        return {
+            "recall": recall,
+            "skills": lambda *_: 0,
+            "rules": lambda *_: 0,
+            "hooks": lambda *_: 0,
+            "mcp": lambda *_: 0,
+        }
+
+    def _recall_mcp(self, result, name: str) -> Finding:
+        matches = [i for i in result.findings if i.surface == "recall-mcp" and i.name == name]
+        self.assertEqual(len(matches), 1, (name, result.findings))
+        return matches[0]
+
+    def test_a_broken_settings_json_is_refused_under_the_managed_wrapper(self) -> None:
+        """A settings.json that cannot be parsed breaks every hook on the host,
+        not only the recall ones, so the managed wrapper must not hide it as a
+        skip: it stays refused with the real diagnosis."""
+        self._write_bin_recall(self._managed_wrapper)
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude" / "settings.json").write_text("{not json", encoding="utf-8")
+        result = reconcile(str(self.home))
+        finding = self.status(result, "recall-hooks", "claude")
+        self.assertEqual(finding, "refused")
+        self.assertFalse(result.ok, result.summary())
+
+    def test_an_unreadable_settings_file_says_so_and_not_that_the_json_is_bad(self) -> None:
+        """A settings.json that cannot be opened is a permission or a race, not
+        a JSON syntax error, so the detail must name the cause."""
+        self._write_bin_recall(self._managed_wrapper)
+        (self.home / ".claude").mkdir()
+        settings = self.home / ".claude" / "settings.json"
+        settings.write_text("{}", encoding="utf-8")
+        settings.chmod(0o000)
+        self.addCleanup(settings.chmod, 0o600)
+        try:
+            settings.read_bytes()
+        except PermissionError:
+            pass
+        else:
+            self.skipTest("this user can read a file with no permissions")
+        result = reconcile(str(self.home))
+        finding = self.status(result, "recall-hooks", "claude")
+        self.assertEqual(finding, "refused")
+        detail = [i for i in result.findings if i.surface == "recall-hooks"][0].detail
+        self.assertNotIn("not valid JSON", detail)
+        self.assertIn("not readable", detail)
+
+    def test_a_settings_file_that_is_not_utf8_says_so(self) -> None:
+        self._write_bin_recall(self._managed_wrapper)
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude" / "settings.json").write_bytes(b"\xff\xfe not utf-8")
+        result = reconcile(str(self.home))
+        finding = self.status(result, "recall-hooks", "claude")
+        self.assertEqual(finding, "refused")
+        detail = [i for i in result.findings if i.surface == "recall-hooks"][0].detail
+        self.assertIn("not valid UTF-8", detail)
+
+    def test_settings_json_hooks_that_are_not_an_object_are_refused_when_managed(self) -> None:
+        self._write_bin_recall(self._managed_wrapper)
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude" / "settings.json").write_text('{"hooks": []}\n', encoding="utf-8")
+        result = reconcile(str(self.home))
+        finding = self.status(result, "recall-hooks", "claude")
+        self.assertEqual(finding, "refused")
+        self.assertFalse(result.ok, result.summary())
+
+    def test_a_missing_local_recall_server_is_a_skip_not_drift(self) -> None:
+        self._write_bin_recall(self._managed_wrapper)
+        (self.home / ".claude.json").write_text("{}\n", encoding="utf-8")
+        (self.home / ".codex").mkdir()
+        (self.home / ".codex" / "config.toml").write_text('model = "x"\n', encoding="utf-8")
+        (self.home / ".claude").mkdir()
+        result = reconcile(str(self.home))
+        for name in (".claude.json", ".codex/config.toml"):
+            finding = self._recall_mcp(result, name)
+            self.assertEqual(finding.status, "skip", (name, result.findings))
+            self.assertIn("fleet-cli managed wrapper", finding.detail)
+        # A config the platform does not have stays "file absent"; it is not drift either.
+        self.assertEqual(self._recall_mcp(result, ".grok/config.toml").status, "skip")
+        self.assertEqual(self.status(result, "recall-hooks", "claude"), "skip")
+        self.assertNotIn(
+            "drift", {i.status for i in result.findings if i.surface.startswith("recall")}
+        )
+
+    def test_apply_leaves_the_wrapper_and_never_runs_the_recall_installer(self) -> None:
+        wrapper = self._write_bin_recall(self._managed_wrapper)
+        (self.home / ".claude.json").write_text("{}\n", encoding="utf-8")
+        (self.home / ".claude").mkdir()
+        before = wrapper.read_bytes()
+        calls: list[str] = []
+        result = reconcile(str(self.home), apply=True, runners=self._runners(calls))
+        self.assertEqual(calls, [])
+        self.assertNotIn("recall", result.applied)
+        self.assertFalse(wrapper.is_symlink())
+        self.assertEqual(wrapper.read_bytes(), before)
+        self.assertFalse((self.home / "apps").exists())
+
+    def test_a_registration_that_is_present_still_reads_current(self) -> None:
+        self._write_bin_recall(self._managed_wrapper)
+        server = str(self.home / "apps" / "fleet-rag" / "fleet-recall-mcp.py")
+        (self.home / ".claude.json").write_text(
+            json.dumps({"mcpServers": {"fleet-recall": {"command": "python3", "args": [server]}}}),
+            encoding="utf-8",
+        )
+        result = reconcile(str(self.home))
+        self.assertEqual(self._recall_mcp(result, ".claude.json").status, "current")
+
+    def test_an_invalid_claude_settings_file_is_a_refusal_even_when_managed(self) -> None:
+        # A settings.json that cannot be parsed breaks every hook on the host,
+        # not only the recall ones, so the managed wrapper must not hide it
+        # behind its own detail: the row stays refused with the real cause.
+        self._write_bin_recall(self._managed_wrapper)
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude" / "settings.json").write_text("{", encoding="utf-8")
+        result = reconcile(str(self.home))
+        self.assertEqual(self.status(result, "recall-hooks", "claude"), "refused")
+        self.assertEqual(
+            {i.status for i in result.findings if i.surface.startswith("recall-hooks")},
+            {"refused"},
+        )
+        self.assertFalse(result.ok, result.summary())
+
+    def test_a_present_settings_file_without_the_hooks_is_a_skip(self) -> None:
+        # settings.json exists and parses, the branch the absent-file tests never reach.
+        self._write_bin_recall(self._managed_wrapper)
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude" / "settings.json").write_text(
+            json.dumps({"hooks": {"Stop": []}}), encoding="utf-8"
+        )
+        result = reconcile(str(self.home))
+        self.assertEqual(self.status(result, "recall-hooks", "claude"), "skip")
+        # The recall surfaces carry no drift: the managed wrapper serves recall
+        # from the hosted route, and a settings file without the hooks is a
+        # standing skip.  The skills and hooks surfaces are their own drift on a
+        # home that has no installed skills, which this row does not speak for.
+        self.assertNotIn(
+            "drift", {i.status for i in result.findings if i.surface.startswith("recall")}
+        )
+        payload = result.as_dict()
+        self.assertEqual(set(payload["findings"][0]), {"surface", "name", "status", "detail"})
+
+    def test_without_the_wrapper_a_present_settings_file_without_the_hooks_is_drift(self) -> None:
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude" / "settings.json").write_text(
+            json.dumps({"hooks": {"Stop": []}}), encoding="utf-8"
+        )
+        result = reconcile(str(self.home))
+        self.assertEqual(self.status(result, "recall-hooks", "claude"), "drift")
+        finding = [i for i in result.findings if i.surface == "recall-hooks"][0]
+        self.assertIn("missing SessionStart", finding.detail)
+        self.assertIn("UserPromptSubmit", finding.detail)
+
+    def test_a_linked_recall_command_is_not_the_managed_wrapper(self) -> None:
+        self._write_bin_recall(lambda path: os.symlink("/opt/fleet-rag/recall", path))
+        (self.home / ".claude.json").write_text("{}\n", encoding="utf-8")
+        result = reconcile(str(self.home))
+        self.assertEqual(self._recall_mcp(result, ".claude.json").status, "drift")
+
+    def test_a_foreign_file_without_the_marker_is_not_the_managed_wrapper(self) -> None:
+        self._write_bin_recall(
+            lambda path: path.write_text("#!/bin/sh\necho mine\n", encoding="utf-8")
+        )
+        (self.home / ".claude.json").write_text("{}\n", encoding="utf-8")
+        result = reconcile(str(self.home))
+        self.assertEqual(self._recall_mcp(result, ".claude.json").status, "drift")
+
+
+class McpSkippedTests(TempHome):
+    """An MCP registration the installer itself chooses not to write."""
+
+    SKIPPED = (
+        "skipped-v1-shape: mcp holds v1-style server entries (simple-tools); "
+        "not mixing in the v2 `servers` level"
+    )
+
+    def _reconcile(self, detail: str, **kwargs):
+        check = mcp.Check("opencode", "-", "FAIL", detail)
+        with mock.patch("fleet_agent_config.reconcile.mcp.verify_target", return_value=[check]):
+            return reconcile(str(self.home), **kwargs)
+
+    def test_a_registration_the_installer_skips_by_design_is_report_only(self) -> None:
+        result = self._reconcile(self.SKIPPED)
+        finding = [i for i in result.findings if i.surface == "mcp" and i.name == "opencode"]
+        self.assertEqual([i.status for i in finding], ["report-only"])
+        self.assertIn("skipped-v1-shape", finding[0].detail)
+
+    def test_apply_does_not_run_the_mcp_installer_for_a_skipped_target(self) -> None:
+        calls: list[str] = []
+
+        def mcp_runner(home: str, target: str, env: dict) -> int:
+            calls.append(target)
+            return 0
+
+        result = self._reconcile(
+            self.SKIPPED,
+            apply=True,
+            runners={
+                "mcp": mcp_runner,
+                "skills": lambda *_: 0,
+                "rules": lambda *_: 0,
+                "hooks": lambda *_: 0,
+                "recall": lambda *_: 0,
+            },
+        )
+        self.assertEqual(calls, [])
+        self.assertTrue(result.ok, result.summary())
+
+    def test_any_other_failed_registration_is_drift(self) -> None:
+        result = self._reconcile("simple-tools: not registered yet (apply would add it)")
+        finding = [i for i in result.findings if i.surface == "mcp" and i.name == "opencode"]
+        self.assertEqual([i.status for i in finding], ["drift"])
+
+    def test_a_skipped_target_the_installer_refuses_to_touch_is_drift(self) -> None:
+        """Only the v1 shape means "the installer chose not to write".  The other
+        skipped reasons name a config that is broken or owned by another command,
+        so the fleet server is not registered there and the row must stay drift."""
+        for detail in (
+            "skipped-foreign: an entry named simple-tools runs a different command; left alone",
+            "skipped-not-ours: the entry is not exactly what apply writes; left alone",
+            "skipped-invalid-json: not valid JSON (boom); left alone",
+            "skipped-bad-shape: servers is not an object",
+        ):
+            with self.subTest(detail=detail):
+                result = self._reconcile(detail)
+                finding = [
+                    i for i in result.findings if i.surface == "mcp" and i.name == "opencode"
+                ]
+                self.assertEqual([i.status for i in finding], ["drift"])
+                self.assertFalse(result.ok, result.summary())
 
 
 class FxApplyTests(TempHome):
