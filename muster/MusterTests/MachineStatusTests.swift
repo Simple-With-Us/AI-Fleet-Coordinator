@@ -287,12 +287,12 @@ final class MachineStatusTests: XCTestCase {
             "    Claude Remote Control:  running, pid 101",
             "Background Agents On The Mac:  1 drifted, 1 of 2 loaded",
             "    Merge Shepherd:  installed, not loaded",
-            "    Mac Services Report:  loaded",
+            "    Mac Services Report:  loaded, last exit 0",
             "    Open Background Agents",
         ])
         let allLines = lines(menu)
         let driftedIdx = try XCTUnwrap(allLines.firstIndex(of: "    Merge Shepherd:  installed, not loaded"))
-        let loadedIdx = try XCTUnwrap(allLines.firstIndex(of: "    Mac Services Report:  loaded"))
+        let loadedIdx = try XCTUnwrap(allLines.firstIndex(of: "    Mac Services Report:  loaded, last exit 0"))
         XCTAssertLessThan(driftedIdx, loadedIdx)
         XCTAssertEqual(menu.mac.health, .attention(1, someUnread: false))
     }
