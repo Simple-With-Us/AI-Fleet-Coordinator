@@ -35,9 +35,9 @@ enum ServerSettingsReferences {
         let seat = parts[1].replacingOccurrences(of: "-", with: "_")
         var names: [String]
         switch parts[3] {
-        case "url_env": names = [seat + "_ROUTINE_URL", "ZULIP_ALERT_" + seat + "_ENDPOINT"]
+        case "url_env": names = [seat + "_ROUTINE_URL", "ZULIP_ALERT_" + seat + "_ENDPOINT", seat + "_WEBHOOK_URL"]
         case "bot_email_env": names = [seat + "_BOT_EMAIL"]
-        default: names = [seat + "_ROUTINE_KEY", "ZULIP_ALERT_" + seat + "_KEY"]
+        default: names = [seat + "_ROUTINE_KEY", "ZULIP_ALERT_" + seat + "_KEY", seat + "_WEBHOOK_TOKEN"]
         }
         if let existing, isName(existing), !names.contains(existing) { names.insert(existing, at: 0) }
         return names
