@@ -109,22 +109,15 @@ class CredentialGateTests(unittest.TestCase):
                 self.assertEqual(str(failure.exception), ('credential_scan_unavailable:' if missing else 'refused_secret:') + 'text')
                 scrub.assert_not_called(); embed.assert_not_called(); receiver.search_dense.assert_not_called()
 
-    def test_service_and_seat_bridge_traverse_real_shared_gate(self):
+    def test_service_traverses_real_shared_gate(self):
         service = load_service()
-        sys.path.insert(0, str(SCRIPTS/'seat-mcp'))
-        self.addCleanup(sys.path.remove, str(SCRIPTS/'seat-mcp'))
-        from seat_mcp import recall_bridge
-        from seat_mcp.seats import SeatError
-        self.addCleanup(recall_bridge._reset_api_cache)
         for missing in (False, True):
             with self.subTest(missing=missing), ExitStack() as stack:
                 if missing:
                     stack.enter_context(mock.patch.object(credential_gate, '_scanner', side_effect=ImportError('fixture')))
-                stack.enter_context(mock.patch.object(recall_bridge, '_load_api', return_value=recall_api))
                 index = stack.enter_context(mock.patch.object(service, 'ensure_retracted_index'))
                 stack.enter_context(no_effects())
-                for gateway, error in ((service.call_tool, core.FleetRagError),
-                                       (lambda name, args: getattr(recall_bridge, name)(args), SeatError)):
+                for gateway, error in ((service.call_tool, core.FleetRagError),):
                     with self.assertRaises(error) as failure:
                         gateway('recall_search', {'query': synthetic_credential()})
                     self.assertIn(('credential_scan_unavailable:' if missing else 'refused_secret:') + 'query', str(failure.exception))

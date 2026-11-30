@@ -517,12 +517,12 @@ Owner ruling (2026-10-18):  nothing on this Mac or in a fleet repo reads `~/.sec
 | `ios-distribution.p12`, `ios-dist-p12-pass`, `apple-certs` | `/mac-certs` (`IOS_DISTRIBUTION_P12_BASE64`, `IOS_DIST_P12_PASSWORD`), root `IOS_DIST_P12_PASS` |
 | `botfleet-developer-id-export-*/` | `/botfleet-developer-id-export` (`DEVELOPER_ID_P12_BASE64`, `P12_PASSWORD`) |
 | `google-sheets-sa.json` | `/google-sheets-sa`, `GOOGLE_SHEETS_SA` |
-| `seat-mcp.env`, `grok-acp.env`, `senate-relay.env`, `icloud-mail.env`, `provider-knob-sync.env` | `/seat-mcp`, `/grok-acp`, `/senate-relay`, `/icloud-mail`, `/provider-knob-sync` |
+| `grok-acp.env`, `senate-relay.env`, `icloud-mail.env`, `provider-knob-sync.env` | `/grok-acp`, `/senate-relay`, `/icloud-mail`, `/provider-knob-sync` |
 | `simple-tools.env`, `fleetlink-auth.env`, `fleetlink-handbook.env`, `fleet-share-hmac.env` | `/simple-tools`, `/fleetlink-auth`, `/fleetlink-handbook`, `/fleet-share-hmac` |
 | `usage-monitor*.env`, `backblaze-*.env`, `ct-r2-weekly-archive.env` | `/usage-monitor`, `/usage-monitor-bills`, `/backblaze-monitor`, `/backblaze-app-keys`, `/ct-r2-weekly-archive` |
 | `composio-session-id` | `/composio-session-id`, `COMPOSIO_SESSION_ID` (line 1 the session id, line 2 the MCP url) |
 | `global-api-keys` | root `/` and `/global-api-keys` |
-| (BotFleet webhook receivers, AFC-359) | `/botfleet-github-webhooks` (new);  `/botfleet-firefighter-webhooks` and `/botfleet-housekeeper-webhook` rotated after a path leaked into the seat-mcp log |
+| (BotFleet webhook receivers, AFC-359) | `/botfleet-github-webhooks` (new);  `/botfleet-firefighter-webhooks` and `/botfleet-housekeeper-webhook` rotated after a path leaked into a proxy log |
 
 The names for every other file match its name (lower case, dashes), with one folder per file.
 

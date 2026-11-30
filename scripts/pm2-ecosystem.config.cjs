@@ -125,14 +125,6 @@ module.exports = {
       error_file: `${logs}/clutch-web-error.log`,
     }),
     app({
-      name: "seat-mcp",
-      script: `${home}/apps/seat-mcp/start.sh`,
-      interpreter: "bash",
-      cwd: `${home}/apps/seat-mcp`,
-      out_file: `${logs}/seat-mcp-out.log`,
-      error_file: `${logs}/seat-mcp-error.log`,
-    }),
-    app({
       name: "botfleet-mcp",
       script: `${home}/apps/botfleet-server/scripts/start-mcp-sse.sh`,
       interpreter: "bash",

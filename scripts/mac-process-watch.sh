@@ -114,7 +114,6 @@ expect_pm2=(
   grok-leader
   grok-acp
   clutch-web
-  seat-mcp
 )
 
 # "label plist-basename [alias-label...]"  (plists live in ~/Library/LaunchAgents)
