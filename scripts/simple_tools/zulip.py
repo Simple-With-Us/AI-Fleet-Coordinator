@@ -148,8 +148,9 @@ ENV_CHANNEL = "SIMPLE_TOOLS_CHANNEL"
 # channel name without regard to case, so every comparison of a channel name folds case.
 DEFAULT_CHANNEL = "Work-In-Progress"
 # The Operator seat:  the admin [Operator] Zulip bot (role 200) and the GitHub identity
-# `swu-operator` (owner decision, Oct 22 2026).  It is the only seat whose key may be an
-# administrator's;  every other seat, and the owner for every seat, stays moderator/member only.
+# `swu-operator` (owner decision, Oct 22 2026).  It was the only seat whose key could be an
+# administrator's until 2026-11-28, when Jay ruled an admin key may serve any seat;  the owner
+# (100) stays refused for every seat.
 OPERATOR_SEAT = "OPERATOR"
 # The Operator bot's Zulip user id.  A production user id is private inventory, so none is
 # committed:  the deployment sets it and the runtime reads it at call time.  The same

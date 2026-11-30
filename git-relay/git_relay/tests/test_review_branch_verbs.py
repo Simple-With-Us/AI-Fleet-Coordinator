@@ -65,11 +65,23 @@ class ReviewBranchTests(unittest.TestCase):
             "wf_branch_create",
             {"branch": "wise/new", "sha": SHA},
             {"ref": "refs/heads/wise/new", "object": {"sha": SHA}},
+            {"ref": "refs/heads/wise/new", "object": {"sha": SHA}},
         )
         self.assertEqual(c.calls[0][2], {"ref": "refs/heads/wise/new", "sha": SHA})
         self.assertEqual(out["sha"], SHA)
         with self.assertRaises(RelayGitHubError):
             self.run_action("wf_branch_create", {"branch": "wise/new", "sha": SHA}, {})
+
+    def test_branch_create_reads_the_ref_back(self):
+        # OPS-1132: the create answer alone is not proof; the read-back decides.
+        made = {"ref": "refs/heads/wise/new", "object": {"sha": SHA}}
+        out, c = self.run_action("wf_branch_create", {"branch": "wise/new", "sha": SHA}, made, made)
+        self.assertEqual([x[0] for x in c.calls], ["POST", "GET"])
+        self.assertIn("/git/ref/heads/wise/new", c.calls[1][1])
+        for seen in ({}, {"ref": "refs/heads/wise/new", "object": {"sha": "b" * 40}}):
+            with self.assertRaises(RelayGitHubError) as ctx:
+                self.run_action("wf_branch_create", {"branch": "wise/new", "sha": SHA}, made, seen)
+            self.assertEqual(ctx.exception.status, 502)
 
     def test_least_permissions_and_no_ceiling_widening(self):
         for action, perms in [

@@ -93,7 +93,11 @@ IDEM_IMPLICIT_TTL = 600.0
 # exact text, so it stays what it was when they were filed (owner ruling, keep ids stable).  It is joined from
 # parts so a search for the retired component name finds nothing;  it must never follow the current name.
 LINEAR_UID_PREFIX = "-".join(("agent", "sync"))
-FLEET_ROLES = (300, 400)  # moderator and member; daemon.FLEET_ROLES (a test keeps the two equal)
+FLEET_ROLES = (
+    200,
+    300,
+    400,
+)  # administrator, moderator and member; daemon.FLEET_ROLES (a test keeps the two equal)
 ERROR_META_KEY = "simple-tools/error"
 # Every served tool is classified here, explicitly, as a read or a write (AFC-331, per-call identity:
 # a write must name its identity, a read may use the connection's default).  Never inferred from a

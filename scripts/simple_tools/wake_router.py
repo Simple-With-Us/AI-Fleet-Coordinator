@@ -37,8 +37,7 @@ recency.  Nobody is asked to clarify and an ambiguous wake is never held:  only 
 and an unreadable registry do not deliver.  `no-live-session` is a bounded retry, because a chat
 may register before `max_attempts` runs out;  a registry that could not be read, on a host that is
 configured to reach it, is not counted against the wake's attempts at all, because the registry may
-come back long after `max_attempts` would have been spent, and it is bounded by `max_age_seconds`
-alone.  An answer that is not an answer is malformed data rather than an outage, so it keeps the
+come back long after `max_attempts` would have been spent, and unavailable time does not spend `max_age_seconds`.  An answer that is not an answer is malformed data rather than an outage, so it keeps the
 bounded attempts, and so does a host with no registry address or key, which is a deployment fault
 and not an outage.  The receiving chat
 is always told how it was linked (`Wake.link_note`), and for recency that the router is not sure the
@@ -54,6 +53,15 @@ when the text names no other chat of the seat.  The three plain forms do not rea
 span or a fenced block, which shows how a chat is written and addresses nobody.  A letter no live
 chat holds falls through the pick as no letter does, but the wake still carries it, and a wake that
 carries a letter is not picked again when its chat is released before delivery (`_released`).
+
+A pair and a generation.  A pair may name two live chats, because a chat that took the next
+generation of a pair keeps the pair while the earlier one holds it.  The address is read in the
+form it was sent in, and it is read the same way at the pick and at the delivery:  a bare pair
+resolves only when exactly one live chat holds it, and a pair that names two is ambiguous, which
+proves no release and names no chat, so the wake waits and never lands (`AMBIGUOUS_LETTER`).  An
+address that names a generation resolves that generation alone:  it never falls through to another
+chat, not when the chat it names is elsewhere and not when it is the sender's own, and it waits for
+the generation it named instead.
 
 Another seat's rows.  A chat registered on this platform under another seat's tag is no target
 here (AFC-772:  three Claude chats were registered as seat ZC and their letters went unanswered).
@@ -171,12 +179,12 @@ delivered under the host its exclusion judged it by.
 Settings not yet confirmed.  A router whose settings have not come from a successful read in this
 process does not know whether delivery is on, and "off" would close every pending wake as `held`.
 So until the config says `confirmed`, workers leave wakes pending, use up no attempt and look again;
-`max_age_seconds` still bounds the wait, and only a plain dict of settings is confirmed from the
+`max_age_seconds` bounds available time, not a discerned never-submitted outage, and only a plain dict of settings is confirmed from the
 start.
 
 One chat's wakes run in the order they came.  A later wake waits behind an earlier one for the same
 chat until that one is settled;  it is not failed as busy.  A wake that still cannot be delivered,
-or is older than `max_age_seconds` when its turn comes, ends in a `dead` receipt, visible in the
+or has spent `max_age_seconds` of available time when its turn comes, ends in a `dead` receipt, visible in the
 seat's state directory and at GET /receipt/<SEAT>/<id>, and its message is in the seat inbox
 regardless.
 
@@ -305,6 +313,10 @@ HEADER_SESSION_RE = re.compile(r":\s*[A-Z]{1,2}[.-][0-9]+[.-][A-Z]\b")
 # and the letter, which is exactly two capitals.  `Claude cc`, `Claude C`, `Claude CCC`,
 # `Claude Code` and `CLAUDE-CC` are not one.
 PLAIN_LETTER = r"%s[ \t]+([A-Z]{2})\b"
+#: A plain pair on its own:  a pair with a generation after it names that generation, and the bare
+#: form does not read it as the pair alone, which would deliver the wake to whichever generation
+#: happens to hold the pair.
+PLAIN_PAIR = r"%s[ \t]+([A-Z]{2})\b(?!\.[1-9][0-9]*\b)"
 # What a plain name may not follow:  a word character, or the `@`, `*`, `/` or `.` of an address, a
 # mention's stars or a path.  So `jay@Claude CC` and the silent `@_**Claude** CC` name nobody.
 NOT_A_TAIL = r"(?<![\w@*/.])"
@@ -348,6 +360,10 @@ EXPIRED = "wake-expired"
 RELEASED = "target-released"
 # A live registry row the check before delivery cannot read as a chat of this seat.
 UNREADABLE_ROW = "registry-row-unreadable"
+# The addressed pair names more than one live chat:  it proves no release, and it names no chat
+# this wake can go to.  It is neither malformed data nor a definite release, so it keeps its own
+# code and the wake's bounded attempts.
+AMBIGUOUS_LETTER = "letter-ambiguous"
 # The registry has no address or no key on this host:  a deployment fault, and not an outage.
 # It is answered `failed`, so the retry is counted and the wake ends with the code that says so,
 # and the note names the variable that is missing.
@@ -544,6 +560,7 @@ class Wake:
     sender: str = ""
     dm: bool = False
     letter: str = ""
+    generation: int | None = None
     # The router fills these three just before `deliver`;  they are empty until then.
     picked: str = ""
     reason: str = ""
@@ -598,7 +615,11 @@ def source_event(value, wake):
     import math
 
     base = {"repo", "number", "kind", "event_id", "epoch", "source_epoch"}
-    if not isinstance(value, dict) or not (set(value) == base or set(value) == base | {"members"}):
+    if not isinstance(value, dict) or not (
+        set(value) == base
+        or set(value) == base | {"members"}
+        or set(value) == base | {"observation"}
+    ):
         return None
     repo, number, kind, event_id = (value.get(k) for k in ("repo", "number", "kind", "event_id"))
     if (
@@ -610,19 +631,74 @@ def source_event(value, wake):
         return None
     if kind in ("review_submitted", "review_completed"):
         if (
-            "members" in value
+            ("members" in value or "observation" in value)
             or not isinstance(event_id, str)
             or not re.fullmatch(r"[1-9][0-9]{0,19}", event_id)
         ):
             return None
-    elif kind == "findings_added":
+    elif kind == "merge_blocked":
+        o = value.get("observation")
+        if not isinstance(o, dict) or set(o) not in (
+            {"head", "base", "blockers"},
+            {"head", "base", "blockers", "sources"},
+        ):
+            return None
+        if "sources" in o:
+            sources = o["sources"]
+            if not isinstance(sources, dict) or set(sources) != {"checks", "reviews"}:
+                return None
+            if any(
+                not isinstance(v, list) or (v and not _findings_members_valid(v))
+                for v in sources.values()
+            ):
+                return None
+        head, base_sha, blockers = o["head"], o["base"], o["blockers"]
+        if (
+            not isinstance(head, str)
+            or not re.fullmatch(r"[0-9a-f]{40}", head)
+            or not isinstance(blockers, list)
+            or not blockers
+            or any(
+                not isinstance(x, str)
+                or x not in ("checks_failed", "changes_requested", "conflicts", "merge_gate")
+                for x in blockers
+            )
+            or len(set(blockers)) != len(blockers)
+            or not isinstance(base_sha, str)
+            or (
+                not re.fullmatch(r"[0-9a-f]{40}", base_sha)
+                if "conflicts" in blockers
+                else base_sha != ""
+            )
+            or event_id
+            != "mb"
+            + head
+            + ":"
+            + (base_sha + ":" if "conflicts" in blockers else "")
+            + "+".join(blockers)
+            or "members" in value
+        ):
+            return None
+    elif kind in ("findings_added", "ci_failed"):
+        if "observation" in value:
+            return None
         # A findings batch qualifies only on exact constituent membership;
         # the event id names the newest member.
         if (
             not isinstance(event_id, str)
-            or not re.fullmatch(r"c[1-9][0-9]{0,19}", event_id)
+            or not re.fullmatch(
+                r"c[1-9][0-9]{0,19}"
+                if kind == "findings_added"
+                else r"ci[1-9][0-9]{0,19}(?:\+[1-9][0-9]{0,19}){0,99}",
+                event_id,
+            )
             or not _findings_members_valid(value.get("members"))
-            or event_id != "c%d" % value["members"][-1]["id"]
+            or event_id
+            != (
+                "c%d" % value["members"][-1]["id"]
+                if kind == "findings_added"
+                else "ci" + "+".join(str(m["id"]) for m in value["members"])
+            )
         ):
             return None
     else:
@@ -646,6 +722,15 @@ def source_event(value, wake):
         # Nested membership is copied independently:  later mutation of the
         # caller's row never rewrites the validated, persisted identity.
         proof["members"] = [dict(member) for member in proof["members"]]
+    if "observation" in proof:
+        proof["observation"] = {
+            **proof["observation"],
+            "blockers": list(proof["observation"]["blockers"]),
+        }
+    import copy
+
+    if "observation" in proof:
+        proof["observation"] = copy.deepcopy(proof["observation"])
     return proof
 
 
@@ -720,6 +805,33 @@ class Delivery:
     ack: str = "unknown"
     code: str = ""
     note: str = ""
+
+
+def delivery_after_nonzero_exit(
+    code: str,
+    *,
+    landed: bool,
+    landed_note: str,
+    route: str = "wake",
+) -> Delivery:
+    """The delivery a platform records after its CLI child exited nonzero.
+
+    A nonzero exit says the CLI could not finish; it does not say the wake did not land.  A
+    platform that can show the wake was accepted into the chat (`landed`) passes True, and
+    the delivery is then `sent` with an unknown ack:  the hand-over happened, and only the
+    turn's own outcome is still unknown.  Without that evidence the exit stays a refusal,
+    exactly as before.
+
+    This is the one rule every platform shares, so a platform that grows the evidence calls
+    this and never writes its own copy of the decision.  `landed_note` names the evidence in
+    the receipt, so a receipt says which proof carried it and which code the child left
+    behind.  A `refused` delivery is never retried and a `sent` delivery is never repeated,
+    so this decision never changes what happens next:  only what the receipt says about a
+    delivery that already happened.
+    """
+    if landed:
+        return Delivery("sent", route, ack="unknown", note="%s:%s" % (landed_note, code))
+    return Delivery("refused", route, code=code)
 
 
 @dataclass(frozen=True)
@@ -879,12 +991,21 @@ def bounded_json(
 
 
 def letter_of(payload: Mapping[str, Any], mention: str) -> str:
-    """The letter the sender addressed, or "".  A letter is exactly two capitals:  a main chat's
-    doubled pair (AA) or a child thread's pair (DE).  An explicit field wins.  Otherwise the
-    excerpt is read with its quotes left out, and the first of these forms that names a letter
+    """The pair addressed by a wake, if any.  See `letter_address_of` for full parsing rules."""
+    return letter_address_of(payload, mention)[0]
+
+
+def letter_address_of(payload: Mapping[str, Any], mention: str) -> tuple[str, int | None]:
+    """The pair the sender addressed and the generation it named, or ("", None).
+
+    A pair is exactly two capitals:  a main chat's doubled pair (AA) or a child thread's pair (DE).
+    An explicit field wins, and it may name a generation beside the pair ("AA.4"), which is kept as
+    its own field rather than folded into the pair:  a pair may be held by two live chats, and the
+    generation says which one is meant.  A pair on its own stays a plain address.  Otherwise the
+    excerpt is read with its quotes left out, and the first of these forms that names a pair
     gives it, in this order and the same way for every platform:
 
-    1. a real mention anywhere (@**Name** AA, with or without Zulip's |id, the letter on its line
+    1. a real mention anywhere (@**Name** AA, with or without Zulip's |id, the pair on its line
        or the next, the name said again or not:  @**Name** Name AA);
     2. the recipient list of the post's leading header, the fleet's own way to address a chat
        (`[GROK: BB.2.M → CLAUDE AA, CODEX BB]`;  see `header_letters`);
@@ -892,32 +1013,35 @@ def letter_of(payload: Mapping[str, Any], mention: str) -> str:
        case), unless it is the tail of a word, an address or a path (`jay@Name AA`);
     4. the plain form at the start of a line (Name AA), or of the body after the leading header
        and the mentions that follow it (`opening_lines`);
-    5. the plain form later in a line with a comma or a colon after the letter (", Name AA,
+    5. the plain form later in a line with a comma or a colon after the pair (", Name AA,
        please"), only when the text names no other chat by that mention name
        (`sole_plain_letter`).
 
     In 2 to 4, and where the name is said again, it is the platform's mention name or its seat
     tag, except that 3 and 4 leave out a seat tag of two capitals (ZC, MC), which is itself
-    letter-shaped ("ZC PR is merged" names no chat);  the mention in 1 and the name in 5 are the
+    pair-shaped ("ZC PR is merged" names no chat);  the mention in 1 and the name in 5 are the
     mention name alone.  3 to 5 do not read code
-    (`uncoded`).  Within a form the first letter wins.  The seat's own tag is not a letter, though
+    (`uncoded`).  Within a form the first pair wins.  The seat's own tag is not a pair, though
     a post often opens with it under the mention ("ZC, can you").  A silent mention (@_**Name**)
     in the body addresses nobody by itself;  the name said again after one that opens the body is the plain form of 4
-    ("@_**Name** Name AA")."""
+    ("@_**Name** Name AA").  A generation that is malformed, or a zero, is not a generation:  it
+    is ignored, and the address stays the plain pair."""
     explicit = str(payload.get("letter") or "").strip()
-    if re.fullmatch(r"[A-Z]{1,2}", explicit):
-        return explicit
+    found_explicit = re.fullmatch(r"([A-Z]{1,2})(?:\.([1-9][0-9]*))?", explicit)
+    if found_explicit:
+        generation = int(found_explicit.group(2)) if found_explicit.group(2) else None
+        separate = payload.get("generation")
+        if type(separate) is int and separate > 0:
+            generation = separate
+        return found_explicit.group(1), generation
     excerpt = str(payload.get("excerpt") or "")
     text = unquoted(trusted_text(excerpt))
     seat = str(payload.get("seat") or "")
-    known = [re.escape(name) for name in dict.fromkeys((mention, seat)) if name]
-    if not known:
-        return ""
-    names = "(?:" + "|".join(known) + ")"
-    again = r"(?:%s[ \t]+)?" % names  # the name said again after a mention of it
-    # A seat tag of two capitals (ZC, MC) is itself letter-shaped, so in the plain forms "ZC PR is
-    # merged" would read PR as a letter.  Those forms take such a tag out;  the header's recipient
-    # list, where the tag is explicit, keeps it.
+    known_names = [re.escape(name) for name in dict.fromkeys((mention, seat)) if name]
+    if not known_names:
+        return "", None
+    names = "(?:" + "|".join(known_names) + ")"
+    again = r"(?:%s[ \t]+)?" % names
     plain_known = [
         re.escape(name)
         for name in dict.fromkeys((mention, "" if re.fullmatch(r"[A-Z]{2}", seat) else seat))
@@ -925,26 +1049,35 @@ def letter_of(payload: Mapping[str, Any], mention: str) -> str:
     ]
     plain = "(?:" + "|".join(plain_known) + ")" if plain_known else ""
     prose = uncoded(text)
+    address = r"([A-Z]{2})(?:\.([1-9][0-9]*))?\b"
 
-    def first(letters: Iterable[str]) -> str:
-        return next((letter for letter in letters if letter != seat), "")
+    def first(matches: Iterable[tuple[str, str]]) -> tuple[str, int | None]:
+        for pair, gen in matches:
+            if pair != seat:
+                return pair, int(gen) if gen else None
+        return "", None
 
-    mentioned = r"@\*\*%s(?:\|\d+)?\*\*\s*%s([A-Z]{2})\b" % (re.escape(mention), again)
-    at_form = NOT_A_TAIL + r"@(?ai:%s)[ \t]+%s([A-Z]{2})\b" % (plain, again) if plain else ""
-    line_start = r"(?m)^[ \t]*" + PLAIN_LETTER % plain if plain else ""
-    return (
-        first(re.findall(mentioned, text))
-        or first(header_letters(excerpt, names))
-        or (first(re.findall(at_form, prose)) if at_form else "")
-        or (
-            first(re.findall(line_start, uncoded(opening_lines(excerpt, text))))
-            if line_start
-            else ""
-        )
-        # The router's own last resort, on its own line so it can go alone:  without it a plain
-        # name later in a line is a reference and addresses nobody.
-        or sole_plain_letter(prose, mention, seat)
-    )
+    mention_re = r"@\*\*%s(?:\|\d+)?\*\*\s*%s%s" % (re.escape(mention), again, address)
+    got = first(re.findall(mention_re, text))
+    if got[0]:
+        return got
+    got = first(header_addresses(excerpt, names))
+    if got[0]:
+        return got
+    at_form = NOT_A_TAIL + r"@(?ai:%s)[ \t]+%s%s" % (plain, again, address) if plain else ""
+    if at_form:
+        got = first(re.findall(at_form, prose))
+        if got[0]:
+            return got
+    line_start = r"(?m)^[ \t]*" + r"%s[ \t]+" % plain + address if plain else ""
+    if line_start:
+        got = first(re.findall(line_start, uncoded(opening_lines(excerpt, text))))
+        if got[0]:
+            return got
+    legacy = sole_plain_letter(prose, mention, seat)
+    if legacy:
+        return legacy, None
+    return first(sole_plain_addresses(prose, mention, seat))
 
 
 def header_letters(excerpt: str, names: str) -> list[str]:
@@ -967,6 +1100,37 @@ def header_letters(excerpt: str, names: str) -> list[str]:
         % (name, name)
     )
     return [found.group(1) for found in map(item.fullmatch, listed.split(",")) if found]
+
+
+def header_addresses(excerpt: str, names: str) -> list[tuple[str, str]]:
+    """The pairs a leading post header's recipient list gives one of these names, and the
+    generations it names, in the list's order.
+
+    The list is the text after the header's arrow (`→`, or `->` as some write it), split on
+    commas.  An item counts when it is exactly the name and the pair:  `Name AA` or `@Name
+    AA`, the name in any ASCII case, because a header writes the seat tag (`CLAUDE AA`) and a
+    person the name (`Claude AA`);  or the name as a mention, `@**Name** AA`, which the fleet's
+    posting tools make silent in a bot's post (`@_**Name** AA`), so in this list alone a silent
+    mention is the address.  A pair may carry its generation (`CLAUDE AA.4`), which says which
+    chat of that pair is meant, and it may carry its session token as well (`CODEX BB.1.M`),
+    which names the host the chat runs on and leaves the generation to say which chat is meant.
+    An item that is the name alone names the seat and no chat.
+    `split_excerpt` finds the header, so the listener's frame, a marked block and a cut header
+    are read here as everywhere else."""
+    sender, addressing = split_excerpt(excerpt)
+    if not sender:
+        return []
+    listed = addressing.partition("\n")[0] or sender.partition("->")[2]
+    name = "(?ai:%s)" % names
+    item = re.compile(
+        r"[ \t\u200a]*(?:@_?\*\*%s(?:\|\d+)?\*\*|@?%s)[ \t]+([A-Z]{2})(?:\.([1-9][0-9]*))?(?:\.[A-Z])?[ \t\u200a]*"
+        % (name, name)
+    )
+    return [
+        (found.group(1), found.group(2) or "")
+        for found in map(item.fullmatch, listed.split(","))
+        if found
+    ]
 
 
 def uncoded(text: str) -> str:
@@ -1044,10 +1208,21 @@ def sole_plain_letter(text: str, mention: str, seat: str) -> str:
     `letter_of`."""
     if not mention:
         return ""
-    plain = NOT_A_TAIL + PLAIN_LETTER % re.escape(mention)
+    plain = NOT_A_TAIL + PLAIN_PAIR % re.escape(mention)
     named = set(re.findall(plain + r"(?!['’]s\b)", text)) - {seat}
     addressed = set(re.findall(plain + r"(?=[,:])", text))
     return named.pop() if len(named) == 1 and named <= addressed else ""
+
+
+def sole_plain_addresses(text: str, mention: str, seat: str) -> list[tuple[str, str]]:
+    """The existing comma/colon address form, extended to an optional generation suffix."""
+    if not mention:
+        return []
+    pattern = NOT_A_TAIL + re.escape(mention) + r"[ \t]+([A-Z]{2})\.([1-9][0-9]*)"
+    named = set(re.findall(pattern + r"(?!['’]s\b)", text))
+    addressed = set(re.findall(pattern + r"(?=[,:])", text))
+    named = {item for item in named if item[0] != seat}
+    return list(named) if len(named) == 1 and named <= addressed else []
 
 
 def link_note_ok(text: object) -> bool:
@@ -1186,6 +1361,7 @@ def wake_from_payload(payload: Mapping[str, Any], mention: str) -> Wake:
     seat = str(payload.get("seat") or "")
     sender_part, addressing = split_excerpt(excerpt)
     addressing = _drop_own_seat_quotes(addressing, _sender_seat(sender_part))
+    letter, generation = letter_address_of(payload, mention)
     return Wake(
         wake_id=str(payload.get("wake_id") or ""),
         seat=seat,
@@ -1195,7 +1371,8 @@ def wake_from_payload(payload: Mapping[str, Any], mention: str) -> Wake:
         zulip_link=clean(payload.get("zulip_link"), 500),
         sender=clean(payload.get("sender_full_name")),
         dm=payload.get("dm") is True,
-        letter=letter_of(payload, mention),
+        letter=letter,
+        generation=generation,
         issue_ids=tuple(dict.fromkeys(ISSUE_RE.findall(trusted_text(excerpt))))[:MAX_WAKE_ISSUES],
         session_fragments=fragments_in(unquoted(addressing)),
         sender_fragment=next(iter(fragments_in(sender_part)), ""),
@@ -1876,9 +2053,15 @@ class Router:
             answer = registry_api.call(
                 self.env,
                 "resolve",
-                {"platform": self.platform.platform, "letter": wake.letter},
+                {
+                    "platform": self.platform.platform,
+                    "letter": wake.letter,
+                    **({"generation": wake.generation} if wake.generation is not None else {}),
+                },
                 timeout=timeout,
             )
+            if isinstance(answer, Mapping) and answer.get("ambiguous") is True:
+                return Pick(reason="ambiguous-letter", letter_live=True)
             found = answer.get("found") if isinstance(answer, Mapping) else None
             if type(found) is not bool or "error" in answer:
                 # Unreadable, so not a dead letter:  falling back would wake a chat not addressed.
@@ -1902,6 +2085,12 @@ class Router:
                 letter_other_seat = self._other_seat(answer)
                 if letter_other_seat:
                     self._log("letter-other-seat:" + letter_other_seat, wake.wake_id)
+            if wake.generation is not None:
+                # An address that names a generation never falls through to another chat:  it
+                # waits for the generation it named, whichever chat holds it and wherever that
+                # chat runs.  A chat that cannot take the wake (excluded, or the sender's own)
+                # does not make another chat answer for it.
+                return Pick(reason="no-live-session", retry=True, letter_live=letter_live)
         answer = registry_api.call(
             self.env,
             "history",
@@ -2116,6 +2305,15 @@ class Router:
             "wake_id": entry["wake"]["wake_id"],
             "receipt_id": entry["receipt_id"],
             "status": "accepted",
+            **(
+                {
+                    "waiting_for_platform": True,
+                    "waiting_code": entry.get("waiting_code", ""),
+                    "next_check_at": entry["next_at"],
+                }
+                if "availability_since" in entry
+                else {}
+            ),
             **(
                 {"credential_scope": entry["wake"]["credential_scope"]}
                 if entry["wake"].get("credential_scope")
@@ -2377,8 +2575,10 @@ class Router:
         if entry.get("receipt") is not None:
             self._write_receipt(entry)  # already settled:  only its receipt is outstanding
             return
-        if self.clock() - entry["accepted_at"] >= int(self.config["max_age_seconds"]):
-            # An outage can outlast a wake:  nobody is waiting on one this old any more.
+        if "availability_since" not in entry and self._active_age(entry, self.clock()) >= int(
+            self.config["max_age_seconds"]
+        ):
+            # Only available time ages a wake. A discerned outage pauses its deadline.
             old = _pick_from(entry["pick"]) if entry["pick"] else Pick(reason=EXPIRED)
             result = Delivery("failed", code=EXPIRED)
             self._finish(entry, old, status="dead", delivered=False, result=result)
@@ -2488,27 +2688,45 @@ class Router:
                 self._active.discard(session)
                 self._cond.notify_all()
 
+    def _address(self, target: Target, wake: Wake | None) -> dict[str, Any]:
+        """The registry address this wake is read by, kept from its pick to its delivery.
+
+        A wake that named a generation is read by that generation alone, so it can never fall
+        through to another chat.  A bare pair is read by the pair:  a pair that moved to a new
+        generation reads as released, and a pair that now names two live chats reads as
+        ambiguous.  The address is the wake's, not the target's:  a generation the registry
+        happens to report for the picked chat is not an address anyone sent."""
+        address = {"platform": self.platform.platform, "letter": target.letter}
+        if wake is not None and wake.generation is not None and wake.letter == target.letter:
+            address["generation"] = wake.generation
+        return address
+
     def _stale(
         self, target: Target, wake: Wake | None = None
     ) -> tuple[str, str, Mapping[str, Any] | None]:
         """The reason this chat must not be delivered to, and the note that says why.
 
         The reason is empty when the registry still has this letter on this session at the
-        generation picked, else `RELEASED` when it says so, or the code of a bounded retry when
-        it cannot be read or its row cannot be read as a chat of this seat.  Neither of those
-        is a yes or a no.  The note names the variable that is missing, when the registry named
-        one, so the receipt of the failure says what to fix.  The registry read itself is the
-        third element, so a turn gathered right after re-verifies every rider's attested
-        constraints against this same read instead of asking the registry again."""
+        generation picked, else `RELEASED` when it says so, `AMBIGUOUS_LETTER` when the pair
+        names more than one live chat, or the code of a bounded retry when it cannot be read or
+        its row cannot be read as a chat of this seat.  None of those is a yes or a no.  The
+        note names the variable that is missing, when the registry named one, so the receipt of
+        the failure says what to fix.  The registry read itself is the third element, so a turn
+        gathered right after re-verifies every rider's attested constraints against this same
+        read instead of asking the registry again."""
         answer = registry_api.call(
             self.env,
             "resolve",
-            {"platform": self.platform.platform, "letter": target.letter},
+            self._address(target, wake),
             timeout=REGISTRY_TIMEOUT,
         )
         if not isinstance(answer, Mapping) or "error" in answer:
             note = registry_note(answer.get("error")) if isinstance(answer, Mapping) else ""
             return registry_trouble(answer), note, None
+        if answer.get("ambiguous") is True:
+            # The pair names more than one live chat:  that proves no release, and it names no
+            # chat this wake can go to, so the wake keeps its bounded attempts and waits.
+            return AMBIGUOUS_LETTER, "", None
         held = holds(answer, target, self.platform.seat, self.platform.target_re)
         if held is None:
             return UNREADABLE_ROW, "", None
@@ -2651,6 +2869,15 @@ class Router:
             wait=backoff[min(outages - 1, len(backoff) - 1)],
         )
 
+    @staticmethod
+    def _active_age(entry: Mapping[str, Any], now: float) -> float:
+        """Age excluding durable, proven never-submitted availability waits."""
+        waiting = entry.get("availability_since")
+        ongoing = max(0.0, now - waiting) if type(waiting) in (int, float) else 0.0
+        return max(
+            0.0, now - entry["accepted_at"] - entry.get("availability_wait_seconds", 0.0) - ongoing
+        )
+
     def _retry(
         self,
         entry: dict[str, Any],
@@ -2669,10 +2896,26 @@ class Router:
         that knows better than the defaults:  a counted retry uses the backoff."""
         entry.pop("turn", None)  # a try that is tried again carried nobody
         now = self.clock()
+        # Only outcomes that prove nothing was submitted can pause the deadline.
+        # Unknown/refused/sent never enter this path as availability outcomes.
+        availability = (
+            not counted and result is not None and result.outcome in ("busy", "unreachable")
+        )
+        if availability:
+            entry.setdefault("availability_since", now)
+            entry["waiting_code"] = code
+        elif "availability_since" in entry:
+            since = entry.pop("availability_since")
+            entry["availability_wait_seconds"] = entry.get("availability_wait_seconds", 0.0) + max(
+                0.0, now - since
+            )
+            entry.pop("waiting_code", None)
         if counted:
             entry["failures"] += 1
         too_many = entry["failures"] >= int(self.config["max_attempts"])
-        too_old = now - entry["accepted_at"] >= int(self.config["max_age_seconds"])
+        too_old = not availability and self._active_age(entry, now) >= int(
+            self.config["max_age_seconds"]
+        )
         if too_many or too_old:
             final = result or Delivery("failed", code=code)
             self._finish(
@@ -2815,7 +3058,7 @@ class Router:
             and pick.target is not None
             and turn_key(pick.target) == key
             and message_id_ok(other["wake"]["message_id"])
-            and now - other["accepted_at"] < int(self.config["max_age_seconds"])
+            and self._active_age(other, now) < int(self.config["max_age_seconds"])
             and _contracts_ok(other["wake"], pick.target, answer)
         )
 
@@ -3440,6 +3683,16 @@ def _loadable(entry: object, wake_id: str) -> bool:
             and type(entry["next_at"]) in (int, float)
             and type(entry["attempts"]) is int
             and type(entry["failures"]) is int
+            and type(entry.get("availability_wait_seconds", 0.0)) in (int, float)
+            and entry.get("availability_wait_seconds", 0.0) >= 0
+            and (
+                "availability_since" not in entry
+                or (
+                    type(entry["availability_since"]) in (int, float)
+                    and entry["availability_since"] >= entry["accepted_at"]
+                )
+            )
+            and isinstance(entry.get("waiting_code", ""), str)
             and type(entry.get("repicks", 0)) is int
             and isinstance(rejected, list)
             and len(rejected) <= MAX_REJECTED_TARGETS

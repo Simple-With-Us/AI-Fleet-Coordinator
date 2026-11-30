@@ -1344,6 +1344,16 @@ def _install_seat_locked(
     if after != args.expect_after:
         print("refusing:  --expect-after does not match the additive result;  re-render and review")
         return 2
+    # Row-shape preparation is not startup validation. The merged renderer can
+    # be ahead of the installed relay's action or mint ceiling. Validate the
+    # complete additive policy against the deployed parser before any proof,
+    # backup, provisional write or restart, including for a dry run.
+    try:
+        validate_with(unit.relay, result)
+    except ValueError:
+        # The policy may contain a private static row. Never print parser prose.
+        print("refusing:  the additive policy is invalid for the deployed relay")
+        return 2
     key_path = os.environ.get(PROOF_KEY_FILE_VAR)
     if not key_path:
         print(f"refusing:  {PROOF_KEY_FILE_VAR} names no proof-key file;  the proof gate stays on")

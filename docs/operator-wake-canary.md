@@ -9,7 +9,7 @@ The router serves every seat from one process (`afc-wake-router.service`, merged
 | `install-wake-router.sh` | Checks the host, then installs a clean `git archive` of origin/main and writes both user units.  It refuses to run as root, never uses `sudo`, never writes an Infisical value and never starts anything unless `--start` is passed.  `--dry-run` lists every refusal and changes nothing.  `--uninstall` removes exactly what it installed.  It never removes a release it did not create or that a unit names, and it refuses to replace a running router process that is not its own release entry point. |
 | `wake-router-canary.sh` | Reads `/health/<SEAT>`, sends exactly one `simple-tools-wake/1` body to `/wake/<SEAT>` addressed to one letter, and follows its receipt.  `--test` asks for the pick and delivers nothing;  `--follow` sends nothing and follows a wake the Eavesdropper already sent. |
 | `afc-wake-router.service` | The router's user unit template (#1816):  loopback `127.0.0.1:8794` only. |
-| `afc-wake-tls.service` | The TLS front's user unit template:  `socat` as `jay` on the tailnet address, port 8795, passing each connection to the router on loopback.  It is modelled on `zc-wake-tls.service`. |
+| `afc-wake-tls.service` | The TLS front's user unit template:  `socat` as `jay` on the tailnet address, port 8795, passing each connection to the router on loopback.  It was modelled on the `zc-wake-tls.service` unit of the retired ZC bridge (stopped Nov 29, 2026). |
 
 ## What The Installer Puts Where
 

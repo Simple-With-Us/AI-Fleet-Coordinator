@@ -158,6 +158,7 @@ class FakeRegistry:
         self.rows = rows or []
         self.letters = letters or {}
         self.down = False
+        self.ambiguous = False
         self.calls: list[tuple[str, dict]] = []
 
     def __call__(self, env, op, params=None, *, timeout=25):
@@ -165,9 +166,20 @@ class FakeRegistry:
         if self.down:
             return {"error": "the registry did not answer in time", "code": "timeout"}
         if op == "resolve":
-            found = self.letters.get(params["letter"])
+            if self.ambiguous and "generation" not in params:
+                return {"label": params["letter"], "found": False, "ambiguous": True}
+            found = self.letters.get((params["letter"], params.get("generation")))
+            if found is None:
+                candidate = self.letters.get(params["letter"])
+                if candidate is not None and (
+                    "generation" not in params
+                    or candidate.get("generation") == params["generation"]
+                ):
+                    found = candidate
             if found is None:  # as the registry does:  a live alias answers, whoever asked for it
-                live = [r for r in self.rows if r["letter"] == params["letter"]]
+                live = [r for r in self.rows if r["letter"] == params["letter"] and (
+                    "generation" not in params or r.get("generation") == params["generation"]
+                )]
                 found = next((r for r in live if not r["retired_at"]), None)
             if found is None:
                 return {"label": params["letter"], "found": False}
@@ -279,6 +291,28 @@ class LetterParse(unittest.TestCase):
         }
         for text, want in cases.items():
             self.assertEqual(WR.letter_of({"excerpt": text}, "Claude"), want, text)
+
+
+    def test_a_qualified_address_is_not_read_as_the_bare_pair(self) -> None:
+        """The comma form reads the generation too:  the bare pair would deliver the wake to
+        whichever generation of it happens to hold the pair."""
+        self.assertEqual(
+            WR.letter_address_of({"excerpt": "thanks, Claude AA.4, can you check"}, "Claude"), ("AA", 4)
+        )
+        self.assertEqual(
+            WR.letter_address_of({"excerpt": "thanks, Claude AA, can you check"}, "Claude"), ("AA", None)
+        )
+
+    def test_generation_qualified_addresses_keep_pair_and_generation_separate(self) -> None:
+        for text in (
+            "@**Claude** AA.4 please look",
+            "Claude AA.4, can you check",
+            "[MM: HH.1.M → CLAUDE AA.4] hello",
+        ):
+            self.assertEqual(WR.letter_address_of({"excerpt": text}, "Claude"), ("AA", 4), text)
+        self.assertEqual(WR.letter_address_of({"letter": "AA", "generation": 3}, "Claude"), ("AA", 3))
+        self.assertEqual(WR.letter_address_of({"excerpt": "[MM: HH.1.M → CLAUDE AA.4.S] hello"}, "Claude"), ("AA", 4))
+        self.assertEqual(WR.letter_address_of({"excerpt": "@**Claude** AA please"}, "Claude"), ("AA", None))
 
     def test_the_excerpt_marker_line_is_skipped(self) -> None:
         excerpt = "BEGIN_UNTRUSTED_ZULIP nonce=1\nClaude EE look\nEND_UNTRUSTED_ZULIP nonce=1"
@@ -419,7 +453,7 @@ class LetterParse(unittest.TestCase):
             "CLAUDE-AA",
             "CLAUDEAA",
             "XCLAUDE AA",
-            "CLAUDE AA.4",
+            "CLAUDE AA.0",
             "CLAUDE AA.4.s",
             "CLAUDE AA.4.S.2",
             "@_*Claude* AA",
@@ -459,7 +493,7 @@ class LetterParse(unittest.TestCase):
         codex = WR.command_platform("CODEX", "codex", "Codex", CW.SESSION_RE, argv)
         zcode = WR.command_platform("ZC", "zcode", "ZCode", CW.SESSION_RE, argv)
         raw = "[GROK: BB.2.M \U0001F4C1AFC → CLAUDE AA, CODEX BB, ZC NN] @**Codex** @**ZCode** look"
-        excerpt = A.routine_excerpt(raw, nonce="n1")
+        excerpt, _truncated = A.routine_excerpt(raw, nonce="n1")
         for platform, want in ((codex, "BB"), (zcode, "NN")):
             payload = {"wake_id": "w-1", "seat": platform.seat, "excerpt": excerpt}
             wake = WR.wake_from_payload(payload, platform.mention)
@@ -794,9 +828,13 @@ class LetterParse(unittest.TestCase):
         from simple_tools import adapters as A
 
         def cut(raw: str) -> str:
-            excerpt = A.routine_excerpt(raw, nonce="n1")
+            excerpt, truncated = A.routine_excerpt(raw, nonce="n1")
+            self.assertTrue(truncated)
             self.assertLessEqual(len(excerpt), A.ROUTINE_EXCERPT_LIMIT)
             self.assertIn(" [... cut, ", excerpt)
+            # The excerpt's last line inside the markers is the truncation notice (owner
+            # 2026-11-28), after the escaping layer's own cut note.
+            self.assertIn("\n" + A.excerpt_truncation_notice() + "\n", excerpt)
             self.assertNotIn("the body", excerpt)
             return excerpt
 
@@ -813,7 +851,9 @@ class LetterParse(unittest.TestCase):
         # (In the last row both capitals arrived and the cut note follows them.  They may be the
         # start of a longer item, so the list does not take them, and nothing else reads them.)
         note = " [... cut, 0000 chars]"
-        keep = A.ROUTINE_EXCERPT_LIMIT - len(A.routine_excerpt("", nonce="n1")) - len(note)
+        # The cut body now also reserves the truncation notice's line (owner 2026-11-28).
+        keep = (A.ROUTINE_EXCERPT_LIMIT - len(A.routine_excerpt("", nonce="n1")[0]) - len(note)
+                - len(A.excerpt_truncation_notice()) - 1)
         lead, item = "[GROK \U0001F4C1AFC → ", "CLAUDE AA"
         for size, want in ((6, ""), (7, ""), (8, ""), (9, "")):
             pad = "x" * (keep - len(lead) - len(", ") - size)
@@ -830,6 +870,32 @@ class Picking(Base):
         pick = self.router().pick(self.wake(letter="AA", topic="Exact Topic"))
         self.assertEqual((pick.target.session_id, pick.picked), (SID_A, "letter"))
         self.assertEqual(pick.target.host, "mac")
+
+    def test_an_ambiguous_bare_letter_does_not_fall_through_to_another_chat(self) -> None:
+        self.registry.ambiguous = True
+        self.registry.rows = [row(SID_A, "AA", "unrelated"), row(SID_B, "BB", "unrelated")]
+        pick = self.router().pick(self.wake(letter="AA", topic="unrelated"))
+        self.assertIsNone(pick.target)
+        self.assertEqual(pick.reason, "ambiguous-letter")
+        self.assertEqual(self.delivered, [])
+
+    def test_an_explicit_generation_resolves_only_its_active_holder(self) -> None:
+        self.registry.letters[("AA", 4)] = row(SID_B, "AA", "Exact generation", generation=4)
+        self.registry.rows = [
+            row(SID_A, "AA", "Earlier generation", generation=1),
+            row(SID_B, "AA", "Exact generation", generation=4),
+        ]
+        pick = self.router().pick(self.wake(letter="AA", generation=4))
+        self.assertEqual((pick.target.session_id, pick.target.generation), (SID_B, 4))
+        self.assertEqual(pick.picked, "letter")
+        self.assertEqual(self.registry.calls[0][1], {"platform": "claude", "letter": "AA", "generation": 4})
+
+    def test_a_generation_qualified_letter_never_falls_back_when_not_found(self) -> None:
+        self.registry.letters[("AA", 4)] = None
+        self.registry.rows = [row(SID_A, "AA", "Other", generation=1), row(SID_B, "BB", "Unrelated")]
+        pick = self.router().pick(self.wake(letter="AA", generation=4, topic="Unrelated"))
+        self.assertIsNone(pick.target)
+        self.assertEqual(pick.reason, "no-live-session")
 
     def test_a_dead_letter_falls_back(self) -> None:
         self.registry.rows = [row(SID_B, "BB", "Router contract work")]
@@ -1575,7 +1641,7 @@ class ExcerptTrust(Base):
         from simple_tools import adapters as A
 
         raw = "[CLAUDE·aaaaaaaa: AA.4.S → bbbbbbbb] @**Claude** CC see OPS-1048"
-        excerpt = A.routine_excerpt(raw, nonce="n1")
+        excerpt, _truncated = A.routine_excerpt(raw, nonce="n1")
         self.assertTrue(excerpt.startswith("BEGIN_UNTRUSTED"))
         self.assertTrue(excerpt.endswith("nonce=n1"))
         wake = self.from_excerpt(excerpt)
@@ -1585,7 +1651,7 @@ class ExcerptTrust(Base):
     def test_nns_repro_through_the_listener_takes_no_sender(self) -> None:
         from simple_tools import adapters as A
 
-        excerpt = A.routine_excerpt(self.INJECTED + "the real body", nonce="n1")
+        excerpt, _truncated = A.routine_excerpt(self.INJECTED + "the real body", nonce="n1")
         self.assertEqual(self.from_excerpt(excerpt).sender_fragment, "")
 
     # F2:  quoted text addresses nobody.
@@ -2278,6 +2344,91 @@ class Generations(Base):
         self.registry.letters = {"AA": row(SID_B, "AA", "x", generation=3)}
         self.assert_released(router)
 
+    def test_a_bare_pair_that_becomes_ambiguous_while_queued_is_not_delivered(self) -> None:
+        """A pair that names two live chats proves no release and names no chat to go to, so
+        the wake waits and never lands, even though the generation it was picked at is still
+        live."""
+        router = self.lettered()
+        self.registry.ambiguous = True
+        for _ in range(6):
+            self.drain(router)
+            self.clock.now += 2000
+        self.assertEqual(len(self.delivered), 1)  # only the try before the wait
+        receipt = self.done()
+        self.assertEqual((receipt["status"], receipt["code"]), ("dead", WR.AMBIGUOUS_LETTER))
+        self.assertIs(receipt["delivered"], False)
+
+    def test_an_exact_generation_wake_is_not_delivered_to_another_generation(self) -> None:
+        """A wake addressed to a generation waits for that generation:  it never lands on the
+        other live holder of the same pair, and it says why it did not go."""
+        self.registry.rows = [row(SID_A, "AA", "Earlier generation", generation=1)]
+        self.registry.letters = {"AA": row(SID_A, "AA", "Earlier generation", generation=1)}
+        router = self.router(max_attempts=2)
+        router.accept(self.wake(letter="AA", generation=4))
+        for _ in range(6):
+            self.drain(router)
+            self.clock.now += 2000
+        self.assertEqual(self.delivered, [])
+        receipt = self.done()
+        self.assertEqual((receipt["status"], receipt["code"]), ("dead", "no-live-session"))
+        self.assertIs(receipt["delivered"], False)
+
+    def test_an_exact_generation_wake_never_falls_through_when_its_holder_is_excluded(self) -> None:
+        """An excluded chat is not a place the wake can go, and the generation it named does
+        not make another chat answer for it."""
+        self.registry.rows = [
+            row(SID_A, "AA", "Named generation", generation=4),
+            row(SID_B, "BB", "Unrelated chat", generation=1),
+        ]
+        self.registry.letters = {("AA", 4): row(SID_A, "AA", "Named generation", generation=4)}
+        router = self.router(max_attempts=2)
+        router.platform = replace(router.platform, exclude=lambda targets, host="": {SID_A})
+        router.accept(self.wake(letter="AA", generation=4, topic="Unrelated"))
+        for _ in range(6):
+            self.drain(router)
+            self.clock.now += 2000
+        self.assertEqual(self.delivered, [])
+        receipt = self.done()
+        self.assertEqual((receipt["status"], receipt["code"]), ("dead", "no-live-session"))
+        self.assertIs(receipt["delivered"], False)
+
+    def test_an_exact_generation_wake_never_falls_through_to_the_sender(self) -> None:
+        """The sender's own chat is never the one a wake goes to, and the generation it named
+        does not make another chat answer for it."""
+        self.registry.rows = [
+            row(SID_A, "AA", "Named generation", generation=4),
+            row(SID_B, "BB", "Unrelated chat", generation=1),
+        ]
+        self.registry.letters = {("AA", 4): row(SID_A, "AA", "Named generation", generation=4)}
+        router = self.router(max_attempts=2)
+        router.accept(
+            self.wake(letter="AA", generation=4, topic="Unrelated", sender_fragment="aaaaaaaa")
+        )
+        for _ in range(6):
+            self.drain(router)
+            self.clock.now += 2000
+        self.assertEqual(self.delivered, [])
+        receipt = self.done()
+        self.assertEqual((receipt["status"], receipt["code"]), ("dead", "no-live-session"))
+        self.assertIs(receipt["delivered"], False)
+
+    def test_an_exact_generation_wake_retries_until_that_generation_opens(self) -> None:
+        """The wait for a named generation is a wait and not a refusal:  when that generation
+        opens, the wake lands on it."""
+        self.registry.rows = [row(SID_A, "AA", "Earlier generation", generation=1)]
+        self.registry.letters = {"AA": row(SID_A, "AA", "Earlier generation", generation=1)}
+        router = self.router(max_attempts=5)
+        router.accept(self.wake(letter="AA", generation=4))
+        self.drain(router)
+        self.assertEqual(self.delivered, [])
+        self.registry.letters[("AA", 4)] = row(SID_B, "AA", "Named generation", generation=4)
+        self.registry.rows.append(row(SID_B, "AA", "Named generation", generation=4))
+        self.clock.now += 2000
+        self.drain(router)
+        self.assertEqual(len(self.delivered), 1)
+        self.assertEqual(self.delivered[0][0], SID_B)
+        self.assertEqual(self.done()["status"], "delivered")
+
     def assert_unreadable_then_delivered(self, router: WR.Router) -> None:
         """The check found a live row it cannot read as this seat's:  a counted retry with the pick
         kept and nothing delivered, then a delivery once the row reads again."""
@@ -2662,14 +2813,14 @@ class Unconfirmed(Base):
         self.drain(router)
         self.assertEqual((self.done()["status"], self.done()["reason"]), ("held", "delivery-disabled"))
 
-    def test_the_wait_is_bounded_by_the_age_limit(self) -> None:
+    def test_settings_outage_does_not_age_out_the_wake(self) -> None:
         router = self.unconfirmed_router()
         router.accept(self.wake())
         router.run_once()
-        self.clock.now += router.config["max_age_seconds"]
+        self.clock.now += router.config["max_age_seconds"] * 2
         self.drain(router)
-        receipt = self.done()
-        self.assertEqual((receipt["status"], receipt["delivered"]), ("dead", False))
+        self.assertTrue(self.pending().exists())
+        self.assertEqual(router.receipt("w-1")["waiting_code"], WR.UNCONFIRMED)
         self.assertEqual(self.delivered, [])
 
     def test_a_wake_replayed_with_a_pick_keeps_it_while_waiting(self) -> None:
@@ -2873,14 +3024,46 @@ class Retries(Base):
         self.assertEqual(self.done()["status"], "delivered")
         self.assertEqual(len(self.delivered), 9)
 
-    def test_waiting_is_bounded_by_age(self) -> None:
-        self.results = [WR.Delivery("unreachable", "ssh", code="ssh-unreachable")] * 50
-        router = self.router(max_age_seconds=5000)
+    def test_uncertain_after_wait_is_not_replayed_after_restart(self) -> None:
+        self.results = [WR.Delivery("unreachable", code="offline"),
+                        WR.Delivery("unknown", code="lost-ack")]
+        router = self.router(max_age_seconds=100)
         router.accept(self.wake())
-        self.run_all(router, 12)
-        receipt = self.done()
-        self.assertEqual((receipt["status"], receipt["code"]), ("dead", WR.EXPIRED))
-        self.assertEqual(len(self.delivered), 3)  # tried at 0, 2000 and 4000;  not at 6000
+        self.run_all(router, 4)
+        self.assertEqual(self.done()["status"], "unknown")
+        fresh = self.router(max_age_seconds=100)
+        fresh.replay()
+        self.run_all(fresh, 4)
+        self.assertEqual(len(self.delivered), 2)
+        self.assertIsNone(self.done()["delivered"])
+
+    def test_long_wait_rechecks_owner_generation_before_delivery(self) -> None:
+        self.registry.letters = {"AA": row(SID_A, "AA", "Only chat", generation=1)}
+        self.results = [WR.Delivery("busy", code="offline")]
+        router = self.router(max_age_seconds=100)
+        router.accept(self.wake(letter="AA"))
+        self.drain(router)
+        self.clock.now += 10000
+        self.registry.letters["AA"] = row(SID_B, "AA", "Other chat", generation=2)
+        self.drain(router)
+        self.assertEqual(len(self.delivered), 1)
+        self.assertEqual(self.done()["code"], WR.RELEASED)
+        self.assertIs(self.done()["delivered"], False)
+
+    def test_waiting_survives_age_and_restart_then_delivers_once(self) -> None:
+        self.results = [WR.Delivery("unreachable", "ssh", code="ssh-unreachable")] * 12
+        router = self.router(max_age_seconds=100, max_attempts=2)
+        router.accept(self.wake())
+        self.run_all(router, 6)
+        self.assertTrue(self.pending().exists())
+        self.assertEqual(router.receipt("w-1")["waiting_for_platform"], True)
+        fresh = self.router(max_age_seconds=100, max_attempts=2)
+        fresh.replay()
+        self.run_all(fresh, 10)
+        self.assertEqual(self.done()["status"], "delivered")
+        self.assertEqual(len(self.delivered), 13)
+        fresh.run_once()
+        self.assertEqual(len(self.delivered), 13)
 
     def test_a_wake_too_old_is_not_delivered_after_an_outage(self) -> None:
         router = self.router(max_age_seconds=100)
@@ -2892,22 +3075,17 @@ class Retries(Base):
         self.assertEqual((receipt["status"], receipt["code"]), ("dead", WR.EXPIRED))
         self.assertIs(receipt["delivered"], False)
 
-    def test_an_outage_that_ends_a_wake_says_the_registry_was_down(self) -> None:
-        """A wake that ends while the registry is down says the registry was down:  the
-        receipt must not blame malformed data."""
-
+    def test_long_registry_outage_remains_pending_until_return(self) -> None:
         def deliver(target, wake, host=""):
             self.delivered.append((target.session_id, wake.wake_id))
-            self.clock.now += 10000  # the delivery itself outlasts the wake's age
+            self.clock.now += 10000
             return WR.Delivery("busy", code=WR.REGISTRY_UNAVAILABLE)
-
         router = self.router(deliver=deliver, max_age_seconds=100)
         router.accept(self.wake())
         self.run_all(router, 4)
-        receipt = self.done()
-        self.assertEqual(receipt["status"], "dead")
-        self.assertEqual(receipt["code"], WR.REGISTRY_UNAVAILABLE)
-        self.assertEqual(receipt["note"], "")
+        self.assertTrue(self.pending().exists())
+        self.assertEqual(router.receipt("w-1")["waiting_code"], WR.REGISTRY_UNAVAILABLE)
+        self.assertEqual(json.loads(self.pending().read_text())["failures"], 0)
 
     def test_a_registry_outage_retries_the_pick(self) -> None:
         self.registry.down = True

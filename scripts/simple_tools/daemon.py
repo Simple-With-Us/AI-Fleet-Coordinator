@@ -71,11 +71,13 @@ from .cli import format_time, seat_tag_for
 # "stream" and "subscription" keep the bot on every public channel and `streams` current (owner 2026-10-10).
 EVENT_TYPES = ["message", "update_message", "user_topic", "realm_user", "stream", "subscription"]
 FLEET_ROLES = (
+    200,
     300,
     400,
-)  # moderator and member (owner decision 2026-10-07); owner 100 and admin 200 refused
+)  # administrator, moderator and member (owner 2026-11-28:  admin status must not stop the
+# listener; before that, owner decision 2026-10-07 refused admin 200); owner 100 refused
 # The Operator seat is Z.OPERATOR_SEAT:  the admin [Operator] Zulip bot (owner decision, Oct 22 2026).
-# It is the only seat whose key may be an administrator's;  see admin_allowed.
+# It was the only seat whose key could be an administrator's until 2026-11-28;  see admin_allowed.
 OPERATOR_SEAT = Z.OPERATOR_SEAT
 BACKOFF = (5.0, 30.0, 60.0, 120.0)
 DEAD_QUEUE_SECONDS = 180.0
@@ -180,9 +182,12 @@ class RoleRefused(Z.SimpleToolsError):
 
 
 def role_refused(person: Mapping[str, Any], admin_ok: bool = False) -> bool:
-    """True for an admin or owner bot (or an unknown role):  the listener refuses those keys.  With
-    admin_ok (see admin_allowed) an administrator (200) is accepted, never an owner."""
-    if admin_ok and person.get("role") == 200 and not person.get("is_owner"):
+    """True for an owner bot (or an unknown role):  the listener refuses those keys.  An
+    administrator (200) is accepted for every seat (owner 2026-11-28:  admin status must not stop
+    the listener), never an owner.  admin_ok is kept for call-site compatibility;  since
+    2026-11-28 it no longer changes the answer."""
+    del admin_ok
+    if person.get("role") == 200 and not person.get("is_owner"):
         return False
     return bool(
         person.get("is_admin") or person.get("is_owner") or person.get("role") not in FLEET_ROLES
@@ -190,23 +195,21 @@ def role_refused(person: Mapping[str, Any], admin_ok: bool = False) -> bool:
 
 
 def admin_allowed(config: Any, seat_cfg: Any) -> bool:
-    """Whether this seat may hold an administrator (200) key:  only the OPERATOR seat (owner decision,
-    Oct 22 2026).  The #notes-relay seat's exception (AFC-331) went with the relay (AFC-486).
-
-    OPERATOR is the admin [Operator] Zulip bot (role 200, GitHub `swu-operator`), so the
-    refusal below would otherwise stop it from ever authenticating.  The exception is by seat name and
-    only for an administrator:  an owner (100) key is still refused, and every other seat keeps the
-    member-only rule.  A fixed rule, not a setting, so nothing can be misconfigured.  `config` is
-    unused and kept so every caller reads the same."""
-    del config
-    return seat_cfg.seat == OPERATOR_SEAT
+    """Whether this seat may hold an administrator (200) key:  every seat (owner 2026-11-28:  admin
+    status must not stop the listener).  Until that ruling only the OPERATOR seat could (owner
+    decision, Oct 22 2026), because OPERATOR is the admin [Operator] Zulip bot (role 200, GitHub
+    `swu-operator`), so the refusal below would otherwise have stopped it from ever
+    authenticating.  An owner (100) key is still refused for every seat;  role_refused enforces
+    that, not this function.  A fixed rule, not a setting, so nothing can be misconfigured.
+    `config` and `seat_cfg` are unused and kept so every caller reads the same."""
+    del config, seat_cfg
+    return True
 
 
 def role_refusal(seat: str, role: Any) -> str:
     return (
-        "the %s bot has role %s; the listener accepts only moderator (300) and member (400) bots and refuses "
-        "admin and owner keys, except for the OPERATOR seat, which accepts an administrator (200) but never an "
-        "owner" % (seat, role)
+        "the %s bot has role %s; the listener refuses owner keys and accepts administrator (200), "
+        "moderator (300) and member (400) bots" % (seat, role)
     )
 
 
@@ -374,12 +377,10 @@ class SeatRunner:
             raise RoleRefused(role_refusal(self.seat, role))
         self.me_person = dict(me)
         bot_type = me.get("bot_type", R.GENERIC_BOT)
-        if bot_type != R.GENERIC_BOT and not (
-            bot_type == 3 and self.seat in self.daemon.config.outgoing_webhook_seats
-        ):
+        if bot_type not in R.FLEET_AGENT_BOT_TYPES:
             raise RoleRefused(
-                "the bot type for seat %s is not enabled by daemon.outgoing_webhook_seats"
-                % self.seat
+                "the bot type for seat %s is not a fleet agent bot type "
+                "(generic or outgoing webhook)" % self.seat
             )
         # A seat holds only its own bot.  The partition is checked by seat name, so a section
         # under another name (bot = "GB-Compiler" in [seat.CLAUDE], or email_env and key_env
@@ -549,6 +550,23 @@ class SeatRunner:
     def is_bot_map(self) -> dict[int, bool]:
         return {uid: bool(u.get("is_bot")) for uid, u in self.users.items()}
 
+    def bot_type_map(self) -> dict[int, int]:
+        """Zulip bot_type per active bot user in the realm list:  the router's sender classification
+        is a positive match on this type alone (owner 2026-11-28).  A bot whose record omits the
+        type counts as generic, as fleet_bot_ids has always assumed;  people, deactivated bots and
+        unknown ids have no entry, so they match no sender class."""
+        found: dict[int, int] = {}
+        for uid, user in self.users.items():
+            if not user.get("is_bot") or user.get("is_active", True) is False:
+                continue
+            bot_type = user.get("bot_type", R.GENERIC_BOT)
+            found[uid] = (
+                bot_type
+                if isinstance(bot_type, int) and not isinstance(bot_type, bool)
+                else R.GENERIC_BOT
+            )
+        return found
+
     def disconnect(self) -> None:
         self.connected = False
         if self.queue is not None:
@@ -597,6 +615,8 @@ def merge_routine_env(seats, env, home, *, fetch=None):
         routine = getattr(runner.cfg, "routine", None)
         if routine is not None:
             names.extend((routine.url_env, routine.key_env))
+            if getattr(routine, "bot_email_env", None) and not env.get(routine.bot_email_env):
+                names.append(routine.bot_email_env)
     if not names:
         return []
     if fetch is None:
@@ -1138,7 +1158,9 @@ class Daemon:
             )
 
     def _configure_outgoing_webhook(self) -> None:
-        """Start the optional receiver using only tokens for explicitly allowlisted seats."""
+        """Start the optional receiver, discovering each seat's token from the environment:  any
+        held seat with ZULIP_OUTGOING_<CODE>_TOKEN set can be delivered for, and no seat list
+        gates it (owner 2026-11-28)."""
         old = self.outgoing_webhook_server
         self.outgoing_webhook_server = None
         if old is not None:
@@ -1146,9 +1168,7 @@ class Daemon:
         if not self.config.outgoing_webhook_enabled:
             return
         tokens: dict[str, str] = {}
-        for seat in sorted(self.config.outgoing_webhook_seats):
-            if seat not in self.seats:
-                continue
+        for seat in sorted(self.seats):
             # The name is C.outgoing_webhook_token_env's, which the config check holds to one seat.
             name = C.outgoing_webhook_token_env(seat)
             token = self.env.get(name) or ""
@@ -1834,13 +1854,7 @@ class Daemon:
     def _accept_outgoing_webhook(self, seat: str, bot_email: str, message_id: int) -> str:
         """Persist an authenticated webhook ID.  Message content comes only from a later REST read."""
         runner = self.seats.get(seat)
-        if (
-            runner is None
-            or seat not in self.config.outgoing_webhook_seats
-            or runner.creds is None
-            or runner.me is None
-            or runner.client is None
-        ):
+        if runner is None or runner.creds is None or runner.me is None or runner.client is None:
             return "unavailable"
         if not isinstance(bot_email, str) or bot_email.casefold() != runner.creds.email.casefold():
             return "rejected"
@@ -2189,15 +2203,17 @@ class Daemon:
         return list(found.values())
 
     # ---- routing -------------------------------------------------------------------------------
-    def eligible_ids(self, runner: SeatRunner) -> set[int]:
-        """The eligible senders besides the owner:  every fleet bot in the seat's realm user list
-        (router.fleet_bot_ids over the partition's tags, owned by the owner), plus the optional
-        eligible_user_ids pins.  Cached until the user list, the tags or the owner pin changes."""
+    def fleet_attribution_ids(self, runner: SeatRunner) -> set[int]:
+        """The fleet bots of the seat's realm user list (router.fleet_bot_ids over the partition's
+        tags, owned by the owner), plus the optional eligible_user_ids pins.  This set attributes
+        a post to its seat for the topic ledger (record_topic_post);  it no longer decides who may
+        wake a seat — sender classification is a positive match on the sender's bot type alone
+        (router.classify, owner 2026-11-28).  Cached until the user list, the tags or the owner
+        pin changes."""
         key = (
             runner.users_version,
             self.fleet_tags,
             self.config.owner_user_id,
-            self.config.outgoing_webhook_seats,
         )
         if runner.fleet_cache is None or runner.fleet_cache[0] != key:
             runner.fleet_cache = (
@@ -2206,7 +2222,6 @@ class Daemon:
                     runner.users,
                     self.fleet_tags,
                     self.config.owner_user_id,
-                    outgoing_webhook_seats=self.config.outgoing_webhook_seats,
                 ),
             )
         return set(self.config.eligible_user_ids) | runner.fleet_cache[1]
@@ -2216,7 +2231,7 @@ class Daemon:
         return R.Context(
             owner_user_id=cfg.owner_user_id,
             owner_clients=cfg.owner_clients,
-            eligible_user_ids=self.eligible_ids(runner),
+            bot_types=runner.bot_type_map(),
             is_bot=runner.is_bot_map(),
             now=self.clock.time(),
             stale_after=cfg.stale_after,
@@ -2232,12 +2247,11 @@ class Daemon:
     def fleet_bot_names(self, runner: SeatRunner) -> dict[str, str]:
         """The fleet bots' full names (case-folded) mapped to their seat tags, so a loud `@**Name**`
         mention in a post reads as a tagged seat.  Cached until the user list, the tags or the owner pin
-        changes, like `eligible_ids`.  Only the realm's own fleet bots count (router.fleet_bots_by_seat)."""
+        changes, like `fleet_attribution_ids`.  Only the realm's own fleet bots count (router.fleet_bots_by_seat)."""
         key = (
             runner.users_version,
             self.fleet_tags,
             self.config.owner_user_id,
-            self.config.outgoing_webhook_seats,
         )
         if runner.bot_names_cache is None or runner.bot_names_cache[0] != key:
             names: dict[str, str] = {}
@@ -2245,7 +2259,6 @@ class Daemon:
                 runner.users,
                 self.fleet_tags,
                 self.config.owner_user_id,
-                outgoing_webhook_seats=self.config.outgoing_webhook_seats,
             )
             for seat, bots in by_seat.items():
                 for bot in bots:
@@ -2268,7 +2281,7 @@ class Daemon:
             return  # the first seat to route it kept it
         sender = message.get("sender_id")
         seat = ""
-        if isinstance(sender, int) and sender in self.eligible_ids(runner):
+        if isinstance(sender, int) and sender in self.fleet_attribution_ids(runner):
             seat = seat_tag_for({"is_bot": True, "email": message.get("sender_email")})
         post = R.topic_post(message, seat=seat, names=self.fleet_bot_names(runner))
         if post is not None:
@@ -5460,7 +5473,31 @@ class Daemon:
             scrub=self.scrub,
             held_back=held,
         )
-        data = A.routine_bytes(body)
+        if target.payload == "zulip-webhook":
+            held, listed, lost = (
+                None,
+                [],
+                0,
+            )  # this receiver takes the Zulip shape, no held-back list
+            limit = A.ROUTINE_MAX_BODY
+            while True:
+                data = A.routine_bytes(
+                    A.zulip_webhook_body(
+                        row=row,
+                        token=target.key,
+                        bot_email=target.bot_email,
+                        now=now,
+                        scrub=self.scrub,
+                        max_content=limit,
+                    )
+                )
+                if len(data) <= A.ROUTINE_MAX_BODY or limit <= 256:
+                    break
+                # a character is one to four bytes: shed a quarter of the byte overflow at least,
+                # so the loop converges without cutting far more than the body needs
+                limit = max(256, limit - (len(data) - A.ROUTINE_MAX_BODY) // 4 - 16)
+        else:
+            data = A.routine_bytes(body)
         while held is not None and held["items"] and len(data) > A.ROUTINE_MAX_BODY:
             held[
                 "items"

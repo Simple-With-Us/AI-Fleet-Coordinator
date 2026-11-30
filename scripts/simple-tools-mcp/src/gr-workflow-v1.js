@@ -135,7 +135,7 @@ const SPECS = {
  wf_file_delete:['Delete one exact blob. The default branch is allowed only when this exact path is in the seat default_branch_paths, and prior_sha must match the blob. Workflow paths stay refused.',obj(['repo','path','branch','message','prior_sha'],{repo:REPO,path:PATH,branch:REF,message:{type:'string',minLength:1,maxLength:500},prior_sha:SHA})],
 
 
-  wf_issue_list: ['List issues (not pull requests); optional labels is a comma-separated list of up to 10 exact label names.', obj(['repo'], {repo:REPO,state:{type:'string',enum:['open','closed','all']},per_page:PER_PAGE,labels:{type:'string',maxLength:1019}})],
+  wf_issue_list: ['List issues (not pull requests); optional labels is a comma-separated list of up to 10 exact label names; optional page pages past pull-request-heavy pages, which are filtered out after the fetch.', obj(['repo'], {repo:REPO,state:{type:'string',enum:['open','closed','all']},per_page:PER_PAGE,labels:{type:'string',maxLength:1019},page:{type:'integer',minimum:1,maximum:100}})],
   wf_collaborator_permission: ['Read highest effective repository role for one exact username; no grant-source attribution. Metadata read only.',obj(['repo','username'],{repo:REPO,username:{type:'string',pattern:'^[A-Za-z0-9_-]{1,100}(?:\\[bot\\])?$'}})],
   wf_repo_collaborators: ['List one bounded visible collaborator page; highest role/base permissions only, not grant sources or a complete access inventory. Metadata read only.', obj(['repo'], {repo:REPO,page:{type:'integer',minimum:1,maximum:1000},per_page:PER_PAGE,affiliation:{type:'string',enum:['all','direct','outside']},permission:{type:'string',enum:['pull','triage','moderate','push','maintain','admin']}})],
   wf_repo_teams: ['List one bounded page of visible repository teams; not a complete access inventory. Administration read only.', obj(['repo'], {repo:REPO,page:{type:'integer',minimum:1,maximum:1000},per_page:PER_PAGE})],
@@ -582,14 +582,14 @@ const prFilePage=z.object({files:z.array(prFileItem).max(50),number:z.number().i
 const labelUpdateReceipt=z.object({label:z.object({id:z.number().int().positive(),name:z.string().min(1).max(100),color:z.string().regex(/^[a-f0-9]{6}$/),description:z.string().max(100)}).strict()}).strict();
 const additiveLabel=z.object({id:z.number().int().positive(),name:z.string().regex(/^[A-Za-z0-9_. /-]{1,100}$/).refine(v=>!relationCredential.test(v)),color:z.string().regex(/^[a-f0-9]{6}$/)}).strict();
 const additiveLabels=z.object({number:z.number().int().positive(),added:z.array(additiveLabel).min(1).max(20)}).strict();
-const discussionCredential=/(?:github_pat_[A-Za-z0-9_]{20,}|gh[opusr]_[A-Za-z0-9]{20,}|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----|\bst\.[A-Za-z0-9]{20,})/;
+const discussionCredential=/(?:github_pat_[A-Za-z0-9_]{20,}|gh[opusr]_[A-Za-z0-9]{20,}|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s"'+,>|*#&;]|\\[nr])*(?:(?:Proc-Type|DEK-Info):[^\r\n]*(?:\r?\n|\\n)(?:[\s"'+,>|*#&;]|\\[nr])*)*(?!Proc-Type:|DEK-Info:)[A-Za-z0-9+/=]|\bst\.[A-Za-z0-9]{20,})/;
 const discussionAuthor=z.object({id:z.number().int().positive(),login:z.string().regex(/^[A-Za-z0-9_-]{1,100}(?:\[bot\])?$/),type:z.enum(['User','Bot','Organization'])}).strict();
 const discussionBase={id:z.number().int().positive(),author:discussionAuthor,body:z.string().refine(v=>!v.includes('\0')&&!/[\uD800-\uDFFF]/u.test(v)&&new TextEncoder().encode(v).length<=32768&&!discussionCredential.test(v)),body_withheld:z.boolean()};
 const discussionValid=v=>!v.body_withheld||v.body==='<withheld: credential-shaped text>';
 const ISSUE_BODY_WITHHELD = '<withheld: credential-shaped text>';
 const issueBodyText = z.string().refine((v) => !v.includes('\0') && !/[\uD800-\uDFFF]/u.test(v) && utf8Bytes(v) <= 65536);
 // The relay withholds sk- only at a lexical boundary. Review text keeps the stricter embedded-shape check.
-const issueBodyCredential = /(?:github_pat_[A-Za-z0-9_]{20,}|gh[opusr]_[A-Za-z0-9]{20,}|\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----|\bst\.[A-Za-z0-9]{20,})/;
+const issueBodyCredential = /(?:github_pat_[A-Za-z0-9_]{20,}|gh[opusr]_[A-Za-z0-9]{20,}|\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s"'+,>|*#&;]|\\[nr])*(?:(?:Proc-Type|DEK-Info):[^\r\n]*(?:\r?\n|\\n)(?:[\s"'+,>|*#&;]|\\[nr])*)*(?!Proc-Type:|DEK-Info:)[A-Za-z0-9+/=]|\bst\.[A-Za-z0-9]{20,})/;
 const issueGetReceipt = z.object({
   issue: z.object({
     number: positive,
@@ -610,7 +610,7 @@ const prListRow=z.object({number:positive,state:z.enum(['open','closed']),draft:
 const prListPage=z.object({pulls:z.array(prListRow).max(50),page:z.number().int().min(1).max(1000),has_more:z.boolean(),snapshot:z.literal(false)}).strict();
 const renameReceipt=z.object({source_path:z.string().min(1).max(1024),destination_path:z.string().min(1).max(1024),branch:z.string().min(1).max(200),commit:z.string().regex(/^[0-9a-f]{40}$/),blob_sha:z.string().regex(/^[0-9a-f]{40}$/)}).strict();
 
-const metadataCredential=/(?:github_pat_[A-Za-z0-9_]{20,}|gh[opusr]_[A-Za-z0-9]{20,}|\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}|\bsk_(?:live|test)_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----|\bst\.[A-Za-z0-9]{20,})/;
+const metadataCredential=/(?:github_pat_[A-Za-z0-9_]{20,}|gh[opusr]_[A-Za-z0-9]{20,}|\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}|\bsk_(?:live|test)_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s"'+,>|*#&;]|\\[nr])*(?:(?:Proc-Type|DEK-Info):[^\r\n]*(?:\r?\n|\\n)(?:[\s"'+,>|*#&;]|\\[nr])*)*(?!Proc-Type:|DEK-Info:)[A-Za-z0-9+/=]|\bst\.[A-Za-z0-9]{20,})/;
 const metadataText=max=>z.string().min(1).refine(v=>new TextEncoder().encode(v).length<=max&&!/[\u0000-\u001f\u007f\uD800-\uDFFF]/u.test(v)&&!metadataCredential.test(v));
 const metadataLanguages=z.object({languages:z.array(z.object({name:metadataText(100),bytes:z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)}).strict()).max(100)}).strict();
 const metadataTags=z.object({tags:z.array(z.object({name:metadataText(1024),sha:z.string().regex(/^[0-9a-f]{40}$/)}).strict()).max(50),page:z.number().int().min(1).max(1000),has_more:z.boolean()}).strict();
@@ -619,7 +619,7 @@ const contextComment=z.object({id:z.number().int().positive().max(Number.MAX_SAF
 const contextCommentsPage=z.object({sha:shaValue,comments:z.array(contextComment).max(50),page:z.number().int().min(1).max(1000),has_more:z.boolean(),snapshot:z.literal(false)}).strict();
 const contextCommentGet=z.object({comment:contextComment}).strict();
 const requestedReviewers=z.object({number:z.number().int().positive(),head_sha:shaValue,users:z.array(contextAuthor).max(100),teams:z.array(z.object({id:z.number().int().positive().max(Number.MAX_SAFE_INTEGER),slug:z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).refine(v=>!metadataCredential.test(v))}).strict()).max(100),snapshot:z.literal(false)}).strict();
-const releaseNotesCredential=/(?:github_pat_[A-Za-z0-9_]{20,}|gh[opusr]_[A-Za-z0-9]{20,}|\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|\bsk_(?:live|test)_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|\bst\.[A-Za-z0-9]{20,}|-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----)/;
+const releaseNotesCredential=/(?:github_pat_[A-Za-z0-9_]{20,}|gh[opusr]_[A-Za-z0-9]{20,}|\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|\bsk_(?:live|test)_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|\bst\.[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s"'+,>|*#&;]|\\[nr])*(?:(?:Proc-Type|DEK-Info):[^\r\n]*(?:\r?\n|\\n)(?:[\s"'+,>|*#&;]|\\[nr])*)*(?!Proc-Type:|DEK-Info:)[A-Za-z0-9+/=])/;
 const releaseNotesText=limit=>z.string().refine(v=>!v.includes('\0')&&new TextEncoder().encode(v).length<=limit&&!releaseNotesCredential.test(v));
 const releaseNotesReceipt=z.object({preview:z.object({name:releaseNotesText(500),body:releaseNotesText(32768)}).strict(),saved:z.literal(false)}).strict();
 export function validWfV1Response(action, body, args) {

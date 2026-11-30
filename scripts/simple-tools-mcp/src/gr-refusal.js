@@ -41,6 +41,8 @@ const BAD_REQUEST_REASONS = new Map([
   ["files too large", "bad_request_content_too_large"],
   ["file too large", "bad_request_content_too_large"],
   ["file content budget exceeded", "bad_request_content_too_large"],
+  ["commit comment exceeds supported text size", "bad_request_content_too_large"],
+  ["issue body exceeds supported text size", "bad_request_content_too_large"],
   ["additive label does not exist", "bad_request_label_not_found"],
   ["additive label target not found", "bad_request_label_target_not_found"],
   ["additive label was not applied", "bad_request_label_not_applied"],
@@ -50,11 +52,16 @@ const BAD_REQUEST_REASONS = new Map([
   ["auto-merge was refused: the pull request is not mergeable", "bad_request_auto_merge_not_mergeable"],
   ["auto-merge was refused: the repository does not allow auto-merge", "bad_request_auto_merge_not_allowed"],
   ["auto-merge was refused: the base branch does not allow auto-merge", "bad_request_auto_merge_base_not_allowed"],
+  ["merge was refused and the pull request has unresolved review threads", "bad_request_merge_unresolved_threads"],
   ["auto-merge is armed with a different method", "bad_request_auto_merge_method_mismatch"],
   ["base file unverifiable", "bad_request_base_unverifiable"],
   ["base commit unverifiable", "bad_request_base_unverifiable"],
   ["patch path refused", "bad_request_workflow_path_permission"],
   ["invalid patch message", "bad_request_invalid_arguments"],
+  ["GitHub declined the enqueue and the PR is not queued", "bad_request_merge_queue_declined"],
+  ["GitHub declined the enqueue and the PR is still not queued", "bad_request_merge_queue_declined"],
+  ["GitHub declined the dequeue and the PR is still queued", "bad_request_merge_queue_declined"],
+  ["GitHub declined the dequeue and the PR is not queued", "bad_request_merge_queue_declined"],
 ]);
 
 /** The relay's fixed head, ref and identity fences:  the caller's expected
@@ -121,6 +128,17 @@ const REFUSAL_BASE_REASONS = Object.freeze([
  * of the same call gets the same answer. */
 const REPOSITORY_MOVED_ERROR = "repository moved";
 const READ_TOO_LARGE_ERROR = "workflow read result too large";
+
+/** The relay's fixed strings for a single read item over its own size cap
+ * (a blob, a referenced blob or a PR discussion page).  Same caller meaning
+ * as READ_TOO_LARGE_ERROR:  definite, nothing ran upstream. */
+const READ_SIZE_ERRORS = new Set([
+  "blob exceeds supported text size",
+  "binary blob exceeds supported size",
+  "binary blob exceeds supported response size",
+  "referenced blob exceeds supported response size",
+  "PR discussion page exceeds supported text size",
+]);
 
 /** A GitHub owner/name, strictly:  the only shape a relay `moved_to` may take. */
 export const MOVED_SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!.*\.\.)[A-Za-z0-9_.-]{1,100}$/;
@@ -231,6 +249,7 @@ export function classifyRelayRefusal(error, githubStatus) {
   if (error === "no_app_credential") return { reason: "no_app_credential" };
   if (error === REPOSITORY_MOVED_ERROR) return { reason: "repository_moved" };
   if (error === READ_TOO_LARGE_ERROR) return { reason: "read_too_large" };
+  if (READ_SIZE_ERRORS.has(error)) return { reason: "read_too_large" };
   if (SEAT_RATE_LIMIT_ERRORS.has(error)) return { reason: "seat_rate_limit" };
   if (SEAT_POLICY_ERRORS.has(error) || SEAT_POLICY_PATTERNS.some((re) => re.test(error))) return { reason: "seat_policy" };
   if (FENCE_MISMATCH_ERRORS.has(error)) return { reason: "fence_mismatch" };
@@ -251,12 +270,13 @@ const REASON_TEXT = Object.freeze({
   verifier_unavailable: "git-relay could not ask the credential checker, so this bearer was not confirmed.  Nothing was written.  Try again shortly.",
   no_app_credential: "git-relay authenticated this seat, but its GitHub App id or private key is missing or unusable.  Nothing was written.",
   repository_moved: repositoryMovedText(),
-  read_too_large: "GitHub's answer to this read is larger than git-relay's read bound.  Ask for less per call:  a smaller per_page, or the paged verb (for example gr_wf_pr_reviews_page, gr_wf_pr_comments_page or gr_wf_compare_commits_page).",
+  read_too_large: "GitHub's answer to this read is larger than git-relay's read bound.  Ask for less per call:  a smaller per_page, or the paged verb (for example gr_wf_pr_reviews_page, gr_wf_pr_comments_page or gr_wf_compare_commits_page).  One blob: gr_wf_git_blob_get, allow_large_text: true, cap 700 KiB.",
   bad_request_pr_not_issue_target: "The target is a pull request, not an issue.  Use the pull-request tool for it.",
   bad_request_default_branch_protected: "The relay refuses to write the default branch, except wf_file_put and wf_file_delete for an exact path in that seat's default_branch_paths.  Anything else stays on a feature branch and a pull request.",
   bad_request_pr_not_open: "The pull request is not open.",
   bad_request_pr_merged: "The pull request is already merged and cannot change state.",
-  bad_request_workflow_path_permission: "The change touches a workflow path, which needs the workflow permission this seat's App does not have.",
+  bad_request_workflow_path_permission: "The change touches a workflow path and this call was not granted the workflow permission.  Workflow files can be written with wf_file_put, wf_files_put, wf_file_patch or wf_git_tree_create when the seat ceiling includes workflows;  other verbs refuse workflow paths.",
+  bad_request_merge_queue_declined: "GitHub declined the merge-queue change and the queue state did not change.  Usual causes:  the minted token lacks the merge_queues permission, the pull request's checks or the repository's queue rules do not allow it yet, or the head moved.  Read the pull request and its checks, then retry.",
   bad_request_review_not_pending: "Only a pending review can be deleted.",
   bad_request_nothing_to_change: "The call would change nothing.  Send at least one field that differs.",
   bad_request_invalid_files: "The files argument is not acceptable.  Check each path and content.",
@@ -274,6 +294,7 @@ const REASON_TEXT = Object.freeze({
   bad_request_auto_merge_not_mergeable: "GitHub refused the enable because the pull request is not mergeable.  Resolve the conflict or bring the base up, then enable auto-merge again.",
   bad_request_auto_merge_not_allowed: "GitHub refused the enable because this repository does not allow auto-merge.  Turn the setting on in the repository, or merge the pull request another way.",
   bad_request_auto_merge_base_not_allowed: "GitHub refused the enable because the base branch does not allow auto-merge.  Turn the setting on for that branch, or merge the pull request another way.",
+  bad_request_merge_unresolved_threads: "GitHub refused the merge, and the pull request has unresolved review threads.  Resolve the open ones (read every page of gr_wf_review_threads).  If none are open, the refusal has another cause: read the pull request and its checks.",
   bad_request_auto_merge_method_mismatch: "A follow-up read shows auto-merge is on with a different merge method.  Read the pull request before enabling again.",
   bad_request_base_unverifiable: "The base the call pins (file, blob or commit) could not be verified:  the head moved, the blob id does not match, or the base is unreadable at that pin.  Read the current state, then send the call again with the fresh value.  Nothing was written.",
 });

@@ -13,10 +13,12 @@ Outputs (under site/ and calendar/):
 
 Env:
   GITHUB_TOKEN / FLEET_GITHUB_TOKEN
-  LINEAR_API_KEY (optional; populated in CI by scripts/infisical-fetch.mjs from prod:/fleet-activity)
+  LINEAR_API_KEY (optional override; CI instead loads the MA Linear app pair
+    LINEAR_APP_CLIENT_ID / LINEAR_APP_CLIENT_SECRET via scripts/infisical-fetch.mjs
+    from prod:/fleet-activity and the script mints a read-only app token per run)
   FLEET_OWNER (default Simple-With-Us)
   FLEET_REPOS (comma list)
-  DIGEST_LOOKBACK_DAYS (default 21)
+  DIGEST_LOOKBACK_DAYS (default 120 — always covers the past 3 calendar months)
   DIGEST_TZ (default America/Chicago)  — day bucketing only
   SITE_OUT (default site)
   ICS_OUT (default calendar/daily-digest.ics)
@@ -26,6 +28,7 @@ Env:
 from __future__ import annotations
 
 import html
+import http.client
 import json
 import os
 import re
@@ -49,7 +52,7 @@ from public_activity_repos import DEFAULT_FLEET_OWNER, PUBLIC_REPOS, select_publ
 DEFAULT_REPOS = PUBLIC_REPOS
 DEFAULT_APPS_PATH = Path(__file__).resolve().parent.parent / "fleet-apps.json"
 LINEAR_GRAPHQL = "https://api.linear.app/graphql"
-DEFAULT_LINEAR_DEADLINE_SECONDS = 300.0
+DEFAULT_LINEAR_DEADLINE_SECONDS = 600.0  # headroom for the 200-page budget at a 100-day window
 _LINEAR_REQUEST_ID_HEADERS = ("x-linear-request-id", "x-request-id", "request-id")
 _SAFE_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9-]{1,128}$")
 _SAFE_ERROR_CODE_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
@@ -117,9 +120,54 @@ def token() -> str:
     return t
 
 
+def _mint_linear_app_token() -> str:
+    """Mint a read-only Linear app token for the MA seat's own Linear app.
+
+    CI loads the app's client pair (LINEAR_APP_CLIENT_ID /
+    LINEAR_APP_CLIENT_SECRET) from Infisical prod:/fleet-activity via the
+    scoped loader; the OAuth client-credentials grant returns a short-lived
+    app token with read scope, so no static API key is stored anywhere and
+    no person's personal API key is ever used.  Fail-soft: returns "" and
+    the caller warns, so a Linear outage never blocks the PR digest.
+    """
+    client_id = os.environ.get("LINEAR_APP_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("LINEAR_APP_CLIENT_SECRET", "").strip()
+    if not client_id or not client_secret:
+        return ""
+    try:
+        req = urllib.request.Request(
+            "https://api.linear.app/oauth/token",
+            data=urllib.parse.urlencode(
+                {
+                    "grant_type": "client_credentials",
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "scope": "read",
+                }
+            ).encode("utf-8"),
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        return str(payload.get("access_token") or "").strip()
+    except Exception as exc:  # mint must never kill the digest build
+        print(f"warn: Linear app-token mint failed: {exc}", file=sys.stderr)
+        return ""
+
+
 def linear_token() -> str:
-    """Read LINEAR_API_KEY injected by CI's scoped Infisical loader (prod:/fleet-activity)."""
-    return os.environ.get("LINEAR_API_KEY", "").strip()
+    """LINEAR_API_KEY if injected directly, else a minted MA-app token.
+
+    Both are populated in CI from Infisical prod:/fleet-activity (the key by
+    the scoped loader step, the app pair likewise).  A static key is kept as
+    an override for local runs; CI uses the app pair so the credential
+    self-renews every run.
+    """
+    token = os.environ.get("LINEAR_API_KEY", "").strip()
+    if token:
+        return token
+    return _mint_linear_app_token()
 
 
 def _linear_headers(tok: str) -> dict[str, str]:
@@ -195,7 +243,13 @@ def linear_graphql(
                 time.sleep(delay)
                 continue
             raise last_exc from exc
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            json.JSONDecodeError,
+            http.client.HTTPException,
+            ConnectionError,
+        ) as exc:
             last_exc = RuntimeError(f"Linear GraphQL request failed ({type(exc).__name__})")
             if attempt < 2:
                 delay = float(attempt + 1)
@@ -302,7 +356,9 @@ def fetch_merged_prs(
             f"https://api.github.com/repos/{owner}/{repo}/pulls"
             f"?state=closed&sort=updated&direction=desc"
         )
-        for it in gh_list(url, tok, max_pages=10):
+        for it in gh_list(
+            url, tok, max_pages=40
+        ):  # 100-day window: page past 1,000 closed PRs per repo
             merged = parse_iso(it.get("merged_at"))
             if not merged:
                 continue
@@ -344,7 +400,7 @@ def fetch_issue_churn(
             f"https://api.github.com/repos/{owner}/{repo}/issues"
             f"?state=all&since={since_iso}&sort=updated&direction=desc"
         )
-        for it in gh_list(url, tok, max_pages=10):
+        for it in gh_list(url, tok, max_pages=40):
             if it.get("pull_request"):
                 continue
             created = parse_iso(it.get("created_at"))
@@ -409,7 +465,7 @@ def fetch_linear_issue_churn(
     tok: str,
     tz: ZoneInfo,
     apps_path: Path | None = None,
-    max_pages: int = 50,
+    max_pages: int = 200,
     timeout_budget: float = DEFAULT_LINEAR_DEADLINE_SECONDS,
 ) -> tuple[list[tuple[date, dict[str, Any]]], list[tuple[date, dict[str, Any]]]]:
     """Fetch Linear issues opened or closed since `since` for verified-public repos."""
@@ -597,6 +653,8 @@ REPO_APP_ICON: dict[str, str] = {
     "Clutch": "agent-logos/app-clutch.png",
     "codecaps": "agent-logos/app-cc.png",
     "AI-Fleet-Coordinator": "agent-logos/app-afc.png",
+    "FleetLink": "agent-logos/app-fl.png",  # FleetLink iOS app icon (chain + bolt)
+    "Simple-With-Us": "agent-logos/app-swu.png",  # Simple With Us org mark
 }
 
 # Aliases used only to strip *redundant leading* labels that duplicate the badge.
@@ -1754,7 +1812,7 @@ def main() -> int:
     owner = os.environ.get("FLEET_OWNER", DEFAULT_FLEET_OWNER).strip() or DEFAULT_FLEET_OWNER
     repos_raw = os.environ.get("FLEET_REPOS", "").strip()
     requested = [r.strip() for r in repos_raw.split(",") if r.strip()] or list(DEFAULT_REPOS)
-    lookback = env_int("DIGEST_LOOKBACK_DAYS", 21)
+    lookback = env_int("DIGEST_LOOKBACK_DAYS", 120)
     tz_name = os.environ.get("DIGEST_TZ", "America/Chicago").strip() or "America/Chicago"
     tz = ZoneInfo(tz_name)
     site_out = Path(os.environ.get("SITE_OUT", "site"))
@@ -1782,7 +1840,11 @@ def main() -> int:
         lin_opened, lin_closed = fetch_linear_issue_churn(repos, since, ltok, tz)
         print(f"  {len(lin_opened)} Linear opened, {len(lin_closed)} Linear closed")
     else:
-        print("warn: LINEAR_API_KEY not set; skipping Linear issues", file=sys.stderr)
+        print(
+            "warn: no Linear credential (LINEAR_API_KEY or the MA app pair); "
+            "skipping Linear issues",
+            file=sys.stderr,
+        )
         lin_opened, lin_closed = [], []
     opened = gh_opened + lin_opened
     closed = gh_closed + lin_closed

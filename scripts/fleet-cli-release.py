@@ -172,6 +172,7 @@ EXACT = frozenset(
         # AFC-564:  the OpenCode letter plugin, a data file beside the Python modules (OpenCode loads it from the path
         # `platform-letter install --platform opencode` writes).  Its node test lives under tests/ and is not shipped.
         "scripts/simple_tools/opencode_letter_plugin/index.js",
+        "scripts/simple_tools/opencode_letter_plugin/wake.js",
         # AFC-665:  the AG seat's wake bridge (delivering Operator wakes via the local agy CLI daemon API).
         "scripts/ag-wake-bridge",
     }
@@ -192,6 +193,18 @@ EXACT = frozenset(
 # A new module still ships by default:  this list only ever names a path that nothing runs.
 REPO_ONLY = frozenset(
     {
+        # Official plugin is installed explicitly through its marketplace, not CLI sync.
+        "scripts/simple_tools/zcode_review_extension/bridge.mjs",
+        "scripts/simple_tools/zcode_review_extension/bridge.test.mjs",
+        "scripts/simple_tools/zcode_review_extension/delivery.mjs",
+        "scripts/simple_tools/zcode_review_extension/delivery.test.mjs",
+        "scripts/simple_tools/zcode_review_extension/extension.mjs",
+        "scripts/simple_tools/zcode_review_extension/journal.mjs",
+        "scripts/simple_tools/zcode_review_extension/journal.test.mjs",
+        "scripts/simple_tools/zcode_review_extension/owner.mjs",
+        "scripts/simple_tools/zcode_review_extension/plugin.json",
+        "scripts/simple_tools/zcode_review_extension/runtime.mjs",
+        "scripts/simple_tools/zcode_review_extension/runtime.test.mjs",
         # Default-off native qualification candidate. Explicit private host staging only;
         # never shipped or loaded by regular fleet CLI sync.
         "scripts/simple_tools/native_candidate/PROVENANCE.md",

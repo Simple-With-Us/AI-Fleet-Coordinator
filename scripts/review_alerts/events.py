@@ -28,6 +28,8 @@ EVENT_FIELDS = (
     "kind",
     "event_id",
     "source_time",
+    "observed_time",
+    "observation",
     "epoch",
     "actor",
     "head",

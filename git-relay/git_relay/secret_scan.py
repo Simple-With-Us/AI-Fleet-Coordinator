@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 
+from .patch_secretscan import _PRIVATE_KEY_BODY
 from .patch_secretscan import scan as patch_scan
 
 _PATTERNS = (
@@ -19,7 +20,7 @@ _PATTERNS = (
     ("github_token", re.compile(r"gh[opusr]_[A-Za-z0-9]{20,}")),
     (
         "private_key_block",
-        re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----"),
+        _PRIVATE_KEY_BODY,
     ),
     ("infisical_service_token", re.compile(r"\bst\.[A-Za-z0-9]{20,}")),
     ("aws_access_key_id", re.compile(r"\b(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}\b")),
@@ -28,7 +29,20 @@ _PATTERNS = (
         "jwt",
         re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
     ),
-    ("bearer_credential", re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{16,}")),
+    # A "Bearer" word followed by a pure ALL-CAPS_SNAKE identifier (an
+    # environment-variable or constant NAME, e.g. a comment documenting that
+    # the token comes from an env var) is not a credential value:  real bearer
+    # values are mixed-class (base64/base64url/hex/JWT).  The negative
+    # lookahead suppresses only a token that is entirely [A-Z0-9_] with at
+    # least one underscore and is not the prefix of a longer mixed token.
+    (
+        "bearer_credential",
+        re.compile(
+            r"(?i)\bBearer\s+"
+            r"(?!(?-i:[A-Z_][A-Z0-9_]*_[A-Z0-9_]*)\.?(?![A-Za-z0-9._~+/=-]))"
+            r"[A-Za-z0-9._~+/=-]{16,}"
+        ),
+    ),
 )
 
 _SAFE_VALUE_SHAPES = (

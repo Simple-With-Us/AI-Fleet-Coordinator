@@ -212,7 +212,19 @@ def source_identity(row):
             **{k: row.get(k) for k in ("repo", "number", "kind", "event_id", "epoch")},
             "source_epoch": instant.timestamp(),
         }
-    if kind == "findings_added":
+    if kind == "merge_blocked":
+        # A merge blocker is a freshly observed PR state, not a GitHub-created event.
+        # Never manufacture a timestamp for pre-adoption ledger rows.
+        observation = row.get("observation")
+        instant = _instant(row.get("observed_time"))
+        if instant is None or not isinstance(observation, dict):
+            return None
+        return {
+            **{k: row.get(k) for k in ("repo", "number", "kind", "event_id", "epoch")},
+            "source_epoch": instant.timestamp(),
+            "observation": dict(observation),
+        }
+    if kind in ("findings_added", "ci_failed"):
         # A findings batch is a SET of source comments, not one source:  its
         # identity is the exact membership (id, creation time, head per
         # comment).  source_epoch is the newest member's own creation time;
@@ -223,7 +235,11 @@ def source_identity(row):
         instants = [_instant(m["at"]) for m in members]
         if any(i is None for i in instants):
             return None
-        if row.get("event_id") != "c%d" % members[-1]["id"]:
+        if row.get("event_id") != (
+            "c%d" % members[-1]["id"]
+            if kind == "findings_added"
+            else "ci" + "+".join(str(m["id"]) for m in members)
+        ):
             return None
         return {
             **{k: row.get(k) for k in ("repo", "number", "kind", "event_id", "epoch")},
@@ -407,6 +423,21 @@ class AlertService:
         seat = seat_for(str(owner.get("seat") or ""), self.seat_map)
         head_note = "" if event["head_matches"] else " (against an older head)"
         topic = "%s#%s: %s%s" % (repo, number, event["summary"], head_note)
+        if (
+            event.get("kind") == "merge_blocked"
+            and not event.get("observed_time")
+            and self.store.get(repo, number, event["kind"], event["event_id"]) is None
+        ):
+            # Capture one state-observation instant only for a genuinely new dispatch.
+            # Resubmits reuse the persisted value, never refresh it.
+            event = dict(event)
+            parts = event["event_id"][2:].split(":")
+            event["observed_time"] = datetime.fromtimestamp(self.clock(), UTC).isoformat()
+            event["observation"] = event.get("observation") or dict(
+                head=parts[0],
+                base=parts[1] if len(parts) == 3 else "",
+                blockers=parts[-1].split("+"),
+            )
         base = dict(
             event,
             epoch=epoch,

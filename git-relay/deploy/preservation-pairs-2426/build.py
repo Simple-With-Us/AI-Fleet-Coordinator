@@ -23,11 +23,11 @@ import re
 from pathlib import Path
 
 BEFORE = "3f72088feb8e69b29431fb8811a4a29d3c0e5c51cbed947de34cecf2783323a3"
-AFTER = "97cac773211630c55e8bf507b47cd6ee6b7c2167505721388c73ad3849437fb0"
+AFTER = "8df3bbca4ee08d5d30624efa948d7aab094e3ad3a86cb7066ca334b82acd8fed"
 DEFAULT_NAME = "preservation-pairs-2426"
 TRANSACTIONS = "/opt/git-relay/transactions"
 NAME = re.compile(r"preservation-pairs-2426(?:-a[0-9]{2,3})?")
-PROOF_TEMPLATE = "569da0fc4cb5b7c73e75e48d97868b7a426f9321c835b0614d7ac324fb178c85"
+PROOF_TEMPLATE = "797627eaab425ad50d02964993d54ee0f01a7509b0e8ada6701adcfa38289383"
 MODULES = {
     "__init__.py": "e9c5519a796eab24d04e416e5bd30598015b5a03c09141d856a39d898d92c423",
     "deploy_guard.py": "536787ce91394b13e11620785d3a781aaac8ab8f38d5e7fa25757d82eba0d262",

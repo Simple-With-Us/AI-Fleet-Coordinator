@@ -89,6 +89,9 @@ AUTO_MERGE_REFUSED_CHECKS = "auto-merge was refused: required checks are not pas
 AUTO_MERGE_REFUSED_MERGEABLE = "auto-merge was refused: the pull request is not mergeable"
 AUTO_MERGE_REFUSED_REPO = "auto-merge was refused: the repository does not allow auto-merge"
 AUTO_MERGE_REFUSED_BASE = "auto-merge was refused: the base branch does not allow auto-merge"
+# OPS-1134: GitHub answers a merge blocked by unresolved review threads with a bare 405.  The relay
+# reads the threads itself and answers this fixed string, never the provider's text.
+MERGE_REFUSED_THREADS = "merge was refused and the pull request has unresolved review threads"
 
 # The provider's own wording, matched only to classify it.  A message that matches
 # no known reason keeps the generic refusal.
@@ -286,8 +289,19 @@ SPECS = {
     "wf_issue_blocked_by": ({"issues": "read"}, False),
     "wf_issue_blocking": ({"issues": "read"}, False),
     "wf_merge_queue_entry": ({"pull_requests": "read"}, False),
-    "wf_merge_queue_enqueue": ({"pull_requests": "write", "contents": "write"}, True),
-    "wf_merge_queue_dequeue": ({"pull_requests": "write", "contents": "write"}, True),
+    # Merge queue mutations need the merge_queues permission on the minted
+    # token:  GitHub treats merge queues as their own App permission, and a
+    # token carrying only pull_requests/contents is FORBIDDEN by
+    # enqueuePullRequest/dequeuePullRequest (the seat ceiling must also
+    # grant merge_queues or for_action refuses before any call).
+    "wf_merge_queue_enqueue": (
+        {"pull_requests": "write", "contents": "write", "merge_queues": "write"},
+        True,
+    ),
+    "wf_merge_queue_dequeue": (
+        {"pull_requests": "write", "contents": "write", "merge_queues": "write"},
+        True,
+    ),
     "wf_git_blob_get": ({"contents": "read"}, False),
     "wf_git_blob_create": ({"contents": "write"}, True),
     "wf_pr_create": ({"pull_requests": "write"}, True),
@@ -532,6 +546,9 @@ def _prefixed_default_message(message, *, encoded=False):
     return prefixed
 
 
+_CODE_SEARCH_QUALIFIERS = ("path", "filename", "extension", "language")
+
+
 def _workflow_path(path):
     """A relay write targeting the workflows dir itself, its parent, or anything under it."""
     return path == ".github" or path == ".github/workflows" or path.startswith(".github/workflows/")
@@ -541,11 +558,11 @@ def workflow_write_paths(action, args):
     """Identify real workflow-file edits, never treat parent dirs as writable files."""
     if not isinstance(args, dict):
         raise Refused("invalid workflow arguments")
-    if action in ("wf_file_put", "wf_file_delete"):
+    if action in ("wf_file_put", "wf_file_delete", "wf_file_patch"):
         paths = [args.get("path")]
     elif action == "wf_file_rename":
         paths = [args.get("source_path"), args.get("destination_path")]
-    elif action == "wf_files_put":
+    elif action in ("wf_files_put", "wf_git_tree_create"):
         files = args.get("files")
         if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
             raise Refused("invalid files")
@@ -2347,22 +2364,43 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             raise Refused("seat repository scope cannot be expressed as a bounded search")
         return " ".join(f"repo:{name}" for name in sorted(exact))
 
-    def _installation_repositories(self):
-        # One bounded scan of the installation's pages, cached briefly per
-        # installation (see _INSTALLATION_REPOS_CACHE). Validation is unchanged
-        # and still fails closed; the seat filter runs per call in wf_repo_list.
-        now = time.monotonic()
-        key = hashlib.sha256(self.bearer.encode("utf-8")).hexdigest()
-        with _INSTALLATION_REPOS_CACHE_LOCK:
-            entry = _INSTALLATION_REPOS_CACHE.get(key)
-        if entry is not None and now - entry[0] < _INSTALLATION_REPOS_TTL_S:
-            return entry[1]
+    def _owner_list_bearer(self):
+        """metadata:read token for the whole installation (seat tokens cover one repository).
+
+        A minter without the owner-wide read keeps the seat's own token (the old
+        one-repository answer, never cached). A mint that fails refuses the read.
+        """
+        elevation = getattr(self, "_elevation", None)
+        minter = elevation[0] if elevation else None
+        mint = getattr(minter, "token_for_owner_metadata", None)
+        if mint is None:
+            return self.bearer
+        try:
+            token, _ = mint(elevation[1], self.repo)
+        except Exception as exc:
+            # Fail fast: a partial one-repository answer must not pass for the
+            # installation's list when the wide read was expected to work.
+            # Only the secret-free revoke flag is carried, never the error text.
+            suffix = "+revocation-failed" if getattr(exc, "revoke_failed", False) else ""
+            raise Refused(
+                "owner-wide repository listing unavailable: metadata token mint failed" + suffix
+            ) from None
+        if not token:
+            raise Refused("owner-wide repository listing unavailable: metadata token mint failed")
+        return token
+
+    def _scan_installation_pages(self, wide):
         rows = []
         upstream_page = 0
         exhausted = False
         while not exhausted and upstream_page < 10:
             upstream_page += 1
-            data = self._get(f"/installation/repositories?per_page={MAX_PAGE}&page={upstream_page}")
+            path = f"/installation/repositories?per_page={MAX_PAGE}&page={upstream_page}"
+            data = (
+                self._get(path)
+                if wide == self.bearer
+                else self.client._call("GET", path, None, bearer=wide)
+            )
             if (
                 not isinstance(data, dict)
                 or type(data.get("total_count")) is not int
@@ -2397,6 +2435,45 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             exhausted = upstream_page * MAX_PAGE >= data["total_count"]
         if not exhausted:
             raise Refused("installation too large to filter to the seat's repositories")
+        return rows
+
+    def _installation_repositories(self):
+        # One bounded scan of the installation's pages, cached briefly per
+        # installation (see _INSTALLATION_REPOS_CACHE). Validation is unchanged
+        # and still fails closed; the seat filter runs per call in wf_repo_list.
+        now = time.monotonic()
+        key = hashlib.sha256(self.bearer.encode("utf-8")).hexdigest()
+        with _INSTALLATION_REPOS_CACHE_LOCK:
+            entry = _INSTALLATION_REPOS_CACHE.get(key)
+        if entry is not None and now - entry[0] < _INSTALLATION_REPOS_TTL_S:
+            return entry[1]
+        wide = self._owner_list_bearer()
+        scan_error = None
+        rows = []
+        try:
+            rows = self._scan_installation_pages(wide)
+        except BaseException as exc:  # revoke even on interrupts, then re-raise
+            scan_error = exc
+        if wide != self.bearer:
+            try:
+                revoked = bool(self._elevation[0].revoke_installation_token(wide))
+            except Exception:
+                revoked = False
+            if not revoked and scan_error is None:
+                raise Refused("owner-wide token revocation failed+revocation-failed")
+            if not revoked and scan_error is not None:
+                # Keep the primary error, flag the cleanup failure beside it.
+                try:
+                    scan_error.revoke_failed = True
+                except Exception:
+                    pass
+        if scan_error is not None:
+            # The scan's own failure is the answer; a failed revoke never hides it.
+            raise scan_error
+        if wide == self.bearer:
+            # Seat-token scan (minter without the owner-wide read): a one-repo
+            # view is never cached as the installation's answer.
+            return rows
         with _INSTALLATION_REPOS_CACHE_LOCK:
             stale = [
                 k
@@ -2488,9 +2565,14 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
         }
 
     def wf_issue_list(self, repo, args):
-        _only(args, ("repo", "state", "per_page", "labels"))
+        _only(args, ("repo", "state", "per_page", "labels", "page"))
         state = _enum(args, "state", ("open", "closed", "all"), "open")
-        path = f"/repos/{repo}/issues?state={state}&per_page={_page(args)}"
+        # GitHub's issues page mixes pull requests in; they are filtered out
+        # below, so a pull-request-heavy page can hold no issues at all. The
+        # optional page argument lets a caller page past such a page instead
+        # of reading the empty result as "this repo has no issues".
+        page = _int(args, "page", 1, 100) if "page" in args else 1
+        path = f"/repos/{repo}/issues?state={state}&per_page={_page(args)}&page={page}"
         if "labels" in args:
             labels = args["labels"]
             if not isinstance(labels, str):
@@ -4073,6 +4155,18 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             or result.get("ref") != "refs/heads/" + branch
             or not isinstance(result.get("object"), dict)
             or result["object"].get("sha") != sha
+        ):
+            raise RelayGitHubError(502, "branch write outcome unverifiable")
+        # OPS-1132: a create answer is not proof the ref exists. Read it back and
+        # answer success only when the provider shows the ref at the requested sha.
+        try:
+            seen = _obj(self._get(f"/repos/{repo}/git/ref/heads/{quote(branch, safe='/')}"))
+        except RelayGitHubError:
+            raise RelayGitHubError(502, "branch write outcome unverifiable") from None
+        if (
+            seen.get("ref") != "refs/heads/" + branch
+            or not isinstance(seen.get("object"), dict)
+            or seen["object"].get("sha") != sha
         ):
             raise RelayGitHubError(502, "branch write outcome unverifiable")
         return {"ref": result["ref"], "sha": sha}
@@ -6681,12 +6775,26 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
     def wf_code_search(self, repo, args):
         _only(args, ("repo", "term", "per_page"))
         term = args.get("term")
-        if (
-            not isinstance(term, str)
-            or not re.fullmatch(r"[A-Za-z0-9_.\- ]{1,128}", term)
-            or re.search(r"\b(repo|org|user|path):", term)
-        ):
+        if not isinstance(term, str) or not re.fullmatch(r"[A-Za-z0-9_.:*/\- ]{1,128}", term):
             raise Refused("invalid term")
+        # Collapse edge and doubled spaces, as the old accepted charset allowed them.
+        words = term.split()
+        if not words:
+            raise Refused("invalid term")
+        term = " ".join(words)
+        # Narrowing qualifiers are allowed; anything that could widen scope or
+        # select another search type is refused by name, never silently.
+        for word in words:
+            if ":" in word:
+                key, _, value = word.partition(":")
+                if key not in _CODE_SEARCH_QUALIFIERS:
+                    raise Refused(f"search qualifier {key}: is not allowed")
+                if not re.fullmatch(r"[A-Za-z0-9_.*/\-]{1,64}", value) or ".." in value:
+                    raise Refused(f"invalid value for search qualifier {key}:")
+            elif not re.fullmatch(r"[A-Za-z0-9_.\-]+", word):
+                raise Refused("invalid term")
+        if all(":" in w for w in words):
+            raise Refused("search needs at least one plain term")
         q = (term + f" repo:{repo}").replace(" ", "+")
         data = _obj(self._get(f"/search/code?q={q}&per_page={_page(args)}"))
         return {
@@ -6877,7 +6985,16 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             q += "&status=" + _enum(
                 args,
                 "status",
-                ("queued", "in_progress", "completed", "success", "failure"),
+                (
+                    "queued",
+                    "in_progress",
+                    "completed",
+                    "success",
+                    "failure",
+                    "action_required",
+                    "waiting",
+                    "pending",
+                ),
             )
         data = _obj(self._get(f"/repos/{repo}/actions/runs?{q}"))
         return {
@@ -7589,9 +7706,10 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
                 raise Refused("credential-shaped file path refused")
             mode = _enum(value, "mode", ("100644", "100755"))
             text, sha = value.get("text"), value.get("sha")
+            if _workflow_path(path) and not self.workflow_write_allowed:
+                raise Refused("workflow permission required for this path")
             if (
-                _workflow_path(path)
-                or path in seen
+                path in seen
                 or any(path.startswith(x + "/") or x.startswith(path + "/") for x in seen)
                 or (text is None) == (sha is None)
                 or ("source_commit" in value and sha is None)
@@ -8508,7 +8626,7 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
         )
         path = _path(args)
         message = args.get("message")
-        if self._write_path_denied(path) or _workflow_path(path):
+        if self._write_path_denied(path):
             raise Refused("patch path refused")
         if (
             not isinstance(message, str)
@@ -8896,6 +9014,35 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             }
         }
 
+    def _has_unresolved_threads(self, repo, number):
+        """Whether any review thread on the pull request is still open (up to 500 threads)."""
+        owner, name = repo.split("/")
+        query = "query($owner:String!, $name:String!, $number:Int!, $cursor:String) { repository(owner:$owner,name:$name) { pullRequest(number:$number) { reviewThreads(first:100, after:$cursor) { pageInfo { hasNextPage endCursor } nodes { isResolved } } } } }"
+        cursor = None
+        for _ in range(5):
+            try:
+                result = self._fixed_graph(
+                    query,
+                    {"owner": owner, "name": name, "number": number, "cursor": cursor},
+                    "repository",
+                    write=False,
+                )
+                threads = _sub(_sub(result, "pullRequest"), "reviewThreads")
+            except (RelayGitHubError, Refused):
+                return False
+            nodes = threads.get("nodes")
+            if not isinstance(nodes, list):
+                return False
+            if any(isinstance(n, dict) and n.get("isResolved") is False for n in nodes):
+                return True
+            info = threads.get("pageInfo")
+            if not isinstance(info, dict) or info.get("hasNextPage") is not True:
+                return False
+            cursor = info.get("endCursor")
+            if not isinstance(cursor, str) or not re.fullmatch(r"[A-Za-z0-9_/=+-]{1,256}", cursor):
+                return False
+        return False
+
     def wf_merge_guarded(self, repo, args):
         _only(
             args,
@@ -8912,12 +9059,17 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
                 args, "commit_message", 65536, allow_blank=True
             )
         bearer = self._bearer_for_pr(repo, number, "wf_merge_guarded")
-        data = self.client._call(
-            "PUT",
-            f"/repos/{repo}/pulls/{number}/merge",
-            payload,
-            bearer=bearer,
-        )
+        try:
+            data = self.client._call(
+                "PUT",
+                f"/repos/{repo}/pulls/{number}/merge",
+                payload,
+                bearer=bearer,
+            )
+        except RelayGitHubError as exc:
+            if exc.status == 405 and self._has_unresolved_threads(repo, number):
+                raise Refused(MERGE_REFUSED_THREADS) from None
+            raise
         if (
             not isinstance(data, dict)
             or data.get("merged") is not True

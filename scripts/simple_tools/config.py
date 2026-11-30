@@ -362,12 +362,14 @@ FLEET_SEATS = (
 DEFAULT_SITE_ENV = "ZULIP_SITE"
 # The CLI's single-seat triple.  A listener seat never reads it, so two seats cannot alias one bot.
 GENERIC_ENV = frozenset({"ZULIP_EMAIL", "ZULIP_API_KEY", "ZULIP_RC"})
-ROUTINE_AUTH = ("header", "bearer", "hmac-sha256")
+ROUTINE_AUTH = ("header", "bearer", "hmac-sha256", "body-token")
+ROUTINE_PAYLOADS = ("wake", "zulip-webhook")
 ROUTINE_METHODS = ("POST", "PUT", "PATCH")
 ROUTINE_DEFAULT_HEADER = {
     "header": "X-Routine-Key",
     "bearer": "Authorization",
     "hmac-sha256": "X-Simple-Tools-Signature",
+    "body-token": "X-Routine-Key",  # unused: the token travels in the Zulip-shaped body
 }
 ROUTINE_RESERVED_HEADERS = frozenset(
     {
@@ -416,7 +418,11 @@ class RoutineConfig:
         timeout: float,
         cost_usd: float,
         signature_prefix: str,
+        payload: str = "wake",
+        bot_email_env: str | None = None,
     ) -> None:
+        self.payload = payload
+        self.bot_email_env = bot_email_env
         self.url_env = url_env
         self.key_env = key_env
         self.method = method
@@ -435,6 +441,8 @@ class RoutineConfig:
             "auth": self.auth,
             "timeout": self.timeout,
             "cost_usd": self.cost_usd,
+            "payload": self.payload,
+            "bot_email_env": self.bot_email_env,
         }
 
 
@@ -595,7 +603,6 @@ class Config:
         self.auto_subscribe = (
             True  # daemon.auto_subscribe:  held seats join every public channel (owner 2026-10-10)
         )
-        self.outgoing_webhook_seats: frozenset[str] = frozenset()
         self.outgoing_webhook_enabled = False
         self.outgoing_webhook_bind = "127.0.0.1"
         self.outgoing_webhook_port = OUTGOING_WEBHOOK_DEFAULT_PORT
@@ -737,15 +744,24 @@ def _routine(seat: str, given: Any, problems: list[str]) -> RoutineConfig | None
         "timeout_seconds",
         "cost_usd",
         "signature_prefix",
+        "payload",
+        "bot_email_env",
     }
     for key in sorted(set(given) - known):
         problems.append("seat.%s.routine.%s is not a known routine setting" % (seat, key))
     code = env_code(seat)
+    # A zulip-webhook route has its own names, so the seat's <CODE>_ROUTINE_URL/KEY (the HMAC route and the
+    # listener read key) stay untouched.
+    hook = given.get("payload") == "zulip-webhook"
     url_env = _env_name(
-        given.get("url_env", code + "_ROUTINE_URL"), "seat.%s.routine.url_env" % seat, problems
+        given.get("url_env", code + ("_WEBHOOK_URL" if hook else "_ROUTINE_URL")),
+        "seat.%s.routine.url_env" % seat,
+        problems,
     )
     key_env = _env_name(
-        given.get("key_env", code + "_ROUTINE_KEY"), "seat.%s.routine.key_env" % seat, problems
+        given.get("key_env", code + ("_WEBHOOK_TOKEN" if hook else "_ROUTINE_KEY")),
+        "seat.%s.routine.key_env" % seat,
+        problems,
     )
     method = str(given.get("method", "POST")).upper()
     if method not in ROUTINE_METHODS:
@@ -784,6 +800,34 @@ def _routine(seat: str, given: Any, problems: list[str]) -> RoutineConfig | None
     )
     if timeout is not None and timeout > 60:
         problems.append("seat.%s.routine.timeout_seconds must be 60 or less" % seat)
+    payload = given.get("payload", "wake")
+    if payload not in ROUTINE_PAYLOADS:
+        problems.append(
+            "seat.%s.routine.payload must be one of %s" % (seat, ", ".join(ROUTINE_PAYLOADS))
+        )
+        payload = "wake"
+    bot_email_env = None
+    if payload == "zulip-webhook":
+        if auth != "body-token":
+            problems.append(
+                'seat.%s.routine.payload "zulip-webhook" needs auth = "body-token"' % seat
+            )
+        bot_email_env = _env_name(
+            given.get("bot_email_env", code + "_BOT_EMAIL"),
+            "seat.%s.routine.bot_email_env" % seat,
+            problems,
+        )
+    else:
+        if auth == "body-token":
+            problems.append(
+                'seat.%s.routine.auth "body-token" applies only to payload = "zulip-webhook"' % seat
+            )
+        if "bot_email_env" in given:
+            problems.append(
+                'seat.%s.routine.bot_email_env applies only to payload = "zulip-webhook"' % seat
+            )
+    if bot_email_env and bot_email_env in (url_env, key_env):
+        problems.append("seat.%s.routine.bot_email_env must differ from url_env and key_env" % seat)
     cost = _number(given.get("cost_usd", 0.0), "seat.%s.routine.cost_usd" % seat, problems)
     if url_env and key_env and url_env == key_env:
         problems.append("seat.%s.routine.url_env and key_env must be different variables" % seat)
@@ -798,6 +842,8 @@ def _routine(seat: str, given: Any, problems: list[str]) -> RoutineConfig | None
         timeout=timeout,
         cost_usd=cost,
         signature_prefix=prefix,
+        payload=payload,
+        bot_email_env=bot_email_env,
     )
 
 
@@ -1131,20 +1177,8 @@ def from_dict(raw: Mapping[str, Any]) -> Config:
             cfg.host_wake_max_running = value
     elif cfg.host_wake_defer:
         cfg.host_wake_max_running = 2
-    webhook_seats = daemon.get("outgoing_webhook_seats", [])
-    if not isinstance(webhook_seats, list) or not all(
-        isinstance(value, str) for value in webhook_seats
-    ):
-        errors.append("daemon.outgoing_webhook_seats must be a list of seat names")
-    else:
-        normalized = [value.upper() for value in webhook_seats]
-        invalid = [value for value in normalized if not _SEAT_RE.fullmatch(value)]
-        if invalid:
-            errors.append("daemon.outgoing_webhook_seats contains an invalid seat name")
-        elif len(set(normalized)) != len(normalized):
-            errors.append("daemon.outgoing_webhook_seats must not contain duplicates")
-        else:
-            cfg.outgoing_webhook_seats = frozenset(normalized)
+    # daemon.outgoing_webhook_seats is retired (owner 2026-11-28):  the key is no longer read,
+    # and a config still carrying it is ignored, as unknown [daemon] keys always are.
     webhook = raw.get("outgoing_webhook") or {}
     if not isinstance(webhook, dict):
         errors.append("[outgoing_webhook] must be a table")
@@ -1455,8 +1489,9 @@ def from_dict(raw: Mapping[str, Any]) -> Config:
         )
         if "allow_admin" in section:
             problems.append(
-                "seat.%s.allow_admin is not supported: admin and owner bot keys are always refused, "
-                "moderator and member keys are accepted (owner decision 2026-10-07)" % seat_name
+                "seat.%s.allow_admin is not supported: the key is retired because administrator, "
+                "moderator and member bot keys are all accepted; only owner keys are refused "
+                "(owner decision 2026-11-28)" % seat_name
             )
         used = [
             name
@@ -1559,9 +1594,9 @@ def router_routine(seat: str, sent: Any) -> RoutineConfig | None:
 
 def outgoing_webhook_token_env(seat: str) -> str:
     """The variable that holds a seat's Zulip outgoing-webhook token
-    (daemon._configure_outgoing_webhook), ZULIP_OUTGOING_<CODE>_TOKEN, read for a seat in
-    daemon.outgoing_webhook_seats though no setting of the seat names it.  The server loader
-    exports it for every server seat (server/infisical_env.py), listed or not."""
+    (daemon._configure_outgoing_webhook), ZULIP_OUTGOING_<CODE>_TOKEN, read for a seat though no
+    setting of the seat names it.  The server loader exports it for every server seat
+    (server/infisical_env.py)."""
     return "ZULIP_OUTGOING_%s_TOKEN" % env_code(seat)
 
 
@@ -1572,8 +1607,8 @@ def _refuse_shared_env(cfg: Config) -> None:
     `url_env` and `key_env`, the variable its read-API key is read from (listener_api_key_env),
     which a seat on the router's bearer still reads though its config no longer names it, and its
     Zulip outgoing-webhook token ZULIP_OUTGOING_<CODE>_TOKEN (outgoing_webhook_token_env), which no
-    setting of the seat names either and which the server loader exports for every server seat,
-    listed in daemon.outgoing_webhook_seats or not.  Enabled and disabled seats are checked alike.
+    setting of the seat names either and which the server loader exports for every server seat.
+    Enabled and disabled seats are checked alike.
 
     One exception, ROUTER_BEARER_ENV, the one wake router's bearer (One Operator rule:  one router,
     one bearer, nothing per seat).  Any number of seats may name it as `routine.key_env` with
@@ -1595,7 +1630,7 @@ def _refuse_shared_env(cfg: Config) -> None:
             (seat_cfg.key_env, False),
             (listener_api_key_env(seat_cfg.seat, routine), False),
         ]
-        # The loader exports every server seat's outgoing-webhook token, listed or not, so no other
+        # The loader exports every server seat's outgoing-webhook token, so no other
         # seat may name it and send it out.  Only a seat's own token is ever its own.
         uses.append((outgoing_webhook_token_env(seat_cfg.seat), False))
         if seat_cfg.site_env == ROUTER_BEARER_ENV:

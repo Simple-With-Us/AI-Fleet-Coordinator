@@ -230,7 +230,7 @@ class ScopeTests(unittest.TestCase):
             {"id": 1, "sender_id": 12, "content": "@everyone x", "flags": [], "timestamp": NOW,
              "client": "website", "type": "stream", "display_recipient": "misc", "subject": "t"},
             R.SeatIdentity("CLAUDE", 10, "Claude", "c@z"),
-            R.Context(owner_user_id=12, owner_clients=["website"], eligible_user_ids=[], is_bot={},
+            R.Context(owner_user_id=12, owner_clients=["website"], is_bot={},
                       now=NOW, stale_after=7200, presence=[]),
         )
         self.assertIn("everyone_inert", c.labels())

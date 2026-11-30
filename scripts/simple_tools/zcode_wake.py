@@ -81,7 +81,7 @@ import subprocess
 import threading
 import urllib.parse
 from collections.abc import Callable, Mapping
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
@@ -688,6 +688,7 @@ def deliver_local(
         target=target,
         recheck_registry=recheck_registry,
         runner=runner,
+        native_wake=wake,
     )
 
 
@@ -702,6 +703,7 @@ def _deliver_prompt(
     target: WR.Target | None = None,
     recheck_registry: bool = False,
     runner: Runner = subprocess.Popen,
+    native_wake: WR.Wake | None = None,
 ) -> WR.Delivery:
     """One `zcode --resume` child carrying `prompt`:  the per-session lock and every check."""
     if not isinstance(session_id, str) or not SESSION_RE.fullmatch(session_id):
@@ -793,6 +795,13 @@ def _deliver_prompt(
                 return WR.Delivery("failed", "resume", code="store-cli-db")
             if session_id in subagents:
                 return WR.Delivery("refused", "resume", code="session-subagent")
+
+            if native_wake is not None and native_wake.credential_scope == WR.REVIEW_ALERT_SCOPE:
+                # Authenticated review alerts never fall back to CLI resume. Keep the
+                # existing per-session/legacy locks and registry/store checks above.
+                from . import zcode_review_bridge as extension
+
+                return extension.deliver(extension.endpoint(env), target, native_wake, "local")
 
             child_env = _child_env(env)
             if config.get("zcode_bin"):
@@ -999,6 +1008,11 @@ def deliver_turn_local(
     exit carried every offered rider, and anything else names no rider.  A refusal or an
     unknown may have run the turn, so its carry list is unreadable and the router closes the
     riders unknown, never a second run."""
+    if head.credential_scope == WR.REVIEW_ALERT_SCOPE:
+        if riders:
+            return WR.Turn(WR.Delivery("refused", "official-extension", code="review-riders-refused"), unreadable=True)
+        delivery=deliver_local(env,config,target.session_id,head,target=target,runner=runner)
+        return WR.Turn(delivery,carried=(),confirmed=(),unreadable=delivery.outcome in ("refused","unknown"))
     base = int(config.get("resume_timeout_seconds") or 900)
     delivery = _deliver_prompt(
         env,
@@ -1170,7 +1184,7 @@ def _wake_from(data: Mapping[str, Any]) -> WR.Wake:
     link_note = data.get("link_note", "")
     if not isinstance(link_note, str):
         raise ValueError("bad link note")
-    return WR.Wake(
+    wake = WR.Wake(
         wake_id=wake_id,
         seat=_text(data, "seat"),
         message_id=message_id,
@@ -1187,6 +1201,42 @@ def _wake_from(data: Mapping[str, Any]) -> WR.Wake:
         link_note=link_note if WR.link_note_ok(link_note) else "",
         linked_by=_text(data, "linked_by"),
     )
+    # This envelope arrives through the existing forced-command transport. These
+    # are router-authenticated contracts, never parsed from the Zulip text.
+    scope = _text(data, "credential_scope")
+    required_session = _text(data, "required_session")
+    require_letter = _text(data, "require_letter")
+    require_generation = data.get("require_generation", 0)
+    require_pr = _text(data, "require_pr")
+    if scope not in ("", WR.REVIEW_ALERT_SCOPE):
+        raise ValueError("bad credential scope")
+    if required_session and not SESSION_RE.fullmatch(required_session):
+        raise ValueError("bad required session")
+    if require_letter and not WR.REQUIRE_LETTER_RE.fullmatch(require_letter):
+        raise ValueError("bad required letter")
+    if type(require_generation) is not int or require_generation < 0:
+        raise ValueError("bad required generation")
+    if require_pr and not WR.REQUIRE_PR_RE.fullmatch(require_pr):
+        raise ValueError("bad required PR")
+    wake = replace(
+        wake,
+        credential_scope=scope,
+        required_session=required_session,
+        require_letter=require_letter,
+        require_generation=require_generation,
+        require_pr=require_pr,
+    )
+    evidence = data.get("source_event")
+    proof = WR.source_event(evidence, wake)
+    if evidence is not None and proof is None:
+        raise ValueError("bad source event")
+    if scope == WR.REVIEW_ALERT_SCOPE and not (
+        required_session and require_letter and require_generation > 0 and require_pr and proof
+    ):
+        raise ValueError("incomplete review alert contracts")
+    if proof is not None and scope != WR.REVIEW_ALERT_SCOPE:
+        raise ValueError("source event without authenticated scope")
+    return replace(wake, source_event=proof)
 
 
 def _request_too_large(request: object) -> bool:

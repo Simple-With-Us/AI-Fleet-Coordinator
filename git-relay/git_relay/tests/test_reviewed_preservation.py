@@ -61,6 +61,12 @@ class ReviewedPreservationTests(unittest.TestCase):
             frozenset(
                 {
                     (
+                        "Simple-With-Us/BotFleet",
+                        "scripts/package-native-host.mjs",
+                        "1c867d5e370d336639f3f750c3976274caced7bd44620cb5a9e522a49d1aa586",
+                        "70f8e05ee21aaafe35b3d95295f02b4a20df39306f45656f9cbfa1842cbfe661",
+                    ),
+                    (
                         "Simple-With-Us/AI-Fleet-Coordinator",
                         "scripts/fixtures/muster-vectors-v5.json",
                         "0fca2cb4b79206e4eca627bfa6b9632db743ef2c3ff0ada0152c4bdcead32ab0",
@@ -242,7 +248,7 @@ class ReviewedPreservationTests(unittest.TestCase):
         lines = [
             "gh" + "p_" + "a" * 40,
             "AK" + "IA" + "A" * 16,
-            "-----BEGIN " + "PRIVATE KEY-----",
+            "-----BEGIN " + "PRIVATE KEY-----\nQUJD",
             shaped,
         ]
         for line in lines:

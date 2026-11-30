@@ -14,7 +14,7 @@ import { apiSchema, apiQuery, apiMutation } from "./linear-api.js";
 // A port of scripts/simple_tools/mcp/tools.py over the Zulip REST API, with the
 // hosted rules on top:  the seat only from the grant, the channel rule (any
 // public channel the seat's bot is subscribed to, src/channels.js) by stream
-// id on every tool, the member-only role check, spacing,
+// id on every tool, the member-or-admin role check, spacing,
 // budgets and idempotency in the seat's SeatGate, and one audit row per call.
 //
 // No `cloudflare:` imports:  the Worker hands in a ZulipClient and a SeatGate
@@ -172,7 +172,8 @@ const SIDE_CHATS_STREAM_ID = 646987;
 import { CHANNEL_CACHE, lookupChannel, loadChannelSet } from "./channels.js";
 
 export const TRANSPORT = "hosted";
-export const MEMBER_ROLE = 400; // spec 3.6:  hosted seats accept member only
+export const MEMBER_ROLE = 400; // spec 3.6:  hosted seats accept member or administrator
+export const ADMIN_ROLE = 200; // (owner 2026-11-28:  an admin seat is at least as trusted as a member)
 export const RECONCILE_DELAY_MS = 15_000;
 export const RECONCILE_WINDOW_S = 300;
 export const IDEM_EXPLICIT_TTL_MS = 24 * 3600 * 1000;
@@ -2577,8 +2578,14 @@ export function seatProblem(me, { seat, email, ownerUserId = null }) {
   if (String(me.email ?? "").toLowerCase() !== email) return "the key belongs to another bot";
   const expectedTag = SEAT_TAG_EXPECTATIONS[seat] ?? seat;
   if (seatTagFor(me) !== expectedTag) return "the key signs as another seat";
-  if (me.is_admin === true || me.is_owner === true || me.role !== MEMBER_ROLE) {
-    return `its live Zulip role is ${isInt(me.role) ? me.role : "unknown"}; hosted seats accept member (400) only`;
+  // Member (400) and administrator (200) both serve (owner 2026-11-28:  admin
+  // status must not break a seat).  The is_admin flag must agree with the
+  // role, so an incoherent users/me fails closed, and an owner (100) or any
+  // other role is refused as before.
+  const roleOk = me.role === MEMBER_ROLE || me.role === ADMIN_ROLE;
+  const adminFlagOk = (me.is_admin === true) === (me.role === ADMIN_ROLE);
+  if (me.is_owner === true || !roleOk || !adminFlagOk) {
+    return `its live Zulip role is ${isInt(me.role) ? me.role : "unknown"}; hosted seats accept member (400) or admin (200) only`;
   }
   // A borrowed-bot seat rides a peer's bot:  the grant requires the pinned
   // owner, and the peer is ineligible while the owner pin is unavailable

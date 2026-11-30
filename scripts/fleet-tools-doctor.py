@@ -212,6 +212,7 @@ SHIPPED_EXACT = frozenset(
         "scripts/simple_tools/registry_export_reader.mjs",
         # AFC-564:  mirrors the release EXACT entry for the OpenCode letter plugin.
         "scripts/simple_tools/opencode_letter_plugin/index.js",
+        "scripts/simple_tools/opencode_letter_plugin/wake.js",
         # AFC-665:  mirror the release EXACT entry for the AG wake bridge (the receiver the seat's http
         # routine POSTs to).  The ZC bridge retired on Nov 21, 2026 and its entry went with it.
         "scripts/ag-wake-bridge",
@@ -536,6 +537,18 @@ def release_policy():
 # out of a release (nothing runs them).  A test pins this copy to the release's REPO_ONLY.
 SHIPPED_REPO_ONLY = frozenset(
     {
+        # Official plugin is installed explicitly through its marketplace, not CLI sync.
+        "scripts/simple_tools/zcode_review_extension/bridge.mjs",
+        "scripts/simple_tools/zcode_review_extension/bridge.test.mjs",
+        "scripts/simple_tools/zcode_review_extension/delivery.mjs",
+        "scripts/simple_tools/zcode_review_extension/delivery.test.mjs",
+        "scripts/simple_tools/zcode_review_extension/extension.mjs",
+        "scripts/simple_tools/zcode_review_extension/journal.mjs",
+        "scripts/simple_tools/zcode_review_extension/journal.test.mjs",
+        "scripts/simple_tools/zcode_review_extension/owner.mjs",
+        "scripts/simple_tools/zcode_review_extension/plugin.json",
+        "scripts/simple_tools/zcode_review_extension/runtime.mjs",
+        "scripts/simple_tools/zcode_review_extension/runtime.test.mjs",
         # Default-off native qualification candidate. Explicit private host staging only;
         # never shipped or loaded by regular fleet CLI sync.
         "scripts/simple_tools/native_candidate/PROVENANCE.md",
@@ -617,10 +630,11 @@ SHIPPED_REPO_ONLY = frozenset(
             )
         ),
         "scripts/simple_tools/mcp/fixtures.jsonl",
-        # Match the receiver: the pinned diagnostic launcher is host-installed only.
+        # Pinned one-shot host diagnostic, explicitly installed only after review.
+        # No fleet CLI imports or runs this launcher.
         "scripts/simple_tools/minimax_supervised_exec.mjs",
-        # The thread-registry exporter node test: mirrors the release REPO_ONLY
-        # (the CI leg and local node --test run it from the checkout; nothing installed loads it).
+        # The thread-registry exporter's node test:  the CI leg and local `node --test` run it from
+        # the checkout; nothing installed loads it, so it stays repo-only like the fixtures above.
         "scripts/simple_tools/thread_registry_export.test.mjs",
         "scripts/simple_tools/registry_export_reader.test.mjs",
     }

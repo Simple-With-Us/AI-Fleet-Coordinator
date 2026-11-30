@@ -650,7 +650,7 @@ test("a loaded credential in a create title's agent place is refused as a secret
 
 test("write text that looks like a secret is refused before anything is sent, and the key never reaches an error", async () => {
   const { operator, tools } = harness();
-  const marker = `-----BEGIN ${"RSA "}PRIVATE KEY-----`;
+  const marker = `-----BEGIN ${"RSA "}PRIVATE KEY-----\nQUJD`;
   toolError(await tools.call("notes_create", { session: SESSION, title: TITLE, markdown: `leak ${marker}` }), "refused_secret");
   const leak = `token ${"ghp_"}${"EXAMPLE0".repeat(5)}`;
   toolError(await tools.call("notes_update", { session: SESSION, title: STATIC_TITLE, markdown: "b", summary: leak }), "refused_secret");

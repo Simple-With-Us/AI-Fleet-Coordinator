@@ -218,6 +218,18 @@ class InitAndTestWakeTests(ListenerHarness):
         self.assertEqual(result.code, 0, result.err)
         self.assertIn("CLAUDE: file mode ok, role 400", result.out)
 
+    def test_init_shows_an_admin_seat_bot_as_accepted(self) -> None:
+        # An administrator (200) seat bot is accepted like a member (owner decision
+        # 2026-11-28):  its per-seat line shows the role with no REFUSED annotation.
+        bot = next(u for u in self.fake.users if u["email"] == "claude-bot@zulip.test")
+        bot["role"] = 200
+        bot["is_admin"] = True
+        self.write_config()
+        result = self.run_cli("daemon", "init", "--yes")
+        self.assertEqual(result.code, 0, result.err)
+        self.assertIn("CLAUDE: file mode ok, role 200", result.out)
+        self.assertNotIn("REFUSED", result.out)
+
     def codex_rc(self) -> Path:
         key = secrets.token_hex(16)
         self.extra_keys.append(("codex-bot@zulip.test", key))
