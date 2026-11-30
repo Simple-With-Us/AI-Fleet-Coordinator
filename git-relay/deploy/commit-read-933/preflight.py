@@ -42,16 +42,24 @@ def run(command):
 
     A hung child must not leave the pre-flight waiting forever, so the call
     carries an explicit timeout.  A timeout exits 124 and a missing executable
-    exits 127, the conventional shell codes for those two failures.
+    exits 127, the conventional shell codes for those two failures.  A command
+    that fails on its own terms ends the pre-flight with the command and its
+    stderr, so the cause is never a stray parse error further down.
     """
     try:
-        return subprocess.run(
+        result = subprocess.run(
             command, capture_output=True, text=True, check=False, timeout=COMMAND_TIMEOUT
-        ).stdout
+        )
     except subprocess.TimeoutExpired:
         raise SystemExit(124)
     except FileNotFoundError:
         raise SystemExit(127)
+    if result.returncode != 0:
+        raise SystemExit(
+            "command failed (%d): %s: %s"
+            % (result.returncode, " ".join(command), result.stderr.strip())
+        )
+    return result.stdout
 
 
 def main():

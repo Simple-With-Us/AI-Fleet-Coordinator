@@ -253,10 +253,20 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 127)
 
         with mock.patch.object(
-            PRE.subprocess, "run", return_value=mock.Mock(stdout="out\n")
+            PRE.subprocess, "run", return_value=mock.Mock(stdout="out\n", returncode=0)
         ) as run:
             self.assertEqual(PRE.run(["sha256sum", "/nonexistent"]), "out\n")
         self.assertEqual(run.call_args.kwargs["timeout"], PRE.COMMAND_TIMEOUT)
+
+    def test_a_failing_command_ends_the_preflight(self):
+        """A command that fails on its own terms ends the pre-flight with its reason."""
+        failed = mock.Mock(stdout="", stderr="No such file or directory\n", returncode=1)
+        with mock.patch.object(PRE.subprocess, "run", return_value=failed):
+            with self.assertRaises(SystemExit) as caught:
+                PRE.run(["sha256sum", "/nonexistent"])
+        self.assertNotEqual(caught.exception.code, 0)
+        self.assertIn("sha256sum /nonexistent", str(caught.exception.code))
+        self.assertIn("No such file or directory", str(caught.exception.code))
 
     def test_selector_refuses_a_foreign_credential_digest(self):
         proof = P.RuntimeProof("synthetic-test-input")
