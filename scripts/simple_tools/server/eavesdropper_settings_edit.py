@@ -141,6 +141,7 @@ HARD_DENY = {
             "eligible_user_ids",
             "wake_all_senders",
             "owner_clients",
+            "outgoing_webhook_seats",
         }
     ),
 }
