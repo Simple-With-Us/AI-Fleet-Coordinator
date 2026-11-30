@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,6 +20,7 @@ def load(name, path):
 
 B = load("commit_read_933_build", HERE / "build.py")
 P = load("commit_read_933_proof", HERE / "runtime_proof.py")
+PRE = load("commit_read_933_preflight", HERE / "preflight.py")
 
 
 class PackageTests(unittest.TestCase):
@@ -203,6 +205,26 @@ class PackageTests(unittest.TestCase):
         ):
             sha.return_value.hexdigest.return_value = proof.POLICY
             self.assertTrue(proof.selector({"pid": 1}))
+
+    def test_preflight_commands_are_bounded(self):
+        """A helper command may not hang the pre-flight, and its failures are explicit."""
+        with mock.patch.object(
+            PRE.subprocess, "run", side_effect=subprocess.TimeoutExpired(cmd="x", timeout=1)
+        ):
+            with self.assertRaises(SystemExit) as caught:
+                PRE.run(["systemctl", "show"])
+        self.assertEqual(caught.exception.code, 124)
+
+        with mock.patch.object(PRE.subprocess, "run", side_effect=FileNotFoundError()):
+            with self.assertRaises(SystemExit) as caught:
+                PRE.run(["sha256sum", "/nonexistent"])
+        self.assertEqual(caught.exception.code, 127)
+
+        with mock.patch.object(
+            PRE.subprocess, "run", return_value=mock.Mock(stdout="out\n")
+        ) as run:
+            self.assertEqual(PRE.run(["sha256sum", "/nonexistent"]), "out\n")
+        self.assertEqual(run.call_args.kwargs["timeout"], PRE.COMMAND_TIMEOUT)
 
     def test_selector_refuses_a_foreign_credential_digest(self):
         proof = P.RuntimeProof("synthetic-test-input")

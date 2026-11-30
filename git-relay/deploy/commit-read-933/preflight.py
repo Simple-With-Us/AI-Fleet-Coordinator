@@ -22,6 +22,8 @@ from pathlib import Path
 
 RELAY_UNIT = "git-relay.service"
 LIVE_MODULE = "/opt/git-relay/git-relay/git_relay/workflow_verbs.py"
+# A helper command gets a bound on how long it may hang.
+COMMAND_TIMEOUT = 30
 # The merge commit the relay cannot read today: 189 files, about 1.38 MB of
 # diff, refused by the relay's own one-mebibyte response bound.
 OVERSIZED_COMMIT = "0269cee8269dd4f10ab820cf7932d9aa37456923"
@@ -36,7 +38,20 @@ def load_proof(build):
 
 
 def run(command):
-    return subprocess.run(command, capture_output=True, text=True).stdout
+    """Run one read-only helper command under a bound on how long it may hang.
+
+    A hung child must not leave the pre-flight waiting forever, so the call
+    carries an explicit timeout.  A timeout exits 124 and a missing executable
+    exits 127, the conventional shell codes for those two failures.
+    """
+    try:
+        return subprocess.run(
+            command, capture_output=True, text=True, check=False, timeout=COMMAND_TIMEOUT
+        ).stdout
+    except subprocess.TimeoutExpired:
+        raise SystemExit(124)
+    except FileNotFoundError:
+        raise SystemExit(127)
 
 
 def main():
