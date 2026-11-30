@@ -1631,6 +1631,7 @@ def _refuse_shared_env(cfg: Config) -> None:
     dropped even when no other seat names it, and when other seats name it too, every one of them
     is dropped with the shared-name error, as before."""
     users: dict[str, set[str]] = {}
+    own_webhook_token: dict[str, str] = {}
     shareable: dict[str, bool] = {}
     for seat_cfg in list(cfg.seats.values()) + list(cfg.disabled.values()):
         routine = seat_cfg.routine
@@ -1645,6 +1646,7 @@ def _refuse_shared_env(cfg: Config) -> None:
         # The same holds for the per-seat webhook-route token (<CODE>_WEBHOOK_TOKEN), exported
         # for every server seat by server/infisical_env.py whether or not its owner is on the route yet.
         uses.append((env_code(seat_cfg.seat) + "_WEBHOOK_TOKEN", False))
+        own_webhook_token[env_code(seat_cfg.seat) + "_WEBHOOK_TOKEN"] = seat_cfg.seat
         if seat_cfg.site_env == ROUTER_BEARER_ENV:
             # Every env seat reads the one ZULIP_SITE, so the site name meets only the bearer rule.
             uses.append((seat_cfg.site_env, False))
@@ -1658,6 +1660,10 @@ def _refuse_shared_env(cfg: Config) -> None:
     for name, seats in sorted(users.items()):
         if shareable[name]:
             continue
+        # A seat's implicit claim on its own webhook token is the legitimate one:  a seat that names
+        # it as well is the one refused, never its owner.
+        if own_webhook_token.get(name) in seats and len(seats) > 1:
+            seats = seats - {own_webhook_token[name]}
         if len(seats) > 1:
             error = (
                 "environment variable %s is named by more than one seat (%s); a seat's variables "
