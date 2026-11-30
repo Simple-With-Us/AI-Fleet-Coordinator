@@ -477,16 +477,23 @@ class ClassifyTests(Base):
         self.assertEqual(self.kind(source="exec"), "headless")
         self.assertEqual(self.kind(source="mcp"), "headless")
 
+    def test_a_bitrig_chat_takes_a_letter(self) -> None:
+        for source, thread_source in (("vscode", None), ("vscode", "user")):
+            self.assertEqual(self.kind(originator="Bitrig", source=source, thread_source=thread_source), "chat")
+        self.assertEqual(self.kind(originator="Bitrig", source="exec", thread_source=None), "headless")
+        self.assertEqual(self.kind(originator="Bitrig", source="vscode", thread_source="automation"), "headless")
+
     def test_a_program_that_drives_codex_as_its_engine_is_headless(self) -> None:
         # The Mac store holds these (Bitrig, editorts_native, codex_sdk_ts), all with source vscode and no thread_source.
-        for originator in ("Bitrig", "editorts_native", "codex_sdk_ts", "CODEX_SDK_TS", "some-new-editor", "BotFleet"):
+        for originator in ("editorts_native", "codex_sdk_ts", "CODEX_SDK_TS", "some-new-editor", "BotFleet"):
             self.assertEqual(self.kind(originator=originator, source="vscode", thread_source=None), "headless", originator)
             self.assertEqual(self.kind(originator=originator, source="vscode", thread_source="user"), "headless")
 
     def test_the_originator_rule(self) -> None:
         self.assertTrue(C.own_originator(""))
         self.assertTrue(C.own_originator("Codex Desktop"))
-        self.assertFalse(C.own_originator("Bitrig"))
+        self.assertTrue(C.own_originator("Bitrig"))  # a chat app the owner talks to (Nov 30, 2026)
+        self.assertTrue(C.own_originator("bitrig"))
         self.assertFalse(C.own_originator("codex_exec"))
         self.assertFalse(C.own_originator("minimax-codex-mcp"))  # carries the name, is not Codex's own
 
@@ -1014,7 +1021,7 @@ class ScopeTests(HookBase):
             self.nothing_happened(sid)
 
     def test_a_program_that_drives_codex_takes_no_letter_and_neither_do_its_sub_agents(self) -> None:
-        for n, originator in enumerate(("Bitrig", "editorts_native", "codex_sdk_ts")):
+        for n, originator in enumerate(("editorts_native", "codex_sdk_ts", "botfleet")):
             sid = self.add(30 + 2 * n, originator=originator, source="vscode", thread_source=None)
             self.assertIsNone(self.start(sid))
             self.assertIsNone(self.prompt(sid, "do the thing"))
