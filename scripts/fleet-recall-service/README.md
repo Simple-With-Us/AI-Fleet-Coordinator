@@ -6,7 +6,7 @@ imports `scripts/fleet_rag/recall_api.py` unchanged, so the semantics are exactl
 `recall` CLI, the stdio `fleet-recall-mcp.py`.
 
 Public URL (once deployed): **https://recall.jays.services** — Cloudflare Access + bearer.
-`agents.jays.services` stays up as the Mac-side hop that also carries the seat tools; this
+`agents.jays.services` stays up as the Mac-side hop; this
 service is the one that does not depend on the Mac.
 
 ## Endpoints

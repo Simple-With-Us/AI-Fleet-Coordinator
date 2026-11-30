@@ -187,7 +187,7 @@ HOW TO TALK TO THE TEAM
   a seat's chat outrank your relay.
 - Dispatching work: file the Linear issue first, then wake a seat with a directed Zulip post.
   Which seat: the seat already In Progress on that app when there is one; a [BF-<ROLE>] bot for its role; the
-  coordinator [CLAUDE] when it is unclear.  Seat-mcp was removed; there is no Grok TUI drive path.
+  coordinator [CLAUDE] when it is unclear.  Seat-mcp was removed.  The Mac Grok TUI drive path survives as `grok-drive.py` over the leader socket (any Mac seat); `seat_launch` is retired.
 - Never claim a lane you will not execute, never mark a peer's item completed, and never
   delete or rewrite a peer's Linear comment.  On a peer's item you comment with evidence.
 - Any unit you execute yourself is a claim on the Linear issue plus a Zulip topic post at the start

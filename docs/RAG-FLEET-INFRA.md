@@ -370,7 +370,7 @@ Python.  Do not paste Infisical keys into a BotFleet room.
 
 ### From any other device (cloud seats, phone, Claude Code Cloud, Cursor cloud)
 
-Two public hops, both Cloudflare Access + bearer, both serving the same three tools and the
+One public hop, Cloudflare Access + bearer, serving the same three tools and the
 same REST twins.  Health is public; everything else needs `Authorization: Bearer` plus the
 Access service-token headers when you are not already on the Mac.
 
@@ -383,11 +383,11 @@ Access service-token headers when you are not already on the Mac.
 | Mac CLI (Claude, Codex, Cursor, Grok, AG, Monet) | stdio MCP `fleet-recall` (installer) or `recall` CLI |
 | BotFleet on this Mac | inherits that stdio MCP from the engine config |
 | Cursor cloud / Claude Code Cloud / Codex cloud / Grok Bot | remote MCP `https://recall.jays.services/mcp` (entry `fleet-recall`) |
-| Anything that can HTTP | REST: `GET https://recall.jays.services/recall/stats`, `POST .../recall/search`, `POST .../recall/contribute`, `POST .../recall/correct`, `POST .../recall/retract` (same paths on agents.jays.services) |
+| Anything that can HTTP | REST: `GET https://recall.jays.services/recall/stats`, `POST .../recall/search`, `POST .../recall/contribute`, `POST .../recall/correct`, `POST .../recall/retract` |
 | iOS BotFleet | same REST or remote MCP; the companion talks to the Mac harness when the Mac is the computer, otherwise `recall.jays.services` |
 
 MCP tools on `/mcp`: `recall_search`, `recall_stats`, `recall_contribute`, `recall_correct`,
-and `recall_retract` (`seat` is required for mutations on both hops; a remote caller has no
+and `recall_retract` (`seat` is required for mutations on the hop; a remote caller has no
 `AGENT_SEAT`).  REST bodies are the same
 JSON as the MCP arguments.  The Hetzner service is a stdlib-only Python process
 (`scripts/fleet-recall-service/server.py`) that imports `fleet_rag.recall_api` unchanged and
