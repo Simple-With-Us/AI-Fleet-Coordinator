@@ -11,6 +11,11 @@ Surfaces, each checked by the installer that already owns it:
 ``~/.claude/CLAUDE.md`` and ``~/AGENTS.md`` are report-only.  Apply never passes
 ``--i-own-this-file`` and never creates a tool home that is not already there.
 
+Two things are reported without counting as drift, because apply could never
+change them: an MCP registration the installer deliberately skips, and the local
+fleet-recall server on a host whose ``recall`` command is the fleet-cli managed
+wrapper (recall is served there by the hosted route).
+
 Check is the default.  A managed drift, a refusal or an error exits 1.
 ``--apply`` runs only after that check, and only for managed drift.
 """
@@ -396,12 +401,26 @@ def check_mcp(home: str, env: Mapping[str, str]) -> list[Finding]:
             findings.append(Finding("mcp", key, "skip", _detail(checks[0].detail)))
             continue
         failed = [item for item in checks if item.status == "FAIL"]
-        if failed:
+        if not failed:
+            findings.append(Finding("mcp", key, "current", "registered"))
+        elif all(item.detail.startswith("skipped-v1-shape") for item in failed):
+            # The installer chose not to write because the config is v1-shaped.
+            # Apply would choose the same again, so this is a standing report and
+            # not drift.  The other skipped- reasons name a config that is broken
+            # or owned by another command: the fleet server is not registered on
+            # that target, which is drift the doctor must keep blocking on.
+            findings.append(
+                Finding(
+                    "mcp",
+                    key,
+                    "report-only",
+                    _detail("; ".join(item.detail for item in failed[:4])),
+                )
+            )
+        else:
             findings.append(
                 Finding("mcp", key, "drift", _detail("; ".join(item.detail for item in failed[:4])))
             )
-        else:
-            findings.append(Finding("mcp", key, "current", "registered"))
     return findings
 
 
@@ -411,13 +430,26 @@ def _rag_server(home: str, env: Mapping[str, str]) -> str:
     return os.path.join(root, "fleet-recall-mcp.py")
 
 
-def _json_recall(path: str, server: str, create: bool, tool_dir: str, home: str) -> Finding:
+def _json_recall(
+    path: str,
+    server: str,
+    create: bool,
+    tool_dir: str,
+    home: str,
+    missing_status: str = "drift",
+    missing_detail: str = "",
+) -> Finding:
+    """One JSON config's fleet-recall entry.  ``missing_status`` is the status of a registration that
+    is missing where the installer would add one; ``missing_detail`` replaces its text."""
     name = os.path.relpath(path, home)
     entry = {"command": "python3", "args": [server]}
     if not os.path.isfile(path):
         if create and tool_dir and os.path.isdir(os.path.join(home, tool_dir)):
             return Finding(
-                "recall-mcp", name, "drift", "file absent; installer would add fleet-recall"
+                "recall-mcp",
+                name,
+                missing_status,
+                missing_detail or "file absent; installer would add fleet-recall",
             )
         return Finding("recall-mcp", name, "skip", "file absent")
     try:
@@ -438,7 +470,9 @@ def _json_recall(path: str, server: str, create: bool, tool_dir: str, home: str)
         return Finding("recall-mcp", name, "current", "fleet-recall matches")
     if current is not None:
         return Finding("recall-mcp", name, "report-only", "foreign fleet-recall entry left alone")
-    return Finding("recall-mcp", name, "drift", "fleet-recall is not registered")
+    return Finding(
+        "recall-mcp", name, missing_status, missing_detail or "fleet-recall is not registered"
+    )
 
 
 def _toml_parses(text: str) -> bool:
@@ -453,7 +487,9 @@ def _toml_parses(text: str) -> bool:
     return True
 
 
-def _toml_recall(path: str, home: str) -> Finding:
+def _toml_recall(
+    path: str, home: str, missing_status: str = "drift", missing_detail: str = ""
+) -> Finding:
     name = os.path.relpath(path, home)
     header = f"[mcp_servers.{_RECALL_NAME}]"
     if not os.path.isfile(path):
@@ -467,24 +503,82 @@ def _toml_recall(path: str, home: str) -> Finding:
         return Finding("recall-mcp", name, "refused", "not valid TOML; left alone")
     if any(line.strip() == header for line in text.splitlines()):
         return Finding("recall-mcp", name, "current", "fleet-recall table is present")
-    return Finding("recall-mcp", name, "drift", "fleet-recall table is absent")
+    return Finding(
+        "recall-mcp", name, missing_status, missing_detail or "fleet-recall table is absent"
+    )
+
+
+_MANAGED_RECALL_MARKER = "fleet-cli managed wrapper"
+_MANAGED_RECALL_DETAIL = (
+    "recall is the fleet-cli managed wrapper on this host: the hosted route serves "
+    "recall_search, and install-fleet-rag.sh refuses to replace that file, so the local "
+    "fleet-recall server and its hooks are not installed here"
+)
+
+
+def _managed_recall(home: str) -> bool:
+    """True when ``~/.local/bin/recall`` is the fleet-cli managed wrapper.
+
+    ``install-fleet-rag.sh`` refuses to replace a real file at that path and exits 1, so on
+    such a host its ``recall-mcp`` and ``recall-hooks`` rows can never converge: apply runs
+    the installer, the installer refuses, and the next check reports the same drift.  Recall
+    itself works there (the wrapper routes it to the hosted service), so the missing local
+    server is reported as a skip and apply leaves it alone.  A symlink there is the
+    installer's own link or somebody else's, never this case.
+    """
+    path = os.path.join(home, ".local", "bin", "recall")
+    if os.path.islink(path) or not os.path.isfile(path):
+        return False
+    text = _read_text(path) or ""
+    return any(_MANAGED_RECALL_MARKER in line for line in text.splitlines()[:8])
 
 
 def check_recall(home: str, env: Mapping[str, str]) -> list[Finding]:
     server = _rag_server(home, env)
+    # Where recall is the fleet-cli managed wrapper, a missing registration is not drift.
+    managed = _managed_recall(home)
+    missing_status = "skip" if managed else "drift"
+    missing_detail = _MANAGED_RECALL_DETAIL if managed else ""
     findings = [
-        _json_recall(os.path.join(home, ".claude.json"), server, False, "", home),
-        _json_recall(os.path.join(home, ".cursor", "mcp.json"), server, False, ".cursor", home),
+        _json_recall(
+            os.path.join(home, ".claude.json"),
+            server,
+            False,
+            "",
+            home,
+            missing_status,
+            missing_detail,
+        ),
+        _json_recall(
+            os.path.join(home, ".cursor", "mcp.json"),
+            server,
+            False,
+            ".cursor",
+            home,
+            missing_status,
+            missing_detail,
+        ),
         _json_recall(
             os.path.join(home, ".gemini", "config", "mcp_config.json"),
             server,
             True,
             ".gemini",
             home,
+            missing_status,
+            missing_detail,
         ),
-        _toml_recall(os.path.join(home, ".codex", "config.toml"), home),
-        _toml_recall(os.path.join(home, ".grok", "config.toml"), home),
-        _toml_recall(os.path.join(home, "apps", "grok-acp-runtime", "acp-home-config.toml"), home),
+        _toml_recall(
+            os.path.join(home, ".codex", "config.toml"), home, missing_status, missing_detail
+        ),
+        _toml_recall(
+            os.path.join(home, ".grok", "config.toml"), home, missing_status, missing_detail
+        ),
+        _toml_recall(
+            os.path.join(home, "apps", "grok-acp-runtime", "acp-home-config.toml"),
+            home,
+            missing_status,
+            missing_detail,
+        ),
     ]
     claude = os.path.join(home, ".claude")
     if not os.path.isdir(claude):
@@ -519,11 +613,27 @@ def check_recall(home: str, env: Mapping[str, str]) -> list[Finding]:
             with open(settings, encoding="utf-8") as handle:
                 raw = handle.read()
             data = json.loads(raw) if raw.strip() else {}
-        except (OSError, UnicodeError, json.JSONDecodeError):
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            # A settings.json that cannot be read breaks every hook on the host,
+            # not only the recall ones, so the managed wrapper must not hide it
+            # behind its own detail: it stays refused with the real diagnosis.
+            # The diagnosis names the cause, so the operator is not sent to
+            # rewrite valid JSON when the file is unreadable or not UTF-8.
+            if isinstance(exc, json.JSONDecodeError):
+                problem = "settings.json is not valid JSON"
+            elif isinstance(exc, UnicodeError):
+                problem = "settings.json is not valid UTF-8"
+            else:
+                problem = "settings.json is not readable (%s)" % exc.strerror
             findings.append(
-                Finding("recall-hooks", "claude", "refused", "settings.json is not valid JSON")
+                Finding(
+                    "recall-hooks",
+                    "claude",
+                    "refused",
+                    problem,
+                )
             )
-            if missing:
+            if missing and not managed:
                 findings.append(
                     Finding(
                         "recall-hooks", "files", "drift", _detail("differs " + ", ".join(missing))
@@ -532,9 +642,14 @@ def check_recall(home: str, env: Mapping[str, str]) -> list[Finding]:
             return findings
         hooks = data.get("hooks") if isinstance(data, dict) else None
         if not isinstance(data, dict) or (hooks is not None and not isinstance(hooks, dict)):
+            # Same as above: a settings.json whose hooks are unreadable breaks
+            # every hook on the host, so it stays refused with the real shape.
             findings.append(
                 Finding(
-                    "recall-hooks", "claude", "refused", "settings.json hooks are not an object"
+                    "recall-hooks",
+                    "claude",
+                    "refused",
+                    "settings.json hooks are not an object",
                 )
             )
             return findings
@@ -559,7 +674,14 @@ def check_recall(home: str, env: Mapping[str, str]) -> list[Finding]:
             bits.append("files " + ", ".join(missing))
         if settings_problem:
             bits.append(settings_problem)
-        findings.append(Finding("recall-hooks", "claude", "drift", _detail("; ".join(bits))))
+        findings.append(
+            Finding(
+                "recall-hooks",
+                "claude",
+                missing_status,
+                missing_detail or _detail("; ".join(bits)),
+            )
+        )
     else:
         findings.append(
             Finding("recall-hooks", "claude", "current", "hook files and settings match")
