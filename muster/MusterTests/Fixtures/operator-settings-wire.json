@@ -57,7 +57,7 @@
         "expectBaseSHA256": "2df096a8457fcfb4c819565b03a67b220224a031ca79ef1f3ace4e7985bbad3c"
       },
       "response": {
-        "auditID": "209feb8c85a6",
+        "auditID": "ede2c357b957",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
@@ -119,7 +119,7 @@
         "expectBaseSHA256": "a87e84f20ff0522f7e0a35a8da17125aa4c749e2095d29aa591698b8fe593ba0"
       },
       "response": {
-        "auditID": "67d77ed86795",
+        "auditID": "d0c5ea47f972",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
@@ -181,7 +181,7 @@
         "expectBaseSHA256": "3f298ad53200662ec584018a94ae07ba6610920f03ff77f3d1249369facf5dbb"
       },
       "response": {
-        "auditID": "c35d9e71a9b8",
+        "auditID": "6222de35a495",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "Saved to Infisical; runtime acceptance remains pending",
@@ -240,7 +240,7 @@
         "action": "reconcile"
       },
       "response": {
-        "auditID": "e976bc21c8dc",
+        "auditID": "5427313e6b3f",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "Canonical persistence is verified; prior runtime acceptance remains unconfirmed",
@@ -294,7 +294,7 @@
         "action": "reconcile"
       },
       "response": {
-        "auditID": "24c854058c79",
+        "auditID": "de0cfb812128",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
@@ -346,7 +346,7 @@
         "expectBaseSHA256": "2df096a8457fcfb4c819565b03a67b220224a031ca79ef1f3ace4e7985bbad3c"
       },
       "response": {
-        "auditID": "db2a4f9f2d91",
+        "auditID": "28aba4c22a11",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "Current settings differ from this request; no write was repeated",
@@ -400,7 +400,7 @@
         "expectBaseSHA256": "2df096a8457fcfb4c819565b03a67b220224a031ca79ef1f3ace4e7985bbad3c"
       },
       "response": {
-        "auditID": "051ffb7d9ecc",
+        "auditID": "0b1b7adb9aa0",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "The previous outcome has no current verified runtime receipt; no write was repeated",
@@ -435,7 +435,7 @@
         "action": "reconcile"
       },
       "response": {
-        "auditID": "b85ff3c584a4",
+        "auditID": "1128b13f08ee",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "This absent request was durably cancelled; its ID cannot write",
@@ -475,7 +475,7 @@
         "expectBaseSHA256": "b5b58a25fb5ccac01c61384dce49c6c1b7d49b478a371cb671e3b40f9e2fb8b3"
       },
       "response": {
-        "auditID": "993cfeabd8c2",
+        "auditID": "9a98d062cbe1",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "Configure the required binding OPERATOR_SETTINGS_INFISICAL_WRITE_TOKEN",
@@ -551,7 +551,7 @@
         "expectBaseSHA256": "90c7a6e5eef0147d8d6e44a7c14fb271fd41294d46076d90e97fc6d6a85a3b30"
       },
       "response": {
-        "auditID": "862e3e419ddc",
+        "auditID": "cefc4c4a01e8",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "canonical settings initialized and read back; runtime source is not activated",
@@ -642,7 +642,7 @@
         "expectBaseSHA256": "2df096a8457fcfb4c819565b03a67b220224a031ca79ef1f3ace4e7985bbad3c"
       },
       "response": {
-        "auditID": "d4be5aec852f",
+        "auditID": "f6d2b4d101d4",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
@@ -701,7 +701,7 @@
         "expectBaseSHA256": "f2d991160da510082bd050d132125f3126f9e6c5aaea79dbae65e5adc57fa804"
       },
       "response": {
-        "auditID": "d5a1034d7f54",
+        "auditID": "a07e5b75a3c6",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
