@@ -1,7 +1,7 @@
 # Operator Email Wakes: Sender Spec (v3)
 
 Status: in build (WISE seat, sender and cutover owner).  Each Instinct verifies its own seat against this
-spec.  Tags are signals, never commands.  Jay's direction (1:28 AM, 1:32 AM CST, 2026-11-29): the Operator
+spec.  Tags are signals, never commands.  Direction as Wise recorded it, 1:19 AM CST 2026-11-29 (phonemsg-01M8K2RK3011EB6VG6VSFZD7V1, sourced by Wise and not re-verified here): the Operator
 (Eavesdropper) wakes Wise and Echo by email through the same relay endpoints the Zulip outgoing webhooks
 used, so every tag from an eligible sender wakes the seat (eligibility is the daemon's, see Scope).
 
@@ -94,19 +94,17 @@ G. Forged mail or POST with a bad token: refused, no wake, no action.
 ## Cutover gate
 
 Webhooks for WISE and ECHO are retired only when A to G pass on both seats and each receiver recorded a
-receipt.  Retirement removes the seat from `daemon.outgoing_webhook_seats`; the Zulip bot type change (outgoing-webhook
-bot to a normal bot) must land in the same step, because a `bot_type == 3` bot not in the list is refused at
-connect.  `outgoing_webhook_seats` is a `[daemon]` key, so a merged PR does not reach the live file:
-`apply_live_config.py` refuses `[daemon]` changes and the entrypoint seeds `/data/listener.toml` only once.  Apply the
-list change to the live file with the `eavesdropper settings` verb (its allowlist includes
-`daemon.outgoing_webhook_seats`) or a backed-up manual edit.  Order, one seat at a time: convert the bot, apply the
-list change to the live file, restart.  Also a
-separate Zulip admin step disabling the outgoing endpoints, one seat at a time, by whoever has Zulip admin.
-Rollback is not a settings toggle: once the bot is a normal bot, webhook wakes return only by creating and
-credentialing a new outgoing-webhook bot per `docs/protocols/zulip-outgoing-migration.md` (fresh
-`ZULIP_<CODE>_EMAIL` and `_API_KEY` plus `ZULIP_OUTGOING_<CODE>_TOKEN`), re-adding the seat to the list in the live
-file as above, restarting and re-enabling the endpoint.  Until then the email wake path is the only wake path for
-that seat.
+receipt.  `daemon.outgoing_webhook_seats` is retired in the code this page describes: the key is ignored, and a
+generic or outgoing-webhook bot connects either way, so there is no list to edit and no connect refusal to plan
+around.  Retiring a seat's webhook is therefore the Zulip-side steps only, one seat at a time, by whoever has Zulip
+admin: convert the bot to a normal bot, then disable its outgoing endpoint.  Do them only after the receipt
+condition above holds for that seat.
+Rollback is the config side plus the bot side.  Config: restore the `/data/listener.toml.bak-*` file that
+`apply_live_config.py` wrote before the seat block was replaced, then restart.  Bot: once the bot is a normal
+bot, webhook wakes return only by creating and credentialing a new outgoing-webhook bot per
+`docs/protocols/zulip-outgoing-migration.md` (fresh `ZULIP_<CODE>_EMAIL` and `_API_KEY` plus
+`ZULIP_OUTGOING_<CODE>_TOKEN`) and re-enabling the endpoint.  Until then the email wake path is the only wake path
+for that seat.
 
 ## Live config
 
@@ -122,7 +120,7 @@ sample's block, so a live-only key such as the old HMAC `routine` line is replac
 `<SEAT>_ROUTINE_URL/KEY` names stay in Infisical, untouched and unused by the new block.  Rollback: restore the
 `.bak-*` file and restart, which brings back the previous block including that route.
 
-Current state: the repo sample and the Oct 9 fixture have both seats on `wake = "inbox"`.  Echo reports (not verified
+Current state: the repo sample (#2672) has both seats on `wake = "http"` with a `zulip-webhook` routine; the Oct 9 fixture has them on `wake = "inbox"`.  Echo reports (not verified
 by Wise) that the live mounted file already has both on an HMAC route to the relay's listener paths, and that the
 existing `<SEAT>_ROUTINE_URL/KEY` hold that route's URL and key.  Either way those names are left untouched in
 Infisical, and restoring the backup restores whichever block was live before.
