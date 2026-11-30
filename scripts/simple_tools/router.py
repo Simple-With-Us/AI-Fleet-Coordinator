@@ -580,7 +580,13 @@ class Context:
     an unknown sender counts as a bot.  `bot_types` maps a bot's user id to its Zulip bot_type:
     the sender classification is a positive match on that type alone (design of #2671), and a
     sender with no entry — a person, or a bot the realm list does not resolve — matches no sender
-    class."""
+    class.
+
+    `bot_types` MUST already be owner-filtered: a generic or outgoing-webhook entry belongs in it only
+    when that bot's Zulip `bot_owner_id` is the pinned owner, and with no owner pinned those entries are
+    left out, so nothing reaches the fleet-agent class.  `Daemon.sender_bot_types` is the one production
+    caller and does this; the router holds no user records, so it cannot re-check ownership itself.  A
+    caller that passes the raw `runner.bot_type_map()` reintroduces foreign-bot wakes."""
 
     def __init__(
         self,
@@ -776,9 +782,10 @@ def classify(message: Mapping[str, Any], me: SeatIdentity, ctx: Context) -> Clas
     c.owner_api = from_owner_account and not c.owner
     c.sender_is_bot = bool(ctx.is_bot.get(sender_id, True)) if isinstance(sender_id, int) else True
     # The sender classes (design of #2671):  a positive match on the sender's Zulip bot type
-    # alone.  No roster, seat list or ownership set is consulted, so a generic or outgoing-webhook
-    # bot is a fleet agent however it is registered, owned or named, and a sender the realm list
-    # cannot resolve to a type matches no class.
+    # alone.  No roster or seat list is consulted here.  Ownership is applied before this point:
+    # `ctx.bot_types` must already be owner-filtered (see Context), so a generic or outgoing-webhook
+    # entry that is present is a fleet agent, and a sender with no entry (including every foreign
+    # bot, or any bot when no owner is pinned) matches no class.
     bot_type = (
         ctx.bot_types.get(sender_id)
         if c.sender_is_bot and isinstance(sender_id, int) and not isinstance(sender_id, bool)
