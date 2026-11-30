@@ -63,9 +63,9 @@ cat > "$FAKE_HOME/.grok/config.toml" <<'EOF'
 [cli]
 theme = "dark"
 
-[mcp_servers.other-tool]
+[mcp_servers.other]
 command = "sh"
-args = ["/x/other-launch.sh"]
+args = ["/x/other.sh"]
 enabled = true
 
 [permission]
@@ -189,7 +189,7 @@ assert "codex toml: existing block preserved" grep -q '^\[mcp_servers.x\]' "$FAK
 assert "codex toml: model line preserved" grep -q '^model = "gpt-5"' "$FAKE_HOME/.codex/config.toml"
 assert "grok toml: block added once" test "$(grep -c '^\[mcp_servers.fleet-recall\]' "$FAKE_HOME/.grok/config.toml")" = "1"
 assert "grok toml: enabled key used" bash -c "awk '/^\[mcp_servers.fleet-recall\]/{f=1;next} /^\[/{f=0} f' '$FAKE_HOME/.grok/config.toml' | grep -q '^enabled = true'"
-assert "grok toml: other block preserved" grep -q '^\[mcp_servers.other-tool\]' "$FAKE_HOME/.grok/config.toml"
+assert "grok toml: existing block preserved" grep -q '^\[mcp_servers.other\]' "$FAKE_HOME/.grok/config.toml"
 assert "grok toml: trailing [permission] preserved" grep -q '^allow = \["bash"\]' "$FAKE_HOME/.grok/config.toml"
 assert "no token-looking strings written" bash -c "! grep -Eiq 'token|secret|bearer' '$FAKE_HOME/.cursor/mcp.json' '$FAKE_HOME/.gemini/config/mcp_config.json'"
 
@@ -243,7 +243,7 @@ assert "codex toml restored byte-for-byte" cmp -s "$FAKE_HOME/.codex/config.toml
 assert "grok toml restored byte-for-byte" cmp -s "$FAKE_HOME/.grok/config.toml" "$TMP/snap-before/grok.toml"
 assert "grok toml: block removed" bash -c "! grep -q '^\[mcp_servers.fleet-recall\]' '$FAKE_HOME/.grok/config.toml'"
 assert "grok toml: [permission] survives removal" grep -q '^allow = \["bash"\]' "$FAKE_HOME/.grok/config.toml"
-assert "grok toml: other block survives removal" grep -q '^\[mcp_servers.other-tool\]' "$FAKE_HOME/.grok/config.toml"
+assert "grok toml: existing block survives removal" grep -q '^\[mcp_servers.other\]' "$FAKE_HOME/.grok/config.toml"
 if json_has "$FAKE_HOME/.gemini/config/mcp_config.json" fleet-recall; then fail "gemini: removed"; else pass "gemini: removed"; fi
 assert "symlink removed" test ! -e "$FAKE_HOME/apps/mac-collab/recall" -a ! -L "$FAKE_HOME/apps/mac-collab/recall"
 assert "PATH symlink removed" test ! -e "$FAKE_HOME/.local/bin/recall" -a ! -L "$FAKE_HOME/.local/bin/recall"

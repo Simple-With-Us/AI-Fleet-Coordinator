@@ -1,13 +1,10 @@
 """Real recall entrypoint boundaries preserve machine content and contain source text."""
-import builtins
 import importlib.machinery
 import importlib.util
 import io
 import json
 import pathlib
-import sys
 import subprocess
-import tempfile
 import types
 import unittest
 from contextlib import redirect_stdout, redirect_stderr

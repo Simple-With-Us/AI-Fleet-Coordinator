@@ -65,7 +65,6 @@ def healthy_home(
     toml = '[mcp_servers.other]\ncommand = "x"\n\n[mcp_servers.fleet-recall]\ncommand = "python3"\n'
     write(home / ".codex" / "config.toml", toml)
     write(home / ".grok" / "config.toml", toml + "enabled = true\n")
-    write(home / "apps" / "grok-acp-runtime" / "acp-home-config.toml", toml)
     for plat in (".claude", ".cursor", ".codex"):
         write(home / plat / "skills" / "fleet-recall" / "SKILL.md", "# skill\n")
     if with_hooks:
@@ -114,7 +113,6 @@ def healthy_home(
 
 
 def fake_http(
-    seat_routes=("/recall/stats", "/recall/search", "/recall/contribute"),
     routines=("Fleet RAG nightly ingest", "Fleet RAG weekly health + recall eval"),
     disabled=(),
     fail_urls=(),
@@ -206,7 +204,6 @@ class PlatformsReportTests(HermeticCredentialsMixin, unittest.TestCase):
             "mcp:gemini",
             "mcp:codex",
             "mcp:grok",
-            "mcp:grok-acp",
             "skill:claude",
             "skill:cursor",
             "skill:codex",
@@ -331,7 +328,6 @@ class PlatformsReportTests(HermeticCredentialsMixin, unittest.TestCase):
         write(home / ".claude.json", json.dumps({"mcpServers": {"github": {}}}))
         (home / ".cursor" / "mcp.json").unlink()
         write(home / ".codex" / "config.toml", '[mcp_servers.x]\ncommand = "x"\n')
-        (home / "apps" / "grok-acp-runtime" / "acp-home-config.toml").unlink()
         (home / ".codex" / "skills" / "fleet-recall" / "SKILL.md").unlink()
         rep = doctor.platforms_report(
             home, http_get=fake_http(), qdrant_factory=lambda: SentinelQdrant(), now=NOW
@@ -343,7 +339,6 @@ class PlatformsReportTests(HermeticCredentialsMixin, unittest.TestCase):
         self.assertEqual(rows["mcp:cursor"]["status"], "FAIL")
         self.assertIn("absent", rows["mcp:cursor"]["detail"])
         self.assertEqual(rows["mcp:codex"]["status"], "FAIL")
-        self.assertEqual(rows["mcp:grok-acp"]["status"], "WARN")  # optional runtime
         self.assertEqual(rows["mcp:grok"]["status"], "OK")
         self.assertEqual(rows["skill:codex"]["status"], "FAIL")
         self.assertEqual(rows["skill:claude"]["status"], "OK")
