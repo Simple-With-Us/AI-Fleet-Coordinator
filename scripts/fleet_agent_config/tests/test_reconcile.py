@@ -416,9 +416,7 @@ class ManagedRecallTests(TempHome):
     def test_settings_json_hooks_that_are_not_an_object_are_refused_when_managed(self) -> None:
         self._write_bin_recall(self._managed_wrapper)
         (self.home / ".claude").mkdir()
-        (self.home / ".claude" / "settings.json").write_text(
-            '{"hooks": []}\n', encoding="utf-8"
-        )
+        (self.home / ".claude" / "settings.json").write_text('{"hooks": []}\n', encoding="utf-8")
         result = reconcile(str(self.home))
         finding = self.status(result, "recall-hooks", "claude")
         self.assertEqual(finding, "refused")
