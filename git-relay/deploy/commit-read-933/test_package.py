@@ -53,11 +53,13 @@ class PackageTests(unittest.TestCase):
 
     def test_a_hung_patcher_is_refused(self):
         """A hung git apply refuses the build rather than hanging it."""
-        with mock.patch.object(
-            B.subprocess, "run", side_effect=subprocess.TimeoutExpired(cmd="git", timeout=1)
+        with (
+            mock.patch.object(
+                B.subprocess, "run", side_effect=subprocess.TimeoutExpired(cmd="git", timeout=1)
+            ),
+            self.assertRaises(ValueError),
         ):
-            with self.assertRaises(ValueError):
-                B.apply_delta(b"baseline\n", b"diff --git a/x b/x\n")
+            B.apply_delta(b"baseline\n", b"diff --git a/x b/x\n")
 
     def test_the_patcher_runs_under_a_timeout(self):
         """The patcher call carries the bound, and the delta still applies."""

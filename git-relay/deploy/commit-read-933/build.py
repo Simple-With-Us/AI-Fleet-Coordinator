@@ -101,9 +101,7 @@ def apply_delta(baseline, delta):
                 timeout=GIT_APPLY_TIMEOUT,
             )
         except subprocess.TimeoutExpired:
-            raise ValueError(
-                "git apply did not finish within %d seconds" % GIT_APPLY_TIMEOUT
-            )
+            raise ValueError("git apply did not finish within %d seconds" % GIT_APPLY_TIMEOUT)
         if result.returncode != 0:
             raise ValueError("reviewed commit read delta does not apply to the live baseline")
         return target.read_bytes()
