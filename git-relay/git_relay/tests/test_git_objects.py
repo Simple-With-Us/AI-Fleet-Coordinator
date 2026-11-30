@@ -237,9 +237,7 @@ class Objects(unittest.TestCase):
         # route, so one call is all that happens.
         c = Refusing(row, status=0, message="transport failure")
         with self.assertRaises(RelayGitHubError):
-            self.handle(c, "wf_git_commit_get").run(
-                "wf_git_commit_get", {"repo": REPO, "sha": SHA}
-            )
+            self.handle(c, "wf_git_commit_get").run("wf_git_commit_get", {"repo": REPO, "sha": SHA})
         self.assertEqual(len(c.calls), 1)
 
     def test_commit_message_secret_refusal_and_fips_content_address_flag(self):
