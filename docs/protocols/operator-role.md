@@ -39,10 +39,12 @@ These are the owner's rulings.  Where the code does not do one yet, [the listen
     default, after the router's deterministic steps, and it only picks a chat:  it never writes a
     reply.
 
-9.  **Muster may write the Eavesdropper's settings.**  (Owner, Nov 11, 2026.)  It does so through
+9.  **Muster may write the Eavesdropper's settings.**  (Owner, Nov 11, 2026.)  It does so through
     the existing `fleet-ops-ctl` forced-command route, the one `scripts/fleet-ops-control.py`
-    serves.  That script has only a read verb for the Eavesdropper today (`server
-    eavesdropper-status`), so the write verb is not built.
+    serves.  That script has the write verbs now (`eavesdropper-settings get|plan|apply`, and
+    `server eavesdropper-settings server` over the same route, with the notes_queue seat lists
+    from PR 2341), and Muster's Operator panel drives them (PR 2179).  The read verb
+    (`server eavesdropper-status`) is what the status card reads.
 
 10. **A change of wake path needs no cutover care.**  (Owner, Nov 11, 2026.)  Missing a few
     messages while a platform moves to its router is acceptable, so no document asks for a staged
