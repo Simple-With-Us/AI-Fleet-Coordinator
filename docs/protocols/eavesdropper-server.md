@@ -213,7 +213,7 @@ These are optional, and best left unset:
    - `instance server; owner pinned: yes`
    - no line that starts with `RED` (config, partition, credential or role problems)
    - each GB bot (DIRECTOR, FIXER, DESIGNER, COMPILER, HOUSEKEEPER, PUBLISHER, DEPLOYER, MONITOR, PLUMBER, ORACLE, TRADER) `connected`, with `wake http (routine ready, api2.cursor.sh)` on the same line
-   - each cloud seat (MA, GROK-WEB, WISE, ECHO) `connected`, with `wake inbox`, and JET `connected` with `wake http (routine ready, agents.simplewithus.com)`
+   - each cloud seat MA and GROK-WEB `connected`, with `wake inbox`, WISE and ECHO `connected` with `wake http (routine ready, <relay host>)` once the email-wake block is applied, and JET `connected` with `wake http (routine ready, agents.simplewithus.com)`
    - no `disabled seats` line (it appears only when a section has `enabled = false`)
    - no `routine NOT ready` and no `DOWN` for any enabled seat
 
@@ -293,7 +293,7 @@ One change window, Sat, Oct 10 or later, after this PR has merged.  Restarting 
    ```
    It backs up `/data/listener.toml` to `/data/listener.toml.bak-<UTC stamp>` (mode 600), checks the result with the listener's own parser and the partition, and refuses on any problem.  A second run prints `no changes`.
 5. **Restart** the app in Coolify (the new sections name variables the running daemon has not read).
-6. **Check** `docker exec "$C" simple-chat status`:  `listener: running`, `instance server; owner pinned: yes`, no `RED` line, the twelve enabled bots and JET `connected` with `wake http (routine ready, <host>)`, MA, GROK-WEB, WISE and ECHO `connected` with `wake inbox`, the twelve BF seats `connected` with `wake inbox`, and no line under `disabled seats`.  The BF sections are among the sections this apply copies.  Sender classification is by Zulip bot type alone (owner 2026-11-28), so no `[daemon]` list decides it;  the retired `outgoing_webhook_seats` key may still sit in the live file and is ignored.  Any bot that is red for a credential reason:  set `enabled = false` in its section with the scoped `sed` above, restart, and note it under Open Questions.
+6. **Check** `docker exec "$C" simple-chat status`:  `listener: running`, `instance server; owner pinned: yes`, no `RED` line, the twelve enabled bots and JET `connected` with `wake http (routine ready, <host>)`, MA and GROK-WEB `connected` with `wake inbox`, WISE and ECHO `connected` with `wake http (routine ready, <relay host>)` once the email-wake block is applied, the twelve BF seats `connected` with `wake inbox`, and no line under `disabled seats`.  The BF sections are among the sections this apply copies.  Sender classification is by Zulip bot type alone (owner 2026-11-28), so no `[daemon]` list decides it;  the retired `outgoing_webhook_seats` key may still sit in the live file and is ignored.  Any bot that is red for a credential reason:  set `enabled = false` in its section with the scoped `sed` above, restart, and note it under Open Questions.
 
 ## Sentry Heartbeat
 
