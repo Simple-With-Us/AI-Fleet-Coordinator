@@ -401,6 +401,29 @@ class ManagedRecallTests(TempHome):
         self.assertEqual(len(matches), 1, (name, result.findings))
         return matches[0]
 
+    def test_a_broken_settings_json_is_refused_under_the_managed_wrapper(self) -> None:
+        """A settings.json that cannot be parsed breaks every hook on the host,
+        not only the recall ones, so the managed wrapper must not hide it as a
+        skip: it stays refused with the real diagnosis."""
+        self._write_bin_recall(self._managed_wrapper)
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude" / "settings.json").write_text("{not json", encoding="utf-8")
+        result = reconcile(str(self.home))
+        finding = self.status(result, "recall-hooks", "claude")
+        self.assertEqual(finding, "refused")
+        self.assertFalse(result.ok, result.summary())
+
+    def test_settings_json_hooks_that_are_not_an_object_are_refused_when_managed(self) -> None:
+        self._write_bin_recall(self._managed_wrapper)
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude" / "settings.json").write_text(
+            '{"hooks": []}\n', encoding="utf-8"
+        )
+        result = reconcile(str(self.home))
+        finding = self.status(result, "recall-hooks", "claude")
+        self.assertEqual(finding, "refused")
+        self.assertFalse(result.ok, result.summary())
+
     def test_a_missing_local_recall_server_is_a_skip_not_drift(self) -> None:
         self._write_bin_recall(self._managed_wrapper)
         (self.home / ".claude.json").write_text("{}\n", encoding="utf-8")
@@ -442,15 +465,20 @@ class ManagedRecallTests(TempHome):
         result = reconcile(str(self.home))
         self.assertEqual(self._recall_mcp(result, ".claude.json").status, "current")
 
-    def test_an_invalid_claude_settings_file_is_a_skip_not_a_refusal(self) -> None:
+    def test_an_invalid_claude_settings_file_is_a_refusal_even_when_managed(self) -> None:
+        # A settings.json that cannot be parsed breaks every hook on the host,
+        # not only the recall ones, so the managed wrapper must not hide it
+        # behind its own detail: the row stays refused with the real cause.
         self._write_bin_recall(self._managed_wrapper)
         (self.home / ".claude").mkdir()
         (self.home / ".claude" / "settings.json").write_text("{", encoding="utf-8")
         result = reconcile(str(self.home))
-        self.assertEqual(self.status(result, "recall-hooks", "claude"), "skip")
+        self.assertEqual(self.status(result, "recall-hooks", "claude"), "refused")
         self.assertEqual(
-            {i.status for i in result.findings if i.surface.startswith("recall-hooks")}, {"skip"}
+            {i.status for i in result.findings if i.surface.startswith("recall-hooks")},
+            {"refused"},
         )
+        self.assertFalse(result.ok, result.summary())
 
     def test_a_present_settings_file_without_the_hooks_is_a_skip(self) -> None:
         # settings.json exists and parses, the branch the absent-file tests never reach.
@@ -461,8 +489,14 @@ class ManagedRecallTests(TempHome):
         )
         result = reconcile(str(self.home))
         self.assertEqual(self.status(result, "recall-hooks", "claude"), "skip")
+        # The recall surfaces carry no drift: the managed wrapper serves recall
+        # from the hosted route, and a settings file without the hooks is a
+        # standing skip.  The skills and hooks surfaces are their own drift on a
+        # home that has no installed skills, which this row does not speak for.
+        self.assertNotIn(
+            "drift", {i.status for i in result.findings if i.surface.startswith("recall")}
+        )
         payload = result.as_dict()
-        self.assertEqual(payload["ok"], True, payload["summary"])
         self.assertEqual(set(payload["findings"][0]), {"surface", "name", "status", "detail"})
 
     def test_without_the_wrapper_a_present_settings_file_without_the_hooks_is_drift(self) -> None:
@@ -473,7 +507,8 @@ class ManagedRecallTests(TempHome):
         result = reconcile(str(self.home))
         self.assertEqual(self.status(result, "recall-hooks", "claude"), "drift")
         finding = [i for i in result.findings if i.surface == "recall-hooks"][0]
-        self.assertIn("missing SessionStart, UserPromptSubmit", finding.detail)
+        self.assertIn("missing SessionStart", finding.detail)
+        self.assertIn("UserPromptSubmit", finding.detail)
 
     def test_a_linked_recall_command_is_not_the_managed_wrapper(self) -> None:
         self._write_bin_recall(lambda path: os.symlink("/opt/fleet-rag/recall", path))
@@ -534,6 +569,24 @@ class McpSkippedTests(TempHome):
         result = self._reconcile("simple-tools: not registered yet (apply would add it)")
         finding = [i for i in result.findings if i.surface == "mcp" and i.name == "opencode"]
         self.assertEqual([i.status for i in finding], ["drift"])
+
+    def test_a_skipped_target_the_installer_refuses_to_touch_is_drift(self) -> None:
+        """Only the v1 shape means "the installer chose not to write".  The other
+        skipped reasons name a config that is broken or owned by another command,
+        so the fleet server is not registered there and the row must stay drift."""
+        for detail in (
+            "skipped-foreign: an entry named simple-tools runs a different command; left alone",
+            "skipped-not-ours: the entry is not exactly what apply writes; left alone",
+            "skipped-invalid-json: not valid JSON (boom); left alone",
+            "skipped-bad-shape: servers is not an object",
+        ):
+            with self.subTest(detail=detail):
+                result = self._reconcile(detail)
+                finding = [
+                    i for i in result.findings if i.surface == "mcp" and i.name == "opencode"
+                ]
+                self.assertEqual([i.status for i in finding], ["drift"])
+                self.assertFalse(result.ok, result.summary())
 
 
 class FxApplyTests(TempHome):

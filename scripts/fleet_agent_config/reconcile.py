@@ -403,9 +403,12 @@ def check_mcp(home: str, env: Mapping[str, str]) -> list[Finding]:
         failed = [item for item in checks if item.status == "FAIL"]
         if not failed:
             findings.append(Finding("mcp", key, "current", "registered"))
-        elif all(item.detail.startswith("skipped-") for item in failed):
-            # The installer chose not to write (a v1-shaped OpenCode config, say).  Apply
-            # would choose the same again, so this is a standing report and not drift.
+        elif all(item.detail.startswith("skipped-v1-shape") for item in failed):
+            # The installer chose not to write because the config is v1-shaped.
+            # Apply would choose the same again, so this is a standing report and
+            # not drift.  The other skipped- reasons name a config that is broken
+            # or owned by another command: the fleet server is not registered on
+            # that target, which is drift the doctor must keep blocking on.
             findings.append(
                 Finding(
                     "mcp",
@@ -611,12 +614,15 @@ def check_recall(home: str, env: Mapping[str, str]) -> list[Finding]:
                 raw = handle.read()
             data = json.loads(raw) if raw.strip() else {}
         except (OSError, UnicodeError, json.JSONDecodeError):
+            # A settings.json that cannot be read breaks every hook on the host,
+            # not only the recall ones, so the managed wrapper must not hide it
+            # behind its own detail: it stays refused with the real diagnosis.
             findings.append(
                 Finding(
                     "recall-hooks",
                     "claude",
-                    missing_status if managed else "refused",
-                    missing_detail or "settings.json is not valid JSON",
+                    "refused",
+                    "settings.json is not valid JSON",
                 )
             )
             if missing and not managed:
@@ -628,12 +634,14 @@ def check_recall(home: str, env: Mapping[str, str]) -> list[Finding]:
             return findings
         hooks = data.get("hooks") if isinstance(data, dict) else None
         if not isinstance(data, dict) or (hooks is not None and not isinstance(hooks, dict)):
+            # Same as above: a settings.json whose hooks are unreadable breaks
+            # every hook on the host, so it stays refused with the real shape.
             findings.append(
                 Finding(
                     "recall-hooks",
                     "claude",
-                    missing_status if managed else "refused",
-                    missing_detail or "settings.json hooks are not an object",
+                    "refused",
+                    "settings.json hooks are not an object",
                 )
             )
             return findings
