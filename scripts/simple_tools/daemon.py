@@ -301,6 +301,7 @@ class SeatRunner:
         self.edit_ring = Ring()  # messages an edit already woke this seat for (route_edit)
         self.users: dict[int, dict[str, Any]] = {}
         self.users_version = 0  # bumped on every change to `users`, so the fleet-bot set is cached
+        self._bot_type_lock = threading.Lock()
         self.fleet_cache: tuple[Any, set[int]] | None = None
         self.bot_names_cache: tuple[Any, dict[str, str]] | None = None
         self.ledger_seeded = False  # the topic ledger was seeded from this seat's own recent posts
@@ -554,9 +555,23 @@ class SeatRunner:
         """Zulip bot_type per active bot user in the realm list:  the router's sender classification
         is a positive match on this type alone (owner 2026-11-28).  A bot whose record omits the
         type counts as generic, as fleet_bot_ids has always assumed;  people, deactivated bots and
-        unknown ids have no entry, so they match no sender class."""
+        unknown ids have no entry, so they match no sender class.  Cached until the user list
+        changes (users_version), so classification does not rescan the roster per message."""
+        with self._bot_type_lock:
+            cache = getattr(self, "_bot_type_cache", None)
+            before = self.users_version
+            if cache is not None and cache[0] == before:
+                return cache[1]
+            found = self._scan_bot_types()
+            # Stored only when the roster did not change during the scan (the realm_user handler bumps
+            # users_version before and after it edits `users`), so a half-updated roster is never cached.
+            if self.users_version == before:
+                self._bot_type_cache = (before, found)
+            return found
+
+    def _scan_bot_types(self) -> dict[int, int]:
         found: dict[int, int] = {}
-        for uid, user in self.users.items():
+        for uid, user in list(self.users.items()):
             if not user.get("is_bot") or user.get("is_active", True) is False:
                 continue
             bot_type = user.get("bot_type", R.GENERIC_BOT)
@@ -2232,6 +2247,7 @@ class Daemon:
             owner_user_id=cfg.owner_user_id,
             owner_clients=cfg.owner_clients,
             bot_types=runner.bot_type_map(),
+            eligible_user_ids=cfg.eligible_user_ids,
             is_bot=runner.is_bot_map(),
             now=self.clock.time(),
             stale_after=cfg.stale_after,
@@ -2324,6 +2340,7 @@ class Daemon:
                             ):  # Zulip sends only the changed field
                                 entry["is_admin"] = person["role"] in (100, 200)
                                 entry["is_owner"] = person["role"] == 100
+                        runner.users_version += 1  # again, now the roster is whole
                         if (
                             runner.me is not None
                             and uid == runner.me.user_id
