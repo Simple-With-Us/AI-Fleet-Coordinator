@@ -299,6 +299,7 @@ class SeatRunner:
         self.edit_ring = Ring()  # messages an edit already woke this seat for (route_edit)
         self.users: dict[int, dict[str, Any]] = {}
         self.users_version = 0  # bumped on every change to `users`, so the fleet-bot set is cached
+        self._bot_type_lock = threading.Lock()
         self.fleet_cache: tuple[Any, set[int]] | None = None
         self.bot_names_cache: tuple[Any, dict[str, str]] | None = None
         self.ledger_seeded = False  # the topic ledger was seeded from this seat's own recent posts
@@ -554,11 +555,21 @@ class SeatRunner:
         type counts as generic, as fleet_bot_ids has always assumed;  people, deactivated bots and
         unknown ids have no entry, so they match no sender class.  Cached until the user list
         changes (users_version), so classification does not rescan the roster per message."""
-        cache = getattr(self, "_bot_type_cache", None)
-        if cache is not None and cache[0] == self.users_version:
-            return cache[1]
+        with self._bot_type_lock:
+            cache = getattr(self, "_bot_type_cache", None)
+            before = self.users_version
+            if cache is not None and cache[0] == before:
+                return cache[1]
+            found = self._scan_bot_types()
+            # Stored only when the roster did not change during the scan (the realm_user handler bumps
+            # users_version before and after it edits `users`), so a half-updated roster is never cached.
+            if self.users_version == before:
+                self._bot_type_cache = (before, found)
+            return found
+
+    def _scan_bot_types(self) -> dict[int, int]:
         found: dict[int, int] = {}
-        for uid, user in self.users.items():
+        for uid, user in list(self.users.items()):
             if not user.get("is_bot") or user.get("is_active", True) is False:
                 continue
             bot_type = user.get("bot_type", R.GENERIC_BOT)
@@ -567,7 +578,6 @@ class SeatRunner:
                 if isinstance(bot_type, int) and not isinstance(bot_type, bool)
                 else R.GENERIC_BOT
             )
-        self._bot_type_cache = (self.users_version, found)
         return found
 
     def disconnect(self) -> None:
@@ -2257,6 +2267,7 @@ class Daemon:
                             ):  # Zulip sends only the changed field
                                 entry["is_admin"] = person["role"] in (100, 200)
                                 entry["is_owner"] = person["role"] == 100
+                        runner.users_version += 1  # again, now the roster is whole
                         if (
                             runner.me is not None
                             and uid == runner.me.user_id
