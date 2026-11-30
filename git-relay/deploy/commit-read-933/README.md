@@ -58,7 +58,7 @@ and confirm the printed digest equals BEFORE above before continuing.
 1. Immediately before building, capture the two execution-time digests (print only the digests):
 
    ```sh
-   sha256sum digest
+   sha256sum /etc/git-relay/config.env
    sha256sum /run/credentials/git-relay.service/seat-policy
    ```
 
@@ -107,6 +107,41 @@ and confirm the printed digest equals BEFORE above before continuing.
    - a small commit still reads, with the same shape as before.
 
    A read that still answers `unavailable` for the oversized commit is a failed deployment, not a successful one.
+
+## Verification record (2026-11-30)
+
+Every claim below is a command and its output, not a summary.  The commands run from the merged checkout that contains this package, against the live relay on the relay host.
+
+**1. The package tests, without the host.**  `cd git-relay/deploy/commit-read-933 && python3 -m unittest test_package -v` prints `Ran 16 tests in 0.112s` and `OK (skipped=1)`.  Fifteen tests run from the package alone; `test_live_baseline_derives_the_pinned_candidate` is skipped because it needs the host's own bytes, which a reviewer without the host does not have.
+
+**2. The package tests, with the live baseline.**  `AFC933_LIVE_BASELINE=/opt/git-relay/git-relay/git_relay/workflow_verbs.py python3 -m unittest test_package` prints `Ran 16 tests in 0.221s` and `OK`.  With the variable set, the skipped test runs: the builder takes the host's own live module and derives the pinned candidate from it.
+
+**3. The builder.**  `python3 -I git-relay/deploy/commit-read-933/build.py --repo <merged-checkout> --before /opt/git-relay/git-relay/git_relay/workflow_verbs.py --output <fresh-scratch-dir> --config-sha256 b5bf97e5c7f72f4ddb13f3f38527946e221ac092d97197b96a1ec51285b300a9 --policy-sha256 54dddc91d6384fbbdb99d7836b41dfc99783b332b77b8b538ebd86a8522f0cbd` prints:
+
+```json
+{"images": ["34bd6b77b25dbfcc0790dfb855fcc85e9a44175eaf0347b6882da194a981918e"], "manifest": "f819433a312e6dee85d8a0b415c36217b3ff65211354f111bde45d5068cafd9b", "proof": "350bfbb15dd24238d13c7c4b39a46a07a2a82022749b62095b1ea4ec4ebdb184", "root": "/opt/git-relay/transactions/commit-read-933", "runner": "ae50e1783e5649fb456aa719da1344f0609a82cb1d7e3dd9a5a5004105665d11", "unit": "git-relay-commit-read-933.service"}
+```
+
+and `sha256sum <fresh-scratch-dir>/0.candidate` prints `34bd6b77b25dbfcc0790dfb855fcc85e9a44175eaf0347b6882da194a981918e`, the pinned AFTER image.  The two digests the build was given are the values observed on the host on 2026-11-30: the relay configuration file and the seat policy credential the running relay reads.
+
+**4. The pre-flight against the live relay.**  `python3 -I git-relay/deploy/commit-read-933/preflight.py --build <build-output-dir> --bearer <own-seat-bearer>` prints:
+
+```text
+relay pid: 3919392
+live image: a88898d1dc403b004195808f31e7da5e956862b57bccc5d5c4870f4b4ac7578f
+proof baseline: a88898d1dc403b004195808f31e7da5e956862b57bccc5d5c4870f4b4ac7578f
+proof candidate: 34bd6b77b25dbfcc0790dfb855fcc85e9a44175eaf0347b6882da194a981918e
+selector reads the measured credential: True
+proof on the live image: True
+proof on the candidate image: True
+small commit: b4bb72b0a224d4848c67b956086042463a2ebe51 status 200 sha ok: True
+oversized merge commit: 0269cee8269dd4f10ab820cf7932d9aa37456923 status 502
+oversized answer: {"error": "github response failed deterministic validation", "github_status": 0, "github_code": "response_too_large", "retryable": false}
+```
+
+The last two lines are the pre-deploy failure this transaction repairs: the relay's own one-mebibyte response bound refuses the rendered diff of that merge commit, and the commit object itself is fine.  After the transaction the same command must answer 200 for that commit; that is step 6 of the runbook.
+
+**5. What the builder refuses.**  A baseline that is not the pinned BEFORE, a delta that is not the pinned delta file, a delta that does not apply cleanly, a result that is not the pinned AFTER, and a proof template that is not the pinned proof are each refused by name.  The stale-pin case is a real observation, not a hypothetical: when the autofix lane reformatted `runtime_proof.py`, the builder refused the build with `runtime proof template drift` until the pin was refreshed.
 
 ## Rollback
 
