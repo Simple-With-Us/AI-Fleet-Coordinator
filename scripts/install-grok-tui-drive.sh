@@ -15,7 +15,7 @@ for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY=1 ;;
     --restart-seat-mcp)
-      echo "seat-mcp is retired and removed; there is nothing to restart" >&2
+      echo "seat-mcp is retired and removed; there is nothing to restart.  Drop --restart-seat-mcp from the caller." >&2
       exit 2
       ;;
     -h|--help)
