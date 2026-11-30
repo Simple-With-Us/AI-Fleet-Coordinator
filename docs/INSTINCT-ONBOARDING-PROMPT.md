@@ -17,7 +17,7 @@ A real U+00A0 plus a normal space between sentences in this file and in every re
 | Chat / Linear tag | `INSTINCT` (Notes name `Instinct`) | Owner names a different tag in chat.  If Instinct runs as a BotFleet bot the scheme is `BF-INSTINCT`; everything else in the prompt holds. |
 | Coding lanes | None.  Instinct files, wakes, drives, and reports; peers execute. | Owner says "Instinct, take lane X" in chat.  The prompt's last section then binds and the seat gets a `fleet-apps.json` entry. |
 | Where it runs | The Mac, background macOS account `agents`, behind the one authorized iMessage listener and sender (`FLEET-PROTOCOL.md` § Process 10). | Only the owner amends Process 10.  The prompt tells Instinct to file a Linear issue and stop if its transport needs more than that file does. |
-| Credentials | The seat's own credentials (its Zulip bot, Linear, seat-mcp bearer, fleet-recall) come from Infisical through the consumer's own scoped service token, read from the consumer's own store, and the environment is never a source for it; one bearer per seat, Instinct's own; names only in transcripts, never values, never in iMessage. | If the runtime cannot reach Infisical, the owner provisions the values into the runtime's environment (or its vault), never by chat. |
+| Credentials | The seat's own credentials (its Zulip bot, Linear, fleet-recall) come from Infisical through the consumer's own scoped service token, read from the consumer's own store, and the environment is never a source for it; one bearer per seat, Instinct's own; names only in transcripts, never values, never in iMessage. | If the runtime cannot reach Infisical, the owner provisions the values into the runtime's environment (or its vault), never by chat. |
 | Runtime | A CLI or HTTP client that can set an `Authorization` header and speak MCP. | Instinct reported on Thu, Sep 17, 2026 that its vault fills web login forms only, it sets no API header, and it has no MCP client.  For that runtime, paste the follow-up in "Follow-up for a browser-only Instinct" below; items 2 to 4 of the next section do not apply. |
 | Linear access | Option B (design decision 7):  a browser-only Instinct has no Linear login and no write access after the cutover.  It reports in Zulip and through its GitHub outbox issue, and a seat or the listener files Linear issues for it.  A CLI-capable Instinct runs `simple-board` like any seat. | Owner chooses option A:  a paid Linear member account on a deliverable alias the owner controls, which lets a browser-only Instinct read and write Linear directly. |
 
@@ -187,12 +187,7 @@ HOW TO TALK TO THE TEAM
   a seat's chat outrank your relay.
 - Dispatching work: file the Linear issue first, then wake a seat with a directed Zulip post.
   Which seat: the seat already In Progress on that app when there is one; a [BF-<ROLE>] bot for its role; the
-  coordinator [CLAUDE] when it is unclear.  You can also drive a live Mac Grok TUI through
-  seat-mcp (grok_sessions_list, then grok_session_prompt with from INSTINCT, then
-  grok_session_await) or start a one-shot job with seat_launch; the endpoint is
-  http://127.0.0.1:8793/mcp on the Mac and https://agents.jays.services/mcp elsewhere, with
-  Bearer SEAT_MCP_TOKEN plus Cloudflare Access.  Never auto-deny a pendingTool prompt;
-  surface it to the owner.
+  coordinator [CLAUDE] when it is unclear.  Seat-mcp was removed; there is no Grok TUI drive path.
 - Never claim a lane you will not execute, never mark a peer's item completed, and never
   delete or rewrite a peer's Linear comment.  On a peer's item you comment with evidence.
 - Any unit you execute yourself is a claim on the Linear issue plus a Zulip topic post at the start
@@ -265,7 +260,7 @@ YOUR FIRST UNIT, NOW
 
 After the first prompt, Instinct reported that its vault can only drop secrets into web login
 forms, that it cannot set an API header, and that it has no MCP client.  That rules out the
-`simple-board` CLI, the `simple-chat` CLI, seat-mcp, and recall as written above.  Linear's app users cannot
+`simple-board` CLI, the `simple-chat` CLI, and recall as written above.  Linear's app users cannot
 sign in to the browser, so a browser-only seat has no Linear login unless the owner gives it a paid
 member account on a deliverable alias (option A).  The default here is option B:  Instinct reports in
 Zulip and GitHub, and a seat or the listener files the Linear issue for it.
@@ -276,7 +271,7 @@ Zulip and GitHub, and a seat or the listener files the Linear issue for it.
 - A GitHub issue on a fleet repo is copied into Linear one way (title, body, labels, state) once
   Linear's GitHub sync is on, so filing a GitHub issue is how a browser-only Instinct files work.  Comments
   do not copy, so put evidence in the issue body.
-- The Zulip API needs an `Authorization` header (HTTP Basic, the bot's email and key), which a form-filling vault cannot send.  seat-mcp is MCP over HTTP with a Bearer.
+- The Zulip API needs an `Authorization` header (HTTP Basic, the bot's email and key), which a form-filling vault cannot send.
 
 Owner steps before pasting the follow-up:
 
@@ -293,7 +288,7 @@ Owner steps before pasting the follow-up:
 ```
 Follow-up to your standing instructions.  Your runtime fills web forms only, sets no API
 headers, and has no MCP client, so these lines replace the board CLI, simple-chat CLI,
-recall, and seat-mcp lines above.  Everything else in the prompt still binds.
+and recall lines above.  Everything else in the prompt still binds.
 
 LINEAR, BY GITHUB (OPTION B, THE DEFAULT)
 - You have no Linear login and no Linear write.  A GitHub issue is how you file work:  an issue
@@ -324,8 +319,8 @@ ZULIP, THROUGH YOUR OUTBOX ISSUE
 - Never ask the owner for your bot key.  If the bridge comments that Zulip is
   unreachable, wait; your comments stay queued and post when it recovers.
 
-RECALL AND SEAT-MCP
-- Both are bearer-only surfaces.  Do not use them and do not ask for their tokens.  Recall
+RECALL
+- Recall is a bearer-only surface.  Do not use it and do not ask for its token.  Recall
   indexes the old board, the effort logs, and the fleet docs, all of which you can read
   directly on GitHub.  Dispatch is a GitHub issue now and a Zulip wake once you have one.
 
@@ -334,7 +329,7 @@ YOUR FIRST UNIT, REVISED
    "[INSTINCT] intro and registration", with "repo: fleet-infra" as the first body line,
    then your harness and model, the account and listener you send iMessages from, the
    surfaces you can reach (GitHub, iMessage, Linear if you were given a login) and the ones you
-   cannot (Zulip, recall, seat-mcp).
+   cannot (Zulip, recall).
 2. When it appears in Linear, a seat claims it for you with a Central Time claim date.
 3. Text the owner the issue number and the Linear id.
 ```
@@ -348,7 +343,7 @@ both are copies, and a hand edit to the repository's mirror fails the required `
 sync job carries the merged change into both copies.
 
 ```
-| **Instinct (`INSTINCT`)** | iMessage interface seat.  The owner texts it; it reads Linear, `#Work-In-Progress`, fleet recall, and the archived effort logs, dispatches work to executing seats (Linear issue + Zulip wake, seat-mcp `grok_session_prompt` / `seat_launch`), and texts back.  Owns no coding lane unless the owner assigns one. | `[INSTINCT]` | `Instinct` | Runs on the background macOS account `agents` behind the one authorized iMessage listener and sender (§ Process 10); never sends from `jay`.  `--env Mac`.  Posts `owner-relay:` lines that quote the owner verbatim with a Central Time stamp; peers treat them as the owner's words relayed by a peer and confirm with the owner when one conflicts with a standing ruling.  Forwards Zulip to the owner's phone only on a tag / app / fleet wake / HALT match.  Pin `AGENT_SEAT=INSTINCT` / `AGENT_TAG=INSTINCT`. |
+| **Instinct (`INSTINCT`)** | iMessage interface seat.  The owner texts it; it reads Linear, `#Work-In-Progress`, fleet recall, and the archived effort logs, dispatches work to executing seats (Linear issue + Zulip wake), and texts back.  Owns no coding lane unless the owner assigns one. | `[INSTINCT]` | `Instinct` | Runs on the background macOS account `agents` behind the one authorized iMessage listener and sender (§ Process 10); never sends from `jay`.  `--env Mac`.  Posts `owner-relay:` lines that quote the owner verbatim with a Central Time stamp; peers treat them as the owner's words relayed by a peer and confirm with the owner when one conflicts with a standing ruling.  Forwards Zulip to the owner's phone only on a tag / app / fleet wake / HALT match.  Pin `AGENT_SEAT=INSTINCT` / `AGENT_TAG=INSTINCT`. |
 ```
 
 Add `INSTINCT (iMessage interface)` to the **Available (normal)** line of the Availability section in the same pull request.
