@@ -125,8 +125,6 @@ def fake_http(
         calls.append(url)
         if url in fail_urls:
             raise ConnectionRefusedError("refused")
-        if url == doctor.SEAT_MCP_HEALTH:
-            return {"ok": True, "name": "seat-mcp", "recall": list(seat_routes)}
         if url == doctor.BOTFLEET_ROUTINES:
             return {
                 "routines": [
@@ -214,7 +212,6 @@ class PlatformsReportTests(HermeticCredentialsMixin, unittest.TestCase):
             "skill:codex",
             "hook:SessionStart",
             "hook:Stop",
-            "seat-mcp:/health",
             "botfleet:Fleet RAG nightly ingest",
             "botfleet:Fleet RAG weekly health + recall eval",
             "ingest:last-run",
@@ -226,7 +223,8 @@ class PlatformsReportTests(HermeticCredentialsMixin, unittest.TestCase):
         self.assertNotIn("box:", "".join(rows))  # no --box, no ssh
         self.assertEqual(rows["ingest:last-run"]["detail"], "age_hours=5.0 ok=true")
         self.assertEqual(rows["ingest:sentinel"]["detail"], "age_hours=3.0 ok=true")
-        self.assertIn("/recall/contribute", rows["seat-mcp:/health"]["detail"])
+        self.assertFalse([k for k in rows if k.startswith("seat-mcp")], "seat-mcp is retired: no doctor row")
+        self.assertFalse(hasattr(doctor, "SEAT_MCP_HEALTH"))
 
     def test_rerank_row_not_configured_warns(self):
         home = healthy_home(self.root)
@@ -572,28 +570,6 @@ class PlatformsReportTests(HermeticCredentialsMixin, unittest.TestCase):
             home, http_get=fake_http(), qdrant_factory=lambda: SentinelQdrant(), now=NOW
         )
         self.assertEqual(by_check(rep)["mcp:claude"]["detail"], ".claude.json unreadable")
-
-    def test_seat_mcp_missing_route_and_unreachable(self):
-        home = healthy_home(self.root)
-        rep = doctor.platforms_report(
-            home,
-            http_get=fake_http(seat_routes=("/recall/stats",)),
-            qdrant_factory=lambda: SentinelQdrant(),
-            now=NOW,
-        )
-        row = by_check(rep)["seat-mcp:/health"]
-        self.assertEqual(row["status"], "FAIL")
-        self.assertIn("/recall/search", row["detail"])
-        self.assertIn("/recall/contribute", row["detail"])
-        rep = doctor.platforms_report(
-            home,
-            http_get=fake_http(fail_urls=(doctor.SEAT_MCP_HEALTH,)),
-            qdrant_factory=lambda: SentinelQdrant(),
-            now=NOW,
-        )
-        row = by_check(rep)["seat-mcp:/health"]
-        self.assertEqual(row["status"], "FAIL")
-        self.assertEqual(row["detail"], "unreachable (ConnectionRefusedError)")
 
     def test_routines_missing_disabled_unreachable(self):
         home = healthy_home(self.root)

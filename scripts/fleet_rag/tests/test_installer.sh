@@ -23,7 +23,7 @@ assert() {  # assert <desc> <command...>
 }
 
 # -- fake checkout: the real installer plus the real fleet_rag package, plus stub entry points
-mkdir -p "$FAKE_REPO/scripts/seat-mcp/seat_mcp"
+mkdir -p "$FAKE_REPO/scripts"
 cp "$INSTALLER" "$FAKE_REPO/scripts/install-fleet-rag.sh"
 cp -R "$SCRIPTS/fleet_rag" "$FAKE_REPO/scripts/fleet_rag"
 cp -R "$SCRIPTS/fleet_lanes" "$FAKE_REPO/scripts/fleet_lanes"
@@ -37,9 +37,6 @@ touch "$FAKE_REPO/scripts/fleet_rag/__pycache__/junk.pyc"
 for f in recall recall-tunnel fleet-recall-mcp.py fleet-rag.py; do
   if [[ -f "$SCRIPTS/$f" ]]; then cp "$SCRIPTS/$f" "$FAKE_REPO/scripts/$f"; else printf '#!/usr/bin/env python3\nprint("stub %s")\n' "$f" > "$FAKE_REPO/scripts/$f"; fi
 done
-printf '# stub\n' > "$FAKE_REPO/scripts/seat-mcp/seat_mcp/tools.py"
-printf '# stub\n' > "$FAKE_REPO/scripts/seat-mcp/seat_mcp/recall_bridge.py"
-printf '# stub\n' > "$FAKE_REPO/scripts/seat-mcp/seat_mcp/server.py"
 mkdir -p "$FAKE_REPO/scripts/hooks"
 cp "$SCRIPTS/hooks/fleet-recall-session-start.sh" "$SCRIPTS/hooks/fleet-recall-stop.py" "$SCRIPTS/hooks/fleet-recall-prompt-gate.py" "$FAKE_REPO/scripts/hooks/"
 
@@ -66,9 +63,9 @@ cat > "$FAKE_HOME/.grok/config.toml" <<'EOF'
 [cli]
 theme = "dark"
 
-[mcp_servers.seat-mcp]
+[mcp_servers.other-tool]
 command = "sh"
-args = ["/x/seat-mcp-launch.sh"]
+args = ["/x/other-launch.sh"]
 enabled = true
 
 [permission]
@@ -162,7 +159,7 @@ assert "dry-run --hooks leaves settings.json untouched" cmp -s "$FAKE_HOME/.clau
 assert "dry-run --hooks copies nothing" test ! -e "$FAKE_HOME/.claude/hooks/fleet-recall-stop.py"
 
 echo "== first install"
-run --with-seat-mcp > "$TMP/run1.out"
+run > "$TMP/run1.out"
 assert "fleet_rag package installed" test -f "$FAKE_HOME/apps/fleet-rag/fleet_rag/core.py"
 assert "shared Infisical client installed" test -f "$FAKE_HOME/apps/fleet-rag/fleet_infisical.py"
 assert "tests dir excluded from install" test ! -e "$FAKE_HOME/apps/fleet-rag/fleet_rag/tests"
@@ -176,10 +173,7 @@ assert "stale recall-tunnel symlink replaced" test "$(readlink "$FAKE_HOME/apps/
 assert "PATH symlink ~/.local/bin/recall" test "$(readlink "$FAKE_HOME/.local/bin/recall")" = "$FAKE_HOME/apps/fleet-rag/recall"
 assert "PATH symlink ~/.local/bin/recall-tunnel" test "$(readlink "$FAKE_HOME/.local/bin/recall-tunnel")" = "$FAKE_HOME/apps/fleet-rag/recall-tunnel"
 assert "grok-acp config absent is not created" test ! -e "$FAKE_HOME/apps/grok-acp-runtime/acp-home-config.toml"
-assert "seat-mcp server boundary copied" test -f "$FAKE_HOME/apps/seat-mcp/seat_mcp/server.py"
 assert "recall presentation helper copied" test -f "$FAKE_HOME/apps/fleet-rag/fleet_rag/recall_presentation.py"
-assert "seat-mcp files copied" test -f "$FAKE_HOME/apps/seat-mcp/seat_mcp/recall_bridge.py" -a -f "$FAKE_HOME/apps/seat-mcp/seat_mcp/tools.py"
-assert "pm2 restart printed, not run" grep -q 'pm2 restart seat-mcp' "$TMP/run1.out"
 
 assert "claude.json: fleet-recall added" json_has "$FAKE_HOME/.claude.json" fleet-recall
 assert "claude.json: existing github server preserved" json_has "$FAKE_HOME/.claude.json" github
@@ -195,7 +189,7 @@ assert "codex toml: existing block preserved" grep -q '^\[mcp_servers.x\]' "$FAK
 assert "codex toml: model line preserved" grep -q '^model = "gpt-5"' "$FAKE_HOME/.codex/config.toml"
 assert "grok toml: block added once" test "$(grep -c '^\[mcp_servers.fleet-recall\]' "$FAKE_HOME/.grok/config.toml")" = "1"
 assert "grok toml: enabled key used" bash -c "awk '/^\[mcp_servers.fleet-recall\]/{f=1;next} /^\[/{f=0} f' '$FAKE_HOME/.grok/config.toml' | grep -q '^enabled = true'"
-assert "grok toml: seat-mcp block preserved" grep -q '^\[mcp_servers.seat-mcp\]' "$FAKE_HOME/.grok/config.toml"
+assert "grok toml: other block preserved" grep -q '^\[mcp_servers.other-tool\]' "$FAKE_HOME/.grok/config.toml"
 assert "grok toml: trailing [permission] preserved" grep -q '^allow = \["bash"\]' "$FAKE_HOME/.grok/config.toml"
 assert "no token-looking strings written" bash -c "! grep -Eiq 'token|secret|bearer' '$FAKE_HOME/.cursor/mcp.json' '$FAKE_HOME/.gemini/config/mcp_config.json'"
 
@@ -249,7 +243,7 @@ assert "codex toml restored byte-for-byte" cmp -s "$FAKE_HOME/.codex/config.toml
 assert "grok toml restored byte-for-byte" cmp -s "$FAKE_HOME/.grok/config.toml" "$TMP/snap-before/grok.toml"
 assert "grok toml: block removed" bash -c "! grep -q '^\[mcp_servers.fleet-recall\]' '$FAKE_HOME/.grok/config.toml'"
 assert "grok toml: [permission] survives removal" grep -q '^allow = \["bash"\]' "$FAKE_HOME/.grok/config.toml"
-assert "grok toml: seat-mcp survives removal" grep -q '^\[mcp_servers.seat-mcp\]' "$FAKE_HOME/.grok/config.toml"
+assert "grok toml: other block survives removal" grep -q '^\[mcp_servers.other-tool\]' "$FAKE_HOME/.grok/config.toml"
 if json_has "$FAKE_HOME/.gemini/config/mcp_config.json" fleet-recall; then fail "gemini: removed"; else pass "gemini: removed"; fi
 assert "symlink removed" test ! -e "$FAKE_HOME/apps/mac-collab/recall" -a ! -L "$FAKE_HOME/apps/mac-collab/recall"
 assert "PATH symlink removed" test ! -e "$FAKE_HOME/.local/bin/recall" -a ! -L "$FAKE_HOME/.local/bin/recall"

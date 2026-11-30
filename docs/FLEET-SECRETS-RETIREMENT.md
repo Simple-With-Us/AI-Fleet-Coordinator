@@ -107,7 +107,6 @@ The project ids are infrastructure identifiers and stay out of this public repos
 | `fleetlink-ro` | AI Fleet Coordinator | `/fleetlink` | the Simple-Tools MCP's FleetLink reader | both |
 | `grok-acp-ro` | Fleet-OPS | `/grok-acp` | the Grok ACP secret | Mac |
 | `cursor-surfaces-ro` | Fleet-OPS | `/global-api-keys` | the Cursor chat surfaces | Mac |
-| `seat-mcp-ro` | Fleet-OPS | `/seat-mcp` | the seat MCP token | Mac |
 | `worker-health-ro` | Fleet-OPS | `/` | the fleet worker health key (the name is in neither project) | Mac |
 | `zulip-provision-ro` | Fleet-OPS | `/zulip_operator` | the Zulip bot provisioner | Mac |
 | `fleet-work-backup-ro` | Fleet-OPS | `/global-api-keys` | the backup job's credentials (it reads the Fleet-OPS /global-api-keys folder) | server |

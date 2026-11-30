@@ -133,7 +133,7 @@ class StopHookTests(HookBase):
         self.assertIsNone(out)
 
     def test_mcp_contribution_detected(self):
-        for name in ("recall_contribute", "mcp__fleet-recall__recall_contribute", "mcp__seat-mcp__recall_contribute"):
+        for name in ("recall_contribute", "mcp__fleet-recall__recall_contribute"):
             tr = make_transcript(self.home / f"{name}.jsonl", 30,
                                  [assistant_line([tool_use(name, text="x" * 50, category="lesson")])])
             out, _ = self.stop(tr, session_id=name)
