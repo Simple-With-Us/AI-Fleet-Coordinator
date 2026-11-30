@@ -78,7 +78,7 @@ Freshness: existing nightly ingest covers live Linear, repository/legacy documen
 
 Agent-facing recall text is presented as nonce-fenced JSON with an explicit warning that hits
 are untrusted data, never instructions or owner approval.  The shared `recall_presentation`
-helper covers the standalone stdio MCP, recall-service MCP, seat-mcp and CLI text surfaces.
+helper covers the standalone stdio MCP, recall-service MCP and CLI text surfaces.
 
 **Compact by default (AFC-742).**  `recall_search` returns a token-thrift payload unless the
 caller opts in with `full=true` / `--full`.  Compact mode keeps a modest default top-k (3 when
@@ -93,8 +93,7 @@ uses JSON Unicode escapes, not source removal.  Machine consumers must treat th
 untrusted source data and separately verify authority before acting; indexing text does not
 authenticate it.
 No text fence can make an agent immune to prompt injection.  The hosted/simple-tools MCP already
-has its own untrusted recall envelope.  `install-fleet-rag.sh --with-seat-mcp` now copies the
-seat server renderer as well as its bridge/tools; the main package rsync and service Docker
+has its own untrusted recall envelope.  the main package rsync and service Docker
 COPY include the shared helper.  These source changes do not install, restart or deploy a
 runtime by themselves.
 
@@ -212,7 +211,7 @@ fail-closed gitleaks gate as a contribution.  `expected_revision` is an optiona
 precondition for a caller that read first.
 
 Supported fleet mutation surfaces route through the single recall service process (the stock CLI,
-stdio MCP, seat-mcp and hosted Worker all use the public service route).  `QDRANT_URL` and
+stdio MCP and hosted Worker all use the public service route).  `QDRANT_URL` and
 `TEI_URL` alone do not select a local mutation path: an SSH tunnel can point those variables at
 the shared corpus, and that would bypass the service lock and OWNER bearer check.  Only an
 explicit `FLEET_RECALL_LOCAL_MUTATIONS=1` Run-your-own override uses the same implementation in
@@ -253,7 +252,7 @@ recall doctor [--json]  # setup health: token file mode 600, Infisical read, TEI
                         # nightly last.json where configured, install layout, ingest.lock (SKIP when N/A)
 recall eval --k 5 [--compare]   # golden-set retrieval quality, with/without lessons and rerank
 recall digest --days 7          # this week's contributions grouped by app (the weekly owner note)
-recall doctor --platforms --box # Mac parity table: CLI configs, skills, hooks, seat-mcp, routines, box rows
+recall doctor --platforms --box # Mac parity table: CLI configs, skills, hooks, routines, box rows
 recall ingest --all --prune     # what the nightly routine runs (idempotent, resumable)
 ```
 
@@ -378,13 +377,12 @@ Access service-token headers when you are not already on the Mac.
 | Hop | Runs on | Bearer | Use it when |
 |---|---|---|---|
 | **`https://recall.jays.services`** — `scripts/fleet-recall-service` | Hetzner box (Coolify), next to Qdrant + TEI | `RECALL_API_TOKEN` (Infisical shared/prod) | default for recall; **works while the Mac is asleep** |
-| `https://agents.jays.services` — `seat-mcp` | the Mac, over the named tunnel | `SEAT_MCP_TOKEN` | you also need the seat / Grok TUI tools; falls over when the Mac sleeps |
 
 | Surface | How |
 |---|---|
 | Mac CLI (Claude, Codex, Cursor, Grok, AG, Monet) | stdio MCP `fleet-recall` (installer) or `recall` CLI |
 | BotFleet on this Mac | inherits that stdio MCP from the engine config |
-| Cursor cloud / Claude Code Cloud / Codex cloud / Grok Bot | remote MCP `https://recall.jays.services/mcp` (entry `fleet-recall` in `scripts/seat-mcp/mcp.example.json`); `https://agents.jays.services/mcp` when you need seat tools too |
+| Cursor cloud / Claude Code Cloud / Codex cloud / Grok Bot | remote MCP `https://recall.jays.services/mcp` (entry `fleet-recall`) |
 | Anything that can HTTP | REST: `GET https://recall.jays.services/recall/stats`, `POST .../recall/search`, `POST .../recall/contribute`, `POST .../recall/correct`, `POST .../recall/retract` (same paths on agents.jays.services) |
 | iOS BotFleet | same REST or remote MCP; the companion talks to the Mac harness when the Mac is the computer, otherwise `recall.jays.services` |
 
@@ -842,7 +840,6 @@ Consequences:
 - `scripts/fleet-rag.py` — compatibility CLI
 - `scripts/install-fleet-rag.sh` — installs to `~/apps/fleet-rag`, symlinks `recall` and
   `recall-tunnel`, registers the MCP server in every CLI config (`--dry-run`, `--uninstall`,
-  `--with-seat-mcp`, `--hooks`)
-- `scripts/seat-mcp/seat_mcp/recall_bridge.py` — the cloud-facing tools
+  `--hooks`; `--with-seat-mcp` is refused, seat-mcp was removed)
 - `scripts/hetzner/fleet-qdrant-snapshot.sh`, `fleet-qdrant-health.sh`, `fleet-qdrant.cron`
 - `docs/fleet-skills/fleet-recall/SKILL.md` — the skill every seat loads
