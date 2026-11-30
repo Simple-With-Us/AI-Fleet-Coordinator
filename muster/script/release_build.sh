@@ -125,7 +125,7 @@ build_and_stage() {
     -scheme Muster -configuration Release \
     -destination 'generic/platform=macOS' \
     -derivedDataPath "$DERIVED" \
-    ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+    ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
     "CURRENT_PROJECT_VERSION=$BUILD_NUMBER" \
     "MUSTER_COMMIT=$COMMIT" \
@@ -138,9 +138,8 @@ build_and_stage() {
   /usr/bin/ditto "$product" "$APP_BUNDLE"
   local archs
   archs="$(/usr/bin/lipo -archs "$APP_CONTENTS/MacOS/Muster")"
-  for wanted in arm64 x86_64; do
-    [[ " $archs " == *" $wanted "* ]] || { echo "error: the universal build is missing $wanted: $archs" >&2; exit 1; }
-  done
+  echo "architectures: $archs"
+  [[ "$archs" == arm64 ]] || { echo "error: expected arm64-only Mac release, got: $archs" >&2; exit 1; }
   assert_sparkle_embedded
   check_stamp
 }
