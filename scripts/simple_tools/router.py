@@ -588,6 +588,7 @@ class Context:
         owner_user_id: int,
         owner_clients: Iterable[str],
         bot_types: Mapping[int, int] | None = None,
+        eligible_user_ids: Iterable[int] = (),
         is_bot: Mapping[int, bool],
         now: float,
         stale_after: float,
@@ -606,6 +607,9 @@ class Context:
         self.wake_all_senders = bool(wake_all_senders)
         self.owner_clients = set(owner_clients)
         self.bot_types = dict(bot_types or {})
+        # `daemon.eligible_user_ids`: operator-pinned extra senders (any user id, not the owner account),
+        # eligible as before in addition to the bot-type classes.
+        self.eligible_user_ids = set(eligible_user_ids)
         # The pinned Operator bot's Zulip user id (0 when the host pins none).  It is not an eligible
         # sender, but a route page it posted (`[OPERATOR·route→SEAT]`, which the listener no longer
         # writes since the route suggestions went with the retired wake types), and only that page,
@@ -815,6 +819,12 @@ def classify(message: Mapping[str, Any], me: SeatIdentity, ctx: Context) -> Clas
     c.eligible = not c.own and (
         c.owner
         or (c.fleet_agent and not from_owner_account)
+        or (
+            isinstance(sender_id, int)
+            and not isinstance(sender_id, bool)
+            and sender_id in ctx.eligible_user_ids
+            and not from_owner_account
+        )
         or from_operator_route
         or (ctx.wake_all_senders and not c.owner_api and not from_operator_account)
     )
