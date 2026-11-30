@@ -130,6 +130,11 @@ CLI_EXIT_CATEGORIES = (
     (r"^Error: Provider Registry runtime is unavailable\.$", "cli-provider-runtime-unavailable"),
     (r"^Error: Session not found: [^\r\n]+$", "cli-session-not-found"),
     (r"^Error: Session is not active and not persisted: [^\r\n]+$", "cli-session-not-persisted"),
+    # The CLI's own line when a headless resume has no model to run with.  The app
+    # stores the chat's selection, but a headless resume does not seed its selection
+    # holder from that store, so the CLI refuses before it writes the prompt
+    # (AFC-932).  The category names the cause; it is not evidence of anything.
+    (r"^Error: Select a model before sending a message$", "cli-no-model-selected"),
     (
         r"^\[zcode\] process error kind=(?:uncaughtException|unhandledRejection) "
         r"origin=(?:uncaughtException|unhandledRejection)$",
