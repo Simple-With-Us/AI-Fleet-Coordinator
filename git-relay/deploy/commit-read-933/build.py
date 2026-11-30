@@ -37,6 +37,8 @@ from pathlib import Path
 BEFORE = "a88898d1dc403b004195808f31e7da5e956862b57bccc5d5c4870f4b4ac7578f"
 AFTER = "34bd6b77b25dbfcc0790dfb855fcc85e9a44175eaf0347b6882da194a981918e"
 DELTA = "afc933-commit-read.patch"
+# Git's own patcher must finish; a hung child is refused, not waited on.
+GIT_APPLY_TIMEOUT = 60
 DELTA_SHA256 = "1fbcfb1bf191bc0779aaab901490d6dddf717f8920f9faa8a702b19947cebd13"
 DEFAULT_NAME = "commit-read-933"
 TRANSACTIONS = "/opt/git-relay/transactions"
@@ -81,20 +83,27 @@ def apply_delta(baseline, delta):
 
     Git's own patcher applies the delta, so the result is the one Git produces
     and not a hand-rolled splice.  A delta that does not apply cleanly is
-    refused: the candidate is never a guess.
+    refused: the candidate is never a guess.  The patcher runs under an explicit
+    timeout, so a hung child refuses the build instead of hanging it.
     """
     with tempfile.TemporaryDirectory() as scratch:
         root = Path(scratch)
         target = root / "git-relay" / "git_relay" / "workflow_verbs.py"
         target.parent.mkdir(parents=True)
         target.write_bytes(baseline)
-        result = subprocess.run(
-            ["git", "apply", "--recount", "--whitespace=nowarn", "-p1", "-"],
-            input=delta,
-            cwd=str(root),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-        )
+        try:
+            result = subprocess.run(
+                ["git", "apply", "--recount", "--whitespace=nowarn", "-p1", "-"],
+                input=delta,
+                cwd=str(root),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                timeout=GIT_APPLY_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired:
+            raise ValueError(
+                "git apply did not finish within %d seconds" % GIT_APPLY_TIMEOUT
+            )
         if result.returncode != 0:
             raise ValueError("reviewed commit read delta does not apply to the live baseline")
         return target.read_bytes()

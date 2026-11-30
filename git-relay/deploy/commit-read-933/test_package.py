@@ -51,6 +51,34 @@ class PackageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             B.apply_delta(b"baseline\n", b"--- a/x\n+++ b/x\n@@ -1 +1 @@\n-nope\n+other\n")
 
+    def test_a_hung_patcher_is_refused(self):
+        """A hung git apply refuses the build rather than hanging it."""
+        with mock.patch.object(
+            B.subprocess, "run", side_effect=subprocess.TimeoutExpired(cmd="git", timeout=1)
+        ):
+            with self.assertRaises(ValueError):
+                B.apply_delta(b"baseline\n", b"diff --git a/x b/x\n")
+
+    def test_the_patcher_runs_under_a_timeout(self):
+        """The patcher call carries the bound, and the delta still applies."""
+        path = "git-relay/git_relay/workflow_verbs.py"
+        baseline = b"alpha\nbeta\ngamma\n"
+        delta = (
+            ("diff --git a/%s b/%s\n" % (path, path)).encode()
+            + ("--- a/%s\n+++ b/%s\n" % (path, path)).encode()
+            + b"@@ -1,3 +1,3 @@\n alpha\n-beta\n+BETA\n gamma\n"
+        )
+        real = subprocess.run
+        seen = {}
+
+        def run(command, **kwargs):
+            seen.update(kwargs)
+            return real(command, **kwargs)
+
+        with mock.patch.object(B.subprocess, "run", side_effect=run):
+            self.assertEqual(B.apply_delta(baseline, delta), b"alpha\nBETA\ngamma\n")
+        self.assertEqual(seen.get("timeout"), B.GIT_APPLY_TIMEOUT)
+
     def test_delta_is_applied_to_the_baseline_and_to_nothing_else(self):
         path = "git-relay/git_relay/workflow_verbs.py"
         baseline = b"alpha\nbeta\ngamma\n"
