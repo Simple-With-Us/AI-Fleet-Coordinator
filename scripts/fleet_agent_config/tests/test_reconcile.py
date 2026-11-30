@@ -423,9 +423,12 @@ class ManagedRecallTests(TempHome):
         settings.chmod(0o000)
         self.addCleanup(settings.chmod, 0o600)
         try:
-            result = reconcile(str(self.home))
+            settings.read_bytes()
         except PermissionError:
+            pass
+        else:
             self.skipTest("this user can read a file with no permissions")
+        result = reconcile(str(self.home))
         finding = self.status(result, "recall-hooks", "claude")
         self.assertEqual(finding, "refused")
         detail = [i for i in result.findings if i.surface == "recall-hooks"][0].detail
