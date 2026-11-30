@@ -161,6 +161,10 @@ class PinnedSenderTests(unittest.TestCase):
         c, d = R.route(msg(sender=888, content=DIRECT[0], flags=DIRECT[1]), ME, context, [])
         self.assertTrue(c.eligible)
         self.assertFalse(c.fleet_agent)
+        # Pinning the Operator bot's own id does not make its status posts eligible.
+        pinned_operator = ctx(eligible_user_ids={OPERATOR}, is_bot={OPERATOR: True})
+        c, _ = R.route(msg(sender=OPERATOR, content=DIRECT[0], flags=DIRECT[1]), ME, pinned_operator, [])
+        self.assertFalse(c.eligible)
         other = ctx(is_bot={889: False})
         c, _ = R.route(msg(sender=889, content=DIRECT[0], flags=DIRECT[1]), ME, other, [])
         self.assertFalse(c.eligible)
