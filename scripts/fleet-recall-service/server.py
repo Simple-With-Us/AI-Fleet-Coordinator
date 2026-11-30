@@ -11,7 +11,7 @@ Stdlib only.  One ThreadingHTTPServer that imports fleet_rag.recall_api and expo
   POST /recall/retract       auth      recall_retract(**body)      (seat REQUIRED)
   POST /mcp                  bearer    streamable-HTTP JSON-RPC: initialize,
                                        notifications/*, ping, tools/list, tools/call,
-                                       server/discover (same framing as seat-mcp)
+                                       server/discover
 
 Auth is `Authorization: Bearer $RECALL_API_TOKEN` on everything except /health, compared in
 constant time over bytes (a non-ASCII bearer is just wrong, never a traceback).  A mutation

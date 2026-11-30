@@ -293,7 +293,7 @@ url = "https://recall.jays.services/mcp"
 env_http_headers = { "Authorization" = "RECALL_AUTH_HEADER", "CF-Access-Client-Id" = "CF_ACCESS_CLIENT_ID", "CF-Access-Client-Secret" = "CF_ACCESS_CLIENT_SECRET" }
 ```
 
-The tracked example is `scripts/seat-mcp/mcp.example.json` (entry `fleet-recall`).  Tools:
+Register it as the `fleet-recall` entry shown above.  Tools:
 `recall_search`, `recall_stats`, `recall_contribute`, `recall_correct`, `recall_retract`
 (pass `seat` for mutations).
 
