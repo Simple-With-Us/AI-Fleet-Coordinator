@@ -168,7 +168,7 @@ SEAT_KEYS = {
     "routine",
 }
 ROUTINE = {"ready", "auth", "why"}
-ROUTINE_AUTH = {"header", "bearer", "hmac-sha256", "other", None}
+ROUTINE_AUTH = {"header", "bearer", "hmac-sha256", "body-token", "other", None}
 ROUTINE_WHY = {
     "routine_not_configured",
     "routine_key_refused",
