@@ -10,12 +10,14 @@ import re
 import time
 from typing import Any, Protocol
 
+from . import chat_transport as CT
 from . import live as L
-from . import operator_registry as OR
 
 SUPPORTED_PLATFORM = "grok-leader"
-# The same table the registry derives from:  one source of truth for what this tree can deliver to.
-SUPPORTED_PLATFORMS = set(OR.implemented_wake_platforms())
+# The transport's own table, not the registry's wake-support table:  a platform can
+# ship a wake route without a nudge transport, and the gate below must match the
+# transports chat_transport.adapter() can actually dispatch.
+SUPPORTED_PLATFORMS = set(CT.TRANSPORT_PLATFORMS)
 TERMINAL_KEEP_SECONDS = 90 * 86400
 _SEAT_RE = re.compile(r"^[A-Z0-9][A-Z0-9_-]{0,31}$")
 _BINDING_FIELDS = ("channel", "topic", "platform", "host", "session_id", "cwd")
