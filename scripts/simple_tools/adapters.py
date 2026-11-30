@@ -680,6 +680,20 @@ ROUTINE_CONTRACT = "simple-tools-wake/1"
 ROUTINE_RETRIES = 3  # retries after the first request:  at most 4 requests per wake
 ROUTINE_BACKOFF = (2.0, 5.0, 10.0)
 ROUTINE_EXCERPT_LIMIT = 2000
+
+
+def excerpt_truncation_notice(message_id: Any = None) -> str:
+    """The line a cut wake excerpt ends with, inside the nonce markers (owner 2026-11-28):  a
+    woken consumer that reads no body field still sees that the excerpt is not the whole message
+    and which message to read for the rest."""
+    if isinstance(message_id, int) and not isinstance(message_id, bool):
+        return (
+            "[excerpt truncated — this is not the whole message; read message %d in Zulip]"
+            % message_id
+        )
+    return "[excerpt truncated — this is not the whole message; read it in Zulip]"
+
+
 ROUTINE_RESPONSE_CAP = 65536
 # The hosted MCP Worker refuses a wake body over 64 KiB (src/wake.js WAKE_MAX_BODY).  A body with
 # `held_back` stays far below it;  run_routine lists fewer items rather than ever cross it.
@@ -711,6 +725,8 @@ class RoutineTarget:
         self.auth = cfg.auth
         self.timeout = cfg.timeout
         self.signature_prefix = cfg.signature_prefix
+        self.payload = getattr(cfg, "payload", "wake")
+        self.bot_email = ""
 
     def __repr__(self) -> str:
         return "RoutineTarget(host=%s, auth=%s)" % (self.host, self.auth)
@@ -731,6 +747,8 @@ class RoutineTarget:
     def header_value(self, body: bytes) -> str:
         """The auth header for these exact body bytes:  the key itself, `Bearer <key>`, or the
         hex HMAC-SHA256 of the raw body keyed with the sender key (after an optional prefix)."""
+        if self.auth == "body-token":
+            return ""  # the token is in the body, never in a header
         if self.auth == "bearer":
             return "Bearer " + self.key
         if self.auth == "header":
@@ -832,7 +850,24 @@ def resolve_routine(
     problem = routine_url_problem(url)
     if problem:
         return None, "routine_url_refused", "the URL in %s is refused: %s" % (cfg.url_env, problem)
-    return RoutineTarget(url, key, cfg), None, ""
+    target = RoutineTarget(url, key, cfg)
+    if target.payload == "zulip-webhook":
+        email = Z._strip_quotes(env.get(cfg.bot_email_env or "") or "")
+        if not email:
+            return (
+                None,
+                "routine_not_configured",
+                "environment variable not set: %s" % cfg.bot_email_env,
+            )
+        if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in email):
+            return (
+                None,
+                "routine_not_configured",
+                "environment variable %s is set but holds a space or control character: clean the value"
+                % cfg.bot_email_env,
+            )
+        target.bot_email = email
+    return target, None, ""
 
 
 class RoutineResult:
@@ -976,8 +1011,9 @@ class RoutineRunner:
             "Accept": "application/json",
             "User-Agent": Z.USER_AGENT,
             "Idempotency-Key": idempotency_key,
-            target.header: target.header_value(body),
         }
+        if target.auth != "body-token":
+            headers[target.header] = target.header_value(body)
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), Z._NoRedirect())
         for attempt in range(1, self.retries + 2):
             out.attempts = attempt
@@ -1106,20 +1142,35 @@ def zulip_link(realm: str, row: Mapping[str, Any]) -> str:
     )
 
 
-def routine_excerpt(text: str, limit: int = ROUTINE_EXCERPT_LIMIT, nonce: str | None = None) -> str:
+def routine_excerpt(
+    text: str,
+    limit: int = ROUTINE_EXCERPT_LIMIT,
+    nonce: str | None = None,
+    message_id: Any = None,
+) -> tuple[str, bool]:
     """The trigger's body between nonce markers, escaped like every other untrusted body (marker
     text removed, control characters and line separators escaped), the whole string at most
-    `limit` characters."""
+    `limit` characters — and whether the body had to be cut to fit (owner 2026-11-28).
+
+    An excerpt that fits is byte-identical to what this function has always returned.  A cut one
+    says so twice:  the caller puts `excerpt_truncated` on the wake body, and the excerpt's last
+    line inside the markers is the truncation notice (excerpt_truncation_notice), so a consumer
+    that reads no body field still cannot mistake the cut text for the whole message.  The notice
+    is reserved out of the limit before the body is cut, so a returned excerpt never exceeds it."""
     nonce = nonce or L.new_nonce()
     head = "%s nonce=%s\n" % (L.MARKER_BEGIN, nonce)
     tail = "\n%s nonce=%s" % (L.MARKER_END, nonce)
     room = limit - len(head) - len(tail)
-    cut = room
+    if len(L.escape_body(text)) <= room:
+        return head + L.escape_body(text, room) + tail, False
+    notice = excerpt_truncation_notice(message_id)
+    body_room = max(0, room - len(notice) - 1)
+    cut = body_room
     body = L.escape_body(text, cut)
-    while len(body) > room and cut > 0:
-        cut -= len(body) - room
+    while len(body) > body_room and cut > 0:
+        cut -= len(body) - body_room
         body = L.escape_body(text, max(cut, 0))
-    return head + body[:room] + tail
+    return head + body[:body_room] + "\n" + notice + tail, True
 
 
 def routine_body(
@@ -1145,7 +1196,9 @@ def routine_body(
     id, never by name:  the hosted MCP Worker refuses a channel wake without an allowlisted one.
     `held_back` (heldback.wake_summary) is added only when its count is above 0:  how many wakes
     the seat's budget held back, and the newest as metadata only, never a body (an additive field,
-    so a body without it is unchanged).  `letter` and `linked_by` are added only when the trigger row is
+    so a body without it is unchanged).  `excerpt_truncated: true` is added only when the excerpt
+    had to be cut to fit its limit (owner 2026-11-28), the same additive shape;  the excerpt
+    itself ends with the truncation notice either way a reader looks.  `letter` and `linked_by` are added only when the trigger row is
     an untagged reply to one of the seat's chats (class `reply`):  the chat's session letter, when it had
     one, and `"reply"`."""
     dm = row.get("type") == "private"
@@ -1163,6 +1216,9 @@ def routine_body(
     topic = None if dm else L.escape_line(raw_topic, 100)
     sender_id = row.get("sender_id")
     stream_id = row.get("stream_id")
+    excerpt, excerpt_truncated = routine_excerpt(
+        scrub(str(row.get("content") or "")), nonce=nonce, message_id=message_id
+    )
     body = {
         "contract": ROUTINE_CONTRACT,
         "seat": seat,
@@ -1187,7 +1243,7 @@ def routine_body(
         "sender_full_name": L.escape_line(str(row.get("sender") or ""), 100),
         "is_bot": bool(row.get("is_bot", True)),
         "owner": bool(row.get("owner")),
-        "excerpt": routine_excerpt(scrub(str(row.get("content") or "")), nonce=nonce),
+        "excerpt": excerpt,
         "zulip_link": zulip_link(realm, row),
         "reply_to": (
             {"type": "direct", "to": others}
@@ -1197,6 +1253,8 @@ def routine_body(
         "reply_prefix": "[%s·wake] re=%d" % (seat, message_id),
         "sent_at": int(now),
     }
+    if excerpt_truncated:
+        body["excerpt_truncated"] = True
     if held_back and int(held_back.get("count") or 0) > 0:
         body["held_back"] = held_back
     if "reply" in (row.get("classes") or []):
@@ -1211,6 +1269,52 @@ def routine_body(
             body["letter"] = letter
         body["linked_by"] = "reply"
     return body
+
+
+def zulip_webhook_body(
+    *,
+    row: Mapping[str, Any],
+    token: str,
+    bot_email: str,
+    now: float,
+    scrub: Callable[[str], str] = lambda text: text,
+    max_content: int | None = None,
+) -> dict[str, Any]:
+    """The body Zulip's own outgoing-webhook bot sends, for a seat whose receiver speaks that shape
+    (the Echo mail relay's /zulip/<seat> route).  The Operator saw the real message, so it forwards the
+    event Zulip would not (Zulip sends no outgoing webhook for a bot-authored message).  `trigger` is
+    `direct_message` for a DM and `mention` for everything else.  Built from the seat-inbox row; the
+    token is the seat's webhook service token and goes only in this body."""
+    dm = row.get("type") == "private"
+    ts = row.get("ts")
+    recipients = [
+        {"id": i}
+        for i in row.get("recipients") or []
+        if isinstance(i, int) and not isinstance(i, bool)
+    ]
+    content = scrub(str(row.get("content") or ""))
+    if max_content is not None and len(content) > max_content:
+        content = content[: max(0, max_content - 12)] + " [cut]"
+    message = {
+        "id": int(row["id"]),
+        "sender_id": row.get("sender_id"),
+        "sender_email": row.get("sender_email"),
+        "sender_full_name": scrub(str(row.get("sender") or "")),
+        "type": "private" if dm else "stream",
+        "stream_id": None if dm else row.get("stream_id"),
+        "display_recipient": recipients if dm else scrub(str(row.get("channel") or "")),
+        "subject": "" if dm else scrub(str(row.get("topic") or "")),
+        "content": content,
+        "timestamp": int(ts)
+        if isinstance(ts, (int, float)) and not isinstance(ts, bool)
+        else int(now),
+    }
+    return {
+        "token": token,
+        "bot_email": bot_email,
+        "trigger": "direct_message" if dm else "mention",
+        "message": message,
+    }
 
 
 def routine_bytes(body: Mapping[str, Any]) -> bytes:

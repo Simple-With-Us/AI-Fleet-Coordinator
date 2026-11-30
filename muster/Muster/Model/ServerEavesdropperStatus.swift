@@ -699,7 +699,7 @@ enum ServerSeatWake: Equatable {
 /// never says that any one wake reached a chat.
 struct ServerSeatRoutineFields: Decodable, Equatable {
     let ready: Bool?
-    /// `header`, `bearer`, `hmac-sha256` or `other`, or nil.
+    /// `header`, `bearer`, `hmac-sha256`, `body-token` or `other`, or nil.
     let auth: String?
     /// `routine_not_configured`, `routine_key_refused`, `routine_url_refused` or `other`, or nil.
     let why: String?
@@ -709,7 +709,7 @@ struct ServerSeatRoutineFields: Decodable, Equatable {
 
 extension ServerSeatRoutineFields {
     /// The only `auth` words the reducer sends.
-    static let authWords: Set<String> = ["header", "bearer", "hmac-sha256", "other"]
+    static let authWords: Set<String> = ["header", "bearer", "hmac-sha256", "body-token", "other"]
     /// The only `why` words the reducer sends.
     static let whyWords: Set<String> = [
         "routine_not_configured", "routine_key_refused", "routine_url_refused", "other",

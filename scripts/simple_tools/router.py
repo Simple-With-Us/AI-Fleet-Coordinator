@@ -26,15 +26,22 @@ notifier's directed note ("Jay replied"):  a message from CLAUDE's bot whose tag
 It is an ordinary mention and wakes the filer, under the same peer budgets, loop guard and stale rule.  The
 owner's own message there wakes only the seats it mentions (a human client, as everywhere).
 
-Eligible senders (owner 2026-10-09:  "everyone should be able to DM to wake anyone else or tag to
-wake anyone else"):  the owner, plus every fleet bot, which is an active generic bot in the realm
-user list, owned by the owner (bot_owner_id), whose email maps (seat_tag_for) to a fleet tag:  a seat in the partition file (Mac and
-cloud seats, GB bots, BF role bots, GROK-BUILD) or config.FLEET_SEATS.  The daemon computes the
-set at runtime (fleet_bot_ids) and adds the optional `eligible_user_ids` pins, so a new seat needs
-no re-init.  Integration and webhook bots (Sentry, PagerDuty, Linear), unknown senders, API posts
-from the owner's account and a seat's own posts are never eligible.  An eligible bot's DM wakes the
-seat like a direct mention:  peer budgets, the loop guard and the stale rule all apply.  A peer wake
-is still peer data, never owner authority.
+Sender classes (owner 2026-11-28):  a sender's class is a positive match, never the absence of
+another class's marker.  The owner is `owner_user_id` posting from a human Zulip client (decision
+5, below).  A fleet agent is a bot whose Zulip `bot_type` is generic (1) or outgoing webhook (3):
+the type alone decides, so a bot counts however it is registered, owned or named, and no roster,
+seat list or ownership set is consulted for the classification.  Not a fleet agent is a bot of one
+of the other two types:  an incoming webhook bot (2) is disregarded entirely — the router drops
+its messages at classification, so they reach no lease, no seat inbox and no wake — and an
+embedded bot (4) is captured exactly as before and never wakes.  A person other than the owner,
+and a sender the realm user list cannot resolve to a bot type, match no class and take the same
+capture-only path as before.  A fleet agent's DM wakes the seat like a direct mention (owner
+2026-10-09:  "everyone should be able to DM to wake anyone else or tag to wake anyone else"):
+peer budgets, the loop guard and the stale rule all apply.  A peer wake is still peer data, never
+owner authority.  The Operator is a class of its own, by its pinned `operator_user_id` like the
+owner's class:  the daemon's service bot is not a fleet agent seat, so the type match does not
+classify it, and its posts are eligible only through the `·route` exception below, exactly as
+before — its status DMs must never wake a seat (owner 2026-10-29, the loop guard).
 
 Owner (decision 5, confirmed 2026-10-07):  the sender is `owner_user_id` AND the message's
 `client` is a human Zulip app.  A post with the owner's account from any other client (an API
@@ -479,19 +486,25 @@ def outside_code(content: str) -> str:
 
 
 GENERIC_BOT = 1  # Zulip bot_type:  2 incoming webhook, 3 outgoing webhook, 4 embedded
+INCOMING_WEBHOOK_BOT = 2
+OUTGOING_WEBHOOK_BOT = 3
+EMBEDDED_BOT = 4
+#: The bot types that make a sender a fleet agent (owner 2026-11-28):  a positive match on the
+#: type alone.  No roster, seat list or ownership set is consulted for the sender classification.
+FLEET_AGENT_BOT_TYPES = frozenset({GENERIC_BOT, OUTGOING_WEBHOOK_BOT})
+#: The bot types that make a sender positively not a fleet agent (owner 2026-11-28).
+NOT_FLEET_AGENT_BOT_TYPES = frozenset({INCOMING_WEBHOOK_BOT, EMBEDDED_BOT})
 
 
 def fleet_bots_by_seat(
     users: Mapping[int, Mapping[str, Any]],
     tags: Iterable[str],
     owner_user_id: int,
-    *,
-    outgoing_webhook_seats: Iterable[str] = (),
 ) -> dict[str, list[dict[str, Any]]]:
     """seat tag -> the fleet bots (as fleet_bot_ids decides) that sign as it, canonical email first:
     the bot whose email local part is the seat's own (`codex-bot@` for CODEX), then by user id.  One
     seat can have two bots (`grok-build-bot@` also signs as GROK)."""
-    ids = fleet_bot_ids(users, tags, owner_user_id, outgoing_webhook_seats=outgoing_webhook_seats)
+    ids = fleet_bot_ids(users, tags, owner_user_id)
     found: dict[str, list[dict[str, Any]]] = {}
     for uid in sorted(ids):
         user = dict(users[uid], user_id=uid)
@@ -510,16 +523,18 @@ def fleet_bot_ids(
     users: Mapping[int, Mapping[str, Any]],
     tags: Iterable[str],
     owner_user_id: int,
-    *,
-    outgoing_webhook_seats: Iterable[str] = (),
 ) -> set[int]:
     """User ids of the fleet bots in a realm user list:  active registered bots that the owner owns
-    (`bot_owner_id`) and whose email maps to one of `tags` (config.fleet_tags).  Outgoing webhook bots count only for explicitly enabled seats.  Incoming webhook and embedded
-    bots never count, whatever their email, and neither does a person.  The owner check is the trust
-    anchor:  a bot someone else creates under a fleet-looking email is not a fleet bot, and with no
-    owner pinned there are none."""
+    (`bot_owner_id`) and whose email maps to one of `tags` (config.fleet_tags).  Generic and
+    outgoing webhook bots count;  incoming webhook and embedded bots never count, whatever their
+    email, and neither does a person.  The owner check is the trust anchor:  a bot someone else
+    creates under a fleet-looking email is not a fleet bot, and with no owner pinned there are
+    none.
+
+    This set attributes posts to seats (the topic ledger, the fleet bots' names);  it no longer
+    decides who may wake a seat.  Sender classification is a positive match on the sender's bot
+    type alone (classify, owner 2026-11-28) and consults no membership set."""
     wanted = set(tags)
-    outgoing = set(outgoing_webhook_seats) & wanted
     found: set[int] = set()
     if not isinstance(owner_user_id, int) or owner_user_id <= 0:
         return found
@@ -529,7 +544,7 @@ def fleet_bot_ids(
         if user.get("is_active", True) is False:
             continue
         bot_type = user.get("bot_type", GENERIC_BOT)
-        if bot_type != GENERIC_BOT and not (bot_type == 3 and seat_tag_for(user) in outgoing):
+        if bot_type not in FLEET_AGENT_BOT_TYPES:
             continue
         if user.get("bot_owner_id") != owner_user_id:
             continue
@@ -556,14 +571,17 @@ class SeatIdentity:
 
 class Context:
     """What the router needs to know beyond the message.  `is_bot` maps user ids to the bot flag;
-    an unknown sender counts as a bot."""
+    an unknown sender counts as a bot.  `bot_types` maps a bot's user id to its Zulip bot_type:
+    the sender classification is a positive match on that type alone (owner 2026-11-28), and a
+    sender with no entry — a person, or a bot the realm list does not resolve — matches no sender
+    class."""
 
     def __init__(
         self,
         *,
         owner_user_id: int,
         owner_clients: Iterable[str],
-        eligible_user_ids: Iterable[int],
+        bot_types: Mapping[int, int] | None = None,
         is_bot: Mapping[int, bool],
         now: float,
         stale_after: float,
@@ -574,10 +592,14 @@ class Context:
         seat_has_routine: bool = False,
         topic_ledger: Any = None,
         bracket_recipient_wakes: bool = False,
+        wake_all_senders: bool = False,
     ) -> None:
         self.owner_user_id = owner_user_id
+        # `daemon.wake_all_senders`:  every sender except the seat itself and the owner account on a non-human
+        # client is eligible.  Off by default.
+        self.wake_all_senders = bool(wake_all_senders)
         self.owner_clients = set(owner_clients)
-        self.eligible_user_ids = set(eligible_user_ids)
+        self.bot_types = dict(bot_types or {})
         # The pinned Operator bot's Zulip user id (0 when the host pins none).  It is not an eligible
         # sender, but a route page it posted (`[OPERATOR·route→SEAT]`, which the listener no longer
         # writes since the route suggestions went with the retired wake types), and only that page,
@@ -643,6 +665,11 @@ class LeaseView:
 class Classes:
     def __init__(self) -> None:
         self.own = self.owner = self.owner_api = self.eligible = self.direct = False
+        # The sender classes (owner 2026-11-28), each a positive match:  `fleet_agent` on a
+        # generic or outgoing-webhook bot type, `not_fleet_agent` on an incoming-webhook or
+        # embedded bot type, `incoming_webhook` on the incoming-webhook type alone (the class
+        # the router disregards entirely).  The owner class is `owner` itself.
+        self.fleet_agent = self.not_fleet_agent = self.incoming_webhook = False
         self.broadcast_all = False
         self.everyone_inert = False
         self.peer_broadcast = False
@@ -681,6 +708,9 @@ class Classes:
                 "owner",
                 "owner_api",
                 "eligible",
+                "fleet_agent",
+                "not_fleet_agent",
+                "incoming_webhook",
                 "direct",
                 "fleet",
                 "broadcast_all",
@@ -733,12 +763,41 @@ def classify(message: Mapping[str, Any], me: SeatIdentity, ctx: Context) -> Clas
     )
     c.owner_api = from_owner_account and not c.owner
     c.sender_is_bot = bool(ctx.is_bot.get(sender_id, True)) if isinstance(sender_id, int) else True
+    # The sender classes (owner 2026-11-28):  a positive match on the sender's Zulip bot type
+    # alone.  No roster, seat list or ownership set is consulted, so a generic or outgoing-webhook
+    # bot is a fleet agent however it is registered, owned or named, and a sender the realm list
+    # cannot resolve to a type matches no class.
+    bot_type = (
+        ctx.bot_types.get(sender_id)
+        if c.sender_is_bot and isinstance(sender_id, int) and not isinstance(sender_id, bool)
+        else None
+    )
+    c.fleet_agent = bot_type in FLEET_AGENT_BOT_TYPES
+    c.not_fleet_agent = bot_type in NOT_FLEET_AGENT_BOT_TYPES
+    c.incoming_webhook = bot_type == INCOMING_WEBHOOK_BOT
+    if (
+        isinstance(sender_id, int)
+        and not isinstance(sender_id, bool)
+        and ctx.operator_user_id > 0
+        and sender_id == ctx.operator_user_id
+    ):
+        # The Operator's own class (its pinned id):  the type match does not classify the daemon's
+        # service bot, so its posts stay eligible only through the `·route` exception below.
+        c.fleet_agent = c.not_fleet_agent = c.incoming_webhook = False
     # The daemon's route page is posted by the OPERATOR now, not by the paging seat's bot (owner
     # ruling, Oct 30 2026), and the Operator is not an eligible sender, so without this the page it
     # relays would land in the target's inbox and wake no one.  The exception is exactly one shape: a
     # message from the pinned Operator bot (its user id, known to be a bot) whose first line is a
     # `·route` tag.  Anything else the Operator posts, its status messages and questions included,
     # stays ineligible, and a `·route` post is no wider than the one a peer bot could already write.
+    # The Operator's own account is never opened up by `wake_all_senders`: its posts (reminders and status
+    # messages, some carrying @all) stay ineligible unless they are the one `·route` shape below.
+    from_operator_account = (
+        isinstance(sender_id, int)
+        and not isinstance(sender_id, bool)
+        and ctx.operator_user_id > 0
+        and sender_id == ctx.operator_user_id
+    )
     from_operator_route = (
         isinstance(sender_id, int)
         and not isinstance(sender_id, bool)
@@ -749,12 +808,9 @@ def classify(message: Mapping[str, Any], me: SeatIdentity, ctx: Context) -> Clas
     )
     c.eligible = not c.own and (
         c.owner
-        or (
-            isinstance(sender_id, int)
-            and sender_id in ctx.eligible_user_ids
-            and not from_owner_account
-        )
+        or (c.fleet_agent and not from_owner_account)
         or from_operator_route
+        or (ctx.wake_all_senders and not c.owner_api and not from_operator_account)
     )
     c.owner_topic = not c.dm and is_owner_topic(c.topic)
     if c.owner_topic and c.eligible and not c.owner:
@@ -933,6 +989,12 @@ def route(
 ) -> tuple[Classes, Decision]:
     c = classify(message, me, ctx)
     d = Decision()
+    if c.incoming_webhook and not c.own:
+        # An incoming webhook bot is disregarded entirely (owner 2026-11-28):  the drop happens
+        # at classification, before the muted gate, the leases and the seat inbox, so its posts
+        # are captured nowhere and wake no one.
+        d.drop_reason = "incoming_webhook"
+        return c, d
     kind, block = prefilter(c)
     # The owner's per-message no-wake signal:  delivery runs exactly as it would without the
     # marker — the muted gate, the leases, the seat inbox, every other rule — and only the

@@ -73,9 +73,15 @@ MAC_CLI_SEATS = frozenset(
 )
 
 
-def target(seat: str) -> bool:
+def target(seat: str, extra: frozenset[str] = frozenset()) -> bool:
+    if extra:  # seats-only run: exactly the named seats, none of the default targets
+        return seat in extra
     return (
-        seat == "JET" or seat.startswith("GB-") or seat.startswith("BF-") or seat in MAC_CLI_SEATS
+        seat == "JET"
+        or seat.startswith("GB-")
+        or seat.startswith("BF-")
+        or seat in MAC_CLI_SEATS
+        or seat in extra
     )
 
 
@@ -131,12 +137,16 @@ def section_diff(old: str | None, new: str) -> list[str]:
     return changes or ["comments only"]
 
 
-def merge(live: str, sample: str) -> tuple[str, dict[str, list[str]]]:
+def merge(
+    live: str, sample: str, extra: frozenset[str] = frozenset()
+) -> tuple[str, dict[str, list[str]]]:
     """(the new live text, {table name: changes}) for every target seat that differs and every ADD_ONLY section the
     live file lacks.  A table name is as its header writes it:  `seat.JET`, `notes_queue`."""
     _, sample_blocks = blocks(sample)
-    replace = {name: body for name, body in sample_blocks if _seat(name) and target(_seat(name))}
-    add_only = {name: body for name, body in sample_blocks if name in ADD_ONLY}
+    replace = {
+        name: body for name, body in sample_blocks if _seat(name) and target(_seat(name), extra)
+    }
+    add_only = {} if extra else {name: body for name, body in sample_blocks if name in ADD_ONLY}
     preamble, live_blocks = blocks(live)
     changes: dict[str, list[str]] = {}
     seen: set[str] = set()
@@ -246,7 +256,18 @@ def main(argv: list[str] | None = None, out=sys.stdout) -> int:
     ap.add_argument(
         "--apply", action="store_true", help="back up the live file, then write the change"
     )
+    ap.add_argument(
+        "--seats",
+        default=None,
+        help="seats-only run: copy exactly these seats' sections from the sample (e.g. WISE,ECHO for the Operator "
+        "email-wake route) and nothing else: no default targets, no added sections",
+    )
     args = ap.parse_args(argv)
+    extra = frozenset(s.strip().upper() for s in (args.seats or "").split(",") if s.strip())
+    if args.seats is not None and not extra:
+        # `--seats ""` or an unset shell variable must not fall through to the bare default rollout.
+        print("refused:  --seats was given with no seat names", file=out)
+        return 2
     live_path, sample_path = Path(args.live), Path(args.sample)
     try:
         live, sample = (
@@ -256,8 +277,17 @@ def main(argv: list[str] | None = None, out=sys.stdout) -> int:
     except OSError as exc:
         print("cannot read %s: %s" % (exc.filename, exc.strerror), file=out)
         return 1
+    in_sample = {_seat(name) for name, _ in blocks(sample)[1]}
+    unknown = sorted(extra - in_sample)
+    if unknown:
+        # A typo (or GB_COMPILER for GB-COMPILER) would otherwise read as "no changes" and exit 0.
+        print(
+            "refused:  --seats names no seat section in the sample: %s" % ", ".join(unknown),
+            file=out,
+        )
+        return 2
     try:
-        new, changes = merge(live, sample)
+        new, changes = merge(live, sample, extra)
     except tomllib.TOMLDecodeError as exc:
         print("a section does not parse: %s" % exc, file=out)
         return 2
