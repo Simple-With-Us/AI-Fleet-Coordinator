@@ -1015,9 +1015,17 @@ def deliver_turn_local(
     riders unknown, never a second run."""
     if head.credential_scope == WR.REVIEW_ALERT_SCOPE:
         if riders:
-            return WR.Turn(WR.Delivery("refused", "official-extension", code="review-riders-refused"), unreadable=True)
-        delivery=deliver_local(env,config,target.session_id,head,target=target,runner=runner)
-        return WR.Turn(delivery,carried=(),confirmed=(),unreadable=delivery.outcome in ("refused","unknown"))
+            return WR.Turn(
+                WR.Delivery("refused", "official-extension", code="review-riders-refused"),
+                unreadable=True,
+            )
+        delivery = deliver_local(env, config, target.session_id, head, target=target, runner=runner)
+        return WR.Turn(
+            delivery,
+            carried=(),
+            confirmed=(),
+            unreadable=delivery.outcome in ("refused", "unknown"),
+        )
     base = int(config.get("resume_timeout_seconds") or 900)
     delivery = _deliver_prompt(
         env,
