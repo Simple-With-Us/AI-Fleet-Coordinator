@@ -28,7 +28,7 @@
 #      entries untouched; idempotent).  --uninstall removes only those two entries and files;
 #      ownership is exact command equality, so a wrapper that mentions a hook file is foreign
 #      and is never removed.  A config that does not parse as JSON is skipped, never rewritten.
-#   6. Prints a summary table of what changed.
+#   5. Prints a summary table of what changed.
 #
 # Usage:
 #   bash scripts/install-fleet-rag.sh                # install / refresh
@@ -408,8 +408,7 @@ register_all() {
   r="$(toml_cfg "$CODEX_TOML" "$action" "")";  say "$CODEX_TOML: $r";  note "$CODEX_TOML" "$r"
   # Grok's existing [mcp_servers.X] blocks use command / args / enabled.
   r="$(toml_cfg "$GROK_TOML" "$action" "enabled = true")"; say "$GROK_TOML: $r"; note "$GROK_TOML" "$r"
-  # grok-acp stripped home (Shellular's Grok sessions; Conductor does not use Grok).  Absent until
-  # grok-acp-runtime is installed.
+  # Leave any legacy grok-acp config untouched unless present during cleanup.
   r="$(toml_cfg "$ACP_TOML" "$action" "enabled = true")"; say "$ACP_TOML: $r"; note "$ACP_TOML" "$r"
 }
 
