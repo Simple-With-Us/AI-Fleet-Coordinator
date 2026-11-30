@@ -208,11 +208,13 @@ class PackageTests(unittest.TestCase):
 
     def test_preflight_commands_are_bounded(self):
         """A helper command may not hang the pre-flight, and its failures are explicit."""
-        with mock.patch.object(
-            PRE.subprocess, "run", side_effect=subprocess.TimeoutExpired(cmd="x", timeout=1)
+        with (
+            mock.patch.object(
+                PRE.subprocess, "run", side_effect=subprocess.TimeoutExpired(cmd="x", timeout=1)
+            ),
+            self.assertRaises(SystemExit) as caught,
         ):
-            with self.assertRaises(SystemExit) as caught:
-                PRE.run(["systemctl", "show"])
+            PRE.run(["systemctl", "show"])
         self.assertEqual(caught.exception.code, 124)
 
         with mock.patch.object(PRE.subprocess, "run", side_effect=FileNotFoundError()):
