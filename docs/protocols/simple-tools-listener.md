@@ -429,9 +429,10 @@ Each ruling below, with what the code does today:
   unit stopped on Nov 29, 2026.  The other platforms have no router.
 - **Deliver on every path.**  Delivery is off until `WAKE_ROUTER_DELIVERY_ENABLED` is true and `WAKE_ROUTER_DELIVERY_SEATS` names the seat.  Until then the router picks and writes `held` receipts.
 - **A routine on its own.**  The listener still needs `wake = "http"` beside a `routine`.
-- **The Operator never DMs.**  The escalation note, the `@all` reminder and the status message
-  are Side-Chats posts that mention the owner, not direct messages any more.  Nothing about this
-  ruling is outstanding.
+- **The Operator never DMs.**  The escalation note and the `@all` reminder
+  are Side-Chats posts that mention the owner, not direct messages any more.Â  The status message
+  is still a direct message — the status DM path exists but is not wired in
+  `scripts/fleet-cli-release.py` — so that part of this ruling stays outstanding.
 - **Muster writes the Eavesdropper's settings.**  The owner ruled it on Nov 11, through the `fleet-ops-ctl` forced-command route, and it is built:  `scripts/fleet-ops-control.py` has the
   `eavesdropper-settings` verbs (get, plan and apply, plus `server eavesdropper-settings server`)
   and the notes_queue seat lists (PR 2341), and Muster's Operator panel drives them (PR 2179).  Nothing about this ruling is outstanding, and the section's opening paragraph already records
