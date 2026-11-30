@@ -774,7 +774,7 @@
           "expected": {
             "description": "The fleet-lane-map block in ~/.clutch/dsh/AGENTS.md matches the installer template",
             "present": true,
-            "sha256": "0f9885aec13d3c5034bfdccbfee49c579d58811d828897f7593afeee3a930242"
+            "sha256": "7b575560947c9a0fca3e1d41bfcb45ca477fafdf69d683b1eaabf420302eeb94"
           },
           "id": "clutch-instructions-lane-map",
           "kind": "instructions",
