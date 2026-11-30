@@ -818,6 +818,7 @@ def classify(message: Mapping[str, Any], me: SeatIdentity, ctx: Context) -> Clas
             and not isinstance(sender_id, bool)
             and sender_id in ctx.eligible_user_ids
             and not from_owner_account
+            and not from_operator_account
         )
         or from_operator_route
         or (ctx.wake_all_senders and not c.owner_api and not from_operator_account)
