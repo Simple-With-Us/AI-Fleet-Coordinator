@@ -1679,7 +1679,10 @@ def _refuse_shared_env(cfg: Config) -> None:
             reason = (
                 "environment variable %s is the wake router's bearer, named in another role" % name
             )
-        elif name.endswith("_WEBHOOK_TOKEN") and name != env_code(next(iter(seats))) + "_WEBHOOK_TOKEN":
+        elif (
+            name.endswith("_WEBHOOK_TOKEN")
+            and name != env_code(next(iter(seats))) + "_WEBHOOK_TOKEN"
+        ):
             error = (
                 "environment variable %s is another seat's webhook-route token; seat %s may name only "
                 "its own, so it gets no queue" % (name, next(iter(seats)))
