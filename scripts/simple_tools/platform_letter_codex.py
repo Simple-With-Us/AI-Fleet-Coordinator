@@ -38,8 +38,8 @@ does not do is refresh a TUI that is already open: its footer shows the name it 
 Who takes a letter.  A thread of the store whose originator is one of Codex's own programs (codex-tui, codex_cli_rs,
 Codex Desktop, codex_vscode and the like, or none in a store from before the column), that is not an exec or MCP run,
 and whose `thread_source` is `user` or empty (or a sub-agent whose parent is such a thread).  Every other originator is
-a program that drives Codex as its engine (the Mac store shows Bitrig, editorts_native, botfleet and the MiniMax
-bridge), and its threads take none, as do the SDK and exec drivers that carry Codex's name (`DRIVER_ORIGINATORS`).  A
+a program that drives Codex as its engine (the Mac store shows editorts_native, botfleet and the MiniMax
+bridge; the Bitrig chat app, `CHAT_APP_ORIGINATORS`, is the exception and takes a letter), and its threads take none, as do the SDK and exec drivers that carry Codex's name (`DRIVER_ORIGINATORS`).  A
 thread the store does not show, or a store that cannot be read, takes none: the hook cannot tell the thread's owner,
 so it stays out.  A session a launcher started never does (the library checks AGENT_LAUNCHER and AGENT_LAUNCH_SEAT).
 
@@ -91,8 +91,8 @@ ENV_HOME = "CODEX_HOME"
 SUBAGENT_EVENTS = ("SubagentStart", "SubagentStop")
 # Codex's own programs (the CLI and TUI, Codex Desktop, the VS Code extension) name their originator "codex_cli_rs",
 # "codex-tui", "Codex Desktop", "codex_vscode" and the like, and a store from before the column has none.  Any other
-# originator is a program that drives Codex as its engine (Bitrig, editorts_native, BotFleet, the MiniMax bridge), and
-# its threads are that program's, not the fleet's chats.  The drivers that carry Codex's own name are listed here.
+# originator, except the chat apps in CHAT_APP_ORIGINATORS below, is a program that drives Codex as its engine
+# (editorts_native, BotFleet, the MiniMax bridge), and its threads are that program's, not the fleet's chats.  The drivers that carry Codex's own name are listed here.
 DRIVER_ORIGINATORS = ("codex_exec", "codex_sdk_ts")
 # The originators whose threads belong to something else: BotFleet's bots (their own platform letters) and the
 # MiniMax Codex bridge.  Exec runs and MCP runs are not chats at all.
