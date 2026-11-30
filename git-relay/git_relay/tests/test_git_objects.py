@@ -151,15 +151,16 @@ class Objects(unittest.TestCase):
         self.assertEqual(str(e.exception), "invalid blob text")
         self.assertFalse(c.calls)
 
-    def test_commit_read_falls_back_to_the_git_database_when_github_refuses_the_diff(self):
-        # GitHub renders a commit's diff against its first parent and refuses a
-        # commit whose diff is too large for it to show (AFC-933).  The git
-        # database answers the same fields without a diff, so the commit stays
-        # readable and a push can finish its own merge commit.
+    def test_commit_read_falls_back_to_the_git_database_when_the_diff_is_refused(self):
+        # The commits endpoint renders the diff, and the relay's own response bound
+        # refuses a payload over 1 MiB, so a merge commit with a large first-parent
+        # diff is refused that way (AFC-933).  The git database answers the same
+        # fields without a diff, so the commit stays readable and a push can finish
+        # its own merge commit.
         class Refusing(Client):
-            def __init__(self, *replies, status=409, message="Commit is too large"):
+            def __init__(self, *replies, status=409, message="Commit is too large", code=None):
                 super().__init__(*replies)
-                self.status, self.message = status, message
+                self.status, self.message, self.code = status, message, code
 
             def _call(
                 self,
@@ -172,7 +173,7 @@ class Objects(unittest.TestCase):
             ):
                 if path == "/repos/" + REPO + "/commits/" + SHA:
                     self.calls.append((method, path, payload, bearer))
-                    raise RelayGitHubError(self.status, self.message)
+                    raise RelayGitHubError(self.status, self.message, code=self.code)
                 return super()._call(
                     method, path, payload, bearer, expected_status, allow_empty_object
                 )
@@ -185,19 +186,26 @@ class Objects(unittest.TestCase):
             "committer": {"name": "n", "email": "e", "date": "d"},
             "parents": [{"sha": SHA}],
         }
-        c = Refusing(row)
-        out = self.handle(c, "wf_git_commit_get").run(
-            "wf_git_commit_get", {"repo": REPO, "sha": SHA}
-        )
-        self.assertEqual(out["commit"]["sha"], SHA)
-        self.assertEqual(out["commit"]["tree_sha"], SHA)
-        self.assertEqual(out["commit"]["parents"], [SHA])
-        self.assertEqual(out["commit"]["message"], "hi")
-        self.assertEqual(out["commit"]["author"]["name"], "n")
-        # The git database carries no provider account, so it is reported unknown.
-        self.assertIsNone(out["commit"]["author_account"])
-        self.assertIsNone(out["commit"]["committer_account"])
-        self.assertEqual(c.calls[1][1], "/repos/" + REPO + "/git/commits/" + SHA)
+        for refused in (
+            # The provider's own refusal, which carries its status.
+            Refusing(row),
+            # The relay's own size refusal, which carries status 0 and a code.
+            Refusing(row, status=0, message="github response exceeded 1 MiB bound",
+                     code="response_too_large"),
+        ):
+            c = refused
+            out = self.handle(c, "wf_git_commit_get").run(
+                "wf_git_commit_get", {"repo": REPO, "sha": SHA}
+            )
+            self.assertEqual(out["commit"]["sha"], SHA)
+            self.assertEqual(out["commit"]["tree_sha"], SHA)
+            self.assertEqual(out["commit"]["parents"], [SHA])
+            self.assertEqual(out["commit"]["message"], "hi")
+            self.assertEqual(out["commit"]["author"]["name"], "n")
+            # The git database carries no provider account, so it is reported unknown.
+            self.assertIsNone(out["commit"]["author_account"])
+            self.assertIsNone(out["commit"]["committer_account"])
+            self.assertEqual(c.calls[1][1], "/repos/" + REPO + "/git/commits/" + SHA)
 
         # The database refuses the sha too: its refusal is the answer, because the
         # database is the authority on the object.
@@ -226,7 +234,8 @@ class Objects(unittest.TestCase):
 
         # The REST-shaped read answers the same way, so no commit read is left
         # refusing a commit that the provider holds.
-        c = Refusing(row)
+        c = Refusing(row, status=0, message="github response exceeded 1 MiB bound",
+                     code="response_too_large")
         out = self.handle(c, "wf_commit_get").run("wf_commit_get", {"repo": REPO, "sha": SHA})
         self.assertEqual(out["commit"]["sha"], SHA)
         self.assertEqual(out["commit"]["commit"]["message"], "hi")
@@ -235,9 +244,11 @@ class Objects(unittest.TestCase):
 
         # A transport failure is not a refusal: it is never retried on another
         # route, so one call is all that happens.
-        c = Refusing(row, status=0, message="transport failure")
+        c = Refusing(row, status=0, message="connection failed")
         with self.assertRaises(RelayGitHubError):
-            self.handle(c, "wf_git_commit_get").run("wf_git_commit_get", {"repo": REPO, "sha": SHA})
+            self.handle(c, "wf_git_commit_get").run(
+                "wf_git_commit_get", {"repo": REPO, "sha": SHA}
+            )
         self.assertEqual(len(c.calls), 1)
 
     def test_commit_message_secret_refusal_and_fips_content_address_flag(self):

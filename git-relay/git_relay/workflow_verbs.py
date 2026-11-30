@@ -5726,10 +5726,10 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
         try:
             data = self._get(f"/repos/{repo}/commits/{sha}")
         except RelayGitHubError as exc:
-            # The same provider refusal as the bounded read (AFC-933):  the commit
-            # object exists, so its fields are read from the git database.  A
-            # transport failure is not a refusal and is never retried here.
-            if exc.status < 400:
+            # The same refusal as the bounded read (AFC-933):  the commit object
+            # exists, so its fields are read from the git database.  A transport
+            # failure is not a refusal and is never retried here.
+            if not self._commit_read_refused(exc):
                 raise
             row = self._commit_from_git_database(repo, sha)["commit"]
             return {
@@ -8035,12 +8035,13 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
         try:
             result = self._get(f"/repos/{repo}/commits/{sha}")
         except RelayGitHubError as exc:
-            # GitHub renders a commit's diff against its first parent and refuses a
-            # commit whose diff is too large for it to show.  The commit object is
-            # fine, so the same fields are read from the git database, which
-            # answers them without a diff (AFC-933).  A transport failure is not a
-            # refusal and is never retried here.
-            if exc.status < 400:
+            # The commits endpoint renders the diff, and the relay's own response
+            # bound refuses a payload over 1 MiB, so a merge commit with a large
+            # first-parent diff cannot be read that way even though the object
+            # itself is fine.  The git database answers the same sha without a diff
+            # (AFC-933).  A transport failure is not a refusal and is never retried
+            # here.
+            if not self._commit_read_refused(exc):
                 raise
             return self._commit_from_git_database(repo, sha)
         core = result.get("commit") if isinstance(result, dict) else None
@@ -8117,6 +8118,18 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
                 "committer_account": account("committer"),
             }
         }
+
+    @staticmethod
+    def _commit_read_refused(exc):
+        """Whether the failure refuses the commit rather than the transport.
+
+        The relay's own response bound refuses a payload over 1 MiB with status 0 and
+        the code "response_too_large", and the commits endpoint renders the diff, so a
+        merge commit with a large first-parent diff is refused exactly that way.  The
+        provider's own refusal carries its status.  A transport failure (status 0 with
+        no size code) is neither, and it is never retried on another route (AFC-933).
+        """
+        return exc.status >= 400 or exc.code == "response_too_large"
 
     def _commit_from_git_database(self, repo, sha):
         """Read a commit's metadata from the git database, which answers without a diff.
