@@ -85,6 +85,7 @@ function wireGrFront({ grSecrets, env, grClient, relayAuthAvailable }) {
   return { gr: null, grUnavailableReason: reason, grMissingEnv: missing };
 }
 import { isGitPath, serveGit } from "./git-route.js";
+import { isV1ProofPath, serveV1Proof } from "./v1-proof-route.js";
 import { HostedTools, HOSTED_READ_TOOLS } from "./hosted-tools.js";
 import { IdentityRouter, resolveDelegatedCredentials, adminDelegatedReadiness, GB_IDENTITIES } from "./delegated-identities.js";
 import { gate, linearQuotaFromEnv } from "./gate.js";
@@ -559,7 +560,7 @@ async function serveMcp(request, env, ctx) {
   // CLAUDE and DUET share one Claude.ai connector, so a grant for either may act as the other
   // (allowedIdentities).  The peer is built from ITS OWN server-held credentials, verified as its own
   // member bot on every call (callerGate differs), audited under the grant's seat and the claimed
-  // identity.  No git-relay assertion is minted for the peer: its gr_* tools stay unavailable.
+  // identity.  The peer's git-relay assertion names the peer and is verified against this grant (gr-assert-verify.js).
   const createPeer = SHARED_CLAUDE_SEATS.includes(seat) ? async (identity) => {
     if (!SHARED_CLAUDE_SEATS.includes(identity) || identity === seat || !config.hostedSeats.includes(identity) || config.eventsOnlySeats.includes(identity)) {
       throw new ToolError("not_configured", `This server cannot act as ${identity}.`);
@@ -573,7 +574,18 @@ async function serveMcp(request, env, ctx) {
       resolveFleetlinkSeatTokens(env, [identity]),
       peerWakeName ? resolveSecret(env, { name: peerWakeName, path: "/wake", envName: peerWakeName, optional: true }) : "",
     ]);
-    const peerGr = wireGrFront({ grSecrets, env, grClient: null, relayAuthAvailable: false });
+    // The peer's Git assertion names the peer and carries THIS grant's own scopes, epoch, approval time and
+    // reference;  the verify route accepts it because the grant belongs to the other seat of the pair.  A
+    // paused grant mints nothing, as for the granted seat.
+    const peerMinter = result.code === "paused"
+      ? null
+      : grAssertionMinter(env, { seat: identity, scopes, epoch: props.epoch, approvedAt: props.approved_at, phase: props.phase, grantRef });
+    const peerGr = wireGrFront({
+      grSecrets,
+      env,
+      grClient: peerMinter ? grClientFromResolved(grSecrets, env, { minter: peerMinter }) : null,
+      relayAuthAvailable: !!peerMinter,
+    });
     return new HostedTools({
       seat: identity,
       callerSeat: seat,
@@ -1098,7 +1110,7 @@ async function serveLinearHealth(request, env, config) {
 
 /**
  * The seat's allowed channels for a wake (src/channels.js), read with the
- * seat's own key after the same member-only role check the tools make.  Null
+ * seat's own key after the same member-or-admin role check the tools make.  Null
  * (every channel wake refused) when no key is installed or the bot is
  * refused;  a Zulip failure throws, which deliverWake answers with a retry.
  */
@@ -1905,6 +1917,8 @@ async function serveRequest(request, env, ctx) {
     // The read-only git route (src/git-route.js):  the relay authenticates the caller's bearer, so it never reaches the
     // OAuth library.
     if (isGitPath(new URL(request.url).pathname)) return serveGit(request, env);
+    // The bounded proof route (src/v1-proof-route.js):  two relay actions, bearer passed unchanged.
+    if (isV1ProofPath(new URL(request.url).pathname)) return serveV1Proof(request, env);
     const route = classifyPath(new URL(request.url).pathname);
     if (!route) return notFound();
     if (route === "health") {

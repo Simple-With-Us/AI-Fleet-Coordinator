@@ -17,7 +17,7 @@ class OwnerTopicEndToEndTests(OwnerHarness):
         stored = next(m for m in self.fake.messages if m["id"] == message_id)
         message = self.fake._public(stored, me["user_id"])
         bots = [u for u in self.fake.users if u["is_bot"]]
-        ctx = R.Context(owner_user_id=OWNER_ID, owner_clients=["website"], eligible_user_ids=[u["user_id"] for u in bots],
+        ctx = R.Context(owner_user_id=OWNER_ID, owner_clients=["website"], bot_types={u["user_id"]: u.get("bot_type", 1) for u in bots},
                         is_bot={u["user_id"]: bool(u["is_bot"]) for u in self.fake.users}, now=float(message["timestamp"]) + 10,
                         stale_after=7200.0, presence=[])
         return R.route(message, R.SeatIdentity(seat, me["user_id"], me["full_name"], me["email"]), ctx, [])

@@ -64,12 +64,14 @@ from __future__ import annotations
 
 import errno
 import fcntl
+import hashlib
 import json
 import os
 import re
 import shutil
 import sqlite3
 import subprocess
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -171,6 +173,43 @@ WAKE_TEXT = (
 #: module its own runner replaces the whole run and never only part of it.
 Runner = Callable[..., subprocess.CompletedProcess[Any]]
 
+# --------------------------------------------------------------------------------------------
+# The native route:  the plugin's wake inbox (wake.js in the letter plugin) instead of a child
+# --------------------------------------------------------------------------------------------
+#
+# The plugin that owns the shared service's v2 context answers request files in
+# `state_dir(env)/wake-inbox`:  it calls `session.prompt` with the caller-fixed message id the
+# request names, and writes a receipt.  In the pinned server source (v2.2.2 and v2.1.1,
+# packages/core/src/session/session.ts and session/inbox.ts) that call first reconciles the id
+# against the durable store - a matching record is returned as-is and admits nothing - and
+# returns only after the durable admission, so:
+#   persisted   the wake text is durably persisted under the request's message id:  the one route
+#               whose receipt can say ack "confirmed".
+#   refused     a definite pre-send rejection (the plugin never reached prompt).  Only
+#               NEVER_RAN-registered codes below are passed through.
+#   conflict    the id exists durably with a different session or type (the 409 path).  Something
+#               was persisted under it, so it is not NEVER_RAN:  delivered null, no retry, no
+#               fallback.
+#   error, or no receipt in time   nobody knows:  refused outside NEVER_RAN, and NO CLI fallback,
+#               because the plugin may have sent.  A later retry of the same wake re-presents the
+#               same id, which the reconcile check makes duplicate-safe.
+# The CLI child below remains the route when no capable engine answers:  a missing, stale or
+# incapable marker is a definite pre-send state (no request was written), so that fallback cannot
+# duplicate.
+
+#: The liveness window for the plugin's marker:  a few of its polls.  Kept in agreement with
+#: MARKER_STALE_MS in wake.js.
+_NATIVE_STALE_SECONDS = 30
+#: How long a written request waits for its receipt before nobody-knows.
+_NATIVE_AWAIT_SECONDS = 20
+_NATIVE_MESSAGE_RE = re.compile(r"^msg_[0-9A-Za-z_]{8,80}$")
+#: The refused codes the plugin may return, all reached before prompt is called.  Each is in this
+#: module's NEVER_RAN (or the router's):  a receipt with any other refused code is treated as
+#: nobody-knows rather than believed.
+_NATIVE_REFUSED = frozenset(
+    {BAD_REQUEST, "session-not-found", "session-archived", "session-subagent", "workspace-mismatch"}
+)
+
 
 def state_dir(env: Mapping[str, str]) -> Path:
     """The state folder for OpenCode wake locks and runtime artifacts."""
@@ -179,6 +218,23 @@ def state_dir(env: Mapping[str, str]) -> Path:
         return Path(explicit)
     base = os.path.join(str(env.get("HOME") or os.path.expanduser("~")), ".local", "state")
     return Path(base) / "wake-router" / "opencode"
+
+
+def _fsync_dir(folder: Path) -> None:
+    """Fsync a directory so a name linked or renamed into it survives a crash.
+
+    Best-effort:  a filesystem that cannot take it fails the same way the adapter's other
+    best-effort durability steps do, and the receipt/request protocol above it stays intact."""
+    try:
+        fd = os.open(folder, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
 
 
 def _private_dir(folder: Path) -> None:
@@ -580,6 +636,214 @@ def _timeout_seconds(config: Mapping[str, Any]) -> int:
     return value if value > 0 else 900
 
 
+def _native_engine(env: Mapping[str, str]) -> dict[str, Any] | None:
+    """The plugin wake engine's live marker, or None when no capable engine answers.
+
+    None is a definite pre-send state - no request was written - so the caller may use the CLI
+    child route without any risk of duplicating a native send."""
+    marker = state_dir(env) / "wake-inbox" / "engine.json"
+    try:
+        stat = marker.stat()
+    except OSError:
+        return None
+    if time.time() - stat.st_mtime > _NATIVE_STALE_SECONDS:
+        return None
+    try:
+        data = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("prompt") is not True:
+        return None
+    return data
+
+
+def _wake_message_id(wake: WR.Wake) -> str:
+    """The caller-fixed message id of one wake:  deterministic, so a retry re-presents it."""
+    digest = hashlib.sha256(wake.wake_id.encode("utf-8")).hexdigest()[:24]
+    return "msg_wake_%s" % digest
+
+
+def _native_receipt(
+    folder: Path, wake_id: str, session_id: str, message_id: str
+) -> WR.Delivery | None:
+    """Consume one fresh receipt file into a Delivery, or None when there is none yet.
+
+    Consumption ARCHIVES the receipt to `<wake_id>.receipt.last` (rename, same folder) and
+    deletes the request, so the outcome evidence survives the consume:  a later attempt can never
+    mistake an answered wake for one nothing native was ever written for.  Every field of the
+    receipt is checked against the request that was written - wake id, session id and message
+    id - and a receipt that cannot be read or does not match is nobody-knows:  it was written
+    after the plugin read a request for this wake, so prompt may have been called.  Uncertain
+    outcomes are the router's own `unknown` outcome (wake_router:  delivered null, final, kept
+    visible), not a refused code that only reads as unknown."""
+    receipt_path = folder / ("%s.receipt.json" % wake_id)
+    if not receipt_path.is_file():
+        return None
+    try:
+        data = json.loads(receipt_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    if not isinstance(data, dict) or data.get("wake_id") != wake_id:
+        data = None
+    elif (
+        str(data.get("session_id") or "") != session_id
+        or str(data.get("message_id") or "") != message_id
+    ):
+        # A bad-request receipt for a request the plugin could not parse at all carries neither
+        # id:  it is still believed, because prompt is unreachable from that branch.  Any other
+        # mismatch means this receipt does not answer the request that was written.
+        unreadable = (
+            data.get("status") == "refused"
+            and data.get("code") == BAD_REQUEST
+            and not data.get("session_id")
+            and not data.get("message_id")
+        )
+        if not unreadable:
+            data = None
+    # Archive before the request is unlinked:  a crash between the two leaves the request for the
+    # engine (a duplicate-safe re-present) and the archived receipt as the outcome's evidence.
+    try:
+        os.replace(receipt_path, folder / ("%s.receipt.last" % wake_id))
+        (folder / ("%s.request.json" % wake_id)).unlink(missing_ok=True)
+    except OSError:
+        pass
+    if data is None:
+        return WR.Delivery("unknown", "wake", code="wake-native-uncertain")
+    status = str(data.get("status") or "")
+    if status == "persisted":
+        # The plugin's prompt call returned the durable row after admission, with this exact id,
+        # session and text checked against the request:  the one receipt that can carry a
+        # confirmed acknowledgement.
+        return WR.Delivery("sent", "wake", ack="confirmed", note="opencode-native:%s" % message_id)
+    if status == "refused" and str(data.get("code") or "") in _NATIVE_REFUSED:
+        return WR.Delivery("refused", "wake", code=str(data["code"]))
+    if status == "conflict":
+        # A durable record under this id belongs to another session, type or text:  something was
+        # persisted, so this is the router's unknown - delivered null, no retry, no fallback.
+        return WR.Delivery("unknown", "wake", code="wake-id-conflict")
+    return WR.Delivery("unknown", "wake", code="wake-native-uncertain")
+
+
+def _native_outstanding(env: Mapping[str, str], wake_id: str) -> bool:
+    """Whether anything native was ever written for this wake and not finally disproved.
+
+    A yes forbids the CLI child fallback:  the engine may have sent, or may still send when it
+    comes back, so a child could duplicate the wake.  An engine that is gone now says nothing
+    about a request written while it was live, and a consumed receipt is archived, not erased:
+    the request file, the attempted marker, the archived receipt and a fresh unanswered receipt
+    each say the native route was used, so the fallback requires all four to be absent.  The
+    fresh receipt is in the predicate (not only in the consume step that runs before it) so the
+    crash window after the request links but before the attempted marker lands - in which the
+    engine may persist and remove the request while the marker never existed - is still blocked
+    by the receipt the engine left."""
+    if not WR.WAKE_ID_RE.fullmatch(wake_id):
+        return False
+    folder = state_dir(env) / "wake-inbox"
+    return any(
+        (folder / ("%s.%s" % (wake_id, suffix))).is_file()
+        for suffix in ("request.json", "attempted", "receipt.json", "receipt.last")
+    )
+
+
+def _native_deliver(
+    env: Mapping[str, str],
+    config: Mapping[str, Any],
+    session_id: str,
+    recorded: str,
+    wake: WR.Wake,
+) -> WR.Delivery:
+    """Deliver one wake through the plugin's inbox:  request file, receipt, no child."""
+    if not WR.WAKE_ID_RE.fullmatch(wake.wake_id):
+        return WR.Delivery("refused", "wake", code=BAD_REQUEST)
+    message_id = _wake_message_id(wake)
+    if not _NATIVE_MESSAGE_RE.fullmatch(message_id):
+        return WR.Delivery("refused", "wake", code=BAD_REQUEST)
+    folder = state_dir(env) / "wake-inbox"
+    try:
+        _private_dir(folder)
+    except OSError:
+        return WR.Delivery("failed", "wake", code=STATE_UNAVAILABLE)
+
+    # A receipt left by a request whose waiter gave up answers the retry that asks for it.
+    answered = _native_receipt(folder, wake.wake_id, session_id, message_id)
+    if answered is not None:
+        return answered
+
+    request_path = folder / ("%s.request.json" % wake.wake_id)
+    body = json.dumps(
+        {
+            "wake_id": wake.wake_id,
+            "session_id": session_id,
+            "directory": recorded,
+            "message_id": message_id,
+            "text": wake_text(wake),
+            "sent_at": int(time.time()),
+        }
+    )
+    # The engine polls this folder:  a request must appear whole or not at all.  It is written to
+    # a private tmp name (which the engine's `*.request.json` filter never matches), fsynced, and
+    # then LINKED into place - link(2) is atomic and fails EEXIST when a request for this wake is
+    # already there, which is the one-request-in-flight rule O_EXCL gave the plain write.
+    tmp_path = folder / (".%s.%d.reqtmp" % (wake.wake_id, os.getpid()))
+    try:
+        fd = os.open(tmp_path, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+    except OSError:
+        return WR.Delivery("failed", "wake", code=STATE_UNAVAILABLE)
+    try:
+        with os.fdopen(fd, "w") as out:
+            out.write(body + "\n")
+            out.flush()
+            os.fsync(out.fileno())
+        os.link(tmp_path, request_path)
+        _fsync_dir(folder)
+    except FileExistsError:
+        # A request for this same wake is still unanswered:  nothing new is written, so this is a
+        # wait, and the router's busy retry asks again.
+        return WR.Delivery("busy", "wake", code="native-request-pending")
+    except OSError:
+        return WR.Delivery("failed", "wake", code=STATE_UNAVAILABLE)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+    # The durable "the native route was used" marker, written after the request lands and never
+    # removed by receipt consumption:  the child fallback is allowed only while nothing native
+    # was ever written for this wake, and this marker is what survives to say otherwise.  It is
+    # written with the same discipline as the request - private tmp name, fsync, atomic rename,
+    # directory fsync - because the duplicate-safety rule reads its existence after crashes:  a
+    # plain write_text could be lost by a crash that the request itself survives.
+    attempted_tmp = folder / (".%s.%d.atttmp" % (wake.wake_id, os.getpid()))
+    try:
+        fd = os.open(attempted_tmp, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w") as out:
+            out.write(
+                json.dumps(
+                    {"message_id": message_id, "session_id": session_id, "at": int(time.time())}
+                )
+                + "\n"
+            )
+            out.flush()
+            os.fsync(out.fileno())
+        os.rename(attempted_tmp, folder / ("%s.attempted" % wake.wake_id))
+        _fsync_dir(folder)
+    except OSError:
+        attempted_tmp.unlink(missing_ok=True)
+
+    try:
+        await_seconds = int(config.get("native_await_seconds") or _NATIVE_AWAIT_SECONDS)
+    except (TypeError, ValueError):
+        await_seconds = _NATIVE_AWAIT_SECONDS
+    await_seconds = max(2, min(await_seconds, 120))
+    deadline = time.monotonic() + await_seconds
+    while time.monotonic() < deadline:
+        answered = _native_receipt(folder, wake.wake_id, session_id, message_id)
+        if answered is not None:
+            return answered
+        time.sleep(0.25)
+    # The request stays for the engine;  its receipt answers a later retry.  What is known now is
+    # that nothing is known:  the plugin may have sent, so the router's unknown - delivered null,
+    # no fallback, no retry of a turn that may have run.
+    return WR.Delivery("unknown", "wake", code="wake-native-uncertain")
+
+
 def deliver_local(
     env: Mapping[str, str],
     config: Mapping[str, Any],
@@ -654,6 +918,25 @@ def deliver_local(
                 # The deployment named a root and this chat's own directory is not under it.
                 return WR.Delivery("refused", "wake", code="workspace-mismatch")
 
+            native = _native_engine(env)
+            if native is not None:
+                return _native_deliver(env, config, session_id, recorded, wake)
+
+            # No capable engine now.  The CLI child is duplicate-safe only when nothing native is
+            # outstanding for this wake:  a receipt already written answers for it, and a request
+            # still waiting means the engine may have sent or may still send, so nobody knows.
+            # The wake id is checked before it names a file, here as in the native branch.
+            if WR.WAKE_ID_RE.fullmatch(wake.wake_id):
+                answered = _native_receipt(
+                    state_dir(env) / "wake-inbox", wake.wake_id, session_id, _wake_message_id(wake)
+                )
+                if answered is not None:
+                    return answered
+                if _native_outstanding(env, wake.wake_id):
+                    return WR.Delivery("unknown", "wake", code="wake-native-uncertain")
+
+            # A definite pre-send state (no request was ever written), so the CLI child route
+            # cannot duplicate a native send.
             child_env = _child_env(env)
             binary = _find_opencode_binary(child_env, str(config.get("opencode_bin") or ""))
             if not binary:

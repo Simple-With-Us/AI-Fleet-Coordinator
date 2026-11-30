@@ -39,8 +39,21 @@ __all__ = ["WITHHELD", "basic_forms", "main", "redact_fields", "scan"]
 
 WITHHELD = "[withheld: secret-shaped]"
 
+# A marker alone is documentation, not key material. Remain conservative for
+# partial keys: even one base64 body character is enough, with no size floor.
+# Accept source-string separators and legacy encrypted-PEM metadata between
+# marker and body.
+_PRIVATE_KEY_BODY = re.compile(
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    + r"(?:[\s\"'+,>|*#&;]|\\[nr])*"
+    + r"(?:(?:Proc-Type|DEK-Info):[^\r\n]*(?:\r?\n|\\n)(?:[\s\"'+,>|*#&;]|\\[nr])*)*"
+    + r"(?!Proc-Type:|DEK-Info:)[A-Za-z0-9+/=]"
+)
+
+_BEARER_IDENTIFIER_CARVEOUT = re.compile(r"(?i)\bauthorization:\s*bearer\s+(?!(?-i:[A-Z_][A-Z0-9_]*_[A-Z0-9_]*)\.?(?![A-Za-z0-9+/=._-]))[A-Za-z0-9+/=._-]{16,}")  # fmt: skip
+
 _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("private key block", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("private key block", _PRIVATE_KEY_BODY),
     ("AWS access key", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("GitHub token", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b")),
     ("Anthropic or OpenAI key", re.compile(r"\bsk-(ant-)?[A-Za-z0-9_-]{20,}\b")),
@@ -85,7 +98,13 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
             r"\b[A-Z][A-Z0-9_]*(SECRET|TOKEN|PASSWORD|API_?KEY)\s*=\s*['\"]?(?P<value>[A-Za-z0-9+/=._-]{16,})"
         ),
     ),
-    ("bearer token", re.compile(r"(?i)\bauthorization:\s*(basic|bearer)\s+[A-Za-z0-9+/=._-]{16,}")),
+    # A bearer token that is entirely an ALL-CAPS_SNAKE identifier names the
+    # constant or environment variable the value is read from; it is not a
+    # credential value. Same carve-out as secret_scan.find_secret (AFC#2635);
+    # the copies of this pattern move in lockstep. Basic is unchanged: its
+    # values are encoded, never identifier names.
+    ("bearer token", re.compile(r"(?i)\bauthorization:\s*basic\s+[A-Za-z0-9+/=._-]{16,}")),
+    ("bearer token", _BEARER_IDENTIFIER_CARVEOUT),
     (
         "assigned secret",
         re.compile(
@@ -109,17 +128,55 @@ def _zulip_shaped(token: str) -> bool:
 # The separate routine checker fallback intentionally remains stricter.
 _SOURCE_RHS = re.compile(
     r"(?:process\.env\.[A-Z][A-Z0-9_]*|import\.meta\.env\.[A-Z][A-Z0-9_]*)"
-    r"(?= *[;,)\n]| *$)"
+    r"(?= *[;,)\n]| *\r?$)"
 )
 
 
 # A complete, unquoted dotted identifier chain (a property access or a call
 # target) is a source expression, not a stored literal.  Bare runs, quoted
 # values, env-prefixed forms and lowercase-only chains remain candidates.
-_DOTTED_RHS = re.compile(r"[A-Za-z_$]+(?:\.[A-Za-z_$]+)+(?= *[;(),\n]| *$)")
+_DOTTED_RHS = re.compile(r"[A-Za-z_$]+(?:\.[A-Za-z_$]+)+(?= *[;(),\n]| *\r?$)")
 
 
-def _source_assignment(text: str, match: re.Match[str]) -> bool:
+# An object-literal or struct field (`key: owner.camelName,`) in a source file
+# whose value is an unquoted identifier chain with a camelCase hump.  Quoted
+# values, lowercase-only chains and bare runs stay candidates.
+_FIELD_VALUE = re.compile(
+    r"[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*){1,3}(?= *[,})\]]| *;| *\r?$)",
+    re.MULTILINE,
+)
+_FIELD_PREFIX = re.compile(r"(?:\s*|.*[{(\[,]\s*)[A-Za-z_$][A-Za-z0-9_$]*\s*:\s*$")
+_SOURCE_SUFFIXES = (
+    ".swift",
+    ".kt",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    ".java",
+    ".go",
+    ".rs",
+    ".dart",
+)
+
+
+def _field_value(text: str, start: int, line: str) -> bool:
+    if any(c in line for c in "\"'`") or _FIELD_PREFIX.match(line) is None:
+        return False
+    chain = _FIELD_VALUE.match(text, start)
+    if chain is None:
+        return False
+    value = chain.group(0)
+    if value.startswith(("process.env.", "import.meta.env.")):
+        return False
+    if sum(c.isdigit() for c in value) > 2:
+        return False
+    return re.search(r"[a-z][A-Z]", value) is not None
+
+
+def _source_assignment(text: str, match: re.Match[str], source_file: bool = False) -> bool:
     start = match.start("value")
     # An optional quote consumed by the detector means this is a literal, always.
     if start and text[start - 1] in "\"'":
@@ -134,6 +191,8 @@ def _source_assignment(text: str, match: re.Match[str]) -> bool:
         # A source line containing quotes or template delimiters is conservatively scanned.
         if any(c in line for c in "\"'`"):
             return False
+    elif source_file and _field_value(text, start, line):
+        return True
     else:
         # A labeled call argument (Swift/Kotlin) puts the keyword label right
         # after `(` or `,` while an earlier `(` is still unclosed, possibly
@@ -273,14 +332,19 @@ def _python_source_value_spans(text: str) -> frozenset[tuple[int, int]]:
     return frozenset(spans) if offsets_valid else frozenset()
 
 
-def _scan(text: str, known: Iterable[str], source_spans: frozenset[tuple[int, int]]) -> str | None:
+def _scan(
+    text: str,
+    known: Iterable[str],
+    source_spans: frozenset[tuple[int, int]],
+    source_file: bool = False,
+) -> str | None:
     for value in known:
         if value and len(value) >= 8 and value in text:
             return "a loaded credential"
     for label, pattern in _PATTERNS:
         if "value" in pattern.groupindex:
             for match in pattern.finditer(text):
-                if _source_assignment(text, match):
+                if _source_assignment(text, match, source_file):
                     continue
                 if (
                     label in ("assigned credential", "assigned secret")
@@ -394,6 +458,13 @@ _REVIEWED_GENERIC_MATCHES: dict[tuple[str, str, str], frozenset[tuple[str, int, 
             ("assigned secret", 7067, 7093, 7075, 7093),
         }
     ),
+    (
+        "Simple-With-Us/AI-Fleet-Coordinator",
+        "git-relay/git_relay/tests/test_seat_policy_migrate.py",
+        # Mixed-auth seat-policy migration test candidate: one synthetic
+        # operator-token fixture; record seat-policy-migrate-test-match-pinned-review-20261129.json.
+        "0cf6528113aaba16e51f96f9d4da07a56ca178a025f7734d169843471815a015",
+    ): frozenset({("assigned secret", 10506, 10548, 10516, 10548)}),
 }
 
 _GENERIC_ASSIGNMENTS = frozenset({"assigned credential", "assigned secret"})
@@ -455,7 +526,7 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
         # Language-aware classification, not a file/path or digest waiver.
         # Only validated Python syntax can contribute non-secret source spans.
         spans = _python_source_value_spans(text) if path.endswith(".py") else frozenset()
-        return _scan(text, known, spans)
+        return _scan(text, known, spans, path.lower().endswith(_SOURCE_SUFFIXES))
     for value in known:
         if value and value in text:
             return "a loaded credential"

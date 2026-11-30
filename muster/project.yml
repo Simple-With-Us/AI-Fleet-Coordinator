@@ -135,6 +135,7 @@ targets:
       - path: Muster/Model/HogHunterMacReport.swift
       - path: Muster/Model/OpsAuditLog.swift
       - path: Muster/Model/OpsControl.swift
+      - path: Muster/Model/OpsNames+Categories.swift
       - path: Muster/Model/ServerListenerSettings.swift
       - path: Muster/Model/ServerSettingsAutosave.swift
       # The Notes queue's configured state and the doctor's rows for it (NotesQueueHealthTests).

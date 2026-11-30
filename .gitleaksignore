@@ -209,3 +209,5 @@ c6ca04525a7e7966b75023c9a5a7002dd5abebdc:scripts/fleet_rag/tests/test_recall.py:
 # Same PR, second commit 1b767cd12:  the comment above first quoted the offending pair to explain
 # it, and the generic rule matched the quotation too.  It is described in words from here on.
 1b767cd122353a90fd5d86b633a0f14c61b0e59a:.gitleaksignore:generic-api-key:205
+# SHA256 of the reviewed body-required scanner, not an authentication credential.
+b25910d1e3962f6638874cc6fde58ebc7e395e00:scripts/build-push-client-release.py:generic-api-key:16

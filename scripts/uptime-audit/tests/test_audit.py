@@ -77,7 +77,7 @@ class InventoryTests(unittest.TestCase):
         excluded = {item.host for item in inventory.excluded}
         self.assertIn("dealdex.online", excluded)
         self.assertIn("mac.jays.services", excluded)
-        self.assertIn("agents.jays.services", excluded)
+        self.assertNotIn("agents.jays.services", excluded)  # Seat MCP retired
         catalog = next(entry for entry in inventory.entries if entry.id == "simple-with-us-catalog")
         self.assertEqual(catalog.host, "")
         self.assertEqual(catalog.health_url, "")

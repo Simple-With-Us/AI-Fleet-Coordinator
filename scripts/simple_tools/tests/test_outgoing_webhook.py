@@ -68,7 +68,7 @@ class OutgoingWebhookReceiverTests(ListenerHarness):
         self.assertEqual(status, 503)
 
     def test_enabled_receiver_binds_with_no_tokens_and_denies_all_routes(self):
-        self.write_config(extra_daemon='outgoing_webhook_seats = ["CLAUDE"]')
+        self.write_config()
         daemon = self.daemon()
         daemon.config.outgoing_webhook_enabled = True
         daemon.config.outgoing_webhook_bind = "127.0.0.1"
@@ -126,17 +126,20 @@ class OutgoingWebhookReceiverTests(ListenerHarness):
             self.assertEqual(self._post(url, payload), (200, {"response_not_required": True}))
             self.assertEqual(spool.pending(), [{"seat": "CLAUDE", "message_id": 321}])
 
-    def test_config_ingress_disabled_by_default_and_seat_allowlist_parses(self):
+    def test_config_ingress_disabled_by_default_and_the_retired_seat_key_is_ignored(self):
+        # Owner 2026-11-28:  daemon.outgoing_webhook_seats is retired.  The [daemon] table has no
+        # unknown-key check (its keys are read one by one), so a config still carrying the key
+        # loads exactly as before, with no error and nothing read from it.
         cfg = C.from_dict({"daemon": {"outgoing_webhook_seats": ["codex"],
                                        "owner_user_id": 12},
                            "seat": {"CODEX": {"bot": "Codex", "wake": "inbox"}}})
         self.assertFalse(cfg.outgoing_webhook_enabled)
         self.assertEqual(cfg.outgoing_webhook_bind, "127.0.0.1")
-        self.assertEqual(cfg.outgoing_webhook_seats, frozenset({"CODEX"}))
+        self.assertFalse(hasattr(cfg, "outgoing_webhook_seats"))
         self.assertFalse(cfg.errors)
 
     def test_authoritative_rest_message_converges_with_native_event_once(self):
-        self.write_config(extra_daemon='outgoing_webhook_seats = ["CLAUDE"]')
+        self.write_config()
         daemon = self.daemon()
         self.assertTrue(daemon.connect_seat("CLAUDE"))
         runner = daemon.seats["CLAUDE"]
@@ -160,7 +163,7 @@ class OutgoingWebhookReceiverTests(ListenerHarness):
         self.assertEqual(daemon.webhook_spool.pending(), [])
 
     def test_spool_remove_io_error_is_deferred_and_native_event_still_routes(self):
-        self.write_config(extra_daemon='outgoing_webhook_seats = ["CLAUDE"]')
+        self.write_config()
         daemon = self.daemon()
         self.assertTrue(daemon.connect_seat("CLAUDE"))
         runner = daemon.seats["CLAUDE"]
@@ -183,7 +186,7 @@ class OutgoingWebhookReceiverTests(ListenerHarness):
         self.assertEqual(runner.cursor, msg_id)
 
     def test_disconnected_and_backoff_heads_do_not_starve_ready_spool_rows(self):
-        self.write_config(extra_daemon='outgoing_webhook_seats = ["CLAUDE"]')
+        self.write_config()
         daemon = self.daemon()
         self.assertTrue(daemon.connect_seat("CLAUDE"))
         runner = daemon.seats["CLAUDE"]
@@ -203,7 +206,7 @@ class OutgoingWebhookReceiverTests(ListenerHarness):
         self.assertTrue(any(row["id"] == later_id for row in self.inbox("CLAUDE")))
 
     def test_webhook_wrong_bot_email_is_rejected_before_spooling(self):
-        self.write_config(extra_daemon='outgoing_webhook_seats = ["CLAUDE"]')
+        self.write_config()
         daemon = self.daemon()
         self.assertTrue(daemon.connect_seat("CLAUDE"))
         msg_id = self.fake.add_message("Jay Wedgeworth", "simple-tools", "AFC-309 spoof", "ignore this body",
@@ -211,22 +214,24 @@ class OutgoingWebhookReceiverTests(ListenerHarness):
         self.assertEqual(daemon._accept_outgoing_webhook("CLAUDE", "other@zulip.test", msg_id), "rejected")
         self.assertEqual(daemon.webhook_spool.pending(), [])
 
-    def test_outgoing_webhook_bot_type_requires_explicit_seat_allowlist(self):
+    def test_an_outgoing_webhook_bot_type_connects_with_no_seat_list(self):
+        # Owner 2026-11-28:  the seat list is retired, so a type-3 seat bot connects like a
+        # generic one;  a type that is no fleet agent type (an incoming webhook bot) is refused.
         self.fake.me["bot_type"] = 3
         self.write_config()
-        denied = self.daemon()
-        self.assertFalse(denied.connect_seat("CLAUDE"))
-
-        self.write_config(extra_daemon='outgoing_webhook_seats = ["CLAUDE"]')
         allowed = self.daemon()
         self.assertTrue(allowed.connect_seat("CLAUDE"))
+
+        self.fake.me["bot_type"] = 2
+        denied = self.daemon()
+        self.assertFalse(denied.connect_seat("CLAUDE"))
 
     def test_a_marker_message_through_the_outgoing_webhook_spool_reaches_the_inbox_without_a_wake(self):
         # The spool stores authenticated metadata only:  the daemon re-fetches the authoritative
         # message and routes it, so the router's no-wake rule covers this path too (AFC-468).
         # OPS-1036:  the marker suppresses the wake, not the delivery — the message still lands
         # in the seat inbox, and its row carries no wake.
-        self.write_config(extra_daemon='outgoing_webhook_seats = ["CLAUDE"]')
+        self.write_config()
         daemon = self.daemon()
         self.assertTrue(daemon.connect_seat("CLAUDE"))
         # A non-owner sender tagging the seat under test, so the assertion exercises the
@@ -248,7 +253,7 @@ class OutgoingWebhookReceiverTests(ListenerHarness):
     def test_an_unmarked_message_through_the_outgoing_webhook_spool_still_routes(self):
         # The control:  the same path without the marker does deliver, so the test above is
         # measuring the marker and not a broken spool.
-        self.write_config(extra_daemon='outgoing_webhook_seats = ["CLAUDE"]')
+        self.write_config()
         daemon = self.daemon()
         self.assertTrue(daemon.connect_seat("CLAUDE"))
         msg_id = self.fake.add_message(

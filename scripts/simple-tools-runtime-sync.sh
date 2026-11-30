@@ -115,6 +115,29 @@ fetch_public_runtime() (
   [ "$(rgit rev-parse refs/remotes/origin/main)" = "$sha" ]
 )
 
+# Copy-installed tools (recall, lane tools, fleet-mode, ...) follow main through scripts/mac-deploy.py:
+# every tick it compares each unit's stamp and live files with this checkout and installs what is out
+# of date (backup, smoke test, restore on failure).  It runs on every tick, including ticks where main
+# did not move, so a failed or missed install is retried.  A failure never blocks the sync.
+deploy_tick() {
+  [ -f "$RUNTIME/scripts/mac-deploy.py" ] || return 0
+  [ -e "$STATE_DIR/mac-deploy.pause" ] && return 0
+  # Install only committed bytes: a dirty tracked worktree (SKIP-DIRTY) is never promoted to HEAD.
+  local dirty
+  dirty="$(rgit status --porcelain --untracked-files=no 2>/dev/null)" || {
+    log "MAC-DEPLOY-SKIPPED  cannot read runtime worktree status; copies not checked this tick"
+    return 0
+  }
+  [ -z "$dirty" ] || {
+    log "MAC-DEPLOY-SKIPPED  runtime worktree has tracked changes; copies not checked this tick"
+    return 0
+  }
+  if ! perl -e 'alarm 400; exec @ARGV' /opt/homebrew/bin/python3 -I \
+      "$RUNTIME/scripts/mac-deploy.py" run --repo "$RUNTIME" >/dev/null 2>>"$LOG"; then
+    log "MAC-DEPLOY-FAILED  see ~/.fleet-deploy/deploy.log; the next tick retries"
+  fi
+}
+
 main() {
   mkdir -p "$(dirname "$LOG")" "$STATE_DIR"
   [ -e "$PAUSE_FILE" ] && exit 0
@@ -197,9 +220,13 @@ main() {
   local old new
   old="$(rgit rev-parse HEAD 2>/dev/null)" || { log "ERROR  cannot read HEAD"; exit 1; }
   new="$(rgit rev-parse origin/main 2>/dev/null)" || { log "ERROR  cannot read origin/main"; exit 1; }
-  [ "$old" = "$new" ] && exit 0
+  if [ "$old" = "$new" ]; then
+    deploy_tick
+    exit 0
+  fi
 
   if [ "$new" = "$(cat "$BAD_FILE" 2>/dev/null)" ]; then
+    deploy_tick
     exit 0   # already tried, failed the smoke test and rolled back; wait for origin/main to move
   fi
 
@@ -244,6 +271,8 @@ main() {
   if printf '%s\n' "$changed" | grep -Eq "$PLUGIN_RE"; then
     log "PLUGIN-CHANGED  the Claude plugin source moved; refresh with: claude plugin marketplace update afc"
   fi
+
+  deploy_tick
 
 }
 

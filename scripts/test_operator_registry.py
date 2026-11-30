@@ -137,11 +137,20 @@ class RegistryTest(unittest.TestCase):
         c = self.reg.resolve_or_register(ident(native="n3"))
         self.assertEqual(c["label"], "CC")  # unused pairs have fewer past issues than released AA.
 
-    def test_label_exhaustion(self):
+    def test_a_saturated_pair_space_issues_the_next_generation_of_one_pair(self):
+        # Every doubled pair is live:  the next chat takes the next generation of the pair
+        # issued the fewest times (all of them once, so the alphabetically earliest), and
+        # no live chat is closed to make room.
         for i in range(26):
             self.reg.resolve_or_register(ident(native=f"n{i}"))
-        with self.assertRaises(R.LabelExhausted):
-            self.reg.resolve_or_register(ident(native="n26"))
+        again = self.reg.resolve_or_register(ident(native="n26"))
+        self.assertEqual((again["label"], again["generation"]), ("AA", 2))
+        holders = self.reg._conn.execute(
+            "SELECT letter, COUNT(*) AS n FROM alias_assignments"
+            " WHERE platform = 'zulip' AND retired_at IS NULL GROUP BY letter"
+        ).fetchall()
+        self.assertEqual(len(holders), 26)
+        self.assertEqual(max(int(row[1]) for row in holders), 2)
 
     def test_a_pair_closed_without_retiring_its_alias_is_reissued(self):
         # A session closed by direct SQL (closed_at set, its alias never retired)
@@ -328,17 +337,25 @@ class RegistryTest(unittest.TestCase):
             [(a["label"], a["generation"]) for a in again], [("AA", 2), ("BB", 2), ("CC", 2)]
         )
 
-    def test_exhaustion_is_always_the_pair_space_and_names_the_limit(self):
+    def test_a_saturated_space_issues_a_generation_and_a_full_child_row_is_refused(self):
         with mock.patch.dict(R.LETTER_SPACES, {"single": ("A",), "double": ("AA",)}):
             self.reg.resolve_or_register(ident(platform="claude", native="n-1"))
-            with self.assertRaises(R.LabelExhausted) as one:
-                self.reg.resolve_or_register(ident(platform="claude", native="n-3"))
-            with self.assertRaises(R.LabelExhausted) as two:
+            # The pair space is full, so the next chat takes the next generation of it.
+            again = self.reg.resolve_or_register(ident(platform="claude", native="n-3"))
+            self.assertEqual((again["label"], again["generation"]), ("AA", 2))
+            # A subthread stays in its parent's row:  a row with no free pair left is a
+            # refusal, and it names the pair space and the row's capacity.
+            with self.assertRaises(R.LabelExhausted) as caught:
                 self.reg.resolve_or_register(
-                    ident(platform="claude", native="n-4", letter_space="single")
+                    ident(
+                        platform="claude",
+                        native="n-4",
+                        letter_space="single",
+                        parent_letter="AA",
+                    )
                 )
-        self.assertEqual((one.exception.space, two.exception.space), ("double", "double"))
-        self.assertEqual(one.exception.limit, 1)
+        self.assertEqual(caught.exception.space, "double")
+        self.assertEqual(caught.exception.limit, 0)
 
     def test_a_pick_that_is_not_known_is_refused(self):
         with self.assertRaises(ValueError) as caught:
@@ -382,7 +399,7 @@ class RegistryTest(unittest.TestCase):
             code = R.main(base + ["--session-id", "thread-0001"])
         self.assertEqual(code, 2)
         self.assertEqual(json.loads(out.getvalue())["code"], "not_configured")
-        # Direct register_session still enforces LabelsExhausted.
+        # Direct register_session issues the next generation of the pair when the space is full.
         with mock.patch.dict(R.LETTER_SPACES, {"double": ("AA",)}):
             first = R.register_session(
                 self.db,
@@ -397,20 +414,19 @@ class RegistryTest(unittest.TestCase):
                 issuer=R.ISSUER_OPERATOR,
             )
             self.assertEqual(first["label"], "AA")
-            with self.assertRaises(R.LabelExhausted) as ctx:
-                R.register_session(
-                    self.db,
-                    platform="botfleet",
-                    verified_host="mac",
-                    profile_scope="default",
-                    native_session_id="thread-0002",
-                    seat="BF-BUILDER",
-                    source="test",
-                    letter_space="double",
-                    letter_pick="oldest",
-                    issuer=R.ISSUER_OPERATOR,
-                )
-            self.assertIn("1 letters are active", str(ctx.exception))
+            second = R.register_session(
+                self.db,
+                platform="botfleet",
+                verified_host="mac",
+                profile_scope="default",
+                native_session_id="thread-0002",
+                seat="BF-BUILDER",
+                source="test",
+                letter_space="double",
+                letter_pick="oldest",
+                issuer=R.ISSUER_OPERATOR,
+            )
+            self.assertEqual((second["label"], second["generation"]), ("AA", 2))
 
     def test_reopen_gives_a_chat_its_own_pair_back_as_the_same_generation(self):
         pair = self._pair("n-1", "oldest")
@@ -481,10 +497,11 @@ class RegistryTest(unittest.TestCase):
 
     def test_a_main_chat_never_takes_a_non_doubled_pair_even_when_every_doubled_one_is_live(self):
         self.assertEqual(self._labels(["n-%d" % i for i in range(26)])[-1], "ZZ")
-        # All 26 live:  LabelExhausted, no spill into AB, AC ... ("ok just refuse actually is fine")
-        with self.assertRaises(R.LabelExhausted) as caught:
-            self._pair("x-1", "primary")
-        self.assertEqual(caught.exception.space, "double")
+        # All 26 live:  the next chat takes the next generation of a doubled pair, and
+        # never spills into AB, AC ...
+        again = self._pair("x-1", "primary")
+        self.assertEqual((again["label"], again["generation"]), ("AA", 2))
+        self.assertNotIn(again["label"], ("AB", "AC", "BA"))
 
     def test_neither_a_pick_nor_a_space_gives_a_single_letter(self):
         labels = [
@@ -912,13 +929,20 @@ class RegistryTest(unittest.TestCase):
             # AA.2 was another chat's, so the returning chat is lettered by the rule:  BB.2.
             self.assertEqual(self.reg.reopen(first["record_id"]), ("BB", 2, "AA"))
 
-    def test_ok_just_refuse_when_all_26_doubled_pairs_are_live(self):
+    def test_a_saturated_pair_space_issues_the_next_generation_instead_of_refusing(self):
         self._issue("g1", 26)
-        with self.assertRaises(R.LabelExhausted) as caught:
-            self._seat_pair("one-too-many")
-        self.assertEqual(caught.exception.space, "double")
-        self.assertIn("'muse'", str(caught.exception))
-        self.assertIn("at most 26 live main chats", str(caught.exception))
+        again = self._seat_pair("one-too-many")
+        self.assertEqual((again["label"], again["generation"]), ("AA", 2))
+        # Nothing was closed to make room:  AA holds two live chats and every other
+        # pair still holds its one.
+        live = dict(
+            self.reg._conn.execute(
+                "SELECT letter, COUNT(*) FROM alias_assignments"
+                " WHERE platform = 'muse' AND retired_at IS NULL GROUP BY letter"
+            ).fetchall()
+        )
+        self.assertEqual(len(live), 26)
+        self.assertEqual(live.get("AA"), 2)
         self._close_native("g1-12")  # MM.1 archived:  the next chat takes it
         self.assertEqual(self._labelled(self._issue("after", 1)), [("MM", 2)])
 
@@ -2328,8 +2352,11 @@ class SessionIssuesTest(unittest.TestCase):
         conn = sqlite3.connect(self.db)
         try:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], 1)
+            # The writer stamped the current schema version, which the live-pair
+            # index migration moves to.
             self.assertEqual(
-                conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 5
+                conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0],
+                R.SCHEMA_VERSION,
             )
         finally:
             conn.close()
