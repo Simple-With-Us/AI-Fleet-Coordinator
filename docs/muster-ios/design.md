@@ -59,8 +59,7 @@ pull request it names.
 **What this does not change.**  The architecture, the threat model, the trust list and its
 OPEN reopen rule, the hub, the server route, the guarded-control classes, the seven milestones
 and every owner question are as revision 9 left them.  The reopen machinery (spec section
-17A) is still OPEN and still gates Milestone 5.  Three owner questions are added (3.2, 3.3 and
-the note on the menu's health count), because the panels and the menu that arrived since
+17A) is still OPEN and still gates Milestone 5.  Two owner questions are added (3.2 and 3.3), because the panels and the menu that arrived since
 revision 9 raise decisions the earlier revision could not.
 
 ## What I Read
@@ -555,7 +554,7 @@ The rest of the extraction with no Mac behaviour change;  `FleetGrid`, `FleetCon
 
 ### Milestone 3:  Every Panel, Read-Only (Questions 3.1 to 3.3)
 
-The remaining panels, which now include Operator, App Processes and Bearers, the iPad sidebar,
+The remaining panels, which now include Operator, App Processes and Bearers, the iPad sidebar, `refresh-fleet-view`, `refresh-controls`, `refresh-recall`, the server's lanes-only `fleet-view` timer, BB's reducer with both transports (the reducer emits no titles;  PR 1479), the README's iOS column.  M, L.
 
 ### Milestone 4:  Alerts And Widgets (Questions 4.1 to 4.3)
 
