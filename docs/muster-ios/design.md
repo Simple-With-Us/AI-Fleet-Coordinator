@@ -41,7 +41,7 @@ pull request it names.
    The Mac) and the server section four (Services, Platform Bridges, Timers, Apps On The
    Server), each sorting its problem rows first, and the top level no longer lists loose
    service rows.  The menu reads a third report file, the Mac LaunchAgents report, refreshed
-   every minute, and a new **Open Background Agents** command opens that panel.
+   every five minutes, and a new **Open Background Agents** command opens that panel.
 3. **The Mac's health signal gained a count.**  Since PR 2673 the Mac's health also counts
    drifted background agents, so a drifted agent can turn the menu bar to attention.  The
    phone's Mac card and widget summary carry that count too.
@@ -49,8 +49,9 @@ pull request it names.
    Muster's pm2 registry went from twelve entries to eleven and its keep-running policies from
    five to four;  in the pm2 ecosystem the seat MCP server is replaced by simple-tools-mcp and
    recall-api, and the Mac's process-watch expectations and orphan-cleanup tables no longer
-   carry it or the standalone `grok-acp`.  Muster's own Services panel reads the `botfleet-mcp`
-   adapter's health, which is unchanged, so no phone reading changes with this.
+   carry it or the standalone `grok-acp`.  The phone's Services reading shows the delta:
+   one fewer service row, since the panel's rows are built from `FleetServiceRegistry.all`,
+   and one policy no longer keep-running, since its policies come from `ServicePolicyTable`.
 5. **The waits this design recorded for PR 1477 are gone.**  PR 1477 merged on November 8,
    2026 as `3870378e`.  It had edited `MusterNavigation` (`MusterDestination`), `FleetGrid`,
    `FleetConfigContract` and `MiniMaxSurface`;  all four now move as they stand, and
@@ -94,13 +95,13 @@ Services reads every two minutes app-wide;  the engine runs at launch, on watche
 | `/usr/bin/python3 -m fleet_config status --json --no-doctor`, `apply SEAT KIND --plan/--yes` | Local command | The Mac, from the trusted checkout | Overview, Compliance Grid, Seat Setup, Drift History |
 | `fleet-view status --json` (git in each lane, `gh`, `simple-board list`) | Local command, reaches GitHub and Linear | The Mac | Apps & Work |
 | `simple-chat muster-service users` and `last-post`, as the Operator bot | Local command;  each run fetches the Operator credential from Infisical `/zulip_operator`, then sends `users/me` and one read | The Mac | Seats (last post) |
-| `simple-chat daemon status --json`, `pause`, `resume`, `reload`, `check-config`, `test-wake` | Local command, no plan mode | The Mac | Operator |
+| `server pause`, `server pause-wakes`, `server resume`, `server test-wake` | Server verb via `fleet-ops-ctl`, plan + Touch ID | The server | Operator |
 | `python3 -m fleet_knobs status --json --values`, `set`, `unset` | Local command, reaches Infisical at `/`.  Muster passes neither `FLEET_KNOBS_WRITE_TOKEN` nor `FLEET_KNOBS_INFISICAL_TOKEN` (`EngineRunner.swift:150-162`), so from Muster a status read resolves to the last-known-good copy and a write refuses | The Mac | Controls |
 | a scoped Infisical read (`fleet_infisical`), names only | Local client, reaches Infisical | The Mac | Controls, Recall Settings, a BotFleet host token |
 | `node` (pm2), `/bin/launchctl list/print` | Local command | The Mac | Services, menu |
 | `python3 scripts/fleet-ops-control.py mac|pm2 ...` | Local command | The Mac | Services, Background Agents, menu |
 | `python3 scripts/fleet_seat_inventory.py` | Local command | The Mac | Seat Setup |
-| `~/.simple-tools/listener/status.json`, `listener.toml`, `pause.json`, wake pins, `wakes.jsonl` | Local file | The Mac | Seats (sessions, listener state, quota), Operator |
+| `~/.simple-tools/listener/status.json`, `listener.toml`, `pause.json`, wake pins, `wakes.jsonl` | Local file | The Mac | Seats (sessions, listener state, quota) |
 | `~/.simple-tools/listener/knobs.jsonl` | Local file, the knob writer's audit | The Mac | Nothing in Muster today |
 | `~/.local/state/fleet-tools/report.json`, `worker-health.json` | Local file | The Mac | Tools And Worker Health |
 | `~/.local/state/fleet-tools/server-status.json` | Local file, copied every 15 minutes from jay's report on the server | The Mac | Server Status, Overview, menu |
@@ -169,7 +170,7 @@ Same means the phone shows and does what the Mac does.  Adapted means the same 
 | --- | --- | --- |
 | `Mac OK · Server OK` | Adapted (M4) | Widgets, same words, same code.  Since PR 2673 the Mac's health signal also counts drifted background agents, so the phone's Mac card carries one more count than it did in revision 9.  |
 | The Mac's three submenus (Core Services, Platform Bridges, Background Agents On The Mac) and the server's four (Services, Platform Bridges, Timers, Apps On The Server) | Adapted (M4) | The menu's own grouping is the Mac's, so the phone's widget summary and the Overview counts use the same categories:  a core service, a platform bridge, a Mac background agent, a server service, a server bridge, a server timer or a server app.  A problem row sorts to the top inside its own submenu, and the phone says the same.  |
-| Open Background Agents | Adapted (M1) | A read request to the Mac, like Ask The Mac Now.  |
+| Open Background Agents | Adapted (M3) | Navigation to the Background Agents panel; the command emits `.openBackgroundAgents` which `DriftMenuBar` answers with `MusterWindow.show(.macAgents)`.  |
 | Check The Mac Again | Adapted (M1) | Ask The Mac Now:  a `refresh-cheap` read request.  |
 | Ask The Server Now | Adapted | Until M5, when the server last answered, from the `resource-status` spool reading.  From M5, the Mac's probe (`resource-status --plan`) on request.  |
 | Timers On The Server, Fetch From The Server Again | Same (M5, M6) | With Face ID.  |
@@ -459,7 +460,7 @@ Each row:  time, device id, request or job id, host, class (read request, read j
 1. **Overview**:  both place cards, the verdict, counts, recent drift, action in flight, revocation delivery state;  a gear opens Settings.
 2. **The Mac**:  Services, Background Agents, Compliance Grid, Drift History, Seat Setup, About This Mac.
 3. **The Server**:  Server Status, Operator, Resource Limits, Server Updates.
-4. **The Fleet**:  Apps & Work, Seats, Controls, Tools And Worker Health, App Processes, Virtual Machines, Bearers, Action History.
+4. **The Fleet**:  Apps & Work, Seats, Controls, Tools And Worker Health, App Processes, Virtual Machines, Bearers.
 5. **Actions**:  in flight, approvals waiting, trust changes waiting, Action History.
 
 Each tab is a `NavigationStack`;  every screen carries the Mac's place badge and source line, with "Reported by the server", "Reported by the Operator" or "Reported by the hub" where it applies.  On iPad, `TabView` with `.sidebarAdaptable`.  Screens arrive by milestone (section 1).
@@ -703,7 +704,7 @@ Everything still undecided or unchecked, in one place, each with an owner (AA is
 | 20 | The paths of `muster-pub`'s stored list and `muster-agent trust-status`'s output (spec 17B.6) | AA | M1 |
 | 21 | After the wake ruling, whether the listener keeps its model setting and the `claude` and `openrouter` wake kinds, and what `usdPerDay` bounds | BB | M3 (display), M6 (caps) |
 
-Closed since revision 8:  BB's answers settle the plan commands and audit field names (old rows 1 and 2, now spec sections 4 and 14);  PR 1469 merged at 5:35 PM (old row 10).  PR 1477 merged on November 8, 2026 (old row 11).  Closed in revision 10:  the seat MCP server and the standalone `grok-acp` are retired, so Muster's pm2 registry is eleven entries and its keep-running policies four, and the phone's Services readings name recall-api and simple-tools-mcp.
+Closed since revision 8:  BB's answers settle the plan commands and audit field names (old rows 1 and 2, now spec sections 4 and 14);  PR 1469 merged at 5:35 PM (old row 10).  PR 1477 merged on November 8, 2026 (old row 11).  Closed in revision 10:  the seat MCP server and the standalone `grok-acp` are retired, so Muster's pm2 registry is eleven entries and its keep-running policies four;  `recall-api` and `simple-tools-mcp` appear only in the pm2 ecosystem file, not in Muster's Services list, which reads the `botfleet-mcp` adapter's health, so no phone reading changes.
 
 ## Not Verified
 
