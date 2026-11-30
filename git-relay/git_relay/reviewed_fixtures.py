@@ -106,6 +106,13 @@ _REVIEWED_FIXTURES = frozenset(
         ),
         (
             "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/simple_tools/tests/test_outgoing_webhook.py",
+            # Composed email-wake cutover bytes (listener sender classes, #2671 edits).
+            # Line 82 holds a synthetic payload token, byte-identical on main.
+            "142e79875633131918f03369129a5e2278987908d43834885ca12cd774d36628",
+        ),
+        (
+            "Simple-With-Us/AI-Fleet-Coordinator",
             "scripts/test-lark-mm-bridge.py",
             "f94d6ecb794baab74b2d43c97b7cf5efd8aab0e76bc42e2a6224eb2f4ddb5535",
         ),
