@@ -128,14 +128,14 @@ def _zulip_shaped(token: str) -> bool:
 # The separate routine checker fallback intentionally remains stricter.
 _SOURCE_RHS = re.compile(
     r"(?:process\.env\.[A-Z][A-Z0-9_]*|import\.meta\.env\.[A-Z][A-Z0-9_]*)"
-    r"(?= *[;,)\n]| *$)"
+    r"(?= *[;,)\n]| *\r?$)"
 )
 
 
 # A complete, unquoted dotted identifier chain (a property access or a call
 # target) is a source expression, not a stored literal.  Bare runs, quoted
 # values, env-prefixed forms and lowercase-only chains remain candidates.
-_DOTTED_RHS = re.compile(r"[A-Za-z_$]+(?:\.[A-Za-z_$]+)+(?= *[;(),\n]| *$)")
+_DOTTED_RHS = re.compile(r"[A-Za-z_$]+(?:\.[A-Za-z_$]+)+(?= *[;(),\n]| *\r?$)")
 
 
 # An object-literal or struct field (`key: owner.camelName,`) in a source file

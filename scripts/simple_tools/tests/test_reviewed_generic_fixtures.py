@@ -83,6 +83,15 @@ class ReviewedGenericTests(unittest.TestCase):
         ):
             self.assertIsNone(secretscan.scan_file(repo, "ios/App/View.swift", body), body)
 
+    def test_crlf_plain_assignments_are_source_expressions(self):
+        repo, path, _digest = next(iter(secretscan._REVIEWED_GENERIC_FIXTURES))
+        for body in (
+            "const token = ses" + "sion.api" + "Token\r\n",
+            "token = process.env" + ".FOO_TOKEN_VALUE\r\n",
+        ):
+            self.assertIsNone(secretscan.scan_file(repo, "ios/App/View.swift", body), body)
+        self.assertIsNotNone(secretscan.scan_file(repo, "ios/App/View.swift", "token = " + "a" * 24 + "\r\n"))
+
     def test_object_field_form_still_refuses_literals_and_raw_text(self):
         repo, path, _digest = next(iter(secretscan._REVIEWED_GENERIC_FIXTURES))
         for body in (
