@@ -552,7 +552,11 @@ class SeatRunner:
         """Zulip bot_type per active bot user in the realm list:  the router's sender classification
         is a positive match on this type alone (owner 2026-11-28).  A bot whose record omits the
         type counts as generic, as fleet_bot_ids has always assumed;  people, deactivated bots and
-        unknown ids have no entry, so they match no sender class."""
+        unknown ids have no entry, so they match no sender class.  Cached until the user list
+        changes (users_version), so classification does not rescan the roster per message."""
+        cache = getattr(self, "_bot_type_cache", None)
+        if cache is not None and cache[0] == self.users_version:
+            return cache[1]
         found: dict[int, int] = {}
         for uid, user in self.users.items():
             if not user.get("is_bot") or user.get("is_active", True) is False:
@@ -563,6 +567,7 @@ class SeatRunner:
                 if isinstance(bot_type, int) and not isinstance(bot_type, bool)
                 else R.GENERIC_BOT
             )
+        self._bot_type_cache = (self.users_version, found)
         return found
 
     def disconnect(self) -> None:
@@ -2159,6 +2164,7 @@ class Daemon:
             owner_user_id=cfg.owner_user_id,
             owner_clients=cfg.owner_clients,
             bot_types=runner.bot_type_map(),
+            eligible_user_ids=cfg.eligible_user_ids,
             is_bot=runner.is_bot_map(),
             now=self.clock.time(),
             stale_after=cfg.stale_after,
