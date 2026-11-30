@@ -624,7 +624,7 @@ def check_recall(home: str, env: Mapping[str, str]) -> list[Finding]:
             elif isinstance(exc, UnicodeError):
                 problem = "settings.json is not valid UTF-8"
             else:
-                problem = "settings.json is not readable (%s)" % exc.strerror
+                problem = "settings.json is not readable (%s)" % (exc.strerror or str(exc))
             findings.append(
                 Finding(
                     "recall-hooks",

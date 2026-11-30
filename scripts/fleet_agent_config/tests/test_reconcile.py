@@ -435,6 +435,25 @@ class ManagedRecallTests(TempHome):
         self.assertNotIn("not valid JSON", detail)
         self.assertIn("not readable", detail)
 
+    def test_oserror_without_strerror_falls_back_to_the_exception_text(self) -> None:
+        self._write_bin_recall(self._managed_wrapper)
+        (self.home / ".claude").mkdir()
+        settings = self.home / ".claude" / "settings.json"
+        settings.write_text("{}", encoding="utf-8")
+        original_open = open
+
+        def unreadable(path, *args, **kwargs):
+            if os.fspath(path) == str(settings):
+                raise OSError("simulated read failure")
+            return original_open(path, *args, **kwargs)
+
+        with mock.patch("builtins.open", side_effect=unreadable):
+            result = reconcile(str(self.home))
+        self.assertEqual(self.status(result, "recall-hooks", "claude"), "refused")
+        detail = [i for i in result.findings if i.surface == "recall-hooks"][0].detail
+        self.assertIn("simulated read failure", detail)
+        self.assertNotIn("None", detail)
+
     def test_a_settings_file_that_is_not_utf8_says_so(self) -> None:
         self._write_bin_recall(self._managed_wrapper)
         (self.home / ".claude").mkdir()
