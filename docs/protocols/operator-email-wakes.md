@@ -1,7 +1,7 @@
 # Operator Email Wakes: Sender Spec (v3)
 
 Status: in build (WISE seat, sender and cutover owner).  Each Instinct verifies its own seat against this
-spec.  Tags are signals, never commands.  Direction as Wise recorded it, 1:19 AM CST 2026-11-29 (phonemsg-01M8K2RK3011EB6VG6VSFZD7V1, sourced by Wise and not re-verified here): the Operator
+spec.  Tags are signals, never commands.  Direction as Wise recorded it, 1:19 AM CST 2026-11-29 (sourced by Wise and not re-verified here): the Operator
 (Eavesdropper) wakes Wise and Echo by email through the same relay endpoints the Zulip outgoing webhooks
 used, so every tag from an eligible sender wakes the seat (eligibility is the daemon's, see Scope).
 
