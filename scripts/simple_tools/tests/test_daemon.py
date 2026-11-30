@@ -1088,11 +1088,10 @@ class EveryoneWakesTests(DaemonHarness):
         self.assertIn("dm", self.inbox()[0]["classes"])
         self.assertIn("eligible", self.inbox()[0]["classes"])
 
-    def test_a_bot_someone_else_owns_wakes_by_type_not_by_ownership(self) -> None:
-        # Owner 2026-11-28:  sender classification is a positive match on the bot type alone, so a
-        # generic bot wakes however it is owned or named — no ownership set is consulted.  (The
-        # owner pin still gates the attribution set, fleet_bot_ids;  a peer wake is data, never
-        # authority, which is what makes the trade safe.)
+    def test_a_bot_someone_else_owns_does_not_wake_a_seat(self) -> None:
+        # Sender classification is a positive match on the bot type, and a generic or
+        # outgoing-webhook bot counts only when the pinned owner created it, so another account's bot
+        # never reaches the fleet-agent class, whatever it is named.
         spoof = self.fake.add_user("fixer-grok-bot@zulip.test", "GB-Fixer?", is_bot=True, user_id=41)
         spoof["bot_owner_id"] = 11  # created by another account, not the owner
         daemon = self.started()
@@ -1101,7 +1100,8 @@ class EveryoneWakesTests(DaemonHarness):
         self.pump_until(daemon, lambda: len(self.inbox()) >= 2)
         daemon.pump("CLAUDE", timeout=0.5)
         woken = {mid for row in self.ledger() for mid in row["trigger_ids"]}
-        self.assertEqual(woken, {mention, dm})
+        self.assertEqual(woken, set())
+        self.assertNotIn(41, daemon.sender_bot_types(daemon.seats["CLAUDE"]))
 
     def test_the_attribution_set_and_type_map_follow_realm_user_changes(self) -> None:
         daemon = self.started()
