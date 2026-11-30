@@ -190,8 +190,12 @@ class Objects(unittest.TestCase):
             # The provider's own refusal, which carries its status.
             Refusing(row),
             # The relay's own size refusal, which carries status 0 and a code.
-            Refusing(row, status=0, message="github response exceeded 1 MiB bound",
-                     code="response_too_large"),
+            Refusing(
+                row,
+                status=0,
+                message="github response exceeded 1 MiB bound",
+                code="response_too_large",
+            ),
         ):
             c = refused
             out = self.handle(c, "wf_git_commit_get").run(
@@ -234,8 +238,9 @@ class Objects(unittest.TestCase):
 
         # The REST-shaped read answers the same way, so no commit read is left
         # refusing a commit that the provider holds.
-        c = Refusing(row, status=0, message="github response exceeded 1 MiB bound",
-                     code="response_too_large")
+        c = Refusing(
+            row, status=0, message="github response exceeded 1 MiB bound", code="response_too_large"
+        )
         out = self.handle(c, "wf_commit_get").run("wf_commit_get", {"repo": REPO, "sha": SHA})
         self.assertEqual(out["commit"]["sha"], SHA)
         self.assertEqual(out["commit"]["commit"]["message"], "hi")
@@ -246,9 +251,7 @@ class Objects(unittest.TestCase):
         # route, so one call is all that happens.
         c = Refusing(row, status=0, message="connection failed")
         with self.assertRaises(RelayGitHubError):
-            self.handle(c, "wf_git_commit_get").run(
-                "wf_git_commit_get", {"repo": REPO, "sha": SHA}
-            )
+            self.handle(c, "wf_git_commit_get").run("wf_git_commit_get", {"repo": REPO, "sha": SHA})
         self.assertEqual(len(c.calls), 1)
 
     def test_commit_message_secret_refusal_and_fips_content_address_flag(self):
