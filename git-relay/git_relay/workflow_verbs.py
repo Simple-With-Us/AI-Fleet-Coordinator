@@ -5723,7 +5723,22 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             ),
         )
         sha = _sha(args, "sha")
-        data = self._get(f"/repos/{repo}/commits/{sha}")
+        try:
+            data = self._get(f"/repos/{repo}/commits/{sha}")
+        except RelayGitHubError as exc:
+            # The same provider refusal as the bounded read (AFC-933):  the commit
+            # object exists, so its fields are read from the git database.  A
+            # transport failure is not a refusal and is never retried here.
+            if exc.status < 400:
+                raise
+            row = self._commit_from_git_database(repo, sha)["commit"]
+            return {
+                "commit": {
+                    "sha": row["sha"],
+                    "commit": {"message": row["message"]},
+                    "parents": [{"sha": parent} for parent in row["parents"]],
+                }
+            }
         return {"commit": _obj(data)}
 
     def wf_compare(self, repo, args):
@@ -8017,7 +8032,17 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
         # object and are out of this verb's contract.
         _only(args, ("repo", "sha"))
         sha = _sha(args, "sha")
-        result = self._get(f"/repos/{repo}/commits/{sha}")
+        try:
+            result = self._get(f"/repos/{repo}/commits/{sha}")
+        except RelayGitHubError as exc:
+            # GitHub renders a commit's diff against its first parent and refuses a
+            # commit whose diff is too large for it to show.  The commit object is
+            # fine, so the same fields are read from the git database, which
+            # answers them without a diff (AFC-933).  A transport failure is not a
+            # refusal and is never retried here.
+            if exc.status < 400:
+                raise
+            return self._commit_from_git_database(repo, sha)
         core = result.get("commit") if isinstance(result, dict) else None
         if isinstance(result, dict) and (
             isinstance(core, dict)
@@ -8090,6 +8115,74 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
                 "committer": native("committer"),
                 "author_account": account("author"),
                 "committer_account": account("committer"),
+            }
+        }
+
+    def _commit_from_git_database(self, repo, sha):
+        """Read a commit's metadata from the git database, which answers without a diff.
+
+        GitHub's commits endpoint renders a commit's diff against its first parent and
+        refuses a commit whose diff is too large for it to show.  The commit object is
+        fine, so the same fields are read from the git database, which answers them
+        without a diff.  The database carries no provider account, so the account is
+        reported as the unknown it is (AFC-933).  When the database refuses the sha as
+        well, the upstream refusal stands: nothing here invents a commit.
+        """
+        try:
+            data = self._get(f"/repos/{repo}/git/commits/{sha}")
+        except RelayGitHubError as exc:
+            # The database is the authority on the object, so its refusal is the
+            # answer: nothing here invents a commit.
+            raise exc from None
+        tree = data.get("tree") if isinstance(data, dict) else None
+        if (
+            not isinstance(data, dict)
+            or data.get("sha") != sha
+            or not isinstance(tree, dict)
+            or not isinstance(tree.get("sha"), str)
+            or not _SHA.fullmatch(tree["sha"])
+            or not isinstance(data.get("message"), str)
+            or len(data["message"].encode("utf-8")) > 32768
+            or not isinstance(data.get("parents"), list)
+            or len(data["parents"]) > 20
+        ):
+            raise RelayGitHubError(502, "git commit receipt unsupported or unverifiable")
+        parents = []
+        for value in data["parents"]:
+            if (
+                not isinstance(value, dict)
+                or not isinstance(value.get("sha"), str)
+                or not _SHA.fullmatch(value["sha"])
+            ):
+                raise RelayGitHubError(502, "git commit parent unverifiable")
+            parents.append(value["sha"])
+        if find_secret(data["message"]) or re.search(PROVIDER_PATTERN, data["message"]):
+            raise Refused("credential-shaped commit message refused")
+
+        def native(part):
+            who = data.get(part)
+            if (
+                not isinstance(who, dict)
+                or not isinstance(who.get("name"), str)
+                or len(who["name"]) > 256
+                or not isinstance(who.get("email"), str)
+                or len(who["email"]) > 256
+                or not isinstance(who.get("date"), str)
+                or len(who["date"]) > 100
+            ):
+                raise RelayGitHubError(502, "git commit author unverifiable")
+            return {"name": who["name"], "email": who["email"], "date": who["date"]}
+
+        return {
+            "commit": {
+                "sha": sha,
+                "tree_sha": tree["sha"],
+                "parents": parents,
+                "message": data["message"],
+                "author": native("author"),
+                "committer": native("committer"),
+                "author_account": None,
+                "committer_account": None,
             }
         }
 
