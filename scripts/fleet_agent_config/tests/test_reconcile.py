@@ -413,6 +413,35 @@ class ManagedRecallTests(TempHome):
         self.assertEqual(finding, "refused")
         self.assertFalse(result.ok, result.summary())
 
+    def test_an_unreadable_settings_file_says_so_and_not_that_the_json_is_bad(self) -> None:
+        """A settings.json that cannot be opened is a permission or a race, not
+        a JSON syntax error, so the detail must name the cause."""
+        self._write_bin_recall(self._managed_wrapper)
+        (self.home / ".claude").mkdir()
+        settings = self.home / ".claude" / "settings.json"
+        settings.write_text("{}", encoding="utf-8")
+        settings.chmod(0o000)
+        self.addCleanup(settings.chmod, 0o600)
+        try:
+            result = reconcile(str(self.home))
+        except PermissionError:
+            self.skipTest("this user can read a file with no permissions")
+        finding = self.status(result, "recall-hooks", "claude")
+        self.assertEqual(finding, "refused")
+        detail = [i for i in result.findings if i.surface == "recall-hooks"][0].detail
+        self.assertNotIn("not valid JSON", detail)
+        self.assertIn("not readable", detail)
+
+    def test_a_settings_file_that_is_not_utf8_says_so(self) -> None:
+        self._write_bin_recall(self._managed_wrapper)
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude" / "settings.json").write_bytes(b"\xff\xfe not utf-8")
+        result = reconcile(str(self.home))
+        finding = self.status(result, "recall-hooks", "claude")
+        self.assertEqual(finding, "refused")
+        detail = [i for i in result.findings if i.surface == "recall-hooks"][0].detail
+        self.assertIn("not valid UTF-8", detail)
+
     def test_settings_json_hooks_that_are_not_an_object_are_refused_when_managed(self) -> None:
         self._write_bin_recall(self._managed_wrapper)
         (self.home / ".claude").mkdir()

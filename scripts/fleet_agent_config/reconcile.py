@@ -613,16 +613,24 @@ def check_recall(home: str, env: Mapping[str, str]) -> list[Finding]:
             with open(settings, encoding="utf-8") as handle:
                 raw = handle.read()
             data = json.loads(raw) if raw.strip() else {}
-        except (OSError, UnicodeError, json.JSONDecodeError):
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             # A settings.json that cannot be read breaks every hook on the host,
             # not only the recall ones, so the managed wrapper must not hide it
             # behind its own detail: it stays refused with the real diagnosis.
+            # The diagnosis names the cause, so the operator is not sent to
+            # rewrite valid JSON when the file is unreadable or not UTF-8.
+            if isinstance(exc, json.JSONDecodeError):
+                problem = "settings.json is not valid JSON"
+            elif isinstance(exc, UnicodeError):
+                problem = "settings.json is not valid UTF-8"
+            else:
+                problem = "settings.json is not readable (%s)" % exc.strerror
             findings.append(
                 Finding(
                     "recall-hooks",
                     "claude",
                     "refused",
-                    "settings.json is not valid JSON",
+                    problem,
                 )
             )
             if missing and not managed:
