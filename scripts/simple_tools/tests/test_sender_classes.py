@@ -153,5 +153,18 @@ class OperatorClassTests(unittest.TestCase):
         self.assertEqual(d.wake, "peer")
 
 
+class PinnedSenderTests(unittest.TestCase):
+    def test_a_pinned_eligible_user_id_still_wakes_without_a_bot_type_class(self) -> None:
+        # daemon.eligible_user_ids is still documented as the operator's extra pins, so a pinned id
+        # that matches no bot-type class (here a person's id) stays an eligible sender.
+        context = ctx(eligible_user_ids={888}, is_bot={888: False})
+        c, d = R.route(msg(sender=888, content=DIRECT[0], flags=DIRECT[1]), ME, context, [])
+        self.assertTrue(c.eligible)
+        self.assertFalse(c.fleet_agent)
+        other = ctx(is_bot={889: False})
+        c, _ = R.route(msg(sender=889, content=DIRECT[0], flags=DIRECT[1]), ME, other, [])
+        self.assertFalse(c.eligible)
+
+
 if __name__ == "__main__":
     unittest.main()
