@@ -553,7 +553,7 @@ class SeatRunner:
 
     def bot_type_map(self) -> dict[int, int]:
         """Zulip bot_type per active bot user in the realm list:  the router's sender classification
-        is a positive match on this type alone (owner 2026-11-28).  A bot whose record omits the
+        is a positive match on this type alone (design of #2671).  A bot whose record omits the
         type counts as generic, as fleet_bot_ids has always assumed;  people, deactivated bots and
         unknown ids have no entry, so they match no sender class.  Cached until the user list
         changes (users_version), so classification does not rescan the roster per message."""
@@ -1175,7 +1175,7 @@ class Daemon:
     def _configure_outgoing_webhook(self) -> None:
         """Start the optional receiver, discovering each seat's token from the environment:  any
         held seat with ZULIP_OUTGOING_<CODE>_TOKEN set can be delivered for, and no seat list
-        gates it (owner 2026-11-28)."""
+        gates it."""
         old = self.outgoing_webhook_server
         self.outgoing_webhook_server = None
         if old is not None:
@@ -2223,7 +2223,7 @@ class Daemon:
         tags, owned by the owner), plus the optional eligible_user_ids pins.  This set attributes
         a post to its seat for the topic ledger (record_topic_post);  it no longer decides who may
         wake a seat — sender classification is a positive match on the sender's bot type alone
-        (router.classify, owner 2026-11-28).  Cached until the user list, the tags or the owner
+        (router.classify, design of #2671).  Cached until the user list, the tags or the owner
         pin changes."""
         key = (
             runner.users_version,
@@ -2241,12 +2241,33 @@ class Daemon:
             )
         return set(self.config.eligible_user_ids) | runner.fleet_cache[1]
 
+    def sender_bot_types(self, runner: SeatRunner) -> dict[int, int]:
+        """The bot types the router classifies by:  a generic or outgoing-webhook bot is kept only when
+        its Zulip `bot_owner_id` is the pinned owner (no owner pinned keeps none), so another account's
+        bot never reaches the fleet-agent class and cannot wake a seat.  The not-a-fleet-agent types
+        (incoming-webhook, embedded) need no owner, since they are never eligible.  Cached until the
+        user list or the owner pin changes."""
+        owner = int(self.config.owner_user_id or 0)
+        key = (runner.users_version, owner)
+        cached = getattr(runner, "_sender_types_cache", None)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        users = runner.users
+        types = {
+            uid: bot_type
+            for uid, bot_type in runner.bot_type_map().items()
+            if bot_type not in R.FLEET_AGENT_BOT_TYPES
+            or (owner and (users.get(uid) or {}).get("bot_owner_id") == owner)
+        }
+        runner._sender_types_cache = (key, types)
+        return types
+
     def context(self, runner: SeatRunner) -> R.Context:
         cfg = self.config
         return R.Context(
             owner_user_id=cfg.owner_user_id,
             owner_clients=cfg.owner_clients,
-            bot_types=runner.bot_type_map(),
+            bot_types=self.sender_bot_types(runner),
             eligible_user_ids=cfg.eligible_user_ids,
             is_bot=runner.is_bot_map(),
             now=self.clock.time(),
