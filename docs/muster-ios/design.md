@@ -96,6 +96,7 @@ Services reads every two minutes app-wide;  the engine runs at launch, on watche
 | `fleet-view status --json` (git in each lane, `gh`, `simple-board list`) | Local command, reaches GitHub and Linear | The Mac | Apps & Work |
 | `simple-chat muster-service users` and `last-post`, as the Operator bot | Local command;  each run fetches the Operator credential from Infisical `/zulip_operator`, then sends `users/me` and one read | The Mac | Seats (last post) |
 | `server pause`, `server pause-wakes`, `server resume`, `server test-wake` | Server verb via `fleet-ops-ctl`, plan + Touch ID | The server | Operator |
+| `server eavesdropper-status`, `server operator-sessions`, `server operator-wakes` | Server helper verbs, read-only | The server | Operator (status cards, sessions, wake history) |
 | `python3 -m fleet_knobs status --json --values`, `set`, `unset` | Local command, reaches Infisical at `/`.  Muster passes neither `FLEET_KNOBS_WRITE_TOKEN` nor `FLEET_KNOBS_INFISICAL_TOKEN` (`EngineRunner.swift:150-162`), so from Muster a status read resolves to the last-known-good copy and a write refuses | The Mac | Controls |
 | a scoped Infisical read (`fleet_infisical`), names only | Local client, reaches Infisical | The Mac | Controls, Recall Settings, a BotFleet host token |
 | `node` (pm2), `/bin/launchctl list/print` | Local command | The Mac | Services, menu |
