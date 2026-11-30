@@ -381,9 +381,9 @@ def seat_env_names(seat, sub):
     webhook name Infisical holds for a Grok or BotFleet bot."""
     code = env_code(seat)
     if sub == "url_env":
-        return (code + "_ROUTINE_URL", "ZULIP_ALERT_%s_ENDPOINT" % code)
+        return (code + "_ROUTINE_URL", "ZULIP_ALERT_%s_ENDPOINT" % code, code + "_WEBHOOK_URL")
     if sub == "key_env":
-        return (code + "_ROUTINE_KEY", "ZULIP_ALERT_%s_KEY" % code)
+        return (code + "_ROUTINE_KEY", "ZULIP_ALERT_%s_KEY" % code, code + "_WEBHOOK_TOKEN")
     if sub == "bot_email_env":
         return (code + "_BOT_EMAIL",)
     return ()
