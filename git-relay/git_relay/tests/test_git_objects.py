@@ -187,7 +187,7 @@ class Objects(unittest.TestCase):
             "parents": [{"sha": SHA}],
         }
         for refused in (
-            # The provider's own refusal, which carries its status.
+            # The provider refuses the diff it will not render with 409 Conflict.
             Refusing(row),
             # The relay's own size refusal, which carries status 0 and a code.
             Refusing(
@@ -237,15 +237,47 @@ class Objects(unittest.TestCase):
         self.assertEqual(e.exception.status, 404)
 
         # The REST-shaped read answers the same way, so no commit read is left
-        # refusing a commit that the provider holds.
+        # refusing a commit that the provider holds, and it carries the same
+        # fields the REST shape carries.
         c = Refusing(
             row, status=0, message="github response exceeded 1 MiB bound", code="response_too_large"
         )
         out = self.handle(c, "wf_commit_get").run("wf_commit_get", {"repo": REPO, "sha": SHA})
         self.assertEqual(out["commit"]["sha"], SHA)
         self.assertEqual(out["commit"]["commit"]["message"], "hi")
+        self.assertEqual(out["commit"]["commit"]["tree"]["sha"], SHA)
+        self.assertEqual(out["commit"]["commit"]["author"], row["author"])
+        self.assertEqual(out["commit"]["commit"]["committer"], row["committer"])
         self.assertEqual(out["commit"]["parents"], [{"sha": SHA}])
         self.assertEqual(c.calls[1][1], "/repos/" + REPO + "/git/commits/" + SHA)
+
+        # The fallback refuses the same read limits terminally, the way the
+        # primary path does, instead of reporting an upstream error.
+        for over in ({"message": "x" * 32769}, {"parents": [{}] * 21}):
+            row = {
+                "sha": SHA,
+                "tree": {"sha": SHA},
+                "message": "hi",
+                "author": {"name": "n", "email": "e", "date": "d"},
+                "committer": {"name": "n", "email": "e", "date": "d"},
+                "parents": [{"sha": SHA}],
+            }
+            row.update(over)
+            with self.assertRaises(Refused):
+                self.handle(Refusing(row), "wf_git_commit_get").run(
+                    "wf_git_commit_get", {"repo": REPO, "sha": SHA}
+                )
+
+        # Only the oversize-diff refusals fall back.  An auth, permission,
+        # rate-limit or provider error is re-raised, so the git database is not
+        # asked the same question with the same answer.
+        for status in (401, 403, 404, 422, 429, 500, 502):
+            c = Refusing(row, status=status, message="refused")
+            with self.assertRaises(RelayGitHubError):
+                self.handle(c, "wf_git_commit_get").run(
+                    "wf_git_commit_get", {"repo": REPO, "sha": SHA}
+                )
+            self.assertEqual(len(c.calls), 1)
 
         # A transport failure is not a refusal: it is never retried on another
         # route, so one call is all that happens.

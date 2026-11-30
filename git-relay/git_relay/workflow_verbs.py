@@ -146,6 +146,8 @@ COMPARE_FILES_CAP = 300  # GitHub returns at most 300 files from the compare end
 # front maps exactly this fixed string to a caller-visible reason, so keep it
 # byte-stable:  rewording it silently returns callers to a bare relay_refused.
 TOO_LARGE_TO_VERIFY = "PR changes too large to verify for workflow files; no write attempted"
+# The provider refuses a commit read whose diff it will not render with 409 Conflict.
+COMMIT_DIFF_REFUSED = 409
 MAX_PROJECT = 100
 # wf_checks returns a check run's output title and summary cut to these many
 # characters, with a flag on the row when a cut happened.
@@ -5732,10 +5734,17 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             if not self._commit_read_refused(exc):
                 raise
             row = self._commit_from_git_database(repo, sha)["commit"]
+            # The same fields the REST shape carries, so a caller that reads
+            # commit.tree, commit.author or commit.committer finds them here too.
             return {
                 "commit": {
                     "sha": row["sha"],
-                    "commit": {"message": row["message"]},
+                    "commit": {
+                        "tree": {"sha": row["tree_sha"]},
+                        "message": row["message"],
+                        "author": row["author"],
+                        "committer": row["committer"],
+                    },
                     "parents": [{"sha": parent} for parent in row["parents"]],
                 }
             }
@@ -8121,15 +8130,17 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
 
     @staticmethod
     def _commit_read_refused(exc):
-        """Whether the failure refuses the commit rather than the transport.
+        """Whether the failure refuses the commit's diff rather than the request.
 
         The relay's own response bound refuses a payload over 1 MiB with status 0 and
         the code "response_too_large", and the commits endpoint renders the diff, so a
         merge commit with a large first-parent diff is refused exactly that way.  The
-        provider's own refusal carries its status.  A transport failure (status 0 with
-        no size code) is neither, and it is never retried on another route (AFC-933).
+        provider refuses the same diff with 409 Conflict, the documented status for a
+        commit read beside 404 and 422.  Every other failure is re-raised: an auth,
+        permission, rate-limit or provider error would answer the git database the same
+        way, so a second call would double the traffic and hide the cause (AFC-933).
         """
-        return exc.status >= 400 or exc.code == "response_too_large"
+        return exc.code == "response_too_large" or exc.status == COMMIT_DIFF_REFUSED
 
     def _commit_from_git_database(self, repo, sha):
         """Read a commit's metadata from the git database, which answers without a diff.
@@ -8148,28 +8159,30 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             # answer: nothing here invents a commit.
             raise exc from None
         tree = data.get("tree") if isinstance(data, dict) else None
+        message = data.get("message") if isinstance(data, dict) else None
+        parents = data.get("parents") if isinstance(data, dict) else None
         if (
             not isinstance(data, dict)
             or data.get("sha") != sha
             or not isinstance(tree, dict)
             or not isinstance(tree.get("sha"), str)
             or not _SHA.fullmatch(tree["sha"])
-            or not isinstance(data.get("message"), str)
-            or len(data["message"].encode("utf-8")) > 32768
-            or not isinstance(data.get("parents"), list)
-            or len(data["parents"]) > 20
+            or not isinstance(message, str)
+            or not isinstance(parents, list)
         ):
             raise RelayGitHubError(502, "git commit receipt unsupported or unverifiable")
-        parents = []
-        for value in data["parents"]:
+        # The primary path refuses these limits terminally, so the fallback refuses
+        # them the same way instead of reporting an upstream error.
+        if len(message.encode("utf-8")) > 32768 or len(parents) > 20:
+            raise Refused("commit exceeds supported read limits")
+        for value in parents:
             if (
                 not isinstance(value, dict)
                 or not isinstance(value.get("sha"), str)
                 or not _SHA.fullmatch(value["sha"])
             ):
                 raise RelayGitHubError(502, "git commit parent unverifiable")
-            parents.append(value["sha"])
-        if find_secret(data["message"]) or re.search(PROVIDER_PATTERN, data["message"]):
+        if find_secret(message) or re.search(PROVIDER_PATTERN, message):
             raise Refused("credential-shaped commit message refused")
 
         def native(part):
@@ -8190,8 +8203,8 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             "commit": {
                 "sha": sha,
                 "tree_sha": tree["sha"],
-                "parents": parents,
-                "message": data["message"],
+                "parents": [value["sha"] for value in parents],
+                "message": message,
                 "author": native("author"),
                 "committer": native("committer"),
                 "author_account": None,
