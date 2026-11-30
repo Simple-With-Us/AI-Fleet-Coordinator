@@ -97,6 +97,11 @@ DRIVER_ORIGINATORS = ("codex_exec", "codex_sdk_ts")
 # The originators whose threads belong to something else: BotFleet's bots (their own platform letters) and the
 # MiniMax Codex bridge.  Exec runs and MCP runs are not chats at all.
 SKIP_ORIGINATORS = ("botfleet", "minimax-codex-mcp", *DRIVER_ORIGINATORS)
+# Chat apps that run Codex as their engine but that the owner talks to like any Codex chat.  Bitrig is the app the
+# owner's BotFleet and HogHunter projects live in (its threads carry originator "Bitrig", thread_source empty);  until
+# Nov 30, 2026 it was treated as a driver, so every chat in it had no session letter and the git relay held its PRs
+# (`origin_held`, no Operator letter).  Its chats take a letter now.  Anything else not named here stays a driver.
+CHAT_APP_ORIGINATORS = ("bitrig",)
 HEADLESS_SOURCES = ("exec", "mcp")
 # The `thread_source` of a chat someone talks to; an older store has none.  Anything else (an automation, a voice
 # session, a guardian review) is not a chat.
@@ -265,7 +270,9 @@ def own_originator(originator: str) -> bool:
     """Whether an originator is one of Codex's own programs (or empty, in a store from before the column) and not a
     program that drives Codex as its engine."""
     name = originator.strip().lower()
-    return name not in SKIP_ORIGINATORS and (name == "" or name.startswith("codex"))
+    return name not in SKIP_ORIGINATORS and (
+        name == "" or name.startswith("codex") or name in CHAT_APP_ORIGINATORS
+    )
 
 
 def classify(thread: Thread | None) -> str:
