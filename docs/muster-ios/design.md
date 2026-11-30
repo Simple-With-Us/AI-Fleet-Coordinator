@@ -118,8 +118,10 @@ Services reads every two minutes app-wide;  the engine runs at launch, on watche
 | Sparkle feed | Network, https | The Mac | Updates |
 | `ssh fleet-ops-ctl -- server ...` | Server over SSH as jay, forced command, root-owned helper | The server, jay's state | Server Status, Resource Limits, Server Updates, Seat Setup's server side, Ask The Server Now |
 | The doctor's `fleet-tools-ro` key | Server over SSH, read only | The server | Tools And Worker Health, the server-status copy |
+| `~/.local/state/fleet-tools/app-processes.json` | Local file, written by the fleet tools doctor every 15 minutes | The Mac | App Processes |
+| `bearer-status.json` | Local file, read by `BearerStatusReport.swift`; Mint/Rotate/Revoke POST `https://agents.simplewithus.com/admin/api/bearers/action` behind Cloudflare Access with `muster-admin-api` service token or owner's Access JWT | The Mac | Bearers |
 
-Muster stores no credential.  It reads two by key name for one request each:  the recall admin token and a BotFleet host token.
+Muster stores two credentials by key name for one request each:  the recall admin token and a BotFleet host token.  A third credential-bearing call is made for Bearer actions: Mint, Rotate and Revoke POST to the bearer action endpoint behind Cloudflare Access carrying either the `muster-admin-api` service token or the owner's Access JWT.
 
 ## The Central Problem
 
