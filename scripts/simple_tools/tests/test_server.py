@@ -369,6 +369,18 @@ class ConfigTests(unittest.TestCase):
         self.assertIn("WISE_WEBHOOK_TOKEN", " ".join(cfg.errors))
         self.assertNotIn("GB-COMPILER", cfg.seats)
 
+    def test_a_seat_cannot_name_the_webhook_token_of_a_seat_with_no_section(self) -> None:
+        cfg = self.parse("""\
+            [daemon]
+            instance = "server"
+            [seat.GB-COMPILER]
+            bot = "GB-Compiler"
+            wake = "http"
+            routine = { url_env = "GB_COMPILER_ROUTINE_URL", key_env = "WISE_WEBHOOK_TOKEN" }
+            """)
+        self.assertIn("WISE_WEBHOOK_TOKEN", " ".join(cfg.errors))
+        self.assertNotIn("GB-COMPILER", cfg.seats)
+
     def test_the_router_bearer_is_the_one_name_and_matches_the_listener_loader(self) -> None:
         self.assertEqual(C.ROUTER_BEARER_ENV, "WAKE_ROUTER_KEY")
         spec = importlib.util.spec_from_file_location(
