@@ -41,7 +41,7 @@ DELTA_SHA256 = "1fbcfb1bf191bc0779aaab901490d6dddf717f8920f9faa8a702b19947cebd13
 DEFAULT_NAME = "commit-read-933"
 TRANSACTIONS = "/opt/git-relay/transactions"
 NAME = re.compile(r"commit-read-933(?:-a[0-9]{2,3})?")
-PROOF_TEMPLATE = "69331ba751cd961fe1920f860f4901d0d8f6874785248d00bd675620ba0bac33"
+PROOF_TEMPLATE = "ba8baf3633365af6789b160404f53fb2348c613fa9224edd186aaa7b24a98930"
 MODULES = {
     "__init__.py": "e9c5519a796eab24d04e416e5bd30598015b5a03c09141d856a39d898d92c423",
     "deploy_transaction.py": "a6bf527f0cf9946ea352c84372fb49df3682cd163f2c91d46ddf301521d50852",
