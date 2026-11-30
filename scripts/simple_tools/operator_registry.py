@@ -4002,15 +4002,9 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
         if args.command == "correct-wake-claims":
             registry = SessionRegistry(db)
             try:
-                answer = registry.correct_stale_wake_claims(
-                    actor=args.actor, source=args.source
-                )
+                answer = registry.correct_stale_wake_claims(actor=args.actor, source=args.source)
             except sqlite3.Error:
-                print(
-                    json.dumps(
-                        {"error": "registry_unavailable", "code": "registry_unavailable"}
-                    )
-                )
+                print(json.dumps({"error": "registry_unavailable", "code": "registry_unavailable"}))
                 return 3
             finally:
                 registry.close_db()
