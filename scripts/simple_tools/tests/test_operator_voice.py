@@ -737,7 +737,7 @@ def context(**changes: Any) -> R.Context:
     options: dict[str, Any] = dict(
         owner_user_id=OWNER,
         owner_clients=["website"],
-        eligible_user_ids=[CLAUDE_ID, CODEX],
+        bot_types={CLAUDE_ID: 1, CODEX: 1},
         is_bot={CLAUDE_ID: True, CODEX: True, OPERATOR_USER_ID: True, OWNER: False},
         now=10_000.0,
         stale_after=7200.0,
