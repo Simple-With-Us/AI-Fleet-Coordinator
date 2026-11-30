@@ -2554,9 +2554,7 @@ def sweep_stale(
             reports: dict[tuple[str, str], Mapping[str, Any]] = {}
             for host in {str(row["verified_host"]) for row in candidates}:
                 reports[(namespace, host)] = _host_liveness_row(conn, namespace, host)
-            candidates, _refused = attested_retirement(
-                candidates, reports, cutoff, now=moment
-            )
+            candidates, _refused = attested_retirement(candidates, reports, cutoff, now=moment)
             for row in candidates:
                 letter, generation = registry._active_alias(conn, row["record_id"])
                 if row["closed_at"]:
@@ -4098,7 +4096,9 @@ def bind_issue(
                 (repo, number, rid),
             ).fetchall()
             if conflicts:
-                raise ValueError("issue is bound to another live session; explicit transfer required")
+                raise ValueError(
+                    "issue is bound to another live session; explicit transfer required"
+                )
             existing = conn.execute(
                 "SELECT generation FROM session_issue_bindings WHERE record_id=? AND repo=? AND number=?",
                 (rid, repo, number),
@@ -4111,8 +4111,15 @@ def bind_issue(
                     (generation, at, rid, repo, number),
                 )
                 registry._insert_event(
-                    conn, rid, letter, "bind-issue-renew", "registry", "renewed", "registry",
-                    repo + "#" + str(number), at,
+                    conn,
+                    rid,
+                    letter,
+                    "bind-issue-renew",
+                    "registry",
+                    "renewed",
+                    "registry",
+                    repo + "#" + str(number),
+                    at,
                 )
                 registry._enqueue_session_upsert(conn, rid, at)
             if not existing:
@@ -4127,8 +4134,15 @@ def bind_issue(
                     (rid, repo, number, generation, at),
                 )
                 registry._insert_event(
-                    conn, rid, letter, "bind-issue", "registry", "bound", "registry",
-                    repo + "#" + str(number), at,
+                    conn,
+                    rid,
+                    letter,
+                    "bind-issue",
+                    "registry",
+                    "bound",
+                    "registry",
+                    repo + "#" + str(number),
+                    at,
                 )
                 registry._enqueue_session_upsert(conn, rid, at)
             return {
