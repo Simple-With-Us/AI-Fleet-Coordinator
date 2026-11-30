@@ -65,7 +65,7 @@ class RuntimeProof:
             self.URL + action,
             data=raw,
             headers={
-"Authorization": "Bearer " + self.bearer,
+                "Authorization": "Bearer " + self.bearer,
             },
         )
         try:
@@ -157,13 +157,9 @@ class RuntimeProof:
             return False
         # The commit read this transaction repairs:  the answer carries the
         # sha, the tree, the parents and the message on both images.
-        status, commit = self.call(
-            "wf_git_commit_get", {"repo": self.REPO, "sha": self.COMMIT}
-        )
+        status, commit = self.call("wf_git_commit_get", {"repo": self.REPO, "sha": self.COMMIT})
         if not (
-            status == 200
-            and isinstance(commit, dict)
-            and isinstance(commit.get("commit"), dict)
+            status == 200 and isinstance(commit, dict) and isinstance(commit.get("commit"), dict)
         ):
             return False
         row = commit["commit"]

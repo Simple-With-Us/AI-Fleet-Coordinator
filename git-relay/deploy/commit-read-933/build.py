@@ -96,9 +96,7 @@ def apply_delta(baseline, delta):
             stderr=subprocess.STDOUT,
         )
         if result.returncode != 0:
-            raise ValueError(
-                "reviewed commit read delta does not apply to the live baseline"
-            )
+            raise ValueError("reviewed commit read delta does not apply to the live baseline")
         return target.read_bytes()
 
 

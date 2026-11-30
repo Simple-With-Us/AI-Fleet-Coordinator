@@ -152,6 +152,7 @@ class PackageTests(unittest.TestCase):
             (200, {"commit": {"sha": proof.COMMIT, "tree_sha": "a" * 40, "parents": []}}),
             (503, {"commit": {}}),
         ]:
+
             def call(action, args, _answer=commit_answer):
                 if action == "wf_repo_get":
                     return 200, {"repository": {"full_name": proof.REPO, "default_branch": "main"}}
@@ -187,9 +188,7 @@ class PackageTests(unittest.TestCase):
             b"GIT_RELAY_SEATS_CREDENTIAL=seat-policy\0",
         ]
         for env in cases:
-            with self.subTest(env=env), mock.patch.object(
-                P.Path, "read_bytes", return_value=env
-            ):
+            with self.subTest(env=env), mock.patch.object(P.Path, "read_bytes", return_value=env):
                 self.assertFalse(proof.selector({"pid": 1}))
 
     def test_selector_accepts_the_live_binding(self):
@@ -198,9 +197,10 @@ class PackageTests(unittest.TestCase):
             b"GIT_RELAY_SEATS_CREDENTIAL=seat-policy\0"
             b"CREDENTIALS_DIRECTORY=" + proof.CREDENTIAL_DIRECTORY.encode() + b"\0"
         )
-        with mock.patch.object(P.Path, "read_bytes", return_value=env), mock.patch.object(
-            P.hashlib, "sha256"
-        ) as sha:
+        with (
+            mock.patch.object(P.Path, "read_bytes", return_value=env),
+            mock.patch.object(P.hashlib, "sha256") as sha,
+        ):
             sha.return_value.hexdigest.return_value = proof.POLICY
             self.assertTrue(proof.selector({"pid": 1}))
 
@@ -210,9 +210,10 @@ class PackageTests(unittest.TestCase):
             b"GIT_RELAY_SEATS_CREDENTIAL=seat-policy\0"
             b"CREDENTIALS_DIRECTORY=" + proof.CREDENTIAL_DIRECTORY.encode() + b"\0"
         )
-        with mock.patch.object(P.Path, "read_bytes", return_value=env), mock.patch.object(
-            P.hashlib, "sha256"
-        ) as sha:
+        with (
+            mock.patch.object(P.Path, "read_bytes", return_value=env),
+            mock.patch.object(P.hashlib, "sha256") as sha,
+        ):
             sha.return_value.hexdigest.return_value = "0" * 64
             self.assertFalse(proof.selector({"pid": 1}))
 
