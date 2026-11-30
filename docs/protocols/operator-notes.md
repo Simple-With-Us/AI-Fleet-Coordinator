@@ -83,6 +83,12 @@ good for 300 seconds either side of the Operator's clock.  Bodies are UTF-8 JSO
 | `POST /notes/v1/runner/result` | RUNNER | `{"seat", "request_id", "claim", "result": {...}}` or `{..., "error": {"code", "message"}}` | 200 the record |
 | `POST /notes/v1/runner/log` | RUNNER | `{"lines": [ ... ]}` (at most 200) | 200 `{"accepted": n, "duplicates": n}` |
 
+**The queue's depth.**  The queue holds at most 1,000 waiting requests in all, and at most 200
+of them for one seat;  a request beyond either cap is refused with `unavailable` and the
+message "the notes queue is full;  try again later", and nothing is written.  The seat's own
+requests are counted separately from everyone else's, so one seat cannot fill the queue for the
+others.
+
 **A record** is `{"contract", "seat", "request_id", "action", "title", "principal", "state", "queued_at", "claimed_at", "finished_at", "result" | "error"}`.  `state` is one of:
 
 - `queued`, `running`:  waiting for the runner, or claimed by it;
