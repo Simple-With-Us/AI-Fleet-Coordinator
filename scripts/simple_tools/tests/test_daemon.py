@@ -1088,31 +1088,42 @@ class EveryoneWakesTests(DaemonHarness):
         self.assertIn("dm", self.inbox()[0]["classes"])
         self.assertIn("eligible", self.inbox()[0]["classes"])
 
-    def test_a_bot_someone_else_owns_never_wakes_even_with_a_fleet_email(self) -> None:
+    def test_a_bot_someone_else_owns_wakes_by_type_not_by_ownership(self) -> None:
+        # Owner 2026-11-28:  sender classification is a positive match on the bot type alone, so a
+        # generic bot wakes however it is owned or named — no ownership set is consulted.  (The
+        # owner pin still gates the attribution set, fleet_bot_ids;  a peer wake is data, never
+        # authority, which is what makes the trade safe.)
         spoof = self.fake.add_user("fixer-grok-bot@zulip.test", "GB-Fixer?", is_bot=True, user_id=41)
         spoof["bot_owner_id"] = 11  # created by another account, not the owner
         daemon = self.started()
-        self.fake.add_message(spoof, "simple-tools", "t", MENTION)
-        self.fake.add_direct_message(spoof, "wake up", deliver=True)
+        mention = self.fake.add_message(spoof, "simple-tools", "t", MENTION)
+        dm = self.fake.add_direct_message(spoof, "wake up", deliver=True)
         self.pump_until(daemon, lambda: len(self.inbox()) >= 2)
         daemon.pump("CLAUDE", timeout=0.5)
-        self.assertEqual(self.ledger(), [])
+        woken = {mid for row in self.ledger() for mid in row["trigger_ids"]}
+        self.assertEqual(woken, {mention, dm})
 
-    def test_the_fleet_set_follows_realm_user_changes(self) -> None:
+    def test_the_attribution_set_and_type_map_follow_realm_user_changes(self) -> None:
         daemon = self.started()
         runner = daemon.seats["CLAUDE"]
-        self.assertIn(21, daemon.eligible_ids(runner))
+        self.assertIn(21, daemon.fleet_attribution_ids(runner))
+        self.assertIn(21, runner.bot_type_map())
         daemon.handle_events(runner, [{"type": "realm_user", "op": "update", "person": {"user_id": 21, "is_active": False}}])
-        self.assertNotIn(21, daemon.eligible_ids(runner), "a deactivated bot drops out at once, cache or not")
+        self.assertNotIn(21, daemon.fleet_attribution_ids(runner), "a deactivated bot drops out at once, cache or not")
+        self.assertNotIn(21, runner.bot_type_map(), "and out of the classification's type map with it")
 
-    def test_sentry_never_wakes_by_mention_or_dm(self) -> None:
+    def test_sentry_is_disregarded_by_mention_and_dm(self) -> None:
+        # Owner 2026-11-28:  an incoming webhook bot is disregarded entirely — neither post
+        # reaches the seat inbox, and neither wakes.  A later fleet mention lands, which proves
+        # both were processed and dropped, not merely delayed.
         daemon = self.started()
         self.fake.add_message(self.sentry, "simple-tools", "t", MENTION)
         self.fake.add_direct_message(self.sentry, "error spike", deliver=True)
-        self.pump_until(daemon, lambda: len(self.inbox()) >= 2)
+        proof = self.fake.add_message("Codex", "simple-tools", "t", MENTION)
+        self.pump_until(daemon, lambda: len(self.inbox()) >= 1)
         daemon.pump("CLAUDE", timeout=0.5)
-        self.assertEqual(self.ledger(), [])
-        self.assertTrue(all("eligible" not in r["classes"] for r in self.inbox()))
+        self.assertEqual([r["id"] for r in self.inbox()], [proof])
+        self.assertEqual([r["trigger_ids"] for r in self.ledger()], [[proof]])
 
     def test_an_api_post_from_the_owner_account_never_wakes(self) -> None:
         daemon = self.started()
