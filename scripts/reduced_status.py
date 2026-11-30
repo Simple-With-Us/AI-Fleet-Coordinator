@@ -58,7 +58,7 @@ The document:
                             "watcher": bool | null}],
                 "letters": {"known": bool, "why": "partial" | null},
                 "routine": {"ready": bool | null,
-                            "auth": "header" | "bearer" | "hmac-sha256" | "other" | null,
+                            "auth": "header" | "bearer" | "hmac-sha256" | "body-token" | "other" | null,
                             "why": "routine_not_configured" | "routine_key_refused" |
                                    "routine_url_refused" | "other" | null} | null}],
      "skipped": [{"seat": name, "reason": token}],
@@ -264,7 +264,7 @@ _NOT_INTERACTIVE = "not an interactive claude"
 
 # A routine's auth modes (`config.ROUTINE_AUTH`), and the codes `adapters.resolve_routine` gives
 # for a routine that is not ready.  Nothing else is ever copied from the source's `routine`.
-_ROUTINE_AUTH = ("header", "bearer", "hmac-sha256")
+_ROUTINE_AUTH = ("header", "bearer", "hmac-sha256", "body-token")
 _ROUTINE_WHY = ("routine_not_configured", "routine_key_refused", "routine_url_refused")
 
 # The first matching fragment of a skipped seat's first config problem picks its reason.
