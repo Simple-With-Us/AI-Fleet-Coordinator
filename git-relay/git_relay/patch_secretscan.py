@@ -50,6 +50,8 @@ _PRIVATE_KEY_BODY = re.compile(
     + r"(?!Proc-Type:|DEK-Info:)[A-Za-z0-9+/=]"
 )
 
+_BEARER_IDENTIFIER_CARVEOUT = re.compile(r"(?i)\bauthorization:\s*bearer\s+(?!(?-i:[A-Z_][A-Z0-9_]*_[A-Z0-9_]*)\.?(?![A-Za-z0-9+/=._-]))[A-Za-z0-9+/=._-]{16,}")  # fmt: skip
+
 _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("private key block", _PRIVATE_KEY_BODY),
     ("AWS access key", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
@@ -102,12 +104,7 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     # the copies of this pattern move in lockstep. Basic is unchanged: its
     # values are encoded, never identifier names.
     ("bearer token", re.compile(r"(?i)\bauthorization:\s*basic\s+[A-Za-z0-9+/=._-]{16,}")),
-    (
-        "bearer token",
-        re.compile(
-            r"(?i)\bauthorization:\s*bearer\s+(?!(?-i:[A-Z_][A-Z0-9_]*_[A-Z0-9_]*)\.?(?![A-Za-z0-9+/=._-]))[A-Za-z0-9+/=._-]{16,}"
-        ),
-    ),
+    ("bearer token", _BEARER_IDENTIFIER_CARVEOUT),
     (
         "assigned secret",
         re.compile(
@@ -145,7 +142,7 @@ _DOTTED_RHS = re.compile(r"[A-Za-z_$]+(?:\.[A-Za-z_$]+)+(?= *[;(),\n]| *$)")
 # whose value is an unquoted identifier chain with a camelCase hump.  Quoted
 # values, lowercase-only chains and bare runs stay candidates.
 _FIELD_VALUE = re.compile(
-    r"[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*){1,3}(?= *[,})\]]| *;| *$)",
+    r"[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*){1,3}(?= *[,})\]]| *;| *\r?$)",
     re.MULTILINE,
 )
 _FIELD_PREFIX = re.compile(r"(?:\s*|.*[{(\[,]\s*)[A-Za-z_$][A-Za-z0-9_$]*\s*:\s*$")
@@ -542,7 +539,7 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
         if reviewed_matches is None:
             continue  # Legacy exact-file entry, unchanged by the match-pinned route.
         for match in pattern.finditer(text):
-            if _source_assignment(text, match, path.lower().endswith(_SOURCE_SUFFIXES)):
+            if _source_assignment(text, match):
                 continue
             identity = (label, *match.span(), *match.span("value"))
             if identity not in reviewed_matches:

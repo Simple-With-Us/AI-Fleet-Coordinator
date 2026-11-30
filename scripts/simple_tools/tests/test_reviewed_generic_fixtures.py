@@ -79,6 +79,7 @@ class ReviewedGenericTests(unittest.TestCase):
             "  token: session.api" + "Token,\n",
             "const h = { token: session.api" + "Token }\n",
             "  secret: config.client" + "Secret\n",
+            "  token: session.api" + "Token\r\n",
         ):
             self.assertIsNone(secretscan.scan_file(repo, "ios/App/View.swift", body), body)
 
