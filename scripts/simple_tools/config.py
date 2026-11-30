@@ -1641,6 +1641,9 @@ def _refuse_shared_env(cfg: Config) -> None:
         # The loader exports every server seat's outgoing-webhook token, so no other
         # seat may name it and send it out.  Only a seat's own token is ever its own.
         uses.append((outgoing_webhook_token_env(seat_cfg.seat), False))
+        # The same holds for the per-seat webhook-route token (<CODE>_WEBHOOK_TOKEN), exported
+        # for every server seat by server/infisical_env.py whether or not its owner is on the route yet.
+        uses.append((env_code(seat_cfg.seat) + "_WEBHOOK_TOKEN", False))
         if seat_cfg.site_env == ROUTER_BEARER_ENV:
             # Every env seat reads the one ZULIP_SITE, so the site name meets only the bearer rule.
             uses.append((seat_cfg.site_env, False))
