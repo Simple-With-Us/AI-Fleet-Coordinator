@@ -48,7 +48,11 @@ def main():
     module = load_proof(args.build)
     bearer = args.bearer.read_text().strip()
     proof = module.RuntimeProof(bearer)
-    identity = {"pid": int(run(["systemctl", "show", RELAY_UNIT, "--property=MainPID"]).split("=", 1)[1].strip())}
+    identity = {
+        "pid": int(
+            run(["systemctl", "show", RELAY_UNIT, "--property=MainPID"]).split("=", 1)[1].strip()
+        )
+    }
     live = run(["sha256sum", LIVE_MODULE]).split()[0]
 
     print("relay pid:", identity["pid"])
@@ -57,11 +61,20 @@ def main():
     print("proof candidate:", module.RuntimeProof.CANDIDATE)
     print("selector reads the measured credential:", proof.selector(identity))
     print("proof on the live image:", proof(identity, {"code/workflow_verbs.py": live}))
-    print("proof on the candidate image:", proof(identity, {"code/workflow_verbs.py": module.RuntimeProof.CANDIDATE}))
+    print(
+        "proof on the candidate image:",
+        proof(identity, {"code/workflow_verbs.py": module.RuntimeProof.CANDIDATE}),
+    )
 
     status, commit = proof.call("wf_git_commit_get", {"repo": proof.REPO, "sha": proof.COMMIT})
-    print("small commit:", proof.COMMIT, "status", status, "sha ok:",
-          isinstance(commit, dict) and commit.get("commit", {}).get("sha") == proof.COMMIT)
+    print(
+        "small commit:",
+        proof.COMMIT,
+        "status",
+        status,
+        "sha ok:",
+        isinstance(commit, dict) and commit.get("commit", {}).get("sha") == proof.COMMIT,
+    )
     status, big = proof.call("wf_git_commit_get", {"repo": proof.REPO, "sha": OVERSIZED_COMMIT})
     print("oversized merge commit:", OVERSIZED_COMMIT, "status", status)
     print("oversized answer:", json.dumps(big)[:200])
