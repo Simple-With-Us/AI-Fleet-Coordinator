@@ -149,9 +149,6 @@ excluded:
   - host: localhost
     reason: "Loopback is not a public host."
 
-  - host: agents.jays.services
-    reason: "Public hop is Cloudflare Access plus a bearer. scripts/seat-mcp/README.md. Not an anonymous health target."
-
   - host: start.jays.services
     reason: "Private, behind a login. scripts/safari-start/README.md."
 
