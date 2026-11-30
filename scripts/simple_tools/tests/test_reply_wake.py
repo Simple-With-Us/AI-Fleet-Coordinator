@@ -88,7 +88,7 @@ def ctx(ledger: TopicLedger | None, **kw: Any) -> R.Context:
     options: dict[str, Any] = dict(
         owner_user_id=OWNER,
         owner_clients=["website", "ZulipMobile"],
-        eligible_user_ids=[10, CODEX, CURSOR],
+        bot_types={10: 1, CODEX: 1, CURSOR: 1, SENTRY: 2},
         is_bot={10: True, CODEX: True, CURSOR: True, OWNER: False, SENTRY: True},
         now=NOW,
         stale_after=7200.0,
@@ -394,7 +394,7 @@ class ReplyClassTests(unittest.TestCase):
     def test_a_sibling_bot_that_signs_as_the_seat_is_its_own_voice_and_never_wakes_it(self) -> None:
         ledger = after_chat_a()
         sibling = dict(msg(CURSOR, "hello", mid=101), sender_email="claude-bot@zulip.test")
-        c, d = routed(sibling, ledger, eligible_user_ids=[10, CODEX, CURSOR])
+        c, d = routed(sibling, ledger)
         self.assertIsNone(c.reply_to_chat)
         self.assertIsNone(d.wake)
 
@@ -734,17 +734,24 @@ class ReplyWakeDaemonTests(DaemonHarness):
         done = [r for r in self.ledger() if r["state"] == "done"][-1]
         self.assertNotIn("linked_by", done)
 
-    def test_the_bot_name_cache_follows_a_changed_webhook_seat_list(self) -> None:
-        # Sentry on #1771:  fleet_bots_by_seat reads outgoing_webhook_seats, so the cache key must carry it,
-        # as eligible_ids' does, or a reload that changes the list leaves stale names behind.
+    def test_the_bot_name_cache_follows_every_input(self) -> None:
+        # Sentry on #1771:  every input to fleet_bots_by_seat must be in the cache key, or a reload
+        # that changes it leaves stale names behind.  The inputs are the user list (its version),
+        # the fleet tags and the owner pin;  the retired outgoing_webhook_seats list is no longer
+        # one (owner 2026-11-28), so the key carries exactly those three.
         daemon = self.started()
         runner = next(iter(daemon.seats.values()))
         daemon.fleet_bot_names(runner)
         before = runner.bot_names_cache[0]
-        daemon.config.outgoing_webhook_seats = tuple(daemon.config.outgoing_webhook_seats) + ("NEWSEAT",)
+        self.assertEqual(len(before), 3)
+        runner.users_version += 1
         daemon.fleet_bot_names(runner)
         self.assertNotEqual(runner.bot_names_cache[0], before)
-        self.assertIn("NEWSEAT", runner.bot_names_cache[0][3])
+        before = runner.bot_names_cache[0]
+        daemon.fleet_tags = tuple(daemon.fleet_tags) + ("NEWSEAT",)
+        daemon.fleet_bot_names(runner)
+        self.assertNotEqual(runner.bot_names_cache[0], before)
+        self.assertIn("NEWSEAT", runner.bot_names_cache[0][1])
 
     def test_a_reply_to_a_post_with_no_letter_posts_no_letter(self) -> None:
         daemon, routine = self.routine_daemon()

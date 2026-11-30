@@ -14,7 +14,11 @@ NOW = 10_000.0
 
 
 def ctx(**kw):
-    options = dict(owner_user_id=OWNER, owner_clients=["website", "ZulipMobile"], eligible_user_ids=[10, CODEX, CURSOR],
+    # The sender classes are a positive match on the bot type alone (owner 2026-11-28):  ME, CODEX
+    # and CURSOR are generic bots, SENTRY an incoming webhook bot, NEW_BOT an embedded bot, JET an
+    # outgoing webhook bot.  No list or pin makes any of them eligible.
+    options = dict(owner_user_id=OWNER, owner_clients=["website", "ZulipMobile"],
+                   bot_types={10: 1, CODEX: 1, CURSOR: 1, SENTRY: 2, NEW_BOT: 4, JET: 3},
                    is_bot={10: True, CODEX: True, CURSOR: True, OWNER: False, SENTRY: True, NEW_BOT: True, JET: True},
                    now=NOW, stale_after=7200.0, presence=[("simple-tools", "roll call"), ("alerts", "*")])
     options.update(kw)
@@ -151,8 +155,10 @@ def realm_bot(uid, email, *, bot_type=1, active=True, is_bot=True, bot_owner=OWN
 
 
 class FleetBotIdsTests(unittest.TestCase):
-    """Owner 2026-10-09:  every fleet bot is an eligible sender, computed at runtime from the realm user
-    list and the partition's tags, so a new seat needs no re-init.  Integrations stay out."""
+    """Owner 2026-10-09:  the fleet bots of a realm, computed at runtime from the user list and the
+    partition's tags, so a new seat needs no re-init.  Integrations stay out.  Since 2026-11-28
+    this set attributes posts to seats (the topic ledger);  who may wake a seat is the router's
+    type-only sender classification, which consults no set."""
 
     def setUp(self) -> None:
         partition, error = C.load_partition(C.partition_path({}))
@@ -179,14 +185,16 @@ class FleetBotIdsTests(unittest.TestCase):
             41: realm_bot(41, "pagerduty-bot@zulip.test", bot_type=2),
             42: realm_bot(42, "linear-bot@zulip.test", bot_type=2),
             43: realm_bot(43, "codex-bot@zulip.test", bot_type=2),       # a webhook bot never counts, whatever its email
-            44: realm_bot(44, "cursor-bot@zulip.test", bot_type=3),
             45: realm_bot(45, "mystery-bot@zulip.test"),                 # a generic bot with no fleet tag
             46: realm_bot(46, "mm-bot@zulip.test", active=False),
             12: realm_bot(12, "codex@zulip.test", is_bot=False),         # a person, even with a seat-like name
         }
         self.assertEqual(R.fleet_bot_ids(users, self.tags, OWNER), set())
 
-    def test_outgoing_bots_require_explicit_seat_and_owner(self) -> None:
+    def test_outgoing_bots_count_by_type_and_owner(self) -> None:
+        """An outgoing webhook bot counts like a generic one (owner 2026-11-28):  no seat list is
+        consulted.  The owner pin and the fleet tag still gate the attribution set, and an
+        incoming webhook bot, an inactive bot or another owner's bot stays out."""
         users = {
             50: realm_bot(50, "compiler-grok-bot@zulip.test", bot_type=3),
             51: realm_bot(51, "openai-dot-bot@zulip.test", bot_type=3),
@@ -195,28 +203,25 @@ class FleetBotIdsTests(unittest.TestCase):
             54: realm_bot(54, "compiler-grok-bot@zulip.test", bot_type=2),
             55: realm_bot(55, "compiler-grok-bot@zulip.test", bot_type=3, active=False),
         }
-        allowed = {"GB-COMPILER", "JET"}
-        self.assertEqual(R.fleet_bot_ids(users, self.tags, OWNER), set())
-        self.assertEqual(R.fleet_bot_ids(users, self.tags, OWNER,
-                                        outgoing_webhook_seats=allowed), {50, 51})
-        self.assertEqual(set(R.fleet_bots_by_seat(users, self.tags, OWNER,
-                                                 outgoing_webhook_seats=allowed)), allowed)
-        self.assertEqual(R.fleet_bot_ids(users, self.tags, 0,
-                                        outgoing_webhook_seats=allowed), set())
+        self.assertEqual(R.fleet_bot_ids(users, self.tags, OWNER), {50, 51, 52})
+        self.assertEqual(set(R.fleet_bots_by_seat(users, self.tags, OWNER)),
+                         {"GB-COMPILER", "JET", "CURSOR"})
+        self.assertEqual(R.fleet_bot_ids(users, self.tags, 0), set())
 
-    def test_migrated_bf_director_is_an_eligible_peer_sender(self) -> None:
+    def test_a_migrated_bf_director_counts_and_wakes_by_type(self) -> None:
         from pathlib import Path
         import tomllib
         sample = Path(__file__).resolve().parents[1] / "server" / "listener.toml"
         config = C.from_dict(tomllib.loads(sample.read_text()))
+        self.assertFalse(hasattr(config, "outgoing_webhook_seats"),
+                         "the retired key is not read back onto the config")
         users = {60: realm_bot(60, "bf-director-bot@zulip.test", bot_type=3)}
-        eligible = R.fleet_bot_ids(users, self.tags, OWNER,
-                                  outgoing_webhook_seats=config.outgoing_webhook_seats)
-        self.assertEqual(eligible, {60})
+        self.assertEqual(R.fleet_bot_ids(users, self.tags, OWNER), {60})
         classified = R.classify(msg(sender=60, content=DIRECT[0], flags=DIRECT[1]), ME,
-                                ctx(eligible_user_ids=eligible, is_bot={60: True}))
+                                ctx(bot_types={60: 3}, is_bot={60: True}))
         self.assertTrue(classified.direct)
         self.assertTrue(classified.eligible)
+        self.assertTrue(classified.fleet_agent)
         self.assertFalse(classified.owner)
 
     def test_a_bot_the_owner_does_not_own_is_not_a_fleet_bot(self) -> None:
@@ -254,40 +259,44 @@ class PrefilterTests(unittest.TestCase):
     def test_eligible_peer_direct_wakes_within_peer_budgets(self) -> None:
         self.assertEqual(self.wake(msg(content=DIRECT[0], flags=DIRECT[1])), (True, "peer", None))
 
-    def test_ineligible_senders_never_wake(self) -> None:
-        for sender in (SENTRY, NEW_BOT, 999):
+    def test_senders_in_no_class_never_wake(self) -> None:
+        # An embedded bot and an unresolvable sender are captured and wake no one;  an incoming
+        # webhook bot is not even captured (route drops it at classification, covered in
+        # test_sender_classes.py).
+        for sender in (NEW_BOT, 999):
             with self.subTest(sender=sender):
                 self.assertEqual(self.wake(msg(sender=sender, content=DIRECT[0], flags=DIRECT[1])),
                                  (True, None, "not_eligible"))
         self.assertEqual(self.wake(msg(sender=OWNER, client="ZulipPython", content=DIRECT[0], flags=DIRECT[1])),
                          (True, None, "owner_api"))
 
-    def test_jet_is_eligible_once_pinned_and_wakes_within_the_peer_budgets(self) -> None:
-        """Owner 2026-10-09:  Jet is a fleet seat bot, so `daemon init` pins its id like the others.  Configured, a
-        direct mention wakes as a peer (never as the owner); not configured, it is an unknown bot like any other."""
-        pinned = dict(eligible_user_ids=[10, CODEX, CURSOR, JET])
+    def test_jet_wakes_by_type_with_no_pin(self) -> None:
+        """Owner 2026-11-28:  Jet's bot is an outgoing webhook bot, and that type alone makes it a
+        fleet agent — no pin, no seat list.  A direct mention wakes as a peer (never as the
+        owner); with no type resolved for it, it is in no class and does not wake."""
         direct = msg(sender=JET, content=DIRECT[0], flags=DIRECT[1])
-        c = R.classify(direct, ME, ctx(**pinned))
-        self.assertTrue(c.eligible and c.sender_is_bot and c.direct)
+        c = R.classify(direct, ME, ctx())
+        self.assertTrue(c.eligible and c.sender_is_bot and c.direct and c.fleet_agent)
         self.assertFalse(c.owner or c.owner_api, "Jet is never the owner")
-        self.assertEqual(self.wake(direct, **pinned), (True, "peer", None))
-        self.assertEqual(self.wake(direct), (True, None, "not_eligible"), "no pin, no wake")
+        self.assertEqual(self.wake(direct), (True, "peer", None))
+        self.assertEqual(self.wake(direct, bot_types={}), (True, None, "not_eligible"),
+                         "no type resolved, no class, no wake")
         # A direct mention wakes, and so does a channel-wide `@all` (owner, Oct 27 2026):  every
         # other Jet post behaves like any other peer's.
-        self.assertEqual(self.wake(msg(sender=JET, content="@**all** standup", **FLEET_KW), **pinned),
+        self.assertEqual(self.wake(msg(sender=JET, content="@**all** standup", **FLEET_KW)),
                          (True, "peer", None))
-        # Owner 2026-10-09:  an eligible bot's DM wakes like a direct mention.
-        self.assertEqual(self.wake(msg(sender=JET, dm=True), **pinned), (True, "peer", None))
-        self.assertEqual(self.wake(msg(sender=JET, content="[JET·wake] re=1 @**Claude** hi", flags=["mentioned"]), **pinned),
+        # Owner 2026-10-09:  a fleet agent bot's DM wakes like a direct mention.
+        self.assertEqual(self.wake(msg(sender=JET, dm=True)), (True, "peer", None))
+        self.assertEqual(self.wake(msg(sender=JET, content="[JET·wake] re=1 @**Claude** hi", flags=["mentioned"])),
                          (True, None, "wake_tag"))
-        self.assertEqual(self.wake(msg(sender=JET, content=DIRECT[0], flags=DIRECT[1], ts=NOW - 9000), **pinned),
+        self.assertEqual(self.wake(msg(sender=JET, content=DIRECT[0], flags=DIRECT[1], ts=NOW - 9000)),
                          (True, None, "stale"))
-        # Pinning Jet pins no one else.
-        self.assertEqual(self.wake(msg(sender=NEW_BOT, content=DIRECT[0], flags=DIRECT[1]), **pinned),
+        # Jet's type classifies Jet alone:  an embedded bot in the same context does not wake.
+        self.assertEqual(self.wake(msg(sender=NEW_BOT, content=DIRECT[0], flags=DIRECT[1])),
                          (True, None, "not_eligible"))
 
     def test_a_jet_interrupt_in_a_leased_topic_counts_against_the_peer_budget(self) -> None:
-        pinned = ctx(eligible_user_ids=[10, CODEX, CURSOR, JET])
+        pinned = ctx()
         direct = msg(sender=JET, content=DIRECT[0], flags=DIRECT[1])
         open_room = lease("A", topics=[("simple-tools", "t")])
         self.assertEqual(R.route(direct, ME, pinned, [open_room])[1].lease_items, [("A", "interrupt", "message")])
@@ -327,9 +336,13 @@ class PrefilterTests(unittest.TestCase):
         self.assertEqual(self.wake(msg(dm=True, content="[CODEX·wake] re=7\nthanks")), (True, None, "wake_tag"),
                          "a wake reply by DM never wakes, so two bots cannot ping-pong on wake replies")
         self.assertEqual(self.wake(msg(dm=True, ts=NOW - 9000)), (True, None, "stale"))
-        for sender in (SENTRY, NEW_BOT, 999):
+        for sender in (NEW_BOT, 999):
             with self.subTest(sender=sender):
                 self.assertEqual(self.wake(msg(sender=sender, dm=True)), (True, None, "not_eligible"))
+        # An incoming webhook bot's DM is disregarded entirely:  no inbox row, no wake.
+        self.assertEqual(self.wake(msg(sender=SENTRY, dm=True)), (False, None, None))
+        self.assertEqual(R.route(msg(sender=SENTRY, dm=True), ME, ctx(), [])[1].drop_reason,
+                         "incoming_webhook")
         self.assertEqual(self.wake(msg(sender=OWNER, client="ZulipPython", dm=True)), (True, None, "owner_api"))
         self.assertEqual(self.wake(msg(sender=10, dm=True)), (False, None, None), "a seat's own DM never wakes it")
         self.assertEqual(R.route(msg(sender=10, dm=True), ME, ctx(), [])[1].drop_reason, "own")
@@ -351,7 +364,7 @@ class LeaseRoutingTests(unittest.TestCase):
         a = lease("A", topics=[("simple-tools", "t")], posted=[400])
         cases = [(msg(sender=OWNER), "interrupt"), (msg(content=DIRECT[0], flags=DIRECT[1]), "interrupt"),
                  (msg(content="[CODEX] re=400 done"), "interrupt"), (msg(content="[CODEX] re=401 done"), "passive"),
-                 (msg(content="peer chatter"), "passive"), (msg(sender=SENTRY, content=DIRECT[0], flags=DIRECT[1]), "passive"),
+                 (msg(content="peer chatter"), "passive"), (msg(sender=NEW_BOT, content=DIRECT[0], flags=DIRECT[1]), "passive"),
                  (msg(sender=OWNER, client="ZulipPython"), "passive")]
         for message, klass in cases:
             with self.subTest(content=message["content"], sender=message["sender_id"]):
@@ -591,7 +604,7 @@ class RoutineSeatTests(unittest.TestCase):
             ("peer chatter", msg(content="just chatter"), ["passive", "passive"]),
             ("a plain note from the owner", msg(sender=OWNER, content="a plain note"), ["interrupt", "interrupt"]),
             ("a reply to a lease's post", msg(content="[CODEX] re=400 done"), ["interrupt", "passive"]),
-            ("an ineligible sender's mention", msg(sender=SENTRY, content=DIRECT[0], flags=DIRECT[1]),
+            ("an ineligible sender's mention", msg(sender=NEW_BOT, content=DIRECT[0], flags=DIRECT[1]),
              ["passive", "passive"]),
             ("a marker message", msg(content="\U0001f440 " + DIRECT[0], flags=DIRECT[1]), ["passive", "passive"]),
         ]

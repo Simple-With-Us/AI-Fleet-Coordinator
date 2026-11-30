@@ -31,11 +31,14 @@ enum ServerSettingsReferences {
         let parts = path.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 4, parts[0] == "seat", parts[2] == "routine",
               parts[1].range(of: "^[A-Z][A-Z0-9-]{0,39}$", options: .regularExpression) != nil,
-              ["url_env", "key_env"].contains(parts[3]) else { return [] }
+              ["url_env", "key_env", "bot_email_env"].contains(parts[3]) else { return [] }
         let seat = parts[1].replacingOccurrences(of: "-", with: "_")
-        var names = parts[3] == "url_env"
-            ? [seat + "_ROUTINE_URL", "ZULIP_ALERT_" + seat + "_ENDPOINT"]
-            : [seat + "_ROUTINE_KEY", "ZULIP_ALERT_" + seat + "_KEY"]
+        var names: [String]
+        switch parts[3] {
+        case "url_env": names = [seat + "_ROUTINE_URL", "ZULIP_ALERT_" + seat + "_ENDPOINT", seat + "_WEBHOOK_URL"]
+        case "bot_email_env": names = [seat + "_BOT_EMAIL"]
+        default: names = [seat + "_ROUTINE_KEY", "ZULIP_ALERT_" + seat + "_KEY", seat + "_WEBHOOK_TOKEN"]
+        }
         if let existing, isName(existing), !names.contains(existing) { names.insert(existing, at: 0) }
         return names
     }

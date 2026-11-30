@@ -54,7 +54,7 @@ class RouteUnitTests(ListenerHarness):
 
     def test_a_route_post_counts_like_a_wake_reply_but_still_wakes_its_target(self) -> None:
         codex = R.SeatIdentity("CODEX", 11, "Codex", "codex-bot@zulip.test")
-        ctx = R.Context(owner_user_id=12, owner_clients=["website"], eligible_user_ids=[10], is_bot={10: True},
+        ctx = R.Context(owner_user_id=12, owner_clients=["website"], bot_types={10: 1}, is_bot={10: True},
                         now=self.clock.time(), stale_after=7200, presence=[])
         message = {"id": 5, "type": "stream", "display_recipient": "simple-tools", "subject": "t", "sender_id": 10,
                    "content": "[CLAUDE·route→CODEX] re=4\n@**Codex|11** CLAUDE paged you", "flags": ["mentioned"],
