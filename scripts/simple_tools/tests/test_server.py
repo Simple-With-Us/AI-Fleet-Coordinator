@@ -353,6 +353,22 @@ class ConfigTests(unittest.TestCase):
                 "environment variable %s is shared with another seat" % name, cfg.skipped_seats[seat]
             )
 
+    def test_another_seats_webhook_token_cannot_be_named_by_a_seat_that_is_not_on_the_route(self) -> None:
+        # The loader exports <CODE>_WEBHOOK_TOKEN for every server seat, so a seat naming another
+        # seat's token as its routine key would send that token to its own routine url.
+        cfg = self.parse("""\
+            [daemon]
+            instance = "server"
+            [seat.GB-COMPILER]
+            bot = "GB-Compiler"
+            wake = "http"
+            routine = { url_env = "GB_COMPILER_ROUTINE_URL", key_env = "WISE_WEBHOOK_TOKEN" }
+            [seat.WISE]
+            creds = "env"
+            """)
+        self.assertIn("WISE_WEBHOOK_TOKEN", " ".join(cfg.errors))
+        self.assertNotIn("GB-COMPILER", cfg.seats)
+
     def test_the_router_bearer_is_the_one_name_and_matches_the_listener_loader(self) -> None:
         self.assertEqual(C.ROUTER_BEARER_ENV, "WAKE_ROUTER_KEY")
         spec = importlib.util.spec_from_file_location(
