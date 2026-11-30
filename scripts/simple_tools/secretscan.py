@@ -102,7 +102,12 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     # the copies of this pattern move in lockstep. Basic is unchanged: its
     # values are encoded, never identifier names.
     ("bearer token", re.compile(r"(?i)\bauthorization:\s*basic\s+[A-Za-z0-9+/=._-]{16,}")),
-    ("bearer token", re.compile(r"(?i)\bauthorization:\s*bearer\s+(?!(?-i:[A-Z_][A-Z0-9_]*_[A-Z0-9_]*)\.?(?![A-Za-z0-9+/=._-]))[A-Za-z0-9+/=._-]{16,}")),
+    (
+        "bearer token",
+        re.compile(
+            r"(?i)\bauthorization:\s*bearer\s+(?!(?-i:[A-Z_][A-Z0-9_]*_[A-Z0-9_]*)\.?(?![A-Za-z0-9+/=._-]))[A-Za-z0-9+/=._-]{16,}"
+        ),
+    ),
     (
         "assigned secret",
         re.compile(
@@ -140,11 +145,23 @@ _DOTTED_RHS = re.compile(r"[A-Za-z_$]+(?:\.[A-Za-z_$]+)+(?= *[;(),\n]| *$)")
 # whose value is an unquoted identifier chain with a camelCase hump.  Quoted
 # values, lowercase-only chains and bare runs stay candidates.
 _FIELD_VALUE = re.compile(
-    r"[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*){1,3}(?= *[,})\]]| *;| *$)", re.M
+    r"[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*){1,3}(?= *[,})\]]| *;| *$)",
+    re.MULTILINE,
 )
 _FIELD_PREFIX = re.compile(r"(?:\s*|.*[{(\[,]\s*)[A-Za-z_$][A-Za-z0-9_$]*\s*:\s*$")
 _SOURCE_SUFFIXES = (
-    ".swift", ".kt", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java", ".go", ".rs", ".dart",
+    ".swift",
+    ".kt",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    ".java",
+    ".go",
+    ".rs",
+    ".dart",
 )
 
 
