@@ -136,7 +136,33 @@ _SOURCE_RHS = re.compile(
 _DOTTED_RHS = re.compile(r"[A-Za-z_$]+(?:\.[A-Za-z_$]+)+(?= *[;(),\n]| *$)")
 
 
-def _source_assignment(text: str, match: re.Match[str]) -> bool:
+# An object-literal or struct field (`key: owner.camelName,`) in a source file
+# whose value is an unquoted identifier chain with a camelCase hump.  Quoted
+# values, lowercase-only chains and bare runs stay candidates.
+_FIELD_VALUE = re.compile(
+    r"[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*){1,3}(?= *[,})\]]| *;| *$)", re.M
+)
+_FIELD_PREFIX = re.compile(r"(?:\s*|.*[{(\[,]\s*)[A-Za-z_$][A-Za-z0-9_$]*\s*:\s*$")
+_SOURCE_SUFFIXES = (
+    ".swift", ".kt", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java", ".go", ".rs", ".dart",
+)
+
+
+def _field_value(text: str, start: int, line: str) -> bool:
+    if any(c in line for c in "\"'`") or _FIELD_PREFIX.match(line) is None:
+        return False
+    chain = _FIELD_VALUE.match(text, start)
+    if chain is None:
+        return False
+    value = chain.group(0)
+    if value.startswith(("process.env.", "import.meta.env.")):
+        return False
+    if sum(c.isdigit() for c in value) > 2:
+        return False
+    return re.search(r"[a-z][A-Z]", value) is not None
+
+
+def _source_assignment(text: str, match: re.Match[str], source_file: bool = False) -> bool:
     start = match.start("value")
     # An optional quote consumed by the detector means this is a literal, always.
     if start and text[start - 1] in "\"'":
@@ -151,6 +177,8 @@ def _source_assignment(text: str, match: re.Match[str]) -> bool:
         # A source line containing quotes or template delimiters is conservatively scanned.
         if any(c in line for c in "\"'`"):
             return False
+    elif source_file and _field_value(text, start, line):
+        return True
     else:
         # A labeled call argument (Swift/Kotlin) puts the keyword label right
         # after `(` or `,` while an earlier `(` is still unclosed, possibly
@@ -290,14 +318,19 @@ def _python_source_value_spans(text: str) -> frozenset[tuple[int, int]]:
     return frozenset(spans) if offsets_valid else frozenset()
 
 
-def _scan(text: str, known: Iterable[str], source_spans: frozenset[tuple[int, int]]) -> str | None:
+def _scan(
+    text: str,
+    known: Iterable[str],
+    source_spans: frozenset[tuple[int, int]],
+    source_file: bool = False,
+) -> str | None:
     for value in known:
         if value and len(value) >= 8 and value in text:
             return "a loaded credential"
     for label, pattern in _PATTERNS:
         if "value" in pattern.groupindex:
             for match in pattern.finditer(text):
-                if _source_assignment(text, match):
+                if _source_assignment(text, match, source_file):
                     continue
                 if (
                     label in ("assigned credential", "assigned secret")
@@ -479,7 +512,7 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
         # Language-aware classification, not a file/path or digest waiver.
         # Only validated Python syntax can contribute non-secret source spans.
         spans = _python_source_value_spans(text) if path.endswith(".py") else frozenset()
-        return _scan(text, known, spans)
+        return _scan(text, known, spans, path.lower().endswith(_SOURCE_SUFFIXES))
     for value in known:
         if value and value in text:
             return "a loaded credential"
@@ -492,7 +525,7 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
         if reviewed_matches is None:
             continue  # Legacy exact-file entry, unchanged by the match-pinned route.
         for match in pattern.finditer(text):
-            if _source_assignment(text, match):
+            if _source_assignment(text, match, path.lower().endswith(_SOURCE_SUFFIXES)):
                 continue
             identity = (label, *match.span(), *match.span("value"))
             if identity not in reviewed_matches:

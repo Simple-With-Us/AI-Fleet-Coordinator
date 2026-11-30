@@ -73,6 +73,28 @@ class ReviewedGenericTests(unittest.TestCase):
             repo, path,
             "let token = Widget" + "Presentation.shortCadence(cadence: cadence, label: label)\n"))
 
+    def test_object_field_member_access_values_are_not_secrets(self):
+        repo, path, _digest = next(iter(secretscan._REVIEWED_GENERIC_FIXTURES))
+        for body in (
+            "  token: session.api" + "Token,\n",
+            "const h = { token: session.api" + "Token }\n",
+            "  secret: config.client" + "Secret\n",
+        ):
+            self.assertIsNone(secretscan.scan_file(repo, "ios/App/View.swift", body), body)
+
+    def test_object_field_form_still_refuses_literals_and_raw_text(self):
+        repo, path, _digest = next(iter(secretscan._REVIEWED_GENERIC_FIXTURES))
+        for body in (
+            "  token: \"session.api" + "Token\",\n",
+            "  token: " + "a" * 24 + ",\n",
+            "  token: snapshot.window" + ".window\n",
+            "  password: hunter2hunter2" + "hunter2\n",
+            "  token: abc.def" + "Ghi.jk1.234.567\n",
+        ):
+            self.assertIsNotNone(secretscan.scan_file(repo, "ios/App/View.swift", body), body)
+        self.assertIsNotNone(secretscan.scan_file(repo, "notes.txt", "  token: session.api" + "Token,\n"))
+        self.assertIsNotNone(secretscan.scan("  token: session.api" + "Token,\n"))
+
     def test_labeled_call_argument_chains_are_not_secrets(self):
         repo, path, _digest = next(iter(secretscan._REVIEWED_GENERIC_FIXTURES))
         for body in (
