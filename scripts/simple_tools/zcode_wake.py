@@ -130,6 +130,11 @@ CLI_EXIT_CATEGORIES = (
     (r"^Error: Provider Registry runtime is unavailable\.$", "cli-provider-runtime-unavailable"),
     (r"^Error: Session not found: [^\r\n]+$", "cli-session-not-found"),
     (r"^Error: Session is not active and not persisted: [^\r\n]+$", "cli-session-not-persisted"),
+    # The CLI's own line when a headless resume has no model to run with.  The app
+    # stores the chat's selection, but a headless resume does not seed its selection
+    # holder from that store, so the CLI refuses before it writes the prompt
+    # (AFC-932).  The category names the cause; it is not evidence of anything.
+    (r"^Error: Select a model before sending a message$", "cli-no-model-selected"),
     (
         r"^\[zcode\] process error kind=(?:uncaughtException|unhandledRejection) "
         r"origin=(?:uncaughtException|unhandledRejection)$",
@@ -1010,9 +1015,17 @@ def deliver_turn_local(
     riders unknown, never a second run."""
     if head.credential_scope == WR.REVIEW_ALERT_SCOPE:
         if riders:
-            return WR.Turn(WR.Delivery("refused", "official-extension", code="review-riders-refused"), unreadable=True)
-        delivery=deliver_local(env,config,target.session_id,head,target=target,runner=runner)
-        return WR.Turn(delivery,carried=(),confirmed=(),unreadable=delivery.outcome in ("refused","unknown"))
+            return WR.Turn(
+                WR.Delivery("refused", "official-extension", code="review-riders-refused"),
+                unreadable=True,
+            )
+        delivery = deliver_local(env, config, target.session_id, head, target=target, runner=runner)
+        return WR.Turn(
+            delivery,
+            carried=(),
+            confirmed=(),
+            unreadable=delivery.outcome in ("refused", "unknown"),
+        )
     base = int(config.get("resume_timeout_seconds") or 900)
     delivery = _deliver_prompt(
         env,

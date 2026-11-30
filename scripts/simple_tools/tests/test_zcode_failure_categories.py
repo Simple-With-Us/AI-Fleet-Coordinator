@@ -11,6 +11,12 @@ SAMPLES = (
     (b'Error: Provider Registry runtime is unavailable.', 'cli-provider-runtime-unavailable'),
     (b'Error: Session not found: sess_fixture', 'cli-session-not-found'),
     (b'Error: Session is not active and not persisted: sess_fixture', 'cli-session-not-persisted'),
+    (b'Error: Select a model before sending a message', 'cli-no-model-selected'),
+    (
+        b'Error: Select a model before sending a message '
+        b'(traceId: 12932510-0ada-46b2-9ecf-07b390b6535f)',
+        'cli-no-model-selected',
+    ),
     (b'[zcode] process error kind=uncaughtException origin=uncaughtException', 'cli-process-error'),
     (b'[zcode] process error kind=unhandledRejection origin=unhandledRejection', 'cli-process-error'),
 )
