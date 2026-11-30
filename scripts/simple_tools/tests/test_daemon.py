@@ -1088,31 +1088,42 @@ class EveryoneWakesTests(DaemonHarness):
         self.assertIn("dm", self.inbox()[0]["classes"])
         self.assertIn("eligible", self.inbox()[0]["classes"])
 
-    def test_a_bot_someone_else_owns_never_wakes_even_with_a_fleet_email(self) -> None:
+    def test_a_bot_someone_else_owns_wakes_by_type_not_by_ownership(self) -> None:
+        # Owner 2026-11-28:  sender classification is a positive match on the bot type alone, so a
+        # generic bot wakes however it is owned or named — no ownership set is consulted.  (The
+        # owner pin still gates the attribution set, fleet_bot_ids;  a peer wake is data, never
+        # authority, which is what makes the trade safe.)
         spoof = self.fake.add_user("fixer-grok-bot@zulip.test", "GB-Fixer?", is_bot=True, user_id=41)
         spoof["bot_owner_id"] = 11  # created by another account, not the owner
         daemon = self.started()
-        self.fake.add_message(spoof, "simple-tools", "t", MENTION)
-        self.fake.add_direct_message(spoof, "wake up", deliver=True)
+        mention = self.fake.add_message(spoof, "simple-tools", "t", MENTION)
+        dm = self.fake.add_direct_message(spoof, "wake up", deliver=True)
         self.pump_until(daemon, lambda: len(self.inbox()) >= 2)
         daemon.pump("CLAUDE", timeout=0.5)
-        self.assertEqual(self.ledger(), [])
+        woken = {mid for row in self.ledger() for mid in row["trigger_ids"]}
+        self.assertEqual(woken, {mention, dm})
 
-    def test_the_fleet_set_follows_realm_user_changes(self) -> None:
+    def test_the_attribution_set_and_type_map_follow_realm_user_changes(self) -> None:
         daemon = self.started()
         runner = daemon.seats["CLAUDE"]
-        self.assertIn(21, daemon.eligible_ids(runner))
+        self.assertIn(21, daemon.fleet_attribution_ids(runner))
+        self.assertIn(21, runner.bot_type_map())
         daemon.handle_events(runner, [{"type": "realm_user", "op": "update", "person": {"user_id": 21, "is_active": False}}])
-        self.assertNotIn(21, daemon.eligible_ids(runner), "a deactivated bot drops out at once, cache or not")
+        self.assertNotIn(21, daemon.fleet_attribution_ids(runner), "a deactivated bot drops out at once, cache or not")
+        self.assertNotIn(21, runner.bot_type_map(), "and out of the classification's type map with it")
 
-    def test_sentry_never_wakes_by_mention_or_dm(self) -> None:
+    def test_sentry_is_disregarded_by_mention_and_dm(self) -> None:
+        # Owner 2026-11-28:  an incoming webhook bot is disregarded entirely — neither post
+        # reaches the seat inbox, and neither wakes.  A later fleet mention lands, which proves
+        # both were processed and dropped, not merely delayed.
         daemon = self.started()
         self.fake.add_message(self.sentry, "simple-tools", "t", MENTION)
         self.fake.add_direct_message(self.sentry, "error spike", deliver=True)
-        self.pump_until(daemon, lambda: len(self.inbox()) >= 2)
+        proof = self.fake.add_message("Codex", "simple-tools", "t", MENTION)
+        self.pump_until(daemon, lambda: len(self.inbox()) >= 1)
         daemon.pump("CLAUDE", timeout=0.5)
-        self.assertEqual(self.ledger(), [])
-        self.assertTrue(all("eligible" not in r["classes"] for r in self.inbox()))
+        self.assertEqual([r["id"] for r in self.inbox()], [proof])
+        self.assertEqual([r["trigger_ids"] for r in self.ledger()], [[proof]])
 
     def test_an_api_post_from_the_owner_account_never_wakes(self) -> None:
         daemon = self.started()
@@ -1499,34 +1510,36 @@ class RecoveryTests(DaemonHarness):
 
 
 class SecurityTests(DaemonHarness):
-    def test_the_operator_seat_may_hold_an_admin_key_and_no_other_seat_may(self) -> None:
-        """Operator is the admin [Operator] bot (owner decision, Oct 22 2026), so the member-only rule
-        above lifts for that seat alone.  An owner key is still refused, and a non-OPERATOR seat
-        holding an administrator key is still refused."""
+    def test_every_seat_may_hold_an_admin_key_and_no_seat_may_hold_an_owner_key(self) -> None:
+        """Operator is the admin [Operator] bot (owner decision, Oct 22 2026), and since Jay's
+        2026-11-28 ruling the same holds for every seat:  an administrator (200) key serves any
+        seat, because admin status must not stop the listener.  An owner key is still refused."""
         seat = lambda name, wake="inbox": SimpleNamespace(seat=name, wake=wake)  # noqa: E731
         config = SimpleNamespace()
 
-        # The rule itself:  OPERATOR is the one admin_ok seat.
+        # The rule itself:  every seat is an admin_ok seat.
         self.assertTrue(D.admin_allowed(config, seat("OPERATOR")))
-        self.assertFalse(D.admin_allowed(config, seat("CLAUDE")))
-        # The retired #notes-relay seat's exception (AFC-331) is gone with the relay (AFC-486):  even a config that
-        # still carries the old attributes grants an inbox-only seat nothing.
+        self.assertTrue(D.admin_allowed(config, seat("CLAUDE")))
+        # The retired #notes-relay seat's exception (AFC-331) is gone with the relay (AFC-486):  a
+        # config that still carries the old attributes changes nothing either way.
         relay_era = SimpleNamespace(notes_relay_enabled=True, notes_relay_seat="CLAUDE")
-        self.assertFalse(D.admin_allowed(relay_era, seat("CLAUDE")))
+        self.assertTrue(D.admin_allowed(relay_era, seat("CLAUDE")))
         self.assertTrue(D.admin_allowed(relay_era, seat("OPERATOR")))
-        self.assertFalse(D.admin_allowed(config, seat("OPERATOR-EXTRA")))
+        self.assertTrue(D.admin_allowed(config, seat("OPERATOR-EXTRA")))
 
-        # admin (200) is accepted for OPERATOR, refused for every other seat;  owner (100) refused always.
+        # admin (200) is accepted for every seat;  owner (100) refused always.
         admin = {"role": 200, "is_admin": True, "is_owner": False}
         owner = {"role": 100, "is_admin": True, "is_owner": True}
         member = {"role": 400, "is_admin": False, "is_owner": False}
         self.assertFalse(D.role_refused(admin, D.admin_allowed(config, seat("OPERATOR"))))
-        self.assertTrue(D.role_refused(admin, D.admin_allowed(config, seat("CLAUDE"))))
+        self.assertFalse(D.role_refused(admin, D.admin_allowed(config, seat("CLAUDE"))))
+        self.assertFalse(D.role_refused(admin))
         self.assertTrue(D.role_refused(owner, D.admin_allowed(config, seat("OPERATOR"))))
+        self.assertTrue(D.role_refused(owner, D.admin_allowed(config, seat("CLAUDE"))))
         self.assertFalse(D.role_refused(member, D.admin_allowed(config, seat("CLAUDE"))))
 
-    def test_admin_and_owner_bot_keys_are_refused_and_moderators_accepted(self) -> None:
-        for role, ok in ((200, False), (100, False), (300, True), (400, True), (600, False)):
+    def test_owner_bot_keys_are_refused_and_admin_moderator_member_accepted(self) -> None:
+        for role, ok in ((200, True), (100, False), (300, True), (400, True), (600, False)):
             with self.subTest(role=role):
                 self.fake.me["role"] = role
                 self.fake.me["is_admin"] = role in (100, 200)
@@ -1534,19 +1547,30 @@ class SecurityTests(DaemonHarness):
                 daemon = self.daemon()
                 self.assertEqual(daemon.connect_seat("CLAUDE"), ok, daemon.seats["CLAUDE"].error)
                 if not ok:
-                    self.assertIn("refuses admin and owner keys", daemon.seats["CLAUDE"].error)
+                    self.assertIn("refuses owner keys", daemon.seats["CLAUDE"].error)
                 daemon.shutdown()
         self.fake.me.update(role=400, is_admin=False, is_owner=False)
 
-    def test_a_bot_promoted_to_admin_loses_its_queue_at_once(self) -> None:
+    def test_a_bot_promoted_to_admin_keeps_its_queue(self) -> None:
+        # Jay's 2026-11-28 ruling:  promotion to administrator must not drop a seat.
         daemon = self.started()
         runner = daemon.seats["CLAUDE"]
         self.fake.set_role(self.fake.me["user_id"], 200)
+        daemon.pump("CLAUDE", timeout=0.5)
+        self.assertTrue(daemon.connect_seat("CLAUDE"))
+        self.assertTrue(runner.connected)
+        self.assertFalse(runner.fatal)
+        self.fake.me.update(role=400, is_admin=False, is_owner=False)
+
+    def test_a_bot_promoted_to_owner_loses_its_queue_at_once(self) -> None:
+        daemon = self.started()
+        runner = daemon.seats["CLAUDE"]
+        self.fake.set_role(self.fake.me["user_id"], 100)
         self.pump_until(daemon, lambda: runner.fatal)
         self.assertFalse(runner.connected)
-        self.assertIn("refuses admin and owner keys", runner.error)
+        self.assertIn("refuses owner keys", runner.error)
         self.assertTrue(self.fake.deleted_queues, "the queue is deleted, not left to expire")
-        self.assertTrue(any("refuses admin" in " ".join(b) for b in self.banners))
+        self.assertTrue(any("refuses owner" in " ".join(b) for b in self.banners))
         self.assertEqual(daemon._wake_block(runner, W.Pending("w", "CLAUDE", {"channel": "simple-tools", "topic": "t"},
                                                                 owner=True, now=0, due=0), self.clock.time()),
                          "seat_refused")

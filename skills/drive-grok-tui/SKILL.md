@@ -1,12 +1,13 @@
 ---
 name: drive-grok-tui
-description: Drive a live Mac Grok TUI session from any local or cloud agent (Claude, Cursor, Grok, Shellular, Grok Bot, this TUI, …).  List chats with idle/working/needs-input and pendingTool, peek or tail the transcript, inject a prefixed follow-up, await the next turn via disk poll, or cancel.  Cloud seats use the fleet MCP gateway in docs/RECALL-ACCESS-CHECK.md (Access + Bearer), not grok-drive on the VM.  Use when you need to send work into an already-open grok terminal instead of spawning grok-acp :12419.
+description: >-
+  Drive a live Mac Grok TUI session from any agent on the Mac (Claude, Cursor, Grok, Shellular, Grok Bot, this TUI, …).  List chats with idle/working/needs-input and pendingTool, peek or tail the transcript, inject a prefixed follow-up, await the next turn via disk poll, or cancel.  Cloud seats cannot drive the Mac TUI: they ask a Mac seat to run grok-drive.py.  Use when you need to send work into an already-open grok terminal instead of spawning grok-acp :12419.
 ---
 
 # Drive a live Grok TUI
 
 The Mac Grok TUI joins `~/.grok/leader.sock`.  Any agent can attach through
-`grok-drive.py` (Mac) or seat-mcp (Mac or cloud).  Do **not** spawn a second
+`grok-drive.py` (Mac only).  Do **not** spawn a second
 `grok-acp` on `:12419` to talk to those chats.
 
 After a coordinator merge that touches these helpers, run
@@ -39,44 +40,9 @@ python3 ~/apps/grok-acp-runtime/grok-idle-unload.py --dry-run
 - `close` is `session/close`: unload that chat's MCP tools and keep the transcript on disk.  Refuses `$GROK_SESSION_ID` unless `--self`.  Refuses working / needs-input unless `--force`.
 - Hourly `com.jay.grok-idle-unload` closes chats that hold MCP processes and sit idle: 30 minutes for a zero-turn stub with no attached client, 4 hours for the rest.  It does not `/delete`.  `/resume` or `grok --resume ID` reloads tools.  `GROK_IDLE_UNLOAD_STUB_MINUTES` and `GROK_IDLE_UNLOAD_HOURS` override the thresholds.
 
-## MCP (local or cloud)
+## Cloud agents
 
-Local stdio launcher: `sh ~/apps/mcp-servers/seat-mcp-launch.sh`
-(already in `~/.grok/config.toml`).  Loopback HTTP: `http://127.0.0.1:8793/mcp`.
-
-Cloud / Grok Bot / Cursor cloud / Claude Code Cloud: HTTPS MCP URL from `docs/RECALL-ACCESS-CHECK.md` (example shape: `https://agents.[REDACTED].com/mcp`).
-
-Cloudflare Access **and** Bearer `SEAT_MCP_TOKEN`.  Env placeholders only — never
-literals in git:
-
-```json
-{
-  "mcpServers": {
-    "seat-mcp": {
-      "url": "https://agents.[REDACTED].com/mcp",
-      "headers": {
-        "Authorization": "Bearer ${SEAT_MCP_TOKEN}",
-        "CF-Access-Client-Id": "${CF_ACCESS_CLIENT_ID}",
-        "CF-Access-Client-Secret": "${CF_ACCESS_CLIENT_SECRET}"
-      }
-    }
-  }
-}
-```
-
-Tracked fragment: `scripts/seat-mcp/mcp.example.json`.  Secrets live in
-Infisical Fleet-OPS (`/seat-mcp` and the Cloudflare Access service token, read with the
-consumer's own scoped Infisical service token, per `service-tokens`) on the Mac, and in the cloud dashboard env vars — not in this skill.
-
-Tools: `grok_sessions_list`, `grok_session_peek`, `grok_session_tail`,
-`grok_session_prompt`, `grok_session_await`, `grok_session_cancel`.
-
-Flow: list → pick a `live=true` row → prompt `{sessionId, prompt, from}` →
-await `{sessionId}` (or `awaitReply` on the prompt job).
-
-A cloud agent cannot run `grok-drive.py` on the VM.  The MCP hop is the path
-into the Mac TUI.  The gateway health check URL is named in `docs/RECALL-ACCESS-CHECK.md` (public, no
-token).  POST `/mcp` without Access is 302.
+There is no cloud hop into the Mac TUI any more: the seat gateway that carried it is retired.  A cloud agent that needs a Mac Grok session driven asks a Mac seat to run `grok-drive.py`.
 
 ## Do not
 
@@ -86,4 +52,3 @@ token).  POST `/mcp` without Access is 302.
 - Auto-deny a `needs-input` permission.  Surface `pendingTool` and let the TUI
   operator decide.
 - Prompt this process's own `$GROK_SESSION_ID` without `--self`.
-- Put tokens in `mcp.json` / `config.toml` literals.

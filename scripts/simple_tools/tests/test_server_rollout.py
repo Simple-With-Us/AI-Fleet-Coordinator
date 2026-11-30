@@ -672,6 +672,16 @@ class ApplyLiveConfigTests(unittest.TestCase):
     def sections(self, text: str) -> dict[str, str]:
         return {name: "".join(body).strip() for name, body in AL.blocks(text)[1]}
 
+    def test_the_duet_seat_section_reaches_the_live_file(self) -> None:
+        self.assertTrue(AL.target("DUET"))
+        code, _ = self.run_main("--apply")
+        self.assertEqual(code, 0)
+        cfg = C.from_dict(tomllib.loads(self.live.read_text()))
+        self.assertEqual(cfg.errors, [])
+        self.assertIn("DUET", cfg.seats, "DUET loads as an enabled seat")
+        self.assertNotIn("DUET", cfg.disabled)
+        self.assertEqual(cfg.seats["DUET"].key_env, "ZULIP_DUET_API_KEY")
+
     def test_the_fixture_is_the_pre_change_live_shape(self) -> None:
         raw = tomllib.loads(FIXTURE.read_text())
         self.assertNotEqual(raw["daemon"]["owner_user_id"], 0, "pinned by daemon init")

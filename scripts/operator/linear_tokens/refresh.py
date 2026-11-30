@@ -24,6 +24,12 @@ from pathlib import Path
 TOKEN_URL = "https://api.linear.app/oauth/token"
 GRAPHQL_URL = "https://api.linear.app/graphql"
 SCOPE = "read,write,app:assignable,app:mentionable"
+# A seat whose app was never granted the shared string mints its own least scope, the same string the hosted
+# Worker uses (src/linear.js SEAT_MINT_SCOPES), because a different string revokes every token the app holds.
+# DUET: new app, hosted Worker mints read,write,app:assignable.
+# Seats whose app holds a narrower grant than SCOPE (a different scope string revokes the app tokens).
+# Same values as SEAT_MINT_SCOPES in scripts/simple-tools-mcp/src/linear.js (BF-TRADER and DUET).
+SEAT_SCOPES = {"DUET": "read,write,app:assignable", "BF-TRADER": "read,write,app:assignable"}
 REQUIRED_SCOPES = frozenset({"read", "write"})
 REFRESH_MARGIN_DAYS = 10
 # Skipped on purpose:  MA has an owner-approved replacement lock and a narrower scope.
@@ -71,7 +77,7 @@ def mint(seat, loader, post=default_post):
             "grant_type": "client_credentials",
             "client_id": cid,
             "client_secret": secret,
-            "scope": SCOPE,
+            "scope": SEAT_SCOPES.get(seat, SCOPE),
         }
     ).encode()
     out = post(TOKEN_URL, body, {"Content-Type": "application/x-www-form-urlencoded"})

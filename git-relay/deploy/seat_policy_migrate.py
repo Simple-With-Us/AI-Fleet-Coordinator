@@ -290,8 +290,8 @@ def _gates(host: Host, unit: sp.Unit, args) -> dict:
         raise Refusal("the live policy is not a JSON object")
     if sp.canonical_digest(policy) != args.expect_digest:
         raise Refusal("the live policy is not the reviewed one (--expect-digest mismatch)")
-    if any("token" in cfg for cfg in policy.values()):
-        raise Refusal("a seat carries a static token;  the shared-only policy cannot hold it")
+    # Move the existing policy bytes, including already-valid service credentials.
+    # The deployed runtime remains the authority on auth modes and seat validity.
     try:
         sp.validate_with(unit.relay, policy)
     except (ValueError, KeyError, TypeError, ImportError) as exc:

@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import pathlib
+import subprocess
 import types
 import unittest
 from contextlib import redirect_stdout, redirect_stderr
@@ -40,10 +41,14 @@ class PresentationTests(unittest.TestCase):
     def test_hostile_markers_are_lossless_json_escapes(self):
         assert_envelope(self, presentation.envelope(DATA), DATA)
 
-    def test_installer_and_docker_carry_fleet_rag_presentation(self):
+    def test_installer_copies_shared_helper_and_refuses_retired_seat_flag(self):
         installer = (SCRIPTS / "install-fleet-rag.sh").read_text()
         self.assertIn('"$SRC/fleet_rag/" "$DST/fleet_rag/"', installer)
-        self.assertNotIn("--with-seat-mcp", installer)
+        self.assertNotIn("install_seat_mcp", installer)
+        result = subprocess.run(["bash", str(SCRIPTS / "install-fleet-rag.sh"), "--with-seat-mcp"],
+                                capture_output=True, text=True)
+        self.assertEqual(2, result.returncode)
+        self.assertIn("retired", result.stderr)
         docker = (SCRIPTS / "fleet-recall-service/Dockerfile").read_text()
         self.assertIn("COPY fleet_rag /app/fleet_rag", docker)
 

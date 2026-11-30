@@ -1832,20 +1832,27 @@ class StartupTests(McpHarness):
             self.assert_structured("whoami", session.call("whoami"))["seat"], "CLAUDE"
         )
 
-    def test_subprocess_refuses_admin_and_owner_bots(self):
-        for role in (200, 100):
-            with self.subTest(role=role):
-                self.fake.set_role(10, role)
-                code, lines, stderr = self.spawn(
-                    self.mcp_env(), [{"jsonrpc": "2.0", "id": 1, "method": "ping"}]
-                )
-                self.assertEqual((code, lines), (3, []))
-                self.assertIn("role %d" % role, stderr)
+    def test_subprocess_refuses_an_owner_bot(self):
+        self.fake.set_role(10, 100)
+        code, lines, stderr = self.spawn(
+            self.mcp_env(), [{"jsonrpc": "2.0", "id": 1, "method": "ping"}]
+        )
+        self.assertEqual((code, lines), (3, []))
+        self.assertIn("role 100", stderr)
+
+    def test_subprocess_accepts_an_admin_bot(self):
+        # Jay's 2026-11-28 ruling:  an administrator bot serves like a member bot.
+        self.fake.set_role(10, 200)
+        code, lines, stderr = self.spawn(
+            self.mcp_env(), [{"jsonrpc": "2.0", "id": 1, "method": "ping"}]
+        )
+        self.assertEqual(code, 0, stderr)
+        self.assertTrue(lines)
 
     def test_subprocess_accepts_the_operator_admin_key_and_refuses_it_for_other_seats(self):
-        """Operator is the admin [Operator] bot (owner decision, Oct 22 2026).  Only the OPERATOR
-        identity may authenticate with an administrator key:  every other seat holding the same admin
-        key is still refused, and OPERATOR itself is still refused an owner key."""
+        """Operator is the admin [Operator] bot (owner decision, Oct 22 2026).  An administrator
+        key authenticates only for the seat whose bot it is:  another seat borrowing the same key
+        is refused on identity, and OPERATOR itself is still refused an owner key."""
         operator_key = zulip_shaped()
         self.extra_secrets.append(operator_key)
         operator_id = self.fake.add_bot(
@@ -1859,14 +1866,14 @@ class StartupTests(McpHarness):
         self.assertEqual(code, 0, stderr)
 
         # The refused case:  the very same admin key cannot be borrowed by another seat.  (A seat's
-        # OWN bot holding an admin key is refused by the role check, proven by
-        # test_subprocess_refuses_admin_and_owner_bots.)
+        # OWN bot holding an admin key starts fine since 2026-11-28, proven by
+        # test_subprocess_accepts_an_admin_bot;  this refusal is the identity binding.)
         self.add_infisical_bot("CLAUDE", email="operator-bot@zulip.test", key=operator_key)
         code, lines, stderr = self.spawn(self.mcp_env(AGENT_SEAT="CLAUDE"), ping)
         self.assertEqual((code, lines), (3, []))
         self.assertIn("not to CLAUDE", stderr)
 
-        # An owner (100) key is refused for OPERATOR too:  the exception is an administrator's only.
+        # An owner (100) key is refused for OPERATOR too:  only an administrator's key serves.
         self.fake.set_role(operator_id, 100)
         code, lines, stderr = self.spawn(self.mcp_env(AGENT_SEAT="OPERATOR"), ping)
         self.assertEqual((code, lines), (3, []))

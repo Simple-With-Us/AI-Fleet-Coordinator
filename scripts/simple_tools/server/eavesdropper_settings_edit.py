@@ -139,8 +139,8 @@ HARD_DENY = {
             "instance",
             "owner_user_id",
             "eligible_user_ids",
+            "wake_all_senders",
             "owner_clients",
-            "outgoing_webhook_seats",
         }
     ),
 }

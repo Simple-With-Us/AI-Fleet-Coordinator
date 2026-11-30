@@ -39,8 +39,19 @@ __all__ = ["WITHHELD", "basic_forms", "main", "redact_fields", "scan"]
 
 WITHHELD = "[withheld: secret-shaped]"
 
+# A marker alone is documentation, not key material. Remain conservative for
+# partial keys: even one base64 body character is enough, with no size floor.
+# Accept source-string separators and legacy encrypted-PEM metadata between
+# marker and body.
+_PRIVATE_KEY_BODY = re.compile(
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    + r"(?:[\s\"'+,>|*#&;]|\\[nr])*"
+    + r"(?:(?:Proc-Type|DEK-Info):[^\r\n]*(?:\r?\n|\\n)(?:[\s\"'+,>|*#&;]|\\[nr])*)*"
+    + r"(?!Proc-Type:|DEK-Info:)[A-Za-z0-9+/=]"
+)
+
 _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("private key block", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("private key block", _PRIVATE_KEY_BODY),
     ("AWS access key", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("GitHub token", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b")),
     ("Anthropic or OpenAI key", re.compile(r"\bsk-(ant-)?[A-Za-z0-9_-]{20,}\b")),
@@ -85,7 +96,13 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
             r"\b[A-Z][A-Z0-9_]*(SECRET|TOKEN|PASSWORD|API_?KEY)\s*=\s*['\"]?(?P<value>[A-Za-z0-9+/=._-]{16,})"
         ),
     ),
-    ("bearer token", re.compile(r"(?i)\bauthorization:\s*(basic|bearer)\s+[A-Za-z0-9+/=._-]{16,}")),
+    # A bearer token that is entirely an ALL-CAPS_SNAKE identifier names the
+    # constant or environment variable the value is read from; it is not a
+    # credential value. Same carve-out as secret_scan.find_secret (AFC#2635);
+    # the copies of this pattern move in lockstep. Basic is unchanged: its
+    # values are encoded, never identifier names.
+    ("bearer token", re.compile(r"(?i)\bauthorization:\s*basic\s+[A-Za-z0-9+/=._-]{16,}")),
+    ("bearer token", re.compile(r"(?i)\bauthorization:\s*bearer\s+(?!(?-i:[A-Z_][A-Z0-9_]*_[A-Z0-9_]*)\.?(?![A-Za-z0-9+/=._-]))[A-Za-z0-9+/=._-]{16,}")),
     (
         "assigned secret",
         re.compile(
@@ -394,6 +411,13 @@ _REVIEWED_GENERIC_MATCHES: dict[tuple[str, str, str], frozenset[tuple[str, int, 
             ("assigned secret", 7067, 7093, 7075, 7093),
         }
     ),
+    (
+        "Simple-With-Us/AI-Fleet-Coordinator",
+        "git-relay/git_relay/tests/test_seat_policy_migrate.py",
+        # Mixed-auth seat-policy migration test candidate: one synthetic
+        # operator-token fixture; record seat-policy-migrate-test-match-pinned-review-20261129.json.
+        "0cf6528113aaba16e51f96f9d4da07a56ca178a025f7734d169843471815a015",
+    ): frozenset({("assigned secret", 10506, 10548, 10516, 10548)}),
 }
 
 _GENERIC_ASSIGNMENTS = frozenset({"assigned credential", "assigned secret"})

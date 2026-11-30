@@ -21,7 +21,8 @@
 #      each tool's native shape, skips a tool that is not installed, and leaves a hand-registered entry alone.
 #      Clutch is not touched here: it carries fleet-recall as a native agent preset.  simple-chat is not
 #      registered here (run install_mcp with --with-simple-chat; docs/protocols/simple-tools-mcp.md).
-#   4. With --hooks, copies scripts/hooks/fleet-recall-session-start.sh and
+#   4. (retired) --with-seat-mcp is refused: seat-mcp was removed.
+#   5. With --hooks, copies scripts/hooks/fleet-recall-session-start.sh and
 #      fleet-recall-stop.py into $HOME/.claude/hooks/ and appends one matcher entry each to
 #      hooks.SessionStart and hooks.Stop in $HOME/.claude/settings.json (backup first; existing
 #      entries untouched; idempotent).  --uninstall removes only those two entries and files;
@@ -48,6 +49,10 @@ for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY=1 ;;
     --uninstall) UNINSTALL=1 ;;
+    --with-seat-mcp)
+      echo "--with-seat-mcp: seat-mcp is retired and removed; nothing to install" >&2
+      exit 2
+      ;;
     --hooks) WITH_HOOKS=1 ;;
     -h|--help)
       sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d'
@@ -428,7 +433,7 @@ register_more() {
 }
 FAILED_MORE=0
 
-# ---------------------------------------------------------------- step 4: Claude Code hooks
+# ---------------------------------------------------------------- step 5: Claude Code hooks
 
 # settings_hooks <add|remove>
 # Appends exactly one matcher entry to hooks.SessionStart and hooks.Stop, or removes only those.

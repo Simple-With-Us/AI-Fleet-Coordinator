@@ -200,12 +200,12 @@ Each value is never printed, logged or written to a file.
 
 ## Fleet activity daily digest (AFC-846)
 
-`.github/workflows/fleet-activity-site.yml` builds the public `activity.jays.services` daily digest (`scripts/build-fleet-daily-digest.py`), including Linear issues opened and closed for verified-public repositories only.  It loads `LINEAR_API_KEY` from this project, `prod`, folder `/fleet-activity`, via `scripts/infisical-fetch.mjs` and the scoped read-only service token `INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN` (kept in `/github-actions` so the `ai-fleet-coordinator-gh-actions` sync copies it into repository Actions secrets).
+`.github/workflows/fleet-activity-site.yml` builds the public `activity.jays.services` daily digest (`scripts/build-fleet-daily-digest.py`), including Linear issues opened and closed for verified-public repositories only.  The digest mints a short-lived read-only Linear token at build time from the MA Linear app OAuth pair, `LINEAR_APP_CLIENT_ID` / `LINEAR_APP_CLIENT_SECRET`, held in this project, `prod`, folder `/fleet-activity`.  The workflow loader fetches that pair via `scripts/infisical-fetch.mjs` when the scoped read-only service token `INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN` is bound as a repository Actions secret, and otherwise falls back to machine-identity universal auth via `scripts/infisical-universal-fetch.mjs` using the organization Actions secrets `INFISICAL_AUTOMATION_CLIENT_ID` / `INFISICAL_AUTOMATION_CLIENT_SECRET`.  `.github/workflows/agent-calendar.yml` carries the same loader for its fallback digest rebuild.
 
 | Name | Folder | Kind And Consumer |
 | --- | --- | --- |
-| `LINEAR_API_KEY` | `/fleet-activity` | Secret read-only Linear API key; read by `fleet-activity-site.yml` via `scripts/infisical-fetch.mjs` |
-| `INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN` | `/github-actions` | Secret read-only service token, scope `prod:/fleet-activity`, synced to GitHub Actions secrets |
+| `LINEAR_APP_CLIENT_ID` / `LINEAR_APP_CLIENT_SECRET` | `/fleet-activity` | The MA Linear app OAuth pair; the digest exchanges it for a short-lived read-only token at build time |
+| `INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN` | repository Actions secret | Optional scoped read-only service token, scope `prod:/fleet-activity`; when bound, the loader uses `scripts/infisical-fetch.mjs` instead of the universal-auth fallback |
 
 ## Linear living comments (the Zulip -> Linear relay, folded into the Operator)
 
@@ -517,12 +517,12 @@ Owner ruling (2026-10-18):  nothing on this Mac or in a fleet repo reads `~/.sec
 | `ios-distribution.p12`, `ios-dist-p12-pass`, `apple-certs` | `/mac-certs` (`IOS_DISTRIBUTION_P12_BASE64`, `IOS_DIST_P12_PASSWORD`), root `IOS_DIST_P12_PASS` |
 | `botfleet-developer-id-export-*/` | `/botfleet-developer-id-export` (`DEVELOPER_ID_P12_BASE64`, `P12_PASSWORD`) |
 | `google-sheets-sa.json` | `/google-sheets-sa`, `GOOGLE_SHEETS_SA` |
-| `seat-mcp.env`, `grok-acp.env`, `senate-relay.env`, `icloud-mail.env`, `provider-knob-sync.env` | `/seat-mcp`, `/grok-acp`, `/senate-relay`, `/icloud-mail`, `/provider-knob-sync` |
+| `grok-acp.env`, `senate-relay.env`, `icloud-mail.env`, `provider-knob-sync.env` | `/grok-acp`, `/senate-relay`, `/icloud-mail`, `/provider-knob-sync` |
 | `simple-tools.env`, `fleetlink-auth.env`, `fleetlink-handbook.env`, `fleet-share-hmac.env` | `/simple-tools`, `/fleetlink-auth`, `/fleetlink-handbook`, `/fleet-share-hmac` |
 | `usage-monitor*.env`, `backblaze-*.env`, `ct-r2-weekly-archive.env` | `/usage-monitor`, `/usage-monitor-bills`, `/backblaze-monitor`, `/backblaze-app-keys`, `/ct-r2-weekly-archive` |
 | `composio-session-id` | `/composio-session-id`, `COMPOSIO_SESSION_ID` (line 1 the session id, line 2 the MCP url) |
 | `global-api-keys` | root `/` and `/global-api-keys` |
-| (BotFleet webhook receivers, AFC-359) | `/botfleet-github-webhooks` (new);  `/botfleet-firefighter-webhooks` and `/botfleet-housekeeper-webhook` rotated after a path leaked into the seat-mcp log |
+| (BotFleet webhook receivers, AFC-359) | `/botfleet-github-webhooks` (new);  `/botfleet-firefighter-webhooks` and `/botfleet-housekeeper-webhook` rotated after a path leaked into a proxy log |
 
 The names for every other file match its name (lower case, dashes), with one folder per file.
 

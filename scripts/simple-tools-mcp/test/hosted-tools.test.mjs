@@ -438,12 +438,18 @@ test("inbox:  with since_id a full page bounds what is known, so no item is skip
 
 // ---------------------------------------------------------------- seat binding
 
-test("seat binding:  only a member bot whose users/me is this seat's email and tag", () => {
+test("seat binding:  only a member or admin bot whose users/me is this seat's email and tag", () => {
   const good = { is_bot: true, email: BOT_EMAIL, role: 400, is_admin: false, is_owner: false };
   const seat = { seat: "GROK-WEB", email: BOT_EMAIL };
   assert.equal(seatProblem(good, seat), null);
-  assert.match(seatProblem({ ...good, role: 200, is_admin: true }, seat), /role is 200; hosted seats accept member \(400\) only/);
-  assert.match(seatProblem({ ...good, role: 300 }, seat), /member \(400\) only/);
+  // An administrator serves (owner 2026-11-28:  admin status must not break a seat).
+  assert.equal(seatProblem({ ...good, role: 200, is_admin: true }, seat), null);
+  // An owner is refused, and so is an incoherent users/me whose is_admin flag
+  // disagrees with its role, in either direction.
+  assert.match(seatProblem({ ...good, role: 100, is_admin: true, is_owner: true }, seat), /role is 100; hosted seats accept member \(400\) or admin \(200\) only/);
+  assert.match(seatProblem({ ...good, role: 200, is_admin: false }, seat), /hosted seats accept member \(400\) or admin \(200\) only/);
+  assert.match(seatProblem({ ...good, role: 400, is_admin: true }, seat), /hosted seats accept member \(400\) or admin \(200\) only/);
+  assert.match(seatProblem({ ...good, role: 300 }, seat), /member \(400\) or admin \(200\) only/);
   assert.match(seatProblem({ ...good, is_bot: false }, seat), /not a bot/);
   assert.match(seatProblem({ ...good, email: "claude-bot@simplewithus.zulipchat.com" }, seat), /another bot/);
   assert.match(seatProblem({ ...good, email: "openai-dot-bot@example.test" }, { seat: "GROK-WEB", email: "openai-dot-bot@example.test" }), /another seat/);
@@ -459,14 +465,21 @@ test("seat binding:  only a member bot whose users/me is this seat's email and t
   assert.match(seatProblem(good, { seat: "JET", email: BOT_EMAIL }), /another seat/);
 });
 
-test("an admin bot key is refused with no post, and the refusal is cached and audited", async () => {
-  const { fake, tools, gate } = harness({ fakeOptions: { me: { role: 200, is_admin: true } } });
+test("a moderator bot key is refused with no post, and the refusal is cached and audited", async () => {
+  const { fake, tools, gate } = harness({ fakeOptions: { me: { role: 300, is_admin: false } } });
   const error = toolError(await tools.call("zulip_post", { channel: "sandbox", topic: "t", text: "hi" }), "not_authorized");
-  assert.match(error.message, /role is 200/);
+  assert.match(error.message, /role is 300/);
   toolError(await tools.call("whoami", {}), "not_authorized");
   assert.equal(fake.requestsTo("GET", "users/me").length, 1, "the refusal is cached for 10 minutes");
   assert.equal(fake.requestsTo("POST", "messages").length, 0);
-  assert.equal((await S.tail(gate.store, 5)).find((r) => r.event === "role_refused")?.role, 200);
+  assert.equal((await S.tail(gate.store, 5)).find((r) => r.event === "role_refused")?.role, 300);
+});
+
+test("an admin bot key serves (owner 2026-11-28:  admin status must not break a seat)", async () => {
+  const { fake, tools } = harness({ fakeOptions: { me: { role: 200, is_admin: true } } });
+  structured(await tools.call("whoami", {}), "whoami");
+  structured(await tools.call("zulip_post", { channel: "sandbox", topic: "t", text: "hi" }), "zulip_post");
+  assert.equal(fake.requestsTo("POST", "messages").length, 1);
 });
 
 test("a key Zulip refuses (401) is recorded as a refused role, not left unchecked (AFC-347)", async () => {
@@ -486,8 +499,7 @@ test("the role is re-checked every 10 minutes", async () => {
   structured(await tools.call("whoami", {}), "whoami");
   assert.equal(fake.requestsTo("GET", "users/me").length, 1);
   clock.now += S.ROLE_TTL_MS;
-  fake.users[0].role = 200;
-  fake.users[0].is_admin = true;
+  fake.users[0].role = 300;
   toolError(await tools.call("whoami", {}), "not_authorized");
   assert.equal(fake.requestsTo("GET", "users/me").length, 2);
 });

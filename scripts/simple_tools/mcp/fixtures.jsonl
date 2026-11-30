@@ -39,7 +39,7 @@
 {"case": "base64 Basic form in the text", "kind": "secret", "field": "text", "input": "Authorization: Basic $FIXTURE_BASIC", "expect": "refused_secret"}
 {"case": "Zulip-shaped key in the topic", "kind": "secret", "field": "topic", "input": "key $FIXTURE_ZULIP_SHAPED", "expect": "refused_secret"}
 {"case": "loaded key in the channel", "kind": "secret", "field": "channel", "input": "$FIXTURE_KEY", "expect": "refused_secret"}
-{"case": "private key block in the text", "kind": "secret", "field": "text", "input": "\u002d----BEGIN OPENSSH PRIVATE KEY-----", "expect": "refused_secret"}
+{"case": "private key block in the text", "kind": "secret", "field": "text", "input": "\u002d----BEGIN OPENSSH PRIVATE KEY-----\nQUJD", "expect": "refused_secret"}
 {"case": "body mention kept loud", "kind": "mentions", "input": "ping @**Codex** please", "expect": "ping @**Codex** please", "notifies": true}
 {"case": "group mention removed", "kind": "mentions", "input": "heads up @*fleet* now", "expect": "heads up  now"}
 {"case": "wildcard mentions kept", "kind": "mentions", "input": "everyone @**all** and @**everyone**", "expect": "everyone @**all** and @**everyone**"}
@@ -87,7 +87,7 @@
 {"case": "eavesdropper_inbox takes no seat", "kind": "schema", "tool": "eavesdropper_inbox", "arguments": {"seat": "CODEX"}, "expect": "invalid_argument"}
 {"case": "loaded key in an edit", "kind": "write_secret", "tool": "zulip_edit_message", "arguments": {"message_id": 1}, "field": "text", "input": "the key is $FIXTURE_KEY", "expect": "refused_secret"}
 {"case": "Basic form in a scheduled message", "kind": "write_secret", "tool": "zulip_scheduled_create", "arguments": {"topic": "t", "deliver_at": 4102444800}, "field": "text", "input": "Authorization: Basic $FIXTURE_BASIC", "expect": "refused_secret"}
-{"case": "private key block in a draft", "kind": "write_secret", "tool": "zulip_draft_create", "arguments": {"topic": "t"}, "field": "text", "input": "\u002d----BEGIN OPENSSH PRIVATE KEY-----", "expect": "refused_secret"}
+{"case": "private key block in a draft", "kind": "write_secret", "tool": "zulip_draft_create", "arguments": {"topic": "t"}, "field": "text", "input": "\u002d----BEGIN OPENSSH PRIVATE KEY-----\nQUJD", "expect": "refused_secret"}
 {"case": "Zulip-shaped key in a status", "kind": "write_secret", "tool": "zulip_set_status", "arguments": {}, "field": "status_text", "input": "$FIXTURE_ZULIP_SHAPED", "expect": "refused_secret"}
 {"case": "loaded key in an uploaded text file", "kind": "write_secret", "tool": "zulip_upload", "arguments": {"filename": "notes.txt"}, "field": "text", "input": "token $FIXTURE_KEY", "expect": "refused_secret"}
 {"case": "Zulip-shaped key as a new topic", "kind": "write_secret", "tool": "zulip_move_topic", "arguments": {"topic": "t"}, "field": "new_topic", "input": "k $FIXTURE_ZULIP_SHAPED", "expect": "refused_secret"}

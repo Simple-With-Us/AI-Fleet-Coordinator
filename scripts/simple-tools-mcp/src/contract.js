@@ -351,7 +351,7 @@ export function okResult(text, structured) {
 // ---------------------------------------------------------------- secret scan (secretscan.py)
 
 const SECRET_PATTERNS = [
-  ["private key block", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+  ["private key block", /-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s"'+,>|*#&;]|\\[nr])*(?:(?:Proc-Type|DEK-Info):[^\r\n]*(?:\r?\n|\\n)(?:[\s"'+,>|*#&;]|\\[nr])*)*(?!Proc-Type:|DEK-Info:)[A-Za-z0-9+/=]/],
   ["AWS access key", /\b(AKIA|ASIA)[0-9A-Z]{16}\b/],
   ["GitHub token", /\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b/],
   ["Anthropic or OpenAI key", /\bsk-(ant-)?[A-Za-z0-9_-]{20,}\b/],
@@ -374,7 +374,12 @@ const SECRET_PATTERNS = [
   ["Cloudflare token", /\bcloudflare[\w ]{0,24}(token|key)\s*[=:]\s*['"]?(?<value>[A-Za-z0-9_-]{37,})/i],
   ["Coolify token", /(?<![A-Za-z0-9])\d{1,5}\|[A-Za-z0-9]{36,}(?![A-Za-z0-9])/],
   ["assigned credential", /\b[A-Z][A-Z0-9_]*(SECRET|TOKEN|PASSWORD|API_?KEY)\s*=\s*['"]?(?<value>[A-Za-z0-9+/=._-]{16,})/],
-  ["bearer token", /\bauthorization:\s*(basic|bearer)\s+[A-Za-z0-9+/=._-]{16,}/i],
+  // A bearer token that is entirely an ALL-CAPS_SNAKE identifier names the constant or environment variable
+  // the value is read from; it is not a credential value. Same carve-out as the Python copies of this pattern
+  // (secretscan.py, patch_secretscan.py), which move in lockstep with this one. The keyword letters are spelled
+  // as case classes instead of the /i flag so the identifier lookahead stays case-sensitive. Basic is unchanged.
+  ["bearer token", /\bauthorization:\s*basic\s+[A-Za-z0-9+/=._-]{16,}/i],
+  ["bearer token", /\b[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]:\s*[Bb][Ee][Aa][Rr][Ee][Rr]\s+(?![A-Z_][A-Z0-9_]*_[A-Z0-9_]*\.?(?![A-Za-z0-9+/=._-]))[A-Za-z0-9+/=._-]{16,}/],
   ["assigned secret", /\b(api[_-]?key|secret|token|password)\s*[=:]\s*['"]?(?<value>[A-Za-z0-9+/=._-]{16,})/i],
 ];
 const ZULIP_SHAPED_RE = /(?<![A-Za-z0-9])[A-Za-z0-9]{32}(?![A-Za-z0-9])/g;

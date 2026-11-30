@@ -5,6 +5,7 @@
 # using a stale ~/apps/grok-acp-runtime.  Standalone pm2 grok-acp (:12419) and
 # seat-mcp (:8793) are retired (AFC-926); this installer now copies only the
 # grok-leader / grok-drive.py helpers and shared Infisical reader.
+# --restart-seat-mcp now exits with an error.
 #
 # Usage:
 #   bash scripts/install-grok-tui-drive.sh
@@ -15,6 +16,10 @@ DRY=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY=1 ;;
+    --restart-seat-mcp)
+      echo "seat-mcp is retired and removed; there is nothing to restart.  Drop --restart-seat-mcp from the caller." >&2
+      exit 2
+      ;;
     -h|--help)
       sed -n '2,12p' "$0"
       exit 0

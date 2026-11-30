@@ -53,6 +53,7 @@ import { safeEqual } from "./policy.js";
 import { readBodyBytes, wakeSignature, WAKE_SIGNATURE_HEADER, WAKE_MAX_AGE_S, WAKE_MAX_SKEW_S, WAKE_MIN_KEY_LEN } from "./wake.js";
 import { resolveGrVerifyKey } from "./gr-verify.js";
 import { resolveGrAssertionKey, verifyGrAssertionToken, ASSERTION_RE } from "./gr-assert.js";
+import { SHARED_CLAUDE_SEATS } from "./config.js";
 import { z } from "zod";
 
 export const GR_ASSERT_VERIFY_CONTRACT = "gr-assert-verify/1";
@@ -238,7 +239,18 @@ export async function serveGrAssertVerify(request, env, gates, { resolveKey = re
   const { claims } = verdict;
   if (!hostedSeats.includes(claims.seat)) return refuse("bad_seat", 200, { seat: claims.seat });
   if (eventsOnlySeats.includes(claims.seat)) return refuse("events_only", 200, { seat: claims.seat });
-  const seatGate = gates(env, claims.seat);
+  // CLAUDE and DUET share one Claude.ai connector, so an assertion naming either may carry a live grant
+  // of either (AFC #2619).  The grant's owner is the one whose live grant matches the signed grant_ref;  the
+  // epoch/pause check and the one-use jti then run on THAT seat's gate, because the signed epoch, approval
+  // time and phase are the grant's own.  Every other seat has exactly one candidate, itself.
+  const candidates = SHARED_CLAUDE_SEATS.includes(claims.seat)
+    ? [claims.seat, ...SHARED_CLAUDE_SEATS.filter((peer) => peer !== claims.seat && hostedSeats.includes(peer) && !eventsOnlySeats.includes(peer))]
+    : [claims.seat];
+  let grantSeat = null;
+  for (const candidate of candidates) {
+    if (await grantExists(candidate, claims.grant_ref)) { grantSeat = candidate; break; }
+  }
+  const seatGate = gates(env, grantSeat ?? claims.seat);
   // The signed grant_ref must still name a LIVE grant of this seat - checked
   // BEFORE the one-use jti is claimed (kody 4428074149):  a transient
   // grant-list miss refuses as grant_invalid and stays retryable instead of
@@ -253,7 +265,7 @@ export async function serveGrAssertVerify(request, env, gates, { resolveKey = re
   // the sub-second between this check and the claim is accepted by this
   // call;  every assertion is per-call and expires within 120 seconds, and
   // the next call mints fresh and re-runs both checks.
-  if (!(await grantExists(claims.seat, claims.grant_ref))) {
+  if (grantSeat === null) {
     return refuse("grant_invalid", 200, { seat: claims.seat, detail: "grant_invalid:no_live_grant" });
   }
   // Revocation equivalence + one use in ONE Durable Object RPC

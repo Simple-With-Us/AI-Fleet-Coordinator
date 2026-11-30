@@ -220,6 +220,8 @@ class PlatformsReportTests(HermeticCredentialsMixin, unittest.TestCase):
         self.assertNotIn("box:", "".join(rows))  # no --box, no ssh
         self.assertEqual(rows["ingest:last-run"]["detail"], "age_hours=5.0 ok=true")
         self.assertEqual(rows["ingest:sentinel"]["detail"], "age_hours=3.0 ok=true")
+        self.assertFalse([k for k in rows if k.startswith("seat-mcp")], "seat-mcp is retired: no doctor row")
+        self.assertFalse(hasattr(doctor, "SEAT_MCP_HEALTH"))
 
     def test_rerank_row_not_configured_warns(self):
         home = healthy_home(self.root)

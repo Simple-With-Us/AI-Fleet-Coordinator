@@ -1,5 +1,11 @@
 # Status
 
+## 2026-11-29 MM — Concurrent Operator Generations (AFC-925)
+
+The Operator registry can hold two live chats on one doubled main-chat pair, and the wake router addresses a chat by the pair and the generation the sender named.  The wake keeps its address type through the pick, the delivery re-check and the retry: a bare pair resolves only when exactly one live chat holds it, a pair that names two live chats is ambiguous and waits under its own code, and an address that names a generation never falls through to another chat.  Titles carry the generation (`AA.4: Title`), the allocation issues the next generation of the least-issued pair when all 26 pairs are live, and a non-compact start runs the bounded gone report before it registers.  The focused suites pass 1665 tests with 2 skipped, the operator registry suite outside the shard directories passes 186 tests, and the four CI shards fail no test the clean base passes; the residual failures are environmental.  Next action: merge, then let the Operator listener open the registry so the version 6 migration runs.
+
+Rollout: `docs/rollouts/2026-11-29-afc-925-concurrent-operator-generations.md`.
+
 ## 2026-11-25 ZC — Fleet-Wide PR Title Header Rule ([OPS-1122](https://linear.app/simple-with-us/issue/OPS-1122))
 
 Codifies the owner ruling (November 26, 2026) that every PR title begins with the compact lettered fleet header for the session that opened the PR (`[<SEAT>:` + three U+200A + `<PAIR>.<GEN>.<HOST>]`, or `[<SEAT>]` unlettered), then one ASCII space, then the human title.  The canonical handbook (`FLEET-PROTOCOL.md`), this repository's `AGENTS.md`, and `TEMPLATE-AGENTS.md` state the rule; mirrors land in the repo-level `AGENTS.md` of the fleet repos under the code root.  Rollout: `docs/rollouts/2026-11-25-ops-1122-pr-title-headers.md`.

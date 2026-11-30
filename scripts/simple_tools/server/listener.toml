@@ -39,9 +39,9 @@ instance = "server"
 # is edited by hand (apply_live_config.py never touches [daemon]):  rename INSTINCT to WISE,
 # drop the retired BF-BUILDER, and add BF-ENGINEER and BF-TRADER, in the same pass that
 # renames the volume's [seat.INSTINCT] section and /data/INSTINCT state to WISE.
-outgoing_webhook_seats = ["ECHO", "WISE", "JET", "GB-COMPILER", "GB-DIRECTOR", "GB-TRADER", "GB-DEPLOYER", "GB-DESIGNER", "GB-ORACLE", "GB-PUBLISHER", "GB-PLUMBER", "GB-FIXER", "GB-HOUSEKEEPER", "GB-MONITOR", "GB-ENGINEER", "BF-COMPILER", "BF-DEPLOYER", "BF-DESIGNER", "BF-DIRECTOR", "BF-ENGINEER", "BF-FIXER", "BF-HOUSEKEEPER", "BF-MONITOR", "BF-ORACLE", "BF-PLUMBER", "BF-PUBLISHER", "BF-TRADER"]
 owner_user_id = 0                 # pinned by `simple-chat daemon init`, never derived at runtime
 eligible_user_ids = []            # optional extra pins:  every fleet bot is eligible at runtime (owner 2026-10-09)
+wake_all_senders = false          # true: a tag from any sender but the seat itself and the owner account on a non-human client wakes the seat (incoming-webhook integrations are still dropped by route(), they are not bot or human senders)
 owner_clients = ["website", "ZulipMobile", "ZulipFlutter", "ZulipElectron", "ZulipDesktop"]
 stale_after_minutes = 120
 coalesce_seconds = 20
@@ -73,7 +73,10 @@ presence_topics = [["Work-In-Progress", "roll call"], ["Work-In-Progress", "flee
 # Zulip itself.  Read one inside the container with `simple-chat inbox --local --as <SEAT>`.  Their
 # variables are ZULIP_<CODE>_EMAIL and ZULIP_<CODE>_API_KEY, and they reach the container only when the
 # app restarts (a reload does not read the environment).  The partition gives all five to "server".
-# Enable only after the public reverse proxy is ready.  Empty tokens deny every seat.
+# Retired (owner 2026-11-28):  the receiver duplicates the native event-queue path and is
+# internet-facing attack surface, so it stays disabled.  The live instance is turned off by
+# setting enabled = false in the live config and reloading;  the Zulip-side endpoint URLs on
+# the GB, JET and BF bots are cleared in the same pass.  Do not re-enable.
 [outgoing_webhook]
 enabled = false
 bind = "0.0.0.0"
@@ -156,16 +159,21 @@ instance = "server"
 creds = "env"                     # ZULIP_GROK_WEB_EMAIL, ZULIP_GROK_WEB_API_KEY (grok-web-bot@)
 wake = "inbox"
 
+# Email-wake route (docs/protocols/operator-email-wakes.md).  The names are distinct from <SEAT>_ROUTINE_URL/KEY, which
+# the HMAC route and the listener read key still use.  The live /data/listener.toml takes this section only by
+# `apply_live_config.py --seats WISE,ECHO --apply` (backs up first; restore the .bak-* file to roll back), then a restart.
 [seat.WISE]
 instance = "server"
 creds = "env"                     # ZULIP_WISE_EMAIL, ZULIP_WISE_API_KEY (Wise-zuliprc bot)
-wake = "inbox"
+wake = "http"                    # email wake through the Echo mail relay /zulip/wise (docs/protocols/operator-email-wakes.md); needs WISE_WEBHOOK_URL, WISE_WEBHOOK_TOKEN, WISE_BOT_EMAIL
+routine = { payload = "zulip-webhook", auth = "body-token", url_env = "WISE_WEBHOOK_URL", key_env = "WISE_WEBHOOK_TOKEN", bot_email_env = "WISE_BOT_EMAIL", method = "POST", timeout_seconds = 15 }
 
 # Echo is Instinct's partner bot and may be retired when the two merge.  Kept minimal on purpose.
 [seat.ECHO]
 instance = "server"
 creds = "env"                     # ZULIP_ECHO_EMAIL, ZULIP_ECHO_API_KEY (instinct-bat-bot@)
-wake = "inbox"
+wake = "http"                    # email wake through the Echo mail relay /zulip/echo (docs/protocols/operator-email-wakes.md); needs ECHO_WEBHOOK_URL, ECHO_WEBHOOK_TOKEN, ECHO_BOT_EMAIL
+routine = { payload = "zulip-webhook", auth = "body-token", url_env = "ECHO_WEBHOOK_URL", key_env = "ECHO_WEBHOOK_TOKEN", bot_email_env = "ECHO_BOT_EMAIL", method = "POST", timeout_seconds = 15 }
 
 # The Mac CLI seats (owner, Tue, Nov 10:  one listener, on the server;  "All seats at once").  Each holds its queue
 # here with wake = "inbox", so its @-mentions and DMs are captured under /data/<SEAT>/.  The Mac listener

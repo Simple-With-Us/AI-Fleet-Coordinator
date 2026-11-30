@@ -52,6 +52,11 @@ label = "com.jay.mac-seat-watch"
 category = "routing"
 reason = "Mac seat claim poller for needs-mac issues; routing, not fleet job shape."
 
+[[excluded.launch_agent]]
+label = "com.jay.operator-linear-token-refresh"
+category = "operator"
+reason = "Operator Linear cache token refresh (run.py); template only, not installed until one verified Operator refresh, then it replaces com.jaywedgeworth.linear-cache-refresh."
+
 [[excluded.note]]
 category = "eavesdropper"
 reason = "The Mac eavesdropper listener was retired at the one-listener cutover; wake and inbox are server-side. No com.jay.* LaunchAgent remains for eavesdropper."
