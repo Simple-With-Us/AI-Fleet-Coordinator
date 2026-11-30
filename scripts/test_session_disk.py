@@ -529,12 +529,16 @@ class InstallScriptTests(unittest.TestCase):
             self.assertIn("infisical-scoped.py", help_proc.stdout)
 
     def test_seat_mcp_is_retired_and_fails_loudly(self) -> None:
-        for gone in ("scripts/seat-mcp", "scripts/mcp-servers/seat-mcp-launch.sh",
-                     "scripts/mcp-servers/seat-mcp-stdio-proxy.py"):
+        for gone in (
+            "scripts/seat-mcp",
+            "scripts/mcp-servers/seat-mcp-launch.sh",
+            "scripts/mcp-servers/seat-mcp-stdio-proxy.py",
+        ):
             self.assertFalse((REPO / gone).exists(), gone)
         script = REPO / "scripts" / "install-grok-tui-drive.sh"
-        proc = subprocess.run(["bash", str(script), "--restart-seat-mcp"],
-                              capture_output=True, text=True, check=False)
+        proc = subprocess.run(
+            ["bash", str(script), "--restart-seat-mcp"], capture_output=True, text=True, check=False
+        )
         self.assertEqual(proc.returncode, 2)
         self.assertIn("retired", proc.stderr)
 

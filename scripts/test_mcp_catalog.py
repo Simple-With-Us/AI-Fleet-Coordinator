@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for grok-acp MCP name -> ACP object expansion.  No live serve."""
+
 from __future__ import annotations
 
 import sys
@@ -11,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ACP = ROOT / "scripts" / "grok-acp-runtime"
 sys.path.insert(0, str(ACP))
 
-from mcp_catalog import CatalogError, expand_names, parse_mcp_servers, to_acp  # noqa: E402
+from mcp_catalog import CatalogError, expand_names, parse_mcp_servers, to_acp
 
 SAMPLE = """
 [cli]
