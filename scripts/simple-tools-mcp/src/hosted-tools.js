@@ -1689,8 +1689,8 @@ export class HostedTools {
         throw new ToolError(
           "refused_secret",
           scanCategory
-            ? `git-relay refused the write:  the content looks like it contains a credential (${scanCategory}).  Nothing was written.  If it is not real (a fixture or example), add scan:allow(reason) on that line or the line above and resend;  it is logged and Jay is notified.`
-            : "git-relay refused the write:  the content looks like it contains a credential.  Nothing was written.  If it is not real (a fixture or example), add scan:allow(reason) on that line or the line above and resend;  it is logged and Jay is notified.",
+            ? `git-relay refused the write:  the content looks like it contains a credential (${scanCategory}).  Remove or reword the credential-shaped content and send it again.  Nothing was written.  If it is a fixture or example, add scan:allow(reason) on that line or above;  it is logged and Jay is notified.`
+            : "git-relay refused the write:  the content looks like it contains a credential.  Remove or reword the credential-shaped content and send it again.  Nothing was written.  If it is a fixture or example, add scan:allow(reason) on that line or above;  it is logged and Jay is notified.",
           scanCategory ? { extra: { scan_category: scanCategory } } : {},
         );
       }
