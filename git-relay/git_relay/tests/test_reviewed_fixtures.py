@@ -60,7 +60,6 @@ class ReviewedFixturesTests(TestCase):
         self.assertEqual(
             sum(repo == "Simple-With-Us/BotFleet" for repo, _, _ in _REVIEWED_FIXTURES), 2
         )
-        )
         args = self.args()
         args["reviewed_fixture"] = True
         with self.assertRaises(Refused):
