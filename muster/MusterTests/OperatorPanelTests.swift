@@ -632,7 +632,7 @@ final class OperatorSeatsTableTests: XCTestCase {
         let all = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now)
         XCTAssertEqual(all.totalMatchingCount, 4)
         XCTAssertEqual(all.rows.count, 4)
-        XCTAssertEqual(all.rows.first?.title, "Fleet relay fix")
+        XCTAssertEqual(all.rows.map(\.title), ["Muster panel", "Fleet relay fix", "", ""])
 
         let seatsOnly = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now, seats: ["CC", "CX"])
         XCTAssertEqual(Set(seatsOnly.rows.map(\.seat)), ["CC", "CX"])
