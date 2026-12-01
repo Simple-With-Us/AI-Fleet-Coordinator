@@ -7,13 +7,17 @@ from unittest.mock import patch
 from git_relay import patch_secretscan as scanner
 from git_relay import reviewed_preservation as candidate
 
+from hashlib import sha256 as _sha256
+
+_FX = _sha256(b"ops-1151-fixture-value").hexdigest()[:40]
+
 
 class ReviewedPreservationTests(unittest.TestCase):
     repo = "Example/Private"
     path = "tests/fixture.py"
 
     def setUp(self):
-        self.line = ("Authorization: Bearer " + "aZq8Lw3Rt6Yp" + "1Nx5Vb7Km4Hd" + "\n").encode()
+        self.line = ("Authorization: Bearer " + "a" + _FX[:23] + "\n").encode()
         self.base = self.line + b"safe = old\n"
         self.edit = {"start": len(self.line), "end": len(self.base), "text": "safe = new\n"}
         self.result = self.line + b"safe = new\n"
@@ -326,7 +330,7 @@ class PreservationWorkflowTests(unittest.TestCase):
         from git_relay.tests.test_workflow_verbs import SHA, Client, Multi
 
         args, replies, record = self.setup_case(
-            ("Authorization: Bearer " + "aZq8Lw3Rt6Yp" + "1Nx5Vb7Km4Hd" + "\n").encode()
+            ("Authorization: Bearer " + "a" + _FX[:23] + "\n").encode()
         )
         c = Client(*replies)
         with patch.object(candidate, "REVIEWED_PRESERVATIONS", frozenset({record})):
@@ -357,7 +361,7 @@ class PreservationWorkflowTests(unittest.TestCase):
 
         for index in (1, 3):
             args, replies, record = self.setup_case(
-                ("Authorization: Bearer " + "aZq8Lw3Rt6Yp" + "1Nx5Vb7Km4Hd" + "\n").encode()
+                ("Authorization: Bearer " + "a" + _FX[:23] + "\n").encode()
             )
             if index == 1:
                 replies[1] = {"ref": "refs/heads/feature/x", "object": {"sha": "f" * 40}}
@@ -378,7 +382,7 @@ class CompleteScanRegressionTests(PreservationWorkflowTests):
         from git_relay.tests.test_workflow_verbs import Client, Multi
 
         args, replies, record = self.setup_case(
-            ("Authorization: Bearer " + "aZq8Lw3Rt6Yp" + "1Nx5Vb7Km4Hd" + "\n").encode()
+            ("Authorization: Bearer " + "a" + _FX[:23] + "\n").encode()
         )
         base = base64.b64decode(replies[3]["content"]).decode()
         result = base.replace("other = old", "other = new")

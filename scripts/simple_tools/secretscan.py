@@ -388,16 +388,17 @@ def _notify(event: dict) -> None:
         print(f"scan override notify hook failed: {type(exc).__name__}", file=sys.stderr)
 
 
-_LOCAL_STATE: Any = None
+_STATE: dict[str, Any] = {}
 
 
 def _local() -> Any:
-    global _LOCAL_STATE
-    if _LOCAL_STATE is None:
+    # dict.setdefault is atomic, so two first-time callers end up with one shared thread-local
+    state = _STATE.get("local")
+    if state is None:
         import threading  # lazy: the hook fast path imports this module on every tool call
 
-        _LOCAL_STATE = threading.local()
-    return _LOCAL_STATE
+        state = _STATE.setdefault("local", threading.local())
+    return state
 
 
 _ALLOW_MARKER = re.compile(r"scan:allow\(([^)\n]{3,120})\)")

@@ -7,9 +7,14 @@ from unittest.mock import patch
 from simple_tools import secretscan
 
 
+from hashlib import sha256 as _sha256
+
+_FX = _sha256(b"ops-1151-fixture-value").hexdigest()[:40]
+
+
 def _v(char, n):
     """A value of length n that is not a placeholder (no dummy word, no repeated run)."""
-    return (char + "Zq8Lw3Rt6Yp" + "1Nx5Vb7Km4Hd" + "We9Ju2Ps5Gc3Xo8Ti6Ba")[:n]
+    return (char + _FX)[:n]
 
 
 class ReviewedGenericTests(unittest.TestCase):
@@ -198,7 +203,7 @@ class ReviewedGenericTests(unittest.TestCase):
     def test_dedicated_provider_loaded_values_absolute(self):
         for body, known in [(self.body + "gh" + "p_" + _v("a", 40), []),
                             (self.body + "sk-" + _v("b", 30), []),
-                            (self.body, ["aZq8Lw3Rt6Yp1Nx5"]),
+                            (self.body, [_v("a", 16)]),
                             (self.body + "Authorization: Bearer " + _v("c", 30), [])]:
             with self.approve(body):
                 self.assertIsNotNone(secretscan.scan_file(self.repo, self.path, body, known))
