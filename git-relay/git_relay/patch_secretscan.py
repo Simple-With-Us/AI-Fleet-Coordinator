@@ -388,9 +388,18 @@ def _notify(event: dict) -> None:
         print(f"scan override notify hook failed: {type(exc).__name__}", file=sys.stderr)
 
 
-import threading
+_LOCAL_STATE: Any = None
 
-_LOCAL = threading.local()
+
+def _local() -> Any:
+    global _LOCAL_STATE
+    if _LOCAL_STATE is None:
+        import threading  # lazy: the hook fast path imports this module on every tool call
+
+        _LOCAL_STATE = threading.local()
+    return _LOCAL_STATE
+
+
 _ALLOW_MARKER = re.compile(r"scan:allow\(([^)\n]{3,120})\)")
 _NEVER_ALLOWED: frozenset[str] = frozenset()  # Jay, Dec 1 1:43 AM: no category is exempt
 
@@ -408,7 +417,7 @@ def _allowed(text: str, pos: int, label: str) -> bool:
 
     line = text.count(chr(10), 0, pos) + 1
     print(f"scan override used: {label} at line {line} (reason is in the file)", file=sys.stderr)
-    events = getattr(_LOCAL, "events", None)
+    events = getattr(_local(), "events", None)
     if events is not None:
         events.append({"label": label, "line": line})
     else:
@@ -470,12 +479,12 @@ def _scan(
     placeholders: bool = False,
 ) -> str | None:
     """One scan, one notification: overrides are collected and sent once with a single digest."""
-    outer = getattr(_LOCAL, "events", None)
-    _LOCAL.events = events = []
+    outer = getattr(_local(), "events", None)
+    _local().events = events = []
     try:
         return _scan_inner(text, known, source_spans, source_file, placeholders)
     finally:
-        _LOCAL.events = outer
+        _local().events = outer
         if events:
             import hashlib
 
