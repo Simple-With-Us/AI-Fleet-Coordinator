@@ -384,7 +384,7 @@ def seat_env_names(seat, sub):
     if sub == "key_env":
         return (code + "_ROUTINE_KEY", "ZULIP_ALERT_%s_KEY" % code, code + "_WEBHOOK_TOKEN")
     if sub == "bot_email_env":
-        return (code + "_BOT_EMAIL",)
+        return ("ZULIP_%s_EMAIL" % code,)
     return ()
 
 
