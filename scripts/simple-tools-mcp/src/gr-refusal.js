@@ -259,7 +259,7 @@ export function classifyRelayRefusal(error, githubStatus) {
 
 /** The fixed sentence a caller sees for a reason:  ours, never the relay's. */
 const REASON_TEXT = Object.freeze({
-  credential_scan: "git-relay refused the write:  the content looks like it contains a credential.  Remove or reword it and send it again.  If it is not a real credential (a fixture, a placeholder, an example), put scan:allow(reason) on that line or the line above and send it again;  the override is logged and Jay is notified.  Nothing was written.",
+  credential_scan: "git-relay refused the write:  the content looks like it contains a credential.  Nothing was written.  If it is not real (a fixture or example), add scan:allow(reason) on that line or the line above and resend;  it is logged and Jay is notified.",
   seat_policy: "git-relay's seat policy does not allow this action or repository for this seat (or the seat is unknown or its App ceiling is too low).  Retrying will not help;  the seat's relay policy has to change.",
   seat_rate_limit: "This seat reached its git-relay hourly call or write quota.  Wait for the quota window, then retry.",
   github_refused: "GitHub itself refused the request (see github_status:  403 is permission or a branch rule, 405 is a merge block, 422 is a rejected change).  The relay passed it on;  fix the cause on GitHub, not in the seat policy.",
