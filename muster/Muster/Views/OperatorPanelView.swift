@@ -22,7 +22,7 @@ struct OperatorPanelView: View {
     /// Opens the Controls panel, where the Operator's knobs are.
     var openControls: () -> Void = {}
 
-    @ObservedObject private var store = OperatorPanelStore.shared
+    @ObservedObject private var store = OperatorPanelStore.active
     @ObservedObject private var routerStore = OperatorRouterHealthStore.shared
     @State private var seatFilter: OperatorSeatFilter = .all
     @State private var seatSearch: String = ""
