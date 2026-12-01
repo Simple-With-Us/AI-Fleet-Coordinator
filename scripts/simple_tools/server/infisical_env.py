@@ -200,6 +200,10 @@ def allowed_names(codes: set[str]) -> set[str]:
     for code in codes:
         names |= {
             "ZULIP_%s_EMAIL" % code,
+            # Rollout compat only:  a live listener config can still name the retired
+            # <CODE>_BOT_EMAIL variable until activation rewrites it, and it reaches the
+            # process only through this passthrough.  Retire with the rollout fallbacks.
+            "%s_BOT_EMAIL" % code,
             "ZULIP_%s_API_KEY" % code,
             "ZULIP_OUTGOING_%s_TOKEN" % code,
             "ZULIP_ALERT_%s_ENDPOINT" % code,
