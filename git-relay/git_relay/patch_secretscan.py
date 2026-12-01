@@ -451,7 +451,9 @@ def _scan(
                 if not _allowed(text, m.start(), label):
                     return label
     for match in _ZULIP_SHAPED.finditer(text):
-        if _zulip_shaped(match.group()):
+        if _zulip_shaped(match.group()) and not _allowed(
+            text, match.start(), "a Zulip-shaped API key"
+        ):
             return "a Zulip-shaped API key"
     return None
 

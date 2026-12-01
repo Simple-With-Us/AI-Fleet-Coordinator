@@ -198,5 +198,12 @@ class InlineOverrideTests(unittest.TestCase):
         self.assertEqual(scan_file(REPO, SWIFT, text), "GitHub token")
 
 
+class ZulipShapeOverrideTests(unittest.TestCase):
+    def test_marker_waives_zulip_shaped_key(self):
+        key = "aB3" * 10 + "xY"  # 32 mixed-case alphanumerics
+        self.assertEqual(scan_file(REPO, SWIFT, "v = " + key + "\n"), "a Zulip-shaped API key")
+        self.assertIsNone(scan_file(REPO, SWIFT, "v = " + key + " // scan:allow(not a key)\n"))
+
+
 if __name__ == "__main__":
     unittest.main()
