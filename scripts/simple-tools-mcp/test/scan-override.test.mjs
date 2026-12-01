@@ -44,6 +44,6 @@ test("a marker two lines away does not waive; a loaded credential can be waived"
 
 test("a loaded credential that appears twice needs a marker on every copy", () => {
   const loaded = "loaded-" + createHash("sha256").update("ops-1151-loaded").digest("hex").slice(0, 24);
-  assert.equal(scanSecret(`a ${loaded} scan:allow(fixture)\nb ${loaded}`, [loaded]), "a loaded credential");
+  assert.equal(scanSecret(`a ${loaded} scan:allow(fixture)\n\nb ${loaded}`, [loaded]), "a loaded credential");
   assert.equal(scanSecret(`a ${loaded} scan:allow(fixture)\nb ${loaded} scan:allow(fixture)`, [loaded]), null);
 });
