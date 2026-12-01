@@ -27,7 +27,8 @@ import XCTest
 /// request through `URLSession.shared`.  Those panels show their own could-not-read state,
 /// which is the same on every Mac and in CI.  They may still read the Mac's own report files
 /// under the home folder, read only.  Giving them fixture data instead of the failure state
-/// needs an injection point in the views, a follow-up.
+/// needs an injection point in the views.  The Operator panel has one
+/// (`OperatorPanelStore.testingShared`) and renders its seeded sample table below.
 ///
 /// No pixel baselines.  It is still a layout gate:  every PNG must be written at the size
 /// asked for, must not be one flat colour, and must keep the split view inside the window
@@ -110,6 +111,48 @@ final class PanelSnapshotTests: XCTestCase {
             let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
             XCTAssertGreaterThan(png.count, 5000)
             try png.write(to: output.appendingPathComponent("seat-list-\(dark ? "dark" : "light").png"))
+        }
+    }
+
+    /// The operator panel's seats table, with its seeded sample store, at a height that shows
+    /// the rows:  the per-destination PNGs are one window tall, and the table's rows sit below
+    /// that fold.  The PNGs are sample data, never the live fleet.
+    func test_operator_seeded_table_light_and_dark() throws {
+        let output = ProcessInfo.processInfo.environment["MUSTER_PANEL_SNAPSHOT_DIR"]
+            .map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        OperatorPanelStore.testingShared = Self.seededOperatorStore()
+        defer { OperatorPanelStore.testingShared = nil }
+        let frame = NSRect(x: 0, y: 0, width: 1160, height: 1440)
+        for dark in [false, true] {
+            let panel = OperatorPanelView()
+                .environment(\.colorScheme, dark ? .dark : .light)
+            let hosting = NSHostingView(rootView: panel)
+            let window = NSWindow(contentRect: frame.offsetBy(dx: Self.offscreen, dy: Self.offscreen),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.alphaValue = 0
+            window.ignoresMouseEvents = true
+            window.hasShadow = false
+            defer { window.contentView = nil; window.orderOut(nil); window.close() }
+            window.contentView = hosting
+            window.setContentSize(frame.size)
+            hosting.frame = frame
+            window.orderBack(nil)
+            window.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(Self.settle))
+            window.layoutIfNeeded()
+            hosting.layoutSubtreeIfNeeded()
+            hosting.displayIfNeeded()
+            let label = "operator-seeded-\(dark ? "dark" : "light")"
+            let bitmap = try XCTUnwrap(Self.capture(hosting, in: window, appearance: window.appearance),
+                                       "\(label):  no bitmap")
+            XCTAssertFalse(Self.isOneColour(bitmap), "\(label):  the render is one flat colour")
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]),
+                                    "\(label):  no PNG")
+            try png.write(to: output.appendingPathComponent("\(label).png"))
+            print("PROBE panel-snapshot \(label) px=\(bitmap.pixelsWide)x\(bitmap.pixelsHigh) bytes=\(png.count)")
         }
     }
 
@@ -215,6 +258,74 @@ final class PanelSnapshotTests: XCTestCase {
         print("PROBE panel-snapshots dir=\(output.path) count=\(written.values.map(\.count).reduce(0, +))")
     }
 
+    /// The fixture the operator panel renders with:  chats across seats, platforms, hosts and
+    /// repos, so the seats table, its Title column, the Seat and Repo multi-select filters and
+    /// the title search all have real rows.  This is sample data:  a chat with no repo keeps the
+    /// registry's unknown, exactly as the panel shows one it cannot place.
+    static func seededOperatorStore() -> OperatorPanelStore {
+        let sessions = OperatorSessionsDocument(
+            generatedAtText: "2026-12-01T05:58:12Z",
+            activeCount: 8,
+            closedCount: 177,
+            truncated: false,
+            dropped: 0,
+            sessions: [
+                OperatorSession(
+                    seat: "ECHO", letter: "AK", generation: 2, platform: "cursor",
+                    title: "Echo mail relay cutover and Zulip env rename",
+                    project: "AI-Fleet-Coordinator",
+                    host: "server", hostCode: "S", status: "active", wake: "code-supported",
+                    registeredAt: "2026-11-30T18:12:44Z", lastSeenAt: "2026-12-01T05:41:09Z"),
+                OperatorSession(
+                    seat: "WISE", letter: "B", generation: 1, platform: "zcode",
+                    title: "Morning briefing pipeline review",
+                    project: "AI-Fleet-Coordinator",
+                    host: "mac", hostCode: "M", status: "active", wake: "unknown",
+                    registeredAt: "2026-11-29T14:02:31Z", lastSeenAt: "2026-12-01T05:12:57Z"),
+                OperatorSession(
+                    seat: "JET", letter: "TQ", generation: 3, platform: "claude",
+                    title: "Muster operator panel seat and repo filters",
+                    project: "AI-Fleet-Coordinator",
+                    host: "mac", hostCode: "M", status: "active", wake: "none",
+                    registeredAt: "2026-11-30T21:47:03Z", lastSeenAt: "2026-12-01T04:58:20Z",
+                    issues: ["AFC-835"]),
+                OperatorSession(
+                    seat: "MA", letter: "C", generation: 1, platform: "cursor",
+                    title: "BotFleet native export publication",
+                    project: "BotFleet",
+                    host: "cloud", hostCode: "C", status: "active", wake: "code-supported",
+                    registeredAt: "2026-11-28T09:31:15Z", lastSeenAt: "2026-12-01T03:26:48Z"),
+                OperatorSession(
+                    seat: "ZC", letter: "D", generation: 1, platform: "zcode",
+                    title: "Read-only audit of the uncommitted checkout state",
+                    host: "server", hostCode: "S", status: "active", wake: "unknown",
+                    registeredAt: "2026-11-30T11:05:39Z", lastSeenAt: "2026-12-01T02:14:02Z"),
+                OperatorSession(
+                    seat: "CODEX", letter: "E", generation: 1, platform: "codex",
+                    title: "HogHunter project handoff",
+                    host: "mac", hostCode: "M", status: "active", wake: "none",
+                    registeredAt: "2026-11-27T16:44:51Z", lastSeenAt: "2026-11-30T23:59:37Z"),
+                OperatorSession(
+                    seat: "ECHO", letter: "AL", generation: 1, platform: "cursor",
+                    title: "Usage monitor weekly digest job",
+                    project: "Usage-Monitor",
+                    host: "cloud", hostCode: "C", status: "active", wake: "code-supported",
+                    registeredAt: "2026-11-30T07:19:26Z", lastSeenAt: "2026-12-01T01:47:55Z"),
+                OperatorSession(
+                    seat: "WISE", letter: "F", generation: 2, platform: "minimax",
+                    title: "Registry letter availability check",
+                    project: "AI-Fleet-Coordinator",
+                    host: "server", hostCode: "S", status: "active", wake: "unknown",
+                    registeredAt: "2026-11-30T19:53:08Z", lastSeenAt: "2026-12-01T00:36:41Z",
+                    issues: ["AFC-694"]),
+            ])
+        let wakes = OperatorWakesDocument(windowHours: 24)
+        return OperatorPanelStore(
+            statusRead: { .notRead("The seeded sample panel does not read the eavesdropper.") },
+            sessionsRead: { .read(sessions) },
+            wakesRead: { .read(wakes) })
+    }
+
     // MARK: Rendering
 
     private func render(_ destination: MusterDestination, theme: Theme, size: Size,
@@ -223,6 +334,12 @@ final class PanelSnapshotTests: XCTestCase {
         let defaults = UserDefaults.standard
         defaults.set(destination.rawValue, forKey: MusterSettings.sidebarSelectionDefaultsKey)
         defaults.set(theme.choice.rawValue, forKey: MusterSettings.themeDefaultsKey)
+
+        // The operator panel renders with its seeded sample store, so the seats table, its
+        // Title column and the Seat and Repo filters have rows;  every other destination is
+        // unchanged.  The PNGs it writes are sample data, never the live fleet.
+        OperatorPanelStore.testingShared = destination == .operator ? Self.seededOperatorStore() : nil
+        defer { OperatorPanelStore.testingShared = nil }
 
         let root = FleetOverviewView()
             .environmentObject(stores.store)
