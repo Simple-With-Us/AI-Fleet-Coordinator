@@ -5,16 +5,16 @@ from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 def seat_primary_email(env, seat):
-    # The regular seat identity pairs with <SEAT>_ZULIP_API_KEY and is canonically
-    # ZULIP_<SEAT>_EMAIL; the retired <SEAT>_BOT_EMAIL stays readable only until the
-    # Coolify env rename and redeploy complete together.
-    return env.get('ZULIP_'+seat+'_EMAIL') or env.get(seat+'_BOT_EMAIL','')
+    # The regular seat identity pairs with <SEAT>_ZULIP_API_KEY and is
+    # ZULIP_<SEAT>_EMAIL.  The retired <SEAT>_BOT_EMAIL fallback was removed
+    # once the Coolify env rename and redeploy completed together.
+    return env.get('ZULIP_'+seat+'_EMAIL', '')
 
 def seat_webhook_email(env, seat):
-    # Optional second identity for an actual outgoing-webhook bot, canonically
-    # ZULIP_<SEAT>_WEBHOOK_EMAIL; the retired <SEAT>_ZULIP_WEBHOOK_BOT_EMAIL stays
-    # readable only for the same rollout window.
-    return env.get('ZULIP_'+seat+'_WEBHOOK_EMAIL') or env.get(seat+'_ZULIP_WEBHOOK_BOT_EMAIL','')
+    # Optional second identity for an actual outgoing-webhook bot:
+    # ZULIP_<SEAT>_WEBHOOK_EMAIL.  The retired <SEAT>_ZULIP_WEBHOOK_BOT_EMAIL
+    # fallback was removed at the same time.
+    return env.get('ZULIP_'+seat+'_WEBHOOK_EMAIL', '')
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
