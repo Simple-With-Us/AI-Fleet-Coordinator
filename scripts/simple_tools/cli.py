@@ -2150,7 +2150,7 @@ def _dm_check_user(agent: Agent, user: Mapping[str, Any], raw: str) -> None:
             "%r is a deactivated user; a direct message to them would never be read" % raw
         )
     if user.get("is_bot") and user.get("bot_type", GENERIC_BOT) not in ROUTER.FLEET_AGENT_BOT_TYPES:
-        # The sender classes are a positive match on the bot type alone (owner 2026-11-28):  a
+        # The sender classes are a positive match on the bot type alone (design of #2671):  a
         # generic or outgoing-webhook bot is a fleet agent a DM may reach, and an incoming-webhook
         # or embedded bot is not a fleet agent.  No config list is consulted.
         raise UsageError(

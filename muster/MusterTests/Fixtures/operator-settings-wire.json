@@ -57,7 +57,7 @@
         "expectBaseSHA256": "2df096a8457fcfb4c819565b03a67b220224a031ca79ef1f3ace4e7985bbad3c"
       },
       "response": {
-        "auditID": "8884f3058fac",
+        "auditID": "ede2c357b957",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
@@ -119,7 +119,7 @@
         "expectBaseSHA256": "a87e84f20ff0522f7e0a35a8da17125aa4c749e2095d29aa591698b8fe593ba0"
       },
       "response": {
-        "auditID": "9c32ed2868be",
+        "auditID": "d0c5ea47f972",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
@@ -181,7 +181,7 @@
         "expectBaseSHA256": "3f298ad53200662ec584018a94ae07ba6610920f03ff77f3d1249369facf5dbb"
       },
       "response": {
-        "auditID": "b336f1be5e44",
+        "auditID": "6222de35a495",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "Saved to Infisical; runtime acceptance remains pending",
@@ -240,7 +240,7 @@
         "action": "reconcile"
       },
       "response": {
-        "auditID": "2da6b7544503",
+        "auditID": "5427313e6b3f",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "Canonical persistence is verified; prior runtime acceptance remains unconfirmed",
@@ -294,7 +294,7 @@
         "action": "reconcile"
       },
       "response": {
-        "auditID": "32f2b7b1b331",
+        "auditID": "de0cfb812128",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
@@ -346,7 +346,7 @@
         "expectBaseSHA256": "2df096a8457fcfb4c819565b03a67b220224a031ca79ef1f3ace4e7985bbad3c"
       },
       "response": {
-        "auditID": "de312bde474d",
+        "auditID": "28aba4c22a11",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "Current settings differ from this request; no write was repeated",
@@ -400,7 +400,7 @@
         "expectBaseSHA256": "2df096a8457fcfb4c819565b03a67b220224a031ca79ef1f3ace4e7985bbad3c"
       },
       "response": {
-        "auditID": "a3908f82610e",
+        "auditID": "0b1b7adb9aa0",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "The previous outcome has no current verified runtime receipt; no write was repeated",
@@ -435,7 +435,7 @@
         "action": "reconcile"
       },
       "response": {
-        "auditID": "5ab1e14856d5",
+        "auditID": "1128b13f08ee",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "This absent request was durably cancelled; its ID cannot write",
@@ -475,7 +475,7 @@
         "expectBaseSHA256": "b5b58a25fb5ccac01c61384dce49c6c1b7d49b478a371cb671e3b40f9e2fb8b3"
       },
       "response": {
-        "auditID": "0b9109d61f68",
+        "auditID": "9a98d062cbe1",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "Configure the required binding OPERATOR_SETTINGS_INFISICAL_WRITE_TOKEN",
@@ -551,7 +551,7 @@
         "expectBaseSHA256": "90c7a6e5eef0147d8d6e44a7c14fb271fd41294d46076d90e97fc6d6a85a3b30"
       },
       "response": {
-        "auditID": "667ab845f79b",
+        "auditID": "cefc4c4a01e8",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "canonical settings initialized and read back; runtime source is not activated",
@@ -642,7 +642,7 @@
         "expectBaseSHA256": "2df096a8457fcfb4c819565b03a67b220224a031ca79ef1f3ace4e7985bbad3c"
       },
       "response": {
-        "auditID": "2f7b982d1652",
+        "auditID": "f6d2b4d101d4",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
@@ -701,7 +701,7 @@
         "expectBaseSHA256": "f2d991160da510082bd050d132125f3126f9e6c5aaea79dbae65e5adc57fa804"
       },
       "response": {
-        "auditID": "1c4c95834bc3",
+        "auditID": "a07e5b75a3c6",
         "auditTarget": "eavesdropper settings",
         "commands": [],
         "detail": "saved to Infisical and verified by the listener",
@@ -752,10 +752,10 @@
   },
   "producer_sha256": {
     "scripts/fleet-ops-control.py": "d88501d5624e4325b447742d7aa37275f693bb2b54b5afdbce1a7076735889d6",
-    "scripts/simple_tools/server/eavesdropper_settings_edit.py": "c7caa729289c00153d412890dac7920c04338610cdcdbcf7eb0483cb9a72cd36",
+    "scripts/simple_tools/server/eavesdropper_settings_edit.py": "9343bb6d0d07e1a0feb2ff1e71eeb5b2bc88b3892f3073084e7d06376f7065fb",
     "scripts/simple_tools/server/operator_settings.py": "146dad4b13a5180a57db6ebf7b0c7128a4811068d60d790b99b1d764dfe0c09d",
     "scripts/simple_tools/operator_github_state.py": "a86f230b4902252be43b918bef1768c645744b0106d3edfade5a169f97f1cf89"
   },
   "schema_path": "scripts/fleet-ops-eavesdropper-settings.json",
-  "schema_sha256": "ab3427af06e7846b68c2d748f41e3579858e2fb16b6390e1caede7b4b587de22"
+  "schema_sha256": "6b5ea12d1cf99e9fd63c669c6909cacb7e86aa194f16e89024941c41f1853e38"
 }

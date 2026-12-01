@@ -141,6 +141,7 @@ HARD_DENY = {
             "eligible_user_ids",
             "wake_all_senders",
             "owner_clients",
+            "outgoing_webhook_seats",
         }
     ),
 }
@@ -380,9 +381,11 @@ def seat_env_names(seat, sub):
     webhook name Infisical holds for a Grok or BotFleet bot."""
     code = env_code(seat)
     if sub == "url_env":
-        return (code + "_ROUTINE_URL", "ZULIP_ALERT_%s_ENDPOINT" % code)
+        return (code + "_ROUTINE_URL", "ZULIP_ALERT_%s_ENDPOINT" % code, code + "_WEBHOOK_URL")
     if sub == "key_env":
-        return (code + "_ROUTINE_KEY", "ZULIP_ALERT_%s_KEY" % code)
+        return (code + "_ROUTINE_KEY", "ZULIP_ALERT_%s_KEY" % code, code + "_WEBHOOK_TOKEN")
+    if sub == "bot_email_env":
+        return (code + "_BOT_EMAIL",)
     return ()
 
 
@@ -508,6 +511,22 @@ def check_value(spec, value, where, seat=None, current=None, sub=None):
                 current=now.get(name),
                 sub=name,
             )
+        keys = spec["keys"]
+        if "payload" in keys and "auth" in keys:
+            # config._routine refuses these pairs and the seat then loads with no routine, so a save
+            # that writes one is refused here instead.
+            hook = value.get("payload", "wake") == "zulip-webhook"
+            if hook != (value.get("auth", "bearer") == "body-token"):
+                raise Refusal(
+                    "value_not_allowed",
+                    '%s:  payload "zulip-webhook" goes with auth "body-token", and no other payload does'
+                    % where,
+                )
+            if "bot_email_env" in value and not hook:
+                raise Refusal(
+                    "value_not_allowed",
+                    '%s:  bot_email_env applies only to payload "zulip-webhook"' % where,
+                )
 
 
 def spec_for(allowlist, table, name):

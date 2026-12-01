@@ -203,6 +203,29 @@ governed in AFC prod `/zulip` under `ZC_BRIDGE_ROUTINE_URL`, its own key is in t
 secondary read, and restoring the bridge means restoring its deleted files from git history
 first.  The sample keeps carrying the router's binding for this seat.
 
+### The Mac-hosted ZCode resume and its cause (AFC-932)
+
+The route is healthy and the failure is inside the Mac's CLI.  Measured on Nov 29, 2026 by
+running the resume by hand on the Mac, as the MiniMax half was measured:
+
+- The ssh route answers (`mac_route_answer`: answered, 41 in a row).  The session binding
+  resolves:  the chat's record says an interactive session, directory `<the chat's own
+  project>`, and the Mac's wake settings name the launcher the route runs.
+- The launcher runs and the CLI starts:  the Mac's `zcode` reports its version and exits 0.
+- The resume then fails with the CLI's own line, `Error: Select a model before sending a
+  message`, and exits 1.  The prompt never reaches the chat, because the CLI refuses before
+  it writes one.
+- The CLI's own code explains the refusal:  its input preparation takes the model from the
+  request's intent or from its in-memory default selection, and throws that exact error when
+  there is neither.  The chat's own selection *is* stored (the session store carries a
+  `runtime/model_selection` entry naming its provider and model), but a headless resume does
+  not seed its selection holder from that store.
+
+So this is a ZCode-app-side defect in the headless resume path, not a wake route, registry or
+key problem, and not a lost wake:  the wake reached the router and the router reached the Mac.
+The receipt now names the cause (`cli-no-model-selected`) instead of the content-free
+`cli-unmapped:error-line`.
+
 ## What the module guarantees
 
 The delivery contract is the one the sibling platforms use, with the parts that are ZCode's own

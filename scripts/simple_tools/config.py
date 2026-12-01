@@ -1186,8 +1186,22 @@ def from_dict(raw: Mapping[str, Any]) -> Config:
             cfg.host_wake_max_running = value
     elif cfg.host_wake_defer:
         cfg.host_wake_max_running = 2
-    # daemon.outgoing_webhook_seats is retired (owner 2026-11-28):  the key is no longer read,
-    # and a config still carrying it is ignored, as unknown [daemon] keys always are.
+    # daemon.outgoing_webhook_seats is still validated, though nothing reads its value:  sender
+    # classification no longer consults it (router.classify).  The check stays until the email-wake
+    # path that replaces the outgoing webhooks is live and verified, and is then removed in a change
+    # of its own.
+    webhook_seats = daemon.get("outgoing_webhook_seats", [])
+    if not isinstance(webhook_seats, list) or not all(
+        isinstance(value, str) for value in webhook_seats
+    ):
+        errors.append("daemon.outgoing_webhook_seats must be a list of seat names")
+    else:
+        normalized = [value.upper() for value in webhook_seats]
+        invalid = [value for value in normalized if not _SEAT_RE.fullmatch(value)]
+        if invalid:
+            errors.append("daemon.outgoing_webhook_seats contains an invalid seat name")
+        elif len(set(normalized)) != len(normalized):
+            errors.append("daemon.outgoing_webhook_seats must not contain duplicates")
     webhook = raw.get("outgoing_webhook") or {}
     if not isinstance(webhook, dict):
         errors.append("[outgoing_webhook] must be a table")
@@ -1631,6 +1645,7 @@ def _refuse_shared_env(cfg: Config) -> None:
     dropped even when no other seat names it, and when other seats name it too, every one of them
     is dropped with the shared-name error, as before."""
     users: dict[str, set[str]] = {}
+    own_webhook_token: dict[str, str] = {}
     shareable: dict[str, bool] = {}
     for seat_cfg in list(cfg.seats.values()) + list(cfg.disabled.values()):
         routine = seat_cfg.routine
@@ -1642,6 +1657,10 @@ def _refuse_shared_env(cfg: Config) -> None:
         # The loader exports every server seat's outgoing-webhook token, so no other
         # seat may name it and send it out.  Only a seat's own token is ever its own.
         uses.append((outgoing_webhook_token_env(seat_cfg.seat), False))
+        # The same holds for the per-seat webhook-route token (<CODE>_WEBHOOK_TOKEN), exported
+        # for every server seat by server/infisical_env.py whether or not its owner is on the route yet.
+        uses.append((env_code(seat_cfg.seat) + "_WEBHOOK_TOKEN", False))
+        own_webhook_token[env_code(seat_cfg.seat) + "_WEBHOOK_TOKEN"] = seat_cfg.seat
         if seat_cfg.site_env == ROUTER_BEARER_ENV:
             # Every env seat reads the one ZULIP_SITE, so the site name meets only the bearer rule.
             uses.append((seat_cfg.site_env, False))
@@ -1655,6 +1674,10 @@ def _refuse_shared_env(cfg: Config) -> None:
     for name, seats in sorted(users.items()):
         if shareable[name]:
             continue
+        # A seat's implicit claim on its own webhook token is the legitimate one:  a seat that names
+        # it as well is the one refused, never its owner.
+        if own_webhook_token.get(name) in seats and len(seats) > 1:
+            seats = seats - {own_webhook_token[name]}
         if len(seats) > 1:
             error = (
                 "environment variable %s is named by more than one seat (%s); a seat's variables "
@@ -1670,6 +1693,15 @@ def _refuse_shared_env(cfg: Config) -> None:
             reason = (
                 "environment variable %s is the wake router's bearer, named in another role" % name
             )
+        elif (
+            name.endswith("_WEBHOOK_TOKEN")
+            and name != env_code(next(iter(seats))) + "_WEBHOOK_TOKEN"
+        ):
+            error = (
+                "environment variable %s is another seat's webhook-route token; seat %s may name only "
+                "its own, so it gets no queue" % (name, next(iter(seats)))
+            )
+            reason = "environment variable %s is another seat's webhook token" % name
         else:
             continue
         cfg.errors.append(error)
