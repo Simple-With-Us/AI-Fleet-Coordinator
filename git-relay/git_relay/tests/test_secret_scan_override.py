@@ -53,6 +53,12 @@ class RelayOverrideTests(unittest.TestCase):
             with open(log) as fh:
                 self.assertEqual(fh.read().count("run"), 2)  # one per call, not per match
 
+    def test_text_with_a_lone_surrogate_still_returns_when_a_waiver_is_used(self):
+        text = "\ud800 " + _KEY + "  scan:allow(fixture)"
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertIsNone(secret_scan.find_secret(text))
+            self.assertIsNone(secret_scan.first_secret_start(text))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -94,7 +94,7 @@ def _one_notice(text: str):
             _override_notify(
                 {
                     "kind": "scan:allow",
-                    "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                    "sha256": hashlib.sha256(text.encode("utf-8", "replace")).hexdigest(),
                     "overrides": events,
                 }
             )
