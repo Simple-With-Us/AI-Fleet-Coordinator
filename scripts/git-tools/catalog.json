@@ -3070,7 +3070,7 @@
   },
   {
    "name": "gr_wf_git_tree_create",
-   "description": "Create unattached tree from base tree and up to 20 text files or existing-blob sha references (text cumulative 40000 utf-8 bytes default; 716800 ONLY with allow_large_text exactly true; source_commit requires exact same-path metadata proof plus full byte/provider/live credential checks; a referenced blob is fetched, identity/content-verified and secret-scanned like supplied text, each at most 700 KiB raw because the relay reads it through a 1 MiB response cap, bounded separately at 4 MiB raw total); no workflow paths/ref changes. Inactive candidate; runs as your own GitHub App only when the relay enables workflow verbs.",
+   "description": "Create unattached tree from base tree and up to 20 text files or existing-blob sha references (text cumulative 40000 utf-8 bytes default; 716800 ONLY with allow_large_text exactly true; source_commit requires exact same-path metadata proof plus full byte/provider/live credential checks; a referenced blob is fetched, identity/content-verified and secret-scanned like supplied text, each at most 700 KiB raw because the relay reads it through a 1 MiB response cap, bounded separately at 4 MiB raw total); an entry with delete exactly true removes the path from the new tree and carries no text/sha/source_commit; no workflow paths/ref changes. Inactive candidate; runs as your own GitHub App only when the relay enables workflow verbs.",
    "read": false,
    "input_bytes": 6291456,
    "schema": {
@@ -3123,6 +3123,9 @@
         "source_commit": {
          "type": "string",
          "pattern": "^[0-9a-f]{40}$"
+        },
+        "delete": {
+         "type": "boolean"
         },
         "mode": {
          "type": "string",
