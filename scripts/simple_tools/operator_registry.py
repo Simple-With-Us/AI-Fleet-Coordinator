@@ -750,6 +750,7 @@ class SessionRegistry:
             "generation": generation,
             "seat": row["seat"],
             "title": row["title"],
+            "project": row["project"],
             "state": row["state"],
         }
 
