@@ -798,7 +798,7 @@ _SCAN_CATEGORIES = frozenset({
 
 SCAN_ALLOW_HINT = (
     "If it is not a real credential (a fixture, a placeholder, an example), put scan:allow(reason) "
-    "on that line or the line above and send it again;  the override is logged and Jay is told."
+    "on that line or the line above and send it again;  the override is logged."
 )
 
 
@@ -2895,7 +2895,7 @@ def _push_plan_commit(repo_dir: str, info: dict, parent_trees: list, remote_tree
     elif len(info["raw_message"]) > PUSH_MESSAGE_BYTES:
         reasons.append(f"its message is {len(info['raw_message'])} bytes;  the relay's commit verb takes {PUSH_MESSAGE_BYTES} at most")
     elif _scanner().scan(info["message"], known=[bearer] if bearer else []) is not None:
-        reasons.append("its message was flagged by the secret scan (message not shown).  " + SCAN_ALLOW_HINT.replace("send it again", "push again"))
+        reasons.append("its message was flagged by the secret scan (message not shown).  If it is not a real credential, run git commit --amend and put scan:allow(reason) on that line or the line above in the message, then push again;  the override is logged.")
     plan = {"reasons": reasons, "base": None, "batches": [], "files": []}
     if info["tree"] in remote_trees or not parent_trees:
         return plan  # the remote already has this exact tree (an empty commit, a revert, a clean merge)
