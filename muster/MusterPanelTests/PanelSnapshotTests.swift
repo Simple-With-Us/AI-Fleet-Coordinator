@@ -145,7 +145,7 @@ final class PanelSnapshotTests: XCTestCase {
             window.layoutIfNeeded()
             hosting.layoutSubtreeIfNeeded()
             hosting.displayIfNeeded()
-            let label = "operator-seeded-\(dark ? \"dark\" : \"light\")"
+            let label = "operator-seeded-\(dark ? "dark" : "light")"
             let bitmap = try XCTUnwrap(Self.capture(hosting, in: window, appearance: window.appearance),
                                        "\(label):  no bitmap")
             XCTAssertFalse(Self.isOneColour(bitmap), "\(label):  the render is one flat colour")
