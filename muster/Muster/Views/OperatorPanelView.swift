@@ -27,8 +27,7 @@ struct OperatorPanelView: View {
     @State private var seatGrouping: OperatorSeatGrouping = .byPlatform
     @State private var seatFilter: OperatorSeatFilter = .all
     @State private var seatSearch: String = ""
-    @State private var showAllSeats: Bool = false
-    @State private var collapsedSeatGroups: Set<String> = []
+    @State private var expandedSeatGroups: Set<String> = []
     @State private var wakeGrouping: OperatorWakeGrouping = .newestFirst
     @State private var wakeFilter: OperatorWakeFilter = .all
     @State private var wakeSearch: String = ""
@@ -151,7 +150,7 @@ struct OperatorPanelView: View {
                     document,
                     status: store.status,
                     now: now,
-                    limit: showAllSeats ? Int.max : OperatorPanelPresentation.seatRowLimit,
+                    limit: Int.max,
                     filter: seatFilter,
                     search: seatSearch,
                     grouping: seatGrouping
@@ -174,7 +173,7 @@ struct OperatorPanelView: View {
                             }
                         }
                     } else if seatGrouping == .flat {
-                        VStack(alignment: .leading, spacing: 4) {
+                        LazyVStack(alignment: .leading, spacing: 4) {
                             OperatorSeatHeader(showPlatform: true)
                             Divider()
                             ForEach(table.rows) { OperatorSeatRowView(row: $0, showPlatform: true) }
@@ -185,19 +184,6 @@ struct OperatorPanelView: View {
                                 seatGroupView(group)
                             }
                         }
-                    }
-                    if !showAllSeats && table.moreCount > 0 {
-                        Button("Show All \(table.totalMatchingCount) Chats (\(table.moreCount) More)") {
-                            showAllSeats = true
-                        }
-                        .font(.caption.weight(.medium))
-                        .buttonStyle(.link)
-                    } else if showAllSeats && table.totalMatchingCount > OperatorPanelPresentation.seatRowLimit {
-                        Button("Show First \(OperatorPanelPresentation.seatRowLimit)") {
-                            showAllSeats = false
-                        }
-                        .font(.caption.weight(.medium))
-                        .buttonStyle(.link)
                     }
                     if let note = table.note {
                         Text(note)
@@ -235,18 +221,19 @@ struct OperatorPanelView: View {
                 Spacer()
                 if table.totalMatchingCount > 0 {
                     Text(seatGrouping == .flat
-                         ? "Showing \(table.rows.count) of \(table.totalMatchingCount)"
-                         : "Showing \(table.rows.count) of \(table.totalMatchingCount) across \(table.groups.count) groups")
+                         ? "\(table.totalMatchingCount) chats"
+                         : "\(table.totalMatchingCount) chats across \(table.groups.count) groups")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 if seatGrouping != .flat && !table.groups.isEmpty {
-                    let allCollapsed = table.groups.allSatisfy { collapsedSeatGroups.contains($0.id) }
+                    let visibleIDs = Set(table.groups.map(\.id))
+                    let allCollapsed = expandedSeatGroups.isDisjoint(with: visibleIDs)
                     Button(allCollapsed ? "Expand All" : "Collapse All") {
                         if allCollapsed {
-                            collapsedSeatGroups.removeAll()
+                            expandedSeatGroups.formUnion(visibleIDs)
                         } else {
-                            collapsedSeatGroups = Set(table.groups.map(\.id))
+                            expandedSeatGroups.subtract(visibleIDs)
                         }
                     }
                     .font(.caption)
@@ -257,23 +244,23 @@ struct OperatorPanelView: View {
     }
 
     private func seatGroupView(_ group: OperatorSeatGroup) -> some View {
-        let isCollapsed = collapsedSeatGroups.contains(group.id)
+        let isExpanded = expandedSeatGroups.contains(group.id)
         let showPlatform = (seatGrouping != .byPlatform)
         return VStack(alignment: .leading, spacing: 6) {
             MusterGroupHeaderButton(
                 title: group.title,
-                isExpanded: !isCollapsed,
+                isExpanded: isExpanded,
                 summary: group.seatsSummary,
                 badges: seatGroupBadges(group)
             ) {
-                if isCollapsed {
-                    collapsedSeatGroups.remove(group.id)
+                if isExpanded {
+                    expandedSeatGroups.remove(group.id)
                 } else {
-                    collapsedSeatGroups.insert(group.id)
+                    expandedSeatGroups.insert(group.id)
                 }
             }
-            if !isCollapsed {
-                VStack(alignment: .leading, spacing: 4) {
+            if isExpanded {
+                LazyVStack(alignment: .leading, spacing: 4) {
                     OperatorSeatHeader(showPlatform: showPlatform)
                     Divider()
                     ForEach(group.rows) { OperatorSeatRowView(row: $0, showPlatform: showPlatform) }

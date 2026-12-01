@@ -602,6 +602,20 @@ final class OperatorSeatsTableTests: XCTestCase {
         XCTAssertEqual(try cell(try statusReading(unsure)).text, "Not reported")
     }
 
+    func test_expanding_one_platform_can_reach_every_chat_past_the_old_row_limit() throws {
+        let count = OperatorPanelPresentation.seatRowLimit + 5
+        let rows = (1...count).map { index in
+            """
+            {"letter": "AA", "generation": \(index), "seat": "CURSOR", "platform": "cursor", "host": "server", "status": "active", "last_seen_at": "\(at(index))"}
+            """
+        }.joined(separator: ",")
+        let doc = try sessionsDocument(sessionsAnswer(rows: rows))
+        let table = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now, limit: Int.max, grouping: .byPlatform)
+        XCTAssertEqual(table.groups.map(\.title), ["Cursor"])
+        XCTAssertEqual(table.groups.first?.rows.count, count)
+        XCTAssertEqual(table.moreCount, 0)
+    }
+
     func test_seats_table_groups_by_platform_and_by_seat_and_filters_search_and_issues() throws {
         let rows = """
         {"letter": "A", "generation": 1, "seat": "CC", "platform": "claude-code", "host": "mac", "host_code": "M", "status": "active", "wake": "code-supported", "last_seen_at": "\(at(20))", "issues": []},
