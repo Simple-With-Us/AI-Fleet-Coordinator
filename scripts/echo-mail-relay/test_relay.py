@@ -3,7 +3,7 @@ import relay as R
 from relay import Relay
 class Tests(unittest.TestCase):
  def setUp(self):
-  self.tmp=tempfile.TemporaryDirectory();self.path=self.tmp.name+'/db';self.env={'ECHO_LISTENER_HMAC_KEY':'listener-test','ECHO_ZULIP_WEBHOOK_TOKEN':'webhook-test','ECHO_BOT_EMAIL':'bot@example.test','RELAY_DELIVERY_ENABLED':'true'};self.r=Relay(self.path,self.env,clock=lambda:1000)
+  self.tmp=tempfile.TemporaryDirectory();self.path=self.tmp.name+'/db';self.env={'ECHO_LISTENER_HMAC_KEY':'listener-test','ECHO_ZULIP_WEBHOOK_TOKEN':'webhook-test','ZULIP_ECHO_EMAIL':'bot@example.test','RELAY_DELIVERY_ENABLED':'true'};self.r=Relay(self.path,self.env,clock=lambda:1000)
  def tearDown(self):self.r.db.close();self.tmp.cleanup()
  def listener(self,mid=7):
   raw=json.dumps({'contract':R.WAKE_CONTRACT,'seat':'ECHO','message_id':mid,'trigger_ids':[mid],'sent_at':1000}).encode();sig=hmac.new(b'listener-test',raw,hashlib.sha256).hexdigest();return raw,sig
@@ -32,7 +32,7 @@ class Tests(unittest.TestCase):
  def test_rate_cap_is_durable(self):
   self.r.accept('/zulip/echo',self.native(7));self.r.accept('/zulip/echo',self.native(8));self.r.send_email=lambda *a:'mail';self.r.once();self.assertFalse(self.r.once());other=Relay(self.path,self.env,clock=lambda:1000);self.assertFalse(other.once());other.db.close()
  def test_seat_isolation(self):
-  self.env.update(WISE_ZULIP_WEBHOOK_TOKEN='wise-test',WISE_BOT_EMAIL='wise@example.test')
+  self.env.update(WISE_ZULIP_WEBHOOK_TOKEN='wise-test',ZULIP_WISE_EMAIL='wise@example.test')
   raw=self.native().decode().replace('webhook-test','wise-test').replace('bot@example.test','wise@example.test').encode()
   self.r.accept('/zulip/echo',self.native());self.r.accept('/zulip/wise',raw)
   self.assertEqual(self.r.health()['pending'],2)
@@ -72,13 +72,13 @@ class Tests(unittest.TestCase):
  def test_ma_destination(self):
   self.assertEqual(R.DESTINATIONS['MA'],'wakes@muse.ai')
  def test_ma_seat_zulip_route(self):
-  self.env.update(MA_ZULIP_WEBHOOK_TOKEN='ma-test',MA_BOT_EMAIL='ma@example.test')
+  self.env.update(MA_ZULIP_WEBHOOK_TOKEN='ma-test',ZULIP_MA_EMAIL='ma@example.test')
   raw=json.dumps({'token':'ma-test','bot_email':'ma@example.test','trigger':'mention','message':{'id':21,'type':'stream','content':'wake ma','timestamp':999}}).encode()
   self.r.accept('/zulip/ma',raw)
   self.assertEqual(self.r.db.execute('select seat from outbox_v2 where id=21').fetchone()[0],'MA')
   with self.assertRaises(PermissionError):self.r.accept('/zulip/ma',self.native())
  def test_ma_seat_listener_route(self):
-  self.env.update(MA_LISTENER_HMAC_KEY='ma-listener-test',MA_BOT_EMAIL='ma@example.test')
+  self.env.update(MA_LISTENER_HMAC_KEY='ma-listener-test',ZULIP_MA_EMAIL='ma@example.test')
   raw=json.dumps({'contract':R.WAKE_CONTRACT,'seat':'MA','message_id':22,'trigger_ids':[22],'sent_at':1000}).encode();sig=hmac.new(b'ma-listener-test',raw,hashlib.sha256).hexdigest()
   self.r.accept('/listener/ma',raw,sig)
   self.assertEqual(self.r.db.execute('select seat from outbox_v2 where id=22').fetchone()[0],'MA')
