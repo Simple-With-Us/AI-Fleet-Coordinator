@@ -628,6 +628,13 @@ final class OperatorPanelStore: ObservableObject {
     /// The one store the app uses.
     static let shared = OperatorPanelStore()
 
+    /// A test's store.  Only the panel snapshot tests set it, so their fixture reads reach the
+    /// panel the way the app's reads do;  it is nil everywhere else.
+    static var testingShared: OperatorPanelStore?
+
+    /// The store a view binds:  the test's when one is set, else the app's shared one.
+    static var active: OperatorPanelStore { testingShared ?? shared }
+
     /// How the Eavesdropper's status is read.  The default goes through the Seats panel's own
     /// store, so the two panels never run the same read twice at once.
     typealias StatusRead = @MainActor () async -> ServerEavesdropperReading
