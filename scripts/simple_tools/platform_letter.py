@@ -1837,7 +1837,13 @@ class Chat:
             return {"error": "the registry call failed (%s)" % type(exc).__name__}
 
     def _registry(
-        self, op: str, title: str, parent: str, issues: str = "", timeout: int = 0, project: str = ""
+        self,
+        op: str,
+        title: str,
+        parent: str,
+        issues: str = "",
+        timeout: int = 0,
+        project: str = "",
     ) -> dict[str, Any]:
         if not self.location:
             return {"error": NO_LOCATION}
