@@ -10,9 +10,14 @@ key it arrived under.
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import re
 
 from .patch_secretscan import _PRIVATE_KEY_BODY
+from .patch_secretscan import _allowed as _override_allowed
+from .patch_secretscan import _local as _override_state
+from .patch_secretscan import _notify as _override_notify
 from .patch_secretscan import scan as patch_scan
 
 _PATTERNS = (
@@ -75,13 +80,37 @@ def looks_like_credential(value: object) -> bool:
     return classes >= 3
 
 
+@contextlib.contextmanager
+def _one_notice(text: str):
+    """One scan, one notification: overrides used while scanning text are sent once."""
+    state = _override_state()
+    outer = getattr(state, "events", None)
+    state.events = events = []
+    try:
+        yield
+    finally:
+        state.events = outer
+        if events:
+            _override_notify(
+                {
+                    "kind": "scan:allow",
+                    "sha256": hashlib.sha256(text.encode("utf-8", "replace")).hexdigest(),
+                    "overrides": events,
+                }
+            )
+
+
 def find_secret(text: object) -> str | None:
     """Return the matching pattern name if text looks like it holds a credential."""
     if not isinstance(text, str):
         return None
-    for name, pattern in _PATTERNS:
-        if pattern.search(text):
-            return name
+    with _one_notice(text):
+        for name, pattern in _PATTERNS:
+            for match in pattern.finditer(text):
+                # OPS-1151: an inline scan:allow(reason) on the flagged line (or the line
+                # above) waives that match.  Every use is logged on stderr and notified once.
+                if not _override_allowed(text, match.start(), name):
+                    return name
     return None
 
 
@@ -170,8 +199,12 @@ def first_secret_start(text: object) -> int | None:
     """
     if not isinstance(text, str):
         return None
-    starts = [m.start() for m in (pattern.search(text) for _, pattern in _PATTERNS) if m]
-    return min(starts) if starts else None
+    raw = sorted((m.start(), name) for name, pattern in _PATTERNS for m in pattern.finditer(text))
+    with _one_notice(text):
+        for start, name in raw:
+            if not _override_allowed(text, start, name):
+                return start
+    return None
 
 
 def reject_secrets(field: str, value: object) -> None:
