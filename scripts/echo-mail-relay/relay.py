@@ -3,6 +3,19 @@ import base64, hashlib, hmac, json, os, sqlite3, threading, time, urllib.request
 import smtplib, ssl, urllib.parse
 from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+def seat_primary_email(env, seat):
+    # The regular seat identity pairs with <SEAT>_ZULIP_API_KEY and is canonically
+    # ZULIP_<SEAT>_EMAIL; the retired <SEAT>_BOT_EMAIL stays readable only until the
+    # Coolify env rename and redeploy complete together.
+    return env.get('ZULIP_'+seat+'_EMAIL') or env.get(seat+'_BOT_EMAIL','')
+
+def seat_webhook_email(env, seat):
+    # Optional second identity for an actual outgoing-webhook bot, canonically
+    # ZULIP_<SEAT>_WEBHOOK_EMAIL; the retired <SEAT>_ZULIP_WEBHOOK_BOT_EMAIL stays
+    # readable only for the same rollout window.
+    return env.get('ZULIP_'+seat+'_WEBHOOK_EMAIL') or env.get(seat+'_ZULIP_WEBHOOK_BOT_EMAIL','')
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -60,7 +73,7 @@ class Relay:
             key = self.env.get(seat+'_ZULIP_WEBHOOK_TOKEN', '')
             token = body.get('token')
             if not key or not isinstance(token, str) or not hmac.compare_digest(key, token): raise PermissionError()
-            accepted = {self.env.get(seat+'_BOT_EMAIL',''), self.env.get(seat+'_ZULIP_WEBHOOK_BOT_EMAIL','')} - {''}
+            accepted = {seat_primary_email(self.env, seat), seat_webhook_email(self.env, seat)} - {''}
             if body.get('bot_email') not in accepted or body.get('trigger') not in ('mention', 'direct_message'): raise ValueError('wrong bot or trigger')
             msg = body.get('message')
             if not isinstance(msg, dict): raise ValueError('invalid message')
@@ -84,7 +97,7 @@ class Relay:
         return {k:msg.get(k) for k in ('id','sender_id','sender_email','sender_full_name','type','stream_id','display_recipient','subject','content','timestamp')}
 
     def read_message(self, mid, seat="ECHO"):
-        email = self.env.get(seat+'_BOT_EMAIL','')
+        email = seat_primary_email(self.env, seat)
         key = self.env.get(seat+'_ZULIP_API_KEY','')
         if not email or not key: raise RuntimeError('read_credentials_missing')
         auth = base64.b64encode((email+':'+key).encode()).decode()
@@ -136,7 +149,7 @@ class Relay:
             pending,oldest=self.db.execute('SELECT count(*),min(created) FROM outbox_v2 WHERE state="pending"').fetchone()
         seats = {}
         for seat in DESTINATIONS:
-            identity = bool(self.env.get(seat+'_BOT_EMAIL'))
+            identity = bool(seat_primary_email(self.env, seat))
             seats[seat] = {'listener':bool(self.env.get(seat+'_LISTENER_HMAC_KEY')) and identity and bool(self.env.get(seat+'_ZULIP_API_KEY')), 'native':bool(self.env.get(seat+'_ZULIP_WEBHOOK_TOKEN')) and identity}
         listener = seats['ECHO']['listener']; native = seats['ECHO']['native']
         mail = bool(self.env.get('RELAY_SMTP_USERNAME')) and bool(self.env.get('RELAY_SMTP_PASSWORD'))
