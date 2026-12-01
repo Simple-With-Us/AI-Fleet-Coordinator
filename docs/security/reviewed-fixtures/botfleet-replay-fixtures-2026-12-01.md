@@ -46,12 +46,12 @@ digest, and pins the one generic hit by its exact span.  A changed byte,
 another match or a removed match refuses;  every loaded credential and
 every dedicated shape stays absolute for the registered file.
 
-## The replay harness, reviewed December 1, 2026
+## The replay harness, reviewed December 1, 2026, refreshed the same day
 
 - Repository: `Simple-With-Us/BotFleet`
 - Path: `ios/Sources/CompanionCore/EngineReplayHarness.swift`
-- SHA-256: `7137d8f2252a5fcc398260ba89f58b6bffd3fece900cc67607ccebd6ada6d001`
-- Size: 155,450 UTF-8 bytes, 3,049 lines.
+- SHA-256: `3ff540b9ec8e6649f21e0e0a404bfbcbb4735c5f2e8a0c2ee50a2c595521319e`
+- Size: 156,472 UTF-8 bytes, 3,075 lines.
 - Source provenance: the BF-2709 branch `zc/bf2709-geminicli-replay-family`
   in `Simple-With-Us/BotFleet`.  The full-file digest, not the commit,
   binds admission.
@@ -63,7 +63,7 @@ model-selection fixtures that pin the advertised-config contract.  The
 branch adds the Gemini CLI, DSH and Opencode families to it.  No stored
 credential was found anywhere in it.
 
-The scanner reports exactly one hit, at line 2078, where a fixture
+The scanner reports exactly one hit, at line 2104, where a fixture
 environment map gives the OpenAI key slot a synthetic placeholder of
 twenty-four characters beginning with the `sk-` prefix.  It is test data
 for a spawn fixture in a public repository, not a credential, and it is
@@ -72,6 +72,22 @@ Independent pattern enumeration found no generic assignment, no
 bearer-header hit and no Zulip-shaped key hit;  the raw key-shaped pattern
 matches three camelCase fixture identifiers, none of which carries a
 digit and so none of which is key-shaped.
+
+Two changes moved the digest away from the bytes first reviewed on
+December 1, 2026 (`7137d8f2252a5fcc398260ba89f58b6bffd3fece900cc67607ccebd6ada6d001`,
+155,450 bytes, 3,049 lines, whose only scanner hit was the same
+placeholder at line 2078).  First, the reviewed copy was built on an
+older `origin/main` and did not carry the grok mismatched-tool-owner
+fixture that `origin/main` already had, so the file did not compile
+beside the catalog that names it;  the refreshed bytes are `origin/main`
+plus the three new families.  Second, the six Gemini CLI, DSH and
+Opencode model fixtures advertised the requested model as the session's
+current value and then scripted the switch that the runner rightly skips
+for a session already on that model, so the replay waited for a request
+that never came;  each of the six now advertises a different current
+value, the way the Cursor fixtures do.  Neither change touches a secret
+shape, and the scanner hit census is the same single hit at the same
+placeholder.
 
 The registry admits only this repository, full path and exact full-file
 digest.  A changed byte, another match or a removed match refuses;  the
