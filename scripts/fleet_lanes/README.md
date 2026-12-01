@@ -673,5 +673,7 @@ The tests build real throwaway git repos with a hermetic git config, fake `gh` a
 own folder and branch prefix when its identity has no dedicated lane placement.
 It does not configure credentials, listener seats, skills, or GitHub permissions.
 The host's installed Fleet CLI uses the same registry on Mac and server. Retired
-seats and reserved names cannot be reassigned. Existing Cursor-backed Grok Bot
-lanes remain Cursor-owned; its new dedicated lanes use `grok-bot`.
+seats and reserved names cannot be reassigned. Jet Chat and Operator have no
+coding lane. The generic `GROK-BOT` tag has no lane; each `GB-<ROLE>` bot (for
+example, `GB-DESIGNER`) owns its own folder and branch prefix. Existing Cursor
+lanes remain Cursor-owned. This registry does not remove any worktrees.
