@@ -2,7 +2,11 @@
 
 import contextlib
 import io
+import os
+import stat
+import tempfile
 import unittest
+from unittest import mock
 from hashlib import sha256
 
 from git_relay import secret_scan
@@ -33,6 +37,21 @@ class RelayOverrideTests(unittest.TestCase):
         text = _KEY + "  scan:allow(this one)\n\n\n" + _KEY[:-1] + "Z"
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(secret_scan.find_secret(text), "github_token")
+
+    def test_many_waived_matches_run_the_notify_hook_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "runs")
+            hook = os.path.join(tmp, "hook.sh")
+            with open(hook, "w") as fh:
+                fh.write("#!/bin/sh\ncat >/dev/null\necho run >> " + log + "\n")
+            os.chmod(hook, os.stat(hook).st_mode | stat.S_IXUSR)
+            text = "".join(_KEY[:-1] + str(i) + "  scan:allow(fixture)\n" for i in range(5))
+            with mock.patch.dict(os.environ, {"SCAN_OVERRIDE_NOTIFY_CMD": hook}):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertIsNone(secret_scan.find_secret(text))
+                    self.assertIsNone(secret_scan.first_secret_start(text))
+            with open(log) as fh:
+                self.assertEqual(fh.read().count("run"), 2)  # one per call, not per match
 
 
 if __name__ == "__main__":
