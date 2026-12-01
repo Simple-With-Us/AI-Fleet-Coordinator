@@ -205,5 +205,17 @@ class ZulipShapeOverrideTests(unittest.TestCase):
         self.assertIsNone(scan_file(REPO, SWIFT, "v = " + key + " // scan:allow(not a key)\n"))
 
 
+class PlaceholderWordBoundaryTests(unittest.TestCase):
+    def test_marker_inside_a_word_is_not_a_placeholder(self):
+        for body in ("Xq7LlatestM2Vb9Rt4Yh6Nc3Wd", "Xq7Lprotest9Vb9Rt4Yh6Nc3Wd8K", "Xq7LcounterSamplePt4Yh6Nc3Wd"):
+            text = 'let k = "' + SK + body + '"\n'
+            self.assertEqual(scan_file(REPO, SWIFT, text), "Anthropic or OpenAI key", body)
+
+    def test_marker_at_a_word_start_is_a_placeholder(self):
+        for body in ("test-token-000000000000", "dummy_key_value_123456789", "Xq7L-mock-Vb9Rt4Yh6Nc3Wd8K"):
+            text = 'let k = "' + SK + body + '"\n'
+            self.assertIsNone(scan_file(REPO, SWIFT, text), body)
+
+
 if __name__ == "__main__":
     unittest.main()

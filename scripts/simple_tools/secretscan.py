@@ -131,18 +131,18 @@ def _zulip_shaped(token: str) -> bool:
 _PLACEHOLDER_LABELS = frozenset(
     {"assigned credential", "assigned secret", "Anthropic or OpenAI key", "bearer token"}
 )
-_PLACEHOLDER_WORDS = (
-    "test", "fake", "dummy", "example", "placeholder", "sample", "strip-me", "stripme",
-    "redact", "notreal", "changeme", "not-a-real", "fixture", "mock",
-)  # fmt: skip
+# A dummy word counts only where a word starts (not preceded by a letter), so a real value
+# containing "latest", "protest" or "example" mid-word is not waived.
+_PLACEHOLDER_WORDS = re.compile(
+    r"(?<![A-Za-z])(?:test|fake|dummy|example|placeholder|sample|strip-me|stripme|redact"
+    r"|notreal|changeme|not-a-real|fixture|mock)",
+    re.IGNORECASE,
+)
 _PLACEHOLDER_RUN = re.compile(r"(.)\1{5,}|abcdefgh|01234567|12345678|qwertyui", re.IGNORECASE)
 
 
 def _placeholder(value: str) -> bool:
-    lowered = value.lower()
-    return any(word in lowered for word in _PLACEHOLDER_WORDS) or (
-        _PLACEHOLDER_RUN.search(value) is not None
-    )
+    return _PLACEHOLDER_WORDS.search(value) is not None or _PLACEHOLDER_RUN.search(value) is not None
 
 
 # Only complete, unquoted expressions after a source assignment can be nonliteral.
