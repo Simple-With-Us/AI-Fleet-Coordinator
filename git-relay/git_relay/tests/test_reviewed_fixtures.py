@@ -29,7 +29,7 @@ class ReviewedFixturesTests(TestCase):
             (
                 "Simple-With-Us/BotFleet",
                 "ios/Sources/CompanionCore/EngineReplayHarness.swift",
-                "7137d8f2252a5fcc398260ba89f58b6bffd3fece900cc67607ccebd6ada6d001",
+                "3ff540b9ec8e6649f21e0e0a404bfbcbb4735c5f2e8a0c2ee50a2c595521319e",
             ),
             (
                 "Simple-With-Us/BotFleet",
