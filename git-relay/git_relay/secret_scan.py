@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 
 from .patch_secretscan import _PRIVATE_KEY_BODY
+from .patch_secretscan import _allowed as _override_allowed
 from .patch_secretscan import scan as patch_scan
 
 _PATTERNS = (
@@ -80,8 +81,11 @@ def find_secret(text: object) -> str | None:
     if not isinstance(text, str):
         return None
     for name, pattern in _PATTERNS:
-        if pattern.search(text):
-            return name
+        for match in pattern.finditer(text):
+            # OPS-1151: an inline scan:allow(reason) on the flagged line (or the line
+            # above) waives that match.  Every use is logged on stderr and notified.
+            if not _override_allowed(text, match.start(), name):
+                return name
     return None
 
 
@@ -170,7 +174,12 @@ def first_secret_start(text: object) -> int | None:
     """
     if not isinstance(text, str):
         return None
-    starts = [m.start() for m in (pattern.search(text) for _, pattern in _PATTERNS) if m]
+    starts = [
+        m.start()
+        for name, pattern in _PATTERNS
+        for m in pattern.finditer(text)
+        if not _override_allowed(text, m.start(), name)
+    ]
     return min(starts) if starts else None
 
 
