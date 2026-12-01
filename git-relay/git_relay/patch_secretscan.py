@@ -360,6 +360,58 @@ def _python_source_value_spans(text: str) -> frozenset[tuple[int, int]]:
     return frozenset(spans) if offsets_valid else frozenset()
 
 
+# OPS-1151 inline override (Jay, Dec 1 2026: every agent may override, every override is logged).
+# A finding is waived when its line, or the line above, carries `scan:allow(reason)` with a
+# 3 to 120 character reason.  The marker sits in the file or message itself, so it is visible
+# in the diff, and each use writes one "scan override used" line (label, line, no value) to
+# stderr.  A loaded credential and a private key block are never waivable.
+def _notify(event: dict) -> None:
+    """Tell Jay: the host sets SCAN_OVERRIDE_NOTIFY_CMD to an executable (no shell) that
+    receives one JSON line on stdin (kind, label, line, repo, path, sha256; never a value).
+    Best effort and bounded; a failing or missing hook never blocks the scan or hides the log."""
+    import json
+    import os
+    import subprocess
+
+    cmd = os.environ.get("SCAN_OVERRIDE_NOTIFY_CMD", "")
+    if not cmd:
+        return
+    try:
+        subprocess.run([cmd], input=json.dumps(event), text=True, timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+_ALLOW_MARKER = re.compile(r"scan:allow\(([^)\n]{3,120})\)")
+_NEVER_ALLOWED = frozenset({"private key block", "a loaded credential"})
+
+
+def _allowed(text: str, pos: int, label: str) -> bool:
+    if label in _NEVER_ALLOWED:
+        return False
+    start = text.rfind("\n", 0, pos) + 1
+    prev = text.rfind("\n", 0, max(start - 1, 0)) + 1 if start else 0
+    end = text.find("\n", pos)
+    window = text[prev : len(text) if end < 0 else end]
+    if _ALLOW_MARKER.search(window) is None:
+        return False
+    import sys
+
+    line = text.count(chr(10), 0, pos) + 1
+    print(f"scan override used: {label} at line {line} (reason is in the file)", file=sys.stderr)
+    import hashlib
+
+    _notify(
+        {
+            "kind": "scan:allow",
+            "label": label,
+            "line": line,
+            "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        }
+    )
+    return True
+
+
 def _scan(
     text: str,
     known: Iterable[str],
@@ -383,12 +435,17 @@ def _scan(
                     continue
                 if waive and _placeholder(match.group("value")):
                     continue
+                if _allowed(text, match.start(), label):
+                    continue
                 return label
         elif waive:
-            if any(not _placeholder(m.group().split()[-1]) for m in pattern.finditer(text)):
-                return label
-        elif pattern.search(text):
-            return label
+            for m in pattern.finditer(text):
+                if not _placeholder(m.group().split()[-1]) and not _allowed(text, m.start(), label):
+                    return label
+        else:
+            for m in pattern.finditer(text):
+                if not _allowed(text, m.start(), label):
+                    return label
     for match in _ZULIP_SHAPED.finditer(text):
         if _zulip_shaped(match.group()):
             return "a Zulip-shaped API key"
@@ -562,6 +619,10 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
                 f"scan override used: {repo} {path} sha256 {key[2][:16]} granted_by={granted['granted_by']}",
                 file=sys.stderr,
             )
+            _notify(
+                {"kind": "host-override", "repo": repo, "path": path, "sha256": key[2],
+                 "granted_by": granted["granted_by"]}
+            )
             return None
     if key in _REVIEWED_PUBLIC_INTEGRITIES:
         known = tuple(known)
@@ -660,6 +721,8 @@ def _locate(text: str, label: str, source_file: bool) -> int | None:
                     continue
             elif label in _PLACEHOLDER_LABELS and _placeholder(match.group().split()[-1]):
                 continue
+            if _ALLOW_MARKER.search(text[text.rfind("\n", 0, max(text.rfind("\n", 0, match.start()), 0)) + 1 : match.end()]):
+                continue
             return text.count("\n", 0, match.start()) + 1
     return None
 
@@ -682,10 +745,10 @@ def explain_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> 
     how = (
         "If the value is a real credential, remove it and rotate it. If it is a synthetic fixture, "
         "make the value obviously fake (contain test, dummy, example or a run like abcdefgh) or read it "
-        "from the environment. If this is a wrong block, a host admin can add an exact override for "
-        f"{repo} {path} sha256 {digest[:16]} (SCAN_OVERRIDES_FILE: granted_by, reason, expires)."
+        "from the environment. If this is a wrong block, any agent can override it: put "
+        "scan:allow(your reason) on that line or the line above (the override is logged and shows in the diff)."
     )
-    if label in ("a loaded credential", "private key block"):
+    if label in _NEVER_ALLOWED:
         how = "This category cannot be overridden. Remove the value and rotate the credential."
     return f"secret scan refused {where} [{label}]: {why}. {how}"
 

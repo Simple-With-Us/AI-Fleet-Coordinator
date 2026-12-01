@@ -154,5 +154,56 @@ class ExplainAndOverrideTests(unittest.TestCase):
         self.assertEqual(self.ps.scan_file(REPO, SWIFT, text), "Anthropic or OpenAI key")
 
 
+class InlineOverrideTests(unittest.TestCase):
+    def setUp(self):
+        import os, stat, tempfile
+        self.os = os
+        d = tempfile.mkdtemp()
+        self.out = d + "/seen.json"
+        hook = d + "/hook.sh"
+        with open(hook, "w") as fh:
+            fh.write("#!/bin/sh\ncat >> " + self.out + "\n")
+        os.chmod(hook, 0o755)
+        os.environ["SCAN_OVERRIDE_NOTIFY_CMD"] = hook
+        self.addCleanup(lambda: os.environ.pop("SCAN_OVERRIDE_NOTIFY_CMD", None))
+
+    def test_marker_on_line_waives_logs_and_notifies_without_value(self):
+        import io, contextlib
+        text = 'let k = "' + SK + REAL_BODY + '"  // scan:allow(fixture for replay test)\n'
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertIsNone(scan_file(REPO, SWIFT, text))
+        self.assertIn("scan override used", err.getvalue())
+        seen = open(self.out).read()
+        self.assertIn("scan:allow", seen)
+        self.assertNotIn(REAL_BODY, seen + err.getvalue())
+
+    def test_marker_on_previous_line_waives(self):
+        text = "// scan:allow(wrong block here)\n" + 'let k = "' + SK + REAL_BODY + '"\n'
+        self.assertIsNone(scan_file(REPO, SWIFT, text))
+        self.assertIsNone(scan(text))
+
+    def test_marker_two_lines_up_does_not_waive(self):
+        text = "// scan:allow(too far)\n\n" + 'let k = "' + SK + REAL_BODY + '"\n'
+        self.assertEqual(scan_file(REPO, SWIFT, text), "Anthropic or OpenAI key")
+
+    def test_marker_needs_a_reason(self):
+        text = 'let k = "' + SK + REAL_BODY + '"  // scan:allow()\n'
+        self.assertEqual(scan_file(REPO, SWIFT, text), "Anthropic or OpenAI key")
+
+    def test_marker_never_covers_loaded_or_private_key(self):
+        loaded = SK + REAL_BODY
+        self.assertEqual(
+            scan_file(REPO, SWIFT, "v = " + loaded + " // scan:allow(nope)\n", [loaded]), "a loaded credential"
+        )
+        pem = "-----BEGIN " + "RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4\n"
+        self.assertEqual(scan_file(REPO, SWIFT, "// scan:allow(nope)\n" + pem), "private key block")
+
+    def test_marker_waives_only_its_own_finding(self):
+        other = "gh" + "p_" + "Q" * 36
+        text = 'a = "' + SK + REAL_BODY + '"  // scan:allow(ok)\n\n\nb = "' + other + '"\n'
+        self.assertEqual(scan_file(REPO, SWIFT, text), "GitHub token")
+
+
 if __name__ == "__main__":
     unittest.main()
