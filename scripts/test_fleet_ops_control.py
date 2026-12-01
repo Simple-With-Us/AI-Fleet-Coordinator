@@ -4127,9 +4127,10 @@ class OperatorReadTests(Base):
         return {
             "counts": [["active", 2], ["closed", 5]],
             "rows": [
-                ["CLAUDE", "claude", "mac", "active", "none", self.ISO, self.ISO, "II", 2, issues],
+                ["CLAUDE", "claude", "mac", "active", "none", self.ISO, self.ISO, "II", 2,
+                 "Port naming follow-ups", "ai-fleet", issues],
                 ["CODEX", "codex", "server", "active", "code-supported", self.ISO, self.ISO]
-                + [None, None, None],
+                + [None, None, None, None, None],
             ],
         }
 
@@ -4226,7 +4227,7 @@ class OperatorReadTests(Base):
                 compile(program, verb, "exec")
                 self.assertNotIn("__", program.replace("__name__", ""))
         sessions = foc.OPERATOR_SESSIONS_PROGRAM
-        for column in ("native_session_id", "title", "thread_link", "apple_note_link", "project"):
+        for column in ("native_session_id", "thread_link", "apple_note_link"):
             self.assertNotIn(column, sessions)
         self.assertIn("mode=ro", sessions)
         # The seat folders sit directly under the daemon's state root, beside `listener/`.
@@ -4443,6 +4444,8 @@ class OperatorReadTests(Base):
                         "wake": "none",
                         "registered_at": "2026-11-11T18:00:00Z",
                         "last_seen_at": "2026-11-11T18:00:00Z",
+                        "title": "Port naming follow-ups",
+                        "project": "ai-fleet",
                         "issues": ["AFC-704", "OPS-1048"],
                     },
                     {
@@ -4456,6 +4459,8 @@ class OperatorReadTests(Base):
                         "wake": "code-supported",
                         "registered_at": "2026-11-11T18:00:00Z",
                         "last_seen_at": "2026-11-11T18:00:00Z",
+                        "title": None,
+                        "project": None,
                         "issues": [],
                     },
                 ],
@@ -4531,7 +4536,8 @@ class OperatorReadTests(Base):
         "sessions": {
             "schema", "generated_at", "instance", "counts", "active", "closed", "truncated",
             "dropped", "sessions", "letter", "generation", "seat", "platform", "host",
-            "host_code", "status", "wake", "registered_at", "last_seen_at", "issues",
+            "host_code", "status", "wake", "registered_at", "last_seen_at", "title", "project",
+            "issues",
         },
         "wakes": {
             "schema", "generated_at", "instance", "window_hours", "totals", "recent",
@@ -4552,22 +4558,28 @@ class OperatorReadTests(Base):
         foc.re.compile(r"code-supported"),
     )
 
-    def assert_allowlisted(self, value, keys, free_keys=False):
+    def assert_allowlisted(self, value, keys, free_keys=False, free_text=False):
         """Every key is a known one (or, under a counts object, a code word), every string has
-        one of the known shapes, and every other value is a bool, an int or null."""
+        one of the known shapes (a title or a project is free text, only capped), and every
+        other value is a bool, an int or null."""
         if isinstance(value, dict):
             for key, inner in value.items():
                 if free_keys:
                     self.assertRegex(key, r"\A[a-z][a-z0-9_]{0,39}\Z")
                 else:
                     self.assertIn(key, keys)
-                self.assert_allowlisted(inner, keys, key in ("by_state", "reasons"))
+                self.assert_allowlisted(
+                    inner, keys, key in ("by_state", "reasons"), key in ("title", "project")
+                )
         elif isinstance(value, list):
             for inner in value:
                 self.assert_allowlisted(inner, keys)
         elif isinstance(value, str):
-            self.assertTrue(any(shape.fullmatch(value) for shape in self.STRING_SHAPES), value)
-            self.assertLessEqual(len(value), 80)
+            if free_text:
+                self.assertLessEqual(len(value), 200)
+            else:
+                self.assertTrue(any(shape.fullmatch(value) for shape in self.STRING_SHAPES), value)
+                self.assertLessEqual(len(value), 80)
         else:
             self.assertTrue(value is None or isinstance(value, (bool, int)), value)
 
@@ -4603,9 +4615,18 @@ class OperatorReadTests(Base):
                     text = out.getvalue()
                     self.assertEqual(code, 0)
                     key = self.KEYS[verb]
-                    self.assert_allowlisted(json.loads(text)[key], self.ALLOWED_KEYS[key])
-                    for hidden in self.HIDDEN + ("/data/", '"title"', '"body"', '"topic"'):
-                        self.assertNotIn(hidden, text)
+                    payload = json.loads(text)[key]
+                    self.assert_allowlisted(payload, self.ALLOWED_KEYS[key])
+                    stripped = text
+                    if verb == "operator-sessions" and name == "hostile":
+                        # A title or a project is free text, passed through only sanitized:
+                        # hidden strings may survive inside it, and nowhere else.
+                        for session in payload["sessions"]:
+                            for free in ("title", "project"):
+                                if session.get(free):
+                                    stripped = stripped.replace(json.dumps(session[free]), "null")
+                    for hidden in self.HIDDEN + ("/data/", '"body"', '"topic"'):
+                        self.assertNotIn(hidden, stripped)
 
     def test_a_hostile_value_is_dropped_and_never_repaired(self):
         document = self.sessions_document()
@@ -4616,7 +4637,7 @@ class OperatorReadTests(Base):
         row[5] = "yesterday"
         row[7] = "II " + self.SESSION
         row[8] = True
-        row[9] = json.dumps([{"id": self.PATH}, {"id": "AFC-704"}, {"id": "AFC-704"}, 7])
+        row[11] = json.dumps([{"id": self.PATH}, {"id": "AFC-704"}, {"id": "AFC-704"}, 7])
         document["rows"].append([self.EMAIL] + row[1:])  # a seat that is not a seat name
         document["rows"].append(["CLAUDE"])  # a short row
         document["counts"] = [["active", "many"], [self.PATH, 3], ["closed", True]]
@@ -4733,6 +4754,11 @@ class OperatorFixtureStoreTests(Base):
         conn = sqlite3.connect(str(path))
         conn.executescript(schema.DDL)
         secret = " ".join((self.PATH, self.EMAIL, self.VALUE, self.BODY))
+        # Titles and projects are ordinary free text (they cross the boundary, sanitized);  the
+        # secret soup stays in the columns that must never cross.
+        titles = {"R1": "Port naming follow-ups", "R2": "Exporter minimization", "R3": "",
+                  "R4": "A closed chat"}
+        projects = {"R1": "ai-fleet", "R2": "", "R3": "personal", "R4": "ai-fleet"}
         sessions = (
             # record, seat, platform, host, state, wake, registered, last seen, closed
             ("R1", "CLAUDE", "claude", "mac", "active", "none", "2026-11-11T17:00:00.000Z",
@@ -4750,9 +4776,9 @@ class OperatorFixtureStoreTests(Base):
                 " native_session_id, title, project, thread_link, apple_note_link, state,"
                 " wake_capability, registered_at, last_seen_at, closed_at, source)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (record, seat, platform, host, self.PATH, self.SESSION + record, secret, secret,
-                 "https://example.invalid/" + self.VALUE, secret, state, wake, registered, seen,
-                 closed, "fixture"),
+                (record, seat, platform, host, self.PATH, self.SESSION + record, titles[record],
+                 projects[record], "https://example.invalid/" + self.VALUE, secret, state, wake,
+                 registered, seen, closed, "fixture"),
             )  # fmt: skip
         aliases = (
             ("claude", "II", 2, "R1", None),
@@ -4785,7 +4811,8 @@ class OperatorFixtureStoreTests(Base):
         conn.close()
         return path
 
-    def session(self, letter, generation, seat, platform, host, wake, registered, seen, issues):
+    def session(self, letter, generation, seat, platform, host, wake, registered, seen, issues,
+                title=None, project=None):
         return {
             "letter": letter,
             "generation": generation,
@@ -4797,6 +4824,8 @@ class OperatorFixtureStoreTests(Base):
             "wake": wake,
             "registered_at": registered,
             "last_seen_at": seen,
+            "title": title,
+            "project": project,
             "issues": issues,
         }
 
@@ -4810,18 +4839,21 @@ class OperatorFixtureStoreTests(Base):
             "dropped": 0,
             "sessions": [
                 self.session("B", 1, "CODEX", "codex", "server", "code-supported",
-                             "2026-11-10T08:00:00Z", "2026-11-11T19:45:00Z", []),
+                             "2026-11-10T08:00:00Z", "2026-11-11T19:45:00Z", [],
+                             title="Exporter minimization"),
                 self.session("II", 2, "CLAUDE", "claude", "mac", "none",
-                             "2026-11-11T17:00:00Z", "2026-11-11T19:30:00Z", issues),
+                             "2026-11-11T17:00:00Z", "2026-11-11T19:30:00Z", issues,
+                             title="Port naming follow-ups", project="ai-fleet"),
                 self.session(None, None, "MM", "minimax", "cloud", "unknown",
-                             "2026-11-09T08:00:00Z", "2026-11-09T09:00:00Z", []),
+                             "2026-11-09T08:00:00Z", "2026-11-09T09:00:00Z", [],
+                             project="personal"),
             ],
         }  # fmt: skip
 
     def assert_nothing_private(self, text):
         for hidden in (self.VALUE, self.PATH, self.EMAIL, self.SESSION, self.BODY, "R1", "R2"):
             self.assertNotIn(hidden, text)
-        for key in ('"title"', '"body"', '"topic"', '"channel"', "example.invalid", "fixture"):
+        for key in ('"body"', '"topic"', '"channel"', "example.invalid", "fixture"):
             self.assertNotIn(key, text)
         self.assertNotIn(str(self.home), text)
 
