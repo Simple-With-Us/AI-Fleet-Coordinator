@@ -138,7 +138,7 @@ class ReviewedFixturesTests(TestCase):
         WorkflowVerbs.check_shape("wf_files_put", multi, REPO)
 
     def test_generic_registry_admission_reaches_publication_scan(self):
-        raw = b'CLIENT_SEC' + b'RET = "gentle-orchid-harbor-value"\n'
+        raw = b"CLIENT_SEC" + b'RET = "gentle-orchid-harbor-value"\n'
         entry = (REPO, self.path, sha256(raw).hexdigest())
         generic = ("assigned credential", "assigned secret")
         self.assertIn(unreviewed_file_secret(REPO, self.path, raw), generic)

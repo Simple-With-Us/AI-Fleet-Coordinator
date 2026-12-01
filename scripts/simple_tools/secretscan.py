@@ -552,7 +552,10 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
     granted = _override_for(*key)
     if granted is not None:
         known = tuple(known)
-        if not any(value and value in text for value in known) and _PRIVATE_KEY_BODY.search(text) is None:
+        if (
+            not any(value and value in text for value in known)
+            and _PRIVATE_KEY_BODY.search(text) is None
+        ):
             import sys
 
             print(

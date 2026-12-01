@@ -36,8 +36,8 @@ class PlaceholderTests(unittest.TestCase):
         self.assertEqual(scan_file(REPO, SWIFT, text), "bearer token")
 
     def test_assigned_dummy_passes_and_real_refused(self):
-        dummy = 'API_' + 'TOKEN = "dummy-value-' + "1" * 8 + '"\n'
-        real = 'API_' + 'TOKEN = "' + REAL_BODY + '"\n'
+        dummy = "API_" + 'TOKEN = "dummy-value-' + "1" * 8 + '"\n'
+        real = "API_" + 'TOKEN = "' + REAL_BODY + '"\n'
         self.assertIsNone(scan_file(REPO, "tests/a.py", dummy))
         self.assertEqual(scan_file(REPO, "tests/a.py", real), "assigned credential")
 
@@ -54,7 +54,10 @@ class PlaceholderTests(unittest.TestCase):
 
 class IndexedSourceTests(unittest.TestCase):
     def test_swift_guard_let_indexed_value_passes(self):
-        text = "guard let s = a[b], let tok" + "en = activeSessionTokens[threadId],\n    s.ok else { return }\n"
+        text = (
+            "guard let s = a[b], let tok"
+            + "en = activeSessionTokens[threadId],\n    s.ok else { return }\n"
+        )
         self.assertIsNone(scan_file(REPO, SWIFT, text))
 
     def test_call_result_passes(self):
@@ -65,7 +68,9 @@ class IndexedSourceTests(unittest.TestCase):
         self.assertEqual(scan_file(REPO, SWIFT, text), "assigned secret")
 
     def test_bare_run_still_refused(self):
-        self.assertEqual(scan_file(REPO, SWIFT, "let tok" + "en = " + REAL_BODY + "\n"), "assigned secret")
+        self.assertEqual(
+            scan_file(REPO, SWIFT, "let tok" + "en = " + REAL_BODY + "\n"), "assigned secret"
+        )
 
     def test_raw_scan_unchanged(self):
         self.assertEqual(scan("let tok" + "en = activeSessionTokens[threadId]"), "assigned secret")
@@ -73,8 +78,13 @@ class IndexedSourceTests(unittest.TestCase):
 
 class ExplainAndOverrideTests(unittest.TestCase):
     def setUp(self):
-        import os, tempfile, json, hashlib
+        import hashlib
+        import json
+        import os
+        import tempfile
+
         from git_relay import patch_secretscan as ps
+
         self.ps, self.os, self.json, self.hashlib = ps, os, json, hashlib
         self.dir = tempfile.mkdtemp()
         self.file = self.dir + "/o.json"
@@ -92,14 +102,22 @@ class ExplainAndOverrideTests(unittest.TestCase):
         self.assertIsNone(self.ps.explain_file(REPO, SWIFT, "let x = 1\n"))
 
     def _grant(self, text, expires="2999-01-01", **extra):
-        row = {"repo": REPO, "path": SWIFT, "sha256": self.hashlib.sha256(text.encode()).hexdigest(),
-               "expires": expires, "granted_by": "jay", "reason": "wrong block"}
+        row = {
+            "repo": REPO,
+            "path": SWIFT,
+            "sha256": self.hashlib.sha256(text.encode()).hexdigest(),
+            "expires": expires,
+            "granted_by": "jay",
+            "reason": "wrong block",
+        }
         row.update(extra)
         open(self.file, "w").write(self.json.dumps([row]))
         self.os.environ["SCAN_OVERRIDES_FILE"] = self.file
 
     def test_exact_override_waives_and_logs(self):
-        import io, contextlib
+        import contextlib
+        import io
+
         text = 'let k = "' + SK + REAL_BODY + '"\n'
         self._grant(text)
         err = io.StringIO()
@@ -111,12 +129,19 @@ class ExplainAndOverrideTests(unittest.TestCase):
     def test_override_is_exact_expiring_and_never_covers_loaded_or_private_keys(self):
         text = 'let k = "' + SK + REAL_BODY + '"\n'
         self._grant(text)
-        self.assertEqual(self.ps.scan_file(REPO, SWIFT, text + "# drift\n"), "Anthropic or OpenAI key")
+        self.assertEqual(
+            self.ps.scan_file(REPO, SWIFT, text + "# drift\n"), "Anthropic or OpenAI key"
+        )
         self.assertEqual(self.ps.scan_file(REPO, "other.swift", text), "Anthropic or OpenAI key")
-        self.assertEqual(self.ps.scan_file(REPO, SWIFT, text, [SK + REAL_BODY]), "a loaded credential")
+        self.assertEqual(
+            self.ps.scan_file(REPO, SWIFT, text, [SK + REAL_BODY]), "a loaded credential"
+        )
         self._grant(text, expires="2000-01-01")
         self.assertEqual(self.ps.scan_file(REPO, SWIFT, text), "Anthropic or OpenAI key")
-        pem = "-----BEGIN " + "RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeKLs1Pt8Qu\n"
+        pem = (
+            "-----BEGIN "
+            + "RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeKLs1Pt8Qu\n"
+        )
         self._grant(pem)
         self.assertEqual(self.ps.scan_file(REPO, SWIFT, pem), "private key block")
 
