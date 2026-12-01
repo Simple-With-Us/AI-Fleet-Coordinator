@@ -21,7 +21,7 @@ loader.exec_module(git)
 class CliFixtureTests(unittest.TestCase):
     def test_only_scoped_file_content_can_use_exact_review(self):
         scanner = git._scanner()
-        body = "const token = '" + "a" * 24 + "';\n"
+        body = "const token = '" + "Xq7Lm2Vb9Rt4Yh6Nc3Wd8Kp" + "';\n"
         repo, path = "example-org/example-repo", "tests/example.ts"
         encoded = base64.b64encode(body.encode()).decode()
         registry = frozenset({(repo, path, hashlib.sha256(body.encode()).hexdigest())})
@@ -44,7 +44,7 @@ class CliFixtureTests(unittest.TestCase):
             args["repo"] = repo + "2"
             self.assertIsNotNone(git._scan_arguments(args, "", "gr_wf_files_put"))
             args["repo"] = repo
-            self.assertIsNotNone(git._scan_arguments(args, "aaa", "gr_wf_files_put"))
+            self.assertIsNotNone(git._scan_arguments(args, "Xq7Lm2Vb9Rt4", "gr_wf_files_put"))
 
 
 class CliPublicIntegrityTests(unittest.TestCase):
