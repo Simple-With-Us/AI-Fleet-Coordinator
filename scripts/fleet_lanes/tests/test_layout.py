@@ -2996,3 +2996,30 @@ class StrEnumFallbackTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HostedSeatLaneTests(unittest.TestCase):
+    def test_all_current_seats_resolve_without_reclassifying_cursor(self) -> None:
+        path = L.default_registry_path({})
+        data = json.loads(path.read_text())
+        registry = L.load_registry(path)
+        expected = set(data["seatApps"]["bySeat"]) | set(data["seatApps"]["extraSeats"])
+        for tag in expected:
+            with self.subTest(tag=tag):
+                seat = L.resolve_seat({"AGENT_SEAT": tag}, registry)
+                self.assertEqual(seat.name, tag)
+                self.assertTrue(L.seat_owns_folder(seat, registry))
+        self.assertEqual(registry.seat_by_suffix("cursor").name, "CURSOR")
+        self.assertEqual(L.resolve_seat({"AGENT_SEAT": "GROK-BOT"}, registry).suffix, "grok-bot")
+        self.assertEqual(L.resolve_seat({"AGENT_SEAT": "GB-TRADER"}, registry).suffix, "gb-trader")
+        with self.assertRaises(L.Refusal):
+            L.resolve_seat({"AGENT_SEAT": "MONET"}, registry)
+
+    def test_cannot_allocate_reserved_or_unknown_names(self) -> None:
+        data = json.loads(L.default_registry_path({}).read_text())
+        for key, value in (("JET", "cursor"), ("JET", "bf-trader"), ("MONET", "new-monet"),
+                           ("CURSOR", "new-cursor"), ("INVENTED", "invented")):
+            with self.subTest(key=key, value=value):
+                data["seatApps"]["laneFolders"] = {key: value}
+                with self.assertRaises(ValueError):
+                    L.parse_registry(data)
