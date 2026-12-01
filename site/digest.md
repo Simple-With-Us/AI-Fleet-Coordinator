@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-11-30 03:59 CST · timezone America/Chicago_
+_Generated 2026-11-30 21:58 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,27 +11,109 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-11-30
 
-*12 PRs merged · 2 issues opened · 0 issues closed*
+*59 PRs merged · 17 issues opened · 17 issues closed*
 
 ### Merged PRs
 
+- **AFC** `Antigravity` `Grok` [#2673](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2673): Reorganize Muster menu bar, expand server/Mac coverage, and retire seat-mcp + — acp _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2700](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2700): Eavesdropper: optional daemon.wake_all_senders so a tag from any sender wakes the seat _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2702](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2702): Remove seat-mcp: code, tests, pm2, installers, docs _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2703](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2703): Seat MCP removal 2/3: drop the seat-mcp hop from fleet skills _(by jaywedgeworth22)_
 - **AFC** [#2705](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2705): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2706](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2706): secretscan: stop flagging object-field member-access values in source files _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2708](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2708): Compose email-wake cutover content onto the review-alert branch _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#2709](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2709): Report the recall and MCP rows a reconcile can never converge as they are _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#2710](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2710): Name the ZCode CLI's no-model cause instead of an unmapped error line _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2711](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2711): Listener review fixes: pinned senders, webhook-token reservation, user-type cache, routine schema _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#2713](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2713): Muster: the Mac agents menu test expects the status text the model prints _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2714](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2714): Muster: fix stale MachineStatusTests row expectation (red on main) _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#2716](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2716): Muster review gaps: the protocol documents that lag the code _(by jaywedgeworth22)_
+- **AFC** `MiniMax` [#2717](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2717): AFC-933: read a commit whose diff the relay cannot accept _(by jaywedgeworth22)_
+- **AFC** [#2718](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2718): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2719](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2719): Mark router-served platforms wake-supported and correct stale stored claims _(by jaywedgeworth22)_
+- **AFC** `MiniMax` [#2720](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2720): AFC-925: refresh completed status _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2721](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2721): Listener: owner check for wake senders, keep validating outgoing_webhook_seats (replaces #2715) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2722](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2722): Carry #2719 wake-claims correction onto the deploy branch _(by jaywedgeworth22)_
+- **AFC** `Instinct` `Codex` [#2723](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2723): Bitrig chats take an Operator session letter (fixes origin_held for Bitrig — chats) _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#2724](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2724): AFC-370: Preserve The OSError Diagnosis When strerror Is Empty _(by jaywedgeworth22)_
+- **AFC** [#2725](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2725): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `MiniMax` [#2727](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2727): AFC-933: relay commit-read deploy transaction _(by jaywedgeworth22)_
+- **AFC** `ChatGPT` [#2730](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2730): Start Muster Seats and Chats groups collapsed _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2731](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2731): Assign the DUET seat to the server listener on the deploy branch _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2732](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2732): Email-wake identity: use canonical ZULIP_<SEAT>_EMAIL, retire <SEAT>_BOT_EMAIL _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2733](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2733): Relay: canonical ZULIP_<SEAT>_EMAIL primary identity, ZULIP_<SEAT>_WEBHOOK_EMAIL optional _(by jaywedgeworth22)_
+- **BF** `Muse Code` [#2258](https://github.com/Simple-With-Us/BotFleet/pull/2258): BF-2711: Prefer diskutil image Over Deprecated hdiutil In Mac Packaging _(by jaywedgeworth22)_
+- **BF** `Z Code` `Cursor` [#2266](https://github.com/Simple-With-Us/BotFleet/pull/2266): BF-2709: Give — A Replay Family And A Native Driver (Slice 1) _(by jaywedgeworth22)_
 - **BF** `Z Code` [#2272](https://github.com/Simple-With-Us/BotFleet/pull/2272): BF-2729: Bring The Two Exports And New Room To The File Menu _(by jaywedgeworth22)_
 - **BF** [#2279](https://github.com/Simple-With-Us/BotFleet/pull/2279): Update non-major dependencies _(by renovate[bot])_
+- **BF** `Z Code` [#2280](https://github.com/Simple-With-Us/BotFleet/pull/2280): BF-2730: Export The Conversations From The App's Own Store _(by jaywedgeworth22)_
+- **BF** `Z Code` [#2281](https://github.com/Simple-With-Us/BotFleet/pull/2281): BF-2722: Keep Signing Keychain Secrets Out Of Process Arguments _(by jaywedgeworth22)_
+- **BF** `Z Code` [#2282](https://github.com/Simple-With-Us/BotFleet/pull/2282): BF-2726: Send Into The Conversation On Screen From The Phone _(by jaywedgeworth22)_
+- **BF** `Z Code` [#2285](https://github.com/Simple-With-Us/BotFleet/pull/2285): BF-2730: Export The Playbook From The App's Own Store _(by jaywedgeworth22)_
+- **BF** `Z Code` [#2287](https://github.com/Simple-With-Us/BotFleet/pull/2287): BF-2734: Export A Shared Playbook Once _(by jaywedgeworth22)_
 - **C** [#364](https://github.com/Simple-With-Us/Clutch/pull/364): Update non-major dependencies _(by renovate[bot])_
 - **CL** `Muse Assist` [#355](https://github.com/Simple-With-Us/ContactLogo/pull/355): [ROB] [CL, ] Fail loudly when a main Sparkle run cannot publish _(by jaywedgeworth22)_
+- **CL** [#358](https://github.com/Simple-With-Us/ContactLogo/pull/358): Update non-major dependencies _(by renovate[bot])_
 - **FL** `Instinct` [#232](https://github.com/Simple-With-Us/FleetLink/pull/232): CI and TestFlight ship: build with Xcode 27.2 / iOS 27 SDK (xcode-27 runner) _(by jaywedgeworth22)_
 - **FL** `Instinct` [#233](https://github.com/Simple-With-Us/FleetLink/pull/233): Follow-up to #232: visual fixture runtime pairing, hosted-label guard, DEPLOY runner note _(by jaywedgeworth22)_
+- **HH** `Codex` [#420](https://github.com/Simple-With-Us/HogHunter/pull/420): HH-240 Improve Mac and Server Activity _(by jaywedgeworth22)_
+- **HH** `Codex` [#422](https://github.com/Simple-With-Us/HogHunter/pull/422): Fix Apple-Validated Widget Configuration Labels _(by jaywedgeworth22)_
 - **PS** [#310](https://github.com/Simple-With-Us/Personal-Site/pull/310): fix(deps): update non-major dependencies _(by renovate[bot])_
+- **PS** `Muse Assist` [#311](https://github.com/Simple-With-Us/Personal-Site/pull/311): [ROB] [PS, ] Catch-Up Gate: Accept BLOCKED As A Known Terminal Deployment State _(by jaywedgeworth22)_
+- **ST** `Z Code` [#5507](https://github.com/Simple-With-Us/Socratic-Trade/pull/5507): ST-4691: make the OD-6/OD-7 operator runs runnable against the live database _(by jaywedgeworth22)_
+- **ST** `Muse Assist` [#5508](https://github.com/Simple-With-Us/Socratic-Trade/pull/5508): [ROB] [ST, ] ftfix merge-queue proof (probe) _(by jaywedgeworth22)_
+- **ST** [#5509](https://github.com/Simple-With-Us/Socratic-Trade/pull/5509): [DUET] ST-4693 Strategy Green/Red pickers: cost per run and results, no recommendations _(by jaywedgeworth22)_
+- **ST** [#5510](https://github.com/Simple-With-Us/Socratic-Trade/pull/5510): fix(strategy): dedupe Run once per account, not per user (ST-4694) _(by jaywedgeworth22)_
+- **ST** [#5511](https://github.com/Simple-With-Us/Socratic-Trade/pull/5511): Update non-major dependencies _(by renovate[bot])_
+- **ST** [#5512](https://github.com/Simple-With-Us/Socratic-Trade/pull/5512): Update observability to v11.17.0 _(by renovate[bot])_
+- **ST** [#5513](https://github.com/Simple-With-Us/Socratic-Trade/pull/5513): fix(activity): keep run cards in the Audit Log window past background ops receipts (ST-4695) _(by jaywedgeworth22)_
+- **UM** `MiniMax` [#2102](https://github.com/Simple-With-Us/Usage-Monitor/pull/2102): Weekly R2 archive: recover its credentials through the Infisical injector _(by jaywedgeworth22)_
+- **UM** `MiniMax` [#2103](https://github.com/Simple-With-Us/Usage-Monitor/pull/2103): Add a supported server-side verify gate _(by jaywedgeworth22)_
+- **UM** [#2104](https://github.com/Simple-With-Us/Usage-Monitor/pull/2104): chore(deps): bump glob and @sentry/nextjs _(by dependabot[bot])_
+- **UM** `Z Code` [#2105](https://github.com/Simple-With-Us/Usage-Monitor/pull/2105): UM-1683: Reclaim a killed R2 archive run's work dir by owner liveness _(by jaywedgeworth22)_
+- **UM** `Z Code` [#2106](https://github.com/Simple-With-Us/Usage-Monitor/pull/2106): UM-1685: Run the weekly R2 archive in a container of its own _(by jaywedgeworth22)_
+- **CC** `Z Code` `Antigravity` `Claude` [#565](https://github.com/Simple-With-Us/codecaps/pull/565): CC-240: no browser sign-in from a refresh, real — credential check, honest — row _(by jaywedgeworth22)_
+- **CC** `ChatGPT` `Antigravity` [#567](https://github.com/Simple-With-Us/codecaps/pull/567): Keep — weekly quota on the main Glance row _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **AFC** `Grok` `Antigravity` [AFC-926](https://linear.app/simple-with-us/issue/AFC-926/muster-menu-bar-hierarchy-missing-servermac-processes-and-full-seat): Muster menu bar hierarchy, missing server/Mac processes, and full seat-mcp + — retirement
+- **AFC** `MiniMax` [AFC-933](https://linear.app/simple-with-us/issue/AFC-933/relay-gr-wf-git-commit-get-cannot-read-a-merge-commit-the-relay-just): Relay: gr_wf_git_commit_get cannot read a merge commit the relay just created
+- **BF** `Muse Code` [BF-2711](https://linear.app/simple-with-us/issue/BF-2711/replace-hdiutil-with-diskutil-image-in-the-mac-packaging-scripts): Replace hdiutil With diskutil image In The Mac Packaging Scripts (Deprecated On macOS 27)
+- **BF** `Z Code` [BF-2726](https://linear.app/simple-with-us/issue/BF-2726/send-to-a-conversation-being-viewed-while-the-bot-works-web-and-iphone): Send To A Conversation Being Viewed While The Bot Works: Web And iPhone Clients For The Per-Context Route
+- **BF** `Z Code` [BF-2729](https://linear.app/simple-with-us/issue/BF-2729/menu-bar-parity-for-the-native-mac-app-file-view-and-help-items-the): Menu Bar Parity For The Native Mac App: File, View And Help Items The Electron App Had
+- **BF** `Z Code` [BF-2730](https://linear.app/simple-with-us/issue/BF-2730/exports-on-the-native-engine-a-playbook-and-a-conversations-file-from): Exports On The Native Engine: A Playbook And A Conversations File From The App's Own Store
+- **BF** `Z Code` [BF-2734](https://linear.app/simple-with-us/issue/BF-2734/a-shared-playbook-whose-stored-key-is-not-portable-is-exported-twice): A Shared Playbook Whose Stored Key Is Not Portable Is Exported Twice
+- **HH** `Codex` [HH-240](https://linear.app/simple-with-us/issue/HH-240/mac-and-iphone-make-server-activity-and-capacity-easier-to-read): Mac and iPhone: Make Server Activity and Capacity Easier to Read
+- **HH** `Codex` [HH-248](https://linear.app/simple-with-us/issue/HH-248/fix-widget-configuration-metadata-rejected-by-testflight): Fix Widget Configuration Metadata Rejected by TestFlight
+- **ST** `Z Code` [ST-4691](https://linear.app/simple-with-us/issue/ST-4691/od-6od-7-operator-runs-fail-against-the-live-db-quadratic-census-100): OD-6/OD-7 operator runs fail against the live DB: quadratic census + 100 ms busy pin
+- **ST** [ST-4693](https://linear.app/simple-with-us/issue/ST-4693/strategy-greenred-model-pickers-drop-recommendations-show-avg-cost-per): Strategy Green/Red model pickers: drop recommendations, show avg cost per run and closed-trade results
+- **ST** `Grok Bot` [ST-4694](https://linear.app/simple-with-us/issue/ST-4694/run-once-on-one-account-is-blocked-while-a-manual-run-is-in-progress): Run once on one account is blocked while a manual run is in progress on another account (per-user dedupe)
+- **UM** `MiniMax` [UM-1677](https://linear.app/simple-with-us/issue/UM-1677/weekly-r2-archive-docker-exec-loses-the-injected-r2-archive): Weekly R2 archive: docker exec loses the injected R2_ARCHIVE_ credentials
+- **UM** `MiniMax` [UM-1681](https://linear.app/simple-with-us/issue/UM-1681/server-side-verify-gate-two-steps-cannot-run-on-the-fleet-host): Server-side verify gate: two steps cannot run on the fleet host
+- **UM** `Z Code` [UM-1683](https://linear.app/simple-with-us/issue/UM-1683/weekly-r2-archive-is-killed-by-app-container-replacement-and-each): Weekly R2 archive is killed by app-container replacement, and each killed run leaves an 8.5 GB work directory on root
+- **UM** `Z Code` [UM-1685](https://linear.app/simple-with-us/issue/UM-1685/the-weekly-r2-archive-still-runs-inside-the-container-that-a-deploy): The weekly R2 archive still runs inside the container that a deploy replaces, so every deploy during the Saturday window still kills the DR copy
+- **CC** `Claude` `Antigravity` `Z Code` [CC-240](https://linear.app/simple-with-us/issue/CC-240/claude-reported-at-cap-with-no-usable-quota-and-antigravity-re-asks): reported at cap with no usable quota, and — re-asks for sign-in every refresh
 
 ### Issues opened
 
+- **BF** `Z Code` [BF-2734](https://linear.app/simple-with-us/issue/BF-2734/a-shared-playbook-whose-stored-key-is-not-portable-is-exported-twice): A Shared Playbook Whose Stored Key Is Not Portable Is Exported Twice
+- **HH** `Z Code` [HH-241](https://linear.app/simple-with-us/issue/HH-241/scheduled-server-maintenance-lost-its-reclaim-coverage-when-the-cron): Scheduled server maintenance lost its reclaim coverage when the cron wrapper changed
+- **HH** `Z Code` [HH-242](https://linear.app/simple-with-us/issue/HH-242/server-reclaim-must-cover-tagged-but-unused-docker-image-generations): Server reclaim must cover tagged-but-unused Docker image generations, not only dangling ones
+- **HH** `Z Code` [HH-243](https://linear.app/simple-with-us/issue/HH-243/server-reclaim-must-reach-the-fleet-volume-today-every-server-strategy): Server reclaim must reach the fleet volume; today every server strategy targets the root filesystem
+- **HH** `Z Code` [HH-244](https://linear.app/simple-with-us/issue/HH-244/reclaim-must-resolve-the-real-filesystem-behind-a-path-before-it-acts): Reclaim must resolve the real filesystem behind a path before it acts or reports bytes
+- **HH** `Z Code` [HH-245](https://linear.app/simple-with-us/issue/HH-245/server-storage-must-break-docker-volumes-down-per-volume-26-gb-of): Server storage must break Docker volumes down per volume; 26 GB of leftovers reads as 4.5 MB reclaimable
+- **HH** `Z Code` [HH-246](https://linear.app/simple-with-us/issue/HH-246/server-reclaim-must-reclaim-abandoned-job-scratch-directories-on-app): Server reclaim must reclaim abandoned job scratch directories on app data volumes
+- **HH** `Z Code` [HH-247](https://linear.app/simple-with-us/issue/HH-247/server-storage-view-measures-lanes-but-not-the-other-42-g-under-the): Server storage view measures lanes but not the other 42 G under the fleet volume's apps root
+- **HH** `Codex` [HH-248](https://linear.app/simple-with-us/issue/HH-248/fix-widget-configuration-metadata-rejected-by-testflight): Fix Widget Configuration Metadata Rejected by TestFlight
 - **ST** [ST-4693](https://linear.app/simple-with-us/issue/ST-4693/strategy-greenred-model-pickers-drop-recommendations-show-avg-cost-per): Strategy Green/Red model pickers: drop recommendations, show avg cost per run and closed-trade results
 - **ST** `Grok Bot` [ST-4694](https://linear.app/simple-with-us/issue/ST-4694/run-once-on-one-account-is-blocked-while-a-manual-run-is-in-progress): Run once on one account is blocked while a manual run is in progress on another account (per-user dedupe)
+- **ST** `Grok Bot` [ST-4695](https://linear.app/simple-with-us/issue/ST-4695/activity-audit-log-drops-strategy-run-cards-background-ingest-receipts): Activity Audit Log drops strategy run cards: background ingest receipts fill the newest-100 audit window
+- **UM** `Z Code` [UM-1683](https://linear.app/simple-with-us/issue/UM-1683/weekly-r2-archive-is-killed-by-app-container-replacement-and-each): Weekly R2 archive is killed by app-container replacement, and each killed run leaves an 8.5 GB work directory on root
+- **UM** `Sentry` `Z Code` [UM-1684](https://linear.app/simple-with-us/issue/UM-1684/the-collectors-sentry-outbox-holds-255-mb-of-delivered-event-receipts): The collector's — outbox holds 255 MB of delivered-event receipts on the root filesystem, and two orphaned outboxes (92 MB) from collector instances that died on Nov 23-24 are never reclaimed
+- **UM** `Z Code` [UM-1685](https://linear.app/simple-with-us/issue/UM-1685/the-weekly-r2-archive-still-runs-inside-the-container-that-a-deploy): The weekly R2 archive still runs inside the container that a deploy replaces, so every deploy during the Saturday window still kills the DR copy
+- **UM** `Z Code` [UM-1686](https://linear.app/simple-with-us/issue/UM-1686/the-ingest-ack-the-collectors-receive-can-report-events-as-received): The ingest ack the collectors receive can report events as received with none of them persisted, duplicated or rejected, and the sender advances its watermark on it, so the batch is never retried
+- **CC** `Claude` `Antigravity` `Z Code` [CC-240](https://linear.app/simple-with-us/issue/CC-240/claude-reported-at-cap-with-no-usable-quota-and-antigravity-re-asks): reported at cap with no usable quota, and — re-asks for sign-in every refresh
 
 ## 2026-11-29
 
