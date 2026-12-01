@@ -158,6 +158,14 @@ struct OperatorPanelView: View {
                 )
                 VStack(alignment: .leading, spacing: 8) {
                     seatsToolbar(table: table, sessions: document.sessions)
+                        .onChange(of: document.sessions) { sessions in
+                            // A chat that left the registry must not keep filtering:  prune the
+                            // picks the menu can no longer show.
+                            selectedSeats.formIntersection(Set(sessions.map(\.seat)))
+                            var repos = Set(sessions.compactMap { $0.project }.filter { !$0.isEmpty })
+                            if sessions.contains(where: { ($0.project ?? "").isEmpty }) { repos.insert("") }
+                            selectedRepos.formIntersection(repos)
+                        }
                     if table.rows.isEmpty {
                         if document.sessions.isEmpty {
                             EmptyNote(text: "The registry holds no chats.")
