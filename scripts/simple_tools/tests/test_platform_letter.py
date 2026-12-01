@@ -504,6 +504,15 @@ class RegistrySideTests(Base):
         self.assertFalse(os.path.exists(other))  # no local registry, ever
         self.assertEqual(self.fake.requests, [])
 
+    def test_a_registration_carries_the_repo_name_and_drops_a_non_name(self) -> None:
+        code, out = self.registry(*self.reg_argv("register", "s-0001", project="AI-Fleet-Coordinator"))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.lookup("s-0001")["project"], "AI-Fleet-Coordinator")
+        # Not a repo name, so nothing is written:  the chat's project stays unknown.
+        code, out = self.registry(*self.reg_argv("register", "s-0002", project="not a repo name"))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.lookup("s-0002")["project"], "")
+
     def test_every_platform_name_is_written_and_a_bad_name_is_refused(self) -> None:
         for platform in ("Codex", "", "../x"):
             with self.subTest(platform=platform):

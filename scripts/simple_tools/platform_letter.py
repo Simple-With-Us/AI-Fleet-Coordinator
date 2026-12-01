@@ -708,6 +708,27 @@ def clean_title(text: object) -> str:
     return (cut or line[:TITLE_CHARS]).rstrip(" ,;:-")
 
 
+PROJECT_CHARS = 120
+# A repo's own name:  starts with a letter or digit, then letters, digits, dot, dash or
+# underscore.  Anything else is not a repo name, and the chat's project stays unknown.
+PROJECT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,119}")
+
+
+def clean_project(text: object) -> str:
+    """A repo name as one safe word, or "" when what arrived is not one.
+
+    A project is never shaped out of a title:  only a value that already looks like a repo's
+    own name is relayed, and anything else leaves the chat's project unknown."""
+    if not isinstance(text, str):
+        return ""
+    word = text.strip()
+    if not word or len(word) > PROJECT_CHARS or not PROJECT_RE.fullmatch(word):
+        return ""
+    if secretscan.scan(word):
+        return ""
+    return word
+
+
 def bare(title: object, labels: tuple[str, ...] | list[str] = ()) -> str:
     """A title without its leading letter, so "BC: Fix Login" and "Fix Login" carry the same words.
 
@@ -1047,6 +1068,7 @@ def _register_api(
     reclaiming letters is the assigner's own sweep, and an exhausted space answers with the assigner's refusal (the
     chat is then a "??" chat) instead of this hook closing another chat to make room."""
     title = clean_title(args.title)
+    project = clean_project(getattr(args, "project", ""))
     pick = resolve_pick(OR, args.letter_pick)
     parent = ""
     if args.parent_session_id:
@@ -1064,6 +1086,8 @@ def _register_api(
     }
     if parent:
         params["parent_session_id"] = parent
+    if project:
+        params["project"] = project
     out = _call_api(env, "register", params, timeout=timeout)
     if out.get("code") == "labels_exhausted":
         return {"error": refused_text(OR, args.platform), "code": "labels_exhausted", "swept": 0}
@@ -1103,9 +1127,10 @@ def _register_api(
             "outcome": "reopened",
             "title_display": OR.display_title(reopened["label"], title),
         }
-    if title and out.get("outcome") in ("resumed", "reopened"):
+    carried = ({"title": title} if title else {}) | ({"project": project} if project else {})
+    if carried and out.get("outcome") in ("resumed", "reopened"):
         updated = _call_api(
-            env, "update", {**_api_identity(args, sid), "title": title}, timeout=timeout
+            env, "update", {**_api_identity(args, sid), **carried}, timeout=timeout
         )
         error = _api_error(updated)
         if error is not None:
@@ -1393,6 +1418,7 @@ def _make_parser() -> Any:
     parser.add_argument("--session-id", default="")  # every op but report-gone is about one chat
     parser.add_argument("--seat", default="")
     parser.add_argument("--title", default="")
+    parser.add_argument("--project", default="")
     parser.add_argument("--issues", default="[]")  # the `issues` op's list, as JSON (AFC-694)
     parser.add_argument("--gone", default="[]")  # the `report-gone` op's session ids, as JSON
     parser.add_argument("--source", default="")
@@ -1634,7 +1660,9 @@ class Chat:
 
     # ---- the registry ----------------------------------------------------------------------
 
-    def argv(self, op: str, title: str = "", parent: str = "", issues: str = "") -> list[str]:
+    def argv(
+        self, op: str, title: str = "", parent: str = "", issues: str = "", project: str = ""
+    ) -> list[str]:
         """The registry side's command line.  Values that carry words go in the `--name=value` form, so a title that
         starts with a dash is still the title and never an option."""
         argv = [
@@ -1660,6 +1688,9 @@ class Chat:
                 pass  # not a session id, so no parent: the chat is picked like a main chat
         if issues and op == "issues":
             argv.append("--issues=" + issues)
+        project = clean_project(project)
+        if project and op == "register":
+            argv.append("--project=" + project)
         return argv
 
     def registry(
@@ -1669,21 +1700,22 @@ class Chat:
         parent: str = "",
         issues: str = "",
         timeout: int = 0,
+        project: str = "",
     ) -> dict[str, Any]:
         """One call to the registry side, answered as its JSON.  Whatever goes wrong, on the way or in the registry
         side, is an error answer: a hook never blocks a chat, and never stops on a call that failed."""
         try:
-            return self._registry(op, title, parent, issues, timeout)
+            return self._registry(op, title, parent, issues, timeout, project)
         except Exception as exc:  # noqa: BLE001 - the hook never blocks a chat
             return {"error": "the registry call failed (%s)" % type(exc).__name__}
 
     def _registry(
-        self, op: str, title: str, parent: str, issues: str = "", timeout: int = 0
+        self, op: str, title: str, parent: str, issues: str = "", timeout: int = 0, project: str = ""
     ) -> dict[str, Any]:
         if not self.location:
             return {"error": NO_LOCATION}
         return _registry_side(
-            self.argv(op, title, parent, issues),
+            self.argv(op, title, parent, issues, project),
             self.env,
             self.transport,
             timeout or self.spec.call_timeout,
