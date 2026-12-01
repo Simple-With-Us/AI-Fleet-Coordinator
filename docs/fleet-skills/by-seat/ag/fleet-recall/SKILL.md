@@ -60,8 +60,7 @@ does not need are SKIP; any FAIL exits 1.
 
 **Platform parity.**  `recall doctor --platforms [--box] [--json]` prints an OK/WARN/FAIL table:
 `fleet-recall` registered in every platform config (Claude, Cursor, Gemini, Codex, Grok,
-grok-acp), the skill copied to each skills dir, the Claude Code hooks installed, seat-mcp
-listing the `/recall/*` routes, both BotFleet routines present, the last ingest younger than
+grok-acp), the skill copied to each skills dir, the Claude Code hooks installed, both BotFleet routines present, the last ingest younger than
 30 h with `ok=true`, and the Qdrant sentinel age; `--box` adds the Hetzner health rows over
 ssh.  Only file names, route names, ages, and booleans are printed.  Exit 1 on any FAIL.
 
@@ -86,7 +85,7 @@ prevents repeats and `FLEET_RECALL_HOOKS=0` disables both hooks.
 
 Cloud seats (Cursor cloud, Codex cloud, Claude cloud, Grok bots) reach the same three
 tools through the fleet MCP gateway (`docs/RECALL-ACCESS-CHECK.md` names the URL; Cloudflare Access +
-bearer, see `docs/fleet-skills/drive-grok-tui`).  Nothing else on the internet can reach the
+bearer).  Nothing else on the internet can reach the
 corpus; both services bind to the Tailscale mesh only.
 
 ## Retrieval-Quality Eval

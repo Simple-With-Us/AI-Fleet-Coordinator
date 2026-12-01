@@ -301,6 +301,7 @@ class SeatRunner:
         self.edit_ring = Ring()  # messages an edit already woke this seat for (route_edit)
         self.users: dict[int, dict[str, Any]] = {}
         self.users_version = 0  # bumped on every change to `users`, so the fleet-bot set is cached
+        self._bot_type_lock = threading.Lock()
         self.fleet_cache: tuple[Any, set[int]] | None = None
         self.bot_names_cache: tuple[Any, dict[str, str]] | None = None
         self.ledger_seeded = False  # the topic ledger was seeded from this seat's own recent posts
@@ -552,11 +553,25 @@ class SeatRunner:
 
     def bot_type_map(self) -> dict[int, int]:
         """Zulip bot_type per active bot user in the realm list:  the router's sender classification
-        is a positive match on this type alone (owner 2026-11-28).  A bot whose record omits the
+        is a positive match on this type alone (design of #2671).  A bot whose record omits the
         type counts as generic, as fleet_bot_ids has always assumed;  people, deactivated bots and
-        unknown ids have no entry, so they match no sender class."""
+        unknown ids have no entry, so they match no sender class.  Cached until the user list
+        changes (users_version), so classification does not rescan the roster per message."""
+        with self._bot_type_lock:
+            cache = getattr(self, "_bot_type_cache", None)
+            before = self.users_version
+            if cache is not None and cache[0] == before:
+                return cache[1]
+            found = self._scan_bot_types()
+            # Stored only when the roster did not change during the scan (the realm_user handler bumps
+            # users_version before and after it edits `users`), so a half-updated roster is never cached.
+            if self.users_version == before:
+                self._bot_type_cache = (before, found)
+            return found
+
+    def _scan_bot_types(self) -> dict[int, int]:
         found: dict[int, int] = {}
-        for uid, user in self.users.items():
+        for uid, user in list(self.users.items()):
             if not user.get("is_bot") or user.get("is_active", True) is False:
                 continue
             bot_type = user.get("bot_type", R.GENERIC_BOT)
@@ -1160,7 +1175,7 @@ class Daemon:
     def _configure_outgoing_webhook(self) -> None:
         """Start the optional receiver, discovering each seat's token from the environment:  any
         held seat with ZULIP_OUTGOING_<CODE>_TOKEN set can be delivered for, and no seat list
-        gates it (owner 2026-11-28)."""
+        gates it."""
         old = self.outgoing_webhook_server
         self.outgoing_webhook_server = None
         if old is not None:
@@ -2208,7 +2223,7 @@ class Daemon:
         tags, owned by the owner), plus the optional eligible_user_ids pins.  This set attributes
         a post to its seat for the topic ledger (record_topic_post);  it no longer decides who may
         wake a seat — sender classification is a positive match on the sender's bot type alone
-        (router.classify, owner 2026-11-28).  Cached until the user list, the tags or the owner
+        (router.classify, design of #2671).  Cached until the user list, the tags or the owner
         pin changes."""
         key = (
             runner.users_version,
@@ -2226,12 +2241,34 @@ class Daemon:
             )
         return set(self.config.eligible_user_ids) | runner.fleet_cache[1]
 
+    def sender_bot_types(self, runner: SeatRunner) -> dict[int, int]:
+        """The bot types the router classifies by:  a generic or outgoing-webhook bot is kept only when
+        its Zulip `bot_owner_id` is the pinned owner (no owner pinned keeps none), so another account's
+        bot never reaches the fleet-agent class and cannot wake a seat.  The not-a-fleet-agent types
+        (incoming-webhook, embedded) need no owner, since they are never eligible.  Cached until the
+        user list or the owner pin changes."""
+        owner = int(self.config.owner_user_id or 0)
+        key = (runner.users_version, owner)
+        cached = getattr(runner, "_sender_types_cache", None)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        users = runner.users
+        types = {
+            uid: bot_type
+            for uid, bot_type in runner.bot_type_map().items()
+            if bot_type not in R.FLEET_AGENT_BOT_TYPES
+            or (owner and (users.get(uid) or {}).get("bot_owner_id") == owner)
+        }
+        runner._sender_types_cache = (key, types)
+        return types
+
     def context(self, runner: SeatRunner) -> R.Context:
         cfg = self.config
         return R.Context(
             owner_user_id=cfg.owner_user_id,
             owner_clients=cfg.owner_clients,
-            bot_types=runner.bot_type_map(),
+            bot_types=self.sender_bot_types(runner),
+            eligible_user_ids=cfg.eligible_user_ids,
             is_bot=runner.is_bot_map(),
             now=self.clock.time(),
             stale_after=cfg.stale_after,
@@ -2242,6 +2279,7 @@ class Daemon:
             seat_has_routine=runner.cfg.routine is not None,
             topic_ledger=self.topic_ledger,
             bracket_recipient_wakes=runner.cfg.bracket_recipient_wakes,
+            wake_all_senders=cfg.wake_all_senders,
         )
 
     def fleet_bot_names(self, runner: SeatRunner) -> dict[str, str]:
@@ -2323,6 +2361,7 @@ class Daemon:
                             ):  # Zulip sends only the changed field
                                 entry["is_admin"] = person["role"] in (100, 200)
                                 entry["is_owner"] = person["role"] == 100
+                        runner.users_version += 1  # again, now the roster is whole
                         if (
                             runner.me is not None
                             and uid == runner.me.user_id

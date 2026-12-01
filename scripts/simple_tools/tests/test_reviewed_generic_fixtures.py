@@ -73,6 +73,38 @@ class ReviewedGenericTests(unittest.TestCase):
             repo, path,
             "let token = Widget" + "Presentation.shortCadence(cadence: cadence, label: label)\n"))
 
+    def test_object_field_member_access_values_are_not_secrets(self):
+        repo, path, _digest = next(iter(secretscan._REVIEWED_GENERIC_FIXTURES))
+        for body in (
+            "  token: session.api" + "Token,\n",
+            "const h = { token: session.api" + "Token }\n",
+            "  secret: config.client" + "Secret\n",
+            "  token: session.api" + "Token\r\n",
+        ):
+            self.assertIsNone(secretscan.scan_file(repo, "ios/App/View.swift", body), body)
+
+    def test_crlf_plain_assignments_are_source_expressions(self):
+        repo, path, _digest = next(iter(secretscan._REVIEWED_GENERIC_FIXTURES))
+        for body in (
+            "const token = ses" + "sion.api" + "Token\r\n",
+            "token = process.env" + ".FOO_TOKEN_VALUE\r\n",
+        ):
+            self.assertIsNone(secretscan.scan_file(repo, "ios/App/View.swift", body), body)
+        self.assertIsNotNone(secretscan.scan_file(repo, "ios/App/View.swift", "token = " + "a" * 24 + "\r\n"))
+
+    def test_object_field_form_still_refuses_literals_and_raw_text(self):
+        repo, path, _digest = next(iter(secretscan._REVIEWED_GENERIC_FIXTURES))
+        for body in (
+            "  token: \"session.api" + "Token\",\n",
+            "  token: " + "a" * 24 + ",\n",
+            "  token: snapshot.window" + ".window\n",
+            "  password: hunter2hunter2" + "hunter2\n",
+            "  token: abc.def" + "Ghi.jk1.234.567\n",
+        ):
+            self.assertIsNotNone(secretscan.scan_file(repo, "ios/App/View.swift", body), body)
+        self.assertIsNotNone(secretscan.scan_file(repo, "notes.txt", "  token: session.api" + "Token,\n"))
+        self.assertIsNotNone(secretscan.scan("  token: session.api" + "Token,\n"))
+
     def test_labeled_call_argument_chains_are_not_secrets(self):
         repo, path, _digest = next(iter(secretscan._REVIEWED_GENERIC_FIXTURES))
         for body in (

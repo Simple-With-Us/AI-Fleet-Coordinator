@@ -127,11 +127,11 @@ Ask before: user Documents/photos, secrets, live dirty worktrees, CoreSimulator 
 Cloud cannot `df` this Mac.  Drive the Mac instead:
 
 ```bash
-# seat-mcp / grok-drive: inject into an idle Mac Grok TUI
+# grok-drive (Mac only): inject into an idle Mac Grok TUI
 python3 ~/apps/grok-acp-runtime/grok-drive.py --help
 ```
 
-Or hop via the fleet MCP gateway (`drive-grok-tui` skill; URL in `docs/RECALL-ACCESS-CHECK.md`) and inject:
+Cloud seats have no hop into the Mac TUI any more; ask a Mac seat to inject:
 
 `Run python3 ~/apps/mac-resource-watch.py --once then report disk free, swap, load, and what cleanup did.`
 

@@ -3,10 +3,10 @@
 Hetzner-side HTTP front for the fleet-agents corpus, so cloud seats and phones reach fleet
 recall even while the Mac is asleep.  It runs on the Coolify box next to Qdrant and TEI and
 imports `scripts/fleet_rag/recall_api.py` unchanged, so the semantics are exactly those of the
-`recall` CLI, the stdio `fleet-recall-mcp.py`, and the seat-mcp tools.
+`recall` CLI, the stdio `fleet-recall-mcp.py`.
 
 Public URL (once deployed): **https://recall.jays.services** — Cloudflare Access + bearer.
-`agents.jays.services` stays up as the Mac-side hop that also carries the seat tools; this
+`agents.jays.services` stays up as the Mac-side hop; this
 service is the one that does not depend on the Mac.
 
 ## Endpoints
@@ -19,7 +19,7 @@ service is the one that does not depend on the Mac.
 | POST | `/recall/contribute` | bearer | `recall_contribute(**body)` — `text`, `category`, **`seat` required**; `app`, `title`, `url`.  `force`, if present, is dropped before validation (the local duplicate-guard knob; not part of this tool schema) |
 | POST | `/recall/correct` | bearer | `recall_correct(**body)` — `doc_id`, `text`, `reason`, **`seat` required**; `title`, `url`, `expected_revision` |
 | POST | `/recall/retract` | bearer | `recall_retract(**body)` — `doc_id`, `reason`, **`seat` required**; `expected_revision` |
-| POST | `/mcp` | bearer | streamable-HTTP JSON-RPC: `initialize` (sets `MCP-Session-Id`), `notifications/*` (202), `ping`, `tools/list`, `tools/call`, `server/discover` — same framing as seat-mcp, so a client can swap the URL |
+| POST | `/mcp` | bearer | streamable-HTTP JSON-RPC: `initialize` (sets `MCP-Session-Id`), `notifications/*` (202), `ping`, `tools/list`, `tools/call`, `server/discover` |
 
 Auth is `Authorization: Bearer <RECALL_API_TOKEN>` on everything except `/health`, compared in
 constant time over bytes (a non-ASCII bearer is simply wrong — 401, never a traceback).  An
@@ -293,7 +293,7 @@ url = "https://recall.jays.services/mcp"
 env_http_headers = { "Authorization" = "RECALL_AUTH_HEADER", "CF-Access-Client-Id" = "CF_ACCESS_CLIENT_ID", "CF-Access-Client-Secret" = "CF_ACCESS_CLIENT_SECRET" }
 ```
 
-The tracked example is `scripts/seat-mcp/mcp.example.json` (entry `fleet-recall`).  Tools:
+Register it as the `fleet-recall` entry shown above.  Tools:
 `recall_search`, `recall_stats`, `recall_contribute`, `recall_correct`, `recall_retract`
 (pass `seat` for mutations).
 

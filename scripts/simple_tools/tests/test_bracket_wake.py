@@ -173,6 +173,37 @@ class BracketRecipientTest(unittest.TestCase):
         self.assertEqual(d.wake_block, "not_eligible")
         self.assertTrue(d.seat_inbox)
 
+    def test_wake_all_senders_lets_an_unclassified_sender_wake(self) -> None:
+        # `daemon.wake_all_senders`:  the same SENTRY post that wakes nothing by default wakes as a peer.
+        bt = {11: 1, CLAUDE: 1, CURSOR: 1}
+        c, d = routed(msg(sender=SENTRY), ctx(bot_types=bt, wake_all_senders=True))
+        self.assertTrue(c.eligible)
+        self.assertIsNotNone(d.wake)
+        c, d = routed(msg(sender=SENTRY), ctx(bot_types=bt))
+        self.assertFalse(c.eligible)
+
+    def test_wake_all_senders_keeps_owner_api_and_own_out(self) -> None:
+        api = msg(sender=OWNER)
+        api["client"] = "ZulipPython"
+        c, d = routed(api, ctx(wake_all_senders=True))
+        self.assertTrue(c.owner_api)
+        self.assertFalse(c.eligible)
+        c, d = routed(msg(sender=11), ctx(wake_all_senders=True))
+        self.assertFalse(c.eligible)
+
+    def test_wake_all_senders_keeps_the_operator_account_out(self) -> None:
+        # The Operator posts reminders (some with @all):  they must not become peer broadcasts.
+        operator = 41
+        EMAIL[operator] = "operator-bot@zulip.test"
+        bt = {11: 1, CLAUDE: 1, CURSOR: 1}
+        isb = {11: True, CLAUDE: True, CURSOR: True, OWNER: False, operator: True}
+        c, d = routed(
+            msg(sender=operator),
+            ctx(bot_types=bt, is_bot=isb, wake_all_senders=True, operator_user_id=operator),
+        )
+        self.assertFalse(c.eligible)
+        self.assertIsNone(d.wake)
+
     def test_owner_recipient_post_wakes_as_owner(self) -> None:
         c, d = routed(msg(sender=OWNER, content="[JAY 📁AFC → CODEX] please look"))
         self.assertTrue(c.bracket_recipient)
