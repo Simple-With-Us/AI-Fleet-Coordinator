@@ -31,8 +31,6 @@ from .core import FleetRagError, now_ms
 
 SERVER_NAME = "fleet-recall"
 SKILL_NAME = "fleet-recall"
-SEAT_MCP_HEALTH = "http://127.0.0.1:8793/health"
-SEAT_MCP_ROUTES = ("/recall/search", "/recall/stats", "/recall/contribute")
 BOTFLEET_ROUTINES = "http://127.0.0.1:8799/api/routines"
 REQUIRED_ROUTINES = ("Fleet RAG nightly ingest", "Fleet RAG weekly health + recall eval")
 MAX_INGEST_HOURS = 30
@@ -68,7 +66,6 @@ def mcp_config_paths(home: pathlib.Path) -> list[tuple[str, pathlib.Path, str, b
         ("gemini", home / ".gemini" / "config" / "mcp_config.json", "json", False),
         ("codex", home / ".codex" / "config.toml", "toml", False),
         ("grok", home / ".grok" / "config.toml", "toml", False),
-        ("grok-acp", home / "apps" / "grok-acp-runtime" / "acp-home-config.toml", "toml", True),
     ]
 
 
@@ -220,19 +217,6 @@ def default_http_get(url: str, timeout: int = HTTP_TIMEOUT) -> Any:
     req = urllib.request.Request(url, headers={"Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read() or b"{}")
-
-
-def _seat_mcp_row(http_get: Callable[[str], Any]) -> dict:
-    try:
-        body = http_get(SEAT_MCP_HEALTH)
-    except Exception as e:  # noqa: BLE001 - class only
-        return _row("FAIL", "seat-mcp:/health", f"unreachable ({type(e).__name__})")
-    routes = body.get("recall") if isinstance(body, dict) else None
-    routes = [str(r) for r in routes] if isinstance(routes, list) else []
-    missing = [r for r in SEAT_MCP_ROUTES if r not in routes]
-    if missing:
-        return _row("FAIL", "seat-mcp:/health", "missing " + " ".join(missing))
-    return _row("OK", "seat-mcp:/health", "lists " + " ".join(SEAT_MCP_ROUTES))
 
 
 def _normalized_routine_name(name: str) -> str:
@@ -428,7 +412,6 @@ def platforms_report(
     rows: list[dict] = []
     rows += _config_rows(home)
     rows += _hook_rows(home)
-    rows.append(_seat_mcp_row(http_get))
     rows += _routine_rows(http_get)
     rows.append(_last_run_row(home, now))
     rows.append(_sentinel_row(qdrant_factory, now, direct_path_blocked=direct_path_blocked))

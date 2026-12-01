@@ -42,7 +42,6 @@ Canonical design doc: [`docs/RAG-FLEET-INFRA.md`](RAG-FLEET-INFRA.md).
 **Credential names** (values live in Infisical, never here):
 
 - `RECALL_API_TOKEN` — bearer for `recall.jays.services` (Infisical shared/prod).
-- `SEAT_MCP_TOKEN` — bearer for `agents.jays.services` (Infisical Fleet-OPS `/seat-mcp` on the Mac, read through the consumer's own scoped service token).
 - `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` — Cloudflare Access service token
   (Infisical Fleet-OPS root `AGENTS_JAYS_SERVICES_ACCESS_SERVICE_TOKEN_CF_ACCESS_CLIENT_ID` / `..._SECRET` on the Mac).  Both hostnames sit
   behind the same Access application, so one service token covers them.
@@ -83,7 +82,7 @@ comment.
 
 ```bash
 recall doctor [--json]           # setup health: token file, Infisical read, Qdrant, mirror/nightly when set, install
-recall doctor --platforms        # every CLI config, skill, hook, seat-mcp, routine, ingest — expect 0 FAIL
+recall doctor --platforms        # every CLI config, skill, hook, routine, ingest — expect 0 FAIL
 recall stats                     # points, by source, by app
 recall "how do I avoid leaking credentials from a secrets file" --limit 3
 ```
@@ -102,7 +101,6 @@ Via MCP instead of the CLI, call `recall_stats`, then `recall_search`, then `rec
 `bash scripts/cloud-setup.sh` already registered this for Claude Code (`~/.claude.json`); on any
 other client, point it at `https://recall.jays.services/mcp` with **three** headers:
 `Authorization: Bearer $RECALL_API_TOKEN`, `CF-Access-Client-Id`, `CF-Access-Client-Secret`.
-An example client entry is in [`scripts/seat-mcp/mcp.example.json`](../scripts/seat-mcp/mcp.example.json).
 Then `initialize` → `tools/list` → `tools/call recall_search`.
 
 ### Anything that can HTTP (REST)
