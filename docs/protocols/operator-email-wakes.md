@@ -29,12 +29,11 @@ human posts.  The Eavesdropper's native event listener sees every message.  Seat
    fixed recipients through the relay's own SMTP path (sender identity: updateagents@gmail.com, approved by
    Jay) in its existing format, marked untrusted.  Recipients are fixed in relay code, never taken from
    the request.  No relay change is needed for acceptance.
-3. `bot_email` is the target seat's own bot (env `<CODE>_BOT_EMAIL`), never the original sender.  The
+3. `bot_email` is the target seat's own bot (its `ZULIP_<CODE>_EMAIL`), never the original sender.  The
    original sender is only in `message`, as a hint.
 4. The seat's inbox row (capture) is the lossless record.  The email is a signal about it.
 5. Config names only (values in Infisical AFC prod `/zulip`, never in the repo): `WISE_WEBHOOK_URL`,
-   `WISE_WEBHOOK_TOKEN` (same value as the relay's `WISE_ZULIP_WEBHOOK_TOKEN`), `WISE_BOT_EMAIL` (the relay's
-   bot identifier, an address or a bare Zulip bot id), and the same three for `ECHO_`.  The seat's existing
+   `WISE_WEBHOOK_TOKEN` (same value as the relay's `WISE_ZULIP_WEBHOOK_TOKEN`), `ZULIP_WISE_EMAIL` (the seat's existing bot identity; the relay holds the same value), and the same three for `ECHO_`.  The seat's existing
    `<CODE>_ROUTINE_URL/KEY` (HMAC route, listener read key) are not touched.
 
 ## Scope: every eligible tag wakes
@@ -109,7 +108,7 @@ for that seat.
 ## Live config
 
 Merge order: the payload PR (#2668) first.  It adds the `--seats` option to `apply_live_config.py` and the
-`<SEAT>_WEBHOOK_URL`, `<SEAT>_WEBHOOK_TOKEN` and `<SEAT>_BOT_EMAIL` names to the loader allowlist
+`<SEAT>_WEBHOOK_URL` and `<SEAT>_WEBHOOK_TOKEN` names to the loader allowlist (the routine identity is the seat's existing `ZULIP_<SEAT>_EMAIL`)
 (`server/infisical_env.py` `allowed_names()` and `seat_value_usable`), so this page describes the state after it
 merges.  The activation PR (#2672) merges last.
 

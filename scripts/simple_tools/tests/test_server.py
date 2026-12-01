@@ -1745,7 +1745,7 @@ class PartitionTests(ServerHarness):
                         "body-token",
                         "%s_WEBHOOK_URL" % code,
                         "%s_WEBHOOK_TOKEN" % code,
-                        "%s_BOT_EMAIL" % code,
+                        "ZULIP_%s_EMAIL" % code,
                         "POST",
                     ),
                     seat,
