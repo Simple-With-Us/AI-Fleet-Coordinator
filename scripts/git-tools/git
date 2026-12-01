@@ -796,6 +796,12 @@ _SCAN_CATEGORIES = frozenset({
 })
 
 
+SCAN_ALLOW_HINT = (
+    "If it is not a real credential (a fixture, a placeholder, an example), put scan:allow(reason) "
+    "on that line or the line above and send it again;  the override is logged."
+)
+
+
 def _scan_category(hit) -> str:
     # Unknown/non-string results remain refusals without leaking their contents.
     return hit if isinstance(hit, str) and hit in _SCAN_CATEGORIES else "unclassified"
@@ -920,7 +926,7 @@ def remote_call(tool: str, arguments: dict, write: bool, bearer: str, deadline: 
     """One tools/call.  Returns {"structured":..., "text":...}.  Never retried."""
     hit = _scan_arguments(arguments, bearer, tool)
     if hit:
-        die(f"refused before sending: {hit}", EXIT_USAGE)
+        die(f"refused before sending: {hit}  " + SCAN_ALLOW_HINT, EXIT_USAGE)
     result = _rpc(
         bearer, "tools/call", {"name": tool, "arguments": arguments}, write, deadline
     )
@@ -2342,7 +2348,7 @@ def cmd_publish(tools: dict, a, bearer: str, seat: str, deadline: float) -> int:
         validate_arguments(entry, {**payload, "expected_head_sha": "0" * 40}, deadline)
         hit = _scan_arguments(payload, bearer, "gr_wf_files_put")
         if hit is not None:
-            die(f"refused before sending:  {hit}", EXIT_USAGE)
+            die(f"refused before sending:  {hit}  " + SCAN_ALLOW_HINT, EXIT_USAGE)
         del payload
     lock = _publish_store_lock()
     try:
@@ -2833,7 +2839,7 @@ def _push_tree_files(repo_dir: str, base_tree: str, tree: str, remote_blobs, bea
             continue
         if _scanner().scan(text, known=[bearer] if bearer else []) is not None:
             # The path only:  never the content, the match or the kind of secret.
-            reasons.append(f"{shown} was flagged by the secret scan (content not shown)")
+            reasons.append(f"{shown} was flagged by the secret scan (content not shown).  " + SCAN_ALLOW_HINT.replace("send it again", "push again"))
             continue
         wire = len(json.dumps(text))
         if wire > PUSH_TREE_WIRE_BYTES:
@@ -2889,7 +2895,7 @@ def _push_plan_commit(repo_dir: str, info: dict, parent_trees: list, remote_tree
     elif len(info["raw_message"]) > PUSH_MESSAGE_BYTES:
         reasons.append(f"its message is {len(info['raw_message'])} bytes;  the relay's commit verb takes {PUSH_MESSAGE_BYTES} at most")
     elif _scanner().scan(info["message"], known=[bearer] if bearer else []) is not None:
-        reasons.append("its message was flagged by the secret scan (message not shown)")
+        reasons.append("its message was flagged by the secret scan (message not shown).  If it is not a real credential, run git commit --amend and put scan:allow(reason) on that line or the line above in the message, then push again;  the override is logged.")
     plan = {"reasons": reasons, "base": None, "batches": [], "files": []}
     if info["tree"] in remote_trees or not parent_trees:
         return plan  # the remote already has this exact tree (an empty commit, a revert, a clean merge)
