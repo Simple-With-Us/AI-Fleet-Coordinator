@@ -767,6 +767,8 @@ struct OperatorSeatRow: Equatable, Identifiable {
     var platform: String = "Other"
     /// The repo the chat works on; empty when the registry does not know it.
     var project: String = ""
+    /// The chat's title; empty when the registry sends none.
+    var title: String = ""
     var issues: [String] = []
     /// The exact chat a test wake would address:  set only for a live chat whose seat, letter,
     /// generation and host the registry all gave.
@@ -1293,6 +1295,7 @@ enum OperatorPanelPresentation {
                 lastSeen: OperatorPanelText.relative(session.lastSeen, now: now),
                 platform: platformLabel(session.platform),
                 project: session.project ?? "",
+                title: session.title ?? "",
                 issues: cleanedIssues(for: session),
                 testTarget: session.status == "active"
                     ? OperatorWakeTarget.make(seat: session.seat, letter: session.letter,

@@ -496,6 +496,7 @@ private enum OperatorColumns {
     static let seat: CGFloat = 105
     static let letter: CGFloat = 52
     static let platform: CGFloat = 76
+    static let title: CGFloat = 150
     static let repo: CGFloat = 110
     static let host: CGFloat = 50
     static let state: CGFloat = 66
@@ -514,6 +515,7 @@ private struct OperatorSeatHeader: View {
             if showPlatform {
                 header("Platform", OperatorColumns.platform)
             }
+            header("Title", OperatorColumns.title)
             header("Repo", OperatorColumns.repo)
             header("Host", OperatorColumns.host)
             header("State", OperatorColumns.state)
@@ -563,6 +565,12 @@ private struct OperatorSeatRowView: View {
                         .lineLimit(1)
                         .frame(width: OperatorColumns.platform, alignment: .leading)
                 }
+                Text(row.title.isEmpty ? OperatorPanelText.none : row.title)
+                    .font(.system(size: 11))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(width: OperatorColumns.title, alignment: .leading)
+                    .help(row.title)
                 Text(row.project.isEmpty ? OperatorPanelText.none : row.project)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)

@@ -6472,7 +6472,8 @@ class TestWakeTests(Base):
         return {
             "counts": [["active", len(listed)], ["closed", 0]],
             "rows": [
-                [seat, "claude", host, "active", "none", self.ISO, self.ISO, letter, gen, "[]"]
+                [seat, "claude", host, "active", "none", self.ISO, self.ISO, letter, gen,
+                 None, None, "[]"]
                 for seat, host, letter, gen in listed
             ],
         }
