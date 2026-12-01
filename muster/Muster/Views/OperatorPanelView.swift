@@ -22,12 +22,12 @@ struct OperatorPanelView: View {
     /// Opens the Controls panel, where the Operator's knobs are.
     var openControls: () -> Void = {}
 
-    @ObservedObject private var store = OperatorPanelStore.shared
+    @ObservedObject private var store = OperatorPanelStore.active
     @ObservedObject private var routerStore = OperatorRouterHealthStore.shared
-    @State private var seatGrouping: OperatorSeatGrouping = .byPlatform
     @State private var seatFilter: OperatorSeatFilter = .all
     @State private var seatSearch: String = ""
-    @State private var expandedSeatGroups: Set<String> = []
+    @State private var selectedSeats: Set<String> = []
+    @State private var selectedRepos: Set<String> = []
     @State private var wakeGrouping: OperatorWakeGrouping = .newestFirst
     @State private var wakeFilter: OperatorWakeFilter = .all
     @State private var wakeSearch: String = ""
@@ -153,10 +153,19 @@ struct OperatorPanelView: View {
                     limit: Int.max,
                     filter: seatFilter,
                     search: seatSearch,
-                    grouping: seatGrouping
+                    seats: selectedSeats,
+                    repos: selectedRepos
                 )
                 VStack(alignment: .leading, spacing: 8) {
-                    seatsToolbar(table: table)
+                    seatsToolbar(table: table, sessions: document.sessions)
+                        .onChange(of: document.sessions) { sessions in
+                            // A chat that left the registry must not keep filtering:  prune the
+                            // picks the menu can no longer show.
+                            selectedSeats.formIntersection(Set(sessions.map(\.seat)))
+                            var repos = Set(sessions.compactMap { $0.project }.filter { !$0.isEmpty })
+                            if sessions.contains(where: { ($0.project ?? "").isEmpty }) { repos.insert("") }
+                            selectedRepos.formIntersection(repos)
+                        }
                     if table.rows.isEmpty {
                         if document.sessions.isEmpty {
                             EmptyNote(text: "The registry holds no chats.")
@@ -168,21 +177,17 @@ struct OperatorPanelView: View {
                                 Button("Reset Filters") {
                                     seatFilter = .all
                                     seatSearch = ""
+                                    selectedSeats.removeAll()
+                                    selectedRepos.removeAll()
                                 }
                                 .buttonStyle(.link)
                             }
                         }
-                    } else if seatGrouping == .flat {
+                    } else {
                         LazyVStack(alignment: .leading, spacing: 4) {
                             OperatorSeatHeader(showPlatform: true)
                             Divider()
                             ForEach(table.rows) { OperatorSeatRowView(row: $0, showPlatform: true) }
-                        }
-                    } else {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(table.groups) { group in
-                                seatGroupView(group)
-                            }
                         }
                     }
                     if let note = table.note {
@@ -196,10 +201,13 @@ struct OperatorPanelView: View {
         }
     }
 
-    private func seatsToolbar(table: OperatorSeatsTable) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+    private func seatsToolbar(table: OperatorSeatsTable, sessions: [OperatorSession]) -> some View {
+        let seatOptions = Array(Set(sessions.map(\.seat))).sorted()
+        var repoOptions = Array(Set(sessions.compactMap { $0.project }.filter { !$0.isEmpty })).sorted()
+        if sessions.contains(where: { ($0.project ?? "").isEmpty }) { repoOptions.append("") }
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                MusterSearchField(prompt: "Filter seat, platform, letter, or issue\u{2026}", text: $seatSearch)
+                MusterSearchField(prompt: "Search seat, letter, title, repo, or issue\u{2026}", text: $seatSearch)
                 Picker("Filter", selection: $seatFilter) {
                     ForEach(OperatorSeatFilter.allCases) { option in
                         Text(option.label).tag(option)
@@ -210,79 +218,46 @@ struct OperatorPanelView: View {
                 .fixedSize()
             }
             HStack(spacing: 8) {
-                Picker("Group", selection: $seatGrouping) {
-                    ForEach(OperatorSeatGrouping.allCases) { option in
-                        Text(option.label).tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                seatRepoMenu(title: "Seats", options: seatOptions, selected: $selectedSeats)
+                seatRepoMenu(title: "Repos", options: repoOptions, selected: $selectedRepos)
                 Spacer()
                 if table.totalMatchingCount > 0 {
-                    Text(seatGrouping == .flat
-                         ? "\(table.totalMatchingCount) chats"
-                         : "\(table.totalMatchingCount) chats across \(table.groups.count) groups")
+                    Text("\(table.totalMatchingCount) chats")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if seatGrouping != .flat && !table.groups.isEmpty {
-                    let visibleIDs = Set(table.groups.map(\.id))
-                    let allCollapsed = expandedSeatGroups.isDisjoint(with: visibleIDs)
-                    Button(allCollapsed ? "Expand All" : "Collapse All") {
-                        if allCollapsed {
-                            expandedSeatGroups.formUnion(visibleIDs)
-                        } else {
-                            expandedSeatGroups.subtract(visibleIDs)
-                        }
+            }
+        }
+    }
+
+    /// One dropdown listing every value of a row field; each tap toggles that value and the
+    /// table filters at once.  An empty selection means every value matches.
+    private func seatRepoMenu(title: String, options: [String], selected: Binding<Set<String>>) -> some View {
+        Menu {
+            ForEach(options, id: \.self) { option in
+                let label = option.isEmpty ? "No repo" : option
+                Button {
+                    if selected.wrappedValue.contains(option) {
+                        selected.wrappedValue.remove(option)
+                    } else {
+                        selected.wrappedValue.insert(option)
                     }
-                    .font(.caption)
-                    .buttonStyle(.link)
+                } label: {
+                    if selected.wrappedValue.contains(option) {
+                        Label(label, systemImage: "checkmark")
+                    } else {
+                        Text(label)
+                    }
                 }
             }
+        } label: {
+            Text(selected.wrappedValue.isEmpty ? "\(title): All" : "\(title): \(selected.wrappedValue.count)")
+                .font(.callout)
         }
+        .fixedSize()
     }
 
-    private func seatGroupView(_ group: OperatorSeatGroup) -> some View {
-        let isExpanded = expandedSeatGroups.contains(group.id)
-        let showPlatform = (seatGrouping != .byPlatform)
-        return VStack(alignment: .leading, spacing: 6) {
-            MusterGroupHeaderButton(
-                title: group.title,
-                isExpanded: isExpanded,
-                summary: group.seatsSummary,
-                badges: seatGroupBadges(group)
-            ) {
-                if isExpanded {
-                    expandedSeatGroups.remove(group.id)
-                } else {
-                    expandedSeatGroups.insert(group.id)
-                }
-            }
-            if isExpanded {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    OperatorSeatHeader(showPlatform: showPlatform)
-                    Divider()
-                    ForEach(group.rows) { OperatorSeatRowView(row: $0, showPlatform: showPlatform) }
-                }
-                .padding(.leading, 14)
-            }
-        }
-    }
 
-    private func seatGroupBadges(_ group: OperatorSeatGroup) -> [MusterBadgeSpec] {
-        var badges: [MusterBadgeSpec] = []
-        if group.liveCount > 0 {
-            badges.append(MusterBadgeSpec(text: "\(group.liveCount) live", color: .green))
-        }
-        if group.goneCount > 0 {
-            badges.append(MusterBadgeSpec(text: "\(group.goneCount) gone", color: .secondary))
-        }
-        if group.problemCount > 0 {
-            badges.append(MusterBadgeSpec(text: "\(group.problemCount) attention", color: .orange))
-        }
-        return badges
-    }
 
     @ViewBuilder
     private func recentWakes(now: Date) -> some View {
@@ -529,6 +504,8 @@ private enum OperatorColumns {
     static let seat: CGFloat = 105
     static let letter: CGFloat = 52
     static let platform: CGFloat = 76
+    static let title: CGFloat = 150
+    static let repo: CGFloat = 110
     static let host: CGFloat = 50
     static let state: CGFloat = 66
     static let wake: CGFloat = 98
@@ -546,6 +523,8 @@ private struct OperatorSeatHeader: View {
             if showPlatform {
                 header("Platform", OperatorColumns.platform)
             }
+            header("Title", OperatorColumns.title)
+            header("Repo", OperatorColumns.repo)
             header("Host", OperatorColumns.host)
             header("State", OperatorColumns.state)
             header("Wake", OperatorColumns.wake)
@@ -594,6 +573,19 @@ private struct OperatorSeatRowView: View {
                         .lineLimit(1)
                         .frame(width: OperatorColumns.platform, alignment: .leading)
                 }
+                Text(row.title.isEmpty ? OperatorPanelText.none : row.title)
+                    .font(.system(size: 11))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(width: OperatorColumns.title, alignment: .leading)
+                    .help(row.title)
+                Text(row.project.isEmpty ? OperatorPanelText.none : row.project)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(width: OperatorColumns.repo, alignment: .leading)
+                    .help(row.project)
                 Text(row.host)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)

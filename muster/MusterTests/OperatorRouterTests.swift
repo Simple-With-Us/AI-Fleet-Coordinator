@@ -322,7 +322,7 @@ final class OperatorTestWakeRowTests: XCTestCase {
         guard case .read(let document) = OperatorSessionsDecoder.reading(result(text)) else {
             return XCTFail("not read")
         }
-        let table = OperatorPanelPresentation.seatsTable(document, status: nil, now: now, grouping: .flat)
+        let table = OperatorPanelPresentation.seatsTable(document, status: nil, now: now)
         let bySeat = Dictionary(uniqueKeysWithValues: table.rows.map { ($0.seat, $0.testTarget) })
         XCTAssertEqual(bySeat["CLAUDE"] ?? nil, target)
         XCTAssertNil(bySeat["CODEX"] ?? nil)

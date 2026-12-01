@@ -377,8 +377,9 @@ OPERATOR_MAX_MESSAGE_IDS = 16
 OPERATOR_WAKE_WINDOW_HOURS = 24
 OPERATOR_COUNT_MAX = 1_000_000_000
 # The sessions program:  argv[1] is the registry file.  It opens the database read-only and
-# selects the columns the answer needs and no others.  The native session id, the title, the
-# project, the links and the profile scope are never selected;  the record id is used for the
+# selects the columns the answer needs and no others.  The native session id, the links and the
+# profile scope are never selected;  the title and the project come along so the Operator panel
+# can filter chats by repo and search by title, at the owner's ask.  The record id is used for the
 # join inside the query and is never printed.  A registry from before the issues table has no
 # issues, and that is decided by asking the database whether the table is there, never by a
 # failed query, so a locked database is not answered as sessions without issues.  Anything that
@@ -399,7 +400,7 @@ LIMIT = __LIMIT__
 SECONDS = __SECONDS__
 COLUMNS = (
     "s.seat, s.platform, s.verified_host, s.state, s.wake_capability, s.registered_at,"
-    " s.last_seen_at, a.letter, a.generation"
+    " s.last_seen_at, a.letter, a.generation, s.title, s.project"
 )
 JOIN = (
     " FROM sessions s LEFT JOIN alias_assignments a"
@@ -2779,6 +2780,18 @@ def _operator_stamp(epoch):
     )
 
 
+def _operator_free_text(value, limit):
+    """Free text such as a chat title or project name:  a string with no line breaks or other
+    control characters, trimmed and capped at `limit`, and None when it is not a string or
+    nothing is left.  Free text is never matched against a fixed shape, only made safe."""
+    if not isinstance(value, str):
+        return None
+    text = "".join(ch for ch in value if ch.isprintable()).strip()
+    if not text:
+        return None
+    return text[:limit]
+
+
 def _operator_text(value, shape):
     """`value` when it is a string of exactly that shape, else None."""
     return value if isinstance(value, str) and shape.fullmatch(value) else None
@@ -2870,6 +2883,7 @@ def reduce_operator_sessions(document, now):
                        "host_code": "M" | "S" | "C" | null, "status": "active" | "closed" | null,
                        "wake": "code-supported" | "none" | "unknown" | null,
                        "registered_at": ISO | null, "last_seen_at": ISO | null,
+                       "title": free text | null, "project": free text | null,
                        "issues": [issue id]}]}
 
     `sessions` lists the live (active) sessions, the one seen last first, at most
@@ -2885,7 +2899,7 @@ def reduce_operator_sessions(document, now):
     rows = _operator_list(document.get("rows"))[:OPERATOR_MAX_SESSIONS]
     sessions = []
     for row in rows:
-        if not isinstance(row, list) or len(row) != 10:
+        if not isinstance(row, list) or len(row) != 12:
             continue
         seat = _operator_text(row[0], OPERATOR_SEAT_RE)
         if seat is None:
@@ -2903,7 +2917,9 @@ def reduce_operator_sessions(document, now):
                 "wake": _operator_choice(row[4], OPERATOR_WAKE_CAPABILITIES),
                 "registered_at": _operator_iso(row[5]),
                 "last_seen_at": _operator_iso(row[6]),
-                "issues": _operator_issues(row[9]),
+                "title": _operator_free_text(row[9], 200),
+                "project": _operator_free_text(row[10], 120),
+                "issues": _operator_issues(row[11]),
             }
         )
     return {
