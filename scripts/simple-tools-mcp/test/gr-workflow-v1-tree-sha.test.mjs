@@ -26,3 +26,23 @@ test('tree_create accepts verified-blob sha entries with closed schemas', () => 
     {path: 'big.py', sha: S40, mode: '100644'},
   ]}));
 });
+
+test('tree_create accepts delete entries and refuses delete-shape violations', () => {
+  assert.ok(validWfV1Args('wf_git_tree_create', {...base, files: [{path: 'old.txt', mode: '100644', delete: true}]}));
+  assert.ok(validWfV1Args('wf_git_tree_create', {...base, files: [
+    {path: 'a', text: 'hi', mode: '100644'},
+    {path: 'old.txt', mode: '100644', delete: true},
+  ]}));
+  // A delete carries no content and does not consume the cumulative text cap.
+  assert.ok(validWfV1Args('wf_git_tree_create', {...base, files: [
+    {path: 'f.txt', text: 'y'.repeat(40000), mode: '100644'},
+    {path: 'old.txt', mode: '100644', delete: true},
+  ]}));
+  assert.ok(!validWfV1Args('wf_git_tree_create', {...base, files: [{path: 'x', mode: '100644', delete: false}]}));
+  assert.ok(!validWfV1Args('wf_git_tree_create', {...base, files: [{path: 'x', mode: '100644', delete: true, text: 'hi'}]}));
+  assert.ok(!validWfV1Args('wf_git_tree_create', {...base, files: [{path: 'x', mode: '100644', delete: true, sha: S40}]}));
+  assert.ok(!validWfV1Args('wf_git_tree_create', {...base, files: [{path: 'x', mode: '100644', delete: true, source_commit: S40}]}));
+  // delete still needs path+mode, and unknown keys stay closed out.
+  assert.ok(!validWfV1Args('wf_git_tree_create', {...base, files: [{path: 'x', delete: true}]}));
+  assert.ok(!validWfV1Args('wf_git_tree_create', {...base, files: [{path: 'x', mode: '100644', delete: true, bogus: 1}]}));
+});
