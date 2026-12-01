@@ -126,25 +126,19 @@ class ExplainAndOverrideTests(unittest.TestCase):
         self.assertIn("scan override used", err.getvalue())
         self.assertNotIn(REAL_BODY, err.getvalue())
 
-    def test_override_is_exact_expiring_and_never_covers_loaded_or_private_keys(self):
+    def test_host_override_is_exact_and_expiring_and_covers_every_category(self):
         text = 'let k = "' + SK + REAL_BODY + '"\n'
         self._grant(text)
-        self.assertEqual(
-            self.ps.scan_file(REPO, SWIFT, text + "# drift\n"), "Anthropic or OpenAI key"
-        )
+        self.assertEqual(self.ps.scan_file(REPO, SWIFT, text + "# drift\n"), "Anthropic or OpenAI key")
         self.assertEqual(self.ps.scan_file(REPO, "other.swift", text), "Anthropic or OpenAI key")
-        self.assertEqual(
-            self.ps.scan_file(REPO, SWIFT, text, [SK + REAL_BODY]), "a loaded credential"
-        )
+        loaded = "v = " + SK + REAL_BODY + "\n"
+        self._grant(loaded)
+        self.assertIsNone(self.ps.scan_file(REPO, SWIFT, loaded, [SK + REAL_BODY]))
         self._grant(text, expires="2000-01-01")
         self.assertEqual(self.ps.scan_file(REPO, SWIFT, text), "Anthropic or OpenAI key")
-        pem = (
-            "-----BEGIN "
-            + "RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeKLs1Pt8Qu\n"
-        )
+        pem = "-----BEGIN " + "RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeKLs1Pt8Qu\n"
         self._grant(pem)
-        self.assertEqual(self.ps.scan_file(REPO, SWIFT, pem), "private key block")
-
+        self.assertIsNone(self.ps.scan_file(REPO, SWIFT, pem))
     def test_missing_or_malformed_file_means_no_override(self):
         text = 'let k = "' + SK + REAL_BODY + '"\n'
         self.os.environ["SCAN_OVERRIDES_FILE"] = self.dir + "/missing.json"
@@ -156,9 +150,7 @@ class ExplainAndOverrideTests(unittest.TestCase):
 
 class InlineOverrideTests(unittest.TestCase):
     def setUp(self):
-        import os
-        import tempfile
-
+        import os, stat, tempfile
         self.os = os
         d = tempfile.mkdtemp()
         self.out = d + "/seen.json"
@@ -170,9 +162,7 @@ class InlineOverrideTests(unittest.TestCase):
         self.addCleanup(lambda: os.environ.pop("SCAN_OVERRIDE_NOTIFY_CMD", None))
 
     def test_marker_on_line_waives_logs_and_notifies_without_value(self):
-        import contextlib
-        import io
-
+        import io, contextlib
         text = 'let k = "' + SK + REAL_BODY + '"  // scan:allow(fixture for replay test)\n'
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
@@ -195,18 +185,13 @@ class InlineOverrideTests(unittest.TestCase):
         text = 'let k = "' + SK + REAL_BODY + '"  // scan:allow()\n'
         self.assertEqual(scan_file(REPO, SWIFT, text), "Anthropic or OpenAI key")
 
-    def test_marker_never_covers_loaded_or_private_key(self):
+    def test_marker_covers_loaded_credential_and_private_key_too(self):
         loaded = SK + REAL_BODY
-        self.assertEqual(
-            scan_file(REPO, SWIFT, "v = " + loaded + " // scan:allow(nope)\n", [loaded]),
-            "a loaded credential",
-        )
-        pem = (
-            "-----BEGIN "
-            + "RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4\n"
-        )
-        self.assertEqual(scan_file(REPO, SWIFT, "// scan:allow(nope)\n" + pem), "private key block")
-
+        self.assertIsNone(scan_file(REPO, SWIFT, "v = " + loaded + " // scan:allow(wrong block)\n", [loaded]))
+        self.assertEqual(scan_file(REPO, SWIFT, "v = " + loaded + "\n", [loaded]), "a loaded credential")
+        pem = "-----BEGIN " + "RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4\n"
+        self.assertIsNone(scan_file(REPO, SWIFT, "// scan:allow(wrong block)\n" + pem))
+        self.assertEqual(scan_file(REPO, SWIFT, pem), "private key block")
     def test_marker_waives_only_its_own_finding(self):
         other = "gh" + "p_" + "Q" * 36
         text = 'a = "' + SK + REAL_BODY + '"  // scan:allow(ok)\n\n\nb = "' + other + '"\n'

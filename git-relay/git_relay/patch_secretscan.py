@@ -364,7 +364,7 @@ def _python_source_value_spans(text: str) -> frozenset[tuple[int, int]]:
 # A finding is waived when its line, or the line above, carries `scan:allow(reason)` with a
 # 3 to 120 character reason.  The marker sits in the file or message itself, so it is visible
 # in the diff, and each use writes one "scan override used" line (label, line, no value) to
-# stderr.  A loaded credential and a private key block are never waivable.
+# stderr, and notified.  Every category can be overridden, a loaded credential included.
 def _notify(event: dict) -> None:
     """Tell Jay: the host sets SCAN_OVERRIDE_NOTIFY_CMD to an executable (no shell) that
     receives one JSON line on stdin (kind, label, line, repo, path, sha256; never a value).
@@ -383,7 +383,7 @@ def _notify(event: dict) -> None:
 
 
 _ALLOW_MARKER = re.compile(r"scan:allow\(([^)\n]{3,120})\)")
-_NEVER_ALLOWED = frozenset({"private key block", "a loaded credential"})
+_NEVER_ALLOWED: frozenset[str] = frozenset()  # Jay, Dec 1 1:43 AM: no category is exempt
 
 
 def _allowed(text: str, pos: int, label: str) -> bool:
@@ -421,7 +421,11 @@ def _scan(
 ) -> str | None:
     for value in known:
         if value and len(value) >= 8 and value in text:
-            return "a loaded credential"
+            if any(
+                not _allowed(text, m.start(), "a loaded credential")
+                for m in re.finditer(re.escape(value), text)
+            ):
+                return "a loaded credential"
     for label, pattern in _PATTERNS:
         waive = placeholders and label in _PLACEHOLDER_LABELS
         if "value" in pattern.groupindex:
@@ -608,27 +612,17 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
     key = (repo, path, hashlib.sha256(text.encode("utf-8")).hexdigest())
     granted = _override_for(*key)
     if granted is not None:
-        known = tuple(known)
-        if (
-            not any(value and value in text for value in known)
-            and _PRIVATE_KEY_BODY.search(text) is None
-        ):
-            import sys
+        import sys
 
-            print(
-                f"scan override used: {repo} {path} sha256 {key[2][:16]} granted_by={granted['granted_by']}",
-                file=sys.stderr,
-            )
-            _notify(
-                {
-                    "kind": "host-override",
-                    "repo": repo,
-                    "path": path,
-                    "sha256": key[2],
-                    "granted_by": granted["granted_by"],
-                }
-            )
-            return None
+        print(
+            f"scan override used: {repo} {path} sha256 {key[2][:16]} granted_by={granted['granted_by']}",
+            file=sys.stderr,
+        )
+        _notify(
+            {"kind": "host-override", "repo": repo, "path": path, "sha256": key[2],
+             "granted_by": granted["granted_by"]}
+        )
+        return None
     if key in _REVIEWED_PUBLIC_INTEGRITIES:
         known = tuple(known)
         for value in known:
@@ -670,8 +664,7 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
 # OPS-1151 override.  A host-side file named by SCAN_OVERRIDES_FILE (never a seat
 # input, never in a repo) lists exact (repo, path, sha256) entries a host admin has
 # approved, each with granted_by, reason and an expiry date.  A match waives every
-# finding in that exact file content except a loaded credential and a private key
-# block, and each use is written to stderr as one visible "scan override used" line.
+# finding in that exact file content, every category included, and each use is written to stderr as one visible "scan override used" line.
 # A missing, unreadable or malformed file means no override.
 def _override_for(repo: str, path: str, digest: str, today: str | None = None) -> dict | None:
     import datetime
@@ -726,12 +719,7 @@ def _locate(text: str, label: str, source_file: bool) -> int | None:
                     continue
             elif label in _PLACEHOLDER_LABELS and _placeholder(match.group().split()[-1]):
                 continue
-            if _ALLOW_MARKER.search(
-                text[
-                    text.rfind("\n", 0, max(text.rfind("\n", 0, match.start()), 0))
-                    + 1 : match.end()
-                ]
-            ):
+            if _ALLOW_MARKER.search(text[text.rfind("\n", 0, max(text.rfind("\n", 0, match.start()), 0)) + 1 : match.end()]):
                 continue
             return text.count("\n", 0, match.start()) + 1
     return None
