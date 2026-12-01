@@ -6,8 +6,8 @@ import os
 import stat
 import tempfile
 import unittest
-from unittest import mock
 from hashlib import sha256
+from unittest import mock
 
 from git_relay import secret_scan
 

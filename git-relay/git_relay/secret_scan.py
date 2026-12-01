@@ -199,9 +199,7 @@ def first_secret_start(text: object) -> int | None:
     """
     if not isinstance(text, str):
         return None
-    raw = sorted(
-        (m.start(), name) for name, pattern in _PATTERNS for m in pattern.finditer(text)
-    )
+    raw = sorted((m.start(), name) for name, pattern in _PATTERNS for m in pattern.finditer(text))
     with _one_notice(text):
         for start, name in raw:
             if not _override_allowed(text, start, name):
