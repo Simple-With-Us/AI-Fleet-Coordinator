@@ -603,6 +603,15 @@ _REVIEWED_GENERIC_MATCHES: dict[tuple[str, str, str], frozenset[tuple[str, int, 
         # operator-token fixture; record seat-policy-migrate-test-match-pinned-review-20261129.json.
         "0cf6528113aaba16e51f96f9d4da07a56ca178a025f7734d169843471815a015",
     ): frozenset({("assigned secret", 10506, 10548, 10516, 10548)}),
+    (
+        "Simple-With-Us/BotFleet",
+        "ios/Sources/CompanionCore/AcpProcessRunner.swift",
+        # BF-2709 replay families: one generic assignment, the local name that
+        # carries a live session token from a dictionary lookup.  No credential
+        # literal is stored in the file; the record is
+        # docs/security/reviewed-fixtures/botfleet-replay-fixtures-2026-12-01.md.
+        "4112538fd7f49ea43e48bdf501582c0866f20a66401e40863d71fb1653f73f4f",
+    ): frozenset({("assigned secret", 24385, 24412, 24393, 24412)}),
 }
 
 _GENERIC_ASSIGNMENTS = frozenset({"assigned credential", "assigned secret"})
