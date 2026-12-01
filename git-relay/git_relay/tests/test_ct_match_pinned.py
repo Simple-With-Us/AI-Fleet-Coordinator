@@ -58,14 +58,14 @@ class MatchPinnedReview(unittest.TestCase):
 
     def test_only_exact_match_census_can_be_excluded(self):
         for scanner in (relay,):
-            body = "const secret = '" + "a" * 24 + "';"
+            body = "const secret = '" + "aZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "';"
             reviewed = self.metadata(scanner, body)
             self.assertEqual(len(reviewed), 1)
             for text, metadata, accepted in [
                 (body, reviewed, True),
                 (body, frozenset(), False),
                 (body, frozenset({("assigned secret", 0, 1, 0, 1)}), False),
-                (body + " const token = '" + "b" * 24 + "';", reviewed, False),
+                (body + " const token = '" + "bZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "';", reviewed, False),
                 ("//shift\n" + body, reviewed, False),
                 (body.replace("secret", "password"), reviewed, False),
             ]:
@@ -80,12 +80,12 @@ class MatchPinnedReview(unittest.TestCase):
 
     def test_exact_repo_path_digest_and_absolute_dedicated_loaded_guards(self):
         for scanner in (relay,):
-            base = "const secret = '" + "a" * 24 + "';"
+            base = "const secret = '" + "aZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "';"
             for suffix, known in [
                 ("", []),
                 (" gh" + "p_" + "c" * 40, []),
                 (" Aa1" + "b" * 29, []),
-                ("", ["aaa"]),
+                ("", ["Zq8Lw3Rt6Yp1Nx5Vb7"]),
             ]:
                 body = base + suffix
                 key = (self.repo, self.path, hashlib.sha256(body.encode()).hexdigest())
@@ -148,12 +148,12 @@ class MatchPinnedReview(unittest.TestCase):
         self.assertNotIn(key, relay._REVIEWED_GENERIC_FIXTURES)
 
     def test_real_outbound_guard_uses_pinned_scanner_and_loaded_refusal(self):
-        body = "const secret = '" + "a" * 24 + "';"
+        body = "const secret = '" + "aZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "';"
         key = (self.repo, self.path, hashlib.sha256(body.encode()).hexdigest())
         with patch.object(relay, "_REVIEWED_GENERIC_MATCHES", {key: self.metadata(relay, body)}):
             self.assertIsNone(unreviewed_file_secret(self.repo, self.path, body.encode()))
             self.assertIsNotNone(
-                unreviewed_file_secret(self.repo, self.path, body.encode(), ["aaa"])
+                unreviewed_file_secret(self.repo, self.path, body.encode(), ["Zq8Lw3Rt6Yp1Nx5Vb7"])
             )
             self.assertIsNotNone(unreviewed_file_secret(self.repo + "2", self.path, body.encode()))
             self.assertIsNotNone(unreviewed_file_secret(self.repo, self.path + "2", body.encode()))
@@ -187,15 +187,15 @@ class DocCensusTests(unittest.TestCase):
 
     def test_four_match_census_requires_every_match_and_guards(self):
         repo, path = "fixture-org/fixture-repo", "review.md"
-        body = "\n".join("const secret = '" + char * 24 + "';" for char in "abcd")
+        body = "\n".join("const secret = '" + char + "Zq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "';" for char in "abcd")
         census = MatchPinnedReview().metadata(relay, body)
         self.assertEqual(len(census), 4)
         for text, matches, known, accepts in [
             (body, census, [], True),
             (body, frozenset(list(census)[:3]), [], False),
-            (body + "\nconst token = '" + "e" * 24 + "';", census, [], False),
+            (body + "\nconst token = '" + "eZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "';", census, [], False),
             ("\n" + body, census, [], False),
-            (body, census, ["aaa"], False),
+            (body, census, ["Zq8Lw3Rt6Yp1Nx5Vb7"], False),
             (body + " gh" + "p_" + "f" * 40, census, [], False),
         ]:
             key = (repo, path, hashlib.sha256(text.encode()).hexdigest())
@@ -275,7 +275,7 @@ class UpgradeReviewedHubAdmissionTests(unittest.TestCase):
         )
 
     def test_stale_or_incomplete_census_refuses_the_proposed_digest(self):
-        body = "const secret = '" + "a" * 24 + "';"
+        body = "const secret = '" + "aZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "';"
         key = (self.key[0], self.key[1], hashlib.sha256(body.encode()).hexdigest())
         real = MatchPinnedReview().metadata(relay, body)
         self.assertEqual(len(real), 1)
@@ -341,7 +341,7 @@ class ServerPyAdmissionTests(unittest.TestCase):
 
     def test_stale_or_incomplete_census_refuses_the_admitted_digest(self):
         census = relay._REVIEWED_GENERIC_MATCHES[self.key]
-        body = "const secret = '" + "a" * 24 + "';"
+        body = "const secret = '" + "aZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "';"
         # Real candidate bytes are not needed for the refusal invariants: any
         # content whose digest key carries wrong metadata must refuse.
         key = (self.key[0], self.key[1], hashlib.sha256(body.encode()).hexdigest())
@@ -358,7 +358,7 @@ class ServerPyAdmissionTests(unittest.TestCase):
     def test_extra_match_in_candidate_bytes_cannot_ride_the_digest(self):
         # Any added assignment changes the digest, so the admission misses and
         # the normal scan refuses; proven with a synthetic stand-in body.
-        body = "const secret = '" + "a" * 24 + "'; const token = '" + "b" * 24 + "';"
+        body = "const secret = '" + "aZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "'; const token = '" + "bZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "';"
         key = (self.key[0], self.key[1], hashlib.sha256(body.encode()).hexdigest())
         with patch.object(
             relay,
@@ -407,7 +407,7 @@ class ServerPyRetargetAdmissionTests(unittest.TestCase):
 
     def test_stale_or_incomplete_census_refuses_the_proposed_digest(self):
         census = relay._REVIEWED_GENERIC_MATCHES[self.key]
-        body = "const secret = '" + "a" * 24 + "';"
+        body = "const secret = '" + "aZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "';"
         key = (self.key[0], self.key[1], hashlib.sha256(body.encode()).hexdigest())
         real = MatchPinnedReview().metadata(relay, body)
         self.assertEqual(len(real), 1)
@@ -420,7 +420,7 @@ class ServerPyRetargetAdmissionTests(unittest.TestCase):
         self.assertEqual(census, frozenset({("assigned secret", 52346, 52389, 52354, 52389)}))
 
     def test_extra_match_in_candidate_bytes_cannot_ride_the_digest(self):
-        body = "const secret = '" + "a" * 24 + "'; const token = '" + "b" * 24 + "';"
+        body = "const secret = '" + "aZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "'; const token = '" + "bZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "';"
         key = (self.key[0], self.key[1], hashlib.sha256(body.encode()).hexdigest())
         with patch.object(
             relay,
@@ -474,7 +474,7 @@ class WakeRouterInstallerAdmissionTests(unittest.TestCase):
         self.assertEqual(computed, self.census)
 
     def test_stale_or_incomplete_census_refuses(self):
-        body = "const secret = '" + "a" * 24 + "';"
+        body = "const secret = '" + "aZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "';"
         key = (self.key[0], self.key[1], hashlib.sha256(body.encode()).hexdigest())
         real = MatchPinnedReview().metadata(relay, body)
         self.assertEqual(len(real), 1)
@@ -486,7 +486,7 @@ class WakeRouterInstallerAdmissionTests(unittest.TestCase):
         self.assertEqual(relay._REVIEWED_GENERIC_MATCHES[self.key], self.census)
 
     def test_extra_match_in_candidate_bytes_cannot_ride_the_digest(self):
-        body = "const secret = '" + "a" * 24 + "'; const token = '" + "b" * 24 + "';"
+        body = "const secret = '" + "aZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "'; const token = '" + "bZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "';"
         key = (self.key[0], self.key[1], hashlib.sha256(body.encode()).hexdigest())
         with patch.object(
             relay,
@@ -571,7 +571,7 @@ class SeatPolicyMigrateTestAdmissionTests(unittest.TestCase):
         self.assertEqual(relay._REVIEWED_GENERIC_MATCHES[self.key], self.census)
 
     def test_extra_match_in_candidate_bytes_cannot_ride_the_digest(self):
-        body = "secret = '" + "a" * 32 + "'; token = '" + "b" * 24 + "'"
+        body = "secret = '" + "a" * 32 + "'; token = '" + "bZq8Lw3Rt6Yp1Nx5Vb7Km4Hd" + "'"
         key = (self.key[0], self.key[1], hashlib.sha256(body.encode()).hexdigest())
         with patch.object(
             relay,
