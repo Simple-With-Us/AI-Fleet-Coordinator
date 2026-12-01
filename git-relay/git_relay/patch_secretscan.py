@@ -367,21 +367,30 @@ def _python_source_value_spans(text: str) -> frozenset[tuple[int, int]]:
 # stderr, and notified.  Every category can be overridden, a loaded credential included.
 def _notify(event: dict) -> None:
     """Tell Jay: the host sets SCAN_OVERRIDE_NOTIFY_CMD to an executable (no shell) that
-    receives one JSON line on stdin (kind, label, line, repo, path, sha256; never a value).
-    Best effort and bounded; a failing or missing hook never blocks the scan or hides the log."""
+    receives one JSON line on stdin per scan (kind, sha256, overrides[label, line]; never a
+    value).  Bounded to 5 seconds.  A hook that times out or cannot run never blocks the scan,
+    and the failure is written to stderr beside the override log line, never swallowed."""
     import json
     import os
     import subprocess
+    import sys
 
     cmd = os.environ.get("SCAN_OVERRIDE_NOTIFY_CMD", "")
     if not cmd:
         return
     try:
         subprocess.run([cmd], input=json.dumps(event), text=True, timeout=5, check=False)
-    except (OSError, subprocess.SubprocessError):
-        pass
+    except subprocess.TimeoutExpired:
+        print("scan override notify hook timed out after 5 seconds (exit 124 equivalent)", file=sys.stderr)
+    except OSError as exc:
+        print(f"scan override notify hook could not run (exit 127 equivalent): {type(exc).__name__}", file=sys.stderr)
+    except subprocess.SubprocessError as exc:
+        print(f"scan override notify hook failed: {type(exc).__name__}", file=sys.stderr)
 
 
+import threading
+
+_LOCAL = threading.local()
 _ALLOW_MARKER = re.compile(r"scan:allow\(([^)\n]{3,120})\)")
 _NEVER_ALLOWED: frozenset[str] = frozenset()  # Jay, Dec 1 1:43 AM: no category is exempt
 
@@ -399,20 +408,15 @@ def _allowed(text: str, pos: int, label: str) -> bool:
 
     line = text.count(chr(10), 0, pos) + 1
     print(f"scan override used: {label} at line {line} (reason is in the file)", file=sys.stderr)
-    import hashlib
-
-    _notify(
-        {
-            "kind": "scan:allow",
-            "label": label,
-            "line": line,
-            "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
-        }
-    )
+    events = getattr(_LOCAL, "events", None)
+    if events is not None:
+        events.append({"label": label, "line": line})
+    else:
+        _notify({"kind": "scan:allow", "overrides": [{"label": label, "line": line}]})
     return True
 
 
-def _scan(
+def _scan_inner(
     text: str,
     known: Iterable[str],
     source_spans: frozenset[tuple[int, int]],
@@ -456,6 +460,32 @@ def _scan(
         ):
             return "a Zulip-shaped API key"
     return None
+
+
+def _scan(
+    text: str,
+    known: Iterable[str],
+    source_spans: frozenset[tuple[int, int]],
+    source_file: bool = False,
+    placeholders: bool = False,
+) -> str | None:
+    """One scan, one notification: overrides are collected and sent once with a single digest."""
+    outer = getattr(_LOCAL, "events", None)
+    _LOCAL.events = events = []
+    try:
+        return _scan_inner(text, known, source_spans, source_file, placeholders)
+    finally:
+        _LOCAL.events = outer
+        if events:
+            import hashlib
+
+            _notify(
+                {
+                    "kind": "scan:allow",
+                    "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                    "overrides": events,
+                }
+            )
 
 
 def scan(text: str, known: Iterable[str] = ()) -> str | None:

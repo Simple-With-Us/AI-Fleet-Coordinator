@@ -194,7 +194,7 @@ class InlineOverrideTests(unittest.TestCase):
         self.assertEqual(scan_file(REPO, SWIFT, pem), "private key block")
     def test_marker_waives_only_its_own_finding(self):
         other = "gh" + "p_" + "Q" * 36
-        text = 'a = "' + SK + REAL_BODY + '"  // scan:allow(ok)\n\n\nb = "' + other + '"\n'
+        text = 'a = "' + SK + REAL_BODY + '"  // scan:allow(fine ok)\n\n\nb = "' + other + '"\n'
         self.assertEqual(scan_file(REPO, SWIFT, text), "GitHub token")
 
 
@@ -215,6 +215,27 @@ class PlaceholderWordBoundaryTests(unittest.TestCase):
         for body in ("test-token-000000000000", "dummy_key_value_123456789", "Xq7L-mock-Vb9Rt4Yh6Nc3Wd8K"):
             text = 'let k = "' + SK + body + '"\n'
             self.assertIsNone(scan_file(REPO, SWIFT, text), body)
+
+
+class NotifyOncePerScanTests(unittest.TestCase):
+    def test_many_markers_notify_once_and_a_missing_hook_is_reported(self):
+        import contextlib, io, os, tempfile
+        d = tempfile.mkdtemp()
+        hook = d + "/hook.sh"
+        with open(hook, "w") as fh:
+            fh.write("#!/bin/sh\necho x >> " + d + "/n\n")
+        os.chmod(hook, 0o755)
+        os.environ["SCAN_OVERRIDE_NOTIFY_CMD"] = hook
+        self.addCleanup(lambda: os.environ.pop("SCAN_OVERRIDE_NOTIFY_CMD", None))
+        lines = "".join('k%d = "%s%s"  // scan:allow(fine ok)\n' % (i, SK, REAL_BODY) for i in range(5))
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertIsNone(scan_file(REPO, SWIFT, lines))
+        self.assertEqual(len(open(d + "/n").read().split()), 1)
+        os.environ["SCAN_OVERRIDE_NOTIFY_CMD"] = d + "/missing"
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertIsNone(scan_file(REPO, SWIFT, lines))
+        self.assertIn("could not run", err.getvalue())
 
 
 if __name__ == "__main__":
