@@ -156,7 +156,9 @@ class ExplainAndOverrideTests(unittest.TestCase):
 
 class InlineOverrideTests(unittest.TestCase):
     def setUp(self):
-        import os, stat, tempfile
+        import os
+        import tempfile
+
         self.os = os
         d = tempfile.mkdtemp()
         self.out = d + "/seen.json"
@@ -168,7 +170,9 @@ class InlineOverrideTests(unittest.TestCase):
         self.addCleanup(lambda: os.environ.pop("SCAN_OVERRIDE_NOTIFY_CMD", None))
 
     def test_marker_on_line_waives_logs_and_notifies_without_value(self):
-        import io, contextlib
+        import contextlib
+        import io
+
         text = 'let k = "' + SK + REAL_BODY + '"  // scan:allow(fixture for replay test)\n'
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
@@ -194,9 +198,13 @@ class InlineOverrideTests(unittest.TestCase):
     def test_marker_never_covers_loaded_or_private_key(self):
         loaded = SK + REAL_BODY
         self.assertEqual(
-            scan_file(REPO, SWIFT, "v = " + loaded + " // scan:allow(nope)\n", [loaded]), "a loaded credential"
+            scan_file(REPO, SWIFT, "v = " + loaded + " // scan:allow(nope)\n", [loaded]),
+            "a loaded credential",
         )
-        pem = "-----BEGIN " + "RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4\n"
+        pem = (
+            "-----BEGIN "
+            + "RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4\n"
+        )
         self.assertEqual(scan_file(REPO, SWIFT, "// scan:allow(nope)\n" + pem), "private key block")
 
     def test_marker_waives_only_its_own_finding(self):

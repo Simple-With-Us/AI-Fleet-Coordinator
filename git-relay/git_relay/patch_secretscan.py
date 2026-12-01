@@ -620,8 +620,13 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
                 file=sys.stderr,
             )
             _notify(
-                {"kind": "host-override", "repo": repo, "path": path, "sha256": key[2],
-                 "granted_by": granted["granted_by"]}
+                {
+                    "kind": "host-override",
+                    "repo": repo,
+                    "path": path,
+                    "sha256": key[2],
+                    "granted_by": granted["granted_by"],
+                }
             )
             return None
     if key in _REVIEWED_PUBLIC_INTEGRITIES:
@@ -721,7 +726,12 @@ def _locate(text: str, label: str, source_file: bool) -> int | None:
                     continue
             elif label in _PLACEHOLDER_LABELS and _placeholder(match.group().split()[-1]):
                 continue
-            if _ALLOW_MARKER.search(text[text.rfind("\n", 0, max(text.rfind("\n", 0, match.start()), 0)) + 1 : match.end()]):
+            if _ALLOW_MARKER.search(
+                text[
+                    text.rfind("\n", 0, max(text.rfind("\n", 0, match.start()), 0))
+                    + 1 : match.end()
+                ]
+            ):
                 continue
             return text.count("\n", 0, match.start()) + 1
     return None
