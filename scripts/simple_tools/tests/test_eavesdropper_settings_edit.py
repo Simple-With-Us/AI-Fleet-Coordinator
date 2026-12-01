@@ -393,12 +393,12 @@ class RefusalTests(Case):
                 "bot_email_env": {"type": "seat-env"},
             },
         }
-        M.check_value(spec, {"payload": "zulip-webhook", "auth": "body-token", "bot_email_env": "WISE_BOT_EMAIL"}, "t", seat="WISE")
+        M.check_value(spec, {"payload": "zulip-webhook", "auth": "body-token", "bot_email_env": "ZULIP_WISE_EMAIL"}, "t", seat="WISE")
         M.check_value(spec, {"auth": "bearer"}, "t", seat="WISE")
         for bad in (
             {"payload": "zulip-webhook", "auth": "bearer"},
             {"payload": "wake", "auth": "body-token"},
-            {"payload": "wake", "auth": "bearer", "bot_email_env": "WISE_BOT_EMAIL"},
+            {"payload": "wake", "auth": "bearer", "bot_email_env": "ZULIP_WISE_EMAIL"},
         ):
             with self.subTest(bad=bad), self.assertRaises(M.Refusal):
                 M.check_value(spec, bad, "t", seat="WISE")
