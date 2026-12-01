@@ -44,6 +44,68 @@ class Writes(unittest.TestCase):
             self.handle(c, a).run(a, wf)
         self.assertEqual(len(c.calls), 1)
 
+    def test_tree_delete_entries(self):
+        a = "wf_git_tree_create"
+        args = {
+            "repo": REPO,
+            "base_tree": SHA,
+            "files": [
+                {"path": "old.txt", "delete": True, "mode": "100644"},
+                {"path": "x.txt", "text": "hi", "mode": "100755"},
+            ],
+        }
+        c = Client({"sha": "b" * 40, "truncated": False, "tree": []})
+        self.assertEqual(self.handle(c, a).run(a, args)["tree"]["files"], 2)
+        self.assertEqual(
+            c.calls[0][2],
+            {
+                "base_tree": SHA,
+                "tree": [
+                    {"path": "old.txt", "mode": "100644", "type": "blob", "sha": None},
+                    {"path": "x.txt", "content": "hi", "mode": "100755", "type": "blob"},
+                ],
+            },
+        )
+        self.assertEqual(len(c.calls), 1)
+
+    def test_tree_delete_shape_refusals(self):
+        a = "wf_git_tree_create"
+        base = {"repo": REPO, "base_tree": SHA}
+        c = Client({"sha": "b" * 40, "truncated": False, "tree": []})
+        for f in [
+            {"path": "a", "delete": False, "mode": "100644"},
+            {"path": "a", "delete": True, "mode": "100644", "text": "hi"},
+            {"path": "a", "delete": True, "mode": "100644", "sha": "b" * 40},
+            {"path": "a", "delete": True, "source_commit": "b" * 40},
+            {"path": "a", "delete": True},
+        ]:
+            with self.assertRaises(Refused):
+                self.handle(c, a).run(a, {**base, "files": [f]})
+        # A delete collides with any earlier entry on the same or a nested path.
+        with self.assertRaises(Refused):
+            self.handle(c, a).run(
+                a,
+                {
+                    **base,
+                    "files": [
+                        {"path": "d/x.txt", "text": "hi", "mode": "100644"},
+                        {"path": "d", "delete": True, "mode": "100644"},
+                    ],
+                },
+            )
+        # A delete of a workflow path follows the same gate as a write.
+        with self.assertRaises(Refused):
+            self.handle(c, a).run(
+                a,
+                {
+                    **base,
+                    "files": [
+                        {"path": ".github/workflows/x", "delete": True, "mode": "100644"}
+                    ],
+                },
+            )
+        self.assertEqual(len(c.calls), 0)
+
     def test_tree_sha_entries_reference_verified_existing_blobs(self):
         import base64 as b64m
         import hashlib as hl

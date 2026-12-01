@@ -7724,7 +7724,7 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
         for index, value in enumerate(files):
             if not isinstance(value, dict):
                 raise Refused("invalid file")
-            _only(value, ("path", "text", "sha", "mode", "source_commit"))
+            _only(value, ("path", "text", "sha", "mode", "source_commit", "delete"))
             path = _path(value)
             if find_secret(path) or self._provider_token_text(path):
                 raise Refused("credential-shaped file path refused")
@@ -7732,13 +7732,27 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
             text, sha = value.get("text"), value.get("sha")
             if _workflow_path(path) and not self.workflow_write_allowed:
                 raise Refused("workflow permission required for this path")
+            delete = value.get("delete")
+            if (delete is not None and delete is not True) or (
+                delete is True
+                and (text is not None or sha is not None or "source_commit" in value)
+            ):
+                raise Refused("invalid file content or path")
             if (
                 path in seen
                 or any(path.startswith(x + "/") or x.startswith(path + "/") for x in seen)
-                or (text is None) == (sha is None)
+                or (delete is not True and (text is None) == (sha is None))
                 or ("source_commit" in value and sha is None)
             ):
                 raise Refused("invalid file content or path")
+            if delete is True:
+                # A deletion drops the path from the base tree (sha: null).  It
+                # adds no content, so there is nothing new to scan:  the path
+                # checks and the workflow gate above apply exactly as for a
+                # write, and the dedupe guard just ran.
+                seen.add(path)
+                entries.append({"path": path, "mode": mode, "type": "blob", "sha": None})
+                continue
             if sha is not None:
                 # An existing-blob reference still carries the attestation: the
                 # blob is fetched and scanned exactly like supplied text, so a
