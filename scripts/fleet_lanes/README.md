@@ -665,3 +665,13 @@ python3 -m unittest fleet_lanes.tests.test_temp_build -v
 A test run cannot write the account's real event log:  `fleet_lanes/__init__.py` marks every child of a test process with `FLEET_LANES_TEST_RUN`, and `placement.log_event` and the shim's two fail-open writers refuse the real log when that marker or `unittest` is present, whatever `HOME` says.  The fixture home is `/Users/fixture-home`, so a fixture row no longer names the owner's real home.
 
 The tests build real throwaway git repos with a hermetic git config, fake `gh` and `lsof`, and never scan the real `/tmp`.  They take minutes rather than seconds because every report or lane creation runs real git, and `/usr/bin/git` on macOS costs 60 to 100 milliseconds per call, more on a loaded machine (`test_lane` took 100 to 230 seconds at a load average near 900).  The installers are tested against temp fake homes only; never run `apply` against the real home from a test or a demo.  `test_guard` has a timing assertion on the allowed-command path that can fail once on a very loaded machine; rerun before treating it as a regression.
+
+
+### Hosted seat lanes
+
+`seatApps.laneFolders` in the fleet registry gives an already registered seat its
+own folder and branch prefix when its identity has no dedicated lane placement.
+It does not configure credentials, listener seats, skills, or GitHub permissions.
+The host's installed Fleet CLI uses the same registry on Mac and server. Retired
+seats and reserved names cannot be reassigned. Existing Cursor-backed Grok Bot
+lanes remain Cursor-owned; its new dedicated lanes use `grok-bot`.
