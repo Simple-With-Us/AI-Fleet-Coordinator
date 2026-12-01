@@ -392,14 +392,14 @@ class BotFleetAcpRunnerEntryTests(unittest.TestCase):
         self.assertEqual(secretscan._REVIEWED_GENERIC_MATCHES[self.KEY], self.CENSUS)
 
     def test_synthetic_exact_pinned_bytes_admit_and_raw_scan_still_refuses(self):
-        body = 'secret = "' + "a" * 22 + '"\n'
+        body = 'secret = "' + _v("a", 22) + '"\n'
         self.assertEqual(len(self.census_of(body)), 1)
         with self.pin(body, self.census_of(body)):
             self.assertIsNone(secretscan.scan_file(self.REPO, self.PATH, body))
             self.assertEqual(secretscan.scan(body), "assigned secret")
 
     def test_synthetic_wrong_repo_path_or_digest_fail_closed(self):
-        body = 'secret = "' + "a" * 22 + '"\n'
+        body = 'secret = "' + _v("a", 22) + '"\n'
         census = self.census_of(body)
         with self.pin(body, census):
             for repo, path, text in [
@@ -413,7 +413,7 @@ class BotFleetAcpRunnerEntryTests(unittest.TestCase):
                     )
 
     def test_synthetic_tampered_or_incomplete_census_refuses(self):
-        body = 'secret = "' + "a" * 22 + '"\n'
+        body = 'secret = "' + _v("a", 22) + '"\n'
         census = self.census_of(body)
         (label, m0, m1, v0, v1), = census
         for bad in (frozenset(), frozenset({(label, m0, m1, v0, v1 + 1)}),
@@ -424,17 +424,17 @@ class BotFleetAcpRunnerEntryTests(unittest.TestCase):
                 )
 
     def test_synthetic_additional_generic_match_beyond_census_refuses(self):
-        body = 'secret = "' + "a" * 22 + '"\n'
-        grown = body + 'token = "' + "b" * 20 + '"\n'
+        body = 'secret = "' + _v("a", 22) + '"\n'
+        grown = body + 'token = "' + _v("b", 20) + '"\n'
         with self.pin(grown, self.census_of(body)):
             self.assertEqual(
                 secretscan.scan_file(self.REPO, self.PATH, grown), "assigned secret"
             )
 
     def test_synthetic_loaded_values_stay_absolute_including_short_contained(self):
-        body = 'secret = "' + "a" * 22 + '"\n'
+        body = 'secret = "' + _v("a", 22) + '"\n'
         with self.pin(body, self.census_of(body)):
-            for known in (["a" * 22], ["aaaa"]):
+            for known in ([_v("a", 22)], [_v("a", 4)]):
                 with self.subTest(known=known):
                     self.assertEqual(
                         secretscan.scan_file(self.REPO, self.PATH, body, known=known),
@@ -442,12 +442,12 @@ class BotFleetAcpRunnerEntryTests(unittest.TestCase):
                     )
 
     def test_synthetic_provider_bearer_and_zulip_stay_absolute_at_exact_digest(self):
-        body = 'secret = "' + "a" * 22 + '"\n'
+        body = 'secret = "' + _v("a", 22) + '"\n'
         zulip = "Ab1" * 10 + "C2"
         cases = [
-            (body + "gh" + "p_" + "a" * 40, "GitHub token"),
-            (body + "sk-" + "b" * 30, "Anthropic or OpenAI key"),
-            (body + "Authorization: Bearer " + "c" * 24 + "\n", "bearer token"),
+            (body + "gh" + "p_" + _v("a", 40), "GitHub token"),
+            (body + "sk-" + _v("b", 30), "Anthropic or OpenAI key"),
+            (body + "Authorization: Bearer " + _v("c", 24) + "\n", "bearer token"),
             (body + zulip + "\n", "a Zulip-shaped API key"),
         ]
         for payload, expected in cases:
