@@ -2994,10 +2994,6 @@ class StrEnumFallbackTests(unittest.TestCase):
         self.assertEqual(res.stdout.strip(), "FORBIDDEN_TMP NAME-DRIFT")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class HostedSeatLaneTests(unittest.TestCase):
     def test_all_current_seats_resolve_without_reclassifying_cursor(self) -> None:
         path = L.default_registry_path({})
@@ -3023,3 +3019,7 @@ class HostedSeatLaneTests(unittest.TestCase):
                 data["seatApps"]["laneFolders"] = {key: value}
                 with self.assertRaises(ValueError):
                     L.parse_registry(data)
+
+
+if __name__ == "__main__":
+    unittest.main()

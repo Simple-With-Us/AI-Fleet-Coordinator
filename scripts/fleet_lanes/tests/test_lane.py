@@ -25,7 +25,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import tomllib
 import unittest
 from collections.abc import Callable
 from pathlib import Path
