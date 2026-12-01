@@ -88,7 +88,7 @@ _REVIEWED_FIXTURES = frozenset(
         (
             "Simple-With-Us/AI-Fleet-Coordinator",
             "scripts/simple-tools-mcp/test/integration.workerd.mjs",
-            "2b76ceeed6f0fdf66f6e04523d05cc9652e00377e82bcb55268ceaf143e10f8c",
+            "2b76ceeed6f6fdf66f6e04523d05cc9652e00377e82bcb55268ceaf143e10f8c",
         ),
         (
             "Simple-With-Us/AI-Fleet-Coordinator",
@@ -128,7 +128,7 @@ _REVIEWED_FIXTURES = frozenset(
         # BF-2709 replay families; full-file provenance in the README.
         (
             "Simple-With-Us/BotFleet",
-            "ios/Sources/CompanionCore1EngineReplayHarness.swift",
+            "ios/Sources/CompanionCore/EngineReplayHarness.swift",
             "3ff540b9ec8e6649f21e0e0a404bfbcbb4735c5f2e8a0c2ee50a2c595521319e",
         ),
         (
