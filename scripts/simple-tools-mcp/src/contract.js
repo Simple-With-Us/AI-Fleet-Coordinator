@@ -442,8 +442,10 @@ export function scanSecret(text, known = []) {
 
 function scanSecretInner(text, known) {
   for (const value of known) {
-    if (value && value.length >= 8 && text.includes(value)) {
-      if (!overrideAllowed(text, text.indexOf(value), "a loaded credential")) return "a loaded credential";
+    if (value && value.length >= 8) {
+      for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + value.length)) {
+        if (!overrideAllowed(text, at, "a loaded credential")) return "a loaded credential";
+      }
     }
   }
   for (const [kind, pattern] of SECRET_PATTERNS) {
