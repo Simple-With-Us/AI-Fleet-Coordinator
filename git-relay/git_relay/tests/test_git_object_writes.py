@@ -99,9 +99,7 @@ class Writes(unittest.TestCase):
                 a,
                 {
                     **base,
-                    "files": [
-                        {"path": ".github/workflows/x", "delete": True, "mode": "100644"}
-                    ],
+                    "files": [{"path": ".github/workflows/x", "delete": True, "mode": "100644"}],
                 },
             )
         self.assertEqual(len(c.calls), 0)

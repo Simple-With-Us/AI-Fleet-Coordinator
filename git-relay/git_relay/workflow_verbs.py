@@ -7734,8 +7734,7 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
                 raise Refused("workflow permission required for this path")
             delete = value.get("delete")
             if (delete is not None and delete is not True) or (
-                delete is True
-                and (text is not None or sha is not None or "source_commit" in value)
+                delete is True and (text is not None or sha is not None or "source_commit" in value)
             ):
                 raise Refused("invalid file content or path")
             if (
