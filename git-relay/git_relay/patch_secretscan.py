@@ -492,7 +492,7 @@ def _scan(
             _notify(
                 {
                     "kind": "scan:allow",
-                    "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                    "sha256": hashlib.sha256(text.encode("utf-8", "replace")).hexdigest(),
                     "overrides": events,
                 }
             )
