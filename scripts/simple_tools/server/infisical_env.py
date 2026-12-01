@@ -206,9 +206,8 @@ def allowed_names(codes: set[str]) -> set[str]:
             "ZULIP_ALERT_%s_KEY" % code,
             "%s_ROUTINE_URL" % code,
             "%s_ROUTINE_KEY" % code,
-            # The seat's own bot address for a zulip-webhook routine (the Operator email wakes):
-            # the address the receiving relay holds for that seat.
-            "%s_BOT_EMAIL" % code,
+            # A zulip-webhook routine (the Operator email wakes) presents the seat's own
+            # ZULIP_<CODE>_EMAIL identity, already listed above; it has no separate name.
             # The webhook-route pair has its own names:  the seat's existing <CODE>_ROUTINE_URL/KEY keep their
             # current use (the HMAC route and the listener read key), so activation never overwrites them.
             "%s_WEBHOOK_URL" % code,
@@ -653,7 +652,7 @@ def seat_value_usable(name: str, value: str) -> bool:
         return bool(re.fullmatch(r"[!-~]{32,4096}", _strip_quotes(value)))
     if name.endswith(("_ROUTINE_URL", "_WEBHOOK_URL")):
         return routine_url_usable(_strip_quotes(value))
-    if name.endswith("_BOT_EMAIL"):
+    if name.endswith(("_BOT_EMAIL", "_EMAIL")):
         # The relay compares the bot identifier as an exact string and signs in with it, so an address
         # (name@host) and a bare Zulip bot identifier (no @) are both legitimate.
         return bool(re.fullmatch(r"[^\s\x00-\x1f\x7f\"']{1,254}", _strip_quotes(value)))

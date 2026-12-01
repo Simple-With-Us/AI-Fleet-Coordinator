@@ -817,7 +817,7 @@ def _routine(seat: str, given: Any, problems: list[str]) -> RoutineConfig | None
                 'seat.%s.routine.payload "zulip-webhook" needs auth = "body-token"' % seat
             )
         bot_email_env = _env_name(
-            given.get("bot_email_env", code + "_BOT_EMAIL"),
+            given.get("bot_email_env", "ZULIP_" + code + "_EMAIL"),
             "seat.%s.routine.bot_email_env" % seat,
             problems,
         )

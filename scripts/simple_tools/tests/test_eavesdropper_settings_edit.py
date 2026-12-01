@@ -382,7 +382,7 @@ class RefusalTests(Case):
         self.assertEqual((status, answer["result"]), (0, "planned"))
 
     def test_the_webhook_route_keys_are_named_and_paired_as_the_config_requires(self) -> None:
-        self.assertEqual(M.seat_env_names("WISE", "bot_email_env"), ("WISE_BOT_EMAIL",))
+        self.assertEqual(M.seat_env_names("WISE", "bot_email_env"), ("ZULIP_WISE_EMAIL",))
         self.assertIn("WISE_WEBHOOK_URL", M.seat_env_names("WISE", "url_env"))
         self.assertIn("WISE_WEBHOOK_TOKEN", M.seat_env_names("WISE", "key_env"))
         spec = {
