@@ -18,7 +18,9 @@ class RelayOverrideTests(unittest.TestCase):
     def test_the_marker_waives_it_and_is_logged(self):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            self.assertIsNone(secret_scan.find_secret("token: " + _KEY + "  scan:allow(fixture value)"))
+            self.assertIsNone(
+                secret_scan.find_secret("token: " + _KEY + "  scan:allow(fixture value)")
+            )
             self.assertIsNone(secret_scan.first_secret_start("scan:allow(example)\n" + _KEY))
         self.assertIn("scan override used: github_token", err.getvalue())
         self.assertNotIn(_KEY, err.getvalue())
