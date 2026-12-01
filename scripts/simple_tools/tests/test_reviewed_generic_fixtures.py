@@ -333,3 +333,108 @@ class NativeOriginCaptureProbeEntryTests(unittest.TestCase):
         )
         self.assertIsNone(secretscan.scan_file(self.REPO, self.PATH, text))
         self.assertEqual(secretscan.scan(text), "assigned secret")
+
+
+class BotFleetAcpRunnerEntryTests(unittest.TestCase):
+    """Entry-specific coverage for the match-pinned BotFleet ACP runner admission.
+
+    The reviewed fixture file is admitted by exact full-file digest plus the exact
+    nonempty effective-match census, never by the legacy whole-file route.  Its one
+    generic hit is an assignment, not a stored key:  a local name carries a live
+    session token out of a dictionary lookup.  See
+    docs/security/reviewed-fixtures/botfleet-replay-fixtures-2026-12-01.md.
+
+    The shipped-entry pins and the synthetic bodies below concern the admission
+    mechanism;  the reviewed file lives in another repository, so its actual bytes
+    are qualified host-side on the combined source tree before publication.
+    """
+
+    REPO = "Simple-With-Us/BotFleet"
+    PATH = "ios/Sources/CompanionCore/AcpProcessRunner.swift"
+    DIGEST = "4112538fd7f49ea43e48bdf501582c0866f20a66401e40863d71fb1653f73f4f"
+    KEY = (REPO, PATH, DIGEST)
+    CENSUS = frozenset({("assigned secret", 24385, 24412, 24393, 24412)})
+
+    @staticmethod
+    def census_of(body):
+        found = set()
+        for label, pattern in secretscan._PATTERNS:
+            if label in secretscan._GENERIC_ASSIGNMENTS and "value" in pattern.groupindex:
+                for match in pattern.finditer(body):
+                    found.add((label, *match.span(), *match.span("value")))
+        return frozenset(found)
+
+    def pin(self, body, census):
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        return patch.object(
+            secretscan, "_REVIEWED_GENERIC_MATCHES", {(self.REPO, self.PATH, digest): census}
+        )
+
+    def test_shipped_entry_is_match_pinned_not_legacy(self):
+        self.assertNotIn(self.KEY, secretscan._REVIEWED_GENERIC_FIXTURES)
+        self.assertEqual(secretscan._REVIEWED_GENERIC_MATCHES[self.KEY], self.CENSUS)
+
+    def test_synthetic_exact_pinned_bytes_admit_and_raw_scan_still_refuses(self):
+        body = 'secret = "' + "a" * 22 + '"\n'
+        self.assertEqual(len(self.census_of(body)), 1)
+        with self.pin(body, self.census_of(body)):
+            self.assertIsNone(secretscan.scan_file(self.REPO, self.PATH, body))
+            self.assertEqual(secretscan.scan(body), "assigned secret")
+
+    def test_synthetic_wrong_repo_path_or_digest_fail_closed(self):
+        body = 'secret = "' + "a" * 22 + '"\n'
+        census = self.census_of(body)
+        with self.pin(body, census):
+            for repo, path, text in [
+                (self.REPO + "2", self.PATH, body),
+                (self.REPO, self.PATH + "2", body),
+                (self.REPO, self.PATH, body + "\n"),
+            ]:
+                with self.subTest(repo=repo, path=path):
+                    self.assertEqual(
+                        secretscan.scan_file(repo, path, text), "assigned secret"
+                    )
+
+    def test_synthetic_tampered_or_incomplete_census_refuses(self):
+        body = 'secret = "' + "a" * 22 + '"\n'
+        census = self.census_of(body)
+        (label, m0, m1, v0, v1), = census
+        for bad in (frozenset(), frozenset({(label, m0, m1, v0, v1 + 1)}),
+                    frozenset({("assigned credential", m0, m1, v0, v1)})):
+            with self.subTest(census=bad), self.pin(body, bad):
+                self.assertEqual(
+                    secretscan.scan_file(self.REPO, self.PATH, body), "assigned secret"
+                )
+
+    def test_synthetic_additional_generic_match_beyond_census_refuses(self):
+        body = 'secret = "' + "a" * 22 + '"\n'
+        grown = body + 'token = "' + "b" * 20 + '"\n'
+        with self.pin(grown, self.census_of(body)):
+            self.assertEqual(
+                secretscan.scan_file(self.REPO, self.PATH, grown), "assigned secret"
+            )
+
+    def test_synthetic_loaded_values_stay_absolute_including_short_contained(self):
+        body = 'secret = "' + "a" * 22 + '"\n'
+        with self.pin(body, self.census_of(body)):
+            for known in (["a" * 22], ["aaaa"]):
+                with self.subTest(known=known):
+                    self.assertEqual(
+                        secretscan.scan_file(self.REPO, self.PATH, body, known=known),
+                        "a loaded credential",
+                    )
+
+    def test_synthetic_provider_bearer_and_zulip_stay_absolute_at_exact_digest(self):
+        body = 'secret = "' + "a" * 22 + '"\n'
+        zulip = "Ab1" * 10 + "C2"
+        cases = [
+            (body + "gh" + "p_" + "a" * 40, "GitHub token"),
+            (body + "sk-" + "b" * 30, "Anthropic or OpenAI key"),
+            (body + "Authorization: Bearer " + "c" * 24 + "\n", "bearer token"),
+            (body + zulip + "\n", "a Zulip-shaped API key"),
+        ]
+        for payload, expected in cases:
+            with self.subTest(expected=expected), self.pin(payload, self.census_of(payload)):
+                self.assertEqual(
+                    secretscan.scan_file(self.REPO, self.PATH, payload), expected
+                )
