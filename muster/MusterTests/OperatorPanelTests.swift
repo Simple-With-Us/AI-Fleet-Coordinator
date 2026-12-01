@@ -602,7 +602,9 @@ final class OperatorSeatsTableTests: XCTestCase {
         XCTAssertEqual(try cell(try statusReading(unsure)).text, "Not reported")
     }
 
-    func test_expanding_one_platform_can_reach_every_chat_past_the_old_row_limit() throws {
+    /// Seats And Chats is one flat table now:  past the old row limit, every chat is listed
+    /// without a Show All button.
+    func test_the_flat_table_lists_every_chat_past_the_old_row_limit() throws {
         let count = OperatorPanelPresentation.seatRowLimit + 5
         let rows = (1...count).map { index in
             """
@@ -610,35 +612,45 @@ final class OperatorSeatsTableTests: XCTestCase {
             """
         }.joined(separator: ",")
         let doc = try sessionsDocument(sessionsAnswer(rows: rows))
-        let table = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now, limit: Int.max, grouping: .byPlatform)
-        XCTAssertEqual(table.groups.map(\.title), ["Cursor"])
-        XCTAssertEqual(table.groups.first?.rows.count, count)
+        let table = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now, limit: Int.max)
+        XCTAssertEqual(table.rows.count, count)
+        XCTAssertEqual(table.totalMatchingCount, count)
         XCTAssertEqual(table.moreCount, 0)
     }
 
-    func test_seats_table_groups_by_platform_and_by_seat_and_filters_search_and_issues() throws {
+    /// Jay's panel:  one filterable table.  Seat and repo selections narrow the rows, the
+    /// search matches seat, letter, title, repo and issue, and there is no grouping mode.
+    func test_seats_table_filters_by_seats_repos_search_and_issues() throws {
         let rows = """
-        {"letter": "A", "generation": 1, "seat": "CC", "platform": "claude-code", "host": "mac", "host_code": "M", "status": "active", "wake": "code-supported", "last_seen_at": "\(at(20))", "issues": []},
-        {"letter": "B", "generation": 1, "seat": "CX", "platform": "codex", "host": "server", "host_code": "S", "status": "active", "wake": "none", "last_seen_at": "\(at(10))", "issues": ["stale_heartbeat"]},
-        {"letter": "C", "generation": 1, "seat": "CR", "platform": "claude", "host": "mac", "host_code": "M", "status": "closed", "wake": "code-supported", "last_seen_at": "\(at(500))", "issues": []},
+        {"letter": "A", "generation": 1, "seat": "CC", "platform": "claude-code", "host": "mac", "host_code": "M", "status": "active", "wake": "code-supported", "last_seen_at": "\(at(20))", "title": "Fleet relay fix", "project": "AI-Fleet-Coordinator", "issues": []},
+        {"letter": "B", "generation": 1, "seat": "CX", "platform": "codex", "host": "server", "host_code": "S", "status": "active", "wake": "none", "last_seen_at": "\(at(10))", "title": "Muster panel", "project": "AI-Fleet-Coordinator", "issues": ["stale_heartbeat"]},
+        {"letter": "C", "generation": 1, "seat": "CR", "platform": "claude", "host": "mac", "host_code": "M", "status": "closed", "wake": "code-supported", "last_seen_at": "\(at(500))", "project": "muster", "issues": []},
         {"letter": "D", "generation": 1, "seat": "AG", "host": "server", "host_code": "S", "status": "closed", "wake": "code-supported", "last_seen_at": "\(at(900))", "issues": []}
         """
         let doc = try sessionsDocument(sessionsAnswer(rows: rows))
 
-        let byPlatform = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now, grouping: .byPlatform)
-        XCTAssertEqual(byPlatform.totalMatchingCount, 4)
-        XCTAssertEqual(byPlatform.groups.map(\.title), ["Claude", "Codex", "Other"])
-        XCTAssertEqual(byPlatform.groups.first?.liveCount, 1)
-        XCTAssertEqual(byPlatform.groups.first?.goneCount, 1)
-        XCTAssertEqual(byPlatform.groups.first?.seatsSummary, "CC, CR")
-        XCTAssertEqual(byPlatform.groups[1].problemCount, 1)
-        XCTAssertEqual(byPlatform.groups[1].rows.first?.issues, ["Stale heartbeat"])
+        let all = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now)
+        XCTAssertEqual(all.totalMatchingCount, 4)
+        XCTAssertEqual(all.rows.count, 4)
+        XCTAssertEqual(all.rows.map(\.title), ["Muster panel", "Fleet relay fix", "", ""])
 
-        let bySeat = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now, grouping: .bySeat)
-        XCTAssertEqual(bySeat.groups.count, 4)
+        let seatsOnly = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now, seats: ["CC", "CX"])
+        XCTAssertEqual(Set(seatsOnly.rows.map(\.seat)), ["CC", "CX"])
 
-        let flat = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now, grouping: .flat)
-        XCTAssertTrue(flat.groups.isEmpty)
+        let repoOnly = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now, repos: ["AI-Fleet-Coordinator"])
+        XCTAssertEqual(Set(repoOnly.rows.map(\.seat)), ["CC", "CX"])
+
+        let noRepo = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now, repos: [""])
+        XCTAssertEqual(noRepo.rows.map(\.seat), ["AG"])
+
+        let combined = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now, seats: ["CC", "CX"], repos: ["muster"])
+        XCTAssertTrue(combined.rows.isEmpty)
+
+        let titleSearch = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now, search: "relay")
+        XCTAssertEqual(titleSearch.rows.map(\.seat), ["CC"])
+
+        let repoSearch = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now, search: "muster")
+        XCTAssertEqual(Set(repoSearch.rows.map(\.seat)), ["CX", "CR"])
 
         let liveOnly = OperatorPanelPresentation.seatsTable(doc, status: nil, now: now, filter: .live)
         XCTAssertEqual(Set(liveOnly.rows.map(\.seat)), ["CC", "CX"])

@@ -268,8 +268,8 @@ struct OperatorSessionsDocument: Decodable, Equatable {
     }
 }
 
-/// One chat the registry holds.  The registry sends no title, topic, link or session id, and
-/// nothing here asks for one.
+/// One chat the registry holds.  The registry sends the chat's title and project so the panel
+/// can filter and search on them; it sends no topic, link or session id, and nothing asks for one.
 struct OperatorSession: Decodable, Equatable {
     /// The session letter, `A` to `ZZ`.
     let letter: String?
@@ -277,6 +277,10 @@ struct OperatorSession: Decodable, Equatable {
     let generation: Int?
     let seat: String
     let platform: String?
+    /// The chat's title, when the registry sends one.
+    let title: String?
+    /// The repo the chat works on, when the registry knows it.
+    let project: String?
     /// `mac`, `server` or `cloud`.
     let host: String?
     /// `M`, `S` or `C`.
@@ -290,7 +294,7 @@ struct OperatorSession: Decodable, Equatable {
     let issues: [String]
 
     enum CodingKeys: String, CodingKey {
-        case letter, generation, seat, platform, host, status, wake, issues
+        case letter, generation, seat, platform, title, project, host, status, wake, issues
         case hostCode = "host_code"
         case registeredAtText = "registered_at"
         case lastSeenAtText = "last_seen_at"
@@ -306,6 +310,8 @@ struct OperatorSession: Decodable, Equatable {
         letter = container.optionalText(.letter, limit: 2)
         generation = container.optionalCount(.generation)
         platform = container.optionalText(.platform, limit: 32)
+        title = container.optionalText(.title, limit: 200)
+        project = container.optionalText(.project, limit: 120)
         host = container.optionalText(.host, limit: 12)
         hostCode = container.optionalText(.hostCode, limit: 2)
         status = container.optionalText(.status, limit: 12)
@@ -318,6 +324,7 @@ struct OperatorSession: Decodable, Equatable {
 
     init(
         seat: String, letter: String? = nil, generation: Int? = nil, platform: String? = nil,
+        title: String? = nil, project: String? = nil,
         host: String? = nil, hostCode: String? = nil, status: String? = nil, wake: String? = nil,
         registeredAt: String? = nil, lastSeenAt: String? = nil, issues: [String] = []
     ) {
@@ -325,6 +332,8 @@ struct OperatorSession: Decodable, Equatable {
         self.letter = letter
         self.generation = generation
         self.platform = platform
+        self.title = title
+        self.project = project
         self.host = host
         self.hostCode = hostCode
         self.status = status
@@ -619,6 +628,13 @@ final class OperatorPanelStore: ObservableObject {
     /// The one store the app uses.
     static let shared = OperatorPanelStore()
 
+    /// A test's store.  Only the panel snapshot tests set it, so their fixture reads reach the
+    /// panel the way the app's reads do;  it is nil everywhere else.
+    static var testingShared: OperatorPanelStore?
+
+    /// The store a view binds:  the test's when one is set, else the app's shared one.
+    static var active: OperatorPanelStore { testingShared ?? shared }
+
     /// How the Eavesdropper's status is read.  The default goes through the Seats panel's own
     /// store, so the two panels never run the same read twice at once.
     typealias StatusRead = @MainActor () async -> ServerEavesdropperReading
@@ -727,22 +743,6 @@ struct OperatorCell: Equatable {
     let help: String
 }
 
-/// How Seats And Chats groups its rows.
-enum OperatorSeatGrouping: String, CaseIterable, Identifiable {
-    case byPlatform
-    case bySeat
-    case flat
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .byPlatform: return "By platform"
-        case .bySeat: return "By seat"
-        case .flat: return "All rows"
-        }
-    }
-}
 
 /// Which chats Seats And Chats shows.
 enum OperatorSeatFilter: String, CaseIterable, Identifiable {
@@ -772,6 +772,10 @@ struct OperatorSeatRow: Equatable, Identifiable {
     let router: OperatorCell
     let lastSeen: String
     var platform: String = "Other"
+    /// The repo the chat works on; empty when the registry does not know it.
+    var project: String = ""
+    /// The chat's title; empty when the registry sends none.
+    var title: String = ""
     var issues: [String] = []
     /// The exact chat a test wake would address:  set only for a live chat whose seat, letter,
     /// generation and host the registry all gave.
@@ -787,15 +791,6 @@ struct OperatorSeatRow: Equatable, Identifiable {
 }
 
 /// One collapsible group of chats in Seats And Chats.
-struct OperatorSeatGroup: Equatable, Identifiable {
-    let id: String
-    let title: String
-    let liveCount: Int
-    let goneCount: Int
-    let problemCount: Int
-    let seatsSummary: String?
-    let rows: [OperatorSeatRow]
-}
 
 struct OperatorSeatsTable: Equatable {
     let rows: [OperatorSeatRow]
@@ -803,7 +798,6 @@ struct OperatorSeatsTable: Equatable {
     let moreCount: Int
     let note: String?
     var totalMatchingCount: Int = 0
-    var groups: [OperatorSeatGroup] = []
 }
 
 /// How Recent Wakes groups its rows.
@@ -1225,7 +1219,8 @@ enum OperatorPanelPresentation {
         limit: Int = seatRowLimit,
         filter: OperatorSeatFilter = .all,
         search: String = "",
-        grouping: OperatorSeatGrouping = .byPlatform
+        seats: Set<String> = [],
+        repos: Set<String> = []
     ) -> OperatorSeatsTable {
         func rank(_ session: OperatorSession) -> Int {
             switch session.status {
@@ -1261,7 +1256,7 @@ enum OperatorPanelPresentation {
 
         let needle = search.trimmingCharacters(in: .whitespacesAndNewlines)
         let matchingSessions: [(offset: Int, element: OperatorSession)]
-        if filter == .all && needle.isEmpty {
+        if filter == .all && needle.isEmpty && seats.isEmpty && repos.isEmpty {
             matchingSessions = ordered
         } else {
             matchingSessions = ordered.filter { _, session in
@@ -1275,9 +1270,15 @@ enum OperatorPanelPresentation {
                 case .live: guard state.text == "Live" else { return false }
                 case .problems: guard hasProblem else { return false }
                 }
+                guard seats.isEmpty || seats.contains(session.seat) else { return false }
+                if !repos.isEmpty {
+                    guard repos.contains(session.project ?? "") else { return false }
+                }
                 guard !needle.isEmpty else { return true }
                 let fields = [
                     session.seat,
+                    session.title ?? "",
+                    session.project ?? "",
                     letterText(letter: session.letter, generation: session.generation),
                     platformLabel(session.platform),
                     hostLabel(code: session.hostCode, host: session.host),
@@ -1300,6 +1301,8 @@ enum OperatorPanelPresentation {
                 router: cachedRouter(for: session.seat),
                 lastSeen: OperatorPanelText.relative(session.lastSeen, now: now),
                 platform: platformLabel(session.platform),
+                project: session.project ?? "",
+                title: session.title ?? "",
                 issues: cleanedIssues(for: session),
                 testTarget: session.status == "active"
                     ? OperatorWakeTarget.make(seat: session.seat, letter: session.letter,
@@ -1307,8 +1310,6 @@ enum OperatorPanelPresentation {
                     : nil
             )
         }
-        let groups = buildSeatGroups(rows: rows, grouping: grouping)
-
         var notes: [String] = []
         if document.truncated == true {
             let in_all = document.activeCount.map { " of \($0) live" } ?? ""
@@ -1318,57 +1319,10 @@ enum OperatorPanelPresentation {
             rows: rows,
             moreCount: max(0, matchingSessions.count - rows.count),
             note: notes.isEmpty ? nil : notes.joined(separator: gap),
-            totalMatchingCount: matchingSessions.count,
-            groups: groups
+            totalMatchingCount: matchingSessions.count
         )
     }
 
-    private static func buildSeatGroups(rows: [OperatorSeatRow], grouping: OperatorSeatGrouping) -> [OperatorSeatGroup] {
-        guard grouping != .flat, !rows.isEmpty else { return [] }
-        var buckets: [String: [OperatorSeatRow]] = [:]
-        for row in rows {
-            let key = grouping == .byPlatform ? row.platform : row.seat
-            buckets[key, default: []].append(row)
-        }
-        let groups = buckets.map { key, groupRows -> OperatorSeatGroup in
-            let liveCount = groupRows.filter(\.isLive).count
-            let goneCount = groupRows.filter { $0.state.text == "Gone" }.count
-            let problemCount = groupRows.filter(\.hasProblem).count
-            let detailTokens: [String] = groupRows.reduce(into: []) { acc, row in
-                let token = grouping == .byPlatform ? row.seat : row.platform
-                if !acc.contains(token) { acc.append(token) }
-            }
-            let summary: String?
-            if detailTokens.isEmpty {
-                summary = nil
-            } else if detailTokens.count <= 5 {
-                summary = detailTokens.joined(separator: ", ")
-            } else {
-                summary = detailTokens.prefix(5).joined(separator: ", ") + " +\(detailTokens.count - 5)"
-            }
-            return OperatorSeatGroup(
-                id: "\(grouping.rawValue):\(key)",
-                title: key,
-                liveCount: liveCount,
-                goneCount: goneCount,
-                problemCount: problemCount,
-                seatsSummary: summary,
-                rows: groupRows
-            )
-        }
-        return groups.sorted { lhs, rhs in
-            if (lhs.liveCount > 0) != (rhs.liveCount > 0) {
-                return lhs.liveCount > 0
-            }
-            if grouping == .byPlatform, (lhs.title == "Other") != (rhs.title == "Other") {
-                return lhs.title != "Other"
-            }
-            if lhs.liveCount != rhs.liveCount {
-                return lhs.liveCount > rhs.liveCount
-            }
-            return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
-        }
-    }
 
     // MARK: Recent wakes
 

@@ -57,9 +57,12 @@ def stamp(hours_ago: float) -> str:
     return when.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def agent(sid: str, title: str, hours_ago: float = 1) -> dict:
-    return {"session_id": sid, "title": title, "url": "https://cursor.com/agents?id=" + sid, "platform": "cursor-cloud",
-            "updated_at": stamp(hours_ago)}
+def agent(sid: str, title: str, hours_ago: float = 1, repo: str = "") -> dict:
+    row = {"session_id": sid, "title": title, "url": "https://cursor.com/agents?id=" + sid, "platform": "cursor-cloud",
+           "updated_at": stamp(hours_ago)}
+    if repo:
+        row["repo_url"] = repo
+    return row
 
 
 class Fake:
@@ -464,6 +467,27 @@ class SharedUnitSweepTests(unittest.TestCase):
             self.assertEqual(reg.lookup("cursor", "cloud", PL.SCOPE, A1)["seat"], "CURSOR")
         finally:
             reg.close_db()
+
+    def test_a_register_carries_the_repo_name_from_the_discovery_row(self) -> None:
+        self.agents[0] = agent(A1, "x", repo="https://github.com/Simple-With-Us/AI-Fleet-Coordinator")
+        CCL.sweep(self.env, discover=lambda: list(self.agents), runner=self.dm, steer=Steer(),
+                  transport=self.transport, send_dms=False)
+        flags = [item for argv in self.sent for item in argv if item.startswith("--project=")]
+        self.assertEqual(flags, ["--project=AI-Fleet-Coordinator"])
+        reg = OR.SessionRegistry(self.db)
+        try:
+            self.assertEqual(reg.lookup("cursor", "cloud", PL.SCOPE, A1)["project"],
+                             "AI-Fleet-Coordinator")
+            # The second agent names no repo:  its project stays unknown.
+            self.assertEqual(reg.lookup("cursor", "cloud", PL.SCOPE, A2)["project"], "")
+        finally:
+            reg.close_db()
+
+    def test_a_register_without_a_repo_names_no_project(self) -> None:
+        CCL.sweep(self.env, discover=lambda: list(self.agents), runner=self.dm, steer=Steer(),
+                  transport=self.transport, send_dms=False)
+        flags = [item for argv in self.sent for item in argv if item.startswith("--project=")]
+        self.assertEqual(flags, [])
 
     def test_api_only_with_no_registry_url_tries_no_other_route(self) -> None:
         with mock.patch.object(PL, "with_registry_env", side_effect=AssertionError("env file read")):
