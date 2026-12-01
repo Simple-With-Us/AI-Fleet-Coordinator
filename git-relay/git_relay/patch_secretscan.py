@@ -35,7 +35,7 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
-__all__ = ["WITHHELD", "basic_forms", "main", "redact_fields", "scan"]
+__all__ = ["WITHHELD", "basic_forms", "explain_file", "main", "redact_fields", "scan"]
 
 WITHHELD = "[withheld: secret-shaped]"
 
@@ -123,6 +123,28 @@ def _zulip_shaped(token: str) -> bool:
     )
 
 
+# OPS-1151: obviously synthetic values are not credentials.  File-aware scans
+# (scan_file) skip a generic assignment, an OpenAI/Anthropic-shaped key or a
+# bearer value whose value carries a plain dummy marker.  Real token shapes for
+# every other service, loaded credentials and private keys are unaffected, and
+# raw-message scan() keeps its conservative policy.
+_PLACEHOLDER_LABELS = frozenset(
+    {"assigned credential", "assigned secret", "Anthropic or OpenAI key", "bearer token"}
+)
+_PLACEHOLDER_WORDS = (
+    "test", "fake", "dummy", "example", "placeholder", "sample", "strip-me", "stripme",
+    "redact", "notreal", "changeme", "not-a-real", "fixture", "mock",
+)  # fmt: skip
+_PLACEHOLDER_RUN = re.compile(r"(.)\1{5,}|abcdefgh|01234567|12345678|qwertyui", re.IGNORECASE)
+
+
+def _placeholder(value: str) -> bool:
+    lowered = value.lower()
+    return any(word in lowered for word in _PLACEHOLDER_WORDS) or (
+        _PLACEHOLDER_RUN.search(value) is not None
+    )
+
+
 # Only complete, unquoted expressions after a source assignment can be nonliteral.
 # Bare identifiers, quoted values, prose and bearer headers remain secret candidates.
 # The separate routine checker fallback intentionally remains stricter.
@@ -135,6 +157,10 @@ _SOURCE_RHS = re.compile(
 # A complete, unquoted dotted identifier chain (a property access or a call
 # target) is a source expression, not a stored literal.  Bare runs, quoted
 # values, env-prefixed forms and lowercase-only chains remain candidates.
+# OPS-1151: an identifier that is indexed or called (`let token = sessions[id],`)
+# is a source expression, not a stored literal.  Only after an unquoted source
+# assignment in a source file; a bare run or quoted value stays a candidate.
+_INDEXED_RHS = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*[\[(]")
 _DOTTED_RHS = re.compile(r"[A-Za-z_$]+(?:\.[A-Za-z_$]+)+(?= *[;(),\n]| *\r?$)")
 
 
@@ -229,6 +255,8 @@ def _source_assignment(text: str, match: re.Match[str], source_file: bool = Fals
         if not labeled_arg:
             return False
     if _SOURCE_RHS.match(text, start) is not None:
+        return True
+    if source_file and assignment is not None and _INDEXED_RHS.match(text, start) is not None:
         return True
     chain = _DOTTED_RHS.match(text, start)
     if chain is None:
@@ -337,11 +365,13 @@ def _scan(
     known: Iterable[str],
     source_spans: frozenset[tuple[int, int]],
     source_file: bool = False,
+    placeholders: bool = False,
 ) -> str | None:
     for value in known:
         if value and len(value) >= 8 and value in text:
             return "a loaded credential"
     for label, pattern in _PATTERNS:
+        waive = placeholders and label in _PLACEHOLDER_LABELS
         if "value" in pattern.groupindex:
             for match in pattern.finditer(text):
                 if _source_assignment(text, match, source_file):
@@ -351,6 +381,11 @@ def _scan(
                     and match.span("value") in source_spans
                 ):
                     continue
+                if waive and _placeholder(match.group("value")):
+                    continue
+                return label
+        elif waive:
+            if any(not _placeholder(m.group().split()[-1]) for m in pattern.finditer(text)):
                 return label
         elif pattern.search(text):
             return label
@@ -514,6 +549,17 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
     import hashlib
 
     key = (repo, path, hashlib.sha256(text.encode("utf-8")).hexdigest())
+    granted = _override_for(*key)
+    if granted is not None:
+        known = tuple(known)
+        if not any(value and value in text for value in known) and _PRIVATE_KEY_BODY.search(text) is None:
+            import sys
+
+            print(
+                f"scan override used: {repo} {path} sha256 {key[2][:16]} granted_by={granted['granted_by']}",
+                file=sys.stderr,
+            )
+            return None
     if key in _REVIEWED_PUBLIC_INTEGRITIES:
         known = tuple(known)
         for value in known:
@@ -526,7 +572,7 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
         # Language-aware classification, not a file/path or digest waiver.
         # Only validated Python syntax can contribute non-secret source spans.
         spans = _python_source_value_spans(text) if path.endswith(".py") else frozenset()
-        return _scan(text, known, spans, path.lower().endswith(_SOURCE_SUFFIXES))
+        return _scan(text, known, spans, path.lower().endswith(_SOURCE_SUFFIXES), True)
     for value in known:
         if value and value in text:
             return "a loaded credential"
@@ -550,6 +596,95 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
     if any(_zulip_shaped(match.group()) for match in _ZULIP_SHAPED.finditer(text)):
         return "a Zulip-shaped API key"
     return None
+
+
+# OPS-1151 override.  A host-side file named by SCAN_OVERRIDES_FILE (never a seat
+# input, never in a repo) lists exact (repo, path, sha256) entries a host admin has
+# approved, each with granted_by, reason and an expiry date.  A match waives every
+# finding in that exact file content except a loaded credential and a private key
+# block, and each use is written to stderr as one visible "scan override used" line.
+# A missing, unreadable or malformed file means no override.
+def _override_for(repo: str, path: str, digest: str, today: str | None = None) -> dict | None:
+    import datetime
+    import json
+    import os
+
+    name = os.environ.get("SCAN_OVERRIDES_FILE", "")
+    if not name:
+        return None
+    try:
+        with open(name, encoding="utf-8") as fh:
+            rows = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    today = today or datetime.date.today().isoformat()
+    for row in rows if isinstance(rows, list) else []:
+        if (
+            isinstance(row, dict)
+            and row.get("repo") == repo
+            and row.get("path") == path
+            and row.get("sha256") == digest
+            and isinstance(row.get("expires"), str)
+            and row["expires"] >= today
+            and row.get("granted_by")
+            and row.get("reason")
+        ):
+            return row
+    return None
+
+
+_WHY = {
+    "assigned credential": "an ALL-CAPS name ending SECRET, TOKEN, PASSWORD or API_KEY is assigned a 16+ character literal",
+    "assigned secret": "a name like api_key, secret, token or password is assigned a 16+ character literal",
+    "Anthropic or OpenAI key": "a value shaped like an OpenAI or Anthropic key (sk- plus 20+ characters)",
+    "bearer token": "an Authorization header carries a literal value, not a variable name",
+    "a Zulip-shaped API key": "a 32-character mixed-case alphanumeric string, the shape of a Zulip key",
+    "a loaded credential": "the text contains a credential value this process has loaded",
+    "private key block": "a PEM private key block with key material",
+}
+
+
+def _locate(text: str, label: str, source_file: bool) -> int | None:
+    """The 1-based line of the first finding with this label, never its text."""
+    for name, pattern in _PATTERNS:
+        if name != label:
+            continue
+        for match in pattern.finditer(text):
+            if "value" in pattern.groupindex:
+                if _source_assignment(text, match, source_file):
+                    continue
+                if label in _PLACEHOLDER_LABELS and _placeholder(match.group("value")):
+                    continue
+            elif label in _PLACEHOLDER_LABELS and _placeholder(match.group().split()[-1]):
+                continue
+            return text.count("\n", 0, match.start()) + 1
+    return None
+
+
+def explain_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str | None:
+    """None when the file passes; else one line saying where, which rule, why and how to proceed.
+
+    The matched value is never printed.  The line number can be missing for a
+    reviewed-fixture mismatch or a loaded credential.
+    """
+    import hashlib
+
+    label = scan_file(repo, path, text, known)
+    if label is None:
+        return None
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    line = _locate(text, label, path.lower().endswith(_SOURCE_SUFFIXES))
+    where = f"{path}:{line}" if line else path
+    why = _WHY.get(label, "the scanner matched a credential shape")
+    how = (
+        "If the value is a real credential, remove it and rotate it. If it is a synthetic fixture, "
+        "make the value obviously fake (contain test, dummy, example or a run like abcdefgh) or read it "
+        "from the environment. If this is a wrong block, a host admin can add an exact override for "
+        f"{repo} {path} sha256 {digest[:16]} (SCAN_OVERRIDES_FILE: granted_by, reason, expires)."
+    )
+    if label in ("a loaded credential", "private key block"):
+        how = "This category cannot be overridden. Remove the value and rotate the credential."
+    return f"secret scan refused {where} [{label}]: {why}. {how}"
 
 
 def basic_forms(email: str, key: str) -> list[str]:
