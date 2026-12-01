@@ -63,6 +63,30 @@ const SECRET_PATTERNS = [
 ];
 const ZULIP_SHAPED_RE = /(?<![A-Za-z0-9])[A-Za-z0-9]{32}(?![A-Za-z0-9])/g;
 
+// OPS-1151: an inline `scan:allow(reason)` on the flagged line or the line
+// above waives that match, for every kind, like secretscan.py and the MCP
+// copy.  Each use is logged (kind and line, never the value) and sent once per
+// scan to a notifier the Worker entry registers.
+const ALLOW_MARKER = /scan:allow\(\s*\S[^)]*\)/;
+let overrideNotifier = null;
+let overrideEvents = null;
+
+export function setScanOverrideNotifier(fn) {
+  overrideNotifier = typeof fn === "function" ? fn : null;
+}
+
+function overrideAllowed(text, pos, label) {
+  const start = text.lastIndexOf("\n", pos - 1) + 1;
+  const prev = start ? text.lastIndexOf("\n", start - 2) + 1 : 0;
+  const nl = text.indexOf("\n", pos);
+  const window = text.slice(prev, nl < 0 ? text.length : nl);
+  if (!ALLOW_MARKER.test(window)) return false;
+  const line = text.slice(0, pos).split("\n").length;
+  console.warn(`scan override used: ${label} at line ${line} (reason is in the text)`);
+  if (overrideEvents) overrideEvents.push({ label, line });
+  return true;
+}
+
 /**
  * The kind of secret in `text`, or null.
  *
@@ -71,13 +95,33 @@ const ZULIP_SHAPED_RE = /(?<![A-Za-z0-9])[A-Za-z0-9]{32}(?![A-Za-z0-9])/g;
  */
 export function scanForCredential(text) {
   if (typeof text !== "string" || !text) return null;
+  const outer = overrideEvents;
+  const events = (overrideEvents = []);
+  try {
+    return scanInner(text);
+  } finally {
+    overrideEvents = outer;
+    if (events.length && overrideNotifier) {
+      try {
+        overrideNotifier({ kind: "scan:allow", overrides: events });
+      } catch (error) {
+        console.warn(`scan override notifier failed: ${error && error.name}`);
+      }
+    }
+  }
+}
+
+function scanInner(text) {
   for (const [kind, pattern] of SECRET_PATTERNS) {
-    if (pattern.test(text)) return kind;
+    const all = new RegExp(pattern.source, pattern.flags.replace("g", "") + "g");
+    for (const match of text.matchAll(all)) {
+      if (!overrideAllowed(text, match.index, kind)) return kind;
+    }
   }
   for (const match of text.matchAll(ZULIP_SHAPED_RE)) {
     const token = match[0];
     if (/[A-Z]/.test(token) && /[a-z]/.test(token) && /[0-9]/.test(token)) {
-      return "a Zulip-shaped API key";
+      if (!overrideAllowed(text, match.index, "a Zulip-shaped API key")) return "a Zulip-shaped API key";
     }
   }
   return null;
