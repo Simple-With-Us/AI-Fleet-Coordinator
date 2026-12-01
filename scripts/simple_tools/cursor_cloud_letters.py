@@ -204,8 +204,7 @@ def project_of(agent: Mapping[str, Any]) -> str:
     if not isinstance(url, str):
         return ""
     name = url.rstrip("/").rsplit("/", 1)[-1]
-    if name.endswith(".git"):
-        name = name[:-4]
+    name = name.removesuffix(".git")
     return PL.clean_project(name)
 
 

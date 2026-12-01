@@ -1129,9 +1129,7 @@ def _register_api(
         }
     carried = ({"title": title} if title else {}) | ({"project": project} if project else {})
     if carried and out.get("outcome") in ("resumed", "reopened"):
-        updated = _call_api(
-            env, "update", {**_api_identity(args, sid), **carried}, timeout=timeout
-        )
+        updated = _call_api(env, "update", {**_api_identity(args, sid), **carried}, timeout=timeout)
         error = _api_error(updated)
         if error is not None:
             return error
@@ -1710,7 +1708,13 @@ class Chat:
             return {"error": "the registry call failed (%s)" % type(exc).__name__}
 
     def _registry(
-        self, op: str, title: str, parent: str, issues: str = "", timeout: int = 0, project: str = ""
+        self,
+        op: str,
+        title: str,
+        parent: str,
+        issues: str = "",
+        timeout: int = 0,
+        project: str = "",
     ) -> dict[str, Any]:
         if not self.location:
             return {"error": NO_LOCATION}

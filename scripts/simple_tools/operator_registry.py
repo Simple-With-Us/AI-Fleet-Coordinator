@@ -4026,7 +4026,7 @@ def issue_census(db_path: str) -> list[dict[str, Any]]:
         registry.close_db()
 
 
-from .issue_verify import MAX_ISSUE_NUMBER, IssueUnverified  # noqa: E402
+from .issue_verify import MAX_ISSUE_NUMBER, IssueUnverified
 
 
 def bind_issue(
