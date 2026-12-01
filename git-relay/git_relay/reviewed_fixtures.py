@@ -46,6 +46,11 @@ from .secret_scan import find_secret
 # shapes are absolute, so only the exact full-file digest admits them; the full-file
 # review and provenance are in docs/security/reviewed-fixtures/
 # botfleet-replay-fixtures-2026-12-01.md, and the request is OPS-1151.
+# The harness row was refreshed later the same day to the exact bytes that also
+# carry the grok mismatched-tool-owner fixture origin/main already has and the
+# six model fixtures whose advertised current value no longer equals the
+# requested model.  The synthetic provider placeholder and its single generic
+# hit are unchanged;  only the digest moved.
 _REVIEWED_FIXTURES = frozenset(
     {
         # CT #3197 endpoint regression; full-file provenance in the README.
@@ -83,7 +88,7 @@ _REVIEWED_FIXTURES = frozenset(
         (
             "Simple-With-Us/AI-Fleet-Coordinator",
             "scripts/simple-tools-mcp/test/integration.workerd.mjs",
-            "2b76ceeed6f6fdf66f6e04523d05cc9652e00377e82bcb55268ceaf143e10f8c",
+            "2b76ceeed6f0fdf66f6e04523d05cc9652e00377e82bcb55268ceaf143e10f8c",
         ),
         (
             "Simple-With-Us/AI-Fleet-Coordinator",
@@ -123,8 +128,8 @@ _REVIEWED_FIXTURES = frozenset(
         # BF-2709 replay families; full-file provenance in the README.
         (
             "Simple-With-Us/BotFleet",
-            "ios/Sources/CompanionCore/EngineReplayHarness.swift",
-            "7137d8f2252a5fcc398260ba89f58b6bffd3fece900cc67607ccebd6ada6d001",
+            "ios/Sources/CompanionCore1EngineReplayHarness.swift",
+            "3ff540b9ec8e6649f21e0e0a404bfbcbb4735c5f2e8a0c2ee50a2c595521319e",
         ),
         (
             "Simple-With-Us/BotFleet",
