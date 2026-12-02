@@ -2013,7 +2013,7 @@
           "expected": {
             "description": "The fleet-lane-map block in ~/.kimi-code/AGENTS.md matches the installer template",
             "present": true,
-            "sha256": "5cbec9cfad00196aba08d1e426d6e991b4df68bc1aa61e0289834e4b827fd353"
+            "sha256": "ca6ee1808cbb409bf55c19e2d3146f86e2c25d7f074d6037da2c896c429319ce"
           },
           "id": "kimi-instructions-lane-map",
           "kind": "instructions",
