@@ -154,13 +154,13 @@ class RunTests(unittest.TestCase):
         self.assertIn("RuntimeError", text)
         self.assertNotIn("secret-value-in-message", text)
 
-    def test_missing_pair_for_a_seat_is_a_failure_not_a_crash(self):
+    def test_missing_pair_for_a_seat_is_a_warning_not_a_failed_run(self):
         def partial(project, folder, env, names=None):
             return {"LINEAR_BF_TRADER_CLIENT_ID": "x", "LINEAR_BF_TRADER_CLIENT_SECRET": "y"}
 
         code = U.run(self.args("--apply"), env=self.env, post=fake_post, fetch=partial)
-        self.assertEqual(code, 1)
-        self.assertTrue(json.load(open(self.status))["results"]["AG"].startswith("failed"))
+        self.assertEqual(code, 0)
+        self.assertTrue(json.load(open(self.status))["results"]["AG"].startswith("warning"))
 
     def test_empty_cache_dir_is_refused_not_a_quiet_success(self):
         empty = os.path.join(self.d, "empty")
