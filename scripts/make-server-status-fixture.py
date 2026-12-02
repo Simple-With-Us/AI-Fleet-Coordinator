@@ -52,7 +52,21 @@ REPORT_SECTIONS = {
     "resourcePolicy": dict,
     "collection": dict,
     "hostConfig": list,
+    "coolifySettings": dict,
 }
+# The fields the settings section may carry:  the collector writes a closed set,
+# and a field this script has not been told about is refused like any other.
+COOLIFY_SETTINGS_FIELDS = (
+    "server",
+    "uuid",
+    "concurrentBuilds",
+    "expectedConcurrentBuilds",
+    "concurrentBuildsDrift",
+    "deploymentQueueLimit",
+    "dockerCleanupThreshold",
+    "diskUsageNotificationThreshold",
+    "dynamicTimeout",
+)
 REQUIRED_SECTIONS = ("schemaVersion", "tool", "host", "coolify", "processes", "files")
 # The fields each row may carry.  The ones that hold a string to replace are named on their own.
 ROW_FIELDS = {
@@ -192,6 +206,23 @@ def validate_report(report):
     revision = (report.get("resourcePolicy") or {}).get("policyRevision")
     if revision is not None and not isinstance(revision, str):
         raise ValueError("resourcePolicy.policyRevision must be a string")
+    settings = report.get("coolifySettings") or {}
+    for field in sorted(set(settings) - set(COOLIFY_SETTINGS_FIELDS)):
+        raise ValueError("coolifySettings.%s is not a field this script knows" % field)
+    for field in ("server", "uuid"):
+        if field in settings and not isinstance(settings[field], str):
+            raise ValueError("coolifySettings.%s must be a string" % field)
+    for field in COOLIFY_SETTINGS_FIELDS:
+        if field in ("server", "uuid", "concurrentBuildsDrift"):
+            continue
+        if field in settings and (
+            not isinstance(settings[field], int) or isinstance(settings[field], bool)
+        ):
+            raise ValueError("coolifySettings.%s must be a whole number" % field)
+    if "concurrentBuildsDrift" in settings and not isinstance(
+        settings["concurrentBuildsDrift"], bool
+    ):
+        raise ValueError("coolifySettings.concurrentBuildsDrift must be true or false")
 
 
 class Tokens:
@@ -371,6 +402,13 @@ def sanitize_report(report):
         if policy.get("policyRevision"):
             policy["policyRevision"] = "a" * 64
         result["resourcePolicy"] = policy
+    if isinstance(report.get("coolifySettings"), dict):
+        settings = dict(report["coolifySettings"])
+        if settings.get("uuid"):
+            settings["uuid"] = tokens.token("uuid", settings["uuid"])
+        if settings.get("server"):
+            settings["server"] = STAND_IN_MACHINE
+        result["coolifySettings"] = settings
     return result
 
 
