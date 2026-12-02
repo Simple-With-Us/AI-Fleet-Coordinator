@@ -41,7 +41,7 @@ Stuck records also slowed real ones:  the drain takes one due record per pass in
 What changed:
 
 - The current-note read falls back to the creation date, and accepts a note with neither.  Its revision still covers the title and body, which is what proves the read stable.
-- The read says `coding-note-not-in-coding` when the Coding folder holds no note with the id.  The delivery treats that as retryable for 4 attempts (about 7.5 minutes of backoff), then retires the record with a `source-gone` receipt (`note_outbox.SourceGone`).  A later write or metadata change queues the note again.
+- The read says `coding-note-not-in-coding` when the Coding folder holds no note with the id.  The delivery treats that as retryable.  The outbox counts such reads in a row (`gone_reads`, reset by any other outcome), and after 5 of them, at least 7.5 minutes of backoff apart, it retires the record with a `source-gone` receipt (`note_outbox.GONE_AFTER_READS`).  Retiring also drops the note's Coding fingerprint, so a note that comes back unchanged is queued again by the next reconcile, as is one that is written or changed.
 - A gitleaks or scanner refusal is a permanent `note-secret-gate-refused`, which the drain skips until the note changes.  A missing `gitleaks` is a retryable `note-secret-gate-unavailable`, so a PATH problem never parks a note for good.
 - The runner's summary counts `source_gone`.
 

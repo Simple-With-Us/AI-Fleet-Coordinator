@@ -69,16 +69,13 @@ class DeliveryInProgress(OutboxError):
         super().__init__("delivery-in-progress")
 
 
-class SourceGone(OutboxError):
-    """The Coding folder no longer holds the note, over several attempts (AFC-940).
-
-    Deleted, moved and temporary-id notes have nothing to deliver, so the record is
-    retired with a ``source-gone`` receipt instead of being retried forever.  A later write
-    or a metadata change in Coding queues the note again.
-    """
-
-    def __init__(self):
-        super().__init__("note-not-in-coding")
+# A record whose note the Coding folder has not held for this many reads in a row is
+# retired with a ``source-gone`` receipt (AFC-940).  Deleted, moved and temporary-id notes
+# have nothing to deliver.  Any other outcome resets the count, and the backoff between
+# the reads makes the run at least 7.5 minutes long, so a passing glitch never retires a
+# live note.  Retiring also forgets the note's Coding fingerprint, so a note that comes
+# back to Coding unchanged is queued again by the next reconcile.
+GONE_AFTER_READS = 5
 
 
 def _backoff(attempts):
@@ -198,6 +195,7 @@ def _pending_record(name, record):
         "state",
         "failure_code",
         "delivery_state",
+        "gone_reads",
     }
     if not isinstance(record, dict) or set(record) - allowed or record.get("schema") != 2:
         raise OutboxError("invalid-outbox-record")
@@ -209,9 +207,10 @@ def _pending_record(name, record):
         value = record.get(field, 0)
         if type(value) not in (float, int) or not math.isfinite(value) or value < 0:
             raise OutboxError("invalid-outbox-record")
-    attempts = record.get("attempts", 0)
-    if type(attempts) is not int or not 0 <= attempts <= 1000:
-        raise OutboxError("invalid-outbox-record")
+    for field in ("attempts", "gone_reads"):
+        value = record.get(field, 0)
+        if type(value) is not int or not 0 <= value <= 1000:
+            raise OutboxError("invalid-outbox-record")
     return record
 
 
@@ -456,14 +455,10 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                     continue
                 failure = None
                 in_progress = False
-                gone = False
                 try:
                     verified = deliver(record) is True
                 except DeliveryInProgress:
                     in_progress = True
-                    verified = False
-                except SourceGone:
-                    gone = True
                     verified = False
                 except Exception as error:
                     failure = delivery_failure(error)
@@ -473,6 +468,9 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                     if not latest or latest.get("version") != record.get("version"):
                         result["superseded"] += 1
                         continue
+                    gone_reads = 0
+                    if failure is not None and failure.code == "note-not-in-coding":
+                        gone_reads = int(latest.get("gone_reads", 0)) + 1
                     if verified:
                         # Receipt first: a crash before unlink retries an idempotent canonical upsert.
                         _atomic(
@@ -489,7 +487,10 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                         os.unlink(name, dir_fd=directory)
                         os.fsync(directory)
                         result["verified"] += 1
-                    elif gone:
+                    elif gone_reads >= GONE_AFTER_READS:
+                        # Forget the note's Coding fingerprint first, so a note that comes
+                        # back unchanged differs from what reconcile remembers.
+                        _forget_fingerprint(directory, record["doc_id"])
                         _atomic(
                             directory,
                             "receipt-" + name,
@@ -517,6 +518,11 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                             update["failure_code"] = failure.code
                             update["delivery_state"] = failure.category
                             result[failure.category] = result.get(failure.category, 0) + 1
+                        # Only reads in a row count toward retiring a gone note.
+                        if gone_reads:
+                            update["gone_reads"] = gone_reads
+                        else:
+                            update.pop("gone_reads", None)
                         _atomic(directory, name, update)
                         result["pending"] += 1
         except BlockingIOError:
@@ -526,6 +532,20 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
             result["pending"] += 1
             result["item_failed"] = result.get("item_failed", 0) + 1
     return result
+
+
+def _forget_fingerprint(directory, doc_id):
+    """Drop one note from the Coding metadata baseline, with the spool lock held."""
+    name = "coding-metadata.json"
+    maximum = 2 * 1024 * 1024
+    state = _read(directory, name, maximum=maximum)
+    if state is None:
+        return
+    fingerprints = state.get("fingerprints") if isinstance(state, dict) else None
+    if not isinstance(fingerprints, dict):
+        raise OutboxError("coding-metadata-state-invalid")
+    if fingerprints.pop(doc_id, None) is not None:
+        _atomic(directory, name, state, maximum=maximum)
 
 
 def _lease(root, name, record, stamp):

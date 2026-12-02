@@ -23,10 +23,6 @@ from .core import FleetRagError, content_hash, eprint, now_ms
 from .ingest import STATE_PATH, IngestLock, IngestLocked, load_state, process_group
 from .notes_export import NotesUnavailable, html_to_text, strip_title_line
 
-# A queued note the Coding folder has not held for this many earlier attempts is retired
-# (AFC-940).  The outbox backs off 30, 60, 120 and 240 s between them.
-GONE_AFTER_ATTEMPTS = 4
-
 MIN_BODY = 20  # matches iter_apple_notes
 DEFAULT_LOCK_TIMEOUT_S = 120.0  # wait for nightly ingest.lock before deferring (AFC-685)
 
@@ -207,10 +203,8 @@ def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None, 
         except NotesUnavailable as error:
             if str(error) != "coding-note-not-in-coding":
                 raise
-            # Retire the record only once the note has stayed out of Coding across the
-            # backoff (about 7.5 minutes), so a passing Notes glitch never drops an update.
-            if int(record.get("attempts", 0)) >= GONE_AFTER_ATTEMPTS:
-                raise note_outbox.SourceGone() from None
+            # The outbox counts these reads in a row and retires the record after
+            # note_outbox.GONE_AFTER_READS of them (AFC-940).
             raise note_outbox.DeliveryError("retryable", "note-not-in-coding") from None
         if (
             not isinstance(snapshot, dict)
@@ -293,8 +287,6 @@ def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None, 
         if stopped.progress:
             raise note_outbox.DeliveryInProgress() from None
         raise note_outbox.DeliveryError("retryable", "delivery-budget-exhausted") from None
-    except note_outbox.SourceGone:
-        raise
     except Exception as error:
         raise note_outbox.delivery_failure(error) from None
 

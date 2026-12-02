@@ -498,35 +498,53 @@ class StuckRecordTests(unittest.TestCase):
         from fleet_rag import notes_export
         return mock.Mock(side_effect=notes_export.NotesUnavailable('coding-note-not-in-coding'))
 
-    def test_gone_note_retries_through_the_backoff_then_retires(self):
-        record = {'schema': 2, 'doc_id': 'note/ABC/ICNote/p1', 'attempts': note_upsert.GONE_AFTER_ATTEMPTS - 1}
+    def test_gone_note_is_a_retryable_failure_whatever_its_attempts(self):
         with mock.patch.object(note_upsert.core, 'load_config') as config:
-            with self.assertRaises(box.DeliveryError) as raised:
-                note_upsert.deliver_queued_note(record, read_current=self._gone_reader())
-            self.assertEqual((raised.exception.category, raised.exception.code), ('retryable', 'note-not-in-coding'))
-            record['attempts'] = note_upsert.GONE_AFTER_ATTEMPTS
-            with self.assertRaises(box.SourceGone):
-                note_upsert.deliver_queued_note(record, read_current=self._gone_reader())
+            for attempts in (0, 50):
+                record = {'schema': 2, 'doc_id': 'note/ABC/ICNote/p1', 'attempts': attempts}
+                with self.assertRaises(box.DeliveryError) as raised:
+                    note_upsert.deliver_queued_note(record, read_current=self._gone_reader())
+                self.assertEqual((raised.exception.category, raised.exception.code), ('retryable', 'note-not-in-coding'))
         config.assert_not_called()
 
-    def test_drain_retires_a_gone_note_and_moves_on(self):
-        receipts = [box.enqueue_id(document(name=name).doc_id, root=self.root, now=100) for name in ('p1', 'p2')]
-        first, second = sorted(receipts, key=lambda receipt: receipt['key'])
-        first_doc = self.pending(first)['doc_id']
+    def _drain_once(self, deliver, now):
+        return box.drain(deliver, root=self.root, now=now, limit=1)
 
-        def deliver(record):
-            if record['doc_id'] == first_doc:
-                raise box.SourceGone()
-            return True
+    def test_only_gone_reads_in_a_row_retire_a_record(self):
+        queued = box.enqueue_id(document().doc_id, root=self.root, now=100)
+        gone = mock.Mock(side_effect=box.DeliveryError('retryable', 'note-not-in-coding'))
+        locked = mock.Mock(side_effect=box.DeliveryError('retryable', 'delivery-http-retryable'))
+        now = 100
+        # Many earlier failures of another kind never count toward retiring the note.
+        for _ in range(6):
+            self._drain_once(locked, now); now += 4000
+        self._drain_once(gone, now); now += 4000
+        self.assertEqual((self.pending(queued)['gone_reads'], self.pending(queued)['attempts']), (1, 7))
+        # Another outcome resets the run.
+        self._drain_once(locked, now); now += 4000
+        self.assertNotIn('gone_reads', self.pending(queued))
+        for _ in range(box.GONE_AFTER_READS - 1):
+            self._drain_once(gone, now); now += 4000
+        self.assertEqual(self.pending(queued)['gone_reads'], box.GONE_AFTER_READS - 1)
+        result = self._drain_once(gone, now)
+        self.assertEqual((result['source_gone'], result['pending']), (1, 0))
+        self.assertFalse((self.root / (queued['key'] + '.json')).exists())
+        receipt = json.loads((self.root / ('receipt-' + queued['key'] + '.json')).read_text())
+        self.assertEqual((receipt['state'], receipt['doc_id']), ('source-gone', document().doc_id))
 
-        result = box.drain(deliver, root=self.root, now=100, limit=2)
-        self.assertEqual((result['source_gone'], result['verified'], result['pending']), (1, 1, 0))
-        self.assertFalse((self.root / (first['key'] + '.json')).exists())
-        receipt = json.loads((self.root / ('receipt-' + first['key'] + '.json')).read_text())
-        self.assertEqual((receipt['state'], receipt['doc_id']), ('source-gone', first_doc))
-        # A later write queues the note again.
-        box.enqueue_id(first_doc, root=self.root, now=200)
-        self.assertEqual(self.pending(first)['attempts'], 0)
+    def test_a_retired_note_that_returns_unchanged_is_queued_again(self):
+        row = {'id': 'x-coredata://ABC/ICNote/p1', 'name': 'Note', 'modified': '2026-12-01T10:00:00', 'created': ''}
+        other = dict(row, id='x-coredata://ABC/ICNote/p2')
+        self.assertTrue(box.reconcile_coding(root=self.root, metadata_reader=lambda: [row, other])['baseline_only'])
+        queued = box.enqueue_id(document().doc_id, root=self.root, now=100)
+        gone = mock.Mock(side_effect=box.DeliveryError('retryable', 'note-not-in-coding'))
+        now = 100
+        for _ in range(box.GONE_AFTER_READS):
+            self._drain_once(gone, now); now += 4000
+        self.assertFalse((self.root / (queued['key'] + '.json')).exists())
+        result = box.reconcile_coding(root=self.root, metadata_reader=lambda: [row, other])
+        self.assertEqual((result['changed'], result['queued']), (1, 1))
+        self.assertEqual(self.pending(queued)['doc_id'], document().doc_id)
 
     def test_secret_gate_refusal_is_permanent_and_stops_retrying(self):
         from fleet_rag import scrub
