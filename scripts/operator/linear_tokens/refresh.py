@@ -33,7 +33,9 @@ SEAT_SCOPES = {"DUET": "read,write,app:assignable", "BF-TRADER": "read,write,app
 REQUIRED_SCOPES = frozenset({"read", "write"})
 REFRESH_MARGIN_DAYS = 10
 # Skipped on purpose:  MA has an owner-approved replacement lock and a narrower scope.
-SKIP_SEATS = frozenset({"MA"})
+# BF-BUILDER is a retired seat with no client credentials.
+SKIP_SEATS = frozenset({"MA", "BF-BUILDER"})
+NO_CREDENTIALS = "no client credentials for seat "
 # The seat whose Linear app the nightly fleet RAG ingest reads Linear as.  Owner decision
 # 2026-11-28 ("Both"): the Operator owns the identity.  GB-ORACLE owns the ingest (its alerts
 # are tagged GB-ORACLE) and scripts/fleet_rag/nightly_job.py already accepts that pair.
@@ -71,7 +73,7 @@ def mint(seat, loader, post=default_post):
     seat = seat_code(seat)
     cid, secret = loader(seat)
     if not cid or not secret:
-        raise LinearTokenError("no client credentials for seat " + seat)
+        raise LinearTokenError(NO_CREDENTIALS + seat)
     body = urllib.parse.urlencode(
         {
             "grant_type": "client_credentials",
@@ -159,6 +161,8 @@ def refresh_seat(seat, cache_dir, loader, post=default_post, now=None):
     try:
         record = mint(seat, loader, post)
     except LinearTokenError as e:
+        if str(e).startswith(NO_CREDENTIALS):
+            return "warning:" + str(e)  # an unregistered seat is reported, not a failed run
         return "failed:" + str(e) + ("" if e.status is None else " (HTTP %d)" % e.status)
     except Exception as e:  # a loader or transport error must not abort the batch
         # Only the exception type is reported: its message could carry a credential.
