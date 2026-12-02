@@ -3,7 +3,7 @@
 # Cron tick every 2 min (/etc/cron.d/fleet-disk-guardrail); the script self-throttles full checks:
 #   normal tier: every 15 min | warning tier: every 5 min | critical tier: every tick.
 # Tiers: warning = >=80% or avail <40G; critical = >=90% or avail <20G, for root and the fleet volume
-# /mnt/fleet-extra (AFC-577);  /tmp (a 16G tmpfs) by percent only.
+# the fleet volume (AFC-577);  /tmp (a 16G tmpfs) by percent only.
 # Born 2026-10-29: B2 daily upload cap -> UM Litestream compaction retry storm -> staging +48G -> root 100%, no alert fired.
 # Alerts always log to /root/.fleet-disk-guardrail/alerts.log. They post to Zulip #alerts (topic host-disk-guardrail)
 # ONLY when the Operator bot credential /root/.zuliprc-operator exists (identity rule 2026-10-29: never post as another
@@ -11,7 +11,7 @@
 # v3 (OPS-1155): every alert now also names what grew.  Each full check records sizes of a short list of directories
 # (cheap set every check, the slow set about hourly in the background) under $STATE/growth, and an alert quotes the
 # biggest growers between the newest and an older snapshot.  No full-disk walk.  `fleet-disk-guardrail.sh --growth
-# [root|/mount]` prints the same report by hand.  Source of truth: AI-Fleet-Coordinator scripts/hetzner/fleet-disk-guardrail.sh.
+# [root|volume|/mount]` prints the same report by hand.  Source of truth: AI-Fleet-Coordinator scripts/hetzner/fleet-disk-guardrail.sh.
 # Who is tagged (owner, Oct 29 2026, AFC-577; AI-Fleet-Coordinator docs/HOUSEKEEPER.md, Alert Tiers): a mild resource
 # issue (warning tier, Litestream staging, replication errors) tags BF-Housekeeper and GB-Housekeeper (and Jay, as
 # before); the critical tier of any watched filesystem, almost out of space, tags @all and then DMs Jay why, as the @all rule requires.
@@ -20,15 +20,17 @@ STATE=${GUARDRAIL_STATE:-/root/.fleet-disk-guardrail}
 mkdir -p "$STATE"
 ZRC=${GUARDRAIL_ZRC:-/root/.zuliprc-operator}
 NOW=$(date +%s)
+# The fleet volume's path is host configuration (FLEET_SERVER_VOLUME, set in /etc/profile.d/60-fleet-server-roots.sh, which cron does not read), never written in this repository.
+FLEET_VOL=${FLEET_SERVER_VOLUME:-$(sh -c '. /etc/profile.d/60-fleet-server-roots.sh >/dev/null 2>&1; printf %s "${FLEET_SERVER_VOLUME:-}"' 2>/dev/null)}
 # ---- Growth attribution (OPS-1155) ---------------------------------------------------------------------------------
 GROWTH_DIR="${GUARDRAIL_GROWTH_DIR:-$STATE/growth}"
 GROWTH_MIN_MB=${GUARDRAIL_GROWTH_MIN_MB:-512}          # a directory must grow by at least this to be named
 GROWTH_BASE_AGE=${GUARDRAIL_GROWTH_BASE_AGE:-1800}     # compare against a snapshot at least this old when there is one
 GROWTH_KEEP_MIN=${GUARDRAIL_GROWTH_KEEP_MIN:-1440}     # snapshots older than this are deleted
 GROWTH_SLOW_EVERY=${GUARDRAIL_GROWTH_SLOW_EVERY:-3600}
-FAST_DIRS=${GUARDRAIL_FAST_DIRS:-"/var/lib/docker/volumes /var/lib/docker/containers /var/log /data /root /mnt/fleet-extra/backups"}
-SLOW_DIRS=${GUARDRAIL_SLOW_DIRS:-"/home /var/lib/containerd /opt /usr /mnt/fleet-extra/apps"}
-USED_MOUNTS=${GUARDRAIL_USED_MOUNTS:-"/ /mnt/fleet-extra"}
+FAST_DIRS=${GUARDRAIL_FAST_DIRS:-"/var/lib/docker/volumes /var/lib/docker/containers /var/log /data /root ${FLEET_VOL:+$FLEET_VOL/backups}"}
+SLOW_DIRS=${GUARDRAIL_SLOW_DIRS:-"/home /var/lib/containerd /opt /usr ${FLEET_VOL:+$FLEET_VOL/apps}"}
+USED_MOUNTS=${GUARDRAIL_USED_MOUNTS:-"/ $FLEET_VOL"}
 growth_dirs() { # $1=dir list, $2=output file (appended), $3=seconds each du may take: "path<TAB>MB" for each child, the directory's own total left out
   local d
   for d in $1; do
@@ -51,7 +53,9 @@ growth_snapshot() { # $1=fast|slow ; fast also records used MB per mount
 }
 growth_report() { # $1=root or a mount path ; prints one line for the filesystem and up to 4 growers, newest vs an older snapshot
   [ -d "$GROWTH_DIR" ] || return 0
-  find "$GROWTH_DIR" -name '*.tsv' | sort | xargs -r awk -F'\t' -v mode="${1:-root}" -v base_age="$GROWTH_BASE_AGE" -v minmb="$GROWTH_MIN_MB" '
+  local mode=${1:-root}; [ "$mode" = volume ] && mode=$FLEET_VOL
+  [ -n "$mode" ] || return 0
+  find "$GROWTH_DIR" -name '*.tsv' | sort | xargs -r awk -F'\t' -v mode="$mode" -v base_age="$GROWTH_BASE_AGE" -v minmb="$GROWTH_MIN_MB" -v vol="$FLEET_VOL" '
     FNR==1 { n=split(FILENAME, a, "/"); k=a[n]; t=k; sub(/\..*$/, "", t); t+=0; sub(/^[0-9]+\./, "", k); sub(/\.tsv$/, "", k); if (t>lastT[k]) lastT[k]=t }
     $1=="#used" { u="#" $2; c[u]++; T[u,c[u]]=t; V[u,c[u]]=$3+0; next }
     /^#/ { next }
@@ -67,7 +71,7 @@ growth_report() { # $1=root or a mount path ; prints one line for the filesystem
           m=substr(p,2); if ((mode=="root" && m=="/") || m==mode) printf "A\t%d\t%d\t%d\t%d\n", d, w, V[p,n], lt
           continue
         }
-        fleet=(index(p,"/mnt/fleet-extra")==1)
+        fleet=(vol!="" && index(p,vol)==1)
         if (mode=="root" ? fleet : index(p,mode)!=1) continue
         if (d>=minmb) printf "G\t%d\t%d\t%s\n", d, w, p
       }
@@ -96,7 +100,7 @@ TIER=$(tier_of "$ROOT_PCT" "$ROOT_AVAIL_GB" 1)
 # The other filesystems the fleet fills (AFC-577):  the fleet volume (every Code tree and lane) and /tmp (tmpfs).
 # Same tiers as root;  each entry is mount:tier:pct:availGB.  The cadence follows the worst of them.
 EXTRA=""; WORST=$TIER
-for spec in "/mnt/fleet-extra 1" "/tmp 0"; do
+for spec in ${FLEET_VOL:+"$FLEET_VOL 1"} "/tmp 0"; do
   set -- $spec
   mountpoint -q "$1" 2>/dev/null || continue
   p=$(df --output=pcent "$1" | tail -1 | tr -dc '0-9'); p=${p:-0}
