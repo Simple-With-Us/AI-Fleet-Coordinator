@@ -1,0 +1,100 @@
+"""A seat with no native session (WISE) is alerted by one Side-Chats mention, never a router wake."""
+
+import tempfile
+import unittest
+from unittest import mock
+
+from review_alerts import messages
+from review_alerts.tests import test_review_alerts as fixtures
+
+
+def wise_owner(**over):
+    row = {
+        "seat": "WISE",
+        "repo": fixtures.REPO,
+        "number": 7,
+        "confirmed": True,
+        "source": "open_pr",
+        "ts": "2026-11-21T00:00:00Z",
+    }
+    row.update(over)
+    return row
+
+
+class MentionOnlySeat(unittest.TestCase):
+    def service(self, directory, owner, read, poster):
+        svc = fixtures.ServiceCycleTests._service(
+            self, directory, [owner], read, fixtures.FakeRouter()
+        )
+        svc.seat_map = {"claude": "CLAUDE", "wise": "WISE", "WISE": "WISE"}
+        svc.message_poster = poster
+        # A real binder would hold a WISE row (no native origin):  it must not be consulted.
+        svc.origin_binder = mock.Mock(side_effect=AssertionError("binder must not run"))
+        return svc
+
+    def seeded(self, directory, poster, read_after):
+        svc = self.service(
+            directory,
+            wise_owner(ts="2026-11-21T02:00:00Z"),
+            fixtures.FakeRead(reviews=[fixtures.kody_review(50)]),
+            poster,
+        )
+        svc.cycle()
+        svc.gh = read_after
+        return svc
+
+    def test_finding_posts_one_mention_with_no_router_wake(self):
+        poster = mock.Mock(return_value=900)
+        with tempfile.TemporaryDirectory() as directory:
+            svc = self.seeded(
+                directory,
+                poster,
+                fixtures.FakeRead(reviews=[fixtures.kody_review(50), fixtures.kody_review(51)]),
+            )
+            counts = svc.cycle()
+            self.assertEqual(counts["events"], 1)
+            self.assertEqual(svc.router.submitted, [])
+            poster.assert_called_once()
+            owner_arg = poster.call_args.args[0]
+            self.assertEqual(owner_arg["_review_origin"]["seat"], "WISE")
+            self.assertEqual(owner_arg["_review_origin"]["platform"], "instinct")
+            self.assertEqual(len(svc.store.held()), 0)
+            self.assertEqual(svc.store.pending(), [])
+            # The same event never mentions twice.
+            svc.cycle()
+            poster.assert_called_once()
+
+    def test_unresolved_destination_stays_pending_and_retries(self):
+        poster = mock.Mock(side_effect=messages.MessageDestinationUnresolved())
+        with tempfile.TemporaryDirectory() as directory:
+            svc = self.seeded(
+                directory,
+                poster,
+                fixtures.FakeRead(reviews=[fixtures.kody_review(50), fixtures.kody_review(51)]),
+            )
+            svc.cycle()
+            self.assertEqual(len(svc.store.pending()), 1)
+            poster.side_effect = None
+            poster.return_value = 901
+            svc.cycle()
+            self.assertEqual(svc.store.pending(), [])
+            self.assertEqual(svc.router.submitted, [])
+
+    def test_unconfigured_poster_holds_visibly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            svc = self.seeded(
+                directory,
+                None,
+                fixtures.FakeRead(reviews=[fixtures.kody_review(50), fixtures.kody_review(51)]),
+            )
+            svc.cycle()
+            self.assertEqual(svc.store.held()[0]["reason"], "operator-message-unconfigured")
+
+    def test_other_seats_still_need_native_origin(self):
+        self.assertFalse(
+            __import__("review_alerts.service", fromlist=["x"]).is_mention_only({"seat": "claude"})
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

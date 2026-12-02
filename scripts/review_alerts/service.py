@@ -54,6 +54,29 @@ from .operator_pr_origin import hold_label
 # derivation:  the mapping is deploy-time config (RA_SEAT_MAP_JSON), because a
 # derived tag is a guess about identity, and an unmapped seat is held, never
 # guessed.
+#: Relay seats that have no native session (no letter, no wake platform), so no router wake can
+#: reach them.  Their review alerts are ONE Side-Chats @mention of the seat's own bot, posted
+#: by the existing Operator message path, with no router submit.  A fixed code-reviewed set,
+#: not a setting:  a seat joins it only through a reviewed change here.
+MENTION_ONLY_SEATS = frozenset({"WISE"})
+MENTION_ONLY_PLATFORM = "instinct"
+
+
+def is_mention_only(owner) -> bool:
+    return str((owner or {}).get("seat") or "").upper() in MENTION_ONLY_SEATS
+
+
+def mention_origin(owner) -> dict:
+    """The fixed destination envelope for a mention-only seat (no session claim exists)."""
+    return {
+        "seat": str(owner["seat"]).upper(),
+        "platform": MENTION_ONLY_PLATFORM,
+        "verified_host": MENTION_ONLY_PLATFORM,
+        "profile_scope": MENTION_ONLY_PLATFORM,
+        "session": "mention-only",
+    }
+
+
 def seat_map_from(env) -> dict:
     raw = str(env.get("RA_SEAT_MAP_JSON") or "").strip()
     if not raw:
@@ -316,7 +339,12 @@ class AlertService:
             if repo not in self.repos:
                 continue
             counts["prs"] += 1
-            if self.origin_binder is not None:
+            if is_mention_only(row):
+                # No native session to bind:  the row is the authenticated relay creation
+                # record, and the only effect is the Side-Chats mention of that seat's bot.
+                self.origins_this_cycle[(repo, number)] = mention_origin(row)
+                self.bound_this_cycle.add((repo, number))
+            elif self.origin_binder is not None:
                 try:
                     if self.cancelled():
                         continue
@@ -417,6 +445,9 @@ class AlertService:
         repo, number = event["repo"], event["number"]
         if not self._effects_allowed(event["repo"], event["number"]):
             return
+        if is_mention_only(owner):
+            self._dispatch_mention(owner, event, link, counts)
+            return
         session = str(owner.get("origin_session_claim") or "")
         letter = str(owner.get("origin_letter_claim") or "")
         generation = owner.get("origin_generation_claim")
@@ -491,6 +522,30 @@ class AlertService:
             counts["held"] += 1
         self.store.append(base)
 
+    def _dispatch_mention(self, owner: dict, event: dict, link: str, counts: dict) -> None:
+        """Mention-only seat:  post the one Side-Chats message, then the event is delivered."""
+        base = dict(
+            event,
+            epoch=0,
+            status="held",
+            wake_id=None,
+            reason=None,
+            message_id=event.get("message_id"),
+            link=link or event.get("link") or "",
+        )
+        if type(base.get("message_id")) is int and base["message_id"] > 0:
+            self._finish(base, "delivered", None)
+            counts["delivered"] += 1
+            return
+        if self.message_poster is None:
+            base["reason"] = "operator-message-unconfigured"
+            self.store.append(base)
+            counts["held"] += 1
+            return
+        base.update(status="message-pending")
+        self.store.append(base)
+        self._post_message(owner, base, counts)
+
     def _settle(self, counts: dict, owners: list) -> None:
         now = self.clock()
         for pending in self.store.pending():
@@ -503,7 +558,7 @@ class AlertService:
                 continue
             owner = self._owner_row(owners, pending["repo"], pending["number"])
             owner_seat = seat_for(str((owner or {}).get("seat") or ""), self.seat_map)
-            if not owner_seat:
+            if not owner_seat and not is_mention_only(owner):
                 continue
             age = now - self._row_epoch_seconds(row)
             if row["status"] in events.MESSAGE_PENDING:
