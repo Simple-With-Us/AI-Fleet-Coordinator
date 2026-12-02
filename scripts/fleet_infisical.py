@@ -1553,6 +1553,7 @@ def fetch_verified(
     timeout: float | None = None,
     *,
     require_finite_expiry: bool = False,
+    writer: bool = False,
 ) -> str:
     """One folder-PROVEN secret, through the REST raw-secret endpoint.
 
@@ -1569,6 +1570,10 @@ def fetch_verified(
 
     `timeout`, when set, bounds the whole read:  the grant check and the fetch share
     one deadline,  so a caller's own limit is never stretched by a slow provider.
+
+    `writer` says the caller's own grant is read+write because it also writes the
+    secret (the resource-policy store):  the grant check then expects exactly that
+    set instead of a read-only one.
     """
     deadline = None if timeout is None else time.monotonic() + timeout
     refusal = environment_refusal(env)
@@ -1583,6 +1588,7 @@ def fetch_verified(
         project,
         path,
         env,
+        writer=writer,
         deadline=deadline,
         require_finite_expiry=require_finite_expiry,
     )
