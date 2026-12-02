@@ -71,6 +71,7 @@ import argparse
 import json
 import math
 import os
+import re
 import socket
 import sys
 import tempfile
@@ -387,12 +388,17 @@ def _ct_pipeline_components(payload):
     return found
 
 
+# CT check ids are a fixed vocabulary of lowercase snake_case codes.  An
+# id of any other shape is upstream free text and never enters the store.
+_CT_CHECK_ID = re.compile(r"[a-z0-9_]{1,40}")
+
 # The only native status words that flag a check, worst first:  the sort
 # rank each word carries into the flagged list, so the cap drops the
 # least severe checks instead of the alphabetically last ones.  The keys
 # are exactly the words ``_native_ct_state`` maps to ``warn`` or ``fail``;
 # a status rides only when it is one of these fixed words.
 _FLAGGED_STATUS_RANK = {"stalled": 0, "critical": 1, "degraded": 2}
+
 
 def _ct_flagged_checks(payload):
     """CT's non-ok pipeline checks as fixed codes:  [{id, status}].
@@ -402,9 +408,14 @@ def _ct_flagged_checks(payload):
     2026-12-01 stall was ``st_peer_prices``, outside the subset, while
     every displayed component read ok).  A check id is CT's own fixed
     vocabulary and its status is the native enum word, so both ride
-    under the same no-free-text discipline as the components.  A
-    duplicated id is ambiguous and is left out, exactly as the
-    component mapping treats it.  Capped so a bad day stays bounded.
+    under the same no-free-text discipline as the components:  an id
+    that is not a lowercase snake_case code of at most 40 characters is
+    refused, and a status rides only when it is one of the fixed native
+    words in ``_FLAGGED_STATUS_RANK``.  A duplicated id is ambiguous and
+    is left out, exactly as the component mapping treats it.  Entries
+    are ordered worst first (stalled, then critical, then degraded;  id
+    order inside a rank) and capped at 8, so a broad degradation drops
+    the least severe checks, never the worst ones.
     """
     if not isinstance(payload, dict):
         return []
@@ -419,6 +430,8 @@ def _ct_flagged_checks(payload):
         if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
             continue
         name = entry["id"]
+        if _CT_CHECK_ID.fullmatch(name) is None:
+            continue
         seen[name] = None if name in seen else entry.get("status")
     flagged = []
     for name, status in seen.items():
@@ -426,7 +439,7 @@ def _ct_flagged_checks(payload):
             continue
         if status in _FLAGGED_STATUS_RANK and _native_ct_state(status) in ("warn", "fail"):
             flagged.append({"id": name, "status": status})
-    flagged.sort(key=lambda item: item["id"])
+    flagged.sort(key=lambda item: (_FLAGGED_STATUS_RANK[item["status"]], item["id"]))
     return flagged[:8]
 
 
