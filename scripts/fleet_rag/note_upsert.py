@@ -155,9 +155,17 @@ def receiver_verified(doc, qd, chunk_ids):
     expected = {content_hash(ingest._chunk_body(row["payload"]["text"])) for row in rows}
     if not expected or not chunk_ids:
         return False
+    ids = sorted(set(chunk_ids))
+    if callable(getattr(type(qd), "retrieve_many", None)):
+        # One request per 256 points:  point by point, a large note's proof outlived the
+        # Notes runner's 30 s child timeout and never acknowledged (AFC-939).
+        fetched = qd.retrieve_many(ids)
+        points = {point_id: fetched.get(point_id) for point_id in ids}
+    else:
+        points = {point_id: qd.retrieve(point_id, with_payload=True) for point_id in ids}
     actual = set()
-    for point_id in set(chunk_ids):
-        point = qd.retrieve(point_id, with_payload=True)
+    for point_id in ids:
+        point = points[point_id]
         payload = point.get("payload") if isinstance(point, dict) else None
         if (
             not isinstance(point, dict)
