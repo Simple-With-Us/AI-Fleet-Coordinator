@@ -84,6 +84,13 @@ struct ApiHealthComponent: Decodable, Equatable {
     var cellState: CellState { healthState.cellState }
 }
 
+/// One CT pipeline check the collector flagged as not ok,  as a fixed code pair:
+/// CT's own check id and its native status word.  No upstream free text rides.
+struct ApiHealthFlaggedCheck: Decodable, Equatable {
+    let id: String
+    let status: String?
+}
+
 /// Where a row's answer came from.
 struct ApiHealthProvenance: Decodable, Equatable {
     let source: String?
@@ -106,12 +113,15 @@ struct ApiHealthApp: Decodable, Identifiable, Equatable {
     let upstreamStatus: String?
     /// CT only:  whether ingestion was observed alive.
     let ingestionAlive: Bool?
+    /// CT only:  the pipeline checks the collector flagged as not ok,  so a
+    /// surface can name where an aggregate stall lives.
+    let flaggedChecks: [ApiHealthFlaggedCheck]
     let components: [ApiHealthComponent]
     let provenance: ApiHealthProvenance?
 
     enum CodingKeys: String, CodingKey {
         case app, displayName, state, reason, error, mangoReachable
-        case observationAgeSeconds, upstreamStatus, ingestionAlive, components, provenance
+        case observationAgeSeconds, upstreamStatus, ingestionAlive, flaggedChecks, components, provenance
     }
 
     /// A row of the wrong shape throws,  and the whole file then reads as unknown:
@@ -129,11 +139,55 @@ struct ApiHealthApp: Decodable, Identifiable, Equatable {
         observationAgeSeconds = try container.decodeIfPresent(Int.self, forKey: .observationAgeSeconds)
         upstreamStatus = try container.decodeIfPresent(String.self, forKey: .upstreamStatus)
         ingestionAlive = try container.decodeIfPresent(Bool.self, forKey: .ingestionAlive)
+        flaggedChecks = try container.decodeIfPresent([ApiHealthFlaggedCheck].self, forKey: .flaggedChecks) ?? []
         components = try container.decodeIfPresent([ApiHealthComponent].self, forKey: .components) ?? []
         provenance = try container.decodeIfPresent(ApiHealthProvenance.self, forKey: .provenance)
     }
 
     var id: String { app }
+
+    /// Human labels for CT's check ids,  so the alert names the upstream in
+    /// plain words.  An id with no label rides as the id itself:  the check is
+    /// still named,  never hidden.
+    private static let flaggedLabels: [String: String] = [
+        "autopilot_halt": "Autopilot halt",
+        "cron_deadline": "Cron deadline",
+        "data_freshness": "Data freshness",
+        "delivery_quarantine": "Delivery quarantine",
+        "extraction_backlog": "Extraction backlog",
+        "extraction_provider": "Extraction provider",
+        "filing_skips": "Filing skips",
+        "fmp_latency": "FMP latency",
+        "ingestion_backlog": "Ingestion backlog",
+        "ingestion_dead_letter": "Ingestion dead letter",
+        "latency_probes": "Latency probes",
+        "polling_executive": "Executive polling",
+        "polling_house": "House polling",
+        "polling_senate": "Senate polling",
+        "price_freshness": "Price freshness",
+        "review_resolution_integrity": "Review resolution integrity",
+        "senate_efd": "Senate eFD canary",
+        "senate_fetcher": "Senate fetcher",
+        "senate_relay": "Senate relay",
+        "st_inbound_market_data": "ST inbound market data",
+        "st_outbound_share_push": "ST outbound share push",
+        "st_peer_enrichment": "ST peer enrichment",
+        "st_peer_prices": "ST peer prices",
+        "stranded_filings": "Stranded filings",
+    ]
+
+    /// The flagged checks as one line for the alert,  or nil when none are
+    /// flagged.  When every flagged check is stalled the line says so plainly;
+    /// otherwise each check carries its native status word.
+    var flaggedText: String? {
+        guard !flaggedChecks.isEmpty else { return nil }
+        let labels = flaggedChecks.map { Self.flaggedLabels[$0.id] ?? $0.id }
+        if flaggedChecks.allSatisfy({ $0.status == "stalled" }) {
+            return "Stalled: \(labels.joined(separator: ", "))"
+        }
+        let parts = zip(labels, flaggedChecks).map { "\($0) (\($1.status ?? "unknown"))" }
+        return "Not ok: \(parts.joined(separator: ", "))"
+    }
 
     /// The app's state,  in the collector's vocabulary.
     var healthState: ApiHealthState { ApiHealthState(reportValue: state) }

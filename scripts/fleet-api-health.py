@@ -45,6 +45,11 @@ in ``map_st_live`` and ``map_ct_health``:
     ``senate_efd`` failure does not mean ingestion stopped:  while all
     three chamber polls are observed alive, a failing non-ingestion
     component degrades CT to ``warn``, never to ``fail``.
+  * CT also keeps its flagged checks:  every pipeline check whose native
+    status maps to ``warn`` or ``fail`` rides as a fixed code pair
+    (``id`` + the native status word) in ``flaggedChecks``, so a reader
+    can name WHERE an aggregate stall lives without any upstream free
+    text crossing into the store.
   * A missing optional check is ``unknown``, never zero and never green:
     a component the upstream did not report keeps state ``unknown``, and
     an app with any expected component unreported cannot read ``ok``.
@@ -382,6 +387,42 @@ def _ct_pipeline_components(payload):
     return found
 
 
+def _ct_flagged_checks(payload):
+    """CT's non-ok pipeline checks as fixed codes:  [{id, status}].
+
+    The aggregate word alone cannot say where a stall lives, and the
+    four displayed components are only a subset of CT's checks (the
+    2026-12-01 stall was ``st_peer_prices``, outside the subset, while
+    every displayed component read ok).  A check id is CT's own fixed
+    vocabulary and its status is the native enum word, so both ride
+    under the same no-free-text discipline as the components.  A
+    duplicated id is ambiguous and is left out, exactly as the
+    component mapping treats it.  Capped so a bad day stays bounded.
+    """
+    if not isinstance(payload, dict):
+        return []
+    pipeline = payload.get("pipeline")
+    if not isinstance(pipeline, dict):
+        return []
+    checks = pipeline.get("checks")
+    if not isinstance(checks, list):
+        return []
+    seen = {}
+    for entry in checks:
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+            continue
+        name = entry["id"]
+        seen[name] = None if name in seen else entry.get("status")
+    flagged = []
+    for name, status in seen.items():
+        if status is None:
+            continue
+        if _native_ct_state(status) in ("warn", "fail"):
+            flagged.append({"id": name, "status": status})
+    flagged.sort(key=lambda item: item["id"])
+    return flagged[:8]
+
+
 def _ct_components(payload):
     """CT's components as {name: raw value}, from wherever upstream puts them."""
     native = _ct_pipeline_components(payload)
@@ -427,6 +468,7 @@ def map_ct_health(payload, http_status, now):
         "reason": "not_observed",
         "upstreamStatus": None,
         "ingestionAlive": None,
+        "flaggedChecks": [],
         "components": [
             {"name": name, "state": "unknown", "reported": False} for name in CT_COMPONENTS
         ],
@@ -435,6 +477,7 @@ def map_ct_health(payload, http_status, now):
         row["reason"] = "http_%d" % http_status if http_status else "no_answer"
         return row
     row["upstreamStatus"] = _ct_aggregate(payload)
+    row["flaggedChecks"] = _ct_flagged_checks(payload)
     try:
         found = _ct_components(payload)
     except ValueError as exc:

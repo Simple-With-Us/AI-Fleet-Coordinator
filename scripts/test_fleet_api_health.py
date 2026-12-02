@@ -138,6 +138,40 @@ class CongressTradeMappingTests(unittest.TestCase):
         self.assertIs(row["ingestionAlive"], True)
         self.assertTrue(all(entry["reported"] for entry in row["components"]))
 
+    def test_ct_aggregate_stall_names_the_flagged_check(self):
+        # The 2026-12-01 shape:  every displayed component ok and
+        # ingestion alive, but the aggregate reads stalled because a
+        # check outside the displayed subset (st_peer_prices) stalled.
+        # The row must name that check as a fixed code, not free text.
+        body = {
+            "status": "stalled",
+            "pipeline": {
+                "status": "stalled",
+                "checks": [
+                    {"id": "polling_house", "status": "ok"},
+                    {"id": "polling_senate", "status": "ok"},
+                    {"id": "polling_executive", "status": "ok"},
+                    {"id": "senate_efd", "status": "ok"},
+                    {"id": "data_freshness", "status": "ok"},
+                    {"id": "st_peer_prices", "status": "stalled"},
+                ],
+            },
+        }
+        doc = collect_with((200, st_payload(), None), (200, body, None))
+        row = app_row(doc, "CT")
+        self.assertEqual(row["state"], "fail")
+        self.assertEqual(row["reason"], "upstream_aggregate_not_ok")
+        self.assertIs(row["ingestionAlive"], True)
+        self.assertTrue(all(entry["state"] == "ok" for entry in row["components"]))
+        self.assertEqual(
+            row["flaggedChecks"], [{"id": "st_peer_prices", "status": "stalled"}]
+        )
+
+    def test_ct_healthy_has_no_flagged_checks(self):
+        doc = collect_with((200, st_payload(), None), (200, ct_payload(), None))
+        row = app_row(doc, "CT")
+        self.assertEqual(row["flaggedChecks"], [])
+
     def test_ct_senate_efd_down_but_ingestion_alive_is_warn_not_fail(self):
         body = ct_payload(
             status="degraded",
