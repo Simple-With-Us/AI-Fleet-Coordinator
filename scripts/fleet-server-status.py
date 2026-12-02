@@ -106,6 +106,7 @@ import argparse
 import datetime
 import errno
 import hashlib
+import http.client
 import importlib.util
 import json
 import os
@@ -869,6 +870,19 @@ def coolify_settings_section(servers):
     return section
 
 
+class NoRedirects(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect.
+
+    The default opener follows a 3xx and sends the request's headers again to
+    wherever it points,  the `Authorization` header among them:  the token
+    would travel to an origin it was never meant for.  Here a redirect is the
+    API's answer instead,  and it reads as a refusal.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def fetch_coolify_servers(base, token, timeout=COOLIFY_API_TIMEOUT_SECONDS):
     """The parsed answer of `GET /api/v1/servers`,  and nothing else is asked.
 
@@ -884,9 +898,9 @@ def fetch_coolify_servers(base, token, timeout=COOLIFY_API_TIMEOUT_SECONDS):
     )
     host = urllib.parse.urlparse(base).hostname
     if host in ("127.0.0.1", "::1", "localhost"):
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib.request.build_opener(NoRedirects(), urllib.request.ProxyHandler({}))
     else:
-        opener = urllib.request.build_opener()
+        opener = urllib.request.build_opener(NoRedirects())
     with opener.open(request, timeout=timeout) as answer:
         raw = answer.read(COOLIFY_API_MAX_BYTES + 1)
     if len(raw) > COOLIFY_API_MAX_BYTES:
@@ -954,7 +968,10 @@ def collect_coolify_settings(
     except OSError:
         section.error_code = "coolify_api_unreachable"
         return section
-    except ValueError:
+    except (ValueError, http.client.HTTPException):
+        # A garbled or truncated answer (a bad status line,  a cut-off body)
+        # is neither a refusal nor an unreachable host:  it is a malformed one,
+        # and it must never abort the run the way an uncaught raise would.
         section.error_code = "coolify_api_malformed"
         return section
     built = coolify_settings_section(parsed)

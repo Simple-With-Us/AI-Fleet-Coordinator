@@ -1411,10 +1411,14 @@ class CoolifySettingsTests(unittest.TestCase):
         def malformed(base, token):
             return {"not": "a list"}
 
+        def garbled(base, token):
+            raise collector.http.client.BadStatusLine("junk")
+
         for fetch, code in (
             (refuse, "coolify_api_refused"),
             (unreachable, "coolify_api_unreachable"),
             (malformed, "coolify_api_malformed"),
+            (garbled, "coolify_api_malformed"),
         ):
             section = self.collect(None, fetch=fetch)
             self.assertEqual(section, {}, code)
@@ -1426,6 +1430,71 @@ class CoolifySettingsTests(unittest.TestCase):
                 report["coolifySettings"],
                 {"ok": False, "partial": False, "errorCode": code},
             )
+
+    def test_a_redirect_is_refused_and_the_token_never_travels(self):
+        import http.server
+        import threading
+
+        hits = []
+        payload = json.dumps(self.servers()).encode()
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                hits.append(self.path)
+                if self.path == "/api/v1/servers":
+                    self.send_response(302)
+                    self.send_header("Location", "/elsewhere")
+                    self.end_headers()
+                else:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = "http://127.0.0.1:%d" % server.server_address[1]
+            with self.assertRaises(collector.urllib.error.HTTPError) as caught:
+                collector.fetch_coolify_servers(base, "test-token")
+            self.assertEqual(caught.exception.code, 302)
+        finally:
+            server.shutdown()
+            server.server_close()
+        # The redirect target was never asked:  the header never travelled.
+        self.assertEqual(hits, ["/api/v1/servers"])
+
+    def test_the_fetch_reads_a_direct_answer(self):
+        import http.server
+        import threading
+
+        payload = json.dumps(self.servers()).encode()
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = "http://127.0.0.1:%d" % server.server_address[1]
+            self.assertEqual(collector.fetch_coolify_servers(base, "test-token"), self.servers())
+        finally:
+            server.shutdown()
+            server.server_close()
 
     def test_the_report_carries_the_section_and_collection_says_ok(self):
         section = self.collect(self.servers())
