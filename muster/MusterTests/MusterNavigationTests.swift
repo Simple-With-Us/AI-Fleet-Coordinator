@@ -226,14 +226,14 @@ final class MusterNavigationTests: XCTestCase {
         XCTAssertEqual(menu.serverCard.destination, .serverStatus)
         // The menu's clicks are not words about the place.
         XCTAssertFalse(menu.serverCard.lines.contains("Open Server Status"))
-        XCTAssertFalse(menu.serverCard.lines.contains("Ask The Server Now"))
-        XCTAssertFalse(menu.macCard.lines.contains("Check The Mac Again"))
+        XCTAssertFalse(menu.serverCard.lines.contains("Check The Server Now"))
+        XCTAssertFalse(menu.macCard.lines.contains("Check The Mac Now"))
     }
 
     func test_place_card_keeps_lines_rows_and_groups_and_drops_clicks() {
         let items: [MenuItem] = [
             .line("Checked at 2:46 PM"),
-            .command(title: "Check The Mac Again", .checkMac),
+            .command(title: "Check The Mac Now", .checkMac),
             .row(MenuRow(title: "Shellular:  failed", actions: [])),
             .group(title: "Seat Setup:  1 red cell", items: [.line("inside")]),
         ]

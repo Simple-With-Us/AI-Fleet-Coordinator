@@ -371,7 +371,7 @@ struct OperationsView: View {
                         if watch.isAsking {
                             ProgressView().controlSize(.small)
                         } else {
-                            Button("Ask The Server Now") { watch.askServer() }
+                            Button("Check The Server Now") { watch.askServer() }
                                 .help("Tries the read-only route to the server.\u{00A0} It changes nothing.")
                         }
                     }
