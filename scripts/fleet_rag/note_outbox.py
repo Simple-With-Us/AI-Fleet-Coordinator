@@ -35,8 +35,23 @@ class DeliveryError(OutboxError):
     """Only fixed diagnostic codes cross the delivery boundary."""
     def __init__(self, category, code):
         self.category = category if category in {"retryable", "permanent", "outcome-unknown"} else "outcome-unknown"
-        self.code = code if code in {"provider-contract-invalid", "delivery-http-retryable", "delivery-http-permanent", "delivery-outcome-unknown", "note-secret-gate-refused"} else "delivery-outcome-unknown"
+        self.code = code if code in {"provider-contract-invalid", "delivery-http-retryable", "delivery-http-permanent", "delivery-outcome-unknown", "note-secret-gate-refused", "delivery-budget-exhausted"} else "delivery-outcome-unknown"
         super().__init__(self.code)
+
+
+class DeliveryInProgress(OutboxError):
+    """The delivery stopped at its time budget after writing part of the note (AFC-939).
+
+    What it wrote is kept, so the record is due again on the next pass and the attempt
+    is not counted as a failure.
+    """
+
+    def __init__(self):
+        super().__init__("delivery-in-progress")
+
+
+def _backoff(attempts):
+    return min(3600, 30 * 2 ** min(max(attempts, 1) - 1, 7))
 
 
 def delivery_failure(error):
@@ -393,9 +408,20 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                 if not current(root, key, record["version"]):
                     result["superseded"] += 1
                     continue
+                # Count the attempt before delivering:  a delivery whose process is killed
+                # (the Notes runner's child timeout) must still back off, or the same record
+                # is redone on every pass and blocks the records after it (AFC-939).
+                leased = _lease(root, name, record, stamp)
+                if leased is None:
+                    result["superseded"] += 1
+                    continue
                 failure = None
+                in_progress = False
                 try:
                     verified = deliver(record) is True
+                except DeliveryInProgress:
+                    in_progress = True
+                    verified = False
                 except Exception as error:
                     failure = delivery_failure(error)
                     verified = False
@@ -421,15 +447,19 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                         os.fsync(directory)
                         result["verified"] += 1
                     else:
-                        if failure is not None:
-                            record["failure_code"] = failure.code
-                            record["delivery_state"] = failure.category
+                        # The lease already counted this attempt and set its backoff.
+                        update = dict(latest)
+                        if in_progress:
+                            # Part of the note is written and kept:  due again on the next
+                            # pass, and not a failed attempt.
+                            update["attempts"] = int(record.get("attempts", 0))
+                            update["next_attempt"] = 0
+                            result["in_progress"] = result.get("in_progress", 0) + 1
+                        elif failure is not None:
+                            update["failure_code"] = failure.code
+                            update["delivery_state"] = failure.category
                             result[failure.category] = result.get(failure.category, 0) + 1
-                        record["attempts"] = min(int(record.get("attempts", 0)) + 1, 1000)
-                        record["next_attempt"] = stamp + min(
-                            3600, 30 * 2 ** min(record["attempts"] - 1, 7)
-                        )
-                        _atomic(directory, name, record)
+                        _atomic(directory, name, update)
                         result["pending"] += 1
         except BlockingIOError:
             result["pending"] += 1
@@ -438,6 +468,19 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
             result["pending"] += 1
             result["item_failed"] = result.get("item_failed", 0) + 1
     return result
+
+
+def _lease(root, name, record, stamp):
+    """Record one more attempt and its backoff before delivery; None when superseded."""
+    with _locked(root) as directory:
+        latest = _read(directory, name)
+        if not latest or latest.get("version") != record.get("version") or latest.get("cancelled"):
+            return None
+        leased = dict(latest)
+        leased["attempts"] = min(int(latest.get("attempts", 0)) + 1, 1000)
+        leased["next_attempt"] = stamp + _backoff(leased["attempts"])
+        _atomic(directory, name, leased)
+        return leased
 
 
 def cancel(doc_id, root=None):

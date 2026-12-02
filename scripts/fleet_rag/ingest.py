@@ -132,6 +132,19 @@ class NightlyPending(FleetRagError):
     """A nightly ingest is pending, so a partial refresh must not take the lock."""
 
 
+class BudgetExhausted(FleetRagError):
+    """A Writer with a deadline stopped at a batch boundary (AFC-939).
+
+    Every batch written before the stop is already upserted, so the next attempt's
+    existence check skips those chunks and embeds only the rest.  ``progress`` says
+    whether this writer embedded anything before it stopped.
+    """
+
+    def __init__(self, *, progress: bool) -> None:
+        super().__init__("write budget exhausted")
+        self.progress = progress
+
+
 # --------------------------------------------------------------------------- lock
 
 
@@ -532,8 +545,23 @@ def gitleaks_drop(rows: list[dict]) -> tuple[list[dict], int]:
 class Writer:
     """Embeds + upserts point rows, honouring dry-run and the existence check."""
 
-    def __init__(self, cfg: dict | None, qd: Qdrant | None, dry_run: bool, log=eprint):
+    def __init__(
+        self,
+        cfg: dict | None,
+        qd: Qdrant | None,
+        dry_run: bool,
+        log=eprint,
+        *,
+        upsert_batch: int = UPSERT_BATCH,
+        deadline: float | None = None,
+    ):
+        """`upsert_batch` rows are embedded before each upsert.  The note paths pass
+        ``core.EMBED_BATCH`` so a delivery that is stopped or killed keeps every batch it
+        paid for (AFC-939).  `deadline` (a ``time.monotonic()`` value) stops the writer at
+        the next batch boundary with ``BudgetExhausted``."""
         self.cfg, self.qd, self.dry_run, self.log = cfg, qd, dry_run, log
+        self.upsert_batch = max(1, int(upsert_batch))
+        self.deadline = deadline
         self.embedded = 0
         self.repointed = 0
         self._progress_mark = 0
@@ -573,8 +601,10 @@ class Writer:
         """Embed + upsert rows (already filtered to missing).  Returns the number written."""
         if not rows or self.dry_run:
             return len(rows)
-        for i in range(0, len(rows), UPSERT_BATCH):
-            batch = rows[i : i + UPSERT_BATCH]
+        for i in range(0, len(rows), self.upsert_batch):
+            if self.deadline is not None and time.monotonic() >= self.deadline:
+                raise BudgetExhausted(progress=self.embedded > 0)
+            batch = rows[i : i + self.upsert_batch]
             vecs = _embed_throttled(self.cfg, [r["payload"]["text"] for r in batch])
             points = [
                 {"id": r["id"], "vector": v, "payload": r["payload"]} for r, v in zip(batch, vecs)

@@ -74,6 +74,31 @@ class NoteUpsertTests(unittest.TestCase):
     def test_default_lock_timeout_waits_before_deferring(self) -> None:
         self.assertEqual(note_upsert.DEFAULT_LOCK_TIMEOUT_S, 120.0)
 
+    def test_budget_needs_the_drain_and_a_positive_value(self) -> None:
+        for argv in (["--budget-s", "5"], ["--drain-outbox", "--budget-s", "0"]):
+            with self.subTest(argv=argv), mock.patch("sys.stderr"):
+                with self.assertRaises(SystemExit) as raised:
+                    note_upsert.main(argv)
+                self.assertEqual(raised.exception.code, 2)
+
+    def test_the_write_time_upsert_keeps_each_embedded_batch(self) -> None:
+        # AFC-939:  the note paths upsert every embed batch, so a stopped delivery keeps its work.
+        req = {"action": "create", "title": "[AFC, Cursor] Batches", "markdown": "\n\n".join(LONG_A for _ in range(12)) + "\n\n" + "\n\n".join("Distinct paragraph %d. " % i + "word " * 300 for i in range(20)), "identity": "CURSOR"}
+        with tempfile.TemporaryDirectory() as tmp:
+            qd = FakeQdrant()
+            with (
+                mock.patch.object(note_upsert, "STATE_PATH", pathlib.Path(tmp) / "ingest-state.json"),
+                mock.patch.object(note_upsert.core, "load_config", return_value={"x": "y"}),
+                mock.patch.object(note_upsert.core, "Qdrant", return_value=qd),
+                mock.patch.object(ingest, "embed", side_effect=lambda cfg, texts: [[0.1] * 4 for _ in texts]),
+                mock.patch.object(ingest, "gitleaks_gate", return_value=set()),
+                mock.patch.object(ingest, "EMBED_RATE", 1e9),
+            ):
+                result = note_upsert.upsert_written_note(req, "ABC/ICNote/p4")
+        self.assertTrue(result.get("ok"), result)
+        self.assertGreater(len(qd.points), 8)
+        self.assertTrue(all(len(batch) <= 8 for batch in qd.upserts))
+
 
 class AppleNotePruneTests(unittest.TestCase):
     def test_nightly_sources_exclude_apple_note(self) -> None:
