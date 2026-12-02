@@ -547,6 +547,54 @@ class AggregatorTests(unittest.TestCase):
         self.assertIn("runtime", notes[0])
         self.assertIn("ok", notes[0])
 
+    def test_a_doctor_that_exits_1_still_has_its_checks_read(self):
+        import pathlib
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            scripts = pathlib.Path(tmp)
+            doctor = scripts / "fleet-tools-doctor.py"
+            doctor.write_text(
+                "import json, sys\n"
+                "print(json.dumps({'ok': False, 'checks': "
+                "[{'check': 'runtime', 'status': 'fail', 'detail': 'the runtime is stale'}]}))\n"
+                "sys.exit(1)\n",
+                encoding="utf-8",
+            )
+            notes = aggregator.run_doctors(
+                context(),
+                commands=(("fake", ("fleet-tools-doctor.py", "--json")),),
+                scripts_dir=str(scripts),
+            )
+        self.assertEqual(len(notes), 2)
+        self.assertIn("exited 1", notes[0])
+        self.assertIn("runtime", notes[1])
+        self.assertIn("fail", notes[1])
+        self.assertIn("the runtime is stale", notes[1])
+
+    def test_a_doctor_that_exits_1_with_no_json_degrades_to_the_exit_note(self):
+        import pathlib
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            scripts = pathlib.Path(tmp)
+            doctor = scripts / "fleet-tools-doctor.py"
+            doctor.write_text(
+                "import sys\nprint('this is not json')\nsys.exit(1)\n",
+                encoding="utf-8",
+            )
+            notes = aggregator.run_doctors(
+                context(),
+                commands=(("fake", ("fleet-tools-doctor.py", "--json")),),
+                scripts_dir=str(scripts),
+            )
+        self.assertEqual(len(notes), 1)
+        self.assertIn("exited 1", notes[0])
+
+    def test_the_default_doctor_command_keeps_the_registry(self):
+        commands = dict(aggregator.DOCTOR_COMMANDS)
+        self.assertNotIn("--no-registry", commands["fleet-tools"])
+
     def test_a_doctor_that_cannot_run_is_a_note_and_not_a_crash(self):
         import tempfile
 
