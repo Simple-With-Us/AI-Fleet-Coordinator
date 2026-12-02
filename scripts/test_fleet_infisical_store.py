@@ -229,5 +229,47 @@ class TimeoutTests(unittest.TestCase):
                 )
 
 
+class FetchVerifiedGrantTests(unittest.TestCase):
+    """The grant a read is verified against:  read-only by default,  and the consumer's
+    own read+write grant when that consumer also writes (the resource-policy store)."""
+
+    PROJECT = "12345678-1234-4234-8234-123456789abc"
+
+    def env(self) -> dict:
+        return {"INFISICAL_FLEET_OPS_PROJECT_ID": self.PROJECT}
+
+    def row(self) -> dict:
+        return {
+            "secret": {
+                "secretKey": "NAME",
+                "secretPath": "/folder",
+                "workspace": self.PROJECT,
+                "environment": "prod",
+                "type": "shared",
+                "secretValueHidden": False,
+                "secretValue": "value",
+            }
+        }
+
+    def fetch(self, **kwargs) -> mock.Mock:
+        with (
+            mock.patch.object(fi, "verify_service_token", return_value=("/folder",)) as verify,
+            mock.patch.object(fi, "_api_json", return_value=(200, self.row())),
+        ):
+            value = fi.fetch_verified(
+                "NAME", "/folder", self.env(), token=synthetic_token(), **kwargs
+            )
+        self.assertEqual(value, "value")
+        return verify
+
+    def test_a_plain_read_verifies_a_read_only_grant(self):
+        verify = self.fetch()
+        self.assertIs(verify.call_args.kwargs.get("writer", False), False)
+
+    def test_a_read_write_consumer_verifies_its_full_grant(self):
+        verify = self.fetch(writer=True)
+        self.assertIs(verify.call_args.kwargs["writer"], True)
+
+
 if __name__ == "__main__":
     unittest.main()

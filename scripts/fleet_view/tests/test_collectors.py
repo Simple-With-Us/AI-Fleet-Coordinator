@@ -25,7 +25,30 @@ SEATS = [
     {"tag": "WISE", "worktreeSuffix": "wise", "branchPrefixes": ["wise/", "instinct/"]},
     {"tag": "MONET", "worktreeSuffix": "monet", "branchPrefixes": ["monet/"], "retired": True},
     {"tag": "GROK-BUILD", "retired": True, "aliasOf": "GROK"},
+    {"tag": "MA", "worktreeSuffix": "muse-assist", "branchPrefixes": ["muse-assist/", "muse/"]},
 ]
+
+SEAT_APPS = {
+    "laneFolders": {"JET": "jet", "JET-CHAT": "jet-chat", "DUET": "duet"},
+    "patterns": [
+        {
+            "match": "BF-*",
+            "lane": {
+                "roles": ["ENGINEER", "ORACLE"],
+                "folderTemplate": "bf-<role>",
+                "branchTemplate": "bf-<role>/",
+            },
+        },
+        {
+            "match": "GB-*",
+            "lane": {
+                "roles": ["ENGINEER", "ORACLE"],
+                "folderTemplate": "gb-<role>",
+                "branchTemplate": "gb-<role>/",
+            },
+        },
+    ],
+}
 
 
 def status_v2(branch="muse-code/afc-394-fleet-view", changed=2, commit="0123456789abcdef"):
@@ -119,6 +142,41 @@ class LaneTests(unittest.TestCase):
             make_lane(tmp, "BotFleet", "ag-runtime-composition")
             section = collectors.collect_lanes(pathlib.Path(tmp), index, runner, NOW)
         self.assertEqual(section.items[0].seat, "AG")
+
+    def test_an_extra_seat_branch_resolves_from_lane_folders(self):
+        index = collectors.SeatIndex(SEATS, SEAT_APPS)
+        self.assertEqual(index.seat_for_branch_name("jet/afc-936-role-lanes-only"), "JET")
+        self.assertEqual(index.seat_for_branch_name("duet/topic-thread"), "DUET")
+
+    def test_a_role_family_branch_resolves_from_the_pattern(self):
+        index = collectors.SeatIndex(SEATS, SEAT_APPS)
+        self.assertEqual(index.seat_for_branch_name("gb-oracle/intro-hair-space"), "GB-ORACLE")
+        self.assertEqual(index.seat_for_branch_name("bf-engineer/fix-flake"), "BF-ENGINEER")
+
+    def test_branch_matching_is_case_insensitive(self):
+        index = collectors.SeatIndex(SEATS, SEAT_APPS)
+        self.assertEqual(index.seat_for_branch_name("Muse-Assist/ct-stall-alert"), "MA")
+        self.assertEqual(index.seat_for_branch_name("GB-Oracle/intro-hair-space"), "GB-ORACLE")
+
+    def test_a_role_outside_the_pattern_list_stays_unknown(self):
+        index = collectors.SeatIndex(SEATS, SEAT_APPS)
+        self.assertEqual(index.seat_for_branch_name("gb-plumber/x"), "UNKNOWN")
+
+    def test_automation_branches_name_themselves(self):
+        index = collectors.SeatIndex(SEATS, SEAT_APPS)
+        self.assertEqual(index.seat_for_branch_name("renovate/non-major-dependencies"), "RENOVATE")
+        self.assertEqual(
+            index.seat_for_branch_name("ios-versions/com.example.app-0.1.0"),
+            "RELEASE AUTOMATION",
+        )
+
+    def test_an_extra_seat_lane_resolves_from_lane_folders(self):
+        index = collectors.SeatIndex(SEATS, SEAT_APPS)
+        self.assertEqual(index.seat_for_lane_name("jet-afc-936"), "JET")
+
+    def test_no_seat_apps_keeps_the_old_shape(self):
+        index = collectors.SeatIndex(SEATS)
+        self.assertEqual(index.seat_for_branch_name("jet/x"), "UNKNOWN")
 
     def test_a_shared_prefix_names_both_seats(self):
         index = collectors.SeatIndex(SEATS)

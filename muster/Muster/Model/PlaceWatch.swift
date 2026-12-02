@@ -8,7 +8,7 @@ import Foundation
 /// and after an action runs.  Opening the menu reads memory:  it never touches a file and
 /// never contacts the server.
 ///
-/// It also holds Ask The Server Now,  the one thing here that does reach the server.  That
+/// It also holds Check The Server Now,  the one thing here that does reach the server.  That
 /// runs only on a click,  one at a time,  through the same read-only ssh route the resource
 /// policy uses.  Muster holds no credential for it,  and no Touch ID is needed,  because a
 /// plan cannot change anything.  An answer only proves the route answers:  it never turns the
@@ -26,7 +26,7 @@ final class PlaceWatch: ObservableObject {
     @Published private(set) var macServices: MacServicesReading?
     /// The time of the last tick,  which is what a window is measured against.
     @Published private(set) var now: Date
-    /// What came of the last Ask The Server Now.
+    /// What came of the last Check The Server Now.
     @Published private(set) var asked: ServerAskResult?
     /// True while an ask is in flight.
     @Published private(set) var isAsking = false

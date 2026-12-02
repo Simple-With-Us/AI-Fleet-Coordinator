@@ -651,9 +651,9 @@ class RegistryDataTests(unittest.TestCase):
         self.assertEqual(self.seats["GROK-BOT"]["notesName"], "Grok Bot")
         self.assertEqual(self.seats["GROK"]["aliasPattern"], I.GROK_ALIAS_PATTERN)
 
-    def test_the_key_is_top_level_beside_seats_and_has_the_three_parts(self) -> None:
+    def test_the_key_is_top_level_beside_seats_and_has_the_declared_parts(self) -> None:
         apps = self.data["seatApps"]
-        self.assertEqual(set(apps) - {"notes"}, {"bySeat", "extraSeats", "patterns"})
+        self.assertEqual(set(apps) - {"notes"}, {"bySeat", "extraSeats", "laneFolders", "patterns"})
         self.assertEqual(
             [(p["match"], p["app"]) for p in apps["patterns"]],
             [("BF-*", "botfleet"), ("GB-*", "grok-bot")],

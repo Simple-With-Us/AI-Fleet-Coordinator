@@ -958,6 +958,18 @@ struct ServerFilesSummary: Decodable, Equatable {
 // MARK: - The report
 
 /// The report,  as the collector writes it.
+/// One allowlisted server update,  as the collector reports it:  the unit that runs
+/// the update and,  when the component is a checkout with a defined upstream,  how far
+/// the checkout trails that upstream's last fetch.  A count the collector could not
+/// take is nil,  and an update with no defined upstream carries no count at all.
+struct ServerUpdateStatus: Decodable, Equatable {
+    let name: String
+    let unit: String?
+    let scope: String?
+    let upstream: String?
+    let commitsBehind: Int?
+}
+
 struct ServerStatusReport: Decodable {
     let schemaVersion: Int
     let tool: String
@@ -988,11 +1000,14 @@ struct ServerStatusReport: Decodable {
     let collection: ServerCollection?
     /// How long the cpu of the processes was sampled over,  in seconds.
     let processSampleSeconds: Double?
+    /// The allowlisted updates,  when the collector wrote them.
+    let updates: [ServerUpdateStatus]
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion, tool, generatedAt, host, hostRole, coolify, processes, files
         case hostMetrics, services, filesSummary, resourcePolicy
         case failedUnits, removedCheckouts, applications, collection, processSampleSeconds
+        case updates
     }
 
     init(from decoder: Decoder) throws {
@@ -1018,6 +1033,7 @@ struct ServerStatusReport: Decodable {
         applications = (try? container.decodeIfPresent([ServerApplication].self, forKey: .applications)) ?? []
         collection = try? container.decodeIfPresent(ServerCollection.self, forKey: .collection)
         processSampleSeconds = try? container.decodeIfPresent(Double.self, forKey: .processSampleSeconds)
+        updates = (try? container.decodeIfPresent([ServerUpdateStatus].self, forKey: .updates)) ?? []
     }
 }
 
@@ -1068,6 +1084,8 @@ struct ServerStatusReading {
     var collection: ServerCollection?
     /// How long the cpu of the processes was sampled over,  when the report says.
     var processSampleSeconds: Double?
+    /// The allowlisted updates,  in the report's own order.
+    var updates: [ServerUpdateStatus] = []
     /// The verdict for the whole report.
     var state: CellState = .unknown
 
@@ -1292,6 +1310,7 @@ enum ServerStatusReportReader {
         reading.applications = report.applications
         reading.collection = report.collection
         reading.processSampleSeconds = report.processSampleSeconds
+        reading.updates = report.updates
         // A report out of its window is not a reading:  the whole report reads unknown,
         // even where every row in it looks fine.
         reading.state = overall(of: reading)

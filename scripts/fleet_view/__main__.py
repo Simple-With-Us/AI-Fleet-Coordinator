@@ -68,7 +68,7 @@ def _load_registry(path):
         repo = app.get("repo")
         if repo:
             repos.append("%s/%s" % (owner, repo))
-    return collectors.SeatIndex(seats), repos
+    return collectors.SeatIndex(seats, data.get("seatApps")), repos
 
 
 def _expiry_hours(args) -> int:

@@ -180,19 +180,34 @@ def _parallel_map(func, items: list) -> list:
         return list(pool.map(func, items))
 
 
+# Branch owners that are automation,  not a seat:  the badge names what it is
+# instead of reading UNKNOWN.
+NON_SEAT_BRANCHES = {
+    "renovate": "RENOVATE",
+    "dependabot": "DEPENDABOT",
+    "ios-versions": "RELEASE AUTOMATION",
+}
+
+
 class SeatIndex:
     """Registry seat lookup by lane suffix and by branch prefix.
 
-    Built once from ``fleet-apps.json`` rows (tag, worktreeSuffix,
-    branchPrefixes, retired, aliasOf).  Retired seats never match, so a retired
-    lane reads ``UNKNOWN`` instead of resurrecting a retired seat.  A prefix that
-    two live seats share names both (``ECHO or WISE``), because the branch alone
-    cannot tell them apart.
+    Built once from ``fleet-apps.json``:  the ``seats`` rows (tag,
+    worktreeSuffix, branchPrefixes, retired, aliasOf) plus the ``seatApps``
+    block (laneFolders for the extra live seats with no row in ``seats``, and
+    the BF-*/GB-* role families with their branch templates and role lists).
+    Because every source is the registry, a seat or role added there resolves
+    here with no code change.  Retired seats never match, so a retired lane
+    reads ``UNKNOWN`` instead of resurrecting a retired seat.  A prefix that
+    two live seats share names both (``ECHO or WISE``), because the branch
+    alone cannot tell them apart.  Matching is case-insensitive:  a bot that
+    capitalizes its folder (``Muse-Assist/``, ``GB-Oracle/``) still finds its
+    seat.
     """
 
-    def __init__(self, seats: Sequence[dict]) -> None:
+    def __init__(self, seats: Sequence[dict], seat_apps: dict | None = None) -> None:
         self._by_suffix: list = []  # (suffix, tag), longest suffix first
-        prefixes: dict = {}  # prefix -> [tag, ...] in registry order
+        prefixes: dict = {}  # prefix (lowercased) -> [tag, ...] in registry order
         self.aliases: dict = {}  # retired tag -> the live tag it now means
         for row in seats:
             tag = row.get("tag", "")
@@ -204,24 +219,47 @@ class SeatIndex:
             if tag and suffix:
                 self._by_suffix.append((suffix, tag))
             for prefix in row.get("branchPrefixes", []) or []:
-                if tag and prefix and tag not in prefixes.setdefault(prefix, []):
+                if tag and prefix and tag not in prefixes.setdefault(prefix.lower(), []):
+                    prefixes[prefix.lower()].append(tag)
+        seat_apps = seat_apps or {}
+        for tag, folder in (seat_apps.get("laneFolders") or {}).items():
+            if not tag or not folder:
+                continue
+            self._by_suffix.append((folder, tag))
+            if tag not in prefixes.setdefault(folder.lower() + "/", []):
+                prefixes[folder.lower() + "/"].append(tag)
+        for family in seat_apps.get("patterns") or []:
+            match = family.get("match", "")
+            lane = family.get("lane") or {}
+            template = lane.get("branchTemplate", "")
+            for role in lane.get("roles") or []:
+                prefix = template.replace("<role>", role.lower())
+                tag = match.replace("*", role)
+                if prefix and "*" not in tag and tag not in prefixes.setdefault(prefix, []):
                     prefixes[prefix].append(tag)
         self._by_suffix.sort(key=lambda pair: -len(pair[0]))
         self._by_prefix = sorted(prefixes.items(), key=lambda pair: -len(pair[0]))
 
     def seat_for_lane_name(self, lane_name: str) -> str:
         """The seat that owns a lane directory name, or ``UNKNOWN``."""
+        lowered = lane_name.lower()
         for suffix, tag in self._by_suffix:
-            if lane_name == suffix or lane_name.startswith(suffix + "-"):
+            if lowered == suffix or lowered.startswith(suffix + "-"):
                 return tag
         return "UNKNOWN"
 
     def seat_for_branch_name(self, branch: str) -> str:
-        """The seat that owns a branch name, or ``UNKNOWN``."""
+        """The seat that owns a branch name, or ``UNKNOWN``.
+
+        A branch owned by automation and not a seat says what it is
+        (``RENOVATE``) instead of reading UNKNOWN;  a branch nothing claims
+        stays UNKNOWN.
+        """
+        lowered = branch.lower()
         for prefix, tags in self._by_prefix:
-            if branch.startswith(prefix):
+            if lowered.startswith(prefix):
                 return " or ".join(tags)
-        return "UNKNOWN"
+        return NON_SEAT_BRANCHES.get(lowered.split("/", 1)[0], "UNKNOWN")
 
     def seat_for_lane(self, lane_name: str, branch: str = "") -> str:
         """The lane's seat:  its folder name first, then the branch it is on.
