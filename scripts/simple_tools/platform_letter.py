@@ -2208,7 +2208,13 @@ def unlettered(
 
 
 def ask_again(
-    chat: Chat, note: dict[str, Any], words: str, parent: str, *, project: str = "", force: bool = False
+    chat: Chat,
+    note: dict[str, Any],
+    words: str,
+    parent: str,
+    *,
+    project: str = "",
+    force: bool = False,
 ) -> dict[str, Any]:
     """Ask the assigner for a letter for a chat that holds none, unless it asked less than RETRY_SECONDS ago (its
     `failed_at` stamp) and `force` is off.  Answers the note as it is now:  open when a letter came, else failed (with
@@ -3013,8 +3019,13 @@ def on_turn(chat: Chat, data: Mapping[str, Any]) -> int:
                 chat.write(note)
     elif not lettered(note) and note.get("state") not in ("mismatch", "closed"):
         parent = parent_of(chat, note, data)
-        note = ask_again(chat, note, str(note.get("title") or ""), parent,
-                         project=origin_project(data.get("cwd")))
+        note = ask_again(
+            chat,
+            note,
+            str(note.get("title") or ""),
+            parent,
+            project=origin_project(data.get("cwd")),
+        )
         if lettered(note) and note.get("announce"):
             current = chat_name(chat.spec.current_title(data, chat.env))
             title = compose_note(note, str(note["label"]), str(note.get("title") or ""))
@@ -3512,7 +3523,10 @@ def on_prompt(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
         # The registry holds the words the whole fleet reads, so a name in another language is never
         # registered;  the chat keeps its own name for itself.
         note = ask_again(
-            chat, note, lettered_topic(_first_title(note, current, data.get("prompt"))), parent,
+            chat,
+            note,
+            lettered_topic(_first_title(note, current, data.get("prompt"))),
+            parent,
             project=origin_project(data.get("cwd")),
         )
         if not lettered(note):
@@ -3632,8 +3646,9 @@ def on_rename(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
             return 0
         note["unlettered_seen"] = current
         parent = parent_of(chat, note, data)
-        note = ask_again(chat, note, lettered_topic(words), parent,
-                         project=origin_project(data.get("cwd")))
+        note = ask_again(
+            chat, note, lettered_topic(words), parent, project=origin_project(data.get("cwd"))
+        )
         if lettered(note):
             topic = lettered_topic(words)
             if topic:
