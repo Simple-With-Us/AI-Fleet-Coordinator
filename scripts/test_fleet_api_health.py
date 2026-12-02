@@ -175,14 +175,18 @@ class CongressTradeMappingTests(unittest.TestCase):
         # list is ordered worst first, so the cap drops the least severe
         # checks:  the stalled and critical checks survive even though
         # their ids sort last alphabetically.
-        checks = [{"id": "zz_stalled", "status": "stalled"},
-                  {"id": "zz_critical", "status": "critical"}]
+        checks = [
+            {"id": "zz_stalled", "status": "stalled"},
+            {"id": "zz_critical", "status": "critical"},
+        ]
         checks += [{"id": "a_deg_%d" % n, "status": "degraded"} for n in range(1, 9)]
         body = {"status": "stalled", "pipeline": {"status": "stalled", "checks": checks}}
         doc = collect_with((200, st_payload(), None), (200, body, None))
         row = app_row(doc, "CT")
-        expected = [{"id": "zz_stalled", "status": "stalled"},
-                    {"id": "zz_critical", "status": "critical"}]
+        expected = [
+            {"id": "zz_stalled", "status": "stalled"},
+            {"id": "zz_critical", "status": "critical"},
+        ]
         expected += [{"id": "a_deg_%d" % n, "status": "degraded"} for n in range(1, 7)]
         self.assertEqual(row["flaggedChecks"], expected)
 
