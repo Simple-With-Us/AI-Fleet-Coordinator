@@ -310,7 +310,7 @@ class AccessorTests(Base):
         self.assertEqual(set(G.SPEC.events), set(G.HOOK_TIMEOUTS))
         self.assertEqual(G.SPEC.platform, "grok-leader")
         self.assertEqual(G.SPEC.seat, "GROK")
-        self.assertEqual(G.SPEC.locations, ("mac",))
+        self.assertEqual(G.SPEC.locations, ("mac", "server"))
         for name, canonical in G.SPEC.events.items():
             self.assertEqual(PL.canonical_event(G.SPEC, {"hook_event_name": name}), canonical)
         self.assertIs(PL.load_spec("grok-leader"), G.SPEC)
@@ -438,6 +438,53 @@ class RenameTests(Base):
         self.assertFalse(G.listening(os.path.join(self.tmp.name, "gone")))
         self.assertFalse(G.listening("x" * 300))  # too long for a socket address
         self.assertFalse(G.listening("a\0b"))
+        self.assertEqual(self.calls(), [])
+
+    def test_a_chat_with_no_leader_is_titled_in_its_summary(self) -> None:
+        """No socket is listening, so the title is the summary's own manual title and grok is not started."""
+        self.leader.close()
+        sid = gid(1)
+        path = self.session(sid, generated_title="Fix Login", keep="yes", session_summary="leave me")
+        self.assertTrue(G.rename_session(sid, "AB:  Fix  Login", self.renv()))
+        doc = json.loads(Path(path).read_text())
+        self.assertEqual(doc["generated_title"], "AB: Fix Login")
+        self.assertIs(doc["title_is_manual"], True)
+        self.assertEqual(doc["keep"], "yes")
+        self.assertEqual(doc["session_summary"], "leave me")
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_leader_refusal_does_not_write_the_summary(self) -> None:
+        sid = gid(1)
+        path = self.session(sid, generated_title="Fix Login", keep="yes")
+        before = Path(path).read_text()
+        self.assertFalse(G.rename_session(sid, "AB: Fix Login", self.renv(FAKE_GROK_MODE="error")))
+        self.assertEqual(Path(path).read_text(), before)
+        self.assertNotIn("title_is_manual", before)
+
+    def test_two_summaries_are_not_written(self) -> None:
+        self.leader.close()
+        sid = gid(1)
+        first = self.session(sid, generated_title="One", keep="yes")
+        other = os.path.join(self.grok, "sessions", "%2Ftmp%2Fother", sid)
+        os.makedirs(other)
+        second = os.path.join(other, "summary.json")
+        Path(second).write_text(Path(first).read_text())
+        self.assertFalse(G.rename_session(sid, "AB: Fix", self.renv()))
+        self.assertNotIn("title_is_manual", Path(first).read_text())
+        self.assertNotIn("title_is_manual", Path(second).read_text())
+        self.assertEqual(self.calls(), [])
+
+    def test_a_summary_outside_the_grok_home_is_not_written(self) -> None:
+        self.leader.close()
+        sid = gid(1)
+        outside = os.path.join(self.tmp.name, "outside.json")
+        Path(outside).write_text(json.dumps({"generated_title": "Outside", "keep": 1}))
+        folder = os.path.join(self.grok, "sessions", "%2Ftmp%2Fcwd", sid)
+        os.makedirs(folder)
+        os.symlink(outside, os.path.join(folder, "summary.json"))
+        self.assertFalse(G.rename_session(sid, "AB: Fix", self.renv()))
+        self.assertEqual(json.loads(Path(outside).read_text())["generated_title"], "Outside")
         self.assertEqual(self.calls(), [])
 
     def test_the_default_socket_is_under_the_grok_home(self) -> None:
@@ -681,18 +728,30 @@ class HookTests(FlowBase):
         self.assertIsNone(self.lookup(sid))
         self.assertFalse(self.has_note(sid))
 
-    def test_the_server_takes_nothing(self) -> None:
+    def test_a_server_hook_registers_the_chat(self) -> None:
         sid = gid(1)
-        self.session(sid)
+        self.session(sid, generated_title="Fix Login")
         env = self.env(GROK_SESSION_ID=sid, GROK_HOOK_EVENT="session_start", SESSION_LETTER_LOCATION="server")
         out = io.StringIO()
         code = PL.hook(
             self.spec, env,
             io.StringIO(json.dumps({"hook_event_name": "SessionStart", "sessionId": sid, "source": "new"})), out,
-            platform="linux", transport=mock.Mock(side_effect=AssertionError("no call for a platform that is not there")),
+            platform="linux", stderr=io.StringIO(),
         )
-        self.assertEqual((code, out.getvalue()), (0, ""))
-        self.assertIsNone(self.lookup(sid))
+        self.assertEqual(code, 0)
+        self.assertTrue(self.has_note(sid))
+        reg = OR.SessionRegistry(self.db)
+        try:
+            row = reg.lookup(G.PLATFORM, "server", PL.SCOPE, sid)
+        finally:
+            reg.close_db()
+        self.assertIsNotNone(row)
+        assert row is not None
+        self.assertRegex(row["label"], PAIR)
+        self.assertIsNone(self.lookup(sid))  # a server row is not a Mac row
+        self.assertTrue(self.renames)
+        self.assertEqual(self.summary(sid)["generated_title"], self.renames[0][1])
+        self.assertTrue(self.renames[0][1].startswith(row["label"] + ": "))
 
     def test_a_worktree_chat_is_a_chat(self) -> None:
         sid = gid(1)
@@ -984,11 +1043,19 @@ class InstallTests(Base):
         code, answer = self.install("--remove")  # and again: nothing to do
         self.assertEqual((code, answer["changed"]), (0, []))
 
-    def test_it_refuses_a_server_and_a_host_without_grok(self) -> None:
-        for argv in (["--location", "server"],):
-            code, answer = self.install(*argv)
-            self.assertEqual(code, 2, argv)
-            self.assertIn("Mac only", answer["error"])
+    def test_a_server_install_names_the_server_on_the_hook_command(self) -> None:
+        code, answer = self.install("--location", "server")
+        self.assertEqual(code, 0)
+        command = "%s/.local/bin/platform-letter hook --platform grok-leader --location server" % self.home
+        self.assertEqual(answer["command"], command)
+        for name, timeout in G.HOOK_TIMEOUTS.items():
+            self.assertEqual(
+                self.doc()["hooks"][name],
+                [{"hooks": [{"type": "command", "command": command, "timeout": timeout}]}],
+                name,
+            )
+
+    def test_it_refuses_a_host_without_grok(self) -> None:
         shutil_home = os.path.join(self.tmp.name, "bare")
         os.makedirs(shutil_home)
         code, answer = self.install(env={"HOME": shutil_home, "SIMPLE_TOOLS_STATE_DIR": self.state})
