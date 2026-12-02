@@ -39,6 +39,7 @@ STATE_REL = Path(".local") / "state" / "operator" / "notes-runner.json"
 LOCK_NAME = "notes-runner.lock"
 LOG_BATCH = 200
 ERROR_BACKOFF_S = (5.0, 15.0, 30.0, 60.0)
+RECONCILE_INTERVAL_S = 60.0  # the Coding metadata scan in the outbox retry (AFC-939)
 
 
 class AlreadyRunning(Exception):
@@ -114,6 +115,7 @@ class Runner:
         self.sleep = sleep
         self.log = log
         self._lock_fd: int | None = None
+        self._last_reconcile: float | None = None
 
     # ---- state -----------------------------------------------------------------------------------
     def _state(self) -> dict[str, Any]:
@@ -569,6 +571,19 @@ class Runner:
         return out, position, len(data) == LOG_READ
 
     # ---- the loop ----------------------------------------------------------------------------------
+    def _reconcile_due(self) -> bool:
+        """True at most once per RECONCILE_INTERVAL_S:  the outbox drains every pass, but the
+        Coding metadata scan, which only catches edits made outside this writer, runs about
+        once a minute (AFC-939)."""
+        now = self.clock()
+        if (
+            self._last_reconcile is not None
+            and 0 <= now - self._last_reconcile < RECONCILE_INTERVAL_S
+        ):
+            return False
+        self._last_reconcile = now
+        return True
+
     def loop(
         self,
         stop: threading.Event,
@@ -597,7 +612,7 @@ class Runner:
                 self.log("notes-runner: %s" % _error_text(exc, "log"))
             try:
                 self.once(wait)
-                delivery = N.retry_rag_outbox(self.env)
+                delivery = N.retry_rag_outbox(self.env, reconcile=self._reconcile_due())
                 self._note(rag_delivery=delivery)
                 failures = 0
             except Exception as exc:  # noqa: BLE001 - nothing unexpected ends the runner:  it backs off

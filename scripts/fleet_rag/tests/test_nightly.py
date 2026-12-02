@@ -1072,6 +1072,39 @@ class InstallTests(unittest.TestCase):
         self.assertNotIn("launchctl", plist)
         self.assertNotIn("st.", json.dumps(payload))
 
+    def test_the_agent_starts_through_bin_sh_and_execs_the_interpreter_unchanged(self) -> None:
+        # AFC-939:  launchd pins an ad hoc signed Homebrew interpreter's code hash;  /bin/sh has none.
+        import plistlib
+        import subprocess
+        import sys
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            home.mkdir()
+            probe = root / "mirror probe.py"
+            probe.write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n", encoding="utf-8")
+            config = root / "Application Support" / "mirror.json"
+            mirror_install.apply(
+                home=home,
+                ssh_target="server",
+                remote_root="/srv/mirror",
+                remote_script="/srv/repo/scripts/fleet_rag/mirror.py",
+                python=Path(sys.executable),
+                mirror_script=probe,
+                config_path=config,
+                plist_path=root / "agent.plist",
+                bootstrap=lambda path: (_ for _ in ()).throw(AssertionError("bootstrapped")),
+            )
+            with (root / "agent.plist").open("rb") as handle:
+                agent = plistlib.load(handle)
+            argv = agent["ProgramArguments"]
+            self.assertEqual(argv[:2], ["/bin/sh", "-c"])
+            self.assertEqual(argv[3:], [sys.executable, str(probe), str(config)])
+            self.assertNotIn("Program", agent)
+            ran = subprocess.run(argv, capture_output=True, text=True, timeout=60, check=True)
+        self.assertEqual(json.loads(ran.stdout), ["push", "--config", str(config)])
+
     def test_enable_bootstraps_and_a_bad_target_does_not(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
