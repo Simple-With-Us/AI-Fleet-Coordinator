@@ -1,10 +1,13 @@
 """GROK's last mile on the one wake router.
 
-Mac chats only.  `router_platform` sends `target.host == "mac"` through
-`claude_wake.deliver_remote` and refuses every other host.  `deliver_request` runs on the
-Mac.  It re-checks the registry, then asks `grok-drive` about that one chat.  A chat that
-is not idle is `busy` and is not prompted.  The prompt is wake metadata, never a Zulip
-message body.  This module does not arm delivery.
+Mac chats go through `claude_wake.deliver_remote`.  Server chats are delivered on this host.
+`deliver_request` re-checks the registry, then reaches the chat.  On the Mac it asks
+`grok-drive` and prompts only when a Grok TUI has the chat open and the turn is idle.  On
+the server a chat is live when `active_sessions.json` names it and that pid is a running
+`grok`.  A leader that is already listening is prompted through `grok-drive`.  With no
+leader, the wake is injected into that process.  Nothing starts a leader, and a quit chat
+is never resumed.  A chat that is not idle is `busy` and is not prompted.  The prompt is
+wake metadata, never a Zulip message body.  This module does not arm delivery.
 
 What "live" means here.  The registry's row for a GROK chat is open from the chat's first hook
 until the server's stale sweeper ends it, and that sweeper ends only a chat that is stale AND
@@ -32,6 +35,7 @@ import sys
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +71,9 @@ NEVER_RAN = frozenset(
         "no-cwd",
         "bad-cwd",
         "self-session",
+        # A live server process we could not inject into.  A retry could deliver twice.
+        "no-inject-channel",
+        "inject-error",
     }
 )
 
@@ -86,6 +93,16 @@ WAKE_TEXT = (
 )
 
 Runner = Callable[[list[str], float], tuple[int, str, str]]
+Injector = Callable[[int, str], bool]
+SERVER_ROUTE = "grok-server"
+# Phases copied from the drive helper's turn read.  Kept here so a wake test never imports
+# the helper, whose session paths are the real home.
+_WORKING_PHASES = frozenset(
+    {"streaming_reasoning", "streaming", "tool_execution", "responding", "thinking"}
+)
+_NEEDS_INPUT_PHASES = frozenset({"permission_prompt", "ask_user", "needs_input", "blocked"})
+_TMUX_VALUE = re.compile(r"^(/tmp/tmux-[0-9]+/[A-Za-z0-9._-]+),[0-9]+,[0-9]+$")
+_PANE = re.compile(r"^%[0-9]+$")
 
 
 def wake_text(wake: WR.Wake) -> str:
@@ -106,13 +123,36 @@ def wake_text(wake: WR.Wake) -> str:
     )
 
 
+def _delivery_from(body: object) -> WR.Delivery:
+    if not isinstance(body, Mapping):
+        return WR.Delivery("failed", code="bad-request")
+    outcome = body.get("outcome")
+    route = body.get("route")
+    ack = body.get("ack")
+    code = body.get("code")
+    note = body.get("note")
+    return WR.Delivery(
+        outcome if isinstance(outcome, str) and outcome else "failed",
+        route if isinstance(route, str) else "",
+        ack=ack if isinstance(ack, str) and ack else "unknown",
+        code=code if isinstance(code, str) else "",
+        note=note if isinstance(note, str) else "",
+    )
+
+
 def router_platform(env: Mapping[str, str], settings: Mapping[str, Any]) -> WR.Platform:
-    """The server side.  Mac chats go over the one ssh command.  Any other host is refused."""
+    """Mac chats go over the one ssh command.  Server chats are delivered here.  Any other host is refused."""
 
     def deliver(target: WR.Target, wake: WR.Wake, host: str = "") -> WR.Delivery:
-        if target.host != "mac":
-            return WR.Delivery("refused", code="unknown-host")
-        return CW.deliver_remote(env, settings, target, wake, platform=PLATFORM)
+        if target.host == "mac":
+            return CW.deliver_remote(env, settings, target, wake, platform=PLATFORM)
+        if target.host == "server":
+            answer = deliver_request(
+                {"platform": PLATFORM, "target": asdict(target), "wake": asdict(wake)},
+                env=env,
+            )
+            return _delivery_from(answer.get("delivery") if isinstance(answer, Mapping) else None)
+        return WR.Delivery("refused", code="unknown-host")
 
     return WR.Platform(
         seat=SEAT,
@@ -369,10 +409,280 @@ def _prompt(
     return _from_prompt(payload)
 
 
+def _grok_dir(env: Mapping[str, str]) -> Path:
+    named = env.get("GROK_HOME")
+    if (
+        isinstance(named, str)
+        and named.startswith("/")
+        and "\n" not in named
+        and "\x00" not in named
+    ):
+        return Path(named)
+    home = env.get("HOME")
+    if not isinstance(home, str) or not home.startswith("/") or "\n" in home or "\x00" in home:
+        home = str(Path.home())
+    return Path(home) / ".grok"
+
+
+def _active_row(env: Mapping[str, str], session_id: str) -> dict[str, Any] | None:
+    path = _grok_dir(env) / "active_sessions.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError, UnicodeError):
+        return None
+    if not isinstance(raw, list):
+        return None
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        sid = item.get("session_id") or item.get("sessionId")
+        if sid == session_id:
+            return item
+    return None
+
+
+def _pid_of(row: Mapping[str, Any]) -> int | None:
+    """A positive int pid.  A bool, a string, zero or a negative value is not a pid."""
+    pid = row.get("pid")
+    if type(pid) is not int or pid <= 0:
+        return None
+    return pid
+
+
+def _proc_bytes(pid: int, name: str) -> bytes:
+    try:
+        with open("/proc/%d/%s" % (pid, name), "rb") as fh:
+            return fh.read(65536)
+    except OSError:
+        return b""
+
+
+# R running, S sleeping, D disk sleep.  A zombie or a stopped pid is not a chat anyone is watching.
+_LIVE_STATES = frozenset({b"R", b"S", b"D"})
+
+
+def _proc_state(pid: int) -> bytes:
+    """The one-letter process state, or empty when it cannot be read.  The comm field can hold
+    parentheses, so the state is the token after the last ')'."""
+    stat = _proc_bytes(pid, "stat")
+    end = stat.rfind(b")")
+    if end < 0:
+        return b""
+    parts = stat[end + 1 :].split()
+    return parts[0] if parts else b""
+
+
+def _is_grok_pid(pid: int) -> bool:
+    """True only when `pid` is a running or sleeping grok.  An unusable pid, a zombie and a
+    stopped pid are not."""
+    if type(pid) is not int or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    if _proc_state(pid) not in _LIVE_STATES:
+        return False
+    if _proc_bytes(pid, "comm").split(b"\n", 1)[0].strip() == b"grok":
+        return True
+    argv0 = _proc_bytes(pid, "cmdline").split(b"\0", 1)[0]
+    if not argv0:
+        return False
+    return os.path.basename(argv0.decode("utf-8", "replace")) == "grok"
+
+
+def _event_time(value: object, fallback: float) -> float:
+    if type(value) is int or type(value) is float:
+        return float(value)
+    if isinstance(value, str):
+        text = value.strip()
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        try:
+            return datetime.fromisoformat(text).timestamp()
+        except ValueError:
+            return fallback
+    return fallback
+
+
+def _event_paths(env: Mapping[str, str], session_id: str) -> list[str]:
+    if SESSION_RE.fullmatch(session_id) is None:
+        return []
+    root = _grok_dir(env) / "sessions"
+    home = os.path.realpath(_grok_dir(env))
+    prefix = home if home.endswith(os.sep) else home + os.sep
+    if not root.is_dir():
+        return []
+    found: list[str] = []
+    for path in root.glob("*/" + session_id + "/events.jsonl"):
+        try:
+            real = os.path.realpath(path)
+        except OSError:
+            continue
+        if real.startswith(prefix) and os.path.isfile(real):
+            found.append(real)
+    return found
+
+
+def _turn_from_file(path: str) -> str:
+    """idle, working, needs-input, or unknown when the file cannot be trusted."""
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as fh:
+            if size > 1_000_000:
+                fh.seek(size - 1_000_000)
+                fh.readline()
+            raw = fh.read()
+    except OSError:
+        return "unknown"
+    last_started = 0.0
+    last_ended = 0.0
+    phase = None
+    phase_ts = 0.0
+    pending = None
+    pending_ts = 0.0
+    seq = 0
+    for line in raw.splitlines():
+        seq += 1
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict):
+            continue
+        kind = ev.get("type")
+        ts = _event_time(ev.get("ts"), float(seq))
+        if kind == "turn_started":
+            last_started = max(last_started, ts)
+        elif kind == "turn_ended":
+            last_ended = max(last_ended, ts)
+        elif kind == "phase_changed":
+            phase = ev.get("phase")
+            phase_ts = ts
+        elif kind == "permission_requested":
+            pending = ev.get("tool_name") or ev.get("toolName") or "tool"
+            pending_ts = ts
+        elif kind == "permission_resolved":
+            pending = None
+            pending_ts = ts
+    if size > 1_000_000 and last_started == 0.0 and last_ended == 0.0:
+        return "unknown"
+    now = time.time()
+    if pending and (now - pending_ts) < 600:
+        return "needs-input"
+    if phase in _NEEDS_INPUT_PHASES and (now - phase_ts) < 600:
+        return "needs-input"
+    if last_started > last_ended:
+        return "working"
+    if phase in _WORKING_PHASES and (now - phase_ts) < 90:
+        return "working"
+    return "idle"
+
+
+def _disk_turn_state(env: Mapping[str, str], session_id: str) -> str:
+    paths = _event_paths(env, session_id)
+    if not paths:
+        return "idle"
+    if len(paths) != 1:
+        return "unknown"
+    return _turn_from_file(paths[0])
+
+
+def _one_line(text: str) -> str:
+    """Newlines become spaces so a tmux paste cannot submit the wake early.  A NUL is refused."""
+    flat = text.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    if "\x00" in flat or not flat.strip():
+        return ""
+    return flat
+
+
+def _proc_env_value(pid: int, key: str) -> str:
+    """One environ value, and only when this reader asked for that key.  Nothing else is kept."""
+    prefix = (key + "=").encode("ascii")
+    for item in _proc_bytes(pid, "environ").split(b"\0"):
+        if item.startswith(prefix):
+            try:
+                return item[len(prefix) :].decode("utf-8")
+            except UnicodeError:
+                return ""
+    return ""
+
+
+def _tmux_inject(pid: int, text: str) -> bool:
+    """Type `text` into the grok process's tmux pane and submit it once.  False when the process
+    has no pane this shape recognizes, or tmux did not accept the keys.  The text is literal."""
+    matched = _TMUX_VALUE.fullmatch(_proc_env_value(pid, "TMUX"))
+    pane = _proc_env_value(pid, "TMUX_PANE")
+    if matched is None or _PANE.fullmatch(pane) is None:
+        return False
+    socket = matched.group(1)
+    base = ["tmux", "-S", socket, "send-keys", "-t", pane]
+    typed = subprocess.run([*base, "-l", text], capture_output=True, timeout=5, check=False)
+    if typed.returncode != 0:
+        return False
+    submitted = subprocess.run([*base, "Enter"], capture_output=True, timeout=5, check=False)
+    return submitted.returncode == 0
+
+
+def _server_delivery(
+    env: Mapping[str, str],
+    target: WR.Target,
+    wake: WR.Wake,
+    runner: Runner,
+    injector: Injector,
+) -> WR.Delivery:
+    """One server chat.  A missing or dead row is the same refusal as a quit Mac chat.  A
+    listening leader is prompted.  Otherwise the live process is injected.  No resume, no new leader."""
+    row = _active_row(env, target.session_id)
+    pid = _pid_of(row) if isinstance(row, dict) else None
+    if pid is None or not _is_grok_pid(pid):
+        return WR.Delivery("busy", SERVER_ROUTE, code=NOT_ATTACHED)
+    state = _disk_turn_state(env, target.session_id)
+    if state != "idle":
+        return WR.Delivery("busy", SERVER_ROUTE, code=_turn_code(state))
+    from .platform_letter_grok_leader import leader_socket
+
+    if leader_socket(env):
+        listed = row if isinstance(row, dict) else {}
+        ready = _ready({"live": True, "turnState": "idle", "cwd": listed.get("cwd")})
+        if isinstance(ready, WR.Delivery):
+            return ready
+        try:
+            return _prompt(env, target.session_id, ready, wake, runner)
+        except subprocess.TimeoutExpired:
+            return WR.Delivery("refused", "grok-drive", code="drive-timeout")
+        except OSError as exc:
+            code = "drive-prompt-%s" % type(exc).__name__.lower()
+            if re.fullmatch(r"[a-z0-9][a-z0-9:_-]{0,79}", code) is None:
+                code = "drive-prompt"
+            return WR.Delivery("refused", "grok-drive", code=code)
+        except Exception as exc:  # noqa: BLE001 - the prompt may have started, so it is final
+            code = "drive-error-%s" % type(exc).__name__
+            if re.fullmatch(r"[a-z0-9][a-z0-9:_-]{0,79}", code) is None:
+                code = "drive-error"
+            return WR.Delivery("refused", "grok-drive", code=code)
+    text = _one_line(wake_text(wake))
+    if not text:
+        return WR.Delivery("refused", SERVER_ROUTE, code="bad-request")
+    try:
+        ok = injector(pid, text)
+    except Exception:  # noqa: BLE001 - the keys may already have been sent
+        return WR.Delivery("refused", SERVER_ROUTE, code="inject-error")
+    if ok is True:
+        return WR.Delivery("sent", SERVER_ROUTE, ack="unknown")
+    return WR.Delivery("refused", SERVER_ROUTE, code="no-inject-channel")
+
+
 def deliver_request(
-    request: object, *, env: Mapping[str, str], runner: Runner = _run
+    request: object,
+    *,
+    env: Mapping[str, str],
+    runner: Runner = _run,
+    injector: Injector | None = None,
 ) -> dict[str, Any]:
-    """One delivery on the Mac.  The ids in the answer are the request's, types included."""
+    """One delivery.  The ids in the answer are the request's, types included."""
+    if injector is None:
+        injector = _tmux_inject
     try:
         if not isinstance(request, Mapping):
             raise ValueError("request")
@@ -380,7 +690,7 @@ def deliver_request(
         wake = _wake_from(request.get("wake"))
     except (ValueError, KeyError, TypeError, AttributeError):
         return _answer(request, WR.Delivery("refused", code="bad-request"))
-    if target.host != "mac":
+    if target.host not in ("mac", "server"):
         return _answer(request, WR.Delivery("refused", code="unknown-host"))
     try:
         lock = _session_lock(env, target.session_id)
@@ -394,6 +704,8 @@ def deliver_request(
         blocked = _recheck(env, target)
         if blocked is not None:
             return _answer(request, blocked)
+        if target.host == "server":
+            return _answer(request, _server_delivery(env, target, wake, runner, injector))
         try:
             # The whole inventory, not one page:  a chat on a later page would otherwise
             # read as chat-not-listed, which is final, when its page was simply never

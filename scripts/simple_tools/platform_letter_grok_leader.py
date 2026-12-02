@@ -1,7 +1,7 @@
 """Grok (the `grok` TUI and Grok Build, one binary, seat GROK) on `platform-letter` (AFC-564, owner request Oct 29,
-2026): an Operator session letter, and the title "XX: Title", on every interactive Grok chat on the Mac.  The library
-(`platform_letter`) does the registering, the note, the retries and the title flow; this file is what is Grok's own.
-The server has no Grok, so there is nothing to install there.
+2026): an Operator session letter, and the title "XX: Title", on every interactive Grok chat on the Mac and the
+server.  The library (`platform_letter`) does the registering, the note, the retries and the title flow; this file is
+what is Grok's own.
 
 The platform name is `grok-leader`, not `grok`: that is the name the chat catalog (`chat_catalog._scan_grok`), the
 transport and the Operator's letter lookup (`daemon` resolves a letter in the namespace of the catalog rows it holds)
@@ -30,22 +30,25 @@ What Grok gives a hook (read from live runs of grok 1.0.70 on the Mac, in a priv
   title Grok shows, and `title_is_manual` is true once someone, or the call below, named it.
 
 Naming a chat.  `rename_session` puts the title in the chat (what the TUI shows, the picker lists and `--resume` finds
-by title) with the request Grok's own `/rename` uses, `_x.ai/session/rename`, sent over ACP to the shared leader that
-hosts the chat: a short `grok agent --leader stdio` client of our own (about 0.15 seconds to connect, 0.1 to rename),
-pointed at GROK_LEADER_SOCKET (set for every hook of a leader-hosted chat in the live runs, for a leader started
-without --leader-socket too), else at the default socket under the Grok home.  The leader updates `summary.json`
-(`generated_title`, `title_is_manual: true`).
-Two consequences.  A title set this way is manual, so Grok's own title generation leaves the chat alone: the words
+by title).  When a leader is listening, the request is the one Grok's own `/rename` uses, `_x.ai/session/rename`, sent
+over ACP to that leader: a short `grok agent --leader stdio` client, pointed at GROK_LEADER_SOCKET when the hook was
+given one, else at the default socket under the Grok home.  The leader updates `summary.json` (`generated_title`,
+`title_is_manual: true`).  A listening leader that refuses the rename is not followed by a disk write, because that
+leader owns the file.
+When nothing is listening, the same two fields are written in the session's own `summary.json`, and only when exactly
+one summary for that session resolves inside the Grok home.  Zero matches, two matches, and a path that resolves
+outside that home are left untouched.  The write is replaced in place and mode 0600, and it counts only when a
+read-back shows the new title and `title_is_manual` true.  That manual flag is what stops Grok's automatic title
+refresh from dropping the letter on the next turn.
+Two consequences.  A title set either way is manual, so Grok's own title generation leaves the chat alone: the words
 after the letter are the library's (the first prompt's), not Grok's.  And the owner's own `/rename` drops the letter
-until the next prompt puts it back.  Grok's own help says a manual title also shows in the prompt border.  The leader refuses a title over 100 characters
-(code points, in any script), so a longer one is cut at a word end.  Writing `summary.json` directly is not a route:
-the running leader owns the file.
+until the next prompt puts it back.  Grok's own help says a manual title also shows in the prompt border.  The leader
+refuses a title over 100 characters (code points, in any script), so a longer one is cut at a word end.
 
 The client is only ever pointed at a socket something is listening on: asked for a socket that is not there, `grok agent
---leader` starts a leader of its own (seen live, with the cloud relay flags), which a hook must never do.  A chat that
-no leader hosts (`grok --no-leader`) cannot be renamed from outside, and gets its letter in the registry only.
+--leader` starts a leader of its own (seen live, with the cloud relay flags), which a hook must never do.
 
-Who takes a letter.  An interactive chat on the Mac that Grok's own hook runner started: no `session_kind`, `worktree` (a
+Who takes a letter.  An interactive chat on the Mac or the server that Grok's own hook runner started: no `session_kind`, `worktree` (a
 chat started with -w) or `fork` (a chat made with /fork).  The environment must carry GROK_SESSION_ID and
 GROK_HOOK_EVENT, and the payload's session must be the same one, so this hook run by a Claude or Cursor session finds
 neither and does nothing, and a payload from anywhere else cannot register a Grok session.  (The other direction is open
@@ -123,6 +126,7 @@ import select
 import shutil
 import socket
 import subprocess
+import tempfile
 import time
 import tomllib
 from collections.abc import Mapping
@@ -487,17 +491,100 @@ def fit(title: str) -> str:
     return head if len(head) >= MAX_TITLE // 2 else cut
 
 
+def summary_paths(env: Mapping[str, str], sid: str) -> list[str]:
+    """Every `summary.json` for `sid` that resolves inside the Grok home.  A path outside that home is not a match."""
+    if not SID_RE.fullmatch(sid or ""):
+        return []
+    home = os.path.realpath(grok_home(env))
+    prefix = home if home.endswith(os.sep) else home + os.sep
+    pattern = os.path.join(
+        glob.escape(grok_home(env)), "sessions", "*", glob.escape(sid), "summary.json"
+    )
+    found: list[str] = []
+    for path in glob.glob(pattern):
+        try:
+            real = os.path.realpath(path)
+        except OSError:
+            continue
+        if not real.startswith(prefix) or not os.path.isfile(real):
+            continue
+        found.append(real)
+    return found
+
+
+def write_manual_title(env: Mapping[str, str], sid: str, title: str) -> bool:
+    """Set `generated_title` and `title_is_manual` on the one summary, by replacing the file.  False when there is not
+    exactly one summary inside the Grok home, or the read-back does not match.  Nothing is started."""
+    paths = summary_paths(env, sid)
+    if len(paths) != 1:
+        return False
+    path = paths[0]
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read(SUMMARY_LIMIT + 1)
+    except OSError:
+        return False
+    if len(raw) > SUMMARY_LIMIT:
+        return False
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError, UnicodeError):
+        return False
+    if not isinstance(doc, dict):
+        return False
+    doc["generated_title"] = title
+    doc["title_is_manual"] = True
+    payload = (json.dumps(doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    directory = os.path.dirname(path)
+    tmp = ""
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=".summary-", suffix=".json", dir=directory)
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+        tmp = ""
+    except OSError:
+        return False
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+    try:
+        with open(path, "rb") as fh:
+            back = json.loads(fh.read(SUMMARY_LIMIT).decode("utf-8"))
+    except (OSError, ValueError, RecursionError, UnicodeError):
+        return False
+    if not isinstance(back, dict):
+        return False
+    skip = ("generated_title", "title_is_manual")
+    others = {key: value for key, value in doc.items() if key not in skip}
+    back_others = {key: value for key, value in back.items() if key not in skip}
+    return (
+        back.get("generated_title") == title
+        and back.get("title_is_manual") is True
+        and back_others == others
+    )
+
+
 def rename_session(
     session_id: str, name: str, env: Mapping[str, str], *, popen: Any = subprocess.Popen
 ) -> bool:
-    """Set a chat's title (`_x.ai/session/rename`) through the leader that hosts it.  True once the leader has accepted
-    it.  One try: the leader answers "session not found" for a session it does not host, and waiting does not change that."""
+    """Set a chat's title.  A listening leader gets `_x.ai/session/rename` and nothing else: a refusal is not written
+    to disk, because the leader owns the file.  With no leader, the session's own `summary.json` is written.  True
+    once the title is where Grok will show it.  One try, and a missing socket never starts a leader."""
     title = fit(PL.tidy(name))
-    binary = grok_binary(env)
-    if not (SID_RE.fullmatch(session_id or "") and title and binary):
+    if not (SID_RE.fullmatch(session_id or "") and title):
         return False
     sock = leader_socket(env)
     if not sock:
+        return write_manual_title(env, session_id, title)
+    binary = grok_binary(env)
+    if not binary:
         return False
     argv = [binary, "agent", "--leader", "--leader-socket", sock, "stdio"]
     deadline = time.monotonic() + RPC_SECONDS
@@ -538,7 +625,7 @@ SPEC = PL.PlatformSpec(
     # letter is freed only by the stale sweep (36 hours, and only once a newer chat of the seat replaces it).
     close_reasons=(),
     title_writer=grok_rename,
-    locations=("mac",),
+    locations=("mac", "server"),
     unlettered_feed=(
         "hook-only:  the store lists chats (summary.json), but a chat is a chat of ours only inside Grok's own hook"
         " runner (grok_session_id), so no start can be replayed from outside it;  every Grok chat is a TUI chat whose"
@@ -609,17 +696,12 @@ def host_warnings(env: Mapping[str, str]) -> list[str]:
 
 
 def install(opts: PL.InstallOptions, env: Mapping[str, str], stdout: TextIO) -> int:
-    """`install --platform grok-leader [--check | --remove]`: add (or take out, or check) this adapter's hooks in
-    `~/.grok/hooks/session-letter.json`.  Grok runs on the Mac only, so a server location
-    is refused, and so is an install on a host with no Grok home (it would leave a stray folder) and
-    one where the program the hooks run is not there.  The answer of an install or a check carries that program, whether
-    it is ready (a check that finds it missing exits 1), and the `host_warnings`."""
-    if opts.location == "server":
-        return _emit(
-            stdout,
-            {"error": "Grok runs on the Mac only; there is nothing to install on a server"},
-            2,
-        )
+    """`install --platform grok-leader [--location server] [--check | --remove]`: add (or take out, or check) this
+    adapter's hooks in `~/.grok/hooks/session-letter.json`.  `--location server` puts that flag on the hook command,
+    because a host that is not the Mac does not infer its location.  A Mac install leaves the flag off.  An install
+    on a host with no Grok home is refused (it would leave a stray folder), and so is one where the program the hooks
+    run is not there.  The answer of an install or a check carries that program, whether it is ready (a check that
+    finds it missing exits 1), and the `host_warnings`."""
     home = grok_home(env)
     if not (opts.check or opts.remove or os.path.isdir(home)):
         return _emit(
@@ -636,7 +718,10 @@ def install(opts: PL.InstallOptions, env: Mapping[str, str], stdout: TextIO) -> 
             2,
         )
     buf = io.StringIO()
-    code = PL.install_json_hooks(installer(env), dataclasses.replace(opts, location=""), env, buf)
+    # A Mac command stays without --location (darwin infers mac).  The server command must name server, or a linux
+    # hook runs as a ?? chat.
+    where = "server" if opts.location == "server" else ""
+    code = PL.install_json_hooks(installer(env), dataclasses.replace(opts, location=where), env, buf)
     answer = _last_json(buf.getvalue())
     if answer is None:
         stdout.write(buf.getvalue())

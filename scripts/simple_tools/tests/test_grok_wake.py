@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
+import socket
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -149,9 +152,12 @@ class GrokWake(unittest.TestCase):
         remote = mock.Mock(return_value=WR.Delivery("sent", "ssh:grok-drive", ack="queued"))
         with mock.patch.object(GW.CW, "deliver_remote", remote):
             sent = platform.deliver(target, wake)
-            refused = platform.deliver(WR.Target(SID, letter="BB", host="server", generation=2), wake)
+            local = platform.deliver(WR.Target(SID, letter="BB", host="server", generation=2), wake)
+            refused = platform.deliver(WR.Target(SID, letter="BB", host="cloud", generation=2), wake)
         self.assertEqual((sent.outcome, sent.ack), ("sent", "queued"))
         remote.assert_called_once_with(self.env, settings, target, wake, platform="grok-leader")
+        # No active row in this fixture: the server path runs here and does not ssh.
+        self.assertEqual((local.outcome, local.code), ("busy", "tui-not-attached"))
         self.assertEqual((refused.outcome, refused.code), ("refused", "unknown-host"))
         self.assertIn("unknown-host", GW.NEVER_RAN)
 
@@ -254,7 +260,7 @@ class GrokWake(unittest.TestCase):
         self.assertEqual(drive.calls, [])
 
     def test_another_host_is_refused_before_the_registry(self) -> None:
-        drive, answer = self.deliver(request(host="server"))
+        drive, answer = self.deliver(request(host="cloud"))
         self.assertEqual((answer["delivery"]["outcome"], answer["delivery"]["code"]),
                          ("refused", "unknown-host"))
         self.assertEqual(drive.calls, [])
@@ -276,6 +282,145 @@ class GrokWake(unittest.TestCase):
                          ("busy", "tui-not-attached"))
         self.assertIsNone(drive.prompted())
         self.assertIn("tui-not-attached", GW.NEVER_RAN)
+
+    def _spawn_grok(self) -> subprocess.Popen:
+        """A sleeping process whose argv0 is grok.  Nothing here talks to it."""
+        proc = subprocess.Popen(
+            ["bash", "-c", "exec -a grok sleep 30"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+        def stop() -> None:
+            if proc.poll() is None:
+                proc.kill()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=2)
+
+        self.addCleanup(stop)
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and not GW._is_grok_pid(proc.pid):
+            time.sleep(0.01)
+        return proc
+
+    def _active(self, pid: int) -> None:
+        grok = Path(self.tmp) / ".grok"
+        grok.mkdir(exist_ok=True)
+        (grok / "active_sessions.json").write_text(json.dumps([
+            {"session_id": SID, "cwd": CWD, "pid": pid, "opened_at": "2026-12-02T06:50:14Z"},
+        ]))
+
+    def test_a_live_server_session_is_injected_and_a_quit_one_is_refused(self) -> None:
+        proc = self._spawn_grok()
+        self.assertTrue(GW._is_grok_pid(proc.pid))
+        self._active(proc.pid)
+        seen: list[tuple[int, str]] = []
+
+        def inject(pid: int, text: str) -> bool:
+            seen.append((pid, text))
+            return True
+
+        drive = Drive([row()])
+        with mock.patch.object(subprocess, "run", side_effect=AssertionError("no process")):
+            answer = GW.deliver_request(
+                request(host="server"), env=self.env, runner=drive, injector=inject
+            )
+        self.assertEqual(
+            (answer["delivery"]["outcome"], answer["delivery"]["route"], answer["delivery"]["ack"]),
+            ("sent", "grok-server", "unknown"),
+        )
+        self.assertEqual(seen[0][0], proc.pid)
+        self.assertNotIn("\n", seen[0][1])
+        self.assertIn("639615408", seen[0][1])
+        self.assertNotIn(BODY, seen[0][1])
+        self.assertEqual(drive.calls, [])
+        proc.kill()
+        proc.wait()
+        seen.clear()
+        drive2 = Drive([row()])
+        answer = GW.deliver_request(
+            request(host="server"), env=self.env, runner=drive2, injector=inject
+        )
+        self.assertEqual(
+            (answer["delivery"]["outcome"], answer["delivery"]["code"]),
+            ("busy", "tui-not-attached"),
+        )
+        self.assertEqual(seen, [])
+        self.assertEqual(drive2.calls, [])
+        # A registry row with nobody in the active file is the same refusal, and nothing is resumed.
+        (Path(self.tmp) / ".grok" / "active_sessions.json").write_text("[]")
+        answer = GW.deliver_request(
+            request(host="server"), env=self.env, runner=Drive([row()]), injector=inject
+        )
+        self.assertEqual(answer["delivery"]["code"], "tui-not-attached")
+        self.assertEqual(seen, [])
+
+    def test_a_zombie_grok_is_not_a_wake_target(self) -> None:
+        proc = subprocess.Popen(
+            ["bash", "-c", "exec -a grok true"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        self.addCleanup(proc.wait)
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and GW._proc_state(proc.pid) not in (b"Z", b""):
+            time.sleep(0.01)
+        self.assertEqual(GW._proc_state(proc.pid), b"Z")
+        self._active(proc.pid)
+        seen: list[int] = []
+        answer = GW.deliver_request(
+            request(host="server"),
+            env=self.env,
+            runner=Drive([row()]),
+            injector=lambda pid, text: seen.append(pid) or True,
+        )
+        self.assertEqual(answer["delivery"]["code"], "tui-not-attached")
+        self.assertEqual(seen, [])
+
+    def test_a_working_server_chat_is_not_injected(self) -> None:
+        proc = self._spawn_grok()
+        self._active(proc.pid)
+        folder = Path(self.tmp) / ".grok" / "sessions" / "cwd" / SID
+        folder.mkdir(parents=True)
+        (folder / "events.jsonl").write_text(
+            json.dumps({"type": "turn_started", "ts": "2099-01-01T00:00:00Z"}) + "\n"
+        )
+        seen: list[int] = []
+        drive = Drive([row()])
+        answer = GW.deliver_request(
+            request(host="server"),
+            env=self.env,
+            runner=drive,
+            injector=lambda pid, text: seen.append(pid) or True,
+        )
+        self.assertEqual((answer["delivery"]["outcome"], answer["delivery"]["code"]), ("busy", "turn-working"))
+        self.assertEqual(seen, [])
+        self.assertEqual(drive.calls, [])
+
+    def test_a_listening_leader_is_prompted_and_not_started(self) -> None:
+        proc = self._spawn_grok()
+        self._active(proc.pid)
+        sock = os.path.join(self.tmp, ".grok", "leader.sock")
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(sock)
+        server.listen(1)
+        self.addCleanup(server.close)
+        seen: list[int] = []
+        drive = Drive([row()])
+        answer = GW.deliver_request(
+            request(host="server"),
+            env=self.env,
+            runner=drive,
+            injector=lambda pid, text: seen.append(pid) or True,
+        )
+        self.assertEqual(answer["delivery"]["outcome"], "sent")
+        self.assertEqual(answer["delivery"]["route"], "grok-drive")
+        self.assertIsNotNone(drive.prompted())
+        self.assertEqual(seen, [])
+        self.assertNotIn("resume", " ".join(" ".join(call) for call in drive.calls))
 
     def test_a_chat_missing_from_a_complete_list_is_not_listed(self) -> None:
         drive, answer = self.deliver(drive=Drive([]))
