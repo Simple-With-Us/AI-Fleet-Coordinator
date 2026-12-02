@@ -1407,6 +1407,7 @@ def retry_rag_outbox(env: Mapping[str, Any], *, reconcile: bool = True) -> dict:
                     "permanent",
                     "outcome-unknown",
                     "in_progress",
+                    "source_gone",
                 )
             }
             metadata = record.get("coding_metadata")

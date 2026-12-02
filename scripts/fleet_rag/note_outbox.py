@@ -49,6 +49,8 @@ class DeliveryError(OutboxError):
                 "delivery-http-permanent",
                 "delivery-outcome-unknown",
                 "note-secret-gate-refused",
+                "note-secret-gate-unavailable",
+                "note-not-in-coding",
                 "delivery-budget-exhausted",
             }
             else "delivery-outcome-unknown"
@@ -65,6 +67,18 @@ class DeliveryInProgress(OutboxError):
 
     def __init__(self):
         super().__init__("delivery-in-progress")
+
+
+class SourceGone(OutboxError):
+    """The Coding folder no longer holds the note, over several attempts (AFC-940).
+
+    Deleted, moved and temporary-id notes have nothing to deliver, so the record is
+    retired with a ``source-gone`` receipt instead of being retried forever.  A later write
+    or a metadata change in Coding queues the note again.
+    """
+
+    def __init__(self):
+        super().__init__("note-not-in-coding")
 
 
 def _backoff(attempts):
@@ -266,15 +280,19 @@ def prepare_document(document):
         raise OutboxError("invalid-note-document")
     _key(data["doc_id"])
     serialized = json.dumps(data, sort_keys=True, ensure_ascii=False)
-    if scan(serialized) or shutil.which("gitleaks") is None:
-        raise OutboxError("note-secret-gate-unavailable-or-refused")
+    # A refusal is permanent until the note changes; a missing scanner is the host's
+    # problem and must not park the note for good (AFC-940).
+    if scan(serialized):
+        raise DeliveryError("permanent", "note-secret-gate-refused")
+    if shutil.which("gitleaks") is None:
+        raise DeliveryError("retryable", "note-secret-gate-unavailable")
     # The existing gitleaks interface needs a private staged file; only scrubbed text reaches it.
     with tempfile.TemporaryDirectory(prefix="fleet-note-scan-") as temporary:
         target = Path(temporary) / "note.jsonl"
         target.write_text(serialized + "\n")
         target.chmod(0o600)
         if gitleaks_flagged(str(target)):
-            raise OutboxError("note-secret-gate-refused")
+            raise DeliveryError("permanent", "note-secret-gate-refused")
     return data
 
 
@@ -438,10 +456,14 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                     continue
                 failure = None
                 in_progress = False
+                gone = False
                 try:
                     verified = deliver(record) is True
                 except DeliveryInProgress:
                     in_progress = True
+                    verified = False
+                except SourceGone:
+                    gone = True
                     verified = False
                 except Exception as error:
                     failure = delivery_failure(error)
@@ -467,6 +489,21 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                         os.unlink(name, dir_fd=directory)
                         os.fsync(directory)
                         result["verified"] += 1
+                    elif gone:
+                        _atomic(
+                            directory,
+                            "receipt-" + name,
+                            {
+                                "schema": 2,
+                                "doc_id": record["doc_id"],
+                                "version": record["version"],
+                                "state": "source-gone",
+                                "retired_at": stamp,
+                            },
+                        )
+                        os.unlink(name, dir_fd=directory)
+                        os.fsync(directory)
+                        result["source_gone"] = result.get("source_gone", 0) + 1
                     else:
                         # The lease already counted this attempt and set its backoff.
                         update = dict(latest)

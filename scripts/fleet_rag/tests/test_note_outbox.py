@@ -462,3 +462,93 @@ class ProviderReadTests(unittest.TestCase):
         with mock.patch.object(notes_export,'_osascript',return_value=reply.replace('Body lesson.','Updated lesson.')):
             second=notes_export.read_current_coding_note('note/ABC/ICNote/p1')
         self.assertNotEqual(first['revision'],second['revision'])
+
+
+class StuckRecordTests(unittest.TestCase):
+    """AFC-940:  gone, secret-flagged and undated notes no longer loop in the outbox."""
+
+    setUp = OutboxTests.setUp
+    pending = OutboxTests.pending
+
+    def test_read_takes_a_note_without_dates(self):
+        from fleet_rag import notes_export
+        raw_id = 'x-coredata://ABC/ICNote/p1'
+        reply = notes_export.US.join((raw_id, 'Title', '', '<div>Title</div><div>Body lesson.</div>'))
+        with mock.patch.object(notes_export, '_osascript', return_value=reply) as run:
+            snapshot = notes_export.read_current_coding_note('note/ABC/ICNote/p1')
+        self.assertEqual(snapshot['modified'], '')
+        self.assertIn('Body lesson.', snapshot['text'])
+        script = run.call_args.args[0]
+        self.assertIn('if m is missing value then set m to creation date of n', script)
+        self.assertNotIn('(modification date of n) as', script)
+
+    def test_read_names_a_note_gone_from_coding(self):
+        from fleet_rag import notes_export
+        gone = notes_export.NotesUnavailable(
+            'osascript error: /tmp/x.applescript:1:2: execution error: coding-note-unavailable (-2700)')
+        with mock.patch.object(notes_export, '_osascript', side_effect=gone):
+            with self.assertRaisesRegex(notes_export.NotesUnavailable, '^coding-note-not-in-coding$'):
+                notes_export.read_current_coding_note('note/ABC/ICNote/p1')
+        other = notes_export.NotesUnavailable('osascript error: execution error: coding-note-changed (-2700)')
+        with mock.patch.object(notes_export, '_osascript', side_effect=other):
+            with self.assertRaisesRegex(notes_export.NotesUnavailable, '^coding-note-read-unavailable$'):
+                notes_export.read_current_coding_note('note/ABC/ICNote/p1')
+
+    def _gone_reader(self):
+        from fleet_rag import notes_export
+        return mock.Mock(side_effect=notes_export.NotesUnavailable('coding-note-not-in-coding'))
+
+    def test_gone_note_retries_through_the_backoff_then_retires(self):
+        record = {'schema': 2, 'doc_id': 'note/ABC/ICNote/p1', 'attempts': note_upsert.GONE_AFTER_ATTEMPTS - 1}
+        with mock.patch.object(note_upsert.core, 'load_config') as config:
+            with self.assertRaises(box.DeliveryError) as raised:
+                note_upsert.deliver_queued_note(record, read_current=self._gone_reader())
+            self.assertEqual((raised.exception.category, raised.exception.code), ('retryable', 'note-not-in-coding'))
+            record['attempts'] = note_upsert.GONE_AFTER_ATTEMPTS
+            with self.assertRaises(box.SourceGone):
+                note_upsert.deliver_queued_note(record, read_current=self._gone_reader())
+        config.assert_not_called()
+
+    def test_drain_retires_a_gone_note_and_moves_on(self):
+        receipts = [box.enqueue_id(document(name=name).doc_id, root=self.root, now=100) for name in ('p1', 'p2')]
+        first, second = sorted(receipts, key=lambda receipt: receipt['key'])
+        first_doc = self.pending(first)['doc_id']
+
+        def deliver(record):
+            if record['doc_id'] == first_doc:
+                raise box.SourceGone()
+            return True
+
+        result = box.drain(deliver, root=self.root, now=100, limit=2)
+        self.assertEqual((result['source_gone'], result['verified'], result['pending']), (1, 1, 0))
+        self.assertFalse((self.root / (first['key'] + '.json')).exists())
+        receipt = json.loads((self.root / ('receipt-' + first['key'] + '.json')).read_text())
+        self.assertEqual((receipt['state'], receipt['doc_id']), ('source-gone', first_doc))
+        # A later write queues the note again.
+        box.enqueue_id(first_doc, root=self.root, now=200)
+        self.assertEqual(self.pending(first)['attempts'], 0)
+
+    def test_secret_gate_refusal_is_permanent_and_stops_retrying(self):
+        from fleet_rag import scrub
+        from simple_tools import secretscan
+        with mock.patch.object(secretscan, 'scan', return_value=None), \
+                mock.patch.object(box.shutil, 'which', return_value='/usr/bin/gitleaks'), \
+                mock.patch.object(scrub, 'gitleaks_flagged', return_value=True):
+            with self.assertRaises(box.DeliveryError) as raised:
+                box.prepare_document(document())
+        self.assertEqual((raised.exception.category, raised.exception.code), ('permanent', 'note-secret-gate-refused'))
+        queued = box.enqueue_id(document().doc_id, root=self.root, now=100)
+        box.drain(mock.Mock(side_effect=raised.exception), root=self.root, now=100)
+        self.assertEqual(self.pending(queued)['delivery_state'], 'permanent')
+        later = mock.Mock(return_value=True)
+        result = box.drain(later, root=self.root, now=10 ** 9)
+        later.assert_not_called()
+        self.assertEqual(result['permanent'], 1)
+
+    def test_missing_gitleaks_is_retryable(self):
+        from simple_tools import secretscan
+        with mock.patch.object(secretscan, 'scan', return_value=None), \
+                mock.patch.object(box.shutil, 'which', return_value=None):
+            with self.assertRaises(box.DeliveryError) as raised:
+                box.prepare_document(document())
+        self.assertEqual((raised.exception.category, raised.exception.code), ('retryable', 'note-secret-gate-unavailable'))
