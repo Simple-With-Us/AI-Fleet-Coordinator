@@ -676,4 +676,6 @@ The host's installed Fleet CLI uses the same registry on Mac and server. Retired
 seats and reserved names cannot be reassigned. Jet Chat and Operator have no
 coding lane. The generic `GROK-BOT` tag has no lane; each `GB-<ROLE>` bot (for
 example, `GB-DESIGNER`) owns its own folder and branch prefix. Existing Cursor
-lanes remain Cursor-owned. This registry does not remove any worktrees.
+lanes remain Cursor-owned. Existing worktrees from the withdrawn folders are
+protected from Lane retire and prune, including when their old spelling matches
+a compatibility alias.

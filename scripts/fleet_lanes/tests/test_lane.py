@@ -1103,8 +1103,7 @@ class ResolveTests(unittest.TestCase):
             with self.subTest(seat=seat.name):
                 self.assertTrue(L.is_valid_slug(seat.suffix))
                 if not seat.primary_branch_prefix():
-                    # A cloud seat has no Mac lanes (GROK-WEB).  No prefix is how lane
-                    # refuses it, before it makes a worktree.
+                    # A compatibility tag can stay registered without owning a lane.
                     laneless.append(seat.name)
                     with self.assertRaises(K.Refusal):
                         K.branch_for(seat, "x")
@@ -1112,7 +1111,7 @@ class ResolveTests(unittest.TestCase):
                 self.assertEqual(
                     K.branch_for(seat, "x"), seat.primary_branch_prefix() + "/x"
                 )
-        self.assertEqual(laneless, [], "every live seat has a dedicated lane placement")
+        self.assertEqual(laneless, ["GROK-BOT"], "only the shared Grok Bot tag lacks a lane")
         retired = {s.name for s in registry.seats if s.retired}
         for tag in ("MONET", "RENOIR", "HARNESS", "DSH"):
             self.assertIn(tag, retired)
@@ -1122,7 +1121,7 @@ class ResolveTests(unittest.TestCase):
     def test_the_real_registry_gives_a_lane_only_to_the_seat_that_owns_each_folder_name(
         self,
     ) -> None:
-        # The owner requested a dedicated lane for every seat, including the two former sharers.
+        # The shared Grok Bot compatibility tag must not take ownership of Cursor lanes.
         registry = L.load_registry(L.default_registry_path({}))
         accepted, refused = set(), set()
         for seat in (s for s in registry.seats if not s.retired):
@@ -1130,8 +1129,8 @@ class ResolveTests(unittest.TestCase):
                 accepted.add(K.resolve_seat({"AGENT_SEAT": seat.name}, registry).suffix)
             except K.Refusal:
                 refused.add(seat.name)
-        self.assertEqual(refused, set())
-        self.assertIn("grok-bot", accepted)
+        self.assertEqual(refused, {"GROK-BOT"})
+        self.assertNotIn("grok-bot", accepted)
         self.assertIn(
             "CURSOR", {s.name for s in registry.seats if s.suffix in accepted}
         )
