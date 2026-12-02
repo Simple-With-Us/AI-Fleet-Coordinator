@@ -2532,6 +2532,49 @@ def branch_issue_ids(cwd: object, run: Callable[..., Any] = subprocess.run) -> s
     return issue_ids_in(branch, any_case=True) if branch and branch != "HEAD" else set()
 
 
+def origin_project(cwd: object, run: Callable[..., Any] = subprocess.run) -> str:
+    """The repo `cwd` works in, named by its own origin remote, or "".
+
+    The name comes from `git remote get-url origin` and nowhere else:  never the folder's
+    own name, never a title.  Both remote spellings parse (scp-like `git@host:org/repo.git`
+    and URL forms), and only the repo's own name is kept, so a Mac chat groups with the
+    Cloud chats of the same repo.  Anything that is not a git tree with an origin, and any
+    name clean_project refuses, leaves the chat's project unknown.  Git gets
+    ISSUE_GIT_TIMEOUT seconds and no prompt, exactly like branch_issue_ids."""
+    if not isinstance(cwd, str) or not cwd or not os.path.isdir(cwd):
+        return ""
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": os.environ.get("HOME", ""),
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_OPTIONAL_LOCKS": "0",
+    }
+    try:
+        proc = run(
+            ["git", "-C", cwd, "remote", "get-url", "origin"],
+            capture_output=True,
+            text=True,
+            timeout=ISSUE_GIT_TIMEOUT,
+            stdin=subprocess.DEVNULL,
+            env=env,
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return ""
+    if getattr(proc, "returncode", 1) != 0:
+        return ""
+    url = str(getattr(proc, "stdout", "") or "").strip()
+    if not url:
+        return ""
+    if "://" in url:
+        url = url.split("://", 1)[1]
+        url = url.split("/", 1)[-1] if "/" in url else ""
+    elif ":" in url:
+        url = url.split(":", 1)[1]  # scp-like: git@host:org/repo.git
+    name = url.rstrip("/").rsplit("/", 1)[-1]
+    name = name.removesuffix(".git")
+    return clean_project(name)
+
+
 #: The most Zulip topics a note keeps for its chat (the newest), and the longest topic it keeps (Zulip's own limit).
 TOPIC_KEEP = 20
 TOPIC_CHARS = 60
@@ -3276,14 +3319,14 @@ def _ensure_parent(chat: Chat, parent: str, depth: int = 0, allowance: float = 0
         return time.monotonic() - frame_started
 
 
-def _enroll(chat: Chat, title: str, parent: str) -> dict[str, Any]:
+def _enroll(chat: Chat, title: str, parent: str, project: str = "") -> dict[str, Any]:
     """The registry's answer to registering this chat, after its parent has been (see `_ensure_parent`).
 
     The registry is the sheet the whole fleet reads, so the words it holds are English (owner, Nov 18, 2026):
     a name in another script is never registered, whichever path asks for the letter."""
     _ensure_parent(chat, parent, 0, walk_allowance(chat.spec))
     words, refusal = registry_words(title)
-    answer = chat.registry("register", title=words, parent=parent)
+    answer = chat.registry("register", title=words, parent=parent, project=project)
     if refusal:
         answer["title_refused"] = refusal
     return answer
@@ -3319,7 +3362,9 @@ def on_start(chat: Chat, data: Mapping[str, Any], out: Out, home: str) -> int:
     # chat's own name stays in whatever script its owner wrote it in.
     words = lettered_topic(loose)
     parent = parent_of(chat, note, data)
-    answer = _enroll(chat, words, parent)
+    # The repo the chat works in, from its own working directory's origin remote:  the register and the
+    # resume/reopen update carry it, so a Mac-local chat groups under its repo like a Cloud chat does.
+    answer = _enroll(chat, words, parent, origin_project(data.get("cwd")))
     start = dict(note, inherited=inherited, title=words or note.get("title", ""), parent=parent)
     if inherited:
         start["seen"] = inherited  # the name the chat started with is not a rename

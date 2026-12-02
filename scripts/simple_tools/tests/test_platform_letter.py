@@ -1413,6 +1413,51 @@ class HookTests(Base):
         self.assertEqual(PL.branch_issue_ids(here, answer(raises=subprocess.TimeoutExpired("git", 2))), set())
         self.assertEqual(PL.branch_issue_ids(here, answer(raises=OSError("no git"))), set())
 
+    def test_origin_project_names_the_repo_of_the_working_directory(self) -> None:
+        def answer(stdout: str = "", code: int = 0, raises: Exception | None = None):
+            def run(*args, **kwargs):
+                self.assertEqual(kwargs["timeout"], PL.ISSUE_GIT_TIMEOUT)
+                if raises:
+                    raise raises
+                return SimpleNamespace(stdout=stdout, returncode=code)
+            return run
+
+        here = self.tmp.name
+        self.assertEqual(
+            PL.origin_project(here, answer("git@github.com:Simple-With-Us/AI-Fleet-Coordinator.git\n")),
+            "AI-Fleet-Coordinator",
+        )
+        self.assertEqual(
+            PL.origin_project(here, answer("https://github.com/Simple-With-Us/FleetLink.git\n")), "FleetLink"
+        )
+        self.assertEqual(
+            PL.origin_project(here, answer("ssh://git@github.com/Simple-With-Us/BotFleet\n")), "BotFleet"
+        )
+        self.assertEqual(PL.origin_project(here, answer("", 128)), "")  # no origin remote
+        self.assertEqual(PL.origin_project(here, answer("not a repo name\n")), "")  # not a name at all
+        self.assertEqual(PL.origin_project(here, answer(raises=subprocess.TimeoutExpired("git", 2))), "")
+        self.assertEqual(PL.origin_project(here, answer(raises=OSError("no git"))), "")
+        self.assertEqual(PL.origin_project(os.path.join(here, "gone"), answer()), "")
+        self.assertEqual(PL.origin_project(None, answer()), "")
+
+    def test_a_start_registers_the_repo_of_the_chats_working_directory(self) -> None:
+        with mock.patch.object(PL, "origin_project", return_value="AI-Fleet-Coordinator") as seen:
+            self.start("s-0001", cwd=self.tmp.name)
+        seen.assert_called_once_with(self.tmp.name)
+        self.assertEqual(self.lookup("s-0001")["project"], "AI-Fleet-Coordinator")
+
+    def test_a_start_without_a_repo_registers_no_project(self) -> None:
+        with mock.patch.object(PL, "origin_project", return_value=""):
+            self.start("s-0001", cwd=self.tmp.name)
+        self.assertEqual(self.lookup("s-0001")["project"], "")
+
+    def test_a_resume_updates_the_repo_exactly_like_the_title(self) -> None:
+        self.start("s-0001", source="startup")
+        self.assertEqual(self.lookup("s-0001")["project"], "")
+        with mock.patch.object(PL, "origin_project", return_value="FleetLink"):
+            self.start("s-0001", source="resume")
+        self.assertEqual(self.lookup("s-0001")["project"], "FleetLink")
+
     def test_sync_issues_sends_on_change_only_and_reads_an_old_answer_as_taken(self) -> None:
         sent: list[str] = []
 
