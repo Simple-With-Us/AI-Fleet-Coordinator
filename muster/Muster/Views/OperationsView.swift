@@ -378,24 +378,33 @@ struct OperationsView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(allowlist.updates) { update in
-                        HStack(spacing: 10) {
-                            Text(update.name)
-                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                            Text("\(update.unit) (\(update.scope))")
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Spacer(minLength: 0)
-                            let action = OpsAction.serverUpdate(name: update.name)
-                            let spoken = action.title
-                            Button("Run Update") {
-                                controller.plan(action)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 10) {
+                                Text(update.name)
+                                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                Text("\(update.unit) (\(update.scope))")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer(minLength: 0)
+                                let action = OpsAction.serverUpdate(name: update.name)
+                                let spoken = action.title
+                                Button("Run Update") {
+                                    controller.plan(action)
+                                }
+                                .controlSize(.small)
+                                .disabled(controller.refusesNewPlan || gate.blocked)
+                                .help(gate.blocked ? (gate.note ?? spoken) : spoken)
+                                .accessibilityLabel(spoken)
                             }
-                            .controlSize(.small)
-                            .disabled(controller.refusesNewPlan || gate.blocked)
-                            .help(gate.blocked ? (gate.note ?? spoken) : spoken)
-                            .accessibilityLabel(spoken)
+                            if let status = updateStatus(update) {
+                                Text(status.text)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(status.failed ? Color.red : Color.secondary)
+                                    .lineLimit(1)
+                                    .help(status.text)
+                            }
                         }
                         .padding(.vertical, 2)
                     }
@@ -404,6 +413,28 @@ struct OperationsView: View {
                 problemBox("The allowlist could not be read at \(allowlistPath), so no update is offered.")
             }
         }
+    }
+
+    /// The read-only status under an update's row:  the last run of its unit,  from the
+    /// status report's own timer row,  and how far the component trails its upstream
+    /// when the collector counted it.  Nil when the report says nothing about either.
+    private func updateStatus(_ update: OpsAllowlist.Update) -> (text: String, failed: Bool)? {
+        var parts: [String] = []
+        var failed = false
+        if let services = watch.status?.services,
+           let service = services.first(where: { $0.job == update.unit })
+                ?? services.first(where: { $0.unit == update.unit }),
+           let run = service.runText() {
+            parts.append(run)
+            failed = service.lastRunFailed
+        }
+        if let row = watch.status?.updates.first(where: { $0.name == update.name }),
+           let behind = row.commitsBehind {
+            let upstream = row.upstream ?? "upstream"
+            parts.append(behind == 0 ? "Up to date with \(upstream)." : "\(behind) behind \(upstream).")
+        }
+        guard !parts.isEmpty else { return nil }
+        return (parts.joined(separator: ServerStatusCopy.sentenceGap), failed)
     }
 
     // MARK: The action history
