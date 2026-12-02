@@ -5752,8 +5752,8 @@ class EnglishTitleTests(HookTests):
         spec = self.titled_spec()
         sent = []
 
-        def capture(chat_self, op, title="", parent="", issues="", timeout=0):
-            sent.append(list(chat_self.argv(op, title, parent, issues)))
+        def capture(chat_self, op, title="", parent="", issues="", project="", timeout=0):
+            sent.append(list(chat_self.argv(op, title, parent, issues, project)))
             return {"outcome": "failed", "state": "failed", "error": "no letter"}
 
         with mock.patch.object(PL.Chat, "registry", capture):
@@ -5779,8 +5779,8 @@ class SecretTitleTests(HookTests):
         spec = make_spec(current_title=PL.from_payload("session_title"))
         sent = []
 
-        def capture(chat_self, op, title="", parent="", issues="", timeout=0):
-            sent.append(list(chat_self.argv(op, title, parent, issues)))
+        def capture(chat_self, op, title="", parent="", issues="", project="", timeout=0):
+            sent.append(list(chat_self.argv(op, title, parent, issues, project)))
             return {"outcome": "failed", "state": "failed", "error": "no letter"}
 
         with mock.patch.object(PL.Chat, "registry", capture):
