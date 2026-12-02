@@ -170,6 +170,37 @@ class CongressTradeMappingTests(unittest.TestCase):
         row = app_row(doc, "CT")
         self.assertEqual(row["flaggedChecks"], [])
 
+    def test_ct_flagged_checks_cap_keeps_the_worst_first(self):
+        # A broad degradation flags more checks than the cap of 8.  The
+        # list is ordered worst first, so the cap drops the least severe
+        # checks:  the stalled and critical checks survive even though
+        # their ids sort last alphabetically.
+        checks = [{"id": "zz_stalled", "status": "stalled"},
+                  {"id": "zz_critical", "status": "critical"}]
+        checks += [{"id": "a_deg_%d" % n, "status": "degraded"} for n in range(1, 9)]
+        body = {"status": "stalled", "pipeline": {"status": "stalled", "checks": checks}}
+        doc = collect_with((200, st_payload(), None), (200, body, None))
+        row = app_row(doc, "CT")
+        expected = [{"id": "zz_stalled", "status": "stalled"},
+                    {"id": "zz_critical", "status": "critical"}]
+        expected += [{"id": "a_deg_%d" % n, "status": "degraded"} for n in range(1, 7)]
+        self.assertEqual(row["flaggedChecks"], expected)
+
+    def test_ct_flagged_checks_refuse_free_text_ids_and_statuses(self):
+        # No upstream free text rides:  an id that is not a lowercase
+        # snake_case code of at most 40 characters is refused, and a
+        # status outside the fixed native words never flags a check.
+        checks = [
+            {"id": "Free Text With Spaces!", "status": "stalled"},
+            {"id": "x" * 41, "status": "critical"},
+            {"id": "UPPER_CASE", "status": "stalled"},
+            {"id": "ok_check", "status": "Something Weird"},
+            {"id": "real_check", "status": "degraded"},
+        ]
+        body = {"status": "degraded", "pipeline": {"status": "degraded", "checks": checks}}
+        doc = collect_with((200, st_payload(), None), (200, body, None))
+        row = app_row(doc, "CT")
+        self.assertEqual(row["flaggedChecks"], [{"id": "real_check", "status": "degraded"}])
     def test_ct_senate_efd_down_but_ingestion_alive_is_warn_not_fail(self):
         body = ct_payload(
             status="degraded",
