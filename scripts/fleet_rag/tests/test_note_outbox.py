@@ -290,6 +290,46 @@ class ReceiverTests(unittest.TestCase):
             self.assertEqual(json.loads((root/(queued['key']+'.json')).read_text())['attempts'],1)
 
 
+class BatchedReceiverProofTests(unittest.TestCase):
+    """AFC-939:  the receiver proof reads points in batches, so a large note fits the runner's 30 s child."""
+
+    def receiver(self, rows, drop=None, alter=None):
+        from fleet_rag import core
+        stored = {}
+        for row in rows:
+            payload = dict(row['payload'])
+            if alter and row['id'] == alter:
+                payload['title'] = 'outdated title'
+            if row['id'] != drop:
+                stored[row['id']] = {'id': row['id'], 'payload': payload}
+        qd = core.Qdrant.__new__(core.Qdrant)
+        qd.collection = 'fixture'
+        calls = []
+
+        def call(path, body=None, **_kwargs):
+            calls.append(len(body['ids']))
+            self.assertEqual(path, '/collections/fixture/points')
+            return {'result': [stored[i] for i in body['ids'] if i in stored]}
+
+        qd._call = call
+        qd.retrieve = mock.Mock(side_effect=AssertionError('point-by-point read'))
+        return qd, calls
+
+    def test_a_large_note_is_proved_in_batches_and_a_gap_or_mismatch_still_fails(self):
+        paragraphs = ['Section %d of a long living Coding note. ' % i + ' '.join('detail%d-%d' % (i, j) for j in range(170)) for i in range(300)]
+        doc = document(text='\n\n'.join(paragraphs))
+        rows, _ = note_upsert.ingest.doc_rows(doc, 'fixture')
+        ids = [row['id'] for row in rows]
+        self.assertGreater(len(set(ids)), 256)
+        qd, calls = self.receiver(rows)
+        self.assertTrue(note_upsert.receiver_verified(doc, qd, ids))
+        self.assertEqual(calls, [256, len(set(ids)) - 256])
+        for kwargs in ({'drop': ids[5]}, {'alter': ids[-1]}):
+            with self.subTest(**kwargs):
+                qd, _calls = self.receiver(rows, **kwargs)
+                self.assertFalse(note_upsert.receiver_verified(doc, qd, ids))
+
+
 class InterruptedDeliveryTests(unittest.TestCase):
     """AFC-939:  a delivery cut short keeps what it embedded and never loops on the same record."""
 
