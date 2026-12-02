@@ -116,7 +116,7 @@ Services reads every two minutes app-wide;  the engine runs at launch, on watche
 | BotFleet Server control API and the `botfleet-mcp` adapter's health on `127.0.0.1` | Network, loopback | The Mac | Services |
 | Recall `GET /admin/settings`, with the admin token fetched by name for each read | Network, https | The Mac to the server | Controls (masked rows) |
 | Sparkle feed | Network, https | The Mac | Updates |
-| `ssh fleet-ops-ctl -- server ...` | Server over SSH as jay, forced command, root-owned helper | The server, jay's state | Server Status, Resource Limits, Server Updates, Seat Setup's server side, Ask The Server Now |
+| `ssh fleet-ops-ctl -- server ...` | Server over SSH as jay, forced command, root-owned helper | The server, jay's state | Server Status, Resource Limits, Server Updates, Seat Setup's server side, Check The Server Now |
 | The doctor's `fleet-tools-ro` key | Server over SSH, read only | The server | Tools And Worker Health, the server-status copy |
 | `~/.local/state/fleet-tools/app-processes.json` | Local file, written by the fleet tools doctor every 15 minutes | The Mac | App Processes |
 | `bearer-status.json` | Local file, read by `BearerStatusReport.swift`; Mint/Rotate/Revoke POST `https://agents.simplewithus.com/admin/api/bearers/action` behind Cloudflare Access with `muster-admin-api` service token or owner's Access JWT | The Mac | Bearers |
@@ -173,8 +173,8 @@ Same means the phone shows and does what the Mac does.  Adapted means the same 
 | `Mac OK · Server OK` | Adapted (M4) | Widgets, same words, same code.  Since PR 2673 the Mac's health signal also counts drifted background agents, so the phone's Mac card carries one more count than it did in revision 9.  |
 | The Mac's three submenus (Core Services, Platform Bridges, Background Agents On The Mac) and the server's four (Services, Platform Bridges, Timers, Apps On The Server) | Adapted (M4) | The menu's own grouping is the Mac's, so the phone's widget summary and the Overview counts use the same categories:  a core service, a platform bridge, a Mac background agent, a server service, a server bridge, a server timer or a server app.  A problem row sorts to the top inside its own submenu, and the phone says the same.  |
 | Open Background Agents | Adapted (M3) | Navigation to the Background Agents panel; the command emits `.openBackgroundAgents` which `DriftMenuBar` answers with `MusterWindow.show(.macAgents)`.  |
-| Check The Mac Again | Adapted (M1) | Ask The Mac Now:  a `refresh-cheap` read request.  |
-| Ask The Server Now | Adapted | Until M5, when the server last answered, from the `resource-status` spool reading.  From M5, the Mac's probe (`resource-status --plan`) on request.  |
+| Check The Mac Now | Adapted (M1) | The same action on iOS:  a `refresh-cheap` read request.  |
+| Check The Server Now | Adapted | Until M5, when the server last answered, from the `resource-status` spool reading.  From M5, the Mac's probe (`resource-status --plan`) on request.  |
 | Timers On The Server, Fetch From The Server Again | Same (M5, M6) | With Face ID.  |
 | Folders, Keep Services Running | Read-only | About This Mac.  |
 | Theme | Same, the phone's own | System by default.  |
@@ -502,10 +502,10 @@ Widgets read the signed widget summary (place words and counts, no names or path
 | Class | Actions | On iOS |
 | --- | --- | --- |
 | Read request to the Mac (M1, M3) | Ask The Mac Now, Seats refresh;  from M3 Apps & Work, Controls and recall refreshes | One tap, device-signed, budgets above.  |
-| Read on the server (M5) | Ask The Server Now probe, `seat-inventory`, `update-status` | One tap;  the helper forces `--plan` and rate-limits it.  |
+| Read on the server (M5) | Check The Server Now probe, `seat-inventory`, `update-status` | One tap;  the helper forces `--plan` and rate-limits it.  |
 | Read with sensitive text (M5) | `server logs UNIT` | Face ID, approval checked by the helper;  sealed, never cached.  |
 | Change on the server (M5) | Start, Stop, Restart, Redeploy, Run Update, one resource field | Face ID;  the helper plans, checks the approval and window before its lock and the nonce and plan hash under it, and signs the result.  Stop and Redeploy get a second tap (Question 5.5).  |
-| Change on the Mac (M6) | pm2 and allowlisted LaunchAgents, Fetch From The Server Again | Face ID;  Muster checks the approval, nonce and plan hash.  |
+| Change on the Mac (M6) | pm2 and allowlisted LaunchAgents, Fetch The Server's Report Again | Face ID;  Muster checks the approval, nonce and plan hash.  |
 | Listener, remote by default (M6) | Pause Wakes, Resume, numeric caps | Face ID and Muster's canonical plan.  |
 | Knob writes | Show Plan, Reset To Default | Only if Question 6.3 says yes.  |
 | Not remote | Compliance fixes, BotFleet Server's direct route, unlisted agents, login items, wake type, model, binaries, fallback, container rule, Test Wake, Pin, settings, Clear History, secrets | Read-only with the reason.  |
@@ -671,7 +671,7 @@ paused, and a phone that can write them can pause a seat the owner never asked i
 
 ### Milestone 6:  Guarded Mac Controls
 
-6.1 **The bridge runs Mac actions.**  Do you approve Muster running phone-approved Mac actions (services, background agents, Fetch From The Server Again, Pause Wakes, Resume, the numeric caps)?
+6.1 **The bridge runs Mac actions.**  Do you approve Muster running phone-approved Mac actions (services, background agents, Fetch The Server's Report Again, Pause Wakes, Resume, the numeric caps)?
 
 6.2 **Which Mac actions stay Mac-only.**  Resume and raising `usdPerDay` can both raise spending;  under your November 7 ruling a seat wake runs no model, so the only model spend left is the Operator's own occasional runs (what `usdPerDay` bounds after the ruling is BB's open item).  Should either stay Mac-only?
 

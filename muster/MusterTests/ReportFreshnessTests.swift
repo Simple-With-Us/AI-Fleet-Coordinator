@@ -304,7 +304,7 @@ final class ReportFreshnessTests: XCTestCase {
         let gate = ServerActionGate.make(reach: reach, asked: nil)
         XCTAssertTrue(gate.blocked)
         XCTAssertEqual(gate.note,
-                       "The Mac could not reach the server at 2:10 PM, so this cannot run.\(gap)Ask The Server Now tries the connection again and changes nothing.")
+                       "The Mac could not reach the server at 2:10 PM, so this cannot run.\(gap)Check The Server Now tries the connection again and changes nothing.")
     }
 
     func test_a_later_answer_to_ask_the_server_now_turns_the_actions_back_on() {
@@ -388,14 +388,14 @@ final class ReportFreshnessTests: XCTestCase {
         tools.isCurrent = true
         let menu = MachineMenu(MachineMenuInputs(status: status, tools: tools, now: now))
         XCTAssertEqual(menu.server.reach, .noReport)
-        XCTAssertTrue(menu.plainText.contains("Fetch From The Server Again\u{2026}"))
+        XCTAssertTrue(menu.plainText.contains("Fetch The Server's Report Again\u{2026}"))
     }
 
     func test_a_stale_or_unreachable_server_says_what_to_do_next() {
         XCTAssertEqual(ServerNextStep.sentence(.fetchStopped(lastFetchAt: nil, lastReportAt: nil)),
-                       "The Mac's copy is not being refreshed.\(gap)Fetch From The Server Again restarts the Fleet Tools Doctor on this Mac, which asks the server for a new copy.")
+                       "The Mac's copy is not being refreshed.\(gap)Fetch The Server's Report Again restarts the Fleet Tools Doctor on this Mac, which asks the server for a new copy.")
         XCTAssertEqual(ServerNextStep.sentence(.unreachable(checkedAt: nil, lastReportAt: nil)),
-                       "The Mac could not reach the server on its last try.\(gap)Ask The Server Now tries the connection and changes nothing;  once it answers, Fetch From The Server Again asks for a new copy.")
+                       "The Mac could not reach the server on its last try.\(gap)Check The Server Now tries the connection and changes nothing;  once it answers, Fetch The Server's Report Again asks for a new copy.")
         XCTAssertEqual(ServerNextStep.sentence(.reportStopped(reachedAt: nil, reportAt: written)),
                        "The server answered, but its report stopped.\(gap)Restart the Server Report Timer below, or read its logs.")
         XCTAssertNil(ServerNextStep.sentence(.current(reportAt: written, copiedAt: nil)))
@@ -442,7 +442,7 @@ final class ReportFreshnessTests: XCTestCase {
     func test_a_stale_copy_says_what_it_means_and_what_to_do() {
         let stale = ReportFreshness(generatedAt: written, maxAge: 45 * 60, now: written.addingTimeInterval(50 * 60))
         XCTAssertEqual(ReportFreshnessCopy.verdictNote(.serverCopiedByDoctor, stale),
-                       "It is past its 45 minute window, so its rows are old evidence, not current health.\(gap)The doctor copies a new one every 15 minutes;  if none arrives, use Fetch From The Server Again.")
+                       "It is past its 45 minute window, so its rows are old evidence, not current health.\(gap)The doctor copies a new one every 15 minutes;  if none arrives, use Fetch The Server's Report Again.")
         XCTAssertEqual(ReportFreshnessCopy.verdictNote(.vmCopiedByDoctor, stale),
                        "It is past its 45 minute window, so its rows are old evidence, not current health.\(gap)The doctor copies VM reports when it runs with --vms;  docs/protocols/fleet-vm-status.md has the steps.")
         XCTAssertEqual(ReportFreshnessCopy.verdictNote(.macCollector("Hog Hunter"), stale),
@@ -712,7 +712,7 @@ final class ReportFreshnessTests: XCTestCase {
     }
 
     /// Resource Limits turns Review Change off when the Mac could not reach the server,  with
-    /// the reason and Ask The Server Now beside it,  as Server Updates does.
+    /// the reason and Check The Server Now beside it,  as Server Updates does.
     func test_resource_limits_gates_its_changes_on_the_server_reach() throws {
         let view = try source("Muster/Views/ResourceLimitsView.swift")
         XCTAssertTrue(view.contains("@EnvironmentObject private var watch: PlaceWatch"))
@@ -720,7 +720,7 @@ final class ReportFreshnessTests: XCTestCase {
         XCTAssertTrue(view.contains("ServerAskResult.latest(asked: watch.asked,"))
         XCTAssertTrue(view.contains("|| gate.blocked)"))
         XCTAssertTrue(view.contains("guard !serverGate.blocked,"))
-        XCTAssertTrue(view.contains("Button(\"Ask The Server Now\") { watch.askServer() }"))
+        XCTAssertTrue(view.contains("Button(\"Check The Server Now\") { watch.askServer() }"))
         XCTAssertTrue(view.contains("                receiptStatus\n                serverGateNote\n"),
                       "the reason shows under the read's own status")
     }
