@@ -49,7 +49,6 @@ from datetime import UTC, datetime
 from . import detect, events, github_read, messages, wakes
 from .operator_pr_origin import hold_label
 
-
 # Relay seat slug -> wake-router seat tag.  There is NO default and NO
 # derivation:  the mapping is deploy-time config (RA_SEAT_MAP_JSON), because a
 # derived tag is a guess about identity, and an unmapped seat is held, never
