@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  com.jay.operator-linear-token-refresh:  the Operator's replacement for com.jaywedgeworth.linear-cache-refresh.
+  com.jay.operator-linear-token-refresh:  the Operator's job that replaced the retired com.jaywedgeworth.linear-cache-refresh.
   Daily at 04:17 it runs scripts/operator/linear_tokens/run.py from the managed runtime (so a merge updates it),
   renews Linear bot-app cache tokens with under 10 days left, and writes the Muster status file
   ~/.local/state/fleet-tools/linear-token-status.json.  Credentials come from Infisical only.
 
-  NOT INSTALLED.  This template is ProgramArguments without the apply flag on purpose: loaded as is it only does a dry run.
-  Cutover (owner approval needed): add the apply flag (two hyphens, apply), set OPERATOR_LINEAR_INFISICAL_PROJECT and OPERATOR_LINEAR_CACHE_DIR (the run refuses without a cache directory), run once by hand,
-  check one seat refreshed, then bootout com.jaywedgeworth.linear-cache-refresh.
+  INSTALLED on the Mac (2026-12-02), replacing com.jaywedgeworth.linear-cache-refresh, which is retired.
+  This template is ProgramArguments without the apply flag on purpose: loaded as is it only does a dry run.
+  The installed copy runs under /bin/sh, reads the read-only Infisical token for Fleet-OPS /linear from a 0600 file
+  into INFISICAL_TOKEN, and adds the apply flag (two hyphens, apply); it also sets OPERATOR_LINEAR_INFISICAL_PROJECT
+  and OPERATOR_LINEAR_CACHE_DIR (the run refuses without a cache directory).
   Install:  cp to ~/Library/LaunchAgents/ and launchctl bootstrap gui/$(id -u) it.
   Stop:     launchctl bootout gui/$(id -u)/com.jay.operator-linear-token-refresh
 -->
