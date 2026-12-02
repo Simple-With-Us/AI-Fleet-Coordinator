@@ -201,6 +201,7 @@ class CongressTradeMappingTests(unittest.TestCase):
         doc = collect_with((200, st_payload(), None), (200, body, None))
         row = app_row(doc, "CT")
         self.assertEqual(row["flaggedChecks"], [{"id": "real_check", "status": "degraded"}])
+
     def test_ct_senate_efd_down_but_ingestion_alive_is_warn_not_fail(self):
         body = ct_payload(
             status="degraded",
