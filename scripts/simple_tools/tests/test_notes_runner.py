@@ -795,6 +795,38 @@ class LoopTests(RunnerHarness):
         self.assertEqual(len(self.client.reports), 1)  # the request it held was finished first
         self.assertEqual(len(self.client.claim_waits), 2)
 
+    def test_the_outbox_drains_every_pass_but_the_coding_scan_runs_once_a_minute(self):
+        # AFC-939:  the Coding metadata scan is about 6 s of AppleScript;  the drain stays every pass.
+        import threading
+
+        now = [1761170400.0]
+        runner = RUN.Runner(
+            self.client, env=self.env, home=self.home, script_finder=lambda env, home: SCRIPT,
+            run=self.fake_run, clock=lambda: now[0],
+        )
+        stamps = iter([("old",)] * 5 + [("new",)])
+        calls = []
+
+        def retry(env, *, reconcile):
+            calls.append(reconcile)
+            now[0] += 25.0
+            return {"verified": 0}
+
+        with mock.patch.object(N, "retry_rag_outbox", side_effect=retry):
+            runner.loop(threading.Event(), 0, code_stamp=lambda: next(stamps))
+        self.assertEqual(calls, [True, False, False, True])
+
+    def test_the_retry_child_has_a_budget_inside_its_timeout_and_scans_only_when_asked(self):
+        for reconcile in (True, False):
+            with self.subTest(reconcile=reconcile), mock.patch.object(N.subprocess, "run") as run:
+                run.return_value = mock.Mock(returncode=0, stdout=json.dumps({"verified": 1, "in_progress": 1}))
+                result = N.retry_rag_outbox({}, reconcile=reconcile)
+            command = run.call_args.args[0]
+            budget = float(command[command.index("--budget-s") + 1])
+            self.assertLess(budget, run.call_args.kwargs["timeout"])
+            self.assertEqual("--reconcile-coding" in command, reconcile)
+            self.assertEqual((result["verified"], result["in_progress"]), (1, 1))
+
     def test_the_package_stamp_names_every_module(self):
         names = [entry[0] for entry in RUN.package_stamp()]
         self.assertIn("notes_runner.py", names)

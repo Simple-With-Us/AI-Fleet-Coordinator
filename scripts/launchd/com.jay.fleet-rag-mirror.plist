@@ -9,14 +9,20 @@
        01:30 on the Mac's own clock, which is Central, so the trees land before
        the server ingest at 02:30.  A missed calendar run happens once at wake.
        RunAtLoad is false: bootstrapping must not push by itself.  The push
-       also no-ops while the config says enabled false. -->
+       also no-ops while the config says enabled false.
+       launchd starts /bin/sh, which execs the interpreter (AFC-939).  Homebrew's
+       Python is signed ad hoc, and launchd keeps a code requirement pinned to
+       the exact binary it first saw for such a program;  the Dec 1, 2026 run
+       failed to spawn (OS_REASON_CODESIGNING) the night after a Homebrew Python
+       upgrade.  Apple's /bin/sh carries no such pin, and the exec keeps the same
+       process, arguments and exit status. -->
   <key>ProgramArguments</key>
   <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>exec "$0" -I "$1" push --config "$2"</string>
     <string>@PYTHON@</string>
-    <string>-I</string>
     <string>@MIRROR@</string>
-    <string>push</string>
-    <string>--config</string>
     <string>@CONFIG@</string>
   </array>
   <key>StartCalendarInterval</key>
