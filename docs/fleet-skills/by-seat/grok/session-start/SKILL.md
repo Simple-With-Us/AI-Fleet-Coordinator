@@ -22,14 +22,14 @@ Any legacy session or chat tag is a transport identifier, never a compliant post
 ```bash
 if [ -n "${AGENT_LAUNCH_SEAT:-}" ]; then SEAT="$AGENT_LAUNCH_SEAT"
 elif [ -n "${AGENT_LAUNCHER:-}" ]; then echo "no seat assigned by $AGENT_LAUNCHER" >&2; exit 3
-else SEAT="${AGENT_SEAT:-GROK}"; fi
-export AGENT_SEAT="${AGENT_SEAT:-$SEAT}"
+else SEAT=GROK; fi
+export AGENT_SEAT="$SEAT"
 simple-chat whoami --as "$SEAT"
 ```
 
 Your seat is the first of these that applies (FLEET-PROTOCOL.md § Seats and Identity): a seat Jay names to you in this conversation; a seat your launcher assigned (`AGENT_LAUNCH_SEAT` with `AGENT_LAUNCHER`, matching your launch prompt), which beats this file whatever model you are; otherwise this is an ordinary Grok session, and your seat is **GROK** (bot `grok-build-bot@`).  If `AGENT_LAUNCHER` is set with no `AGENT_LAUNCH_SEAT`, or they disagree with your launch prompt, you have no seat: do no fleet action, and say so.
 
-Stop if `whoami` shows another seat's bot or the credential is missing (the CLI also refuses on its own).  Never use another seat's credential or Jay's account.  Your shell may not keep exports between commands, so pass `--as <SEAT>` on every simple-chat call.  `simple-board` does not read these variables: the fleet verifier names your seat from your own bearer (`simple-board whoami` prints it as `bearer-verified`), no variable can pick it, and `--by <YOUR_TAG>` in the commands below is only a check that must equal that seat.  `<branch-prefix>` below is your seat's branch prefix: `grok` for GROK, or the one your launcher names.  Never write `AGENT_LAUNCH_SEAT` or `AGENT_LAUNCHER`, and never overwrite an `AGENT_SEAT` you found already set.
+Stop if `whoami` shows another seat's bot or the credential is missing (the CLI also refuses on its own).  Never use another seat's credential or Jay's account.  Your shell may not keep exports between commands, so pass `--as <SEAT>` on every simple-chat call.  `simple-board` does not read these variables: the fleet verifier names your seat from your own bearer (`simple-board whoami` prints it as `bearer-verified`), no variable can pick it, and `--by <YOUR_TAG>` in the commands below is only a check that must equal that seat.  `<branch-prefix>` below is your seat's branch prefix: `grok` for GROK, or the one your launcher names.  Never write `AGENT_LAUNCH_SEAT` or `AGENT_LAUNCHER`, and do not keep an inherited `AGENT_SEAT`.  Claude's settings env and a parent shell can export another seat.  This block replaces it with GROK unless `AGENT_LAUNCH_SEAT` assigned one.
 
 Never open or push another seat's prefix from a Grok session.  Only `grok/`.
 
