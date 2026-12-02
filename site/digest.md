@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-01 15:01 CST · timezone America/Chicago_
+_Generated 2026-12-01 22:43 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-01
 
-*60 PRs merged · 12 issues opened · 7 issues closed*
+*76 PRs merged · 17 issues opened · 16 issues closed*
 
 ### Merged PRs
 
@@ -34,12 +34,19 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Instinct` [#2750](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2750): git-relay: wf_git_tree_create accepts delete entries (sha:null) _(by jaywedgeworth22)_
 - **AFC** [#2751](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2751): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `ChatGPT` [#2752](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2752): Give all registered seats dedicated fleet lanes _(by jaywedgeworth22)_
+- **AFC** [#2753](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2753): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#2755](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2755): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2756](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2756): Muster: Muster-card for Launch At Login, All row in Seat/Repo filters _(by jaywedgeworth22)_
+- **BF** `Z Code` [#2246](https://github.com/Simple-With-Us/BotFleet/pull/2246): BF-2635: Ship The Optional Native Headless Host As Its Own Verified Release Artifact _(by jaywedgeworth22)_
 - **BF** `Codex` [#2284](https://github.com/Simple-With-Us/BotFleet/pull/2284): BF-2732: Run A Second Conversation On The Native Mac Engine _(by jaywedgeworth22)_
 - **BF** `ChatGPT` [#2288](https://github.com/Simple-With-Us/BotFleet/pull/2288): Retire BotFleet’s Electron desktop release and downloads _(by jaywedgeworth22)_
 - **BF** `Z Code` `Gemini` `DeepSeek` [#2289](https://github.com/Simple-With-Us/BotFleet/pull/2289): BF-2709: Give — CLI, — And Opencode Their Replay Families _(by jaywedgeworth22)_
 - **BF** [#2290](https://github.com/Simple-With-Us/BotFleet/pull/2290): Update actions/cache action to v6 _(by renovate[bot])_
 - **BF** [#2291](https://github.com/Simple-With-Us/BotFleet/pull/2291): Update actions/checkout action to v7 _(by renovate[bot])_
 - **BF** [#2292](https://github.com/Simple-With-Us/BotFleet/pull/2292): Lock file maintenance _(by renovate[bot])_
+- **BF** `Z Code` [#2295](https://github.com/Simple-With-Us/BotFleet/pull/2295): BF-2738: Read An Imported Message As The Message It Is _(by jaywedgeworth22)_
+- **BF** `Z Code` [#2296](https://github.com/Simple-With-Us/BotFleet/pull/2296): BF-2717: Record The Recipes The Topology Ruling Retires _(by jaywedgeworth22)_
+- **BF** `Z Code` [#2297](https://github.com/Simple-With-Us/BotFleet/pull/2297): BF-2732: Make A Room And Answer In It On The Native Engine _(by jaywedgeworth22)_
 - **C** [#365](https://github.com/Simple-With-Us/Clutch/pull/365): Update actions/checkout action to v7 _(by renovate[bot])_
 - **C** [#366](https://github.com/Simple-With-Us/Clutch/pull/366): Lock file maintenance _(by renovate[bot])_
 - **CL** [#356](https://github.com/Simple-With-Us/ContactLogo/pull/356): [CONTACTLOGO-W] Move scan contact classification off MainActor to avoid iOS watchdog hang _(by sentry[bot])_
@@ -52,6 +59,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **DD** [#616](https://github.com/Simple-With-Us/DealDex/pull/616): build(deps): bump glob from 14.0.4 to 14.0.7 _(by dependabot[bot])_
 - **DD** [#617](https://github.com/Simple-With-Us/DealDex/pull/617): build(deps-dev): bump cross-spawn from 7.0.6 to 7.1.2 _(by dependabot[bot])_
 - **DD** [#618](https://github.com/Simple-With-Us/DealDex/pull/618): build(deps): bump minimatch from 11.0.5 to 11.0.10 _(by dependabot[bot])_
+- **FL** `Instinct` [#234](https://github.com/Simple-With-Us/FleetLink/pull/234): FL-89: chunked R2 multipart uploads for files over the ~100 MiB edge cap _(by jaywedgeworth22)_
+- **FL** `Instinct` [#235](https://github.com/Simple-With-Us/FleetLink/pull/235): FL-89: accept R2 multipart upload ids up to 1024 characters _(by jaywedgeworth22)_
+- **FL** `Instinct` [#236](https://github.com/Simple-With-Us/FleetLink/pull/236): Dashboard: compact header and single-row shares controls _(by jaywedgeworth22)_
 - **HH** `ChatGPT` [#421](https://github.com/Simple-With-Us/HogHunter/pull/421): Ship HogHunter Mac releases for Apple Silicon only _(by jaywedgeworth22)_
 - **HH** [#423](https://github.com/Simple-With-Us/HogHunter/pull/423): Update actions/checkout action to v7 _(by renovate[bot])_
 - **HH** [#424](https://github.com/Simple-With-Us/HogHunter/pull/424): Update actions/setup-go action to v7 _(by renovate[bot])_
@@ -70,6 +80,12 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Z Code` [#5522](https://github.com/Simple-With-Us/Socratic-Trade/pull/5522): ST-4683: the OD-7 operator receipts _(by jaywedgeworth22)_
 - **ST** `Z Code` [#5523](https://github.com/Simple-With-Us/Socratic-Trade/pull/5523): ST-4697: let one OD-6 drain invocation carry a bounded campaign _(by jaywedgeworth22)_
 - **ST** [#5524](https://github.com/Simple-With-Us/Socratic-Trade/pull/5524): chore(deps): lock file maintenance _(by renovate[bot])_
+- **ST** `ChatGPT` [#5525](https://github.com/Simple-With-Us/Socratic-Trade/pull/5525): ST-4692: Give Green and Red independent model pool rotation _(by jaywedgeworth22)_
+- **ST** [#5526](https://github.com/Simple-With-Us/Socratic-Trade/pull/5526): [ROB] fix(strategy): run local filings failover lexical search off-loop _(by jaywedgeworth22)_
+- **ST** `ChatGPT` [#5527](https://github.com/Simple-With-Us/Socratic-Trade/pull/5527): ST-4700: Show Green and Red model receipts in Strategy Runs _(by jaywedgeworth22)_
+- **ST** `ChatGPT` [#5528](https://github.com/Simple-With-Us/Socratic-Trade/pull/5528): ST-4699: label deterministic Bear results accurately _(by jaywedgeworth22)_
+- **ST** `ChatGPT` [#5529](https://github.com/Simple-With-Us/Socratic-Trade/pull/5529): ST-4701: Don't show missing prices as zero in the model picker _(by jaywedgeworth22)_
+- **ST** `ChatGPT` [#5531](https://github.com/Simple-With-Us/Socratic-Trade/pull/5531): ST-4703: Label signed broker cash adjustments without guessing transaction types _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#566](https://github.com/Simple-With-Us/codecaps/pull/566): Ship CodeCaps Mac releases for Apple Silicon only _(by jaywedgeworth22)_
 - **CC** `Z Code` `Antigravity` [#568](https://github.com/Simple-With-Us/codecaps/pull/568): CC-241: restore the — weekly (7d) window without a browser sign-in _(by jaywedgeworth22)_
 - **CC** [#569](https://github.com/Simple-With-Us/codecaps/pull/569): Update actions/checkout action to v7 _(by renovate[bot])_
@@ -78,11 +94,20 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ### Issues closed
 
+- **AFC** `ChatGPT` [AFC-936](https://linear.app/simple-with-us/issue/AFC-936/give-all-registered-seats-dedicated-lane-placement): Give all registered seats dedicated lane placement
+- **BF** `Claude` [BF-2710](https://linear.app/simple-with-us/issue/BF-2710/import-legacy-bots-and-transcripts-into-the-native-store-on-first): Import Legacy Bots And Transcripts Into The Native Store On First Harness-Free Launch
+- **BF** `Z Code` [BF-2717](https://linear.app/simple-with-us/issue/BF-2717/bf-2559-remainder-twelve-two-harness-placement-recipes-built-only-if): BF-2559 Remainder: Twelve Two-Harness Placement Recipes, Built Only If The Owner Activates T9
+- **BF** `Codex` [BF-2732](https://linear.app/simple-with-us/issue/BF-2732/rooms-and-a-second-conversation-on-the-native-engine-so-new-thread-and): Rooms And A Second Conversation On The Native Engine, So New Thread And New Room Turn On
 - **BF** `ChatGPT` [BF-2735](https://linear.app/simple-with-us/issue/BF-2735/show-the-native-mac-update-handoff-on-iphone): Show The Native Mac Update Handoff On iPhone
+- **BF** `Z Code` [BF-2738](https://linear.app/simple-with-us/issue/BF-2738/the-imported-transcripts-render-as-raw-json-in-the-native-window): The Imported Transcripts Render As Raw JSON In The Native Window
+- **FL** [FL-89](https://linear.app/simple-with-us/issue/FL-89/chunked-r2-multipart-uploads-cloudflare-edge-caps-request-bodies-at): Chunked (R2 multipart) uploads: Cloudflare edge caps request bodies at 100 MB
 - **ST** `Z Code` [ST-4667](https://linear.app/simple-with-us/issue/ST-4667/socratictradezc-residuals-from-the-st-4662-wave-server-fields-slice): Residuals from the ST-4662 wave: server fields= slice, motion dep removal, Orders/Watchlist dual-tree, audit chain-tip table
 - **ST** `Z Code` `Antigravity` [ST-4668](https://linear.app/simple-with-us/issue/ST-4668/socratictradezc-take-over-the-ag-full-stack-roadmap-waves-2-4): Take over the — full-stack roadmap (Waves 2-4): reconcile against main and ST-4650, then execute what remains
 - **ST** `Z Code` [ST-4696](https://linear.app/simple-with-us/issue/ST-4696/od-7-operational-prune-classifies-unresolved-chunk-text-as-junk-and): OD-7 operational prune classifies unresolved chunk text as junk and would delete ~8,000 real vectors
 - **ST** `Z Code` [ST-4697](https://linear.app/simple-with-us/issue/ST-4697/socratictradezc-od-6-drain-the-invocation-is-capped-at-100-documents): OD-6 drain: the invocation is capped at 100 documents and the progress ledger cannot move
+- **ST** `ChatGPT` [ST-4699](https://linear.app/simple-with-us/issue/ST-4699/distinguish-deterministic-advisory-flags-from-hard-vetoes-and-audit): Distinguish deterministic advisory flags from hard vetoes and audit Red review spend
+- **ST** `ChatGPT` [ST-4700](https://linear.app/simple-with-us/issue/ST-4700/strategy-runs-history-show-actual-green-and-red-models-with-small): Strategy Runs history: show actual Green and Red models with small logos
+- **ST** `ChatGPT` [ST-4701](https://linear.app/simple-with-us/issue/ST-4701/show-missing-strategy-model-spend-as-unknown-not-as-dollar000): Show missing strategy model spend as unknown, not as $0.00
 - **UM** `MiniMax` [UM-1682](https://linear.app/simple-with-us/issue/UM-1682/weekly-r2-archive-fails-on-missing-credentials-and-leaves-its-9-gb): Weekly R2 Archive Fails on Missing Credentials and Leaves Its 9 GB Snapshot Behind
 - **CC** `Antigravity` `Z Code` [CC-241](https://linear.app/simple-with-us/issue/CC-241/antigravity-weekly-7d-window-missing-after-cc-240): weekly (7d) window missing after CC-240
 
@@ -92,6 +117,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `ChatGPT` [AFC-936](https://linear.app/simple-with-us/issue/AFC-936/give-all-registered-seats-dedicated-lane-placement): Give all registered seats dedicated lane placement
 - **AFC** `Instinct` [AFC-937](https://linear.app/simple-with-us/issue/AFC-937/autofix-model-route-credential-outage-swu-autofix-model-forces-meta): Autofix model-route credential outage: SWU_AUTOFIX_MODEL forces Meta route without META_MODEL_API_TOKEN
 - **BF** `Codex` [BF-2736](https://linear.app/simple-with-us/issue/BF-2736/make-native-mac-bot-controls-discoverable-and-restore-readable-threads): Make Native Mac Bot Controls Discoverable And Restore Readable Threads
+- **BF** `Z Code` [BF-2737](https://linear.app/simple-with-us/issue/BF-2737/a-turn-typed-in-the-native-mac-window-never-gets-a-reply): A Turn Typed In The Native Mac Window Never Gets A Reply
+- **BF** `Z Code` [BF-2738](https://linear.app/simple-with-us/issue/BF-2738/the-imported-transcripts-render-as-raw-json-in-the-native-window): The Imported Transcripts Render As Raw JSON In The Native Window
+- **BF** `Z Code` [BF-2739](https://linear.app/simple-with-us/issue/BF-2739/the-native-app-crashes-inside-swiftuis-text-layout): The Native App Crashes Inside SwiftUI's Text Layout
+- **BF** `Codex` [BF-2740](https://linear.app/simple-with-us/issue/BF-2740/restore-electron-conversation-and-desktop-parity-in-the-native-mac-app): Restore Electron Conversation And Desktop Parity In The Native Mac App
+- **FL** [FL-89](https://linear.app/simple-with-us/issue/FL-89/chunked-r2-multipart-uploads-cloudflare-edge-caps-request-bodies-at): Chunked (R2 multipart) uploads: Cloudflare edge caps request bodies at 100 MB
 - **ST** `Z Code` [ST-4697](https://linear.app/simple-with-us/issue/ST-4697/socratictradezc-od-6-drain-the-invocation-is-capped-at-100-documents): OD-6 drain: the invocation is capped at 100 documents and the progress ledger cannot move
 - **ST** `Z Code` [ST-4698](https://linear.app/simple-with-us/issue/ST-4698/socratictradezc-the-qdrant-purge-path-cannot-delete-on-the-production): The Qdrant purge path cannot delete on the production collection: pc_id has no payload index
 - **ST** `ChatGPT` [ST-4699](https://linear.app/simple-with-us/issue/ST-4699/distinguish-deterministic-advisory-flags-from-hard-vetoes-and-audit): Distinguish deterministic advisory flags from hard vetoes and audit Red review spend
