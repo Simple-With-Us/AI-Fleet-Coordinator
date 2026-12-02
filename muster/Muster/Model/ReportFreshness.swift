@@ -228,7 +228,7 @@ enum ReportFreshnessCopy {
     static func staleNextStep(_ origin: ReportOrigin) -> String? {
         switch origin {
         case .serverCopiedByDoctor:
-            return "The doctor copies a new one every 15 minutes;  if none arrives, use Fetch From The Server Again."
+            return "The doctor copies a new one every 15 minutes;  if none arrives, use Fetch The Server's Report Again."
         case .vmCopiedByDoctor:
             return "The doctor copies VM reports when it runs with --vms;  docs/protocols/fleet-vm-status.md has the steps."
         case .doctorOnMac:
@@ -297,7 +297,7 @@ enum SeatCheckFreshness {
 extension ServerReach {
     /// True when the next step is to fetch the report again:  the Mac's own fetch stopped,
     /// the server could not be reached,  or the copy on the Mac is missing or not the server's.
-    /// The menu and Server Status both offer Fetch From The Server Again from this.
+    /// The menu and Server Status both offer Fetch The Server's Report Again from this.
     var offersFetch: Bool {
         switch self {
         case .fetchStopped, .unreachable, .noReport:
@@ -340,19 +340,19 @@ enum ServerNextStep {
         case .notReadYet, .current:
             return nil
         case .fetchStopped:
-            return "The Mac's copy is not being refreshed.\(gap)Fetch From The Server Again restarts the Fleet Tools Doctor on this Mac, which asks the server for a new copy."
+            return "The Mac's copy is not being refreshed.\(gap)Fetch The Server's Report Again restarts the Fleet Tools Doctor on this Mac, which asks the server for a new copy."
         case .unreachable:
-            return "The Mac could not reach the server on its last try.\(gap)Ask The Server Now tries the connection and changes nothing;  once it answers, Fetch From The Server Again asks for a new copy."
+            return "The Mac could not reach the server on its last try.\(gap)Check The Server Now tries the connection and changes nothing;  once it answers, Fetch The Server's Report Again asks for a new copy."
         case .reportStopped:
             return "The server answered, but its report stopped.\(gap)Restart the Server Report Timer below, or read its logs."
         case .noReport:
-            return "This Mac holds no copy yet.\(gap)Fetch From The Server Again asks the server for one."
+            return "This Mac holds no copy yet.\(gap)Fetch The Server's Report Again asks the server for one."
         case .cannotRead(let refusal):
             switch refusal {
             case .appOutOfDate: return "Update Muster to read this report."
             case .reporterOutOfDate: return "Update the server's reporter, then fetch the report again."
-            case .notFromServer: return "Fetch From The Server Again replaces this file with the server's own report."
-            case .unreadable: return "Fetch From The Server Again asks the server for a new copy."
+            case .notFromServer: return "Fetch The Server's Report Again replaces this file with the server's own report."
+            case .unreadable: return "Fetch The Server's Report Again asks the server for a new copy."
             }
         case .futureDated:
             return "Check the clocks on this Mac and on the server, then fetch the report again."
@@ -365,7 +365,7 @@ enum ServerNextStep {
 /// Whether a server action is offered,  from what the app already knows about reaching it.
 ///
 /// A plan reads the server first,  so a server the Mac could not reach only gives a plan that
-/// fails.  The action is turned off with the reason beside it,  and Ask The Server Now,  which
+/// fails.  The action is turned off with the reason beside it,  and Check The Server Now,  which
 /// changes nothing,  turns it back on once the server answers.  When the Mac only lacks a
 /// current word,  the action stays on with a warning:  the plan finds out,  and runs nothing
 /// if it cannot reach the server.
@@ -381,7 +381,7 @@ struct ServerActionGate: Equatable {
         let gap = ServerStatusCopy.sentenceGap
         switch reach {
         case .unreachable(let checkedAt, _):
-            // A later answer to Ask The Server Now outranks the doctor's failed try.
+            // A later answer to Check The Server Now outranks the doctor's failed try.
             if let asked, asked.answered, asked.at >= (checkedAt ?? .distantPast) {
                 return ServerActionGate(blocked: false,
                                         note: "The server answered at \(FleetTime.clock(asked.at)), after the Mac's last failed try.")
@@ -389,7 +389,7 @@ struct ServerActionGate: Equatable {
             let when = checkedAt.map { " at \(FleetTime.clock($0))" } ?? ""
             return ServerActionGate(
                 blocked: true,
-                note: "The Mac could not reach the server\(when), so this cannot run.\(gap)Ask The Server Now tries the connection again and changes nothing."
+                note: "The Mac could not reach the server\(when), so this cannot run.\(gap)Check The Server Now tries the connection again and changes nothing."
             )
         case .fetchStopped:
             return ServerActionGate(
@@ -420,7 +420,7 @@ enum ReadStamp {
 }
 
 extension ServerAskResult {
-    /// The newest word from the server:  the last Ask The Server Now,  or a read a panel made of
+    /// The newest word from the server:  the last Check The Server Now,  or a read a panel made of
     /// the server itself,  whichever came later.  A direct read that came back is an answer as
     /// good as an ask,  so a panel that has just read the server is not turned off by an older
     /// failed try,  and an ask that failed after it still counts.
