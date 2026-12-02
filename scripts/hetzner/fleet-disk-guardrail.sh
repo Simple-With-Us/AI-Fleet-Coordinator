@@ -29,11 +29,11 @@ GROWTH_SLOW_EVERY=${GUARDRAIL_GROWTH_SLOW_EVERY:-3600}
 FAST_DIRS=${GUARDRAIL_FAST_DIRS:-"/var/lib/docker/volumes /var/lib/docker/containers /var/log /data /root /mnt/fleet-extra/backups"}
 SLOW_DIRS=${GUARDRAIL_SLOW_DIRS:-"/home /var/lib/containerd /opt /usr /mnt/fleet-extra/apps"}
 USED_MOUNTS=${GUARDRAIL_USED_MOUNTS:-"/ /mnt/fleet-extra"}
-growth_dirs() { # $1=dir list, $2=output file (appended): "path<TAB>MB" for each child, the directory's own total left out
+growth_dirs() { # $1=dir list, $2=output file (appended), $3=seconds each du may take: "path<TAB>MB" for each child, the directory's own total left out
   local d
   for d in $1; do
     [ -d "$d" ] || continue
-    timeout "${GUARDRAIL_DU_TIMEOUT:-100}" ionice -c3 nice -n19 du -xm --max-depth=1 -- "$d" 2>/dev/null | sed '$d' | awk -F'\t' '{print $2 "\t" $1}'
+    timeout "$3" ionice -c3 nice -n19 du -xm --max-depth=1 -- "$d" 2>/dev/null | sed '$d' | awk -F'\t' '{print $2 "\t" $1}'
   done >> "$2"
 }
 growth_snapshot() { # $1=fast|slow ; fast also records used MB per mount
@@ -42,9 +42,9 @@ growth_snapshot() { # $1=fast|slow ; fast also records used MB per mount
   : > "$out.part"
   if [ "$1" = fast ]; then
     for m in $USED_MOUNTS; do mountpoint -q "$m" 2>/dev/null || continue; u=$(df -m --output=used "$m" | tail -1 | tr -dc '0-9'); printf '#used\t%s\t%s\n' "$m" "${u:-0}" >> "$out.part"; done
-    growth_dirs "$FAST_DIRS" "$out.part"
+    growth_dirs "$FAST_DIRS" "$out.part" "${GUARDRAIL_FAST_TIMEOUT:-8}"
   else
-    growth_dirs "$SLOW_DIRS" "$out.part"
+    growth_dirs "$SLOW_DIRS" "$out.part" "${GUARDRAIL_SLOW_TIMEOUT:-100}"
   fi
   mv "$out.part" "$out"
   find "$GROWTH_DIR" -name '*.tsv' -mmin +"$GROWTH_KEEP_MIN" -delete 2>/dev/null || true
@@ -52,14 +52,15 @@ growth_snapshot() { # $1=fast|slow ; fast also records used MB per mount
 growth_report() { # $1=root or a mount path ; prints one line for the filesystem and up to 4 growers, newest vs an older snapshot
   [ -d "$GROWTH_DIR" ] || return 0
   find "$GROWTH_DIR" -name '*.tsv' | sort | xargs -r awk -F'\t' -v mode="${1:-root}" -v base_age="$GROWTH_BASE_AGE" -v minmb="$GROWTH_MIN_MB" '
-    FNR==1 { n=split(FILENAME, a, "/"); t=a[n]; sub(/\..*$/, "", t); t+=0 }
-    $1=="#used" { k="#" $2; c[k]++; T[k,c[k]]=t; V[k,c[k]]=$3+0; next }
+    FNR==1 { n=split(FILENAME, a, "/"); k=a[n]; t=k; sub(/\..*$/, "", t); t+=0; sub(/^[0-9]+\./, "", k); sub(/\.tsv$/, "", k); if (t>lastT[k]) lastT[k]=t }
+    $1=="#used" { u="#" $2; c[u]++; T[u,c[u]]=t; V[u,c[u]]=$3+0; next }
     /^#/ { next }
-    { c[$1]++; T[$1,c[$1]]=t; V[$1,c[$1]]=$2+0 }
+    { c[$1]++; T[$1,c[$1]]=t; V[$1,c[$1]]=$2+0; kind[$1]=k }
     END {
       for (p in c) {
         n=c[p]; if (n<2) continue
         lt=T[p,n]; b=1
+        if (substr(p,1,1)!="#" && lt<lastT[kind[p]]) continue   # not in the newest snapshot of its set: deleted, or its du timed out
         for (i=n-1;i>=1;i--) if (lt-T[p,i]>=base_age) { b=i; break }
         d=V[p,n]-V[p,b]; w=lt-T[p,b]
         if (substr(p,1,1)=="#") {
@@ -110,6 +111,7 @@ if [ -z "${GUARDRAIL_FORCE:-}" ] && [ $((NOW-LAST)) -lt $INTERVAL ]; then
   printf '{\n  "generated_at": "%s",\n  "root_pct": %s,\n  "root_avail_gb": %s,\n  "tier": %s,\n  "full_check": false\n}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$ROOT_PCT" "$ROOT_AVAIL_GB" "$TIER" > /root/fleet-disk-guardrail-status.json
   exit 0
 fi
+exec 9>"$STATE/check.lock"; flock -n 9 || exit 0   # a slow tick never stacks a second check on top of the first
 date +%s > "$STATE/last-full-check"
 growth_snapshot fast
 cooldown_ok() { local f="$STATE/alerted.$1" cd="$2"; [ ! -f "$f" ] && return 0; local last; last=$(cat "$f" 2>/dev/null || echo 0); [ $((NOW-last)) -gt $cd ]; }

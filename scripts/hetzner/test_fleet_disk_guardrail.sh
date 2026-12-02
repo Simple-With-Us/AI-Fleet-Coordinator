@@ -20,6 +20,11 @@ echo "$out" | grep -q 'volumes/a' ; [ $? = 1 ]; ok $? "leaves out a directory be
 echo "$out" | grep -q 'fleet-extra' ; [ $? = 1 ]; ok $? "root report leaves out fleet-volume paths"
 out2=$(bash "$SCRIPT" --growth /mnt/fleet-extra); echo "$out2"
 echo "$out2" | grep -q 'no watched directory grew' ; ok $? "fleet volume report says nothing grew past the minimum"
+# a directory that is missing from the newest fast snapshot (deleted, or its du timed out) is not reported
+printf '#used\t/\t207100\n/var/lib/docker/volumes/a\t30100\n' > "$GUARDRAIL_GROWTH_DIR/$((now-10)).fast.tsv"
+out3=$(bash "$SCRIPT" --growth root); echo "$out3"
+echo "$out3" | grep -q 'volumes/b' ; [ $? = 1 ]; ok $? "a directory absent from the newest snapshot is dropped"
+rm -f "$GUARDRAIL_GROWTH_DIR/$((now-10)).fast.tsv"
 # a live snapshot of a fake tree: sizes appear and the file lands in the growth dir
 mkdir -p "$T/tree/one" "$T/tree/two"; head -c 3000000 /dev/zero > "$T/tree/one/f"
 GUARDRAIL_FAST_DIRS="$T/tree" GUARDRAIL_USED_MOUNTS="/" bash "$SCRIPT" --snapshot
