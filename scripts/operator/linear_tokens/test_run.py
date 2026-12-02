@@ -1,12 +1,37 @@
 import json
 import os
 import stat
+import sys
 import tempfile
 import time
 import unittest
 
 import refresh as R
 import run as U
+
+
+def fake_infisical(store_token="scoped-token", store_status="ok", calls=None):
+    class FakeInfisical:
+        @staticmethod
+        def project_name_for_id(project, env):
+            return "fleet-ops"
+
+        @staticmethod
+        def project_token_name(name):
+            return "INFISICAL_TOKEN"
+
+        @staticmethod
+        def token_from_store(account, env):
+            calls["account"] = account
+            return store_token, store_status
+
+        @staticmethod
+        def fetch_project(project, folder, env, token=None, names=None):
+            calls["token"] = token
+            return {"LINEAR_AG_CLIENT_ID": "id-ag", "LINEAR_AG_CLIENT_SECRET": "sec-ag",
+                    "LINEAR_BF_TRADER_CLIENT_ID": "id-bf", "LINEAR_BF_TRADER_CLIENT_SECRET": "sec-bf"}
+
+    return FakeInfisical
 
 
 def fake_post(url, data, headers):
@@ -61,6 +86,40 @@ class RunTests(unittest.TestCase):
         self.assertEqual(U.run(self.args("--apply"), env={}, post=fake_post, fetch=fetch_ok), 2)
         self.assertEqual(R.read_cached(self.cache, "AG")["access_token"], "old")
         self.assertIn("refused", json.load(open(self.status))["results"])
+
+    def swapped(self, module):
+        old = sys.modules.get("fleet_infisical")
+        sys.modules["fleet_infisical"] = module
+        self.addCleanup(sys.modules.pop, "fleet_infisical", None)
+        if old is not None:
+            self.addCleanup(lambda: sys.modules.__setitem__("fleet_infisical", old))
+
+    def test_apply_reads_infisical_through_the_store_when_the_env_has_no_token(self):
+        calls = {}
+        self.swapped(fake_infisical(calls=calls))
+        code = U.run(self.args("--apply"), env=self.env, post=fake_post)
+        self.assertEqual(code, 0)
+        self.assertEqual(calls["account"], U.DEFAULT_ACCOUNT)
+        self.assertEqual(calls["token"], "scoped-token")
+        self.assertEqual(R.read_cached(self.cache, "AG")["access_token"], "tok-new")
+
+    def test_apply_prefers_the_environment_token_over_the_store(self):
+        calls = {}
+        self.swapped(fake_infisical(calls=calls))
+        env = dict(self.env, INFISICAL_TOKEN="env-token")
+        code = U.run(self.args("--apply"), env=env, post=fake_post)
+        self.assertEqual(code, 0)
+        self.assertNotIn("account", calls)
+        self.assertIsNone(calls["token"])
+
+    def test_an_empty_store_is_a_refusal_not_a_crash(self):
+        calls = {}
+        self.swapped(fake_infisical(store_token="", store_status="keychain-locked", calls=calls))
+        code = U.run(self.args("--apply"), env=self.env, post=fake_post)
+        self.assertEqual(code, 2)
+        text = open(self.status).read()
+        self.assertIn("keychain-locked", text)
+        self.assertEqual(R.read_cached(self.cache, "AG")["access_token"], "old")
 
     def test_infisical_failure_reports_type_only(self):
         def bad(project, folder, env, names=None):

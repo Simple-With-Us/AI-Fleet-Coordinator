@@ -35,6 +35,11 @@ PROJECT_ENV = "OPERATOR_LINEAR_INFISICAL_PROJECT"
 FOLDER_ENV = "OPERATOR_LINEAR_INFISICAL_PATH"
 CACHE_ENV = "OPERATOR_LINEAR_CACHE_DIR"
 STATUS_ENV = "OPERATOR_LINEAR_STATUS_PATH"
+ACCOUNT_ENV = "OPERATOR_LINEAR_TOKEN_ACCOUNT"
+# The consumer's own scoped, read-only Infisical service token for Fleet-OPS /linear, kept in the
+# host's token store (the Mac's login keychain).  launchd cannot carry it in the plist, so when the
+# environment has no token the run resolves it from the store, the house pattern (infisical-scoped).
+DEFAULT_ACCOUNT = "fleet-doctor-linear-ro"
 
 
 class Refusal(Exception):
@@ -64,7 +69,25 @@ def infisical_loader(env, seats, fetch=None):
         sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
         import fleet_infisical
 
-        fetch = fleet_infisical.fetch_project
+        try:
+            token_name = fleet_infisical.project_token_name(
+                fleet_infisical.project_name_for_id(project, env)
+            )
+        except Exception as e:  # the message could name a binding: report the type only
+            raise Refusal("Infisical project binding refused: " + type(e).__name__)
+        if (env.get(token_name) or "").strip():
+            fetch = fleet_infisical.fetch_project
+        else:
+            account = env.get(ACCOUNT_ENV, "").strip() or DEFAULT_ACCOUNT
+            try:
+                token, status = fleet_infisical.token_from_store(account, env)
+            except Exception as e:
+                raise Refusal("Infisical store read refused: " + type(e).__name__)
+            if not token:
+                raise Refusal("Infisical token unavailable from the store (" + status + ")")
+
+            def fetch(project, folder, env, names=None, _token=token):
+                return fleet_infisical.fetch_project(project, folder, env, token=_token, names=names)
     names = sorted(
         "LINEAR_" + R.seat_code(s).replace("-", "_") + suffix
         for s in seats
