@@ -7,11 +7,21 @@ from unittest.mock import patch
 from simple_tools import secretscan
 
 
+from hashlib import sha256 as _sha256
+
+_FX = _sha256(b"ops-1151-fixture-value").hexdigest()[:40]
+
+
+def _v(char, n):
+    """A value of length n that is not a placeholder (no dummy word, no repeated run)."""
+    return (char + _FX)[:n]
+
+
 class ReviewedGenericTests(unittest.TestCase):
     def setUp(self):
         self.repo = "example-org/example-repo"
         self.path = "test/fixture.ts"
-        self.body = "const token = '" + "a" * 24 + "';\n"
+        self.body = "const token = '" + _v("a", 24) + "';\n"
 
     def approve(self, body):
         return patch.object(secretscan, "_REVIEWED_GENERIC_FIXTURES", frozenset({
@@ -60,12 +70,19 @@ class ReviewedGenericTests(unittest.TestCase):
         repo, path, _digest = next(iter(secretscan._REVIEWED_GENERIC_FIXTURES))
         for body in (
             self.body,
-            "let token = '" + "b" * 32 + "'\n",
-            "let token = Widget" + "Presentation.shortCadence9(cadence: cadence)\n",
-            "let token = widget" + "presentation.shortcadence(cadence: cadence)\n",
+            "let token = '" + _v("b", 32) + "'\n",
             "let token = Correct" + ".Horse.Battery\n",
         ):
             self.assertIsNotNone(secretscan.scan_file(repo, path, body))
+
+    def test_called_identifiers_after_a_source_assignment_are_code(self):
+        # OPS-1151: an identifier call after an unquoted source assignment is code, not a literal.
+        repo, path = "Simple-With-Us/CodeCaps", "ios/CodeCapsCompanion/Widgets/WidgetPresentation.swift"
+        for body in (
+            "let token = Widget" + "Presentation.shortCadence9(cadence: cadence)\n",
+            "let token = widget" + "presentation.shortcadence(cadence: cadence)\n",
+        ):
+            self.assertIsNone(secretscan.scan_file(repo, path, body))
 
     def test_letters_only_dotted_calls_are_not_secrets(self):
         repo, path, _digest = next(iter(secretscan._REVIEWED_GENERIC_FIXTURES))
@@ -90,13 +107,13 @@ class ReviewedGenericTests(unittest.TestCase):
             "token = process.env" + ".FOO_TOKEN_VALUE\r\n",
         ):
             self.assertIsNone(secretscan.scan_file(repo, "ios/App/View.swift", body), body)
-        self.assertIsNotNone(secretscan.scan_file(repo, "ios/App/View.swift", "token = " + "a" * 24 + "\r\n"))
+        self.assertIsNotNone(secretscan.scan_file(repo, "ios/App/View.swift", "token = " + _v("a", 24) + "\r\n"))
 
     def test_object_field_form_still_refuses_literals_and_raw_text(self):
         repo, path, _digest = next(iter(secretscan._REVIEWED_GENERIC_FIXTURES))
         for body in (
             "  token: \"session.api" + "Token\",\n",
-            "  token: " + "a" * 24 + ",\n",
+            "  token: " + _v("a", 24) + ",\n",
             "  token: snapshot.window" + ".window\n",
             "  password: hunter2hunter2" + "hunter2\n",
             "  token: abc.def" + "Ghi.jk1.234.567\n",
@@ -119,7 +136,7 @@ class ReviewedGenericTests(unittest.TestCase):
             "token: snapshot.window" + ".window\n",
             "foo(token: \"snapshot.window" + ".window\")\n",
             "let token = snapshot.window" + ".window\n",
-            "foo(token: " + "a" * 24 + ")\n",
+            "foo(token: " + _v("a", 24) + ")\n",
         ):
             self.assertIsNotNone(secretscan.scan_file(repo, path, body))
 
@@ -184,10 +201,10 @@ class ReviewedGenericTests(unittest.TestCase):
                 self.assertIsNotNone(secretscan.scan_file(repo, path, body))
 
     def test_dedicated_provider_loaded_values_absolute(self):
-        for body, known in [(self.body + "gh" + "p_" + "a" * 40, []),
-                            (self.body + "sk-" + "b" * 30, []),
-                            (self.body, ["aaa"]),
-                            (self.body + "Authorization: Bearer " + "c" * 30, [])]:
+        for body, known in [(self.body + "gh" + "p_" + _v("a", 40), []),
+                            (self.body + "sk-" + _v("b", 30), []),
+                            (self.body, [_v("a", 16)]),
+                            (self.body + "Authorization: Bearer " + _v("c", 30), [])]:
             with self.approve(body):
                 self.assertIsNotNone(secretscan.scan_file(self.repo, self.path, body, known))
 
@@ -241,14 +258,14 @@ class NativeOriginCaptureProbeEntryTests(unittest.TestCase):
         self.assertEqual(secretscan._REVIEWED_GENERIC_MATCHES[self.KEY], self.CENSUS)
 
     def test_synthetic_exact_pinned_bytes_admit_and_raw_scan_still_refuses(self):
-        body = 'secret = "' + "a" * 22 + '"\n'
+        body = 'secret = "' + _v("a", 22) + '"\n'
         self.assertEqual(len(self.census_of(body)), 1)
         with self.pin(body, self.census_of(body)):
             self.assertIsNone(secretscan.scan_file(self.REPO, self.PATH, body))
             self.assertEqual(secretscan.scan(body), "assigned secret")
 
     def test_synthetic_wrong_repo_path_or_digest_fail_closed(self):
-        body = 'secret = "' + "a" * 22 + '"\n'
+        body = 'secret = "' + _v("a", 22) + '"\n'
         census = self.census_of(body)
         with self.pin(body, census):
             for repo, path, text in [
@@ -262,7 +279,7 @@ class NativeOriginCaptureProbeEntryTests(unittest.TestCase):
                     )
 
     def test_synthetic_tampered_or_incomplete_census_refuses(self):
-        body = 'secret = "' + "a" * 22 + '"\n'
+        body = 'secret = "' + _v("a", 22) + '"\n'
         census = self.census_of(body)
         (label, m0, m1, v0, v1), = census
         for bad in (frozenset(), frozenset({(label, m0, m1, v0, v1 + 1)}),
@@ -273,8 +290,8 @@ class NativeOriginCaptureProbeEntryTests(unittest.TestCase):
                 )
 
     def test_synthetic_additional_generic_match_beyond_census_refuses(self):
-        body = 'secret = "' + "a" * 22 + '"\n'
-        grown = body + 'token = "' + "b" * 20 + '"\n'
+        body = 'secret = "' + _v("a", 22) + '"\n'
+        grown = body + 'token = "' + _v("b", 20) + '"\n'
         # Pin the grown bytes with only the original one-match census.
         with self.pin(grown, self.census_of(body)):
             self.assertEqual(
@@ -282,9 +299,9 @@ class NativeOriginCaptureProbeEntryTests(unittest.TestCase):
             )
 
     def test_synthetic_loaded_values_stay_absolute_including_short_contained(self):
-        body = 'secret = "' + "a" * 22 + '"\n'
+        body = 'secret = "' + _v("a", 22) + '"\n'
         with self.pin(body, self.census_of(body)):
-            for known in (["a" * 22], ["aaaa"]):
+            for known in ([_v("a", 22)], [_v("a", 4)]):
                 with self.subTest(known=known):
                     self.assertEqual(
                         secretscan.scan_file(self.REPO, self.PATH, body, known=known),
@@ -292,10 +309,10 @@ class NativeOriginCaptureProbeEntryTests(unittest.TestCase):
                     )
 
     def test_synthetic_provider_bearer_and_zulip_stay_absolute_at_exact_digest(self):
-        body = 'secret = "' + "a" * 22 + '"\n'
+        body = 'secret = "' + _v("a", 22) + '"\n'
         zulip = "Ab1" * 10 + "C2"
         cases = [
-            (body + "Authorization: Bearer " + "c" * 24 + "\n", "bearer token"),
+            (body + "Authorization: Bearer " + _v("c", 24) + "\n", "bearer token"),
             (body + zulip + "\n", "a Zulip-shaped API key"),
             (body + "eyJ" + "d" * 10 + ".eyJ" + "e" * 10 + "." + "f" * 10 + "\n",
              "access token (JWT)"),
@@ -333,3 +350,108 @@ class NativeOriginCaptureProbeEntryTests(unittest.TestCase):
         )
         self.assertIsNone(secretscan.scan_file(self.REPO, self.PATH, text))
         self.assertEqual(secretscan.scan(text), "assigned secret")
+
+
+class BotFleetAcpRunnerEntryTests(unittest.TestCase):
+    """Entry-specific coverage for the match-pinned BotFleet ACP runner admission.
+
+    The reviewed fixture file is admitted by exact full-file digest plus the exact
+    nonempty effective-match census, never by the legacy whole-file route.  Its one
+    generic hit is an assignment, not a stored key:  a local name carries a live
+    session token out of a dictionary lookup.  See
+    docs/security/reviewed-fixtures/botfleet-replay-fixtures-2026-12-01.md.
+
+    The shipped-entry pins and the synthetic bodies below concern the admission
+    mechanism;  the reviewed file lives in another repository, so its actual bytes
+    are qualified host-side on the combined source tree before publication.
+    """
+
+    REPO = "Simple-With-Us/BotFleet"
+    PATH = "ios/Sources/CompanionCore/AcpProcessRunner.swift"
+    DIGEST = "4112538fd7f49ea43e48bdf501582c0866f20a66401e40863d71fb1653f73f4f"
+    KEY = (REPO, PATH, DIGEST)
+    CENSUS = frozenset({("assigned secret", 24385, 24412, 24393, 24412)})
+
+    @staticmethod
+    def census_of(body):
+        found = set()
+        for label, pattern in secretscan._PATTERNS:
+            if label in secretscan._GENERIC_ASSIGNMENTS and "value" in pattern.groupindex:
+                for match in pattern.finditer(body):
+                    found.add((label, *match.span(), *match.span("value")))
+        return frozenset(found)
+
+    def pin(self, body, census):
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        return patch.object(
+            secretscan, "_REVIEWED_GENERIC_MATCHES", {(self.REPO, self.PATH, digest): census}
+        )
+
+    def test_shipped_entry_is_match_pinned_not_legacy(self):
+        self.assertNotIn(self.KEY, secretscan._REVIEWED_GENERIC_FIXTURES)
+        self.assertEqual(secretscan._REVIEWED_GENERIC_MATCHES[self.KEY], self.CENSUS)
+
+    def test_synthetic_exact_pinned_bytes_admit_and_raw_scan_still_refuses(self):
+        body = 'secret = "' + _v("a", 22) + '"\n'
+        self.assertEqual(len(self.census_of(body)), 1)
+        with self.pin(body, self.census_of(body)):
+            self.assertIsNone(secretscan.scan_file(self.REPO, self.PATH, body))
+            self.assertEqual(secretscan.scan(body), "assigned secret")
+
+    def test_synthetic_wrong_repo_path_or_digest_fail_closed(self):
+        body = 'secret = "' + _v("a", 22) + '"\n'
+        census = self.census_of(body)
+        with self.pin(body, census):
+            for repo, path, text in [
+                (self.REPO + "2", self.PATH, body),
+                (self.REPO, self.PATH + "2", body),
+                (self.REPO, self.PATH, body + "\n"),
+            ]:
+                with self.subTest(repo=repo, path=path):
+                    self.assertEqual(
+                        secretscan.scan_file(repo, path, text), "assigned secret"
+                    )
+
+    def test_synthetic_tampered_or_incomplete_census_refuses(self):
+        body = 'secret = "' + _v("a", 22) + '"\n'
+        census = self.census_of(body)
+        (label, m0, m1, v0, v1), = census
+        for bad in (frozenset(), frozenset({(label, m0, m1, v0, v1 + 1)}),
+                    frozenset({("assigned credential", m0, m1, v0, v1)})):
+            with self.subTest(census=bad), self.pin(body, bad):
+                self.assertEqual(
+                    secretscan.scan_file(self.REPO, self.PATH, body), "assigned secret"
+                )
+
+    def test_synthetic_additional_generic_match_beyond_census_refuses(self):
+        body = 'secret = "' + _v("a", 22) + '"\n'
+        grown = body + 'token = "' + _v("b", 20) + '"\n'
+        with self.pin(grown, self.census_of(body)):
+            self.assertEqual(
+                secretscan.scan_file(self.REPO, self.PATH, grown), "assigned secret"
+            )
+
+    def test_synthetic_loaded_values_stay_absolute_including_short_contained(self):
+        body = 'secret = "' + _v("a", 22) + '"\n'
+        with self.pin(body, self.census_of(body)):
+            for known in ([_v("a", 22)], [_v("a", 4)]):
+                with self.subTest(known=known):
+                    self.assertEqual(
+                        secretscan.scan_file(self.REPO, self.PATH, body, known=known),
+                        "a loaded credential",
+                    )
+
+    def test_synthetic_provider_bearer_and_zulip_stay_absolute_at_exact_digest(self):
+        body = 'secret = "' + _v("a", 22) + '"\n'
+        zulip = "Ab1" * 10 + "C2"
+        cases = [
+            (body + "gh" + "p_" + _v("a", 40), "GitHub token"),
+            (body + "sk-" + _v("b", 30), "Anthropic or OpenAI key"),
+            (body + "Authorization: Bearer " + _v("c", 24) + "\n", "bearer token"),
+            (body + zulip + "\n", "a Zulip-shaped API key"),
+        ]
+        for payload, expected in cases:
+            with self.subTest(expected=expected), self.pin(payload, self.census_of(payload)):
+                self.assertEqual(
+                    secretscan.scan_file(self.REPO, self.PATH, payload), expected
+                )

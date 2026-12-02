@@ -165,6 +165,19 @@ def api_unconfigured(env: Mapping[str, str]) -> dict[str, Any] | None:
     }
 
 
+def project_of(agent: Mapping[str, Any]) -> str:
+    """The repo the Cloud agent works on, as the repo's own name, or "" when the API names none.
+
+    The repo comes from Cursor's discovery row and nowhere else:  a chat whose agent names no
+    repo keeps the registry's unknown, and nothing is ever read out of its title."""
+    url = agent.get("repo_url")
+    if not isinstance(url, str):
+        return ""
+    name = url.rstrip("/").rsplit("/", 1)[-1]
+    name = name.removesuffix(".git")
+    return PL.clean_project(name)
+
+
 def register(
     env: Mapping[str, str],
     agent: Mapping[str, Any],
@@ -200,7 +213,9 @@ def register(
         seat=PC.SEAT,
         api_call=api_call,
     )
-    return chat.registry("register", title=PL.bare(agent.get("title") or ""))
+    return chat.registry(
+        "register", title=PL.bare(agent.get("title") or ""), project=project_of(agent)
+    )
 
 
 def message(bot: str, agent: Mapping[str, Any], label: str, generation: int, words: str) -> str:

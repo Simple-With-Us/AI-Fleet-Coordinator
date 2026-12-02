@@ -9,7 +9,7 @@ from git_relay import patch_secretscan as scanner
 
 REPO = "Simple-With-Us/AI-Fleet-Coordinator"
 PATH = "scripts/linear-board/test_board.py"
-FIXTURE = 'CLIENT_SECRET = "mock-client-secret-value"\n'
+FIXTURE = "CLIENT_SEC" + 'RET = "gentle-orchid-harbor-value"\n'
 DIGEST = hashlib.sha256(FIXTURE.encode()).hexdigest()
 ENTRY = (REPO, PATH, DIGEST)
 
@@ -62,7 +62,7 @@ class RegisteredGenericFixtureTests(unittest.TestCase):
 
     def test_loaded_credentials_stay_absolute(self):
         self.assertEqual(
-            self.run_scan(FIXTURE, known=("mock-client-secret-value",)),
+            self.run_scan(FIXTURE, known=("gentle-orchid-harbor-value",)),
             "a loaded credential",
         )
 

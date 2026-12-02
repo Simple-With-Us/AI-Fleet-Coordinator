@@ -19,9 +19,9 @@ The Operator owns two things (owner decision 2026-11-28, "Both"):
 - A failed refresh keeps the old cache file.
 - MA is skipped (owner-approved replacement lock, narrower scope).
 
-## Until the Operator job is live
+## Live
 
-The Mac job `~/.local/bin/linear-cache-refresh` (LaunchAgent `com.jaywedgeworth.linear-cache-refresh`, daily 04:17) keeps running. Turn it off only after the Operator job has refreshed a token in production.
+The Operator job `com.jay.operator-linear-token-refresh` is live on the Mac. The old `linear-cache-refresh` job and its binary are retired. A seat with no client credentials (for example INSTINCT, not yet registered) is a warning, not a failed run; a retired seat (BF-BUILDER) is skipped.
 
 ## Before live activation
 
@@ -36,14 +36,13 @@ The Mac job `~/.local/bin/linear-cache-refresh` (LaunchAgent `com.jaywedgeworth.
 ## Running it (`run.py`)
 
 - Dry run is the default: reads the cache, says which seats would refresh, writes the Muster status file, calls nothing external. `--apply` mints and writes tokens.
-- Credentials: Infisical only, through `scripts/fleet_infisical.py`. Project from `OPERATOR_LINEAR_INFISICAL_PROJECT` (required for `--apply`), folder `OPERATOR_LINEAR_INFISICAL_PATH` (default `/linear`), names `LINEAR_<SEAT>_CLIENT_ID/_SECRET`. Without a project or a usable Infisical token it exits 2 and changes nothing.
+- Credentials: Infisical only, through `scripts/fleet_infisical.py`. Project from `OPERATOR_LINEAR_INFISICAL_PROJECT` (required for `--apply`), folder `OPERATOR_LINEAR_INFISICAL_PATH` (default `/linear`), names `LINEAR_<SEAT>_CLIENT_ID/_SECRET`. The Infisical token comes from the environment when it is set there, and otherwise from the host's token store under `OPERATOR_LINEAR_TOKEN_ACCOUNT` (default `fleet-doctor-linear-ro`, the consumer's own scoped read-only grant for Fleet-OPS `/linear`) — the way a launchd job reads it, since a plist cannot carry the token. Without a project or a usable Infisical token it exits 2 and changes nothing.
 - Cache dir: `--cache-dir` or `OPERATOR_LINEAR_CACHE_DIR`, no default; without one it exits 2. The owner sets it at cutover to the directory the seats read (`<SEAT>.token` files). Seats default to those with a cached token file; `--seats` takes a comma list.
 - Muster status feed: `~/.local/state/fleet-tools/linear-token-status.json` (0600, atomic; override `--status-path` or `OPERATOR_LINEAR_STATUS_PATH`). It holds `status_report` plus `mode`, `ran_at` and per-seat `results`. Muster reads the file; a Swift panel is a separate change.
 - Exit codes: 0 ok, 1 a seat failed, 2 refused before any work.
 
-## Cutover (owner approval needed, nothing here does it)
+## Cutover (done 2026-12-02)
 
-1. Give the Mac a read-only Infisical token for Fleet-OPS `/linear` and set the project variable.
-2. Run `run.py --apply` once by hand; confirm one seat refreshed and the status file shows no alert.
-3. Add `--apply` to the plist, install it, then boot out `com.jaywedgeworth.linear-cache-refresh`.
+The job runs with the read-only Infisical token for Fleet-OPS `/linear` read from a 0600 file on the Mac; the old job is booted out and removed.
+
 4. When it is installed, move the template to `scripts/launchd/` and add its rows: `scripts/fleet-ops-control.json`, `scripts/fleet_app_processes.py`, and the Muster `ServicePolicyTable` and `FleetServiceRegistry`.

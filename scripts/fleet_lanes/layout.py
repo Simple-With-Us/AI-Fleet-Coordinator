@@ -610,6 +610,8 @@ def parse_registry(
                 alias_pattern=_as_str(item.get("aliasPattern")),
             )
         )
+    roles = _parse_role_lanes(data)
+    seats = _with_lane_folders(data, seats, roles)
     return Registry(
         owner=owner,
         apps=tuple(apps),
@@ -617,8 +619,58 @@ def parse_registry(
         code_root=_as_str(data.get("codeRoot")),
         apps_root=_as_str(data.get("appsRoot")),
         source=source,
-        role_lanes=_parse_role_lanes(data),
+        role_lanes=roles,
     )
+
+
+def _with_lane_folders(
+    data: Mapping[str, object], seats: list[Seat], roles: tuple[RoleLane, ...]
+) -> list[Seat]:
+    """Add lane placement for separately registered seats without changing their fleet identities.
+
+    A historical shared-folder row may gain its own folder only if it has no branch prefixes.
+    Never reassign an existing lane, retired lane name, or role reservation.
+    """
+    apps = data.get("seatApps")
+    if not isinstance(apps, Mapping):
+        return seats
+    folders = apps.get("laneFolders")
+    if folders is None:
+        return seats
+    if not isinstance(folders, Mapping):
+        raise ValueError("seatApps.laneFolders must be an object")
+    extra = apps.get("extraSeats")
+    extra = extra if isinstance(extra, Mapping) else {}
+    result = list(seats)
+    reserved_folders = {seat.suffix.lower() for seat in seats} | {role.folder for role in roles}
+    reserved_branches = {prefix.lower() for seat in seats for prefix in seat.branch_prefixes}
+    reserved_branches.update(role.branch_prefix for role in roles)
+    role_tags = {role.tag.upper() for role in roles}
+    for tag, folder in folders.items():
+        if not isinstance(tag, str) or not re.fullmatch(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*", tag):
+            raise ValueError("seatApps.laneFolders requires an uppercase seat tag")
+        current = next((seat for seat in seats if seat.name.upper() == tag), None)
+        if tag in role_tags or (current is None and tag not in extra):
+            raise ValueError(f"seatApps.laneFolders: {tag} is not a separately registered seat")
+        if current is not None and (
+            current.retired or current.branch_prefixes
+            or sum(seat.suffix == current.suffix for seat in seats) < 2
+        ):
+            raise ValueError(f"seatApps.laneFolders: cannot reassign an existing lane for {tag}")
+        if not isinstance(folder, str) or not is_valid_slug(folder):
+            raise ValueError(f"seatApps.laneFolders: invalid folder for {tag}")
+        prefix = folder + "/"
+        if folder in reserved_folders or prefix in reserved_branches:
+            raise ValueError(f"seatApps.laneFolders: folder or branch already reserved for {tag}")
+        placement = Seat(name=tag, suffix=folder, branch_prefixes=(prefix,),
+                         notes_name=current.notes_name if current is not None else "")
+        if current is None:
+            result.append(placement)
+        else:
+            result[result.index(current)] = placement
+        reserved_folders.add(folder)
+        reserved_branches.add(prefix)
+    return result
 
 
 def _parse_role_lanes(data: Mapping[str, object]) -> tuple[RoleLane, ...]:
@@ -2148,7 +2200,7 @@ def seat_owns_folder(seat: Seat, registry: Registry) -> bool:
 def _role_lane_seat(raw: str, registry: Registry) -> Seat | None:
     """A role tag (BF-FIXER, GB-PLUMBER) becomes a lane seat from its seatApps.patterns `lane`
     block (AFC-620);  anything else stays None so the caller's unknown-tag refusal stands.
-    GROK-BOT itself opens no lanes (registry note) - its GB-<ROLE> bots are the lane form.
+    Each GB-<ROLE> bot has its own lane; GROK-BOT is not a role.
     Reads only layout's parsed Registry.role_lanes, so the installed standalone lane copy
     resolves roles without a simple_tools dependency."""
     tag = raw.strip().upper()

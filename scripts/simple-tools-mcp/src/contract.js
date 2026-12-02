@@ -394,26 +394,78 @@ function sourceAssignment(text, start) {
   return SOURCE_RHS.test(text.slice(start));
 }
 
+// OPS-1151: an inline scan:allow(reason) on the flagged line or the line above waives that match,
+// for every kind, a loaded credential and a private key block included (no kind is exempt).  Each use
+// is logged (kind and line, never the value) and sent once per scan to the host's notifier.
+const ALLOW_MARKER = /scan:allow\(([^)\n]{3,120})\)/;
+let overrideNotifier = null;
+let overrideEvents = null;
+
+/** The host (the Worker entry) registers how an override reaches Jay: fn({kind, overrides:[{label,line}]}). */
+export function setScanOverrideNotifier(fn) {
+  overrideNotifier = typeof fn === "function" ? fn : null;
+}
+
+function overrideAllowed(text, pos, label) {
+  const start = text.lastIndexOf("\n", pos - 1) + 1;
+  const prev = start ? text.lastIndexOf("\n", start - 2) + 1 : 0;
+  const nl = text.indexOf("\n", pos);
+  const window = text.slice(prev, nl < 0 ? text.length : nl);
+  if (!ALLOW_MARKER.test(window)) return false;
+  const line = text.slice(0, pos).split("\n").length;
+  console.warn(`scan override used: ${label} at line ${line} (reason is in the text)`);
+  if (overrideEvents) overrideEvents.push({ label, line });
+  return true;
+}
+
 /**
  * The kind of secret in `text`, or null.  JS `\b` is ASCII-only where
  * Python's is Unicode-aware, so a key next to a non-ASCII letter is refused
  * here and not in Python:  this side is the stricter one.
  */
 export function scanSecret(text, known = []) {
+  const outer = overrideEvents;
+  const events = (overrideEvents = []);
+  try {
+    return scanSecretInner(text, known);
+  } finally {
+    overrideEvents = outer;
+    if (events.length && overrideNotifier) {
+      try {
+        overrideNotifier({ kind: "scan:allow", overrides: events });
+      } catch (error) {
+        console.warn(`scan override notifier failed: ${error && error.name}`);
+      }
+    }
+  }
+}
+
+function scanSecretInner(text, known) {
   for (const value of known) {
-    if (value && value.length >= 8 && text.includes(value)) return "a loaded credential";
+    if (value && value.length >= 8) {
+      for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + value.length)) {
+        if (!overrideAllowed(text, at, "a loaded credential")) return "a loaded credential";
+      }
+    }
   }
   for (const [kind, pattern] of SECRET_PATTERNS) {
     if (pattern.source.includes("(?<value>")) {
       const all = new RegExp(pattern.source, pattern.flags + "gd");
       for (const match of text.matchAll(all)) {
-        if (!sourceAssignment(text, match.indices.groups.value[0])) return kind;
+        if (!sourceAssignment(text, match.indices.groups.value[0]) && !overrideAllowed(text, match.index, kind)) return kind;
       }
-    } else if (pattern.test(text)) return kind;
+    } else {
+      const all = new RegExp(pattern.source, pattern.flags.replace("g", "") + "g");
+      for (const match of text.matchAll(all)) {
+        if (!overrideAllowed(text, match.index, kind)) return kind;
+      }
+    }
   }
   for (const match of text.matchAll(ZULIP_SHAPED_RE)) {
     const token = match[0];
-    if (/[A-Z]/.test(token) && /[a-z]/.test(token) && /[0-9]/.test(token)) return "a Zulip-shaped API key";
+    if (/[A-Z]/.test(token) && /[a-z]/.test(token) && /[0-9]/.test(token)) {
+      if (!overrideAllowed(text, match.index, "a Zulip-shaped API key")) return "a Zulip-shaped API key";
+    }
   }
   return null;
 }
@@ -500,7 +552,10 @@ export function sessionTag(sessionId) {
 }
 
 export function tagPrefix(seat, tag) {
-  return tag ? `[${seat}·${tag}` : `[${seat}`;
+  // A seat that runs on another seat's bot signs as that bot's tag (JET-CHAT posts as JET), so an own intro
+  // the writer typed (`[JET 📁ST]`) is recognized and no legacy `[JET-CHAT·...]` header goes in front of it.
+  const signed = Object.hasOwn(SEAT_TAG_EXPECTATIONS, seat) ? SEAT_TAG_EXPECTATIONS[seat] : seat;
+  return tag ? `[${signed}·${tag}` : `[${signed}`;
 }
 
 // Exact numeric owner contract (OPS-1086); sentence gaps remain NBSP plus ASCII space.

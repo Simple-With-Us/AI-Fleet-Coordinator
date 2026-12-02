@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -105,7 +106,7 @@ def upsert_written_note(
             if isinstance(prev, dict) and prev.get("doc_hash") == doc_hash:
                 return {"ok": True, "skipped": True, "reason": "unchanged"}
             run_id = f"note-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:6]}"
-            writer = ingest.Writer(cfg, qd, dry_run=False, log=log)
+            writer = ingest.Writer(cfg, qd, dry_run=False, log=log, upsert_batch=core.EMBED_BATCH)
             stats = {
                 "docs_seen": 0,
                 "docs_changed": 0,
@@ -154,9 +155,17 @@ def receiver_verified(doc, qd, chunk_ids):
     expected = {content_hash(ingest._chunk_body(row["payload"]["text"])) for row in rows}
     if not expected or not chunk_ids:
         return False
+    ids = sorted(set(chunk_ids))
+    if callable(getattr(type(qd), "retrieve_many", None)):
+        # One request per 256 points:  point by point, a large note's proof outlived the
+        # Notes runner's 30 s child timeout and never acknowledged (AFC-939).
+        fetched = qd.retrieve_many(ids)
+        points = {point_id: fetched.get(point_id) for point_id in ids}
+    else:
+        points = {point_id: qd.retrieve(point_id, with_payload=True) for point_id in ids}
     actual = set()
-    for point_id in set(chunk_ids):
-        point = qd.retrieve(point_id, with_payload=True)
+    for point_id in ids:
+        point = points[point_id]
         payload = point.get("payload") if isinstance(point, dict) else None
         if (
             not isinstance(point, dict)
@@ -174,18 +183,29 @@ def receiver_verified(doc, qd, chunk_ids):
     return actual == expected
 
 
-def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None):
-    """Deliver provider-current Coding content; prove provider stability before ack."""
+def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None, deadline=None):
+    """Deliver provider-current Coding content; prove provider stability before ack.
+
+    Each embedded batch is upserted at once, so an attempt that stops or is killed keeps
+    what it paid for.  With ``deadline`` (``time.monotonic()``), the writer stops at a batch
+    boundary and, when it embedded something, raises ``DeliveryInProgress`` so the outbox
+    retries on the next pass instead of backing off (AFC-939).
+    """
     from . import note_outbox
     from .notes_export import read_current_coding_note
 
     root = note_outbox.default_root() if root is None else root
     reader = read_current_coding_note if read_current is None else read_current
+
     def validated_snapshot(doc_id):
         snapshot = reader(doc_id)
-        if (not isinstance(snapshot, dict)
-            or not all(isinstance(snapshot.get(field), str) for field in ("id", "name", "text", "revision"))
-            or not snapshot["revision"]):
+        if (
+            not isinstance(snapshot, dict)
+            or not all(
+                isinstance(snapshot.get(field), str) for field in ("id", "name", "text", "revision")
+            )
+            or not snapshot["revision"]
+        ):
             raise note_outbox.DeliveryError("permanent", "provider-contract-invalid")
         try:
             identity = note_doc_id(snapshot["id"])
@@ -194,6 +214,7 @@ def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None):
         if identity != doc_id:
             raise note_outbox.DeliveryError("permanent", "provider-contract-invalid")
         return snapshot
+
     try:
         if record.get("schema") != 2 or record.get("cancelled"):
             return False
@@ -233,7 +254,14 @@ def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None):
                 doc, qd, previous.get("chunk_ids", [])
             ):
                 return validated_snapshot(doc.doc_id)["revision"] == snapshot["revision"]
-            writer = ingest.Writer(cfg, qd, dry_run=False, log=lambda *_args: None)
+            writer = ingest.Writer(
+                cfg,
+                qd,
+                dry_run=False,
+                log=lambda *_args: None,
+                upsert_batch=core.EMBED_BATCH,
+                deadline=deadline,
+            )
             stats = ingest._empty_stats()
             process_group(
                 [(doc, digest)],
@@ -248,6 +276,10 @@ def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None):
                 receiver_verified(doc, qd, state.get(doc.doc_id, {}).get("chunk_ids", []))
                 and validated_snapshot(doc.doc_id)["revision"] == snapshot["revision"]
             )
+    except ingest.BudgetExhausted as stopped:
+        if stopped.progress:
+            raise note_outbox.DeliveryInProgress() from None
+        raise note_outbox.DeliveryError("retryable", "delivery-budget-exhausted") from None
     except Exception as error:
         raise note_outbox.delivery_failure(error) from None
 
@@ -258,6 +290,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--outbox-key")
     ap.add_argument("--reconcile-coding", action="store_true")
     ap.add_argument(
+        "--budget-s",
+        type=float,
+        help="with --drain-outbox: stop embedding at a batch boundary this many seconds after "
+        "start, keeping what was written, so a parent timeout never discards paid work",
+    )
+    ap.add_argument(
         "--lock-timeout",
         type=float,
         default=DEFAULT_LOCK_TIMEOUT_S,
@@ -265,6 +303,11 @@ def main(argv: list[str] | None = None) -> int:
         f"{DEFAULT_LOCK_TIMEOUT_S:g}; 0 fails fast when the lock is held)",
     )
     args = ap.parse_args(argv)
+    deadline = None
+    if args.budget_s is not None:
+        if not args.drain_outbox or not args.budget_s > 0:
+            ap.error("--budget-s needs --drain-outbox and a positive number of seconds")
+        deadline = time.monotonic() + args.budget_s
     if args.drain_outbox:
         from . import note_outbox
 
@@ -276,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
                 except Exception:
                     reconciliation = {"failed": True, "reason": "coding-metadata-unavailable"}
             result = note_outbox.drain(
-                lambda record: deliver_queued_note(record, lock_timeout_s=0),
+                lambda record: deliver_queued_note(record, lock_timeout_s=0, deadline=deadline),
                 limit=1,
                 only_key=args.outbox_key,
             )

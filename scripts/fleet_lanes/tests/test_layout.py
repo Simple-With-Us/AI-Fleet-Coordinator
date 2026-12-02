@@ -2994,5 +2994,49 @@ class StrEnumFallbackTests(unittest.TestCase):
         self.assertEqual(res.stdout.strip(), "FORBIDDEN_TMP NAME-DRIFT")
 
 
+class HostedSeatLaneTests(unittest.TestCase):
+    def test_coding_seats_and_grok_bot_roles_have_distinct_owners(self) -> None:
+        path = L.default_registry_path({})
+        data = json.loads(path.read_text())
+        registry = L.load_registry(path)
+        expected = set(data["seatApps"]["bySeat"]) | set(data["seatApps"]["extraSeats"])
+        no_lanes = {"JET-CHAT", "OPERATOR", "GROK-BOT"}
+        self.assertTrue(no_lanes <= expected)
+        for tag in expected - no_lanes:
+            with self.subTest(tag=tag):
+                seat = L.resolve_seat({"AGENT_SEAT": tag}, registry)
+                self.assertEqual(seat.name, tag)
+                self.assertTrue(L.seat_owns_folder(seat, registry))
+        self.assertEqual(registry.seat_by_suffix("cursor").name, "CURSOR")
+        for tag in no_lanes:
+            with self.subTest(tag=tag), self.assertRaises(L.Refusal):
+                L.resolve_seat({"AGENT_SEAT": tag}, registry)
+        (gb,) = [family for family in data["seatApps"]["patterns"] if family["match"] == "GB-*"]
+        roles = gb["lane"]["roles"]
+        self.assertIn("DESIGNER", roles)
+        self.assertIn("ORACLE", roles)
+        role_folders = set()
+        for role in roles:
+            tag = f"GB-{role}"
+            with self.subTest(tag=tag):
+                seat = L.resolve_seat({"AGENT_SEAT": tag}, registry)
+                self.assertEqual(seat.name, tag)
+                self.assertEqual(seat.suffix, tag.lower())
+                self.assertEqual(tuple(seat.branch_prefixes), (tag.lower() + "/",))
+                self.assertNotIn(seat.suffix, role_folders)
+                role_folders.add(seat.suffix)
+        with self.assertRaises(L.Refusal):
+            L.resolve_seat({"AGENT_SEAT": "MONET"}, registry)
+
+    def test_cannot_allocate_reserved_or_unknown_names(self) -> None:
+        data = json.loads(L.default_registry_path({}).read_text())
+        for key, value in (("JET", "cursor"), ("JET", "bf-trader"), ("MONET", "new-monet"),
+                           ("CURSOR", "new-cursor"), ("INVENTED", "invented")):
+            with self.subTest(key=key, value=value):
+                data["seatApps"]["laneFolders"] = {key: value}
+                with self.assertRaises(ValueError):
+                    L.parse_registry(data)
+
+
 if __name__ == "__main__":
     unittest.main()

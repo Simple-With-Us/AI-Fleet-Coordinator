@@ -51,7 +51,7 @@ final class ServerStatusExtensionTests: XCTestCase {
 
     func test_the_current_report_carries_the_services() throws {
         let reading = try readFixture("server_status_current")
-        XCTAssertEqual(reading.services.count, 2)
+        XCTAssertEqual(reading.services.count, 3)
         let timer = try XCTUnwrap(reading.services.first)
         XCTAssertEqual(timer.unit, "fleet-server-status.timer")
         XCTAssertEqual(timer.scope, "user")
@@ -67,6 +67,20 @@ final class ServerStatusExtensionTests: XCTestCase {
         XCTAssertEqual(reading.servicesState, .missing)
         // A failed unit is the report's worst half.
         XCTAssertEqual(reading.state, .missing)
+    }
+
+    func test_the_current_report_carries_the_updates() throws {
+        let reading = try readFixture("server_status_current")
+        XCTAssertEqual(reading.updates.count, 1)
+        let update = try XCTUnwrap(reading.updates.first)
+        XCTAssertEqual(update.name, "fleet-cli")
+        XCTAssertEqual(update.unit, "fleet-cli-git-update.service")
+        XCTAssertEqual(update.upstream, "origin/main")
+        XCTAssertEqual(update.commitsBehind, 2)
+        // The updater's timer row is among the services,  with its last run and result.
+        let timer = try XCTUnwrap(reading.services.first { $0.job == "fleet-cli-git-update.service" })
+        XCTAssertEqual(timer.lastResult, "success")
+        XCTAssertNotNil(timer.runText())
     }
 
     func test_the_current_report_carries_the_file_summary_and_info_files() throws {

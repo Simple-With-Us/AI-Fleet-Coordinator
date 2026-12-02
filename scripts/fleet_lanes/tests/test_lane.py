@@ -25,7 +25,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import tomllib
 import unittest
 from collections.abc import Callable
 from pathlib import Path
@@ -1104,8 +1103,7 @@ class ResolveTests(unittest.TestCase):
             with self.subTest(seat=seat.name):
                 self.assertTrue(L.is_valid_slug(seat.suffix))
                 if not seat.primary_branch_prefix():
-                    # A cloud seat has no Mac lanes (GROK-WEB).  No prefix is how lane
-                    # refuses it, before it makes a worktree.
+                    # A compatibility tag can stay registered without owning a lane.
                     laneless.append(seat.name)
                     with self.assertRaises(K.Refusal):
                         K.branch_for(seat, "x")
@@ -1113,23 +1111,7 @@ class ResolveTests(unittest.TestCase):
                 self.assertEqual(
                     K.branch_for(seat, "x"), seat.primary_branch_prefix() + "/x"
                 )
-        # Only seats the listener partition gives to the server may go without a prefix, plus GROK-BOT:  one
-        # fleet-wide identity that opens no lanes (its GB-<ROLE> bots are the server seats), which had
-        # CURSOR's cursor/ until F2 (2026-10-11) and so put one prefix on two seats.
-        partition = tomllib.loads(
-            (
-                SCRIPTS_DIR.parent / "docs" / "protocols" / "simple-tools-partition.toml"
-            ).read_text(encoding="utf-8")
-        )["seats"]
-        for name in laneless:
-            if name == "GROK-BOT":
-                continue
-            self.assertEqual(
-                partition.get(name),
-                "server",
-                f"{name} has no branch prefix but is not a server seat",
-            )
-        self.assertIn("GROK-BOT", laneless)
+        self.assertEqual(laneless, ["GROK-BOT"], "only the shared Grok Bot tag lacks a lane")
         retired = {s.name for s in registry.seats if s.retired}
         for tag in ("MONET", "RENOIR", "HARNESS", "DSH"):
             self.assertIn(tag, retired)
@@ -1139,8 +1121,7 @@ class ResolveTests(unittest.TestCase):
     def test_the_real_registry_gives_a_lane_only_to_the_seat_that_owns_each_folder_name(
         self,
     ) -> None:
-        # CURSOR and GROK-BOT share worktreeSuffix `cursor`.  GROK-BOT is one fleet-wide identity, not
-        # a per-app coding seat (TEMPLATE-AGENTS.md), so it gets no lane.
+        # The shared Grok Bot compatibility tag must not take ownership of Cursor lanes.
         registry = L.load_registry(L.default_registry_path({}))
         accepted, refused = set(), set()
         for seat in (s for s in registry.seats if not s.retired):
@@ -1148,7 +1129,8 @@ class ResolveTests(unittest.TestCase):
                 accepted.add(K.resolve_seat({"AGENT_SEAT": seat.name}, registry).suffix)
             except K.Refusal:
                 refused.add(seat.name)
-        self.assertIn("GROK-BOT", refused)
+        self.assertEqual(refused, {"GROK-BOT"})
+        self.assertNotIn("grok-bot", accepted)
         self.assertIn(
             "CURSOR", {s.name for s in registry.seats if s.suffix in accepted}
         )
@@ -1178,7 +1160,7 @@ class ResolveTests(unittest.TestCase):
                     (seat.name, seat.suffix, seat.retired), ("GROK", "grok", False)
                 )
                 self.assertEqual(K.branch_for(seat, "x"), "grok/x")
-        for raw in GROK_BUILD_MUST_NOT + ("GROK-BOT",):
+        for raw in GROK_BUILD_MUST_NOT:
             with self.subTest(raw=raw):
                 # AFC-620:  GB-COMPILER is a real role now and BF-BUILDER a refused one;  neither is GROK.
                 if raw == "GB-COMPILER":
@@ -1190,7 +1172,6 @@ class ResolveTests(unittest.TestCase):
                 with self.assertRaises(K.Refusal) as cm:
                     K.resolve_seat({"AGENT_SEAT": raw}, registry)
                 needle = {
-                    "GROK-BOT": "belongs to CURSOR",
                     "BF-BUILDER": "no known role",
                 }.get(raw, "not a seat tag")
                 self.assertIn(needle, str(cm.exception))

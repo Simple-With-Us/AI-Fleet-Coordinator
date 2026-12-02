@@ -65,9 +65,11 @@ class OutboxTests(unittest.TestCase):
             atomic(directory,name,record)
             if name.startswith('receipt-'):raise OSError('fixture crash')
         with mock.patch.object(box,'_atomic',side_effect=crash):
-            self.assertEqual(box.drain(lambda _record:True,root=self.root)['item_failed'], 1)
+            self.assertEqual(box.drain(lambda _record:True,root=self.root,now=100)['item_failed'], 1)
         self.assertTrue(self.pending(receipt))
-        result=box.drain(lambda _record:True,root=self.root)
+        # The attempt was counted before delivery (AFC-939), so the retry waits out its backoff.
+        self.assertEqual(box.drain(lambda _record:True,root=self.root,now=100)['verified'],0)
+        result=box.drain(lambda _record:True,root=self.root,now=131)
         self.assertEqual(result['verified'],1)
         self.assertFalse((self.root/(receipt['key']+'.json')).exists())
 
@@ -286,6 +288,145 @@ class ReceiverTests(unittest.TestCase):
                 result=box.drain(lambda record:note_upsert.deliver_queued_note(record,root=root,read_current=reader),root=root,now=100)
             self.assertEqual(result['pending'],1)
             self.assertEqual(json.loads((root/(queued['key']+'.json')).read_text())['attempts'],1)
+
+
+class BatchedReceiverProofTests(unittest.TestCase):
+    """AFC-939:  the receiver proof reads points in batches, so a large note fits the runner's 30 s child."""
+
+    def receiver(self, rows, drop=None, alter=None):
+        from fleet_rag import core
+        stored = {}
+        for row in rows:
+            payload = dict(row['payload'])
+            if alter and row['id'] == alter:
+                payload['title'] = 'outdated title'
+            if row['id'] != drop:
+                stored[row['id']] = {'id': row['id'], 'payload': payload}
+        qd = core.Qdrant.__new__(core.Qdrant)
+        qd.collection = 'fixture'
+        calls = []
+
+        def call(path, body=None, **_kwargs):
+            calls.append(len(body['ids']))
+            self.assertEqual(path, '/collections/fixture/points')
+            return {'result': [stored[i] for i in body['ids'] if i in stored]}
+
+        qd._call = call
+        qd.retrieve = mock.Mock(side_effect=AssertionError('point-by-point read'))
+        return qd, calls
+
+    def test_a_large_note_is_proved_in_batches_and_a_gap_or_mismatch_still_fails(self):
+        paragraphs = ['Section %d of a long living Coding note. ' % i + ' '.join('detail%d-%d' % (i, j) for j in range(170)) for i in range(300)]
+        doc = document(text='\n\n'.join(paragraphs))
+        rows, _ = note_upsert.ingest.doc_rows(doc, 'fixture')
+        ids = [row['id'] for row in rows]
+        self.assertGreater(len(set(ids)), 256)
+        qd, calls = self.receiver(rows)
+        self.assertTrue(note_upsert.receiver_verified(doc, qd, ids))
+        self.assertEqual(calls, [256, len(set(ids)) - 256])
+        for kwargs in ({'drop': ids[5]}, {'alter': ids[-1]}):
+            with self.subTest(**kwargs):
+                qd, _calls = self.receiver(rows, **kwargs)
+                self.assertFalse(note_upsert.receiver_verified(doc, qd, ids))
+
+
+class InterruptedDeliveryTests(unittest.TestCase):
+    """AFC-939:  a delivery cut short keeps what it embedded and never loops on the same record."""
+
+    setUp = OutboxTests.setUp
+    pending = OutboxTests.pending
+
+    def test_killed_delivery_backs_off_and_unblocks_the_next_record(self):
+        receipts = [box.enqueue_id(document(name=name).doc_id, root=self.root, now=100) for name in ('p1', 'p2')]
+        first, second = sorted(receipts, key=lambda receipt: receipt['key'])
+
+        class Killed(BaseException):
+            """Stands in for SIGKILL:  nothing in drain runs after it."""
+
+        with self.assertRaises(Killed):
+            box.drain(mock.Mock(side_effect=Killed()), root=self.root, now=100, limit=1)
+        record = self.pending(first)
+        self.assertEqual((record['attempts'], record['next_attempt']), (1, 130))
+        second_doc = self.pending(second)['doc_id']
+        delivered = []
+        result = box.drain(lambda record: delivered.append(record['doc_id']) or True, root=self.root, now=101, limit=1)
+        self.assertEqual(result['verified'], 1)
+        self.assertEqual(delivered, [second_doc])
+        self.assertFalse((self.root / (second['key'] + '.json')).exists())
+        self.assertTrue((self.root / (first['key'] + '.json')).exists())
+
+    def test_delivery_in_progress_is_due_again_without_counting_a_failure(self):
+        queued = box.enqueue_id(document().doc_id, root=self.root, now=100)
+        result = box.drain(mock.Mock(side_effect=box.DeliveryInProgress()), root=self.root, now=100)
+        self.assertEqual((result['in_progress'], result['pending']), (1, 1))
+        record = self.pending(queued)
+        self.assertEqual((record['attempts'], record['next_attempt']), (0, 0))
+        self.assertNotIn('delivery_state', record)
+        self.assertEqual(box.drain(lambda _record: True, root=self.root, now=100)['verified'], 1)
+
+    def test_interrupted_delivery_resumes_without_reembedding(self):
+        from fleet_rag import ingest
+        from fleet_rag.tests.test_ingest import FakeQdrant
+        paragraphs = ['Section %d of a long living Coding note. ' % i + ' '.join('detail%d-%d' % (i, j) for j in range(170)) for i in range(30)]
+        current = {'id': 'x-coredata://ABC/ICNote/p1', 'name': 'Long Living Note', 'text': '\n\n'.join(paragraphs), 'modified': '2026-12-02T01:00:00', 'revision': 'r1'}
+        clock = [0.0]
+        embedded = []
+
+        def embed(_cfg, texts):
+            embedded.extend(texts)
+            clock[0] += 5.0
+            return [[0.1] * 4 for _ in texts]
+
+        class Receiver(FakeQdrant):
+            def retrieve(self, point_id, **kwargs):
+                point = self.points.get(point_id)
+                return {'id': point_id, 'payload': point['payload']} if point else None
+
+        qd = Receiver()
+        with tempfile.TemporaryDirectory() as temporary:
+            state = Path(temporary) / 'state.json'
+            box.enqueue_id('note/ABC/ICNote/p1', root=self.root, now=100)
+            with mock.patch.object(note_upsert, 'STATE_PATH', state), \
+                    mock.patch.object(note_upsert.core, 'load_config', return_value={'fixture': True}), \
+                    mock.patch.object(note_upsert.core, 'Qdrant', return_value=qd), \
+                    mock.patch.object(box, 'prepare_document', side_effect=lambda doc: asdict(doc)), \
+                    mock.patch.object(ingest, 'embed', side_effect=embed), \
+                    mock.patch.object(ingest, 'gitleaks_gate', return_value=set()), \
+                    mock.patch.object(ingest, 'EMBED_RATE', 1e9), \
+                    mock.patch.object(ingest.time, 'monotonic', side_effect=lambda: clock[0]):
+                read = lambda _doc_id: dict(current)
+                stopped = box.drain(lambda record: note_upsert.deliver_queued_note(record, root=self.root, read_current=read, deadline=12.0), root=self.root, now=100)
+                self.assertEqual(stopped['in_progress'], 1)
+                chunk_count = len(ingest.doc_rows(sources.Doc('note/ABC/ICNote/p1', 'Long Living Note', current['text'], 'apple-note', 'fleet', 'note', 'FLEET'), 'probe')[0])
+                self.assertGreater(chunk_count, 24)
+                # Stopped at a batch boundary after three batches of eight, each already upserted.
+                self.assertEqual(len(embedded), 24)
+                self.assertEqual(len(qd.points), 24)
+                self.assertTrue(all(len(batch) <= 8 for batch in qd.upserts))
+                finished = box.drain(lambda record: note_upsert.deliver_queued_note(record, root=self.root, read_current=read), root=self.root, now=100)
+            self.assertEqual(finished['verified'], 1)
+            self.assertEqual(len(embedded), chunk_count)
+            self.assertEqual(len(set(embedded)), chunk_count)
+            self.assertEqual(len(qd.points), chunk_count)
+
+    def test_budget_exhausted_before_any_batch_backs_off(self):
+        from fleet_rag import ingest
+        with tempfile.TemporaryDirectory() as temporary:
+            state = Path(temporary) / 'state.json'
+            current = {'id': 'x-coredata://ABC/ICNote/p1', 'name': 'Note', 'text': 'A durable operational note body with enough content.', 'modified': '2026-12-02T01:00:00', 'revision': 'r1'}
+            queued = box.enqueue_id('note/ABC/ICNote/p1', root=self.root, now=100)
+            embed = mock.Mock()
+            with mock.patch.object(note_upsert, 'STATE_PATH', state), \
+                    mock.patch.object(note_upsert.core, 'load_config', return_value={'fixture': True}), \
+                    mock.patch.object(note_upsert.core, 'Qdrant', return_value=__import__('fleet_rag.tests.test_ingest', fromlist=['FakeQdrant']).FakeQdrant()), \
+                    mock.patch.object(box, 'prepare_document', side_effect=lambda doc: asdict(doc)), \
+                    mock.patch.object(ingest, 'embed', embed), \
+                    mock.patch.object(ingest, 'gitleaks_gate', return_value=set()):
+                result = box.drain(lambda record: note_upsert.deliver_queued_note(record, root=self.root, read_current=lambda _id: dict(current), deadline=0.0), root=self.root, now=100)
+        embed.assert_not_called()
+        self.assertEqual(result['retryable'], 1)
+        record = self.pending(queued)
+        self.assertEqual((record['attempts'], record['next_attempt'], record['failure_code']), (1, 130, 'delivery-budget-exhausted'))
 
 
 class ProviderReadTests(unittest.TestCase):
