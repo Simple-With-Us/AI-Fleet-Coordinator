@@ -9,10 +9,22 @@ One JSON report for Muster to read:
 
 What it reads,  and what it refuses to read:
 
-  * Coolify comes from Docker's own labels and Docker's own container stats:  never
-    from the Coolify API and never from an `.env`.  `docker ps -a` names the
+  * Coolify resources come from Docker's own labels and Docker's own container stats:
+    never from the Coolify API and never from an `.env`.  `docker ps -a` names the
     containers,  `docker inspect --format` reads the labels, the state and the health
     and nothing else,  and `docker stats --no-stream` gives the cpu and the memory.
+  * Coolify's server settings are the one exception,  and they are read from the API
+    because nothing on the host carries them:  `coolifySettings` is five named fields
+    of the settings of the server that hosts Coolify,  read with a GET of
+    `/api/v1/servers` and nothing else.  The settings record also holds credentials,
+    and they are never read out of it:  only the five names are ever looked up.  The
+    token is read from a file only its owner can read (`--coolify-token`),  is held
+    in memory and is never written anywhere;  with no token file the section is left
+    out and the report reads as it always has.  `--coolify-base` names the API's
+    origin and defaults to Coolify on this host.  `concurrentBuildsDrift` says
+    whether `concurrent_builds` stands at the expected 1:  that value is
+    Congress.Trade's deploy-overlap protection,  and a change to it is drift,  not a
+    measurement.
   * A process is identified by its executable:  `/proc/<pid>/exe` and
     `/proc/<pid>/comm`.  Its argv and its environment are never read.
   * The file list is the fleet's config surface:  the instruction and settings files
@@ -94,6 +106,7 @@ import argparse
 import datetime
 import errno
 import hashlib
+import http.client
 import importlib.util
 import json
 import os
@@ -105,6 +118,9 @@ import stat
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 TOOL = "fleet-server-status"
@@ -773,6 +789,196 @@ def disambiguate(rows):
         if service != row["name"]:
             row["name"] = "%s (%s)" % (row["name"], service)
     return rows
+
+
+# MARK: - Coolify server settings
+
+# The one Coolify server setting the fleet holds a standing expectation for:
+# Congress.Trade's deploy-overlap protection is Coolify's own serialization of
+# builds,  so `concurrent_builds` stands at 1 and a move away from it is drift.
+EXPECTED_CONCURRENT_BUILDS = 1
+# Coolify answers on its own host,  the origin the control helper also uses.
+# `--coolify-base` may name another origin,  and naming one names where the
+# token is sent:  it is an operator's word,  never a value from the report.
+COOLIFY_API_DEFAULT_BASE = "http://127.0.0.1:8000"
+COOLIFY_API_TIMEOUT_SECONDS = 15
+COOLIFY_API_MAX_BYTES = 1024 * 1024
+COOLIFY_TOKEN_MAX_BYTES = 8192
+# The settings this section reports,  the API's name to the report's.  The
+# settings record also carries credentials (a sentinel token,  log-drain keys):
+# they are never read out of it,  because only these names are ever looked up.
+COOLIFY_SETTINGS_FIELDS = (
+    ("concurrent_builds", "concurrentBuilds"),
+    ("deployment_queue_limit", "deploymentQueueLimit"),
+    ("docker_cleanup_threshold", "dockerCleanupThreshold"),
+    ("server_disk_usage_notification_threshold", "diskUsageNotificationThreshold"),
+    ("dynamic_timeout", "dynamicTimeout"),
+)
+
+
+class CoolifySettings(dict):
+    """The settings section,  with how its read went written on it.
+
+    `attempted` is False when no token was configured:  the read was not tried,
+    the section stays out of the report and `collection` says nothing about it,
+    so a report from a host without a token reads as it always has.  An attempted
+    read that failed leaves the section empty and names why in `error_code`,  in
+    the fixed codes `collection` carries.
+    """
+
+    attempted = False
+    error_code = None
+
+
+def coolify_settings_section(servers):
+    """The report's settings section from the API's server list,  or None.
+
+    The server that hosts Coolify is the one whose settings govern deploys.
+    With no such mark a lone server is that server;  anything else is not
+    guessed at.  A field the API did not answer with a whole number is left
+    out,  never reported as a zero.
+    """
+    if not isinstance(servers, list):
+        return None
+    chosen = None
+    for server in servers:
+        if isinstance(server, dict) and server.get("is_coolify_host") is True:
+            chosen = server
+            break
+    if chosen is None and len(servers) == 1 and isinstance(servers[0], dict):
+        chosen = servers[0]
+    if chosen is None:
+        return None
+    settings = chosen.get("settings")
+    if not isinstance(settings, dict):
+        return None
+    section = CoolifySettings()
+    section.attempted = True
+    name = chosen.get("name")
+    if isinstance(name, str) and name:
+        section["server"] = name
+    uuid = chosen.get("uuid")
+    if isinstance(uuid, str) and uuid:
+        section["uuid"] = uuid
+    for api_name, report_name in COOLIFY_SETTINGS_FIELDS:
+        value = settings.get(api_name)
+        if isinstance(value, int) and not isinstance(value, bool):
+            section[report_name] = value
+    if "concurrentBuilds" in section:
+        section["expectedConcurrentBuilds"] = EXPECTED_CONCURRENT_BUILDS
+        section["concurrentBuildsDrift"] = section["concurrentBuilds"] != EXPECTED_CONCURRENT_BUILDS
+    return section
+
+
+class NoRedirects(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect.
+
+    The default opener follows a 3xx and sends the request's headers again to
+    wherever it points,  the `Authorization` header among them:  the token
+    would travel to an origin it was never meant for.  Here a redirect is the
+    API's answer instead,  and it reads as a refusal.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def fetch_coolify_servers(base, token, timeout=COOLIFY_API_TIMEOUT_SECONDS):
+    """The parsed answer of `GET /api/v1/servers`,  and nothing else is asked.
+
+    The token travels in the one header and is never written anywhere.  A
+    loopback origin is always asked directly,  never through a proxy an
+    environment variable names;  any other origin is asked the ordinary way.
+    An answer past the bound is refused whole rather than read in part.
+    """
+    request = urllib.request.Request(
+        base.rstrip("/") + "/api/v1/servers",
+        headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
+        method="GET",
+    )
+    host = urllib.parse.urlparse(base).hostname
+    if host in ("127.0.0.1", "::1", "localhost"):
+        opener = urllib.request.build_opener(NoRedirects(), urllib.request.ProxyHandler({}))
+    else:
+        opener = urllib.request.build_opener(NoRedirects())
+    with opener.open(request, timeout=timeout) as answer:
+        raw = answer.read(COOLIFY_API_MAX_BYTES + 1)
+    if len(raw) > COOLIFY_API_MAX_BYTES:
+        raise ValueError("the Coolify answer is past the bound")
+    return json.loads(raw)
+
+
+def read_coolify_token(path, *, owner_uid=None):
+    """The API token from a file only its owner can read,  or None.
+
+    The file is opened without following a link and is refused when it is not
+    a plain file,  when anyone but the user running this collector owns it,
+    when anyone else can read or write it,  or when it is past the bound:  a
+    token this collector cannot trust is a token it does not hold,  and the
+    settings read is then not attempted.  The value is held in memory only
+    and is never written anywhere.
+    """
+    if owner_uid is None:
+        owner_uid = os.getuid()
+    fd = None
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != owner_uid
+            or info.st_mode & 0o077
+            or info.st_size > COOLIFY_TOKEN_MAX_BYTES
+        ):
+            return None
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            raw = handle.read(COOLIFY_TOKEN_MAX_BYTES + 1)
+        if len(raw) > COOLIFY_TOKEN_MAX_BYTES:
+            return None
+        token = raw.decode("utf-8").strip()
+        return token or None
+    except (OSError, ValueError):
+        return None
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def collect_coolify_settings(
+    token_path, base=COOLIFY_API_DEFAULT_BASE, fetch=fetch_coolify_servers
+):
+    """Coolify's server settings,  read from its API.
+
+    When the file at `token_path` cannot be read as a token,  the read is not
+    attempted and the section is left out,  as a section that cannot be
+    collected always is.  A read that fails is an empty section with a fixed
+    code,  never a section of zeroes.
+    """
+    section = CoolifySettings()
+    token = read_coolify_token(token_path)
+    if not token:
+        return section
+    section.attempted = True
+    try:
+        parsed = fetch(base, token)
+    except urllib.error.HTTPError:
+        # The API answered and refused:  the token,  not the path,  is the story.
+        section.error_code = "coolify_api_refused"
+        return section
+    except OSError:
+        section.error_code = "coolify_api_unreachable"
+        return section
+    except (ValueError, http.client.HTTPException):
+        # A garbled or truncated answer (a bad status line,  a cut-off body)
+        # is neither a refusal nor an unreachable host:  it is a malformed one,
+        # and it must never abort the run the way an uncaught raise would.
+        section.error_code = "coolify_api_malformed"
+        return section
+    built = coolify_settings_section(parsed)
+    if built is None:
+        section.error_code = "coolify_api_malformed"
+        return section
+    return built
 
 
 # MARK: - Processes
@@ -2350,6 +2556,7 @@ def build_report(
     platform=None,
     host_config=None,
     updates=None,
+    coolify_settings=None,
 ):
     """The report,  as Muster reads it.
 
@@ -2415,6 +2622,8 @@ def build_report(
         document["hostConfig"] = host_config
     if updates is not None:
         document["updates"] = updates
+    if coolify_settings:
+        document["coolifySettings"] = coolify_settings
     return document
 
 
@@ -2438,8 +2647,15 @@ def collection_entry(code=None, partial=False):
     return entry
 
 
-def collection_report(coolify, services, code_problem, answered_scopes, processes, files):
-    """What each half could and could not read."""
+def collection_report(
+    coolify, services, code_problem, answered_scopes, processes, files, coolify_settings=None
+):
+    """What each half could and could not read.
+
+    The settings read is named only when it was attempted:  a host with no
+    token configured has no settings half to report on,  and its `collection`
+    reads as it always has.
+    """
     if not answered_scopes:
         failed = collection_entry("systemctl_unreadable")
     elif len(answered_scopes) < len(SCOPES):
@@ -2460,7 +2676,7 @@ def collection_report(coolify, services, code_problem, answered_scopes, processe
         service_entry = collection_entry("systemctl_scope_unreadable", partial=True)
     else:
         service_entry = collection_entry()
-    return {
+    report = {
         "coolify": collection_entry(
             getattr(coolify, "error_code", None), getattr(coolify, "partial", False)
         ),
@@ -2469,6 +2685,9 @@ def collection_report(coolify, services, code_problem, answered_scopes, processe
         "processes": collection_entry() if processes else collection_entry("proc_unreadable"),
         "files": file_entry,
     }
+    if coolify_settings is not None and getattr(coolify_settings, "attempted", False):
+        report["coolifySettings"] = collection_entry(getattr(coolify_settings, "error_code", None))
+    return report
 
 
 def write_report(path, document):
@@ -2575,6 +2794,18 @@ def parse_args(argv=None):
         default=BROKER_DIR,
         help="where the resource broker is installed (default: %s)" % BROKER_DIR,
     )
+    parser.add_argument(
+        "--coolify-token",
+        type=Path,
+        default=None,
+        help="the file the Coolify API token is read from (default: "
+        "<home>/.local/state/fleet-tools/coolify-api-token)",
+    )
+    parser.add_argument(
+        "--coolify-base",
+        default=COOLIFY_API_DEFAULT_BASE,
+        help="the Coolify API's origin (default: %s)" % COOLIFY_API_DEFAULT_BASE,
+    )
     return parser.parse_args(argv)
 
 
@@ -2586,6 +2817,11 @@ def main(argv=None, run_command=run, proc=Path("/proc")):
     snapshot = args.snapshot or output
 
     coolify = collect_coolify(run_command=run_command)
+    coolify_settings = collect_coolify_settings(
+        args.coolify_token
+        or Path(args.home) / ".local" / "state" / "fleet-tools" / "coolify-api-token",
+        base=args.coolify_base,
+    )
     processes = collect_processes(
         limit=args.process_limit,
         interval=args.cpu_interval,
@@ -2619,6 +2855,7 @@ def main(argv=None, run_command=run, proc=Path("/proc")):
             answered_scopes,
             processes,
             files,
+            coolify_settings=coolify_settings,
         ),
         process_sample_seconds=args.cpu_interval if args.cpu_interval > 0 else None,
         host_config=collect_host_config(
@@ -2627,6 +2864,7 @@ def main(argv=None, run_command=run, proc=Path("/proc")):
             run_command,
             broker_dir=args.broker_dir,
         ),
+        coolify_settings=coolify_settings,
     )
 
     if args.dry_run:
