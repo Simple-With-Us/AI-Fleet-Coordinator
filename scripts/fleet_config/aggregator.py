@@ -89,9 +89,10 @@ __all__ = [
 # carries the same number, so a check that spawns a child inherits it.
 DEFAULT_TIMEOUT = 10
 
-# The seconds a folded-in doctor may take.  The fast doctor is run with
-# ``--no-registry``,  so it skips the registry's ``--version`` probes and finishes
-# in a few seconds;  the lane doctor takes minutes,  so it never runs by default.
+# The seconds a folded-in doctor may take.  The fleet-tools doctor runs its
+# registry in full,  because the registry rows are findings in their own right,
+# so it is given two minutes;  the lane doctor takes minutes,  so it never runs
+# by default.
 DOCTOR_TIMEOUT = 120
 
 # The seconds ONE status run may take in total.  A run that carries seven L1 hook rules
@@ -111,7 +112,7 @@ MAX_DOCTOR_NODES = 100000
 # The doctors whose results are folded into a status run.  They are MAC level checks,
 # not per-seat ones:  they run once per status run,  never once per seat.
 DOCTOR_COMMANDS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("fleet-tools", ("fleet-tools-doctor.py", "--json", "--no-network", "--no-registry")),
+    ("fleet-tools", ("fleet-tools-doctor.py", "--json", "--no-network")),
 )
 
 # Which check module implements which kind.  This mirrors the module ownership map in the
@@ -497,9 +498,10 @@ def run_doctors(
     """Run the MAC level doctors once and return their findings as notes.
 
     The doctors are the fleet's own:  ``fleet-tools-doctor.py`` is run with
-    ``--json --no-network --no-registry``,  so it skips the registry's ``--version``
-    probes and answers in a few seconds,  and the lane doctor takes minutes,  so it
-    is never in this list by default.  They are MAC level checks,  so they run once
+    ``--json --no-network``:  the registry runs in full,  because its rows are
+    findings in their own right,  and only the network lookups for the latest
+    versions are skipped.  The lane doctor takes minutes,  so it is never in
+    this list by default.  They are MAC level checks,  so they run once
     per status run and never once per seat.
 
     A doctor exits non-zero when any of its checks fail,  so a non-zero exit is not
