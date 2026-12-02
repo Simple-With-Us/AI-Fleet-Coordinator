@@ -3854,5 +3854,91 @@ class FixtureNewFieldTests(unittest.TestCase):
         self.assertEqual(result["files"][0]["intentReason"], "no_origin_main")
 
 
+class UpdateRowsTests(unittest.TestCase):
+    """The allowlisted updates,  with the behind count of the one component that has a
+    defined upstream."""
+
+    def control(self, tmp, document):
+        path = Path(tmp) / "fleet-ops-control.json"
+        path.write_text(json.dumps(document))
+        return path
+
+    def allowlist(self):
+        return {
+            "schemaVersion": 1,
+            "server": {
+                "updates": [
+                    {
+                        "name": "fleet-cli",
+                        "unit": "fleet-cli-git-update.service",
+                        "scope": "system",
+                    },
+                    {"name": "mirror", "unit": "mirror-update.service", "scope": "system"},
+                ]
+            },
+        }
+
+    def test_the_component_with_an_upstream_carries_how_far_it_is_behind(self):
+        calls = []
+
+        def git(repo, arguments, timeout=None):
+            calls.append(list(arguments))
+            return 0, b"3\n"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rows = collector.collect_updates(self.control(tmp, self.allowlist()), git=git)
+        by_name = {row["name"]: row for row in rows}
+        self.assertEqual(
+            by_name["fleet-cli"],
+            {
+                "name": "fleet-cli",
+                "unit": "fleet-cli-git-update.service",
+                "scope": "system",
+                "upstream": "origin/main",
+                "commitsBehind": 3,
+            },
+        )
+        # The count is read-only:  the question is a rev-list,  and nothing fetches.
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][:2], ["rev-list", "--count"])
+        # An update with no defined upstream carries no count at all,  and git is not
+        # asked about it.
+        self.assertEqual(
+            by_name["mirror"],
+            {"name": "mirror", "unit": "mirror-update.service", "scope": "system"},
+        )
+
+    def test_a_git_failure_leaves_the_count_unknown_not_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rows = collector.collect_updates(
+                self.control(tmp, self.allowlist()), git=lambda *a, **k: None
+            )
+        self.assertIsNone(rows[0]["commitsBehind"])
+        self.assertEqual(rows[0]["upstream"], "origin/main")
+
+    def test_a_bad_count_is_unknown_not_zero(self):
+        def git(repo, arguments, timeout=None):
+            return 0, b"not-a-number"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rows = collector.collect_updates(self.control(tmp, self.allowlist()), git=git)
+        self.assertIsNone(rows[0]["commitsBehind"])
+
+    def test_the_report_carries_updates_only_when_they_were_collected(self):
+        updates = [
+            {
+                "name": "fleet-cli",
+                "unit": "fleet-cli-git-update.service",
+                "scope": "system",
+                "upstream": "origin/main",
+                "commitsBehind": 0,
+            }
+        ]
+        document = collector.build_report([], [], [], {}, updates=updates)
+        self.assertEqual(document["updates"], updates)
+        document = collector.build_report([], [], [], {})
+        self.assertNotIn("updates", document)
+
+
 if __name__ == "__main__":
     unittest.main()
