@@ -1286,6 +1286,157 @@ class ResourceReceiptTests(unittest.TestCase):
             )
 
 
+class CoolifySettingsTests(unittest.TestCase):
+    """The settings read:  five named fields only,  drift against the expected 1,
+    and the settings record's own credentials never read out of it."""
+
+    def servers(self, **settings):
+        record = {
+            "concurrent_builds": 1,
+            "deployment_queue_limit": 25,
+            "docker_cleanup_threshold": 70,
+            "server_disk_usage_notification_threshold": 80,
+            "dynamic_timeout": 3600,
+            "sentinel_token": "never-reported",
+            "logdrain_newrelic_license_key": "never-reported",
+        }
+        record.update(settings)
+        return [
+            {
+                "name": "localhost",
+                "uuid": "srv-uuid",
+                "is_coolify_host": True,
+                "settings": record,
+            }
+        ]
+
+    def fetch_returning(self, payload):
+        def fetch(base, token):
+            self.asked = (base, token)
+            return payload
+
+        return fetch
+
+    def token_file(self, folder, contents="test-token\n", mode=0o600):
+        path = Path(folder) / "coolify-api-token"
+        path.write_text(contents)
+        path.chmod(mode)
+        return path
+
+    def collect(self, payload, fetch=None):
+        with tempfile.TemporaryDirectory() as folder:
+            return collector.collect_coolify_settings(
+                self.token_file(folder),
+                fetch=self.fetch_returning(payload) if fetch is None else fetch,
+            )
+
+    def test_the_five_settings_are_reported_in_the_reports_spelling(self):
+        section = self.collect(self.servers())
+        self.assertEqual(
+            section,
+            {
+                "server": "localhost",
+                "uuid": "srv-uuid",
+                "concurrentBuilds": 1,
+                "expectedConcurrentBuilds": 1,
+                "concurrentBuildsDrift": False,
+                "deploymentQueueLimit": 25,
+                "dockerCleanupThreshold": 70,
+                "diskUsageNotificationThreshold": 80,
+                "dynamicTimeout": 3600,
+            },
+        )
+        self.assertEqual(self.asked, (collector.COOLIFY_API_DEFAULT_BASE, "test-token"))
+
+    def test_the_settings_records_credentials_are_never_read_out_of_it(self):
+        section = self.collect(self.servers())
+        self.assertNotIn("never-reported", json.dumps(section))
+        self.assertNotIn("sentinel", json.dumps(section))
+
+    def test_a_move_away_from_one_concurrent_build_is_drift(self):
+        section = self.collect(self.servers(concurrent_builds=3))
+        self.assertEqual(section["concurrentBuilds"], 3)
+        self.assertTrue(section["concurrentBuildsDrift"])
+
+    def test_a_field_that_is_not_a_whole_number_is_left_out(self):
+        section = self.collect(self.servers(dynamic_timeout="3600", concurrent_builds=None))
+        self.assertNotIn("dynamicTimeout", section)
+        self.assertNotIn("concurrentBuilds", section)
+        self.assertNotIn("concurrentBuildsDrift", section)
+
+    def test_the_coolify_host_is_the_server_whose_settings_are_read(self):
+        payload = [
+            {"name": "other", "uuid": "u2", "settings": {"concurrent_builds": 9}},
+            {
+                "name": "localhost",
+                "uuid": "u1",
+                "is_coolify_host": True,
+                "settings": {"concurrent_builds": 1},
+            },
+        ]
+        section = self.collect(payload)
+        self.assertEqual(section["server"], "localhost")
+        self.assertEqual(section["concurrentBuilds"], 1)
+
+    def test_no_token_means_the_read_is_not_attempted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            section = collector.collect_coolify_settings(
+                Path(folder) / "absent-token", fetch=self.fetch_returning(self.servers())
+            )
+        self.assertFalse(section.attempted)
+        self.assertEqual(section, {})
+        document = collector.build_report([], [], [], {}, coolify_settings=section)
+        self.assertNotIn("coolifySettings", document)
+        report = collector.collection_report(
+            [], [], None, ["system", "user"], [{"pid": 1}], [], coolify_settings=section
+        )
+        self.assertNotIn("coolifySettings", report)
+
+    def test_a_token_file_anyone_else_can_read_is_not_a_token(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.token_file(folder, mode=0o644)
+            section = collector.collect_coolify_settings(
+                path, fetch=self.fetch_returning(self.servers())
+            )
+        self.assertFalse(section.attempted)
+        self.assertEqual(section, {})
+
+    def test_a_read_that_fails_is_an_empty_section_with_a_fixed_code(self):
+        def refuse(base, token):
+            raise collector.urllib.error.HTTPError(base, 403, "Forbidden", None, None)
+
+        def unreachable(base, token):
+            raise OSError("no route")
+
+        def malformed(base, token):
+            return {"not": "a list"}
+
+        for fetch, code in (
+            (refuse, "coolify_api_refused"),
+            (unreachable, "coolify_api_unreachable"),
+            (malformed, "coolify_api_malformed"),
+        ):
+            section = self.collect(None, fetch=fetch)
+            self.assertEqual(section, {}, code)
+            self.assertEqual(section.error_code, code)
+            report = collector.collection_report(
+                [], [], None, ["system", "user"], [{"pid": 1}], [], coolify_settings=section
+            )
+            self.assertEqual(
+                report["coolifySettings"],
+                {"ok": False, "partial": False, "errorCode": code},
+            )
+
+    def test_the_report_carries_the_section_and_collection_says_ok(self):
+        section = self.collect(self.servers())
+        document = collector.build_report([], [], [], {}, coolify_settings=section)
+        self.assertEqual(document["coolifySettings"], section)
+        report = collector.collection_report(
+            [], [], None, ["system", "user"], [{"pid": 1}], [], coolify_settings=section
+        )
+        self.assertEqual(report["coolifySettings"], {"ok": True, "partial": False})
+
+
 NOW = 1793800000.0
 DAY = 24 * 60 * 60
 
@@ -3074,6 +3225,44 @@ class FixtureScriptTests(unittest.TestCase):
             self.assertIn(missing, str(caught.exception))
         with self.assertRaises(ValueError):
             self.module().validate_report(["not", "an", "object"])
+
+    def test_the_settings_section_passes_and_its_names_are_replaced(self):
+        module = self.module()
+        report = dict(
+            self.report(),
+            coolifySettings={
+                "server": "secret-host-name",
+                "uuid": "secretuuid",
+                "concurrentBuilds": 1,
+                "expectedConcurrentBuilds": 1,
+                "concurrentBuildsDrift": False,
+                "deploymentQueueLimit": 25,
+                "dockerCleanupThreshold": 70,
+                "diskUsageNotificationThreshold": 80,
+                "dynamicTimeout": 3600,
+            },
+        )
+        module.validate_report(report)
+        cleaned = module.sanitize_report(report)["coolifySettings"]
+        self.assertEqual(cleaned["server"], module.STAND_IN_MACHINE)
+        self.assertNotIn("secret", json.dumps(cleaned).lower())
+        self.assertEqual(cleaned["concurrentBuilds"], 1)
+        self.assertFalse(cleaned["concurrentBuildsDrift"])
+        # The settings uuid is tokenized in the same family as the resources',
+        # so a fixture's cross-references stay consistent.
+        rows = module.sanitize_report(report)["coolify"]
+        self.assertEqual(cleaned["uuid"], rows[0]["uuid"])
+
+    def test_a_settings_field_it_does_not_know_is_refused(self):
+        for change in (
+            {"coolifySettings": {"sentinelToken": "x"}},
+            {"coolifySettings": {"concurrentBuilds": "1"}},
+            {"coolifySettings": {"concurrentBuildsDrift": 0}},
+            {"coolifySettings": {"uuid": 7}},
+        ):
+            with self.assertRaises(ValueError) as caught:
+                self.module().validate_report(dict(self.report(), **change))
+            self.assertIn("coolifySettings", str(caught.exception))
 
     def test_a_good_report_passes_and_a_bad_one_writes_nothing(self):
         self.module().validate_report(self.report())
