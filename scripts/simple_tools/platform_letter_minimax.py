@@ -88,7 +88,7 @@ CALL_TIMEOUT = 2
 PARENT_CALL_TIMEOUT = 1
 #: How many seconds this row's hook has before the runtime stops it.  The chat's own chain (three
 #: calls at two seconds) is six of them, and the ancestor walk may spend the four that are left.
-HOOK_BUDGET = 10
+HOOK_BUDGET = PL.tightest_budget(HOOK_TIMEOUTS)
 CLOSE_REASONS: tuple[str, ...] = ()
 # The retired client's letter cache (`minimax_retired_note`):  the most of one file that is read, and the most
 # project scopes looked through for it.
