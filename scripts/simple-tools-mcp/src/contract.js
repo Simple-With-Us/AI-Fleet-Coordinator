@@ -552,7 +552,10 @@ export function sessionTag(sessionId) {
 }
 
 export function tagPrefix(seat, tag) {
-  return tag ? `[${seat}·${tag}` : `[${seat}`;
+  // A seat that runs on another seat's bot signs as that bot's tag (JET-CHAT posts as JET), so an own intro
+  // the writer typed (`[JET 📁ST]`) is recognized and no legacy `[JET-CHAT·...]` header goes in front of it.
+  const signed = Object.hasOwn(SEAT_TAG_EXPECTATIONS, seat) ? SEAT_TAG_EXPECTATIONS[seat] : seat;
+  return tag ? `[${signed}·${tag}` : `[${signed}`;
 }
 
 // Exact numeric owner contract (OPS-1086); sentence gaps remain NBSP plus ASCII space.
