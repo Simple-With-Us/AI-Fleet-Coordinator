@@ -352,8 +352,14 @@ struct OperationsView: View {
             sectionHeader(
                 "Updates",
                 state: nil,
-                detail: allowlist.map { "\($0.updates.count) \($0.updates.count == 1 ? "update" : "updates")" } ?? ""
+                detail: allowlist.map { "\($0.updates.count) \($0.updates.count == 1 ? "updater" : "updaters")" } ?? ""
             )
+            if let allowlist, !allowlist.updates.isEmpty {
+                Text("These rows are the server\u{2019}s updaters, not updates waiting to run: a row stays after its update runs. The line under a row says when it last ran and how it ended.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let note = gate.note {
                 HStack(alignment: .top, spacing: 10) {
                     Text(note)
@@ -398,6 +404,12 @@ struct OperationsView: View {
                                 .help(gate.blocked ? (gate.note ?? spoken) : spoken)
                                 .accessibilityLabel(spoken)
                             }
+                            if let run = updateRunState(update) {
+                                Text(run.text)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(run.failed ? Color.red : Color.accentColor)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                             if let status = updateStatus(update) {
                                 Text(status.text)
                                     .font(.system(size: 10))
@@ -412,6 +424,33 @@ struct OperationsView: View {
             } else {
                 problemBox("The allowlist could not be read at \(allowlistPath), so no update is offered.")
             }
+        }
+    }
+
+    /// The live word for this update while this Mac plans or runs it,  and right after:
+    /// the sheet's own stage sentence during the run,  then the result's title and advice.
+    /// Nil when the controller's one plan is for something else or nothing is in flight.
+    private func updateRunState(_ update: OpsAllowlist.Update) -> (text: String, failed: Bool)? {
+        let action = OpsAction.serverUpdate(name: update.name)
+        switch controller.phase {
+        case .planning(let shown) where shown == action:
+            return ("Reading its plan\u{2026}", false)
+        case .review(let shown, _) where shown == action:
+            return ("Its plan is open for review.", false)
+        case .running(let shown, _) where shown == action:
+            if let stage = controller.runStage {
+                let elapsed = controller.stageStartedAt.map { Date().timeIntervalSince($0) } ?? 0
+                return (stage.sentence(for: action, elapsed: elapsed), false)
+            }
+            return ("Running\u{2026}", false)
+        case .finished(let shown, let outcome) where shown == action:
+            let advice = outcome.advice(for: action).map { ServerStatusCopy.sentenceGap + $0 } ?? ""
+            return (outcome.resultTitle(for: action) + advice,
+                    outcome.kind == .failed || outcome.kind == .refused)
+        case .failed(let shown, let problem) where shown == action:
+            return (problem, true)
+        default:
+            return nil
         }
     }
 
