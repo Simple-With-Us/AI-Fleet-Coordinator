@@ -1033,6 +1033,7 @@ SPEC = PL.PlatformSpec(
     gone_sessions=claude_gone,
     gone_elsewhere=claude_gone_elsewhere,
     retired_env=RETIRED_ENV,
+    hook_budget=PL.tightest_budget(HOOK_TIMEOUTS),
 )
 
 INSTALL = PL.JsonHookInstaller(path=os.path.join(".claude", "settings.json"), events=HOOK_TIMEOUTS)
