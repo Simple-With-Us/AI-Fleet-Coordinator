@@ -27,3 +27,22 @@ Chunk ids and the title in each chunk's heading line are unchanged, because the 
 ## Mirror LaunchAgent
 
 `com.jay.fleet-rag-mirror` failed to spawn on Dec 1 at 1:30 AM with `OS_REASON_CODESIGNING`, the night after Homebrew upgraded Python to 3.15.2.  Homebrew's Python is signed ad hoc, and launchd keeps a code requirement (`managed LWCR`, a cdhash) for such a program.  The Dec 1 system log had already rotated, so the exact rejection could not be read, and the Dec 2 run succeeded with no change.  Every Mac agent whose program is an Apple binary (`/bin/sh`, `/bin/bash`, `/usr/bin/python3`) carries no such requirement, so the template now starts `/bin/sh`, which execs the interpreter with the same arguments.  `docs/RAG-NIGHTLY-INGEST.md` says how to reinstall a loaded agent without turning the push off.
+
+## Records That Never Cleared (AFC-940)
+
+After the fix above, ten records were still in the outbox at 13 to 322 attempts, all `delivery-outcome-unknown`.  A read-only probe on the Mac found three causes.  Each was retried hourly forever, because the delivery could not tell it apart from an unknown failure:
+
+- Seven notes the Coding folder no longer held:  four in Recently Deleted, two queued under temporary `t…` ids that Notes never resolved, and the `note/abc` test record.  The Coding read reported these with the same code as a failed read.  They were cancelled by hand with `note_outbox.cancel`, after copying the records to `~/.local/state/fleet-rag-note-outbox-backup-afc940`.
+- One note the secret gate refuses.  `prepare_document` raised a plain `OutboxError` for a gitleaks refusal, so it was retried rather than marked permanent.
+- Two notes with neither a modification nor a creation date.  The current-note read coerced the missing date to text and failed, so neither had ever reached recall.
+
+Stuck records also slowed real ones:  the drain takes one due record per pass in key order, and a new note waited about 4 minutes behind them on December 2.
+
+What changed:
+
+- The current-note read falls back to the creation date, and accepts a note with neither.  Its revision still covers the title and body, which is what proves the read stable.
+- The read says `coding-note-not-in-coding` when the Coding folder holds no note with the id.  The delivery treats that as retryable.  The outbox counts such reads in a row (`gone_reads`, reset by any other outcome), and after 5 of them, at least 7.5 minutes of backoff apart, it retires the record with a `source-gone` receipt (`note_outbox.GONE_AFTER_READS`).  Retiring also drops the note's Coding fingerprint, so a note that comes back unchanged is queued again by the next reconcile, as is one that is written or changed.
+- A gitleaks or scanner refusal is a permanent `note-secret-gate-refused`, which the drain skips until the note changes.  A missing `gitleaks` is a retryable `note-secret-gate-unavailable`, so a PATH problem never parks a note for good.
+- The runner's summary counts `source_gone`.
+
+Stored chunks of a deleted note stay in recall, because a missing note never authorizes pruning.
