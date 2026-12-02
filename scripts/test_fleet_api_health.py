@@ -163,9 +163,7 @@ class CongressTradeMappingTests(unittest.TestCase):
         self.assertEqual(row["reason"], "upstream_aggregate_not_ok")
         self.assertIs(row["ingestionAlive"], True)
         self.assertTrue(all(entry["state"] == "ok" for entry in row["components"]))
-        self.assertEqual(
-            row["flaggedChecks"], [{"id": "st_peer_prices", "status": "stalled"}]
-        )
+        self.assertEqual(row["flaggedChecks"], [{"id": "st_peer_prices", "status": "stalled"}])
 
     def test_ct_healthy_has_no_flagged_checks(self):
         doc = collect_with((200, st_payload(), None), (200, ct_payload(), None))
