@@ -106,9 +106,7 @@ def upsert_written_note(
             if isinstance(prev, dict) and prev.get("doc_hash") == doc_hash:
                 return {"ok": True, "skipped": True, "reason": "unchanged"}
             run_id = f"note-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:6]}"
-            writer = ingest.Writer(
-                cfg, qd, dry_run=False, log=log, upsert_batch=core.EMBED_BATCH
-            )
+            writer = ingest.Writer(cfg, qd, dry_run=False, log=log, upsert_batch=core.EMBED_BATCH)
             stats = {
                 "docs_seen": 0,
                 "docs_changed": 0,
@@ -190,11 +188,16 @@ def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None, 
 
     root = note_outbox.default_root() if root is None else root
     reader = read_current_coding_note if read_current is None else read_current
+
     def validated_snapshot(doc_id):
         snapshot = reader(doc_id)
-        if (not isinstance(snapshot, dict)
-            or not all(isinstance(snapshot.get(field), str) for field in ("id", "name", "text", "revision"))
-            or not snapshot["revision"]):
+        if (
+            not isinstance(snapshot, dict)
+            or not all(
+                isinstance(snapshot.get(field), str) for field in ("id", "name", "text", "revision")
+            )
+            or not snapshot["revision"]
+        ):
             raise note_outbox.DeliveryError("permanent", "provider-contract-invalid")
         try:
             identity = note_doc_id(snapshot["id"])
@@ -203,6 +206,7 @@ def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None, 
         if identity != doc_id:
             raise note_outbox.DeliveryError("permanent", "provider-contract-invalid")
         return snapshot
+
     try:
         if record.get("schema") != 2 or record.get("cancelled"):
             return False

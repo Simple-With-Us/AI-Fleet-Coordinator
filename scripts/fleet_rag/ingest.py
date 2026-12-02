@@ -789,7 +789,10 @@ def _flush_provenance(writer, stats):
             if (
                 not isinstance(payload, dict)
                 or not isinstance(payload.get("text"), str)
-                or any(content_hash(_chunk_body(payload["text"])) != item[0] for item in pending[point_id])
+                or any(
+                    content_hash(_chunk_body(payload["text"])) != item[0]
+                    for item in pending[point_id]
+                )
             ):
                 raise FleetRagError("unchanged document receiver content verification failed")
             for _, doc_id, source, annotation in pending[point_id]:
@@ -797,7 +800,9 @@ def _flush_provenance(writer, stats):
                     continue  # Shared chunks keep their actual primary document and its provenance.
                 if any(payload.get(name) != value for name, value in annotation.items()):
                     writer.annotate(point_id, annotation)
-                    stats["chunks_provenance_updated"] = stats.get("chunks_provenance_updated", 0) + 1
+                    stats["chunks_provenance_updated"] = (
+                        stats.get("chunks_provenance_updated", 0) + 1
+                    )
     pending.clear()
 
 
@@ -949,7 +954,9 @@ def process_group(
             previous = state.get(doc.doc_id)
             marker = (
                 {"source_reconciliation_marker": "ingest-v1"}
-                if previous is None or isinstance(previous, dict) and previous.get("source_reconciliation_marker") == "ingest-v1"
+                if previous is None
+                or isinstance(previous, dict)
+                and previous.get("source_reconciliation_marker") == "ingest-v1"
                 else {}
             )
             state[doc.doc_id] = {

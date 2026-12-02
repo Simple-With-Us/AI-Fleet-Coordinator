@@ -576,7 +576,10 @@ class Runner:
         Coding metadata scan, which only catches edits made outside this writer, runs about
         once a minute (AFC-939)."""
         now = self.clock()
-        if self._last_reconcile is not None and 0 <= now - self._last_reconcile < RECONCILE_INTERVAL_S:
+        if (
+            self._last_reconcile is not None
+            and 0 <= now - self._last_reconcile < RECONCILE_INTERVAL_S
+        ):
             return False
         self._last_reconcile = now
         return True

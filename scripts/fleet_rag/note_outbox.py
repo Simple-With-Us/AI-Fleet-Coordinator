@@ -33,9 +33,26 @@ class OutboxError(RuntimeError):
 
 class DeliveryError(OutboxError):
     """Only fixed diagnostic codes cross the delivery boundary."""
+
     def __init__(self, category, code):
-        self.category = category if category in {"retryable", "permanent", "outcome-unknown"} else "outcome-unknown"
-        self.code = code if code in {"provider-contract-invalid", "delivery-http-retryable", "delivery-http-permanent", "delivery-outcome-unknown", "note-secret-gate-refused", "delivery-budget-exhausted"} else "delivery-outcome-unknown"
+        self.category = (
+            category
+            if category in {"retryable", "permanent", "outcome-unknown"}
+            else "outcome-unknown"
+        )
+        self.code = (
+            code
+            if code
+            in {
+                "provider-contract-invalid",
+                "delivery-http-retryable",
+                "delivery-http-permanent",
+                "delivery-outcome-unknown",
+                "note-secret-gate-refused",
+                "delivery-budget-exhausted",
+            }
+            else "delivery-outcome-unknown"
+        )
         super().__init__(self.code)
 
 
@@ -392,7 +409,11 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                 continue
             if record and record.get("delivery_state") == "permanent":
                 permanent += 1
-            if record and record.get("delivery_state") != "permanent" and record.get("next_attempt", 0) <= stamp:
+            if (
+                record
+                and record.get("delivery_state") != "permanent"
+                and record.get("next_attempt", 0) <= stamp
+            ):
                 pending.append((name, record))
             if len(pending) >= limit:
                 break
