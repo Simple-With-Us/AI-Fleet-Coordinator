@@ -9,7 +9,7 @@ OAuth token), Infisical-only credentials through a loader the caller supplies, n
 or secret value is ever printed or logged, and results name seats and outcomes only.
 
 Offline by design:  nothing here installs a job or deploys.  The Mac launchd job
-(linear-cache-refresh) keeps running until an Operator deploy is agreed with Rob and Echo.
+com.jay.operator-linear-token-refresh runs it; the old linear-cache-refresh job is retired.
 """
 
 import json
