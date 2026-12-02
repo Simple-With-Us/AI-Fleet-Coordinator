@@ -4095,6 +4095,7 @@ PR_BIND_REPOS = frozenset(
         "Simple-With-Us/ContactLogo",
         "Simple-With-Us/DealDex",
         "Simple-With-Us/Fleet-OPS",
+        "Simple-With-Us/fleet-ops",  # the lowercase spelling the fleet docs use
         "Simple-With-Us/FleetLink",
         "Simple-With-Us/HogHunter",
         "Simple-With-Us/Kodus-Config",
