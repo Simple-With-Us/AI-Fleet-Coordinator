@@ -387,6 +387,13 @@ def _ct_pipeline_components(payload):
     return found
 
 
+# The only native status words that flag a check, worst first:  the sort
+# rank each word carries into the flagged list, so the cap drops the
+# least severe checks instead of the alphabetically last ones.  The keys
+# are exactly the words ``_native_ct_state`` maps to ``warn`` or ``fail``;
+# a status rides only when it is one of these fixed words.
+_FLAGGED_STATUS_RANK = {"stalled": 0, "critical": 1, "degraded": 2}
+
 def _ct_flagged_checks(payload):
     """CT's non-ok pipeline checks as fixed codes:  [{id, status}].
 
