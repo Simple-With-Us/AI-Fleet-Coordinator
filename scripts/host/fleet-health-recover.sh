@@ -14,7 +14,14 @@
 # Required env: APP_NAME APP_UUID RESOURCE_NAME INTERNAL_HEALTH_URL
 # Optional: HEALTH_URL CHECK_INTERVAL_SEC FAIL_THRESHOLD RESTART_COOLDOWN_SEC
 #           MAX_RESTARTS_PER_HOUR COOLIFY_BASE_URL COOLIFY_TOKEN NOTIFY_TITLE
+# Instance lock (ST-4563): after mkdir of STATE_DIR, the process takes an
+# exclusive flock on $STATE_DIR/instance.lock so only one recover loop can
+# own that app's restart budget (last_restart / restarts.log).  A second
+# start for the same APP_NAME waits for the lock.  Different APP_NAME values
+# (socratic-app vs usage-monitor) have different state dirs and run together.
+#
 # Run guard (opt-in, per instance; unset RUN_GUARD_DB = old behaviour):
+
 #           RUN_GUARD_DB                 host path to the app's SQLite DB
 #           RUN_GUARD_MAX_DEFER_SEC      cap from the first deferral (default 900)
 #           RUN_GUARD_RUNNING_MAX_AGE_SEC ignore older status='running' rows (default 10800)
@@ -255,6 +262,44 @@ if [ "${1:-}" = "--coolify-fallback" ]; then
   coolify_fallback_needed "$docker_ok"
   exit $?
 fi
+# ST-4563: one recover process per STATE_DIR (per app).  Test hooks need no app env.
+#   bash fleet-health-recover.sh --flock-hold <dir>   # acquire, write dir/held, sleep until signal
+#   bash fleet-health-recover.sh --flock-try <dir>    # flock -n; print acquired|busy; exit 0|1
+acquire_instance_lock() {
+  local lock="$STATE_DIR/instance.lock"
+  # FD 9 is reserved for this lock for the life of the process.
+  exec 9>"$lock" || return 1
+  if flock -n 9; then
+    return 0
+  fi
+  if [ "${FLOCK_NONBLOCK:-}" = "1" ]; then
+    return 1
+  fi
+  printf '%s\n' "waiting for instance lock $lock (another recover process holds this app's state dir)" >&2
+  flock 9
+  printf '%s\n' "acquired instance lock $lock" >&2
+  return 0
+}
+if [ "${1:-}" = "--flock-hold" ] || [ "${1:-}" = "--flock-try" ]; then
+  STATE_DIR="${2:-}"
+  [ -n "$STATE_DIR" ] || exit 2
+  mkdir -p "$STATE_DIR"
+  if [ "$1" = "--flock-try" ]; then
+    FLOCK_NONBLOCK=1
+    if acquire_instance_lock; then
+      printf '%s\n' acquired
+      exit 0
+    fi
+    printf '%s\n' busy
+    exit 1
+  fi
+  acquire_instance_lock || exit 1
+  printf '%s\n' acquired
+  # Ready marker: stdout can stay fully buffered when not a tty.
+  printf '%s\n' acquired >"$STATE_DIR/held"
+  # Keep FD 9 held until the test (or systemd) stops this process.
+  while true; do sleep 3600; done
+fi
 APP_NAME="${APP_NAME:?set APP_NAME}"
 APP_UUID="${APP_UUID:?set APP_UUID}"
 RESOURCE_NAME="${RESOURCE_NAME:?set RESOURCE_NAME}"
@@ -271,6 +316,11 @@ STARTUP_GRACE_SEC="${STARTUP_GRACE_SEC:-90}"
 NOTIFY_TITLE="${NOTIFY_TITLE:-$APP_NAME}"
 
 mkdir -p "$STATE_DIR"
+# One loop per app.  A raced Restart=always start, or a leftover process,
+# waits here instead of probing and writing last_restart / restarts.log
+# alongside the owner (ST-4563).  Distinct APP_NAME values use distinct dirs,
+# so the socratic-app and usage-monitor units do not block each other.
+acquire_instance_lock
 FAILS=0
 RUN_GUARD_DB="${RUN_GUARD_DB:-}"
 RUN_GUARD_DEFER_SINCE=0
@@ -279,10 +329,10 @@ STARTED_AT=$(date +%s)
 log() {
   local msg="$*"
   # stderr only: find_app_container and other helpers print ids on stdout for $(...) capture.
+  # Do not also call logger: the unit already has SyslogIdentifier, and a second
+  # logger(1) write shows up as a second PID in the journal (ST-4563 was filed
+  # from those doubled lines).  systemd captures this stderr into the same unit.
   printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$msg" >&2
-  if command -v logger >/dev/null 2>&1; then
-    logger -t "$LOG_TAG" -- "$msg" || true
-  fi
 }
 
 now() { date +%s; }
