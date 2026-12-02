@@ -6,6 +6,8 @@ Dedicated token shapes and loaded values are refused even in unchanged base byte
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 from array import array
 
 from . import patch_secretscan
@@ -18,6 +20,34 @@ def _scanner():
     return patch_secretscan
 
 
+@contextlib.contextmanager
+def _one_notice(scanner, text: str):
+    """One patch, one notification: scan:allow overrides used while checking text are
+    collected and sent once, the way the scanner's own entry points do."""
+    state = scanner._local()
+    outer = getattr(state, "events", None)
+    state.events = events = []
+    try:
+        yield
+    finally:
+        state.events = outer
+        if events:
+            scanner._notify(
+                {
+                    "kind": "scan:allow",
+                    "sha256": hashlib.sha256(text.encode("utf-8", "replace")).hexdigest(),
+                    "overrides": events,
+                }
+            )
+
+
+def _unallowed(scanner, text: str, pattern, label: str) -> bool:
+    """True when pattern matches text somewhere no scan:allow(reason) waives (OPS-1130:
+    the same inline override, on the match's line or the line above, that the whole-file
+    scanner and the outbound-text scanner honor)."""
+    return any(not scanner._allowed(text, m.start(), label) for m in pattern.finditer(text))
+
+
 def apply_patch(base: bytes, edits: list[dict], known=()) -> bytes:
     """Offsets are UTF-8 BYTES in original base, sorted, disjoint; insertions are new."""
     if len(base) > MAX_BYTES or not isinstance(edits, list) or not 1 <= len(edits) <= 32:
@@ -27,11 +57,16 @@ def apply_patch(base: bytes, edits: list[dict], known=()) -> bytes:
     base_text = base.decode("utf-8", "strict")
     if any(value and value in base_text for value in known):
         raise ValueError("loaded credential in base")
-    for label, pattern in scanner._PATTERNS:
-        if label not in GENERIC and pattern.search(base_text):
-            raise ValueError("dedicated credential in base")
-    if any(scanner._zulip_shaped(m.group()) for m in scanner._ZULIP_SHAPED.finditer(base_text)):
-        raise ValueError("credential-shaped base")
+    with _one_notice(scanner, base_text):
+        for label, pattern in scanner._PATTERNS:
+            if label not in GENERIC and _unallowed(scanner, base_text, pattern, label):
+                raise ValueError("dedicated credential in base")
+        if any(
+            scanner._zulip_shaped(m.group())
+            and not scanner._allowed(base_text, m.start(), "a Zulip-shaped API key")
+            for m in scanner._ZULIP_SHAPED.finditer(base_text)
+        ):
+            raise ValueError("credential-shaped base")
     for edit in edits:
         if (
             isinstance(edit, dict)
@@ -78,47 +113,52 @@ def apply_patch(base: bytes, edits: list[dict], known=()) -> bytes:
     offsets = array("i", [0])
     for char in text:
         offsets.append(offsets[-1] + len(char.encode("utf-8")))
-    checked_lines = set()
-    match_count = 0
-    # Full-output pattern enumeration, not scan() first-hit or changed-span scans.
-    for label, pattern in scanner._PATTERNS:
-        for match in pattern.finditer(text):
-            match_count += 1
-            if match_count > 4096:
-                raise ValueError("pattern match budget exceeded")
-            # Only assignment patterns have residual baseline semantics. A dedicated
-            # Cloudflare token shares its label but not the named assignment capture.
-            assignment = label in GENERIC and (
-                "value" in pattern.groupindex
-                or "=" in pattern.pattern
-                or r"\s*[=:]" in pattern.pattern
-            )
-            if not assignment:
+    with _one_notice(scanner, text):
+        checked_lines = set()
+        match_count = 0
+        # Full-output pattern enumeration, not scan() first-hit or changed-span scans.
+        for label, pattern in scanner._PATTERNS:
+            for match in pattern.finditer(text):
+                match_count += 1
+                if match_count > 4096:
+                    raise ValueError("pattern match budget exceeded")
+                if scanner._allowed(text, match.start(), label):
+                    continue
+                # Only assignment patterns have residual baseline semantics. A dedicated
+                # Cloudflare token shares its label but not the named assignment capture.
+                assignment = label in GENERIC and (
+                    "value" in pattern.groupindex
+                    or "=" in pattern.pattern
+                    or r"\s*[=:]" in pattern.pattern
+                )
+                if not assignment:
+                    raise ValueError("credential-shaped content")
+                if (
+                    "value" in pattern.groupindex
+                    and hasattr(scanner, "_source_assignment")
+                    and scanner._source_assignment(text, match)
+                ):
+                    continue
+                # Require the ENTIRE containing source line unchanged and contiguous,
+                # not merely matching text elsewhere, nor copied/replaced bytes.
+                left = text.rfind("\n", 0, match.start()) + 1
+                right = text.find("\n", match.end())
+                right = len(text) if right < 0 else right + 1
+                a, b = offsets[left], offsets[right]
+                if (a, b) in checked_lines:
+                    continue
+                checked_lines.add((a, b))
+                segment = origins[a:b]
+                if (
+                    not segment
+                    or segment[0] < 0
+                    or segment != array("i", range(segment[0], segment[0] + len(segment)))
+                    or base[segment[0] : segment[0] + len(segment)] != result[a:b]
+                ):
+                    raise ValueError("new credential assignment")
+        for match in scanner._ZULIP_SHAPED.finditer(text):
+            if scanner._zulip_shaped(match.group()) and not scanner._allowed(
+                text, match.start(), "a Zulip-shaped API key"
+            ):
                 raise ValueError("credential-shaped content")
-            if (
-                "value" in pattern.groupindex
-                and hasattr(scanner, "_source_assignment")
-                and scanner._source_assignment(text, match)
-            ):
-                continue
-            # Require the ENTIRE containing source line unchanged and contiguous,
-            # not merely matching text elsewhere, nor copied/replaced bytes.
-            left = text.rfind("\n", 0, match.start()) + 1
-            right = text.find("\n", match.end())
-            right = len(text) if right < 0 else right + 1
-            a, b = offsets[left], offsets[right]
-            if (a, b) in checked_lines:
-                continue
-            checked_lines.add((a, b))
-            segment = origins[a:b]
-            if (
-                not segment
-                or segment[0] < 0
-                or segment != array("i", range(segment[0], segment[0] + len(segment)))
-                or base[segment[0] : segment[0] + len(segment)] != result[a:b]
-            ):
-                raise ValueError("new credential assignment")
-    for match in scanner._ZULIP_SHAPED.finditer(text):
-        if scanner._zulip_shaped(match.group()):
-            raise ValueError("credential-shaped content")
     return result
