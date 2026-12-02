@@ -1,6 +1,6 @@
 # Muster For iPhone And iPad:  Design
 
-Status: design only, revision 9.  Nothing in this document has been built.  Written by the CLAUDE seat (session AA) on November 7, 2026, first against AI-Fleet-Coordinator `main` at `f0498ab31` (PR 1439) and last checked against `main` at `7b681284`, with BB's live facts about the server route (PR 1460, head `dc36630`), BB's answers from building the helper, BB's reduced eavesdropper-status shape, and the Muster PRs as read on November 7:  1457 merged at 4:50 PM, 1465 and 1466 at 4:57 PM, 1469 at 5:35 PM (`7b681284`);  1477 is open.  The server route's exact contract is `server-route-spec.md` (version 5.2, which adds EE's Swift-side read of BB's helper PR 1505 to version 5.1's independent review of BB's helper build) beside this file;  where the two differ, the spec wins.  **Milestones 1 to 4 are ready to build.  The trust list's reopen rule and its recovery machinery are OPEN and gate Milestone 5** (spec section 17A).  Revisions 2 to 9 answer EE's eight reviews;  the Review Response section gives every item of the eighth look its outcome, and Open Items lists everything still undecided, with an owner.  Anything marked "not verified" was not checked against a live system or a file I could read.
+Status: design only, revision 10.  Nothing in this document has been built.  Written by the CLAUDE seat (session AA) on November 7, 2026, first against AI-Fleet-Coordinator `main` at `f0498ab31` (PR 1439) and last checked against `main` at `7b681284`, and revised by the ZCode seat (session TT)  on November 30, 2026 against `main` at `a5b2b5dd8`, which is after the Muster menu bar  reorganization and the seat-mcp retirement (PR 2673) and the seat-mcp removal (PR 2702);  the delta is the section What Changed Since Revision 9 below, and every fact in it was  read from the repository or the merged pull request.  The design's own shape, its threat  model, its architecture and its milestones are unchanged by that delta.  With BB's live facts about the server route (PR 1460, head `dc36630`), BB's answers from building the helper, BB's reduced eavesdropper-status shape, and the Muster PRs as read on November 7:  1457 merged at 4:50 PM, 1465 and 1466 at 4:57 PM, 1469 at 5:35 PM (`7b681284`);  1477 merged on November 8, 2026 (`3870378e`).  The server route's exact contract is `server-route-spec.md` (version 5.2, which adds EE's Swift-side read of BB's helper PR 1505 to version 5.1's independent review of BB's helper build) beside this file;  where the two differ, the spec wins.  **Milestones 1 to 4 are ready to build.  The trust list's reopen rule and its recovery machinery are OPEN and gate Milestone 5** (spec section 17A).  Revisions 2 to 9 answer EE's eight reviews;  the Review Response section gives every item of the eighth look its outcome, and Open Items lists everything still undecided, with an owner.  Anything marked "not verified" was not checked against a live system or a file I could read.
 
 ## Read This First:  What The Phone Can And Cannot Protect
 
@@ -21,6 +21,48 @@ What follows:
 
 Build a small owner-only service, the Muster Hub, as the one thing the phone talks to, and treat it as hostile:  it stores and relays messages that are sealed to the owner's devices and signed by the process that made them, each bound to its job and approval.  The trust root is an owner key in the Mac's Secure Enclave, usable only by Muster and only with Touch ID, pinned on the phone from the pairing QR code and on the server in a root-owned file whose full fingerprint the owner compares at the server console.  Every verifier applies the same written rules for accepting a new list of trusted keys, and the server also checks a permanent root-owned owner-key history.  Reopening a closed list (after losing the last phone) is OPEN and arrives no earlier than Milestone 5, when the phone first gains any control.  The server's helper gets a separate entry for the phone's executor that plans for it, checks the Face ID approval before taking its lock, then the plan hash and a durable nonce ledger under the lock, rate-limits every request, and signs its own answers.  Pushes go through a relay that can send only two fixed shapes.  Mac readings are signed by Muster;  server readings are labelled as the server's own claims.  Both apps decode through one shared Swift package, extracted in the first milestone.  The first milestone is a read-only iPhone app showing health, services and seats, with no executor installed anywhere.
 
+## What Changed Since Revision 9
+
+Revision 9 was written against `main` at `7b681284` (November 7, 2026).  The app moved in the
+three weeks after, in ways that change what the phone has to show and which extractions have to
+wait.  Every item below was read on November 30, 2026, from the repository or from the merged
+pull request it names.
+
+1. **The panel list grew, and one panel was renamed.**  `MusterDestination`
+   (`muster/Muster/Model/MusterNavigation.swift`) carries eighteen cases today:  an Overview and
+   seventeen panels.  The panel that was Wake & Listener is now the **Operator** panel, which
+   covers the eavesdropper's status cards, the wake router's health, the letter registry of live
+   chats, the wake history, the held-back and owner queues, Pause and Resume, and the
+   allowlisted Settings and Notes Queue (PR 2149, merged November 12, 2026 as `1725492e6`).
+   **App Processes** and **Bearers** are new panels since revision 9.  The parity matrix and the
+   phone's tabs below carry all three.
+2. **The menu bar was reorganized** (PR 2673, merged November 30, 2026 as `a5b2b5dd8`).  The
+   Mac section now has three submenus (Core Services, Platform Bridges, Background Agents On
+   The Mac) and the server section four (Services, Platform Bridges, Timers, Apps On The
+   Server), each sorting its problem rows first, and the top level no longer lists loose
+   service rows.  The menu reads a third report file, the Mac LaunchAgents report, refreshed
+   every five minutes, and a new **Open Background Agents** command opens that panel.
+3. **The Mac's health signal gained a count.**  Since PR 2673 the Mac's health also counts
+   drifted background agents, so a drifted agent can turn the menu bar to attention.  The
+   phone's Mac card and widget summary carry that count too.
+4. **The seat MCP server and the standalone `grok-acp` are retired** (PR 2673 and PR 2702).
+   Muster's pm2 registry went from twelve entries to eleven and its keep-running policies from
+   five to four;  in the pm2 ecosystem the seat MCP server is replaced by simple-tools-mcp and
+   recall-api, and the Mac's process-watch expectations and orphan-cleanup tables no longer
+   carry it or the standalone `grok-acp`.  The phone's Services reading shows the delta:
+   one fewer service row, since the panel's rows are built from `FleetServiceRegistry.all`,
+   and one policy no longer keep-running, since its policies come from `ServicePolicyTable`.
+5. **The waits this design recorded for PR 1477 are gone.**  PR 1477 merged on November 8,
+   2026 as `3870378e`.  It had edited `MusterNavigation` (`MusterDestination`), `FleetGrid`,
+   `FleetConfigContract` and `MiniMaxSurface`;  all four now move as they stand, and
+   Milestone 1's doctor fixtures are taken from the merged code.
+
+**What this does not change.**  The architecture, the threat model, the trust list and its
+OPEN reopen rule, the hub, the server route, the guarded-control classes, the seven milestones
+and every owner question are as revision 9 left them.  The reopen machinery (spec section
+17A) is still OPEN and still gates Milestone 5.  Two owner questions are added (3.2 and 3.3), because the panels and the menu that arrived since
+revision 9 raise decisions the earlier revision could not.
+
 ## What I Read
 
 - The Mac app:  `muster/README.md`, `muster/project.yml`, `MusterApp.swift`, `AutoUpdate.swift`, `Model/MusterNavigation.swift`, `Model/OpsControl.swift`, `Model/EngineRunner.swift`, `Model/ListenerStatus.swift`, `Model/WakeSettings.swift`, `Model/WakeSettingsStore.swift`, `Model/PlaceWatch.swift`, `Model/ServerStatusReport.swift`, `Model/SeatActivity.swift`, `Model/SeatActivityStore.swift`, `Model/FailureReason.swift`, `Model/TrustedCheckout.swift`, `FleetServices/FleetHost.swift`, `FleetServices/FleetSecrets.swift`, `Views/OwnerCheck.swift`, `Views/WakeSettingsView.swift`, `Views/SeatActivityView.swift`, and sweeps of every control, process launch and network call under `Muster/`.
@@ -28,22 +70,23 @@ Build a small owner-only service, the Muster Hub, as the one thing the phone tal
 - `scripts/fleet-ops-control.py`, `scripts/fleet_resource_control.py` (by EE's citations), `scripts/fleet_knobs/setter.py`, `scripts/fleet_rag/infisical_settings.py`, `scripts/fleet-server-status.py`, `scripts/systemd/fleet-server-status.service`, `scripts/fleet_view/collectors.py`, `docs/protocols/fleet-tool-parity.md`, `docs/operator-listener-hosting.md`, `docs/protocols/simple-tools-partition.toml`, `INFISICAL.md`, `.github/workflows/muster-release.yml`.
 - Live, read-only, on the server:  jay's `authorized_keys` forced commands, `/home/jay/.local/state/fleet-tools/`, `/usr/local/lib/fleet-resource-control/`, `/etc/group`, the system and jay user units, and the line in session BB's transcript that records the owner's answer to Question 5.4.  The sudo rule, the running jay user units and the live report's disk rows are EE's and BB's checks.
 - Both research passes, and every item of EE's six reviews.
+- For revision 10:  the current `muster/Muster/Model/MusterNavigation.swift` (the eighteen  destinations, their titles and their places), PR 2673's description and diff (the menu bar  reorganization, the expanded server and Mac coverage, and the seat-mcp and grok-acp  retirement), PR 2702 (the seat-mcp removal 2/3), PR 1477's merge state, the current  `muster/Muster/FleetServices/ServiceReconcilePolicy.swift`, and the current Mac services  report reader `muster/Muster/Model/MacServicesReport.swift`.
 
 ## The Mac App Today
 
 ### Places And Panels
 
-Muster's window has an Overview and fifteen panels in three places, each named once in `MusterDestination`:
+Muster's window has an Overview and seventeen panels in three places, each named once in `MusterDestination`:
 
-- The Mac:  Services, Background Agents, Compliance Grid, Drift History, Wake & Listener, Seat Setup.
-- The Server:  Server Status, Resource Limits, Server Updates.
-- Across The Fleet:  Apps & Work, Seats, Controls, Tools And Worker Health, Virtual Machines, Action History.
+- The Mac:  Services, Background Agents, Compliance Grid, Drift History, Seat Setup.
+- The Server:  Server Status, Operator, Resource Limits, Server Updates.
+- Across The Fleet:  Apps & Work, Seats, Controls, Tools And Worker Health, App Processes, Virtual Machines, Bearers, Action History.
 
 Beside the window there is a menu bar item (`Mac OK · Server OK`), a Settings window, an apply sheet, an operations sheet, drift notifications, a service reconciler (Keep Services Running), and Sparkle updates.
 
 ### When Each Panel Reads
 
-Services reads every two minutes app-wide;  the engine runs at launch, on watched-file changes and every ten minutes;  the doctor, Worker Health, server-status copy, mac-services and Hog Hunter files are written by their own agents.  Seats, Apps & Work, Wake & Listener and Controls read only while their panel is on screen, and Seats only while Muster is also in front (`SeatActivityStore.swift:13-14`, `:44-48`).  PR 1457, merged on November 7, holds Seat Setup's inventory readings for five minutes and polls Resource Limits only while Muster is in front.  PRs 1465 and 1466 merged at 4:57 PM:  1465 changed the Seats roster, `ListenerStatus`, `SeatActivityReader` and `FleetRegistry` (merge `3c98eaa7`), and 1466 added `FleetViewStore` and edited `ListenerStatus` and `KnobRegistry` (merge `1e823b01`).  1469 merged at 5:35 PM (`7b681284`) and changed Wake & Listener and Seat Activity again.  Still open:  1477 (on `claude/muster-grid-truth`) changes `FleetGrid`, `FleetConfigContract`, `MiniMaxSurface` and `MusterNavigation`, all of which `MusterKit` moves, plus the config reader, `FleetStore` and the doctor's checks.  `operator_voice` is already written by `daemon.py` on `main`, so 1459 is not a dependency.
+Services reads every two minutes app-wide;  the engine runs at launch, on watched-file changes and every ten minutes;  the doctor, Worker Health, server-status copy, mac-services and Hog Hunter files are written by their own agents.  Seats, Apps & Work, the Operator panel and Controls read only while their panel is on screen, and Seats only while Muster is also in front (`SeatActivityStore.swift:13-14`, `:44-48`).  PR 1457, merged on November 7, holds Seat Setup's inventory readings for five minutes and polls Resource Limits only while Muster is in front.  PRs 1465 and 1466 merged at 4:57 PM:  1465 changed the Seats roster, `ListenerStatus`, `SeatActivityReader` and `FleetRegistry` (merge `3c98eaa7`), and 1466 added `FleetViewStore` and edited `ListenerStatus` and `KnobRegistry` (merge `1e823b01`).  1469 merged at 5:35 PM (`7b681284`) and changed the Operator panel and Seat Activity again.  PR 1477 merged on November 8, 2026 as `3870378e`:  it gave the grid its last answer while it checks, a re-read of a changed manifest, and a stated reason for each empty cell.  `operator_voice` is already written by `daemon.py` on `main`, so 1459 is not a dependency.
 
 ### Where Every Reading Comes From
 
@@ -52,31 +95,33 @@ Services reads every two minutes app-wide;  the engine runs at launch, on watche
 | `/usr/bin/python3 -m fleet_config status --json --no-doctor`, `apply SEAT KIND --plan/--yes` | Local command | The Mac, from the trusted checkout | Overview, Compliance Grid, Seat Setup, Drift History |
 | `fleet-view status --json` (git in each lane, `gh`, `simple-board list`) | Local command, reaches GitHub and Linear | The Mac | Apps & Work |
 | `simple-chat muster-service users` and `last-post`, as the Operator bot | Local command;  each run fetches the Operator credential from Infisical `/zulip_operator`, then sends `users/me` and one read | The Mac | Seats (last post) |
-| `simple-chat daemon status --json`, `pause`, `resume`, `reload`, `check-config`, `test-wake` | Local command, no plan mode | The Mac | Wake & Listener |
+| `server pause`, `server pause-wakes`, `server resume`, `server test-wake` | Server verb via `fleet-ops-ctl`, plan + Touch ID | The server | Operator |
 | `python3 -m fleet_knobs status --json --values`, `set`, `unset` | Local command, reaches Infisical at `/`.  Muster passes neither `FLEET_KNOBS_WRITE_TOKEN` nor `FLEET_KNOBS_INFISICAL_TOKEN` (`EngineRunner.swift:150-162`), so from Muster a status read resolves to the last-known-good copy and a write refuses | The Mac | Controls |
 | a scoped Infisical read (`fleet_infisical`), names only | Local client, reaches Infisical | The Mac | Controls, Recall Settings, a BotFleet host token |
 | `node` (pm2), `/bin/launchctl list/print` | Local command | The Mac | Services, menu |
 | `python3 scripts/fleet-ops-control.py mac|pm2 ...` | Local command | The Mac | Services, Background Agents, menu |
 | `python3 scripts/fleet_seat_inventory.py` | Local command | The Mac | Seat Setup |
-| `~/.simple-tools/listener/status.json`, `listener.toml`, `pause.json`, wake pins, `wakes.jsonl` | Local file | The Mac | Seats (sessions, listener state, quota), Wake & Listener |
+| `~/.simple-tools/listener/status.json`, `listener.toml`, `pause.json`, wake pins, `wakes.jsonl` | Local file | The Mac | Seats (sessions, listener state, quota) |
 | `~/.simple-tools/listener/knobs.jsonl` | Local file, the knob writer's audit | The Mac | Nothing in Muster today |
 | `~/.local/state/fleet-tools/report.json`, `worker-health.json` | Local file | The Mac | Tools And Worker Health |
 | `~/.local/state/fleet-tools/server-status.json` | Local file, copied every 15 minutes from jay's report on the server | The Mac | Server Status, Overview, menu |
 | `~/.local/state/fleet-tools/vms/*.json` | Local file, unscheduled pull | The Mac | Virtual Machines |
-| `~/.local/state/fleet-tools/mac-services.json`, `hoghunter-mac.json` | Local file | The Mac | Background Agents |
+| `~/.local/state/fleet-tools/mac-services.json`, `hoghunter-mac.json` | Local file | The Mac | Background Agents, and the menu bar, which reads the LaunchAgents rows from the first of them |
 | `~/.local/state/fleet-tools/ops-audit.jsonl` | Local file | The Mac | Action History |
 | `~/.local/state/fleet-knobs/lkg.json`, the `INFISICAL.md` registry | Local file | The Mac | Controls |
 | `~/Library/Application Support/Muster/drift-history.json`, `owner-stops.json` | Local file, Muster's own | The Mac | Drift History, Services |
 | `scripts/fleet-ops-control.json` (the Mac checkout's copy) | Local file | The Mac | Verbs per agent, pm2 app and unit;  Server Updates |
-| `docs/protocols/simple-tools-partition.toml` | Local file | The Mac | Seats grouping;  which seats Wake & Listener may change |
+| `docs/protocols/simple-tools-partition.toml` | Local file | The Mac | Seats grouping;  which seats the Operator may change |
 | `fleet-seats.json`, `fleet-apps.json`, the manifest's files, `~/.minimax` | Local file | The Mac | Grid, Seat Setup |
-| BotFleet Server control API and BotFleet MCP Server health on `127.0.0.1` | Network, loopback | The Mac | Services |
+| BotFleet Server control API and the `botfleet-mcp` adapter's health on `127.0.0.1` | Network, loopback | The Mac | Services |
 | Recall `GET /admin/settings`, with the admin token fetched by name for each read | Network, https | The Mac to the server | Controls (masked rows) |
 | Sparkle feed | Network, https | The Mac | Updates |
 | `ssh fleet-ops-ctl -- server ...` | Server over SSH as jay, forced command, root-owned helper | The server, jay's state | Server Status, Resource Limits, Server Updates, Seat Setup's server side, Ask The Server Now |
 | The doctor's `fleet-tools-ro` key | Server over SSH, read only | The server | Tools And Worker Health, the server-status copy |
+| `~/.local/state/fleet-tools/app-processes.json` | Local file, written by the fleet tools doctor every 15 minutes | The Mac | App Processes |
+| `bearer-status.json` | Local file, read by `BearerStatusReport.swift`; Mint/Rotate/Revoke POST `https://agents.simplewithus.com/admin/api/bearers/action` behind Cloudflare Access with `muster-admin-api` service token or owner's Access JWT | The Mac | Bearers |
 
-Muster stores no credential.  It reads two by key name for one request each:  the recall admin token and a BotFleet host token.
+Muster stores two credentials by key name for one request each:  the recall admin token and a BotFleet host token.  A third credential-bearing call is made for Bearer actions: Mint, Rotate and Revoke POST to the bearer action endpoint behind Cloudflare Access carrying either the `muster-admin-api` service token or the owner's Access JWT.
 
 ## The Central Problem
 
@@ -108,7 +153,7 @@ Same means the phone shows and does what the Mac does.  Adapted means the same 
 | Seats (M1) | Adapted for the Mac's seats;  the server's seats are New (M3) | One definition:  the `seat-activity` projection, built by Muster's own Swift decoding of the Mac's `status.json` and its `muster-service` reads, with exactly the fields in Readings And Projections.  Session titles never leave the machine they are read on, in any milestone and on any transport.  |
 | Drift History (M3) | Read-only | Clear History stays on the Mac.  |
 | Services (M1) | Adapted | Read-only in M1;  pm2 and allowlisted LaunchAgents with Face ID from M6.  BotFleet Server's direct route and unlisted agents stay read-only.  Login items are not on iOS.  |
-| Wake & Listener (M3) | Adapted | Remote from M6:  Pause Wakes, Resume, the numeric caps.  Mac-only:  wake type, model, binaries, fallback, container rule, Test Wake, Pin.  These are the listener's own settings as the panel shows them today;  under the owner's November 7 ruling a seat wake runs no model (Wakes Are Delivery, section 2), so the phone shows them as configuration only.  |
+| Operator (M3) | Adapted | The panel that was Wake & Listener, renamed and widened:  the eavesdropper's status cards, the wake router's health, the letter registry of live chats, the wake history, the held-back and owner queues, Pause and Resume, and the allowlisted Settings and Notes Queue.  Remote from M6:  Pause Wakes, Resume, the numeric caps.  Mac-only:  wake type, model, binaries, fallback, container rule, Test Wake, Pin.  These are the listener's own settings as the panel shows them today;  under the owner's November 7 ruling a seat wake runs no model (Wakes Are Delivery, section 2), so the phone shows them as configuration only.  |
 | Controls (M3) | Read-only until a knob token decision | Knobs, last-known-good values and ages, secret names, doctor booleans, recall masked rows.  Muster cannot write a knob today (Question 6.3).  |
 | Seat Setup (M3) | Same, read-only | The Mac's engine and inventory;  the server's inventory from the spool.  |
 | Server Status (M1) | Same | Jay's report, projected and sealed;  Start, Stop, Restart, Logs and Redeploy with Face ID from M5, only for verbs the server helper's own allowlist names.  |
@@ -116,6 +161,8 @@ Same means the phone shows and does what the Mac does.  Adapted means the same 
 | Server Updates (M3) | Same | Run Update with Face ID from M5.  |
 | Tools And Worker Health (M1) | Same | The Mac's report plus the server's own doctor run every three hours;  newer half shown.  |
 | Virtual Machines (M3) | Same, read-only | |
+| App Processes (M3) | Same, read-only | The per-app process census on both hosts, matched by executable, launchd label, pm2 name or systemd unit, with the match's own basis.  Nothing here is startable from the phone:  a named process is a fact about a machine, and the Mac's own service actions stay in Services. |
+| Bearers (M3) | Read-only, and Mint, Rotate and Revoke stay Mac-only | A bearer row names an identity, its kind, whether it is active, its expiry and the records it is missing.  Rotating a credential is a different act from reading one:  the new value is shown once and never stored, and a phone is the device most likely to be lost.  See Question 3.2. |
 | Background Agents (M3) | Same | LaunchAgents with Face ID from M6;  Hog Hunter read-only.  |
 | Action History (M1) | Same, and wider | Both machines' `ops-audit.jsonl`, the Mac's `knobs.jsonl`, the server's `resource-policy-audit.jsonl` and the hub's job rows.  From Milestone 1 the Mac receives the server's audit tails and heartbeats from the hub as a recipient.  |
 
@@ -123,7 +170,9 @@ Same means the phone shows and does what the Mac does.  Adapted means the same 
 
 | Mac Item | On iOS | How, And Why |
 | --- | --- | --- |
-| `Mac OK · Server OK` | Adapted (M4) | Widgets, same words, same code.  |
+| `Mac OK · Server OK` | Adapted (M4) | Widgets, same words, same code.  Since PR 2673 the Mac's health signal also counts drifted background agents, so the phone's Mac card carries one more count than it did in revision 9.  |
+| The Mac's three submenus (Core Services, Platform Bridges, Background Agents On The Mac) and the server's four (Services, Platform Bridges, Timers, Apps On The Server) | Adapted (M4) | The menu's own grouping is the Mac's, so the phone's widget summary and the Overview counts use the same categories:  a core service, a platform bridge, a Mac background agent, a server service, a server bridge, a server timer or a server app.  A problem row sorts to the top inside its own submenu, and the phone says the same.  |
+| Open Background Agents | Adapted (M3) | Navigation to the Background Agents panel; the command emits `.openBackgroundAgents` which `DriftMenuBar` answers with `MusterWindow.show(.macAgents)`.  |
 | Check The Mac Again | Adapted (M1) | Ask The Mac Now:  a `refresh-cheap` read request.  |
 | Ask The Server Now | Adapted | Until M5, when the server last answered, from the `resource-status` spool reading.  From M5, the Mac's probe (`resource-status --plan`) on request.  |
 | Timers On The Server, Fetch From The Server Again | Same (M5, M6) | With Face ID.  |
@@ -195,7 +244,7 @@ UUIDs reach the phone inside the seal.  The hub never sees them unless `muster-
 | `server-ops-audit-tail`, `resource-policy-audit-tail` | `muster-spool.timer`, last 50 rows | Every 5 minutes, local |
 | `resource-status` | `muster-spool.timer` runs `server resource-status coding --plan --json` as jay | Every 15 minutes:  one Infisical read each run, 96 a day |
 | `server-seat-inventory/<platform>` | `muster-spool.timer` runs `server seat-inventory PLATFORM --plan --json` | Every 6 hours, local |
-| `doctor-report` | `muster-spool.timer` runs `/usr/bin/python3 -I /home/jay/.local/share/fleet-cli/repo/scripts/fleet-tools-doctor.py --json` | Every 3 hours;  its unauthenticated GitHub calls share the server's 60-an-hour budget.  PR 1477 (open) changes which runtime rows the doctor checks;  the projection copies tool rows by field, never by name, so it needs no projection change, but the golden fixtures must come from a doctor run after 1477 lands |
+| `doctor-report` | `muster-spool.timer` runs `/usr/bin/python3 -I /home/jay/.local/share/fleet-cli/repo/scripts/fleet-tools-doctor.py --json` | Every 3 hours;  its unauthenticated GitHub calls share the server's 60-an-hour budget.  PR 1477 (merged) changed which runtime rows the doctor checks;  the projection copies tool rows by field, never by name, so it needs no projection change, but the golden fixtures must come from a doctor run after 1477 lands |
 | `fleet-view-lanes` (M3) | A jay timer runs `fleet-view status --json --github-max 0 --linear-max 0` with `FLEET_LANES_ROOT` set | Hourly, local git only |
 | `eavesdropper-status` (M3) | BB's Operator transport, in a host folder `muster-pub` reads | As the Operator writes it;  labelled "reported by the Operator" |
 | `ops-allowlist` | `muster-pub` reads the helper's root-owned `fleet-ops-control.json` | Hourly |
@@ -400,7 +449,7 @@ Each row:  time, device id, request or job id, host, class (read request, read j
 
 **Milestone 1 half:**  places and words (`FleetHost`, `FleetPlace`, `MusterDestination`, `PlaceHealthWords`, `SidebarBadges`, `RunVerdict`, `OverviewCounts`, `PassMeaning`, `ActionHistoryWords`, `ThemeChoice`);  formatting (`FleetTime`, `FailureReason`, one `SentenceGap`);  the decoders the Milestone 1 screens need (`ServerStatusReport` with `ServerPanelMode` and `ServerLastKnown`, `FleetToolsReport`, `WorkerHealthReport`, `MacServicesReport`, `OpsAuditLog`, `knobs.jsonl`, `resource-policy-audit.jsonl`, `MachineStatus`'s summary, the `SeatActivity` decoding as it stands on `main` after PRs 1465 and 1469, both merged, the partition reader);  the Milestone 1 projections, rewriter and scrub;  the hand-written canonical-byte encoder, writing every null member, and the strict parser (spec section 2, never `JSONEncoder`).
 
-**Milestone 2 half:**  `GridStateFilter`, `FleetViewEnvelope`, `FleetConfigContract`, `FleetGrid`, `SeatManifest`, `SeatInventory`, `MiniMaxSurface`'s decoder, `VmStatusReport`, `HogHunterMacReport`, `ListenerStatus` and the pure halves of `WakeSettings`, `WakeLedger` and `KnobRegistry`, `ResourcePolicy`, `BuildIdentity`, the remaining projections, the action vocabulary and verb tables.  It moves `ListenerStatus`, `KnobRegistry` and `WakeSettings` as PRs 1465, 1466 and 1469 (all merged) left them.  PR 1477 (open) edits `FleetGrid`, `FleetConfigContract` and `MiniMaxSurface` in this half and `MusterNavigation` (`MusterDestination`) in the first, so those moves wait for 1477 to merge or close.
+**Milestone 2 half:**  `GridStateFilter`, `FleetViewEnvelope`, `FleetConfigContract`, `FleetGrid`, `SeatManifest`, `SeatInventory`, `MiniMaxSurface`'s decoder, `VmStatusReport`, `HogHunterMacReport`, `ListenerStatus` and the pure halves of `WakeSettings`, `WakeLedger` and `KnobRegistry`, `ResourcePolicy`, `BuildIdentity`, the remaining projections, the action vocabulary and verb tables.  It moves `ListenerStatus`, `KnobRegistry` and `WakeSettings` as PRs 1465, 1466 and 1469 (all merged) left them.  PR 1477 merged on November 8, 2026 as `3870378e`, so `FleetGrid`, `FleetConfigContract` and `MiniMaxSurface` in this half and `MusterNavigation` (`MusterDestination`) in the first move as they stand.
 
 **MusterRemote** (Foundation and CryptoKit, Milestone 1):  the trust list and acceptance rules First, A and B (a reopen is refused `reopen_unavailable` until Milestone 5 and spec section 17A), envelopes, requests, jobs, approvals, signed plans and results, canonical texts, HPKE, signing, the hub client, and the spec's vectors, checked in Swift and Python.
 
@@ -411,9 +460,9 @@ Each row:  time, device id, request or job id, host, class (read request, read j
 ### Tabs And Navigation
 
 1. **Overview**:  both place cards, the verdict, counts, recent drift, action in flight, revocation delivery state;  a gear opens Settings.
-2. **The Mac**:  Services, Background Agents, Compliance Grid, Drift History, Wake & Listener, Seat Setup, About This Mac.
-3. **The Server**:  Server Status, Resource Limits, Server Updates.
-4. **The Fleet**:  Apps & Work, Seats, Controls, Tools And Worker Health, Virtual Machines.
+2. **The Mac**:  Services, Background Agents, Compliance Grid, Drift History, Seat Setup, About This Mac.
+3. **The Server**:  Server Status, Operator, Resource Limits, Server Updates.
+4. **The Fleet**:  Apps & Work, Seats, Controls, Tools And Worker Health, App Processes, Virtual Machines, Bearers.
 5. **Actions**:  in flight, approvals waiting, trust changes waiting, Action History.
 
 Each tab is a `NavigationStack`;  every screen carries the Mac's place badge and source line, with "Reported by the server", "Reported by the Operator" or "Reported by the hub" where it applies.  On iPad, `TabView` with `.sidebarAdaptable`.  Screens arrive by milestone (section 1).
@@ -426,14 +475,16 @@ Each tab is a `NavigationStack`;  every screen carries the Mac's place badge and
 | Services, Background Agents | States, policies, owner stops, the allowlist's verbs;  Hog Hunter.  |
 | Compliance Grid | Seats with kind chips;  the full grid on iPad;  a cell's proof, rule, rooted file name and age.  |
 | Drift History | The turns.  |
-| Wake & Listener | Run state, Mac seats' wakes, usage, pin state, problems, remote actions.  |
+| Operator | Eavesdropper status cards, the wake router's health, the letter registry of live chats, the wake history, the held-back and owner queues, pause and resume, the allowlisted settings and the notes queue.  |
 | Seat Setup | Seat and host pickers, six kinds, What Is Installed.  |
 | About This Mac | Muster's build and checkout, folders, Keep Services Running, the bridge's last report.  |
 | Server Status, Resource Limits, Server Updates | As the Mac, from the server's projected readings, disks by label.  |
 | Apps & Work | Apps, then per seat:  lanes from both hosts, pull requests and claims from the Mac.  |
 | Seats | By holder:  sessions by letter and platform, listener state, quota, last post time and channel, the Operator's availability.  |
 | Controls | Knobs, values and ages, secret names, doctor, recall rows.  |
-| Tools And Worker Health, Virtual Machines | As the Mac.  |
+| Tools And Worker Health, Virtual Machines | As the Mac.  |
+| App Processes | Per app, per host:  the process, its executable, its launchd label, pm2 name or systemd unit, its state and when it started, and how it was matched.  |
+| Bearers | Per identity:  kind, active, expiry, the records it is missing, and the seat tool rows.  No value leaves the Mac.  |
 | Actions | In flight, approvals, trust confirmations, history, and "Not known whether it ran" until a signed result settles it.  |
 | Plan Review (sheet) | The plan rendered, place badge, risk line, Approve With Face ID, Cancel.  |
 | Trust Change (sheet) | Keys added and removed, names, full fingerprints, Confirm With Face ID, Reject.  |
@@ -491,7 +542,7 @@ Sizes:  S under 400 changed lines, M 400 to 1,500, L over 1,500.  Each mileston
 
 ### Milestone 1:  Read-Only Health And Seats On The Phone (Questions 1.1 to 1.6)
 
-Depends on BB's single-invocation `muster-service`.  PRs 1465 and 1469, which it used to wait for, are merged.  Moving `MusterDestination` and taking the doctor fixtures wait for PR 1477 (open), which edits `MusterNavigation` and the doctor's runtime rows;  the rest of the extraction does not.  It does not depend on BB's reducer.
+Depends on BB's single-invocation `muster-service`.  PRs 1465 and 1469, which it used to wait for, are merged.  PR 1477 merged on November 8, 2026 (`3870378e`), so the wait this milestone recorded for `MusterDestination` and the doctor fixtures is gone:  the extraction takes the code as it stands.  It does not depend on BB's reducer.
 
 1. `MusterKit`'s Milestone 1 half, extracted with no Mac behaviour change;  `MusterRemote` with rules First, A and B, refusing a reopen with `reopen_unavailable` (vector T23), and the spec's frozen vectors in Swift and Python;  the hand-written canonical-byte encoder and strict parser;  the Milestone 1 projections, rewriter and scrub.  L.
 2. Hub (hardened container):  trust-list chain, sealed readings, read requests, devices, pairing, heartbeats, audit, health.  L.
@@ -502,11 +553,11 @@ Depends on BB's single-invocation `muster-service`.  PRs 1465 and 1469, which i
 
 ### Milestone 2:  MusterKit, Second Half
 
-The rest of the extraction with no Mac behaviour change;  `FleetGrid`, `FleetConfigContract` and `MiniMaxSurface` move after PR 1477 merges or closes.  Attention rules and golden tests.  M, M.
+The rest of the extraction with no Mac behaviour change;  `FleetGrid`, `FleetConfigContract` and `MiniMaxSurface` move as they stand, since PR 1477 merged on November 8, 2026.
 
-### Milestone 3:  Every Panel, Read-Only (Question 3.1)
+### Milestone 3:  Every Panel, Read-Only (Questions 3.1 to 3.3)
 
-The remaining panels, the iPad sidebar, `refresh-fleet-view`, `refresh-controls`, `refresh-recall`, the server's lanes-only `fleet-view` timer, BB's reducer with both transports (the reducer emits no titles;  PR 1479), the README's iOS column.  M, L.
+The remaining panels, which now include Operator, App Processes and Bearers, the iPad sidebar, `refresh-fleet-view`, `refresh-controls`, `refresh-recall`, the server's lanes-only `fleet-view` timer, BB's reducer with both transports (the reducer emits no titles;  PR 1479), the README's iOS column.  M, L.
 
 ### Milestone 4:  Alerts And Widgets (Questions 4.1 to 4.3)
 
@@ -583,6 +634,19 @@ Not filed.  Team AFC assumed.
 
 3.1 **The Operator's host folder.**  BB's second transport adds a host mount to the production Operator app, and its first adds a `server eavesdropper-status` read verb to the helper that every holder of `fleet-ops-ctl` can call.  Do you approve both?  Your message relayed under 5.4 settles the name `eavesdropper-status` but not this question, which stays open.
 
+3.2 **Bearers on the phone.**  The Bearers panel reads a bearer row (identity, kind, active,
+expiry, the records it is missing) and can Mint, Rotate and Revoke.  Should the phone read
+bearer rows at all, given that a row names a credential's identity and its lifetime, and should
+Mint, Rotate and Revoke stay Mac-only?  This design's proposal is read-only rows and Mac-only
+rotation, because a rotated credential's new value is shown once and never stored, and a phone
+is the device most likely to be lost.
+
+3.3 **The Operator panel's settings.**  The Operator panel edits the eavesdropper's allowlisted
+Settings and its Notes Queue, and the Mac saves each field as it is edited.  Should the phone
+read those settings, and should editing them stay on the Mac?  This design's proposal is
+read-only on the phone, because those settings decide which seats may wake and which may be
+paused, and a phone that can write them can pause a seat the owner never asked it to.
+
 ### Milestone 4:  Alerts And Widgets
 
 4.1 **The push key.**  Should Muster have its own APNs key in a separate one-purpose push relay that can send only two fixed payload shapes (recommended), or should the internet-facing hub hold the fleet's shared APNs key?  Whoever holds the key can put any text on your lock screen;  with the relay that is only the relay, and the app itself never shows unverified text.
@@ -613,7 +677,9 @@ Not filed.  Team AFC assumed.
 
 6.3 **Knob writes.**  Muster cannot write a knob today, because it passes `fleet_knobs` no token.  Should Muster read the knob write token and a read token by name through a scoped Infisical read for each write, so the Mac and the phone can change knobs with a live compare-and-set, or should knob writes stay off Muster?
 
-Changed in revision 9:  1.6 says a closed list cannot be reopened before Milestone 5;  5.4 names spec version 5;  6.2 reflects the wake ruling.  No question was added or dropped.
+Changed in revision 9:  1.6 says a closed list cannot be reopened before Milestone 5;  5.4 names spec version 5;  6.2 reflects the wake ruling.  No question was added or dropped.
+
+Changed in revision 10:  3.2 and 3.3 are added, because the Bearers panel and the Operator panel's settings arrived after revision 9 was written.  No question was changed or dropped.
 
 ## Open Items
 
@@ -628,7 +694,7 @@ Everything still undecided or unchecked, in one place, each with an owner (AA is
 | 7 | Whether CryptoKit's HPKE accepts a Secure Enclave agreement key | AA | M1 |
 | 8 | Whether sealing changes the export-compliance answer | AA | M1 |
 | 9 | The single-invocation `muster-service` | BB | M1 |
-| 11 | PR 1477 merging or closing (open, on `claude/muster-grid-truth`, Refs AFC-616):  it edits `MusterNavigation`, `FleetGrid`, `FleetConfigContract` and `MiniMaxSurface`, which `MusterKit` moves, and the doctor's runtime rows, from which Milestone 1's fixtures are taken.  I did not verify which session owns it;  its description names none | EE (as the coordinator named it) | M1 (`MusterDestination`, fixtures), M2 |
+| 11 | PR 1477:  **closed.**  It merged on November 8, 2026 as `3870378e`, so the four files it edited move as they stand and nothing in the extraction waits for it | Closed | None |
 | 12 | BB's reducer (PR 1479, no titles), its missing fields, its helper verb and the Operator host folder's path and mode | BB | M3 |
 | 13 | Whether Apple lets an APNs key be restricted to one topic | AA | M4 |
 | 14 | Which build-number rule the Mac release uses in practice | AA | M1 (ship pipeline) |
@@ -640,7 +706,7 @@ Everything still undecided or unchecked, in one place, each with an owner (AA is
 | 20 | The paths of `muster-pub`'s stored list and `muster-agent trust-status`'s output (spec 17B.6) | AA | M1 |
 | 21 | After the wake ruling, whether the listener keeps its model setting and the `claude` and `openrouter` wake kinds, and what `usdPerDay` bounds | BB | M3 (display), M6 (caps) |
 
-Closed since revision 8:  BB's answers settle the plan commands and audit field names (old rows 1 and 2, now spec sections 4 and 14);  PR 1469 merged at 5:35 PM (old row 10).  Spec version 5.2 settles old row 4:  Swift writes canonical bytes with a hand-written encoder, never `JSONEncoder`, and that encoder must reproduce the canonical-form vector (spec section 2).  Earlier:  PRs 1465 and 1466 merged at 4:57 PM and PR 1457 at 4:50 PM.  Row numbers are kept so earlier reviews still point at the right row.
+Closed since revision 8:  BB's answers settle the plan commands and audit field names (old rows 1 and 2, now spec sections 4 and 14);  PR 1469 merged at 5:35 PM (old row 10).  PR 1477 merged on November 8, 2026 (old row 11).  Closed in revision 10:  the seat MCP server and the standalone `grok-acp` are retired, so Muster's pm2 registry is eleven entries and its keep-running policies four;  `recall-api` and `simple-tools-mcp` appear only in the pm2 ecosystem file, not in Muster's Services list, whose rows come from `FleetServiceRegistry.all` and policies from `ServicePolicyTable`, so the phone shows one fewer row and one fewer keep-running policy.
 
 ## Not Verified
 
@@ -658,11 +724,11 @@ Earlier rounds:  revisions 2 to 8 answered EE's first seven reviews.  EE's eigh
 | Major:  newest-8 window against one line per entry | OPEN, 17A item A4.  `finalRefusals` is always empty until it is settled.  |
 | Minors inside the machinery (unbounded `muster-pub` store, a close undone by a pending reopen, device binding on an id string, rule A removing both server keys, `finalRefusals` with a null version, a dead pending entry, applied versus pending list) | OPEN, 17A items A5 to A11.  The applied-list wording is fixed in Reopening step 5.  Until A8 is settled Muster refuses to sign any change that removes both server keys.  |
 | `repin`:  root fails the owner check;  no signing freeze during rotation | Fixed:  root readers check the expected account;  Muster signs nothing with the old key once it shows N, until an acknowledgement proves `repin` ran.  |
-| PR status:  1469 and 1477 | 1469 merged at 5:35 PM (`7b681284`), which is `main` now.  1477 is open and edits four files `MusterKit` moves, so `MusterDestination` (M1) and `FleetGrid`, `FleetConfigContract` and `MiniMaxSurface` (M2) wait for it, and open item 11 says so.  I could not verify who owns 1477.  |
+| PR status:  1469 and 1477 | 1469 merged at 5:35 PM (`7b681284`), which is `main` now.  1477 merged on November 8, 2026 (`3870378e`); the four files it edited move as they stand, and open item 11 records the merged state.  |
 | "Every request is rate-limited" while parse refusals are not counted | Narrowed to every request that parses, with the reason it is safe.  |
 | BB's answers from the helper build | Folded in as normative text:  plan commands (corrected to `main`'s `plan_request` after Sentry's finding, which BB confirmed), audit fields with `updateRoute` and the ledger-repair row, `clock_unsynced`, `plan_refused`, `internal_error`, outcome `unknown`, rate keys and boundaries, the exact window, the state directory, the empty reopen record, and how the shared module is held equal.  The `clock_unsynced` test is BB's `adjtimex` check;  two unverified points remain, open item 3 (BB).  |
 | EE's check of PR 1484:  rule C leaking into Milestone 1 | Fixed before merge:  Milestone 1's `MusterRemote` only refuses a reopen with `reopen_unavailable` (spec vector T23);  the hub's pending reopens and Settings' reopen delivery state move to Milestone 5;  the reopen code's properties are stated as the proposal's intent, pending spec 17A items A1 and A7.  |
-| The owner's wake ruling | A new Wakes Are Delivery section:  a seat wake runs no model, nothing in the design drafts a seat's reply, and the only model run is the Operator's own.  Wake & Listener and Question 6.2 say so, and open item 21 asks BB what remains of the model setting and the caps.  |
+| The owner's wake ruling | A new Wakes Are Delivery section:  a seat wake runs no model, nothing in the design drafts a seat's reply, and the only model run is the Operator's own.  The Operator panel (then called Wake & Listener) and Question 6.2 say so, and open item 21 asks BB what remains of the model setting and the caps.  |
 | BB's reducer emits no titles (PR 1479) | Eavesdropper-Status, the projection table, Milestone 3, the Operator threat row and the Linear row now say "the reducer emits no titles", with no flag, and state the cost.  |
 | Every other eighth-look item | Held;  unchanged.  |
 | The independent review of BB's helper build (spec version 5.1) | Followed here:  runs are rate-limited only after the approval verifies and just before its nonce is spent, so junk cannot use up the runs budget;  a verified `rate_limited` reads "Not known whether it ran";  an acknowledgement naming no list never proves `repin` ran;  `plan_refused` gains a changed resource policy;  `unknown` covers an unanswered Coolify request;  and the chain verb is not built yet, so the helper holds no list.  Spec section 18 lists each ruling.  |
