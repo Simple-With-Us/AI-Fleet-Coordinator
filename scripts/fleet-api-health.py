@@ -424,7 +424,7 @@ def _ct_flagged_checks(payload):
     for name, status in seen.items():
         if status is None:
             continue
-        if _native_ct_state(status) in ("warn", "fail"):
+        if status in _FLAGGED_STATUS_RANK and _native_ct_state(status) in ("warn", "fail"):
             flagged.append({"id": name, "status": status})
     flagged.sort(key=lambda item: item["id"])
     return flagged[:8]
