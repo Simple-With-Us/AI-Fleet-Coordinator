@@ -730,6 +730,7 @@ SPEC = PL.PlatformSpec(
     chat_payload=codex_chat_payload,
     unlettered_sessions=codex_unlettered_sessions,
     title_writer=codex_rename,
+    hook_budget=PL.tightest_budget(HOOK_TIMEOUTS),
 )
 
 
