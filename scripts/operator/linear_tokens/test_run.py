@@ -109,9 +109,13 @@ class RunTests(unittest.TestCase):
     def swapped(self, module):
         old = sys.modules.get("fleet_infisical")
         sys.modules["fleet_infisical"] = module
-        self.addCleanup(sys.modules.pop, "fleet_infisical", None)
+        # One cleanup only:  restore the module that was there,  or drop the fake when
+        # there was none.  Two cleanups would run LIFO and the pop would delete the
+        # restored module.
         if old is not None:
             self.addCleanup(lambda: sys.modules.__setitem__("fleet_infisical", old))
+        else:
+            self.addCleanup(sys.modules.pop, "fleet_infisical", None)
 
     def test_apply_reads_infisical_through_the_store_when_the_env_has_no_token(self):
         calls = {}
