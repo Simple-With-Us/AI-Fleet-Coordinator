@@ -653,7 +653,7 @@ def _classify(
     name = os.path.basename(rec.path.rstrip(os.sep))
     lowered = name.lower()
     legacy_prefix = f"{app.prefix.lower()}-"
-    flat_name = lowered[len(legacy_prefix):] if lowered.startswith(legacy_prefix) else lowered
+    flat_name = lowered.removeprefix(legacy_prefix)
     review = _REVIEW.fullmatch(lowered)
     lane_locations = (
         L.LocationClass.LANE_NESTED,
