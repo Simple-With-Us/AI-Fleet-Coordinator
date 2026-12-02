@@ -186,7 +186,7 @@ struct ResourceLimitsView: View {
                                                             directReadAt: reading.directReceiptAt))
     }
 
-    /// Why changes are turned off,  or the warning beside them,  with Ask The Server Now when
+    /// Why changes are turned off,  or the warning beside them,  with Check The Server Now when
     /// the Mac could not reach the server.  Nothing shows when there is nothing to say,  and a
     /// warning that the Mac has no current word from the server is not shown beside a direct
     /// read this page has just made,  which is that word.
@@ -204,7 +204,7 @@ struct ResourceLimitsView: View {
                     if watch.isAsking {
                         ProgressView().controlSize(.small)
                     } else {
-                        Button("Ask The Server Now") { watch.askServer() }
+                        Button("Check The Server Now") { watch.askServer() }
                             .help("Tries the read-only route to the server.\(ServerStatusCopy.sentenceGap)It changes nothing.")
                     }
                 }

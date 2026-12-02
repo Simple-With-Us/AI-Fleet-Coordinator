@@ -2208,7 +2208,13 @@ def unlettered(
 
 
 def ask_again(
-    chat: Chat, note: dict[str, Any], words: str, parent: str, *, force: bool = False
+    chat: Chat,
+    note: dict[str, Any],
+    words: str,
+    parent: str,
+    *,
+    project: str = "",
+    force: bool = False,
 ) -> dict[str, Any]:
     """Ask the assigner for a letter for a chat that holds none, unless it asked less than RETRY_SECONDS ago (its
     `failed_at` stamp) and `force` is off.  Answers the note as it is now:  open when a letter came, else failed (with
@@ -2223,7 +2229,7 @@ def ask_again(
     words, refusal = registry_words(words)
     # Stamped before the chain:  a hook killed inside it (a hung assigner) does not repeat it on the next prompt.
     chat.write(dict(note, failed_at=chat.now))
-    fresh = _apply(chat, _enroll(chat, words, parent), dict(note, parent=parent))
+    fresh = _apply(chat, _enroll(chat, words, parent, project), dict(note, parent=parent))
     if lettered(fresh):
         fresh.update(announce=True, placeholder=compose_note(fresh, str(fresh["label"]), ""))
         # The chat holds a letter now, so the topic it carries is English:  the words it asked with, or the
@@ -2530,6 +2536,49 @@ def branch_issue_ids(cwd: object, run: Callable[..., Any] = subprocess.run) -> s
         return set()
     branch = str(getattr(proc, "stdout", "") or "").strip()
     return issue_ids_in(branch, any_case=True) if branch and branch != "HEAD" else set()
+
+
+def origin_project(cwd: object, run: Callable[..., Any] = subprocess.run) -> str:
+    """The repo `cwd` works in, named by its own origin remote, or "".
+
+    The name comes from `git remote get-url origin` and nowhere else:  never the folder's
+    own name, never a title.  Both remote spellings parse (scp-like `git@host:org/repo.git`
+    and URL forms), and only the repo's own name is kept, so a Mac chat groups with the
+    Cloud chats of the same repo.  Anything that is not a git tree with an origin, and any
+    name clean_project refuses, leaves the chat's project unknown.  Git gets
+    ISSUE_GIT_TIMEOUT seconds and no prompt, exactly like branch_issue_ids."""
+    if not isinstance(cwd, str) or not cwd or not os.path.isdir(cwd):
+        return ""
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": os.environ.get("HOME", ""),
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_OPTIONAL_LOCKS": "0",
+    }
+    try:
+        proc = run(
+            ["git", "-C", cwd, "remote", "get-url", "origin"],
+            capture_output=True,
+            text=True,
+            timeout=ISSUE_GIT_TIMEOUT,
+            stdin=subprocess.DEVNULL,
+            env=env,
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return ""
+    if getattr(proc, "returncode", 1) != 0:
+        return ""
+    url = str(getattr(proc, "stdout", "") or "").strip()
+    if not url:
+        return ""
+    if "://" in url:
+        url = url.split("://", 1)[1]
+        url = url.split("/", 1)[-1] if "/" in url else ""
+    elif ":" in url:
+        url = url.split(":", 1)[1]  # scp-like: git@host:org/repo.git
+    name = url.rstrip("/").rsplit("/", 1)[-1]
+    name = name.removesuffix(".git")
+    return clean_project(name)
 
 
 #: The most Zulip topics a note keeps for its chat (the newest), and the longest topic it keeps (Zulip's own limit).
@@ -2970,7 +3019,13 @@ def on_turn(chat: Chat, data: Mapping[str, Any]) -> int:
                 chat.write(note)
     elif not lettered(note) and note.get("state") not in ("mismatch", "closed"):
         parent = parent_of(chat, note, data)
-        note = ask_again(chat, note, str(note.get("title") or ""), parent)
+        note = ask_again(
+            chat,
+            note,
+            str(note.get("title") or ""),
+            parent,
+            project=origin_project(data.get("cwd")),
+        )
         if lettered(note) and note.get("announce"):
             current = chat_name(chat.spec.current_title(data, chat.env))
             title = compose_note(note, str(note["label"]), str(note.get("title") or ""))
@@ -3276,14 +3331,14 @@ def _ensure_parent(chat: Chat, parent: str, depth: int = 0, allowance: float = 0
         return time.monotonic() - frame_started
 
 
-def _enroll(chat: Chat, title: str, parent: str) -> dict[str, Any]:
+def _enroll(chat: Chat, title: str, parent: str, project: str = "") -> dict[str, Any]:
     """The registry's answer to registering this chat, after its parent has been (see `_ensure_parent`).
 
     The registry is the sheet the whole fleet reads, so the words it holds are English (owner, Nov 18, 2026):
     a name in another script is never registered, whichever path asks for the letter."""
     _ensure_parent(chat, parent, 0, walk_allowance(chat.spec))
     words, refusal = registry_words(title)
-    answer = chat.registry("register", title=words, parent=parent)
+    answer = chat.registry("register", title=words, parent=parent, project=project)
     if refusal:
         answer["title_refused"] = refusal
     return answer
@@ -3319,7 +3374,9 @@ def on_start(chat: Chat, data: Mapping[str, Any], out: Out, home: str) -> int:
     # chat's own name stays in whatever script its owner wrote it in.
     words = lettered_topic(loose)
     parent = parent_of(chat, note, data)
-    answer = _enroll(chat, words, parent)
+    # The repo the chat works in, from its own working directory's origin remote:  the register and the
+    # resume/reopen update carry it, so a Mac-local chat groups under its repo like a Cloud chat does.
+    answer = _enroll(chat, words, parent, origin_project(data.get("cwd")))
     start = dict(note, inherited=inherited, title=words or note.get("title", ""), parent=parent)
     if inherited:
         start["seen"] = inherited  # the name the chat started with is not a rename
@@ -3466,7 +3523,11 @@ def on_prompt(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
         # The registry holds the words the whole fleet reads, so a name in another language is never
         # registered;  the chat keeps its own name for itself.
         note = ask_again(
-            chat, note, lettered_topic(_first_title(note, current, data.get("prompt"))), parent
+            chat,
+            note,
+            lettered_topic(_first_title(note, current, data.get("prompt"))),
+            parent,
+            project=origin_project(data.get("cwd")),
         )
         if not lettered(note):
             shown = unlettered(
@@ -3526,7 +3587,7 @@ def on_prompt(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
             words = ""
         words = lettered_topic(words)
         parent = str(note.get("parent") or "")
-        note = _apply(chat, _enroll(chat, words, parent), note)
+        note = _apply(chat, _enroll(chat, words, parent, origin_project(data.get("cwd"))), note)
         if note["state"] == "open":
             note.pop("unsent", None)
             note.update(
@@ -3585,7 +3646,9 @@ def on_rename(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
             return 0
         note["unlettered_seen"] = current
         parent = parent_of(chat, note, data)
-        note = ask_again(chat, note, lettered_topic(words), parent)
+        note = ask_again(
+            chat, note, lettered_topic(words), parent, project=origin_project(data.get("cwd"))
+        )
         if lettered(note):
             topic = lettered_topic(words)
             if topic:

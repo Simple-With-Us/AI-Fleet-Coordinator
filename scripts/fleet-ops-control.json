@@ -48,7 +48,10 @@
     "resourcePolicy": true,
     "units": [
       {"unit": "fleet-server-status.timer", "scope": "user", "actions": ["start", "stop", "restart"], "role": "reporting", "stopConsequence": "Stopping this stops the server's report, so Muster goes out of date within 45 minutes and every Redeploy is refused."},
-      {"unit": "fleet-cli-git-update.timer", "scope": "system", "actions": ["start", "stop", "restart"], "role": "updater", "stopConsequence": "Stopping this ends the hourly safety net that keeps the fleet tools on the server current."}
+      {"unit": "fleet-cli-git-update.timer", "scope": "system", "actions": ["start", "stop", "restart"], "role": "updater", "stopConsequence": "Stopping this ends the hourly safety net that keeps the fleet tools on the server current."},
+      {"unit": "ct-deploy-guard.timer", "scope": "system", "actions": ["start", "stop", "restart"]},
+      {"unit": "lane-auto-retire.timer", "scope": "system", "actions": ["start", "stop", "restart"]},
+      {"unit": "afc-wa-bridge.service", "scope": "system", "actions": ["start", "stop", "restart"]}
     ],
     "watch": [
       {"unit": "code-main-sync.timer", "scope": "system"},
@@ -65,16 +68,14 @@
       {"unit": "shellular.service", "scope": "system"},
       {"unit": "congress-health-recover.service", "scope": "system"},
       {"unit": "ct-deploy-overlap.service", "scope": "system"},
-      {"unit": "afc-wa-bridge.service", "scope": "system"},
       {"unit": "clutch-chat-bridge.service", "scope": "system"},
       {"unit": "claude-remote-control.service", "scope": "system"},
       {"unit": "opencode-server.service", "scope": "system"},
       {"unit": "codex-operator-coordination-check.timer", "scope": "system"},
+      {"unit": "codex-tmux-boot.service", "scope": "system"},
       {"unit": "lane-placement-watch.timer", "scope": "system"},
-      {"unit": "lane-auto-retire.timer", "scope": "system"},
       {"unit": "fleet-rag-nightly.timer", "scope": "system"},
-      {"unit": "usage-monitor-replica-status.timer", "scope": "system"},
-      {"unit": "ct-deploy-guard.timer", "scope": "system"}
+      {"unit": "usage-monitor-replica-status.timer", "scope": "system"}
     ],
     "updates": [
       {"name": "fleet-cli", "unit": "fleet-cli-git-update.service", "scope": "system"}

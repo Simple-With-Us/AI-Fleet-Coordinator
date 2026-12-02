@@ -35,6 +35,11 @@ PROJECT_ENV = "OPERATOR_LINEAR_INFISICAL_PROJECT"
 FOLDER_ENV = "OPERATOR_LINEAR_INFISICAL_PATH"
 CACHE_ENV = "OPERATOR_LINEAR_CACHE_DIR"
 STATUS_ENV = "OPERATOR_LINEAR_STATUS_PATH"
+ACCOUNT_ENV = "OPERATOR_LINEAR_TOKEN_ACCOUNT"
+# The consumer's own scoped, read-only Infisical service token for Fleet-OPS /linear, kept in the
+# host's token store (the Mac's login keychain).  launchd cannot carry it in the plist, so when the
+# environment has no token the run resolves it from the store, the house pattern (infisical-scoped).
+DEFAULT_ACCOUNT = "fleet-doctor-linear-ro"
 
 
 class Refusal(Exception):
@@ -64,7 +69,28 @@ def infisical_loader(env, seats, fetch=None):
         sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
         import fleet_infisical
 
-        fetch = fleet_infisical.fetch_project
+        try:
+            token_name = fleet_infisical.project_token_name(
+                fleet_infisical.project_name_for_id(project, env)
+            )
+        except Exception as e:  # the message could name a binding: report the type only
+            raise Refusal("Infisical project binding refused: " + type(e).__name__)
+        if (env.get(token_name) or "").strip():
+            fetch = fleet_infisical.fetch_project
+        else:
+            account = env.get(ACCOUNT_ENV, "").strip() or DEFAULT_ACCOUNT
+            try:
+                token, status = fleet_infisical.token_from_store(account, env)
+            except Exception as e:
+                raise Refusal("Infisical store read refused: " + type(e).__name__)
+            if not token:
+                raise Refusal("Infisical token unavailable from the store (" + status + ")")
+
+            def fetch(project, folder, env, names=None, _token=token):
+                return fleet_infisical.fetch_project(
+                    project, folder, env, token=_token, names=names
+                )
+
     names = sorted(
         "LINEAR_" + R.seat_code(s).replace("-", "_") + suffix
         for s in seats
@@ -116,20 +142,26 @@ def run(argv=None, env=None, post=R.default_post, fetch=None, now=None):
     ap.add_argument("--apply", action="store_true", help="mint and write tokens (default: dry run)")
     ap.add_argument("--cache-dir", default=env.get(CACHE_ENV) or "")
     ap.add_argument("--status-path", default=env.get(STATUS_ENV) or DEFAULT_STATUS)
-    ap.add_argument("--seats", default="", help="comma list; default: seats with a cached token file")
+    ap.add_argument(
+        "--seats", default="", help="comma list; default: seats with a cached token file"
+    )
     a = ap.parse_args(argv)
     if not a.cache_dir:
         print("refused: no cache directory (--cache-dir or " + CACHE_ENV + ")")
         return 2
     cache_dir = Path(a.cache_dir).expanduser()
     try:
-        seats = [R.seat_code(s.strip()) for s in a.seats.split(",") if s.strip()] or cache_seats(cache_dir)
+        seats = [R.seat_code(s.strip()) for s in a.seats.split(",") if s.strip()] or cache_seats(
+            cache_dir
+        )
     except R.LinearTokenError:
         print("refused: --seats holds an invalid seat code")
         return 2
     seats = [s for s in seats if s not in R.SKIP_SEATS]
     if not seats:
-        print("refused: no seats to refresh (empty or wrong cache directory, or --seats names only skipped seats)")
+        print(
+            "refused: no seats to refresh (empty or wrong cache directory, or --seats names only skipped seats)"
+        )
         return 2
     now = time.time() if now is None else now
     results, code = {}, 0
@@ -139,7 +171,9 @@ def run(argv=None, env=None, post=R.default_post, fetch=None, now=None):
             results = R.refresh_all(seats, cache_dir, loader, post, now)
         else:
             results = {
-                s: ("would refresh" if R.needs_refresh(R.read_cached(cache_dir, s), now) else "kept")
+                s: (
+                    "would refresh" if R.needs_refresh(R.read_cached(cache_dir, s), now) else "kept"
+                )
                 for s in seats
             }
         if any(v.startswith("failed") for v in results.values()):
@@ -147,7 +181,9 @@ def run(argv=None, env=None, post=R.default_post, fetch=None, now=None):
     except Refusal as e:
         results, code = {"refused": str(e)}, 2
     report = R.status_report(seats, cache_dir, now)
-    report.update({"mode": "apply" if a.apply else "dry-run", "ran_at": int(now), "results": results})
+    report.update(
+        {"mode": "apply" if a.apply else "dry-run", "ran_at": int(now), "results": results}
+    )
     try:
         write_status(a.status_path, report)
     except OSError:

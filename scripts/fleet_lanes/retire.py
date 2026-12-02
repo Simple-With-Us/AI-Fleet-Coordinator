@@ -125,6 +125,9 @@ PR_CONTENT_COMMITS = 50
 # How many MERGED PRs on a reused branch name (newest first) that comparison tries.
 PR_CONTENT_PRS = 2
 WORKERS = 8
+# AFC-936 briefly registered these folders. Keep leftovers out of automatic cleanup,
+# even if a compatibility alias would otherwise reclassify the path as a live seat.
+_WITHDRAWN_LANE_FOLDERS = ("grok-bot", "jet-chat", "operator")
 
 _CAPS = {"git": 30.0, "remove": 600.0, "net": 90.0, "relay": 90.0, "lsof": 30.0}
 _SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
@@ -424,7 +427,7 @@ class PrView:
 class Facts:
     """Everything `decide` needs about one lane.  None means "could not be read", which never permits removal."""
 
-    kind: str  # lane | review | managed | other
+    kind: str  # lane | review | protected | managed | other
     seat: str | None
     owner_conflict: str | None = None  # lane.json names this other seat
     prunable: bool = False
@@ -453,6 +456,8 @@ class Facts:
 
 def decide(f: Facts, *, prune: bool) -> tuple[str, str]:
     """(action, reason).  action is remove, keep or skip.  Pure; the order is the order of the docstring."""
+    if f.kind == "protected":
+        return "keep", "lane registration withdrawn; existing worktree preserved"
     if f.kind == "managed":
         return "skip", "harness-managed worktree (its app cleans it up)"
     if f.kind not in ("lane", "review"):
@@ -628,6 +633,13 @@ def _norm_seat(token: str | None, registry: L.Registry) -> str | None:
         return token.lower()
 
 
+def _withdrawn_lane_folders(registry: L.Registry) -> tuple[str, ...]:
+    return tuple(
+        folder for folder in _WITHDRAWN_LANE_FOLDERS
+        if registry.seat_by_suffix(folder) is None
+    )
+
+
 def _classify(
     ctx: K.Ctx, run: Runner, app: L.App, tree: Path, rec: D.WorktreeRecord
 ) -> _Lane | None:
@@ -639,6 +651,24 @@ def _classify(
         return None
     cls = L.classify_location(rec.path, roots)
     name = os.path.basename(rec.path.rstrip(os.sep))
+    lowered = name.lower()
+    legacy_prefix = f"{app.prefix.lower()}-"
+    flat_name = lowered.removeprefix(legacy_prefix)
+    review = _REVIEW.fullmatch(lowered)
+    lane_locations = (
+        L.LocationClass.LANE_NESTED,
+        L.LocationClass.LANE_FLAT,
+        L.LocationClass.LANE_FLAT_LEGACY,
+        L.LocationClass.REVIEW,
+    )
+    if cls in lane_locations and any(
+        flat_name.startswith(folder + "-")
+        or lowered.startswith(folder + "-")
+        or (review is not None and review.group(2) == folder)
+        or (rec.branch or "").lower().startswith(folder + "/")
+        for folder in _withdrawn_lane_folders(registry)
+    ):
+        return _Lane(app, tree, rec, "protected", None, None)
     if cls is L.LocationClass.REVIEW:
         m = _REVIEW.match(name)
         pr = int(m.group(1)) if m else None
@@ -740,6 +770,13 @@ def _inspect(
             manifest = data if isinstance(data, dict) else None
         except (OSError, ValueError):
             manifest = None
+    if manifest is not None:
+        withdrawn = _withdrawn_lane_folders(ctx.registry)
+        for key in ("tag", "seat"):
+            raw = manifest.get(key)
+            if isinstance(raw, str) and raw.strip().lower() in withdrawn:
+                f.owner_conflict = raw.strip().lower()
+                return f
     owner = _manifest_seat(manifest, ctx.registry)
     if owner is not None:
         if lane.seat is None and lane.kind == "review":
