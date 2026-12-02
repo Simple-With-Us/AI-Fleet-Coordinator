@@ -230,25 +230,29 @@ struct OperatorPanelView: View {
         }
     }
 
-    /// One dropdown listing every value of a row field; each tap toggles that value and the
-    /// table filters at once.  An empty selection means every value matches.
+    /// One dropdown listing every value of a row field.  Each value is a checkmark toggle,  so a
+    /// tap picks it and a second tap drops it again;  the All row on top clears every pick at
+    /// once.  An empty selection means every value matches.
     private func seatRepoMenu(title: String, options: [String], selected: Binding<Set<String>>) -> some View {
         Menu {
+            Button {
+                selected.wrappedValue.removeAll()
+            } label: {
+                if selected.wrappedValue.isEmpty {
+                    Label("All", systemImage: "checkmark")
+                } else {
+                    Text("All")
+                }
+            }
+            Divider()
             ForEach(options, id: \.self) { option in
                 let label = option.isEmpty ? "No repo" : option
-                Button {
-                    if selected.wrappedValue.contains(option) {
-                        selected.wrappedValue.remove(option)
-                    } else {
-                        selected.wrappedValue.insert(option)
+                Toggle(label, isOn: Binding(
+                    get: { selected.wrappedValue.contains(option) },
+                    set: { picked in
+                        if picked { selected.wrappedValue.insert(option) } else { selected.wrappedValue.remove(option) }
                     }
-                } label: {
-                    if selected.wrappedValue.contains(option) {
-                        Label(label, systemImage: "checkmark")
-                    } else {
-                        Text(label)
-                    }
-                }
+                ))
             }
         } label: {
             Text(selected.wrappedValue.isEmpty ? "\(title): All" : "\(title): \(selected.wrappedValue.count)")
