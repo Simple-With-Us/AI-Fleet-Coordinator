@@ -249,7 +249,7 @@ export const WF_V1_TOOLS = Object.freeze(WF_V1_ACTIONS.filter(action => action !
 const typeOk = (schema, v) => schema.type === 'integer' ? Number.isInteger(v) && v >= schema.minimum && v <= schema.maximum
   : schema.type === 'boolean' ? typeof v === 'boolean'
   : schema.type === 'object' ? validWfV1Args2(schema, v)
-  : schema.type === 'array' ? Array.isArray(v) && v.length >= schema.minItems && v.length <= schema.maxItems && v.every(x => schema.items.type === "object" ? validWfV1Args2(schema.items, x) : typeOk(schema.items, x))
+  : schema.type === 'array' ? Array.isArray(v) && v.length >= (schema.minItems ?? 0) && v.length <= (schema.maxItems ?? Infinity) && v.every(x => schema.items.type === "object" ? validWfV1Args2(schema.items, x) : typeOk(schema.items, x))
   : typeof v === 'string' && (!schema.pattern || new RegExp(schema.pattern).test(v)) && (!schema.enum || schema.enum.includes(v)) &&
     (!schema.minLength || v.length >= schema.minLength) && (!schema.maxLength || v.length <= schema.maxLength);
 function validWfV1Args2(schema, args) {
@@ -320,7 +320,7 @@ const utfBytes=(limit,nonblank=false)=>z.string().refine(v=>(!nonblank||v.trim()
 
 function gitSchema(schema){
  if(schema.type==='object')return z.object(Object.fromEntries(Object.entries(schema.properties).map(([k,v])=>[k,schema.required.includes(k)?gitSchema(v):gitSchema(v).optional()]))).strict();
- if(schema.type==='array')return z.array(gitSchema(schema.items)).min(schema.minItems).max(schema.maxItems);
+ if(schema.type==='array')return z.array(gitSchema(schema.items)).min(schema.minItems ?? 0).max(schema.maxItems ?? Infinity);
  if(schema.type==='integer')return z.number().int().min(schema.minimum).max(schema.maximum);
  if(schema.type==='boolean')return z.boolean();
  let out=z.string();if(schema.minLength)out=out.min(schema.minLength);if(schema.maxLength)out=out.max(schema.maxLength);if(schema.pattern)out=out.regex(new RegExp(schema.pattern));if(schema.enum)out=out.refine(v=>schema.enum.includes(v));return out;
