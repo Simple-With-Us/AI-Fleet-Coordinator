@@ -1458,6 +1458,17 @@ class HookTests(Base):
             self.start("s-0001", source="resume")
         self.assertEqual(self.lookup("s-0001")["project"], "FleetLink")
 
+    def test_a_retried_registration_carries_the_repo_too(self) -> None:
+        flaky = FlakyCalls(self, ops=("register",))
+        at = 1_000_000.0
+        with mock.patch.object(PL, "origin_project", return_value="BotFleet"):
+            self.hook({"hook_event_name": "SessionStart", "session_id": "s-0001", "source": "startup",
+                       "cwd": self.tmp.name}, transport=flaky, now=at)
+            self.assertIsNone(self.lookup("s-0001"))
+            self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "next",
+                       "cwd": self.tmp.name}, transport=Calls(self), now=at + PL.RETRY_SECONDS + 1)
+        self.assertEqual(self.lookup("s-0001")["project"], "BotFleet")
+
     def test_sync_issues_sends_on_change_only_and_reads_an_old_answer_as_taken(self) -> None:
         sent: list[str] = []
 
