@@ -4127,8 +4127,20 @@ class OperatorReadTests(Base):
         return {
             "counts": [["active", 2], ["closed", 5]],
             "rows": [
-                ["CLAUDE", "claude", "mac", "active", "none", self.ISO, self.ISO, "II", 2,
-                 "Port naming follow-ups", "ai-fleet", issues],
+                [
+                    "CLAUDE",
+                    "claude",
+                    "mac",
+                    "active",
+                    "none",
+                    self.ISO,
+                    self.ISO,
+                    "II",
+                    2,
+                    "Port naming follow-ups",
+                    "ai-fleet",
+                    issues,
+                ],
                 ["CODEX", "codex", "server", "active", "code-supported", self.ISO, self.ISO]
                 + [None, None, None, None, None],
             ],
@@ -4756,8 +4768,12 @@ class OperatorFixtureStoreTests(Base):
         secret = " ".join((self.PATH, self.EMAIL, self.VALUE, self.BODY))
         # Titles and projects are ordinary free text (they cross the boundary, sanitized);  the
         # secret soup stays in the columns that must never cross.
-        titles = {"R1": "Port naming follow-ups", "R2": "Exporter minimization", "R3": "",
-                  "R4": "A closed chat"}
+        titles = {
+            "R1": "Port naming follow-ups",
+            "R2": "Exporter minimization",
+            "R3": "",
+            "R4": "A closed chat",
+        }
         projects = {"R1": "ai-fleet", "R2": "", "R3": "personal", "R4": "ai-fleet"}
         sessions = (
             # record, seat, platform, host, state, wake, registered, last seen, closed
@@ -4811,8 +4827,20 @@ class OperatorFixtureStoreTests(Base):
         conn.close()
         return path
 
-    def session(self, letter, generation, seat, platform, host, wake, registered, seen, issues,
-                title=None, project=None):
+    def session(
+        self,
+        letter,
+        generation,
+        seat,
+        platform,
+        host,
+        wake,
+        registered,
+        seen,
+        issues,
+        title=None,
+        project=None,
+    ):
         return {
             "letter": letter,
             "generation": generation,
@@ -6487,8 +6515,20 @@ class TestWakeTests(Base):
         return {
             "counts": [["active", len(listed)], ["closed", 0]],
             "rows": [
-                [seat, "claude", host, "active", "none", self.ISO, self.ISO, letter, gen,
-                 None, None, "[]"]
+                [
+                    seat,
+                    "claude",
+                    host,
+                    "active",
+                    "none",
+                    self.ISO,
+                    self.ISO,
+                    letter,
+                    gen,
+                    None,
+                    None,
+                    "[]",
+                ]
                 for seat, host, letter, gen in listed
             ],
         }
