@@ -501,7 +501,7 @@ Widgets read the signed widget summary (place words and counts, no names or path
 
 | Class | Actions | On iOS |
 | --- | --- | --- |
-| Read request to the Mac (M1, M3) | Ask The Mac Now, Seats refresh;  from M3 Apps & Work, Controls and recall refreshes | One tap, device-signed, budgets above.  |
+| Read request to the Mac (M1, M3) | Check The Mac Now, Seats refresh;  from M3 Apps & Work, Controls and recall refreshes | One tap, device-signed, budgets above.  |
 | Read on the server (M5) | Check The Server Now probe, `seat-inventory`, `update-status` | One tap;  the helper forces `--plan` and rate-limits it.  |
 | Read with sensitive text (M5) | `server logs UNIT` | Face ID, approval checked by the helper;  sealed, never cached.  |
 | Change on the server (M5) | Start, Stop, Restart, Redeploy, Run Update, one resource field | Face ID;  the helper plans, checks the approval and window before its lock and the nonce and plan hash under it, and signs the result.  Stop and Redeploy get a second tap (Question 5.5).  |
