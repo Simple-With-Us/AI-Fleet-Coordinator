@@ -49,11 +49,43 @@ from datetime import UTC, datetime
 from . import detect, events, github_read, messages, wakes
 from .operator_pr_origin import hold_label
 
-
 # Relay seat slug -> wake-router seat tag.  There is NO default and NO
 # derivation:  the mapping is deploy-time config (RA_SEAT_MAP_JSON), because a
 # derived tag is a guess about identity, and an unmapped seat is held, never
 # guessed.
+#: Relay seats that have no native session (no letter, no wake platform), so no router wake can
+#: reach them (the session-id exempt seats, session_ids.py EXEMPT_SEATS).  Any other seat with no
+#: router mapping, or whose PR has no native origin, falls back to the same route, so no seat is
+#: silently held.  Their review alerts are ONE Side-Chats @mention of the seat's own bot, posted
+#: by the existing Operator message path, with no router submit.  A fixed code-reviewed set,
+#: not a setting:  a seat joins it only through a reviewed change here.
+MENTION_ONLY_SEATS = frozenset({"ECHO", "GROK-BOT", "JET", "JET-CHAT", "MA", "WISE"})
+MENTION_ONLY_PLATFORM = "instinct"
+
+
+#: Binder holds that mean this PR can never get a native wake (permanent, not transient).
+MENTION_FALLBACK_HOLDS = frozenset({"no-native-origin", "unknown-authenticated-seat"})
+
+
+def is_mention_only(owner, seat_map=None) -> bool:
+    slug = str((owner or {}).get("seat") or "")
+    if slug.upper() in MENTION_ONLY_SEATS:
+        return True
+    return seat_map is not None and bool(slug) and not seat_for(slug, seat_map)
+
+
+def mention_origin(owner, seat_map=None) -> dict:
+    """The fixed destination envelope for a mention-only seat (no session claim exists)."""
+    slug = str(owner["seat"])
+    return {
+        "seat": (seat_for(slug, seat_map or {}) or slug).upper(),
+        "platform": MENTION_ONLY_PLATFORM,
+        "verified_host": MENTION_ONLY_PLATFORM,
+        "profile_scope": MENTION_ONLY_PLATFORM,
+        "session": "mention-only",
+    }
+
+
 def seat_map_from(env) -> dict:
     raw = str(env.get("RA_SEAT_MAP_JSON") or "").strip()
     if not raw:
@@ -277,6 +309,7 @@ class AlertService:
         self.message_poster = message_poster
         self.binding_holds = {}
         self.bound_this_cycle = set()
+        self.mention_this_cycle = set()
         self.origins_this_cycle = {}
         self.owner_provider = owner_provider
         self.origin_binder = origin_binder
@@ -308,6 +341,7 @@ class AlertService:
         if self.gate_seat:
             self.router.check_require_pr_support(self.gate_seat, probe_id=str(int(self.clock())))
         self.bound_this_cycle = set()
+        self.mention_this_cycle = set()
         self.origins_this_cycle = {}
         self.binding_holds = {}
         owners = self.owner_provider() if self.owner_provider else load_owner_rows(self.owners_path)
@@ -316,7 +350,13 @@ class AlertService:
             if repo not in self.repos:
                 continue
             counts["prs"] += 1
-            if self.origin_binder is not None:
+            if is_mention_only(row, self.seat_map):
+                # No native session to bind:  the row is the authenticated relay creation
+                # record, and the only effect is the Side-Chats mention of that seat's bot.
+                self.origins_this_cycle[(repo, number)] = mention_origin(row, self.seat_map)
+                self.bound_this_cycle.add((repo, number))
+                self.mention_this_cycle.add((repo, number))
+            elif self.origin_binder is not None:
                 try:
                     if self.cancelled():
                         continue
@@ -324,12 +364,18 @@ class AlertService:
                     self.origins_this_cycle[(repo, number)] = origin
                     self.bound_this_cycle.add((repo, number))
                 except Exception as exc:
-                    if len(self.binding_holds) < 1000:
-                        self.binding_holds[repo + "#" + str(number)] = hold_label(exc)
-                    # No cursor advances while binding is unavailable. A later
-                    # cycle resumes from the original event watermark.
-                    counts["held"] += 1
-                    continue
+                    if str(exc) in MENTION_FALLBACK_HOLDS and row.get("seat"):
+                        # Permanent: this PR can never get a native wake, so alert by mention.
+                        self.origins_this_cycle[(repo, number)] = mention_origin(row, self.seat_map)
+                        self.bound_this_cycle.add((repo, number))
+                        self.mention_this_cycle.add((repo, number))
+                    else:
+                        if len(self.binding_holds) < 1000:
+                            self.binding_holds[repo + "#" + str(number)] = hold_label(exc)
+                        # No cursor advances while binding is unavailable. A later
+                        # cycle resumes from the original event watermark.
+                        counts["held"] += 1
+                        continue
             try:
                 pr = self.gh.pull(repo, number)
                 if str(pr.get("state") or "") != "open":
@@ -417,6 +463,9 @@ class AlertService:
         repo, number = event["repo"], event["number"]
         if not self._effects_allowed(event["repo"], event["number"]):
             return
+        if is_mention_only(owner, self.seat_map) or (repo, number) in self.mention_this_cycle:
+            self._dispatch_mention(owner, event, link, counts)
+            return
         session = str(owner.get("origin_session_claim") or "")
         letter = str(owner.get("origin_letter_claim") or "")
         generation = owner.get("origin_generation_claim")
@@ -491,6 +540,30 @@ class AlertService:
             counts["held"] += 1
         self.store.append(base)
 
+    def _dispatch_mention(self, owner: dict, event: dict, link: str, counts: dict) -> None:
+        """Mention-only seat:  post the one Side-Chats message, then the event is delivered."""
+        base = dict(
+            event,
+            epoch=0,
+            status="held",
+            wake_id=None,
+            reason=None,
+            message_id=event.get("message_id"),
+            link=link or event.get("link") or "",
+        )
+        if type(base.get("message_id")) is int and base["message_id"] > 0:
+            self._finish(base, "delivered", None)
+            counts["delivered"] += 1
+            return
+        if self.message_poster is None:
+            base["reason"] = "operator-message-unconfigured"
+            self.store.append(base)
+            counts["held"] += 1
+            return
+        base.update(status="message-pending")
+        self.store.append(base)
+        self._post_message(owner, base, counts)
+
     def _settle(self, counts: dict, owners: list) -> None:
         now = self.clock()
         for pending in self.store.pending():
@@ -503,7 +576,7 @@ class AlertService:
                 continue
             owner = self._owner_row(owners, pending["repo"], pending["number"])
             owner_seat = seat_for(str((owner or {}).get("seat") or ""), self.seat_map)
-            if not owner_seat:
+            if not owner_seat and not is_mention_only(owner, self.seat_map):
                 continue
             age = now - self._row_epoch_seconds(row)
             if row["status"] in events.MESSAGE_PENDING:
