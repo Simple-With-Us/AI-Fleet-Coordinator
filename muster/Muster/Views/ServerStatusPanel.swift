@@ -135,7 +135,7 @@ struct ServerStatusPanel: View {
     /// What to do when the report is not current:  the next step in words,  the job that copies
     /// the report and when it next runs,  and the two actions the menu offers for the same
     /// state.  Fetch plans a restart of the doctor on this Mac,  which asks the server for its
-    /// report;  Ask The Server Now changes nothing and only tries the connection.
+    /// report;  Check The Server Now changes nothing and only tries the connection.
     @ViewBuilder
     private func nextStep(_ reach: ServerReach) -> some View {
         if let sentence = ServerNextStep.sentence(reach) {
@@ -151,7 +151,7 @@ struct ServerStatusPanel: View {
                 }
                 HStack(spacing: 8) {
                     if reach.offersFetch {
-                        Button("Fetch From The Server Again\u{2026}") {
+                        Button("Fetch The Server's Report Again\u{2026}") {
                             router.plan(.macAgent(verb: .restart, label: OpsNames.fetchAgentLabel))
                         }
                         .disabled(router.isBusy)
@@ -160,11 +160,11 @@ struct ServerStatusPanel: View {
                     if Self.offersAsk(reach) {
                         if watch.isAsking {
                             ProgressView().controlSize(.small)
-                            Text("Asking the server\u{2026}")
+                            Text("Checking the server\u{2026}")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         } else {
-                            Button("Ask The Server Now") { watch.askServer() }
+                            Button("Check The Server Now") { watch.askServer() }
                                 .help("Tries the read-only route to the server.\u{00A0} It changes nothing.")
                         }
                     }
@@ -183,7 +183,7 @@ struct ServerStatusPanel: View {
         }
     }
 
-    /// Ask The Server Now helps only where the question is whether the server answers.
+    /// Check The Server Now helps only where the question is whether the server answers.
     private static func offersAsk(_ reach: ServerReach) -> Bool {
         switch reach {
         case .fetchStopped, .unreachable: return true

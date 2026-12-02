@@ -215,7 +215,7 @@ final class MachineStatusTests: XCTestCase {
                 Start On The Mac\u{2026}
                 Restart On The Mac\u{2026}
         Seat Setup:  no red or drifted cells
-        Check The Mac Again
+        Check The Mac Now
         ----------
         The Server
         Report from 2:45 PM, copied at 2:46 PM
@@ -231,7 +231,7 @@ final class MachineStatusTests: XCTestCase {
                 Restart On The Server\u{2026}
                 Read Logs On The Server\u{2026}
         Open Server Status
-        Ask The Server Now
+        Check The Server Now
         ----------
         Open Muster
         Launch Muster At Login
@@ -432,8 +432,8 @@ final class MachineStatusTests: XCTestCase {
             "The Mac stopped fetching the server's report.\u{00A0} Last fetch at 11:02 AM.",
             "Last report from 10:45 AM, so it is not current.\u{00A0} Whether the server is up is not known.",
             "Timers On The Server:  not known",
-            "Fetch From The Server Again\u{2026}",
-            "Ask The Server Now",
+            "Fetch The Server's Report Again\u{2026}",
+            "Check The Server Now",
         ])
         XCTAssertEqual(menu.barTitle(short: false), "Mac 1 \u{00B7} Server ?")
         XCTAssertTrue(actions(in: menu.server.items).isEmpty)
@@ -447,7 +447,7 @@ final class MachineStatusTests: XCTestCase {
         assertLines(menu, contain: [
             "The Mac could not reach the server at 2:45 PM.\u{00A0} Last report from 2:30 PM, so it is not current.",
             "Timers On The Server:  not known",
-            "Fetch From The Server Again\u{2026}",
+            "Fetch The Server's Report Again\u{2026}",
         ])
         XCTAssertEqual(menu.barTitle(short: false), "Mac OK \u{00B7} Server ?")
         XCTAssertTrue(actions(in: menu.server.items).isEmpty)
@@ -461,8 +461,8 @@ final class MachineStatusTests: XCTestCase {
         assertLines(menu, contain: [
             "Reached at 2:45 PM, but its report stopped at 1:02 PM.",
             "Restart Server Report Timer On The Server\u{2026}",
-            "Read Its Logs On The Server\u{2026}",
-            "Ask The Server Now",
+            "Read Logs On The Server\u{2026}",
+            "Check The Server Now",
         ])
         XCTAssertEqual(menu.barTitle(short: false), "Mac OK \u{00B7} Server 1")
         XCTAssertEqual(actions(in: menu.server.items).map(\.route), [
@@ -473,7 +473,7 @@ final class MachineStatusTests: XCTestCase {
 
     func testNoReportOnTheMacIsNotKnownAndOffersAFetch() throws {
         let menu = MachineMenu(inputs(status: missingStatus(), tools: try toolsReading()))
-        assertLines(menu, contain: ["No server report on the Mac yet.", "Fetch From The Server Again\u{2026}"])
+        assertLines(menu, contain: ["No server report on the Mac yet.", "Fetch The Server's Report Again\u{2026}"])
         XCTAssertEqual(menu.server.health, .notKnown)
         XCTAssertTrue(actions(in: menu.server.items).isEmpty)
     }
@@ -495,7 +495,7 @@ final class MachineStatusTests: XCTestCase {
     func testAReportThatDidNotComeFromTheServerIsRefusedAndOffersAFetch() throws {
         let menu = MachineMenu(inputs(status: try statusReading(hostRole: "mac"), tools: try toolsReading()))
         // The doctor's next fetch writes the server's own report over the wrong file.
-        assertLines(menu, contain: ["This report did not come from the server.", "Fetch From The Server Again\u{2026}"])
+        assertLines(menu, contain: ["This report did not come from the server.", "Fetch The Server's Report Again\u{2026}"])
         XCTAssertEqual(menu.server.health, .notKnown)
         XCTAssertTrue(actions(in: menu.server.items).isEmpty)
     }

@@ -114,6 +114,50 @@ final class PanelSnapshotTests: XCTestCase {
         }
     }
 
+    /// The menu behind the menu bar item,  with the seeded stores,  in light and dark:
+    /// the words the owner reads in the dropdown are the words this renders.
+    func test_menubar_content_light_and_dark() throws {
+        let output = ProcessInfo.processInfo.environment["MUSTER_PANEL_SNAPSHOT_DIR"]
+            .map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let stores = try makeStores()
+        for dark in [false, true] {
+            let content = DriftMenuBarContent()
+                .environmentObject(stores.store)
+                .environmentObject(stores.monitor)
+                .environmentObject(stores.admin)
+                .environmentObject(stores.router)
+                .environmentObject(stores.watch)
+                .padding(8)
+                .frame(width: 380, height: 660, alignment: .topLeading)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .environment(\.colorScheme, dark ? .dark : .light)
+            let hosting = NSHostingView(rootView: content)
+            let frame = NSRect(x: 0, y: 0, width: 380, height: 660)
+            let window = NSWindow(contentRect: frame.offsetBy(dx: Self.offscreen, dy: Self.offscreen),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.alphaValue = 0
+            window.ignoresMouseEvents = true
+            window.hasShadow = false
+            defer { window.contentView = nil; window.orderOut(nil); window.close() }
+            window.contentView = hosting
+            window.setContentSize(frame.size)
+            hosting.frame = frame
+            window.orderBack(nil)
+            window.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(Self.settle))
+            window.layoutIfNeeded()
+            hosting.layoutSubtreeIfNeeded()
+            hosting.displayIfNeeded()
+            let bitmap = try XCTUnwrap(Self.capture(hosting, in: window, appearance: window.appearance))
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            XCTAssertGreaterThan(png.count, 5000)
+            try png.write(to: output.appendingPathComponent("menubar-\(dark ? "dark" : "light").png"))
+        }
+    }
+
     /// The operator panel's seats table, with its seeded sample store, at a height that shows
     /// the rows:  the per-destination PNGs are one window tall, and the table's rows sit below
     /// that fold.  The PNGs are sample data, never the live fleet.
