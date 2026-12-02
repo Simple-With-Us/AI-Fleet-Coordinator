@@ -24,7 +24,8 @@ class PackageTests(unittest.TestCase):
     def test_names(self):
         self.assertEqual(B.transaction_name(None)[0], "provenance-patch-scan-allow-1130")
         self.assertEqual(
-            B.transaction_name("provenance-patch-scan-allow-1130-a01")[0], "provenance-patch-scan-allow-1130-a01"
+            B.transaction_name("provenance-patch-scan-allow-1130-a01")[0],
+            "provenance-patch-scan-allow-1130-a01",
         )
         for name in ["../escape", "provenance-patch-scan-allow-1130-a1"]:
             with self.subTest(name=name), self.assertRaises(ValueError):
