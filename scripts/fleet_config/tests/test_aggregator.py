@@ -591,9 +591,9 @@ class AggregatorTests(unittest.TestCase):
         self.assertEqual(len(notes), 1)
         self.assertIn("exited 1", notes[0])
 
-    def test_the_default_doctor_command_skips_the_registry(self):
+    def test_the_default_doctor_command_keeps_the_registry(self):
         commands = dict(aggregator.DOCTOR_COMMANDS)
-        self.assertIn("--no-registry", commands["fleet-tools"])
+        self.assertNotIn("--no-registry", commands["fleet-tools"])
 
     def test_a_doctor_that_cannot_run_is_a_note_and_not_a_crash(self):
         import tempfile
