@@ -90,6 +90,58 @@ class MentionOnlySeat(unittest.TestCase):
             svc.cycle()
             self.assertEqual(svc.store.held()[0]["reason"], "operator-message-unconfigured")
 
+    def test_every_exempt_seat_and_any_unmapped_seat_uses_the_mention_route(self):
+        from review_alerts import service
+
+        for slug in ("ECHO", "GROK-BOT", "JET", "JET-CHAT", "MA", "WISE", "wise", "ma"):
+            self.assertTrue(service.is_mention_only({"seat": slug}), slug)
+        self.assertTrue(service.is_mention_only({"seat": "newseat"}, {"claude": "CLAUDE"}))
+        self.assertFalse(service.is_mention_only({"seat": "claude"}, {"claude": "CLAUDE"}))
+
+    def test_exempt_seats_match_session_ids(self):
+        import pathlib
+        import re
+
+        from review_alerts import service
+
+        src = (pathlib.Path(__file__).parents[2] / "simple_tools" / "session_ids.py").read_text()
+        listed = re.search(r"EXEMPT_SEATS = \[(.*?)\]", src).group(1)
+        self.assertEqual(set(re.findall(r'"([^"]+)"', listed)), set(service.MENTION_ONLY_SEATS))
+
+    def test_mapped_seat_with_no_native_origin_falls_back_to_mention(self):
+        from review_alerts.operator_pr_origin import Held
+
+        poster = mock.Mock(return_value=902)
+        with tempfile.TemporaryDirectory() as directory:
+            svc = self.service(
+                directory,
+                fixtures.claimed_owner(origin_session_claim=None),
+                fixtures.FakeRead(reviews=[fixtures.kody_review(50)]),
+                poster,
+            )
+            svc.origin_binder = mock.Mock(side_effect=Held("no-native-origin"))
+            svc.owners_path = svc.owners_path
+            svc.cycle()
+            svc.gh = fixtures.FakeRead(reviews=[fixtures.kody_review(50), fixtures.kody_review(51)])
+            svc.cycle()
+            poster.assert_called_once()
+            self.assertEqual(svc.router.submitted, [])
+
+    def test_transient_binder_hold_still_holds_and_does_not_mention(self):
+        from review_alerts.operator_pr_origin import Held
+
+        poster = mock.Mock(return_value=903)
+        with tempfile.TemporaryDirectory() as directory:
+            svc = self.service(
+                directory,
+                fixtures.claimed_owner(),
+                fixtures.FakeRead(reviews=[fixtures.kody_review(50)]),
+                poster,
+            )
+            svc.origin_binder = mock.Mock(side_effect=Held("registry-unavailable"))
+            self.assertEqual(svc.cycle()["held"], 1)
+            poster.assert_not_called()
+
     def test_other_seats_still_need_native_origin(self):
         self.assertFalse(
             __import__("review_alerts.service", fromlist=["x"]).is_mention_only({"seat": "claude"})

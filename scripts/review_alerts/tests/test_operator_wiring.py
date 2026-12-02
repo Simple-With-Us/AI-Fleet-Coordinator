@@ -335,7 +335,7 @@ class HoldLabels(unittest.TestCase):
         from review_alerts import operator_pr_origin
 
         with tempfile.TemporaryDirectory() as d:
-            bind = mock.Mock(side_effect=operator_pr_origin.Held("no-native-origin"))
+            bind = mock.Mock(side_effect=operator_pr_origin.Held("registry-unavailable"))
             runner = service.AlertService(
                 events.EventStore(str(Path(d) / "events.jsonl")),
                 FakeRead(reviews=[kody_review(51)]),
@@ -351,7 +351,7 @@ class HoldLabels(unittest.TestCase):
             self.assertEqual(runner.cycle()["held"], 1)
             self.assertEqual(
                 runner.status_snapshot()["binding_holds"][REPO + "#7"],
-                "Held:no-native-origin",
+                "Held:registry-unavailable",
             )
 
     def test_cycle_records_only_class_name_for_unknown_hold_text(self):
