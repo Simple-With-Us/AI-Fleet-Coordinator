@@ -133,7 +133,12 @@ def private_text(path, uid, maximum=8192):
 
 
 class InfisicalStore:
-    """Only the dedicated folder token is accepted; ambient auth is never consulted."""
+    """Only the dedicated folder token is accepted; ambient auth is never consulted.
+
+    The token is this consumer's own grant,  and this consumer writes as well as reads,
+    so reads verify the full read+write grant:  a read-only check would refuse the very
+    credential this store must hold (and did,  leaving Muster's resource controls locked).
+    """
 
     def __init__(self, ctx):
         import fleet_infisical as core
@@ -150,7 +155,9 @@ class InfisicalStore:
 
     def get(self):
         try:
-            return json.loads(self.core.fetch_verified(KEY, FOLDER, self.env, token=self.token))
+            return json.loads(
+                self.core.fetch_verified(KEY, FOLDER, self.env, token=self.token, writer=True)
+            )
         except Exception:
             raise Failed("the resource policy could not be read from its verified source") from None
 
