@@ -31,6 +31,7 @@ struct FleetServicesPanel: View {
                     .font(.callout)
                 }
                 serverCard
+                musterCard
                 reconcilerLine
                 if let problem = admin.ownerStopProblem {
                     problemBox(problem, heading: "Muster Cannot Keep Your Stops")
@@ -136,7 +137,19 @@ struct FleetServicesPanel: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Divider()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.08))
+        .cornerRadius(10)
+    }
+
+    /// Muster's own row.  Launch Muster At Login is a Muster setting,  not a BotFleet Server
+    /// control,  so it sits in its own card rather than inside the server's.
+    private var musterCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Muster")
+                .font(.headline)
             Toggle("Launch Muster At Login", isOn: Binding(
                 get: { admin.launchesAtLogin },
                 set: { admin.setLaunchesAtLogin($0) }
