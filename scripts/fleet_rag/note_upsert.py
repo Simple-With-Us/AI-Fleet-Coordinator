@@ -21,7 +21,7 @@ from typing import Any
 from . import core, ingest, sources
 from .core import FleetRagError, content_hash, eprint, now_ms
 from .ingest import STATE_PATH, IngestLock, IngestLocked, load_state, process_group
-from .notes_export import html_to_text, strip_title_line
+from .notes_export import NotesUnavailable, html_to_text, strip_title_line
 
 MIN_BODY = 20  # matches iter_apple_notes
 DEFAULT_LOCK_TIMEOUT_S = 120.0  # wait for nightly ingest.lock before deferring (AFC-685)
@@ -198,7 +198,14 @@ def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None, 
     reader = read_current_coding_note if read_current is None else read_current
 
     def validated_snapshot(doc_id):
-        snapshot = reader(doc_id)
+        try:
+            snapshot = reader(doc_id)
+        except NotesUnavailable as error:
+            if str(error) != "coding-note-not-in-coding":
+                raise
+            # The outbox counts these reads in a row and retires the record after
+            # note_outbox.GONE_AFTER_READS of them (AFC-940).
+            raise note_outbox.DeliveryError("retryable", "note-not-in-coding") from None
         if (
             not isinstance(snapshot, dict)
             or not all(
