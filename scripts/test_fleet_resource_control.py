@@ -378,6 +378,7 @@ class BrokerTests(unittest.TestCase):
             self.assertEqual(store.get(), policy())
             self.assertEqual(get.call_args.args[:2], (r.KEY, r.FOLDER))
             self.assertEqual(get.call_args.kwargs["token"], "dedicated-test-token")
+            self.assertIs(get.call_args.kwargs["writer"], True)
         for status in (0, 400, 404, 500):
             calls = []
 
@@ -396,6 +397,14 @@ class BrokerTests(unittest.TestCase):
             )
             self.assertEqual(args[3]["environment"], "prod")
             self.assertNotIn("If-Match", args[3])
+
+    def test_an_unreadable_policy_is_failed_without_naming_the_cause(self):
+        self.credentials()
+        store = r.InfisicalStore(self.ctx)
+        for outcome in (ValueError("bad"), OSError("down")):
+            with mock.patch.object(store.core, "fetch_verified", side_effect=outcome):
+                with self.assertRaises(r.Failed):
+                    store.get()
 
     def answer_through_real_store(self, outcome):
         """Drive handle() through InfisicalStore.save with only the HTTP client mocked."""
