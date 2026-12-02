@@ -161,6 +161,8 @@ That writes `enabled` false and does not bootstrap.  Confirm the config, then t
 
 `remote_root` is the parent.  `FLEET_RAG_MIRROR` on the server is `<remote_root>/current`.
 
+The agent's program is `/bin/sh`, which execs the interpreter (AFC-939).  Homebrew's Python is signed ad hoc, and launchd keeps a code requirement pinned to the exact interpreter binary it saw for a program like that:  the Dec 1, 2026 run failed to spawn with `OS_REASON_CODESIGNING` the night after a Homebrew Python upgrade.  Apple's `/bin/sh` carries no pin.  To move a loaded agent to a new template, boot it out first (`launchctl bootout gui/$(id -u)/com.jay.fleet-rag-mirror`), because `--enable` bootstraps and a loaded label refuses a second bootstrap.  Rerun the installer with the values the live `mirror.json` already holds, and with `--enable` when that file says `enabled` true:  the installer always rewrites `mirror.json`, and without `--enable` it writes `enabled` false, which turns the nightly push off.
+
 ## Roll back
 
 Server: set `FLEET_RAG_NIGHTLY=0`.  The next start exits 0 before any ingest.  To unload the timer:
