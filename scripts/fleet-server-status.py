@@ -1925,6 +1925,51 @@ def allowlist_unit_names(control):
     return names
 
 
+# The allowlisted updates whose component is a checkout of this repo,  keyed by the
+# allowlist's name for the update,  with the upstream name the app shows and the ref the
+# count is taken against.  An update not named here has no defined upstream,  so the
+# report carries no behind count for it.
+UPDATE_CHECKOUTS = {
+    "fleet-cli": ("origin/main", INTENT_REF),
+}
+
+
+def collect_updates(control=DEFAULT_CONTROL, git=git_output):
+    """One row per allowlisted update:  its name,  unit and scope as the allowlist names
+    them,  and,  for a component whose checkout and upstream are defined,  how many
+    commits the checkout trails the upstream.
+
+    The count is against the last fetch this host made (the updater's own timer
+    fetches);  nothing here fetches.  A count git could not take is None,  never a zero,
+    and an update with no defined upstream carries no count at all.
+    """
+    server = control_server_section(control) or {}
+    entries = server.get("updates")
+    rows = []
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("name")
+        unit = entry.get("unit")
+        scope = entry.get("scope")
+        if not all(isinstance(value, str) for value in (name, unit, scope)):
+            continue
+        row = {"name": name, "unit": unit, "scope": scope}
+        if name in UPDATE_CHECKOUTS:
+            upstream, ref = UPDATE_CHECKOUTS[name]
+            row["upstream"] = upstream
+            answer = git(SOURCE_ROOT, ["rev-list", "--count", "HEAD.." + ref])
+            behind = None
+            if answer is not None and answer[0] == 0:
+                try:
+                    behind = int(answer[1].strip())
+                except ValueError:
+                    behind = None
+            row["commitsBehind"] = behind
+        rows.append(row)
+    return rows
+
+
 def installed_unit_files(units, run_command=run):
     """[(unit, scope, kind, path)] for the files systemd loaded each unit from,  in both scopes.
 
@@ -2304,6 +2349,7 @@ def build_report(
     process_sample_seconds=None,
     platform=None,
     host_config=None,
+    updates=None,
 ):
     """The report,  as Muster reads it.
 
@@ -2367,6 +2413,8 @@ def build_report(
         document["resourcePolicy"] = resource_policy
     if host_config is not None:
         document["hostConfig"] = host_config
+    if updates is not None:
+        document["updates"] = updates
     return document
 
 
@@ -2554,6 +2602,7 @@ def main(argv=None, run_command=run, proc=Path("/proc")):
         previous_resources(snapshot),
         host_metrics=collect_host_metrics(proc=proc, reboot_flag=REBOOT_FLAG),
         services=services,
+        updates=collect_updates(args.control),
         files_summary=summarize_files(found, args.file_limit, files.cut),
         resource_policy=collect_resource_policy(),
         can_redeploy=redeploy_allowed(args.control),
