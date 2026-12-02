@@ -894,6 +894,42 @@ class DecideTests(unittest.TestCase):
 # --------------------------------------------------------------------------- prune in a real world
 
 
+class WithdrawnLaneTests(WorldCase):
+    def test_withdrawn_lanes_are_not_reclassified_or_removed_by_cleanup(self) -> None:
+        registry = json.loads(json.dumps(REGISTRY_DATA))
+        registry["seats"].append({
+            "tag": "CURSOR", "worktreeSuffix": "cursor", "branchPrefixes": ["cursor/"],
+        })
+        registry["seats"].append({
+            "tag": "GROK-BOT", "worktreeSuffix": "cursor", "branchPrefixes": [],
+        })
+        apps = registry["seatApps"] = {
+            "extraSeats": {"JET-CHAT": "chatgpt", "OPERATOR": "operator"},
+            "laneFolders": {"GROK-BOT": "grok-bot", "JET-CHAT": "jet-chat", "OPERATOR": "operator"},
+        }
+        path = Path(self.w.env["FLEET_APPS_JSON"])
+        path.write_text(json.dumps(registry), encoding="utf-8")
+        lanes = [self.w.new_lane("legacy", seat=seat) for seat in apps["laneFolders"]]
+        cursor = self.w.new_lane("keep-separate", seat="CURSOR")
+        self.w.commit(cursor)
+        apps["laneFolders"] = {}
+        path.write_text(json.dumps(registry), encoding="utf-8")
+        refused = self.w.run("retire", str(lanes[0]), env={"AGENT_SEAT": "CURSOR"})
+        self.assertEqual(refused.rc, 64, refused.err)
+        scoped = self.w.run("prune", "--apply", "--json", env={"AGENT_SEAT": "CURSOR"}, clock=MUCH_LATER)
+        self.assertEqual(scoped.rc, 0, scoped.err)
+        for lane in lanes:
+            self.assertNotIn(lane.name, scoped.out)
+        all_seats = self.w.run("prune", "--all-seats", "--apply", "--json", clock=MUCH_LATER)
+        self.assertEqual(all_seats.rc, 0, all_seats.err)
+        for lane in lanes:
+            row = all_seats.row(lane.name)
+            self.assertEqual(row["kind"], "protected")
+            self.assertEqual(row["action"], "keep")
+            self.assertTrue(lane.exists())
+        self.assertTrue(cursor.exists(), "unmerged Cursor checkout stays separate")
+
+
 class PruneTests(WorldCase):
     def test_a_merged_sweep_lane_is_removable_and_the_dry_run_changes_nothing(
         self,

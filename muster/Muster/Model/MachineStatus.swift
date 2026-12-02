@@ -64,7 +64,7 @@ enum ServerReach: Equatable {
     }
 }
 
-/// What came of the last Ask The Server Now.
+/// What came of the last Check The Server Now.
 struct ServerAskResult: Equatable {
     let answered: Bool
     let at: Date
@@ -81,7 +81,7 @@ enum MenuCommand: Equatable {
     case openComplianceGrid
     case openMuster
     case askServer
-    /// Fetch From The Server Again:  it runs on the Mac and asks the server for its report.
+    /// Fetch The Server's Report Again:  it runs on the Mac and asks the server for its report.
     case fetchFromServer
 }
 
@@ -287,7 +287,7 @@ enum MachineMenuCopy {
         }
 
         items.append(seatItem(inputs))
-        items.append(.command(title: "Check The Mac Again", .checkMac))
+        items.append(.command(title: "Check The Mac Now", .checkMac))
 
         let agentProblems = macAgents.filter { $0.state == .drift }.count
         let health = macHealth(inputs, problems: problems.count + agentProblems, fetchStopped: fetchStopped,
@@ -529,11 +529,11 @@ enum MachineMenuCopy {
         items.append(.command(title: "Open Server Status", .openServerStatus))
         // Server Status offers the same fetch from the same rule (`ServerReach.offersFetch`).
         if reach.offersFetch {
-            items.append(.command(title: "Fetch From The Server Again\u{2026}", .fetchFromServer))
+            items.append(.command(title: "Fetch The Server's Report Again\u{2026}", .fetchFromServer))
         }
         items.append(inputs.isAsking
-            ? .line("Asking the server\u{2026}")
-            : .command(title: "Ask The Server Now", .askServer))
+            ? .line("Checking the server\u{2026}")
+            : .command(title: "Check The Server Now", .askServer))
         return ServerPlaceSummary(reach: reach, health: health, items: items)
     }
 
@@ -565,7 +565,7 @@ enum MachineMenuCopy {
                                             word: "Restart \(OpsNames.unitTitle(unit))")))
         }
         if !verbs.isEmpty {
-            items.append(.action(unitAction(.logs(unit: unit), word: "Read Its Logs")))
+            items.append(.action(unitAction(.logs(unit: unit), word: "Read Logs")))
         }
         return items
     }

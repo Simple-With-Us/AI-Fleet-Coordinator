@@ -4127,8 +4127,20 @@ class OperatorReadTests(Base):
         return {
             "counts": [["active", 2], ["closed", 5]],
             "rows": [
-                ["CLAUDE", "claude", "mac", "active", "none", self.ISO, self.ISO, "II", 2,
-                 "Port naming follow-ups", "ai-fleet", issues],
+                [
+                    "CLAUDE",
+                    "claude",
+                    "mac",
+                    "active",
+                    "none",
+                    self.ISO,
+                    self.ISO,
+                    "II",
+                    2,
+                    "Port naming follow-ups",
+                    "ai-fleet",
+                    issues,
+                ],
                 ["CODEX", "codex", "server", "active", "code-supported", self.ISO, self.ISO]
                 + [None, None, None, None, None],
             ],
@@ -4756,8 +4768,12 @@ class OperatorFixtureStoreTests(Base):
         secret = " ".join((self.PATH, self.EMAIL, self.VALUE, self.BODY))
         # Titles and projects are ordinary free text (they cross the boundary, sanitized);  the
         # secret soup stays in the columns that must never cross.
-        titles = {"R1": "Port naming follow-ups", "R2": "Exporter minimization", "R3": "",
-                  "R4": "A closed chat"}
+        titles = {
+            "R1": "Port naming follow-ups",
+            "R2": "Exporter minimization",
+            "R3": "",
+            "R4": "A closed chat",
+        }
         projects = {"R1": "ai-fleet", "R2": "", "R3": "personal", "R4": "ai-fleet"}
         sessions = (
             # record, seat, platform, host, state, wake, registered, last seen, closed
@@ -4811,8 +4827,20 @@ class OperatorFixtureStoreTests(Base):
         conn.close()
         return path
 
-    def session(self, letter, generation, seat, platform, host, wake, registered, seen, issues,
-                title=None, project=None):
+    def session(
+        self,
+        letter,
+        generation,
+        seat,
+        platform,
+        host,
+        wake,
+        registered,
+        seen,
+        issues,
+        title=None,
+        project=None,
+    ):
         return {
             "letter": letter,
             "generation": generation,
@@ -5895,17 +5923,32 @@ class LogsUnitTests(Base):
     def test_the_repo_allowlists_timers_read_the_service_each_one_starts(self):
         config = foc.load_config()
         timers = [unit for unit in config["units"] if unit.endswith(".timer")]
-        self.assertEqual(set(timers), {"fleet-server-status.timer", "fleet-cli-git-update.timer"})
+        self.assertEqual(
+            set(timers),
+            {
+                "fleet-server-status.timer",
+                "fleet-cli-git-update.timer",
+                "ct-deploy-guard.timer",
+                "lane-auto-retire.timer",
+            },
+        )
         document = json.loads(Path(HERE, "fleet-ops-control.json").read_text())
         self.assertFalse([row for row in document["server"]["units"] if "logsUnit" in row])
+        # Two of the timers are tracked in this repo, so their shipped files pin the service
+        # each one starts.  The other two are host-only units (deploy/hetzner/manifest.toml
+        # gaps SRV-S10 and SRV-S11):  no unit file is tracked for them, and the derivation
+        # rests on the same-name service each one starts on the host, verified there on
+        # 2026-12-02.
+        tracked = {"fleet-server-status.timer", "fleet-cli-git-update.timer"}
         for unit in timers:
             with self.subTest(unit=unit):
-                shipped = Path(HERE, "systemd", unit).read_text()
-                # The service a timer starts is the one of its name unless it says `Unit=`.
-                self.assertNotIn("Unit=", shipped)
                 expected = unit[: -len(".timer")] + ".service"
                 self.assertEqual(config["units"][unit]["logsUnit"], expected)
-                self.assertTrue(Path(HERE, "systemd", expected).is_file())
+                if unit in tracked:
+                    shipped = Path(HERE, "systemd", unit).read_text()
+                    # The service a timer starts is the one of its name unless it says `Unit=`.
+                    self.assertNotIn("Unit=", shipped)
+                    self.assertTrue(Path(HERE, "systemd", expected).is_file())
         self.assertEqual(
             config["units"]["fleet-server-status.timer"]["logsUnit"], "fleet-server-status.service"
         )
@@ -6472,8 +6515,20 @@ class TestWakeTests(Base):
         return {
             "counts": [["active", len(listed)], ["closed", 0]],
             "rows": [
-                [seat, "claude", host, "active", "none", self.ISO, self.ISO, letter, gen,
-                 None, None, "[]"]
+                [
+                    seat,
+                    "claude",
+                    host,
+                    "active",
+                    "none",
+                    self.ISO,
+                    self.ISO,
+                    letter,
+                    gen,
+                    None,
+                    None,
+                    "[]",
+                ]
                 for seat, host, letter, gen in listed
             ],
         }

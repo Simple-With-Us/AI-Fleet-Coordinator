@@ -2200,7 +2200,7 @@ def seat_owns_folder(seat: Seat, registry: Registry) -> bool:
 def _role_lane_seat(raw: str, registry: Registry) -> Seat | None:
     """A role tag (BF-FIXER, GB-PLUMBER) becomes a lane seat from its seatApps.patterns `lane`
     block (AFC-620);  anything else stays None so the caller's unknown-tag refusal stands.
-    GROK-BOT's own lane and its GB-<ROLE> lanes are distinct.
+    Each GB-<ROLE> bot has its own lane; GROK-BOT is not a role.
     Reads only layout's parsed Registry.role_lanes, so the installed standalone lane copy
     resolves roles without a simple_tools dependency."""
     tag = raw.strip().upper()
