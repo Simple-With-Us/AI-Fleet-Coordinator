@@ -865,9 +865,7 @@ def coolify_settings_section(servers):
             section[report_name] = value
     if "concurrentBuilds" in section:
         section["expectedConcurrentBuilds"] = EXPECTED_CONCURRENT_BUILDS
-        section["concurrentBuildsDrift"] = (
-            section["concurrentBuilds"] != EXPECTED_CONCURRENT_BUILDS
-        )
+        section["concurrentBuildsDrift"] = section["concurrentBuilds"] != EXPECTED_CONCURRENT_BUILDS
     return section
 
 
@@ -2623,9 +2621,7 @@ def collection_report(
         "files": file_entry,
     }
     if coolify_settings is not None and getattr(coolify_settings, "attempted", False):
-        report["coolifySettings"] = collection_entry(
-            getattr(coolify_settings, "error_code", None)
-        )
+        report["coolifySettings"] = collection_entry(getattr(coolify_settings, "error_code", None))
     return report
 
 
