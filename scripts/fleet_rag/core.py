@@ -1011,7 +1011,11 @@ class Qdrant:
             if not isinstance(result, list):
                 raise FleetRagError("Qdrant retrieve returned a malformed response")
             for point in result:
-                if not isinstance(point, dict) or not isinstance(point.get("id"), str) or not point["id"]:
+                if (
+                    not isinstance(point, dict)
+                    or not isinstance(point.get("id"), str)
+                    or not point["id"]
+                ):
                     raise FleetRagError("Qdrant retrieve returned a point without a valid id")
                 if point.get("payload") is not None and not isinstance(point["payload"], dict):
                     raise FleetRagError("Qdrant retrieve returned an invalid payload")
