@@ -5895,17 +5895,32 @@ class LogsUnitTests(Base):
     def test_the_repo_allowlists_timers_read_the_service_each_one_starts(self):
         config = foc.load_config()
         timers = [unit for unit in config["units"] if unit.endswith(".timer")]
-        self.assertEqual(set(timers), {"fleet-server-status.timer", "fleet-cli-git-update.timer"})
+        self.assertEqual(
+            set(timers),
+            {
+                "fleet-server-status.timer",
+                "fleet-cli-git-update.timer",
+                "ct-deploy-guard.timer",
+                "lane-auto-retire.timer",
+            },
+        )
         document = json.loads(Path(HERE, "fleet-ops-control.json").read_text())
         self.assertFalse([row for row in document["server"]["units"] if "logsUnit" in row])
+        # Two of the timers are tracked in this repo, so their shipped files pin the service
+        # each one starts.  The other two are host-only units (deploy/hetzner/manifest.toml
+        # gaps SRV-S10 and SRV-S11):  no unit file is tracked for them, and the derivation
+        # rests on the same-name service each one starts on the host, verified there on
+        # 2026-12-02.
+        tracked = {"fleet-server-status.timer", "fleet-cli-git-update.timer"}
         for unit in timers:
             with self.subTest(unit=unit):
-                shipped = Path(HERE, "systemd", unit).read_text()
-                # The service a timer starts is the one of its name unless it says `Unit=`.
-                self.assertNotIn("Unit=", shipped)
                 expected = unit[: -len(".timer")] + ".service"
                 self.assertEqual(config["units"][unit]["logsUnit"], expected)
-                self.assertTrue(Path(HERE, "systemd", expected).is_file())
+                if unit in tracked:
+                    shipped = Path(HERE, "systemd", unit).read_text()
+                    # The service a timer starts is the one of its name unless it says `Unit=`.
+                    self.assertNotIn("Unit=", shipped)
+                    self.assertTrue(Path(HERE, "systemd", expected).is_file())
         self.assertEqual(
             config["units"]["fleet-server-status.timer"]["logsUnit"], "fleet-server-status.service"
         )
