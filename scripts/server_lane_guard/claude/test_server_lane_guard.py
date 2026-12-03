@@ -20,6 +20,8 @@ CASES = [
     ("allow", "Bash", CODE, {"command": "AGENT_SEAT=CLAUDE lane retire some-task"}),
     ("deny", "Bash", CODE, {"command": "AGENT_SEAT=CLAUDE lane new X y; rm -rf /home/jay/Code/x"}),
     ("deny", "Bash", CODE, {"command": "AGENT_SEAT=CLAUDE rm -rf /home/jay/Code/x"}),
+    ("deny", "Bash", CODE, {"command": "lane path FleetLink some-task\ntouch notes.txt"}),
+    ("deny", "Bash", CODE, {"command": "lane path FleetLink some-task\r\nnpm install"}),
     ("allow", "Bash", CODE, {"command": "cd /home/jay/apps/lanes && npm test"}),
     ("allow", "Bash", LANE, {"command": "npm test"}),
     ("allow", "Bash", "/home/jay", {"command": "echo hi > /home/jay/apps/scratch-note.txt"}),

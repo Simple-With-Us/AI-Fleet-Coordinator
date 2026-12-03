@@ -32,7 +32,9 @@ GUARD = "/home/jay/.codex/hooks/server-lane-guard/guard.py"
 # An optional leading AGENT_SEAT=<seat> assignment is allowed: it only names the
 # seat the lane tool acts as, and the whole command must still match this pattern
 # (no ; && | or redirects), so it cannot carry a second command.
-LANE_CALL = re.compile(r"^\s*(?:AGENT_SEAT=[A-Za-z0-9_.-]+\s+)?(?:lane|~/apps/lane|/home/jay/apps/lane|/home/jay/\.local/bin/lane)(?:\s+[A-Za-z0-9_./:=@+-]+)*\s*$")
+# Spaces and tabs only, never a newline: a newline would let a second command ride along with the
+# /home/jay cwd override and be classified from the wrong directory.
+LANE_CALL = re.compile(r"^[ \t]*(?:AGENT_SEAT=[A-Za-z0-9_.-]+[ \t]+)?(?:lane|~/apps/lane|/home/jay/apps/lane|/home/jay/\.local/bin/lane)(?:[ \t]+[A-Za-z0-9_./:=@+-]+)*[ \t]*$")
 
 
 def load_guard():

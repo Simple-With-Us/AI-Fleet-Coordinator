@@ -27,6 +27,8 @@ CASES = [
     ("allow", "edit_file", CODE, {"Path": "/tmp/scratch.txt"}),
     ("allow", "view_file", CODE, {"AbsolutePath": CODE + "/README.md"}),
     ("deny", "run_command", CODE, {"CommandLine": "npm install"}),
+    ("deny", "run_command", CODE, {"CommandLine": "lane path FleetLink some-task\ntouch notes.txt"}),
+    ("deny", "run_command", CODE, {"CommandLine": "lane path FleetLink some-task\r\nnpm install"}),
     ("deny", "run_command", CODE, {"CommandLine": "echo x > notes.txt"}),
     ("deny", "run_command", CODE, {"CommandLine": "git commit -am wip"}),
     ("deny", "run_command", CODE, {"CommandLine": "git checkout -b antigravity/foo"}),
