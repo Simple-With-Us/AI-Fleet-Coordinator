@@ -203,6 +203,8 @@ public struct FleetServiceEntry: Equatable {
     /// False when the service's start and restart would change a startup
     /// policy the installed wrapper does not carry.
     public let canChangeStartupPolicy: Bool
+    /// Whether the manager has a controllable record for this process.
+    public let managerCanControl: Bool
     /// What Muster did about this service when it was not running,  if it did anything.
     public let reconcileNote: ReconcileNote?
 
@@ -212,7 +214,8 @@ public struct FleetServiceEntry: Equatable {
                 stoppedByOwner: Bool = false,
                 stoppedAt: Date? = nil,
                 canChangeStartupPolicy: Bool = true,
-                reconcileNote: ReconcileNote? = nil) {
+                reconcileNote: ReconcileNote? = nil,
+                managerCanControl: Bool = true) {
         self.descriptor = descriptor
         self.wanted = wanted
         self.state = state
@@ -220,6 +223,7 @@ public struct FleetServiceEntry: Equatable {
         self.stoppedAt = stoppedAt
         self.canChangeStartupPolicy = canChangeStartupPolicy
         self.reconcileNote = reconcileNote
+        self.managerCanControl = managerCanControl
     }
 
     /// What Muster does when this service is not running.
@@ -346,7 +350,9 @@ public struct FleetServiceEntry: Equatable {
         // A retired service's own line already says why nothing starts it.
         if isRetired { return nil }
         if state == .notInstalled { return nil }
+        if !managerCanControl { return "pm2 has no current control record for this service" }
         if state == .notInPM2 { return "pm2 on the Mac has no record of it, so it is not started from here" }
+        if state == .unknown { return "check the current service state first" }
         if !canChangeStartupPolicy { return "BotFleet on the Mac is too old to start it from here" }
         if policy == .whileServerRuns { return "it starts when BotFleet Server is running" }
         return nil
@@ -362,6 +368,7 @@ public struct FleetServiceEntry: Equatable {
 
     /// The actions the owner may pick for this service right now.
     public var availableActions: [ManagedServiceAction] {
+        guard managerCanControl else { return [] }
         let actions = FleetServices.availableActions(for: state,
                                                     wanted: wanted,
                                                     policy: policy,
@@ -419,19 +426,22 @@ public struct FleetServices: Equatable {
     public let startupPolicySupported: Bool
     /// What Muster did about each service it started,  by service id.
     public let reconcileNotes: [String: ReconcileNote]
+    public let mcpRegisteredWithPM2: Bool
 
     public init(serverState: ManagedServices.ServerState,
                 states: [String: ManagedServiceState],
                 stoppedByOwner: Set<String> = [],
                 stoppedAt: [String: Date] = [:],
                 startupPolicySupported: Bool = true,
-                reconcileNotes: [String: ReconcileNote] = [:]) {
+                reconcileNotes: [String: ReconcileNote] = [:],
+                mcpRegisteredWithPM2: Bool = true) {
         self.serverState = serverState
         self.states = states
         self.stoppedByOwner = stoppedByOwner
         self.stoppedAt = stoppedAt
         self.startupPolicySupported = startupPolicySupported
         self.reconcileNotes = reconcileNotes
+        self.mcpRegisteredWithPM2 = mcpRegisteredWithPM2
     }
 
     /// The wanted state of one service.
@@ -474,7 +484,8 @@ public struct FleetServices: Equatable {
                                      stoppedByOwner: stoppedByOwner.contains(descriptor.id),
                                      stoppedAt: stoppedAt[descriptor.id],
                                      canChangeStartupPolicy: startupPolicySupported || !isServer,
-                                     reconcileNote: reconcileNotes[descriptor.id])
+                                     reconcileNote: reconcileNotes[descriptor.id],
+                                     managerCanControl: descriptor.policy != .whileServerRuns || mcpRegisteredWithPM2)
         }
     }
 
@@ -519,10 +530,7 @@ public struct FleetServices: Equatable {
 
     /// What stopping one fleet service does, for the confirmation.
     ///
-    /// The copy has to promise only what the menu really offers.  On a
-    /// wrapper that cannot carry the startup policy the row has no
-    /// Restart, so the copy names the real recovery instead of a Restart
-    /// the owner cannot pick.
+    /// The copy names the action available after the server is stopped.
     public static func stopBody(for service: FleetServiceMenuItem,
                                 startupPolicySupported: Bool) -> String {
         stopBody(forServiceID: service.id, startupPolicySupported: startupPolicySupported)
@@ -536,7 +544,7 @@ public struct FleetServices: Equatable {
             guard startupPolicySupported else {
                 return common + ".\u{00A0} This version of BotFleet cannot restart it from here, so to bring it back, delete the file ~/.botfleet/stopped.marker on the Mac."
             }
-            return common + "; Restart brings it back."
+            return common + ".\u{00A0} Choose Start to bring it back."
         }
         if let descriptor = FleetServiceRegistry.descriptor(for: id),
            case .launchAgent = descriptor.kind {
@@ -560,22 +568,9 @@ public struct FleetServices: Equatable {
 
     /// The actions the owner may pick for a service in this state.
     ///
-    /// An action is offered only when the observed state supports it: a
-    /// service that is running can be stopped and restarted, one that is
-    /// stopped can be started, one that is not installed cannot be
-    /// started at all, and one pm2 has never heard of is not started from here,
-    /// because a start could make a second copy of a job that belongs to another
-    /// machine.  A service the Control app cannot see is never
-    /// stopped, but it can be restarted, because a restart only asks for a
-    /// fresh copy of it.
-    ///
-    /// A service that follows another one,  the BotFleet MCP Server,  has nothing to
-    /// serve while the one it follows is down,  so a stopped one is not offered a start then.
-    /// A running one can always be stopped.  A service the owner stopped on purpose can
-    /// always be started again.  `FleetServiceEntry.whyNoActions` says why a row is empty.
-    ///
-    /// A retired service is never offered a start or a restart:  only a copy found running can
-    /// be stopped.
+    /// Running services can stop or restart.  Verified stopped and failed services can
+    /// start.  The companion normally requires its server, with an explicit Start for a
+    /// service the owner previously stopped.  A running retired service can only stop.
     public static func availableActions(for state: ManagedServiceState,
                                         wanted: Bool?,
                                         policy: FleetServiceWantedPolicy,
@@ -583,21 +578,14 @@ public struct FleetServices: Equatable {
         if policy == .retired {
             return state == .running ? [.stop] : []
         }
-        if policy == .whileServerRuns {
-            // A service the owner stopped on purpose can always be started
-            // again, because that is how the owner says they want it.
-            if stoppedByOwner {
-                return state == .running ? [.stop, .restart] : [.start, .restart]
-            }
-            // The server it follows is down:  it can be stopped if it is up,  and there is
-            // nothing to start it for.
-            if wanted == false { return state == .running ? [.stop] : [] }
+        if policy == .whileServerRuns, wanted != true {
+            if state == .running { return [.stop] }
+            if !stoppedByOwner { return [] }
         }
         switch state {
         case .running: return [.stop, .restart]
-        case .stopped, .failed: return [.start, .restart]
-        case .notInstalled, .notInPM2: return []
-        case .unknown: return [.restart]
+        case .stopped, .failed: return [.start]
+        case .notInstalled, .notInPM2, .unknown: return []
         }
     }
 }

@@ -158,46 +158,180 @@ final class PanelSnapshotTests: XCTestCase {
         }
     }
 
-    /// The operator panel's seats table, with its seeded sample store, at a height that shows
-    /// the rows:  the per-destination PNGs are one window tall, and the table's rows sit below
-    /// that fold.  The PNGs are sample data, never the live fleet.
+    /// Show the seeded table in the space it has beside the widest sidebar. A full-width
+    /// standalone panel could hide the fact that the real window clips the trailing columns.
     func test_operator_seeded_table_light_and_dark() throws {
-        let output = ProcessInfo.processInfo.environment["MUSTER_PANEL_SNAPSHOT_DIR"]
-            .map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory
-        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         OperatorPanelStore.testingShared = Self.seededOperatorStore()
         defer { OperatorPanelStore.testingShared = nil }
-        let frame = NSRect(x: 0, y: 0, width: 1160, height: 1440)
-        for dark in [false, true] {
-            let panel = OperatorPanelView()
-                .environment(\.colorScheme, dark ? .dark : .light)
-            let hosting = NSHostingView(rootView: panel)
-            let window = NSWindow(contentRect: frame.offsetBy(dx: Self.offscreen, dy: Self.offscreen),
-                                  styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-            window.alphaValue = 0
-            window.ignoresMouseEvents = true
-            window.hasShadow = false
-            defer { window.contentView = nil; window.orderOut(nil); window.close() }
-            window.contentView = hosting
-            window.setContentSize(frame.size)
-            hosting.frame = frame
-            window.orderBack(nil)
-            window.layoutIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(Self.settle))
-            window.layoutIfNeeded()
-            hosting.layoutSubtreeIfNeeded()
-            hosting.displayIfNeeded()
-            let label = "operator-seeded-\(dark ? "dark" : "light")"
-            let bitmap = try XCTUnwrap(Self.capture(hosting, in: window, appearance: window.appearance),
-                                       "\(label):  no bitmap")
-            XCTAssertFalse(Self.isOneColour(bitmap), "\(label):  the render is one flat colour")
-            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]),
-                                    "\(label):  no PNG")
-            try png.write(to: output.appendingPathComponent("\(label).png"))
-            print("PROBE panel-snapshot \(label) px=\(bitmap.pixelsWide)x\(bitmap.pixelsHigh) bytes=\(png.count)")
+
+        let width = MusterWindowLayout.minWidth - MusterWindowLayout.sidebarMaxWidth - 4
+        let size = CGSize(width: width, height: 1440)
+        for theme in Theme.allCases {
+            try renderFixture(OperatorPanelView(), size: size, theme: theme, name: "operator-seeded") { hosting in
+                let table = Self.descendants(of: hosting).compactMap { $0 as? NSScrollView }.first {
+                    ($0.documentView?.frame.width ?? 0) > $0.contentView.bounds.width + 40
+                }
+                let scroll = try XCTUnwrap(table, "the chat table has no room to scroll to trailing columns")
+                let document = try XCTUnwrap(scroll.documentView)
+                let end = document.frame.width - scroll.contentView.bounds.width
+                scroll.contentView.scroll(to: CGPoint(x: end, y: scroll.contentView.bounds.minY))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                XCTAssertEqual(scroll.contentView.bounds.minX, end, accuracy: 2)
+                scroll.contentView.scroll(to: CGPoint(x: 0, y: scroll.contentView.bounds.minY))
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
         }
+    }
+
+    func test_filtered_apps_and_work_in_a_narrow_pane() async throws {
+        let now = ISO8601DateFormatter().string(from: Date())
+        let json = """
+        {
+          "schemaVersion": 1, "tool": "fleet-view", "command": "status", "host": "mac",
+          "generatedAt": "\(now)",
+          "summary": { "lanes": 2, "pullRequests": 2, "claims": 1, "overallVerdict": "FAIL" },
+          "requestCounts": { "github": 2, "linear": 1, "githubMax": 60, "linearMax": 30 },
+          "sections": {
+            "lanes": { "state": "OK", "reason": "2 lanes", "items": [
+              { "repo": "Sample-Muster", "lane": "review-navigation", "seat": "SAMPLE",
+                "branch": "sample/keyboard-navigation", "dirtyFiles": 2, "ageSeconds": 60, "state": "OK" },
+              { "repo": "Other-App", "lane": "other", "seat": "SAMPLE",
+                "branch": "sample/other", "dirtyFiles": 0, "ageSeconds": 120, "state": "OK" }
+            ] },
+            "pullRequests": { "state": "OK", "reason": "2 pull requests", "items": [
+              { "repo": "Example/Sample-Muster", "number": 21, "title": "Improve navigation",
+                "branch": "sample/keyboard-navigation", "seat": "SAMPLE", "blocker": "review",
+                "severity": "action", "state": "DRIFT", "url": "https://example.com/example-pr-21" },
+              { "repo": "Example/Other-App", "number": 12, "title": "Other work",
+                "branch": "sample/other", "seat": "SAMPLE", "blocker": "ready", "state": "OK" }
+            ] },
+            "claims": { "state": "OK", "reason": "1 claim", "items": [
+              { "identifier": "SM-42", "title": "Muster navigation review", "seat": "SAMPLE",
+                "ageSeconds": 300, "expired": false, "url": "https://example.com/example-claim-42" }
+            ] }
+          }
+        }
+        """
+        let envelope = try JSONDecoder().decode(FleetViewEnvelope.self, from: Data(json.utf8))
+        let registry = Data("""
+        {
+          "owner": "Example", "codeRoot": "/example/Code", "appsRoot": "/example/apps",
+          "apps": [
+            { "repo": "Sample-Muster", "acronym": "SM", "displayName": "Sample Muster",
+              "codeDir": "Sample-Muster", "kind": "product" },
+            { "repo": "Other-App", "acronym": "OT", "displayName": "Other App",
+              "codeDir": "Other-App", "kind": "product" }
+          ],
+          "seats": []
+        }
+        """.utf8)
+        let stores = try makeStores()
+        let reading = FleetViewStore(loader: .init(
+            loadView: { envelope },
+            readTools: { FleetToolsReading() },
+            readRegistry: { _, output, _ in
+                FleetRegistryReader.build(from: registry, viewOutput: output, pathExists: { _ in false })
+            }
+        ))
+        await reading.refresh(engineRoot: stores.store.engineRoot)
+        XCTAssertEqual(reading.registrySummary.apps.count, 2)
+        XCTAssertEqual(reading.envelope?.sections.lanes.items.count, 2)
+
+        let filter = FleetViewFilter(query: "muster")
+        let width = MusterWindowLayout.minWidth - MusterWindowLayout.sidebarMaxWidth - 4
+        for theme in Theme.allCases {
+            try renderFixture(
+                FleetView(reading: reading, initialFilter: filter).environmentObject(stores.store),
+                size: CGSize(width: width, height: 880), theme: theme, name: "apps-work-filtered"
+            )
+        }
+    }
+
+    func test_quick_open_light_and_dark() throws {
+        let attention = [
+            MusterDestination.services: PanelAttention(badge: "2", words: "2 Mac services need attention"),
+            .serverStatus: PanelAttention(badge: "?", words: "Server status not known")
+        ]
+        for theme in Theme.allCases {
+            try renderFixture(QuickOpenView(attention: attention) { _ in },
+                              size: CGSize(width: 500, height: 420), theme: theme, name: "quick-open")
+        }
+    }
+
+    func test_startup_and_recent_report_states_light_and_dark() throws {
+        let agents = try JSONDecoder().decode([MacAgent].self, from: Data("""
+        [
+          {"label":"example.running","installed":true,"loaded":true,"pid":42,"lastExitStatus":1,"controllable":true},
+          {"label":"example.failed","installed":true,"loaded":false,"controllable":true},
+          {"label":"example.scheduled","installed":true,"loaded":true,"lastExitStatus":0,"controllable":true},
+          {"label":"example.optional","installed":false,"loaded":false,"controllable":true},
+          {"label":"example.unread","installed":true,"loaded":false,"controllable":true,"error":"timeout"}
+        ]
+        """.utf8))
+        let now = Date()
+        var health = WorkerHealthReading()
+        health.path = "~/Example/worker-health.json"
+        health.generatedAt = now
+        health.isCurrent = true
+        health.state = .unproven
+        health.checkIssue = .signingKeyUnavailable
+        let allowlist = OpsAllowlist(macAgents: agents.map { .init(name: $0.label, actions: ["start", "stop", "restart"]) })
+
+        for theme in Theme.allCases {
+            try renderFixture(
+                MusterGeneralPane(launchesAtLogin: .constant(true), loginItemNeedsApproval: true,
+                                  loginItemProblem: nil, keepServicesRunning: .constant(true), openLoginItems: {}),
+                size: CGSize(width: MusterSettingsLayout.paneWidth, height: MusterSettingsLayout.paneHeight),
+                theme: theme, name: "general-startup-approval"
+            )
+            try renderFixture(
+                OperationsView(part: .agents).currentAgentRows(agents, allowlist: allowlist).padding(18),
+                size: CGSize(width: 840, height: 275), theme: theme, name: "background-agent-review"
+            )
+            try renderFixture(
+                FleetHostsView().workerHealthCard(health, now: now).padding(18),
+                size: CGSize(width: 720, height: 220), theme: theme, name: "worker-health-not-checked"
+            )
+        }
+    }
+
+    private func renderFixture<Content: View>(
+        _ content: Content, size: CGSize, theme: Theme, name: String,
+        inspect: (NSView) throws -> Void = { _ in }
+    ) throws {
+        let output = try Self.outputDirectory()
+        let view = content
+            .frame(width: size.width, height: size.height)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .environment(\.colorScheme, theme == .light ? .light : .dark)
+        let hosting = NSHostingView(rootView: view)
+        let frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: frame.offsetBy(dx: Self.offscreen, dy: Self.offscreen),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = theme.appearance
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.hasShadow = false
+        defer { window.contentView = nil; window.orderOut(nil); window.close() }
+        window.contentView = hosting
+        window.setContentSize(frame.size)
+        hosting.frame = frame
+        window.orderBack(nil)
+        window.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(Self.settle))
+        window.layoutIfNeeded()
+        hosting.layoutSubtreeIfNeeded()
+        hosting.displayIfNeeded()
+
+        let label = "\(name)-\(theme.rawValue)"
+        let bitmap = try XCTUnwrap(Self.capture(hosting, in: window, appearance: window.appearance),
+                                   "\(label): no bitmap")
+        XCTAssertFalse(Self.isOneColour(bitmap), "\(label): the render is one flat colour")
+        let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]), "\(label): no PNG")
+        try png.write(to: output.appendingPathComponent("\(label).png"))
+        print("PROBE panel-snapshot \(label) px=\(bitmap.pixelsWide)x\(bitmap.pixelsHigh) bytes=\(png.count)")
+        try inspect(hosting)
     }
 
     private var savedDestination: Any?

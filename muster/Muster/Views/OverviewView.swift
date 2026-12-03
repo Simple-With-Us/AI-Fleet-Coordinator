@@ -12,17 +12,12 @@ import SwiftUI
 struct OverviewView: View {
     @EnvironmentObject private var store: FleetStore
     @EnvironmentObject private var monitor: DriftMonitor
-    @EnvironmentObject private var admin: FleetAdmin
     @EnvironmentObject private var watch: PlaceWatch
-    @EnvironmentObject private var router: ServiceActionRouter
+    let menu: MachineMenu
+    let attention: [MusterDestination: PanelAttention]
     @Binding var selection: MusterDestination
     /// The filter a count card asks the grid to open on.  The window holds it.
     @Binding var gridRequest: GridStateFilter?
-
-    init(selection: Binding<MusterDestination>, gridRequest: Binding<GridStateFilter?>) {
-        _selection = selection
-        _gridRequest = gridRequest
-    }
 
     /// True unless the last trusted seat check is older than its window,  as after a long
     /// sleep.  An old check's counts are not current,  so they read as not known until a new
@@ -33,7 +28,7 @@ struct OverviewView: View {
     /// clears them,  so its landing time says nothing about how old they are.  The "Last
     /// checked" line beside the verdict still says when any check last landed.
     private var seatCheckIsCurrent: Bool {
-        monitor.lastTrustedRunAt.map { SeatCheckFreshness.isCurrent(checkedAt: $0, now: watch.now) } ?? true
+        RunVerdict.isCurrent(lastTrustedAt: monitor.lastTrustedRunAt, now: watch.now)
     }
 
     /// The counts,  kept while a run checks again:  the store keeps the last answer on
@@ -49,13 +44,18 @@ struct OverviewView: View {
     }
 
     var body: some View {
-        let menu = MachineMenu(MachineMenuInputs(admin: admin, monitor: monitor, watch: watch, router: router))
+        let counts = self.counts
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12)], spacing: 12) {
-                    placeCard(menu.macCard)
-                    placeCard(menu.serverCard)
+                hostCards(counts)
+
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 12)], spacing: 12) {
+                    quickDestinationCard(.operator, detail: "Letter registry, live chats & wakes")
+                    quickDestinationCard(.seats, detail: "Seat leases, sessions & quota")
+                    quickDestinationCard(.appsAndWork, detail: "Apps, pull requests & claims")
+                    quickDestinationCard(.actionHistory, detail: "Audit log of actions")
                 }
+
                 Divider()
                 VStack(alignment: .leading, spacing: 2) {
                     Label("Seat Setup \(FleetHost.mac.onTitle)", systemImage: "square.grid.3x3")
@@ -124,16 +124,6 @@ struct OverviewView: View {
                     }
                 }
                 watchLine
-                Divider()
-                    .padding(.vertical, 4)
-                Text("Fleet & Operator")
-                    .font(.headline)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 12)], spacing: 12) {
-                    quickDestinationCard(.operator, detail: "Letter registry, live chats & wakes")
-                    quickDestinationCard(.seats, detail: "Seat leases, sessions & quota")
-                    quickDestinationCard(.appsAndWork, detail: "Apps, pull requests & claims")
-                    quickDestinationCard(.actionHistory, detail: "Audit log of actions")
-                }
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -164,29 +154,98 @@ struct OverviewView: View {
 
     // MARK: The two places
 
-    /// One machine,  in the menu's words,  opening the panel for that machine.
-    private func placeCard(_ card: PlaceCard) -> some View {
-        OverviewCardButton(hint: "Opens \(card.destination.title)") {
-            selection = card.destination
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Label(card.host.heading, systemImage: card.host.systemImage)
-                        .font(.headline)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
-                PlaceHealthLabel(health: card.health, font: .title3.weight(.semibold))
-                ForEach(Array(card.lines.enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+    private func hostCards(_ counts: OverviewCounts) -> some View {
+        let mac = placeCard(menu.macCard) {
+            hostShortcut(.services, status: attention[.services])
+            hostShortcut(.macAgents, status: agentAttention)
+            hostShortcut(.complianceGrid, status: attention[.complianceGrid], filter: seatFilter(counts))
+            if menu.server.fetchStopped {
+                hostShortcut(.serverStatus, title: "Server Report Collection")
             }
         }
+        let server = placeCard(menu.serverCard, lineLimit: 3) {
+            hostShortcut(.serverStatus)
+        }
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .topLeading), count: 2)
+        return LazyVGrid(columns: columns, spacing: 12) {
+            mac
+            server
+        }
+    }
+
+    /// Keep the menu's overall health and source timestamps alongside separate drill-downs.
+    private func placeCard<Shortcuts: View>(_ card: PlaceCard, lineLimit: Int = 1,
+                                           @ViewBuilder shortcuts: () -> Shortcuts) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(card.host.heading, systemImage: card.host.systemImage)
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            PlaceHealthLabel(health: card.health, font: .title3.weight(.semibold))
+            ForEach(Array(card.lines.prefix(lineLimit).enumerated()), id: \.offset) { _, source in
+                Text(source)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Divider()
+            VStack(spacing: 2, content: shortcuts)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(14)
+        .background(.background, in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(Color.secondary.opacity(0.3), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func hostShortcut(_ destination: MusterDestination, title: String? = nil,
+                              status: PanelAttention? = nil, filter: GridStateFilter? = nil) -> some View {
+        Button {
+            if destination == .complianceGrid { gridRequest = filter }
+            selection = destination
+        } label: {
+            HStack(spacing: 6) {
+                Label(title ?? destination.title, systemImage: destination.systemImage)
+                Spacer(minLength: 0)
+                if let status {
+                    Text(status.badge)
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .font(.callout)
+            .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title ?? destination.title)
+        .accessibilityValue(status?.words ?? "")
+        .help(status?.words ?? "")
+    }
+
+    private var agentAttention: PanelAttention? {
+        guard let reading = watch.macServices?.aged(at: watch.now), reading.isCurrent, reading.problem == nil else {
+            return PanelAttention(badge: "?", words: "The Mac's background agent report is unavailable or out of date.")
+        }
+        let count = reading.agents.filter { $0.state == .drift }.count
+        let incomplete = reading.unreadCount > 0 || reading.agents.isEmpty
+        guard count > 0 else {
+            return incomplete ? PanelAttention(badge: "?", words: "Background agent status is incomplete.") : nil
+        }
+        let words = count == 1 ? "1 agent needs attention" : "\(count) agents need attention"
+        return PanelAttention(badge: incomplete ? "\(count)+" : "\(count)",
+                              words: incomplete ? "\(words), and some could not be read." : "\(words).")
+    }
+
+    private func seatFilter(_ counts: OverviewCounts) -> GridStateFilter? {
+        let findings = (counts.red ?? 0) + (counts.drift ?? 0) + (counts.unproven ?? 0)
+        return findings > 0 ? .attention : nil
     }
 
     // MARK: The seat setup
@@ -194,9 +253,8 @@ struct OverviewView: View {
     /// The verdict,  its failing count and when the Mac last checked.
     private var verdictRow: some View {
         HStack(spacing: 10) {
-            RunVerdictLabel(verdict: SeatCheckFreshness.verdict(
-                RunVerdict.make(phase: store.phase, verdict: store.summary?.overallVerdict),
-                isCurrent: seatCheckIsCurrent))
+            RunVerdictLabel(verdict: RunVerdict.make(
+                phase: store.phase, verdict: store.summary?.overallVerdict, isCurrent: seatCheckIsCurrent))
             if seatCheckIsCurrent, let failing = RunVerdict.failingText(store.summary) {
                 Text(failing)
                     .font(.callout)

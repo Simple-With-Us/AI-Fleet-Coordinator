@@ -28,6 +28,88 @@ final class BearerStatusReportTests: XCTestCase {
         XCTAssertEqual(reading.alarms.map(\.key), ["identity:ZC"])
     }
 
+    func testConfirmationChecksTheExactRowAndCurrentPoll() throws {
+        let reading = parse(good)
+        let captured = try XCTUnwrap(reading.rows.first)
+        let observedAt = try XCTUnwrap(reading.generatedAt)
+        XCTAssertTrue(reading.matchesConfirmation(for: .rotate, captured: captured, observedAt: observedAt))
+        XCTAssertFalse(reading.matchesConfirmation(for: .mint, captured: captured, observedAt: observedAt))
+
+        for changed in [
+            good.replacingOccurrences(of: "\"mcpAccept\":true", with: "\"mcpAccept\":false"),
+            good.replacingOccurrences(of: "\"ok\":true", with: "\"ok\":false"),
+            good.replacingOccurrences(of: "16:07:00Z", with: "16:06:59Z")
+        ] {
+            XCTAssertFalse(parse(changed).matchesConfirmation(for: .rotate, captured: captured, observedAt: observedAt))
+        }
+        var duplicate = reading
+        duplicate.rows.append(captured)
+        XCTAssertFalse(duplicate.matchesConfirmation(for: .rotate, captured: captured, observedAt: observedAt))
+    }
+
+    @MainActor
+    func testSuccessfulActionWaitsForAStrictlyNewerHealthyPoll() throws {
+        let gate = BearerActionGate()
+        let reading = parse(good)
+        let observedAt = try XCTUnwrap(reading.generatedAt)
+        gate.waitForObservation(of: "WISE", after: observedAt)
+        gate.observe(reading)
+        XCTAssertNotNil(gate.awaitingObservation["WISE"])
+
+        var newer = reading
+        newer.generatedAt = observedAt.addingTimeInterval(1)
+        newer.pollOk = false
+        gate.observe(newer)
+        XCTAssertNotNil(gate.awaitingObservation["WISE"])
+        newer.pollOk = true
+        gate.observe(newer)
+        XCTAssertNil(gate.awaitingObservation["WISE"])
+    }
+
+    func testUnavailableBearerStatusKeepsItsRowAndRefusesActions() throws {
+        let reading = parse("""
+        {"schemaVersion":1,"generatedAt":"2026-11-23T16:08:00Z","ok":true,
+         "rows":[{"identity":"A","active":true},{"identity":"B","active":1,"expired":false},
+                 {"identity":"C","active":false,"expired":false,"problem":"status_unavailable"}]}
+        """)
+        let observedAt = try XCTUnwrap(reading.generatedAt)
+        XCTAssertEqual(reading.rows.map(\.identity), ["A", "B", "C"])
+        XCTAssertEqual(reading.rows.map(\.verdict), ["not known", "not known", "status unavailable"])
+        for row in reading.rows {
+            XCTAssertFalse(row.hasObservedStatus)
+            XCTAssertFalse(row.isHealthy)
+            for action in [BearerAction.mint, .rotate, .revoke] {
+                XCTAssertFalse(row.allows(action))
+                XCTAssertFalse(reading.matchesConfirmation(for: action, captured: row, observedAt: observedAt))
+            }
+        }
+    }
+
+    @MainActor
+    func testNewerPollClearsWaitingForAbsentOrConflictingIdentities() throws {
+        let gate = BearerActionGate()
+        let reading = parse(good)
+        let row = try XCTUnwrap(reading.rows.first)
+        let observed = try XCTUnwrap(reading.generatedAt)
+        let newer = observed.addingTimeInterval(1)
+
+        gate.waitForObservation(of: row.identity, after: observed)
+        gate.observe(parse(#"{"schemaVersion":1,"generatedAt":"2026-11-23T16:08:00Z","ok":true}"#))
+        XCTAssertNotNil(gate.awaitingObservation[row.identity])
+
+        var changed = reading
+        changed.generatedAt = newer
+        changed.rows = []
+        gate.observe(changed)
+        XCTAssertNil(gate.awaitingObservation[row.identity])
+
+        gate.waitForObservation(of: row.identity, after: observed)
+        changed.rows = [row, row]
+        gate.observe(changed)
+        XCTAssertNil(gate.awaitingObservation[row.identity])
+        XCTAssertFalse(changed.matchesConfirmation(for: .rotate, captured: row, observedAt: observed))
+    }
+
     func test_an_old_file_is_not_current() {
         XCTAssertFalse(parse(good, at: now.addingTimeInterval(20 * 60)).isCurrent)
     }

@@ -1313,6 +1313,14 @@ class HomeCase(unittest.TestCase):
 
 
 class VersionTests(unittest.TestCase):
+    def test_minisign_uses_its_short_version_switch(self):
+        entry = next(e for e in doctor.TOOL_REGISTRY if e["name"] == "minisign")
+        runner = mock.Mock(return_value=subprocess.CompletedProcess([], 0, "minisign 0.12\n", ""))
+        reading = doctor.probe_version(entry, "/example/bin/minisign", runner=runner)
+        self.assertEqual(runner.call_args.args[0], ["/example/bin/minisign", "-v"])
+        self.assertEqual(reading["version"]["text"], "0.12")
+        self.assertIsNone(reading["error"])
+
     def test_first_version_token(self):
         cases = {
             "2.1.303 (Claude Code)": "2.1.303",

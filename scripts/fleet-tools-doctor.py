@@ -437,6 +437,7 @@ TOOL_REGISTRY: tuple = (
         "mac": REQUIRED,
         "server": OPTIONAL,
         "github": "jedisct1/minisign",
+        "version_args": ("-v",),
         "note": "verifies signed fleet helpers (docs/protocols/signed-helpers.md)",
     },
     {

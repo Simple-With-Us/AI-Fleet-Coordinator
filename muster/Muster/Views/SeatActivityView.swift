@@ -64,49 +64,8 @@ struct SeatActivityView: View {
                     ProgressView("Reading the fleet…")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else if let model = activity.model {
-                    summary(model)
-                    if !model.problems.isEmpty {
-                        problems(model.problems)
-                    }
-                    if model.rosterProblem == nil {
-                        sources(model)
-                        filterToolbar(model)
-                        // One moment for the whole drawing, so the server heading and every server
-                        // row judge whether the answer is current at the same instant.
-                        let now = Date()
-                        if grouping == .byHolder {
-                            let holderGroups = model.filteredGroups(filter: filter, search: searchText)
-                            if holderGroups.isEmpty && !model.rows.isEmpty {
-                                emptyFilterView
-                            } else {
-                                ForEach(holderGroups) { group in
-                                    groupView(group, model: model, now: now)
-                                }
-                            }
-                        } else {
-                            let sections = model.familySections(filter: filter, search: searchText)
-                            if sections.isEmpty && !model.rows.isEmpty {
-                                emptyFilterView
-                            } else {
-                                ForEach(sections) { section in
-                                    familySectionView(section, model: model, now: now)
-                                }
-                            }
-                        }
-                        let hasFamilyServerGroup = grouping == .byFamily
-                            && model.familySections(filter: filter, search: searchText)
-                                .contains { $0.groups.contains { $0.kind == .server } }
-                        if (grouping == .byFamily || model.groups.allSatisfy({ $0.kind != .server })),
-                           let note = model.otherServerSeatsNote {
-                            if !hasFamilyServerGroup {
-                                groupHeading(.server)
-                            }
-                            Text(SeatActivityText.display(note))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        details(model)
+                    TimelineView(.periodic(from: .now, by: ReportFreshness.tickInterval)) { context in
+                        seatsContent(model, now: context.date)
                     }
                 } else {
                     Text(ApplyCopy.join("No reading yet.", "Refresh to read the fleet."))
@@ -114,6 +73,7 @@ struct SeatActivityView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 22)
             .padding(.vertical, 18)
         }
@@ -161,6 +121,47 @@ struct SeatActivityView: View {
         }
     }
 
+    private func seatsContent(_ cached: SeatActivityModel, now: Date) -> some View {
+        let model = SeatActivityBuilder.updatingServer(
+            in: cached, reading: serverStatus.reading, readAt: serverStatus.readAt, loading: serverStatus.loading, now: now
+        )
+        var matching = model
+        matching.rows = model.rows.filter { $0.matches(filter: filter, search: searchText) }
+        let showsServerRows = matching.rows.contains { $0.place == .server }
+        return VStack(alignment: .leading, spacing: 14) {
+            summary(model, now: now)
+            if !model.problems.isEmpty {
+                problems(model.problems)
+            }
+            if model.rosterProblem == nil {
+                sources
+                filterToolbar(matching, total: model.rows.count)
+                if matching.rows.isEmpty && !model.rows.isEmpty {
+                    emptyFilterView
+                } else if grouping == .byHolder {
+                    ForEach(matching.groups) { group in
+                        groupView(group, model: model, now: now)
+                    }
+                } else {
+                    ForEach(matching.familySections(filter: .all, search: "")) { section in
+                        familySectionView(section, model: model, now: now)
+                    }
+                }
+                if (grouping == .byFamily || !showsServerRows), let note = model.otherServerSeatsNote {
+                    if !showsServerRows {
+                        groupHeading(.server)
+                    }
+                    Text(SeatActivityText.display(note))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                details(model)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     // MARK: The header
 
     private var header: some View {
@@ -168,6 +169,7 @@ struct SeatActivityView: View {
             HStack {
                 Text(MusterDestination.seats.title)
                     .font(.largeTitle.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button {
                     Task { await activity.refresh(roster: seatsRoster) }
@@ -184,15 +186,14 @@ struct SeatActivityView: View {
     }
 
     /// The answer first:  how many seats are connected and working,  and where the rest are.
-    private func summary(_ model: SeatActivityModel) -> some View {
+    private func summary(_ model: SeatActivityModel, now: Date) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(SeatActivityText.display(model.headline))
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
-                .help("A seat is working when it has a live session on the Mac, or the Mac's eavesdropper is running a wake for it.")
             HStack(spacing: 8) {
                 if let readAt = model.readAt {
-                    Text("Read \(FleetTime.clock(readAt))")
+                    Text("Last post check \(FreshnessWords.when(readAt, now: now))")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -212,7 +213,7 @@ struct SeatActivityView: View {
     ///
     /// The source is on the screen,  not in a tooltip:  a number without a source is a
     /// number nobody can check.
-    private func sources(_ model: SeatActivityModel) -> some View {
+    private var sources: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Sources")
                 .font(.caption.weight(.semibold))
@@ -275,9 +276,13 @@ struct SeatActivityView: View {
 
     // MARK: Filter & Groups
 
-    private func filterToolbar(_ model: SeatActivityModel) -> some View {
-        let matchingRows = model.rows.filter { $0.matches(filter: filter, search: searchText) }
-        let expandableSeats = matchingRows.filter { !$0.sessions.isEmpty }.map(\.seat)
+    private func filterToolbar(_ matching: SeatActivityModel, total: Int) -> some View {
+        let matchingRows = matching.rows
+        let expandableSeats = matchingRows.filter(\.hasSessionDetails).map(\.seat)
+        let groupsWithSessions = grouping == .byHolder
+            ? matching.groups.filter { $0.rows.contains(where: \.hasSessionDetails) }.map { "holder:\($0.id)" }
+            : matching.familySections(filter: .all, search: "")
+                .filter { $0.rows.contains(where: \.hasSessionDetails) }.map { "family:\($0.id)" }
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 MusterSearchField(prompt: "Filter seat, bot, platform, channel, or session\u{2026}", text: $searchText)
@@ -300,16 +305,18 @@ struct SeatActivityView: View {
                 .labelsHidden()
                 .fixedSize()
                 Spacer()
-                Text("Showing \(matchingRows.count) of \(model.rows.count) seats")
+                Text("Showing \(matchingRows.count) of \(total) seats")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if !expandableSeats.isEmpty {
                     let allSessionsOpen = expandableSeats.allSatisfy { expanded.contains($0) }
+                        && collapsedGroups.isDisjoint(with: groupsWithSessions)
                     Button(allSessionsOpen ? "Collapse Sessions" : "Expand Sessions") {
                         if allSessionsOpen {
                             expanded.subtract(expandableSeats)
                         } else {
                             expanded.formUnion(expandableSeats)
+                            collapsedGroups.subtract(groupsWithSessions)
                         }
                     }
                     .font(.caption)
@@ -337,10 +344,11 @@ struct SeatActivityView: View {
         Label(kind.title, systemImage: kind.systemImage)
             .font(.headline)
             .padding(.top, 6)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func groupBadges(for rows: [SeatActivityRow]) -> [MusterBadgeSpec] {
-        var badges = [MusterBadgeSpec(text: "\(rows.count)", color: .secondary)]
+        var badges = [MusterBadgeSpec(text: "\(rows.count) \(rows.count == 1 ? "seat" : "seats")", color: .secondary)]
         let working = rows.filter(\.isWorking).count
         let attention = rows.filter(\.needsAttention).count
         if working > 0 { badges.append(MusterBadgeSpec(text: "\(working) working", color: .green)) }
@@ -483,10 +491,7 @@ struct SeatActivityView: View {
 
     /// One seat's row.
     private func rowView(_ row: SeatActivityRow, readAt: Date?, now: Date) -> some View {
-        // A seat the server holds reads from the server's eavesdropper;  every other row is
-        // built from the Mac's,  exactly as before.
-        let server: ServerSeatRowPresentation? = row.place == .server ? serverPresentation(row, now: now) : nil
-        let router: ServerSeatRouter? = row.place == .server ? serverRouter(row, now: now) : nil
+        let server = row.serverPresentation
         return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -511,7 +516,7 @@ struct SeatActivityView: View {
                 if let server {
                     serverSessionCell(row, server)
                     serverListenerCell(server)
-                    serverQuotaCell(server)
+                    serverQuotaCell(server, now: now)
                 } else {
                     sessionCell(row)
                     listenerCell(row)
@@ -521,7 +526,7 @@ struct SeatActivityView: View {
             }
             // Whether the seat's wakes go to a ready router.  Readiness only:  it never says a
             // wake reached a chat.
-            if let router, let line = router.line {
+            if let router = row.serverRouter, let line = router.line {
                 Text(SeatActivityText.display(line))
                     .font(.caption)
                     .foregroundStyle(router.isProblem ? Color.orange : Color.secondary)
@@ -539,7 +544,7 @@ struct SeatActivityView: View {
                 }
                 .padding(.leading, seatWidth + 8)
             }
-            if server == nil, expanded.contains(row.seat), !row.sessions.isEmpty {
+            if server == nil, expanded.contains(row.seat), row.hasSessionDetails {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(row.sessionsByPlatform) { platformGroup in
                         VStack(alignment: .leading, spacing: 1) {
@@ -583,7 +588,7 @@ struct SeatActivityView: View {
         .padding(.vertical, 4)
         .contextMenu {
             Button("Copy Seat Summary") {
-                let status = row.isWorking ? "Working" : "Idle"
+                let status = row.isWorking ? "Working" : server?.state ?? row.place.group.title
                 let post = row.lastPost.value?.label ?? "Unknown"
                 MusterClipboard.copy("\(row.seat) — \(status) — Last post: \(post)")
             }
@@ -591,24 +596,6 @@ struct SeatActivityView: View {
                 MusterClipboard.copy(row.seat)
             }
         }
-    }
-
-    /// What the server's eavesdropper says about a seat the server holds,  as its row shows it.
-    private func serverPresentation(_ row: SeatActivityRow, now: Date) -> ServerSeatRowPresentation {
-        ServerSeatRowPresentation(
-            reading: ServerSeatRowPresentation.seatReading(row.seat, reading: serverStatus.reading, now: now),
-            status: serverStatus.reading?.status,
-            readAt: serverStatus.readAt,
-            loading: serverStatus.loading,
-            now: now
-        )
-    }
-
-    /// Whether a seat the server holds has its wakes go to a ready router,  from a current
-    /// reading only,  or nil when there is none.  A reading that is not current says nothing
-    /// about the router,  as it says nothing about the seat's other present state.
-    private func serverRouter(_ row: SeatActivityRow, now: Date) -> ServerSeatRouter? {
-        ServerSeatRowPresentation.seatReading(row.seat, reading: serverStatus.reading, now: now).facts?.router
     }
 
     /// The machine whose eavesdropper holds the seat,  in words with its symbol beside them.
@@ -647,6 +634,7 @@ struct SeatActivityView: View {
                         ? "Hide the server's session list for \(row.seat)"
                         : "Show the server's session list for \(row.seat)"
                 )
+                .accessibilityValue(Text(server.sessions))
             }
         }
         .frame(width: sessionWidth, alignment: .leading)
@@ -672,7 +660,7 @@ struct SeatActivityView: View {
     }
 
     /// The provider quota the server's eavesdropper publishes for the seat:  none since AFC-694.
-    private func serverQuotaCell(_ server: ServerSeatRowPresentation) -> some View {
+    private func serverQuotaCell(_ server: ServerSeatRowPresentation, now: Date) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(server.quota)
                 .font(
@@ -682,7 +670,7 @@ struct SeatActivityView: View {
                 )
                 .foregroundStyle(server.quotaIsProblem ? Color.orange : Color.secondary)
             if let reset = server.quotaReset {
-                Text(SeatActivityText.resetText(reset, now: Date()))
+                Text(SeatActivityText.resetText(reset, now: now))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -701,6 +689,7 @@ struct SeatActivityView: View {
         Group {
             switch row.openSessions {
             case .known(let count):
+                let countLabel = count == 0 ? "None live" : sessionCount(count)
                 if row.sessions.isEmpty {
                     cellText(count == 0 ? "None" : sessionCount(count), emphasised: count > 0)
                 } else {
@@ -715,7 +704,7 @@ struct SeatActivityView: View {
                             Image(systemName: expanded.contains(row.seat) ? "chevron.down" : "chevron.right")
                                 .font(.caption2)
                                 .accessibilityHidden(true)
-                            cellText(count == 0 ? "None live" : sessionCount(count), emphasised: count > 0)
+                            cellText(countLabel, emphasised: count > 0)
                         }
                     }
                     .buttonStyle(.plain)
@@ -724,6 +713,7 @@ struct SeatActivityView: View {
                             ? "Hide the session list for \(row.seat)"
                             : "Show the session list for \(row.seat)"
                     )
+                    .accessibilityValue(Text(countLabel))
                 }
             case .unknown:
                 unknownText()

@@ -362,6 +362,13 @@ struct FleetViewFilter: Equatable {
 
     var isActive: Bool { kind != .all || !needle.isEmpty || attentionOnly }
 
+    func countText(matched: Int, loaded: Int, complete: Bool) -> String {
+        guard isActive else { return WorkCount(observed: loaded, complete: complete).text }
+        if complete { return "\(matched) of \(loaded)" }
+        if loaded == 0 { return "not known" }
+        return "\(matched) of \(loaded) loaded"
+    }
+
     private func matches(_ fields: [String]) -> Bool {
         let text = needle
         guard !text.isEmpty else { return true }

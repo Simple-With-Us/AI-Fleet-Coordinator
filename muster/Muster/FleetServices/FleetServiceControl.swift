@@ -112,7 +112,13 @@ public final class FleetServiceControl {
     /// The pm2 applications are read in one command, so the menu never waits
     /// for ten separate calls.
     public func states(serverState: ManagedServices.ServerState) async -> [String: ManagedServiceState] {
+        await observations(serverState: serverState).states
+    }
+
+    func observations(serverState: ManagedServices.ServerState, installedServerState: InstalledServerState? = nil) async
+        -> (states: [String: ManagedServiceState], mcpRegisteredWithPM2: Bool) {
         let pm2States = pm2.appStates()
+        var mcpRegisteredWithPM2 = true
         var states: [String: ManagedServiceState] = [:]
         for descriptor in FleetServiceRegistry.all {
             switch descriptor.kind {
@@ -122,6 +128,9 @@ public final class FleetServiceControl {
                     // on whether it is running, so it decides the state and
                     // pm2 only changes it.
                     states[descriptor.id] = await mcpServer?.state() ?? .unknown
+                    if let pm2States {
+                        mcpRegisteredWithPM2 = pm2States[appName] != nil
+                    }
                 } else if let pm2States {
                     // pm2 answered.  An application it has no record of is not stopped,
                     // it is not in this Mac's pm2,  and it is not offered a start.
@@ -135,13 +144,14 @@ public final class FleetServiceControl {
                     // exits as soon as the harness is healthy, so what the
                     // Control app knows about the server is the truth
                     // about it.
-                    states[descriptor.id] = serverState.managedState
+                    states[descriptor.id] = serverState == .stopped && installedServerState == .notInstalled
+                        ? .notInstalled : serverState.managedState
                 } else {
                     states[descriptor.id] = startup.state(ofAgent: label).managedState
                 }
             }
         }
-        return states
+        return (states, mcpRegisteredWithPM2)
     }
 
     /// Starts, stops or restarts one fleet service and reports what the

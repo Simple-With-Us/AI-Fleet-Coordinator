@@ -733,10 +733,10 @@ struct SeatActivityRow: Identifiable, Equatable, Sendable {
     let quotaReason: String?
     /// The seat's last Zulip post.
     let lastPost: SeatFact<SeatLastPost>
-    /// What the server's current reading says the seat is doing,  or nil when the seat is not
-    /// the server's or the reading is not current.  It counts only toward working and toward
-    /// the Working and With Sessions filters:  the Mac columns still say they are not read here.
+    /// Live activity from the same reading as the server cells.
     let serverActivity: ServerSeatActivity?
+    let serverPresentation: ServerSeatRowPresentation?
+    let serverRouter: ServerSeatRouter?
 
     var id: String { seat }
 
@@ -752,7 +752,9 @@ struct SeatActivityRow: Identifiable, Equatable, Sendable {
         quota: SeatFact<SeatQuotaReading> = .known(.notReported),
         quotaReason: String? = nil,
         lastPost: SeatFact<SeatLastPost>,
-        serverActivity: ServerSeatActivity? = nil
+        serverActivity: ServerSeatActivity? = nil,
+        serverPresentation: ServerSeatRowPresentation? = nil,
+        serverRouter: ServerSeatRouter? = nil
     ) {
         self.seat = seat
         self.botName = botName
@@ -766,6 +768,8 @@ struct SeatActivityRow: Identifiable, Equatable, Sendable {
         self.quotaReason = quotaReason
         self.lastPost = lastPost
         self.serverActivity = serverActivity
+        self.serverPresentation = serverPresentation
+        self.serverRouter = serverRouter
     }
 
     /// Whether the seat's last post says,  in its own words,  that the seat is at quota.
@@ -823,10 +827,21 @@ struct SeatActivityRow: Identifiable, Equatable, Sendable {
 
     /// Whether the row has anything the owner should look at.
     var needsAttention: Bool {
+        if let serverPresentation,
+           serverPresentation.stateIsProblem || serverPresentation.quotaIsProblem || serverPresentation.noteIsProblem {
+            return true
+        }
+        if serverRouter?.isProblem == true { return true }
         if notes.contains(where: { $0.isProblem }) { return true }
         if let state = listener.value, !state.isHealthy { return true }
         if quota.value?.isExhausted == true { return true }
         return false
+    }
+
+    /// Whether the session disclosure can show at least one row.
+    var hasSessionDetails: Bool {
+        if let serverPresentation { return !serverPresentation.sessionLines.isEmpty }
+        return openSessions.isKnown && !sessions.isEmpty
     }
 
     /// Whether any column of this row is unknown.
@@ -872,7 +887,7 @@ struct SeatActivityRow: Identifiable, Equatable, Sendable {
             guard needsAttention else { return false }
         case .withSessions:
             let hasCount = (openSessions.value ?? 0) > 0 || (serverActivity?.liveSessions ?? 0) > 0
-            guard !sessions.isEmpty || hasCount else { return false }
+            guard hasSessionDetails || hasCount else { return false }
         }
         let needle = search.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { return true }
@@ -887,6 +902,9 @@ struct SeatActivityRow: Identifiable, Equatable, Sendable {
             if let title = session.title { fields.append(title) }
             if let platform = session.platform { fields.append(platform) }
             fields.append(OperatorPanelPresentation.platformLabel(session.platform))
+        }
+        if let serverPresentation {
+            fields.append(contentsOf: serverPresentation.sessionLines)
         }
         fields.append(contentsOf: notes.map(\.text))
         return fields.contains { $0.localizedCaseInsensitiveContains(needle) }
@@ -1007,6 +1025,7 @@ struct SeatActivityModel: Equatable, Sendable {
     var otherServerSeats: [String] = []
     /// Why there are no rows at all,  when the app has no seat list.
     var rosterProblem: String?
+    var serverPlacementProblem: String?
 
     /// The seats with at least one live session on the Mac.
     ///
@@ -1117,11 +1136,12 @@ struct SeatActivityModel: Equatable, Sendable {
         }
         let server = rows.filter { $0.place == .server }.count + otherServerSeats.count
         if server > 0 {
-            // What the server's eavesdropper says about them is in their rows,  from its own
-            // store (`ServerEavesdropperStatusStore`),  not in this model.
-            sentences.append(server == 1
-                ? "1 seat is held by the server."
-                : "\(server) seats are held by the server.")
+            let seatCount = server == 1 ? "1 seat" : "\(server) seats"
+            if serverPlacementProblem == nil {
+                sentences.append("\(seatCount) \(server == 1 ? "is" : "are") held by the server.")
+            } else {
+                sentences.append("The previous server report listed \(seatCount).")
+            }
         }
         let unknown = rows.filter { $0.place.group == .notKnown }.count
         if unknown > 0 {
@@ -1173,28 +1193,75 @@ enum SeatActivityBuilder {
 
         var problems: [String] = []
         if let problem = sources.rosterProblem { problems.append(problem) }
-        if let problem = placementProblem(sources) { problems.append(problem) }
         if let problem = sources.userProblem { problems.append(problem) }
         model.problems = problems
 
         model.rows = sources.roster.map { seat in
-            row(for: seat, sources: sources)
+            SeatActivityRow(
+                seat: seat,
+                botName: sources.bots[seat]?.fullName,
+                place: .noEavesdropper,
+                openSessions: .notHere(retiredMacReason),
+                listener: .notHere(retiredMacReason),
+                lastPost: sources.lastPosts[seat] ?? .unknown(noPostReason)
+            )
         }
-        model.otherServerSeats = otherServerSeats(sources)
+        return updatingServer(in: model, reading: sources.server, readAt: sources.readAt, loading: false, now: sources.readAt)
+    }
+
+    /// Reuse the Zulip results while updating every server-dependent part of the panel.
+    static func updatingServer(
+        in model: SeatActivityModel,
+        reading: ServerEavesdropperReading?,
+        readAt: Date?,
+        loading: Bool,
+        now: Date
+    ) -> SeatActivityModel {
+        guard !model.rows.isEmpty else { return model }
+        var model = model
+        if let previous = model.serverPlacementProblem {
+            model.problems.removeAll { $0 == previous }
+        }
+        model.serverPlacementProblem = placementProblem(reading, now: now)
+        if let problem = model.serverPlacementProblem {
+            model.problems.insert(problem, at: 0)
+        }
+        let roster = Set(model.rows.map { $0.seat.uppercased() })
+        model.otherServerSeats = otherServerSeats(reading?.currentStatus(now: now), roster: roster)
+        model.rows = model.rows.map { row in
+            if row.place == .mac { return row }
+            let seatReading = reading?.seat(row.seat, now: now)
+            let place = place(of: row.seat, reading: seatReading, status: reading?.status)
+            let facts = seatReading?.facts
+            let presentation = place == .server ? seatReading.map {
+                ServerSeatRowPresentation(reading: $0, status: reading?.status, readAt: readAt, loading: loading, now: now)
+            } : nil
+            return SeatActivityRow(
+                seat: row.seat,
+                botName: row.botName,
+                place: place,
+                openSessions: macColumn(place),
+                listener: macColumn(place),
+                quota: macColumn(place),
+                lastPost: row.lastPost,
+                serverActivity: facts.map(ServerSeatActivity.init),
+                serverPresentation: presentation,
+                serverRouter: facts?.router
+            )
+        }
         return model
     }
 
     /// Why Muster cannot say where the seats are held,  once for the whole panel,  or nil when
     /// it can.  An empty roster has no seat to place,  so it needs no such line.
-    static func placementProblem(_ sources: Sources) -> String? {
-        guard !sources.roster.isEmpty else { return nil }
+    private static func placementProblem(_ reading: ServerEavesdropperReading?, now: Date) -> String? {
         let consequence = "so Muster cannot say which seats the server holds."
-        guard let reading = sources.server else {
+        guard let reading else {
             return "The server's eavesdropper was not read,  " + consequence
         }
         switch reading {
         case .read(let status):
-            guard let why = status.notCurrentReason(now: sources.readAt) else { return nil }
+            guard let why = status.notCurrentReason(now: now) else { return nil }
             return "The server's eavesdropper's last answer is not current,  "
                 + "so Muster cannot say whether it holds a seat that answer does not list.  " + why
         case .notRead(let why), .notThisAppsVersion(let why):
@@ -1208,9 +1275,8 @@ enum SeatActivityBuilder {
     ///
     /// They come only from a current reading:  a stale answer says nothing about which seats
     /// the server holds now.
-    private static func otherServerSeats(_ sources: Sources) -> [String] {
-        guard let status = sources.server?.currentStatus(now: sources.readAt) else { return [] }
-        let roster = Set(sources.roster.map { $0.uppercased() })
+    private static func otherServerSeats(_ status: ReducedEavesdropperStatus?, roster: Set<String>) -> [String] {
+        guard let status else { return [] }
         let held = status.seats.map(\.seat) + status.skipped.map(\.seat) + status.disabled
         return Array(Set(held.filter { !roster.contains($0.uppercased()) })).sorted()
     }
@@ -1220,17 +1286,17 @@ enum SeatActivityBuilder {
     /// A seat the reading lists,  skipped or turned off included,  is the server's:  its row
     /// then says what the server says about it.  A seat a current reading does not list is held
     /// by no eavesdropper.  Anything else is not known,  and says why.
-    static func place(of seat: String, sources: Sources) -> SeatPlace {
-        guard let reading = sources.server else {
+    private static func place(of seat: String, reading: ServerSeatReading?, status: ReducedEavesdropperStatus?) -> SeatPlace {
+        guard let reading else {
             return .notKnown("The server's eavesdropper was not read,  so Muster cannot say who holds this seat.")
         }
-        switch reading.seat(seat, now: sources.readAt) {
+        switch reading {
         case .read, .notCurrent(.some, _):
             return .server
         case .notCurrent(nil, let why):
             return .notKnown("The server's eavesdropper's last answer does not list this seat,  and it is not current.  " + why)
         case .notHeld:
-            if let status = reading.status,
+            if let status,
                status.skippedSeat(named: seat) != nil || status.isDisabled(seat) {
                 return .server
             }
@@ -1240,26 +1306,6 @@ enum SeatActivityBuilder {
         case .unavailable(let reason):
             return .notKnown(reason.cause)
         }
-    }
-
-    /// One seat's row.
-    private static func row(for seat: String, sources: Sources) -> SeatActivityRow {
-        let place = place(of: seat, sources: sources)
-        return SeatActivityRow(
-            seat: seat,
-            botName: sources.bots[seat]?.fullName,
-            place: place,
-            openSessions: macColumn(place),
-            sessions: [],
-            listener: macColumn(place),
-            runningWake: false,
-            lastEvent: nil,
-            quota: macColumn(place),
-            quotaReason: nil,
-            lastPost: sources.lastPosts[seat] ?? .unknown(SeatActivityBuilder.noPostReason),
-            // Only a current reading says what a seat is doing now (Sentry on #2535).
-            serverActivity: sources.server?.seat(seat, now: sources.readAt).facts.map { ServerSeatActivity($0) }
-        )
     }
 
     /// The reason a seat has no last post,  when the panel never asked.

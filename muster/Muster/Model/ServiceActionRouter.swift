@@ -53,8 +53,7 @@ enum MenuRoute: Equatable {
     static func forService(_ action: ManagedServiceAction,
                            entry: FleetServiceEntry,
                            allowlist: OpsAllowlist?) -> MenuRoute? {
-        // Refuse a stale Start/Restart at the action boundary, not just in the visible row.
-        if entry.isRetired && !entry.availableActions.contains(action) { return nil }
+        guard entry.availableActions.contains(action) else { return nil }
         let verb: OpsVerb
         switch action {
         case .start: verb = .start
@@ -283,6 +282,7 @@ struct MenuAction: Equatable {
     let serviceID: String?
     /// What the action asks of that service.
     let managedAction: ManagedServiceAction?
+    var expectedServerUnitScope: String? = nil
 
     /// An action on one service row,  or nil when it has no route.
     static func forService(_ action: ManagedServiceAction,
@@ -304,13 +304,14 @@ struct MenuAction: Equatable {
     }
 
     /// An action on the plan path that belongs to no service row.
-    static func plan(_ action: OpsAction, word: String) -> MenuAction {
+    static func plan(_ action: OpsAction, word: String, expectedServerUnitScope: String? = nil) -> MenuAction {
         let route = MenuRoute.ops(action)
         return MenuAction(title: titled(word, route: route),
                           route: route,
                           subject: ServiceActionSubject(action: action),
                           serviceID: nil,
-                          managedAction: nil)
+                          managedAction: nil,
+                          expectedServerUnitScope: expectedServerUnitScope)
     }
 
     /// `Restart On The Mac`,  with an ellipsis when a sheet or an alert opens first.
@@ -389,12 +390,16 @@ final class ServiceActionRouter: ObservableObject {
             .dropFirst()
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
+        self.controller.$isRechecking
+            .dropFirst()
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
     }
 
     /// True while any action,  on either route,  stands in the way of another.  That includes
     /// a start Muster is taking on its own.
     var isBusy: Bool {
-        directInFlight || admin.busyServiceID != nil || controller.isPresenting || controller.isRunningUnattended
+        directInFlight || admin.busyServiceID != nil || controller.refusesNewPlan
     }
 
     /// The route a start of one service would take,  as the owner's own Start would take it,
@@ -424,9 +429,14 @@ final class ServiceActionRouter: ObservableObject {
     @discardableResult
     func start(_ action: MenuAction) -> Started {
         guard !isBusy else { return .refused }
+        if let serviceID = action.serviceID, let verb = action.managedAction {
+            guard MachineMenuCopy.macServicesAreCurrent(readAt: admin.lastReadAt, now: Date()),
+                  let entry = admin.entries.first(where: { $0.id == serviceID }),
+                  MenuRoute.forService(verb, entry: entry, allowlist: allowlist) == action.route else { return .refused }
+        }
         switch action.route {
         case .ops(let opsAction):
-            guard controller.plan(opsAction) else { return .refused }
+            guard controller.plan(opsAction, expectedServerUnitScope: action.expectedServerUnitScope) else { return .refused }
             if let managed = action.managedAction, let serviceID = action.serviceID {
                 admin.beginControllerAction(managed, serviceID: serviceID)
                 pendingServiceID = serviceID

@@ -130,7 +130,7 @@ final class ServerStatusExtensionTests: XCTestCase {
         let service = try decode(ServerService.self, #"{"unit": "example.service", "controllable": "yes", "enabled": true}"#)
         XCTAssertFalse(service.controllable)
         XCTAssertEqual(service.state, .unproven)
-        XCTAssertEqual(service.id, "system/example.service")
+        XCTAssertEqual(service.id, "unscoped/example.service")
         XCTAssertEqual(service.enabled, "enabled")
         XCTAssertEqual(service.stateText, "unknown")
         XCTAssertNil(service.sinceText)
@@ -421,7 +421,69 @@ final class ServerStatusExtensionTests: XCTestCase {
         XCTAssertFalse(noLogs.offersLogs)
         let silent = try decode(ServerService.self, #"{"unit": "a.timer"}"#)
         XCTAssertNil(silent.listedVerbs)
-        XCTAssertTrue(silent.offersLogs)
+        XCTAssertFalse(silent.offersLogs)
+    }
+
+    func test_unit_actions_bind_scope_filter_transitions_and_keep_idle_jobs_startable() throws {
+        let unit = "a.timer"
+        let local = OpsAllowlist(serverUnits: [
+            .init(name: unit, actions: ["start", "stop", "restart"], scope: "user"),
+            .init(name: "oneshot.service", actions: ["start"], scope: "system"),
+        ])
+        let expected: [(String, String, [OpsAction])] = [
+            ("active", "waiting", [.serverUnit(verb: .stop, unit: unit), .serverUnit(verb: .restart, unit: unit)]),
+            ("inactive", "dead", [.serverUnit(verb: .start, unit: unit)]),
+            ("failed", "failed", [.serverUnit(verb: .start, unit: unit)]),
+            ("activating", "start", []),
+            ("deactivating", "stop", []),
+            ("unknown", "unknown", []),
+        ]
+        for (state, subState, actions) in expected {
+            let row = try decode(ServerService.self,
+                #"{"unit":"\#(unit)","scope":"user","activeState":"\#(state)","subState":"\#(subState)","controllable":true,"actions":["start","stop","restart","logs"]}"#)
+            XCTAssertEqual(row.scopedActions(allowlist: local),
+                           (actions + [.logs(unit: unit)]).map { ScopedServerUnitAction(action: $0, scope: "user") })
+        }
+        let idleJob = try decode(ServerService.self,
+            #"{"unit":"oneshot.service","scope":"system","activeState":"inactive","controllable":true,"actions":["start"]}"#)
+        XCTAssertEqual(idleJob.scopedActions(allowlist: local),
+                       [ScopedServerUnitAction(action: .serverUnit(verb: .start, unit: idleJob.unit), scope: "system")])
+    }
+
+    func test_unit_actions_fail_closed_for_missing_permissions_and_invalid_scopes() throws {
+        let local = OpsAllowlist(serverUnits: [.init(name: "a.timer", actions: ["restart"], scope: "user")])
+        let reported = try decode(ServerService.self,
+            #"{"unit":"a.timer","scope":"user","activeState":"active","controllable":true,"actions":["stop","restart","logs"]}"#)
+        XCTAssertEqual(reported.scopedActions(allowlist: nil), [])
+        XCTAssertEqual(reported.scopedActions(allowlist: OpsAllowlist()), [])
+        XCTAssertEqual(reported.scopedActions(allowlist: local), [
+            ScopedServerUnitAction(action: .serverUnit(verb: .restart, unit: "a.timer"), scope: "user"),
+            ScopedServerUnitAction(action: .logs(unit: "a.timer"), scope: "user"),
+        ])
+        let legacy = try decode(ServerService.self,
+            #"{"unit":"a.timer","scope":"user","activeState":"active","controllable":true}"#)
+        XCTAssertEqual(legacy.scopedActions(allowlist: local),
+                       [ScopedServerUnitAction(action: .serverUnit(verb: .restart, unit: "a.timer"), scope: "user")])
+        XCTAssertEqual(legacy.scopedActions(allowlist: OpsAllowlist()), [])
+        XCTAssertEqual(legacy.scopedActions(allowlist: .init(serverUnits: [
+            .init(name: "a.timer", actions: [], scope: "user"),
+        ])), [])
+        XCTAssertEqual(legacy.scopedActions(allowlist: .init(serverUnits: [
+            .init(name: "a.timer", actions: ["restart"], scope: "system"),
+        ])), [])
+        let sameNameOtherScope = try decode(ServerService.self,
+            #"{"unit":"a.timer","scope":"system","activeState":"active","controllable":true,"actions":["restart","logs"]}"#)
+        XCTAssertNotEqual(legacy.id, sameNameOtherScope.id)
+        XCTAssertEqual(sameNameOtherScope.scopedActions(allowlist: local), [])
+
+        for fields in [#""scope":"user","actions":[]"#, #""scope":"user","actions":null"#,
+                       #""scope":"user","actions":"restart""#, #""actions":["restart","logs"]"#,
+                       #""scope":"other","actions":["restart","logs"]"#,
+                       #""scope":"user","watched":true,"actions":["restart","logs"]"#] {
+            let row = try decode(ServerService.self,
+                #"{"unit":"a.timer","activeState":"active","controllable":true,"# + fields + "}")
+            XCTAssertEqual(row.scopedActions(allowlist: local), [], fields)
+        }
     }
 
     func test_a_stopped_timer_stays_drift_whatever_its_job_last_did() throws {

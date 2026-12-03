@@ -211,28 +211,27 @@ final class FleetServicesTests: XCTestCase {
         XCTAssertEqual(FleetServices.availableActions(for: .running, wanted: true, policy: .alwaysOn), [.stop, .restart])
     }
 
-    func testTheActionsForAStoppedServiceAreStartAndRestart() {
-        XCTAssertEqual(FleetServices.availableActions(for: .stopped, wanted: false, policy: .alwaysOn), [.start, .restart])
+    func testTheActionsForAStoppedServiceAreStartOnly() {
+        XCTAssertEqual(FleetServices.availableActions(for: .stopped, wanted: false, policy: .alwaysOn), [.start])
     }
 
-    func testTheActionsForAFailedServiceAreStartAndRestart() {
-        XCTAssertEqual(FleetServices.availableActions(for: .failed, wanted: true, policy: .alwaysOn), [.start, .restart])
+    func testTheActionsForAFailedServiceAreStartOnly() {
+        XCTAssertEqual(FleetServices.availableActions(for: .failed, wanted: true, policy: .alwaysOn), [.start])
     }
 
     func testAServiceThatIsNotInstalledHasNoActions() {
         XCTAssertEqual(FleetServices.availableActions(for: .notInstalled, wanted: false, policy: .alwaysOn), [])
     }
 
-    func testAServiceTheAppCannotSeeCanOnlyBeRestarted() {
-        // The Control app does not stop a service it cannot see.
-        XCTAssertEqual(FleetServices.availableActions(for: .unknown, wanted: nil, policy: .alwaysOn), [.restart])
+    func testAServiceTheAppCannotSeeHasNoActions() {
+        XCTAssertEqual(FleetServices.availableActions(for: .unknown, wanted: nil, policy: .alwaysOn), [])
     }
 
     func testAServiceThatFollowsTheServerCanBeStoppedWhileTheServerRuns() {
         // The BotFleet MCP Server follows the BotFleet Server, and a stop the
         // owner asked for is not one the Control app takes back.
         XCTAssertEqual(FleetServices.availableActions(for: .running, wanted: true, policy: .whileServerRuns), [.stop, .restart])
-        XCTAssertEqual(FleetServices.availableActions(for: .stopped, wanted: true, policy: .whileServerRuns), [.start, .restart])
+        XCTAssertEqual(FleetServices.availableActions(for: .stopped, wanted: true, policy: .whileServerRuns), [.start])
     }
 
     func testAServiceThatFollowsTheServerIsNotStartedWhileTheServerIsDown() {
@@ -261,7 +260,7 @@ final class FleetServicesTests: XCTestCase {
 
     func testAServiceTheOwnerStoppedCanBeStartedAgain() {
         XCTAssertEqual(FleetServices.availableActions(for: .stopped, wanted: false, policy: .whileServerRuns, stoppedByOwner: true),
-                       [.start, .restart])
+                       [.start])
     }
 
     func testTheServerIsOfferedStopWhenTheInstalledWrapperDoesNotSupportThePolicy() {
@@ -300,6 +299,25 @@ final class FleetServicesTests: XCTestCase {
         XCTAssertEqual(row?.actions, [.stop, .restart])
     }
 
+    func testAnAnsweringMcpServiceNeedsACurrentPM2RecordForControls() {
+        for registered in [true, false] {
+            let services = FleetServices(serverState: .running,
+                                         states: ["botfleet-mcp": .running],
+                                         mcpRegisteredWithPM2: registered)
+            let entry = services.entries.first { $0.id == "botfleet-mcp" }
+            XCTAssertEqual(entry?.summary, "running")
+            XCTAssertEqual(entry?.availableActions, registered ? [.stop, .restart] : [])
+        }
+    }
+
+    func testTheOwnerCanOnlyStartTheCompanionFromKnownStoppedOrFailedStates() {
+        for state in [ManagedServiceState.stopped, .failed, .unknown, .notInPM2, .notInstalled] {
+            XCTAssertEqual(FleetServices.availableActions(for: state, wanted: nil, policy: .whileServerRuns,
+                                                          stoppedByOwner: true),
+                           state == .stopped || state == .failed ? [.start] : [], "\(state)")
+        }
+    }
+
     // MARK: - The menu
 
     func testTheFleetServicesMenuHasOneRowPerService() {
@@ -319,7 +337,7 @@ final class FleetServicesTests: XCTestCase {
         // owner asked for is kept.
         XCTAssertEqual(mcpServer?.actions, [.stop, .restart])
         XCTAssertEqual(shellular?.summary, "stopped")
-        XCTAssertEqual(shellular?.actions, [.start, .restart])
+        XCTAssertEqual(shellular?.actions, [.start])
     }
 
     // MARK: - Reading the pm2 applications
@@ -1020,13 +1038,13 @@ final class FleetServicesTests: XCTestCase {
         XCTAssertTrue(body.contains("stopped.marker"))
     }
 
-    func testTheStopCopyOnAWrapperThatCanRestartPromisesTheRestart() {
+    func testTheStopCopyOnASupportedWrapperOffersStart() {
         let services = FleetServices(serverState: .running,
                                     states: ["app.botfleet.server": .running],
                                     startupPolicySupported: true)
         let row = services.menuItems.first { $0.id == "app.botfleet.server" }
         let body = FleetServices.stopBody(for: row!, startupPolicySupported: true)
-        XCTAssertTrue(body.contains("Restart brings it back"))
+        XCTAssertTrue(body.contains("Choose Start to bring it back."))
         XCTAssertFalse(body.contains("marker"))
     }
 

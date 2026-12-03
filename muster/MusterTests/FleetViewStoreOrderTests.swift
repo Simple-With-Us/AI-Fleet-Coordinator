@@ -30,7 +30,8 @@ final class FleetViewStoreOrderTests: XCTestCase {
         let loader = FleetViewStore.Loader(
             loadView: { envelope },
             readTools: { FleetToolsReading() },
-            readRegistry: { _, _, _ in
+            readRegistry: { _, output, _ in
+                if output == nil { return FleetRegistrySummary(zulipChannel: "local-listing") }
                 gate.enterAndWait()
                 return FleetRegistrySummary(zulipChannel: "rebuilt")
             },
@@ -46,7 +47,8 @@ final class FleetViewStoreOrderTests: XCTestCase {
         XCTAssertTrue(gate.entered, "the store never rebuilt the rows")
         XCTAssertNil(store.envelope, "the envelope went on screen before the rows were rebuilt")
         XCTAssertTrue(store.loading)
-        XCTAssertNotEqual(store.registrySummary.zulipChannel, "rebuilt")
+        XCTAssertEqual(store.registrySummary.zulipChannel, "local-listing",
+                       "the local listing should show while work counts are pending")
 
         gate.release()
         await read.value

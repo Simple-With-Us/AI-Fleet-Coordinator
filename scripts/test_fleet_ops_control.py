@@ -96,7 +96,13 @@ class FakeRunner:
     """Records every argv;  answers `launchctl print` with `loaded` and the rest with `status`."""
 
     def __init__(
-        self, loaded=True, status=0, secret=TOKEN, log_bytes=b"line one\nline two\n", jlist=None
+        self,
+        loaded=True,
+        status=0,
+        secret=TOKEN,
+        log_bytes=b"line one\nline two\n",
+        jlist=None,
+        launchd_output=b"\tstate = running\n\tpid = 42\n",
     ):
         self.calls = []
         self.loaded = loaded
@@ -104,6 +110,7 @@ class FakeRunner:
         self.secret = secret
         self.log_bytes = log_bytes
         self.jlist = jlist
+        self.launchd_output = launchd_output
         self.max_bytes_seen = []
 
     def __call__(
@@ -121,7 +128,7 @@ class FakeRunner:
         if "show" in argv and "fleet-cli-git-update.service" in argv:
             return 0, update_state()
         if argv[1:2] == ["print"]:
-            return (0 if self.loaded else 113), b""
+            return (0 if self.loaded else 113), (self.launchd_output if want_stdout else b"")
         if argv[-1:] == ["jlist"]:
             return self.status, (self.jlist if want_stdout and self.jlist is not None else b"")
         if "journalctl" in argv[0]:
@@ -2148,6 +2155,38 @@ class MacVerbTests(Base):
             ],
         )
         self.assertEqual(self.audit_rows()[0]["host"], "mac")
+
+    def test_restart_requires_current_running_label_evidence(self):
+        label = "com.jay.fleet-tools-doctor"
+        self.plist(label)
+        for runner in (
+            FakeRunner(loaded=False),
+            FakeRunner(launchd_output=b"\tstate = waiting\n"),
+            FakeRunner(launchd_output=b"\tstate = running\n\tpid = 0\n"),
+            FakeRunner(launchd_output=b"\t\tstate = running\n\t\tpid = 42\n"),
+            FakeRunner(launchd_output=b"\tstate = running\n\tpid = 42\n\tpid = 43\n"),
+        ):
+            with self.subTest(loaded=runner.loaded, output=runner.launchd_output):
+                code, answer = self.run_main(
+                    ["mac", "restart", label, "--plan", "--json"], self.ctx("darwin", runner)
+                )
+                self.assertEqual(
+                    (code, answer["detail"]), (2, "launchd could not confirm this agent is running")
+                )
+                self.assertEqual([argv[1] for argv, _ in runner.calls], ["print"])
+
+    def test_restart_checks_the_label_again_after_a_running_plan(self):
+        label = "com.jay.fleet-tools-doctor"
+        runner = FakeRunner()
+        context = self.ctx("darwin", runner)
+        code, _ = self.run_main(["mac", "restart", label, "--plan", "--json"], context)
+        self.assertEqual(code, 0)
+        runner.launchd_output = b"\tstate = waiting\n"
+        code, answer = self.run_main(["mac", "restart", label, "--yes", "--json"], context)
+        self.assertEqual(
+            (code, answer["detail"]), (2, "launchd could not confirm this agent is running")
+        )
+        self.assertEqual([argv[1] for argv, _ in runner.calls], ["print", "print"])
 
     def test_start_unloaded_bootstraps_the_installed_plist(self):
         plist = self.plist("com.jay.fleet-tools-doctor")

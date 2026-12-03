@@ -264,6 +264,7 @@ final class ServiceActionRouterTests: XCTestCase {
         let server: FleetAdminServer
         let admin: FleetAdmin
         let control: FleetServiceControl
+        let commands: RouterCommands
         let controller: OpsController
         let router: ServiceActionRouter
         let confirmations: ConfirmationLog
@@ -288,6 +289,9 @@ final class ServiceActionRouterTests: XCTestCase {
             FileManager.default.createFile(atPath: agents.appendingPathComponent("\(label).plist").path,
                                            contents: Data("<plist/>".utf8))
         }
+        let wrapper = home.appendingPathComponent("apps/botfleet-server-start.sh")
+        try? FileManager.default.createDirectory(at: wrapper.deletingLastPathComponent(), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: wrapper.path, contents: Data("BF_CONTROL_STARTUP_POLICY_V1".utf8))
         let startup = StartupPolicy(home: home, commands: commands, uid: 501, environment: [:])
         let api = ControlAPI(session: FleetAdminServer.session(),
                              baseURL: URL(string: "http://127.0.0.1:\(server.port)")!)
@@ -330,7 +334,7 @@ final class ServiceActionRouterTests: XCTestCase {
         while admin.services == nil, Date() < deadline {
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
-        return Rig(server: server, admin: admin, control: control, controller: controller, router: router,
+        return Rig(server: server, admin: admin, control: control, commands: commands, controller: controller, router: router,
                    confirmations: confirmations, notices: notices, runner: runner)
     }
 
@@ -354,6 +358,17 @@ final class ServiceActionRouterTests: XCTestCase {
 
     private func recordedStop(_ rig: Rig) -> Bool? {
         rig.admin.entries.first { $0.id == "shellular" }?.stoppedByOwner
+    }
+
+    func testAServiceActionFromAnOldMenuIsRefusedWhenItsStateChanges() async throws {
+        let rig = await makeRig()
+        let restart = try action(.restart, "shellular", on: rig)
+        rig.commands.setShellularStopped()
+        await rig.admin.refresh()
+        XCTAssertEqual(rig.admin.entries.first { $0.id == "shellular" }?.availableActions, [.start])
+        XCTAssertEqual(rig.router.start(restart), .refused)
+        XCTAssertFalse(rig.router.isBusy)
+        XCTAssertTrue(rig.runner.invocations.isEmpty)
     }
 
     // MARK: - The owner's stop,  settled with no panel mounted
@@ -607,6 +622,7 @@ final class ServiceActionRouterTests: XCTestCase {
 
     /// Fails a direct action,  which writes the same sentence to both records.
     private func failADirectRestart(on rig: Rig) async throws -> String {
+        rig.commands.refuseCompanionRestart()
         rig.router.start(try action(.restart, "app.botfleet.companion", on: rig))
         try await waitUntil { !rig.router.isBusy }
         let problem = try XCTUnwrap(rig.admin.problem)
@@ -890,16 +906,34 @@ private final class RouterNotices: ApplyNotifying, @unchecked Sendable {
     }
 }
 
-/// The commands the admin runs.  Nothing is running in launchd,  and pm2 knows nothing.
+/// The admin reads a running companion and a pm2-managed Shellular.
 private final class RouterCommands: CommandRunning {
     private let boot = UUID().uuidString
+    private let lock = NSLock()
+    private var shellularStatus = "online"
+    private var refusesCompanionRestart = false
+
+    func refuseCompanionRestart() {
+        lock.withLock { refusesCompanionRestart = true }
+    }
+
+    func setShellularStopped() {
+        lock.withLock { shellularStatus = "stopped" }
+    }
 
     func run(_ executable: String, _ arguments: [String]) throws -> String {
         if executable == "/bin/launchctl", arguments == ["list"] {
-            return "PID\tStatus\tLabel\n-\t0\tother.service"
+            return "PID\tStatus\tLabel\n4242\t0\tapp.botfleet.companion"
+        }
+        if executable == "/bin/launchctl", arguments.first == "kickstart",
+           arguments.last == "gui/501/app.botfleet.companion", lock.withLock({ refusesCompanionRestart }) {
+            throw CocoaError(.fileWriteNoPermission)
         }
         if executable == "/usr/sbin/sysctl" { return boot }
-        if arguments.contains("jlist") { return "[]" }
+        if arguments.contains("jlist") {
+            let status = lock.withLock { shellularStatus }
+            return #"[{"name":"shellular","pid":4242,"pm2_env":{"status":"\#(status)"}}]"#
+        }
         return ""
     }
 }

@@ -476,6 +476,41 @@ final class SeatActivityTests: XCTestCase {
         XCTAssertEqual(model.rows.first?.isWorking, false)
     }
 
+    func test_the_latest_server_reading_controls_placement_filters_and_session_expansion() async throws {
+        let unavailable = ServerEavesdropperReading.unavailable(.containerNotRunning)
+        let cached = try await read(roster: ["CLAUDE", "MA", "JET"], runner: healthyRunner(), server: .some(unavailable))
+        let reading = try Self.serverReading(Self.busyServerJSON)
+        let now = Date(timeIntervalSince1970: Self.clock)
+        let current = SeatActivityBuilder.updatingServer(
+            in: cached, reading: reading, readAt: now, loading: false, now: now
+        )
+        XCTAssertEqual(current.groups.map(\.kind), [.server])
+        XCTAssertTrue(current.problems.isEmpty)
+        XCTAssertEqual(current.rows.filter(\.isWorking).map(\.seat), ["CLAUDE", "MA"])
+        XCTAssertEqual(current.rows.filter(\.hasSessionDetails).map(\.seat), ["CLAUDE"])
+        XCTAssertEqual(current.rows.first?.serverPresentation?.sessions, "1 session")
+        XCTAssertEqual(current.filteredGroups(filter: .withSessions, search: "claude-code").flatMap(\.rows).map(\.seat), ["CLAUDE"])
+        XCTAssertEqual(current.rows.map(\.lastPost), cached.rows.map(\.lastPost))
+        XCTAssertEqual(current.readAt, cached.readAt)
+
+        let stale = SeatActivityBuilder.updatingServer(
+            in: current, reading: reading, readAt: now, loading: false, now: now + 600
+        )
+        XCTAssertTrue(stale.rows.allSatisfy { $0.serverPresentation?.state == "Not current" })
+        XCTAssertTrue(stale.rows.allSatisfy(\.needsAttention))
+        XCTAssertTrue(stale.rows.filter(\.hasSessionDetails).isEmpty)
+        XCTAssertTrue(stale.filteredGroups(filter: .working, search: "").isEmpty)
+        XCTAssertTrue(stale.filteredGroups(filter: .withSessions, search: "").isEmpty)
+        XCTAssertTrue(stale.headline.contains("previous server report"))
+
+        let refused = SeatActivityBuilder.updatingServer(
+            in: current, reading: unavailable, readAt: now, loading: false, now: now
+        )
+        XCTAssertEqual(refused.groups.map(\.kind), [.notKnown])
+        XCTAssertTrue(refused.rows.allSatisfy { $0.serverPresentation == nil && !$0.hasSessionDetails })
+        XCTAssertEqual(refused.rows.map(\.lastPost), cached.rows.map(\.lastPost))
+    }
+
     // MARK: Where each seat is held (SEATS-4, HOSTAUDIT-08)
 
     /// A seat the partition gives to the server reads as held by the server,  and its

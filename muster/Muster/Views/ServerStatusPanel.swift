@@ -13,14 +13,15 @@ import SwiftUI
 ///
 /// The panel never runs the collector and never writes the report.  Its buttons start an
 /// action through `OpsController`,  which plans it,  shows the plan and asks Touch ID before
-/// anything runs on the server:  a unit the report marks `controllable` gets Start,  Stop and
-/// Restart,  and a Coolify application whose uuid came from a Coolify label gets Redeploy when
+/// anything runs on the server. Unit controls follow their observed state, scope and permissions.
+/// A Coolify application whose uuid came from a Coolify label gets Redeploy when
 /// the allowlist allows redeploys (the same rule the server applies before it plans one).
 ///
 /// The report is the one the menu reads,  held by `PlaceWatch`,  and the state at the top
 /// is the menu's own words for the server,  so the panel and the menu cannot disagree.
 struct ServerStatusPanel: View {
     var openServerOperator: (() -> Void)? = nil
+    var openMacAgents: (() -> Void)? = nil
 
     @EnvironmentObject private var watch: PlaceWatch
     @EnvironmentObject private var admin: FleetAdmin
@@ -151,11 +152,16 @@ struct ServerStatusPanel: View {
                 }
                 HStack(spacing: 8) {
                     if reach.offersFetch {
-                        Button("Fetch The Server's Report Again\u{2026}") {
-                            router.plan(.macAgent(verb: .restart, label: OpsNames.fetchAgentLabel))
+                        if let action = watch.macServices?.fetchAction(allowlist: allowlist, now: watch.now) {
+                            Button("Fetch The Server's Report Again…") {
+                                router.plan(action)
+                            }
+                            .disabled(router.isBusy || controller.refusesNewPlan)
+                            .help("\(action.title).\(ServerStatusCopy.sentenceGap)The Fleet Tools Doctor asks the server for its report.")
+                        } else if let openMacAgents {
+                            Button("Open Background Agents", action: openMacAgents)
+                                .help(Self.fetchUnavailable)
                         }
-                        .disabled(router.isBusy)
-                        .help("Plans a restart of the Fleet Tools Doctor on this Mac, which asks the server for its report.\u{00A0} The plan shows first, and nothing runs without your approval.")
                     }
                     if Self.offersAsk(reach) {
                         if watch.isAsking {
@@ -168,6 +174,11 @@ struct ServerStatusPanel: View {
                                 .help("Tries the read-only route to the server.\u{00A0} It changes nothing.")
                         }
                     }
+                }
+                if reach.offersFetch, watch.macServices?.fetchAction(allowlist: allowlist, now: watch.now) == nil {
+                    Text(Self.fetchUnavailable)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 if let asked = watch.asked {
                     Text(asked.answered
@@ -182,6 +193,8 @@ struct ServerStatusPanel: View {
             .background(Color.secondary.opacity(0.08))
         }
     }
+
+    private static let fetchUnavailable = "The current Mac agent status and permissions do not support a retry here."
 
     /// Check The Server Now helps only where the question is whether the server answers.
     private static func offersAsk(_ reach: ServerReach) -> Bool {
@@ -229,27 +242,13 @@ struct ServerStatusPanel: View {
                     Text(row.lastState)
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(.secondary)
-                    ForEach(ServerLastKnown.actions(unit: row.unit, scope: row.scope, allowlist: allowlist,
-                                                    offersRepairs: offersRepairs), id: \.title) { action in
-                        Button(Self.verbWord(action)) {
-                            controller.plan(action)
-                        }
-                        .controlSize(.small)
-                        .disabled(controller.refusesNewPlan)
-                        .help(action.title)
-                        .accessibilityLabel(action.title)
+                    ForEach(ServerLastKnown.actions(for: row, allowlist: allowlist, offersRepairs: offersRepairs)) { choice in
+                        unitActionButton(choice)
                     }
                 }
                 .padding(.vertical, 2)
             }
         }
-    }
-
-    /// The short word on a last-known row's button.  The full title,  which names the
-    /// server,  is its help and its spoken label.
-    private static func verbWord(_ action: OpsAction) -> String {
-        if case .logs = action { return "Logs" }
-        return "Restart"
     }
 
     /// Why the report could not be read at all.
@@ -311,11 +310,13 @@ struct ServerStatusPanel: View {
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 10)
+                    .accessibilityHidden(true)
                 sectionHeader(title, state, detail)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityValue(isCollapsed ? "Collapsed" : "Expanded")
     }
 
     /// The title of a section,  with the state of that half of the report.
@@ -463,10 +464,13 @@ struct ServerStatusPanel: View {
         return VStack(alignment: .leading, spacing: 8) {
             collapsibleSectionHeader("units", "Fleet Units", reading.servicesState, unitsDetail(reading))
             if !collapsedSections.contains("units") {
+                if allowlist == nil {
+                    problemBox("Server controls require permission settings from your fleet checkout.\u{00A0} Check Fleet Checkout in Settings → Folders, then select Read The Mac's Copy Again.")
+                }
                 collectionNote(reading.collection?.services)
                 collectionNote(reading.collection?.failedUnits)
                 if failed.isEmpty && services.isEmpty {
-                    Text("No units match the current filter.")
+                    Text(emptyUnitsText(reading))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
@@ -481,11 +485,24 @@ struct ServerStatusPanel: View {
         }
     }
 
+    private func emptyUnitsText(_ reading: ServerStatusReading) -> String {
+        if !reading.services.isEmpty || reading.failedUnits?.isEmpty == false {
+            return "No units match the current filters."
+        }
+        let coverage = [reading.collection?.services, reading.collection?.failedUnits]
+        if reading.isCurrent, coverage.allSatisfy({ $0?.ok == true && $0?.isIncomplete == false }) {
+            return "No units were reported."
+        }
+        return "Unit data is unavailable or incomplete."
+    }
+
     /// How many units are listed and how many of them Muster can act on,  so a short list
     /// never reads as every service on the server.
     private func unitsDetail(_ reading: ServerStatusReading) -> String {
         let count = reading.services.count
-        let controllable = reading.services.filter(\.controllable).count
+        let controllable = reading.services.filter { service in
+            service.scopedActions(allowlist: allowlist).contains { !$0.action.changesNothing }
+        }.count
         return "\(count) \(count == 1 ? "unit" : "units"), \(controllable) can be controlled"
     }
 
@@ -523,7 +540,7 @@ struct ServerStatusPanel: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(service.unit)
-                    Text(service.scope ?? "system")
+                    Text(service.validScope ?? "Scope Unknown")
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .font(.system(size: 9, design: .monospaced))
@@ -561,42 +578,32 @@ struct ServerStatusPanel: View {
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.secondary)
             }
-            if service.controllable {
-                ForEach(verbs(for: service), id: \.self) { verb in
-                    Button(verb.title) {
-                        controller.plan(.serverUnit(verb: verb, unit: service.unit))
-                    }
-                    .controlSize(.small)
-                    .disabled(controller.refusesNewPlan)
-                    .help(verb == .stop ? (service.stopConsequence ?? verb.title) : verb.title)
-                }
-                if service.offersLogs {
-                    Button("Logs") {
-                        controller.plan(.logs(unit: service.unit))
-                    }
-                    .controlSize(.small)
-                    .disabled(controller.refusesNewPlan)
-                    .help("Plan reading this unit's last journal lines.")
-                }
+            ForEach(service.scopedActions(allowlist: allowlist)) { choice in
+                unitActionButton(choice, stopConsequence: service.stopConsequence)
             }
             FleetToolsStateBadge(state: service.state, width: 92)
         }
         .padding(.vertical, 2)
     }
 
-    /// The verbs a controllable unit gets:  the ones the report lists,  because the collector
-    /// asked the helper on the server.  A report that lists none gets the ones this Mac's
-    /// allowlist names for it,  or
-    /// all three when the allowlist was read and has no entry for it,  and none when the
-    /// allowlist is missing or refused.  The server checks its own
-    /// allowlist again either way.
-    private func verbs(for service: ServerService) -> [OpsVerb] {
-        if let listed = service.listedVerbs { return listed }
-        // An allowlist that is missing or refused gives no buttons:  one typo refuses the
-        // whole file on the server too,  so buttons drawn without it would only ever fail.
-        guard let allowlist else { return [] }
-        let named = allowlist.verbs(forServerUnit: service.unit)
-        return named.isEmpty ? OpsVerb.allCases : named
+    private func unitActionButton(_ choice: ScopedServerUnitAction, stopConsequence: String? = nil) -> some View {
+        let title: String
+        let detail: String
+        if case .serverUnit(let verb, _) = choice.action {
+            title = verb.title
+            detail = (verb == .stop ? stopConsequence : nil) ?? choice.action.title
+        } else {
+            title = "Logs"
+            detail = "Plan reading this unit's last journal lines."
+        }
+        return Button(title) {
+            guard !controller.refusesNewPlan else { return }
+            controller.plan(choice.action, expectedServerUnitScope: choice.scope)
+        }
+        .controlSize(.small)
+        .disabled(controller.refusesNewPlan)
+        .accessibilityLabel("\(choice.action.title) (\(choice.scope) scope)")
+        .help("\(detail) (\(choice.scope) scope)")
     }
 
     private func coolifySection(_ reading: ServerStatusReading) -> some View {
