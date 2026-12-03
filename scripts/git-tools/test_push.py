@@ -193,7 +193,16 @@ class FakeRelay:
             git(self.bare, "read-tree", args["base_tree"], env=index)
             for f in files:
                 if f.get("delete") is True:
-                    git(self.bare, "update-index", "--force-remove", f["path"], env=index)
+                    # --force-remove needs a work tree and this repository is bare:  a mode-0
+                    # index-info line is the plumbing that drops an index entry.
+                    git(
+                        self.bare,
+                        "update-index",
+                        "-z",
+                        "--index-info",
+                        stdin=b"0 " + b"0" * 40 + b"\t" + f["path"].encode() + b"\0",
+                        env=index,
+                    )
                     continue
                 if "text" in f:
                     sha = git(self.bare, "hash-object", "-w", "--stdin", stdin=f["text"].encode())
