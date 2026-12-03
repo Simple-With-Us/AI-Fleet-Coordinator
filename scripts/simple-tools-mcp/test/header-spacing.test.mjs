@@ -96,3 +96,13 @@ test("a seat that runs on another seat's bot signs with that bot's tag and keeps
   assert.ok(!body.includes("JET-CHAT"), body);
   assert.equal((body.match(/\[JET/gu) ?? []).length, 1, body);
 });
+
+test("a seat that runs on another seat's bot signs with that bot's tag and keeps its own intro", () => {
+  assert.equal(tagPrefix("JET-CHAT", "jetst470"), "[JET·jetst470");
+  assert.equal(tagPrefix("JET-CHAT", null), "[JET");
+  assert.equal(tagPrefix("CODEX", null), "[CODEX");
+  const body = composeBody(tagPrefix("JET-CHAT", "jetst470"), "[JET 📁ST] checked the route");
+  assert.ok(body.startsWith("[JET·jetst470"), body);
+  assert.ok(!body.includes("JET-CHAT"), body);
+  assert.equal((body.match(/\[JET/gu) ?? []).length, 1, body);
+});
