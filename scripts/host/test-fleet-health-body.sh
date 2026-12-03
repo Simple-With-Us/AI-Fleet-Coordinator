@@ -142,4 +142,53 @@ if resp "$um" 500 "${tmp}/um.json"; then echo "FAIL um 500" >&2; exit 1; fi
 if resp http://10.0.1.6:3000/api/liveness 200 "${tmp}/no-ok.json"; then echo "FAIL look-alike path must keep body check" >&2; exit 1; fi
 if resp http://10.0.1.6:3000/x/api/live 200 "${tmp}/no-ok.json"; then echo "FAIL nested look-alike path must keep body check" >&2; exit 1; fi
 
+# Sentry remediation events (OPS-957): one event per remediation action and
+# per fail-streak, fail-open so emission can never break remediation.
+sentry_app_env=(APP_NAME=fixture-app RESOURCE_NAME=fixture-app APP_UUID=uuid-123 FAIL_THRESHOLD=2)
+payload="$(env "${sentry_app_env[@]}" SENTRY_EMIT_DRY_RUN=1 bash "$RECOVER" --sentry-event remediation docker_restart restored 3 abc123def456 fixture-app "restart recorded" healthy)"
+PAYLOAD="$payload" python3 - <<'PYEOF' || { echo "FAIL sentry remediation payload shape" >&2; exit 1; }
+import json, os
+e = json.loads(os.environ["PAYLOAD"])
+assert e["tags"] == {"app": "fixture-app", "action": "docker_restart",
+                     "outcome": "restored", "kind": "remediation"}, e["tags"]
+x = e["extra"]
+assert x["container_id"] == "abc123def456", x
+assert x["container_name"] == "fixture-app", x
+assert x["consecutive_fails"] == 3 and x["fail_threshold"] == 2, x
+assert x["health_outcome"] == "healthy" and x["action_detail"] == "restart recorded", x
+assert e["timestamp"] and x["observed_at"], e
+assert e["fingerprint"] == ["fleet-health-recover", "fixture-app", "remediation", "docker_restart"], e
+PYEOF
+echo "ok  sentry remediation event payload"
+
+streak="$(env "${sentry_app_env[@]}" SENTRY_EMIT_DRY_RUN=1 bash "$RECOVER" --sentry-event fail_streak fail_streak streak 2 abc123def456 fixture-app "consecutive health failures reached threshold 2" down)"
+PAYLOAD="$streak" python3 - <<'PYEOF' || { echo "FAIL sentry fail-streak payload shape" >&2; exit 1; }
+import json, os
+e = json.loads(os.environ["PAYLOAD"])
+assert e["tags"]["kind"] == "fail_streak" and e["tags"]["outcome"] == "streak", e["tags"]
+assert e["extra"]["consecutive_fails"] == 2 and e["extra"]["health_outcome"] == "down", e["extra"]
+PYEOF
+echo "ok  sentry fail-streak event payload"
+
+# No DSN configured: emission is a silent no-op, exit 0, nothing on stdout.
+out="$(bash "$RECOVER" --sentry-event remediation docker_restart restored 3 abc123def456 fixture-app "restart recorded" healthy)"
+[[ -z "$out" ]] || { echo "FAIL sentry no-DSN must print nothing, got: $out" >&2; exit 1; }
+# A malformed DSN must not propagate and must never be echoed back.
+out="$(SENTRY_FLEET_DSN='not-a-dsn' bash "$RECOVER" --sentry-event remediation docker_restart restored 3 abc123def456 fixture-app "restart recorded" healthy)"
+[[ "$out" != *"not-a-dsn"* ]] || { echo "FAIL sentry malformed DSN echoed" >&2; exit 1; }
+# An unreachable Sentry host must not propagate (connection refused, fail-open).
+SENTRY_FLEET_DSN='https://deadbeefcafe@127.0.0.1:9/4242' bash "$RECOVER" --sentry-event remediation restart failed 5 abc123def456 fixture-app "no container" down   || { echo "FAIL sentry unreachable DSN must not fail the hook" >&2; exit 1; }
+echo "ok  sentry emission is fail-open (no DSN, malformed DSN, unreachable host)"
+
+# Skip/defer/failure events are rate-gated per action (Sentry review on the
+# OPS-957 PR): remediate() runs every loop pass while a skip condition
+# persists, so an ungated skip would emit every CHECK_INTERVAL_SEC.
+gate() { STATE_DIR="${tmp}/sentry-state" SENTRY_SKIP_EVENT_MIN_INTERVAL_SEC=900 bash "$RECOVER" --sentry-skip-gate "$@"; }
+gate skip_cooldown 1000 || { echo "FAIL first skip should emit" >&2; exit 1; }
+if gate skip_cooldown 1001; then echo "FAIL repeat skip inside the interval must be suppressed" >&2; exit 1; fi
+if gate skip_cooldown 1899; then echo "FAIL skip at 899s must still be suppressed" >&2; exit 1; fi
+gate skip_cooldown 1900 || { echo "FAIL skip at the interval should emit again" >&2; exit 1; }
+gate skip_deploy_active 1001 || { echo "FAIL a different action has its own gate" >&2; exit 1; }
+echo "ok  sentry skip events are rate-gated per action"
+
 echo "ok  health-body $(bash -n "$RECOVER" && echo 'bash -n clean')"
