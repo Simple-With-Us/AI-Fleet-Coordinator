@@ -1362,15 +1362,35 @@ def _fleet_rag_upsert(request: Mapping[str, Any], note_id: str, env: Mapping[str
     return {"state": "queued", "reason": "receiver-verification-pending"}
 
 
-def retry_rag_outbox(env: Mapping[str, Any]) -> dict:
-    """One bounded retry in the existing Notes runner, with its existing credential route."""
+RAG_RETRY_TIMEOUT_S = 30
+# The child stops starting embed batches this long after it starts, so it ends on its own
+# before RAG_RETRY_TIMEOUT_S and keeps every batch it wrote (one batch can take ~9 s on a
+# busy embedder).  A killed child used to discard its work and redo it every pass (AFC-939).
+RAG_RETRY_BUDGET_S = 18
+
+
+def retry_rag_outbox(env: Mapping[str, Any], *, reconcile: bool = True) -> dict:
+    """One bounded retry in the existing Notes runner, with its existing credential route.
+
+    `reconcile` also re-reads the Coding folder's metadata (about 6 s of AppleScript for
+    600 notes), which the runner does at most once a minute."""
+    command = [
+        sys.executable,
+        "-m",
+        "fleet_rag.note_upsert",
+        "--drain-outbox",
+        "--budget-s",
+        str(RAG_RETRY_BUDGET_S),
+    ]
+    if reconcile:
+        command.append("--reconcile-coding")
     try:
         process = subprocess.run(
-            [sys.executable, "-m", "fleet_rag.note_upsert", "--drain-outbox", "--reconcile-coding"],
+            command,
             cwd=str(_SCRIPTS_ROOT),
             env=rag_subprocess_env(env),
             capture_output=True,
-            timeout=30,
+            timeout=RAG_RETRY_TIMEOUT_S,
             check=False,
         )
         if process.returncode == 0:
@@ -1386,6 +1406,8 @@ def retry_rag_outbox(env: Mapping[str, Any]) -> dict:
                     "retryable",
                     "permanent",
                     "outcome-unknown",
+                    "in_progress",
+                    "source_gone",
                 )
             }
             metadata = record.get("coding_metadata")

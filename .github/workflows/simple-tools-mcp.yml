@@ -33,6 +33,7 @@ on:
       - "scripts/linear-board/catalog/**"
       - "scripts/linear-board/testdata/**"
       - ".github/workflows/simple-tools-mcp.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read

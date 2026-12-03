@@ -1178,6 +1178,29 @@ class HookFlowTests(Tree):
         self.assertFalse(os.path.exists(os.path.join(self.state, "MC")))
         self.assertEqual(self.started, [])
 
+    def test_a_bitrig_chat_window_runs_as_serve_and_takes_a_letter(self) -> None:
+        bridge = "/Users/x/Library/Bitrig/ACPAgents/muse/v0.26.0/muse-acp-v0.26.0-aarch64-apple-darwin/muse-acp"
+        fake_proc(self.proc, 50, ppid=60, argv=(bridge,), exe=bridge)
+        fake_proc(self.proc, 60, ppid=1, argv=("/Applications/Bitrig.app/Contents/MacOS/Bitrig",), exe="/Applications/Bitrig.app/Contents/MacOS/Bitrig")
+        self.muse("serve", "--trust-workspace")
+        self.assertIsNotNone(self.start())
+        self.assertEqual(self.transport.ops(), ["register"])
+
+    def test_serve_under_bitrig_still_refuses_a_launcher_run_and_the_rename_helper(self) -> None:
+        bridge = "/x/muse-acp"
+        fake_proc(self.proc, 50, ppid=60, argv=(bridge,), exe=bridge)
+        fake_proc(self.proc, 60, ppid=1, argv=("/Applications/Bitrig.app/Contents/MacOS/Bitrig",), exe="/Applications/Bitrig.app/Contents/MacOS/Bitrig")
+        for env in ({"AGENT_LAUNCHER": "botfleet"}, {"SESSION_LETTER": "0"}, {MR.HELPER_MARK: "1"}):
+            self.muse("serve", env=env)
+            self.assertIsNone(self.start())
+        self.assertEqual(self.transport.calls, [])
+
+    def test_serve_under_another_host_stays_headless(self) -> None:
+        fake_proc(self.proc, 50, ppid=1, argv=("/x/clutch-bridge",), exe="/x/clutch-bridge")
+        self.muse("serve")
+        self.assertIsNone(self.start())
+        self.assertEqual(self.transport.calls, [])
+
     def test_a_fixture_piped_in_by_hand_registers_nothing(self) -> None:
         fake_proc(self.proc, self.muse_pid, ppid=1, argv=("python3", "fixture-runner"))
         self.assertIsNone(self.start())

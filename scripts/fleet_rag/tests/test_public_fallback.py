@@ -485,8 +485,43 @@ class RequireDirectPathTests(unittest.TestCase):
         self.assertIn('eval "$(recall-tunnel env)"', msg)
 
     def test_no_op_when_tailscale_status_is_unknown(self):
-        with mock.patch.object(public_fallback, "tailscale_status_text", return_value=None):
+        # Unknown status alone is not enough:  the route check must also say the private
+        # route is still via Tailscale (or be unable to say it is not) for the call to proceed.
+        with (
+            mock.patch.object(public_fallback, "tailscale_status_text", return_value=None),
+            mock.patch.object(
+                public_fallback, "private_route_bypasses_tailscale", return_value=False
+            ),
+        ):
             public_fallback.require_direct_path("ingest")  # must not raise
+
+    def test_no_tailscale_app_with_bypassed_route_fail_fasts(self):
+        # OPS-540:  no Tailscale.app at all (status is None) plus a route to the private
+        # Qdrant host that does not go through a utun interface is positive evidence the
+        # direct path is blocked, so eval / ingest / bare doctor must fail fast with the
+        # one actionable line instead of grinding through the 120s x 4 retry storm.
+        for what in ("eval", "ingest", "doctor"):
+            with (
+                mock.patch.object(public_fallback, "tailscale_status_text", return_value=None),
+                mock.patch.object(
+                    public_fallback, "private_route_bypasses_tailscale", return_value=True
+                ),
+                self.assertRaises(FleetRagError) as ctx,
+            ):
+                public_fallback.require_direct_path(what)
+            self.assertIn(f"recall {what}", str(ctx.exception))
+
+    def test_no_tailscale_app_without_route_evidence_still_proceeds(self):
+        # The route check is the only corroboration consulted for an unknown status:
+        # when it cannot prove a bypass, require_direct_path stays a no-op (Linux / CI
+        # behaviour is unchanged).
+        with (
+            mock.patch.object(public_fallback, "tailscale_status_text", return_value=None),
+            mock.patch.object(
+                public_fallback, "private_route_bypasses_tailscale", return_value=False
+            ),
+        ):
+            public_fallback.require_direct_path("eval")  # must not raise
 
     def test_clierror_3_fail_fasts_without_the_private_path(self):
         with (
