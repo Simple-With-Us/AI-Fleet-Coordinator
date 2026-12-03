@@ -3297,6 +3297,11 @@ def probe_command(
                 problem = f"exit {res.returncode}, expected 0"
             elif must_deny:
                 problem = check_deny_output(fmt, res.stdout, marker)
+            elif fmt == "antigravity":
+                # Antigravity fails closed on output it cannot parse, so its allow is the
+                # empty object exactly:  silence or anything else is a broken hook.
+                if res.stdout != b"{}\n":
+                    problem = "allow probe must print the empty object"
             elif res.stdout:
                 problem = "allow probe produced output"
             observed = f"exit={res.returncode} stdout={_brief(res.stdout)}"
@@ -10310,9 +10315,10 @@ _PREFILTER_CLAUSE = re.compile(r"^[ \t]*\*[^\n]*\) ;;[ \t]*\n", re.MULTILINE)
 
 
 def empty_prefilter(shim_text: str) -> str:
-    """The hook shim with every prefilter pattern removed, leaving `*) exit 0 ;;` as the only clause: a shim that
-    allows everything without starting Python.  For the self-test and the tests, which prove that `verify` fails
-    on exactly that.  Text without a prefilter comes back unchanged."""
+    """The hook shim with every prefilter pattern removed, leaving only the allow-all fall-through
+    (which answers Antigravity with the empty object):  a shim that allows everything without starting
+    Python.  For the self-test and the tests, which prove that `verify` fails on exactly that.  Text
+    without a prefilter comes back unchanged."""
     return _PREFILTER_CLAUSE.sub("", shim_text)
 
 

@@ -3267,7 +3267,7 @@ class GuardFactsTests(World):
             self.assertNotIn(word, clause)  # spelled with bracket pairs, not literally
         self.assertIn("*'\\u'*) ;;", clauses)
         self.assertEqual(T.empty_prefilter(text).count(") ;;"), 0)
-        self.assertIn("*) exit 0 ;;", T.empty_prefilter(text))
+        self.assertIn("exit 0 ;;", T.empty_prefilter(text))  # the allow-all fall-through survives
         self.assertEqual(
             T.empty_prefilter(T.render_hook_shim(T.GuardFacts())),
             T.render_hook_shim(T.GuardFacts()),
@@ -3711,7 +3711,11 @@ class PrefilterShimTests(World):
         for key in T.SUPPORTED_KEYS:
             with self.subTest(key):
                 checks = self.verify(key)
-                self.assertFails(checks, "no output")
+                # Antigravity's emptied shim still answers its contract (the empty object), so its
+                # deny probe fails on the verdict where every other platform's fails on silence.
+                self.assertFails(
+                    checks, '{"decision": "deny"' if key == "antigravity" else "no output"
+                )
                 self.assertTrue(
                     any(c.name == "deny/login-PATH" and c.status == "FAIL" for c in checks)
                 )
@@ -7299,7 +7303,7 @@ class ClaudeFileGuardInstallTests(World):
         self.assertEqual(T.file_mode(T.CLAUDE_FILE_HOOK_NAME), 0o755)
         shim = files[T.CLAUDE_FILE_HOOK_NAME].decode("utf-8")
         self.assertIn("fleet_lanes.claude_file_guard_hook", shim)
-        self.assertNotIn("*) exit 0 ;;", shim)  # no prefilter:  every file path reaches Python
+        self.assertNotIn("exit 0 ;;", shim)  # no prefilter:  every file path reaches Python
         self.assertTrue(os.access(self.paths.claude_file_shim, os.X_OK))
         self.assertAllPass(
             [c for c in T.verify_tools(self.paths, timeout=TIMEOUT) if T.CLAUDE_FILE_HOOK_NAME in c.name]
