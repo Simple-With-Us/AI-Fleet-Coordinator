@@ -400,16 +400,20 @@ jobs:
           ANTHROPIC_API_KEY: ${{ steps.model_route.outputs.anthropic_api_key_mode == 'minimax' && secrets.MINIMAX_API_KEY || '' }}
           PROMPT_TEXT: ${{ inputs.prompt }}
           CLAUDE_ARGS: ${{ inputs.claude_args }}
+          # github.token, not secrets.GITHUB_TOKEN: in a called reusable the secrets-context token is not populated.
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           stream="$RUNNER_TEMP/claude-stream.ndjson"
           out="$RUNNER_TEMP/claude-execution-output.json"
           printf '%s\n' "$PROMPT_TEXT" > "$RUNNER_TEMP/autofix-prompt.md"
-          # claude_args arrives as one shell-words string (callers may quote); expand it the way a shell would.
-          eval "set -- $CLAUDE_ARGS"
+          # claude_args arrives as one shell-words string (callers may quote); xargs splits it into one arg per line without eval, so multi-line values and metacharacters cannot become commands.
+          mapfile -t ARGS < <(printf '%s' "$CLAUDE_ARGS" | xargs -r printf '%s\n')
           echo "::group::Claude Code output"
           rc=0
-          claude --print --verbose --dangerously-skip-permissions "$@" \
+          claude --print --verbose --dangerously-skip-permissions "${ARGS[@]}" \
             --output-format stream-json \
             < "$RUNNER_TEMP/autofix-prompt.md" | tee "$stream" || rc=$?
           echo "::endgroup::"
