@@ -38,7 +38,8 @@ from urllib.parse import quote, urlsplit
 
 from .app_tokens import AppTokenError
 from .github_client import MAX_DOWNLOAD_CHUNK, RelayGitHubError
-from .provider_scan import PROVIDER_PATTERN, provider_token_text, provider_token_unallowed
+from .patch_secretscan import provider_token_text
+from .provider_scan import PROVIDER_PATTERN, provider_token_unallowed
 from .reviewed_fixtures import unreviewed_file_secret
 from .secret_scan import find_secret, first_secret_start, scan_refusal
 from .server import PreReadUnavailable, _perm_within_ceiling

@@ -18,10 +18,10 @@ import re
 # keeps its name for the relay's runtime image and its own callers.
 from .patch_secretscan import PROVIDER_PATTERN
 
-# The check itself is the shared scanner's, imported above and not redefined
-# here:  a local copy would shadow it and the relay's answer could drift from
-# the client's.  `_PROVIDER` stays for `provider_token_unallowed`, which walks
-# the matches and needs their positions.
+# The check itself is the shared scanner's and is called from there:  a local
+# copy here would shadow it and the relay's answer could drift from the
+# client's.  `_PROVIDER` stays for `provider_token_unallowed`, which walks the
+# matches and needs their positions.
 _PROVIDER = re.compile(PROVIDER_PATTERN)
 
 
