@@ -118,7 +118,7 @@ public final class FleetServiceControl {
     func observations(serverState: ManagedServices.ServerState, installedServerState: InstalledServerState? = nil) async
         -> (states: [String: ManagedServiceState], mcpRegisteredWithPM2: Bool) {
         let pm2States = pm2.appStates()
-        var mcpRegisteredWithPM2 = false
+        var mcpRegisteredWithPM2 = true
         var states: [String: ManagedServiceState] = [:]
         for descriptor in FleetServiceRegistry.all {
             switch descriptor.kind {
