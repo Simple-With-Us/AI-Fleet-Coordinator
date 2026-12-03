@@ -606,8 +606,13 @@ class Context:
         topic_ledger: Any = None,
         bracket_recipient_wakes: bool = False,
         wake_all_senders: bool = False,
+        own_cross_chat_wakes: bool = False,
     ) -> None:
         self.owner_user_id = owner_user_id
+        # AFC-949:  the seat's own post may wake a sibling chat by its letter (class `own_cross_chat`).
+        # Off by default:  only the daemon's route of a new post, for a seat whose routine is the one
+        # wake router, turns it on (daemon._route), because only that router guards the sending chat.
+        self.own_cross_chat_wakes = bool(own_cross_chat_wakes)
         # `daemon.wake_all_senders`:  every sender except the seat itself and the owner account on a non-human
         # client is eligible.  Off by default.
         self.wake_all_senders = bool(wake_all_senders)
@@ -683,6 +688,10 @@ class LeaseView:
 class Classes:
     def __init__(self) -> None:
         self.own = self.owner = self.owner_api = self.eligible = self.direct = False
+        # The seat's own post, from one of its chats, that tags a DIFFERENT chat of the seat by its
+        # letter (`own_cross_chat`, AFC-949).  `own` stays set:  the post is still the seat's own voice,
+        # never an eligible sender, and only this class lets it reach the seat inbox and the wake.
+        self.own_cross_chat = False
         # The sender classes (design of #2671), each a positive match:  `fleet_agent` on a
         # generic or outgoing-webhook bot type, `not_fleet_agent` on an incoming-webhook or
         # embedded bot type, `incoming_webhook` on the incoming-webhook type alone (the class
@@ -723,6 +732,7 @@ class Classes:
             name
             for name in (
                 "own",
+                "own_cross_chat",
                 "owner",
                 "owner_api",
                 "eligible",
@@ -876,11 +886,79 @@ def classify(message: Mapping[str, Any], me: SeatIdentity, ctx: Context) -> Clas
     )
     ts = message.get("timestamp")
     c.stale = isinstance(ts, (int, float)) and ctx.now - float(ts) > ctx.stale_after
+    c.own_cross_chat = _own_cross_chat(c, me, ctx, content)
     first_line = content.split("\n", 1)[0]
     match = _REPLY_TO_RE.search(first_line)
     c.reply_to = int(match.group(1)) if match else None
     c.reply_to_chat = _reply_target(message, c, me, ctx, content)
     return c
+
+
+#: The `thread` group of a compact intro whose letter is a pair:  `: XY.1.S` (or the legacy `XY-1-S`).
+#: Exactly two capitals:  `xy`, `XYZ` and a bare `: XY` are not a chat's letter here.
+_PAIR_THREAD_RE = re.compile(r"\s*:\s*([A-Z]{2})[.-]\d+[.-][MSC]")
+
+
+def _lettered_mentions(text: str, me: SeatIdentity, *, silent: bool = False) -> list[str]:
+    """The pairs this text addresses with a mention of the seat, in order, read the way the wake
+    router reads its first address form (wake_router.letter_address_of, form 1):  `@**Name** XY`,
+    with or without Zulip's `|id`, the name said again or not (`@**Name** Name XY`), the pair on
+    the mention's line or the next.  `silent` also reads `@_**Name** XY`.  The seat's own tag is
+    never a pair (`ZC`), as there."""
+    names = "(?:%s)" % "|".join(re.escape(n) for n in dict.fromkeys((me.full_name, me.seat)) if n)
+    pattern = r"@%s\*\*%s(?:\|\d+)?\*\*\s*(?:%s[ \t]+)?([A-Z]{2})(?:\.[1-9][0-9]*)?\b" % (
+        "_?" if silent else "",
+        re.escape(me.full_name),
+        names,
+    )
+    return [pair for pair in re.findall(pattern, text) if pair != me.seat]
+
+
+def _own_cross_chat(c: Classes, me: SeatIdentity, ctx: Context, content: str) -> bool:
+    """Is this the seat's own post, from one of its chats, explicitly tagging a DIFFERENT chat of
+    the seat by its letter (owner, AFC-949:  "make sure that zulip tags of one's own platform DO
+    wake it")?  Every rule fails closed, so any other own post is still dropped as `own`:
+
+    - the daemon asked for it (`Context.own_cross_chat_wakes`:  a new post, not an edit, to a seat
+      whose routine is the one wake router, the only place the sending chat is guarded);
+    - a real mention of the seat (`direct`:  Zulip's `mentioned` flag and a loud `@**Name**`
+      outside code and quotes), in a channel, fresh, with no no-wake marker, no `·wake` or `·route`
+      tag, no `@all`-class token or wildcard, outside an OWNER topic and a presence topic;
+    - the post opens with a compact intro of this seat whose letter is a pair (`[CLAUDE: XY.1.S`),
+      the sending chat;
+    - a mention outside code and quotes names a pair, and the first pair the wake router will read
+      (it reads code too) is that same pair;
+    - the sending chat's own pair is not named by any mention anywhere, code, quotes and silent
+      mentions included."""
+    if not (ctx.own_cross_chat_wakes and ctx.seat_has_routine and c.own and c.direct):
+        return False
+    if (
+        c.dm
+        or c.stale
+        or c.no_wake
+        or c.wake_tag
+        or c.route_tag
+        or c.owner_topic
+        or c.fleet
+        or c.broadcast_all
+        or c.everyone_inert
+        or c.wildcard
+        or is_presence(c.channel, c.topic, ctx.presence)
+    ):
+        return False
+    intro = parse_leading_compact_intro(content)
+    if intro is None or intro["seat"] != me.seat or intro["marker"]:
+        return False
+    thread = _PAIR_THREAD_RE.fullmatch(intro["thread"])
+    if thread is None:
+        return False
+    visible = _lettered_mentions(outside_code(content), me)
+    read_first = _lettered_mentions(content, me)
+    return (
+        bool(visible)
+        and read_first[:1] == visible[:1]
+        and thread.group(1) not in _lettered_mentions(content, me, silent=True)
+    )
 
 
 def _reply_target(
@@ -968,7 +1046,9 @@ class Decision:
 def prefilter(c: Classes) -> tuple[str | None, str | None]:
     """(wake kind, reason not).  Wake kind is 'owner' or 'peer'."""
     if c.own:
-        return None, "own"
+        # One chat's lettered tag of a sibling chat wakes as a peer's:  peer data, never owner
+        # authority, under the same loop guard and budgets (AFC-949).  Any other own post never wakes.
+        return ("peer", None) if c.own_cross_chat else (None, "own")
     if not c.eligible:
         return None, "owner_api" if c.owner_api else (
             "owner_topic" if c.owner_topic_peer else "not_eligible"
@@ -1041,6 +1121,13 @@ def route(
         for lease in on_topic:
             if not lease.posted_this(message):
                 d.lease_items.append((lease.lease_id, PASSIVE, "sibling"))
+        if c.own_cross_chat:
+            # The seat inbox and the wake, and nothing else:  no lease is interrupted (the sending
+            # chat's own lease included), and the one wake router picks the tagged chat by its
+            # letter and never the chat that sent it (wake_router._is_sender).
+            d.seat_inbox = True
+            d.wake, d.wake_block = kind, block
+            return c, d
         if not d.lease_items:
             d.drop_reason = "own"
         return c, d

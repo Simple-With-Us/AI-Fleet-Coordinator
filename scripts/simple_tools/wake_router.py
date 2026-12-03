@@ -569,6 +569,12 @@ class Wake:
     issue_ids: tuple[str, ...] = ()
     session_fragments: tuple[str, ...] = ()
     sender_fragment: str = ""
+    # The letter of the sending chat, read from a leading header of the woken seat's own
+    # (`[CLAUDE: XY.1.S ...]` woken as CLAUDE gives XY), else "".  One chat of a seat may wake a
+    # sibling chat by its letter (AFC-949), and that header carries no session fragment, so this is
+    # what keeps the sender from being picked (`_is_sender`).  It stays in the router:  `_envelope`
+    # leaves it off the wire, so an older receiver never sees a field it does not know.
+    sender_letter: str = ""
     linked_by: str = ""  # "reply" when the listener says the letter came from a reply, else ""
     # An exact-origin wake (the review-alert path) names one chat by full session id, with the
     # letter and generation its creation attestation recorded as extra constraints.  It picks
@@ -1342,6 +1348,20 @@ def _sender_seat(sender_part: str) -> str:
     return found.group(1) if found else ""
 
 
+def _sender_letter(sender_part: str, seat: str) -> str:
+    """The sending chat's letter, upper-cased, when the sender header is the woken seat's own
+    (`CLAUDE:   XY.1.S  📁 ST` woken as CLAUDE gives XY), else "".  A header of another seat names
+    that seat's chat, which is never one of these targets, so it guards nothing.  It reads more than
+    the listener ever sends (any case, up to eight characters), never less:  a wider read can only
+    keep one more chat out of the pick."""
+    found = re.match(
+        r"^[\U0001F440\s]*\[?\s*([A-Z][A-Z0-9_-]*)\s*:\s*([A-Za-z0-9]{1,8})\b", sender_part or ""
+    )
+    if found is None or not seat or found.group(1) != seat:
+        return ""
+    return found.group(2).upper()
+
+
 def _drop_own_seat_quotes(addressing: str, seat: str) -> str:
     """`addressing` without bracket spans of the sender's own seat.  A quoted span of the sender's
     own seat is the sender writing about itself, and its interior fragment would pick the sender's
@@ -1376,6 +1396,7 @@ def wake_from_payload(payload: Mapping[str, Any], mention: str) -> Wake:
         issue_ids=tuple(dict.fromkeys(ISSUE_RE.findall(trusted_text(excerpt))))[:MAX_WAKE_ISSUES],
         session_fragments=fragments_in(unquoted(addressing)),
         sender_fragment=next(iter(fragments_in(sender_part)), ""),
+        sender_letter=_sender_letter(sender_part, seat),
         linked_by="reply" if payload.get("linked_by") == "reply" else "",
         required_session=str(payload.get("require_session") or ""),
         require_letter=str(payload.get("require_letter") or ""),
@@ -3774,6 +3795,12 @@ def _bare_id(session_id: str) -> str:
 
 
 def _is_sender(target: Target, wake: Wake) -> bool:
+    """Whether this chat sent the wake:  its session id starts with the sender header's fragment,
+    or its letter is the sender header's letter (`sender_letter`, AFC-949;  any generation of it).
+    Every step of `pick` leaves such a chat out:  the letter, the session id, the issue, the topic
+    and recency."""
+    if wake.sender_letter and target.letter.upper() == wake.sender_letter:
+        return True
     bare = _bare_id(wake.sender_fragment)
     return bool(bare) and _bare_id(target.session_id).startswith(bare)
 

@@ -1564,6 +1564,117 @@ class SessionFragments(Base):
         self.assertEqual((pick.target.session_id, pick.picked), (self.SESS_B, "most-recent"))
 
 
+class OwnSeatSenderLetter(Base):
+    """AFC-949:  one chat of a seat may now wake a sibling chat of the same seat by its letter.  The
+    fleet's compact header carries no session fragment (`[CLAUDE:   XY.1.S  📁 ST → @**Claude** XX]`),
+    so `sender_fragment` is empty and only the header's letter says which chat sent it.  The router
+    never picks that chat:  not by letter, session id, issue, topic or recency."""
+
+    XY = "dddddddd-0000-4000-8000-000000000004"
+    XX = "eeeeeeee-0000-4000-8000-000000000005"
+    ZZ = "ffffffff-0000-4000-8000-000000000006"
+    HAIR = " "
+    # The first line of msg 645874199, with the fleet header's hair spaces.
+    HEADER = "[CLAUDE:" + HAIR * 3 + "XY.1.S" + HAIR * 2 + "\U0001F4C1" + HAIR + "ST → @**Claude** XX]\n"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.registry.rows = [
+            row(self.XY, "XY", "Wake router review", assigned_at=NEWEST, issues=[issue("AFC-949")]),
+            row(self.XX, "XX", "Other work", assigned_at=OLDER),
+        ]
+
+    def from_excerpt(self, excerpt: str, **over) -> WR.Wake:
+        payload = {"wake_id": "w-1", "seat": "CLAUDE", "message_id": 645874199, "excerpt": excerpt, **over}
+        return WR.wake_from_payload(payload, "Claude")
+
+    def pick(self, excerpt: str, **over) -> WR.Pick:
+        return self.router().pick(self.from_excerpt(excerpt, **over))
+
+    def test_the_header_gives_the_address_and_the_sender_letter(self) -> None:
+        wake = self.from_excerpt(self.HEADER + "please pick this up")
+        self.assertEqual((wake.letter, wake.sender_letter, wake.sender_fragment), ("XX", "XY", ""))
+
+    def test_the_addressed_sibling_is_picked_by_its_letter(self) -> None:
+        pick = self.pick(self.HEADER + "please pick this up")
+        self.assertEqual((pick.target.session_id, pick.picked, pick.reason), (self.XX, "letter", "letter"))
+
+    def test_the_sender_alone_is_no_live_session(self) -> None:
+        self.registry.rows = [row(self.XY, "XY", "Wake router review", assigned_at=NEWEST)]
+        pick = self.pick(self.HEADER + "please pick this up")
+        self.assertIsNone(pick.target)
+        self.assertEqual((pick.reason, pick.retry), ("no-live-session", True))
+
+    def test_the_sender_is_never_picked_by_session_id_issue_topic_or_recency(self) -> None:
+        # XX is gone, so the chain carries on (the existing fallthrough);  XY is the newest chat, holds the
+        # issue, shares the topic's words and is named by its session id, and still is not picked.
+        self.registry.rows = [
+            row(self.XY, "XY", "Wake router review", assigned_at=NEWEST, issues=[issue("AFC-949")]),
+            row(self.ZZ, "ZZ", "Something else", assigned_at=OLDER),
+        ]
+        for name, tail, over in (
+            ("session id", "see dddddddd for context", {}),
+            ("issue", "please pick this up", {"topic": "AFC-949"}),
+            ("topic", "please pick this up", {"topic": "wake router"}),
+            ("recency", "please pick this up", {}),
+        ):
+            with self.subTest(name):
+                pick = self.pick(self.HEADER + tail, **over)
+                self.assertEqual(pick.target.session_id, self.ZZ)
+
+    def test_the_senders_own_letter_is_never_picked_by_letter(self) -> None:
+        # The listener never sends this (XY tagging XY stays dropped as `own`);  the router holds the line too.
+        self.registry.letters = {"XY": row(self.XY, "XY", "Wake router review")}
+        pick = self.pick(self.HEADER + "please pick this up", letter="XY")
+        self.assertEqual(pick.target.session_id, self.XX)
+        self.assertNotEqual(pick.picked, "letter")
+
+    def test_a_named_generation_of_a_gone_chat_waits_rather_than_fall_through(self) -> None:
+        self.registry.rows = [row(self.XY, "XY", "Wake router review", assigned_at=NEWEST)]
+        pick = self.pick(self.HEADER.replace("XX]", "XX.2]") + "please pick this up")
+        self.assertIsNone(pick.target)
+        self.assertTrue(pick.retry)
+
+    def test_only_a_header_of_the_woken_seat_names_a_sender(self) -> None:
+        for header in (
+            "[CODEX: XY.1.M \U0001F4C1ST → @**Claude** XX]\n",  # another seat's chat XY is not ours
+            "see [CLAUDE: XY.1.S \U0001F4C1ST] below\n",  # not a leading header
+            "[CLAUDE \U0001F4C1ST → @**Claude** XX]\n",  # no letter
+        ):
+            with self.subTest(header=header):
+                self.assertEqual(self.from_excerpt(header + "hello").sender_letter, "")
+
+    def test_the_sender_letter_never_leaves_the_router_on_the_wire(self) -> None:
+        # Older Mac receivers refuse a wake key they do not know (codex_wake._request_objects).
+        from dataclasses import fields
+
+        wake = self.from_excerpt(self.HEADER + "hello")
+        self.assertEqual(wake.sender_letter, "XY")
+        envelope = CW._envelope("claude", WR.Target(self.XX, letter="XX", host="mac", generation=1), wake)
+        self.assertNotIn("sender_letter", envelope["wake"])
+        self.assertLessEqual(set(envelope["wake"]), {f.name for f in fields(WR.Wake)} - {"sender_letter"})
+        # A turn's riders carry their fixed fields only.
+        self.assertEqual(set(WR.turn_offer("t-1", [wake])["riders"][0]), set(WR.TURN_MEMBER_FIELDS))
+
+    def test_a_pending_wake_saved_before_the_field_still_loads(self) -> None:
+        from dataclasses import asdict
+
+        saved = asdict(self.from_excerpt(self.HEADER + "hello"))
+        saved.pop("sender_letter")
+        self.assertEqual(WR.Wake(**saved).sender_letter, "")
+
+    def test_an_accepted_wake_keeps_its_sender_letter_through_a_replay(self) -> None:
+        self.registry.rows = [
+            row(self.XY, "XY", "Wake router review", assigned_at=NEWEST),
+            row(self.ZZ, "ZZ", "Something else", assigned_at=OLDER),
+        ]
+        self.router().accept(self.from_excerpt(self.HEADER + "hello"))
+        fresh = self.router()
+        fresh.replay()
+        self.drain(fresh)
+        self.assertEqual(self.delivered, [(self.ZZ, "w-1")])
+
+
 class ExcerptTrust(Base):
     """Only the sender's own, unquoted text addresses a chat (ZCode NN's findings on main)."""
 
@@ -4904,6 +5015,11 @@ class HolderFailsClosed(ClaudeBase):
             self.assertEqual(CW.find_holder(self.env, SID_A), CW.Holder(wired, "/tmp/wired.sock"))
 
 
+def on_wire(fields: dict) -> dict:
+    """A wake's fields as `_envelope` sends them:  without the fields only the router reads."""
+    return {k: v for k, v in fields.items() if k not in CW.ROUTER_ONLY_FIELDS}
+
+
 class RemoteBase(ClaudeBase):
     def setUp(self) -> None:
         super().setUp()
@@ -4960,7 +5076,7 @@ class Remote(RemoteBase):
         fields = {k: v for k, v in WR.asdict(self.w).items() if k != "require_issue"}
         with mock.patch.object(CW, "asdict", return_value=dict(fields)):
             sent = CW._envelope("zcode", self.target, self.w)
-        self.assertEqual(sent["wake"], fields)
+        self.assertEqual(sent["wake"], on_wire(fields))
         self.assertEqual(sent["target"], {
             "session_id": self.target.session_id, "letter": self.target.letter,
             "host": self.target.host, "generation": self.target.generation,
@@ -4972,7 +5088,7 @@ class Remote(RemoteBase):
                 fields = {**WR.asdict(self.w), "require_issue": value}
                 with mock.patch.object(CW, "asdict", return_value=dict(fields)):
                     sent = CW._envelope("zcode", self.target, self.w)
-                self.assertEqual(sent["wake"], fields)
+                self.assertEqual(sent["wake"], on_wire(fields))
                 self.assertIs(type(sent["wake"]["require_issue"]), type(value))
                 self.assertEqual(sent["target"], {
                     "session_id": self.target.session_id, "letter": self.target.letter,
@@ -4982,20 +5098,22 @@ class Remote(RemoteBase):
     def test_empty_issue_contract_keeps_the_old_mac_wire_shape(self) -> None:
         # The newer router adds this field; the installed older Mac allowlist
         # does not know it. Exercise serialization only, never a native wake.
-        old_fields = set(WR.asdict(self.w)) - {"require_issue"}
+        old_fields = set(WR.asdict(self.w)) - {"require_issue", *CW.ROUTER_ONLY_FIELDS}
         fields = {**WR.asdict(self.w), "require_issue": ""}
         with mock.patch.object(CW, "asdict", return_value=dict(fields)):
             sent = CW._envelope("zcode", self.target, self.w)
         self.assertEqual(set(sent["wake"]), old_fields)
         self.assertEqual(sent["target"]["session_id"], self.target.session_id)
         self.assertEqual(sent["target"]["generation"], self.target.generation)
-        self.assertEqual(sent["wake"], {k: v for k, v in fields.items() if k != "require_issue"})
+        self.assertEqual(
+            sent["wake"], on_wire({k: v for k, v in fields.items() if k != "require_issue"})
+        )
 
     def test_nonempty_issue_contract_is_never_dropped_for_an_old_mac(self) -> None:
         fields = {**WR.asdict(self.w), "require_issue": "OPS-1108"}
         with mock.patch.object(CW, "asdict", return_value=dict(fields)):
             sent = CW._envelope("zcode", self.target, self.w)
-        self.assertEqual(sent["wake"], fields)
+        self.assertEqual(sent["wake"], on_wire(fields))
         self.assertEqual(sent["wake"]["require_issue"], "OPS-1108")
 
     def test_the_command_is_fixed_and_the_wake_rides_stdin(self) -> None:

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import unittest
 
+from simple_tools import adapters as A
 from simple_tools import config as C
 from simple_tools import router as R
+from simple_tools import wake_router as WR
 from simple_tools.live import topic_key
 
 ME = R.SeatIdentity("CLAUDE", 10, "Claude", "claude-bot@zulip.test")
@@ -1006,4 +1008,189 @@ class NoWakeTests(unittest.TestCase):
         self.assertEqual(d.drop_reason, "own")
         self.assertFalse(d.seat_inbox)
         self.assertFalse(d.wake_worthy)
+
+
+# --------------------------------------------------------------------------------------------
+# AFC-949:  one chat's explicit lettered tag of a sibling chat of the same seat wakes that chat
+# --------------------------------------------------------------------------------------------
+
+HAIR = "\u200a"
+#: The first line of msg 645874199 (Thu, Dec 3, 11:51 AM):  chat XY of CLAUDE tags chat XX, with the
+#: fleet header's hair spaces.  Zulip flagged it `mentioned` for the CLAUDE bot, and no wake reached XX.
+XY_TO_XX = "[CLAUDE:" + HAIR * 3 + "XY.1.S" + HAIR * 2 + "\U0001F4C1" + HAIR + "ST → @**Claude** XX]"
+#: The first line of msg 645896492:  several recipients, the seat's own lettered mention last.
+XY_TO_MANY = (
+    "[CLAUDE:" + HAIR * 3 + "XY.1.S" + HAIR * 2 + "\U0001F4C1" + HAIR + "ST → @**Jet (OpenAI dot)**,"
+    + HAIR * 2 + "@**Echo (Instinct)**," + HAIR * 2 + "@**Claude** XX]"
+)
+BODY = "\nForward for ST-4692, please pick this up."
+MENTIONED = ["mentioned"]
+
+
+def own(content, **kw):
+    """A post by the seat's own bot (id 10), flagged `mentioned` unless the test says otherwise."""
+    kw.setdefault("flags", MENTIONED)
+    kw.setdefault("email", "claude-bot@zulip.test")
+    return msg(sender=10, content=content, **kw)
+
+
+def router_ctx(**kw):
+    """The context the daemon builds for a seat whose routine is the one wake router, on a new post."""
+    kw.setdefault("seat_has_routine", True)
+    kw.setdefault("own_cross_chat_wakes", True)
+    return ctx(**kw)
+
+
+class OwnCrossChatTests(unittest.TestCase):
+    """Owner ruling (AFC-949):  "make sure that zulip tags of one's own platform DO wake it".  A post by one
+    chat of a seat that @-mentions the seat with a DIFFERENT chat's letter wakes that chat.  Every other own
+    post is still dropped as `own`, failing closed."""
+
+    def test_the_owners_example_wakes_the_seat_once_as_a_peer(self) -> None:
+        for name, first_line in (("one recipient", XY_TO_XX), ("several recipients", XY_TO_MANY)):
+            with self.subTest(name):
+                c, d = R.route(own(first_line + BODY), ME, router_ctx(), [])
+                self.assertTrue(c.own and c.own_cross_chat and c.direct)
+                self.assertFalse(c.eligible, "the seat's own bot never becomes an eligible sender")
+                self.assertIn("own_cross_chat", c.labels())
+                self.assertIn("own", c.labels(), "session hooks still skip the row as the seat's own")
+                self.assertEqual((d.seat_inbox, d.wake, d.wake_block, d.drop_reason), (True, "peer", None, None))
+                self.assertTrue(d.wake_worthy)
+                self.assertFalse(d.wake_owner)
+                self.assertIsNone(d.delivered_to)
+                self.assertEqual(R.prefilter(c), ("peer", None))
+
+    def test_plain_ascii_spaces_in_the_header_read_the_same(self) -> None:
+        c, d = R.route(own("[CLAUDE: XY.1.S \U0001F4C1ST → @**Claude** XX] hi"), ME, router_ctx(), [])
+        self.assertTrue(c.own_cross_chat)
+        self.assertEqual(d.wake, "peer")
+
+    def test_the_id_form_of_the_mention_and_a_body_mention_count_too(self) -> None:
+        for content in (
+            "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude|10** XX please look",
+            "[CLAUDE: XY.1.S \U0001F4C1ST] status line\n@**Claude** XX can you take the review?",
+            "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude** Claude XX please look",
+        ):
+            with self.subTest(content=content):
+                c, d = R.route(own(content), ME, router_ctx(), [])
+                self.assertTrue(c.own_cross_chat)
+                self.assertEqual(d.wake, "peer")
+
+    #: Every own post these tests wake on, as the listener sends it.
+    WAKING = (
+        XY_TO_XX + BODY,
+        XY_TO_MANY + BODY,
+        "[CLAUDE: XY.1.S \U0001F4C1ST → @**Claude** XX] hi",
+        "[CLAUDE: XY-1-S \U0001F4C1ST → @**Claude** XX] hi",
+        "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude|10** XX please look",
+        "[CLAUDE: XY.1.S \U0001F4C1ST] status line\n@**Claude** XX can you take the review?",
+        "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude** Claude XX please look",
+        "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude** XX and @**Claude** ZZ, please",
+    )
+
+    def test_the_wake_router_reads_the_same_two_letters_from_what_the_listener_sends(self) -> None:
+        # The guard holds only if both ends read the same pair to wake and the same sending chat:  the
+        # listener's own check is the stricter one, and the router reads the excerpt the listener sends.
+        for content in self.WAKING:
+            with self.subTest(content=content):
+                c, d = R.route(own(content), ME, router_ctx(), [])
+                self.assertTrue(c.own_cross_chat)
+                self.assertEqual(d.wake, "peer")
+                excerpt = A.routine_excerpt(content, nonce="0123456789abcdef", message_id=500)[0]
+                payload = {"wake_id": "w-1", "seat": "CLAUDE", "message_id": 500, "excerpt": excerpt}
+                wake = WR.wake_from_payload(payload, "Claude")
+                self.assertEqual((wake.letter, wake.sender_letter), ("XX", "XY"))
+
+    def test_two_sibling_letters_wake_once_for_the_first(self) -> None:
+        # One post, one wake per seat, as for a peer's post:  the router addresses the first pair (XX).
+        content = "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude** XX and @**Claude** ZZ, please"
+        c, d = R.route(own(content), ME, router_ctx(), [])
+        self.assertEqual((c.own_cross_chat, d.seat_inbox, d.wake), (True, True, "peer"))
+        wake = WR.wake_from_payload({"wake_id": "w-1", "seat": "CLAUDE", "excerpt": content}, "Claude")
+        self.assertEqual(wake.letter, "XX")
+
+    def test_a_pair_the_router_would_read_first_from_code_drops_it(self) -> None:
+        # The router's mention form reads code too and takes the first pair:  the listener does not send
+        # a wake the router would address elsewhere.
+        content = "[CLAUDE: XY.1.S \U0001F4C1ST] see `@**Claude** ZZ`, then @**Claude** XX please look"
+        c, d = R.route(own(content), ME, router_ctx(), [])
+        self.assertFalse(c.own_cross_chat)
+        self.assertEqual((d.seat_inbox, d.wake, d.drop_reason), (False, None, "own"))
+
+    def test_passive_sibling_items_are_unchanged(self) -> None:
+        poster = lease("A", topics=[("simple-tools", "t")], posted=[500])
+        sibling = lease("C", topics=[("simple-tools", "t")], prefix="[CLAUDE·bbbb2222")
+        message = own(XY_TO_XX + BODY)
+        c, d = R.route(message, ME, router_ctx(), [poster, sibling])
+        self.assertEqual(d.lease_items, [("C", "passive", "sibling")])
+        self.assertEqual((d.seat_inbox, d.wake), (True, "peer"))
+        plain = R.route(message, ME, ctx(), [poster, sibling])[1]
+        self.assertEqual(plain.lease_items, d.lease_items, "the sibling items are what they were before")
+        self.assertEqual((plain.seat_inbox, plain.wake, plain.drop_reason), (False, None, None))
+
+    def test_every_other_own_post_still_drops_as_own(self) -> None:
+        header = "[CLAUDE: XY.1.S \U0001F4C1ST"
+        cases = [
+            ("the sender's own letter", own(header + " → @**Claude** XY] hi")),
+            ("the sender's own letter beside another", own(header + " → @**Claude** XX, @**Claude** XY] hi")),
+            ("the sender's own letter in a code span", own(header + " → @**Claude** XX] see `@**Claude** XY`")),
+            ("a bare mention with no letter", own(header + " → @**Claude**] hi")),
+            ("a bare mention, the letter only in code",
+             own(header + "] @**Claude** hi\n```\n@**Claude** XX\n```")),
+            ("a silent mention", own(header + " → @_**Claude** XX] hi")),
+            ("a mention without Zulip's flag", own(XY_TO_XX + BODY, flags=[])),
+            ("no compact header", own("@**Claude** XX please look")),
+            ("a legacy session tag", own("[CLAUDE·aaaa1111] @**Claude** XX please look")),
+            ("a header with no letter", own("[CLAUDE \U0001F4C1ST → @**Claude** XX] hi")),
+            ("a header letter that is not two capitals",
+             own("[CLAUDE: xy.1.S \U0001F4C1ST → @**Claude** XX] hi")),
+            ("a header letter longer than a pair",
+             own("[CLAUDE: XYZ.1.S \U0001F4C1ST → @**Claude** XX] hi")),
+            ("a header of another seat", own("[CODEX: XY.1.M \U0001F4C1ST → @**Claude** XX] hi")),
+            ("a lowercase letter after the mention", own(header + " → @**Claude** xx] hi")),
+            ("a wake reply", own("[CLAUDE·wake] re=77 @**Claude** XX done")),
+            ("a route page", own("[CLAUDE·route→CLAUDE] @**Claude** XX look")),
+            ("a leading eyes marker", own("\U0001F440 " + XY_TO_XX + BODY)),
+            ("a marker after the header", own(XY_TO_XX + " :eyes:" + BODY)),
+            ("a stale post", own(XY_TO_XX + BODY, ts=NOW - 8000)),
+            ("a presence topic", own(XY_TO_XX + BODY, topic="roll call")),
+            ("an OWNER topic", own(XY_TO_XX + BODY, topic="OWNER AFC-12 Revive PR 761")),
+            ("a channel-wide @all", own(XY_TO_XX + " @**all**" + BODY,
+                                        flags=["mentioned", "wildcard_mentioned", "stream_wildcard_mentioned"])),
+            ("a direct message", own(XY_TO_XX + BODY, dm=True)),
+        ]
+        for name, message in cases:
+            with self.subTest(name):
+                c, d = R.route(message, ME, router_ctx(), [])
+                self.assertFalse(c.own_cross_chat)
+                self.assertNotIn("own_cross_chat", c.labels())
+                self.assertEqual(R.prefilter(c), (None, "own"))
+                self.assertEqual((d.seat_inbox, d.wake, d.drop_reason), (False, None, "own"))
+                self.assertFalse(d.wake_worthy)
+
+    def test_it_never_fires_unless_the_daemon_asks_for_it(self) -> None:
+        # The flag is off by default:  every caller but a new post to a seat whose routine is the one wake
+        # router (daemon._route) keeps the old rule, an edit, a redrive and a trigger re-read included.
+        self.assertFalse(ctx().own_cross_chat_wakes)
+        for options in ({}, {"seat_has_routine": True}, {"own_cross_chat_wakes": False, "seat_has_routine": True}):
+            with self.subTest(options=options):
+                c, d = R.route(own(XY_TO_XX + BODY), ME, ctx(**options), [])
+                self.assertFalse(c.own_cross_chat)
+                self.assertEqual((d.seat_inbox, d.wake, d.drop_reason), (False, None, "own"))
+
+    def test_an_untagged_own_post_never_links_a_sibling_chat_by_reply(self) -> None:
+        ledger = R.TopicLedger()
+        ledger.record(topic_key("simple-tools", "t"), R.TopicPost(400, 10, "CLAUDE", "XX", frozenset({"CODEX"})))
+        c, d = R.route(own("[CLAUDE: XY.1.S \U0001F4C1ST] done", flags=[]), ME, router_ctx(topic_ledger=ledger), [])
+        self.assertIsNone(c.reply_to_chat)
+        self.assertFalse(c.own_cross_chat)
+        self.assertEqual((d.seat_inbox, d.wake, d.linked_by, d.drop_reason), (False, None, None, "own"))
+
+    def test_a_peer_post_is_unchanged_by_the_flag(self) -> None:
+        message = msg(content="[CODEX: BB.1.M \U0001F4C1ST → @**Claude** XX] hi", flags=MENTIONED)
+        with_flag = R.route(message, ME, router_ctx(), [])
+        without = R.route(message, ME, ctx(seat_has_routine=True), [])
+        self.assertFalse(with_flag[0].own_cross_chat)
+        self.assertEqual(with_flag[1].describe(), without[1].describe())
+        self.assertEqual(with_flag[0].labels(), without[0].labels())
 

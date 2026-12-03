@@ -18,7 +18,10 @@ clarify and an ambiguous wake is never held.
     when the seat posted in that topic earlier (owner, Nov 10, 2026:  an untagged
     post in a non-presence topic where the seat posted earlier wakes the chat it
     answers;  see simple-tools-listener.md, "Replies wake the chat they answer",
-    and the reply path, which skips presence topics)
+    and the reply path, which skips presence topics);  a seat's own post wakes only
+    as one chat's explicit lettered tag of a different chat of the same seat
+    (`[CLAUDE: XY.1.S 📁 ST → @**Claude** XX]`, owner, Dec 3, 2026, AFC-949;  see
+    simple-tools-listener.md, Router steps, step 3)
       -> the listener (the eavesdropper instance that holds the seat) captures it to the
          seat inbox, always, and fires the seat's routine:  ONE signed POST
          (the simple-tools-wake/1 contract) to the platform's ROUTER
@@ -44,7 +47,9 @@ clarify and an ambiguous wake is never held.
               `issues` falls back to its title)
            4. else the topic's words in a chat's title
            5. else recency:  the registry's history ranks live registrations across hosts
-           (a sub-agent session is never picked;  a tie within a step goes to the most
+           (a sub-agent session is never picked, and neither is the sending chat, by its
+           header's session fragment or, when its header names the woken seat, by its
+           header's letter;  a tie within a step goes to the most
            recent of the tied chats;  the optional decider below may choose before
            recency is applied)
       -> the picked chat is DELIVERED TO AND WOKEN - on every path, the deterministic one

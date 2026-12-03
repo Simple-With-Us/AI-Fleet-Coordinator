@@ -2280,7 +2280,11 @@ class Daemon:
         runner._sender_types_cache = (key, types)
         return types
 
-    def context(self, runner: SeatRunner) -> R.Context:
+    def context(self, runner: SeatRunner, *, own_cross_chat: bool = False) -> R.Context:
+        """The router's context for this seat.  `own_cross_chat` is _route's, for a new post:  the
+        seat's own lettered tag of a sibling chat may then wake it (AFC-949), and only on a seat whose
+        routine is the one wake router, which never picks the sending chat.  Every other caller (an
+        edit, a redrive, the fanout, a trigger read again) keeps it off."""
         cfg = self.config
         return R.Context(
             owner_user_id=cfg.owner_user_id,
@@ -2298,6 +2302,7 @@ class Daemon:
             topic_ledger=self.topic_ledger,
             bracket_recipient_wakes=runner.cfg.bracket_recipient_wakes,
             wake_all_senders=cfg.wake_all_senders,
+            own_cross_chat_wakes=own_cross_chat and C.routes_to_router(runner.cfg.routine),
         )
 
     def fleet_bot_names(self, runner: SeatRunner) -> dict[str, str]:
@@ -2709,7 +2714,10 @@ class Daemon:
                 id=message.get("id"),
                 error=self.scrub(type(exc).__name__ + ": " + str(exc)),
             )
-        c, d = R.route(message, runner.me, self.context(runner), views)
+        # A new post may be one chat's lettered tag of a sibling chat (AFC-949);  an edit never wakes
+        # on the seat's own post, as before.
+        context = self.context(runner, own_cross_chat=not edited)
+        c, d = R.route(message, runner.me, context, views)
         first_seen = message["id"] not in self.global_ring
         if first_seen:
             # The note comes before the ring mark:  a note that raises is retried, and a later
@@ -2833,8 +2841,14 @@ class Daemon:
                 else:
                     matched = False
                     # The owner broadcast never reaches this branch, so a non-owner (or stale) message
-                    # that also carries `@all` keeps its chat nudge.
-                    if runner.seat in ("GROK", "CURSOR", "CODEX") and not c.dm:
+                    # that also carries `@all` keeps its chat nudge.  One chat's tag of a sibling chat
+                    # never takes the nudge (AFC-949):  the nudge goes to the chat bound to the topic,
+                    # which may be the sender, and only the wake router honours the letter.
+                    if (
+                        runner.seat in ("GROK", "CURSOR", "CODEX")
+                        and not c.dm
+                        and not c.own_cross_chat
+                    ):
                         matched = self.chat_queue(runner.seat).enqueue(
                             c.channel,
                             c.topic,
