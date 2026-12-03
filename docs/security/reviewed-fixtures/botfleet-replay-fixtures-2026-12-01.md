@@ -117,7 +117,9 @@ and the line and no value, every time that file is written.  The file
 passes the scan on its own, so the row admitted bytes that exist nowhere
 on main and is gone.
 
-**What this changes about the gate.**  The inline marker waives one
-finding on one line and nothing else:  no category is exempt, every
-other shape in the same file still refuses, and every loaded credential
-value still refuses before the shape scan.
+**What this changes about the gate.**  The inline marker waives every
+finding of every category on its own line and on the line immediately
+below it:  the shipped scanner reads the previous line together with the
+match's line, so no category is exempt there.  On every other line a
+dedicated provider shape, a bearer shape and a Zulip shape still refuse,
+and every loaded credential value still refuses before the shape scan.
