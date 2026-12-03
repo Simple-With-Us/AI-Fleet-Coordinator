@@ -178,10 +178,16 @@ tell application "Notes"
   set matches to every note of f whose id is requestedId
   if (count of matches) is not 1 then error "coding-note-unavailable"
   set n to item 1 of matches
-  set beforeModified to ((modification date of n) as «class isot») as string
+  set m to modification date of n
+  if m is missing value then set m to creation date of n
+  set beforeModified to ""
+  if m is not missing value then set beforeModified to (m as «class isot») as string
   set noteTitle to name of n
   set noteBody to body of n
-  set afterModified to ((modification date of n) as «class isot») as string
+  set m to modification date of n
+  if m is missing value then set m to creation date of n
+  set afterModified to ""
+  if m is not missing value then set afterModified to (m as «class isot») as string
   if beforeModified is not afterModified then error "coding-note-changed"
   if (length of noteBody) > 409600 then error "coding-note-too-large"
   if (length of noteTitle) > 4096 then error "coding-note-too-large"
@@ -199,15 +205,19 @@ def read_current_coding_note(doc_id: str) -> dict:
         answer = _osascript(
             _CURRENT_CODING_SCRIPT, {"NOTE_ID": raw_id}, timeout=30, isolated_env=True
         )
+    except NotesUnavailable as error:
+        # The script's own error when the Coding folder holds no note with this id:  the
+        # note was deleted, moved, or the id was a temporary one (AFC-940).  Anything else
+        # is a failed read.
+        if "coding-note-unavailable" in str(error):
+            raise NotesUnavailable("coding-note-not-in-coding") from None
+        raise NotesUnavailable("coding-note-read-unavailable") from None
     except Exception:
         raise NotesUnavailable("coding-note-read-unavailable") from None
     fields = answer.split(US, 3)
-    if (
-        len(fields) != 4
-        or fields[0] != raw_id
-        or not fields[2]
-        or len(answer.encode()) > 2 * 1024 * 1024
-    ):
+    # A note Notes keeps no dates for reads with an empty date:  its revision still
+    # covers the title and body, which is what proves it stable (AFC-940).
+    if len(fields) != 4 or fields[0] != raw_id or len(answer.encode()) > 2 * 1024 * 1024:
         raise NotesUnavailable("coding-note-read-invalid")
     text = strip_title_line(html_to_text(fields[3]), fields[1])
     if len(text.encode()) > 400 * 1024:

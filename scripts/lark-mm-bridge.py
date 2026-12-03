@@ -118,6 +118,22 @@ MAX_REPLY_ATTEMPTS = 3
 # turns a working seat into "could not answer" (AFC-417).
 ACP_HANDSHAKE_TIMEOUT = 300
 
+# The channel and topic a failed turn is alerted on (AFC-445).  #Alerts is
+# where the fleet's other always-on services report a failure nobody is
+# watching for (sim-idle-reaper posts there, topic = service name), and the
+# topic names this bridge, so a failed turn is findable by service instead
+# of living only in a log file on the Mac.
+ALERT_CHANNEL = "Alerts"
+ALERT_TOPIC = "lark-mm-bridge"
+# The phases a turn outcome record names, in the order a turn reaches them.
+TURN_PHASES = ("initialize", "prompt", "reply")
+# The failure classes a turn alert names.  The two timeouts are the failures
+# AFC-445 was filed for; anything else is a plain turn failure, and the phase
+# in the record is what explains it.
+FAILURE_ACP_INIT_TIMEOUT = "acp_init_timeout"
+FAILURE_PROMPT_TIMEOUT = "prompt_timeout"
+FAILURE_TURN = "turn_failed"
+
 # The owner's marker for "do not wake the seat for this one".  A message whose
 # very first character is the eyes emoji is read and dropped:  no turn, no
 # reply, no record of it.  The owner asked for it on Oct 22, 2026;  Jet's
@@ -234,6 +250,41 @@ def log(message):
     stamp = time.strftime("%Y-%m-%d %H:%M:%S")
     sys.stderr.write("[%s] %s\n" % (stamp, message))
     sys.stderr.flush()
+
+
+def classify_turn_failure(error_text, phase):
+    """The failure class of a turn failure, from its phase and error text.
+
+    The class is what an alert reader acts on:  an initialize timeout means
+    the seat never started, a prompt timeout means a live session stalled,
+    and anything else is a failure the phase alone has to explain.
+    """
+    text = error_text or ""
+    if "initialize timed out" in text:
+        return FAILURE_ACP_INIT_TIMEOUT
+    if "session/prompt timed out" in text or (phase == "prompt" and "timed out" in text):
+        return FAILURE_PROMPT_TIMEOUT
+    return FAILURE_TURN
+
+
+def turn_outcome_line(message_id, phase, outcome, elapsed, session_id=None, failure_class=None):
+    """One structured turn outcome record (AFC-445).
+
+    One line per turn, success or failure, naming the message id, the phase
+    the turn reached, the elapsed seconds and the session id, so a failure
+    names the phase it died in and a stall is distinguishable from a slow
+    model without reading a traceback.
+    """
+    parts = [
+        "turn outcome: message_id=%s" % message_id,
+        "phase=%s" % phase,
+        "outcome=%s" % outcome,
+        "elapsed_s=%.1f" % elapsed,
+        "session_id=%s" % (session_id or "none"),
+    ]
+    if failure_class:
+        parts.append("failure_class=%s" % failure_class)
+    return " ".join(parts)
 
 
 class CommandError(Exception):
@@ -642,6 +693,10 @@ class MiniMaxSession:
         self.env = env
         self.process = None
         self.session_id = None
+        # The phase the session is in: "initialize" until the session
+        # exists, then "prompt" while a turn runs.  A failure record names
+        # it, so a handshake death is not read as a stalled prompt.
+        self.phase = None
         self.next_id = 1
         self.lock = threading.Lock()
         self.buffer = []
@@ -652,7 +707,7 @@ class MiniMaxSession:
     def _spawn(command, **kwargs):
         return subprocess.Popen(command, **kwargs)
 
-    def _start(self):
+    def _spawn_process(self):
         self.process = (self.spawn or self._spawn)(
             [self.mcode, "acp"],
             stdin=subprocess.PIPE,
@@ -670,9 +725,18 @@ class MiniMaxSession:
         # _call holds self.lock for the whole request, which would deadlock the
         # pump against it, so stdin writes take their own lock instead.
         self.stdin_lock = threading.Lock()
-        threading.Thread(target=self._pump, daemon=True).start()
-        threading.Thread(target=self._pump_stderr, daemon=True).start()
-        self._call(
+        # The pumps are bound to this process and this buffer, not to the
+        # session:  a respawn (the initialize retry) replaces both, and a
+        # late frame from the dead process then lands in the dead buffer,
+        # where no _call will ever read it, instead of satisfying the new
+        # handshake's reused request id.
+        process = self.process
+        buffer = self.buffer
+        threading.Thread(target=self._pump, args=(process, buffer), daemon=True).start()
+        threading.Thread(target=self._pump_stderr, args=(process,), daemon=True).start()
+
+    def _initialize(self):
+        return self._call(
             "initialize",
             {
                 "protocolVersion": 1,
@@ -680,6 +744,33 @@ class MiniMaxSession:
             },
             timeout=ACP_HANDSHAKE_TIMEOUT,
         )
+
+    def _initialize_with_retry(self):
+        """Run the ACP initialize handshake, retrying a timeout once.
+
+        AFC-445:  a turn that died in the handshake produced no reply and
+        no alert, and a loaded Mac can starve one handshake while the next
+        one succeeds, so a timeout gets one fresh process and one more try
+        before the turn is allowed to fail.  The path taken is logged, so
+        the record says whether the retry happened.  A failure that is not
+        a timeout is not retried:  it will fail the same way twice.
+        """
+        try:
+            self._initialize()
+            return
+        except CommandError as exc:
+            if "initialize timed out" not in str(exc):
+                raise
+            log("ACP initialize timed out; retrying the handshake once on a fresh process")
+        self.close()
+        self._spawn_process()
+        self._initialize()
+        log("ACP initialize succeeded on the retry")
+
+    def _start(self):
+        self._spawn_process()
+        self.phase = "initialize"
+        self._initialize_with_retry()
         result = self._call(
             "session/new",
             {"cwd": self.cwd, "mcpServers": []},
@@ -691,8 +782,10 @@ class MiniMaxSession:
         log("miniMax session created: %s" % self.session_id)
         return self.session_id
 
-    def _pump(self):
-        for line in self.process.stdout:
+    def _pump(self, process=None, buffer=None):
+        process = process if process is not None else self.process
+        buffer = buffer if buffer is not None else self.buffer
+        for line in process.stdout:
             line = line.strip()
             if not line:
                 continue
@@ -704,11 +797,11 @@ class MiniMaxSession:
             # would stall every later _call until the prompt timed out.  One
             # malformed frame is skipped; the stream carries on.
             try:
-                self._handle_message(message)
+                self._handle_message(message, buffer=buffer, process=process)
             except Exception as exc:
                 log("ACP frame not handled: %s" % type(exc).__name__)
 
-    def _handle_message(self, message):
+    def _handle_message(self, message, buffer=None, process=None):
         """Route one message from the ACP server.
 
         A message with a method and an id is a request the agent sends to the
@@ -726,12 +819,18 @@ class MiniMaxSession:
         if "id" in message and (type(message["id"]) not in (str, int)):
             return
         if "method" in message and "id" in message:
+            # A request from a process that is no longer the session's is
+            # never answered:  the answer would be written to the live
+            # process's stdin, answering a question it never asked.
+            if process is not None and process is not self.process:
+                log("ignoring an ACP request from a replaced process")
+                return
             # Buffering it instead of answering leaves the turn waiting for a
             # reply that never comes until session/prompt times out.
             self._answer_request(message)
             return
         with self.buffer_lock:
-            self.buffer.append(message)
+            (buffer if buffer is not None else self.buffer).append(message)
 
     def _answer_request(self, message):
         """Cancel permission requests unless a trusted approval path is added."""
@@ -756,44 +855,49 @@ class MiniMaxSession:
         except Exception as exc:
             log("could not answer %s: %s" % (method, exc))
 
-    def _pump_stderr(self):
+    def _pump_stderr(self, process=None):
         """Keep the ACP server's own errors; they are the only clue when a
         handshake times out."""
-        for line in self.process.stderr:
+        for line in (process if process is not None else self.process).stderr:
             line = line.rstrip()
             if line:
                 log("ACP stderr received: code=external_stderr field=stderr")
 
     def _call(self, method, params, timeout):
         with self.lock:
+            # The process and buffer this call belongs to, captured once:  a
+            # respawn replaces both on the session, and this call must keep
+            # reading its own process's answers, never the replacement's.
+            process = self.process
+            buffer = self.buffer
             request_id = self.next_id
             self.next_id += 1
             payload = {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
             try:
                 with self.stdin_lock:
-                    self.process.stdin.write(json.dumps(payload) + "\n")
-                    self.process.stdin.flush()
+                    process.stdin.write(json.dumps(payload) + "\n")
+                    process.stdin.flush()
             except (BrokenPipeError, ValueError) as exc:
                 raise CommandError("miniMax session is not writable: %s" % exc)
             deadline = time.time() + timeout
             while time.time() < deadline:
                 with self.buffer_lock:
-                    for index, message in enumerate(self.buffer):
+                    for index, message in enumerate(buffer):
                         # A JSON-RPC response carries result or error and never
                         # method.  The bridge and the ACP server both number
                         # their requests from 1, so a server-initiated request
                         # can share this id; matching on id alone read it as
                         # the response and the turn ended with no content.
                         if message.get("id") == request_id and "method" not in message:
-                            del self.buffer[index]
+                            del buffer[index]
                             if "error" in message:
                                 raise CommandError(
                                     "%s failed: %s"
                                     % (method, (message["error"] or {}).get("message", "unknown"))
                                 )
                             return message.get("result")
-                    self.buffer = [
-                        m for m in self.buffer if m.get("id") != request_id or "method" in m
+                    buffer[:] = [
+                        m for m in buffer if m.get("id") != request_id or "method" in m
                     ]
                 time.sleep(0.15)
             raise CommandError("%s timed out after %ss" % (method, timeout))
@@ -869,6 +973,7 @@ class MiniMaxSession:
     def prompt(self, message):
         if self.session_id is None:
             self._start()
+        self.phase = "prompt"
         with self.buffer_lock:
             since = len(self.buffer)
         result = self._call(
@@ -1230,6 +1335,74 @@ class Bridge:
             # A mirror that fails must not fail the reply: the owner has the
             # answer in Lark either way.
             log("could not mirror the Lark exchange to Zulip: %s" % exc)
+
+    def _alert_turn_failure(
+        self, message_id, chat_id, session_id, phase, failure_class, elapsed
+    ):
+        """Post one alert for a failed turn to Zulip #Alerts (AFC-445).
+
+        A failed turn used to exist only in the bridge's error log on the
+        Mac, which nobody reads, so the fleet never learned the bridge had
+        dropped a message.  The alert goes where the fleet's other
+        always-on services report failures, in the guide's
+        `SEVERITY • service • what` form, and it names the failure class,
+        the phase, the message and session ids and the elapsed seconds, so
+        the reader can act on it without opening the log.  Only the error
+        class survives into the body, never the error text:  a turn's
+        content is a conversation, and the alert channel is not the place
+        for it.  Never raises:  an alert that fails must not fail the turn
+        a second time, and the structured outcome line in the log still
+        records the failure.
+        """
+        # Everything is inside the guard, preparation included:  an alert
+        # that raised while formatting its own body would escape the turn's
+        # failure path and skip the fallback reply and the session cleanup,
+        # which is the opposite of what the alert is for.  The outcome is
+        # classified and logged, never raised:  the alert is not a delivery
+        # the bridge tracks, and the fleet's other alert helpers (the
+        # mirror below, sim-idle-reaper's fleet_alert) likewise report
+        # their outcome and let the guarded operation finish.
+        try:
+            body = sentence_gap(
+                "ERROR \u2022 lark-mm-bridge \u2022 turn failed: class=%s phase=%s "
+                "message_id=%s chat_id=%s session_id=%s elapsed_s=%.1f at %s"
+                % (
+                    failure_class,
+                    phase,
+                    message_id,
+                    chat_id,
+                    session_id or "none",
+                    elapsed,
+                    time.strftime("%Y-%m-%d %H:%M:%S"),
+                ),
+                gap=ZULIP_SENTENCE_GAP,
+            )
+            env = dict(self.env or {})
+            env["AGENT_SEAT"] = "MM"
+            if isinstance(session_id, str) and session_id:
+                env["AGENT_SESSION"] = session_id
+            run(
+                [
+                    SIMPLE_TOOLS,
+                    "post",
+                    "--channel",
+                    ALERT_CHANNEL,
+                    "--topic",
+                    ALERT_TOPIC,
+                    body,
+                ],
+                timeout=REPLY_TIMEOUT,
+                env=env,
+            )
+        except CommandError as exc:
+            outcome = self._classify_reply_failure(str(exc))
+            log("alert outcome=%s for %s" % (outcome, message_id))
+            return outcome
+        except Exception:
+            log("alert outcome=outcome_unknown for %s" % message_id)
+            return "outcome_unknown"
+        log("alert outcome=posted for %s" % message_id)
+        return "posted"
 
     def _record_in_seat_inbox(
         self, chat_id, message_id, session_id, question, answer, sender_id=None
@@ -1738,10 +1911,32 @@ class Bridge:
                 return True
         session = self._session_for(chat_id)
         session_id = session.session_id
+        started = time.monotonic()
         try:
             answer = session.prompt(content)
         except Exception as exc:
+            elapsed = time.monotonic() - started
+            # The session knows the phase it died in; a session that never
+            # got an id died in the handshake, whatever the error says.
+            phase = getattr(session, "phase", None)
+            if phase not in TURN_PHASES:
+                phase = "prompt" if session.session_id else "initialize"
+            session_id = session.session_id or session_id
+            failure_class = classify_turn_failure(str(exc), phase)
             log("turn failed for %s: %s" % (message_id, exc))
+            log(
+                turn_outcome_line(
+                    message_id,
+                    phase,
+                    "failed",
+                    elapsed,
+                    session_id=session_id,
+                    failure_class=failure_class,
+                )
+            )
+            self._alert_turn_failure(
+                message_id, chat_id, session_id, phase, failure_class, elapsed
+            )
             note = "MM could not answer: %s" % exc
             self._mirror(chat_id, session_id, content, note, failed=True, sender_id=sender_id)
             done = self._send(message_id, note)
@@ -1752,6 +1947,15 @@ class Bridge:
             return done
         if scan_secret(answer or ""):
             self._record_delivery(message_id, "refused")
+            log(
+                turn_outcome_line(
+                    message_id,
+                    "reply",
+                    "refused",
+                    time.monotonic() - started,
+                    session_id=session.session_id or session_id,
+                )
+            )
             return True
         if len(answer or "") > MAX_REPLY_CHARS:
             answer = answer[:MAX_REPLY_CHARS].rstrip() + "\n\n(reply truncated)"
@@ -1775,7 +1979,21 @@ class Bridge:
             answer,
             sender_id=sender_id if sender_id == OPERATOR_SENDER else None,
         )
-        return self._send(message_id, answer, attempt)
+        done = self._send(message_id, answer, attempt)
+        # The outcome line comes after the send, not before it:  logged at
+        # prompt success it read as a delivered reply even when the write
+        # was then refused or its outcome was unknown.  The outcome named
+        # here is the delivery state _send recorded.
+        log(
+            turn_outcome_line(
+                message_id,
+                "reply",
+                getattr(self, "rows", {}).get(message_id, "unknown"),
+                time.monotonic() - started,
+                session_id=session.session_id or session_id,
+            )
+        )
+        return done
 
     def _send(self, message_id, text, attempt=0):
         """Send a reply and record what is now known about its delivery.

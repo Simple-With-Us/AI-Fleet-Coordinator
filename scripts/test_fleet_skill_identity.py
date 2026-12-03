@@ -653,8 +653,11 @@ class CoordinatorSelfIdTests(unittest.TestCase):
         # AFC is the repo acronym, never a seat or a signature.  Before the
         # Nov 5 post-header rule the coordinator signed `[AFC] sync-N`; since
         # then AFC appears only in the header's repo list after the folder
-        # mark.  Either way the sender is never FLEET.  Apostrophes are
-        # compared straight, so a typographic one in the handbook passes too.
+        # mark.  Fleet-OPS #354 (Nov 28) changed that mark from 📁 to 📂;
+        # both glyph forms are accepted because this repo's generated mirror
+        # still carries the old glyph until the handbook sync lands.  Either
+        # way the sender is never FLEET.  Apostrophes are compared straight,
+        # so a typographic one in the handbook passes too.
         plain = text.replace("’", "'")
         self.assertIn(
             "`AFC` is AI-Fleet-Coordinator and `OPS` is Fleet-OPS:  repo acronyms used for "
@@ -663,7 +666,11 @@ class CoordinatorSelfIdTests(unittest.TestCase):
         )
         self.assertTrue(
             "[AFC] sync-N" in plain
+            or "with `AFC` or `OPS` in the header's repo list after `📂`, never as the sender"
+            in plain
             or "with `AFC` or `OPS` in the header's repo list after `📁`, never as the sender"
+            in plain
+            or "with `AFC` or `OPS` in the header's repo list after `📂`, never as the sender"
             in plain,
             "the AFC bullet must say how AFC appears in a post",
         )
@@ -2060,7 +2067,6 @@ class PrivateInventoryTests(unittest.TestCase):
     # accidents.
     ADDRESS_ALLOWLIST = {
         "docs/EFFORT-LOG.md": "history: a record of what was done, never rewritten",
-        "docs/MAC-LOCAL-PROCESSES.md": "AFC-505: the live inventory of Mac local processes",
         "docs/operator-listener-hosting.md": "AFC-505: the hosting table names a live address",
         "docs/RAG-FLEET-INFRA.md": "AFC-505: the service endpoint table names a live address",
         "docs/reviews/2026-09-14-fleet-rag-bm25-reranker-ab.md": "history: a review record",
@@ -2083,7 +2089,6 @@ class PrivateInventoryTests(unittest.TestCase):
     # reason.  The guard finds each of them by shape, so an entry earns its
     # place while the file still trips one of those shapes.
     ALIAS_ALLOWLIST = {
-        "docs/MAC-LOCAL-PROCESSES.md": "AFC-505: the live inventory of Mac local processes",
         "docs/protocols/coolify-fleet-cli-sync.md": "AFC-505: the protocol for the sync that reaches the box",
         "fleet-sentry-monitor/monitor.py": "AFC-505: a live monitor that defaults to the alias",
         "scripts/fleet-cli-sync.py": "AFC-505: a live sync that names the receiver it ships to",

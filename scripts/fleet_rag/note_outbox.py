@@ -49,6 +49,8 @@ class DeliveryError(OutboxError):
                 "delivery-http-permanent",
                 "delivery-outcome-unknown",
                 "note-secret-gate-refused",
+                "note-secret-gate-unavailable",
+                "note-not-in-coding",
                 "delivery-budget-exhausted",
             }
             else "delivery-outcome-unknown"
@@ -65,6 +67,15 @@ class DeliveryInProgress(OutboxError):
 
     def __init__(self):
         super().__init__("delivery-in-progress")
+
+
+# A record whose note the Coding folder has not held for this many reads in a row is
+# retired with a ``source-gone`` receipt (AFC-940).  Deleted, moved and temporary-id notes
+# have nothing to deliver.  Any other outcome resets the count, and the backoff between
+# the reads makes the run at least 7.5 minutes long, so a passing glitch never retires a
+# live note.  Retiring also forgets the note's Coding fingerprint, so a note that comes
+# back to Coding unchanged is queued again by the next reconcile.
+GONE_AFTER_READS = 5
 
 
 def _backoff(attempts):
@@ -184,6 +195,7 @@ def _pending_record(name, record):
         "state",
         "failure_code",
         "delivery_state",
+        "gone_reads",
     }
     if not isinstance(record, dict) or set(record) - allowed or record.get("schema") != 2:
         raise OutboxError("invalid-outbox-record")
@@ -195,9 +207,10 @@ def _pending_record(name, record):
         value = record.get(field, 0)
         if type(value) not in (float, int) or not math.isfinite(value) or value < 0:
             raise OutboxError("invalid-outbox-record")
-    attempts = record.get("attempts", 0)
-    if type(attempts) is not int or not 0 <= attempts <= 1000:
-        raise OutboxError("invalid-outbox-record")
+    for field in ("attempts", "gone_reads"):
+        value = record.get(field, 0)
+        if type(value) is not int or not 0 <= value <= 1000:
+            raise OutboxError("invalid-outbox-record")
     return record
 
 
@@ -266,15 +279,19 @@ def prepare_document(document):
         raise OutboxError("invalid-note-document")
     _key(data["doc_id"])
     serialized = json.dumps(data, sort_keys=True, ensure_ascii=False)
-    if scan(serialized) or shutil.which("gitleaks") is None:
-        raise OutboxError("note-secret-gate-unavailable-or-refused")
+    # A refusal is permanent until the note changes; a missing scanner is the host's
+    # problem and must not park the note for good (AFC-940).
+    if scan(serialized):
+        raise DeliveryError("permanent", "note-secret-gate-refused")
+    if shutil.which("gitleaks") is None:
+        raise DeliveryError("retryable", "note-secret-gate-unavailable")
     # The existing gitleaks interface needs a private staged file; only scrubbed text reaches it.
     with tempfile.TemporaryDirectory(prefix="fleet-note-scan-") as temporary:
         target = Path(temporary) / "note.jsonl"
         target.write_text(serialized + "\n")
         target.chmod(0o600)
         if gitleaks_flagged(str(target)):
-            raise OutboxError("note-secret-gate-refused")
+            raise DeliveryError("permanent", "note-secret-gate-refused")
     return data
 
 
@@ -451,6 +468,9 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                     if not latest or latest.get("version") != record.get("version"):
                         result["superseded"] += 1
                         continue
+                    gone_reads = 0
+                    if failure is not None and failure.code == "note-not-in-coding":
+                        gone_reads = int(latest.get("gone_reads", 0)) + 1
                     if verified:
                         # Receipt first: a crash before unlink retries an idempotent canonical upsert.
                         _atomic(
@@ -467,6 +487,24 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                         os.unlink(name, dir_fd=directory)
                         os.fsync(directory)
                         result["verified"] += 1
+                    elif gone_reads >= GONE_AFTER_READS:
+                        # Forget the note's Coding fingerprint first, so a note that comes
+                        # back unchanged differs from what reconcile remembers.
+                        _forget_fingerprint(directory, record["doc_id"])
+                        _atomic(
+                            directory,
+                            "receipt-" + name,
+                            {
+                                "schema": 2,
+                                "doc_id": record["doc_id"],
+                                "version": record["version"],
+                                "state": "source-gone",
+                                "retired_at": stamp,
+                            },
+                        )
+                        os.unlink(name, dir_fd=directory)
+                        os.fsync(directory)
+                        result["source_gone"] = result.get("source_gone", 0) + 1
                     else:
                         # The lease already counted this attempt and set its backoff.
                         update = dict(latest)
@@ -480,6 +518,11 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                             update["failure_code"] = failure.code
                             update["delivery_state"] = failure.category
                             result[failure.category] = result.get(failure.category, 0) + 1
+                        # Only reads in a row count toward retiring a gone note.
+                        if gone_reads:
+                            update["gone_reads"] = gone_reads
+                        else:
+                            update.pop("gone_reads", None)
                         _atomic(directory, name, update)
                         result["pending"] += 1
         except BlockingIOError:
@@ -489,6 +532,20 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
             result["pending"] += 1
             result["item_failed"] = result.get("item_failed", 0) + 1
     return result
+
+
+def _forget_fingerprint(directory, doc_id):
+    """Drop one note from the Coding metadata baseline, with the spool lock held."""
+    name = "coding-metadata.json"
+    maximum = 2 * 1024 * 1024
+    state = _read(directory, name, maximum=maximum)
+    if state is None:
+        return
+    fingerprints = state.get("fingerprints") if isinstance(state, dict) else None
+    if not isinstance(fingerprints, dict):
+        raise OutboxError("coding-metadata-state-invalid")
+    if fingerprints.pop(doc_id, None) is not None:
+        _atomic(directory, name, state, maximum=maximum)
 
 
 def _lease(root, name, record, stamp):

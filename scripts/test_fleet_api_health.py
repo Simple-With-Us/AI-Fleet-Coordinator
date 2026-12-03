@@ -138,6 +138,74 @@ class CongressTradeMappingTests(unittest.TestCase):
         self.assertIs(row["ingestionAlive"], True)
         self.assertTrue(all(entry["reported"] for entry in row["components"]))
 
+    def test_ct_aggregate_stall_names_the_flagged_check(self):
+        # The 2026-12-01 shape:  every displayed component ok and
+        # ingestion alive, but the aggregate reads stalled because a
+        # check outside the displayed subset (st_peer_prices) stalled.
+        # The row must name that check as a fixed code, not free text.
+        body = {
+            "status": "stalled",
+            "pipeline": {
+                "status": "stalled",
+                "checks": [
+                    {"id": "polling_house", "status": "ok"},
+                    {"id": "polling_senate", "status": "ok"},
+                    {"id": "polling_executive", "status": "ok"},
+                    {"id": "senate_efd", "status": "ok"},
+                    {"id": "data_freshness", "status": "ok"},
+                    {"id": "st_peer_prices", "status": "stalled"},
+                ],
+            },
+        }
+        doc = collect_with((200, st_payload(), None), (200, body, None))
+        row = app_row(doc, "CT")
+        self.assertEqual(row["state"], "fail")
+        self.assertEqual(row["reason"], "upstream_aggregate_not_ok")
+        self.assertIs(row["ingestionAlive"], True)
+        self.assertTrue(all(entry["state"] == "ok" for entry in row["components"]))
+        self.assertEqual(row["flaggedChecks"], [{"id": "st_peer_prices", "status": "stalled"}])
+
+    def test_ct_healthy_has_no_flagged_checks(self):
+        doc = collect_with((200, st_payload(), None), (200, ct_payload(), None))
+        row = app_row(doc, "CT")
+        self.assertEqual(row["flaggedChecks"], [])
+
+    def test_ct_flagged_checks_cap_keeps_the_worst_first(self):
+        # A broad degradation flags more checks than the cap of 8.  The
+        # list is ordered worst first, so the cap drops the least severe
+        # checks:  the stalled and critical checks survive even though
+        # their ids sort last alphabetically.
+        checks = [
+            {"id": "zz_stalled", "status": "stalled"},
+            {"id": "zz_critical", "status": "critical"},
+        ]
+        checks += [{"id": "a_deg_%d" % n, "status": "degraded"} for n in range(1, 9)]
+        body = {"status": "stalled", "pipeline": {"status": "stalled", "checks": checks}}
+        doc = collect_with((200, st_payload(), None), (200, body, None))
+        row = app_row(doc, "CT")
+        expected = [
+            {"id": "zz_stalled", "status": "stalled"},
+            {"id": "zz_critical", "status": "critical"},
+        ]
+        expected += [{"id": "a_deg_%d" % n, "status": "degraded"} for n in range(1, 7)]
+        self.assertEqual(row["flaggedChecks"], expected)
+
+    def test_ct_flagged_checks_refuse_free_text_ids_and_statuses(self):
+        # No upstream free text rides:  an id that is not a lowercase
+        # snake_case code of at most 40 characters is refused, and a
+        # status outside the fixed native words never flags a check.
+        checks = [
+            {"id": "Free Text With Spaces!", "status": "stalled"},
+            {"id": "x" * 41, "status": "critical"},
+            {"id": "UPPER_CASE", "status": "stalled"},
+            {"id": "ok_check", "status": "Something Weird"},
+            {"id": "real_check", "status": "degraded"},
+        ]
+        body = {"status": "degraded", "pipeline": {"status": "degraded", "checks": checks}}
+        doc = collect_with((200, st_payload(), None), (200, body, None))
+        row = app_row(doc, "CT")
+        self.assertEqual(row["flaggedChecks"], [{"id": "real_check", "status": "degraded"}])
+
     def test_ct_senate_efd_down_but_ingestion_alive_is_warn_not_fail(self):
         body = ct_payload(
             status="degraded",

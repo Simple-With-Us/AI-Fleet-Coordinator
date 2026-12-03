@@ -6,8 +6,9 @@
 # fleet-sqlite-backup.sh: consistent app-level snapshot, checksum, local retention, off-box copy.
 #
 # The API key is read from the running container's environment at run time and never written to
-# disk.  Qdrant writes the snapshot into its snapshots path, which is on the storage volume, so the
-# file is moved out with plain mv and then released from Qdrant via the API.
+# disk.  Qdrant writes the snapshot into its snapshots path, which is on the storage volume, and
+# the file is then moved out to the backup root and released from Qdrant via the API.  The move
+# is only a rename when both sides share a filesystem; see qdrant_move_snapshot (OPS-1154).
 set -euo pipefail
 
 CONTAINER="${QDRANT_CONTAINER:-qdrant-ookh0qmlgrbxlwbbe6lolx6g}"
@@ -34,6 +35,30 @@ qdrant_ct_label() {
     return 0
   fi
   printf '%s (%s)' "$st" "$(TZ=America/Chicago date -d "@${epoch}" '+%-I:%M%P %Z, %:z' 2>/dev/null || echo 'Central n/a')"
+}
+
+# Device number behind a path (stat %d); empty when the path cannot be measured.
+qdrant_device_of() {
+  stat -c %d -- "$1" 2>/dev/null || true
+}
+
+# Move one finished snapshot from the Qdrant volume to the backup root and report how the
+# move went.  Same device on both sides: mv is a rename and the source filesystem gives the
+# space back at once.  Different devices: mv silently becomes a copy followed by an unlink,
+# so the source filesystem holds the whole snapshot for the entire copy (OPS-1154).  Prints
+# "rename src_device=<n> dest_device=<n>" or "copy src_device=<n> dest_device=<n>"; returns
+# 0 when the file landed at $2, 1 when the move itself failed.
+qdrant_move_snapshot() {
+  local src="$1" dest="$2" src_dev dest_dev kind
+  src_dev="$(qdrant_device_of "$src")"
+  dest_dev="$(qdrant_device_of "$(dirname "$dest")")"
+  if [ -n "$src_dev" ] && [ "$src_dev" = "$dest_dev" ]; then
+    kind=rename
+  else
+    kind=copy
+  fi
+  mv "$src" "$dest" || return 1
+  printf '%s src_device=%s dest_device=%s\n' "$kind" "${src_dev:-unknown}" "${dest_dev:-unknown}"
 }
 
 if [ "${QDRANT_SNAPSHOT_LIB_ONLY:-0}" = "1" ]; then
@@ -80,11 +105,28 @@ for coll in "${!DEST[@]}"; do
     continue
   fi
   dest="$dest_dir/${coll}-${STAMP}.snapshot"
-  mv "$src" "$dest"
+  if ! move_report="$(qdrant_move_snapshot "$src" "$dest")"; then
+    echo "[qdrant-snapshot] FAIL $coll move to $dest failed at $(qdrant_ct_label)"
+    FAIL=1
+    continue
+  fi
   # Release Qdrant's bookkeeping for the moved file (404 is fine: the file is already gone).
   api DELETE "/collections/$coll/snapshots/$name" 120 >/dev/null 2>&1 || true
   sha256sum "$dest" > "${dest}.sha256"
-  echo "[qdrant-snapshot] OK $coll -> $dest ($(du -h "$dest" | awk '{print $1}')) at $(qdrant_ct_label)"
+  case "$move_report" in
+    rename*)
+      echo "[qdrant-snapshot] OK $coll -> $dest ($(du -h "$dest" | awk '{print $1}')) move=$move_report at $(qdrant_ct_label)"
+      ;;
+    *)
+      # The move was a cross-device copy: the source filesystem held the whole snapshot for
+      # the duration of the copy.  The file is safe at $dest and still goes off-box below,
+      # but per OPS-1154 this move is not reported as a success — the peak only goes away
+      # when Qdrant's snapshots directory lives on the backup filesystem (owner mount
+      # change), so the run fails loudly until then.
+      echo "[qdrant-snapshot] FAIL $coll -> $dest ($(du -h "$dest" | awk '{print $1}')) move=$move_report: cross-device copy held the whole snapshot on the source filesystem; not reporting a successful move (OPS-1154)"
+      FAIL=1
+      ;;
+  esac
 
   echo "[qdrant-snapshot] $coll: copying to ${DEST[$coll]}"
   # Directory-style copy with --include: the box's scoped B2 key can list and write but not
