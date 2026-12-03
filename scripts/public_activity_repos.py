@@ -35,6 +35,23 @@ PUBLIC_REPOS = (
     "Simple-With-Us",
 )
 
+# Registry apps that are deliberately NOT published to the public activity
+# feeds, each with the reason.  scripts/check-fleet-registry.py requires every
+# fleet-apps.json app to be in PUBLIC_REPOS or named here, so an app can
+# never fall out of the digest/calendar set silently (OPS-131):  dropping a
+# repo from PUBLIC_REPOS without recording the exclusion here fails the
+# registry check.
+NON_PUBLIC_REGISTRY_REPOS = {
+    "Fleet-OPS": (
+        "private operations repo; the fleet keeps it private, so its activity "
+        "is never published to the public feeds"
+    ),
+    "fleetlink-legacy": (
+        "private legacy repo in maintenance until the FleetLink cutover; its "
+        "registry row records no public feed"
+    ),
+}
+
 HISTORICAL_PUBLIC_REPO_ALIASES = {
     "socratic.trade": "Socratic-Trade",
     "harness": "Clutch",  # repo renamed 2026-09-30; generated history still links the old name
