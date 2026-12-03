@@ -388,7 +388,6 @@ class SharedRegistryTests(unittest.TestCase):
     """
 
     def test_the_registry_is_the_shared_scanner_registry(self):
-        from git_relay import patch_secretscan
-        from git_relay import reviewed_fixtures
+        from git_relay import patch_secretscan, reviewed_fixtures
 
         self.assertIs(reviewed_fixtures._REVIEWED_FIXTURES, patch_secretscan._REVIEWED_FIXTURES)
