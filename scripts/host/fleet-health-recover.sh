@@ -298,7 +298,7 @@ if [ "${1:-}" = "--flock-hold" ] || [ "${1:-}" = "--flock-try" ]; then
   # Ready marker: stdout can stay fully buffered when not a tty.
   printf '%s\n' acquired >"$STATE_DIR/held"
   # Keep FD 9 held until the test (or systemd) stops this process.
-  while true; do sleep 3600; done
+  while true; do sleep 3600 9>&-; done
 fi
 APP_NAME="${APP_NAME:?set APP_NAME}"
 APP_UUID="${APP_UUID:?set APP_UUID}"

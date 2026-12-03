@@ -10,6 +10,8 @@ hold_pids=()
 # SIGTERM to the recover bash can leave its sleep child holding FD 9.
 # Kill the child first so the lock is released (systemd does this via the
 # unit cgroup; this test is not a systemd unit).
+# The hold hook runs sleep with FD 9 closed, so killing the holder releases the lock
+# even if the child outlives it; children are still killed first to avoid orphans.
 stop_holder() {
   local pid="$1" child
   for child in $(ps -o pid= --ppid "$pid" 2>/dev/null); do
