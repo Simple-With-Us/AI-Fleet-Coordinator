@@ -5,6 +5,7 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
 
 # A newer push makes older runs on the same ref stale,  so superseded runs stop
 # instead of racing the newest one to the required check.
