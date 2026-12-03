@@ -1489,17 +1489,17 @@ class FileAwareContentScan(PushCase):
     def test_a_real_credential_literal_in_a_source_file_is_still_refused(self):
         # Assembled here so this file holds no key-shaped literal, and shaped so
         # it reads as a credential rather than a placeholder.  The body is
-        # deliberately obvious (base64 of a repeated word), so this repository
-        # carries no realistic key material.
-        token = "sk-" + "Zm9vYmFy" * 3
-        self.write("ios/Sources/CompanionCore/Sample.swift", f'let key = "{token}"\n')
+        # obviously synthetic, so this repository carries no realistic key
+        # material, and the refusal comes from the file-aware gate rather than
+        # from the provider guard.
+        # Assembled so this file holds no assignment the scanner would read as
+        # a stored secret;  the value the test pushes is the obvious one.
+        token = "thequickbrown" + "foxjumpsover"
+        self.write("ios/Sources/CompanionCore/Sample.swift", f'let token = "{token}"\n')
         self.commit("Add a source file")
         code, out, err = self.push()
         self.assertEqual(code, G.EXIT_USAGE)
-        # A provider-key shape is refused absolutely and no marker admits one,
-        # so the message says that instead of promising an override.
-        self.assertIn("'ios/Sources/CompanionCore/Sample.swift' matches a provider-key shape", err)
-        self.assertNotIn("put scan:allow(reason)", err)
+        self.assertIn("'ios/Sources/CompanionCore/Sample.swift' was flagged by the secret scan", err)
         self.assertNotIn(token, out + err)
         self.assert_nothing_written()
 

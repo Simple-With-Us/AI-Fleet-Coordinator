@@ -336,9 +336,9 @@ class WholeFileAttestationTests(unittest.TestCase):
 
     def test_an_attested_file_is_admitted_and_its_neighbours_are_not(self) -> None:
         repo, path = "example-org/example-repo", "tests/attested.ts"
-        # An access-key-id shape with an obviously synthetic body:  the file
-        # aware scan refuses it, and only the attestation admits it.
-        body = "const token = '" + "AKIA" + "A" * 16 + "';\n"
+        # An obviously synthetic assigned value:  the file aware scan refuses
+        # it, and only the attestation admits it.
+        body = "const token = '" + "thequickbrownfoxjumpsover" + "';\n"
         registry = frozenset({(repo, path, hashlib.sha256(body.encode()).hexdigest())})
         original = secretscan._REVIEWED_FIXTURES
         try:
