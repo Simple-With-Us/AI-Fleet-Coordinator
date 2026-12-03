@@ -21,12 +21,22 @@ from urllib.parse import quote
 from .github_client import RelayGitHubError
 
 ADMIN = "administration"
-ORG_ADMIN = "organization_administration"
 
 PROTECTION_SPECS = {
     "wf_branch_protection_get": ({ADMIN: "read"}, False),
-    "wf_ruleset_get": ({ADMIN: "read"}, False),
-    "wf_org_ruleset_get": ({ORG_ADMIN: "read"}, False),
+    # The repo ruleset read mints administration at write, the enforcement
+    # set's proven treatment:  GitHub answers this read 502 under an
+    # administration:read mint (live-proven 2026-12-03, deterministic across
+    # attempts) while the enforcement set's identical read succeeds under its
+    # write mint.  The action itself stays a read - it mutates nothing.
+    "wf_ruleset_get": ({ADMIN: "write"}, False),
+    # The org ruleset read declares no mint permissions of its own, like the
+    # org enforcement set below:  a repo-installation
+    # organization_administration read mint is refused 403
+    # resource_not_accessible by the org endpoint (live-proven 2026-12-03),
+    # so the verb mints the fixed pair through token_for_namespace inside
+    # the call, scoped to the owner org of the repo argument.
+    "wf_org_ruleset_get": ({}, False),
     "wf_ruleset_enforcement_set": ({ADMIN: "write"}, True),
     # The org enforcement set declares no mint permissions of its own:  the
     # organization_administration write stays rejected by token_for (the
@@ -656,7 +666,12 @@ class ProtectionVerbsMixin:
         wv._only(args, ("repo", "ruleset_id"))
         ruleset_id = wv._int(args, "ruleset_id")
         owner = repo.split("/")[0]
-        view = _ruleset_view(self._ruleset_read(f"/orgs/{owner}/rulesets/{ruleset_id}"))
+        view = _ruleset_view(
+            self._ruleset_read(
+                f"/orgs/{owner}/rulesets/{ruleset_id}",
+                bearer=self._org_ruleset_bearer(repo),
+            )
+        )
         if view["source_type"] != "Organization":
             _bad("ruleset")
         return {"ruleset": view}
@@ -707,11 +722,11 @@ class ProtectionVerbsMixin:
         )
 
     def _org_ruleset_bearer(self, repo):
-        """The bearer for an org ruleset write.
+        """The bearer for an org ruleset call, read or write.
 
         organization_administration at write is outside the seat mint
         ceiling on purpose (token_for rejects it; the invariant is tested),
-        so the write mints the one fixed pair through token_for_namespace -
+        so the call mints the one fixed pair through token_for_namespace -
         the create_repo route - scoped to the repo's owner organization.
         Direct construction (tests, dry runs) has no minter and uses the
         handle's own bearer, like the ref-move elevation.
