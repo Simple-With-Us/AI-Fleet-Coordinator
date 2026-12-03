@@ -134,8 +134,8 @@ def _approval_view(data):
 
 _FORK_WORKFLOW_KEYS = (
     "run_workflows_from_fork_pull_requests",
-    "send_write_tokens_to_workflows_from_fork_pull_requests",
-    "send_secrets_and_variables_to_workflows_from_fork_pull_requests",
+    "send_write_tokens_to_workflows",
+    "send_secrets_and_variables",
     "require_approval_for_fork_pr_workflows",
 )
 
@@ -261,9 +261,14 @@ class ActionsSettingsVerbsMixin:
         current = view(self._actions_read(path, what))
         body = dict(current)
         body.update(sent)
+        # GitHub omits some keys (e.g. allowed_actions while actions are
+        # disabled); never send those back as null.
+        body = {key: value for key, value in body.items() if value is not None}
         self.client._call("PUT", path, body, bearer=self.bearer)
         after = view(self._actions_verify_read(path, what))
         for key in keys:
+            if key not in sent and current[key] is None:
+                continue  # omitted by GitHub before; may legitimately appear after
             expected = sent[key] if key in sent else current[key]
             if after[key] != expected:
                 raise RelayGitHubError(502, f"{what} unverifiable")

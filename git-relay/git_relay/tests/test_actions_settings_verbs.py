@@ -51,8 +51,8 @@ WF_PERMS_PATH = f"/repos/{REPO}/actions/permissions/workflow"
 
 FORK_WF = {
     "run_workflows_from_fork_pull_requests": True,
-    "send_write_tokens_to_workflows_from_fork_pull_requests": False,
-    "send_secrets_and_variables_to_workflows_from_fork_pull_requests": False,
+    "send_write_tokens_to_workflows": False,
+    "send_secrets_and_variables": False,
     "require_approval_for_fork_pr_workflows": True,
 }
 
@@ -218,7 +218,7 @@ class SetTest(unittest.TestCase):
 
     def test_fork_workflows_set_preserves_omitted(self):
         pre = dict(FORK_WF)
-        sent = {"send_secrets_and_variables_to_workflows_from_fork_pull_requests": True}
+        sent = {"send_secrets_and_variables": True}
         post = dict(FORK_WF, **sent)
         c, out = run("wf_actions_fork_workflows_set", sent, pre, {}, post)
         self.assertEqual(c.calls[1], ("PUT", FORK_WF_PATH, post))
