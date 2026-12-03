@@ -808,6 +808,15 @@ def _extract(payload: Any) -> tuple[str, str, str | None] | None:
     ti = payload.get("tool_input", payload.get("toolInput"))
     if not isinstance(ti, Mapping):
         ti = {}
+    # Antigravity's documented PreToolUse shape nests the arguments under toolCall.args
+    # (run_command sends CommandLine and Cwd there).  An explicit tool_input wins over it.
+    tc = payload.get("toolCall", payload.get("tool_call"))
+    if isinstance(tc, Mapping):
+        tc_args = tc.get("args")
+        if isinstance(tc_args, Mapping):
+            merged = dict(tc_args)
+            merged.update(ti)
+            ti = merged
     cmd: Any = None
     for key in ("command", "cmd", "CommandLine", "commandLine", "script"):
         if ti.get(key) is not None:

@@ -98,6 +98,19 @@ def render(reason: str, fmt: str, destination: str = "") -> str:
     return json.dumps(body)
 
 
+def emit_allow(fmt: str, stdout: IO) -> None:
+    """The allow answer for a platform whose contract needs one.  Antigravity fails closed on
+    hook output it cannot parse, so silence reads as a deny with an empty reason:  its allow is
+    an explicit empty object, which leaves its own permission flow in charge.  Never raises."""
+    if fmt != "antigravity":
+        return
+    try:
+        stdout.write("{}\n")
+        stdout.flush()
+    except Exception:
+        pass
+
+
 def emit_deny(reason: str, fmt: str, destination: str, exit2: bool, stdout: IO, stderr: IO) -> int:
     """Write one deny in the platform's contract and return the exit code.  Never raises: a hook that cannot
     write its answer allows (exit 0)."""
@@ -146,8 +159,8 @@ def main(
     stdin = sys.stdin if stdin is None else stdin
     stdout = sys.stdout if stdout is None else stdout
     stderr = sys.stderr if stderr is None else stderr
+    fmt, exit2 = _parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        fmt, exit2 = _parse_args(sys.argv[1:] if argv is None else argv)
         payload = json.loads(_read_stdin(stdin))
         try:
             from fleet_lanes import guard
@@ -160,9 +173,11 @@ def main(
             stderr.write("lane_guard_hook: fail-open (%s)\n" % type(exc).__name__)
         except Exception:
             pass
+        emit_allow(fmt, stdout)
         return 0
     if decision.action != guard.DENY or not decision.reason:
         record_detection(decision)
+        emit_allow(fmt, stdout)
         return 0
     return emit_deny(decision.reason, fmt, decision.destination, exit2, stdout, stderr)
 

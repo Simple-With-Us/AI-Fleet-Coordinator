@@ -1221,7 +1221,16 @@ def render_hook_shim(
     out.append(f"{indent}  {_JSON_U_ESCAPE}) ;;")
     for ch in facts.lookalikes:
         out.append(f"{indent}  *{ch}*) ;;")
-    out += [f"{indent}  *) exit 0 ;;", f"{indent}esac"]
+    out += [
+        f"{indent}  *)",
+        f"{indent}    # Antigravity fails closed on hook output it cannot parse: a silent allow reads as a",
+        f"{indent}    # deny with an empty reason, so its prefilter allow answers with the empty object.",
+        f"{indent}    case \" $* \" in",
+        f"{indent}      *antigravity*) printf '%s\\n' '{{}}' ;;",
+        f"{indent}    esac",
+        f"{indent}    exit 0 ;;",
+        f"{indent}esac",
+    ]
     if facts.max_chars:
         out.append("  fi")
     out += ['  printf \'%s\' "$_lg_in" | _lg_py "$@"', "else", '  _lg_py "$@"', "fi"]

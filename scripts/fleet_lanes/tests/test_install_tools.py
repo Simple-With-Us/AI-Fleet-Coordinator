@@ -1057,6 +1057,9 @@ class ToolsTests(World):
         text = hook.read_text()
         self.assertEqual(text, T.render_hook_shim())
         self.assertNotIn(str(s), text)  # relocatable: derives its own dir
+        # Antigravity fails closed on a silent allow:  the prefilter's allow clause answers it
+        # with the empty object.
+        self.assertIn("*antigravity*) printf '%s\\n' '{}' ;;", text)
         self.assertIn("python3 -I", text)
         lane = Path(self.paths.lane_shim)
         self.assertTrue(os.access(lane, os.X_OK))

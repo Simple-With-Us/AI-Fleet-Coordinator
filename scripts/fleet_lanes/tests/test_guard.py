@@ -1439,6 +1439,40 @@ class HookCliTests(unittest.TestCase):
         self.assertEqual((rc, out), (2, ""))
         self.assertIn("/tmp/hh-verify", err)
 
+    def test_antigravity_allow_prints_empty_object(self) -> None:
+        # Antigravity fails closed on hook output it cannot parse, so a silent allow reads
+        # as a deny with an empty reason:  its allow is an explicit empty object.
+        for stdin in (json.dumps(_payload("git status")), "", "not json", '{"tool_input": 5}'):
+            with self.subTest(stdin):
+                rc, out, _ = self._main(["--format", "antigravity"], stdin)
+                self.assertEqual((rc, out), (0, "{}\n"))
+
+    def test_antigravity_toolcall_args_shape(self) -> None:
+        # The documented PreToolUse shape nests the arguments under toolCall.args
+        # (run_command sends CommandLine and Cwd there):  a temp clone denies, a plain
+        # command allows, and an explicit tool_input wins over toolCall.args.
+        deny = json.dumps(
+            {
+                "tool_name": "run_command",
+                "toolCall": {"args": {"CommandLine": self.DENY_CMD, "Cwd": "/tmp"}},
+            }
+        )
+        rc, out, _ = self._main(["--format", "antigravity"], deny)
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out)["decision"], "deny")
+        allow = json.dumps(
+            {"tool_name": "run_command", "toolCall": {"args": {"CommandLine": "pwd", "Cwd": "/tmp"}}}
+        )
+        self.assertEqual(self._main(["--format", "antigravity"], allow)[:2], (0, "{}\n"))
+        both = json.dumps(
+            {
+                "tool_name": "run_command",
+                "tool_input": {"command": "pwd"},
+                "toolCall": {"args": {"CommandLine": self.DENY_CMD}},
+            }
+        )
+        self.assertEqual(self._main(["--format", "antigravity"], both)[:2], (0, "{}\n"))
+
     def test_allow_prints_nothing(self) -> None:
         for argv in ([], ["--exit2"], ["--format", "cursor"]):
             with self.subTest(argv):
