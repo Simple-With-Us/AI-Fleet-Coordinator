@@ -48,16 +48,18 @@ MINT_PERMISSION_CEILING = (
     "environments",
     "repository_hooks",
     "administration",
+    "organization_administration",
     "statuses",
     "deployments",
     "metadata",
 )
 
-# Permission keys mintable only at read level (organization administration).
-# Repository hooks, organization hooks and administration moved into the ceiling
-# for the wave 2 hook, deploy key and environment verbs (owner instruction: every
-# GitHub feature for every seat); each verb still requests its exact level.
-MINT_READ_ONLY_PERMISSIONS = ("organization_administration",)
+# Permission keys mintable only at read level.  Organization administration
+# moved into the ceiling for the ruleset enforcement verbs, following the
+# wave 2 pattern for repository hooks, organization hooks and administration
+# (owner instruction: every GitHub feature for every seat); each verb still
+# requests its exact level, and each seat's own ceiling still gates the mint.
+MINT_READ_ONLY_PERMISSIONS = ()
 
 
 # Exact permission objects for create_repo.  Equality-checked.  These writes are
