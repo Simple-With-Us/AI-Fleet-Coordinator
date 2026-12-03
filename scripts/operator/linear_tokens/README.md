@@ -19,9 +19,9 @@ The Operator owns two things (owner decision 2026-11-28, "Both"):
 - A failed refresh keeps the old cache file.
 - MA is skipped (owner-approved replacement lock, narrower scope).
 
-## Until the Operator job is live
+## Live
 
-The Mac job `~/.local/bin/linear-cache-refresh` (LaunchAgent `com.jaywedgeworth.linear-cache-refresh`, daily 04:17) keeps running. Turn it off only after the Operator job has refreshed a token in production.
+The Operator job `com.jay.operator-linear-token-refresh` is live on the Mac. The old `linear-cache-refresh` job and its binary are retired. A seat with no client credentials (for example INSTINCT, not yet registered) is a warning, not a failed run; a retired seat (BF-BUILDER) is skipped.
 
 ## Before live activation
 
@@ -41,9 +41,8 @@ The Mac job `~/.local/bin/linear-cache-refresh` (LaunchAgent `com.jaywedgeworth.
 - Muster status feed: `~/.local/state/fleet-tools/linear-token-status.json` (0600, atomic; override `--status-path` or `OPERATOR_LINEAR_STATUS_PATH`). It holds `status_report` plus `mode`, `ran_at` and per-seat `results`. Muster reads the file; a Swift panel is a separate change.
 - Exit codes: 0 ok, 1 a seat failed, 2 refused before any work.
 
-## Cutover (owner approval needed, nothing here does it)
+## Cutover (done 2026-12-02)
 
-1. The Mac already holds the read-only Infisical token for Fleet-OPS `/linear` in its store (`fleet-doctor-linear-ro`); set the project and cache variables in the installed plist.
-2. Run `run.py --apply` once by hand; confirm one seat refreshed and the status file shows no alert.
-3. Add `--apply` to the plist, install it, then boot out `com.jaywedgeworth.linear-cache-refresh`.
+The job runs with the read-only Infisical token for Fleet-OPS `/linear` read from a 0600 file on the Mac; the old job is booted out and removed.
+
 4. When it is installed, move the template to `scripts/launchd/` and add its rows: `scripts/fleet-ops-control.json`, `scripts/fleet_app_processes.py`, and the Muster `ServicePolicyTable` and `FleetServiceRegistry`.

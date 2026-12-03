@@ -1,6 +1,10 @@
 # Status
 
-## 2026-11-29 MM — Concurrent Operator Generations (AFC-925)
+### 2026-12-02 MA — gr_open_pr Outcome Reporting Re-Verified (OPS-1110)
+
+[OPS-1110](https://linear.app/simple-with-us/issue/OPS-1110) recorded that `gr_open_pr` answered `outcome_unknown` for every attempt against Simple-With-Us/Clutch on 2026-11-22, with no pull request created, forcing a `gh` fallback.  Re-verified live on 2026-12-02 as MA: this pull request was itself opened through `gr_open_pr` on the hosted relay, and its existence was read back through the relay before merge, so the verb now reports a true outcome on the supported route.  The hosted front's create path also distinguishes a lost response from a refused write: a real 5xx, oversize, echoed, or badly shaped upstream answer carries an unknown outcome, while a parsed relay refusal is returned as data to the caller (`scripts/simple-tools-mcp/src/gr-tools.js`, `GrRelayClient.call`).  No relay code changed in this verification.
+
+# 2026-11-29 MM — Concurrent Operator Generations (AFC-925)
 
 The Operator registry can hold two live chats on one doubled main-chat pair, and the wake router addresses a chat by the pair and the generation the sender named.  The wake keeps its address type through the pick, the delivery re-check and the retry: a bare pair resolves only when exactly one live chat holds it, a pair that names two live chats is ambiguous and waits under its own code, and an address that names a generation never falls through to another chat.  Titles carry the generation (`AA.4: Title`), the allocation issues the next generation of the least-issued pair when all 26 pairs are live, and a non-compact start runs the bounded gone report before it registers.  The focused suites pass 1665 tests with 2 skipped, the operator registry suite outside the shard directories passes 186 tests, and the four CI shards fail no test the clean base passes; the residual failures are environmental.  Merged as [#2693](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2693) (squash `73779fc9`); the version 6 migration runs when the Operator listener opens the registry on the host that owns it, atomically and idempotently, so a pre-migration binary opens a migrated registry without an IntegrityError.
 

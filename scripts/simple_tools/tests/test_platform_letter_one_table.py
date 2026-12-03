@@ -593,7 +593,7 @@ class MiniMaxRow(Base):
         # walk may spend what their budget leaves, and no row's ancestor registration outlives its
         # hook.
         self.assertEqual(PL.PARENT_DEPTH, 3)
-        self.assertEqual(PC.SPEC.hook_budget, 0)
+        self.assertEqual(PC.SPEC.hook_budget, PL.tightest_budget(PC.HOOK_TIMEOUTS))
         self.assertEqual(
             PL.walk_allowance(PC.SPEC), PL.SHARED_HOOK_BUDGET - PL.REGISTER_CALLS * PL._API_TIMEOUT
         )

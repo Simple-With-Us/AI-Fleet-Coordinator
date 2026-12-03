@@ -124,6 +124,17 @@ def muse_process() -> MR.Proc | None:
 # --------------------------------------------------------------------------------------------
 
 
+def _bitrig_hosted(proc: MR.Proc) -> bool:
+    """True when this `muse serve` is the one Bitrig's own ACP bridge (`muse-acp`) started for a chat window: its
+    parent is `muse-acp` and that bridge's parent is the Bitrig app.  Other `serve` hosts (the Clutch bridge, this
+    adapter's rename helper, anything a program drives) are not, so they stay headless."""
+    bridge = MR.read_proc(proc.ppid, PROC_ROOT)
+    if bridge is None or not bridge.name.startswith("muse-acp"):
+        return False
+    app = MR.read_proc(bridge.ppid, PROC_ROOT)
+    return app is not None and "/Bitrig.app/" in (app.exe or (app.argv[0] if app.argv else ""))
+
+
 def muse_kind(payload: Mapping[str, Any], env: Mapping[str, str]) -> str:
     """ "chat" for an interactive Muse chat, "headless" for everything else (see the module docstring).  The hook's own
     environment is cleared, so the launcher marks and the opt-outs are read from the Muse process's."""
@@ -140,7 +151,10 @@ def muse_kind(payload: Mapping[str, Any], env: Mapping[str, str]) -> str:
         return "headless"
     if pe.get("SESSION_LETTER") == "0":
         return "headless"
-    if MR.subcommand(proc.argv) not in ("", "resume"):
+    sub = MR.subcommand(proc.argv)
+    if sub == "serve" and _bitrig_hosted(proc):
+        sub = ""  # Bitrig's Muse Code chat window: an interactive chat that happens to run as `muse serve`
+    if sub not in ("", "resume"):
         return "headless"
     # A sub-agent's session lives inside its parent chat's folder.  The plugin hooks may fire for it too:  it is not a chat.
     return "subagent" if MR.is_subagent(_data_root(env), _session_id(payload, env)) else "chat"
@@ -341,6 +355,7 @@ SPEC = PL.PlatformSpec(
     stored_title=muse_stored_title,
     close_reasons=(),
     title_writer=muse_rename,
+    hook_budget=PL.tightest_budget(PL.HOOK_TIMEOUTS),
     unlettered_feed=(
         "hook-only:  Muse reaches this adapter through its plugin hooks alone, and the adapter reads no Muse session"
         " store (only its own notes and the rename spool), so there is no list of chats to ask"

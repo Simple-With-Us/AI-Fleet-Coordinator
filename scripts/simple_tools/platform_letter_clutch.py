@@ -93,6 +93,7 @@ SPEC = PL.PlatformSpec(
     kind=clutch_kind,
     events=EVENTS,
     close_reasons=CLOSE_REASONS,
+    hook_budget=PL.tightest_budget(HOOK_TIMEOUTS),
     locations=("mac",),
     unlettered_feed=(
         'hook-only:  the Harness hook bridge takes no title, so no session ever shows the "??: " mark to look for,'

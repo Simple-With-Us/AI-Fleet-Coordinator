@@ -4087,14 +4087,23 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
 PR_BIND_REPOS = frozenset(
     {
         "Simple-With-Us/AI-Fleet-Coordinator",
+        "Simple-With-Us/Autorotate",
         "Simple-With-Us/BotFleet",
         "Simple-With-Us/Clutch",
         "Simple-With-Us/CodeCaps",
         "Simple-With-Us/Congress.Trade",
+        "Simple-With-Us/ContactLogo",
+        "Simple-With-Us/DealDex",
+        "Simple-With-Us/Fleet-OPS",
+        "Simple-With-Us/FleetLink",
         "Simple-With-Us/HogHunter",
         "Simple-With-Us/Kodus-Config",
+        "Simple-With-Us/Personal-Site",
+        "Simple-With-Us/Simple-With-Us",
         "Simple-With-Us/Socratic-Trade",
         "Simple-With-Us/Usage-Monitor",
+        "Simple-With-Us/congress-trading-shared",
+        "Simple-With-Us/homebrew-tap",
     }
 )
 MAX_BOUND_PRS = 32

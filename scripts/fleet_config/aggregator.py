@@ -89,8 +89,10 @@ __all__ = [
 # carries the same number, so a check that spawns a child inherits it.
 DEFAULT_TIMEOUT = 10
 
-# The seconds a folded-in doctor may take.  The fast doctor finishes in under two
-# seconds;  the lane doctor takes minutes,  so it never runs by default.
+# The seconds a folded-in doctor may take.  The fleet-tools doctor runs its
+# registry in full,  because the registry rows are findings in their own right,
+# so it is given two minutes;  the lane doctor takes minutes,  so it never runs
+# by default.
 DOCTOR_TIMEOUT = 120
 
 # The seconds ONE status run may take in total.  A run that carries seven L1 hook rules
@@ -495,10 +497,18 @@ def run_doctors(
 ) -> tuple[str, ...]:
     """Run the MAC level doctors once and return their findings as notes.
 
-    The doctors are the fleet's own:  ``fleet-tools-doctor.py`` answers in under two
-    seconds with ``--json``,  and the lane doctor takes minutes,  so it is never in this
-    list by default.  They are MAC level checks,  so they run once per status run and
-    never once per seat.
+    The doctors are the fleet's own:  ``fleet-tools-doctor.py`` is run with
+    ``--json --no-network``:  the registry runs in full,  because its rows are
+    findings in their own right,  and only the network lookups for the latest
+    versions are skipped.  The lane doctor takes minutes,  so it is never in
+    this list by default.  They are MAC level checks,  so they run once
+    per status run and never once per seat.
+
+    A doctor exits non-zero when any of its checks fail,  so a non-zero exit is not
+    by itself a reason to drop its answer:  the exit is noted,  and a well-formed
+    ``--json`` document on stdout is still read for its checks,  because those rows
+    are the findings the run exists to surface.  Only an answer that is truncated,
+    unparseable or without checks degrades to the exit note alone.
 
     Their findings land in the report's notes rather than in its results:  the pinned
     vocabulary has no doctor check type and no seventh config kind,  so a doctor row
@@ -537,18 +547,19 @@ def run_doctors(
         if result.error:
             notes.append("the %s doctor could not be started: %s" % (name, result.error))
             continue
-        if result.returncode != 0:
+        exited = result.returncode != 0
+        if exited:
             detail = (result.stderr or b"").decode("utf-8", "replace").strip()
             notes.append(
                 "the %s doctor exited %d:  %s"
                 % (name, result.returncode, detail or "no reason given")
             )
-            continue
         if result.truncated:
-            notes.append(
-                "the %s doctor answered with more than %d bytes, so its findings are not read"
-                % (name, MAX_DOCTOR_BYTES)
-            )
+            if not exited:
+                notes.append(
+                    "the %s doctor answered with more than %d bytes, so its findings are not read"
+                    % (name, MAX_DOCTOR_BYTES)
+                )
             continue
         try:
             document = parse_bounded_json(
@@ -559,11 +570,13 @@ def run_doctors(
                 max_nodes=MAX_DOCTOR_NODES,
             )
         except CheckError as exc:
-            notes.append(str(exc))
+            if not exited:
+                notes.append(str(exc))
             continue
         rows = document.get("checks") if isinstance(document, dict) else None
         if not isinstance(rows, list):
-            notes.append("the %s doctor answered with no checks" % name)
+            if not exited:
+                notes.append("the %s doctor answered with no checks" % name)
             continue
         for row in rows:
             if not isinstance(row, dict):

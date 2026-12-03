@@ -13,7 +13,7 @@ const PAGE = { type: 'integer', minimum: 1, maximum: 1000 };
 const CIPHER = { type: 'string', minLength: 60, maxLength: 70000, description: 'base64 libsodium sealed-box ciphertext' };
 const KEY_ID = { type: 'string', minLength: 1, maxLength: 64 };
 const VISIBILITY = { type: 'string', enum: ['all', 'private', 'selected'] };
-const IDS = { type: 'array', maxItems: 1000, items: { type: 'integer', minimum: 1, maximum: 9007199254740991 } };
+const IDS = { type: 'array', minItems: 0, maxItems: 1000, items: { type: 'integer', minimum: 1, maximum: 9007199254740991 } };
 
 export const SECRET_SCOPES = {
   org_actions: { org: true, what: 'organization Actions secret' },

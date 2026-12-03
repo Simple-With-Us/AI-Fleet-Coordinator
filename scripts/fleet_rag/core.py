@@ -994,6 +994,34 @@ class Qdrant:
             raise FleetRagError("Qdrant retrieve returned an invalid vector")
         return point
 
+    def retrieve_many(self, point_ids: list[str], *, batch: int = 256) -> dict[str, dict]:
+        """{id: point with payload} for the ids that exist, one POST per `batch` ids.
+
+        A missing id is absent from the result.  One request per batch instead of one per
+        point:  a 105-point note took 47 s to verify point by point over the tailnet (AFC-939).
+        """
+        found: dict[str, dict] = {}
+        ids = list(dict.fromkeys(point_ids))
+        for start in range(0, len(ids), batch):
+            response = self._call(
+                self._cpath("/points"),
+                {"ids": ids[start : start + batch], "with_payload": True, "with_vector": False},
+            )
+            result = response.get("result") if isinstance(response, dict) else None
+            if not isinstance(result, list):
+                raise FleetRagError("Qdrant retrieve returned a malformed response")
+            for point in result:
+                if (
+                    not isinstance(point, dict)
+                    or not isinstance(point.get("id"), str)
+                    or not point["id"]
+                ):
+                    raise FleetRagError("Qdrant retrieve returned a point without a valid id")
+                if point.get("payload") is not None and not isinstance(point["payload"], dict):
+                    raise FleetRagError("Qdrant retrieve returned an invalid payload")
+                found[point["id"]] = point
+        return found
+
     def scroll(
         self,
         flt: dict | None = None,
