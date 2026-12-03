@@ -344,6 +344,17 @@ class Handler(BaseHTTPRequestHandler):
             self.response(503, {"error": "unavailable"})
 
 
+def work(relay, interval=1, backoff=5):
+    # A once() failure (DB lock, transient provider error) must never kill the
+    # delivery thread.  Never log exception strings: they can echo secrets.
+    while True:
+        try:
+            relay.once()
+        except Exception:
+            time.sleep(backoff)
+        time.sleep(interval)
+
+
 def main():
     try:
         __import__("os").remove("/data/capture.jsonl")
@@ -357,12 +368,7 @@ def main():
             raise RuntimeError("Ingress credentials must differ")
     relay = Relay(os.environ.get("RELAY_DB", "/data/outbox.sqlite"))
 
-    def worker():
-        while True:
-            relay.once()
-            time.sleep(1)
-
-    threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=work, args=(relay,), daemon=True).start()
     server = BoundedServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), Handler)
     server.relay = relay
     server.serve_forever()

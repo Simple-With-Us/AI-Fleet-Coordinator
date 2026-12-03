@@ -268,5 +268,27 @@ class Tests(unittest.TestCase):
         )
 
 
+    def test_worker_survives_once_exception(self):
+        import threading
+
+        calls = []
+        stop = threading.Event()
+
+        def flaky():
+            calls.append(1)
+            if len(calls) == 1:
+                raise RuntimeError("transient db failure")
+            stop.set()
+
+        self.r.once = flaky
+        t = threading.Thread(
+            target=R.work, args=(self.r,), kwargs={"interval": 0, "backoff": 0}, daemon=True
+        )
+        t.start()
+        self.assertTrue(stop.wait(5))
+        t.join(5)
+        self.assertGreaterEqual(len(calls), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
