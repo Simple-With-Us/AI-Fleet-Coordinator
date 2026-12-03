@@ -484,6 +484,8 @@ BOARD_SLUG_TEAM = {
     "fleet-ops": "OPS",
     "fleetlink": "FL",
     "fleetlink-legacy": "FL",  # one FleetLink team (owner 2026-10-11), registry rows FL and FLL
+    "fleetlink-online": "FL",
+    "fleet-link": "FL",
     "hog-hunter": "HH",
     "hoghunter": "HH",
     "personal": "PS",
