@@ -103,7 +103,7 @@ class Writes(unittest.TestCase):
             }
 
         a = "wf_git_tree_create"
-        source = b'let token = activeTokens[key]\n'
+        source = b"let token = activeTokens[key]\n"
         sha, blob = blob_of(source)
         args = {
             "repo": REPO,
