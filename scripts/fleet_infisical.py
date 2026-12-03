@@ -2072,17 +2072,20 @@ def _normalize_provider(provider, *, strict=False):
 def _provider_base(env, *, strict=False):
     """The provider base for one call:  the configured value, normalized.
 
-    A mapping that carries another consumer's base names
-    (FLEET_RAG_INFISICAL_API, INFISICAL_FLEET_OPS_API) is an ambient
-    environment, not this client's curated configuration, and grants no
-    endpoint authority (AFC-881):  the built-in default is the base for such
-    a mapping, so an ambient value under any historical name cannot move a
-    bearer-token read to another origin.
+    One mapping shape grants no endpoint authority (AFC-881):  an ambient
+    environment dump, where the same base is replicated under every
+    historical name at once (FLEET_SECRETS_API, FLEET_RAG_INFISICAL_API and
+    INFISICAL_FLEET_OPS_API).  A curated configuration names its provider
+    once, in this client's own key, and keeps its established behaviour;
+    an ambient dump names it everywhere, and the built-in default is the
+    base for such a mapping, so no ambient value can move a bearer-token
+    read to another origin.
     """
-    if isinstance(env, Mapping) and any(
-        name in env for name in ("FLEET_RAG_INFISICAL_API", "INFISICAL_FLEET_OPS_API")
-    ):
-        return _normalize_provider(API_BASE, strict=strict)
+    if isinstance(env, Mapping):
+        names = (ENV_API, "FLEET_RAG_INFISICAL_API", "INFISICAL_FLEET_OPS_API")
+        values = [env.get(name) for name in names]
+        if all(values) and len(set(values)) == 1:
+            return _normalize_provider(API_BASE, strict=strict)
     return _normalize_provider(env.get(ENV_API) or API_BASE, strict=strict)
 
 
