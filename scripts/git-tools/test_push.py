@@ -1488,8 +1488,10 @@ class FileAwareContentScan(PushCase):
 
     def test_a_real_credential_literal_in_a_source_file_is_still_refused(self):
         # Assembled here so this file holds no key-shaped literal, and shaped so
-        # it reads as a real value rather than a placeholder.
-        token = "sk-" + "a7b3c9d2e5f8" * 2
+        # it reads as a credential rather than a placeholder.  The body is
+        # deliberately obvious (base64 of a repeated word), so this repository
+        # carries no realistic key material.
+        token = "sk-" + "Zm9vYmFy" * 3
         self.write("ios/Sources/CompanionCore/Sample.swift", f'let key = "{token}"\n')
         self.commit("Add a source file")
         code, out, err = self.push()

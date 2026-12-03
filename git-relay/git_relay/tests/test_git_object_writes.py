@@ -74,14 +74,18 @@ class Writes(unittest.TestCase):
             self.handle(Client({"sha": "b" * 40, "truncated": False, "tree": []}), a).run(
                 a, {**args, "files": [placeholder]}
             )
-        real = {
+        # A credential-shaped literal the file-aware scan does not waive as a
+        # placeholder is refused as well.  The body is deliberately obvious
+        # (base64 of a repeated word), so no checkout of this repository
+        # carries realistic key material.
+        credential_shaped = {
             "path": "src/Third.swift",
-            "text": 'let key = "sk-' + "a7b3c9d2e5f8" * 2 + '"\n',
+            "text": 'let key = "sk-' + "Zm9vYmFy" * 3 + '"\n',
             "mode": "100644",
         }
         with self.assertRaises(Refused):
             self.handle(Client({"sha": "b" * 40, "truncated": False, "tree": []}), a).run(
-                a, {**args, "files": [real]}
+                a, {**args, "files": [credential_shaped]}
             )
 
     def test_a_referenced_blob_reads_the_same_gate_as_inline_text(self):
@@ -112,8 +116,10 @@ class Writes(unittest.TestCase):
         }
         c = Client(blob, {"sha": "b" * 40, "truncated": False, "tree": []})
         self.assertEqual(self.handle(c, a).run(a, args)["tree"]["files"], 1)
-        # A provider-key shape refuses on either path.
-        real_sha, real_blob = blob_of(b'let key = "sk-' + b"a7b3c9d2e5f8" * 2 + b'"\n')
+        # A provider-key shape refuses on either path.  The body is obviously
+        # synthetic (base64 of a repeated word), so the repository carries no
+        # realistic key material.
+        real_sha, real_blob = blob_of(b'let key = "sk-' + b"Zm9vYmFy" * 3 + b'"\n')
         with self.assertRaises(Refused):
             self.handle(
                 Client(real_blob, {"sha": "b" * 40, "truncated": False, "tree": []}), a
