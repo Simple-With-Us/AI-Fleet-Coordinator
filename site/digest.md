@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-02 02:56 CST · timezone America/Chicago_
+_Generated 2026-12-02 21:33 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,11 +11,13 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-02
 
-*23 PRs merged · 17 issues opened · 259 issues closed*
+*99 PRs merged · 43 issues opened · 341 issues closed*
 
 ### Merged PRs
 
+- **AFC** [#2704](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2704): Update non-major dependencies _(by renovate[bot])_
 - **AFC** `Z Code` [#2712](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2712): Muster iOS design: revision 10, against the app as it stands _(by jaywedgeworth22)_
+- **AFC** [#2726](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2726): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **AFC** `ChatGPT` `Grok Bot` [#2754](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2754): Keep lanes for individual — roles _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2759](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2759): operator-linear-token-refresh: read the Infisical token from the host store _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2760](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2760): Resource Policy Reads Verify The Store’s Own Read+Write Grant (Fix Muster Resource Limits Editing) _(by jaywedgeworth22)_
@@ -25,22 +27,102 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Codex` [#2764](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2764): [ROB] Muster Broker: Controllable Deploy Guard, Lane Retire, and WhatsApp Bridge Units; Watch — Tmux Boot _(by jaywedgeworth22)_
 - **AFC** [#2765](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2765): [ROB] fleet-server-status: report Coolify server settings (Muster gap 2) _(by jaywedgeworth22)_
 - **AFC** [#2766](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2766): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **AFC** `Claude` [#2767](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2767): AFC-939: Stop the Notes Recall Outbox Re-Embedding Work It Throws Away _(by jaywedgeworth22)_
 - **AFC** [#2768](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2768): Linear token refresh: skip retired seat, warn on unregistered seat _(by jaywedgeworth22)_
+- **AFC** [#2769](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2769): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **AFC** [#2770](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2770): Linear token refresh docs: Operator job is live, old job retired _(by jaywedgeworth22)_
+- **AFC** `Muse Code` [#2771](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2771): platform-letter: a Bitrig — chat window takes a letter _(by jaywedgeworth22)_
+- **AFC** [#2772](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2772): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Claude` [#2773](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2773): AFC-939: Prove a Delivered Note With Batched Point Reads _(by jaywedgeworth22)_
+- **AFC** [#2774](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2774): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **AFC** [#2775](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2775): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#2776](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2776): Tools: JET-CHAT posts sign as JET _(by jaywedgeworth22)_
+- **AFC** [#2777](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2777): [ROB] Read fleet-tools doctor rows when the doctor exits 1 _(by jaywedgeworth22)_
+- **AFC** [#2779](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2779): [ROB] Derive the letter hook registry timeout from the platform hook budget _(by jaywedgeworth22)_
+- **AFC** [#2786](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2786): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2787](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2787): Review alerts: WISE (no native session) gets one Side-Chats mention instead of a held wake _(by jaywedgeworth22)_
+- **AFC** `Claude` [#2788](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2788): AFC-940: Stop retrying gone, secret-flagged and undated notes in the recall outbox _(by jaywedgeworth22)_
+- **AFC** `Grok Bot` [#2790](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2790): OPS-1155: version the disk guardrail and name what grew in every alert _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2791](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2791): Operator registry: qualify all 18 org repos for PR binding _(by jaywedgeworth22)_
+- **AFC** [#2792](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2792): [ROB] Fix Org Secret Repository Assignment Verbs _(by jaywedgeworth22)_
+- **AFC** [#2795](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2795): [ROB] Refresh Worker Registry Deploy Rows to Live State _(by jaywedgeworth22)_
+- **AFC** [#2796](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2796): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Grok Bot` [#2797](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2797): OPS-1130: wf_file_patch honors scan:allow(reason) like the whole-file scanner _(by jaywedgeworth22)_
+- **AFC** [#2798](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2798): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#2799](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2799): [ROB] Fail fast when the recall direct path is unavailable (OPS-540) _(by jaywedgeworth22)_
+- **AFC** [#2800](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2800): [ROB] Fix the stale simple-tools self-id test _(by jaywedgeworth22)_
+- **AFC** [#2801](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2801): [ROB] Record the gr_open_pr re-verification (OPS-1110) _(by jaywedgeworth22)_
+- **AFC** [#2802](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2802): [ROB] Stop the autofix workflow pushing with the token in the URL (AFC-774) _(by jaywedgeworth22)_
+- **AFC** [#2803](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2803): [ROB] Add workflow_dispatch to the required-check workflows _(by jaywedgeworth22)_
+- **AFC** [#2804](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2804): [ROB] Remove the Mac inventory from the public docs (AFC-429) _(by jaywedgeworth22)_
+- **AFC** [#2806](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2806): [ROB] Bound pre-prune Qdrant snapshot retention (OPS-1156) _(by jaywedgeworth22)_
+- **AFC** [#2809](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2809): [ROB] Stop the Qdrant snapshot round-tripping through the root volume (OPS-1154) _(by jaywedgeworth22)_
+- **AFC** [#2813](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2813): [ROB] Stop the env override defeating the digest registry check (OPS-131) _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2283](https://github.com/Simple-With-Us/BotFleet/pull/2283): BF-2731: Import Bots From The Native Mac Window _(by jaywedgeworth22)_
 - **BF** `Sentry` [#2301](https://github.com/Simple-With-Us/BotFleet/pull/2301): [DUET] BF-2744: Upload Mac dSYMs to — from mac-package.sh _(by jaywedgeworth22)_
+- **BF** [#2303](https://github.com/Simple-With-Us/BotFleet/pull/2303): [COMPANION] Decode attachment and avatar images off the main thread _(by sentry[bot])_
+- **BF** [#2304](https://github.com/Simple-With-Us/BotFleet/pull/2304): Explain a native Mac turn that cannot reply _(by jaywedgeworth22)_
+- **BF** [#2305](https://github.com/Simple-With-Us/BotFleet/pull/2305): [ROB] Cap the bootstrap loader error log and bound keep-alive retries (BF-2448) _(by jaywedgeworth22)_
+- **BF** [#2306](https://github.com/Simple-With-Us/BotFleet/pull/2306): [ROB] Publish the native Mac release automatically _(by jaywedgeworth22)_
+- **BF** `Grok Bot` [#2307](https://github.com/Simple-With-Us/BotFleet/pull/2307): Skip mic and speech prompts when another app is responsible for BotFleet (BF-2743) _(by jaywedgeworth22)_
+- **BF** `Grok Bot` [#2308](https://github.com/Simple-With-Us/BotFleet/pull/2308): OPS-1130: scan:allow on synthetic secret fixtures in two redaction tests _(by jaywedgeworth22)_
+- **BF** `Grok Bot` [#2309](https://github.com/Simple-With-Us/BotFleet/pull/2309): OPS-1130: scan:allow on placeholder key fixtures in diagnostics test _(by jaywedgeworth22)_
+- **BF** [#2310](https://github.com/Simple-With-Us/BotFleet/pull/2310): [ROB] Add workflow_dispatch to the required-check workflows _(by jaywedgeworth22)_
+- **C** [#367](https://github.com/Simple-With-Us/Clutch/pull/367): [ROB] Remove Stale e2e-mac-visual Push Trigger _(by jaywedgeworth22)_
+- **DD** [#619](https://github.com/Simple-With-Us/DealDex/pull/619): [ROB] Fix the What to Test Released stamp format _(by jaywedgeworth22)_
 - **FL** `Instinct` [#237](https://github.com/Simple-With-Us/FleetLink/pull/237): Dashboard: controls and usage inline with header and tabs, full-width filter row _(by jaywedgeworth22)_
 - **FL** [#238](https://github.com/Simple-With-Us/FleetLink/pull/238): Dashboard: Title Case labels, Traffic for bytes, header arrows stay inline _(by jaywedgeworth22)_
 - **FL** [#239](https://github.com/Simple-With-Us/FleetLink/pull/239): One account: retire the legacy share tag _(by jaywedgeworth22)_
 - **FL** [#240](https://github.com/Simple-With-Us/FleetLink/pull/240): Dashboard: compact header, one Show and Refresh, Traffic, no empty analytics tables _(by jaywedgeworth22)_
+- **FL** [#241](https://github.com/Simple-With-Us/FleetLink/pull/241): [ROB] Fix the What to Test Released stamp format _(by jaywedgeworth22)_
+- **FL** `Instinct` [#242](https://github.com/Simple-With-Us/FleetLink/pull/242): A manager can let one bot read their account, read-only _(by jaywedgeworth22)_
 - **HH** `Claude` [#426](https://github.com/Simple-With-Us/HogHunter/pull/426): HH-250: Never trash iCloud Documents files; move the tier badge to the trailing edge _(by jaywedgeworth22)_
+- **HH** `Claude` [#427](https://github.com/Simple-With-Us/HogHunter/pull/427): HH-251: iCloud Cleaner beside the Standard / Extreme picker _(by jaywedgeworth22)_
 - **HH** [#428](https://github.com/Simple-With-Us/HogHunter/pull/428): [ROB] hh-agent volume watch: exclude live SQLite databases from alerts _(by jaywedgeworth22)_
+- **HH** `Codex` [#429](https://github.com/Simple-With-Us/HogHunter/pull/429): Remove Capped Activity Counts From the Sort Headers _(by jaywedgeworth22)_
+- **HH** `Claude` [#430](https://github.com/Simple-With-Us/HogHunter/pull/430): HH-252: One ⋯ row menu, Mac and server sections alike, server CPU on the CPU Scale, a chart setting that works _(by jaywedgeworth22)_
+- **HH** [#433](https://github.com/Simple-With-Us/HogHunter/pull/433): [ROB] Port the missing reclaim strategies into server maintenance _(by jaywedgeworth22)_
+- **HH** [#434](https://github.com/Simple-With-Us/HogHunter/pull/434): [ROB] Measure every top-level child of the server apps root _(by jaywedgeworth22)_
+- **HH** [#436](https://github.com/Simple-With-Us/HogHunter/pull/436): [ROB] Build runaway CPU warnings from the full live sample (HH-256) _(by jaywedgeworth22)_
+- **PS** [#317](https://github.com/Simple-With-Us/Personal-Site/pull/317): [ROB] Regenerate the stale visual e2e snapshot _(by jaywedgeworth22)_
+- **PS** [#318](https://github.com/Simple-With-Us/Personal-Site/pull/318): [ROB] Fix the Vercel catch-up production baseline check _(by jaywedgeworth22)_
 - **ST** `ChatGPT` [#5533](https://github.com/Simple-With-Us/Socratic-Trade/pull/5533): ST-4705: Separate Alerts and Stop Agent in the iOS toolbar _(by jaywedgeworth22)_
 - **ST** `ChatGPT` [#5534](https://github.com/Simple-With-Us/Socratic-Trade/pull/5534): ST-4704: Native Green and Red Team model settings on iOS _(by jaywedgeworth22)_
+- **ST** `ChatGPT` [#5535](https://github.com/Simple-With-Us/Socratic-Trade/pull/5535): ST-4704: Edit notification event filters on iOS _(by jaywedgeworth22)_
+- **ST** `ChatGPT` [#5536](https://github.com/Simple-With-Us/Socratic-Trade/pull/5536): ST-4601: classify query-embed timeouts and stop connection-failed false alarms _(by sentry[bot])_
+- **ST** `Claude` [#5537](https://github.com/Simple-With-Us/Socratic-Trade/pull/5537): ST-4692: Model classes, Green and Red model sets, decision ledger, OpenRouter records and run inspector _(by jaywedgeworth22)_
+- **ST** [#5538](https://github.com/Simple-With-Us/Socratic-Trade/pull/5538): [ROB] ST-4698: Delete Qdrant Points by Deterministic Point Id, Not the Unindexed pc_id Filter _(by jaywedgeworth22)_
+- **ST** `Grok Bot` [#5539](https://github.com/Simple-With-Us/Socratic-Trade/pull/5539): chore(ci): remove Effort Issues Sync (GitHub Issues is disabled fleet-wide) _(by jaywedgeworth22)_
+- **ST** [#5540](https://github.com/Simple-With-Us/Socratic-Trade/pull/5540): [ROB] Reject sentinel-stamped issuers in the manifest validator _(by jaywedgeworth22)_
+- **ST** [#5541](https://github.com/Simple-With-Us/Socratic-Trade/pull/5541): [ROB] Add workflow_dispatch to the required-check workflows _(by jaywedgeworth22)_
+- **UM** [#2107](https://github.com/Simple-With-Us/Usage-Monitor/pull/2107): Update actions/checkout action to v7 _(by renovate[bot])_
+- **UM** `MiniMax` [#2110](https://github.com/Simple-With-Us/Usage-Monitor/pull/2110): UM-1686: carry the ingest ack counters through to every collector _(by jaywedgeworth22)_
+- **UM** `MiniMax` [#2111](https://github.com/Simple-With-Us/Usage-Monitor/pull/2111): Pin the three transitive dependencies that carry live advisories _(by jaywedgeworth22)_
+- **UM** `MiniMax` `Claude` [#2112](https://github.com/Simple-With-Us/Usage-Monitor/pull/2112): UM-1689: one event id per — call, on every host _(by jaywedgeworth22)_
+- **UM** `MiniMax` `Codex` [#2115](https://github.com/Simple-With-Us/Usage-Monitor/pull/2115): UM-1600: give — request rows a per-call key and a two-way stitch _(by jaywedgeworth22)_
+- **UM** `MiniMax` `Claude` [#2116](https://github.com/Simple-With-Us/Usage-Monitor/pull/2116): UM-1689: the server collects the — transcripts for both machines _(by jaywedgeworth22)_
+- **UM** `MiniMax` `Claude` `Codex` [#2117](https://github.com/Simple-With-Us/Usage-Monitor/pull/2117): UM-1679: record the server — recurrence audit and the — OTLP-logs verdict _(by jaywedgeworth22)_
+- **UM** `MiniMax` `Antigravity` [#2118](https://github.com/Simple-With-Us/Usage-Monitor/pull/2118): UM-1690: an unattended — run never falls back to the interactive agy binary _(by jaywedgeworth22)_
+- **UM** `MiniMax` [#2119](https://github.com/Simple-With-Us/Usage-Monitor/pull/2119): UM-1491: a collector says out loud when the BotFleet exclusion is off _(by jaywedgeworth22)_
+- **UM** `Grok Bot` [#2120](https://github.com/Simple-With-Us/Usage-Monitor/pull/2120): chore(ci): remove Effort Issues Sync (GitHub Issues is disabled fleet-wide) _(by jaywedgeworth22)_
+- **UM** [#2122](https://github.com/Simple-With-Us/Usage-Monitor/pull/2122): [ROB] Render the collector LaunchAgents from their templates so the injector mode cannot drift (UM-1691) _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#572](https://github.com/Simple-With-Us/codecaps/pull/572): CC-243: Clarify Mac Glance labels and make the logo easier to see _(by jaywedgeworth22)_
+- **CC** `ChatGPT` `Claude` [#573](https://github.com/Simple-With-Us/codecaps/pull/573): CC-242: Stop stale — and iPhone quota alerts _(by jaywedgeworth22)_
 - **CC** `ChatGPT` `Claude` `Muse Code` [#574](https://github.com/Simple-With-Us/codecaps/pull/574): Align — and — meters and clarify quota upload errors _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#575](https://github.com/Simple-With-Us/codecaps/pull/575): Add opt-in menu-bar quota rotation and pace styling _(by jaywedgeworth22)_
+- **CC** `ChatGPT` [#576](https://github.com/Simple-With-Us/codecaps/pull/576): CC-246: Widen iPhone quota bars and clean up shared meters _(by jaywedgeworth22)_
+- **CC** `ChatGPT` [#577](https://github.com/Simple-With-Us/codecaps/pull/577): CC-247: Use the supplied Alibaba Cloud mark _(by jaywedgeworth22)_
+- **CC** `Antigravity` [#578](https://github.com/Simple-With-Us/codecaps/pull/578): [ROB] Recognise the — weekly window's family from its id _(by jaywedgeworth22)_
+- **CC** [#579](https://github.com/Simple-With-Us/codecaps/pull/579): [ROB] Fix the What to Test Released stamp format _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **AFC** `MiniMax` [AFC-429](https://linear.app/simple-with-us/issue/AFC-429/public-docs-publish-the-mac-inventory-including-credential-paths): Public docs publish the Mac inventory, including credential paths
+- **AFC** `Grok Bot` [AFC-481](https://linear.app/simple-with-us/issue/AFC-481/st-mcp-hosted-zulip-reads-return-ids-only-no-message-text): ST-MCP hosted Zulip reads return ids only, no message text
+- **AFC** `Grok Bot` [AFC-769](https://linear.app/simple-with-us/issue/AFC-769/gb-oracle-fleet-cli-step-2-raise-sender-bundle-cap-after-hosts-update): cli step 2 — raise sender bundle cap after hosts update
+- **AFC** `Claude` [AFC-774](https://linear.app/simple-with-us/issue/AFC-774/pr-autofix-reusable-workflow-still-pushes-with-the-token-in-the-url): PR Autofix reusable workflow still pushes with the token in the URL
+- **AFC** `Claude` [AFC-939](https://linear.app/simple-with-us/issue/AFC-939/notes-to-recall-sync-re-embeds-whole-notes-nightly-mirror-agent-breaks): Notes-to-Recall Sync Re-Embeds Whole Notes; Nightly Mirror Agent Breaks on Homebrew Python Upgrades
+- **AFC** `Claude` [AFC-940](https://linear.app/simple-with-us/issue/AFC-940/notes-recall-outbox-retries-deleted-secret-flagged-and-undated-notes): Notes Recall Outbox Retries Deleted, Secret-Flagged and Undated Notes Forever
 - **BF** `Grok` `Antigravity` [BF-228](https://linear.app/simple-with-us/issue/BF-228/2026-09-03-grok-completed-poll-antigravity-usage-quota-json-skip): 2026-09-03 — COMPLETED — Poll — usage quota — json; skip exhausted — models until reset. PR #187 squash 62f10385. Board 087cd1b0
 - **BF** `Grok` [BF-271](https://linear.app/simple-with-us/issue/BF-271/2026-09-03-grok-planned-botfleet-release-testflight-blocked-missing): 2026-09-03 — PLANNED - BotFleet Release + TestFlight blocked: missing MACCERT APPLEAPI RELEASESPAT repo secrets _(Duplicate)_
 - **BF** `Grok` [BF-331](https://linear.app/simple-with-us/issue/BF-331/2026-09-04-grok-completed-usage-monitor-url-and-ingest-token-persist): 2026-09-04 — COMPLETED — Usage Monitor URL and ingest token persist; Save + Test Connection. PR #192 squash 5c4b4304. Board 5c0ee072. Issue #191. Mac
@@ -280,12 +362,14 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `BotFleet` [BF-2223](https://linear.app/simple-with-us/issue/BF-2223/botfleet-pr-934-renovate-pnpm-12-required-lint-3x-typecheck-red-err): PR #934 renovate pnpm 12: required lint + 3x typecheck red — ERR_PNPM_IGNORED_BUILDS, allowBuilds allowlist incomplete
 - **BF** `BotFleet` [BF-2241](https://linear.app/simple-with-us/issue/BF-2241/botfleet-pr-960-blocked-typechecktest-windows-latest-red-held-work): PR #960 blocked: typecheck+test (windows-latest) red — held-work 0o600 privacy assertion is POSIX-only
 - **BF** `Claude` [BF-2255](https://linear.app/simple-with-us/issue/BF-2255/2026-10-09-claude-planned-bfclaude-ios-parity-batch-2b-delete-archive): 2026-10-09 — PLANNED - [BF] iOS parity batch 2b: delete, archive, pin and section bots and rooms; workspace model defaults; auto-update pref _(Duplicate)_
+- **BF** `Grok Bot` [BF-2269](https://linear.app/simple-with-us/issue/BF-2269/ios-bot-sheet-every-control-works-or-is-shown-read-only-with-a-reason): iOS bot sheet: every control works or is shown read-only with a reason
 - **BF** `Sentry` `BotFleet` [BF-2293](https://linear.app/simple-with-us/issue/BF-2293/botfleet-pr-940-renovate-major-sentry-js-v11-4-required-contexts-red): PR #940 renovate major @ -js v11: 4 required contexts red — v11 renamed the node/HttpOptions/DataCollection fields
 - **BF** `Claude` [BF-2301](https://linear.app/simple-with-us/issue/BF-2301/2026-10-09-claude-in-pr-pr-1024-auto-merge-armed-bfclaude-ios): 2026-10-09 — IN PR (PR #1024, auto-merge armed) — [BF] iOS TestFlight: builds shipped green to the new app record but reached nobody (board
 - **BF** `Claude` [BF-2307](https://linear.app/simple-with-us/issue/BF-2307/2026-10-09-claude-in-pr-bfclaude-ios-parity-batch-2b-delete-archive): 2026-10-09 — IN PR — [BF] iOS parity batch 2b: delete, archive, pin and section bots and rooms; Models screen; automatic update preference ( _(Duplicate)_
 - **BF** `Claude` [BF-2320](https://linear.app/simple-with-us/issue/BF-2320/2026-10-09-claude-in-pr-pr-974-not-auto-merged-bfclaude-auto-review): 2026-10-09 — IN PR (PR #974, not auto-merged) — [BF] Auto-review for every engine: each engine's approvals go through the reviewer, with hon
 - **BF** `BotFleet` [BF-2329](https://linear.app/simple-with-us/issue/BF-2329/bf-compiler-merge-ready-green-botfleet-pr-1014-lint-ratchet-fix-merge): MERGE-READY GREEN — BotFleet PR #1014 (lint ratchet fix), merge commit 076d2570, all 8 required contexts green
 - **BF** `BotFleet` [BF-2330](https://linear.app/simple-with-us/issue/BF-2330/bf-compiler-merge-ready-green-botfleet-pr-852-updater-fixes-merge): MERGE-READY GREEN — BotFleet PR #852 (updater fixes), merge commit 7d0455f6, all 8 required contexts green
+- **BF** `Grok Bot` [BF-2342](https://linear.app/simple-with-us/issue/BF-2342/botfleet-switching-to-simple-with-merge-all-threads-refuses-threads): switching to Simple with Merge All Threads refuses threads bound to different Apps (409) and the Mac card swallows the error silently
 - **BF** `BotFleet` [BF-2352](https://linear.app/simple-with-us/issue/BF-2352/deployer-handoff-botfleet-pr-896-28cb583a-merge-ready-green-all-8): Deployer handoff: BotFleet PR #896 (28cb583a) merge-ready green, all 8 required contexts SUCCESS
 - **BF** `BotFleet` [BF-2353](https://linear.app/simple-with-us/issue/BF-2353/pr-1015-claudeauto-review-followups-repeated-ci-cancels-from-cancel-in): PR #1015 claude/auto-review-followups: repeated CI cancels from cancel-in-progress on a hot branch; gate cannot settle while the branch is force-pushed
 - **BF** `BotFleet` [BF-2361](https://linear.app/simple-with-us/issue/BF-2361/deployer-handoff-botfleet-994-merged-e723cbaf-all-8-required-contexts): Deployer handoff: BotFleet #994 merged e723cbaf — all 8 required contexts green on the merge commit, TestFlight archived
@@ -295,31 +379,131 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `BotFleet` [BF-2371](https://linear.app/simple-with-us/issue/BF-2371/handoff-to-bf-deployer-botfleet-pr-1026-merge-ready-green-fleet): HANDOFF to : BotFleet PR #1026 merge-ready green (fleet attention rollup counts distinct bots)
 - **BF** `BotFleet` [BF-2374](https://linear.app/simple-with-us/issue/BF-2374/handoff-to-bf-deployer-botfleet-pr-1013-merge-ready-green-personal): HANDOFF to : BotFleet PR #1013 merge-ready green (Personal Voice speak validation)
 - **BF** `BotFleet` [BF-2388](https://linear.app/simple-with-us/issue/BF-2388/handoff-to-bf-deployer-botfleet-1043-merged-green-7e10c845-shared-vps): HANDOFF to : BotFleet #1043 merged green (7e10c845) — shared VPS image rebuild, restarts shared container
+- **BF** `BotFleet` [BF-2448](https://linear.app/simple-with-us/issue/BF-2448/botfleet-bootstrap-loader-uncapped-errorlog-keep-alive-retry-produced): bootstrap loader: uncapped error.log + keep-alive retry produced a 20.1 GB log in PR #1206 (NOT in main)
 - **BF** `BotFleet` [BF-2548](https://linear.app/simple-with-us/issue/BF-2548/handoff-to-bf-deployer-botfleet-pr-1327-merge-ready-green-per-bot): HANDOFF to : BotFleet PR #1327 merge-ready green (per-bot Merge All Threads)
+- **BF** `MiniMax` [BF-2731](https://linear.app/simple-with-us/issue/BF-2731/import-bots-for-the-native-mac-window-the-team-library-panel-the): Import Bots For The Native Mac Window: The Team Library Panel The Electron App Had
 - **BF** [BF-2742](https://linear.app/simple-with-us/issue/BF-2742/botfleet-board-cleanup-close-merged-work-flag-stale-claims): board cleanup: close merged work, flag stale claims
-- **HH** `Claude` [HH-250](https://linear.app/simple-with-us/issue/HH-250/large-files-cleaner-must-not-trash-icloud-documents-badge-spacing-in): Large Files Cleaner Must Not Trash iCloud Documents; Badge Spacing in Cleaner Header
-- **ST** `ChatGPT` [ST-4705](https://linear.app/simple-with-us/issue/ST-4705/ios-separate-stop-agent-from-alerts-in-the-toolbar): iOS: Separate Stop Agent from Alerts in the toolbar
-- **CC** `ChatGPT` [CC-243](https://linear.app/simple-with-us/issue/CC-243/mac-glance-alibaba-and-copilot-labels-and-a-clearer-header-logo): Mac Glance: Alibaba and Copilot labels, and a clearer header logo
-
-### Issues opened
-
-- **AFC** `Claude` [AFC-939](https://linear.app/simple-with-us/issue/AFC-939/notes-to-recall-sync-re-embeds-whole-notes-nightly-mirror-agent-breaks): Notes-to-Recall Sync Re-Embeds Whole Notes; Nightly Mirror Agent Breaks on Homebrew Python Upgrades
-- **BF** `Grok` [BF-2741](https://linear.app/simple-with-us/issue/BF-2741/show-thread-facts-and-session-stats-in-native-chat): Show Thread Facts And Session Stats In Native Chat
-- **BF** [BF-2742](https://linear.app/simple-with-us/issue/BF-2742/botfleet-board-cleanup-close-merged-work-flag-stale-claims): board cleanup: close merged work, flag stale claims
-- **BF** [BF-2743](https://linear.app/simple-with-us/issue/BF-2743/native-mac-app-crashes-with-a-tcc-privacy-violation-botfleet-87): Native Mac app crashes with a TCC privacy violation (BOTFLEET-87)
-- **BF** `Sentry` [BF-2744](https://linear.app/simple-with-us/issue/BF-2744/mac-builds-never-upload-dsyms-so-every-native-mac-crash-in-sentry-is): Mac builds never upload dSYMs, so every native Mac crash in — is unsymbolicated
+- **CT** `Grok Bot` [CT-2477](https://linear.app/simple-with-us/issue/CT-2477/grid-form-ocr-reach-06-all-five-recall-on-khanna-and-pass-fleischmann): Grid-form OCR: reach 0.6+ all-five recall on Khanna and pass Fleischmann 7-row ground truth (CT-2468 phase 2)
 - **HH** `Claude` [HH-250](https://linear.app/simple-with-us/issue/HH-250/large-files-cleaner-must-not-trash-icloud-documents-badge-spacing-in): Large Files Cleaner Must Not Trash iCloud Documents; Badge Spacing in Cleaner Header
 - **HH** `Claude` [HH-251](https://linear.app/simple-with-us/issue/HH-251/icloud-cleaner-beside-the-standard-extreme-picker): iCloud Cleaner Beside the Standard / Extreme Picker
 - **HH** `Claude` [HH-252](https://linear.app/simple-with-us/issue/HH-252/dashboard-polish-one-action-button-mac-and-server-alike-working-chart): Dashboard Polish: One Action Button, Mac and Server Alike, Working Chart Style, Server CPU Scale
 - **HH** `Codex` [HH-253](https://linear.app/simple-with-us/issue/HH-253/remove-capped-activity-counts-from-mac-overview-and-menu-bar): Remove Capped Activity Counts From Mac Overview and Menu Bar
-- **ST** `Claude` [ST-4706](https://linear.app/simple-with-us/issue/ST-4706/socratictradeclaude-app-wide-sweep-nothing-is-ever-silently-ignored): App-wide sweep: nothing is ever silently ignored
+- **HH** `Codex` [HH-256](https://linear.app/simple-with-us/issue/HH-256/flag-mac-runaway-cpu-from-the-full-live-sample): Flag Mac Runaway CPU from the Full Live Sample
+- **ST** `Grok Bot` [ST-4593](https://linear.app/simple-with-us/issue/ST-4593/monitor-st-tradingliveness-rth-recheck-streak-9-fixer): Monitor: ST tradingLiveness RTH recheck (streak 9 → Fixer)
+- **ST** `Claude` [ST-4692](https://linear.app/simple-with-us/issue/ST-4692/model-classes-with-lineage-stats-greenred-model-sets-permanent): Model classes with lineage stats, Green/Red model sets, permanent decision-outcome records and RAG decision memory
+- **ST** `Grok Bot` [ST-4695](https://linear.app/simple-with-us/issue/ST-4695/activity-audit-log-drops-strategy-run-cards-background-ingest-receipts): Activity Audit Log drops strategy run cards: background ingest receipts fill the newest-100 audit window
+- **ST** `Z Code` [ST-4698](https://linear.app/simple-with-us/issue/ST-4698/socratictradezc-the-qdrant-purge-path-cannot-delete-on-the-production): The Qdrant purge path cannot delete on the production collection: pc_id has no payload index
+- **ST** `ChatGPT` [ST-4704](https://linear.app/simple-with-us/issue/ST-4704/ios-make-settings-functional-and-match-web-capabilities): iOS: Make Settings functional and match web capabilities
+- **ST** `ChatGPT` [ST-4705](https://linear.app/simple-with-us/issue/ST-4705/ios-separate-stop-agent-from-alerts-in-the-toolbar): iOS: Separate Stop Agent from Alerts in the toolbar
+- **UM** `Grok` [UM-911](https://linear.app/simple-with-us/issue/UM-911/grok-dual-ios-apps-usagemonitor-live-sync-usagemonitorlocal-on-device): Dual iOS apps: UsageMonitor (live sync) + UsageMonitorLocal (on-device) (2026-08-04) — IN PR #942
+- **UM** `Grok` [UM-958](https://linear.app/simple-with-us/issue/UM-958/grok-full-historical-provider-coverage-both-apps-voyageoraclehetzner): Full historical provider coverage both apps — Voyage/Oracle/Hetzner + complete Local catalog (2026-08-05) — IN PR
+- **UM** `Grok` [UM-959](https://linear.app/simple-with-us/issue/UM-959/grok-full-historical-catalog-hetzner-mtd-estimate-voyageoracle-truth): Full historical catalog + Hetzner MTD estimate + Voyage/Oracle truth (2026-08-05) — IN PR
+- **UM** `Grok` [UM-963](https://linear.app/simple-with-us/issue/UM-963/grok-hide-internal-project-budgets-system-provider-from-connections-ui): Hide internal project-budgets system provider from Connections UI (2026-08-05) — IN PR
+- **UM** `Grok` [UM-965](https://linear.app/simple-with-us/issue/UM-965/grok-billing-api-coverage-research-llms-partial-providers-2026-08-05): Billing API coverage research (LLMs + partial providers) (2026-08-05) — IN PR
+- **UM** `Grok` [UM-966](https://linear.app/simple-with-us/issue/UM-966/grok-ios-dual-app-identity-distinct-nameicon-so-local-doesnt-look-like): iOS dual-app identity: distinct name/icon so Local doesn't look like remote (2026-08-05) — IN PR #982
+- **UM** `Grok` [UM-1027](https://linear.app/simple-with-us/issue/UM-1027/grok-mac-runner-testflight-auto-ship-for-usage-local-in-progress-2026): Mac runner TestFlight auto-ship for Usage + Local — IN PROGRESS 2026-08-12 (branch grok/ios-tf-runner-fix)
+- **UM** `Grok` [UM-1056](https://linear.app/simple-with-us/issue/UM-1056/usage-monitorgrok-real-apns-http2-send-for-budgetalert-pages-in-pr): Real APNs HTTP/2 send for budget/alert pages — IN PR #1179 2026-08-13 (branch grok/apns-send)
+- **UM** `Grok` [UM-1058](https://linear.app/simple-with-us/issue/UM-1058/usage-monitorgrok-prefer-pushover-over-resend-for-alerts-in-pr-1173): Prefer Pushover over Resend for alerts — IN PR #1173 2026-08-13
+- **UM** `Grok` `Claude` [UM-1059](https://linear.app/simple-with-us/issue/UM-1059/usage-monitorgrok-pickup-monetclaude-leftovers-in-pr-1168-2026-08-13): Pickup + leftovers — IN PR #1168 2026-08-13 (branch grok/pickup-um-cf-accounts, worktree ~/apps/usage — pickup)
+- **UM** `Grok` [UM-1076](https://linear.app/simple-with-us/issue/UM-1076/usage-monitorgrok-onboarding-links-subagenteconomics-wording-in): Onboarding links + subagent/economics wording — IN PROGRESS 2026-08-14 (branch grok/docs-onboard-links, worktree ~/apps/usage — docs
+- **UM** `Grok` [UM-1104](https://linear.app/simple-with-us/issue/UM-1104/2026-08-16-grok-in-pr-rename-apple-note-pointer-to-background-jobs): 2026-08-16 — IN PR — Rename Apple Note pointer to ⭐️ Background Jobs Master List (branch grok/note-title, worktree ~/apps/usage — title)
+- **UM** `Grok` [UM-1105](https://linear.app/simple-with-us/issue/UM-1105/2026-08-16-grok-in-progress-ios-computers-tab-from-mac-heartbeat): 2026-08-16 — IN PROGRESS — iOS Computers tab from Mac heartbeat (branch grok/ios-computers-tab, worktree ~/apps/usage — computers)
+- **UM** `Grok` [UM-1112](https://linear.app/simple-with-us/issue/UM-1112/2026-08-17-grok-in-progress-effort-board-hygiene-this-session-control): 2026-08-17 — IN PROGRESS — Effort-board hygiene + this-session control board. Mirror PR #1233 still open (verify failed on `npm audit` high / prisma deepmerge-ts; main CI is green). Rebase + rerun
+- **UM** `Grok` [UM-1115](https://linear.app/simple-with-us/issue/UM-1115/2026-08-17-grok-in-pr-outcomesprojections-audit-branch-cursoroutcomes): 2026-08-17 — IN PR — Outcomes/projections audit (branch cursor/outcomes-projections-audit-4269)
+- **UM** `Claude` [UM-1117](https://linear.app/simple-with-us/issue/UM-1117/2026-08-19-claude-in-progress-fix-npm-audit-high-severity-deepmerge): 2026-08-19 — IN PROGRESS — Fix `npm audit` high-severity deepmerge-ts/prisma finding blocking PR #1243 (branch `claude/deepmerge-ts-audit-fix`, worktree `~/apps/usage- `). GHSA-ggr8-5vv4-36mx: `deepmerge-ts <8.0.0` stack exhaustion…
+- **UM** `Grok` [UM-1222](https://linear.app/simple-with-us/issue/UM-1222/2026-08-22-grok-in-progress-receipt-inbox-subjects-april-expenses): 2026-08-22 — IN PROGRESS — Receipt inbox subjects, April expenses, Apple Calendar ICS, — classify (branch grok/receipt-bills, worktree ~/apps/usage
+- **UM** `Antigravity` [UM-1227](https://linear.app/simple-with-us/issue/UM-1227/2026-08-24-ag-in-progress-switch-ios-ci-and-actions-workflows-to): 2026-08-24 — IN PROGRESS — Switch iOS CI & Actions workflows to GitHub-hosted cloud macOS runners (branch antigravity/cloud-ios-actions-runners)
+- **UM** `Claude` [UM-1245](https://linear.app/simple-with-us/issue/UM-1245/2026-08-27-claude-in-pr-litestream-b2-multipart-fix-part-size-10mb): 2026-08-27 — IN PR — Litestream B2 multipart fix: part-size 10MB + concurrency 2 (branch claude/litestream-b2-part-size)
+- **UM** `Grok` [UM-1263](https://linear.app/simple-with-us/issue/UM-1263/2026-08-31-grok-in-progress-top-to-bottom-full-stack-audit-web-all): 2026-08-31 — IN PROGRESS — Top-to-bottom full-stack audit (web all sizes, iOS Client+Local, backend ingest/money/ops)
+- **UM** `Claude` [UM-1268](https://linear.app/simple-with-us/issue/UM-1268/2026-08-31-claude-planned-ios-ship-asc-auth-failure-streak-since-2026): 2026-08-31 — PLANNED - ios-ship ASC auth failure streak since 2026-08-26: ~50 consecutive CI runs fail 'Authentication failed: bearer token' + 'No p
+- **UM** `Grok` `Claude` [UM-1281](https://linear.app/simple-with-us/issue/UM-1281/2026-08-31-grok-in-pr-1420-adopted-and-landed-by-claude-top-to-bottom): 2026-08-31 — IN PR #1420, adopted and landed by — Top-to-bottom full-stack audit (web all sizes, iOS Client+Local, backend ingest/money/ops)
+- **UM** `Sentry` `Grok` [UM-1299](https://linear.app/simple-with-us/issue/UM-1299/add-sentry-ci-reportyml): Add — ci-report.yml
+- **UM** `Grok` `Sentry` [UM-1301](https://linear.app/simple-with-us/issue/UM-1301/2026-09-01-grok-in-pr-1394-auto-merge-armed-add-sentry-ci-reportyml-so): 2026-09-01 — IN PR #1394 (auto-merge armed) — Add — ci-report.yml so CI failures report to — fleet-infra (branch -ci-report, work
+- **UM** `Grok` [UM-1320](https://linear.app/simple-with-us/issue/UM-1320/2026-09-03-grok-inprogress-quota-windows-routing-caps-api-onwatch): 2026-09-03 — INPROGRESS - Quota windows + routing-caps API (onWatch-class remaining %)
+- **UM** `Grok` `Antigravity` [UM-1323](https://linear.app/simple-with-us/issue/UM-1323/2026-09-04-grok-inprogress-antigravity-usage-na-remaining-is-0-not): 2026-09-04 — INPROGRESS — usage N/A remaining is 0 not unknown
+- **UM** `Grok` `Sentry` [UM-1339](https://linear.app/simple-with-us/issue/UM-1339/2026-09-04-grok-in-pr-1418-sentry-usage-enrichment-via-statsv2-board): 2026-09-04 — IN PR #1418 — Usage enrichment via statsv2 (board c081199a, SHA aefe2e95, branch -usage-enrichment, worktree ~/apps/usa
+- **UM** `Sentry` `Grok` [UM-1343](https://linear.app/simple-with-us/issue/UM-1343/sentry-usage-enrichment-via-stats-v2-no-prepaid-balance-api): Usage enrichment via stats_v2 (no prepaid balance API)
+- **UM** `Claude` [UM-1348](https://linear.app/simple-with-us/issue/UM-1348/2026-09-06-claude-planned-usage-monitor-requires-a-possibly-unrunnable): 2026-09-06 — PLANNED - Usage-Monitor Requires A Possibly-Unrunnable Check: Scheduled Backstop Gate
+- **UM** `Antigravity` [UM-1444](https://linear.app/simple-with-us/issue/UM-1444/2026-09-16-ag-in-pr-1489-add-bounded-retry-with-backoff-to-ghraw-in): 2026-09-16 — IN PR #1489 — Add bounded retry with backoff to ghRaw in check-shared-package-pin (FLEET-INFRA-D8; branch ag/shared-package-pin-retries)
+- **UM** `Claude` `DeepSeek` [UM-1464](https://linear.app/simple-with-us/issue/UM-1464/2026-09-18-claude-in-progress-receipt-classifier-deepseek-chat-retired): 2026-09-18 — IN PROGRESS — Receipt classifier — chat retired, bumped to — flash (board 3320ddc3, branch claude/receipt-classifier-mode
+- **UM** `DeepSeek` `Claude` [UM-1470](https://linear.app/simple-with-us/issue/UM-1470/um-receipt-classifier-deepseek-chat-discontinued-bump-to-deepseek): receipt classifier — chat discontinued, bump to — flash
+- **UM** `Cursor` `Claude` [UM-1472](https://linear.app/simple-with-us/issue/UM-1472/2026-09-19-cursor-status-um-lane-sweep-cursor-takeover-2026-09-19-0055): 2026-09-19 — STATUS — UM lane sweep ( takeover 2026-09-19 00:55 local, lane ~/apps/usage — )
+- **UM** `MiniMax` [UM-1476](https://linear.app/simple-with-us/issue/UM-1476/um-draft-pr-1506-verify-ci-green-arm-auto-merge-once-clean-1478): draft PR #1506: verify CI green, arm auto-merge once clean (#1478)
+- **UM** [UM-1491](https://linear.app/simple-with-us/issue/UM-1491/producer-coverage-matrix-audit-botfleet-workspace-exclusion-gate-is): Producer coverage matrix audit: BotFleet-workspace exclusion gate is env-only, not enforced at code level
+- **UM** [UM-1499](https://linear.app/simple-with-us/issue/UM-1499/2026-09-23-instinct-usage-identifier-fixes-branch-instinctusage): 2026-09-23 — INSTINCT — Usage identifier fixes (branch instinct/usage-identifier-fixes)
+- **UM** `Claude` [UM-1516](https://linear.app/simple-with-us/issue/UM-1516/um-usagejaysservices-edge-presents-a-single-name-google-trust-services): usage.jays.services edge presents a single-name Google Trust Services cert expiring Sun, Sep 27, 2026 at 11:17 AM CT that is not in the jays.services zone's certificate packs (universal wildcard valid to Oct 27; origin LE cert valid to Nov 5);…
+- **UM** `Codex` [UM-1519](https://linear.app/simple-with-us/issue/UM-1519/2026-09-27-codex-in-progress-stage-ios-signing-key-through-a-file-path): 2026-09-27 — IN PROGRESS — Stage iOS signing key through a file path
+- **UM** `Claude` `Antigravity` [UM-1527](https://linear.app/simple-with-us/issue/UM-1527/2026-09-30-claude-in-pr-antigravity-third-party-pool-shown-as-third): 2026-09-30 — IN PR — third-party pool shown as "Third-Party Models" (branch -third-party, worktree ~/apps/usage
+- **UM** `Codex` [UM-1528](https://linear.app/simple-with-us/issue/UM-1528/2026-10-03-codex-in-pr-1583-codecaps-machine-provenance-in-quota): 2026-10-03 — IN PR #1583 — CodeCaps machine provenance in quota windows (issue #1594, Usage-Monitor board 06de2683, CodeCaps board 5af89c7c, branch c
+- **UM** `BotFleet` [UM-1538](https://linear.app/simple-with-us/issue/UM-1538/bf-fixer-um-r2-weekly-archive-the-data-is-safe-in-r2-the-job-dies-in): R2 weekly archive: THE DATA IS SAFE in R2 — the job dies in the post-upload verify/prune phase, and it discards the error so it fails silently forever
+- **UM** `Cursor` `Claude` [UM-1542](https://linear.app/simple-with-us/issue/UM-1542/2026-10-05-cursor-in-pr-claude-subscription-quota-collector-env-only): 2026-10-05 — IN PR — subscription-quota collector env-only OAuth (branch fix/claude-collector-keychain-read, PR #1592)
+- **UM** `Codex` `Sentry` [UM-1547](https://linear.app/simple-with-us/issue/UM-1547/codex-usage-monitor-sentry-sdk-error-delivery-and-sanitizer-hooks): SDK error delivery and sanitizer hooks
+- **UM** `Codex` [UM-1553](https://linear.app/simple-with-us/issue/UM-1553/codex-implement-um-1602-daily-fleet-budget-foundation): Implement UM #1602 daily fleet budget foundation
+- **UM** [UM-1570](https://linear.app/simple-with-us/issue/UM-1570/provision-canonical-ios-records-to-unblock-widget-fix-delivery): Provision Canonical iOS Records to Unblock Widget Fix Delivery
+- **UM** `Codex` [UM-1571](https://linear.app/simple-with-us/issue/UM-1571/provision-canonical-ios-records-to-unblock-widget-fix-delivery): Provision Canonical iOS Records to Unblock Widget Fix Delivery
+- **UM** `Cursor` `MiniMax` [UM-1577](https://linear.app/simple-with-us/issue/UM-1577/2026-10-09-cursor-in-pr-1586-merge-main-into-ios-widget-data-flow): 2026-10-09 — IN PR #1586 — Merge main into iOS widget data-flow branch (branch minimax/ios-widget-data-flow, worktree ~/apps/usage-monitor- )
+- **UM** `Codex` `Claude` [UM-1600](https://linear.app/simple-with-us/issue/UM-1600/codex-http-mode-api-request-rows-can-collide-or-stay-unstitched-in): HTTP-mode api_request rows can collide or stay unstitched in AiRequest
+- **UM** `Instinct` [UM-1611](https://linear.app/simple-with-us/issue/UM-1611/r2-usage-guard-orphan-buckets-must-not-block-graphql-auto-resume-seer): R2 usage guard: orphan buckets must not block GraphQL auto-resume (Seer #1706 follow-up)
+- **UM** `MiniMax` [UM-1652](https://linear.app/simple-with-us/issue/UM-1652/add-scoped-service-token-injector-for-mac-collectors): Add Scoped Service-Token Injector For Mac Collectors
+- **UM** `MiniMax` [UM-1663](https://linear.app/simple-with-us/issue/UM-1663/integration-tree-has-split-rootjay-ownership-so-npm-run-verify-always): Integration tree has split root/jay ownership, so npm run verify always fails at collector-install-preflight
+- **UM** `Antigravity` `MiniMax` [UM-1678](https://linear.app/simple-with-us/issue/UM-1678/mac-antigravity-usage-collector-exits-1-no-antigravity-cli-telemetry): Mac — usage-collector exits 1: no — cli telemetry since 2026-11-18
+- **UM** `Claude` `Codex` `MiniMax` [UM-1679](https://linear.app/simple-with-us/issue/UM-1679/server-claude-seat-feed-stopped-for-five-days-and-codex-request): Server — seat feed stopped for five days and — request telemetry went quiet
+- **UM** `MiniMax` [UM-1686](https://linear.app/simple-with-us/issue/UM-1686/the-ingest-ack-the-collectors-receive-can-report-events-as-received): The ingest ack the collectors receive can report events as received with none of them persisted, duplicated or rejected, and the sender advances its watermark on it, so the batch is never retried
 - **UM** `Z Code` [UM-1687](https://linear.app/simple-with-us/issue/UM-1687/the-opencode-collector-re-posts-its-whole-36605-event-backlog-every): The opencode collector re-posts its whole 36,605-event backlog every fifteen minutes, because a pass never completes and the checkpoint is never recorded
+- **UM** `Claude` `MiniMax` [UM-1689](https://linear.app/simple-with-us/issue/UM-1689/the-mac-and-the-server-both-ingest-the-same-claude-code-transcripts): The Mac and the server both ingest the same — transcripts, and the session key embeds each host's home path, so every — token event is stored twice
+- **UM** `Antigravity` `MiniMax` [UM-1690](https://linear.app/simple-with-us/issue/UM-1690/the-macs-installed-antigravity-usage-collector-matches-no-repository): The Mac's installed — usage collector matches no repository commit, and the next install would restore the Safari-popup fallback
+- **UM** `MiniMax` [UM-1691](https://linear.app/simple-with-us/issue/UM-1691/mm-the-collector-installer-should-render-the-mac-collector): The collector installer should render the Mac collector LaunchAgents so the injector mode cannot drift by hand edit
+- **CC** `Grok Bot` [CC-236](https://linear.app/simple-with-us/issue/CC-236/mac-popup-shows-two-7d-bars-on-the-xai-row): Mac popup shows two 7d bars on the xAI row
+- **CC** `Claude` `ChatGPT` [CC-242](https://linear.app/simple-with-us/issue/CC-242/claude-quota-reports-signed-out-while-claude-is-open): quota reports signed out while — is open
+- **CC** `ChatGPT` [CC-243](https://linear.app/simple-with-us/issue/CC-243/mac-glance-alibaba-and-copilot-labels-and-a-clearer-header-logo): Mac Glance: Alibaba and Copilot labels, and a clearer header logo
+- **CC** `Muse Assist` `Grok Bot` `ChatGPT` [CC-246](https://linear.app/simple-with-us/issue/CC-246/match-iphone-muse-assist-extra-grok-bot-and-xai-quota-bars-to-their): Match iPhone — extra, — and xAI quota bars to their readings
+- **CC** `ChatGPT` [CC-247](https://linear.app/simple-with-us/issue/CC-247/use-the-supplied-alibaba-cloud-logo-on-mac-and-iphone): Use the supplied Alibaba Cloud logo on Mac and iPhone
+
+### Issues opened
+
+- **AFC** `Claude` [AFC-939](https://linear.app/simple-with-us/issue/AFC-939/notes-to-recall-sync-re-embeds-whole-notes-nightly-mirror-agent-breaks): Notes-to-Recall Sync Re-Embeds Whole Notes; Nightly Mirror Agent Breaks on Homebrew Python Upgrades
+- **AFC** `Claude` [AFC-940](https://linear.app/simple-with-us/issue/AFC-940/notes-recall-outbox-retries-deleted-secret-flagged-and-undated-notes): Notes Recall Outbox Retries Deleted, Secret-Flagged and Undated Notes Forever
+- **AFC** `Codex` [AFC-941](https://linear.app/simple-with-us/issue/AFC-941/audit-and-improve-musters-mac-workflows): Audit and Improve Muster’s Mac Workflows
+- **BF** `Grok` [BF-2741](https://linear.app/simple-with-us/issue/BF-2741/show-thread-facts-and-session-stats-in-native-chat): Show Thread Facts And Session Stats In Native Chat
+- **BF** [BF-2742](https://linear.app/simple-with-us/issue/BF-2742/botfleet-board-cleanup-close-merged-work-flag-stale-claims): board cleanup: close merged work, flag stale claims
+- **BF** [BF-2743](https://linear.app/simple-with-us/issue/BF-2743/native-mac-app-crashes-with-a-tcc-privacy-violation-botfleet-87): Native Mac app crashes with a TCC privacy violation (BOTFLEET-87)
+- **BF** `Sentry` [BF-2744](https://linear.app/simple-with-us/issue/BF-2744/mac-builds-never-upload-dsyms-so-every-native-mac-crash-in-sentry-is): Mac builds never upload dSYMs, so every native Mac crash in — is unsymbolicated
+- **BF** `Codex` [BF-2745](https://linear.app/simple-with-us/issue/BF-2745/route-server-jobs-to-the-native-mac-worker): Route Server Jobs To The Native Mac Worker
+- **BF** `Codex` [BF-2746](https://linear.app/simple-with-us/issue/BF-2746/restore-iphone-chat-with-the-native-mac-host): Restore iPhone Chat With The Native Mac Host
+- **CT** `Grok Bot` [CT-2521](https://linear.app/simple-with-us/issue/CT-2521/ogetext-keep-a-278-t-row-whose-amount-cell-is-blank): ogeText: keep a 278-T row whose AMOUNT cell is blank
+- **CT** `Codex` [CT-2522](https://linear.app/simple-with-us/issue/CT-2522/improve-the-iphone-trade-feed-and-client-api-performance): Improve the iPhone Trade Feed and Client API Performance
+- **HH** `Claude` [HH-250](https://linear.app/simple-with-us/issue/HH-250/large-files-cleaner-must-not-trash-icloud-documents-badge-spacing-in): Large Files Cleaner Must Not Trash iCloud Documents; Badge Spacing in Cleaner Header
+- **HH** `Claude` [HH-251](https://linear.app/simple-with-us/issue/HH-251/icloud-cleaner-beside-the-standard-extreme-picker): iCloud Cleaner Beside the Standard / Extreme Picker
+- **HH** `Claude` [HH-252](https://linear.app/simple-with-us/issue/HH-252/dashboard-polish-one-action-button-mac-and-server-alike-working-chart): Dashboard Polish: One Action Button, Mac and Server Alike, Working Chart Style, Server CPU Scale
+- **HH** `Codex` [HH-253](https://linear.app/simple-with-us/issue/HH-253/remove-capped-activity-counts-from-mac-overview-and-menu-bar): Remove Capped Activity Counts From Mac Overview and Menu Bar
+- **HH** `Codex` [HH-254](https://linear.app/simple-with-us/issue/HH-254/fix-hog-hunter-connection-and-reporting-reliability): Fix Hog Hunter Connection and Reporting Reliability
+- **HH** `Codex` [HH-255](https://linear.app/simple-with-us/issue/HH-255/use-authoritative-cpu-and-memory-rankings-on-iphone): Use Authoritative CPU and Memory Rankings on iPhone
+- **HH** `Codex` [HH-256](https://linear.app/simple-with-us/issue/HH-256/flag-mac-runaway-cpu-from-the-full-live-sample): Flag Mac Runaway CPU from the Full Live Sample
+- **ST** `Claude` [ST-4706](https://linear.app/simple-with-us/issue/ST-4706/socratictradeclaude-app-wide-sweep-nothing-is-ever-silently-ignored): App-wide sweep: nothing is ever silently ignored
+- **ST** `Claude` [ST-4707](https://linear.app/simple-with-us/issue/ST-4707/claude-owner-review-record-revalidation-llm-failures-with-run-id-and): Owner review: record revalidation LLM failures with run id and finish run receipts
+- **ST** `Claude` [ST-4708](https://linear.app/simple-with-us/issue/ST-4708/claude-ios-parity-for-the-st-4692-model-receipts-and-settings-notices): iOS parity for the ST-4692 model receipts and settings notices
+- **ST** `Claude` [ST-4709](https://linear.app/simple-with-us/issue/ST-4709/claude-grade-executed-exits-and-expired-withdrawn-or-never-placed): Grade executed exits and expired, withdrawn or never-placed ideas in the decision ledger
+- **ST** `Claude` [ST-4710](https://linear.app/simple-with-us/issue/ST-4710/claude-use-canonical-model-ids-in-per-model-performance): Use canonical model ids in per-model performance
+- **ST** `Claude` [ST-4711](https://linear.app/simple-with-us/issue/ST-4711/claude-finish-the-llm-model-records-audit-recommendations-st-4692-did): Finish the LLM model records audit recommendations ST-4692 did not complete
+- **ST** `Claude` [ST-4712](https://linear.app/simple-with-us/issue/ST-4712/claude-owner-action-set-ops-read-token-in-infisical-for-read-only-ops): Owner action: set OPS_READ_TOKEN in Infisical for read-only ops access
+- **ST** `Claude` [ST-4713](https://linear.app/simple-with-us/issue/ST-4713/claude-record-laststep-on-crashed-strategy-runs): Record lastStep on crashed strategy runs
+- **ST** `Claude` [ST-4714](https://linear.app/simple-with-us/issue/ST-4714/claude-show-red-critic-failure-counts-on-the-results-page): Show Red critic failure counts on the Results page
+- **ST** `Claude` [ST-4715](https://linear.app/simple-with-us/issue/ST-4715/claude-low-priority-keep-post-run-red-re-review-failures-out-of-a-runs): Low priority: keep post-run Red re-review failures out of a run's first error
+- **ST** `Claude` [ST-4716](https://linear.app/simple-with-us/issue/ST-4716/claude-start-at-the-named-fallbacks-for-a-single-model-with-no-key-and): Start at the named fallbacks for a single model with no key and for every offered model
+- **ST** `Claude` [ST-4717](https://linear.app/simple-with-us/issue/ST-4717/claude-describe-odd-stored-model-list-entries-the-same-way-on-the-page): Describe odd stored model-list entries the same way on the page, the save and Model Notes
+- **UM** `Z Code` [UM-1687](https://linear.app/simple-with-us/issue/UM-1687/the-opencode-collector-re-posts-its-whole-36605-event-backlog-every): The opencode collector re-posts its whole 36,605-event backlog every fifteen minutes, because a pass never completes and the checkpoint is never recorded
+- **UM** `MiniMax` [UM-1688](https://linear.app/simple-with-us/issue/UM-1688/the-collector-installer-can-only-express-an-installed-set-that-equals): The collector installer can only express an installed set that equals one commit's tree, so an additive patch froze the server's collectors for three weeks, silently
+- **UM** `Claude` `MiniMax` [UM-1689](https://linear.app/simple-with-us/issue/UM-1689/the-mac-and-the-server-both-ingest-the-same-claude-code-transcripts): The Mac and the server both ingest the same — transcripts, and the session key embeds each host's home path, so every — token event is stored twice
+- **UM** `Antigravity` `MiniMax` [UM-1690](https://linear.app/simple-with-us/issue/UM-1690/the-macs-installed-antigravity-usage-collector-matches-no-repository): The Mac's installed — usage collector matches no repository commit, and the next install would restore the Safari-popup fallback
+- **UM** `MiniMax` [UM-1691](https://linear.app/simple-with-us/issue/UM-1691/mm-the-collector-installer-should-render-the-mac-collector): The collector installer should render the Mac collector LaunchAgents so the injector mode cannot drift by hand edit
+- **UM** `MiniMax` `Codex` [UM-1692](https://linear.app/simple-with-us/issue/UM-1692/mm-give-the-macs-codex-collector-a-per-consumer-scoped-grant-and-an): Give the Mac's — collector a per-consumer scoped grant and an injector profile, so it stops depending on the shared automation identity
 - **CC** `Claude` `ChatGPT` [CC-242](https://linear.app/simple-with-us/issue/CC-242/claude-quota-reports-signed-out-while-claude-is-open): quota reports signed out while — is open
 - **CC** `ChatGPT` [CC-243](https://linear.app/simple-with-us/issue/CC-243/mac-glance-alibaba-and-copilot-labels-and-a-clearer-header-logo): Mac Glance: Alibaba and Copilot labels, and a clearer header logo
 - **CC** `Claude` `Muse Code` `ChatGPT` [CC-244](https://linear.app/simple-with-us/issue/CC-244/align-claude-fable-and-muse-code-meters-in-mac-glance-make-quota): Align — and — meters in Mac Glance; make quota upload errors readable
 - **CC** `ChatGPT` [CC-245](https://linear.app/simple-with-us/issue/CC-245/add-menu-bar-quota-rotation-and-percent-pace-styling): Add menu-bar quota rotation and percent pace styling
 - **CC** `Muse Assist` `Grok Bot` `ChatGPT` [CC-246](https://linear.app/simple-with-us/issue/CC-246/match-iphone-muse-assist-extra-grok-bot-and-xai-quota-bars-to-their): Match iPhone — extra, — and xAI quota bars to their readings
 - **CC** `ChatGPT` [CC-247](https://linear.app/simple-with-us/issue/CC-247/use-the-supplied-alibaba-cloud-logo-on-mac-and-iphone): Use the supplied Alibaba Cloud logo on Mac and iPhone
+- **CC** `Antigravity` [CC-248](https://linear.app/simple-with-us/issue/CC-248/add-per-platform-5h7d-auto-start-quota-nudges-and-wait-to-start): Add per-platform 5h/7d auto-start quota nudges and wait-to-start detection
 
 ## 2026-12-01
 
