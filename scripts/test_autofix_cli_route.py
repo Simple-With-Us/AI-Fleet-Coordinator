@@ -35,7 +35,8 @@ class AutofixCliRouteTest(unittest.TestCase):
         for path in REUSABLES:
             text = self.read(path)
             self.assertNotIn(
-                "anthropics/claude-code-action", text,
+                "anthropics/claude-code-action",
+                text,
                 f"{path} routes to anthropics/claude-code-action, which rejects "
                 "ANTHROPIC_AUTH_TOKEN + ANTHROPIC_BASE_URL and fails every "
                 "non-MiniMax route with an empty anthropic_api_key (run 47131832633)",
@@ -58,7 +59,8 @@ class AutofixCliRouteTest(unittest.TestCase):
             for line in self.read(path).splitlines():
                 if line.strip().startswith("ANTHROPIC_API_KEY:"):
                     self.assertIn(
-                        "anthropic_api_key_mode == 'minimax'", line,
+                        "anthropic_api_key_mode == 'minimax'",
+                        line,
                         f"{path} sets ANTHROPIC_API_KEY outside the MiniMax "
                         f"conditional: {line.strip()}",
                     )
