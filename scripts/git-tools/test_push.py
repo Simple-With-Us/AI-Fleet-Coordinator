@@ -169,6 +169,11 @@ class FakeRelay:
         cap = 716800 if args.get("allow_large_text") is True else 40000
         if not 1 <= len(files) <= 20 or sum(len(t.encode()) for t in texts) > cap:
             self.refuse("gr_wf_git_tree_create", reason="bad_request_content_too_large")
+        paths = [f["path"] for f in files]
+        if len(set(paths)) != len(paths) or any(
+            x != y and (x.startswith(y + "/") or y.startswith(x + "/")) for x in paths for y in paths
+        ):
+            self.refuse("gr_wf_git_tree_create", reason="bad_request_invalid_files")
         if any(
             (
                 ("text" in f or "sha" in f)
@@ -577,6 +582,25 @@ class Replay(PushCase):
         self.commit("Remove the notes and change the app")
         code, _out, err = self.push()
         self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
+
+
+    def test_a_file_swapped_for_a_directory_is_carried_in_separate_tree_calls(self):
+        git(self.work, "rm", "-q", "docs/notes.md")
+        self.write("docs/notes.md/inside.txt", "inside\n")
+        self.commit("Swap the notes file for a directory")
+        code, _out, err = self.push()
+        self.assertEqual((code, err), (0, ""))
+        self.assertGreaterEqual(len(self.relay.named("gr_wf_git_tree_create")), 2)
+        self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
+
+    def test_a_directory_swapped_for_a_file_is_carried_in_separate_tree_calls(self):
+        git(self.work, "rm", "-q", "-r", "docs")
+        self.write("docs", "now a file\n")
+        self.commit("Swap the docs directory for a file")
+        code, _out, err = self.push()
+        self.assertEqual((code, err), (0, ""))
+        self.assertGreaterEqual(len(self.relay.named("gr_wf_git_tree_create")), 2)
         self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
 
 
