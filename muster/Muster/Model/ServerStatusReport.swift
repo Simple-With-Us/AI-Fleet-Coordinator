@@ -746,13 +746,14 @@ struct ServerService: Decodable, Identifiable, Equatable {
     func scopedActions(allowlist: OpsAllowlist?, eligibleVerbs: [OpsVerb]) -> [ScopedServerUnitAction] {
         guard controllable, !watched, !unit.isEmpty, let scope = validScope else { return [] }
         if let localScope = allowlist?.scope(forServerUnit: unit), localScope != scope { return [] }
-        let localVerbs = allowlist?.verbs(forServerUnit: unit) ?? []
         let permitted: [OpsVerb]
-        if hasActionField {
+        if hasActionField, let allowlist {
             let listed = listedVerbs ?? []
-            permitted = localVerbs.filter { listed.contains($0) }
+            permitted = allowlist.verbs(forServerUnit: unit).filter { listed.contains($0) }
+        } else if hasActionField {
+            permitted = listedVerbs ?? []
         } else if let allowlist, allowlist.scope(forServerUnit: unit) == scope {
-            permitted = localVerbs
+            permitted = allowlist.verbs(forServerUnit: unit)
         } else {
             permitted = []
         }
