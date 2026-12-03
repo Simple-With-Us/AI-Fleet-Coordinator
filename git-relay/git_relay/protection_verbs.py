@@ -28,7 +28,12 @@ PROTECTION_SPECS = {
     "wf_ruleset_get": ({ADMIN: "read"}, False),
     "wf_org_ruleset_get": ({ORG_ADMIN: "read"}, False),
     "wf_ruleset_enforcement_set": ({ADMIN: "write"}, True),
-    "wf_org_ruleset_enforcement_set": ({ORG_ADMIN: "write"}, True),
+    # The org enforcement set declares no mint permissions of its own:  the
+    # organization_administration write stays rejected by token_for (the
+    # tested mint invariant), so the verb mints the fixed pair through
+    # token_for_namespace inside the call, exactly like create_repo, and
+    # policy.authorize entitles it per seat the same way.
+    "wf_org_ruleset_enforcement_set": ({}, True),
     "wf_ref_force_update": ({"contents": "write"}, True),
 }
 PROTECTION_READS = tuple(a for a, (_, w) in PROTECTION_SPECS.items() if not w)
@@ -614,21 +619,21 @@ class ProtectionVerbsMixin:
 
     # -- ruleset reads ------------------------------------------------------
 
-    def _ruleset_read(self, path):
+    def _ruleset_read(self, path, bearer=None):
         from . import workflow_verbs as wv
 
         try:
-            return self._get(path)
+            return self.client._call("GET", path, None, bearer=bearer or self.bearer)
         except RelayGitHubError as exc:
             if exc.status in (0, 408) or exc.status >= 500:
                 raise wv.PreReadUnavailable("ruleset pre-read unavailable") from None
             raise
 
-    def _ruleset_verify_read(self, path):
+    def _ruleset_verify_read(self, path, bearer=None):
         """The read after a write:  any failure leaves the outcome unknown
         (502), never a pre-read refusal - the write may already have landed."""
         try:
-            return self._get(path)
+            return self.client._call("GET", path, None, bearer=bearer or self.bearer)
         except RelayGitHubError as exc:
             if exc.status in (0, 408) or exc.status >= 500:
                 raise RelayGitHubError(502, "ruleset enforcement unverifiable") from None
@@ -657,12 +662,13 @@ class ProtectionVerbsMixin:
 
     # -- ruleset enforcement set -------------------------------------------
 
-    def _ruleset_enforcement_set(self, path, source_type, args):
+    def _ruleset_enforcement_set(self, path, source_type, args, bearer=None):
         from . import workflow_verbs as wv
 
+        bearer = bearer or self.bearer
         enforcement = wv._enum(args, "enforcement", _ENFORCEMENTS)
         expected = wv._enum(args, "expected_enforcement", _ENFORCEMENTS)
-        raw = self._ruleset_read(path)
+        raw = self._ruleset_read(path, bearer)
         current = _ruleset_view(raw)
         if current["source_type"] != source_type:
             _bad("ruleset")
@@ -680,8 +686,8 @@ class ProtectionVerbsMixin:
         for key in ("target", "bypass_actors", "conditions", "rules"):
             if raw.get(key) is not None:
                 body[key] = raw[key]
-        self.client._call("PUT", path, body, bearer=self.bearer)
-        view = _ruleset_view(self._ruleset_verify_read(path))
+        self.client._call("PUT", path, body, bearer=bearer)
+        view = _ruleset_view(self._ruleset_verify_read(path, bearer))
         if (
             view["id"] != current["id"]
             or view["name"] != current["name"]
@@ -699,6 +705,28 @@ class ProtectionVerbsMixin:
             f"/repos/{repo}/rulesets/{ruleset_id}", "Repository", args
         )
 
+    def _org_ruleset_bearer(self, repo):
+        """The bearer for an org ruleset write.
+
+        organization_administration at write is outside the seat mint
+        ceiling on purpose (token_for rejects it; the invariant is tested),
+        so the write mints the one fixed pair through token_for_namespace -
+        the create_repo route - scoped to the repo's owner organization.
+        Direct construction (tests, dry runs) has no minter and uses the
+        handle's own bearer, like the ref-move elevation.
+        """
+        from . import workflow_verbs as wv
+
+        elevation = getattr(self, "_elevation", None)
+        if elevation is None:
+            return self.bearer
+        minter, app_slug, _ceiling = elevation
+        owner = repo.split("/")[0]
+        try:
+            return minter.token_for_namespace(app_slug, owner, "org")
+        except Exception:
+            raise wv.Unknown("token mint failed") from None
+
     def wf_org_ruleset_enforcement_set(self, repo, args):
         from . import workflow_verbs as wv
 
@@ -706,7 +734,10 @@ class ProtectionVerbsMixin:
         ruleset_id = wv._int(args, "ruleset_id")
         owner = repo.split("/")[0]
         return self._ruleset_enforcement_set(
-            f"/orgs/{owner}/rulesets/{ruleset_id}", "Organization", args
+            f"/orgs/{owner}/rulesets/{ruleset_id}",
+            "Organization",
+            args,
+            bearer=self._org_ruleset_bearer(repo),
         )
 
     # -- fenced force update -------------------------------------------------
