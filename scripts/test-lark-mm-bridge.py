@@ -299,9 +299,9 @@ class BridgeTests(unittest.TestCase):
             bridge.args = make_args(lark_cli="/bin/true")
             bridge.env = None
             for secret in (
-                "here it is ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345",
-                "token sk-abcdefghijklmnopqrstuvwx",
-                "Authorization: bearer abcdefghijklmnopqrstuvwxyz.0123456789",
+                "here it is ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345",  # scan:allow(fake credential fixture for the refusal test)
+                "token sk-abcdefghijklmnopqrstuvwx",  # scan:allow(fake credential fixture for the refusal test)
+                "Authorization: bearer abcdefghijklmnopqrstuvwxyz.0123456789",  # scan:allow(fake credential fixture for the refusal test)
             ):
                 with self.assertRaises(bridge_mod.SecretRefusal):
                     bridge._reply("om_secret", secret)
@@ -997,6 +997,138 @@ class BridgeTests(unittest.TestCase):
         finally:
             bridge_mod.run = original
 
+    def run_turn_with_session(self, session, message_id="om_turn"):
+        """Run one _turn against a stub session, capturing every run() call.
+
+        Returns (done, commands): the commands simple-chat and lark-cli
+        would have run, in order.  The reply send is stubbed, so the only
+        run() calls left are the ones the turn itself makes -- the mirror
+        is off in make_args, so an alert is the only post a failed turn
+        can produce here.
+        """
+        commands = []
+
+        def fake_run(command, stdin_text=None, timeout=120, env=None):
+            commands.append(command)
+            return ""
+
+        bridge = self.bare_bridge()
+        bridge.env = {}
+        bridge._session_for = lambda chat_id: session
+        bridge._send = lambda *a, **kw: True
+        original = bridge_mod.run
+        bridge_mod.run = fake_run
+        try:
+            done = bridge._turn(message_id, "oc_chat", "hello", "ou_ok", 0)
+        finally:
+            bridge_mod.run = original
+        return done, commands
+
+    def alert_commands(self, commands):
+        return [c for c in commands if "--channel" in c]
+
+    def test_an_acp_init_timeout_produces_an_alert(self):
+        """AFC-445: the initialize handshake died and nobody was told."""
+
+        class InitTimeoutSession:
+            session_id = None
+            phase = "initialize"
+
+            def prompt(self, content):
+                raise bridge_mod.CommandError("initialize timed out after 300s")
+
+        done, commands = self.run_turn_with_session(InitTimeoutSession(), "om_init")
+        self.assertTrue(done)
+        alerts = self.alert_commands(commands)
+        self.assertEqual(len(alerts), 1)
+        alert = alerts[0]
+        self.assertIn(bridge_mod.ALERT_CHANNEL, alert)
+        self.assertIn(bridge_mod.ALERT_TOPIC, alert)
+        body = alert[-1]
+        self.assertIn("acp_init_timeout", body)
+        self.assertIn("phase=initialize", body)
+        self.assertIn("om_init", body)
+
+    def test_a_prompt_timeout_produces_an_alert(self):
+        """AFC-445: a live session ran to the prompt cap, silently."""
+
+        class PromptTimeoutSession:
+            session_id = "mvs_test_1"
+            phase = "prompt"
+
+            def prompt(self, content):
+                raise bridge_mod.CommandError("session/prompt timed out after 1200s")
+
+        done, commands = self.run_turn_with_session(PromptTimeoutSession(), "om_prompt")
+        self.assertTrue(done)
+        alerts = self.alert_commands(commands)
+        self.assertEqual(len(alerts), 1)
+        body = alerts[0][-1]
+        self.assertIn("prompt_timeout", body)
+        self.assertIn("phase=prompt", body)
+        self.assertIn("mvs_test_1", body)
+        self.assertIn("om_prompt", body)
+
+    def test_a_successful_turn_produces_no_alert(self):
+        class OkSession:
+            session_id = "mvs_test_1"
+            phase = "prompt"
+
+            def prompt(self, content):
+                return "all good"
+
+        done, commands = self.run_turn_with_session(OkSession(), "om_ok")
+        self.assertTrue(done)
+        self.assertEqual(self.alert_commands(commands), [])
+
+    def test_an_alert_failure_does_not_raise(self):
+        """Alerting must never take the turn down with it."""
+
+        def fake_run(command, stdin_text=None, timeout=120, env=None):
+            raise bridge_mod.CommandError("boom")
+
+        bridge = self.bare_bridge()
+        bridge.env = {}
+        original = bridge_mod.run
+        bridge_mod.run = fake_run
+        try:
+            bridge._alert_turn_failure(
+                "om_x", "oc_1", None, "initialize", bridge_mod.FAILURE_ACP_INIT_TIMEOUT, 300.0
+            )
+        finally:
+            bridge_mod.run = original
+
+    def test_classify_turn_failure_names_both_timeout_classes(self):
+        self.assertEqual(
+            bridge_mod.classify_turn_failure("initialize timed out after 300s", "initialize"),
+            bridge_mod.FAILURE_ACP_INIT_TIMEOUT,
+        )
+        self.assertEqual(
+            bridge_mod.classify_turn_failure("session/prompt timed out after 1200s", "prompt"),
+            bridge_mod.FAILURE_PROMPT_TIMEOUT,
+        )
+        self.assertEqual(
+            bridge_mod.classify_turn_failure("session/new failed: no", "initialize"),
+            bridge_mod.FAILURE_TURN,
+        )
+
+    def test_initialize_timeout_is_retried_once_on_a_fresh_process(self):
+        """AFC-445: one starved handshake gets one more try before failing."""
+        silent = FakeSessionScript()
+        silent.initialize = lambda request: None
+        good = FakeSessionScript()
+        scripts = [silent, good]
+        session = self.fake_session(good)
+        session.spawn = lambda command, **kwargs: FakeProcess(scripts.pop(0))
+        original_timeout = bridge_mod.ACP_HANDSHAKE_TIMEOUT
+        bridge_mod.ACP_HANDSHAKE_TIMEOUT = 0.3
+        try:
+            session._start()
+        finally:
+            bridge_mod.ACP_HANDSHAKE_TIMEOUT = original_timeout
+        self.assertEqual(session.session_id, "mvs_test_1")
+        self.assertEqual(scripts, [])
+
     def test_lark_exchange_lands_in_the_seat_inbox(self):
         import tempfile
 
@@ -1107,7 +1239,7 @@ class BridgeTests(unittest.TestCase):
             raise bridge_mod.SecretRefusal("code=secret field=text")
 
         bridge._reply = refuse
-        self.assertTrue(bridge._send("om_1", "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"))
+        self.assertTrue(bridge._send("om_1", "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"))  # scan:allow(fake credential fixture for the refusal test)
         self.assertEqual(bridge.rows["om_1"], "refused")
 
     def test_a_delivered_reply_is_recorded_as_ok(self):
