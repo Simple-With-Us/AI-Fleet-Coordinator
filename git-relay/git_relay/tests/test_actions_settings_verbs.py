@@ -277,3 +277,12 @@ class SetTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReapplyRegistrationTest(unittest.TestCase):
+    def test_every_setter_is_a_reapply_state_action(self):
+        from git_relay.server import _REAPPLY_STATE_ACTIONS
+
+        for action, (_perms, write) in ACTIONS_SETTINGS_SPECS.items():
+            if write:
+                self.assertIn(action, _REAPPLY_STATE_ACTIONS, action)
