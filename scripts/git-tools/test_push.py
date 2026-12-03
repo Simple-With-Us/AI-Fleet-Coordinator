@@ -171,7 +171,9 @@ class FakeRelay:
             self.refuse("gr_wf_git_tree_create", reason="bad_request_content_too_large")
         paths = [f["path"] for f in files]
         if len(set(paths)) != len(paths) or any(
-            x != y and (x.startswith(y + "/") or y.startswith(x + "/")) for x in paths for y in paths
+            x != y and (x.startswith(y + "/") or y.startswith(x + "/"))
+            for x in paths
+            for y in paths
         ):
             self.refuse("gr_wf_git_tree_create", reason="bad_request_invalid_files")
         if any(
@@ -559,7 +561,6 @@ class Replay(PushCase):
             [a["parents"] for a in self.relay.named("gr_wf_git_commit_create")], [[already]]
         )
 
-
     def test_a_deletion_is_carried_as_an_explicit_delete_entry(self):
         git(self.work, "rm", "-q", "docs/notes.md")
         self.commit("Remove the notes")
@@ -592,7 +593,6 @@ class Replay(PushCase):
         code, _out, err = self.push()
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
-
 
     def test_a_file_swapped_for_a_directory_is_carried_in_separate_tree_calls(self):
         git(self.work, "rm", "-q", "docs/notes.md")
