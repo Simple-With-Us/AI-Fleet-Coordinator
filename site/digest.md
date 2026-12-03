@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-03 03:12 CST · timezone America/Chicago_
+_Generated 2026-12-03 10:36 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,30 +11,56 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-03
 
-*15 PRs merged · 1 issues opened · 8 issues closed*
+*37 PRs merged · 6 issues opened · 12 issues closed*
 
 ### Merged PRs
 
+- **AFC** [#2785](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2785): [ROB] Fix Operator credential and board error paths _(by jaywedgeworth22)_
+- **AFC** [#2794](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2794): [ROB] Registry: FleetLink Production Cut Over, Fleetlink-Legacy Repo Gone _(by jaywedgeworth22)_
+- **AFC** [#2805](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2805): [ROB] Resolve legacy FleetLink spellings in the findings filter (OPS-876) _(by jaywedgeworth22)_
+- **AFC** [#2807](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2807): [ROB] Allow on-demand re-render of a silent topic's mirror comment (AFC-916) _(by jaywedgeworth22)_
+- **AFC** `Sentry` [#2810](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2810): [ROB] Emit — events for automation remediation actions (OPS-957) _(by jaywedgeworth22)_
+- **AFC** [#2812](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2812): [ROB] Report verified pinned state from the notes tool (AFC-406) _(by jaywedgeworth22)_
+- **AFC** `Claude` [#2816](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2816): AFC-942: Park notes nothing but an edit can fix instead of retrying hourly _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2821](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2821): Treat empty AGENT_SEAT as unset in server lane guard context() _(by jaywedgeworth22)_
 - **AFC** [#2822](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2822): [ROB] Point the Tracked Qdrant Cron at the Fleet Volume _(by jaywedgeworth22)_
 - **AFC** `Grok Bot` [#2823](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2823): fix(host): flock the health-recover state dir so one loop owns the restart budget (ST-4563) _(by jaywedgeworth22)_
 - **AFC** `Grok Bot` [#2826](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2826): OPS-1130: wf_file_patch honors scan:allow on provider-shaped fixtures _(by jaywedgeworth22)_
+- **AFC** [#2831](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2831): [ROB] Relay protection verbs: fenced force update, full ruleset reads and enforcement sets, branch protection read _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#2835](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2835): Remove The Two Obsolete BotFleet Reviewed-Fixture Rows (replaces #2818, #2828 and #2829) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2836](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2836): Remove zcode static review bridge (port 1/4) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2837](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2837): Listener core: zc-origin operator content union-merged onto main (port 2/4) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2838](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2838): review_alerts: operator issue census + origin bridge (port 3/4) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2839](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2839): Port protocol docs: eavesdropper server + operator email wakes (port 4/4) _(by jaywedgeworth22)_
+- **AFC** [#2840](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2840): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#2841](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2841): [ROB] Relay protection reads: mirror the proven mints, fix the verify-apps custody route _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2842](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2842): Port the echo-mail-relay deployment shell onto main _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2843](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2843): git-relay: repository Actions settings verbs (7 get/set pairs) _(by jaywedgeworth22)_
 - **BF** `Z Code` [#2311](https://github.com/Simple-With-Us/BotFleet/pull/2311): BF-2635: Find The Draft The Release Workflow Made _(by jaywedgeworth22)_
 - **BF** `Grok Bot` `Sentry` [#2312](https://github.com/Simple-With-Us/BotFleet/pull/2312): OPS-1130: mark synthetic — redaction fixtures with scan:allow _(by jaywedgeworth22)_
 - **BF** `Z Code` [#2313](https://github.com/Simple-With-Us/BotFleet/pull/2313): BF-2737: Answer A Turn In The Native Mac Window _(by jaywedgeworth22)_
+- **C** `Codex` [#368](https://github.com/Simple-With-Us/Clutch/pull/368): C-137 Improve native conversations and turn telemetry _(by jaywedgeworth22)_
 - **CT** [#3210](https://github.com/Simple-With-Us/Congress.Trade/pull/3210): Lock file maintenance _(by renovate[bot])_
 - **CT** `Grok Bot` [#3213](https://github.com/Simple-With-Us/Congress.Trade/pull/3213): ogeText: keep a 278-T row whose AMOUNT cell is blank _(by jaywedgeworth22)_
+- **CT** `Codex` [#3220](https://github.com/Simple-With-Us/Congress.Trade/pull/3220): CT-2522 Improve Trade Feed Recovery and Count Performance _(by jaywedgeworth22)_
 - **ST** `Claude` [#5543](https://github.com/Simple-With-Us/Socratic-Trade/pull/5543): ST-4718: Playwright Smoke green again (login baseline, mobile dashboard assertion) _(by jaywedgeworth22)_
 - **ST** `Claude` [#5546](https://github.com/Simple-With-Us/Socratic-Trade/pull/5546): ST-4719: bump cross-spawn to 7.1.2 (Dependabot alert 84) _(by jaywedgeworth22)_
+- **ST** `Z Code` [#5547](https://github.com/Simple-With-Us/Socratic-Trade/pull/5547): ST-4720: the phone web console's run-state control carries a word from 390px _(by jaywedgeworth22)_
 - **UM** `Z Code` [#2113](https://github.com/Simple-With-Us/Usage-Monitor/pull/2113): UM-1688: Let the collector installer's drift baseline express an additive patch _(by jaywedgeworth22)_
 - **UM** `Z Code` `Sentry` [#2124](https://github.com/Simple-With-Us/Usage-Monitor/pull/2124): UM-1684: prune the collectors' — receipt cache and reclaim what a dead instance left _(by jaywedgeworth22)_
 - **UM** `Z Code` `Claude` [#2125](https://github.com/Simple-With-Us/Usage-Monitor/pull/2125): UM-1689: clean the ledger's cross-host — duplicates _(by jaywedgeworth22)_
 - **UM** `Grok Bot` [#2126](https://github.com/Simple-With-Us/Usage-Monitor/pull/2126): Litestream: sync the replica every 30s so the shutdown flush finishes _(by jaywedgeworth22)_
+- **UM** `Instinct` `Claude` [#2127](https://github.com/Simple-With-Us/Usage-Monitor/pull/2127): [superseded] Allowlist sync-mac — transcripts.sh as a collector helper _(by jaywedgeworth22)_
+- **UM** `Instinct` `Claude` [#2128](https://github.com/Simple-With-Us/Usage-Monitor/pull/2128): Regression test: installed sync-mac — transcripts.sh passes preflight _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **AFC** `Codex` [AFC-406](https://linear.app/simple-with-us/issue/AFC-406/notes-pinning-must-report-verified-state): Notes Pinning Must Report Verified State
+- **AFC** `MiniMax` [AFC-916](https://linear.app/simple-with-us/issue/AFC-916/a-mirror-comment-of-a-silent-topic-cannot-be-re-rendered-on-demand-so): A mirror comment of a silent topic cannot be re-rendered on demand, so a reviewer's readback stays frozen
+- **AFC** `Claude` [AFC-942](https://linear.app/simple-with-us/issue/AFC-942/notes-recall-outbox-duplicate-notes-and-endless-retries): Notes Recall Outbox: Duplicate Notes and Endless Retries
 - **BF** `Grok Bot` [BF-2737](https://linear.app/simple-with-us/issue/BF-2737/a-turn-typed-in-the-native-mac-window-never-gets-a-reply): A Turn Typed In The Native Mac Window Never Gets A Reply
 - **CT** `Grok Bot` [CT-2521](https://linear.app/simple-with-us/issue/CT-2521/ogetext-keep-a-278-t-row-whose-amount-cell-is-blank): ogeText: keep a 278-T row whose AMOUNT cell is blank
+- **CT** `Codex` [CT-2522](https://linear.app/simple-with-us/issue/CT-2522/improve-the-iphone-trade-feed-and-client-api-performance): Improve the iPhone Trade Feed and Client API Performance
 - **ST** `Grok Bot` [ST-4563](https://linear.app/simple-with-us/issue/ST-4563/st-prod-fleet-health-recoversh-runs-twice-with-no-flock-so-the-restart): prod: fleet-health-recover.sh runs twice with no flock, so the restart budget does not bind
 - **ST** `Claude` [ST-4718](https://linear.app/simple-with-us/issue/ST-4718/st-playwright-smoke-red-on-main-login-baseline-never-refreshed-mobile): Playwright Smoke red on main: login baseline never refreshed, mobile dashboard test asserts hidden Decisions nav label
 - **ST** `Claude` [ST-4719](https://linear.app/simple-with-us/issue/ST-4719/dependabot-alert-84-bump-cross-spawn-to-712-windows-command-injection): Dependabot alert 84: bump cross-spawn to 7.1.2 (Windows command injection, dev-only)
@@ -45,6 +71,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 ### Issues opened
 
 - **AFC** [AFC-944](https://linear.app/simple-with-us/issue/AFC-944/relay-cannot-force-push-rewritten-history-read-or-toggle-rulesets-in): Relay cannot force-push rewritten history, read or toggle rulesets in full, or read classic branch protection (AFC-429 purge gaps)
+- **AFC** `Claude` [AFC-945](https://linear.app/simple-with-us/issue/AFC-945/mac-auto-cleanup-held-the-housekeeper-lock-37-hours-on-an-unkillable): mac-auto-cleanup held the housekeeper lock 3.7 hours on an unkillable lsof, and mac-resource-watch sent no alert for a critical disk hit
+- **AFC** `Antigravity` [AFC-946](https://linear.app/simple-with-us/issue/AFC-946/antigravity-on-server-orca-status-pretooluse-hook-prints-empty-stdout): on server: orca-status PreToolUse hook prints empty stdout, denying every run_command, write_file, and edit_file call
+- **BF** `Claude` [BF-2747](https://linear.app/simple-with-us/issue/BF-2747/botfleet-verify-runs-leave-04-8-gb-of-build-caches-per-mktemp-folder): verify runs leave 0.4-8 GB of build caches per mktemp folder in /private/tmp and never remove them (56 GB on Dec 3)
+- **HH** `Claude` [HH-258](https://linear.app/simple-with-us/issue/HH-258/mac-data-volume-at-99percent-77-gb-free-aggressive-reclaim-on-the-mac): Mac Data volume at 99% (7.7 GB free): aggressive reclaim on the Mac, server and fleet-extra, and close the Hog Hunter gaps that let it fill
+- **HH** `Codex` [HH-259](https://linear.app/simple-with-us/issue/HH-259/fix-menu-bar-summary-and-dashboard-activity-scrolling): Fix Menu Bar Summary and Dashboard Activity Scrolling
 
 ## 2026-12-02
 
@@ -1247,7 +1278,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-11-25
 
-*135 PRs merged · 32 issues opened · 365 issues closed*
+*135 PRs merged · 32 issues opened · 364 issues closed*
 
 ### Merged PRs
 
@@ -1751,7 +1782,6 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Z Code` [ST-4679](https://linear.app/simple-with-us/issue/ST-4679/socratictradezc-od-1-wire-bar-derived-quote-fields-into-scan): OD-1: wire bar-derived quote fields into scan candidates so the ST-4666 momentum, volatility and 20d ADV logic takes effect
 - **ST** `Z Code` [ST-4680](https://linear.app/simple-with-us/issue/ST-4680/socratictradezc-od-3-tighten-only-defaults-entry-drift-3percent-expiry): OD-3 tighten-only defaults: entry drift 3%, expiry 4h, symbol exposure 15%, sector caps 30%, earnings blackout, stricter backtest gate
 - **ST** `Z Code` [ST-4681](https://linear.app/simple-with-us/issue/ST-4681/socratictradezc-od-4-fifo-retention-for-operational-telemetry-tables): OD-4: FIFO retention for operational telemetry tables (dispatch attempts, usage outbox, ingest attempts, delivery events)
-- **ST** `Z Code` [ST-4682](https://linear.app/simple-with-us/issue/ST-4682/socratictradezc-od-6-embed-revision-bump-plus-bounded-corpus-backfill): OD-6: embed revision bump plus bounded corpus backfill script; live re-embed off hours after the ST-4675 cap raise
 - **ST** `Z Code` [ST-4685](https://linear.app/simple-with-us/issue/ST-4685/socratictradezc-od-10d-phone-close-trim-and-replace-at-market-through): OD-10d: phone Close, Trim and Replace-at-Market through the existing order path with the same confirmation
 - **ST** `Z Code` [ST-4686](https://linear.app/simple-with-us/issue/ST-4686/socratictradezc-od-11-web-batch-modifier-hotkeys-guarded-account): OD-11 web batch: modifier hotkeys, guarded account switch without reload, 1s brand hold, sonner, Decisions in nav, Sign in CTA
 

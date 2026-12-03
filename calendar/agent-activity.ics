@@ -10,9 +10,309 @@ X-WR-TIMEZONE:America/Chicago
 REFRESH-INTERVAL;VALUE=DURATION:PT6H
 X-PUBLISHED-TTL:PT6H
 BEGIN:VEVENT
+UID:bd2e0508a84f09687aa0d30cf65dc44d6bba673b-AI-Fleet-Coordinator@AI-Fleet-
+ Coordinator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T163633Z
+DTEND:20261203T170633Z
+SUMMARY:[AI-Fleet-Coordinator] [ROB] Resolve legacy FleetLink spellings in 
+ the findings filter (OPS-876) (#2805)
+DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: bd2e0508\n[ROB] Resolve leg
+ acy FleetLink spellings in the findings filter (OPS-876) (#2805)\nhttps://
+ github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/bd2e0508a84f09687aa0
+ d30cf65dc44d6bba673b
+URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/bd2e0508a
+ 84f09687aa0d30cf65dc44d6bba673b
+CATEGORIES:AI-Fleet-Coordinator,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:d404c6ff13dff30cc62e476cc1ad48b33d6517a3-AI-Fleet-Coordinator@AI-Fleet-
+ Coordinator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T163614Z
+DTEND:20261203T170614Z
+SUMMARY:[AI-Fleet-Coordinator] [ROB] Registry: FleetLink production cut ove
+ r\, fleetlink-legacy repo gone (AFC-440) (#2794)
+DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: d404c6ff\n[ROB] Registry: F
+ leetLink production cut over\, fleetlink-legacy repo gone (AFC-440) (#2794
+ )\nhttps://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/d404c6ff1
+ 3dff30cc62e476cc1ad48b33d6517a3
+URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/d404c6ff1
+ 3dff30cc62e476cc1ad48b33d6517a3
+CATEGORIES:AI-Fleet-Coordinator,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:4091974c1902a808029ceba0154842837d8817ea-AI-Fleet-Coordinator@AI-Fleet-
+ Coordinator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T163554Z
+DTEND:20261203T170554Z
+SUMMARY:[AI-Fleet-Coordinator] [ROB] Fix Operator credential and board erro
+ r paths (#2785)
+DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 4091974c\n[ROB] Fix Operato
+ r credential and board error paths (#2785)\nhttps://github.com/Simple-With
+ -Us/AI-Fleet-Coordinator/commit/4091974c1902a808029ceba0154842837d8817ea
+URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/4091974c1
+ 902a808029ceba0154842837d8817ea
+CATEGORIES:AI-Fleet-Coordinator,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:ac18798be8f7cd91e42c81b7284f1011fd64c59d-Congress.Trade@AI-Fleet-Coordi
+ nator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T162322Z
+DTEND:20261203T165322Z
+SUMMARY:[Congress.Trade] [CODEX:   NN.1.M  📁 CT] CT-2522 Imp
+ rove Trade Feed Recovery and Count Performance (#3220)
+DESCRIPTION:Repo: Congress.Trade\nCommit: ac18798b\n[CODEX:   NN.1.M
+   📁 CT] CT-2522 Improve Trade Feed Recovery and Count Performance
+  (#3220)\nhttps://github.com/Simple-With-Us/Congress.Trade/commit/ac18798b
+ e8f7cd91e42c81b7284f1011fd64c59d
+URL:https://github.com/Simple-With-Us/Congress.Trade/commit/ac18798be8f7cd9
+ 1e42c81b7284f1011fd64c59d
+CATEGORIES:Congress.Trade,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:94093f73dcc60f5dba6b58b0878a09463e926dca-AI-Fleet-Coordinator@AI-Fleet-
+ Coordinator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T161228Z
+DTEND:20261203T164228Z
+SUMMARY:[AI-Fleet-Coordinator] [ECHO] git-relay: repository Actions setting
+ s verbs (7 get/set pairs) (#2843)
+DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 94093f73\n[ECHO] git-relay:
+  repository Actions settings verbs (7 get/set pairs) (#2843)\nhttps://gith
+ ub.com/Simple-With-Us/AI-Fleet-Coordinator/commit/94093f73dcc60f5dba6b58b0
+ 878a09463e926dca
+URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/94093f73d
+ cc60f5dba6b58b0878a09463e926dca
+CATEGORIES:AI-Fleet-Coordinator,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:cfc1930e5ea841dfdbf35e09d5abe9b3a21963ee-Clutch@AI-Fleet-Coordinator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T155203Z
+DTEND:20261203T162203Z
+SUMMARY:[Clutch] [CODEX:   MM.1.M] C-137 Improve native conversations
+  and turn telemetry (#368)
+DESCRIPTION:Repo: Clutch\nCommit: cfc1930e\n[CODEX:   MM.1.M] C-137 I
+ mprove native conversations and turn telemetry (#368)\nhttps://github.com/
+ Simple-With-Us/Clutch/commit/cfc1930e5ea841dfdbf35e09d5abe9b3a21963ee
+URL:https://github.com/Simple-With-Us/Clutch/commit/cfc1930e5ea841dfdbf35e0
+ 9d5abe9b3a21963ee
+CATEGORIES:Clutch,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:ed5f886e9e3c25015d2e05b8724790686cfeeffa-AI-Fleet-Coordinator@AI-Fleet-
+ Coordinator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T154701Z
+DTEND:20261203T161701Z
+SUMMARY:[AI-Fleet-Coordinator] [ZC:  CC.2.M] Remove The Two Obsolete BotFle
+ et Reviewed-Fixture Rows
+DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: ed5f886e\n[ZC:  CC.2.M] Rem
+ ove The Two Obsolete BotFleet Reviewed-Fixture Rows\nhttps://github.com/Si
+ mple-With-Us/AI-Fleet-Coordinator/commit/ed5f886e9e3c25015d2e05b8724790686
+ cfeeffa
+URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/ed5f886e9
+ e3c25015d2e05b8724790686cfeeffa
+CATEGORIES:AI-Fleet-Coordinator,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:cbc9417a3a3f849caafb6fad1168ccfaa307757f-AI-Fleet-Coordinator@AI-Fleet-
+ Coordinator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T131820Z
+DTEND:20261203T134820Z
+SUMMARY:[AI-Fleet-Coordinator] [ECHO] Port the echo-mail-relay deployment s
+ hell onto main (#2842)
+DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: cbc9417a\n[ECHO] Port the e
+ cho-mail-relay deployment shell onto main (#2842)\nhttps://github.com/Simp
+ le-With-Us/AI-Fleet-Coordinator/commit/cbc9417a3a3f849caafb6fad1168ccfaa30
+ 7757f
+URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/cbc9417a3
+ a3f849caafb6fad1168ccfaa307757f
+CATEGORIES:AI-Fleet-Coordinator,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:742b351fc7057ce1244f88d633c02514f454f6c7-AI-Fleet-Coordinator@AI-Fleet-
+ Coordinator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T121244Z
+DTEND:20261203T124244Z
+SUMMARY:[AI-Fleet-Coordinator] [ROB] Relay protection reads: mirror the pro
+ ven mints\, fix the verify-apps custody route (#2841)
+DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 742b351f\n[ROB] Relay prote
+ ction reads: mirror the proven mints\, fix the verify-apps custody route (
+ #2841)\nhttps://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/742b
+ 351fc7057ce1244f88d633c02514f454f6c7
+URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/742b351fc
+ 7057ce1244f88d633c02514f454f6c7
+CATEGORIES:AI-Fleet-Coordinator,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:b4e2b63c1f19e456000cf1e710fec0c02b85035e-AI-Fleet-Coordinator@AI-Fleet-
+ Coordinator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T114558Z
+DTEND:20261203T121558Z
+SUMMARY:[AI-Fleet-Coordinator] [ECHO] Listener core: zc-origin operator con
+ tent union-merged onto main (port 2/4) (#2837)
+DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: b4e2b63c\n[ECHO] Listener c
+ ore: zc-origin operator content union-merged onto main (port 2/4) (#2837)\
+ nhttps://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/b4e2b63c1f1
+ 9e456000cf1e710fec0c02b85035e
+URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/b4e2b63c1
+ f19e456000cf1e710fec0c02b85035e
+CATEGORIES:AI-Fleet-Coordinator,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:5ea3dd0d143d18d18235733764db7de5cf79292f-AI-Fleet-Coordinator@AI-Fleet-
+ Coordinator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T112036Z
+DTEND:20261203T115036Z
+SUMMARY:[AI-Fleet-Coordinator] [ECHO] Port protocol docs: eavesdropper serv
+ er + operator email wakes (port 4/4) (#2839)
+DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 5ea3dd0d\n[ECHO] Port proto
+ col docs: eavesdropper server + operator email wakes (port 4/4) (#2839)\nh
+ ttps://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/5ea3dd0d143d1
+ 8d18235733764db7de5cf79292f
+URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/5ea3dd0d1
+ 43d18d18235733764db7de5cf79292f
+CATEGORIES:AI-Fleet-Coordinator,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:9c19923bb77ab6e18a7717b267569269f328455a-AI-Fleet-Coordinator@AI-Fleet-
+ Coordinator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T104700Z
+DTEND:20261203T111700Z
+SUMMARY:[AI-Fleet-Coordinator] [ECHO] review_alerts: operator issue census 
+ + origin bridge (port 3/4) (#2838)
+DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 9c19923b\n[ECHO] review_ale
+ rts: operator issue census + origin bridge (port 3/4) (#2838)\nhttps://git
+ hub.com/Simple-With-Us/AI-Fleet-Coordinator/commit/9c19923bb77ab6e18a7717b
+ 267569269f328455a
+URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/9c19923bb
+ 77ab6e18a7717b267569269f328455a
+CATEGORIES:AI-Fleet-Coordinator,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:0cf922d4213383aa3d2995140aa0c556f8629fb0-Usage-Monitor@AI-Fleet-Coordin
+ ator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T101908Z
+DTEND:20261203T104908Z
+SUMMARY:[Usage-Monitor] [WISE] [superseded] Allowlist sync-mac-claude-trans
+ cripts.sh as a collector helper (#2127)
+DESCRIPTION:Repo: Usage-Monitor\nCommit: 0cf922d4\n[WISE] [superseded] Allo
+ wlist sync-mac-claude-transcripts.sh as a collector helper (#2127)\nhttps:
+ //github.com/Simple-With-Us/Usage-Monitor/commit/0cf922d4213383aa3d2995140
+ aa0c556f8629fb0
+URL:https://github.com/Simple-With-Us/Usage-Monitor/commit/0cf922d4213383aa
+ 3d2995140aa0c556f8629fb0
+CATEGORIES:Usage-Monitor,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:804ef5f40652ac984d5af335ea143a25d6f2526f-AI-Fleet-Coordinator@AI-Fleet-
+ Coordinator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T101457Z
+DTEND:20261203T104457Z
+SUMMARY:[AI-Fleet-Coordinator] [ROB] Relay protection verbs: fenced force u
+ pdate\, full ruleset reads and enforcement sets\, branch protection read (
+ #2831)
+DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 804ef5f4\n[ROB] Relay prote
+ ction verbs: fenced force update\, full ruleset reads and enforcement sets
+ \, branch protection read (#2831)\nhttps://github.com/Simple-With-Us/AI-Fl
+ eet-Coordinator/commit/804ef5f40652ac984d5af335ea143a25d6f2526f
+URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/804ef5f40
+ 652ac984d5af335ea143a25d6f2526f
+CATEGORIES:AI-Fleet-Coordinator,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:62da6e8929522010c7bc6406fedc27502acf286b-Usage-Monitor@AI-Fleet-Coordin
+ ator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T100909Z
+DTEND:20261203T103909Z
+SUMMARY:[Usage-Monitor] Test installed sync-mac-claude-transcripts.sh passi
+ ng preflight (#2128)
+DESCRIPTION:Repo: Usage-Monitor\nCommit: 62da6e89\nTest installed sync-mac-
+ claude-transcripts.sh passing preflight (#2128)\nhttps://github.com/Simple
+ -With-Us/Usage-Monitor/commit/62da6e8929522010c7bc6406fedc27502acf286b
+URL:https://github.com/Simple-With-Us/Usage-Monitor/commit/62da6e8929522010
+ c7bc6406fedc27502acf286b
+CATEGORIES:Usage-Monitor,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:836f1a115da45099a20397a3f11b35dbceb6a34b-AI-Fleet-Coordinator@AI-Fleet-
+ Coordinator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T094559Z
+DTEND:20261203T101559Z
+SUMMARY:[AI-Fleet-Coordinator] [ECHO] Remove zcode static review bridge (po
+ rt 1/4) (#2836)
+DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 836f1a11\n[ECHO] Remove zco
+ de static review bridge (port 1/4) (#2836)\nhttps://github.com/Simple-With
+ -Us/AI-Fleet-Coordinator/commit/836f1a115da45099a20397a3f11b35dbceb6a34b
+URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/836f1a115
+ da45099a20397a3f11b35dbceb6a34b
+CATEGORIES:AI-Fleet-Coordinator,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:14057843450617142afa7c8866e4a53b39e43134-AI-Fleet-Coordinator@AI-Fleet-
+ Coordinator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T093452Z
+DTEND:20261203T095452Z
+SUMMARY:[AI-Fleet-Coordinator] chore: app.botfleet.ios 0.1.0 (#2840)
+DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 14057843\nchore: app.botfle
+ et.ios 0.1.0 (#2840)\nhttps://github.com/Simple-With-Us/AI-Fleet-Coordinat
+ or/commit/14057843450617142afa7c8866e4a53b39e43134
+URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/140578434
+ 50617142afa7c8866e4a53b39e43134
+CATEGORIES:AI-Fleet-Coordinator,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:be8cf96662312e8f6f17ed7016306315c430e029-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T090636Z
 DTEND:20261203T093636Z
 SUMMARY:[Usage-Monitor] [ZC:   WW.3.S] UM-1688: Let the collector ins
@@ -29,7 +329,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:59b1f3595a83a9809a6995167f1735293895b8a7-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T085025Z
 DTEND:20261203T092025Z
 SUMMARY:[BotFleet] [ZC:   II.2.S] BF-2635: Find The Draft The Release
@@ -44,9 +344,26 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:2f4a3406859dc64907e36144645ae1fddd9b7636-Socratic-Trade@AI-Fleet-Coordi
+ nator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T083552Z
+DTEND:20261203T090552Z
+SUMMARY:[Socratic-Trade] Merge pull request #5547 from Simple-With-Us/zc/47
+ 20-stop-microlabel
+DESCRIPTION:Repo: Socratic-Trade\nCommit: 2f4a3406\nMerge pull request #554
+ 7 from Simple-With-Us/zc/4720-stop-microlabel\nhttps://github.com/Simple-W
+ ith-Us/Socratic-Trade/commit/2f4a3406859dc64907e36144645ae1fddd9b7636
+URL:https://github.com/Simple-With-Us/Socratic-Trade/commit/2f4a3406859dc64
+ 907e36144645ae1fddd9b7636
+CATEGORIES:Socratic-Trade,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:5c8eabe0929f2467ecd9b50dee663eecec374fe9-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T083206Z
 DTEND:20261203T090206Z
 SUMMARY:[Congress.Trade] Lock file maintenance (#3210)
@@ -62,7 +379,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e7883d8edd775868da6a6f4333071525380a2a98-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T082132Z
 DTEND:20261203T085132Z
 SUMMARY:[AI-Fleet-Coordinator] [GB-PLUMBER] OPS-1130: wf_file_patch honors 
@@ -80,7 +397,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:db1257310956f91cab94b7931ce57b29afb29ae8-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T081953Z
 DTEND:20261203T084953Z
 SUMMARY:[Usage-Monitor] [ZC:   WW.3.S] UM-1689: clean the ledger's cr
@@ -97,7 +414,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:0ca9c4eed04d252d4d9e59e35c7db0837722b7cf-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T081918Z
 DTEND:20261203T084918Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2737: Answer A Turn In The Nativ
@@ -114,7 +431,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d3be43193405e739b05007f4fc95c11944e6caf0-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T081316Z
 DTEND:20261203T084316Z
 SUMMARY:[AI-Fleet-Coordinator] [GB-TRADER] fix(host): flock the health-reco
@@ -132,7 +449,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:0423943bfcf070c57376182bbccc1bce5a716db3-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T080928Z
 DTEND:20261203T083928Z
 SUMMARY:[Usage-Monitor] [ZC:   WW.3.S] UM-1684: prune the collectors'
@@ -149,7 +466,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:0ef254f53074999498a019df87035f7dbbf4620a-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T073604Z
 DTEND:20261203T080604Z
 SUMMARY:[BotFleet] [GB-PLUMBER] OPS-1130: mark synthetic sentry redaction f
@@ -165,9 +482,45 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:e69d552bf241e6510551e0ad43b9f726d543896b-Socratic-Trade@AI-Fleet-Coordi
+ nator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T073051Z
+DTEND:20261203T080551Z
+SUMMARY:[Socratic-Trade] fix(console): build the console test fixture throu
+ gh the typed snapshot helper
+DESCRIPTION:Repo: Socratic-Trade\nCommit: e69d552b\nfix(console): build the
+  console test fixture through the typed snapshot helper\nhttps://github.co
+ m/Simple-With-Us/Socratic-Trade/commit/e69d552bf241e6510551e0ad43b9f726d54
+ 3896b
+URL:https://github.com/Simple-With-Us/Socratic-Trade/commit/e69d552bf241e65
+ 10551e0ad43b9f726d543896b
+CATEGORIES:Socratic-Trade,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:f7cd99bcd87f582ab7fbd8350cd05457252f5d47-Socratic-Trade@AI-Fleet-Coordi
+ nator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T072003Z
+DTEND:20261203T075503Z
+SUMMARY:[Socratic-Trade] fix(console): give the run-state micro-label room 
+ above the icon and inside the button
+DESCRIPTION:Repo: Socratic-Trade\nCommit: f7cd99bc\nfix(console): give the 
+ run-state micro-label room above the icon and inside the button\nhttps://g
+ ithub.com/Simple-With-Us/Socratic-Trade/commit/f7cd99bcd87f582ab7fbd8350cd
+ 05457252f5d47
+URL:https://github.com/Simple-With-Us/Socratic-Trade/commit/f7cd99bcd87f582
+ ab7fbd8350cd05457252f5d47
+CATEGORIES:Socratic-Trade,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:99957ef210a5ef15c103ba87c2cdf2351bb2b8cd-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T071919Z
 DTEND:20261203T074919Z
 SUMMARY:[Usage-Monitor] Litestream: sync replica every 30s so the shutdown 
@@ -185,7 +538,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:dcdd1a4f7802d46f54d28a7b3835f1bc6ecba9cd-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T071726Z
 DTEND:20261203T074726Z
 SUMMARY:[AI-Fleet-Coordinator] Point the tracked Qdrant cron at the fleet v
@@ -200,9 +553,26 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:974411b9754aa61eaa490a5c88af5354aa097150-Socratic-Trade@AI-Fleet-Coordi
+ nator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T070407Z
+DTEND:20261203T073407Z
+SUMMARY:[Socratic-Trade] Merge remote-tracking branch 'origin/main' into zc
+ /4720-stop-microlabel
+DESCRIPTION:Repo: Socratic-Trade\nCommit: 974411b9\nMerge remote-tracking b
+ ranch 'origin/main' into zc/4720-stop-microlabel\nhttps://github.com/Simpl
+ e-With-Us/Socratic-Trade/commit/974411b9754aa61eaa490a5c88af5354aa097150
+URL:https://github.com/Simple-With-Us/Socratic-Trade/commit/974411b9754aa61
+ eaa490a5c88af5354aa097150
+CATEGORIES:Socratic-Trade,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:86cd734fe5bb6067d64fa6025741a1249ca29ddd-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T070335Z
 DTEND:20261203T073335Z
 SUMMARY:[Congress.Trade] [GB-PUBLISHER] ogeText: keep a 278-T row whose AMO
@@ -220,7 +590,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e7d08335a878fd7723f1717ea781f4e82e663ee2-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T070327Z
 DTEND:20261203T073327Z
 SUMMARY:[AI-Fleet-Coordinator] [ECHO] Treat empty AGENT_SEAT as unset in se
@@ -238,7 +608,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:4459364c8a0f7f14620eaf6aa996b7a752fa7b8e-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T060358Z
 DTEND:20261203T063358Z
 SUMMARY:[Socratic-Trade] Merge pull request #5546 from Simple-With-Us/claud
@@ -255,7 +625,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:8461e929bbbd6ead72907a224b94dd337086b6da-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T055523Z
 DTEND:20261203T062523Z
 SUMMARY:[AI-Fleet-Coordinator] [ECHO] Version the server lane guard family 
@@ -273,7 +643,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:f9c09a39067b23890f507ed0b80cdaa54c2b645b-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T054753Z
 DTEND:20261203T061753Z
 SUMMARY:[Socratic-Trade] Merge pull request #5543 from Simple-With-Us/claud
@@ -291,7 +661,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:2cad277d1cb75745963caa13a179d9c3b76409ca-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T050954Z
 DTEND:20261203T053954Z
 SUMMARY:[Socratic-Trade] ST-4719: move the STATUS entry below ST-4712 to av
@@ -309,7 +679,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:87d8c6fdca2e0494b4b465167219efb4bf0165ab-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T050837Z
 DTEND:20261203T052837Z
 SUMMARY:[AI-Fleet-Coordinator] chore: app.botfleet.ios 0.1.0 (#2819)
@@ -325,7 +695,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:ea54c410f9d49f26936f636104c6de39629a801f-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T050538Z
 DTEND:20261203T053538Z
 SUMMARY:[Socratic-Trade] Merge remote-tracking branch 'origin/main' into cl
@@ -342,7 +712,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:3ba1ec9e8c1714e8cd9c03e9e1c7d8269cd55db9-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T050518Z
 DTEND:20261203T053518Z
 SUMMARY:[Socratic-Trade] ST-4719: record the earlier revert and the local g
@@ -359,7 +729,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:bbfe2e4608f3bb6d1e6e74a21ff3b87692ae3b5b-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T050335Z
 DTEND:20261203T053335Z
 SUMMARY:[Socratic-Trade] Merge remote-tracking branch 'origin/main' into cl
@@ -375,9 +745,26 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:4b4c7f0b5f984a1600854c0293ee6b80656b7311-Socratic-Trade@AI-Fleet-Coordi
+ nator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T045348Z
+DTEND:20261203T052848Z
+SUMMARY:[Socratic-Trade] fix(console): use the design type token for the ru
+ n-state micro-label
+DESCRIPTION:Repo: Socratic-Trade\nCommit: 4b4c7f0b\nfix(console): use the d
+ esign type token for the run-state micro-label\nhttps://github.com/Simple-
+ With-Us/Socratic-Trade/commit/4b4c7f0b5f984a1600854c0293ee6b80656b7311
+URL:https://github.com/Simple-With-Us/Socratic-Trade/commit/4b4c7f0b5f984a1
+ 600854c0293ee6b80656b7311
+CATEGORIES:Socratic-Trade,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:87adbe5fd4493544f3ed93356fc6e7f291fdb31a-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T044706Z
 DTEND:20261203T051706Z
 SUMMARY:[AI-Fleet-Coordinator] [MC] Glyph follow-up: ninth reader spot\, ru
@@ -393,9 +780,27 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:ae5ed42f5eb7874e533deaed3c547391c5c07203-Socratic-Trade@AI-Fleet-Coordi
+ nator
+DTSTAMP:20261203T163634Z
+DTSTART:20261203T044001Z
+DTEND:20261203T052501Z
+SUMMARY:[Socratic-Trade] feat(console): give the phone web console's run-st
+ ate control a word from 390px
+DESCRIPTION:Repo: Socratic-Trade\nCommit: ae5ed42f\nfeat(console): give the
+  phone web console's run-state control a word from 390px\nhttps://github.c
+ om/Simple-With-Us/Socratic-Trade/commit/ae5ed42f5eb7874e533deaed3c547391c5
+ c07203
+URL:https://github.com/Simple-With-Us/Socratic-Trade/commit/ae5ed42f5eb7874
+ e533deaed3c547391c5c07203
+CATEGORIES:Socratic-Trade,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:3c07261fd3f401c563e82e4af215925f6ee9a13d-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T043211Z
 DTEND:20261203T050211Z
 SUMMARY:[Socratic-Trade] ST-4719: bump cross-spawn to 7.1.2 (Dependabot ale
@@ -412,7 +817,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:8ef431dd497256e8df46b31fab3b046ae74ca6be-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T041620Z
 DTEND:20261203T044620Z
 SUMMARY:[Socratic-Trade] Merge pull request #5544 from Simple-With-Us/claud
@@ -430,7 +835,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:c2c30dea7cb0a12a3224303f2bac77a04bd70581-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T041052Z
 DTEND:20261203T044052Z
 SUMMARY:[AI-Fleet-Coordinator] [ROB] Alert on Lark bridge turn failures (AF
@@ -447,7 +852,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:b32d7455ab2a30904f64dd366dea90de6fb08777-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T040758Z
 DTEND:20261203T043758Z
 SUMMARY:[Socratic-Trade] [CLAUDE] ST-4712: record that OPS_READ_TOKEN is se
@@ -464,7 +869,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:695e37dacc16c8e243b68669b53705c85fea9ac2-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T040435Z
 DTEND:20261203T043435Z
 SUMMARY:[AI-Fleet-Coordinator] [ROB] Carry Deletions Through simple-git Pus
@@ -481,7 +886,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:fc3facbfff54331de4bf1074f92047eaf0ce6d8d-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T040128Z
 DTEND:20261203T043128Z
 SUMMARY:[Socratic-Trade] test(e2e): refresh the login visual baseline from 
@@ -498,7 +903,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:157d71fe231320fe5fcadf971c3e05bed97922d3-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T040120Z
 DTEND:20261203T043120Z
 SUMMARY:[Socratic-Trade] test(e2e): assert visible Home content in the mobi
@@ -515,7 +920,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:06b063c9146bcb76a22c0f90b76f54092b61d9bc-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T034356Z
 DTEND:20261203T041356Z
 SUMMARY:[BotFleet] [GROK:   MM.1.S] BF-2741: Show Thread Facts And Se
@@ -533,7 +938,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:33877e0db00bb458b696fa3b53a87eef3cf13a1e-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T034239Z
 DTEND:20261203T041239Z
 SUMMARY:[AI-Fleet-Coordinator] [ROB] Muster: name the stalled CT check in T
@@ -551,7 +956,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:ab9201e70088912f09888aadb4d8089225e07711-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T033653Z
 DTEND:20261203T040653Z
 SUMMARY:[AI-Fleet-Coordinator] [ROB] Require a key body for the relay scann
@@ -569,7 +974,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d12b7ea50d78c18eafc1f0a032aade40bcd225f9-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T033324Z
 DTEND:20261203T040324Z
 SUMMARY:[AI-Fleet-Coordinator] [ROB] Stop the env override defeating the di
@@ -587,7 +992,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:ff2c00abeddc45984ca37aad25d0868a9f6452fb-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T033206Z
 DTEND:20261203T040206Z
 SUMMARY:[AI-Fleet-Coordinator] Update non-major dependencies (#2704)
@@ -603,7 +1008,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e6ddfcb6b02b618c576b1474e09646fe3bdb3c15-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T032011Z
 DTEND:20261203T035011Z
 SUMMARY:[Usage-Monitor] [ROB] Render the collector LaunchAgents from their 
@@ -620,7 +1025,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:92378556ac985141f095e608f23011f7d1f8099a-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T031846Z
 DTEND:20261203T034846Z
 SUMMARY:[BotFleet] Add workflow_dispatch to the required-check workflows (#
@@ -637,7 +1042,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:89f4f18f67b79b8965d47e4e7a52b5227bb09077-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T030950Z
 DTEND:20261203T033950Z
 SUMMARY:[AI-Fleet-Coordinator] [ROB] Stop the Qdrant snapshot round-trippin
@@ -655,7 +1060,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:91d59b7f9c2ef9382267392a3ce04107b3c08d3b-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T030605Z
 DTEND:20261203T033605Z
 SUMMARY:[AI-Fleet-Coordinator] [ROB] Remove the Mac inventory from the publ
@@ -673,7 +1078,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:02bd1753b3775a67f4365ab212e2ccdf33ee6278-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T025706Z
 DTEND:20261203T032706Z
 SUMMARY:[Personal-Site] [ROB] Fix the Vercel catch-up production baseline c
@@ -690,7 +1095,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:6c3d1013d559389d28cf0848ff04ff8cd832ebc1-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T025146Z
 DTEND:20261203T032146Z
 SUMMARY:[Socratic-Trade] Merge pull request #5540 from Simple-With-Us/Muse-
@@ -708,7 +1113,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:66bdba33ca7f3e06e41b579132762892a62fe3ef-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T025037Z
 DTEND:20261203T032037Z
 SUMMARY:[AI-Fleet-Coordinator] [ROB] Bound pre-prune Qdrant snapshot retent
@@ -725,7 +1130,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:10f8e9247158ad0973e3733ca2c3939d93668650-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T024724Z
 DTEND:20261203T031724Z
 SUMMARY:[HogHunter] [ROB] Build runaway CPU warnings from the full live sam
@@ -742,7 +1147,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e59661882cfc58bbd2c32c24bd6b26b244c88c23-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T024215Z
 DTEND:20261203T031215Z
 SUMMARY:[Socratic-Trade] Merge pull request #5541 from Simple-With-Us/Muse-
@@ -760,7 +1165,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:fd109b019e427378b3eedc4f0906e687b4cc4b21-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T024019Z
 DTEND:20261203T031019Z
 SUMMARY:[Socratic-Trade] Merge pull request #5537 from Simple-With-Us/claud
@@ -778,7 +1183,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:b146c674032c2424184ef16c5408d5de6ead046c-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T023907Z
 DTEND:20261203T030907Z
 SUMMARY:[AI-Fleet-Coordinator] Add workflow_dispatch to the required-check 
@@ -795,7 +1200,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:663621db983f6d0bef3eff3ded804456ecc5f6a0-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T023117Z
 DTEND:20261203T030117Z
 SUMMARY:[AI-Fleet-Coordinator] [ROB] Record the gr_open_pr re-verification 
@@ -813,7 +1218,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:3592e211b1084bfa7dd93a391ba57e66e1d2ab98-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T023050Z
 DTEND:20261203T030050Z
 SUMMARY:[AI-Fleet-Coordinator] Stop the autofix workflow pushing with the t
@@ -831,7 +1236,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:3362f1067d90865fb6b55b2d24b3eaa4405ec16b-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T023043Z
 DTEND:20261203T030043Z
 SUMMARY:[Usage-Monitor] Update actions/checkout action to v7 (#2107)
@@ -847,7 +1252,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:a12e983640ec0aebb94925ebcb162c1050820552-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T022907Z
 DTEND:20261203T025907Z
 SUMMARY:[AI-Fleet-Coordinator] [ROB] Fail fast when the recall direct path 
@@ -865,7 +1270,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:ac830b5a986620320fec32d7e2f66d79447fe79d-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T022839Z
 DTEND:20261203T025839Z
 SUMMARY:[AI-Fleet-Coordinator] [ROB] Fix the stale simple-tools self-id tes
@@ -883,7 +1288,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:a07e229d0afb70fda1616d82f080d734ab409f82-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T022045Z
 DTEND:20261203T025045Z
 SUMMARY:[Personal-Site] Regenerate the start dashboard visual snapshots for
@@ -902,7 +1307,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:fa8f48353de4c0aa4abc6ae753e76885cca0f646-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T020613Z
 DTEND:20261203T023613Z
 SUMMARY:[Socratic-Trade] Add workflow_dispatch to the required-check workfl
@@ -919,7 +1324,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:7cd1ab83415d6d9bd89a61b9cd07b09076447f2b-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T014609Z
 DTEND:20261203T021609Z
 SUMMARY:[Socratic-Trade] [ROB] Reject sentinel-stamped issuers in the SEC u
@@ -937,7 +1342,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:908edba49d6a4b85b20e9c43fc04d06822f34c35-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T012737Z
 DTEND:20261203T015737Z
 SUMMARY:[Socratic-Trade] [CLAUDE] ST-4692: Kody's third review (audit paylo
@@ -954,7 +1359,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:bf14d13817d31d9a9882ea2c5edd3c2f4b8188c6-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T010517Z
 DTEND:20261203T013517Z
 SUMMARY:[BotFleet] OPS-1130: scan:allow on the placeholder sk- fixtures in 
@@ -972,7 +1377,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d8cfeb2cc955b9f5726b244bbb6fee0459285568-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T010459Z
 DTEND:20261203T013459Z
 SUMMARY:[AI-Fleet-Coordinator] [GB-PLUMBER] OPS-1130: wf_file_patch honors 
@@ -990,7 +1395,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:bf5d7fc2e2fd2d691fd8faff99e2347714136f3c-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T003946Z
 DTEND:20261203T005946Z
 SUMMARY:[AI-Fleet-Coordinator] chore: app.botfleet.ios 0.1.0 (#2798)
@@ -1006,7 +1411,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:a56f2ff8035d9212680b0f696ae6853424b16a84-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T001836Z
 DTEND:20261203T004836Z
 SUMMARY:[Socratic-Trade] Merge pull request #5539 from Simple-With-Us/GB-Co
@@ -1024,7 +1429,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:2dee82527b7efbe9ac320e448e97f4a4001225b5-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261203T000255Z
 DTEND:20261203T003255Z
 SUMMARY:[Socratic-Trade] [CLAUDE] ST-4692: Kody's second review (checked re
@@ -1041,7 +1446,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:ccc4dc4b54eef8987f53e9013c3d324123044118-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T233944Z
 DTEND:20261203T000944Z
 SUMMARY:[BotFleet] [GB-PLUMBER] OPS-1130: scan:allow on synthetic secret fi
@@ -1058,7 +1463,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:e680a1545a46d787c71d1c143d344fa3f7cb13fe-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T233714Z
 DTEND:20261203T000714Z
 SUMMARY:[BotFleet] [GB-FIXER] Skip mic and speech prompts when another app 
@@ -1076,7 +1481,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:ffc7aee0e98a03bda2067113fb27961944ab5295-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T233625Z
 DTEND:20261202T235625Z
 SUMMARY:[Usage-Monitor] chore(ci): remove Effort Issues Sync (GitHub Issues
@@ -1094,7 +1499,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:42c38a2e5c977dde3a37f9d4f247eb45b6220965-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T232817Z
 DTEND:20261202T235817Z
 SUMMARY:[AI-Fleet-Coordinator] [WISE] Operator registry: qualify all 18 org
@@ -1112,7 +1517,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:6f247c2d429146238c2585d100a0990fddb0c513-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T232351Z
 DTEND:20261202T234351Z
 SUMMARY:[Socratic-Trade] chore(ci): drop Effort Issues Sync from the Sentry
@@ -1130,7 +1535,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d5d49c2bf8e7e93aefd4e23b666a156815520c12-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T231644Z
 DTEND:20261202T233644Z
 SUMMARY:[Socratic-Trade] chore(ci): remove Effort Issues Sync (GitHub Issue
@@ -1148,7 +1553,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:2145848a326b9486b168ee21a0368341769eb9f8-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T215800Z
 DTEND:20261202T221800Z
 SUMMARY:[AI-Fleet-Coordinator] chore: app.botfleet.ios 0.1.0 (#2796)
@@ -1164,7 +1569,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:9c30d691ea9bd042e241c606531ddcf93fd5e6b6-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T215004Z
 DTEND:20261202T222004Z
 SUMMARY:[Socratic-Trade] [CLAUDE] ST-4692: Dec 2 owner rulings\, final revi
@@ -1182,7 +1587,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:8bca2a50cf388c975348c5d1a8b5693ffb29f8f8-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T214846Z
 DTEND:20261202T221846Z
 SUMMARY:[Socratic-Trade] Merge pull request #5536 from Simple-With-Us/seer/
@@ -1200,7 +1605,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:9de7f68a9f46beacc62bffc3fd1e30e50b1d5ae4-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T210149Z
 DTEND:20261202T213149Z
 SUMMARY:[Socratic-Trade] Merge branch 'main' into seer/fix-query-embed-prov
@@ -1216,7 +1621,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:139d85a96032ebb87ea16f761c8f1203db93f0ad-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T210049Z
 DTEND:20261202T213049Z
 SUMMARY:[BotFleet] [ROB] Publish the native Mac release automatically (#230
@@ -1232,7 +1637,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:148fc877e457f3cfc0b17bbd92f5a99f279fc0d3-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T205906Z
 DTEND:20261202T212906Z
 SUMMARY:[BotFleet] Explain a native Mac turn that cannot reply (#2304)
@@ -1248,7 +1653,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:5d8aec92f777904c39dba9983a2f36501abffdc3-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T205556Z
 DTEND:20261202T212556Z
 SUMMARY:[Socratic-Trade] [MA] ST-4692: Repair llm-usage-decision-join.test.
@@ -1267,7 +1672,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:59db72e7a7f34c7c3b23b6ec42b2055b4d02f0ef-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T205549Z
 DTEND:20261202T212549Z
 SUMMARY:[Socratic-Trade] [MA] ST-4692: Repair red-team.ts (relay file_patch
@@ -1286,7 +1691,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:491b2d3871d6fec619d5b4f0efc004157e1362f4-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T205307Z
 DTEND:20261202T212307Z
 SUMMARY:[Socratic-Trade] [MA] ST-4692: Drop the stray blank line from the P
@@ -1303,7 +1708,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:afdf3e6428c35869254f615dd2035ad849077d9b-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T205254Z
 DTEND:20261202T212254Z
 SUMMARY:[AI-Fleet-Coordinator] [CLAUDE:   WX.1.S] AFC-940: Stop retrying go
@@ -1321,7 +1726,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:a0cd8da7c586cca86510c1db7bc7878a7c07d7ad-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T205224Z
 DTEND:20261202T212224Z
 SUMMARY:[Socratic-Trade] [MA] ST-4692: Repair the PLAN.md merge (previous p
@@ -1339,7 +1744,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d287cfbf099f56022dd9009753de5defdfc2eae0-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T205145Z
 DTEND:20261202T212145Z
 SUMMARY:[Socratic-Trade] [MA] ST-4692: Merge main's ST-4704 entry into PLAN
@@ -1357,7 +1762,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:bfbaf5afb18b5052c30d3c1c6c7da60c8b91ba33-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T205044Z
 DTEND:20261202T211044Z
 SUMMARY:[AI-Fleet-Coordinator] docs(registry): refresh Worker deploy rows t
@@ -1375,7 +1780,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:65900f60fd4abc57e8104e37f9e0d7c8e0633d44-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T205029Z
 DTEND:20261202T212029Z
 SUMMARY:[AI-Fleet-Coordinator] [GB-HOUSEKEEPER] OPS-1155: version the disk 
@@ -1393,7 +1798,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:4f0c4b754adbb342930ec11cdb94ae5cd8fcf005-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T204843Z
 DTEND:20261202T211843Z
 SUMMARY:[Socratic-Trade] Merge main into claude/st-4692-model-classes-sets 
@@ -1411,7 +1816,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:62c5045077f52711559ce4e0a992f7cc44a9a0a1-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T204545Z
 DTEND:20261202T211545Z
 SUMMARY:[Socratic-Trade] [MA] ST-4692: Save and restore DATABASE_URL around
@@ -1429,7 +1834,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e22c04939e3455ab4601d436598d840b7ea19462-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T204438Z
 DTEND:20261202T211438Z
 SUMMARY:[Socratic-Trade] [MA] ST-4692: Pin the fallback-skip map on globalT
@@ -1447,7 +1852,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:ba617185957e56df9b44978a17aa48733895b51d-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T204004Z
 DTEND:20261202T211004Z
 SUMMARY:[Socratic-Trade] [MA] ST-4692: Save and restore DATABASE_URL around
@@ -1465,7 +1870,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:5f19397c53351aca9dd008d2cffc4c1a4fa517b5-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T203956Z
 DTEND:20261202T210956Z
 SUMMARY:[Socratic-Trade] [MA] ST-4692: Save and restore DATABASE_URL around
@@ -1483,7 +1888,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:b5f077dd9151ebbc7de4f0832aaf6439701ebc5e-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T203850Z
 DTEND:20261202T210850Z
 SUMMARY:[Socratic-Trade] [MA] ST-4692: Save and restore DATABASE_URL around
@@ -1502,7 +1907,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:df4db2f422341276c29aed46fa8d031d65f2f3e1-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T203804Z
 DTEND:20261202T210804Z
 SUMMARY:[Socratic-Trade] [MA] ST-4692: Address the six Kody findings on ST#
@@ -1519,7 +1924,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:9559088aed9c044b77ad88ce83dc47f314a9c874-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T203631Z
 DTEND:20261202T210631Z
 SUMMARY:[Socratic-Trade] [MA] ST-4692: Restore DATABASE_URL in llm-provider
@@ -1536,7 +1941,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:b1ba21e2fcea353f3f565befdfb6251068b5780f-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T203603Z
 DTEND:20261202T210603Z
 SUMMARY:[Clutch] Remove stale e2e-mac-visual push trigger (fleet git auto-d
@@ -1553,7 +1958,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:53293d09081eac444f7ad90ec96e7b94aa97352f-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T202714Z
 DTEND:20261202T205714Z
 SUMMARY:[Socratic-Trade] Merge pull request #5538 from Simple-With-Us/Muse-
@@ -1571,7 +1976,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:9758b3a925679431f2ace70e723f583735e95db8-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T202240Z
 DTEND:20261202T205240Z
 SUMMARY:[AI-Fleet-Coordinator] [ROB] Fix Org Secret Repository Assignment V
@@ -1587,7 +1992,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:5dbdc152747f6745d551e1563828aa14b82fda53-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T202051Z
 DTEND:20261202T205051Z
 SUMMARY:[BotFleet] [ROB] Cap the bootstrap loader error log and bound keep-
@@ -1605,7 +2010,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:defba80fbe60838c73cb4a39fe49b146537e3237-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T201941Z
 DTEND:20261202T204941Z
 SUMMARY:[AI-Fleet-Coordinator] [WISE] Review alerts: WISE (no native sessio
@@ -1623,7 +2028,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:adb6804eb6740c400ed4811f0d11d09668acd5b1-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T200400Z
 DTEND:20261202T203400Z
 SUMMARY:[AI-Fleet-Coordinator] [ROB] Derive the letter hook registry timeou
@@ -1641,7 +2046,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:ae4b5f4e92c41ea9625ddb561cf99f576e0da0a4-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T195346Z
 DTEND:20261202T202346Z
 SUMMARY:[Socratic-Trade] [ROB] ST-4698: update test header for point-id del
@@ -1658,7 +2063,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:6b28e64fa53e3e5f3562615d44b907bbc2c36d21-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T195209Z
 DTEND:20261202T202209Z
 SUMMARY:[Socratic-Trade] [ROB] ST-4698: pin point-id delete behavior in qdr
@@ -1675,7 +2080,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e1db93b193f3d8a29ce724c8a7f10b999bb39189-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T195014Z
 DTEND:20261202T201014Z
 SUMMARY:[AI-Fleet-Coordinator] chore: app.botfleet.ios 0.1.0 (#2775)
@@ -1691,7 +2096,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:7eb7d42c9a186d4dbe0914e734f44825615e3055-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T195004Z
 DTEND:20261202T202004Z
 SUMMARY:[Socratic-Trade] [ROB] ST-4698: update retry-rationale comment for 
@@ -1708,7 +2113,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:6641691e4d3729a892e547cdcad1add982825c4d-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T194754Z
 DTEND:20261202T201754Z
 SUMMARY:[Socratic-Trade] [ROB] ST-4698: repair splice end in qdrantDeleteBy
@@ -1725,7 +2130,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:dddac44f6284d388a9e0a526507a9c388c3b21e7-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T194626Z
 DTEND:20261202T201626Z
 SUMMARY:[Socratic-Trade] [ROB] ST-4698: repair splice start in qdrantDelete
@@ -1743,7 +2148,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:a18e5850174196d198c3c1cf0634febcbd512872-Socratic-Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T194443Z
 DTEND:20261202T201443Z
 SUMMARY:[Socratic-Trade] [ROB] ST-4698: repair splice start in qdrantDelete
@@ -1759,27 +2164,9 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:373cca7a6a975a5a53677c4f9998e608b61f6120-Socratic-Trade@AI-Fleet-Coordi
- nator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T194146Z
-DTEND:20261202T201146Z
-SUMMARY:[Socratic-Trade] [ROB] ST-4698: delete Qdrant points by determinist
- ic point id instead of the unindexed pc_id payload filter
-DESCRIPTION:Repo: Socratic-Trade\nCommit: 373cca7a\n[ROB] ST-4698: delete Q
- drant points by deterministic point id instead of the unindexed pc_id payl
- oad filter\nhttps://github.com/Simple-With-Us/Socratic-Trade/commit/373cca
- 7a6a975a5a53677c4f9998e608b61f6120
-URL:https://github.com/Simple-With-Us/Socratic-Trade/commit/373cca7a6a975a5
- a53677c4f9998e608b61f6120
-CATEGORIES:Socratic-Trade,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:bc29acb21a02f4d04ba82d6b28da883a2a2efaf2-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T193950Z
 DTEND:20261202T200950Z
 SUMMARY:[AI-Fleet-Coordinator] [ROB] Read fleet-tools doctor rows when the 
@@ -1795,96 +2182,9 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:6197787d2a8fb4002969de0648d7f7a229936738-Socratic-Trade@AI-Fleet-Coordi
- nator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T193832Z
-DTEND:20261202T200832Z
-SUMMARY:[Socratic-Trade] [ROB] ST-4698: remove splice remnant from header r
- epair
-DESCRIPTION:Repo: Socratic-Trade\nCommit: 6197787d\n[ROB] ST-4698: remove s
- plice remnant from header repair\nhttps://github.com/Simple-With-Us/Socrat
- ic-Trade/commit/6197787d2a8fb4002969de0648d7f7a229936738
-URL:https://github.com/Simple-With-Us/Socratic-Trade/commit/6197787d2a8fb40
- 02969de0648d7f7a229936738
-CATEGORIES:Socratic-Trade,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:3bbb75d9b6397b48fdcd8eb58c6f3c2012cc0347-Socratic-Trade@AI-Fleet-Coordi
- nator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T193603Z
-DTEND:20261202T200603Z
-SUMMARY:[Socratic-Trade] [ROB] ST-4698: repair header splice from misaddres
- sed patch (restore original header text)
-DESCRIPTION:Repo: Socratic-Trade\nCommit: 3bbb75d9\n[ROB] ST-4698: repair h
- eader splice from misaddressed patch (restore original header text)\nhttps
- ://github.com/Simple-With-Us/Socratic-Trade/commit/3bbb75d9b6397b48fdcd8eb
- 58c6f3c2012cc0347
-URL:https://github.com/Simple-With-Us/Socratic-Trade/commit/3bbb75d9b6397b4
- 8fdcd8eb58c6f3c2012cc0347
-CATEGORIES:Socratic-Trade,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:53d77eee543b3f7438c9c29f16a5f8bc3f324c37-Socratic-Trade@AI-Fleet-Coordi
- nator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T193516Z
-DTEND:20261202T200516Z
-SUMMARY:[Socratic-Trade] [ROB] ST-4698: repair header splice from misaddres
- sed patch (restore original header text)
-DESCRIPTION:Repo: Socratic-Trade\nCommit: 53d77eee\n[ROB] ST-4698: repair h
- eader splice from misaddressed patch (restore original header text)\nhttps
- ://github.com/Simple-With-Us/Socratic-Trade/commit/53d77eee543b3f7438c9c29
- f16a5f8bc3f324c37
-URL:https://github.com/Simple-With-Us/Socratic-Trade/commit/53d77eee543b3f7
- 438c9c29f16a5f8bc3f324c37
-CATEGORIES:Socratic-Trade,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:0c295cb981c205195cec0a86c52871b4a9eed3b4-Socratic-Trade@AI-Fleet-Coordi
- nator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T193156Z
-DTEND:20261202T200156Z
-SUMMARY:[Socratic-Trade] [ROB] ST-4698: pin point-id delete behavior in qdr
- ant-write tests
-DESCRIPTION:Repo: Socratic-Trade\nCommit: 0c295cb9\n[ROB] ST-4698: pin poin
- t-id delete behavior in qdrant-write tests\nhttps://github.com/Simple-With
- -Us/Socratic-Trade/commit/0c295cb981c205195cec0a86c52871b4a9eed3b4
-URL:https://github.com/Simple-With-Us/Socratic-Trade/commit/0c295cb981c2051
- 95cec0a86c52871b4a9eed3b4
-CATEGORIES:Socratic-Trade,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:241ec292088d4c95d9b7ad42719744193610872b-Socratic-Trade@AI-Fleet-Coordi
- nator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T193009Z
-DTEND:20261202T200009Z
-SUMMARY:[Socratic-Trade] [ROB] ST-4698: pin point-id delete behavior in qdr
- ant-write tests
-DESCRIPTION:Repo: Socratic-Trade\nCommit: 241ec292\n[ROB] ST-4698: pin poin
- t-id delete behavior in qdrant-write tests\nhttps://github.com/Simple-With
- -Us/Socratic-Trade/commit/241ec292088d4c95d9b7ad42719744193610872b
-URL:https://github.com/Simple-With-Us/Socratic-Trade/commit/241ec292088d4c9
- 5d9b7ad42719744193610872b
-CATEGORIES:Socratic-Trade,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:9b5e0699cdc502a8ba1460825529e71fa1aed580-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T192626Z
 DTEND:20261202T195626Z
 SUMMARY:[Usage-Monitor] [MM:    TT.6.S] UM-1679: record the server Claude r
@@ -1902,7 +2202,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:bcdf1a3827e334f7bc78a797a39293e69f0b0c63-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T192613Z
 DTEND:20261202T195613Z
 SUMMARY:[Usage-Monitor] [MM:    TT.6.S] UM-1600: give Codex request rows a 
@@ -1919,7 +2219,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:ae04793cabac79a6d8d848ce3e14e07ff3f00054-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T192328Z
 DTEND:20261202T195328Z
 SUMMARY:[HogHunter] [ROB] Measure every top-level child of the server apps 
@@ -1936,7 +2236,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:94f60a5731b428b6255b615ab7107e4a14a23792-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T192147Z
 DTEND:20261202T195147Z
 SUMMARY:[Usage-Monitor] [MM:    TT.6.S] UM-1689: the server collects the Cl
@@ -1953,7 +2253,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:69a8adba9ef24ae4fb2ad6f3ded9939c50501fc6-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T191656Z
 DTEND:20261202T194656Z
 SUMMARY:[HogHunter] [ROB] Port the missing reclaim strategies into server m
@@ -1969,7 +2269,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:40f8b1d3ec1cfbacd1eab476ef084625b470fab0-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T190813Z
 DTEND:20261202T193813Z
 SUMMARY:[FleetLink] [ECHO] A manager can let one bot read their account\, r
@@ -1986,7 +2286,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:2a501a4d9647e02901f9a73bc498b0da73c57816-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T190718Z
 DTEND:20261202T192718Z
 SUMMARY:[AI-Fleet-Coordinator] chore: com.simplewithus.codecaps.ios 0.1.0 (
@@ -2003,7 +2303,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:0fd6176e2e85ab741e5fa405bf40cb5fe895c7ab-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T185620Z
 DTEND:20261202T192620Z
 SUMMARY:[Usage-Monitor] [MM:    TT.6.S] UM-1689: one event id per Claude Co
@@ -2019,7 +2319,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:a9af5b91c032386fe38bfc4280f5fe163ccf55ad-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T185158Z
 DTEND:20261202T192158Z
 SUMMARY:[FleetLink] [ROB] Fix the What to Test Released stamp format (#241)
@@ -2035,7 +2335,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:4cbd921dc1bc4b3ef0f35bbe8e6c6705eb91c3a6-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T184822Z
 DTEND:20261202T191822Z
 SUMMARY:[Usage-Monitor] [MM:    TT.6.S] UM-1491: a collector says out loud 
@@ -2053,7 +2353,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:17ffebbb3a7594c154b11892b5951079b1dd464d-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T184818Z
 DTEND:20261202T191818Z
 SUMMARY:[Usage-Monitor] [MM:    TT.6.S] UM-1690: an unattended antigravity 
@@ -2070,7 +2370,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:0a40c8a3b9784caee14e44d01e6372387e9d3aab-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T175330Z
 DTEND:20261202T182330Z
 SUMMARY:[codecaps] [ROB] Fix the What to Test Released stamp format (#579)
@@ -2086,7 +2386,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d2baa67aa984824de367fb8d11b0aec036c37c00-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T174850Z
 DTEND:20261202T180850Z
 SUMMARY:[AI-Fleet-Coordinator] chore: com.simplewithus.codecaps.ios 0.1.0 (
@@ -2102,7 +2402,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:628005a9e9a090f546e103a8a828d23fc61765e5-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T173115Z
 DTEND:20261202T180115Z
 SUMMARY:[DealDex] [ROB] Fix the What to Test Released stamp format (#619)
@@ -2117,7 +2417,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:37ebfd2e939bc87d78165856894cc62019695a0f-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T172227Z
 DTEND:20261202T175227Z
 SUMMARY:[codecaps] [ROB] Recognise the Antigravity weekly window's family f
@@ -2134,7 +2434,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:ee6cd35ebddc48de4cb10c1ee943e662b02a2098-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T153930Z
 DTEND:20261202T160930Z
 SUMMARY:[AI-Fleet-Coordinator] Fleet Tools: JET-CHAT posts sign as JET\, so
@@ -2151,7 +2451,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:e278d2a4b0e6c17b5f2eeebd6219e9ee18eeda85-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T140055Z
 DTEND:20261202T143055Z
 SUMMARY:[HogHunter] [CLAUDE:   WW.1.S] HH-252: One ⋯ row menu\, Mac
@@ -2170,7 +2470,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:a17de4114a82be473a2272963f5677151bef3f8b-AI-Fleet-Coordinator@AI-Fleet-
  Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T121556Z
 DTEND:20261202T123556Z
 SUMMARY:[AI-Fleet-Coordinator] chore: com.socratictrade.ios 0.1.0 (#2774)
@@ -2184,26 +2484,8 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:60820a9fd30a1b34316434955954d7fef5d8bb3f-AI-Fleet-Coordinator@AI-Fleet-
- Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T120059Z
-DTEND:20261202T123059Z
-SUMMARY:[AI-Fleet-Coordinator] [CLAUDE:   WX.1.S] AFC-939: Prove a De
- livered Note With Batched Point Reads (#2773)
-DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 60820a9f\n[CLAUDE:   
- WX.1.S] AFC-939: Prove a Delivered Note With Batched Point Reads (#2773)\n
- https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/60820a9fd30a
- 1b34316434955954d7fef5d8bb3f
-URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/60820a9fd
- 30a1b34316434955954d7fef5d8bb3f
-CATEGORIES:AI-Fleet-Coordinator,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:1e23eae4235bdf21b53b44cc725a666c6bd54a04-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T114430Z
 DTEND:20261202T121430Z
 SUMMARY:[codecaps] [JET] CC-246: Widen iPhone quota bars and clean up share
@@ -2219,7 +2501,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:c49c8554e04a5708a0b5efeef1a6e77060519672-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T111614Z
 DTEND:20261202T114614Z
 SUMMARY:[BotFleet] [COMPANION] Decode attachment and avatar images off the 
@@ -2235,7 +2517,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:064d47ede0e86218683d152c7eccfda9c3fea53d-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T111003Z
 DTEND:20261202T114003Z
 SUMMARY:[codecaps] [JET] CC-247: Use the supplied Alibaba Cloud mark (#577)
@@ -2250,7 +2532,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:bb2619573c06c0cd7ece555e370bc122678d5d79-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T105633Z
 DTEND:20261202T112633Z
 SUMMARY:[codecaps] [JET] CC-242: Stop stale Claude and iPhone quota alerts 
@@ -2265,78 +2547,8 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:f5963a0fe095f97eeeefaae49efa1e4b8d019be8-AI-Fleet-Coordinator@AI-Fleet-
- Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T104224Z
-DTEND:20261202T110224Z
-SUMMARY:[AI-Fleet-Coordinator] chore: app.botfleet.ios 0.1.0 (#2772)
-DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: f5963a0f\nchore: app.botfle
- et.ios 0.1.0 (#2772)\nhttps://github.com/Simple-With-Us/AI-Fleet-Coordinat
- or/commit/f5963a0fe095f97eeeefaae49efa1e4b8d019be8
-URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/f5963a0fe
- 095f97eeeefaae49efa1e4b8d019be8
-CATEGORIES:AI-Fleet-Coordinator,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:b0979df6bd4c4cdd4e57fa43fa32312013d4a2c0-AI-Fleet-Coordinator@AI-Fleet-
- Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T103653Z
-DTEND:20261202T110653Z
-SUMMARY:[AI-Fleet-Coordinator] platform-letter: a Bitrig Muse Code chat win
- dow (muse serve under muse-acp) takes a letter (#2771)
-DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: b0979df6\nplatform-letter: 
- a Bitrig Muse Code chat window (muse serve under muse-acp) takes a letter 
- (#2771)\nhttps://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/b09
- 79df6bd4c4cdd4e57fa43fa32312013d4a2c0
-URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/b0979df6b
- d4c4cdd4e57fa43fa32312013d4a2c0
-CATEGORIES:AI-Fleet-Coordinator,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:9f244b23356733a783267f18e9d3531dde52b820-AI-Fleet-Coordinator@AI-Fleet-
- Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T101802Z
-DTEND:20261202T104802Z
-SUMMARY:[AI-Fleet-Coordinator] Linear token refresh docs: the Operator job 
- is live\, old job retired (#2770)
-DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 9f244b23\nLinear token refr
- esh docs: the Operator job is live\, old job retired (#2770)\nhttps://gith
- ub.com/Simple-With-Us/AI-Fleet-Coordinator/commit/9f244b23356733a783267f18
- e9d3531dde52b820
-URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/9f244b233
- 56733a783267f18e9d3531dde52b820
-CATEGORIES:AI-Fleet-Coordinator,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:f5228521a8d6b3f1f482c0d9f30f053d900c0a73-AI-Fleet-Coordinator@AI-Fleet-
- Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T094537Z
-DTEND:20261202T101537Z
-SUMMARY:[AI-Fleet-Coordinator] [CLAUDE:   WX.1.S] AFC-939: Stop the N
- otes Recall Outbox Re-Embedding Work It Throws Away (#2767)
-DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: f5228521\n[CLAUDE:   
- WX.1.S] AFC-939: Stop the Notes Recall Outbox Re-Embedding Work It Throws 
- Away (#2767)\nhttps://github.com/Simple-With-Us/AI-Fleet-Coordinator/commi
- t/f5228521a8d6b3f1f482c0d9f30f053d900c0a73
-URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/f5228521a
- 8d6b3f1f482c0d9f30f053d900c0a73
-CATEGORIES:AI-Fleet-Coordinator,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:dfdcdc1c55f0d0dd7631cc9ac007193c5e8d3a93-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T094150Z
 DTEND:20261202T101150Z
 SUMMARY:[BotFleet] [MM:   AA.21.S] BF-2731: Import Bots From The Nati
@@ -2353,7 +2565,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:423dc9b35c2121559bbf29d70ee3d4e4f73505de-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T093942Z
 DTEND:20261202T100942Z
 SUMMARY:[Usage-Monitor] [MM:    TT.6.S] UM-1686: carry the ingest ack count
@@ -2369,24 +2581,8 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:226fd91f1bea2e7e6cab56f0d53f0378ac04aaf1-AI-Fleet-Coordinator@AI-Fleet-
- Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T093619Z
-DTEND:20261202T095619Z
-SUMMARY:[AI-Fleet-Coordinator] chore: com.socratictrade.ios 0.1.0 (#2769)
-DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 226fd91f\nchore: com.socrat
- ictrade.ios 0.1.0 (#2769)\nhttps://github.com/Simple-With-Us/AI-Fleet-Coor
- dinator/commit/226fd91f1bea2e7e6cab56f0d53f0378ac04aaf1
-URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/226fd91f1
- bea2e7e6cab56f0d53f0378ac04aaf1
-CATEGORIES:AI-Fleet-Coordinator,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:02bc38cd8e28cf7f773f86492fe3265b1e5ff525-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T093345Z
 DTEND:20261202T100345Z
 SUMMARY:[HogHunter] [CLAUDE:   WW.1.S] HH-251: iCloud Cleaner beside 
@@ -2404,7 +2600,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:951b9dc8a2612281eee41ecfbd4f5c844de6e1ef-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T092709Z
 DTEND:20261202T095709Z
 SUMMARY:[Usage-Monitor] [MM:    TT.6.S] Pin the three transitive dependenci
@@ -2421,7 +2617,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:34e4c6bd5f939e183ebd53218ae94a170eff2441-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T091802Z
 DTEND:20261202T094802Z
 SUMMARY:[HogHunter] HH-253 Remove Capped Activity Counts From the Sort Head
@@ -2436,25 +2632,8 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:234beeea770ce127d6ce0bfd90de77e670a0f25c-AI-Fleet-Coordinator@AI-Fleet-
- Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T085537Z
-DTEND:20261202T092537Z
-SUMMARY:[AI-Fleet-Coordinator] [JET] Keep lanes for individual Grok bot rol
- es (#2754)
-DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 234beeea\n[JET] Keep lanes 
- for individual Grok bot roles (#2754)\nhttps://github.com/Simple-With-Us/A
- I-Fleet-Coordinator/commit/234beeea770ce127d6ce0bfd90de77e670a0f25c
-URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/234beeea7
- 70ce127d6ce0bfd90de77e670a0f25c
-CATEGORIES:AI-Fleet-Coordinator,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:24d0c84340f67e0fd6931fec1346c0d5074ff550-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T084828Z
 DTEND:20261202T091828Z
 SUMMARY:[codecaps] [JET] Add opt-in menu-bar quota rotation and pace stylin
@@ -2469,44 +2648,8 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:3980af0636106a4e6fb82a288f3e095eee97f6b0-AI-Fleet-Coordinator@AI-Fleet-
- Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T084711Z
-DTEND:20261202T091711Z
-SUMMARY:[AI-Fleet-Coordinator] [ECHO] muster: one wording for the same refr
- esh across the menu bar dropdown (#2763)
-DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 3980af06\n[ECHO] muster: on
- e wording for the same refresh across the menu bar dropdown (#2763)\nhttps
- ://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/3980af0636106a4e6
- fb82a288f3e095eee97f6b0
-URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/3980af063
- 6106a4e6fb82a288f3e095eee97f6b0
-CATEGORIES:AI-Fleet-Coordinator,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:6052045823d1b1a2a8256a6982312ad820eb372b-AI-Fleet-Coordinator@AI-Fleet-
- Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T084700Z
-DTEND:20261202T091700Z
-SUMMARY:[AI-Fleet-Coordinator] Linear token refresh: skip retired BF-BUILDE
- R\, report unregistered seats as warnings (#2768)
-DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 60520458\nLinear token refr
- esh: skip retired BF-BUILDER\, report unregistered seats as warnings (#276
- 8)\nhttps://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/60520458
- 23d1b1a2a8256a6982312ad820eb372b
-URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/605204582
- 3d1b1a2a8256a6982312ad820eb372b
-CATEGORIES:AI-Fleet-Coordinator,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:3e3c889223c5489d91927a58a6550691331a40ca-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T084638Z
 DTEND:20261202T091638Z
 SUMMARY:[BotFleet] [DUET] BF-2744: Upload Mac dSYMs to Sentry from mac-pack
@@ -2521,26 +2664,8 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:e03a37e8752b0c28678c35195e5282a33d5d5a7e-AI-Fleet-Coordinator@AI-Fleet-
- Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T083803Z
-DTEND:20261202T090803Z
-SUMMARY:[AI-Fleet-Coordinator] [ROB] fleet-server-status: report Coolify se
- rver settings (Muster gap 2) (#2765)
-DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: e03a37e8\n[ROB] fleet-serve
- r-status: report Coolify server settings (Muster gap 2) (#2765)\nhttps://g
- ithub.com/Simple-With-Us/AI-Fleet-Coordinator/commit/e03a37e8752b0c28678c3
- 5195e5282a33d5d5a7e
-URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/e03a37e87
- 52b0c28678c35195e5282a33d5d5a7e
-CATEGORIES:AI-Fleet-Coordinator,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:ff7a4f84f64d131afe25c494f648c88f2955161d-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T083201Z
 DTEND:20261202T090201Z
 SUMMARY:[codecaps] [JET] Align Claude and Muse Code meters and clarify quot
@@ -2555,24 +2680,8 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:405d5dc738eef49bf06745c8349315215ec66b02-AI-Fleet-Coordinator@AI-Fleet-
- Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T081723Z
-DTEND:20261202T083723Z
-SUMMARY:[AI-Fleet-Coordinator] chore: com.socratictrade.ios 0.1.0 (#2766)
-DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 405d5dc7\nchore: com.socrat
- ictrade.ios 0.1.0 (#2766)\nhttps://github.com/Simple-With-Us/AI-Fleet-Coor
- dinator/commit/405d5dc738eef49bf06745c8349315215ec66b02
-URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/405d5dc73
- 8eef49bf06745c8349315215ec66b02
-CATEGORIES:AI-Fleet-Coordinator,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:a18913ba06a610a3a48c9a615ce67c0bc14efaa8-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T074713Z
 DTEND:20261202T081713Z
 SUMMARY:[HogHunter] [CLAUDE:   WW.1.S] HH-250: Never trash iCloud Doc
@@ -2589,7 +2698,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:5279c49901aceb371b381dc7fa4cb24f67317ac2-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T074659Z
 DTEND:20261202T081659Z
 SUMMARY:[FleetLink] Dashboard: compact header\, one Show and Refresh\, Traf
@@ -2605,26 +2714,8 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:9403d34a04c9050bc4a34cc41dcc1eb746522e32-AI-Fleet-Coordinator@AI-Fleet-
- Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T074248Z
-DTEND:20261202T081248Z
-SUMMARY:[AI-Fleet-Coordinator] [ZC:   TT.3.S] Muster iOS design: revi
- sion 10\, against the app as it stands (#2712)
-DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 9403d34a\n[ZC:   TT.3
- .S] Muster iOS design: revision 10\, against the app as it stands (#2712)\
- nhttps://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/9403d34a04c
- 9050bc4a34cc41dcc1eb746522e32
-URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/9403d34a0
- 4c9050bc4a34cc41dcc1eb746522e32
-CATEGORIES:AI-Fleet-Coordinator,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:76466995cc5df9001628844f3d4e87c107d95798-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T073335Z
 DTEND:20261202T080335Z
 SUMMARY:[FleetLink] [ECHO] One account: retire the legacy share tag\, adopt
@@ -2640,27 +2731,8 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:28cd14129f026d314ce44670542b4da8d92bd0ce-AI-Fleet-Coordinator@AI-Fleet-
- Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261202T072920Z
-DTEND:20261202T075920Z
-SUMMARY:[AI-Fleet-Coordinator] [ROB] Muster Broker: Controllable Deploy Gua
- rd\, Lane Retire\, and WhatsApp Bridge Units\; Watch Codex Tmux Boot (#276
- 4)
-DESCRIPTION:Repo: AI-Fleet-Coordinator\nCommit: 28cd1412\n[ROB] Muster Brok
- er: Controllable Deploy Guard\, Lane Retire\, and WhatsApp Bridge Units\; 
- Watch Codex Tmux Boot (#2764)\nhttps://github.com/Simple-With-Us/AI-Fleet-
- Coordinator/commit/28cd14129f026d314ce44670542b4da8d92bd0ce
-URL:https://github.com/Simple-With-Us/AI-Fleet-Coordinator/commit/28cd14129
- f026d314ce44670542b4da8d92bd0ce
-CATEGORIES:AI-Fleet-Coordinator,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:b55fcb92168e0e4ce7269b3400ef7d9b4e7f3d79-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T064922Z
 DTEND:20261202T071922Z
 SUMMARY:[FleetLink] [ECHO] Dashboard: Title Case labels\, Traffic for bytes
@@ -2677,7 +2749,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:2d098794566a0f163d931ea5c8eb9982090e5a32-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T064903Z
 DTEND:20261202T071903Z
 SUMMARY:[codecaps] [JET] CC-243: Clarify Mac Glance labels and make the log
@@ -2693,7 +2765,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:5fd4ac5abe9437b5f1bb08b70754a67ed9dbdd28-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T060131Z
 DTEND:20261202T063131Z
 SUMMARY:[FleetLink] [ECHO] Dashboard: controls and usage inline with the he
@@ -2710,7 +2782,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:a6866cb2b6497c88f5ccdb6c2e6fa195b2dfe2d9-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261202T001718Z
 DTEND:20261202T004718Z
 SUMMARY:[FleetLink] [ECHO] Dashboard: compact header and single-row shares 
@@ -2726,7 +2798,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:7aafde785d9ff7cf591f29a04802bb9b8236a9c2-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T234321Z
 DTEND:20261202T001321Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2732: Make A Room And Answer In 
@@ -2743,7 +2815,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:ff9f97cb3586e930370a21e8fed5f0d1e64eb7b2-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T231609Z
 DTEND:20261201T234609Z
 SUMMARY:[FleetLink] [WISE] FL-89: accept R2 multipart upload ids up to 1024
@@ -2760,7 +2832,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:123133af62fbc9cf5b3d9f168112f92fe7689667-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T230105Z
 DTEND:20261201T233105Z
 SUMMARY:[FleetLink] [WISE] FL-89: chunked R2 multipart uploads for files ov
@@ -2777,7 +2849,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:8d25f171c7aae264e8861987e6905bd43255d3cf-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T223027Z
 DTEND:20261201T230027Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2717: Record The Recipes The Top
@@ -2793,7 +2865,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fc6d2bf98ce0a9832af4828c45bb54e0b5981c4b-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T222035Z
 DTEND:20261201T225035Z
 SUMMARY:[BotFleet] [ZC] BF-2635: Ship The Optional Native Headless Host As 
@@ -2810,7 +2882,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:1b2aabdd1f190dcb654bd09f9423f6cea1a95aec-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T215659Z
 DTEND:20261201T222659Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2738: Read An Imported Message A
@@ -2826,7 +2898,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:befad03231d71b05691e9a32dc9eaafed37eabf4-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T204620Z
 DTEND:20261201T211620Z
 SUMMARY:[DealDex] build(deps): bump minimatch from 11.0.5 to 11.0.10 (#618)
@@ -2841,7 +2913,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:1d54e97e2cd65446af058d82ae8b98d989a76988-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T204608Z
 DTEND:20261201T211608Z
 SUMMARY:[DealDex] build(deps-dev): bump cross-spawn from 7.0.6 to 7.1.2 (#6
@@ -2857,7 +2929,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:e9287ac3e340ad02c5638119035fe86b5bf13e69-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T203104Z
 DTEND:20261201T210104Z
 SUMMARY:[DealDex] build(deps): bump glob from 14.0.4 to 14.0.7 (#616)
@@ -2872,7 +2944,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:6c1006a3c701da8922e6ad83aee9fc1c86aaf6f8-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T190056Z
 DTEND:20261201T193056Z
 SUMMARY:[BotFleet] [ZC:   II.2.S] BF-2709: Give Gemini CLI\, DSH And 
@@ -2889,7 +2961,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:ba5ff225902fbaa2559020d249eff9d1c6380c31-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T181546Z
 DTEND:20261201T184546Z
 SUMMARY:[BotFleet] [CODEX:   KK.1.M] BF-2732: Run A Second Conversati
@@ -2907,7 +2979,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:4dfc4a4e5c465855889bdff96103569d2b7024b9-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T180121Z
 DTEND:20261201T183121Z
 SUMMARY:[ContactLogo] [CONTACTLOGO-T] Avoid launch hang by deferring CNCont
@@ -2925,7 +2997,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:a128b217fcf63e38f080c9afd9309ce1d5d6ee82-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T180109Z
 DTEND:20261201T183109Z
 SUMMARY:[ContactLogo] [CONTACTLOGO-W] Move scan contact classification off 
@@ -2943,7 +3015,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:6e67861c62086591a0123fdf6a7782c63c28f0d9-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T173747Z
 DTEND:20261201T175747Z
 SUMMARY:[Personal-Site] chore: update static mirror of live site 2026-11-30
@@ -2959,7 +3031,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:3249509641ccc535f28166890959ca7be48fb227-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T123111Z
 DTEND:20261201T130111Z
 SUMMARY:[Clutch] Update actions/checkout action to v7 (#365)
@@ -2974,7 +3046,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:2ba07af4518ced2c17cde78d855a606ce9c3be53-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T114629Z
 DTEND:20261201T121629Z
 SUMMARY:[Clutch] Lock file maintenance (#366)
@@ -2990,7 +3062,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e4e84edb0fb6473456e0e4aa2680fc430f6115da-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T113501Z
 DTEND:20261201T115501Z
 SUMMARY:[Personal-Site] chore(deps): lock file maintenance (#313)
@@ -3006,7 +3078,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:238fbd9803df0667e62d32b8ba3711cb8b3b698e-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T104413Z
 DTEND:20261201T111413Z
 SUMMARY:[ContactLogo] Lock file maintenance (#364)
@@ -3021,7 +3093,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:1bdf5bd13615a2c8dfcfde5ac4f5c6085d006738-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T104302Z
 DTEND:20261201T111302Z
 SUMMARY:[codecaps] Match the companion usage bar frame assertion to the upw
@@ -3038,7 +3110,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:b6597500d4822543aa61c88908e3b4f1d57a43e0-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T103235Z
 DTEND:20261201T110235Z
 SUMMARY:[Simple-With-Us] Update actions/checkout action to v7 (#122)
@@ -3054,7 +3126,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:dc3181493b569b65536e79f9507f9c9a43244dc9-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T103207Z
 DTEND:20261201T105207Z
 SUMMARY:[ContactLogo] chore(deps-dev): bump cross-spawn from 7.0.6 to 7.1.2
@@ -3071,7 +3143,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:8657733d5d593a63e55b72bf41f025af564f80a6-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T101656Z
 DTEND:20261201T104656Z
 SUMMARY:[ContactLogo] Lock file maintenance (#363)
@@ -3087,7 +3159,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:9a79f2ca3d8133614a2c58057682cee3a6fd7839-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T101609Z
 DTEND:20261201T104609Z
 SUMMARY:[ContactLogo] Update actions/checkout action to v7 (#362)
@@ -3102,7 +3174,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:57ec08e2921c5486b2e14f7716eed58677a0af3a-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T100107Z
 DTEND:20261201T103107Z
 SUMMARY:[codecaps] Update actions/checkout action to v7 (#569)
@@ -3117,7 +3189,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:933a1bbd0e8bed59d7fa445e07b3abb5600ec108-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T094608Z
 DTEND:20261201T101608Z
 SUMMARY:[HogHunter] Update actions/upload-artifact action to v7 (#425)
@@ -3132,7 +3204,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:c8b6b8b17d79d82e86f801d062bdd8674a5aef09-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T093108Z
 DTEND:20261201T100108Z
 SUMMARY:[BotFleet] Lock file maintenance (#2292)
@@ -3147,7 +3219,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:e79238083893d5a2d5ae9d12283db4c7e9d17ec9-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T093057Z
 DTEND:20261201T100057Z
 SUMMARY:[codecaps] [ROB] [CodeCaps\, MA] Fix Quota List Design And MiniMax 
@@ -3163,7 +3235,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:b07885b51bb4ea7924b92f1e151daef048211058-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T090810Z
 DTEND:20261201T093810Z
 SUMMARY:[BotFleet] Update actions/cache action to v6 (#2290)
@@ -3178,7 +3250,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:a420de721b524762cb29fa5acade44c30d40b7b8-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T090158Z
 DTEND:20261201T093158Z
 SUMMARY:[HogHunter] Update actions/setup-go action to v7 (#424)
@@ -3193,7 +3265,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:877046c90d31d8c0095ba0bf5866a4fec0b70671-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T085852Z
 DTEND:20261201T092852Z
 SUMMARY:[HogHunter] Update actions/checkout action to v7 (#423)
@@ -3208,7 +3280,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:d91863081322b970b6605328354f91188a60bca7-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T085247Z
 DTEND:20261201T092247Z
 SUMMARY:[BotFleet] Update actions/checkout action to v7 (#2291)
@@ -3223,7 +3295,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:a5e6dac1278afffe38dbbcb5c4e8f1acf49a1c17-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T081228Z
 DTEND:20261201T084228Z
 SUMMARY:[codecaps] [ZC:   BB.2.S] CC-241: restore the Antigravity wee
@@ -3241,7 +3313,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:fa26176eaca798f90e9f84857692a379f6be34c8-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T080739Z
 DTEND:20261201T083739Z
 SUMMARY:[ContactLogo] [JET] Ship ContactLogo Mac releases for Apple Silicon
@@ -3257,7 +3329,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:f7e57dd23b6157758e13771d2ea9041e11bd30fe-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T080733Z
 DTEND:20261201T083733Z
 SUMMARY:[codecaps] [JET] Ship CodeCaps Mac releases for Apple Silicon only 
@@ -3273,7 +3345,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:7252d30e849540284d0d285218e0cc8f03c492fe-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T080728Z
 DTEND:20261201T083728Z
 SUMMARY:[HogHunter] Ship HogHunter Mac releases for Apple Silicon only (#42
@@ -3289,7 +3361,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:737924e8931b860b696bf1966ce85e4cee8264b5-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T080709Z
 DTEND:20261201T083709Z
 SUMMARY:[BotFleet] [JET] Retire BotFleet’s Electron desktop release and d
@@ -3306,7 +3378,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:dce9210821f6176044eec67c980a367dcc687c8b-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T033633Z
 DTEND:20261201T040633Z
 SUMMARY:[Personal-Site] [PS\, MA] Catch-up gate: accept BLOCKED as a known 
@@ -3324,7 +3396,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:92d1f040a494869d37f001da7ed698debdaa39d7-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T014206Z
 DTEND:20261201T021206Z
 SUMMARY:[Usage-Monitor] [ZC:   WW.3.S] UM-1685: Run the weekly R2 arc
@@ -3342,7 +3414,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:49568c204d47fc1ad17d73db101e99fe5b8175b9-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T010757Z
 DTEND:20261201T013757Z
 SUMMARY:[Usage-Monitor] [ZC:   WW.3.S] UM-1683: Reclaim a killed R2 a
@@ -3359,7 +3431,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:50dc2324f99701ca5a48f85928503d6a6c8fb42f-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T010119Z
 DTEND:20261201T013119Z
 SUMMARY:[codecaps] Keep Antigravity weekly quota on the main Glance row (#5
@@ -3375,7 +3447,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:af9866606f8fe02d37a86a7335640d95cc5291f0-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T000552Z
 DTEND:20261201T003552Z
 SUMMARY:[HogHunter] HH-248 Fix Apple-Validated Widget Configuration Labels
@@ -3390,7 +3462,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:049e614356c4a8519306fccb2b1a9895526bdcac-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261201T000245Z
 DTEND:20261201T003245Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2734: Export A Shared Playbook O
@@ -3406,7 +3478,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:55138035fba89d244824dfcac2353df13bdd03b6-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T224549Z
 DTEND:20261130T231549Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2730: Export The Playbook From T
@@ -3422,7 +3494,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:c3c92df6f6f63830136f4ad8b0984be8b534c7a2-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T222947Z
 DTEND:20261130T225947Z
 SUMMARY:[HogHunter] HH-240 Improve Mac and Server Activity
@@ -3437,7 +3509,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:aa500faddd28335abac3ca5bebb736a9e769c1fd-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T190009Z
 DTEND:20261130T193009Z
 SUMMARY:[BotFleet] [ZC:   CC.2.M] BF-2722: Keep Signing Keychain Secr
@@ -3453,7 +3525,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:f59442b311307b229173aa1097f29eca5a0c9310-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T185227Z
 DTEND:20261130T192227Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2730: Export The Conversations F
@@ -3470,7 +3542,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:2148fa4c0b26d7e2d5c4a45dbc2af53ee9c78294-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T184917Z
 DTEND:20261130T191917Z
 SUMMARY:[codecaps] [ZC:   BB.2.S] CC-240: no browser sign-in from a r
@@ -3488,7 +3560,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:55415bc1fb8f23d1e45c32d229efefc810dec449-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T172247Z
 DTEND:20261130T175247Z
 SUMMARY:[ContactLogo] Update non-major dependencies (#358)
@@ -3503,7 +3575,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:2c699627690ceedb86c227f95f2abbe3df0995c4-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T164050Z
 DTEND:20261130T171050Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2726: Send Into The Conversation
@@ -3521,7 +3593,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:b6f4039c97e2e998d66b0b3fc15cd4acafbe8ff0-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T155447Z
 DTEND:20261130T161447Z
 SUMMARY:[Usage-Monitor] chore(deps): bump glob and @sentry/nextjs (#2104)
@@ -3536,7 +3608,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:01388b7486f20de59d28740993c1a6180a23c598-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T155429Z
 DTEND:20261130T162429Z
 SUMMARY:[BotFleet] [MC] BF-2711: Prefer diskutil image Over Deprecated hdiu
@@ -3552,7 +3624,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:af3d0f2b184e269c130f0c613eb83bcc3c0074f2-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T155328Z
 DTEND:20261130T162328Z
 SUMMARY:[BotFleet] [ZC] BF-2709: Give Cursor A Replay Family And A Native D
@@ -3569,7 +3641,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:3057e242dc5640c2e2004ace8ee42377f53b907b-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T154757Z
 DTEND:20261130T161757Z
 SUMMARY:[Usage-Monitor] [MM:   TT.6.S] Weekly R2 archive: recover its
@@ -3587,7 +3659,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:14f8b68090cb5cbde2151a932216f6dc9ba94823-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T153521Z
 DTEND:20261130T160521Z
 SUMMARY:[Usage-Monitor] [MM:   TT.6.S] Add a supported server-side ve
@@ -3603,7 +3675,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:4af3e7e7f9c45f1d5d7fa23176b35ea7364c2e00-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T073452Z
 DTEND:20261130T080452Z
 SUMMARY:[FleetLink] [WISE] Follow-up to #232: visual fixture runtime pairin
@@ -3620,7 +3692,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fbb67a90add65a6894241784d6be1f8a8f8f9b80-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T065630Z
 DTEND:20261130T072630Z
 SUMMARY:[Clutch] Update non-major dependencies (#364)
@@ -3636,7 +3708,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:3f497c4752c562464016e182dfb735e1a746af0c-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T065628Z
 DTEND:20261130T073128Z
 SUMMARY:[Personal-Site] fix(deps): update non-major dependencies (#310)
@@ -3651,7 +3723,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:0c8c9dc0da23fb3250f0924d5bd85a4ae1710dc1-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T065619Z
 DTEND:20261130T072619Z
 SUMMARY:[BotFleet] Update non-major dependencies (#2279)
@@ -3666,7 +3738,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:3ecaa22e7172d7afaaed2899f81e95a9fb97f3f5-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T062851Z
 DTEND:20261130T065851Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2729: Bring The Two Exports And 
@@ -3684,7 +3756,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:8f26250459f3d0b895fe4760fed92eae66193700-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T062842Z
 DTEND:20261130T065842Z
 SUMMARY:[ContactLogo] [CL\, MA] Fail loudly when a main Sparkle run cannot 
@@ -3700,7 +3772,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:c041c4c2ed175c4af85383a426d35f7153dceb11-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T062825Z
 DTEND:20261130T065825Z
 SUMMARY:[FleetLink] [WISE] CI and TestFlight ship: build with Xcode 27.2 / 
@@ -3717,7 +3789,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:f8e99c46db301df25a39e7044298d41f19243ddf-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T035736Z
 DTEND:20261130T042736Z
 SUMMARY:[FleetLink] [WISE] Links: clearer 'Show links from' picker and comp
@@ -3733,7 +3805,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:78a9af718fc84b6738fc45896f7dc95732620cfb-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261130T034157Z
 DTEND:20261130T041157Z
 SUMMARY:[FleetLink] [WISE] New link: choose Personal or team when creating 
@@ -3749,7 +3821,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:994b25187211097fd4ba62c781278db4af16119c-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T180651Z
 DTEND:20261129T183651Z
 SUMMARY:[BotFleet] [MM:   AA.21.S] BF-2733: Wait For The Delivered No
@@ -3766,7 +3838,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:6233fa2d77b151d1757202780d9d014a0d6162e6-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T171434Z
 DTEND:20261129T174434Z
 SUMMARY:[BotFleet] [MM:   AA.21.S] BF-2733: Kick A Simulator That Sta
@@ -3783,7 +3855,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:dc14522a7a9d6df4028e2fb0af1f501970ce7af3-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T153300Z
 DTEND:20261129T160300Z
 SUMMARY:[BotFleet] [MM:   AA.21.S] BF-2733: Measure The FTS5 Search A
@@ -3800,7 +3872,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:14d28472f5d024c8c7537a1ca5105516bc626fda-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T144441Z
 DTEND:20261129T151441Z
 SUMMARY:[BotFleet] [MM:   AA.21.S] BF-2724: Keep The Private Deployme
@@ -3817,7 +3889,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:d88958a8896bb660b009f113e8c65e6726dcd651-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T144020Z
 DTEND:20261129T151020Z
 SUMMARY:[BotFleet] [MM:   AA.21.S] BF-2725: Fix The Four High-Severit
@@ -3834,7 +3906,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:d78195555c5d6314f3d05ffbed8c2da953fbafc8-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T141449Z
 DTEND:20261129T144449Z
 SUMMARY:[BotFleet] [MM:   AA.21.S] BF-2728: Give The macOS Check Its 
@@ -3850,7 +3922,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:2c06d80d413d5de769249ae137268e743cb5341b-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T131653Z
 DTEND:20261129T134653Z
 SUMMARY:[codecaps] [ROB] [CC\, MA] Fail loudly when a main Sparkle run cann
@@ -3866,7 +3938,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:cb70783467cd1b23c708af0ea028099538006192-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T130549Z
 DTEND:20261129T133549Z
 SUMMARY:[HogHunter] [HH\, MA] Bring hh-agent Linux companion source onto ma
@@ -3883,7 +3955,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:557b37cc3eee8ea29e6bd8dc9548ea9c1a49376a-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T125252Z
 DTEND:20261129T132252Z
 SUMMARY:[HogHunter] [HH\, MA] Fail loudly when a main Sparkle run cannot pu
@@ -3900,7 +3972,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:7db583c708338d8392314b94dd462b4c5dfa33f5-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T123046Z
 DTEND:20261129T130046Z
 SUMMARY:[Usage-Monitor] [UM\, MA] Fail loudly when a main Sparkle run canno
@@ -3916,7 +3988,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:141e0697067f10f19dae8b37d7ff592970c4b528-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T122654Z
 DTEND:20261129T125654Z
 SUMMARY:[HogHunter] [MC] HH-238: Make iPhone Mac and Server peer tabs and a
@@ -3934,7 +4006,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:842d226c2a0b96c0861ff58fb315a532c7ea1084-congress-trading-shared@AI-Fle
  et-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T122229Z
 DTEND:20261129T125229Z
 SUMMARY:[congress-trading-shared] [CTS\, MA] Add release workflow that tags
@@ -3951,7 +4023,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:cbbe75ce3419b8f6f51779ab9466bf0fca8da167-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T115221Z
 DTEND:20261129T122221Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2727: Send Into The Conversation
@@ -3967,7 +4039,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:732a6d1a96a954bd45fc05fbe41b941f62fee3a9-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T104829Z
 DTEND:20261129T111829Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2720: State One Hosted Contract 
@@ -3984,7 +4056,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:e3e4242d4afc816c8f018cb9fb4501a99199fa1c-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T104149Z
 DTEND:20261129T111149Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2729: Bring The File And Help It
@@ -4001,7 +4073,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:16b117e829aa6cf3d28a993922cddde1587720ef-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T103642Z
 DTEND:20261129T110642Z
 SUMMARY:[HogHunter] [CLAUDE:   WW.1.S] HH-239: Server orphan reaper a
@@ -4018,7 +4090,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:6aca5ba7f56bda2a22e9d4341e7f0cdc2252187a-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T100847Z
 DTEND:20261129T103847Z
 SUMMARY:[BotFleet] [MC] BF-2720: Show Hosted-Mode simple-board Forms In Fle
@@ -4034,7 +4106,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:b54ba3aa1cf84afdb30a84c52e738992fab21f75-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T100433Z
 DTEND:20261129T103433Z
 SUMMARY:[codecaps] [JET] Improve iPhone quota readability\, history\, and f
@@ -4050,7 +4122,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:086e0abc70c6dc2cb185097ff61a44b7f6393b8e-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T094643Z
 DTEND:20261129T101643Z
 SUMMARY:[BotFleet] [MC] Update Live P-BF-6 Status: Kody Round 1 Fixed (#226
@@ -4066,7 +4138,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:38270962ffacea52231911be272b2fc8c7eaaace-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T092510Z
 DTEND:20261129T095510Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2723: Record Where The Control D
@@ -4083,7 +4155,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:3e6199bc44cae79ea7be0375abbcf3622376a40a-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T090943Z
 DTEND:20261129T093943Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2721: List The Tested Servers In
@@ -4099,7 +4171,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:7e1ed540d60bc7fa8cc1f8acc33c6ef0430bf7d9-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T083623Z
 DTEND:20261129T090623Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2727: List A Bot's Other Convers
@@ -4116,7 +4188,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:ea3ae9d278a336da7e28569f7e6b01dd7a0f3345-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T073903Z
 DTEND:20261129T080903Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2726: Queue A Web Send Into A Vi
@@ -4133,7 +4205,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:e4e0cc9cb13b5ca14d282a3c3705ac76668d4193-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T072037Z
 DTEND:20261129T075037Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2723: Close The Register's Seat-
@@ -4150,7 +4222,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:34d3ac16e5e069ed2b4adec58296acae072c88cc-BotFleet@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261129T055840Z
 DTEND:20261129T062840Z
 SUMMARY:[BotFleet] [ZC:   MM.2.M] BF-2721: Let The Mac Window Show A 
@@ -4168,7 +4240,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:679a482f8170d88307f17ee2394d9fd839b27366-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T110629Z
 DTEND:20261128T113629Z
 SUMMARY:[Personal-Site] [WISE] Autofix: pin callers to f8e13e6b and pass th
@@ -4185,7 +4257,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:a9e35f95ac739e75574e342624be47035566d48b-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T110621Z
 DTEND:20261128T113621Z
 SUMMARY:[codecaps] [WISE] Autofix: pin callers to f8e13e6b and pass the Ope
@@ -4201,7 +4273,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:6c08887db930b553a6af932efb3a19ea4b55d023-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T104906Z
 DTEND:20261128T111906Z
 SUMMARY:[HogHunter] [WISE] Autofix: pin callers to f8e13e6b and pass the Op
@@ -4218,7 +4290,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:025caf5748ec7e0aec08bbb740a69ba5eae06faa-congress-trading-shared@AI-Fle
  et-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T104855Z
 DTEND:20261128T111855Z
 SUMMARY:[congress-trading-shared] [WISE] Autofix: pin callers to f8e13e6b (
@@ -4236,7 +4308,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:be3814732dc3c256aa809dd888a7c700663e60ef-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T103852Z
 DTEND:20261128T110852Z
 SUMMARY:[Simple-With-Us] [WISE] Autofix: pin callers to f8e13e6b (OpenRoute
@@ -4252,7 +4324,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:8f39397a7435f6fd1b9d6da646fb1c92b1c7b639-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T103836Z
 DTEND:20261128T110836Z
 SUMMARY:[FleetLink] [WISE] Autofix: pin callers to f8e13e6b and pass the Op
@@ -4268,7 +4340,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:18852a7e3b0747238f6a8afe05b3b93f38c6c05e-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T103828Z
 DTEND:20261128T110828Z
 SUMMARY:[DealDex] [WISE] Autofix: pin callers to f8e13e6b (OpenRouter route
@@ -4285,7 +4357,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:09908b05f20a0cfebdbbf78db552964702aa74ca-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T103820Z
 DTEND:20261128T110820Z
 SUMMARY:[ContactLogo] [WISE] Autofix: pin callers to f8e13e6b and pass the 
@@ -4301,7 +4373,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:09123a9b9fc9bf973c75c9668a3b8997b43a847d-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T103806Z
 DTEND:20261128T110806Z
 SUMMARY:[Clutch] [WISE] Autofix: pin callers to f8e13e6b and pass the OpenR
@@ -4317,7 +4389,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:7119b5ee18e3fad10d0e1cc132ade1e97930ff74-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T082406Z
 DTEND:20261128T085406Z
 SUMMARY:[Clutch] [MM:   OO.3.S] C-144 follow-up: key the host push re
@@ -4334,7 +4406,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:d14b6b2257815260af7b6b8ae34c2df07f924806-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T065054Z
 DTEND:20261128T072054Z
 SUMMARY:[codecaps] [WISE] No secrets in files: gitignore\, CI check\, AGENT
@@ -4350,7 +4422,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:7d683db59b4795257723c00ce699ba7debc4c2e9-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T064959Z
 DTEND:20261128T071959Z
 SUMMARY:[HogHunter] Add Docker prune rule to reclaim engine (#413)
@@ -4365,7 +4437,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:757009700c54370530addccd27fcbc7639d89c72-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T064645Z
 DTEND:20261128T071645Z
 SUMMARY:[HogHunter] [WISE] No secrets in files: gitignore\, CI check\, AGEN
@@ -4381,7 +4453,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:ee1df7dacf517a2a891612136d56dcb551be603d-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T063748Z
 DTEND:20261128T070748Z
 SUMMARY:[FleetLink] [WISE] Claude Code autofix caller: case-insensitive bot
@@ -4398,7 +4470,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d0aefb01d5f3fbda4a20755442da6766c477ca6b-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T061045Z
 DTEND:20261128T064045Z
 SUMMARY:[Simple-With-Us] [WISE] Autofix coverage: add claude-code-autofix.y
@@ -4415,7 +4487,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:17dd2578b2ffaf91e4a2a84f206df54b900bdf84-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T054945Z
 DTEND:20261128T061945Z
 SUMMARY:[Simple-With-Us] [WISE] No secrets in files: gitignore\, CI check\,
@@ -4431,7 +4503,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:7af2f644b92f0e071b766ae9638504f6c8271e13-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T054246Z
 DTEND:20261128T061246Z
 SUMMARY:[HogHunter] [JET] HH-237: Give Overview\, Activity and scheduled cl
@@ -4448,7 +4520,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:139f9947950ffafded73c26b7751e6346e7eaa1b-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T053926Z
 DTEND:20261128T055926Z
 SUMMARY:[Personal-Site] chore: update static mirror of live site 2026-11-27
@@ -4465,7 +4537,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:076eadad2ec18b6e9e267aeec4a00395ba009ec9-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T053309Z
 DTEND:20261128T060309Z
 SUMMARY:[Congress.Trade] [WISE] No secrets in files: gitignore\, CI check\,
@@ -4481,7 +4553,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:3c330dbb1dbeda8df68213ea9309ae13680a9500-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T052627Z
 DTEND:20261128T055627Z
 SUMMARY:[FleetLink] [WISE] No secrets in files: gitignore\, CI check\, AGEN
@@ -4497,7 +4569,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:9ccac6a7257fd8b0ad0868e4261a703612b3da6f-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T052607Z
 DTEND:20261128T055607Z
 SUMMARY:[Clutch] [WISE] No secrets in files: gitignore\, CI check\, AGENTS.
@@ -4514,7 +4586,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:a4799768b88c54f9595fd780e27603cd4a6ddef3-congress-trading-shared@AI-Fle
  et-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T052241Z
 DTEND:20261128T055241Z
 SUMMARY:[congress-trading-shared] [WISE] No secrets in files: gitignore\, C
@@ -4532,7 +4604,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:409ff1c7cc2b25870bb3992818f2e167bbb96569-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T051946Z
 DTEND:20261128T054946Z
 SUMMARY:[Congress.Trade] [AG:   KK.2.S] Fix vision-worker startup wit
@@ -4550,7 +4622,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:b29efbd4dcb14aaf0db39c7c72ec776c46144671-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T050838Z
 DTEND:20261128T053838Z
 SUMMARY:[Usage-Monitor] [WISE] No secrets in files: gitignore\, CI check\, 
@@ -4567,7 +4639,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:ec7b2e99882ddf9c530d8c394fea223f00984a17-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T050808Z
 DTEND:20261128T053808Z
 SUMMARY:[ContactLogo] [WISE] No secrets in files: gitignore\, CI check\, AG
@@ -4584,7 +4656,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e4840a4ce8f5a9fbdaf9753c0580d673f14cdbae-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T045326Z
 DTEND:20261128T052326Z
 SUMMARY:[Personal-Site] [WISE] No secrets in files: gitignore\, CI check\, 
@@ -4600,7 +4672,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:7936b61ba750aecd63526abc06dbb94d8c6412b0-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T045302Z
 DTEND:20261128T052302Z
 SUMMARY:[DealDex] [WISE] No secrets in files: gitignore\, CI check\, AGENTS
@@ -4616,7 +4688,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:0f095475484ae24e20e0ebbdee2a4897622c35c4-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261128T033508Z
 DTEND:20261128T040508Z
 SUMMARY:[Clutch] [WISE] Fix Clutch main CI: malformed sessions page throws\
@@ -4633,7 +4705,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:6eea84e25c159984ec2e31bd6c02aa5e76cb7624-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T233918Z
 DTEND:20261128T000918Z
 SUMMARY:[Usage-Monitor] [ECHO] Qualify app deployment eligibility before wa
@@ -4650,7 +4722,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:a47d2c02a53a53a7e977d7441e54c98b69b3abe3-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T223622Z
 DTEND:20261127T230622Z
 SUMMARY:[FleetLink] [WISE] Autofix coverage: add autofix.yml (#226)
@@ -4666,7 +4738,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:1b1d71740dc7372eb6da8d0c98897e66ec44a5b5-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T170040Z
 DTEND:20261127T173040Z
 SUMMARY:[Usage-Monitor] [ECHO] Scope origin routing to live Sentry observer
@@ -4682,7 +4754,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:01e573fbb90988bdabbaedcc270e8f0b80eb8352-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T165346Z
 DTEND:20261127T172346Z
 SUMMARY:[FleetLink] [WISE] iOS: Discard and Save in the Manage share sheet 
@@ -4699,7 +4771,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:fcfe1e34658933b08a64444d46c022a599a0bb84-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T162608Z
 DTEND:20261127T165608Z
 SUMMARY:[Usage-Monitor] [ECHO] Replace dedicated deployment readiness diges
@@ -4716,7 +4788,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:c4f5c618b049dd4d26f3cad1f9da15e40410c82f-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T161421Z
 DTEND:20261127T164421Z
 SUMMARY:[Usage-Monitor] [ECHO] Authenticate read-only Sentry superseded-mai
@@ -4732,7 +4804,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:2461332c5494a9cd5f74ca355e578f0acd21b7a7-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T155430Z
 DTEND:20261127T162430Z
 SUMMARY:[codecaps] [ZC:   TT.3.S] Logo reliability\, PiP logo choice\
@@ -4750,7 +4822,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:8c1dc84b7280bbef3f7fa4bffe8229dc5d442d3c-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T154109Z
 DTEND:20261127T161609Z
 SUMMARY:[HogHunter] Fix universal Mac release builds: pin the HogHunter sch
@@ -4769,7 +4841,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:85e61ffb5f8345c47eac44ba6263601be8b3db3e-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T152906Z
 DTEND:20261127T155906Z
 SUMMARY:[Usage-Monitor] [ECHO] Enable qualified autonomous Worker publishin
@@ -4786,7 +4858,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:feff43ba55f1c4dd23af0eb54818330ed169b2fc-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T150643Z
 DTEND:20261127T153643Z
 SUMMARY:[HogHunter] Overview: same-size CPU\, Memory and Swap cards\, and a
@@ -4802,7 +4874,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:c6de1f87eb4e1c32bcdc4000a3fa60161f712f86-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T140208Z
 DTEND:20261127T143208Z
 SUMMARY:[HogHunter] Restore the #404 Overview that #406 overwrote (#409)
@@ -4818,7 +4890,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:832a29790d1746f6b7b00f8ddafca8ec00687889-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T132003Z
 DTEND:20261127T135003Z
 SUMMARY:[Usage-Monitor] [ZC: WW.3.S] Agents tab: show the list-price figure
@@ -4836,7 +4908,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:2799e535b11b5b97cd9649e45776a9de01f54741-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T124428Z
 DTEND:20261127T131428Z
 SUMMARY:[ContactLogo] [CONTACTLOGO-Q] Avoid main thread hang by checking Co
@@ -4853,7 +4925,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:28035299a4b6599fcf0ce3c2c0347a722eab27d3-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T124418Z
 DTEND:20261127T131418Z
 SUMMARY:[HogHunter] [ZC:   CC.2.M] Sweep the app's test-build cache u
@@ -4870,7 +4942,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:db8dfa6d7ad0b4a76cc09a4a3836afad24fa88dc-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T123044Z
 DTEND:20261127T130044Z
 SUMMARY:[codecaps] [WISE] Settings: Alibaba Token Plan setup help and doc l
@@ -4886,7 +4958,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:5f8468bbe075bc12d206b8451b41f284e63055b4-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T110011Z
 DTEND:20261127T113011Z
 SUMMARY:[Clutch] [MC] Derive The Mac Transcript Once Per Input Change (#359
@@ -4902,7 +4974,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:adedd0f4d1521ab8baabd1ec682169b16b7aeebf-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T105708Z
 DTEND:20261127T112708Z
 SUMMARY:[HogHunter] [ECHO] Back off partial native scans and preserve Crash
@@ -4918,7 +4990,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:4b61103584483c55fffe6f308c50ca76d7278666-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T105112Z
 DTEND:20261127T112112Z
 SUMMARY:[Clutch] [MC] Arm Auto-Merge On The Effective Review Gate (#356)
@@ -4933,7 +5005,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:8cdfedfe2db141b85b542fc0b761d1630130c833-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T104332Z
 DTEND:20261127T111332Z
 SUMMARY:[Clutch] [MC] Forward Field Diagnostics And Log The Connection Edge
@@ -4949,7 +5021,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:eafebf14ac8bd1b6234fcf2a1269c5084866952b-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T103723Z
 DTEND:20261127T110723Z
 SUMMARY:[Clutch] [MC] Cap Permission Evidence And Confirm Allow Always (#35
@@ -4965,7 +5037,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:9df52eec337a13395bb4a439dccfa90bc3abf251-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T103344Z
 DTEND:20261127T110344Z
 SUMMARY:[Clutch] [MC] Render Assistant Prose As Markdown\, Follow The Tail\
@@ -4981,7 +5053,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:6597e2c58941d268beb13914a096721caf94e58a-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T102900Z
 DTEND:20261127T105900Z
 SUMMARY:[Clutch] [MC] Give iOS Thread Rows The Mac's Actions (#349)
@@ -4996,7 +5068,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:211b354bf3e8dacb1005f95e96e4eea0238da2c5-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T102449Z
 DTEND:20261127T105449Z
 SUMMARY:[Clutch] [MC] Keep Drafts And Reconnect The Host Mux (#347)
@@ -5011,7 +5083,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:75cd45474f50caa2c28651e18ea5bc1028ae6b88-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T101057Z
 DTEND:20261127T104057Z
 SUMMARY:[Clutch] [MC] Native Quick Wins: Honest Streams\, Gates\, Widgets\,
@@ -5027,7 +5099,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:205083b5c3b0dec8699f0c1ec86b073ad0dcaf17-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T094253Z
 DTEND:20261127T101253Z
 SUMMARY:[Clutch] [MC] Keep Mac Thumbnail Aspect From Its Pixels (#358)
@@ -5042,7 +5114,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:7c3ff0bdb5602ced14e06cab6c47cfb39274db08-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T093645Z
 DTEND:20261127T100645Z
 SUMMARY:[Clutch] [WISE] Steer a running turn from a thread preview (#355)
@@ -5057,7 +5129,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:9ede1a647ff0d85a2b17f57436408f05e1edcda7-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T093353Z
 DTEND:20261127T100353Z
 SUMMARY:[Clutch] [MC] Badge Sidebar Context And Preview Attachments (#357)
@@ -5072,7 +5144,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:452b6edf55d074d22945df62b79cb5963285c846-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T093130Z
 DTEND:20261127T100130Z
 SUMMARY:[HogHunter] [WISE] Overview: compact summary\, Activity takes the r
@@ -5089,7 +5161,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:892f3aa3affa6e9fcb2a2dfe5b21be92a07519c5-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T090517Z
 DTEND:20261127T093517Z
 SUMMARY:[Clutch] [WISE] Reload the thread list when the host changes (#354)
@@ -5104,7 +5176,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:293ee1a719d4d4785280a055bfa8c3bb25a6c6a4-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T085239Z
 DTEND:20261127T092239Z
 SUMMARY:[Clutch] [WISE] Make the host switcher in a Mac thread window switc
@@ -5120,7 +5192,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:4e70f285bf259ee733978db9c3b94b797e18b6b4-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T084816Z
 DTEND:20261127T091816Z
 SUMMARY:[HogHunter] [ECHO] Fix disk pressure reclaim gates and preserve Xco
@@ -5136,7 +5208,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:9f2b1d3ba60f49dd63b547881c64615e7075189f-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T074858Z
 DTEND:20261127T081858Z
 SUMMARY:[HogHunter] [MC] Unify the dashboard Overview into one scroll regio
@@ -5152,7 +5224,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:e9f80a9d3c9c261df06fe5898a794ccb7eaad833-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T044602Z
 DTEND:20261127T051602Z
 SUMMARY:[HogHunter] [MC] UX parity round: confirmations\, freshness\, share
@@ -5169,7 +5241,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:da1c85979e5a7e22a1c74087d3a256c263fb9bc9-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T021721Z
 DTEND:20261127T024721Z
 SUMMARY:[Clutch] [MM:   PP.5.M] C-147: App Group validation before pr
@@ -5185,7 +5257,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:7b51c57f97f2398c7e6f8e51accd384c77e492b5-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T021652Z
 DTEND:20261127T024652Z
 SUMMARY:[Clutch] [MM] C-152: answer #328 review threads (#342)
@@ -5201,7 +5273,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:2c60fd13f67916554399ab47dc198e483d9f1feb-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261127T012357Z
 DTEND:20261127T014357Z
 SUMMARY:[Personal-Site] chore: update static mirror of live site 2026-11-26
@@ -5217,7 +5289,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:63d37ad118a29b7250e8660d3f804358cd22e1a3-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T231053Z
 DTEND:20261126T234053Z
 SUMMARY:[Clutch] [MC] Treat An Empty Chunked Delete As No Body (#345)
@@ -5232,7 +5304,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:8330ded21c357a2912e9221e4f3d0ca127cdc6c8-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T230230Z
 DTEND:20261126T233230Z
 SUMMARY:[Clutch] [MC] Lock The Cron Formatters\, Restore Body Deletes\, Sco
@@ -5248,7 +5320,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fda9fdf08ad66e84c0949755cc77a9e4cd97081b-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T225825Z
 DTEND:20261126T232825Z
 SUMMARY:[Clutch] [MC] Bridge The Host Schedule Service To The Native Apps (
@@ -5264,7 +5336,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:03683010c0c7b49b13dffa01104f3f6a0a2b17dc-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T205058Z
 DTEND:20261126T212058Z
 SUMMARY:[Clutch] [JET] C-151: Show Actual Times In Muse Code Previews (#341
@@ -5280,7 +5352,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:9b7672d59fbf08c101d59d00416a0c8bb80b7e83-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T190955Z
 DTEND:20261126T193955Z
 SUMMARY:[Clutch] [MM] C-144 Push Live Activity state from the host over APN
@@ -5296,7 +5368,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:6e7f444215b15d81c70c7c7a6c15fcd2fcde1c34-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T092532Z
 DTEND:20261126T095532Z
 SUMMARY:[HogHunter] [ZC] Server maintenance parity: gate\, reclaimable byte
@@ -5313,7 +5385,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:70b225b954c97a4fcf77580e6ee4db3bc01f3fd7-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T082735Z
 DTEND:20261126T085735Z
 SUMMARY:[HogHunter] [ZC] iOS storage parity: 40 app rows with running state
@@ -5331,7 +5403,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:fa42f8ed081d6ce4573a03865073177e0c9e298f-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T072919Z
 DTEND:20261126T075919Z
 SUMMARY:[Usage-Monitor] [ROB] [MA] Do Not Merge Yet: UM-1676 ios-ship Produ
@@ -5348,7 +5420,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:e198fe74faccb462a472bb1a962f071bf5daa48a-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T071806Z
 DTEND:20261126T074806Z
 SUMMARY:[Clutch] [MC] Keep The Draft And Attachments Out Of The Compact Tur
@@ -5364,7 +5436,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:5a0ea4adbd9bbf8bad577ee2b1b5ea7f78d44bfd-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T071353Z
 DTEND:20261126T074353Z
 SUMMARY:[Clutch] [MC] Give Every Thread A Context Panel And A Compact Butto
@@ -5381,7 +5453,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:8d09b5e90c9b5a7ffe78c8a09007620bf89a4ba3-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T063123Z
 DTEND:20261126T065123Z
 SUMMARY:[Congress.Trade] docs: PR titles begin with the compact lettered fl
@@ -5399,7 +5471,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:3ceb2e7d0e0b978cebb6f4ec1ed5f73f4415c92e-congress-trading-shared@AI-Fle
  et-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T063114Z
 DTEND:20261126T065114Z
 SUMMARY:[congress-trading-shared] docs: PR titles begin with the compact le
@@ -5416,7 +5488,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:f1e31093b6e3bdd8747f5a9a65bed1aa964a8437-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T063105Z
 DTEND:20261126T065105Z
 SUMMARY:[Clutch] docs: PR titles begin with the compact lettered fleet head
@@ -5432,7 +5504,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:1c47c95b821e56014d8a79f01bfa5d0662f47370-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T063057Z
 DTEND:20261126T065057Z
 SUMMARY:[codecaps] docs: PR titles begin with the compact lettered fleet he
@@ -5449,7 +5521,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:8f50b5b5d51fef20c076a67cfef075a9d65c2409-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T063049Z
 DTEND:20261126T070049Z
 SUMMARY:[ContactLogo] [ZC:   RR.3.S] PR titles begin with the compact
@@ -5465,7 +5537,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:c250dbfdc156875f04f78a35a9be6d5b901665fd-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T063042Z
 DTEND:20261126T065042Z
 SUMMARY:[DealDex] docs: PR titles begin with the compact lettered fleet hea
@@ -5481,7 +5553,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:5d725b8253d6425646814d02caa1cacda5b465f1-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T063033Z
 DTEND:20261126T065033Z
 SUMMARY:[FleetLink] docs: PR titles begin with the compact lettered fleet h
@@ -5497,7 +5569,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:002210307655394beffa3bf22fecfa715fb9ffb2-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T063019Z
 DTEND:20261126T065019Z
 SUMMARY:[HogHunter] docs: PR titles begin with the compact lettered fleet h
@@ -5514,7 +5586,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d882bc6b9fe0c7c8b6a99d09ebc999b706a7fb36-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T063010Z
 DTEND:20261126T065010Z
 SUMMARY:[Personal-Site] docs: PR titles begin with the compact lettered fle
@@ -5532,7 +5604,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:7f82b6bcf6219c5cd00d2808a75e844f5fc8a21f-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T062959Z
 DTEND:20261126T064959Z
 SUMMARY:[Simple-With-Us] docs: PR titles begin with the compact lettered fl
@@ -5550,7 +5622,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:0b3201a209ef8b448d1282a7a4de13417007021e-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T062950Z
 DTEND:20261126T065950Z
 SUMMARY:[Usage-Monitor] [ZC:   RR.3.S] PR titles begin with the compa
@@ -5567,7 +5639,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:b47d30f94bf3879edc99225fce9f0de132a9bad0-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T061943Z
 DTEND:20261126T064943Z
 SUMMARY:[Clutch] [MM:   OO.3.S] Key The Phone's Activity And Thread L
@@ -5583,7 +5655,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:a17a661066c97031ee2976067bc6ea6019e63246-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T055823Z
 DTEND:20261126T062823Z
 SUMMARY:[Clutch] [WISE] Muse: prefer steering-capable adapter in auto mode\
@@ -5599,7 +5671,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:2eae594cb94d84c917736339810662181970da63-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T045923Z
 DTEND:20261126T052923Z
 SUMMARY:[Clutch] [MC] Bound The Mapped Loopback Hextets And Word (#336)
@@ -5614,7 +5686,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:51f91eeaee46f3071abb2e2ae7fc2dfd63beea77-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T045515Z
 DTEND:20261126T052515Z
 SUMMARY:[Clutch] [MC] Require Exactly Two Hextets In The Mapped Loopback Ga
@@ -5630,7 +5702,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:d3619641f94442e02a56feac8647d8c929c45848-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T044950Z
 DTEND:20261126T051950Z
 SUMMARY:[Clutch] [MC] Rescue The Uncommitted UI Slice From The Integration 
@@ -5647,7 +5719,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:00ddd92a486487d876c877436674856719edee4b-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T041106Z
 DTEND:20261126T044106Z
 SUMMARY:[Congress.Trade] [ECHO] Add Congress.Trade logo to top of README (#
@@ -5663,7 +5735,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:da30883a81b57cf49db8b6bce7fb8c3575f9b2b8-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T040834Z
 DTEND:20261126T043834Z
 SUMMARY:[codecaps] [ECHO] Add CodeCaps logo to top of README (#557)
@@ -5678,7 +5750,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:bc99d11ae278198fa590b10a8a41a6c96e1a67e8-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T035422Z
 DTEND:20261126T042422Z
 SUMMARY:[HogHunter] Add HogHunter logo to top of README (#399)
@@ -5694,7 +5766,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:c59ab5cadc6a7206691703ff12a4f6db4610e397-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T031722Z
 DTEND:20261126T034722Z
 SUMMARY:[Usage-Monitor] Add Usage Monitor logo to top of README (#2092)
@@ -5710,7 +5782,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:79ceadd47fa16d0d437cdd3a72f4e424a0ba4f44-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T030752Z
 DTEND:20261126T033752Z
 SUMMARY:[ContactLogo] Add ContactLogo logo to top of README (#350)
@@ -5725,7 +5797,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:0886a64dc3e7338060c62f26be4f7797d4983de0-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T030140Z
 DTEND:20261126T033140Z
 SUMMARY:[Clutch] [JET] Keep Clutch host and tool controls visible in previe
@@ -5741,7 +5813,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:60a789754a835f12dcea6e3257d57fbba238427f-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T025553Z
 DTEND:20261126T032553Z
 SUMMARY:[FleetLink] Add FleetLink logo to top of README (#223)
@@ -5756,7 +5828,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:5924a09d309e33a4eaecd0b6b781939b0d9262a8-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T025438Z
 DTEND:20261126T032438Z
 SUMMARY:[Clutch] Add Clutch logo to top of README (#332)
@@ -5772,7 +5844,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:347f783d22e52c6a10a8cd8252062f31dacd1dfb-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T025320Z
 DTEND:20261126T032320Z
 SUMMARY:[Simple-With-Us] Add Simple With Us logo to top of README (#117)
@@ -5787,7 +5859,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:7ecc63d1db09914f3d0ed7cf61f678bea38030d0-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T025126Z
 DTEND:20261126T032126Z
 SUMMARY:[DealDex] Add DealDex logo to top of README (#611)
@@ -5803,7 +5875,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:8b071545109dd5a03a71439b44e3834112fac01f-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T024933Z
 DTEND:20261126T031933Z
 SUMMARY:[Personal-Site] Add personal site logo to top of README (#304)
@@ -5819,7 +5891,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:1f0d28ed475802fe5cdbd85d92f1ba0966adf9ee-congress-trading-shared@AI-Fle
  et-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T024836Z
 DTEND:20261126T031836Z
 SUMMARY:[congress-trading-shared] Add Simple With Us logo to top of README 
@@ -5835,7 +5907,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fecfdb3837af4363f090d818b040e30a8d5f8eb6-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T024650Z
 DTEND:20261126T031650Z
 SUMMARY:[codecaps] [MC:   NN.1.S] Add OpenCode Go\, endpoint plugins\
@@ -5852,7 +5924,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:9f26ee1c66c3f4f6a9ad85f973878974fc6b9eb3-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T024615Z
 DTEND:20261126T031615Z
 SUMMARY:[Clutch] [MC] Require The Bracketed Session Header In PR Headings (
@@ -5868,7 +5940,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:ee69a9a93363d6c68566bf8f1316a6274c226cf2-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T023723Z
 DTEND:20261126T030723Z
 SUMMARY:[Clutch] [JET] Let Clutch Projects Span Hosts And Coding Tools (#32
@@ -5885,7 +5957,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:f43d411fb126fa09435fc43b5ace1177399656e1-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T022825Z
 DTEND:20261126T025825Z
 SUMMARY:[Congress.Trade] [ROB] Slow-retry filings whose PDF is not yet publ
@@ -5903,7 +5975,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:54d1accbb7e9de53f465c6b6722f39d30fd06ed5-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T021053Z
 DTEND:20261126T024053Z
 SUMMARY:[Congress.Trade] [ROB] [CT\, MA] Model Updates: Bakeoff Candidates 
@@ -5921,7 +5993,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:704fc04ddc3742045a68721aada825cd61d3e25e-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261126T015658Z
 DTEND:20261126T022658Z
 SUMMARY:[Congress.Trade] [JET] Show politician portraits in Committee Secto
@@ -5937,7 +6009,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:440018e9f4cafda439fda76bc26ec43b7f9ce4b5-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T223206Z
 DTEND:20261125T230206Z
 SUMMARY:[Clutch] [MM:    OO.3.S] Give The Phone A Live Activity\, A L
@@ -5954,7 +6026,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:0ba5565170fb7c98942e1392d8ed559ce3164952-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T211344Z
 DTEND:20261125T214344Z
 SUMMARY:[HogHunter] [MM] Overview summary grows with the window (Grow decis
@@ -5970,7 +6042,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:d5e012adcae259aba57116fd0156d9d2b013f5f9-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T201438Z
 DTEND:20261125T204438Z
 SUMMARY:[Clutch] [MC] Report A Tokenless Launch URL Instead Of Crashing (C-
@@ -5986,7 +6058,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:0b5d7917260e3f645908b4773cbe6e02cf0e07e8-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T200702Z
 DTEND:20261125T203702Z
 SUMMARY:[Clutch] [MC] Name The Muse Code Seat In AGENTS.md (#322)
@@ -6001,7 +6073,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:0766da756271193cce30f2fb87aaeb5034ea1ebb-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T171409Z
 DTEND:20261125T174409Z
 SUMMARY:[Clutch] [CLAUDE] Start Z Code through the zcode-acp-server bridge 
@@ -6018,7 +6090,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:6dc0b8b31298357555303985fc5e2124c99ea90a-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T144325Z
 DTEND:20261125T151325Z
 SUMMARY:[Usage-Monitor] collectors: resolve the scoped grant before the env
@@ -6035,7 +6107,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:572688adbd1b028fc4c76662aae34d0f982b3a8c-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T081555Z
 DTEND:20261125T084555Z
 SUMMARY:[HogHunter] [CLAUDE] Stop cron-tracking the auto-merge sweep and de
@@ -6053,7 +6125,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:15c37aeda1a33412ab3d0c087cf8ce6db2e6572a-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T073729Z
 DTEND:20261125T080729Z
 SUMMARY:[Congress.Trade] [WISE] iOS: conflict faces\, Trades tab header pag
@@ -6070,7 +6142,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:e48d202b73b669b1267d1b9bbaa8e2d4df770acd-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T073341Z
 DTEND:20261125T080341Z
 SUMMARY:[FleetLink] [WISE] Ship every iOS build to the external TestFlight 
@@ -6088,7 +6160,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:b2f4ed5d00b2cd029fda3004baa7c04c942bd92a-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T073144Z
 DTEND:20261125T080144Z
 SUMMARY:[ContactLogo] [CLAUDE] Stop cron-tracking the auto-merge sweep and 
@@ -6105,7 +6177,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:0cb466bb19e43875a9c522ff446f6d36e75c1b69-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T072905Z
 DTEND:20261125T075905Z
 SUMMARY:[DealDex] [CLAUDE] Stop cron-tracking the auto-merge sweep and debo
@@ -6122,7 +6194,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:c6124db5eb13f09e5bbea966326250539c3866c5-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T072612Z
 DTEND:20261125T075612Z
 SUMMARY:[codecaps] [JET] Monitor Alibaba Coding Plan for Qwen Code (#555)
@@ -6138,7 +6210,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:19dc3aa100d349f95f6b58ca2e87bffebb3d2e3f-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T070209Z
 DTEND:20261125T073209Z
 SUMMARY:[Usage-Monitor] [CODEX:   EE.1.S] Do Not Merge: Use Synced AS
@@ -6154,7 +6226,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:e22cfdeb7ae928ed4e9bc45cc48e0e5645ae3c49-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T061821Z
 DTEND:20261125T064821Z
 SUMMARY:[codecaps] [JET] Add Alibaba and Xiaomi MiMo Token Plan quota reade
@@ -6170,7 +6242,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:122ddc6492d489bfcea71b577c6d7eeb72aee728-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T055432Z
 DTEND:20261125T062432Z
 SUMMARY:[codecaps] [CLAUDE] Stop cron-tracking the auto-merge sweep and deb
@@ -6188,7 +6260,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:5839b6fba6a5b84c4dc9e7bcdcf454cc9b6f70da-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T045937Z
 DTEND:20261125T052937Z
 SUMMARY:[Congress.Trade] [ROB] Senate First-Seen Counter On The Fetcher Hea
@@ -6205,7 +6277,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:81eb9cbd8e2aca67092bb535ab574376617e40d5-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T042313Z
 DTEND:20261125T045313Z
 SUMMARY:[Usage-Monitor] [WISE] Every iOS build reaches the external TestFli
@@ -6222,7 +6294,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:ace2752734183e7ebc7908e1b256b3e0ad91fc5b-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T041225Z
 DTEND:20261125T044225Z
 SUMMARY:[codecaps] [WISE] Every iOS build reaches the external TestFlight g
@@ -6239,7 +6311,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:94202648fd273ec1044b5ca778e97b57faf69926-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T040039Z
 DTEND:20261125T043039Z
 SUMMARY:[ContactLogo] [WISE] Every iOS build reaches the external TestFligh
@@ -6256,7 +6328,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:2fc840ad8c3fa2a45dc98bee887ee5bb41750686-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T040032Z
 DTEND:20261125T043032Z
 SUMMARY:[DealDex] [WISE] Every iOS build reaches the external TestFlight gr
@@ -6272,7 +6344,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:424846354a16233fae94eebd29a6198b2592c0ef-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T030506Z
 DTEND:20261125T033506Z
 SUMMARY:[Clutch] [MA] Replace Legacy Gemini Flash/Pro Discriminators With G
@@ -6288,7 +6360,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:c6ffe28051ce612537eb4df2bf1a994ba1201236-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261125T010516Z
 DTEND:20261125T013516Z
 SUMMARY:[codecaps] [WISE] Draw the iOS usage bar pacing marker and track li
@@ -6304,7 +6376,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:3d79aa116a2438ed53e7d4a9aaf3d4470a29cb53-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T232754Z
 DTEND:20261124T235754Z
 SUMMARY:[HogHunter] [WISE] Show the server in the iPhone Overview\, not onl
@@ -6320,7 +6392,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:4ae366ff393f58457a2882ac4346703bdb90f2e9-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T221128Z
 DTEND:20261124T224128Z
 SUMMARY:[HogHunter] [WISE] Show the server beside the Mac in the iPhone wid
@@ -6337,7 +6409,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:c538855f94c2beec1342b6d2ea23c749f368808e-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T202542Z
 DTEND:20261124T205542Z
 SUMMARY:[Usage-Monitor] Update non-major dependencies (#2087)
@@ -6352,7 +6424,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:39dd5ba37ef42b0e76ae54497f9454f4b253dc81-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T202418Z
 DTEND:20261124T205418Z
 SUMMARY:[codecaps] [WISE] Keep Antigravity Gemini and Third-Party windows i
@@ -6370,7 +6442,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:b8b8af4f1fd8ecaf7ab6f050725c484cd902f1c6-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T201705Z
 DTEND:20261124T203705Z
 SUMMARY:[Personal-Site] chore: update static mirror of live site 2026-11-24
@@ -6386,7 +6458,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:55af9826ba9b7dd2ea12e94ff8b907a13c74b014-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T201700Z
 DTEND:20261124T204700Z
 SUMMARY:[DealDex] Update non-major dependencies (#607)
@@ -6401,7 +6473,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:bd3a5ae4297a4bfe33e392f97c40cbd9e8ae8cb3-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T172516Z
 DTEND:20261124T175516Z
 SUMMARY:[Clutch] [ROB] Retire MiniMax-M3 From Every Clutch Catalog (M3.1 On
@@ -6417,7 +6489,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:e555af0fd096dade1851626df011fbb3cb3460c5-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T112410Z
 DTEND:20261124T115410Z
 SUMMARY:[HogHunter] [MM:   SS.4.M] Ship the reclaim floors\, make the
@@ -6434,7 +6506,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:f09e94c4e0edb927e8c5cc7eceff23d6cf5acc60-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T102740Z
 DTEND:20261124T105740Z
 SUMMARY:[codecaps] Update non-major dependencies to v9.35.0 (#547)
@@ -6449,7 +6521,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:6ae121700e985334ca8b82712d730ef6a766d840-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T090252Z
 DTEND:20261124T093252Z
 SUMMARY:[HogHunter] [ZC:   CC.2.M] Surface large /private/tmp trees a
@@ -6466,7 +6538,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:b76fe29a026992740b50f2803035addf7fe1d67b-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T083557Z
 DTEND:20261124T090557Z
 SUMMARY:[codecaps] [ZC] Per-platform dashboard display toggles (#549)
@@ -6481,7 +6553,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:bc506f51a73f149d3a0fe5d9785068f17e753cda-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T082735Z
 DTEND:20261124T085735Z
 SUMMARY:[Clutch] [MINIMAX] [MM] Make A Permission Acknowledgment Clear Only
@@ -6498,7 +6570,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:4423c99c6a8e5b2ba04e66decf9105952d8a8116-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T072941Z
 DTEND:20261124T075941Z
 SUMMARY:[HogHunter] [MC] Disk overhaul: HOGHUNTER-5 hang copies\, fleet-ext
@@ -6515,7 +6587,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:b7624c8964ceec4ab9b4c320b10feff9ca83ebc5-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T072036Z
 DTEND:20261124T075036Z
 SUMMARY:[Clutch] [MM:  YY.4.S] (#315)
@@ -6531,7 +6603,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:93ef7a46cbe1e3daf1008920fa7072df02e4b9e7-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T071858Z
 DTEND:20261124T074858Z
 SUMMARY:[Congress.Trade] Update non-major dependencies (#3198)
@@ -6546,7 +6618,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:b7533bf5f759e940c9b41041c5f8623b0d29cc66-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T070452Z
 DTEND:20261124T073452Z
 SUMMARY:[HogHunter] [ZC] Capture app screenshots: realistic deadline plus o
@@ -6562,7 +6634,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:037c5d011d769bac1a97928470313542d94b422c-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T063547Z
 DTEND:20261124T070547Z
 SUMMARY:[HogHunter] [AG] Tighten hoghunter-clean pruning for agent caches\,
@@ -6580,7 +6652,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:91d2847ec70022eaebba2e97c4217fb27aa6e747-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T063538Z
 DTEND:20261124T065538Z
 SUMMARY:[Personal-Site] chore: update static mirror of live site 2026-11-23
@@ -6597,7 +6669,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:2c5a94470a6cebc7192f8f62a2f3bfd94c98f44a-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T061852Z
 DTEND:20261124T064852Z
 SUMMARY:[Congress.Trade] [ZC] Ship Congress.Trade from the 1.1.3 train (#32
@@ -6614,7 +6686,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d19f0c38d26d660ca55e8d5e7a40a900827bdbcf-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T060549Z
 DTEND:20261124T063549Z
 SUMMARY:[Usage-Monitor] [ZC] Docs audit: align docs with current code (2026
@@ -6631,7 +6703,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:6ec6fc68cca4aabd79daabd077ed67eaacf70ed4-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T054032Z
 DTEND:20261124T061032Z
 SUMMARY:[ContactLogo] [ZC] Docs audit: align docs with current code (2026-1
@@ -6647,7 +6719,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:51e3653528593e225f3aa76ae557dadd8a8b20c9-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T053445Z
 DTEND:20261124T060445Z
 SUMMARY:[codecaps] [ZC] Docs audit: align docs with current code (2026-11-2
@@ -6663,7 +6735,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:4745cd829dc09c938178a53b2b3bb952793bd2ea-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T053434Z
 DTEND:20261124T060434Z
 SUMMARY:[HogHunter] [ZC] Docs audit: align docs with current code (2026-11-
@@ -6679,7 +6751,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:dd23f7992afdd9876f5e705755d0422a8f19efe8-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T053426Z
 DTEND:20261124T060426Z
 SUMMARY:[Clutch] [ZC] Docs audit: align docs with current code (2026-11-23)
@@ -6696,7 +6768,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:5da5f313e7480cff1d78b41f93451950890ce355-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T053410Z
 DTEND:20261124T060410Z
 SUMMARY:[Personal-Site] [ZC] Docs audit: align docs with current code (2026
@@ -6712,7 +6784,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:5cddfd64ae9e56cfa675173a8a0ab273cd6fec0f-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T053349Z
 DTEND:20261124T060349Z
 SUMMARY:[DealDex] [ZC] Docs audit: align docs with current code (2026-11-23
@@ -6728,7 +6800,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:d93cc2dad4f16098ca59e2ce87a88b34335dbf6d-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T053332Z
 DTEND:20261124T060332Z
 SUMMARY:[FleetLink] [ZC] Docs audit: align docs with current code (2026-11-
@@ -6745,7 +6817,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:6510cc59e7500202610c1c9a2e4b49a4d1f153d6-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T053308Z
 DTEND:20261124T060308Z
 SUMMARY:[Congress.Trade] [ZC] Docs audit: align docs with current code (202
@@ -6762,7 +6834,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:125af92a22ec8c02b0f88b4b9a1ca48a2325e31a-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T032741Z
 DTEND:20261124T035741Z
 SUMMARY:[Usage-Monitor] [WISE] fix(muse-code): read quota via muse usage --
@@ -6779,7 +6851,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:3dcbc33fd6e93f93716dbd881a3d44e974088e25-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T012153Z
 DTEND:20261124T015153Z
 SUMMARY:[HogHunter] [ZC] Sweep integration-tree build caches under xcode-sc
@@ -6794,25 +6866,9 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:f0740f7736323a91ef8092d5061502acbb270b3b-Clutch@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261124T010614Z
-DTEND:20261124T013614Z
-SUMMARY:[Clutch] Record That The Approval Notification Got Its Deny And Its
-  Deep Link (#317)
-DESCRIPTION:Repo: Clutch\nCommit: f0740f77\nRecord That The Approval Notifi
- cation Got Its Deny And Its Deep Link (#317)\nhttps://github.com/Simple-Wi
- th-Us/Clutch/commit/f0740f7736323a91ef8092d5061502acbb270b3b
-URL:https://github.com/Simple-With-Us/Clutch/commit/f0740f7736323a91ef8092d
- 5061502acbb270b3b
-CATEGORIES:Clutch,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:507cdd1c059ff75f3723267ee5f5bc9c8e51ccc5-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261124T004850Z
 DTEND:20261124T012350Z
 SUMMARY:[Personal-Site] fix(site): sync package-lock nf3 entry to the 0.4.3
@@ -6829,7 +6885,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:c2748db9d5e5d314ff288e674340509e245128ca-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261123T112557Z
 DTEND:20261123T115557Z
 SUMMARY:[ContactLogo] Update non-major dependencies (#346)
@@ -6845,7 +6901,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:4d2085805a658d0b128f34bca59331616fdbc12d-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261123T094547Z
 DTEND:20261123T100547Z
 SUMMARY:[Personal-Site] chore(deps): update non-major dependencies (#299)
@@ -6860,7 +6916,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:0e5d426ae575cdd70e56ae5fda28c093f5fc169f-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261123T093902Z
 DTEND:20261123T100902Z
 SUMMARY:[HogHunter] Report the bytes a reclaim freed when the tick's budget
@@ -6876,7 +6932,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:5949df561149b4743b7b609eb0686d50804a5ee5-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261123T080816Z
 DTEND:20261123T084316Z
 SUMMARY:[HogHunter] Fix the reclaim engine scan livelock: remember where a 
@@ -6894,7 +6950,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:c8dc5aa0f714746113a2ad8d6afd831e04176476-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261122T150555Z
 DTEND:20261122T153555Z
 SUMMARY:[Usage-Monitor] ops: watchdog heartbeat token reads the login keych
@@ -6911,7 +6967,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:71ef86c930e7272231aedf30ba64332bdff58635-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261122T150256Z
 DTEND:20261122T153256Z
 SUMMARY:[DealDex] [ECHO] Restore gated merge-service automation and rearm s
@@ -6927,7 +6983,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:d61604b280519a905b995ebc9d6b860c67ded775-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261122T143043Z
 DTEND:20261122T150043Z
 SUMMARY:[codecaps] [ECHO] Restore gated merge-service automation and rearm 
@@ -6944,7 +7000,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:b81c1c1b8bb4daa9454260c5eb7a04f2731e4943-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261122T142942Z
 DTEND:20261122T144942Z
 SUMMARY:[Usage-Monitor] chore(ci): unred main - allowlist unfixable picomat
@@ -6962,7 +7018,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:301f0978a6a8b2a394cb8d28d3b69f5a8251ddea-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261122T142903Z
 DTEND:20261122T150403Z
 SUMMARY:[Usage-Monitor] fix(deps): scope the effect v4 override away from @
@@ -6979,7 +7035,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:78f945ef4318bf19abafa5baac28ac63ead396ac-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261122T130647Z
 DTEND:20261122T132647Z
 SUMMARY:[Personal-Site] chore: update static mirror of live site 2026-11-21
@@ -6994,7 +7050,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:a7d3af652b1e6c244a1376113f853479448b5cd6-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261122T122816Z
 DTEND:20261122T125816Z
 SUMMARY:[DealDex] Update non-major dependencies (#604)
@@ -7009,7 +7065,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:663d7ebecb1ce4efb1ee0aedf0cbd9fc79b19b3a-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261122T052238Z
 DTEND:20261122T055238Z
 SUMMARY:[codecaps] [ROB] [MA] CC-219: WidgetKit gallery contract — declin
@@ -7026,7 +7082,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:b6b910e47c58429a3348a9dbfc948f0fe8c1ee72-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261122T030916Z
 DTEND:20261122T033916Z
 SUMMARY:[codecaps] [ROB] fix(quota): renew Claude Code's saved login direct
@@ -7043,7 +7099,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:57bb95b948ddf977dc4434fd3f856fc192694bc9-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261122T030133Z
 DTEND:20261122T033133Z
 SUMMARY:[codecaps] [ROB] CC-219: Create The App Group Container In The Widg
@@ -7060,7 +7116,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e2ff91c5dbd308ba444c182e58aabbeebc72bed5-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261122T003303Z
 DTEND:20261122T010303Z
 SUMMARY:[Usage-Monitor] Salvage commit: in-flight work preserved before the
@@ -7077,7 +7133,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:6d04bea8912a11387aa577d387e755c0af355d90-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261122T003257Z
 DTEND:20261122T010257Z
 SUMMARY:[ContactLogo] [ECHO] Restore gated merge-service automation and rea
@@ -7094,7 +7150,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:23f040617bfeaf864c8ab6a96747245fb1b86eca-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261122T000447Z
 DTEND:20261122T003447Z
 SUMMARY:[Congress.Trade] [ROB] Pin Senate Paper OCR Model to google/gemini-
@@ -7112,7 +7168,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:8a2f6e147120905bb197fee09525bc2c57758568-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261122T000404Z
 DTEND:20261122T003404Z
 SUMMARY:[Usage-Monitor] [ROB] Effective-Dated Gemini 4 Argon/Carbon Pricing
@@ -7130,7 +7186,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:8e54b29d07e5e869113cf57e36a33d40d530ac5a-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T230105Z
 DTEND:20261121T233605Z
 SUMMARY:[Congress.Trade] Fix Deno entry routing through the Workers adapter
@@ -7149,7 +7205,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:3c3a72fbf353ba7285abc02870ce516fcb4dc9b7-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T143458Z
 DTEND:20261121T150458Z
 SUMMARY:[Usage-Monitor] [CODEX:   EE.1.S] Use Synced Credentials Acro
@@ -7165,7 +7221,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:884541148c4662a3f796ebb151970288d736cecb-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T135107Z
 DTEND:20261121T142107Z
 SUMMARY:[HogHunter] [ECHO] Verify exact external TestFlight readiness witho
@@ -7181,7 +7237,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:d448915fae14028041942ccf88d2a819d6a61b65-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T132626Z
 DTEND:20261121T135626Z
 SUMMARY:[HogHunter] [WISE] HH-232 Small yellow caution mark on rows at 100%
@@ -7197,7 +7253,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:6c94a173e30d54bdefe1ee305ea7c2844a634650-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T114349Z
 DTEND:20261121T121849Z
 SUMMARY:[codecaps] fix(companion): Mac-first main screen\, tighter cards\, 
@@ -7213,7 +7269,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:c1190ba8948b20b1400697e4cdfc82a1ecead6cf-HogHunter@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T092337Z
 DTEND:20261121T095337Z
 SUMMARY:[HogHunter] [WISE] HH-231 Every number reads in black\, severity co
@@ -7230,7 +7286,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:adf5c6b683a2a43eb01e06ab73ed1be14e5ba5f2-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T084519Z
 DTEND:20261121T091519Z
 SUMMARY:[codecaps] CC-219: diagnose App Group container absence in widget h
@@ -7247,7 +7303,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:6a651e447cbce038b157ce7586c34c83df29c77e-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T084430Z
 DTEND:20261121T091430Z
 SUMMARY:[Usage-Monitor] [CODEX:   EE.1.S] Use Muse Code’s Existing 
@@ -7264,7 +7320,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:46e745199b6f7b58c687539499ad5f2fbe2520c7-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T082928Z
 DTEND:20261121T090428Z
 SUMMARY:[FleetLink] fix(auto-merge): require the default branch for workflo
@@ -7281,7 +7337,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:82c13603666543973e2df6835d8e0fac0e039570-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T082909Z
 DTEND:20261121T090409Z
 SUMMARY:[Simple-With-Us] fix(auto-merge): require the default branch for wo
@@ -7299,7 +7355,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:619eaf4324fe8280de73a84cdb7dd6ff00aa9508-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T082818Z
 DTEND:20261121T090318Z
 SUMMARY:[Personal-Site] fix(auto-merge): require the default branch for wor
@@ -7317,7 +7373,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:eb9712993fd0ceaa713812d62d3b14ecd40e816f-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T081226Z
 DTEND:20261121T083226Z
 SUMMARY:[Usage-Monitor] docs(observability): server collector recovery audi
@@ -7334,7 +7390,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e40b5ede9a1514449891dc75ffc5725a6664eba6-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T080116Z
 DTEND:20261121T083116Z
 SUMMARY:[Simple-With-Us] [GB-FIXER] fix(auto-merge): drop pull_request_revi
@@ -7352,7 +7408,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e326bff6d86a4ce2f3588a1f0cb8e8786ef121b9-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T075832Z
 DTEND:20261121T082832Z
 SUMMARY:[Personal-Site] [ECHO] Restore gated merge-service automation and r
@@ -7368,7 +7424,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:e1dfb232172e5cc01bbaf12ccf05767711d511d0-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T075828Z
 DTEND:20261121T082828Z
 SUMMARY:[FleetLink] [ECHO] Restore gated merge-service automation and rearm
@@ -7384,7 +7440,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:1f3aeb532fe5d477d0ca94828529b2571991e08d-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T073051Z
 DTEND:20261121T080051Z
 SUMMARY:[codecaps] [CODEX:   GK.2.S] Align GitHub PR Header Scope (Re
@@ -7401,7 +7457,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:a872833486e1acb68186ea106859a7e73ac45b1b-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T071721Z
 DTEND:20261121T074721Z
 SUMMARY:[Congress.Trade] [CODEX:   GK.2.S] Align Header Scope With Me
@@ -7418,7 +7474,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:2be63e7c99b5891e89333cefc7ef5a3748288c7e-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T065335Z
 DTEND:20261121T072335Z
 SUMMARY:[codecaps] [CODEX] Match iPhone Quota Rows And Shared-Pool Indicato
@@ -7434,7 +7490,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:2cd4af4505e9bad17dee19939537962ecff1458c-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T064306Z
 DTEND:20261121T071806Z
 SUMMARY:[codecaps] fix: get main green after #532 (CC-236) (#542)
@@ -7450,7 +7506,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:bb174c11c34335e6e7abb64e2527dbd1dcc5ab4c-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T063658Z
 DTEND:20261121T070658Z
 SUMMARY:[Personal-Site] [CODEX:   GG.1.S] Clarify PR Header Scope (#2
@@ -7466,7 +7522,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:bc421e4ecc7889eedcf47841cd69fdad5dec33e8-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T063648Z
 DTEND:20261121T070648Z
 SUMMARY:[DealDex] [CODEX:   GG.1.S] Clarify PR Header Scope (#598)
@@ -7482,7 +7538,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:4b61fcc5a05f3c57096d2da7d3e18aa42ad061c2-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T063643Z
 DTEND:20261121T070643Z
 SUMMARY:[Usage-Monitor] [CODEX:   GG.1.S] Clarify PR Header Scope (#2
@@ -7499,7 +7555,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:344cc79ba91d11e866bf1bbfeab79e9f540757bb-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T063638Z
 DTEND:20261121T070638Z
 SUMMARY:[Simple-With-Us] [CODEX:   GG.1.S] Clarify PR Header Scope (#
@@ -7516,7 +7572,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e4dc8446627537579479493972e3c8eed0730e3b-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T063634Z
 DTEND:20261121T070634Z
 SUMMARY:[ContactLogo] [CODEX:   GG.1.S] Clarify PR Header Scope (#343
@@ -7532,7 +7588,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:54766ee28466f647e6cf0a0ee8a7cd33168699d8-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T063629Z
 DTEND:20261121T070629Z
 SUMMARY:[FleetLink] [CODEX:   GG.1.S] Clarify PR Header Scope (#215)
@@ -7548,7 +7604,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d0208aa5a0f0bc09ffea72d2e478f6686b4381da-congress-trading-shared@AI-Fle
  et-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T063130Z
 DTEND:20261121T070130Z
 SUMMARY:[congress-trading-shared] [CODEX:   GG.1.S] Clarify PR Header
@@ -7564,7 +7620,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:60b6e42b8c667e449b85a4bab0d0e20eab199249-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T053105Z
 DTEND:20261121T060105Z
 SUMMARY:[codecaps] Draw One 7d Bar For The xAI Subscription Pool (#532)
@@ -7580,7 +7636,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:5b13b976694a8222b5e8aac109e4284903bfb9be-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T051833Z
 DTEND:20261121T054833Z
 SUMMARY:[Simple-With-Us] [ECHO] Restore gated merge-service automation and 
@@ -7596,7 +7652,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:aca5b87e442dc3e4976691becb4d9ef2a8787eb0-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T033232Z
 DTEND:20261121T040232Z
 SUMMARY:[codecaps] test(mac): un-stale GlanceToggle and xAI-alias assertion
@@ -7613,7 +7669,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:1d4a768c643ea6b19da4d0154b0993a32615c97c-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T024022Z
 DTEND:20261121T031022Z
 SUMMARY:[Congress.Trade] Update non-major dependencies (#3192)
@@ -7629,7 +7685,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e7c58577d3d3a5bdedea0bc4f372e51f7dff20d4-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T022627Z
 DTEND:20261121T025627Z
 SUMMARY:[Congress.Trade] billing: log refused Apple redeems (payload-free) 
@@ -7645,7 +7701,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:27cc0607d14dce546feac530bed9537180d64bd6-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T011221Z
 DTEND:20261121T014721Z
 SUMMARY:[codecaps] fix(build): revert #534 and repair #533's missed Display
@@ -7663,7 +7719,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:de814a6e4345bfba40d6ce67dceecf7be6fbebb1-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261121T000530Z
 DTEND:20261121T003530Z
 SUMMARY:[Personal-Site] start.jays.services: add the Muster M favicon (#296
@@ -7680,7 +7736,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:a2afb8922de676cc01376466acf7f1be359637a7-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261120T231023Z
 DTEND:20261120T234023Z
 SUMMARY:[Simple-With-Us] Make swu favicons transparent (drop the opaque whi
@@ -7697,7 +7753,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:bc9714a993474e3a9c4fe2c632d7842824e6fe9b-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261120T222919Z
 DTEND:20261120T224919Z
 SUMMARY:[Usage-Monitor] chore(renovate): extend shared fleet preset (weekly
@@ -7715,7 +7771,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:631af5b7865d7fcf67bc3b1b3b28d39ee8366627-Usage-Monitor@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261120T221253Z
 DTEND:20261120T224753Z
 SUMMARY:[Usage-Monitor] fix(deps): override effect to >=3.22.1 for GHSA-758
@@ -7731,7 +7787,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:82987fc257cfa5202e67baca68b8adb6b964f1f0-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261120T044351Z
 DTEND:20261120T050351Z
 SUMMARY:[codecaps] chore(renovate): extend shared fleet preset (weekly limi
@@ -7748,7 +7804,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:999e18fe255cdd804bf666a7d4e762fec39a2245-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261120T043231Z
 DTEND:20261120T050231Z
 SUMMARY:[codecaps] style(dynamic-type): body copy honors Dynamic Type (audi
@@ -7764,7 +7820,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:10b675acb38f8522dc0bddf7d9645a41f7672ca4-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261120T042953Z
 DTEND:20261120T050453Z
 SUMMARY:[codecaps] fix(pip): a resize corner the owner can actually grab (f
@@ -7780,7 +7836,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:117546c12ea12408f32e41fe0382e4b05d85ea78-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261120T042844Z
 DTEND:20261120T045844Z
 SUMMARY:[codecaps] test(widget): run the series-normalization test on the m
@@ -7797,7 +7853,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:64ae15a19c4b7667afc1ce2a8cfc63a8e53be579-codecaps@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261120T042509Z
 DTEND:20261120T050009Z
 SUMMARY:[codecaps] fix(agent-bar): replay audit fixes #1\, #4\, #5\, #6\, #
@@ -7813,25 +7869,9 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:286a48027569baf0331718b82a9948551c88f7e3-Usage-Monitor@AI-Fleet-Coordin
- ator
-DTSTAMP:20261203T091241Z
-DTSTART:20261120T011430Z
-DTEND:20261120T014430Z
-SUMMARY:[Usage-Monitor] Update non-major dependencies (#2076)
-DESCRIPTION:Repo: Usage-Monitor\nCommit: 286a4802\nUpdate non-major depende
- ncies (#2076)\nhttps://github.com/Simple-With-Us/Usage-Monitor/commit/286a
- 48027569baf0331718b82a9948551c88f7e3
-URL:https://github.com/Simple-With-Us/Usage-Monitor/commit/286a48027569baf0
- 331718b82a9948551c88f7e3
-CATEGORIES:Usage-Monitor,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:52842c50b75f5e3674d73ee8ccdd727b332494c1-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261119T220528Z
 DTEND:20261119T222528Z
 SUMMARY:[Simple-With-Us] chore(renovate): extend shared fleet preset (weekl
@@ -7849,7 +7889,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d6543fe0af8139b2567c2ccbed623b969bfd187e-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261118T174104Z
 DTEND:20261118T180604Z
 SUMMARY:[Congress.Trade] ci: fail PRs when app/deno.lock is stale for Deno 
@@ -7866,7 +7906,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:49de7f9144a3ce6dff7345b1e63832afdbe22908-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261118T085719Z
 DTEND:20261118T092719Z
 SUMMARY:[Personal-Site] renovate: inline the fleet weekly-limits policy fro
@@ -7884,7 +7924,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:d21e27bfe55c6d2ca2ce4552d859f39164a1de02-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261118T085712Z
 DTEND:20261118T092712Z
 SUMMARY:[DealDex] renovate: drop AFC root extends\; inline the fleet weekly
@@ -7901,7 +7941,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:4d0e9966aea7bb559efb477e6db50c548d017d32-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261118T080612Z
 DTEND:20261118T082612Z
 SUMMARY:[Personal-Site] chore(renovate): extend shared fleet preset (weekly
@@ -7919,7 +7959,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:679a6f1ed30cd3d29ff73a16811a6d642862f3d0-congress-trading-shared@AI-Fle
  et-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261118T080106Z
 DTEND:20261118T082106Z
 SUMMARY:[congress-trading-shared] chore(renovate): extend shared fleet pres
@@ -7937,7 +7977,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:4d4f7af1394912f7378cb6aa04bfbc21433ab914-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261118T075902Z
 DTEND:20261118T081902Z
 SUMMARY:[ContactLogo] chore(renovate): extend shared fleet preset (weekly l
@@ -7954,7 +7994,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:28d60f1a0f3a3f9a5ae7a918f03dea1361396ac3-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261118T075857Z
 DTEND:20261118T081857Z
 SUMMARY:[DealDex] chore(renovate): extend shared fleet preset (weekly limit
@@ -7971,7 +8011,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:4f3e97d47e85bc427b49d890d633bf61ea9ee78c-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261118T075842Z
 DTEND:20261118T081842Z
 SUMMARY:[ContactLogo] chore(deps): update non-major dependencies (#324)
@@ -7985,25 +8025,9 @@ STATUS:CONFIRMED
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:3098a2d64665fda630383fcbee757f5b599376b2-Usage-Monitor@AI-Fleet-Coordin
- ator
-DTSTAMP:20261203T091241Z
-DTSTART:20261118T075813Z
-DTEND:20261118T082813Z
-SUMMARY:[Usage-Monitor] Update non-major dependencies (#2074)
-DESCRIPTION:Repo: Usage-Monitor\nCommit: 3098a2d6\nUpdate non-major depende
- ncies (#2074)\nhttps://github.com/Simple-With-Us/Usage-Monitor/commit/3098
- a2d64665fda630383fcbee757f5b599376b2
-URL:https://github.com/Simple-With-Us/Usage-Monitor/commit/3098a2d64665fda6
- 30383fcbee757f5b599376b2
-CATEGORIES:Usage-Monitor,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:fb8474c995235892afaa1761394f9c33dd7cfad5-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261118T075641Z
 DTEND:20261118T081641Z
 SUMMARY:[Congress.Trade] chore(renovate): extend shared fleet preset and pi
@@ -8020,7 +8044,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:a59c3db2f8f22a46f23a526debdf782efd0b9a0f-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261117T191355Z
 DTEND:20261117T194355Z
 SUMMARY:[FleetLink] deploy: run retired-secret cleanup in every secrets mod
@@ -8036,7 +8060,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:befa4fe23c98ca11308bdbe5e392ebd883ec9339-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261117T133813Z
 DTEND:20261117T140813Z
 SUMMARY:[DealDex] Update non-major dependencies (#603)
@@ -8052,7 +8076,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:18e034a5749250bc55e29c80e7fcafb19a121519-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261117T021957Z
 DTEND:20261117T024957Z
 SUMMARY:[Congress.Trade] proxyFetch: bound the proxy fallback too\, and mak
@@ -8070,7 +8094,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:6aa49fada65e212ff1af69fd6fbdb98ef2624646-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261117T015646Z
 DTEND:20261117T022646Z
 SUMMARY:[Congress.Trade] ProxyFetch: Bound The Direct Attempt And Preserve 
@@ -8087,7 +8111,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:4ee2f958e27eed0123c3019151de961be3da1472-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261117T010418Z
 DTEND:20261117T013418Z
 SUMMARY:[Congress.Trade] fetcher: House and OGE document downloads go direc
@@ -8105,7 +8129,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:3ff443c839d708ae780601271514e74ac0d7c787-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261117T004831Z
 DTEND:20261117T011831Z
 SUMMARY:[Congress.Trade] Update non-major dependencies (#3187)
@@ -8120,7 +8144,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:d7eeba95938fc938c23ffd7203d2453529bf9346-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261116T230613Z
 DTEND:20261116T233613Z
 SUMMARY:[DealDex] Update non-major dependencies (#601)
@@ -8136,7 +8160,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:cbfae21bd2b1d8239efd7ed491c3de2b2f9a4a70-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261116T222204Z
 DTEND:20261116T225204Z
 SUMMARY:[Congress.Trade] Regenerate app/deno.lock so Coolify's deno install
@@ -8154,7 +8178,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:b16401b8496da1ce712b20bafab09dd8159d098e-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261116T215450Z
 DTEND:20261116T222450Z
 SUMMARY:[Congress.Trade] Update non-major dependencies (#3184)
@@ -8169,7 +8193,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:d18fc0d5929b5babfd2ebf27c941bd9cd38b87d7-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261116T103900Z
 DTEND:20261116T105900Z
 SUMMARY:[FleetLink] Docs: retire FLEET_ADMIN_SECRET in the fleetlink skill 
@@ -8185,7 +8209,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:985e79387fca7eb0cebdf5be5457395eba9d9cb3-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261116T102246Z
 DTEND:20261116T105246Z
 SUMMARY:[FleetLink] Deploy: stop publishing and explicitly delete the retir
@@ -8203,7 +8227,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e67ac9a385a7a349d449b4610008098e0a269aa3-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261116T082140Z
 DTEND:20261116T085140Z
 SUMMARY:[Congress.Trade] Update non-major dependencies (#3182)
@@ -8219,7 +8243,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:42615e5ea043956500153b3637720d38f3fb518c-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261116T075853Z
 DTEND:20261116T082853Z
 SUMMARY:[Congress.Trade] Update dependency typescript to v6 (#3180)
@@ -8235,7 +8259,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d76ec4fda22920070e2fd642d223d2646eed43ac-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261116T072147Z
 DTEND:20261116T075147Z
 SUMMARY:[Congress.Trade] Update non-major dependencies (#3181)
@@ -8251,7 +8275,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:ab4eb82fab5a26137768f52b759cfe6d08bac7e4-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261116T045153Z
 DTEND:20261116T052153Z
 SUMMARY:[Congress.Trade] Update non-major dependencies (#3178)
@@ -8266,7 +8290,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:c5ba0cbd16ce826e9fc69e1d3e942be7c207e7ed-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261115T173148Z
 DTEND:20261115T175148Z
 SUMMARY:[DealDex] chore(renovate): cap TypeScript shim to installed typescr
@@ -8284,7 +8308,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:6801c99300f162eb98cca7e9a3ccbc7f6a621e64-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261115T171059Z
 DTEND:20261115T173059Z
 SUMMARY:[Personal-Site] chore(renovate): cap TypeScript to installed typesc
@@ -8301,7 +8325,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:386732ca19b4eb6a6b0dcee27d0467b4580f51bc-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261115T165820Z
 DTEND:20261115T172820Z
 SUMMARY:[DealDex] Update non-major dependencies (#600)
@@ -8317,7 +8341,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:9482fb1fc445f1e144b7b7d0ef8fa9e7347d9684-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261115T161320Z
 DTEND:20261115T163320Z
 SUMMARY:[Congress.Trade] chore(renovate): keep app TypeScript inside parser
@@ -8334,7 +8358,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:63c22bb447e74e15c68f6b2fed814ba7545c04c4-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261114T161932Z
 DTEND:20261114T165432Z
 SUMMARY:[Congress.Trade] Fix Senate fetcher proxy gate health parse (#3177)
@@ -8350,7 +8374,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:db76ed117926e8b2822627eabbf105d057ad890d-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T225234Z
 DTEND:20261113T232234Z
 SUMMARY:[Congress.Trade] [CODEX:   GG.1.S  📁 CT\, AFC] Syn
@@ -8368,7 +8392,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:a2b268688c0000e1b68cb2804accd23984bbe8e8-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T222810Z
 DTEND:20261113T225810Z
 SUMMARY:[Simple-With-Us] [CODEX:   HH.1.S] Add Muster And AFC\, Resto
@@ -8385,7 +8409,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:ced8de2c95c1d8ad4d0010792315dd91dc01a0d5-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T215641Z
 DTEND:20261113T222641Z
 SUMMARY:[DealDex] [CODEX:   GG.1.S  📁 DD] Clarify Fleet Head
@@ -8402,7 +8426,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d3798608734a8c9028b4fcd1d377fbf440fd9adb-congress-trading-shared@AI-Fle
  et-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T215631Z
 DTEND:20261113T222631Z
 SUMMARY:[congress-trading-shared] [CODEX:   GG.1.S  📁 CTS] C
@@ -8420,7 +8444,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:01b8cb027bef030a1e79ab53b2869410f40f1163-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T212621Z
 DTEND:20261113T215621Z
 SUMMARY:[Personal-Site] [CODEX:   GG.1.S  📁 PS] Clarify Flee
@@ -8438,7 +8462,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e26796c4e30f19cf7aa288ebfd42f00ea1d0b55e-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T212606Z
 DTEND:20261113T215606Z
 SUMMARY:[Simple-With-Us] [CODEX:   GG.1.S  📁 SWU] Clarify Fl
@@ -8456,7 +8480,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:bb1d92f3190793d4fe00f69fdc1342da50014644-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T212552Z
 DTEND:20261113T215552Z
 SUMMARY:[ContactLogo] [CODEX:   GG.1.S  📁 CL] Clarify Fleet 
@@ -8473,7 +8497,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:bfe64dabb4475af8bdd66e11223437e97d8ee8c4-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T212536Z
 DTEND:20261113T215536Z
 SUMMARY:[FleetLink] [CODEX:   GG.1.S  📁 FL] Clarify Fleet Po
@@ -8490,7 +8514,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:7846c3e240a7a205f3d67800a67948d185ce9ab6-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T185035Z
 DTEND:20261113T192035Z
 SUMMARY:[Congress.Trade] Add Senate eFD fetcher to the repo (tools/senate-f
@@ -8507,7 +8531,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d8345a5602eec5532ab7f2d93098212398dcbb24-congress-trading-shared@AI-Fle
  et-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T172046Z
 DTEND:20261113T175046Z
 SUMMARY:[congress-trading-shared] [CODEX:   GG.1.S  📁 CTS] d
@@ -8525,7 +8549,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:3677853e087f0be547934a6fac93c03b334d489e-Simple-With-Us@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T171925Z
 DTEND:20261113T174925Z
 SUMMARY:[Simple-With-Us] [CODEX:   GG.1.S  📁 SWU] docs: sync
@@ -8543,7 +8567,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:71d94ee5f3298ffd383836a0adc82aa0852ef52d-ContactLogo@AI-Fleet-Coordinat
  or
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T170622Z
 DTEND:20261113T173622Z
 SUMMARY:[ContactLogo] [CODEX:   GG.1.S  📁 CL] docs: sync fle
@@ -8561,7 +8585,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:84c72b1b90091975bb76da17b4dfbfbe7dbb1b90-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T165734Z
 DTEND:20261113T172734Z
 SUMMARY:[Congress.Trade] Update dependency hono to v4.13.16 [SECURITY] (#31
@@ -8577,7 +8601,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:00ec8c6472d500c86bb524cd113935a7db5d95b5-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T151231Z
 DTEND:20261113T154231Z
 SUMMARY:[DealDex] DD-413: clear stale archive.lockdir from the ship-state c
@@ -8593,7 +8617,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:72a1c3f83f4a2ebf57fd60854a4feda4ef27d269-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T111806Z
 DTEND:20261113T114806Z
 SUMMARY:[DealDex] [CODEX:   GG.1.S  📁 DD] Sync Fleet Coordin
@@ -8610,7 +8634,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:83fb68d384eb93c6ad4c102d17d805af3f9888f6-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T111800Z
 DTEND:20261113T114800Z
 SUMMARY:[Personal-Site] [CODEX:   GG.1.S  📁 PS] Sync Fleet C
@@ -8626,7 +8650,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:f90951129a511d0b4e338facc1f2c6d13276bdae-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T095027Z
 DTEND:20261113T102027Z
 SUMMARY:[FleetLink] [CODEX:   GG.1.S  📁 FL] Synchronize Flee
@@ -8643,7 +8667,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d9f8c21512b75bb83111276fc56ed72714524151-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T042443Z
 DTEND:20261113T045443Z
 SUMMARY:[Congress.Trade] grok/appicon-white-plate (#3020)
@@ -8659,7 +8683,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:e9c5fac271d8ac40a61b0478993932c2c91a839f-Personal-Site@AI-Fleet-Coordin
  ator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261113T030247Z
 DTEND:20261113T032247Z
 SUMMARY:[Personal-Site] Docs: Reference the Fleet Peer-Request Trust Policy
@@ -8676,7 +8700,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:d44fed15025c8430974cfab50a721da405b43677-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261112T225908Z
 DTEND:20261112T232908Z
 SUMMARY:[Congress.Trade] CT-2471: extend box-disk-hygiene into full host-he
@@ -8693,7 +8717,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:db6efc0eb76af4ac3b3e8dad91052321af7e2a8e-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261112T224316Z
 DTEND:20261112T231316Z
 SUMMARY:[Congress.Trade] CT-2486: daily disk-growth snapshot and diff repor
@@ -8710,7 +8734,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:c754ea2b48835a95e6bf613f8db05491de93b0d6-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261112T224006Z
 DTEND:20261112T231006Z
 SUMMARY:[Congress.Trade] CT-2518: Read-only Docker volume size report (#310
@@ -8727,7 +8751,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:4c843c1e31acff2fa05246d9450a4ccea9df216a-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261112T203654Z
 DTEND:20261112T210654Z
 SUMMARY:[Congress.Trade] CT-2513: Never loosen Docker log caps (default 10m
@@ -8743,7 +8767,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:5a7c4ede18a1b7c00393b6d0f295faa7b5c56d6a-DealDex@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261112T201628Z
 DTEND:20261112T204628Z
 SUMMARY:[DealDex] UI polish: settings crash\, scan copy\, and tap targets (
@@ -8760,7 +8784,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:fb3c954d8b7e3cbdf5b082fb4973f76d585f023a-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261112T200134Z
 DTEND:20261112T203134Z
 SUMMARY:[Congress.Trade] CT-2515: read-only Hetzner root disk usage report 
@@ -8777,7 +8801,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:fa8f74ecf8d6201948f937e5b220cb63c7ccc02f-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261112T193848Z
 DTEND:20261112T200848Z
 SUMMARY:[Congress.Trade] CT-2516: Hetzner read-only resource digest (disk\,
@@ -8795,7 +8819,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:a3b1b49257e0bc6d893497b2a32b830607fe7e28-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261112T193840Z
 DTEND:20261112T200840Z
 SUMMARY:[Congress.Trade] Cover a drifted Docker snapshot and tell the opera
@@ -8813,7 +8837,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:710b3e45cd6cdce43d737e2f1719c2477455f107-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261112T175359Z
 DTEND:20261112T182359Z
 SUMMARY:[Congress.Trade] Remove app/.prod.vars From Tracking And Gitignore 
@@ -8830,7 +8854,7 @@ END:VEVENT
 BEGIN:VEVENT
 UID:c31151c51698cb977c37537d81853adc92bffc8f-Congress.Trade@AI-Fleet-Coordi
  nator
-DTSTAMP:20261203T091241Z
+DTSTAMP:20261203T163634Z
 DTSTART:20261112T163721Z
 DTEND:20261112T170721Z
 SUMMARY:[Congress.Trade] OPS-1003: find /tmp symdb-pids producer and add tm
@@ -8841,91 +8865,6 @@ DESCRIPTION:Repo: Congress.Trade\nCommit: c31151c5\nOPS-1003: find /tmp sym
  f
 URL:https://github.com/Simple-With-Us/Congress.Trade/commit/c31151c51698cb9
  77c37537d81853adc92bffc8f
-CATEGORIES:Congress.Trade,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:95ecfc2c85fcb2a2244ee8b5b37f81d7e0666c57-FleetLink@AI-Fleet-Coordinator
-DTSTAMP:20261203T091241Z
-DTSTART:20261112T160833Z
-DTEND:20261112T163833Z
-SUMMARY:[FleetLink] UI polish: phone header\, dark mode\, and clearer share
-  pages (#202)
-DESCRIPTION:Repo: FleetLink\nCommit: 95ecfc2c\nUI polish: phone header\, da
- rk mode\, and clearer share pages (#202)\nhttps://github.com/Simple-With-U
- s/FleetLink/commit/95ecfc2c85fcb2a2244ee8b5b37f81d7e0666c57
-URL:https://github.com/Simple-With-Us/FleetLink/commit/95ecfc2c85fcb2a2244e
- e8b5b37f81d7e0666c57
-CATEGORIES:FleetLink,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:c31dc9cdd8c92e31d7bdb5af9f5ab2e26d55a00e-ContactLogo@AI-Fleet-Coordinat
- or
-DTSTAMP:20261203T091241Z
-DTSTART:20261112T144952Z
-DTEND:20261112T151952Z
-SUMMARY:[ContactLogo] UI polish: theme\, phone layout\, and plain copy (#32
- 9)
-DESCRIPTION:Repo: ContactLogo\nCommit: c31dc9cd\nUI polish: theme\, phone l
- ayout\, and plain copy (#329)\nhttps://github.com/Simple-With-Us/ContactLo
- go/commit/c31dc9cdd8c92e31d7bdb5af9f5ab2e26d55a00e
-URL:https://github.com/Simple-With-Us/ContactLogo/commit/c31dc9cdd8c92e31d7
- bdb5af9f5ab2e26d55a00e
-CATEGORIES:ContactLogo,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:2aaac976d1ceea16ead297c6482b6167c69ba647-ContactLogo@AI-Fleet-Coordinat
- or
-DTSTAMP:20261203T091241Z
-DTSTART:20261112T141510Z
-DTEND:20261112T144510Z
-SUMMARY:[ContactLogo] CL-210: Fix Vercel production catch-up Sentry cron ch
- eck-ins (#328)
-DESCRIPTION:Repo: ContactLogo\nCommit: 2aaac976\nCL-210: Fix Vercel product
- ion catch-up Sentry cron check-ins (#328)\nhttps://github.com/Simple-With-
- Us/ContactLogo/commit/2aaac976d1ceea16ead297c6482b6167c69ba647
-URL:https://github.com/Simple-With-Us/ContactLogo/commit/2aaac976d1ceea16ea
- d297c6482b6167c69ba647
-CATEGORIES:ContactLogo,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:198866d59293ef39d50a0793c230308f0fecb1a9-Congress.Trade@AI-Fleet-Coordi
- nator
-DTSTAMP:20261203T091241Z
-DTSTART:20261112T115142Z
-DTEND:20261112T122142Z
-SUMMARY:[Congress.Trade] GB-Housekeeper: box-disk-hygiene skips prunes mid-
- deploy and keeps fresh images (#3171)
-DESCRIPTION:Repo: Congress.Trade\nCommit: 198866d5\nGB-Housekeeper: box-dis
- k-hygiene skips prunes mid-deploy and keeps fresh images (#3171)\nhttps://
- github.com/Simple-With-Us/Congress.Trade/commit/198866d59293ef39d50a0793c2
- 30308f0fecb1a9
-URL:https://github.com/Simple-With-Us/Congress.Trade/commit/198866d59293ef3
- 9d50a0793c230308f0fecb1a9
-CATEGORIES:Congress.Trade,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:144d589ffc4078cd2b31d040fcd612dad3fd34c6-Congress.Trade@AI-Fleet-Coordi
- nator
-DTSTAMP:20261203T091241Z
-DTSTART:20261112T091949Z
-DTEND:20261112T094949Z
-SUMMARY:[Congress.Trade] UI polish: fill blank Trends sections and plain co
- py (#3102)
-DESCRIPTION:Repo: Congress.Trade\nCommit: 144d589f\nUI polish: fill blank T
- rends sections and plain copy (#3102)\nhttps://github.com/Simple-With-Us/C
- ongress.Trade/commit/144d589ffc4078cd2b31d040fcd612dad3fd34c6
-URL:https://github.com/Simple-With-Us/Congress.Trade/commit/144d589ffc4078c
- d2b31d040fcd612dad3fd34c6
 CATEGORIES:Congress.Trade,agent-activity
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
