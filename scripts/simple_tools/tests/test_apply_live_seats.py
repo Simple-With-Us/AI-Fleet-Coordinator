@@ -45,7 +45,7 @@ class ApplyLiveSeatsTests(_Base):
             if text[b + 1 :].startswith("routine = {"):
                 b = text.index("\n", b + 1)
             hook = ('wake = "http"\nroutine = { payload = "zulip-webhook", auth = "body-token", url_env = "%s_WEBHOOK_URL", '
-                    'key_env = "%s_WEBHOOK_TOKEN", bot_email_env = "%s_BOT_EMAIL" }') % (c, c, c)
+                    'key_env = "%s_WEBHOOK_TOKEN", bot_email_env = "ZULIP_%s_EMAIL" }') % (c, c, c)
             text = text[:a] + hook + text[b:]
         return text
 
