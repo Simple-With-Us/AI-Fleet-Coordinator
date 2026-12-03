@@ -1353,7 +1353,8 @@ def _app_dispatch(self, seat: str, action: str, args: dict, repo: str) -> dict:
             "expires_in_seconds": max(0, int(expiry - time.time())),
         }
     if action == "create_repo":
-        # Not the seat mint ceiling.  This path mints the fixed pair and
+        # Not the seat mint ceiling.  organization_administration and administration
+        # writes stay rejected by token_for; this path mints the fixed pair and
         # revokes it before returning.
         if app_slug != seat:
             raise PolicyDenied("own App required")
