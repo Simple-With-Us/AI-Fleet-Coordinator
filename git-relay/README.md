@@ -266,10 +266,9 @@ value matching a credential shape is stored hashed, whatever key it arrived unde
 ### Reviewed security-test fixtures
 
 File writes still scan the full decoded content before any GitHub write. The
-server-owned `git_relay/reviewed_fixtures.py` records sixteen exact-content
-attestations: thirteen AFC synthetic credential-rejection fixtures, the
-CT endpoint regression fixture documented below, and two BotFleet replay
-fixtures documented below. Each entry binds
+server-owned `git_relay/reviewed_fixtures.py` records fourteen exact-content
+attestations: thirteen AFC synthetic credential-rejection fixtures and the
+CT endpoint regression fixture documented below. Each entry binds
 repository, destination path and SHA-256 of the entire file. It is not a caller
 option, path-wide exemption, environment setting or trust in existing Git history.
 Changing one byte or destination invalidates the attestation; any credential shape
@@ -388,10 +387,12 @@ header-shape fixture with the inline `scan:allow(reason)` marker the owner added
 on December 1, so both files pass the scan with no admission and the rows
 admitted bytes that exist nowhere on main.  The match-pinned row for the ACP
 runner stays, because that file's bytes are unchanged on main and the row is
-what lets a seat fix it.  Nothing about the gate is waived:  a dedicated
-provider shape, a bearer shape, a Zulip shape and every loaded credential value
-still refuse, and the inline marker waives one finding on one line and is
-logged every time the file is written.
+what lets a seat fix it.  Nothing about the gate is waived:  a loaded credential
+value still refuses before the shape scan, and on every line the marker does
+not cover a dedicated provider shape, a bearer shape and a Zulip shape still
+refuse.  The marker itself waives every finding of every category on its own
+line and on the line immediately below it, and each use is logged with the
+label and the line and no value.
 
 `mint_token` returns a raw App installation token, so it is NOT exposed over the MCP wrapper
 (a stdio transcript is too easy to capture);  seats that need a token for git-over-HTTPS call the
