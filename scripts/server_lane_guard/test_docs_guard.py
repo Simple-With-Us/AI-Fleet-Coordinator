@@ -8,14 +8,12 @@ from pathlib import Path
 
 
 HERE = Path(__file__).resolve().parent
-SUPPORT = Path("/home/jay/.codex/hooks/server-lane-guard")
-sys.path.insert(0, str(SUPPORT / "vendor"))
-SPEC = importlib.util.spec_from_file_location("guard_proposal", SUPPORT / "guard.py")
+SPEC = importlib.util.spec_from_file_location("guard_proposal", HERE / "guard.py")
 assert SPEC is not None and SPEC.loader is not None
 guard = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = guard
 SPEC.loader.exec_module(guard)
-guard.BASE = SUPPORT
+guard.BASE = HERE
 
 
 class DocsGuardTests(unittest.TestCase):

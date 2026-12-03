@@ -1,6 +1,6 @@
 # Server Codex Lane Guard
 
-Installed 2026-10-19 for the owner's authorized server lane-protection task.
+Installed 2026-10-19 as the server's lane-protection hook.
 This is an on-demand native tool hook, not a background job or launcher wrapper.
 
 The hook is registered in `/home/jay/.codex/hooks.json` and runs
@@ -45,9 +45,9 @@ cd, a semicolon after cd, pipelines or backgrounding are handled conservatively.
 
 ## Verification
 
-### Approved Docs Exception — October 30, 2026
+### Docs Carve-Out — October 30, 2026
 
-The owner approved writes to `/mnt/fleet-extra/Code/Docs` only.  The installed guard permits structured document edits, contained directory creation and the named document collector from an owned lane with that exact output root.  All sibling Git integration checkouts remain protected.  Symlink escapes through the canonical path or known Code aliases, Git metadata, nested checkouts and mixed integration mutations remain denied.  Hook registration, configuration and trust settings were preserved byte for byte.
+Structured document edits, contained directory creation and the named document collector are permitted only under the Code tree's Docs directory, from an owned lane with that exact output root.  All sibling Git integration checkouts remain protected.  Symlink escapes through the canonical path or known Code aliases, Git metadata, nested checkouts and mixed integration mutations remain denied.  Hook registration, configuration and trust settings were preserved byte for byte.
 
 The original guard is backed up as `guard.py.before-docs-2026-10-30`.  Run `/usr/bin/python3 -I -S /home/jay/.codex/hooks/server-lane-guard/test_docs_guard.py -v` for the eight fake-path Docs regression cases, alongside the ten existing baseline cases below.  Neither suite writes to live integration checkouts.
 

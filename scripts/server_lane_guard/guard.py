@@ -4,6 +4,10 @@
 No commands are executed or transcripts read.  This is a conservative tool
 guardrail, not an operating-system sandbox.  Opaque shell code that can touch
 an integration tree is refused; run task code from a lane instead.
+
+The integration and lane roots are host configuration: set FLEET_CODE_ROOT
+and FLEET_LANES_ROOT (or FLEET_APPS_ROOT) in the hook environment, or the
+defaults ~/Code and ~/apps/lanes are used, each resolved through symlinks.
 """
 import json
 import os
@@ -13,28 +17,93 @@ import shlex
 import sys
 
 BASE = Path(__file__).resolve().parent
-sys.path.insert(0, str(BASE / "vendor"))
-from fleet_lanes import guard as temp_guard
 
-CODE = Path("/mnt/fleet-extra/Code")
-LANES = Path("/mnt/fleet-extra/apps/lanes")
+try:
+    sys.path.insert(0, str(BASE / "vendor"))
+    from fleet_lanes import guard as temp_guard
+except ImportError:  # versioned tree: fall back to the repository package
+    try:
+        sys.path.insert(0, str(BASE.parent))
+        from fleet_lanes import guard as temp_guard
+    except ImportError:
+        temp_guard = None
+
+
+def _root(env_key, fallback):
+    value = os.environ.get(env_key) or fallback
+    return Path(os.path.realpath(os.path.expanduser(value)))
+
+
+def _lanes_root():
+    if os.environ.get("FLEET_LANES_ROOT"):
+        return _root("FLEET_LANES_ROOT", None)
+    apps = _root("FLEET_APPS_ROOT", str(Path.home() / "apps"))
+    return apps / "lanes"
+
+
+CODE = _root("FLEET_CODE_ROOT", str(Path.home() / "Code"))
+LANES = _lanes_root()
 DOCS = CODE / "Docs"
-CODE_ALIASES = (CODE, Path("/home/jay/Code"), Path("~/Code"))
-REASON = ("Server lane guard: /mnt/fleet-extra/Code contains GitHub integration copies.  "
-          "Do task edits, builds and scripts in /mnt/fleet-extra/apps/lanes/<Repo>/<seat>-<task>.  "
+
+
+def _code_aliases():
+    return tuple(dict.fromkeys((CODE, Path.home() / "Code", Path("~/Code"))))
+
+
+CODE_ALIASES = _code_aliases()
+
+REASON = ("Server lane guard: %s contains GitHub integration copies.  "
+          "Do task edits, builds and scripts in %s/<Repo>/<seat>-<task>.  "
           "For mutating or opaque shell calls, start with an explicit "
           "cd /absolute/task/lane && command; native Bash hooks omit per-call workdir.  "
           "Read-only inspection, git fetch, fast-forward-only origin/main updates, "
-          "and creation of a worktree under /mnt/fleet-extra/apps/lanes are allowed.")
+          "and creation of a worktree under %s are allowed." % (CODE, LANES, LANES))
 READ = {"pwd", "ls", "cat", "head", "tail", "wc", "stat", "file", "readlink",
         "realpath", "du", "diff", "cmp", "rg", "grep", "test", "[", "true"}
 GIT_READ = {"status", "diff", "log", "show", "rev-parse", "show-ref",
             "for-each-ref", "ls-files", "ls-tree", "ls-remote", "describe"}
 CONTROL = {";", "&&", "||", "|", "&", "\n"}
 
+MAX_PAYLOAD_BYTES = 1 << 20
+MAX_PAYLOAD_DEPTH = 40
+MAX_PAYLOAD_NODES = 4096
+
+
+def bounded_json(raw):
+    """Decode a hook payload, refusing oversized or over-nested input."""
+    if len(raw) > MAX_PAYLOAD_BYTES:
+        raise ValueError("hook payload exceeds the byte limit")
+    data = json.loads(raw)
+    nodes = [0]
+
+    def walk(node, depth):
+        nodes[0] += 1
+        if depth > MAX_PAYLOAD_DEPTH or nodes[0] > MAX_PAYLOAD_NODES:
+            raise ValueError("hook payload exceeds depth or node limits")
+        if isinstance(node, dict):
+            for value in node.values():
+                walk(value, depth + 1)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value, depth + 1)
+
+    walk(data, 0)
+    return data
+
+
+def _registry_path():
+    if os.environ.get("FLEET_APPS_JSON"):
+        return os.environ["FLEET_APPS_JSON"]
+    for candidate in (BASE / "fleet-apps.json", BASE.parent.parent / "fleet-apps.json"):
+        if candidate.is_file():
+            return str(candidate)
+    return str(BASE / "fleet-apps.json")
+
 
 def context():
-    env = {"FLEET_APPS_JSON": str(BASE / "fleet-apps.json")}
+    if temp_guard is None:
+        return None, None
+    env = {"FLEET_APPS_JSON": _registry_path()}
     for key in ("AGENT_SEAT", "AGENT_LAUNCHER", "AGENT_LAUNCH_SEAT", "TMPDIR"):
         if key in os.environ:
             env[key] = os.environ[key]
@@ -43,7 +112,10 @@ def context():
     else:
         seat = env.get("AGENT_SEAT", "CODEX")
     # This only chooses a local branch-prefix rule; it grants no fleet identity.
-    ctx = temp_guard.make_context(env, home="/home/jay")
+    try:
+        ctx = temp_guard.make_context(env, home=str(Path.home()))
+    except Exception:
+        return None, None
     registered = ctx.registry.seat_by_name(seat) if seat else None
     return ctx, registered.primary_branch_prefix() if registered and not registered.retired else None
 
@@ -62,11 +134,17 @@ def lexical_path(value, cwd):
     return Path(os.path.abspath(Path(value) if value.startswith("/") else Path(cwd) / value))
 
 
+def code_root():
+    # Compare resolved targets with a consistently resolved root: a symlinked
+    # Code root or parent must never make an integration path look unprotected.
+    return Path(os.path.realpath(CODE))
+
+
 def names_docs(value, cwd):
     target = lexical_path(value, cwd)
     return any(
-        within(target, lexical_path(str(code_root), cwd) / "Docs")
-        for code_root in CODE_ALIASES
+        within(target, lexical_path(str(code_alias), cwd) / "Docs")
+        for code_alias in CODE_ALIASES
     )
 
 
@@ -93,7 +171,7 @@ def docs_target(value, cwd):
 
 def protected_path(value, cwd):
     target = path(value, cwd)
-    return within(target, Path(os.path.abspath(CODE))) and not docs_target(value, cwd)
+    return within(target, code_root()) and not docs_target(value, cwd)
 
 
 def blocked_target(value, cwd):
@@ -126,7 +204,8 @@ def docs_operand(token, cwd):
 
 
 def protected_token(token, cwd):
-    if "/mnt/fleet-extra/Code" in token or "/home/jay/Code" in token or "~/Code" in token:
+    spellings = {str(CODE), str(Path.home() / "Code"), "~/Code"}
+    if any(spelling and spelling in token for spelling in spellings):
         return not docs_operand(token, cwd)
     if token.startswith("-") or "://" in token:
         return False
@@ -205,6 +284,35 @@ def git_allowed(args, cwd):
     return False
 
 
+def _sed_readonly(args):
+    # Only `sed -n SCRIPT [FILE...]` with inline scripts is classifiable.
+    # Any option beyond -n, -e and --expression= (such as -i or -f) is
+    # refused, and every script - not just the first operand - is checked
+    # for sed's e/w/W commands and the s///w write flag.
+    if not args or args[0] != "-n":
+        return False
+    scripts = []
+    i = 1
+    while i < len(args):
+        token = args[i]
+        if token == "-e" and i + 1 < len(args):
+            scripts.append(args[i + 1])
+            i += 2
+        elif token.startswith("--expression="):
+            scripts.append(token.split("=", 1)[1])
+            i += 1
+        elif token.startswith("-") and token != "-":
+            return False
+        else:
+            if not scripts:
+                scripts.append(token)
+            i += 1
+    if not scripts:
+        return False
+    command_or_write = re.compile(r"(?:^|[;{}])\s*[ewW](?:\s|$)|s(.).*\1.*\1[0-9a-zA-Z]*w")
+    return not any(command_or_write.search(script) for script in scripts)
+
+
 def readonly(parts, cwd):
     if not parts:
         return True
@@ -212,7 +320,7 @@ def readonly(parts, cwd):
     if name == "git":
         return git_allowed(parts[1:], cwd)
     if name == "sed":
-        return len(parts) > 1 and parts[1] == "-n" and not any("e" in x or "w" in x for x in parts[2:3])
+        return _sed_readonly(parts[1:])
     if name not in READ:
         return False
     return not any(x in {"--pre", "--hostname-bin", "--include-zero", "--files-with-matches=exec"} or
@@ -222,6 +330,8 @@ def readonly(parts, cwd):
 def shell_reason(command, cwd):
     # The vendored fleet parser handles compound temp checkouts and shell variables.
     ctx = context()[0]
+    if ctx is None:
+        return REASON
     decision = temp_guard.evaluate({"tool_name": "Bash", "cwd": cwd,
                                     "tool_input": {"command": command}}, ctx)
     if decision.action == temp_guard.DENY:
@@ -299,11 +409,17 @@ def shell_reason(command, cwd):
 
 
 def evaluate(payload):
+    if not isinstance(payload, dict):
+        return REASON
     tool = payload.get("tool_name", "")
+    if not isinstance(tool, str):
+        return REASON
     inputs = payload.get("tool_input", {})
     if not isinstance(inputs, dict):
         inputs = {"command": inputs}
     cwd = inputs.get("workdir") or inputs.get("cwd") or payload.get("cwd") or "/"
+    if not isinstance(cwd, str):
+        return REASON
     command = inputs.get("command", inputs.get("cmd", ""))
     if tool in {"apply_patch", "Edit", "Write"}:
         if tool in {"Edit", "Write"}:
@@ -324,7 +440,7 @@ def evaluate(payload):
 
 def main():
     try:
-        reason = evaluate(json.load(sys.stdin))
+        reason = evaluate(bounded_json(sys.stdin.buffer.read(MAX_PAYLOAD_BYTES + 1)))
     except Exception:
         reason = "Server lane guard could not classify this call.  Use a task lane and a simpler command."
     if reason:
