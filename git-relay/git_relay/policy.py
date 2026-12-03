@@ -940,8 +940,12 @@ class SeatPolicy:
         # namespace-level token (organization_administration/administration
         # writes) OUTSIDE the seat mint ceiling, so it is not an action the
         # seat's own bearer can perform, and the retired allowlist stays in
-        # force for it alone.
-        if action == "create_repo" and action not in self._seats[seat]["actions"]:
+        # force for it alone.  wf_org_ruleset_enforcement_set (AFC-944) mints
+        # through the same namespace route for its one fixed pair, so it
+        # carries the same per-seat entitlement.
+        if action in ("create_repo", "wf_org_ruleset_enforcement_set") and (
+            action not in self._seats[seat]["actions"]
+        ):
             return f"action {action!r} not allowed for this seat"
         if not self._repo_allowed(seat, repo):
             return f"repo {repo!r} not allowed for this seat"
