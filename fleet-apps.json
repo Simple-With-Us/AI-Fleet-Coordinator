@@ -149,6 +149,7 @@
     {
       "repo": "Fleet-OPS",
       "acronym": "OPS",
+      "publicFeed": false,
       "displayName": "Fleet Ops",
       "codeDir": "Fleet-OPS",
       "liveBoard": "FLEET-OPS-EFFORT-LOG.md",
@@ -200,6 +201,7 @@
     {
       "repo": "fleetlink-legacy",
       "acronym": "FLL",
+      "publicFeed": false,
       "displayName": "FleetLink Legacy",
       "codeDir": "fleetlink-legacy",
       "worktreePrefix": "fleetlink-legacy",
