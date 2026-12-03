@@ -164,6 +164,7 @@ NEVER_RAN: frozenset[str] = frozenset(
         "bad-session-id",
         "request-too-complex",
         "request-too-large",
+        "review-bridge-removed",
         "session-not-found",
         "session-subagent",
         "session-cwd-gone",
