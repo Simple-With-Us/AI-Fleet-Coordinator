@@ -97,7 +97,9 @@ class FakeRunner:
             raise subprocess.TimeoutExpired(argv, kwargs.get("timeout"))
         if label in self.answers:
             return subprocess.CompletedProcess(argv, 0, self.answers[label], "")
-        return subprocess.CompletedProcess(argv, 113, "", NOT_FOUND_STDERR.replace("com.jay.grok-idle-unload", label))
+        return subprocess.CompletedProcess(
+            argv, 113, "", NOT_FOUND_STDERR.replace("com.jay.grok-idle-unload", label)
+        )
 
 
 def write_plist(directory, name, label):
@@ -114,8 +116,11 @@ class ParsePrint(unittest.TestCase):
             (0, "unexpected output", "unreadable"),
         ):
             with self.subTest(code=code, output=output):
+
                 def runner(argv, **_):
-                    return subprocess.CompletedProcess(argv, code, output if code == 0 else "", output)
+                    return subprocess.CompletedProcess(
+                        argv, code, output if code == 0 else "", output
+                    )
 
                 result = fms.launchd_status("com.jay.grok-idle-unload", 501, runner=runner)
                 self.assertFalse(result["loaded"])
