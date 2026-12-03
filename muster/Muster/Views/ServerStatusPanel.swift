@@ -464,6 +464,9 @@ struct ServerStatusPanel: View {
         return VStack(alignment: .leading, spacing: 8) {
             collapsibleSectionHeader("units", "Fleet Units", reading.servicesState, unitsDetail(reading))
             if !collapsedSections.contains("units") {
+                if allowlist == nil {
+                    problemBox("Server controls require permission settings from your fleet checkout.\u{00A0} Check Fleet Checkout in Settings → Folders, then select Read The Mac's Copy Again.")
+                }
                 collectionNote(reading.collection?.services)
                 collectionNote(reading.collection?.failedUnits)
                 if failed.isEmpty && services.isEmpty {

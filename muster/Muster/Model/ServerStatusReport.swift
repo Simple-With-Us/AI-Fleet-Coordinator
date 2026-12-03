@@ -744,23 +744,21 @@ struct ServerService: Decodable, Identifiable, Equatable {
 
     /// A stopped report can be recovered without using its old unit state as current evidence.
     func scopedActions(allowlist: OpsAllowlist?, eligibleVerbs: [OpsVerb]) -> [ScopedServerUnitAction] {
-        guard controllable, !watched, !unit.isEmpty, let scope = validScope else { return [] }
-        if let localScope = allowlist?.scope(forServerUnit: unit), localScope != scope { return [] }
+        guard controllable, !watched, !unit.isEmpty, let scope = validScope,
+              let allowlist, allowlist.scope(forServerUnit: unit) == scope else { return [] }
+
+        let localVerbs = allowlist.verbs(forServerUnit: unit)
         let permitted: [OpsVerb]
-        if hasActionField, let allowlist {
+        if hasActionField {
             let listed = listedVerbs ?? []
-            permitted = allowlist.verbs(forServerUnit: unit).filter { listed.contains($0) }
-        } else if hasActionField {
-            permitted = listedVerbs ?? []
-        } else if let allowlist, allowlist.scope(forServerUnit: unit) == scope {
-            permitted = allowlist.verbs(forServerUnit: unit)
+            permitted = localVerbs.filter { listed.contains($0) }
         } else {
-            permitted = []
+            permitted = localVerbs
         }
         var choices = eligibleVerbs.filter { permitted.contains($0) }.map {
             ScopedServerUnitAction(action: .serverUnit(verb: $0, unit: unit), scope: scope)
         }
-        if offersLogs, allowlist?.namesServerUnit(unit) ?? true {
+        if offersLogs {
             choices.append(ScopedServerUnitAction(action: .logs(unit: unit), scope: scope))
         }
         return choices

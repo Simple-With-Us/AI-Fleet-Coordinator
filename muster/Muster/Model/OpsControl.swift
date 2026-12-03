@@ -2255,11 +2255,6 @@ struct OpsAllowlist: Equatable {
         serverUnits.first(where: { $0.name == unit })?.scope
     }
 
-    /// True when the allowlist names the unit at all, whatever verbs it grants.
-    func namesServerUnit(_ unit: String) -> Bool {
-        serverUnits.contains { $0.name == unit }
-    }
-
     private func verbs(in entries: [Entry], named name: String) -> [OpsVerb] {
         guard let entry = entries.first(where: { $0.name == name }) else { return [] }
         return OpsVerb.allCases.filter { entry.actions.contains($0.rawValue) }
@@ -2685,12 +2680,11 @@ final class OpsController: ObservableObject {
                 self.phase = .finished(action, outcome)
             }
             self.latestFleetCLIUpdateOutcome = outcome
-            let settled = outcome.kind != .submitted || outcome.executionState == "expired"
-            if settled {
+            let expired = outcome.executionState == "expired"
+            if outcome.kind != .submitted || expired {
                 self.pendingUpdate = nil
-            }
-            if settled {
-                self.record(pending.action, result: outcome.kind.rawValue, runID: OpsController.makeRunID(),
+                self.record(pending.action, result: expired ? "expired" : outcome.kind.rawValue,
+                            runID: OpsController.makeRunID(),
                             outcome: outcome, extra: ["recheck": "true"])
                 self.lastCompletedAction = pending.action
                 self.completedRuns += 1

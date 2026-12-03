@@ -1599,17 +1599,21 @@ final class OpsControllerFlowTests: XCTestCase {
         XCTAssertFalse(ops.lastRunWasListenerSettings)
     }
 
-    func test_closing_a_pending_recheck_does_not_reopen_the_sheet_or_run_an_update() async throws {
+    func test_closing_an_expired_recheck_does_not_reopen_the_sheet_or_run_an_update() async throws {
         let receipt = String(repeating: "a", count: 32)
         let planned = #"{"ok":true,"commands":[],"result":"planned"}"#
         let submitted = #"{"ok":true,"commands":[],"result":"submitted","invocationID":"\#(receipt)","baselineStartMonotonic":100}"#
-        let completed = #"{"ok":true,"commands":[],"result":"done","executionState":"completed","verified":true,"invocationID":"\#(receipt)","baselineStartMonotonic":100}"#
+        let expired = #"{"ok":true,"commands":[],"result":"submitted","executionState":"expired","verified":false,"invocationID":"\#(receipt)","baselineStartMonotonic":100}"#
         let base = FakeOpsRunner { invocation, _ in
             OpsProcessResult(exitCode: 0, stdout: invocation.arguments.contains("--plan") ? planned : submitted, stderr: "")
         }
         let gate = ReceiptReadGate()
-        let runner = GatedReceiptRunner(base: base, gate: gate, answer: completed)
-        let ops = OpsController(runner: runner, makeBuilder: { exampleBuilder() }, auditURL: nil, checksInstall: false)
+        let runner = GatedReceiptRunner(base: base, gate: gate, answer: expired)
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("muster-expired-recheck-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let auditURL = directory.appendingPathComponent("ops-audit.jsonl")
+        let ops = OpsController(runner: runner, makeBuilder: { exampleBuilder() }, auditURL: auditURL, checksInstall: false)
         ops.plan(.serverUpdate(name: "fleet-cli"))
         try await waitFor(ops, until: isReview)
         ops.confirm()
@@ -1632,7 +1636,15 @@ final class OpsControllerFlowTests: XCTestCase {
         XCTAssertEqual(ops.phase, .idle)
         XCTAssertFalse(ops.isRechecking)
         XCTAssertFalse(ops.hasPendingFleetCLIUpdate)
-        XCTAssertEqual(ops.latestFleetCLIUpdateOutcome?.kind, .done)
+        XCTAssertEqual(ops.latestFleetCLIUpdateOutcome?.kind, .submitted)
+        XCTAssertEqual(ops.latestFleetCLIUpdateOutcome?.executionState, "expired")
+        XCTAssertFalse(ops.canRecheckUpdate)
+        let rows = try rawRows(auditURL)
+        XCTAssertEqual(rows.map { $0["result"] }, ["started", "submitted", "expired"])
+        XCTAssertEqual(rows.last?["invocationID"], receipt)
+        let audit = OpsAuditLog.read(at: auditURL)
+        XCTAssertEqual(audit.filteredEntries(result: .problems).map(\.result), ["expired"])
+        XCTAssertEqual(audit.filteredEntries(result: .pending).compactMap(\.result).sorted(), ["started", "submitted"])
         XCTAssertEqual(ops.latestFleetCLIUpdateOutcome?.invocationID, receipt)
         XCTAssertEqual(base.recorded.filter { $0.contains("--yes") }.count, 1)
     }

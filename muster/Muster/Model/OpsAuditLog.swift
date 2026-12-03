@@ -66,7 +66,7 @@ struct OpsAuditEntry: Decodable, Identifiable, Equatable {
         case "submitted": return .unproven
         case "done": return .passed
         case "planned": return .passed
-        case "refused": return .drift
+        case "refused", "expired": return .drift
         // Muster's own row for a run whose helper could not be started:  nothing ran.
         case "not-run": return .drift
         case "failed": return .missing

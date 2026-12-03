@@ -7,13 +7,35 @@ AFC-941 covers navigation, action availability, report freshness, accessibility,
 | Overview, Sidebar, And Quick Open | Put common destinations first, preserve known findings when a source is unavailable, and give search results native keyboard and accessibility behavior. |
 | Startup And Service Recovery | Place the app’s login preference in Settings → General → Startup, show pending macOS approval, and keep service recovery with its own settings. |
 | Background Agents And Services | Require current, installed and authorized state for controls.  A running agent can stop or restart.  A stopped agent can start.  A loaded idle agent can run now or be unloaded.  Keep older exits visible as history. |
-| Server Status And Resource Limits | Match unit controls to the report, scope and permissions.  Review verifies the selected scope and uses the current receipt.  Draft edits survive a refresh. |
-| Server Updates And Action History | Recheck a submitted update after closing its result sheet.  Search the recent action log before limiting displayed rows, with a separate filter for start and submission events. |
+| Server Status And Resource Limits | Match unit controls to the current report and the Mac’s permissions for that scope.  When the permissions cannot be read, point to Fleet Checkout in Settings.  Draft edits survive a refresh. |
+| Server Updates And Action History | Recheck a submitted update after closing its result sheet.  Show an expired receipt under Problems in Action History.  Search the recent action log before limiting displayed rows, with a separate filter for start and submission events. |
 | Seats, Apps & Work, And Operator | Use current findings consistently across rows and counts, expand matching results, and give repeated actions a clear spoken target. |
 | Tools, Processes, And Worker Health | Keep saved report freshness visible, distinguish a check that could not run from a failed request, and show a useful reason when a control is unavailable. |
 
 The LaunchAgent collector requires an explicit missing-service response before it reports a label as unloaded.  Failures to read the label stay unverified.  The tools collector uses the supported minisign version flag.
 
-Native macOS verification used the 27.2 SDK.  The final focused run covered 288 test cases.  Nine native panel tests rendered default and minimum window sizes in light and dark appearances, and 24 LaunchAgent collector tests and 181 Fleet Doctor tests passed.
+## Verification
+
+The native build and tests ran with the macOS 27.2 SDK.  From the repository root:
+
+```sh
+python3 scripts/test_fleet_mac_services.py
+python3 scripts/test_fleet_tools_doctor.py
+```
+
+The LaunchAgent collector passed 24 tests.  Fleet Doctor passed 181 tests.
+
+From `muster/`:
+
+```sh
+xcodebuild -project Muster.xcodeproj -scheme Muster -configuration Debug \
+  -sdk macosx -destination 'platform=macOS' -derivedDataPath .build/Panels \
+  CODE_SIGNING_ALLOWED=NO build-for-testing
+MUSTER_DRIFT_LIVE=1 xcrun xctest .build/Panels/Build/Products/Debug/MusterTests.xctest
+MUSTER_PANEL_SNAPSHOT_DIR="$PWD/.build/private-audit/closeout-panels" \
+  xcrun xctest .build/Panels/Build/Products/Debug/MusterPanelTests.xctest
+```
+
+The build succeeded.  The full native suite passed 2,081 tests, including a live drift watcher against a temporary fixture.  All nine panel tests passed and rendered 88 snapshots across window sizes and appearances.  Bitrig’s preview command exited with status 69 in the terminal session.
 
 The signed distribution path and build identity are described in [Muster Auto-Update](AUTO-UPDATE.md).
