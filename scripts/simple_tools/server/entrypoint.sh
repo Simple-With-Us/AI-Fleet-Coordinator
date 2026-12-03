@@ -8,7 +8,7 @@
 #
 # Notes token:  the container's filesystem is ephemeral, so on every start it installs the
 # notes-operator-ro token from $SIMPLE_TOOLS_STATE_DIR/token-store/ (seeded once by hand, see
-# docs/protocols/eavesdropper-server.md) into $HOME/.config/infisical/tokens/.  A missing, symlinked
+# docs/protocols/eavesdropper-server.md) into $HOME/.config/infisical/tokens/.  A missing, unreadable, symlinked
 # or oversized source logs one line and does not stop startup.
 #
 # Credentials:  INFISICAL_TOKEN, EAVESDROPPER_WAKE_ROUTER_INFISICAL_TOKEN and INFISICAL_PROJECT_ID are
@@ -37,13 +37,13 @@ fi
 tok_name=notes-operator-ro.token
 tok_src="$SIMPLE_TOOLS_STATE_DIR/token-store/$tok_name"
 tok_dir="$HOME/.config/infisical/tokens"
-if [ -f "$tok_src" ] && [ ! -L "$tok_src" ] && [ "$(wc -c < "$tok_src")" -le 65536 ]; then
+if [ -f "$tok_src" ] && [ ! -L "$tok_src" ] && [ -r "$tok_src" ] && [ "$(wc -c < "$tok_src")" -le 65536 ]; then
     mkdir -p "$HOME/.config/infisical" "$tok_dir"
     chmod 0700 "$HOME/.config" "$HOME/.config/infisical" "$tok_dir"
     cp "$tok_src" "$tok_dir/.$tok_name.tmp" && chmod 0600 "$tok_dir/.$tok_name.tmp" \
         && mv -f "$tok_dir/.$tok_name.tmp" "$tok_dir/$tok_name" \
         || echo "simple-chat: could not install $tok_name from $tok_src; notes queue will be unavailable" >&2
 else
-    echo "simple-chat: no usable $tok_src (missing, symlink or over 64KB); notes queue will be unavailable until it is seeded" >&2
+    echo "simple-chat: no usable $tok_src (missing, unreadable, symlink or over 64KB); notes queue will be unavailable until it is seeded" >&2
 fi
 exec python3 "$here/infisical_env.py" "$here/../../simple-chat" "$@"

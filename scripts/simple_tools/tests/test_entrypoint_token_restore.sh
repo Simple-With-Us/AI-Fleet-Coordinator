@@ -2,7 +2,8 @@
 # Runs the notes-operator-ro token restore block of server/entrypoint.sh against a temp HOME and
 # state dir.  Run:  sh scripts/simple_tools/tests/test_entrypoint_token_restore.sh
 # Covers: seeded (file 0600, directories 0700), missing (one stderr line, exit 0), symlink source
-# (refused), a second run (idempotent), and a source over 64KB (refused).
+# (refused), a second run (idempotent), a source over 64KB (refused) and an unreadable source
+# (refused with one line, no wc error).
 set -u
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 entry="$root/scripts/simple_tools/server/entrypoint.sh"
@@ -77,6 +78,20 @@ run big
 [ "$(cat "$work/big/rc")" = 0 ] || fail "oversized: exit not 0"
 [ "$(wc -l < "$work/big/err" | tr -d ' ')" = 1 ] || fail "oversized: want exactly one stderr line"
 [ ! -e "$work/big/home/.config/infisical/tokens/notes-operator-ro.token" ] || fail "oversized: token installed"
+
+# 5b. unreadable source refused with one line (skipped as root, which reads anything)
+setup unread
+printf 'x' > "$work/unread/state/token-store/notes-operator-ro.token"
+chmod 000 "$work/unread/state/token-store/notes-operator-ro.token"
+if [ ! -r "$work/unread/state/token-store/notes-operator-ro.token" ]; then
+    run unread
+    [ "$(cat "$work/unread/rc")" = 0 ] || fail "unreadable: exit not 0"
+    [ "$(wc -l < "$work/unread/err" | tr -d ' ')" = 1 ] || fail "unreadable: want exactly one stderr line, got: $(cat "$work/unread/err")"
+    grep -q 'no usable' "$work/unread/err" || fail "unreadable: stderr text"
+    [ ! -e "$work/unread/home/.config/infisical/tokens/notes-operator-ro.token" ] || fail "unreadable: token installed"
+else
+    echo "skip: unreadable case (running as a user that reads mode 000 files)"
+fi
 
 # 6. pre-existing loose directories are tightened
 setup loose
