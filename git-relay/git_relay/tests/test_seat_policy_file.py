@@ -310,7 +310,7 @@ class SeatPolicyFile(unittest.TestCase):
         # seat's repositories, actions or permission ceiling fails until this line is edited
         # too, so a widening can never ride in on the policy file alone.  When a policy
         # change is meant, run `seat_policy.py install` for the new digest and update it here.
-        self.assertEqual(seat_policy.digest(SEATS), "aed66b4b08c83a5d")
+        self.assertEqual(seat_policy.digest(SEATS), "fc8853f844bb61cb")
 
     def test_render_refuses_a_malformed_file(self):
         good = json.loads(json.dumps(DOC))

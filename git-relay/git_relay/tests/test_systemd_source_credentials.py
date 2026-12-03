@@ -118,7 +118,13 @@ class SystemdSourceTests(unittest.TestCase):
         self.assertEqual([c.args[0] for c in close.call_args_list], [13, 12, 11, 10])
         self.assertEqual(
             [row[1] for row in opened],
-            ["/", "run", "credentials", "git-relay.service", path.rsplit("/", 1)[1]],
+            [
+                "/",
+                "run",
+                "credentials",
+                env["CREDENTIALS_DIRECTORY"].rsplit("/", 1)[1],
+                path.rsplit("/", 1)[1],
+            ],
         )
         for _, _, flags, _ in opened[1:]:
             self.assertTrue(flags & os.O_NOFOLLOW)
@@ -145,6 +151,38 @@ class SystemdSourceTests(unittest.TestCase):
         ):
             with self.subTest(over=over), self.assertRaises(A.AppTokenError):
                 self.run_open(consumer=True, **over)
+
+    def test_verify_unit_directory_accepted_with_same_custody(self):
+        # seat_policy verify-apps binds the relay's apps credential into a
+        # transient unit:  systemd gives that unit its own credential
+        # directory, with the identical custody shape and the ACL naming the
+        # verify unit's own UID.  The binding proven is systemd's placement,
+        # not the relay service's unit name.
+        v = "/run/credentials/run-u1234.service"
+        for scope, name in A._SYSTEMD_SOURCE_NAMES.items():
+            with self.subTest(scope=scope):
+                self.run_open(scope=scope, path=v + "/" + name, env={"CREDENTIALS_DIRECTORY": v})
+        self.run_open(
+            path=v + "/git-relay-tools-token",
+            env={"CREDENTIALS_DIRECTORY": v},
+            consumer=True,
+        )
+
+    def test_other_unit_directory_still_needs_the_exact_binding(self):
+        v = "/run/credentials/run-u1234.service"
+        for over in (
+            # The environment names the verify unit but the path still
+            # names the relay service's own copy:  not this process's
+            # binding, so the systemd branch does not apply.
+            {"env": {"CREDENTIALS_DIRECTORY": v}},
+            {"path": v + "/git-relay-tools-token"},
+            {"env": {"CREDENTIALS_DIRECTORY": v + "/nested"}},
+            {"env": {"CREDENTIALS_DIRECTORY": "/run/credentials/.."}},
+            {"env": {"CREDENTIALS_DIRECTORY": "run/credentials/run-u1234.service"}},
+            {"env": {"CREDENTIALS_DIRECTORY": "/run/credentials/"}},
+        ):
+            with self.subTest(over=over), self.assertRaises(ValueError):
+                self.run_open(**over)
 
     def test_unbound_other_scope_or_noncanonical_path_refused(self):
         for over in (

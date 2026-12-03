@@ -3,6 +3,7 @@
 import unittest
 
 from git_relay.provenance_patch import apply_patch
+from git_relay.provider_scan import provider_token_unallowed
 from git_relay.secret_scan import find_secret
 from git_relay.workflow_verbs import WorkflowVerbs
 
@@ -92,3 +93,25 @@ class ProviderWords(unittest.TestCase):
     def test_quoted_json_assignment_with_embedded_legacy_value(self):
         value = "prefix" + "sk-" + "a" * 32
         self.assertTrue(WorkflowVerbs._provider_token_text('{"API_KEY": "' + value + '"}'))
+
+    def test_scan_allow_waives_provider_shape_only_when_marked(self):
+        token = "sk-" + "a" * 32
+        unmarked = "const fixture = " + token + "\n"
+        marked = (
+            "// scan:allow(synthetic placeholder key for log redaction test; not a real credential)\n"
+            + unmarked
+        )
+        self.assertTrue(WorkflowVerbs._provider_token_text(unmarked))
+        self.assertTrue(provider_token_unallowed(unmarked))
+        self.assertTrue(WorkflowVerbs._provider_token_text(marked))
+        self.assertFalse(provider_token_unallowed(marked))
+
+    def test_second_unmarked_provider_shape_is_not_waived_by_earlier_marker(self):
+        token = "sk-" + "b" * 32
+        text = (
+            "// scan:allow(synthetic placeholder key for log redaction test; not a real credential)\n"
+            "const first = " + token + "\n"
+            "const gap = true;\n"
+            "const second = " + token + "\n"
+        )
+        self.assertTrue(provider_token_unallowed(text))

@@ -164,6 +164,7 @@ NEVER_RAN: frozenset[str] = frozenset(
         "bad-session-id",
         "request-too-complex",
         "request-too-large",
+        "review-bridge-removed",
         "session-not-found",
         "session-subagent",
         "session-cwd-gone",
@@ -802,11 +803,10 @@ def _deliver_prompt(
                 return WR.Delivery("refused", "resume", code="session-subagent")
 
             if native_wake is not None and native_wake.credential_scope == WR.REVIEW_ALERT_SCOPE:
-                # Authenticated review alerts never fall back to CLI resume. Keep the
-                # existing per-session/legacy locks and registry/store checks above.
-                from . import zcode_review_bridge as extension
-
-                return extension.deliver(extension.endpoint(env), target, native_wake, "local")
+                # Authenticated review alerts never fall back to CLI resume. The static
+                # review bridge is gone: review-alert delivery to zcode sessions is
+                # refused here, and the findings ride the normal wake route.
+                return WR.Delivery("refused", "resume", code="review-bridge-removed")
 
             child_env = _child_env(env)
             if config.get("zcode_bin"):
