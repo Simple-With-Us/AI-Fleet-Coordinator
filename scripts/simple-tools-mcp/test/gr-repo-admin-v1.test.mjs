@@ -14,13 +14,27 @@ test("repo settings verbs are registered; only the read is a read", () => {
   assert.ok(!WF_V1_READ_ACTIONS.includes("wf_repo_update"));
   assert.ok(!WF_V1_READ_ACTIONS.includes("wf_repo_topics_set"));
 });
-test("args are closed: no rename, privacy or archive", () => {
+test("args are closed: rename, privacy, archive and default branch are named fields", () => {
   assert.ok(validWfV1Args("wf_repo_update", { repo, has_wiki: false, security_and_analysis: { secret_scanning: "enabled" } }));
-  assert.ok(!validWfV1Args("wf_repo_update", { repo, private: true }));
-  assert.ok(!validWfV1Args("wf_repo_update", { repo, archived: true }));
-  assert.ok(!validWfV1Args("wf_repo_update", { repo, name: "x" }));
+  assert.ok(validWfV1Args("wf_repo_update", { repo, private: true, archived: true, name: "x", default_branch: "main" }));
+  assert.ok(!validWfV1Args("wf_repo_update", { repo, visibility: "public" }));
+  assert.ok(!validWfV1Args("wf_repo_update", { repo, private: "yes" }));
   assert.ok(validWfV1Args("wf_repo_topics_set", { repo, topics: ["a", "b"] }));
   assert.ok(!validWfV1Args("wf_repo_topics_set", { repo }));
+});
+test("repo delete needs the exact full name and an exact answer", () => {
+  assert.ok(validWfV1Args("wf_repo_delete", { repo, confirm_full_name: repo }));
+  assert.ok(!validWfV1Args("wf_repo_delete", { repo }));
+  assert.ok(!validWfV1Args("wf_repo_delete", { repo, confirm_full_name: repo, force: true }));
+  assert.ok(validWfV1Response("wf_repo_delete", { deleted: true, repo }, { repo, confirm_full_name: repo }));
+  assert.ok(!validWfV1Response("wf_repo_delete", { deleted: false, repo }, { repo }));
+  assert.ok(!validWfV1Response("wf_repo_delete", { deleted: true, repo: "o/other" }, { repo }));
+  assert.ok(!WF_V1_READ_ACTIONS.includes("wf_repo_delete"));
+});
+test("rename answer must show the new name", () => {
+  const renamed = { ...settings, full_name: repo.split("/")[0] + "/new-name" };
+  assert.ok(validWfV1Response("wf_repo_update", { settings: renamed }, { repo, name: "new-name" }));
+  assert.ok(!validWfV1Response("wf_repo_update", { settings }, { repo, name: "new-name" }));
 });
 test("answers are shape-checked", () => {
   assert.ok(validWfV1Response("wf_repo_settings", { settings }, { repo }));

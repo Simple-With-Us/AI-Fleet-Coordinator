@@ -356,6 +356,7 @@ class SeatPolicy:
         "wf_repo_settings",
         "wf_repo_update",
         "wf_repo_topics_set",
+        "wf_repo_delete",
         "wf_deploy_key_delete",
         "wf_environment_put",
         "wf_environment_delete",
