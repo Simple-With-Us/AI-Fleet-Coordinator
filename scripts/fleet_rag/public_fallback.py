@@ -455,10 +455,12 @@ def call_public(name: str, kwargs: dict) -> dict:
     `call_with_fallback` prefixes it with why the local path was skipped."""
     if name not in REST_PATH:
         raise FleetRagError(f"no public REST route for {name!r}")
-    if name == 'recall_search':
-        require_safe_fields(query=kwargs.get('query'))
-    elif name == 'recall_contribute':
-        require_safe_fields(text=kwargs.get('text'), title=kwargs.get('title'), url=kwargs.get('url'))
+    if name == "recall_search":
+        require_safe_fields(query=kwargs.get("query"))
+    elif name == "recall_contribute":
+        require_safe_fields(
+            text=kwargs.get("text"), title=kwargs.get("title"), url=kwargs.get("url")
+        )
     owner_mutation = (
         name in ("recall_correct", "recall_retract")
         and str(kwargs.get("seat") or "").strip().upper() == "OWNER"
