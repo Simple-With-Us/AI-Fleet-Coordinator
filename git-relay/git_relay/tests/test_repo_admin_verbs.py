@@ -122,7 +122,9 @@ class RepoAdminVerbs(unittest.TestCase):
 class RenameArchiveDelete(unittest.TestCase):
     def test_rename_verifies_against_the_new_path(self):
         new = "Simple-With-Us/renamed-repo"
-        c, out = run("wf_repo_update", {"repo": REPO, "name": "renamed-repo"}, {}, repo_obj(full_name=new))
+        c, out = run(
+            "wf_repo_update", {"repo": REPO, "name": "renamed-repo"}, {}, repo_obj(full_name=new)
+        )
         self.assertEqual(c.calls[0][2], {"name": "renamed-repo"})
         self.assertEqual(c.calls[1][1], f"/repos/{new}")
         self.assertEqual(out["settings"]["full_name"], new)
@@ -143,23 +145,45 @@ class RenameArchiveDelete(unittest.TestCase):
             {},
             repo_obj(private=True, archived=True, default_branch="release/v1"),
         )
-        self.assertEqual(c.calls[0][2], {"private": True, "archived": True, "default_branch": "release/v1"})
+        self.assertEqual(
+            c.calls[0][2], {"private": True, "archived": True, "default_branch": "release/v1"}
+        )
         with self.assertRaises(RelayGitHubError):
             run("wf_repo_update", {"repo": REPO, "archived": True}, {}, repo_obj(archived=False))
-        for bad in ({"private": "yes"}, {"archived": 1}, {"default_branch": "../x"}, {"default_branch": "-x"}, {"default_branch": "a.lock"}):
+        for bad in (
+            {"private": "yes"},
+            {"archived": 1},
+            {"default_branch": "../x"},
+            {"default_branch": "-x"},
+            {"default_branch": "a.lock"},
+        ):
             with self.assertRaises(Refused, msg=repr(bad)):
                 run("wf_repo_update", {"repo": REPO, **bad})
 
     def test_delete_needs_exact_confirmation_before_any_call(self):
-        for args in ({"repo": REPO}, {"repo": REPO, "confirm_full_name": REPO.lower() + "x"}, {"repo": REPO, "confirm_full_name": REPO.upper()}):
+        for args in (
+            {"repo": REPO},
+            {"repo": REPO, "confirm_full_name": REPO.lower() + "x"},
+            {"repo": REPO, "confirm_full_name": REPO.upper()},
+        ):
             c = Client()
             with self.assertRaises(Refused):
-                WorkflowVerbs(c, Policy(), "swu-wise", "own", "swu-wise", "wf_repo_delete", REPO).run("wf_repo_delete", args)
+                WorkflowVerbs(
+                    c, Policy(), "swu-wise", "own", "swu-wise", "wf_repo_delete", REPO
+                ).run("wf_repo_delete", args)
             self.assertEqual(c.calls, [])
 
     def test_delete_succeeds_only_when_a_fresh_read_is_404(self):
         class Gone(Client):
-            def _call(self, method, path, payload=None, bearer=None, expected_status=None, allow_empty_object=False):
+            def _call(
+                self,
+                method,
+                path,
+                payload=None,
+                bearer=None,
+                expected_status=None,
+                allow_empty_object=False,
+            ):
                 self.calls.append((method, path, payload, bearer))
                 if len(self.calls) == 3:
                     raise RelayGitHubError(404, "not found")
@@ -174,4 +198,10 @@ class RenameArchiveDelete(unittest.TestCase):
 
     def test_delete_still_readable_afterwards_is_unverifiable(self):
         with self.assertRaises(RelayGitHubError):
-            run("wf_repo_delete", {"repo": REPO, "confirm_full_name": REPO}, repo_obj(), {}, repo_obj())
+            run(
+                "wf_repo_delete",
+                {"repo": REPO, "confirm_full_name": REPO},
+                repo_obj(),
+                {},
+                repo_obj(),
+            )
