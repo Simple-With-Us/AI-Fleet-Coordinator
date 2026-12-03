@@ -759,7 +759,7 @@ struct ServerService: Decodable, Identifiable, Equatable {
         var choices = eligibleVerbs.filter { permitted.contains($0) }.map {
             ScopedServerUnitAction(action: .serverUnit(verb: $0, unit: unit), scope: scope)
         }
-        if offersLogs {
+        if offersLogs, let allowlist, allowlist.namesServerUnit(unit) {
             choices.append(ScopedServerUnitAction(action: .logs(unit: unit), scope: scope))
         }
         return choices
