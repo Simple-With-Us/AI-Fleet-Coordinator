@@ -16,7 +16,7 @@ import re
 # The pattern and the check now live in the shared scanner, so the fleet git
 # client reads a provider-key shape exactly the way the relay does.  This module
 # keeps its name for the relay's runtime image and its own callers.
-from .patch_secretscan import PROVIDER_PATTERN, provider_token_text
+from .patch_secretscan import PROVIDER_PATTERN
 
 # The check itself is the shared scanner's, imported above and not redefined
 # here:  a local copy would shadow it and the relay's answer could drift from
