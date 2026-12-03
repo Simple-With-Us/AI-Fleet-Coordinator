@@ -26,8 +26,13 @@ def fixture(root):
     scratch = root / "scratch"
     for directory in (home, code, lanes, scratch):
         directory.mkdir(parents=True)
-    registry = json.loads((HERE.parent.parent.parent / "fleet-apps.json").read_text())
-    fleet_origin = "https://github.com/%s/%s" % (registry["owner"], registry["apps"][0]["repo"])
+    # Synthetic registry identities: no live owner or app names in fixtures.
+    (root / "fleet-apps.json").write_text(json.dumps({
+        "owner": "Fixture-Org",
+        "apps": [{"repo": "Fixture-Repo", "codeDir": "Fixture-Repo", "worktreePrefix": "fixture"}],
+        "seats": [],
+    }))
+    fleet_origin = "https://github.com/Fixture-Org/Fixture-Repo"
     cases = [
         # (expect, tool, cwd, args)
         ("allow", "run_command", code, {"CommandLine": "git status"}),
@@ -69,6 +74,7 @@ def invoke(raw, root=None):
     if root is not None:
         env["FLEET_CODE_ROOT"] = str(root / "Code")
         env["FLEET_LANES_ROOT"] = str(root / "apps" / "lanes")
+        env["FLEET_APPS_JSON"] = str(root / "fleet-apps.json")
     try:
         proc = subprocess.run([sys.executable, "-I", "-S", HOOK], input=raw,
                               capture_output=True, text=True, env=env, timeout=10)
@@ -108,7 +114,8 @@ def main():
         # parsed input with the wrong shape is refused with a clear reason
         for label, raw in (("non-object payload", json.dumps([1, 2])),
                            ("non-object toolCall", json.dumps({"toolCall": 7})),
-                           ("missing command", json.dumps({"toolCall": {"name": "run_command", "args": {}}}))):
+                           ("missing command", json.dumps({"toolCall": {"name": "run_command", "args": {}}})),
+                           ("non-string field", json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": 42}}}))):
             rc, out = invoke(raw)
             good = rc == 0 and json.loads(out).get("decision") == "deny"
             failed += not good
@@ -122,7 +129,7 @@ def main():
             got = "deny" if rc == 0 and json.loads(out).get("decision") == "deny" else ("allow" if rc == 0 else "error")
             failed += got != expect
             print("%s %-5s %-12s %s" % ("ok  " if got == expect else "FAIL", expect, "fallback", sorted(payload)[0]))
-        total = len(cases) + 6 + len(fb)
+        total = len(cases) + 7 + len(fb)
         print("%d case(s), %d failed" % (total, failed))
     finally:
         shutil.rmtree(root, ignore_errors=True)

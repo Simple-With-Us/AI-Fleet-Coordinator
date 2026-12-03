@@ -16,14 +16,14 @@ Placement: a new folder, not `scripts/fleet_lanes/`. `scripts/fleet_lanes/` is t
 
 ## What is not versioned
 
-- `vendor/fleet_lanes/{guard,layout}.py`: the guard imports these from `vendor/` next to `guard.py`. They are a snapshot of `scripts/fleet_lanes/` as shipped in the fleet CLI. Copy them from `scripts/fleet_lanes/` at install time.
+- `vendor/fleet_lanes/`: the guard imports this package from `vendor/` next to `guard.py`. `guard.py` itself imports `.layout`, `.placement` and `.temp_build`, so the package is `__init__.py`, `guard.py`, `layout.py`, `placement.py`, `temp_build.py` and `placement-exceptions.json`, a snapshot of those files from `scripts/fleet_lanes/` as shipped in the fleet CLI. Copy them from `scripts/fleet_lanes/` at install time.
 - `fleet-apps.json` next to `guard.py`: a snapshot of the root `fleet-apps.json` of this repository. Copy it at install time.
 - Evidence files and `native_hooks.py` / `native_smoke.py` (one-off install evidence).
 
 ## Install (any host)
 
 1. Back up the existing hook folder and the platform hook config.
-2. Copy `guard.py` to `<home>/.codex/hooks/server-lane-guard/`, with `vendor/fleet_lanes/{guard,layout}.py` from `scripts/fleet_lanes/` and `fleet-apps.json` from the repository root.
+2. Copy `guard.py` to `<home>/.codex/hooks/server-lane-guard/`, with the whole `vendor/fleet_lanes/` package (`__init__.py`, `guard.py`, `layout.py`, `placement.py`, `temp_build.py`, `placement-exceptions.json`) from `scripts/fleet_lanes/` and `fleet-apps.json` from the repository root.
 3. Copy the Claude adapter to `<home>/.claude/hooks/` and the Antigravity adapter to `<home>/.gemini/antigravity/hooks/` (only when that platform is present).
 4. On a host whose home is not `/home/jay`, replace `/home/jay` with the host's home in the copied files, and set the roots in `guard.py` (`CODE`, `LANES`, `CODE_ALIASES`) to that host's integration tree and lanes folder.
 5. Register the hooks. Antigravity must use the documented grouped form:

@@ -25,8 +25,13 @@ def fixture(root):
     scratch = root / "scratch"
     for directory in (home, code, lanes, scratch):
         directory.mkdir(parents=True)
-    registry = json.loads((HERE.parent.parent.parent / "fleet-apps.json").read_text())
-    fleet_origin = "https://github.com/%s/%s" % (registry["owner"], registry["apps"][0]["repo"])
+    # Synthetic registry identities: no live owner or app names in fixtures.
+    (root / "fleet-apps.json").write_text(json.dumps({
+        "owner": "Fixture-Org",
+        "apps": [{"repo": "Fixture-Repo", "codeDir": "Fixture-Repo", "worktreePrefix": "fixture"}],
+        "seats": [],
+    }))
+    fleet_origin = "https://github.com/Fixture-Org/Fixture-Repo"
     cases = [
         # (expect, tool, cwd, input)
         ("allow", "Bash", code, {"command": "git status"}),
@@ -66,6 +71,7 @@ def invoke(raw, root=None):
     if root is not None:
         env["FLEET_CODE_ROOT"] = str(root / "Code")
         env["FLEET_LANES_ROOT"] = str(root / "apps" / "lanes")
+        env["FLEET_APPS_JSON"] = str(root / "fleet-apps.json")
     try:
         proc = subprocess.run([sys.executable, "-I", "-S", HOOK], input=json.dumps(raw),
                               capture_output=True, text=True, env=env, timeout=10)
@@ -103,7 +109,9 @@ def main():
                                       capture_output=True, text=True, env=env, timeout=10)
                 good = proc.returncode == 0 and not proc.stdout.strip()
             except subprocess.TimeoutExpired:
-                good = False
+                sys.exit(124)  # the distinct timeout code, not a generic failure
+            except FileNotFoundError:
+                sys.exit(127)  # the distinct missing-interpreter code
             failed += not good
             print("%s %-5s %-12s %s" % ("ok  " if good else "FAIL", "allow", "fail-open", label))
         # parsed input with the wrong shape is refused with a clear reason

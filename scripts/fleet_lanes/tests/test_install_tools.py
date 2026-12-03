@@ -780,6 +780,56 @@ class MergeTests(unittest.TestCase):
         fixed, action, _ = self.merge("antigravity", off)
         self.assertEqual((action, fixed["lane-guard"]["enabled"]), ("updated", True))
 
+    def test_antigravity_grouped_form(self) -> None:
+        # The documented nested grouped form: matcher on the group, hooks inside.
+        grouped = {
+            "lane-guard": {
+                "PreToolUse": [
+                    {
+                        "matcher": "run_command",
+                        "hooks": [
+                            {
+                                "type": "command",
+                                "command": self.cmd("antigravity"),
+                                "timeout": 10,
+                            }
+                        ],
+                    }
+                ],
+                "enabled": True,
+            }
+        }
+        entries = T.locate(copy.deepcopy(grouped), T.PLATFORMS["antigravity"])
+        self.assertEqual(len(entries), 1)
+        self.assertFalse(entries[0].problems)
+        # merge recognizes the grouped entry and leaves it unchanged
+        new, action, _ = self.merge("antigravity", copy.deepcopy(grouped))
+        self.assertEqual((action, new), ("unchanged", grouped))
+        # a stale command inside the grouped form is updated in place, not duplicated
+        stale = copy.deepcopy(grouped)
+        stale["lane-guard"]["PreToolUse"][0]["hooks"][0]["command"] = (
+            "/old/lane-guard-hook --format antigravity"
+        )
+        fixed, action, _ = self.merge("antigravity", stale)
+        self.assertEqual(action, "updated")
+        grp = fixed["lane-guard"]["PreToolUse"]
+        self.assertEqual(len(grp), 1)
+        self.assertEqual(grp[0]["hooks"][0]["command"], self.cmd("antigravity"))
+        # a wrong matcher on the outer group is corrected there, not on the inner hook
+        wrong = copy.deepcopy(grouped)
+        wrong["lane-guard"]["PreToolUse"][0]["matcher"] = "never-this-tool"
+        self.assertTrue(T.locate(copy.deepcopy(wrong), T.PLATFORMS["antigravity"])[0].problems)
+        fixed, action, _ = self.merge("antigravity", wrong)
+        self.assertEqual(action, "updated")
+        self.assertEqual(fixed["lane-guard"]["PreToolUse"][0]["matcher"], "run_command")
+        self.assertNotIn("matcher", fixed["lane-guard"]["PreToolUse"][0]["hooks"][0])
+        # a disabled group that holds our grouped entry is re-enabled
+        off = copy.deepcopy(grouped)
+        off["lane-guard"]["enabled"] = False
+        self.assertTrue(T.locate(off, T.PLATFORMS["antigravity"])[0].problems)
+        fixed, action, _ = self.merge("antigravity", off)
+        self.assertEqual((action, fixed["lane-guard"]["enabled"]), ("updated", True))
+
     def test_subtree_and_redact(self) -> None:
         doc = claude_settings()
         label, sub = T.subtree(doc, T.PLATFORMS["claude"])

@@ -60,8 +60,14 @@ def load_guard():
 
 def first(mapping, *keys):
     for key in keys:
-        value = mapping.get(key)
-        if isinstance(value, str) and value:
+        if key not in mapping:
+            continue
+        value = mapping[key]
+        if not isinstance(value, str):
+            # A present but non-string field is a malformed payload, not an absent one:
+            # skipping it would fall through to another alias or a default.
+            raise Malformed("%s is not a string" % key)
+        if value:
             return value
     return None
 

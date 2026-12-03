@@ -83,7 +83,10 @@ def claude_payload(payload):
             return {"tool_name": "Bash", "cwd": cwd, "tool_input": {"command": command}}
         if LANE_CALL.match(command):
             cwd = HOME
-        if cwd.startswith("/") and "$" not in cwd and os.path.isdir(cwd):
+        # Only a cwd the payload actually carried may become an explicit `cd` declaration:
+        # a fabricated one (the missing-cwd default "/") would let the guard read it as
+        # the user's own declaration and allow mutating commands it should hold.
+        if payload.get("cwd") and cwd.startswith("/") and "$" not in cwd and os.path.isdir(cwd):
             command = "cd %s && %s" % (shlex.quote(cwd), command)
         return {"tool_name": "Bash", "cwd": cwd, "tool_input": {"command": command}}
     return None

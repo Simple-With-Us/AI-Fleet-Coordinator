@@ -3890,8 +3890,33 @@ def _locate_antigravity(doc: dict, plat: Platform) -> list[Entry]:
         if not isinstance(lst, list):
             raise ShapeError(f"'{name}.{plat.event}' is not a list")
         for i, h in enumerate(lst):
-            if isinstance(h, dict) and is_ours(h.get("command")):
-                problems: list[str] = []
+            if not isinstance(h, dict):
+                continue
+            inner = h.get("hooks")
+            if isinstance(inner, list):
+                # Nested grouped form: the matcher sits on the group, the command on each inner hook.
+                for hi, hook in enumerate(inner):
+                    if isinstance(hook, dict) and is_ours(hook.get("command")):
+                        problems: list[str] = []
+                        if grp.get("enabled") is False:
+                            problems.append(f"group '{name}' is disabled")
+                        if not _matcher_gates(h.get("matcher"), plat.matcher):
+                            problems.append(f"matcher {h.get('matcher')!r} never matches {plat.matcher}")
+                        if hook.get("type", "command") != "command":
+                            problems.append(f"hook type is {hook.get('type')!r}, not 'command'")
+                        out.append(
+                            Entry(
+                                hook["command"],
+                                f"{name}.{plat.event}[{i}].hooks[{hi}]",
+                                problems,
+                                hook,
+                                h,
+                                name,
+                                i,
+                            )
+                        )  # type: ignore[arg-type]
+            elif is_ours(h.get("command")):
+                problems = []
                 if grp.get("enabled") is False:
                     problems.append(f"group '{name}' is disabled")
                 if not _matcher_gates(h.get("matcher"), plat.matcher):
@@ -4034,8 +4059,11 @@ def merge_document(doc: dict, plat: Platform, command: str) -> tuple[dict, str, 
                 grp["enabled"] = True
                 notes.append(f"group '{first.group_index}' enabled")
                 changed = True
-            if not _matcher_gates(first.holder.get("matcher"), plat.matcher):
-                first.holder["matcher"] = plat.matcher
+            # Flat entries carry the matcher on the hook itself; in the nested grouped
+            # form it sits on the enclosing group.
+            matcher_holder = first.group if first.group is not None else first.holder
+            if not _matcher_gates(matcher_holder.get("matcher"), plat.matcher):
+                matcher_holder["matcher"] = plat.matcher
                 notes.append(f"matcher corrected to {plat.matcher}")
                 changed = True
         if len(entries) > 1:

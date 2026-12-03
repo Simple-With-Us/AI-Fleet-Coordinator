@@ -22,17 +22,17 @@ class DocsGuardTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.code = self.root / "Code"
         self.code.mkdir()
-        self.code_alias = self.root / "home" / "jay" / "Code"
+        self.code_alias = self.root / "home" / "user" / "Code"
         self.code_alias.parent.mkdir(parents=True)
         self.code_alias.symlink_to(self.code, target_is_directory=True)
         self.docs = self.code / "Docs"
         self.docs.mkdir()
-        self.usage = self.code / "Usage-Monitor"
+        self.usage = self.code / "Example-App"
         self.usage.mkdir()
         (self.usage / ".git").mkdir()
         self.apps = self.root / "apps"
         self.lanes = self.apps / "lanes"
-        self.lane = self.lanes / "AI-Fleet-Coordinator" / "codex-guard-fixture"
+        self.lane = self.lanes / "Example-Repo" / "codex-guard-fixture"
         self.lane.mkdir(parents=True)
         guard.CODE = self.code
         guard.DOCS = self.docs
@@ -124,7 +124,7 @@ class DocsGuardTests(unittest.TestCase):
         self.assertIsNotNone(self.evaluate("Bash", {"command": collector}))
 
     def test_docs_paths_cannot_smuggle_a_sibling_target_through_a_shell_token(self) -> None:
-        escaped = self.docs / ".." / "Usage-Monitor" / "bad.md"
+        escaped = self.docs / ".." / "Example-App" / "bad.md"
         command = f"cd {self.lane} && mkdir {escaped}"
         self.assertIsNotNone(self.evaluate("Bash", {"command": command}))
 
@@ -135,7 +135,7 @@ class DocsGuardTests(unittest.TestCase):
 
         branch_prefix = guard.context()[1]
         self.assertIsNotNone(branch_prefix)
-        lane_target = self.lanes / "AI-Fleet-Coordinator" / f"{branch_prefix}/guard-proposal"
+        lane_target = self.lanes / "Example-Repo" / f"{branch_prefix}/guard-proposal"
         self.assertTrue(guard.git_allowed(["worktree", "add", "-b", f"{branch_prefix}/guard-proposal", str(lane_target)], str(self.lane)))
         self.assertFalse(guard.git_allowed(["worktree", "add", "-b", f"{branch_prefix}/guard-proposal", str(self.root / "temp-checkout")], str(self.lane)))
         allowed_shell = f"cd {self.lane} && git worktree add -b {branch_prefix}/guard-proposal {lane_target}"

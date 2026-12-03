@@ -100,9 +100,19 @@ def _registry_path():
     return str(BASE / "fleet-apps.json")
 
 
+_CTX_CACHE: dict = {}
+
+
 def context():
     if temp_guard is None:
         return None, None
+    cache_key = (
+        _registry_path(),
+        str(Path.home()),
+        tuple(os.environ.get(k) for k in ("AGENT_SEAT", "AGENT_LAUNCHER", "AGENT_LAUNCH_SEAT", "TMPDIR")),
+    )
+    if cache_key in _CTX_CACHE:
+        return _CTX_CACHE[cache_key]
     env = {"FLEET_APPS_JSON": _registry_path()}
     for key in ("AGENT_SEAT", "AGENT_LAUNCHER", "AGENT_LAUNCH_SEAT", "TMPDIR"):
         if key in os.environ:
@@ -117,7 +127,9 @@ def context():
     except Exception:
         return None, None
     registered = ctx.registry.seat_by_name(seat) if seat else None
-    return ctx, registered.primary_branch_prefix() if registered and not registered.retired else None
+    out = (ctx, registered.primary_branch_prefix() if registered and not registered.retired else None)
+    _CTX_CACHE[cache_key] = out
+    return out
 
 
 def path(value, cwd):
@@ -329,6 +341,11 @@ def readonly(parts, cwd):
 
 def shell_reason(command, cwd):
     # The vendored fleet parser handles compound temp checkouts and shell variables.
+    if temp_guard is None:
+        # A missing vendored fleet_lanes is a broken install, not a call the guard cannot
+        # classify:  the adapters fail open on a broken install, and the shared guard
+        # matches them instead of denying every shell call with a misleading reason.
+        return None
     ctx = context()[0]
     if ctx is None:
         return REASON
@@ -385,7 +402,9 @@ def shell_reason(command, cwd):
         docs_relevant = docs_target(cwd, "/") or any(docs_operand(t, cwd) for t in parts)
         # Every explicit redirection targeting an integration tree is a write.
         for i, t in enumerate(parts[:-1]):
-            if ">" in t and protected_token(parts[i + 1], cwd):
+            # A variable-expanded target (`$HOME/Code/...`) cannot be classified as a
+            # path here, so a redirect into one is denied like the opaque forms above.
+            if ">" in t and ("$" in parts[i + 1] or protected_token(parts[i + 1], cwd)):
                 return REASON
         if relevant:
             if any(t in {"(", ")", ">", ">>", "<>", ">&", "&>"} for t in parts):
