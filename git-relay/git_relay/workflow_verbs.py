@@ -38,7 +38,7 @@ from urllib.parse import quote, urlsplit
 
 from .app_tokens import AppTokenError
 from .github_client import MAX_DOWNLOAD_CHUNK, RelayGitHubError
-from .provider_scan import PROVIDER_PATTERN, provider_token_text
+from .provider_scan import PROVIDER_PATTERN, provider_token_text, provider_token_unallowed
 from .reviewed_fixtures import unreviewed_file_secret
 from .secret_scan import find_secret, first_secret_start, scan_refusal
 from .server import PreReadUnavailable, _perm_within_ceiling
@@ -8829,7 +8829,9 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
                 if base_finding and not preserve:
                     finding = base_finding
                     raise ValueError()
-                if self._provider_token_text(raw.decode("utf-8")) or self.bearer in raw.decode(
+                # OPS-1130: honor inline scan:allow(reason) on provider-shaped fixtures.
+                # An unmarked provider match still refuses.  The loaded bearer is not waived.
+                if provider_token_unallowed(raw.decode("utf-8")) or self.bearer in raw.decode(
                     "utf-8"
                 ):
                     raise ValueError()
@@ -8840,7 +8842,7 @@ class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
                 if result_finding and not preserve:
                     finding = result_finding
                     raise ValueError()
-                if self._provider_token_text(result.decode("utf-8")) or (
+                if provider_token_unallowed(result.decode("utf-8")) or (
                     self.bearer and self.bearer in result.decode("utf-8")
                 ):
                     raise ValueError()
