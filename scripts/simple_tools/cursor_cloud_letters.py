@@ -201,8 +201,10 @@ def project_of(agent: Mapping[str, Any]) -> str:
     The repo comes from Cursor's discovery row and nowhere else:  a chat whose agent names no
     repo keeps the registry's unknown, and nothing is ever read out of its title."""
     url = agent.get("repo_url")
-    if not isinstance(url, str):
+    if url is None:
         return ""
+    if not isinstance(url, str):
+        raise ValueError("cursor discovery repo_url malformed: " + type(url).__name__)
     name = url.rstrip("/").rsplit("/", 1)[-1]
     name = name.removesuffix(".git")
     return PL.clean_project(name)
