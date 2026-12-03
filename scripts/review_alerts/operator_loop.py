@@ -258,7 +258,10 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
             if not listen or not webhook_secret_file:
                 raise Held("review-webhook-config-incomplete")
             if not service._credential_from_file(webhook_secret_file):
-                raise Held("review-webhook-secret-missing")
+                raise Held(
+                    "review-webhook-secret-missing: REVIEW_ALERTS_GITHUB_WEBHOOK_SECRET"
+                    " unreadable at the RA_WEBHOOK_SECRET_FILE path"
+                )
             try:
                 from . import webhook_intake
             except ImportError:
@@ -267,15 +270,23 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
                 raise Held("review-webhook-intake-module-missing") from None
             from . import webhook_listener
 
-            webhook_server = webhook_listener.serve(
-                listen,
-                lambda: service._credential_from_file(webhook_secret_file),
-                verify=webhook_intake.verify,
-                map_event=webhook_intake.map_event,
-                allowlist=frozenset(repos),
-                inbox=inbox,
-                log=log,
-            )
+            try:
+                webhook_server = webhook_listener.serve(
+                    listen,
+                    lambda: service._credential_from_file(webhook_secret_file),
+                    verify=webhook_intake.verify,
+                    map_event=webhook_intake.map_event,
+                    allowlist=frozenset(repos),
+                    inbox=inbox,
+                    log=log,
+                )
+            except ValueError as exc:
+                # The listener's own configuration refusal, not a recovery
+                # selection problem:  name the address it could not parse.
+                raise Held(
+                    "review-webhook-listen-invalid: RA_WEBHOOK_LISTEN must be"
+                    " host:port with a port in 0-65535"
+                ) from exc
     except ValueError as exc:
         if webhook_server is not None:
             webhook_server.shutdown()

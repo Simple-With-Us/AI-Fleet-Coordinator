@@ -179,7 +179,9 @@ class WakeClient:
         status, answer = self._call("POST", "/wake/%s" % seat, payload)
         if status in (200, 202):
             return answer
-        if status >= 500:
+        if status >= 500 or status in (408, 429):
+            # Transient by contract:  the caller keeps the row pending and the
+            # deterministic wake ID makes the retry safe.
             raise WakeRetryable("wake submit: HTTP %s" % status)
         raise WakeError("wake refused: HTTP %s %s" % (status, answer.get("error") or ""))
 

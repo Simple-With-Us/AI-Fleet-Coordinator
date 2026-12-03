@@ -154,15 +154,20 @@ class IssueEventStore:
             raise ValueError("issue rows carry subject=issue")
         row = {field: row.get(field) for field in ISSUE_FIELDS}
         row["ts"] = row["ts"] or _utcnow()
-        line = json.dumps(row, sort_keys=True) + "\n"
         with self._lock:
-            self._repair_torn_tail()
-            with open(self._path, "a", encoding="utf-8") as fh:
-                fh.write(line)
-                fh.flush()
-                os.fsync(fh.fileno())
-            self._fold(row)
+            self._append_unlocked(row)
         return dict(row)
+
+    def _append_unlocked(self, row: dict) -> None:
+        """The append body with the lock already held, so a caller can keep
+        a check and its append in ONE critical section."""
+        line = json.dumps(row, sort_keys=True) + "\n"
+        self._repair_torn_tail()
+        with open(self._path, "a", encoding="utf-8") as fh:
+            fh.write(line)
+            fh.flush()
+            os.fsync(fh.fileno())
+        self._fold(row)
 
     def get(self, repo: str, number: int, kind: str, event_id: str) -> dict | None:
         with self._lock:
@@ -232,21 +237,22 @@ class IssueEventStore:
         """The one-time census-rollout boundary:  the instant this service
         first scanned the issue census.  First record wins;  the caller
         passes an explicit instant only in tests."""
+        row = {
+            "repo": ROLLOUT_KEY[0],
+            "number": ROLLOUT_KEY[1],
+            "kind": "seed",
+            "event_id": "rollout",
+            "subject": "issue",
+            "ts": ts or _utcnow(),
+            "status": "seed",
+            "summary": "issue-census rollout boundary; openings at or before this are baseline history",
+        }
+        # Check and append in ONE critical section:  two workers can never
+        # both pass the seed check, so only one rollout boundary can land.
         with self._lock:
             if ROLLOUT_KEY in self._seeds:
                 return
-        self.append(
-            {
-                "repo": ROLLOUT_KEY[0],
-                "number": ROLLOUT_KEY[1],
-                "kind": "seed",
-                "event_id": "rollout",
-                "subject": "issue",
-                "ts": ts or _utcnow(),
-                "status": "seed",
-                "summary": "issue-census rollout boundary; openings at or before this are baseline history",
-            }
-        )
+            self._append_unlocked(row)
 
     def rollout_ts(self) -> str | None:
         with self._lock:

@@ -50,6 +50,8 @@ import calendar
 import json
 import os
 import re
+import shutil
+import tempfile
 import threading
 import time
 
@@ -240,10 +242,16 @@ class HintInbox:
         line;  keep and terminate a complete one missing only its newline."""
         if not os.path.exists(self._path):
             return
-        with open(self._path, "rb") as fh:
-            data = fh.read()
-        if not data or data.endswith(b"\n"):
+        # Fast path:  only the trailing byte decides whether a tail can be
+        # torn, so a clean journal costs one byte, never a full reread.
+        if os.path.getsize(self._path) == 0:
             return
+        with open(self._path, "rb") as fh:
+            fh.seek(-1, os.SEEK_END)
+            if fh.read(1) == b"\n":
+                return
+            fh.seek(0)
+            data = fh.read()
         cut = data.rfind(b"\n")
         tail = data[cut + 1 :] if cut >= 0 else data
         try:
@@ -260,23 +268,37 @@ class HintInbox:
                 fh.truncate(0 if cut < 0 else cut + 1)
 
     def _append_locked(self, row: dict) -> None:
-        """One row durably appended:  file fsync, and on first creation the
-        parent directory fsync too - a file's own fsync does not publish a
-        NEW filename durably.  Caller holds the lock."""
-        created = not os.path.exists(self._path)
+        """One row durably appended, published atomically:  the journal plus
+        the new row goes to a same-directory temporary file, fsynced,
+        atomically renamed over the final name, and the directory fsynced -
+        a crash never leaves a partial row under the final filename, and a
+        file's own fsync does not publish a rename durably.  Caller holds
+        the lock."""
         line = json.dumps({f: row.get(f) for f in INBOX_FIELDS}, sort_keys=True) + "\n"
         self._repair_torn_tail()
-        with open(self._path, "a", encoding="utf-8") as fh:
-            fh.write(line)
-            fh.flush()
-            os.fsync(fh.fileno())
-        self._journal += 1
-        if created:
-            dir_fd = os.open(os.path.dirname(self._path) or ".", os.O_RDONLY)
+        directory = os.path.dirname(self._path) or "."
+        fd, tmp = tempfile.mkstemp(dir=directory, prefix=".hints-", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                if os.path.exists(self._path):
+                    with open(self._path, "rb") as src:
+                        shutil.copyfileobj(src, fh)
+                fh.write(line.encode("utf-8"))
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp, self._path)
+        except BaseException:
             try:
-                os.fsync(dir_fd)
-            finally:
-                os.close(dir_fd)
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+        dir_fd = os.open(directory, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+        self._journal += 1
         self._fold(row)
 
     def _compact_locked(self) -> None:

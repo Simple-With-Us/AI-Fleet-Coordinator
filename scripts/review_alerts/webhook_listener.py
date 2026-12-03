@@ -139,6 +139,9 @@ def serve(listen: str, secret_provider, *, verify, map_event, allowlist, inbox, 
 
         def do_POST(self) -> None:
             if self.path != PATH:
+                # Undrained body bytes would parse as the next request on this
+                # kept-alive connection, so do not keep it alive.
+                self.close_connection = True
                 self._answer(404, {"accepted": False, "outcome": "unknown-path"})
                 return
             try:
@@ -146,6 +149,7 @@ def serve(listen: str, secret_provider, *, verify, map_event, allowlist, inbox, 
             except ValueError:
                 length = 0
             if length <= 0 or length > MAX_BODY:
+                self.close_connection = True
                 self._answer(413, {"accepted": False, "outcome": "body-size-refused"})
                 return
             body = self.rfile.read(length)
@@ -179,8 +183,11 @@ def serve(listen: str, secret_provider, *, verify, map_event, allowlist, inbox, 
                 return
             try:
                 result = map_event(event_name, delivery_id, payload, repos)
-            except Exception:
+            except Exception as exc:
                 # A mapper contract breach is a local fault, never payload trust.
+                # Scrubbed diagnostic:  exception TYPE and delivery id only,
+                # never exception text or payload bytes.
+                log("review-webhook-mapper-error", exc=type(exc).__name__, delivery=delivery_id)
                 self._answer(500, {"accepted": False, "outcome": "retry", "reason": "mapper-error"})
                 return
             outcome = str(_field(result, "outcome", "") or "")
