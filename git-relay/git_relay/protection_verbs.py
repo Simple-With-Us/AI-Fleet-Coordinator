@@ -31,8 +31,9 @@ PROTECTION_SPECS = {
     # The org enforcement set declares no mint permissions of its own:  the
     # organization_administration write stays rejected by token_for (the
     # tested mint invariant), so the verb mints the fixed pair through
-    # token_for_namespace inside the call, exactly like create_repo, and
-    # policy.authorize entitles it per seat the same way.
+    # token_for_namespace inside the call - the create_repo route - scoped
+    # to the owner org of the repo argument, and no other mint can produce
+    # that pair.
     "wf_org_ruleset_enforcement_set": ({}, True),
     "wf_ref_force_update": ({"contents": "write"}, True),
 }
@@ -743,25 +744,19 @@ class ProtectionVerbsMixin:
     # -- fenced force update -------------------------------------------------
 
     @staticmethod
-    def _workflows_subtree_sha(read, repo, commit_sha):
-        """The tree sha of .github/workflows at one commit, or None when the
-        path is absent at either level.
+    def _workflows_subtree_sha(read, repo, tree_sha):
+        """The tree sha of .github/workflows under one root tree, or None
+        when the path is absent at either level.
 
-        Bound to the requested commit exactly like _tree_rows:  the commit
-        answer must name the commit, and each tree answer must name its tree
+        The root tree sha comes from _commit_of, which bound it to the
+        requested commit;  each tree answer here must name its tree
         untruncated.  A .github or workflows entry that is not a tree (a blob
         or gitlink at that path) cannot be shown untouched, so it raises the
         same unverifiable refusal as a truncated read.
         """
         from . import workflow_verbs as wv
 
-        commit = read(f"/repos/{repo}/git/commits/{commit_sha}")
-        if not isinstance(commit, dict) or commit.get("sha") != commit_sha:
-            raise wv.Refused(wv.TOO_LARGE_TO_VERIFY)
-        tree = commit.get("tree")
-        current = tree.get("sha") if isinstance(tree, dict) else None
-        if not isinstance(current, str) or not wv._SHA.fullmatch(current):
-            raise wv.Refused(wv.TOO_LARGE_TO_VERIFY)
+        current = tree_sha
         for part in (".github", "workflows"):
             data = read(f"/repos/{repo}/git/trees/{current}")
             if (
@@ -819,11 +814,11 @@ class ProtectionVerbsMixin:
                     ) from None
                 raise
 
-        base_commit = self._commit_of(read, repo, base_sha)
-        head_commit = self._commit_of(read, repo, head_sha)
+        _base_commit, base_tree = self._commit_of(read, repo, base_sha)
+        _head_commit, head_tree = self._commit_of(read, repo, head_sha)
         touches = self._workflows_subtree_sha(
-            read, repo, base_commit
-        ) != self._workflows_subtree_sha(read, repo, head_commit)
+            read, repo, base_tree
+        ) != self._workflows_subtree_sha(read, repo, head_tree)
         if not touches:
             return self.bearer
         required = dict(wv.SPECS[self.action][0])
@@ -845,8 +840,9 @@ class ProtectionVerbsMixin:
 
     @staticmethod
     def _commit_of(read, repo, sha):
-        """The commit a ref target names:  itself, or the commit an annotated
-        tag object points at (chased at most four levels)."""
+        """The commit a ref target names, as (commit sha, root tree sha):
+        the target itself, or the commit an annotated tag object points at
+        (chased at most four levels)."""
         from . import workflow_verbs as wv
 
         current = sha
@@ -858,7 +854,11 @@ class ProtectionVerbsMixin:
                     raise
                 commit = None
             if isinstance(commit, dict) and commit.get("sha") == current:
-                return current
+                tree = commit.get("tree")
+                tree_sha = tree.get("sha") if isinstance(tree, dict) else None
+                if not isinstance(tree_sha, str) or not wv._SHA.fullmatch(tree_sha):
+                    raise wv.Refused(wv.TOO_LARGE_TO_VERIFY)
+                return current, tree_sha
             try:
                 tag = read(f"/repos/{repo}/git/tags/{current}")
             except RelayGitHubError as exc:
