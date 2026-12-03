@@ -2255,6 +2255,11 @@ struct OpsAllowlist: Equatable {
         serverUnits.first(where: { $0.name == unit })?.scope
     }
 
+    /// True when the allowlist names the unit at all, whatever verbs it grants.
+    func namesServerUnit(_ unit: String) -> Bool {
+        serverUnits.contains { $0.name == unit }
+    }
+
     private func verbs(in entries: [Entry], named name: String) -> [OpsVerb] {
         guard let entry = entries.first(where: { $0.name == name }) else { return [] }
         return OpsVerb.allCases.filter { entry.actions.contains($0.rawValue) }
