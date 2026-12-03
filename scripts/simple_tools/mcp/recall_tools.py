@@ -347,12 +347,24 @@ def search(
     if data is not None and "hits" not in data and hosted_payload(data) is not None:
         # The hosted route (a seat bearer, the default) prints {structured, content}, not the local hits.
         structured, texts = hosted_payload(data)
-        header = "simple-tools recall_search:  query %s" % json.dumps(clean(query, 100)[0], ensure_ascii=False)
+        header = "simple-tools recall_search:  query %s" % json.dumps(
+            clean(query, 100)[0], ensure_ascii=False
+        )
         items = [{"text": clean(t, HIT_TEXT_LIMIT * limit)[0]} for t in texts]
         doc_ids = [clean(d, HIT_TITLE_LIMIT)[0] for d in (structured.get("doc_ids") or [])[:limit]]
-        mode = clean(structured.get("mode") if isinstance(structured.get("mode"), str) else "", 40)[0]
-        summary = "%d hit%s%s" % (len(doc_ids), "" if len(doc_ids) == 1 else "s", (", mode %s" % mode) if mode else "")
-        return envelope(header, summary, items), {"count": len(doc_ids), "mode": mode, "doc_ids": doc_ids}
+        mode = clean(structured.get("mode") if isinstance(structured.get("mode"), str) else "", 40)[
+            0
+        ]
+        summary = "%d hit%s%s" % (
+            len(doc_ids),
+            "" if len(doc_ids) == 1 else "s",
+            (", mode %s" % mode) if mode else "",
+        )
+        return envelope(header, summary, items), {
+            "count": len(doc_ids),
+            "mode": mode,
+            "doc_ids": doc_ids,
+        }
     if data is None or "hits" not in data:
         raise failure(code, err)
     hits = [hit_item(h) for h in (data.get("hits") or [])[:limit] if isinstance(h, Mapping)]
