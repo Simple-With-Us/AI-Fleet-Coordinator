@@ -440,8 +440,8 @@ SPECS = {
     "wf_merge_guarded": ({"contents": "write", "pull_requests": "write"}, True),
 }
 from .hook_verbs import HOOK_SPECS, HookVerbsMixin
-from .repo_admin_verbs import REPO_ADMIN_SPECS, RepoAdminVerbsMixin
 from .protection_verbs import PROTECTION_SPECS, ProtectionVerbsMixin
+from .repo_admin_verbs import REPO_ADMIN_SPECS, RepoAdminVerbsMixin
 from .secret_verbs import SECRET_SPECS, SecretVerbsMixin
 
 SPECS.update(SECRET_SPECS)
