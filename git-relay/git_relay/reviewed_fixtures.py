@@ -13,7 +13,7 @@ No prefix/path exemption, caller override, baseline inference or diff-only scan.
 from collections.abc import Iterable
 from hashlib import sha256
 
-from .patch_secretscan import _REVIEWED_FIXTURES, scan_file
+from .patch_secretscan import _REVIEWED_FIXTURES, provider_token_text, scan_file
 from .secret_scan import find_secret
 
 
@@ -37,6 +37,11 @@ def unreviewed_file_secret(
         if value and value in text:
             return "a loaded credential"
     if (repo, path, sha256(raw).hexdigest()) in _REVIEWED_FIXTURES:
+        # A whole-file attestation admits these exact bytes, and the
+        # provider-key guard stays absolute:  no registry entry excuses a
+        # provider-shaped value.
+        if provider_token_text(text):
+            return find_secret(text) or "Anthropic or OpenAI key"
         return None
     category = find_secret(text)
     if category is not None and category not in ("assigned credential", "assigned secret"):

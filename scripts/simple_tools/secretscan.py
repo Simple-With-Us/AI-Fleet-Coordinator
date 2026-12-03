@@ -843,10 +843,14 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
         return None if kind == "a Zulip-shaped API key" else kind
     if key in _REVIEWED_FIXTURES:
         # A whole-file attestation admits these exact bytes:  the review read
-        # every shape in them.  A loaded credential is never waived.
+        # every shape in them.  A loaded credential is never waived, and the
+        # provider-key guard stays absolute:  no registry entry excuses a
+        # provider-shaped value.
         for value in tuple(known):
             if value and value in text:
                 return "a loaded credential"
+        if provider_token_text(text):
+            return scan(text, known) or "Anthropic or OpenAI key"
         return None
     reviewed_matches = _REVIEWED_GENERIC_MATCHES.get(key)
     if key not in _REVIEWED_GENERIC_FIXTURES and reviewed_matches is None:

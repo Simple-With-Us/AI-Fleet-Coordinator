@@ -785,6 +785,68 @@ def _scanner():
     return module
 
 
+_RELAY_GATE = None
+_RELAY_GATE_LOOKED = False
+
+
+def _relay_gate():
+    """The relay's own publication gate, when its package sits next to this client.
+
+    `unreviewed_file_secret` is the gate the relay applies to a written file,
+    so reading it here is what keeps the two from disagreeing about what may
+    be published.  A machine that carries only the shared scanner falls back to
+    that scanner's file-aware gate.  A missing or unreadable relay package
+    means the fallback, never a refusal.
+    """
+    global _RELAY_GATE, _RELAY_GATE_LOOKED
+    if _RELAY_GATE_LOOKED:
+        return _RELAY_GATE
+    _RELAY_GATE_LOOKED = True
+    here = Path(os.path.realpath(__file__)).parent
+    roots = (
+        here,                              # the relay image's code directory
+        here.parent.parent / "git-relay",  # this repository's relay package
+        here.parent.parent,                # a checkout whose package sits beside the client
+    )
+    for root in roots:
+        if not (root / "git_relay" / "__init__.py").is_file():
+            continue
+        root_text = str(root)
+        if root_text not in sys.path:
+            sys.path.insert(0, root_text)
+        try:
+            module = importlib.import_module("git_relay.reviewed_fixtures")
+        except Exception:
+            continue
+        gate = getattr(module, "unreviewed_file_secret", None)
+        if callable(gate):
+            _RELAY_GATE = gate
+            return _RELAY_GATE
+    return None
+
+
+def _file_gate(repo: str, path: str, text: str, known: list) -> str | None:
+    """Whether this file's content may be written, read the way the relay reads it.
+
+    A provider-key shape refuses first and always:  the relay's git writers
+    refuse it before the client is called, so this client must not offer it
+    either, and no `scan:allow` marker admits one.  After that the relay's own
+    publication gate decides when the relay package is importable, and the
+    shared scanner's file-aware gate decides otherwise.
+    """
+    scanner = _scanner()
+    provider = getattr(scanner, "provider_token_text", None)
+    if callable(provider) and provider(text):
+        return "provider token shape"
+    gate = _relay_gate()
+    if gate is not None:
+        return gate(repo, path, text.encode("utf-8", "replace"), known)
+    file_scan = getattr(scanner, "scan_file", None)
+    if callable(file_scan):
+        return file_scan(repo, path, text, known)
+    return scanner.scan(text, known=known)
+
+
 # Categories are fixed public labels, never scanner-controlled text or matched bytes.
 _SCAN_CATEGORIES = frozenset({
     "private key block", "AWS access key", "GitHub token", "Anthropic or OpenAI key",
@@ -833,6 +895,21 @@ def _scan_arguments(arguments, bearer: str, tool: str | None = None) -> str | No
                 if isinstance(row, dict) and isinstance(row.get("path"), str):
                     field = "content_b64" if tool == "gr_wf_file_put" else f"files[{i}].content_b64"
                     files[field] = (repo, row["path"])
+    if isinstance(arguments, dict) and tool == "gr_wf_git_tree_create":
+        # The tree verb carries a file's content as `text`, and that content is
+        # read the same way here as on the relay's side, so a source expression,
+        # a reviewed fixture and an inline `scan:allow` marker are admitted the
+        # same way and this gate is the one that has the last word.
+        repo = arguments.get("repo")
+        rows = arguments.get("files", [])
+        if isinstance(repo, str) and isinstance(rows, list):
+            for i, row in enumerate(rows):
+                if (
+                    isinstance(row, dict)
+                    and isinstance(row.get("path"), str)
+                    and isinstance(row.get("text"), str)
+                ):
+                    files[f"files[{i}].text"] = (repo, row["path"])
     stack = [("", arguments)]
     while stack:
         path, value = stack.pop()
@@ -849,8 +926,8 @@ def _scan_arguments(arguments, bearer: str, tool: str | None = None) -> str | No
                 except (binascii.Error, ValueError):
                     pass
             known = [bearer] if bearer else []
-            if path in files and callable(getattr(scanner, "scan_file", None)):
-                hit = scanner.scan_file(*files[path], value, known)
+            if path in files:
+                hit = _file_gate(files[path][0], files[path][1], value, known)
             else:
                 hit = scanner.scan(value, known=known)
             if hit is not None:
@@ -926,6 +1003,14 @@ def remote_call(tool: str, arguments: dict, write: bool, bearer: str, deadline: 
     """One tools/call.  Returns {"structured":..., "text":...}.  Never retried."""
     hit = _scan_arguments(arguments, bearer, tool)
     if hit:
+        if "provider token shape" in hit:
+            die(
+                "refused before sending: "
+                + hit
+                + "  a provider-key shape is refused on every route and no scan:allow marker admits one, "
+                "so remove or replace the value",
+                EXIT_USAGE,
+            )
         die(f"refused before sending: {hit}  " + SCAN_ALLOW_HINT, EXIT_USAGE)
     result = _rpc(
         bearer, "tools/call", {"name": tool, "arguments": arguments}, write, deadline
@@ -2862,30 +2947,21 @@ def _push_tree_files(repo: str, repo_dir: str, base_tree: str, tree: str, remote
         if known:
             files.append({"path": path, "mode": mode, "sha": blob, "size": size, "wire": 0})
             continue
-        # The same file-aware scan the relay's own publication gate uses:  a
-        # source expression, a reviewed fixture and an inline `scan:allow`
-        # marker are all read the same way here and there, so this client
-        # refuses nothing the relay would admit.  Every loaded credential and
-        # every dedicated shape still refuses, and the raw scan stays the
-        # fallback for a scanner copy without the file-aware entry point.
-        scanner = _scanner()
-        file_scan = getattr(scanner, "scan_file", None)
-        provider = getattr(scanner, "provider_token_text", None)
-        # A provider-key shape is absolute on both sides:  the relay's git
-        # writers refuse it before the client is called, so this client must not
-        # offer it either, and the shared scanner's own check is the one that
-        # decides.
-        if callable(provider) and provider(text):
-            finding = "provider token shape"
-        else:
-            finding = (
-                file_scan(repo, path, text, known=[bearer] if bearer else [])
-                if callable(file_scan)
-                else scanner.scan(text, known=[bearer] if bearer else [])
-            )
+        # The same gate the relay's own writers use:  a source expression, a
+        # reviewed fixture and an inline `scan:allow` marker are read the same
+        # way here and there, so this client refuses nothing the relay would
+        # admit.  Every loaded credential and every dedicated shape still
+        # refuses.
+        finding = _file_gate(repo, path, text, [bearer] if bearer else [])
         if finding is not None:
             # The path only:  never the content, the match or the kind of secret.
-            reasons.append(f"{shown} was flagged by the secret scan (content not shown).  " + SCAN_ALLOW_HINT.replace("send it again", "push again"))
+            if finding == "provider token shape":
+                reasons.append(
+                    f"{shown} matches a provider-key shape (content not shown);  that shape is refused on "
+                    "every route and no scan:allow marker admits one, so remove or replace the value"
+                )
+            else:
+                reasons.append(f"{shown} was flagged by the secret scan (content not shown).  " + SCAN_ALLOW_HINT.replace("send it again", "push again"))
             continue
         wire = len(json.dumps(text))
         if wire > PUSH_TREE_WIRE_BYTES:

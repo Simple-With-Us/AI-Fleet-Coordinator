@@ -1496,9 +1496,10 @@ class FileAwareContentScan(PushCase):
         self.commit("Add a source file")
         code, out, err = self.push()
         self.assertEqual(code, G.EXIT_USAGE)
-        self.assertIn(
-            "'ios/Sources/CompanionCore/Sample.swift' was flagged by the secret scan", err
-        )
+        # A provider-key shape is refused absolutely and no marker admits one,
+        # so the message says that instead of promising an override.
+        self.assertIn("'ios/Sources/CompanionCore/Sample.swift' matches a provider-key shape", err)
+        self.assertNotIn("put scan:allow(reason)", err)
         self.assertNotIn(token, out + err)
         self.assert_nothing_written()
 
@@ -1507,6 +1508,19 @@ class FileAwareContentScan(PushCase):
         # writers refuse it before the client is called, so this client must
         # not offer it either.
         token = "sk-" + "b" * 30  # assembled here so this file holds no key-shaped literal
+        self.write("ios/Sources/CompanionCore/Sample.swift", f'let key = "{token}"\n')
+        self.commit("Add a source file")
+        code, out, err = self.push()
+        self.assertEqual(code, G.EXIT_USAGE)
+        self.assertIn("'ios/Sources/CompanionCore/Sample.swift' matches a provider-key shape", err)
+        self.assertNotIn(token, out + err)
+        self.assert_nothing_written()
+
+    def test_a_credential_shape_the_relay_owns_is_refused_in_the_push_route(self):
+        # The relay's own gate knows shapes the shared scanner does not, and the
+        # client reads that gate when the relay package sits next to it, so the
+        # two cannot disagree about what may be published.
+        token = "gh" + "p_" + "a7b3c9d2e5f8a1b2c3d4e5f6"
         self.write("ios/Sources/CompanionCore/Sample.swift", f'let key = "{token}"\n')
         self.commit("Add a source file")
         code, out, err = self.push()
