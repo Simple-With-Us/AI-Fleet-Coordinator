@@ -780,6 +780,56 @@ class MergeTests(unittest.TestCase):
         fixed, action, _ = self.merge("antigravity", off)
         self.assertEqual((action, fixed["lane-guard"]["enabled"]), ("updated", True))
 
+    def test_antigravity_grouped_form(self) -> None:
+        # The documented nested grouped form: matcher on the group, hooks inside.
+        grouped = {
+            "lane-guard": {
+                "PreToolUse": [
+                    {
+                        "matcher": "run_command",
+                        "hooks": [
+                            {
+                                "type": "command",
+                                "command": self.cmd("antigravity"),
+                                "timeout": 10,
+                            }
+                        ],
+                    }
+                ],
+                "enabled": True,
+            }
+        }
+        entries = T.locate(copy.deepcopy(grouped), T.PLATFORMS["antigravity"])
+        self.assertEqual(len(entries), 1)
+        self.assertFalse(entries[0].problems)
+        # merge recognizes the grouped entry and leaves it unchanged
+        new, action, _ = self.merge("antigravity", copy.deepcopy(grouped))
+        self.assertEqual((action, new), ("unchanged", grouped))
+        # a stale command inside the grouped form is updated in place, not duplicated
+        stale = copy.deepcopy(grouped)
+        stale["lane-guard"]["PreToolUse"][0]["hooks"][0]["command"] = (
+            "/old/lane-guard-hook --format antigravity"
+        )
+        fixed, action, _ = self.merge("antigravity", stale)
+        self.assertEqual(action, "updated")
+        grp = fixed["lane-guard"]["PreToolUse"]
+        self.assertEqual(len(grp), 1)
+        self.assertEqual(grp[0]["hooks"][0]["command"], self.cmd("antigravity"))
+        # a wrong matcher on the outer group is corrected there, not on the inner hook
+        wrong = copy.deepcopy(grouped)
+        wrong["lane-guard"]["PreToolUse"][0]["matcher"] = "never-this-tool"
+        self.assertTrue(T.locate(copy.deepcopy(wrong), T.PLATFORMS["antigravity"])[0].problems)
+        fixed, action, _ = self.merge("antigravity", wrong)
+        self.assertEqual(action, "updated")
+        self.assertEqual(fixed["lane-guard"]["PreToolUse"][0]["matcher"], "run_command")
+        self.assertNotIn("matcher", fixed["lane-guard"]["PreToolUse"][0]["hooks"][0])
+        # a disabled group that holds our grouped entry is re-enabled
+        off = copy.deepcopy(grouped)
+        off["lane-guard"]["enabled"] = False
+        self.assertTrue(T.locate(off, T.PLATFORMS["antigravity"])[0].problems)
+        fixed, action, _ = self.merge("antigravity", off)
+        self.assertEqual((action, fixed["lane-guard"]["enabled"]), ("updated", True))
+
     def test_subtree_and_redact(self) -> None:
         doc = claude_settings()
         label, sub = T.subtree(doc, T.PLATFORMS["claude"])
@@ -1057,6 +1107,9 @@ class ToolsTests(World):
         text = hook.read_text()
         self.assertEqual(text, T.render_hook_shim())
         self.assertNotIn(str(s), text)  # relocatable: derives its own dir
+        # Antigravity fails closed on a silent allow:  the prefilter's allow clause answers it
+        # with the empty object.
+        self.assertIn("*antigravity*) printf '%s\\n' '{}' ;;", text)
         self.assertIn("python3 -I", text)
         lane = Path(self.paths.lane_shim)
         self.assertTrue(os.access(lane, os.X_OK))
@@ -3264,7 +3317,7 @@ class GuardFactsTests(World):
             self.assertNotIn(word, clause)  # spelled with bracket pairs, not literally
         self.assertIn("*'\\u'*) ;;", clauses)
         self.assertEqual(T.empty_prefilter(text).count(") ;;"), 0)
-        self.assertIn("*) exit 0 ;;", T.empty_prefilter(text))
+        self.assertIn("exit 0 ;;", T.empty_prefilter(text))  # the allow-all fall-through survives
         self.assertEqual(
             T.empty_prefilter(T.render_hook_shim(T.GuardFacts())),
             T.render_hook_shim(T.GuardFacts()),
@@ -3708,7 +3761,11 @@ class PrefilterShimTests(World):
         for key in T.SUPPORTED_KEYS:
             with self.subTest(key):
                 checks = self.verify(key)
-                self.assertFails(checks, "no output")
+                # Antigravity's emptied shim still answers its contract (the empty object), so its
+                # deny probe fails on the verdict where every other platform's fails on silence.
+                self.assertFails(
+                    checks, '{"decision": "deny"' if key == "antigravity" else "no output"
+                )
                 self.assertTrue(
                     any(c.name == "deny/login-PATH" and c.status == "FAIL" for c in checks)
                 )
@@ -7296,7 +7353,7 @@ class ClaudeFileGuardInstallTests(World):
         self.assertEqual(T.file_mode(T.CLAUDE_FILE_HOOK_NAME), 0o755)
         shim = files[T.CLAUDE_FILE_HOOK_NAME].decode("utf-8")
         self.assertIn("fleet_lanes.claude_file_guard_hook", shim)
-        self.assertNotIn("*) exit 0 ;;", shim)  # no prefilter:  every file path reaches Python
+        self.assertNotIn("exit 0 ;;", shim)  # no prefilter:  every file path reaches Python
         self.assertTrue(os.access(self.paths.claude_file_shim, os.X_OK))
         self.assertAllPass(
             [c for c in T.verify_tools(self.paths, timeout=TIMEOUT) if T.CLAUDE_FILE_HOOK_NAME in c.name]

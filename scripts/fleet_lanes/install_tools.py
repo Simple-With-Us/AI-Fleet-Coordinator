@@ -1221,7 +1221,16 @@ def render_hook_shim(
     out.append(f"{indent}  {_JSON_U_ESCAPE}) ;;")
     for ch in facts.lookalikes:
         out.append(f"{indent}  *{ch}*) ;;")
-    out += [f"{indent}  *) exit 0 ;;", f"{indent}esac"]
+    out += [
+        f"{indent}  *)",
+        f"{indent}    # Antigravity fails closed on hook output it cannot parse: a silent allow reads as a",
+        f"{indent}    # deny with an empty reason, so its prefilter allow answers with the empty object.",
+        f"{indent}    case \" $* \" in",
+        f"{indent}      *antigravity*) printf '%s\\n' '{{}}' ;;",
+        f"{indent}    esac",
+        f"{indent}    exit 0 ;;",
+        f"{indent}esac",
+    ]
     if facts.max_chars:
         out.append("  fi")
     out += ['  printf \'%s\' "$_lg_in" | _lg_py "$@"', "else", '  _lg_py "$@"', "fi"]
@@ -3288,6 +3297,11 @@ def probe_command(
                 problem = f"exit {res.returncode}, expected 0"
             elif must_deny:
                 problem = check_deny_output(fmt, res.stdout, marker)
+            elif fmt == "antigravity":
+                # Antigravity fails closed on output it cannot parse, so its allow is the
+                # empty object exactly:  silence or anything else is a broken hook.
+                if res.stdout != b"{}\n":
+                    problem = "allow probe must print the empty object"
             elif res.stdout:
                 problem = "allow probe produced output"
             observed = f"exit={res.returncode} stdout={_brief(res.stdout)}"
@@ -3876,8 +3890,33 @@ def _locate_antigravity(doc: dict, plat: Platform) -> list[Entry]:
         if not isinstance(lst, list):
             raise ShapeError(f"'{name}.{plat.event}' is not a list")
         for i, h in enumerate(lst):
-            if isinstance(h, dict) and is_ours(h.get("command")):
-                problems: list[str] = []
+            if not isinstance(h, dict):
+                continue
+            inner = h.get("hooks")
+            if isinstance(inner, list):
+                # Nested grouped form: the matcher sits on the group, the command on each inner hook.
+                for hi, hook in enumerate(inner):
+                    if isinstance(hook, dict) and is_ours(hook.get("command")):
+                        problems: list[str] = []
+                        if grp.get("enabled") is False:
+                            problems.append(f"group '{name}' is disabled")
+                        if not _matcher_gates(h.get("matcher"), plat.matcher):
+                            problems.append(f"matcher {h.get('matcher')!r} never matches {plat.matcher}")
+                        if hook.get("type", "command") != "command":
+                            problems.append(f"hook type is {hook.get('type')!r}, not 'command'")
+                        out.append(
+                            Entry(
+                                hook["command"],
+                                f"{name}.{plat.event}[{i}].hooks[{hi}]",
+                                problems,
+                                hook,
+                                h,
+                                name,
+                                i,
+                            )
+                        )  # type: ignore[arg-type]
+            elif is_ours(h.get("command")):
+                problems = []
                 if grp.get("enabled") is False:
                     problems.append(f"group '{name}' is disabled")
                 if not _matcher_gates(h.get("matcher"), plat.matcher):
@@ -4020,8 +4059,11 @@ def merge_document(doc: dict, plat: Platform, command: str) -> tuple[dict, str, 
                 grp["enabled"] = True
                 notes.append(f"group '{first.group_index}' enabled")
                 changed = True
-            if not _matcher_gates(first.holder.get("matcher"), plat.matcher):
-                first.holder["matcher"] = plat.matcher
+            # Flat entries carry the matcher on the hook itself; in the nested grouped
+            # form it sits on the enclosing group.
+            matcher_holder = first.group if first.group is not None else first.holder
+            if not _matcher_gates(matcher_holder.get("matcher"), plat.matcher):
+                matcher_holder["matcher"] = plat.matcher
                 notes.append(f"matcher corrected to {plat.matcher}")
                 changed = True
         if len(entries) > 1:
@@ -10301,9 +10343,10 @@ _PREFILTER_CLAUSE = re.compile(r"^[ \t]*\*[^\n]*\) ;;[ \t]*\n", re.MULTILINE)
 
 
 def empty_prefilter(shim_text: str) -> str:
-    """The hook shim with every prefilter pattern removed, leaving `*) exit 0 ;;` as the only clause: a shim that
-    allows everything without starting Python.  For the self-test and the tests, which prove that `verify` fails
-    on exactly that.  Text without a prefilter comes back unchanged."""
+    """The hook shim with every prefilter pattern removed, leaving only the allow-all fall-through
+    (which answers Antigravity with the empty object):  a shim that allows everything without starting
+    Python.  For the self-test and the tests, which prove that `verify` fails on exactly that.  Text
+    without a prefilter comes back unchanged."""
     return _PREFILTER_CLAUSE.sub("", shim_text)
 
 
