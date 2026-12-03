@@ -2,7 +2,11 @@
 """Verify every fleet-apps.json app is mentioned in the known registries.
 
 Exits 1 if any required file is missing a repo, acronym, or DEFAULT_REPOS
-entry.  It also checks the registry's Zulip fields:  the realm and
+entry.  It also anchors the public activity boundary to the registry:  every
+app must be in PUBLIC_REPOS or in the explicit non-public exclusion list,
+and a workflow FLEET_REPOS override must match PUBLIC_REPOS exactly, so no
+app can fall out of the digest/calendar feeds silently (OPS-131).  It also
+checks the registry's Zulip fields:  the realm and
 channel must match the simple-chat CLI, and each seat's bot email and credential
 file code must be well formed and agree with the CLI's file-name rule.  Run from
 the AI-Fleet-Coordinator worktree:
@@ -37,7 +41,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from public_activity_repos import PUBLIC_REPOS
+from public_activity_repos import NON_PUBLIC_REGISTRY_REPOS, PUBLIC_REPOS
 from simple_tools.identity import (
     GROK_ALIAS_PATTERN,
     SeatRegistryError,
@@ -430,6 +434,91 @@ def manifest_errors(
     return errors
 
 
+def public_activity_errors(
+    apps: list[dict],
+    public_repos,
+    exclusions: dict | None = None,
+) -> list[str]:
+    """Every registry app must be accounted for by the public activity boundary.
+
+    The digest and calendar generators publish only PUBLIC_REPOS.  The older
+    completeness checks anchored on PUBLIC_REPOS itself, so a registry app
+    that fell out of that list vanished from the feeds with no failure
+    anywhere — DealDex and Personal-Site were missing for exactly that reason
+    (OPS-131).  Now each fleet-apps.json app must be either published (in
+    PUBLIC_REPOS) or named in NON_PUBLIC_REGISTRY_REPOS with the reason it is
+    not published, and an exclusion that is stale, contradictory, or
+    unexplained is itself an error, so the exclusion list cannot quietly
+    grow or rot.  An exclusion is only honoured when the app's own
+    fleet-apps.json row carries the machine-checked marker
+    ``"publicFeed": false``:  a reason string in the exclusion list alone
+    never suffices, so a published app cannot be hidden by editing only the
+    exclusion list.
+    """
+    if exclusions is None:
+        exclusions = NON_PUBLIC_REGISTRY_REPOS
+    published = {str(r).casefold() for r in public_repos}
+    excluded = {str(k).casefold(): (str(k), str(v)) for k, v in exclusions.items()}
+    registry: dict[str, dict] = {}
+    for app in apps:
+        repo = str(app.get("repo") or "")
+        if repo:
+            registry[repo.casefold()] = app
+    errors: list[str] = []
+    for key, app in sorted(registry.items()):
+        repo = str(app.get("repo") or "")
+        if app.get("publicFeed") is False and key in published:
+            errors.append(
+                f"{repo} is marked \"publicFeed\": false in fleet-apps.json but "
+                "is in PUBLIC_REPOS; the registry row and the allowlist disagree"
+            )
+        if key in published or key in excluded:
+            continue
+        errors.append(
+            f"registry app {repo} is neither in PUBLIC_REPOS nor in "
+            "NON_PUBLIC_REGISTRY_REPOS; the digest/calendar feeds would "
+            "exclude it silently (OPS-131)"
+        )
+    for key, (repo, reason) in sorted(excluded.items()):
+        if key not in registry:
+            errors.append(
+                f"NON_PUBLIC_REGISTRY_REPOS names {repo}, which is not a "
+                "fleet-apps.json app; remove the stale exclusion"
+            )
+        elif registry[key].get("publicFeed") is not False:
+            errors.append(
+                f"NON_PUBLIC_REGISTRY_REPOS excludes {repo}, but its "
+                "fleet-apps.json row does not carry \"publicFeed\": false; an "
+                "exclusion must be declared on the registry row itself (OPS-131)"
+            )
+        if key in published:
+            errors.append(
+                f"{repo} is in both PUBLIC_REPOS and NON_PUBLIC_REGISTRY_REPOS; "
+                "it is either published or excluded, never both"
+            )
+        if not reason.strip():
+            errors.append(
+                f"NON_PUBLIC_REGISTRY_REPOS exclusion for {repo} has no reason; "
+                "an exclusion must say why the app is not published"
+            )
+    return errors
+
+
+def workflow_fleet_repos_errors(wf_name: str, text: str, public_repos) -> list[str]:
+    """A workflow FLEET_REPOS override must name exactly the public allowlist.
+
+    No override uses the generators' shared PUBLIC_REPOS default.  An
+    explicit override that shrinks (or grows) the set is a hard failure here,
+    never a silent narrowing of the digest/calendar feeds (OPS-131).
+    """
+    errors: list[str] = []
+    for lst in re.findall(r"FLEET_REPOS:\s*(\S+)", text):
+        configured = {r.strip() for r in lst.strip("\"'").split(",") if r.strip()}
+        if configured != set(public_repos):
+            errors.append(f"{wf_name} FLEET_REPOS must match verified public allowlist")
+    return errors
+
+
 def main() -> int:
     data = load()
     apps = data.get("apps", [])
@@ -511,18 +600,14 @@ def main() -> int:
         else:
             colors[color] = repo
 
+    errors.extend(public_activity_errors(apps, public_repos))
+
     for wf_name in ("fleet-activity-site.yml", "agent-calendar.yml"):
         wf = ROOT / ".github" / "workflows" / wf_name
         if not wf.is_file():
             errors.append(f"missing .github/workflows/{wf_name}")
             continue
-        lists = re.findall(r"FLEET_REPOS:\s*(\S+)", wf.read_text())
-        # No override uses the generators' shared PUBLIC_REPOS default.  An
-        # explicit override must still preserve the publication boundary.
-        for lst in lists:
-            configured = set(lst.split(","))
-            if configured != public_repos:
-                errors.append(f"{wf_name} FLEET_REPOS must match verified public allowlist")
+        errors.extend(workflow_fleet_repos_errors(wf_name, wf.read_text(), public_repos))
 
     backup_py = ROOT / "scripts" / "backup-fleet-to-gdrive.py"
     if backup_py.is_file():
