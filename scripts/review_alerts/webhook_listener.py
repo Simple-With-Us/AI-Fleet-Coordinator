@@ -51,8 +51,10 @@ def _field(result, name, default=None):
 def _hint_dict(hint) -> dict:
     """The Wise Hint dataclass -> the inbox's strict row shape.  Field-name
     translation (action -> source_action) happens at this seam only."""
-    get = (lambda name, default=None: hint.get(name, default)) if isinstance(hint, dict) else (
-        lambda name, default=None: getattr(hint, name, default)
+    get = (
+        (lambda name, default=None: hint.get(name, default))
+        if isinstance(hint, dict)
+        else (lambda name, default=None: getattr(hint, name, default))
     )
     head = get("head_sha")
     return {
@@ -79,7 +81,15 @@ def _envelope(payload: dict) -> dict:
     action = payload.get("action")
     if isinstance(action, str):
         out["source_action"] = action[:40]
-    for key in ("review", "comment", "check_run", "check_suite", "merge_group", "pull_request", "issue"):
+    for key in (
+        "review",
+        "comment",
+        "check_run",
+        "check_suite",
+        "merge_group",
+        "pull_request",
+        "issue",
+    ):
         obj = payload.get(key)
         if not isinstance(obj, dict):
             continue
@@ -127,7 +137,7 @@ def serve(listen: str, secret_provider, *, verify, map_event, allowlist, inbox, 
             self.end_headers()
             self.wfile.write(raw)
 
-        def do_POST(self) -> None:  # noqa: N802 - stdlib handler contract
+        def do_POST(self) -> None:
             if self.path != PATH:
                 self._answer(404, {"accepted": False, "outcome": "unknown-path"})
                 return
@@ -142,7 +152,9 @@ def serve(listen: str, secret_provider, *, verify, map_event, allowlist, inbox, 
             secret = secret_provider()
             if not secret:
                 # Local configuration problem:  fail closed, retryable.
-                self._answer(500, {"accepted": False, "outcome": "retry", "reason": "secret-unavailable"})
+                self._answer(
+                    500, {"accepted": False, "outcome": "retry", "reason": "secret-unavailable"}
+                )
                 return
             if not verify(body, self.headers.get("X-Hub-Signature-256"), secret.encode("utf-8")):
                 # Auth failure:  nothing in the payload is trusted or read.
@@ -156,10 +168,14 @@ def serve(listen: str, secret_provider, *, verify, map_event, allowlist, inbox, 
             try:
                 payload = json.loads(body.decode("utf-8"))
             except (UnicodeError, ValueError):
-                self._answer(400, {"accepted": False, "outcome": "invalid", "reason": "json-malformed"})
+                self._answer(
+                    400, {"accepted": False, "outcome": "invalid", "reason": "json-malformed"}
+                )
                 return
             if not isinstance(payload, dict):
-                self._answer(400, {"accepted": False, "outcome": "invalid", "reason": "json-malformed"})
+                self._answer(
+                    400, {"accepted": False, "outcome": "invalid", "reason": "json-malformed"}
+                )
                 return
             try:
                 result = map_event(event_name, delivery_id, payload, repos)
@@ -208,18 +224,31 @@ def serve(listen: str, secret_provider, *, verify, map_event, allowlist, inbox, 
                 try:
                     targets = inbox.accept(delivery_id, hints, disposition="held", reason=reason)
                 except InboxFull:
-                    self._answer(503, {"accepted": False, "outcome": "retry", "reason": "inbox-full"})
+                    self._answer(
+                        503, {"accepted": False, "outcome": "retry", "reason": "inbox-full"}
+                    )
                     return
                 except ValueError:
-                    self._answer(500, {"accepted": False, "outcome": "retry", "reason": "hint-invalid"})
+                    self._answer(
+                        500, {"accepted": False, "outcome": "retry", "reason": "hint-invalid"}
+                    )
                     return
                 log("review-webhook-held", delivery=delivery_id, reason=reason)
-                self._answer(200, {"accepted": True, "outcome": "held", "reason": reason, "targets": targets})
+                self._answer(
+                    200, {"accepted": True, "outcome": "held", "reason": reason, "targets": targets}
+                )
                 return
             if outcome == "mapped":
                 hints = [_hint_dict(h) for h in (_field(result, "hints", ()) or ())]
                 if not hints:
-                    self._answer(400, {"accepted": False, "outcome": "invalid", "reason": "mapped-without-targets"})
+                    self._answer(
+                        400,
+                        {
+                            "accepted": False,
+                            "outcome": "invalid",
+                            "reason": "mapped-without-targets",
+                        },
+                    )
                     return
                 try:
                     targets = inbox.accept(delivery_id, hints)
@@ -233,14 +262,20 @@ def serve(listen: str, secret_provider, *, verify, map_event, allowlist, inbox, 
                     # subjects stay durably held until the reviewed consumer
                     # contract.  Already-durable targets dedupe any later
                     # redelivery.
-                    self._answer(503, {"accepted": False, "outcome": "retry", "reason": "inbox-full"})
+                    self._answer(
+                        503, {"accepted": False, "outcome": "retry", "reason": "inbox-full"}
+                    )
                     return
                 except ValueError:
-                    self._answer(500, {"accepted": False, "outcome": "retry", "reason": "hint-invalid"})
+                    self._answer(
+                        500, {"accepted": False, "outcome": "retry", "reason": "hint-invalid"}
+                    )
                     return
                 self._answer(200, {"accepted": True, "outcome": "queued", "targets": targets})
                 return
-            self._answer(500, {"accepted": False, "outcome": "retry", "reason": "mapper-outcome-unknown"})
+            self._answer(
+                500, {"accepted": False, "outcome": "retry", "reason": "mapper-outcome-unknown"}
+            )
 
     server = ThreadingHTTPServer((host, port), Handler)
     thread = threading.Thread(

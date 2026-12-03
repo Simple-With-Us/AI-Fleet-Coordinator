@@ -36,7 +36,13 @@ def _execution_key(row: dict) -> tuple:
     repo = str(row.get("repo") or "")
     number = int(row.get("number") or 0)
     if subject == "issue":
-        return ("issue", repo, number, kind, str(row.get("source_ref") or row.get("source_event_id") or ""))
+        return (
+            "issue",
+            repo,
+            number,
+            kind,
+            str(row.get("source_ref") or row.get("source_event_id") or ""),
+        )
     if kind == "pr_comment":
         return ("pr-comment", repo, number, str(row.get("source_ref") or ""))
     return ("pr-scan", repo, number)
@@ -408,9 +414,7 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
                     deadline = next_poll
                     wake = inbox.next_wake()
                     if wake is not None:
-                        deadline = min(
-                            deadline, time.monotonic() + max(0.0, wake - time.time())
-                        )
+                        deadline = min(deadline, time.monotonic() + max(0.0, wake - time.time()))
                     _wait_for_work(stop, nudge, deadline)
         finally:
             # Stop accepting BEFORE releasing the singleton lock:  a

@@ -757,9 +757,7 @@ class AlertService:
                     continue
                 self._baseline_comment_edit(repo, number, c, max_issue_comment)
             if self.pr_comment_alerts:
-                self.store.seed(
-                    repo, number, max_review, max_comment, max_check, max_issue_comment
-                )
+                self.store.seed(repo, number, max_review, max_comment, max_check, max_issue_comment)
             else:
                 # Lane disabled (the default):  the seed is the LEGACY
                 # three-part shape - no conversation-comment watermark is
@@ -798,14 +796,17 @@ class AlertService:
                 # migration completes.
                 intent = self.store.migration_intent(repo, number)
                 if intent is None:
-                    mig_high = max(
-                        [int(c["id"]) for c in conv if type(c.get("id")) is int] or [0]
-                    )
+                    mig_high = max([int(c["id"]) for c in conv if type(c.get("id")) is int] or [0])
                     intended = []
                     seen_cids = set()
                     for c in conv:
                         cid = c.get("id")
-                        if type(cid) is not int or cid < 1 or cid in seen_cids or _edit_key(c) is None:
+                        if (
+                            type(cid) is not int
+                            or cid < 1
+                            or cid in seen_cids
+                            or _edit_key(c) is None
+                        ):
                             continue
                         seen_cids.add(cid)
                         intended.append(
@@ -879,7 +880,12 @@ class AlertService:
             prior, seen = detect.comment_revision_state(self.store.comment_rows(repo, number))
             for c in conv:
                 event = detect.reconcile_comment(
-                    repo, number, c, watermark, prior.get(c.get("id")), current_head,
+                    repo,
+                    number,
+                    c,
+                    watermark,
+                    prior.get(c.get("id")),
+                    current_head,
                     seen=seen.get(c.get("id")),
                 )
                 if event is not None:
@@ -890,7 +896,6 @@ class AlertService:
                 continue
             counts["events"] += 1
             self._dispatch(row, event, link, counts)
-
 
     def _baseline_comment_edit(self, repo: str, number: int, c: dict, high: int) -> None:
         """Record the current revision digest of an already-edited comment as
@@ -961,11 +966,7 @@ class AlertService:
         if self.issue_store is None:
             return None
         try:
-            rows = [
-                row
-                for row in (self.issue_owner_provider() or [])
-                if isinstance(row, dict)
-            ]
+            rows = [row for row in (self.issue_owner_provider() or []) if isinstance(row, dict)]
         except Exception:  # noqa: BLE001 - a census failure is contained to the issue lane
             # The provider owns a COMPLETE protected enumeration and fails
             # loud (Held) when it cannot vouch.  That failure never escapes
@@ -1053,11 +1054,7 @@ class AlertService:
                 return c_key is None or c_key <= reg_key
 
             high = max(
-                [
-                    int(c["id"])
-                    for c in conv
-                    if type(c.get("id")) is int and predates_binding(c)
-                ]
+                [int(c["id"]) for c in conv if type(c.get("id")) is int and predates_binding(c)]
                 or [0]
             )
             # Crash-safe ordering:  baseline revision rows durable BEFORE
@@ -1115,7 +1112,13 @@ class AlertService:
         )
         for c in conv:
             event = detect.reconcile_comment(
-                repo, number, c, watermark, prior.get(c.get("id")), "", kinds=ISSUE_COMMENT_KINDS,
+                repo,
+                number,
+                c,
+                watermark,
+                prior.get(c.get("id")),
+                "",
+                kinds=ISSUE_COMMENT_KINDS,
                 seen=seen.get(c.get("id")),
             )
             if event is None:
@@ -1173,9 +1176,7 @@ class AlertService:
             # nor held durably:  count it and leave the hint held upstream.
             counts["held"] += 1
             return
-        if not self._effects_allowed(
-            repo, number, subject="issue" if is_issue else "pr"
-        ):
+        if not self._effects_allowed(repo, number, subject="issue" if is_issue else "pr"):
             return
         if is_mention_only(owner, self.seat_map) or (repo, number) in self.mention_this_cycle:
             self._dispatch_mention(owner, event, link, counts)
@@ -1448,9 +1449,7 @@ class AlertService:
                         "observed_updated",
                     )
                 }
-                self._dispatch(
-                    owner or {}, event, "", counts, epoch=int(row.get("epoch") or 0) + 1
-                )
+                self._dispatch(owner or {}, event, "", counts, epoch=int(row.get("epoch") or 0) + 1)
                 counts["redriven"] += 1
             else:
                 self._finish(row, "held", reason)
@@ -1558,7 +1557,14 @@ class AlertService:
                 counts["outcome"] = "held:pr-comment-alerts-disabled"
                 return counts
             self._comment_event(owner, hint, counts)
-        elif kind in ("pr", "pr_review", "pr_review_comment", "check_run", "check_suite", "merge_group"):
+        elif kind in (
+            "pr",
+            "pr_review",
+            "pr_review_comment",
+            "check_run",
+            "check_suite",
+            "merge_group",
+        ):
             self._scan_owner(owner, counts)
         else:
             counts["outcome"] = "refused"
@@ -1604,10 +1610,7 @@ class AlertService:
             # to hold - the poll's closed-state discipline owns this row.
             return
         comment_ref = str(hint.get("source_ref") or "")
-        if (
-            not comment_ref.isdigit()
-            or not 1 <= int(comment_ref) <= github_read.COMMENT_ID_MAX
-        ):
+        if not comment_ref.isdigit() or not 1 <= int(comment_ref) <= github_read.COMMENT_ID_MAX:
             # A non-numeric or out-of-range ref names no canonical comment:
             # held with the hint's evidence, never guessed from.
             self._targeted_hold(repo, number, "comment-ref-invalid")
@@ -1651,7 +1654,12 @@ class AlertService:
         watermark = int(self.store.cursor(repo, number).get("issue_comment_id") or 0)
         prior, seen = detect.comment_revision_state(self.store.comment_rows(repo, number))
         event = detect.reconcile_comment(
-            repo, number, row, watermark, prior.get(evidence["id"]), current_head,
+            repo,
+            number,
+            row,
+            watermark,
+            prior.get(evidence["id"]),
+            current_head,
             seen=seen.get(evidence["id"]),
         )
         if event is None:
@@ -1692,15 +1700,18 @@ class AlertService:
         # full delivery/event/ref triple is deterministic (dedupe) and
         # collision-safe;  the row is labeled diagnostic so no future
         # reader mistakes it for a canonical event.
-        event_id = "diag:%s" % hashlib.sha256(
-            (
-                str(hint.get("delivery_id") or "")
-                + "\x00"
-                + str(hint.get("source_event_id") or "")
-                + "\x00"
-                + str(hint.get("source_ref") or "")
-            ).encode()
-        ).hexdigest()[:32]
+        event_id = (
+            "diag:%s"
+            % hashlib.sha256(
+                (
+                    str(hint.get("delivery_id") or "")
+                    + "\x00"
+                    + str(hint.get("source_event_id") or "")
+                    + "\x00"
+                    + str(hint.get("source_ref") or "")
+                ).encode()
+            ).hexdigest()[:32]
+        )
         if self.issue_store.get(repo, number, kind, event_id):
             return counts
         self.issue_store.append(
@@ -1758,7 +1769,7 @@ class AlertService:
             # hint stays queued and retries, never dispatched unproven.
             try:
                 target = target()
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 raise wakes.WakeError("issue probe target unavailable") from exc
         if not isinstance(target, dict):
             raise wakes.WakeError("issue probe target unconfigured")
@@ -1773,7 +1784,7 @@ class AlertService:
         self.issue_store.record_rollout()
         try:
             rows = [row for row in (self.issue_owner_provider() or []) if isinstance(row, dict)]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             # A census failure raises back to the worker UNCONSUMED (the
             # hint retries with backoff), as a typed wake-layer error -
             # never a raw provider exception escaping the worker loop.
@@ -1832,10 +1843,7 @@ class AlertService:
         if issue.get("kind") != "issue" or str(issue.get("state") or "") != "open":
             return
         comment_ref = str(hint.get("source_ref") or "")
-        if (
-            not comment_ref.isdigit()
-            or not 1 <= int(comment_ref) <= github_read.COMMENT_ID_MAX
-        ):
+        if not comment_ref.isdigit() or not 1 <= int(comment_ref) <= github_read.COMMENT_ID_MAX:
             self._targeted_hold(repo, number, "comment-ref-invalid")
             counts["held"] += 1
             counts["disposition"] = "held"
@@ -1871,8 +1879,14 @@ class AlertService:
             self.issue_store.comment_rows(repo, number), kinds=ISSUE_COMMENT_KINDS
         )
         event = detect.reconcile_comment(
-            repo, number, evidence_row, watermark, prior.get(evidence["id"]), "",
-            kinds=ISSUE_COMMENT_KINDS, seen=seen.get(evidence["id"]),
+            repo,
+            number,
+            evidence_row,
+            watermark,
+            prior.get(evidence["id"]),
+            "",
+            kinds=ISSUE_COMMENT_KINDS,
+            seen=seen.get(evidence["id"]),
         )
         if event is None:
             return
@@ -1927,8 +1941,7 @@ class AlertService:
         not expanded.  Append-only:  no ledger row is rewritten."""
         if self.owner_provider is None or self.origin_binder is None:
             raise ValueError(
-                "held recovery requires the protected owner provider"
-                " and the live origin binder"
+                "held recovery requires the protected owner provider and the live origin binder"
             )
         counts = {
             "candidates": 0,
@@ -2104,9 +2117,9 @@ class AlertService:
             self._finish(row, "held", "operator-message-unconfigured")
             counts["held"] += 1
             return
-        origin = (
-            self.issue_origins_this_cycle if is_issue else self.origins_this_cycle
-        ).get((row["repo"], row["number"]))
+        origin = (self.issue_origins_this_cycle if is_issue else self.origins_this_cycle).get(
+            (row["repo"], row["number"])
+        )
         if not isinstance(origin, dict) or not origin:
             self._finish(row, "held", "no-origin-claim")
             counts["held"] += 1

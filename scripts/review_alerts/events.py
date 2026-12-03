@@ -231,8 +231,7 @@ class EventStore:
                 "repo": repo,
                 "number": number,
                 "kind": "seed",
-                "event_id": "%d:%d:%d:%d"
-                % (review_id, comment_id, check_id, issue_comment_id),
+                "event_id": "%d:%d:%d:%d" % (review_id, comment_id, check_id, issue_comment_id),
                 "status": "seed",
                 "summary": "baseline; nothing before this is alerted",
             }

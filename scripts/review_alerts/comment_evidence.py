@@ -92,7 +92,9 @@ def comment_revision_digest(comment: Mapping[str, Any]) -> str:
         raise CommentUnverified("comment lacks canonical revision evidence")
     canonical = json.dumps(
         {"id": cid, "login": login, "updated_at": updated, "body": body},
-        sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
     )
     return hashlib.sha256(canonical.encode("ascii")).hexdigest()
 
@@ -130,7 +132,11 @@ def canonical_comment_evidence(
     ):
         raise CommentUnverified("answer is for another object")
     body = answer.get("body")
-    if not isinstance(body, Mapping) or body.get("id") != comment_id or type(body.get("id")) is not int:
+    if (
+        not isinstance(body, Mapping)
+        or body.get("id") != comment_id
+        or type(body.get("id")) is not int
+    ):
         raise CommentUnverified("comment id mismatch")
     user = body.get("user")
     login = user.get("login") if isinstance(user, Mapping) else None
@@ -146,11 +152,17 @@ def canonical_comment_evidence(
         raise CommentUnverified("comment lacks canonical revision evidence")
     url = body.get("issue_url")
     prefix = "https://api.github.com/repos/%s/issues/" % repo
-    tail = url[len(prefix):] if isinstance(url, str) and url.casefold().startswith(prefix.casefold()) else ""
+    tail = (
+        url[len(prefix) :]
+        if isinstance(url, str) and url.casefold().startswith(prefix.casefold())
+        else ""
+    )
     if not tail.isascii() or not tail.isdigit() or tail != str(int(tail)):
         raise CommentUnverified("comment target is not provable")
     target = int(tail)
-    if not 1 <= target <= MAX_ISSUE_NUMBER or (expected_number is not None and target != expected_number):
+    if not 1 <= target <= MAX_ISSUE_NUMBER or (
+        expected_number is not None and target != expected_number
+    ):
         raise CommentUnverified("comment belongs to another target")
     return {
         "id": comment_id,

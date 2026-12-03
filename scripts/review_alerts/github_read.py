@@ -246,9 +246,7 @@ class ServiceReadClient:
         (a 404 alone never proves deletion)."""
         if type(comment_id) is not int or not 1 <= comment_id <= COMMENT_ID_MAX:
             raise GithubReadError(-2, "service_read:issue_comment-id-out-of-range")
-        answer = self._read_full(
-            {"repo": repo, "verb": "issue_comment", "comment_id": comment_id}
-        )
+        answer = self._read_full({"repo": repo, "verb": "issue_comment", "comment_id": comment_id})
         evidence = comment_evidence.canonical_comment_evidence(
             repo, comment_id, answer, expected_number
         )
@@ -261,9 +259,7 @@ class ServiceReadClient:
         if not comment_evidence._valid_stamp(created) or stamps.stamp_key(
             created
         ) > stamps.stamp_key(evidence["updated_at"]):
-            raise comment_evidence.CommentUnverified(
-                "comment lacks canonical creation evidence"
-            )
+            raise comment_evidence.CommentUnverified("comment lacks canonical creation evidence")
         evidence["created_at"] = created
         return evidence
 
@@ -273,7 +269,9 @@ def _check_issue_number(number: int) -> None:
         raise GithubReadError(-2, "service_read:issue-number-out-of-range")
 
 
-def _check_envelope(answer: dict, verb: str, repo: str, number: int, page: int | None = None) -> None:
+def _check_envelope(
+    answer: dict, verb: str, repo: str, number: int, page: int | None = None
+) -> None:
     """The relay's own envelope is kept and validated, never synthesized from
     the request:  a mismatched or missing verb, repo, number or page refuses
     the read, so no mismatched/malformed answer is laundered into matching
@@ -284,10 +282,7 @@ def _check_envelope(answer: dict, verb: str, repo: str, number: int, page: int |
         or answer["repo"].casefold() != repo.casefold()
         or type(answer.get("number")) is not int
         or answer["number"] != number
-        or (
-            page is not None
-            and (type(answer.get("page")) is not int or answer["page"] != page)
-        )
+        or (page is not None and (type(answer.get("page")) is not int or answer["page"] != page))
     ):
         raise GithubReadError(-2, "service_read:%s-envelope-mismatch" % verb)
 
@@ -320,7 +315,11 @@ def _comment_row(row, repo: str, number: int) -> dict:
         raise GithubReadError(-2, "service_read:comment-row-malformed")
     url = row.get("issue_url")
     prefix = "https://api.github.com/repos/%s/issues/" % repo
-    tail = url[len(prefix):] if isinstance(url, str) and url.casefold().startswith(prefix.casefold()) else ""
+    tail = (
+        url[len(prefix) :]
+        if isinstance(url, str) and url.casefold().startswith(prefix.casefold())
+        else ""
+    )
     if not tail.isascii() or not tail.isdigit() or tail != str(int(tail)) or int(tail) != number:
         raise GithubReadError(-2, "service_read:comment-row-target-mismatch")
     out = {

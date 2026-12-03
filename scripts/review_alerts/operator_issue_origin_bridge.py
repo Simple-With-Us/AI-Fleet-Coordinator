@@ -20,7 +20,7 @@ alone:  same discipline as the PR bridge.
 
 from __future__ import annotations
 
-from typing import Mapping
+from collections.abc import Mapping
 
 from .operator_pr_origin import Held
 

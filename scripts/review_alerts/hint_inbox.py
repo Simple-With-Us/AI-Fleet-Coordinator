@@ -200,7 +200,9 @@ def _identity(row: dict) -> tuple:
 
 
 class HintInbox:
-    def __init__(self, path: str, nudge: threading.Event | None = None, max_active: int = MAX_ACTIVE):
+    def __init__(
+        self, path: str, nudge: threading.Event | None = None, max_active: int = MAX_ACTIVE
+    ):
         self._path = path
         self._nudge = nudge
         self._max_active = int(max_active)
@@ -331,9 +333,7 @@ class HintInbox:
         self._journal = len(kept)
 
     def _active(self) -> int:
-        return sum(
-            1 for row in self._rows.values() if row.get("disposition") in ("queued", "held")
-        )
+        return sum(1 for row in self._rows.values() if row.get("disposition") in ("queued", "held"))
 
     def _consumed(self) -> int:
         return sum(1 for row in self._rows.values() if row.get("disposition") == "consumed")
@@ -482,7 +482,9 @@ class HintInbox:
             self._append_locked(settled)
             return "queued"
 
-    def requeue_held(self, targets: set, reason_prefixes: tuple = ("owner-unknown", "bind:")) -> int:
+    def requeue_held(
+        self, targets: set, reason_prefixes: tuple = ("owner-unknown", "bind:")
+    ) -> int:
         """Requeue held rows whose (repo, number) is in targets and whose
         reason matches one of the prefixes - the retry-on-ownership-change
         half of held semantics:  a poll cycle that now sees the owner revives

@@ -117,9 +117,10 @@ class IssueEventStore:
             return
         if epoch < existing_epoch:
             return
-        if existing.get("status") not in events.TERMINAL and row.get(
-            "status"
-        ) in events.TERMINAL + events.NONTERMINAL:
+        if (
+            existing.get("status") not in events.TERMINAL
+            and row.get("status") in events.TERMINAL + events.NONTERMINAL
+        ):
             self._by_key[key] = row
 
     def _repair_torn_tail(self) -> None:
@@ -170,9 +171,7 @@ class IssueEventStore:
 
     def pending(self) -> list:
         with self._lock:
-            return [
-                dict(r) for r in self._by_key.values() if r.get("status") in events.NONTERMINAL
-            ]
+            return [dict(r) for r in self._by_key.values() if r.get("status") in events.NONTERMINAL]
 
     def held(self) -> list:
         with self._lock:

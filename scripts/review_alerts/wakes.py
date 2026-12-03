@@ -318,9 +318,7 @@ class WakeClient:
             and not answer.get("picked")
             and answer.get("delivered") is False
         ):
-            raise WakeError(
-                "router lacks require_issue support (answered %r)" % (answer,)
-            )
+            raise WakeError("router lacks require_issue support (answered %r)" % (answer,))
 
     def test_submit(
         self,

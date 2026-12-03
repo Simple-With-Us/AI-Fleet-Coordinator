@@ -51,7 +51,7 @@ class IssueCensus:
             rows = self._census()
         except Held:
             raise
-        except Exception as exc:  # noqa: BLE001 - unreadable is never empty
+        except Exception as exc:
             raise Held("issue-census-unreadable:" + type(exc).__name__) from exc
         if not isinstance(rows, list):
             raise Held("issue-census-invalid")
@@ -141,9 +141,7 @@ class IssueCensus:
             raise Held("issue-probe-no-live-gate-session")
         row = live[0]
         repo = self.repos[0]
-        bound = {
-            (e["repo"].casefold(), e["number"]) for e in row["bound_issues"]
-        }
+        bound = {(e["repo"].casefold(), e["number"]) for e in row["bound_issues"]}
         for offset in range(PROBE_ATTEMPTS):
             number = ISSUE_NUMBER_MAX - offset
             if (repo.casefold(), number) not in bound:
