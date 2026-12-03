@@ -118,7 +118,7 @@ _REVIEWED_FIXTURES = frozenset(
         (
             "Simple-With-Us/AI-Fleet-Coordinator",
             "scripts/test-lark-mm-bridge.py",
-            "f94d6ecb794baab74b2d43c97b7cf5efd8aab0e76bc42e2a6224eb2f4ddb5535",
+            "622857abf785c2259317900a15ab2bbf0c3de067533141425002ede784f788d4",
         ),
         (
             "Simple-With-Us/AI-Fleet-Coordinator",
