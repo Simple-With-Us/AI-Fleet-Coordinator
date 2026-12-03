@@ -16,7 +16,7 @@ export const PROTECTION_SPECS = {
   wf_org_ruleset_get: ['Read one organization ruleset in full: enforcement, conditions, bypass actors, and every rule with its parameters. The organization is the owner of the repo argument. Organization Administration read.', obj(['repo', 'ruleset_id'], { repo: REPO, ruleset_id: ID })],
   wf_ruleset_enforcement_set: ['Set one repository ruleset\'s enforcement (disabled, active or evaluate), fenced on expected_enforcement and verified by a fresh read; the ruleset\'s other groups are carried unchanged. Administration write.', obj(['repo', 'ruleset_id', 'enforcement', 'expected_enforcement'], { repo: REPO, ruleset_id: ID, enforcement: ENFORCEMENT, expected_enforcement: ENFORCEMENT })],
   wf_org_ruleset_enforcement_set: ['Set one organization ruleset\'s enforcement (disabled, active or evaluate), fenced on expected_enforcement and verified by a fresh read; the ruleset\'s other groups are carried unchanged. The organization is the owner of the repo argument. Organization Administration write.', obj(['repo', 'ruleset_id', 'enforcement', 'expected_enforcement'], { repo: REPO, ruleset_id: ID, enforcement: ENFORCEMENT, expected_enforcement: ENFORCEMENT })],
-  wf_ref_force_update: ['Force-move one branch or tag to a rewritten history: exactly one of branch or tag, the new sha, the expected_sha fence on the ref\'s current target, and rewrite must be true. Unlike wf_branch_update this may move the default branch; GitHub\'s own protections still apply. Contents write.', obj(['repo', 'sha', 'expected_sha', 'rewrite'], { repo: REPO, branch: REF, tag: REF, sha: SHA, expected_sha: SHA, rewrite: { type: 'boolean' } })],
+  wf_ref_force_update: ['Force-move one branch or tag to a rewritten history: exactly one of branch or tag, the new sha, the expected_sha fence on the ref\'s current target, and rewrite must be true. Unlike wf_branch_update this may move the default branch; GitHub\'s own protections still apply. Expected SHA pre-read is not an atomic ref lock. Contents write.', obj(['repo', 'sha', 'expected_sha', 'rewrite'], { repo: REPO, branch: REF, tag: REF, sha: SHA, expected_sha: SHA, rewrite: { type: 'boolean' } })],
 };
 export const PROTECTION_READ_ACTIONS = ['wf_branch_protection_get', 'wf_ruleset_get', 'wf_org_ruleset_get'];
 export const isProtectionAction = (action) => Object.hasOwn(PROTECTION_SPECS, action);
@@ -68,7 +68,7 @@ const ruleset = z.object({
   conditions,
   bypass_actors: z.array(z.object({
     actor_id: pos.nullable(),
-    actor_type: z.enum(['RepositoryRole', 'Team', 'Integration', 'OrganizationAdmin']),
+    actor_type: z.enum(['RepositoryRole', 'Team', 'Integration', 'OrganizationAdmin', 'DeployKey']),
     bypass_mode: z.enum(['always', 'exempt', 'pull_request']),
   }).strict()).max(100),
   rules: z.array(z.object({ type: s(60), parameters: z.record(z.string().max(100), z.unknown()).nullable() }).strict()).max(100),
