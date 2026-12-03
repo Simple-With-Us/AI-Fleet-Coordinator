@@ -669,6 +669,29 @@ test('git boundaries reject nonstring action and secret input before dispatch wi
  assert.equal(calls,0);
  const prior=globalThis.Buffer;try{globalThis.Buffer=undefined;assert.equal(validWfV1Response('wf_git_blob_binary_get',{blob:{sha:'a'.repeat(40),size:2,content_b64:'aGk='}}),true);}finally{globalThis.Buffer=prior;}
 });
+test('OPS-1146: a bare PEM marker is not a private key block; a marker with a body still is',()=>{
+ // The begin marker alone is a verification needle, not key material:  the
+ // private_key_block rule requires an actual key body after the marker, the
+ // same body-required form the Python relay scanners and contract.js use.
+ // The body below is synthetic filler, never a real key.
+ for(const kind of ['','RSA ','EC ','OPENSSH ','ENCRYPTED ']){
+  const h='-----BEGIN '+kind+'PRIVATE KEY-----';
+  const end='-----END '+kind+'PRIVATE KEY-----';
+  for(const text of [h,h+'\n',h+'\n'+end,'const needle = "'+h+'";'])
+   assert.equal(validWfV1Args('wf_git_blob_create',{repo,text}),true,kind+'bare marker must pass');
+  for(const text of [h+'\nQUJDREVGRw==\n'+end,h+'\nQUJDREVGRw==',h+'\nA'])
+   assert.equal(validWfV1Args('wf_git_blob_create',{repo,text}),false,kind+'marker with a body must refuse');
+  // The persisted-text gate (relationCredential) follows the same rule.
+  assert.equal(validWfV1Args('wf_issue_create',{repo,title:h,body:'x'}),true);
+  assert.equal(validWfV1Args('wf_issue_create',{repo,title:h+'\nQUJDREVGRw==',body:'x'}),false);
+ }
+ // Read-back follows the same rule:  a blob holding only the marker validates,
+ // a blob holding a marker plus a body does not.
+ const bare='-----BEGIN '+'PRIVATE KEY-----';
+ assert.equal(validWfV1Response('wf_git_blob_get',{blob:{sha:'a'.repeat(40),size:bare.length,text:bare}}),true);
+ const full=bare+'\nQUJDREVGRw==\n-----END '+'PRIVATE KEY-----';
+ assert.equal(validWfV1Response('wf_git_blob_get',{blob:{sha:'a'.repeat(40),size:full.length,text:full}}),false);
+});
 test('history endpoint-specific ID contract and preparse structural limits',async()=>{
  const noid={id:null,event:'cross-referenced',created_at:null,commit_id:null};
  assert.equal(validWfV1Response('wf_issue_events',{events:[noid],page:1,has_more:false}),false);
