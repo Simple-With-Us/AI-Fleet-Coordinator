@@ -439,15 +439,17 @@ SPECS = {
     "wf_file_patch": ({"contents": "write"}, True),
     "wf_merge_guarded": ({"contents": "write", "pull_requests": "write"}, True),
 }
+from .actions_settings_verbs import ACTIONS_SETTINGS_SPECS, ActionsSettingsVerbsMixin
 from .hook_verbs import HOOK_SPECS, HookVerbsMixin
-from .repo_admin_verbs import REPO_ADMIN_SPECS, RepoAdminVerbsMixin
 from .protection_verbs import PROTECTION_SPECS, ProtectionVerbsMixin
+from .repo_admin_verbs import REPO_ADMIN_SPECS, RepoAdminVerbsMixin
 from .secret_verbs import SECRET_SPECS, SecretVerbsMixin
 
 SPECS.update(SECRET_SPECS)
 SPECS.update(HOOK_SPECS)
 SPECS.update(REPO_ADMIN_SPECS)
 SPECS.update(PROTECTION_SPECS)
+SPECS.update(ACTIONS_SETTINGS_SPECS)
 ACTIONS = tuple(SPECS)
 
 
@@ -1228,7 +1230,13 @@ def _hook_url_carries_secret(url):
     return any(_HOOK_TOKEN_SEGMENT.fullmatch(seg) for seg in parts.path.split("/") if seg)
 
 
-class WorkflowVerbs(ProtectionVerbsMixin, RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
+class WorkflowVerbs(
+    ActionsSettingsVerbsMixin,
+    ProtectionVerbsMixin,
+    RepoAdminVerbsMixin,
+    HookVerbsMixin,
+    SecretVerbsMixin,
+):
     def __init__(self, client, policy, seat, bearer, app_slug, action, repo):
         expected, _ = policy.app_identity(seat)
         if not bearer or app_slug != expected or app_slug != seat:
