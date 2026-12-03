@@ -13,6 +13,9 @@ extend-exclude = [
     "scripts/fleet-work-backup",
     "scripts/needs_owner/tests",
     "scripts/open_loops/tests",
+    # Verbatim copies of the host-local server lane guard family (docs/rollouts/2026-12-02-server-lane-guard-versioned.md);
+    # keep them byte-identical to the installed files.
+    "scripts/server_lane_guard",
 ]
 
 # The 3.9 contract for scripts/fleet_lanes (the Mac runs it under /usr/bin/python3).  autofix-ci installs the
