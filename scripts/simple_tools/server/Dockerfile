@@ -10,6 +10,9 @@
 # loaded from Infisical by the entrypoint when Coolify binds the scoped INFISICAL_TOKEN
 # service token (server/infisical_env.py).  ZULIP_SITE is a Coolify
 # variable either way.  State, the config and the logs live on the /data volume.
+# The container filesystem is ephemeral, so the notes-operator-ro token is kept at
+# /data/token-store/notes-operator-ro.token (seeded once by hand, never baked into the image) and
+# the entrypoint copies it into $HOME/.config/infisical/tokens/ at every start.
 FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
