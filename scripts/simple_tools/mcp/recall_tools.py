@@ -279,6 +279,19 @@ def envelope(header: str, summary: str, items: list[Mapping[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def hosted_payload(data: Mapping[str, Any]) -> tuple[Mapping[str, Any], list[str]] | None:
+    """The hosted route's --json output: {"structured": {...}, "content": [{"text": ...}]}."""
+    structured = data.get("structured")
+    if not isinstance(structured, dict):
+        return None
+    texts = [
+        part["text"]
+        for part in (data.get("content") or [])
+        if isinstance(part, dict) and isinstance(part.get("text"), str)
+    ]
+    return structured, texts
+
+
 # ---- the five tools -----------------------------------------------------------------------------
 
 
@@ -331,6 +344,15 @@ def search(
         argv += ["--include-retracted"]
     argv += ["--", query]
     code, data, err = run(argv, stdin=b"", env=env, runner=runner)
+    if data is not None and "hits" not in data and hosted_payload(data) is not None:
+        # The hosted route (a seat bearer, the default) prints {structured, content}, not the local hits.
+        structured, texts = hosted_payload(data)
+        header = "simple-tools recall_search:  query %s" % json.dumps(clean(query, 100)[0], ensure_ascii=False)
+        items = [{"text": clean(t, HIT_TEXT_LIMIT * limit)[0]} for t in texts]
+        doc_ids = [clean(d, HIT_TITLE_LIMIT)[0] for d in (structured.get("doc_ids") or [])[:limit]]
+        mode = clean(structured.get("mode") if isinstance(structured.get("mode"), str) else "", 40)[0]
+        summary = "%d hit%s%s" % (len(doc_ids), "" if len(doc_ids) == 1 else "s", (", mode %s" % mode) if mode else "")
+        return envelope(header, summary, items), {"count": len(doc_ids), "mode": mode, "doc_ids": doc_ids}
     if data is None or "hits" not in data:
         raise failure(code, err)
     hits = [hit_item(h) for h in (data.get("hits") or [])[:limit] if isinstance(h, Mapping)]
@@ -356,6 +378,9 @@ def stats(*, env: Mapping[str, str], runner: Runner | None = None) -> tuple[str,
     code, data, err = run(["stats", "--json"], stdin=b"", env=env, runner=runner)
     if data is None or code != 0:
         raise failure(code, err)
+    hosted = hosted_payload(data) if "points" not in data else None
+    if hosted is not None:
+        data = hosted[0]
 
     def counts(value: Any) -> dict[str, int]:
         out: dict[str, int] = {}
@@ -413,9 +438,11 @@ def contribute(
         "-",
         "--category=" + str(args["category"]),
         "--app=" + str(args.get("app") or "fleet"),
-        "--seat=" + identity,
         "--json",
     ]
+    if env.get("SIMPLE_RECALL_REMOTE", "").strip() != "1":
+        # Remote mode refuses --seat: the hosted server attributes the lesson to the bearer's seat.
+        argv.insert(argv.index("--json"), "--seat=" + identity)
     if title:
         argv += ["--title=" + title]
     if url:
@@ -539,9 +566,11 @@ def correct(
         doc_id,
         "-",
         "--reason=" + reason,
-        "--seat=" + identity,
         "--json",
     ]
+    if env.get("SIMPLE_RECALL_REMOTE", "").strip() != "1":
+        # Remote mode refuses --seat: the hosted server attributes the lesson to the bearer's seat.
+        argv.insert(argv.index("--json"), "--seat=" + identity)
     if title:
         argv += ["--title=" + title]
     if url:
@@ -582,9 +611,11 @@ def retract(
         "retract",
         doc_id,
         "--reason=" + reason,
-        "--seat=" + identity,
         "--json",
     ]
+    if env.get("SIMPLE_RECALL_REMOTE", "").strip() != "1":
+        # Remote mode refuses --seat: the hosted server attributes the lesson to the bearer's seat.
+        argv.insert(argv.index("--json"), "--seat=" + identity)
     if expected_revision is not None:
         argv += ["--expected-revision=" + str(expected_revision)]
     code, data, err = run(argv, stdin=b"", env=env, runner=runner)

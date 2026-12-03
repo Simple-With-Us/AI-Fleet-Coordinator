@@ -10,6 +10,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from simple_tools.mcp import recall_tools as RT
@@ -68,6 +69,46 @@ class RecallChildEnvTests(unittest.TestCase):
             pass
         self.assertEqual(seen["env"].get("SIMPLE_TOOLS_BEARER"), BEARER)
         self.assertEqual(seen["argv"][0], sys.executable)
+
+
+class HostedPayloadTests(unittest.TestCase):
+    def _runner(self, payload, calls):
+        import json
+
+        def runner(argv, **kw):
+            calls.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps(payload).encode(), b"")
+
+        return runner
+
+    def _env(self, **extra):
+        return {"SIMPLE_TOOLS_BEARER": BEARER, **extra}
+
+    def test_search_reads_the_hosted_payload(self):
+        calls = []
+        payload = {"structured": {"count": 1, "mode": "hybrid", "doc_ids": ["d1"]}, "content": [{"text": "hit one"}]}
+        with unittest.mock.patch.object(RT, "find_recall", return_value=Path("/x/recall")):
+            text, info = RT.search({"query": "q"}, env=self._env(), runner=self._runner(payload, calls), scan=lambda f, v: None)
+        self.assertEqual(info, {"count": 1, "mode": "hybrid", "doc_ids": ["d1"]})
+        self.assertIn("hit one", text)
+
+    def test_stats_reads_the_hosted_payload(self):
+        calls = []
+        payload = {"structured": {"collection": "c", "status": "green", "points": 7, "by_source": {"a": 3}}, "content": []}
+        with unittest.mock.patch.object(RT, "find_recall", return_value=Path("/x/recall")):
+            _, info = RT.stats(env=self._env(), runner=self._runner(payload, calls))
+        self.assertEqual(info["points"], 7)
+        self.assertEqual(info["by_source"], {"a": 3})
+
+    def test_remote_writes_omit_seat(self):
+        calls = []
+        payload = {"id": "i", "doc_id": "d", "status": "ok"}
+        args = {"text": "lesson body text that is comfortably longer than forty characters", "category": "lesson"}
+        with unittest.mock.patch.object(RT, "find_recall", return_value=Path("/x/recall")):
+            RT.contribute(args, "WISE", env=self._env(SIMPLE_RECALL_REMOTE="1"), runner=self._runner(payload, calls), scan=lambda f, v: None)
+            RT.contribute(args, "WISE", env=self._env(), runner=self._runner(payload, calls), scan=lambda f, v: None)
+        self.assertFalse(any(a.startswith("--seat") for a in calls[0]))
+        self.assertIn("--seat=WISE", calls[1])
 
 
 if __name__ == "__main__":
