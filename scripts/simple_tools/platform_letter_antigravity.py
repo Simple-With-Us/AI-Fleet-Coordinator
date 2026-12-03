@@ -625,6 +625,7 @@ SPEC = PL.PlatformSpec(
     title_writer=antigravity_rename,
     output="json",
     locations=("mac", "server"),
+    hook_budget=PL.tightest_budget(HOOK_TIMEOUTS),
 )
 
 

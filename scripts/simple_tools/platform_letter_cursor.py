@@ -173,6 +173,7 @@ SPEC = PL.PlatformSpec(
     events={"sessionStart": "start", "beforeSubmitPrompt": "prompt"},
     close_reasons=(),
     output="json",
+    hook_budget=PL.tightest_budget(HOOK_TIMEOUTS),
     session_env=("CURSOR_CONVERSATION_ID", "CURSOR_AGENT_CHAT_ID"),
     unlettered_feed=(
         "hook-only:  a Cursor hook names no chat to replay, and the local ACP store holds no parent or placeholder"

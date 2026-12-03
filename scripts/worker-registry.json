@@ -11,7 +11,7 @@
       "limits": { "cpu_ms": 300, "subrequests": 200 },
       "head_sampling_rate": 1,
       "health": "An authenticated MCP tools/list and whoami.  GET /health is a static 200 and proves only that the Worker starts.",
-      "deploy": "By hand from DEPLOY.md today.  wrangler.jsonc forbids CI until the owner rules on it."
+      "deploy": "worker-deploy.yml (Deploy mapped Workers) is armed: WORKER_DEPLOY_ENABLED and SIMPLE_TOOLS_MCP_DEPLOY_ENABLED were both set to true on 2026-11-27, so merges to main auto-deploy on push to the target paths and on the twice-hourly schedule.  Verified live 2026-12-02: the pipeline's latest run succeeded and the Worker was deployed that day.  Each deploy restarts the Durable Objects, so the pipeline deploys only when the target paths changed and at most once an hour."
     },
     "alert-ingress": {
       "repo": "Simple-With-Us/AI-Fleet-Coordinator",
@@ -21,7 +21,7 @@
       "limits": { "cpu_ms": 200, "subrequests": 50 },
       "head_sampling_rate": 1,
       "health": "GET /health, plus the */5 sweep showing no exceptions and a real vendor delivery reaching Zulip.",
-      "deploy": "alert-workers-deploy.yml is the intended path.  It has been failing, so the last deploys were by hand, and a wrangler.toml change always needs a manual reconcile."
+      "deploy": "alert-workers-deploy.yml is the path, gated on the recorded credential qualification receipt (gate 2) and the per-commit review gate.  Verified live 2026-12-02: the qualify and release steps succeed and the workflow's latest run succeeded.  A wrangler.toml change always needs a manual reconcile."
     },
     "expenses-jays-services": {
       "repo": "Simple-With-Us/Usage-Monitor",
@@ -31,7 +31,7 @@
       "limits": { "cpu_ms": 100, "subrequests": 60 },
       "head_sampling_rate": 1,
       "health": "The cron advancing sync state with rows actually fetched, and an Access-authenticated read of the expense list.",
-      "deploy": "Usage-Monitor worker-deploy.yml is the intended path.  Its gate variable is off, so deploys are by hand.",
+      "deploy": "Usage-Monitor worker-deploy.yml (Deploy mapped Workers) is the path, and it is armed: WORKER_DEPLOY_ENABLED has been true since 2026-11-27, so merges to main auto-deploy on push to workers/** and on the twice-hourly schedule.  Verified live 2026-12-02: the Worker was deployed that day.",
       "note": "This repository's CI does not read this row's config, and the sync now writes a few rows a run, so 60 covers it."
     },
     "usage-monitor-receipt-inbox": {
@@ -42,7 +42,7 @@
       "limits": { "cpu_ms": 500, "subrequests": 30 },
       "head_sampling_rate": 1,
       "health": "Bearer-gated GET /health, which reads the auditor over the service binding, plus a real inbound email reaching R2.",
-      "deploy": "Usage-Monitor worker-deploy.yml is the intended path.  Its gate variable is off, so deploys are by hand.",
+      "deploy": "Usage-Monitor worker-deploy.yml (Deploy mapped Workers) is the path, and it is armed: WORKER_DEPLOY_ENABLED has been true since 2026-11-27, so merges to main auto-deploy on push to workers/** and on the twice-hourly schedule.  Verified live 2026-12-02: the Worker was deployed that day.",
       "note": "This repository's CI does not read this row's config.  500 ms because 200 ms stops PDF mail from roughly 6.5 MiB, below the 10 MiB intake limit."
     },
     "usage-monitor-receipt-lifecycle-auditor": {
@@ -53,7 +53,7 @@
       "limits": { "cpu_ms": 50, "subrequests": 20 },
       "head_sampling_rate": 1,
       "health": "No route of its own.  The inbox's readiness fails closed when the audit is stale, and the 12-hour cron shows no exceptions.",
-      "deploy": "By hand with the Usage-Monitor package script.  It has no approved CI probe yet.",
+      "deploy": "Usage-Monitor worker-deploy.yml (Deploy mapped Workers), first in the deploy matrix, with the telemetry probe named in that repository's scripts/worker-targets.json.  WORKER_DEPLOY_ENABLED has been true since 2026-11-27, so merges to main auto-deploy.  Verified live 2026-12-02: the Worker was deployed that day.",
       "note": "This repository's CI does not read this row's config."
     },
     "start-jays-services": {

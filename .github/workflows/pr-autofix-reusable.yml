@@ -678,7 +678,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "autofix: address review comment [$ITERATION/$MAX_ITERATIONS]"
-          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${GH_REPO}.git" "HEAD:refs/heads/$BRANCH"
+          # actions/checkout persists the job token as an http extraheader, which would win over the
+          # App token;  clear it for this push.  The credential helper reads PUSH_TOKEN from the
+          # environment, so the token is never in a URL or on a command line.
+          git -c http.https://github.com/.extraheader= -c credential.helper= \
+            -c 'credential.helper=!f() { echo username=x-access-token; echo "password=$PUSH_TOKEN"; }; f' \
+            push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/$BRANCH"
           if [ "${{ steps.push_token.outputs.token }}" = "" ]; then
             echo "::warning::Pushed with GITHUB_TOKEN; CI will not re-run until SWU_AUTOFIX GitHub App credentials are configured"
           fi

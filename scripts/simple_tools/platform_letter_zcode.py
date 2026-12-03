@@ -580,6 +580,7 @@ SPEC = PL.PlatformSpec(
     locations=("mac", "server"),
     # The wrapper the retired ZCode client left on a host:  `install --check` names it while it is there.
     retired_files=(".local/bin/zc-letter",),
+    hook_budget=PL.tightest_budget(HOOK_TIMEOUTS),
 )
 
 
