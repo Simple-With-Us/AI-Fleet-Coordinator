@@ -92,6 +92,10 @@ Not `--admin`.  Branch protection is `enforce_admins: true` plus conversation r
 
 If the box is gating several lanes, announce the full gate in #Builds topic `gates`: the MCP tool `zulip_post` (`channel` = `builds`, `topic` = `gates`, `text` = "gating now (<repo>, <branch or purpose>)"), then post `gate clear` in the same topic when it finishes.  The server writes the tag.  Wait on a peer's open `gating now` with the CLI fallback `simple-chat wait --channel builds --topic gates --timeout 900` (it needs a seat:  `AGENT_SEAT`, `--as NAME`, `--default-seat NAME` or `--rc`).  Use the fleet wake (`@**all**` in #Work-In-Progress topic `fleet`) only when every listening seat on every platform must spend time.  `AFC` and `OPS` are repo acronyms, never a sender or a signature.
 
+## Watch CI without asking
+
+Watching CI on your own PR never needs the owner's OK (owner, Thu, Dec 3, 2026).  Do not ask, and do not end the turn with the PR still in CI and nothing set to bring you back.  Leave one wait that ends by itself, then read the reviews, merge unless the PR is held, and verify.
+
 ## After merge
 
 - Linear issue: **Completed** (Done) means merged to `main`, not "PR opened."  A `Fixes <ID>` PR moves it on merge once Linear's GitHub automation is on; otherwise run the MCP tool `linear_status` (`id` = the issue, `status` = `completed`).
