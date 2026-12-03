@@ -48,7 +48,7 @@ class ReviewedPublicIntegrityTests(TestCase):
             (root / "scripts/simple_tools/secretscan.py").read_bytes(),
             (root / "git-relay/git_relay/patch_secretscan.py").read_bytes(),
         )
-        self.assertEqual(len(_REVIEWED_FIXTURES), 16)
+        self.assertEqual(len(_REVIEWED_FIXTURES), 14)
         self.assertEqual(sum(repo == REPO for repo, _path, _digest in _REVIEWED_FIXTURES), 13)
         self.assertEqual(
             {row for row in _REVIEWED_FIXTURES if row[0] != REPO},
@@ -57,16 +57,6 @@ class ReviewedPublicIntegrityTests(TestCase):
                     "Simple-With-Us/Congress.Trade",
                     "app/src/admin/__tests__/reviewQueueFailures.test.ts",
                     "ef488ddc69bec439d19097ac231e04bf0016a9d6330906d544da04a258f51d48",
-                ),
-                (
-                    "Simple-With-Us/BotFleet",
-                    "ios/Sources/CompanionCore/EngineReplayHarness.swift",
-                    "3ff540b9ec8e6649f21e0e0a404bfbcbb4735c5f2e8a0c2ee50a2c595521319e",
-                ),
-                (
-                    "Simple-With-Us/BotFleet",
-                    "ios/Tests/CompanionCoreTests/EngineRunnerAndSupervisorTests.swift",
-                    "b339373bd179f3f862d73f3764cf9cdf936db2d2d6ac411b23bb46dfdcdd90c9",
                 ),
             },
         )
