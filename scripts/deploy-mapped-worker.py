@@ -186,6 +186,19 @@ def seconds_since_last_deploy(name, read=None, now=None):
     return (now - created).total_seconds()
 
 
+def retry_after_seconds(minimum, elapsed):
+    """Seconds to wait before the interval has passed, plus a minute of margin, never above the interval."""
+    return min(int(minimum), max(int(minimum - elapsed) + 61, 61))
+
+
+def write_output(name, value):
+    """Hand a value to the workflow.  A no-op outside Actions, and only a plain integer is ever written."""
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path and re.fullmatch(r"[0-9]{1,5}", value):
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(name + "=" + value + "\n")
+
+
 def probe(target):
     url = target.get("health")
     if not url:
@@ -444,7 +457,8 @@ def main():
     if minimum:
         elapsed = seconds_since_last_deploy(name)
         if elapsed is not None and elapsed < minimum:
-            print("Deployed " + str(int(elapsed)) + " s ago; the next scheduled run retries")
+            print("Deployed " + str(int(elapsed)) + " s ago; waiting out the interval, then re-queueing")
+            write_output("retry_after", str(retry_after_seconds(minimum, elapsed)))
             return
     # A deploy this job cannot verify afterward never starts.
     canary = target.get("canary")

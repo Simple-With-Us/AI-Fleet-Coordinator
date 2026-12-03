@@ -515,6 +515,41 @@ class Checks(unittest.TestCase):
         run, _, _ = self.run_main(target, seconds_since_last_deploy=600)
         run.assert_not_called()
 
+    def test_skip_inside_the_interval_asks_the_workflow_to_requeue(self):
+        target = {
+            "deployer": "worker-deploy",
+            "health": "https://example.invalid/health",
+            "paths": ["src/**"],
+            "command": ["wrangler", "deploy"],
+            "config": "x.toml",
+            "min_deploy_interval_seconds": 3600,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "out"
+            run, _, _ = self.run_main(
+                target, env={"GITHUB_OUTPUT": str(out)}, seconds_since_last_deploy=600
+            )
+            run.assert_not_called()
+            self.assertEqual(out.read_text(), "retry_after=3061\n")
+
+    def test_retry_after_is_bounded_and_numeric(self):
+        self.assertEqual(m.retry_after_seconds(3600, 600), 3061)
+        self.assertEqual(m.retry_after_seconds(3600, 3599), 62)
+        self.assertEqual(m.retry_after_seconds(3600, 0), 3600)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "out"
+            with patch.dict(os.environ, {"GITHUB_OUTPUT": str(out)}):
+                m.write_output("retry_after", "12; rm -rf")
+            self.assertFalse(out.exists())
+
+    def test_workflow_requeues_with_only_actions_write(self):
+        text = workflow_text()
+        job = text.split("  requeue:", 1)[1].split("  secret-check:", 1)[0]
+        self.assertIn("needs.deploy.outputs.retry_after != ''", job)
+        self.assertIn("actions: write", job)
+        self.assertNotIn("secrets.", job)
+        self.assertIn("gh workflow run worker-deploy.yml --ref main", job)
+
     def test_seconds_since_last_deploy_parses_cloudflare_time(self):
         read = Reader(
             {
