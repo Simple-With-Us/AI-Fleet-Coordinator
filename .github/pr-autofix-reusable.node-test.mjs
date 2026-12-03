@@ -171,10 +171,12 @@ test('one autofix run per bot per PR, owner and Sentry exempt (owner rule 2026-1
   }
 });
 
-test('request gate precedes the paid model run in the claude-code-action reusables', () => {
+test('request gate precedes the paid model run in the claude CLI reusables', () => {
   for (const [name, text] of [['claude-code', claudeReusable], ['codex', codexReusable]]) {
     const gate = text.indexOf('id: request_gate');
-    const run = text.indexOf('anthropics/claude-code-action@');
+    // The paid model run is the direct claude CLI step;  claude-code-action was dropped
+    // (run 47131832633:  it rejects ANTHROPIC_AUTH_TOKEN + ANTHROPIC_BASE_URL off MiniMax).
+    const run = text.indexOf('- name: Run Claude Autofix');
     assert(gate !== -1 && run !== -1 && gate < run, name);
     assert.match(text, /steps\.request_gate\.outputs\.skip != 'true'/, name);
   }
@@ -247,7 +249,7 @@ test('model switch is guarded:  endpoint and model move as one valid pair (Kody 
   // instead of failing (Kody 2026-10-21).
   const prGuard = workflow.slice(workflow.indexOf('name: Validate Model Switch'));
   assert.match(prGuard.slice(0, 200), /if: steps\.pr\.outputs\.proceed == 'true'/);
-  // Meta Model API rejects x-api-key;  claude-code-action must leave anthropic_api_key
+  // Meta Model API rejects x-api-key;  the direct CLI step must leave ANTHROPIC_API_KEY
   // empty on the Meta route and authenticate with ANTHROPIC_AUTH_TOKEN only (AFC-764).
   for (const [name, text] of [['claude-code', claudeReusable], ['codex', codexReusable]]) {
     assert.match(text, /Configure Autofix Model Route/, name);
@@ -255,7 +257,7 @@ test('model switch is guarded:  endpoint and model move as one valid pair (Kody 
     assert.match(text, /Report Autofix Model Failure/, name);
     assert.match(
       text,
-      /anthropic_api_key: \$\{\{ steps\.model_route\.outputs\.anthropic_api_key_mode == 'minimax' && secrets\.MINIMAX_API_KEY \|\| '' \}\}/,
+      /ANTHROPIC_API_KEY: \$\{\{ steps\.model_route\.outputs\.anthropic_api_key_mode == 'minimax' && secrets\.MINIMAX_API_KEY \|\| '' \}\}/,
       name,
     );
     assert.match(
