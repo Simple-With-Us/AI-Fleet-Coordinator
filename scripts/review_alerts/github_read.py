@@ -32,7 +32,17 @@ import json
 import urllib.error
 import urllib.request
 
-from . import comment_evidence, stamps
+try:
+    from . import comment_evidence, stamps
+except ImportError:  # standalone load (spec.loader.exec_module in relay contract tests)
+    import pathlib as _pathlib
+    import sys as _sys
+    import types as _types
+
+    _pkg = _types.ModuleType("review_alerts")
+    _pkg.__path__ = [str(_pathlib.Path(__file__).resolve().parent)]
+    _sys.modules.setdefault("review_alerts", _pkg)
+    from review_alerts import comment_evidence, stamps
 
 MAX_PAGES = 5
 TIMEOUT = 30
