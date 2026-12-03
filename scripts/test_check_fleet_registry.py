@@ -139,7 +139,7 @@ class PublicActivityCompleteness(unittest.TestCase):
             {"repo": "DealDex", "acronym": "DD"},
             {"repo": "Personal-Site", "acronym": "PS"},
         ]
-        self.assertEqual(reg.public_activity_errors(apps, reg.PUBLIC_REPOS), [])
+        self.assertEqual(reg.public_activity_errors(apps, reg.PUBLIC_REPOS, {}), [])
 
     def test_a_registry_app_dropped_from_public_repos_fails_loudly(self) -> None:
         apps = [
@@ -147,7 +147,7 @@ class PublicActivityCompleteness(unittest.TestCase):
             {"repo": "Personal-Site", "acronym": "PS"},
         ]
         shrunk = tuple(r for r in reg.PUBLIC_REPOS if r != "DealDex")
-        errors = reg.public_activity_errors(apps, shrunk)
+        errors = reg.public_activity_errors(apps, shrunk, {})
         self.assertEqual(len(errors), 1)
         self.assertIn("DealDex", errors[0])
         self.assertIn("silently", errors[0])
@@ -162,8 +162,22 @@ class PublicActivityCompleteness(unittest.TestCase):
         self.assertTrue(any("both" in e for e in both))
         mute = reg.public_activity_errors(apps, (), {"DealDex": "  "})
         self.assertTrue(any("no reason" in e for e in mute))
-        ok = reg.public_activity_errors(apps, (), {"DealDex": "private repo; never published"})
+        marked = [{"repo": "DealDex", "acronym": "DD", "publicFeed": False}]
+        ok = reg.public_activity_errors(
+            marked, (), {"DealDex": "private repo; never published"}
+        )
         self.assertEqual(ok, [])
+
+    def test_an_exclusion_without_the_registry_marker_fails(self) -> None:
+        # A reason string in the exclusion list alone never suffices: the
+        # app's own registry row must carry "publicFeed": false.
+        apps = [{"repo": "DealDex", "acronym": "DD"}]
+        errors = reg.public_activity_errors(apps, (), {"DealDex": "private repo"})
+        self.assertTrue(any('"publicFeed": false' in e for e in errors))
+        # And a marked row must not sit in the published set either.
+        marked = [{"repo": "DealDex", "acronym": "DD", "publicFeed": False}]
+        errors = reg.public_activity_errors(marked, reg.PUBLIC_REPOS, {})
+        self.assertTrue(any("disagree" in e for e in errors))
 
     def test_workflow_override_cannot_shrink_the_digest_set_silently(self) -> None:
         full = ",".join(reg.PUBLIC_REPOS)
