@@ -2212,6 +2212,7 @@ struct OpsAllowlist: Equatable {
         /// The scope a server unit is run in,  `user` or `system`,  when the allowlist says.
         /// The helper acts on a unit in this scope only,  whatever a row says.
         var scope: String? = nil
+        var logsUnit: String? = nil
     }
 
     struct Update: Equatable, Identifiable {
@@ -2255,6 +2256,19 @@ struct OpsAllowlist: Equatable {
         serverUnits.first(where: { $0.name == unit })?.scope
     }
 
+    /// The server helper's journal target for this grant, including configured aliases.
+    func journal(forServerUnit unit: String) -> (scope: String, unit: String)? {
+        let entries = serverUnits.filter { $0.name == unit }
+        guard entries.count == 1, let entry = entries.first, let scope = entry.scope,
+              Self.serverScopes.contains(scope), OpsCommandBuilder.isUnitName(unit) else { return nil }
+        if let logsUnit = entry.logsUnit {
+            guard OpsCommandBuilder.isUnitName(logsUnit) else { return nil }
+            return (scope, logsUnit)
+        }
+        let logsUnit = unit.hasSuffix(".timer") ? String(unit.dropLast(".timer".count)) + ".service" : unit
+        return (scope, logsUnit)
+    }
+
     private func verbs(in entries: [Entry], named name: String) -> [OpsVerb] {
         guard let entry = entries.first(where: { $0.name == name }) else { return [] }
         return OpsVerb.allCases.filter { entry.actions.contains($0.rawValue) }
@@ -2280,8 +2294,8 @@ struct OpsAllowlist: Equatable {
     /// file the server will not accept would only ever fail, and a value the file never
     /// gave is never filled in.  The faults are a list that is not a list of objects, a
     /// LaunchAgent without a string label, a pm2 application without a string name, a unit
-    /// without a string name or with a scope other than `user` or `system`, an update
-    /// without a string name, a string unit ending in `.service` and a scope of those two,
+    /// with an unreadable name, invalid scope, or invalid journal alias, an update with
+    /// an unreadable name, invalid service unit, or invalid scope,
     /// actions that are empty, not a list, or not `start`, `stop` and `restart`, a `mac`,
     /// `server` or `server.coolify` given as something other than an object, and a
     /// `server.coolify.redeploy` or `server.resourcePolicy` given as something other than a
@@ -2325,7 +2339,14 @@ struct OpsAllowlist: Equatable {
                 let scope = item["scope"] as? String, serverScopes.contains(scope),
                 let actions = verbWords(item)
             else { return nil }
-            list.serverUnits.append(Entry(name: unit, actions: actions, scope: scope))
+            let logsUnit: String?
+            if let alias = item["logsUnit"] {
+                guard let name = alias as? String, OpsCommandBuilder.isUnitName(name) else { return nil }
+                logsUnit = name
+            } else {
+                logsUnit = nil
+            }
+            list.serverUnits.append(Entry(name: unit, actions: actions, scope: scope, logsUnit: logsUnit))
         }
         for item in updates {
             guard
@@ -2892,12 +2913,9 @@ final class OpsController: ObservableObject {
         }
         if abandonPlan { return endAbandonedPlan() }
         if outcome.isSuccess(for: .plan) {
-            if let scope = expectedServerUnitScope {
-                guard Self.matchesServerUnitScope(scope, action: action, plan: outcome) else {
-                    phase = .failed(action, Self.serverUnitScopeMismatch)
-                    return
-                }
-                outcome.reviewedServerUnitScope = scope
+            if let problem = bindServerUnitPlan(&outcome, to: action, expectedScope: expectedServerUnitScope) {
+                phase = .failed(action, problem)
+                return
             }
             phase = .review(action, outcome)
             notice = unresolvedWarning(for: action)
@@ -2940,12 +2958,10 @@ final class OpsController: ObservableObject {
                 notice = "Nothing ran:\(ServerStatusCopy.sentenceGap)the plan read again after the approval did not succeed."
                 return
             }
-            if let scope = reviewed.reviewedServerUnitScope {
-                guard Self.matchesServerUnitScope(scope, action: action, plan: fresh) else {
-                    phase = .failed(action, Self.serverUnitScopeMismatch)
-                    return
-                }
-                fresh.reviewedServerUnitScope = scope
+            if let problem = bindServerUnitPlan(&fresh, to: action,
+                                                  expectedScope: reviewed.reviewedServerUnitScope, reviewed: reviewed) {
+                phase = .failed(action, problem)
+                return
             }
             guard
                 fresh.commands == reviewed.commands,
@@ -3027,7 +3043,36 @@ final class OpsController: ObservableObject {
         "Refresh the inventory before trying again."
     )
 
-    private static func matchesServerUnitScope(_ scope: String, action: OpsAction, plan: OpsOutcome) -> Bool {
+    private static let serverJournalMismatch = ApplyCopy.join(
+        "Muster could not verify the journal for the selected unit.",
+        "Check Fleet Checkout in Settings → Folders, then refresh Server Status."
+    )
+
+    /// Journal actions use the current local grant and keep the binding reviewed by the owner.
+    private func bindServerUnitPlan(
+        _ plan: inout OpsOutcome, to action: OpsAction, expectedScope: String?, reviewed: OpsOutcome? = nil
+    ) -> String? {
+        if case .logs(let unit) = action {
+            guard let journal = readAllowlist()?.journal(forServerUnit: unit),
+                  expectedScope == nil || expectedScope == journal.scope,
+                  Self.matchesServerUnitScope(journal.scope, action: action, plan: plan, expectedLogsUnit: journal.unit)
+            else { return Self.serverJournalMismatch }
+            if let reviewed,
+               reviewed.reviewedServerUnitScope != journal.scope || reviewed.logsUnit != journal.unit {
+                return Self.serverJournalMismatch
+            }
+            plan.reviewedServerUnitScope = journal.scope
+        } else if let expectedScope {
+            guard Self.matchesServerUnitScope(expectedScope, action: action, plan: plan)
+            else { return Self.serverUnitScopeMismatch }
+            plan.reviewedServerUnitScope = expectedScope
+        }
+        return nil
+    }
+
+    private static func matchesServerUnitScope(
+        _ scope: String, action: OpsAction, plan: OpsOutcome, expectedLogsUnit: String? = nil
+    ) -> Bool {
         guard scope == "user" || scope == "system", plan.commands.count == 1,
               let command = plan.commands.first, let executable = command.first else { return false }
         let arguments = Array(command.dropFirst())
@@ -3038,8 +3083,8 @@ final class OpsController: ObservableObject {
                 && arguments == scopeFlags + [verb.rawValue, unit]
         case .logs:
             guard ["/usr/bin/journalctl", "/bin/journalctl", "journalctl"].contains(executable),
-                  let logsUnit = plan.logsUnit else { return false }
-            return arguments == scopeFlags + ["-u", logsUnit, "-n", "200", "--no-pager"]
+                  let expectedLogsUnit, plan.logsUnit == expectedLogsUnit else { return false }
+            return arguments == scopeFlags + ["-u", expectedLogsUnit, "-n", "200", "--no-pager"]
         default:
             return false
         }

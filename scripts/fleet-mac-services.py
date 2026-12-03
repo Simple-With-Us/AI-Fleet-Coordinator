@@ -5,7 +5,10 @@ Writes ~/.local/state/fleet-tools/mac-services.json, mode 0600, atomically:
 
   {"schemaVersion": 1, "tool": "fleet-mac-services", "generatedAt": "<UTC>", "host": "mac",
    "agents": [{"label", "plistInRepo", "installed", "loaded", "pid", "lastExitStatus",
-               "controllable", "role"?, "stopConsequence"?}]}
+               "controllable", "pidStartedAt"?, "role"?, "stopConsequence"?}]}
+
+`pidStartedAt` carries the running PID’s kernel start seconds and microseconds when
+they can be verified. A reported PID without that evidence is still historical status.
 
 `role` (reporting or updater) and `stopConsequence` (one printable-ASCII line, 1-200
 characters) are copied from the allowlist's mac.agents entry when it gives them in that shape,
@@ -20,7 +23,7 @@ is controllable only when the allowlist names it with at least one action.  A l
 `launchctl print` times out carries `"error": "timeout"`;  when launchctl cannot be run at all,
 the document carries `"error": "launchctl_unavailable"` and no further labels are tried.
 A missing or malformed allowlist means no extra labels and nothing controllable.  Python 3.9,
-standard library only.  It reads launchctl and changes nothing else.
+standard library only.  It reads launchd status and fixed-size process metadata.
 
   fleet-mac-services.py [--write PATH] [--launchd-dir DIR] [--control PATH]
                         [--agents-dir DIR] [--dry-run]
@@ -29,6 +32,7 @@ standard library only.  It reads launchctl and changes nothing else.
 """
 
 import argparse
+import ctypes
 import errno
 import json
 import os
@@ -38,6 +42,7 @@ import secrets
 import subprocess
 import sys
 import time
+from functools import lru_cache
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_PATH = os.path.expanduser("~/.local/state/fleet-tools/mac-services.json")
@@ -59,6 +64,75 @@ LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$")
 # are indented further and are skipped.
 TOP_LINE_RE = re.compile(r"^\t([a-z][a-z ]*?) = (.*)$")
 INT_RE = re.compile(r"^(-?\d+)")
+
+
+PROC_PIDTBSDINFO = 3
+PROC_FLAG_INEXIT = 4
+SZOMB = 5
+
+
+class _ProcBSDInfo(ctypes.Structure):
+    """Darwin <sys/proc_info.h> proc_bsdinfo, including the start timeval."""
+
+    _fields_ = [
+        ("pbi_flags", ctypes.c_uint32),
+        ("pbi_status", ctypes.c_uint32),
+        ("pbi_xstatus", ctypes.c_uint32),
+        ("pbi_pid", ctypes.c_uint32),
+        ("pbi_ppid", ctypes.c_uint32),
+        ("pbi_uid", ctypes.c_uint32),
+        ("pbi_gid", ctypes.c_uint32),
+        ("pbi_ruid", ctypes.c_uint32),
+        ("pbi_rgid", ctypes.c_uint32),
+        ("pbi_svuid", ctypes.c_uint32),
+        ("pbi_svgid", ctypes.c_uint32),
+        ("rfu_1", ctypes.c_uint32),
+        ("pbi_comm", ctypes.c_char * 16),
+        ("pbi_name", ctypes.c_char * 32),
+        ("pbi_nfiles", ctypes.c_uint32),
+        ("pbi_pgid", ctypes.c_uint32),
+        ("pbi_pjobc", ctypes.c_uint32),
+        ("e_tdev", ctypes.c_uint32),
+        ("e_tpgid", ctypes.c_uint32),
+        ("pbi_nice", ctypes.c_int32),
+        ("pbi_start_tvsec", ctypes.c_uint64),
+        ("pbi_start_tvusec", ctypes.c_uint64),
+    ]
+
+
+@lru_cache(maxsize=1)
+def _proc_pidinfo():
+    if sys.platform != "darwin":
+        return None
+    try:
+        probe = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidinfo
+    except (AttributeError, OSError):
+        return None
+    probe.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_int]
+    probe.restype = ctypes.c_int
+    return probe
+
+
+def process_birth(pid):
+    """Read a live process’s start time using only a fixed-size Darwin record."""
+    if not 0 < pid <= 0x7FFF_FFFF:
+        return None
+    probe = _proc_pidinfo()
+    if probe is None:
+        return None
+    info = _ProcBSDInfo()
+    size = ctypes.sizeof(info)
+    if probe(pid, PROC_PIDTBSDINFO, 0, ctypes.byref(info), size) != size:
+        return None
+    if (
+        info.pbi_pid != pid
+        or info.pbi_status == SZOMB
+        or info.pbi_flags & PROC_FLAG_INEXIT
+        or not info.pbi_start_tvsec
+        or info.pbi_start_tvusec >= 1_000_000
+    ):
+        return None
+    return info.pbi_start_tvsec, info.pbi_start_tvusec
 
 
 def valid_label(label):
@@ -148,17 +222,18 @@ def parse_print(text):
     """The top-level `state`, `pid` and `last exit code` of `launchctl print` output.
 
     `last exit code` may read `0`, `78: EX_CONFIG` or `(never exited)`;  only a leading integer
-    counts.  A pid is kept only while the state is `running`."""
+    counts.  A pid must be a positive Darwin PID and is discarded for non-running states."""
     top = {}
     for line in (text or "").splitlines():
         match = TOP_LINE_RE.match(line)
         if match and match.group(1) not in top:
             top[match.group(1)] = match.group(2).strip()
     state = top.get("state")
-    pid = parse_int(top.get("pid"))
+    pid_text = top.get("pid", "")
+    pid = int(pid_text) if re.fullmatch(r"[1-9][0-9]{0,9}", pid_text) else None
     if state is not None and state != "running":
         pid = None
-    if pid is not None and pid <= 0:
+    if pid is not None and pid > 2_147_483_647:
         pid = None
     return {"state": state, "pid": pid, "lastExitStatus": parse_int(top.get("last exit code"))}
 
@@ -167,10 +242,11 @@ class LaunchctlUnavailable(Exception):
     """launchctl could not be run at all, so no label can be read."""
 
 
-def launchd_status(label, uid, runner=subprocess.run):
+def launchd_status(label, uid, runner=subprocess.run, read_process_birth=process_birth):
     """{loaded, pid, lastExitStatus}, with a fixed error when this label could not be read.
 
     Raises LaunchctlUnavailable when launchctl cannot be run (missing, not executable)."""
+    queried_at = time.time_ns() // 1_000
     try:
         out = runner(
             ["launchctl", "print", "gui/%d/%s" % (uid, label)],
@@ -194,7 +270,18 @@ def launchd_status(label, uid, runner=subprocess.run):
     parsed = parse_print(out.stdout)
     if parsed["state"] is None:
         return {"loaded": False, "pid": None, "lastExitStatus": None, "error": "unreadable"}
-    return {"loaded": True, "pid": parsed["pid"], "lastExitStatus": parsed["lastExitStatus"]}
+    pid = parsed["pid"]
+    status = {"loaded": True, "pid": pid, "lastExitStatus": parsed["lastExitStatus"]}
+    if parsed["state"] == "running" and pid is None:
+        status["error"] = "unreadable"
+    if pid is not None:
+        birth = read_process_birth(pid)
+        if birth is not None:
+            seconds, microseconds = birth
+            # A process born during or after the query cannot prove the identity launchd observed.
+            if seconds * 1_000_000 + microseconds < queried_at:
+                status["pidStartedAt"] = {"seconds": seconds, "microseconds": microseconds}
+    return status
 
 
 def document(
@@ -204,6 +291,7 @@ def document(
     uid=None,
     runner=subprocess.run,
     generated_at=None,
+    read_process_birth=process_birth,
 ):
     in_repo = repo_labels(launchd_dir)
     allowed = control_agents(control_path)
@@ -215,7 +303,7 @@ def document(
         status = None
         if not unavailable:
             try:
-                status = launchd_status(label, uid, runner)
+                status = launchd_status(label, uid, runner, read_process_birth)
             except LaunchctlUnavailable:
                 # Running it again for every other label would fail the same way.
                 unavailable = True
@@ -232,6 +320,8 @@ def document(
         }
         # Present only when the allowlist gives them, as the server report's units carry them.
         agent.update(notes.get(label, {}))
+        if "pidStartedAt" in status:
+            agent["pidStartedAt"] = status["pidStartedAt"]
         if "error" in status:
             # Extra key:  this agent's "not loaded" is unknown, not observed.
             agent["error"] = status["error"]
@@ -290,7 +380,7 @@ def write_atomic(path, doc):
         os.close(dir_fd)
 
 
-def main(argv=None, runner=subprocess.run):
+def main(argv=None, runner=subprocess.run, read_process_birth=process_birth):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--write", default=DEFAULT_PATH)
     parser.add_argument("--launchd-dir", default=DEFAULT_LAUNCHD_DIR)
@@ -298,7 +388,13 @@ def main(argv=None, runner=subprocess.run):
     parser.add_argument("--agents-dir", default=DEFAULT_AGENTS_DIR)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-    doc = document(args.launchd_dir, args.control, args.agents_dir, runner=runner)
+    doc = document(
+        args.launchd_dir,
+        args.control,
+        args.agents_dir,
+        runner=runner,
+        read_process_birth=read_process_birth,
+    )
     if args.dry_run:
         print(json.dumps(doc, indent=2, sort_keys=True))
     else:

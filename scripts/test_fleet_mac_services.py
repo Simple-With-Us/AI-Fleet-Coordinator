@@ -154,6 +154,53 @@ class ParsePrint(unittest.TestCase):
         self.assertIsNone(fms.parse_print("\tstate = running\n\tpid = 0\n")["pid"])
 
 
+class ProcessBirth(unittest.TestCase):
+    def test_uses_the_fixed_darwin_record_and_requires_a_live_matching_process(self):
+        self.assertEqual(fms.ctypes.sizeof(fms._ProcBSDInfo), 136)
+        self.assertEqual(fms._ProcBSDInfo.pbi_start_tvsec.offset, 120)
+        self.assertEqual(fms._ProcBSDInfo.pbi_start_tvusec.offset, 128)
+        fixtures = [
+            ({}, (1_760_000_000, 125)),
+            ({"record_size": 135}, None),
+            ({"pbi_pid": 777}, None),
+            ({"pbi_status": fms.SZOMB}, None),
+            ({"pbi_flags": fms.PROC_FLAG_INEXIT}, None),
+            ({"pbi_start_tvsec": 0}, None),
+            ({"pbi_start_tvusec": 1_000_000}, None),
+        ]
+        for fields, expected in fixtures:
+            with self.subTest(fields=fields):
+
+                def probe(pid, flavor, arg, pointer, size):
+                    self.assertEqual((pid, flavor, arg, size), (4242, fms.PROC_PIDTBSDINFO, 0, 136))
+                    info = fms.ctypes.cast(pointer, fms.ctypes.POINTER(fms._ProcBSDInfo)).contents
+                    values = {
+                        "pbi_pid": 4242,
+                        "pbi_start_tvsec": 1_760_000_000,
+                        "pbi_start_tvusec": 125,
+                    }
+                    values.update(fields)
+                    returned_size = values.pop("record_size", size)
+                    for key, value in values.items():
+                        setattr(info, key, value)
+                    return returned_size
+
+                with mock.patch.object(fms, "_proc_pidinfo", return_value=probe):
+                    self.assertEqual(fms.process_birth(4242), expected)
+
+    def test_running_without_a_positive_pid_is_unreadable(self):
+        label = "com.jay.fleet-tools-doctor"
+        lookup = mock.Mock(return_value=None)
+        for pid_line in ("", "\tpid = 0\n", "\tpid = 4242suffix\n", "\tpid = 2147483648\n"):
+            with self.subTest(pid_line=pid_line):
+                runner = FakeRunner({label: "\tstate = running\n" + pid_line})
+                status = fms.launchd_status(label, 501, runner, lookup)
+                self.assertTrue(status["loaded"])
+                self.assertIsNone(status["pid"])
+                self.assertEqual(status["error"], "unreadable")
+        lookup.assert_not_called()
+
+
 class Document(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -199,7 +246,7 @@ class Document(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def build(self, runner, control=None):
+    def build(self, runner, control=None, read_process_birth=lambda _pid: None):
         return fms.document(
             self.launchd,
             self.control if control is None else control,
@@ -207,13 +254,16 @@ class Document(unittest.TestCase):
             uid=501,
             runner=runner,
             generated_at=0,
+            read_process_birth=read_process_birth,
         )
 
     def test_full_document_matches_the_contract(self):
         runner = FakeRunner(
             {"com.jay.fleet-tools-doctor": RUNNING, "com.jay.mac-cleanup": WAITING_FAILED}
         )
-        doc = self.build(runner)
+        read_process_birth = mock.Mock(return_value=(1_760_000_000, 125))
+        doc = self.build(runner, read_process_birth=read_process_birth)
+        read_process_birth.assert_called_once_with(4242)
         self.assertEqual(doc["schemaVersion"], 1)
         self.assertEqual(doc["tool"], "fleet-mac-services")
         self.assertEqual(doc["host"], "mac")
@@ -240,6 +290,7 @@ class Document(unittest.TestCase):
                 "installed": True,
                 "loaded": True,
                 "pid": 4242,
+                "pidStartedAt": {"seconds": 1_760_000_000, "microseconds": 125},
                 "lastExitStatus": 0,
                 "controllable": True,
             },
@@ -259,19 +310,31 @@ class Document(unittest.TestCase):
         self.assertTrue(by_label["com.jay.broken"]["plistInRepo"])
         self.assertTrue(by_label["com.jay.dashes"]["plistInRepo"])
         for agent in doc["agents"]:
-            self.assertEqual(
-                set(agent),
-                {
-                    "label",
-                    "plistInRepo",
-                    "installed",
-                    "loaded",
-                    "pid",
-                    "lastExitStatus",
-                    "controllable",
-                },
-            )
+            keys = {
+                "label",
+                "plistInRepo",
+                "installed",
+                "loaded",
+                "pid",
+                "lastExitStatus",
+                "controllable",
+            }
+            if agent["label"] == "com.jay.fleet-tools-doctor":
+                keys.add("pidStartedAt")
+            self.assertEqual(set(agent), keys)
         self.assertIn(["launchctl", "print", "gui/501/com.jay.fleet-tools-doctor"], runner.calls)
+
+    def test_old_pid_is_still_reported_without_a_proven_birth(self):
+        label = "com.jay.fleet-tools-doctor"
+        for birth in (None, (1_760_000_000, 0), (1_760_000_000, 5)):
+            with self.subTest(birth=birth):
+                with mock.patch.object(fms.time, "time_ns", return_value=1_760_000_000_000_000_000):
+                    doc = self.build(
+                        FakeRunner({label: RUNNING}), read_process_birth=lambda _: birth
+                    )
+                row = next(agent for agent in doc["agents"] if agent["label"] == label)
+                self.assertEqual(row["pid"], 4242)
+                self.assertNotIn("pidStartedAt", row)
 
     def test_missing_or_malformed_control_file_is_tolerated(self):
         bad = os.path.join(self.tmp.name, "bad.json")
@@ -486,6 +549,7 @@ class Writing(unittest.TestCase):
                         root,
                     ],
                     runner=FakeRunner({"com.jay.a": RUNNING}),
+                    read_process_birth=lambda _: None,
                 )
             self.assertEqual(code, 0)
             self.assertFalse(os.path.exists(path))

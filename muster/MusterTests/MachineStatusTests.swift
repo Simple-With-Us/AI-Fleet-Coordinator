@@ -284,7 +284,7 @@ final class MachineStatusTests: XCTestCase {
         let menu = MachineMenu(inputs(macServices: agents, status: try statusReading(), tools: try toolsReading()))
         assertLines(menu, contain: [
             "Platform Bridges On The Mac:  0 running, 2 stopped, 1 of 1 agents loaded",
-            "    Claude Remote Control:  running, pid 101",
+            "    Claude Remote Control:  reported running, pid 101",
             "Background Agents On The Mac:  1 drifted, 1 of 2 loaded",
             "    Merge Shepherd:  installed, not loaded",
             "    Mac Services Report:  loaded, last exit 0",
@@ -327,7 +327,7 @@ final class MachineStatusTests: XCTestCase {
         ))
         assertLines(menu, contain: [
             "Background Agents On The Mac:  1 drifted, 1 of 2 loaded",
-            "    Claude Remote Control:  running, pid 101",
+            "    Claude Remote Control:  reported running, pid 101",
         ])
     }
 

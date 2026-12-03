@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 // The Mac's LaunchAgents,  as Muster reads them.
@@ -10,7 +11,7 @@ import Foundation
 //
 // The rule is the doctor's rule:  a file that cannot be trusted reads as unknown,  never
 // as a pass.  Nothing here runs `launchctl` itself:  the file is one local file the
-// collector already wrote.
+// collector already wrote.  Running controls verify its PID and birth time with the kernel.
 
 // MARK: - The contract
 
@@ -37,6 +38,7 @@ struct MacAgent: Decodable, Identifiable, Equatable {
     let loaded: Bool
     private let lifecycleFieldsAreKnown: Bool
     let pid: Int?
+    private let pidStartedAt: MacProcessBirth?
     let lastExitStatus: Int?
     /// Whether the allowlist lets Muster start,  stop or restart it.
     let controllable: Bool
@@ -58,7 +60,7 @@ struct MacAgent: Decodable, Identifiable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case label, plistInRepo, installed, loaded, pid, lastExitStatus, controllable, error
-        case role, stopConsequence
+        case role, stopConsequence, pidStartedAt
     }
 
     /// An agent decodes field by field.  A flag that is missing or unreadable is false:
@@ -72,8 +74,13 @@ struct MacAgent: Decodable, Identifiable, Equatable {
         let loadedFlag = try? container.decode(Bool.self, forKey: .loaded)
         installed = installedFlag == true
         loaded = loadedFlag == true
-        lifecycleFieldsAreKnown = installedFlag != nil && loadedFlag != nil
-        pid = try? container.decodeIfPresent(Int.self, forKey: .pid)
+        let reportedPID = try? container.decode(Int.self, forKey: .pid)
+        let isIdle = !container.contains(.pid) || (try? container.decodeNil(forKey: .pid)) == true
+        let validPID = reportedPID.map { $0 > 0 && Int32(exactly: $0) != nil } == true
+        lifecycleFieldsAreKnown = installedFlag != nil && loadedFlag != nil && (isIdle || validPID)
+        pid = reportedPID
+        let reportedBirth = try? container.decode(MacProcessBirth.self, forKey: .pidStartedAt)
+        pidStartedAt = reportedBirth.flatMap { $0.isValid ? $0 : nil }
         lastExitStatus = try? container.decodeIfPresent(Int.self, forKey: .lastExitStatus)
         controllable = (try? container.decodeIfPresent(Bool.self, forKey: .controllable)) == true
         error = MacServicesReport.decodeError(container, forKey: .error)
@@ -132,7 +139,7 @@ struct MacAgent: Decodable, Identifiable, Equatable {
     var state: CellState {
         guard isObserved else { return .unproven }
         if loaded {
-            if runningPID != nil { return .passed }
+            if reportedRunningPID != nil { return .passed }
             if let status = lastExitStatus, status != 0 { return .drift }
             return .passed
         }
@@ -147,7 +154,7 @@ struct MacAgent: Decodable, Identifiable, Equatable {
         }
         guard isObserved else { return "state could not be read" }
         if loaded {
-            if let runningPID { return "running, pid \(runningPID)" }
+            if let reportedRunningPID { return "reported running, pid \(reportedRunningPID)" }
             if let status = lastExitStatus {
                 return status == 0 ? "loaded, last exit 0" : "last run failed (exit \(status))"
             }
@@ -157,7 +164,7 @@ struct MacAgent: Decodable, Identifiable, Equatable {
     }
 
     var previousExitText: String? {
-        guard runningPID != nil, let lastExitStatus, lastExitStatus != 0 else { return nil }
+        guard reportedRunningPID != nil, let lastExitStatus, lastExitStatus != 0 else { return nil }
         return "Previous exit code \(lastExitStatus)"
     }
 
@@ -165,10 +172,14 @@ struct MacAgent: Decodable, Identifiable, Equatable {
 
     /// Lifecycle actions are narrower than the allowlist.  For an idle, loaded job, Stop
     /// unloads its schedule and Start runs it without killing an existing process.
-    func availableVerbs(allowlist: OpsAllowlist?) -> [OpsVerb] {
+    func availableVerbs(
+        allowlist: OpsAllowlist?,
+        readProcessBirth: (Int) -> MacProcessBirth? = MacProcessBirth.read
+    ) -> [OpsVerb] {
         guard isObserved, installed, controllable, let allowlist else { return [] }
         let matching: [OpsVerb]
-        if runningPID != nil {
+        if let reportedRunningPID {
+            guard let pidStartedAt, readProcessBirth(reportedRunningPID) == pidStartedAt else { return [] }
             matching = [.stop, .restart]
         } else {
             matching = loaded ? [.start, .stop] : [.start]
@@ -178,7 +189,7 @@ struct MacAgent: Decodable, Identifiable, Equatable {
     }
 
     func buttonTitle(for verb: OpsVerb) -> String {
-        guard loaded, runningPID == nil else { return verb.title }
+        guard loaded, reportedRunningPID == nil else { return verb.title }
         switch verb {
         case .start: return "Run Now"
         case .stop: return "Unload"
@@ -186,9 +197,30 @@ struct MacAgent: Decodable, Identifiable, Equatable {
         }
     }
 
-    private var runningPID: Int? {
+    private var reportedRunningPID: Int? {
         guard isObserved, loaded, let pid, pid > 0 else { return nil }
         return pid
+    }
+}
+
+/// The kernel's start timeval distinguishes two processes that share a PID over time.
+struct MacProcessBirth: Decodable, Equatable {
+    var seconds: UInt64
+    var microseconds: UInt64
+
+    var isValid: Bool { seconds > 0 && microseconds < 1_000_000 }
+
+    static func read(_ pid: Int) -> Self? {
+        guard let processID = Int32(exactly: pid), processID > 0 else { return nil }
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout.size(ofValue: info))
+        guard proc_pidinfo(processID, Int32(PROC_PIDTBSDINFO), 0, &info, size) == size,
+              info.pbi_pid == UInt32(processID),
+              info.pbi_status != UInt32(SZOMB),
+              info.pbi_flags & UInt32(PROC_FLAG_INEXIT) == 0
+        else { return nil }
+        let birth = Self(seconds: info.pbi_start_tvsec, microseconds: info.pbi_start_tvusec)
+        return birth.isValid ? birth : nil
     }
 }
 
@@ -262,11 +294,15 @@ struct MacServicesReading {
     var unreadCount: Int { agents.filter { !$0.isObserved }.count }
 
     /// The fetch shortcut runs the locally installed Doctor on its actual lifecycle route.
-    func fetchAction(allowlist: OpsAllowlist?, now: Date = Date()) -> OpsAction? {
+    func fetchAction(
+        allowlist: OpsAllowlist?,
+        now: Date = Date(),
+        readProcessBirth: (Int) -> MacProcessBirth? = MacProcessBirth.read
+    ) -> OpsAction? {
         let reading = aged(at: now)
         guard reading.isCurrent, reading.problem == nil,
               let agent = reading.agents.first(where: { $0.label == OpsNames.fetchAgentLabel }) else { return nil }
-        let verbs = agent.availableVerbs(allowlist: allowlist)
+        let verbs = agent.availableVerbs(allowlist: allowlist, readProcessBirth: readProcessBirth)
         guard let verb = verbs.first(where: { $0 == .start || $0 == .restart }) else { return nil }
         return .macAgent(verb: verb, label: agent.label)
     }

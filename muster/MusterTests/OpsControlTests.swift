@@ -999,6 +999,22 @@ final class OpsAllowlistAndAuditTests: XCTestCase {
         XCTAssertTrue(list.coolifyRedeploy)
     }
 
+    func test_server_journal_grants_use_configured_and_default_targets() throws {
+        let json = #"""
+        {"schemaVersion":1,"server":{"units":[
+            {"unit":"check.timer","scope":"user","actions":["restart"]},
+            {"unit":"check.service","scope":"user","actions":["restart"]},
+            {"unit":"custom.timer","scope":"system","actions":["restart"],"logsUnit":"worker.service"}
+        ]}}
+        """#
+        let list = try XCTUnwrap(OpsAllowlist.parse(Data(json.utf8)))
+        XCTAssertEqual(list.journal(forServerUnit: "check.timer")?.unit, "check.service")
+        XCTAssertEqual(list.journal(forServerUnit: "check.service")?.unit, "check.service")
+        XCTAssertEqual(list.journal(forServerUnit: "custom.timer")?.unit, "worker.service")
+        XCTAssertEqual(list.journal(forServerUnit: "custom.timer")?.scope, "system")
+        XCTAssertNil(list.journal(forServerUnit: "worker.service"))
+    }
+
     /// The server refuses the whole file when any entry is malformed, so the Mac does not read
     /// it either, and invents no scope or unit for an update that gave none.
     func test_the_allowlist_is_not_read_when_an_entry_is_malformed() throws {
@@ -1019,6 +1035,8 @@ final class OpsAllowlistAndAuditTests: XCTestCase {
             #""server":{"units":[{"unit":"a.timer","scope":"user","actions":["reboot"]}]}"#,
             #""server":{"units":[{"unit":"a.timer","scope":"user"}]}"#,
             #""server":{"units":[{"scope":"user","actions":["restart"]}]}"#,
+            #""server":{"units":[{"unit":"a.timer","scope":"user","actions":["restart"],"logsUnit":null}]}"#,
+            #""server":{"units":[{"unit":"a.timer","scope":"user","actions":["restart"],"logsUnit":"worker"}]}"#,
             #""mac":{"agents":[{"actions":["start"]}]}"#,
             #""mac":{"agents":[{"label":"com.jay.x","actions":[]}]}"#,
             #""mac":{"pm2Apps":[{"actions":["start"]}]}"#,
@@ -1317,14 +1335,28 @@ private struct GatedReceiptRunner: OpsRunning {
 @MainActor
 final class OpsControllerFlowTests: XCTestCase {
     private let action = OpsAction.serverUnit(verb: .restart, unit: "fleet-server-status.timer")
+    private let journalAction = OpsAction.logs(unit: "fleet-server-status.timer")
 
-    private func controller(_ runner: FakeOpsRunner, auditURL: URL? = nil) -> OpsController {
+    private func controller(
+        _ runner: OpsRunning, auditURL: URL? = nil, readAllowlist: @escaping () -> OpsAllowlist? = { nil }
+    ) -> OpsController {
         OpsController(
             runner: runner,
             makeBuilder: { exampleBuilder() },
             auditURL: auditURL,
-            checksInstall: false
+            checksInstall: false,
+            readAllowlist: readAllowlist
         )
+    }
+
+    private func journalAllowlist(logsUnit: String? = nil) -> OpsAllowlist {
+        OpsAllowlist(serverUnits: [
+            .init(name: "fleet-server-status.timer", actions: ["restart"], scope: "user", logsUnit: logsUnit)
+        ])
+    }
+
+    private func journalPlan(for unit: String) -> String {
+        #"{"ok":true,"commands":[["/usr/bin/journalctl","--user","-u","\#(unit)","-n","200","--no-pager"]],"logsUnit":"\#(unit)","result":"planned"}"#
     }
 
     /// A runner that plans with one fixture and runs with another.
@@ -1685,21 +1717,62 @@ final class OpsControllerFlowTests: XCTestCase {
     }
 
     func test_a_logs_plan_checks_scope_for_the_actual_journal_including_timer_aliases() async throws {
-        let user = #"{"ok":true,"commands":[["/usr/bin/journalctl","--user","-u","fleet-server-status.service","-n","200","--no-pager"]],"logsUnit":"fleet-server-status.service","result":"planned"}"#
+        let user = journalPlan(for: "fleet-server-status.service")
         let fake = FakeOpsRunner { _, _ in OpsProcessResult(exitCode: 0, stdout: user, stderr: "") }
-        let ops = controller(fake)
-        let logs = OpsAction.logs(unit: "fleet-server-status.timer")
-        XCTAssertTrue(ops.plan(logs, expectedServerUnitScope: "user"))
+        let allowlist = journalAllowlist()
+        let ops = controller(fake, readAllowlist: { allowlist })
+        XCTAssertTrue(ops.plan(journalAction, expectedServerUnitScope: "user"))
         try await waitFor(ops, until: isReview)
         guard case .review(_, let reviewed) = ops.phase else { return XCTFail("Expected review") }
         XCTAssertEqual(reviewed.reviewedServerUnitScope, "user")
         XCTAssertEqual(reviewed.logsUnit, "fleet-server-status.service")
         ops.dismiss()
-        XCTAssertTrue(ops.plan(logs, expectedServerUnitScope: "system"))
+        XCTAssertTrue(ops.plan(journalAction, expectedServerUnitScope: "system"))
         try await waitFor(ops) { phase in
             if case .failed = phase { return true }
             return false
         }
+        XCTAssertEqual(fake.recorded.count, 2)
+        XCTAssertFalse(fake.recorded.contains { $0.contains("--yes") })
+    }
+
+    func test_a_logs_plan_for_another_journal_is_never_reviewed() async throws {
+        let wrong = journalPlan(for: "another-job.service")
+        let fake = FakeOpsRunner { _, _ in OpsProcessResult(exitCode: 0, stdout: wrong, stderr: "") }
+        let allowlist = journalAllowlist()
+        let ops = controller(fake, readAllowlist: { allowlist })
+        XCTAssertTrue(ops.plan(journalAction, expectedServerUnitScope: "user"))
+        try await waitFor(ops) { phase in
+            if case .failed = phase { return true }
+            return false
+        }
+        XCTAssertNil(ops.beginApproval())
+        XCTAssertEqual(fake.recorded.count, 1)
+        XCTAssertFalse(fake.recorded.contains { $0.contains("--yes") })
+    }
+
+    func test_a_configured_journal_alias_cannot_change_after_review() async throws {
+        let alias = "configured-job.service"
+        let planned = journalPlan(for: alias)
+        let replacement = "replacement-job.service"
+        let changed = journalPlan(for: replacement)
+        let fake = FakeOpsRunner { _, count in
+            OpsProcessResult(exitCode: 0, stdout: count == 1 ? planned : changed, stderr: "")
+        }
+        var allowlist = journalAllowlist(logsUnit: alias)
+        let ops = controller(fake, readAllowlist: { allowlist })
+        XCTAssertTrue(ops.plan(journalAction, expectedServerUnitScope: "user"))
+        try await waitFor(ops, until: isReview)
+        guard case .review(_, let reviewed) = ops.phase else { return XCTFail("Expected review") }
+        XCTAssertEqual(reviewed.logsUnit, alias)
+
+        allowlist = journalAllowlist(logsUnit: replacement)
+        ops.confirm()
+        try await waitFor(ops) { phase in
+            if case .failed = phase { return true }
+            return false
+        }
+        XCTAssertNil(ops.beginApproval())
         XCTAssertEqual(fake.recorded.count, 2)
         XCTAssertFalse(fake.recorded.contains { $0.contains("--yes") })
     }
@@ -1835,14 +1908,15 @@ final class OpsControllerFlowTests: XCTestCase {
 
     /// A read changes nothing,  so one whose answer could not be read failed.
     func test_a_logs_run_whose_answer_could_not_be_read_failed() async throws {
-        let planned = try fixture("ops_result_planned", "json")
+        let planned = journalPlan(for: "fleet-server-status.service")
         let fake = ThrowingOpsRunner(planned: planned, throwFrom: 3, error: .outputTooLarge)
         let directory = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("muster-ops-flow-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("ops-audit.jsonl")
-        let ops = OpsController(runner: fake, makeBuilder: { exampleBuilder() }, auditURL: url, checksInstall: false)
-        ops.plan(.logs(unit: "fleet-server-status.timer"))
+        let allowlist = journalAllowlist()
+        let ops = controller(fake, auditURL: url, readAllowlist: { allowlist })
+        ops.plan(journalAction)
         try await waitFor(ops, until: isReview)
         ops.confirm()
         try await waitFor(ops) { phase in

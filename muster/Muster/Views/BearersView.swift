@@ -162,19 +162,29 @@ struct BearersView: View {
     }
 
     private func rows(_ reading: BearerStatusReading) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(reading.rows) { row in
+        let rowsByIdentity = Dictionary(grouping: reading.rows, by: \.identity)
+        var displayed = Set<String>()
+        let distinctRows = reading.rows.filter { displayed.insert($0.identity).inserted }
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(distinctRows) { row in
+                let conflicting = rowsByIdentity[row.identity, default: []].count > 1
+                let healthy = reading.canConfirmAction && !conflicting && row.isHealthy
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Image(systemName: row.isHealthy && reading.isCurrent ? "checkmark.circle.fill" : "exclamationmark.circle")
-                        .foregroundStyle(row.isHealthy && reading.isCurrent ? Color.green : Color.orange)
+                    Image(systemName: healthy ? "checkmark.circle.fill" : "exclamationmark.circle")
+                        .foregroundStyle(healthy ? Color.green : Color.orange)
                         .accessibilityHidden(true)
                     Text(row.identity).font(.system(size: 12, weight: .semibold, design: .monospaced))
                         .frame(width: 130, alignment: .leading)
-                    Text(reading.isCurrent ? row.verdict : "not known").font(.callout)
+                    Text(conflicting ? "conflicting records" : (reading.canConfirmAction ? row.verdict : "not known"))
+                        .font(.callout)
                         .frame(width: 170, alignment: .leading)
-                    Text(detail(row)).font(.caption).foregroundStyle(.secondary)
+                    if !conflicting {
+                        Text(detail(row)).font(.caption).foregroundStyle(.secondary)
+                    }
                     Spacer(minLength: 0)
-                    actionButtons(row, reading: reading)
+                    if !conflicting && row.hasObservedStatus {
+                        actionButtons(row, reading: reading)
+                    }
                 }
                 .padding(.vertical, 6)
                 Divider()
@@ -200,7 +210,7 @@ struct BearersView: View {
     @ViewBuilder
     private func actionButtons(_ row: BearerStatusRow, reading: BearerStatusReading) -> some View {
         let current = reading.canConfirmAction
-        let live = row.active && !row.expired
+        let live = row.isLive
         let waiting = actions.awaitingObservation[row.identity] != nil
         let disabled = actions.running || !current || waiting
         let change: BearerAction = live ? .rotate : .mint
@@ -224,7 +234,8 @@ struct BearersView: View {
     }
 
     private func confirm(_ action: BearerAction, row: BearerStatusRow, reading: BearerStatusReading) {
-        guard let observedAt = reading.generatedAt else { return }
+        guard let observedAt = reading.generatedAt,
+              reading.matchesConfirmation(for: action, captured: row, observedAt: observedAt) else { return }
         pending = PendingAction(action: action, row: row, observedAt: observedAt)
     }
 
