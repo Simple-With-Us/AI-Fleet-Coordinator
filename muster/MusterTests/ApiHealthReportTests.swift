@@ -59,6 +59,24 @@ final class ApiHealthReportTests: XCTestCase {
         XCTAssertEqual(reading.age, "2m")
     }
 
+    func test_flagged_checks_name_the_stalled_check() throws {
+        // The 2026-12-01 shape:  CT's aggregate stalled on a check outside
+        // the displayed components (st_peer_prices).  The row must carry the
+        // flagged check so the surface can name where it is stalled.
+        let json = try fixture("api_health_current", "json")
+            .replacingOccurrences(
+                of: "\"upstreamStatus\":\"degraded\"",
+                with: "\"upstreamStatus\":\"degraded\",\"flaggedChecks\":[{\"id\":\"st_peer_prices\",\"status\":\"stalled\"}]")
+        let reading = try readText(json)
+        XCTAssertNil(reading.problem)
+        let ctApp = try XCTUnwrap(reading.apps.last)
+        XCTAssertEqual(ctApp.flaggedChecks, [ApiHealthFlaggedCheck(id: "st_peer_prices", status: "stalled")])
+        XCTAssertEqual(ctApp.flaggedText, "Stalled: ST peer prices")
+        let stApp = try XCTUnwrap(reading.apps.first)
+        XCTAssertEqual(stApp.flaggedChecks, [])
+        XCTAssertNil(stApp.flaggedText)
+    }
+
     func test_a_timed_out_collector_reads_as_unproven_never_healthy() throws {
         let reading = try readText(try fixture("api_health_unreachable", "json"))
         XCTAssertNil(reading.problem)

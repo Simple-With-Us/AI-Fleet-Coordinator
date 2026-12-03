@@ -533,15 +533,20 @@ struct FleetHostsView: View {
 
     private func apiHealthRow(_ title: String, app: ApiHealthApp?) -> some View {
         let state = app?.healthState ?? .unknown
-        return HStack {
-            Text(title)
-            Spacer()
-            FleetToolsStateBadge(state: state.cellState, width: 108)
-            if state == .unknown {
-                Text("Not observed").font(.caption).foregroundStyle(.secondary)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                Spacer()
+                FleetToolsStateBadge(state: state.cellState, width: 108)
+                if state == .unknown {
+                    Text("Not observed").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            if let flagged = app?.flaggedText {
+                Text(flagged).font(.caption).foregroundStyle(.secondary)
             }
         }
-        .accessibilityElement(children: .combine)
     }
 
     /// Who writes the Worker's health file:  the Mac's own collector,  not the Worker.
