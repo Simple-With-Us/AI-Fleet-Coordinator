@@ -37,14 +37,14 @@ _ENFORCEMENTS = ("disabled", "active", "evaluate")
 _RULESET_TARGETS = ("branch", "tag", "push")
 _SOURCE_TYPES = ("Repository", "Organization")
 _BYPASS_MODES = ("always", "exempt", "pull_request")
-_ACTOR_TYPES = ("RepositoryRole", "Team", "Integration", "OrganizationAdmin")
+_ACTOR_TYPES = ("RepositoryRole", "Team", "Integration", "OrganizationAdmin", "DeployKey")
 _BYPASS_ANSWERS = ("always", "never", "pull_request_only")
 _MERGE_METHODS = ("merge", "squash", "rebase")
 _PATTERN_OPERATORS = ("starts_with", "ends_with", "contains", "regex", "equal")
-# Rule types whose documented shape carries no parameters object.
+# Rule types whose documented shape carries no parameters object.  The
+# update rule is not one of them:  it may carry update_allows_fetch_and_merge.
 _NO_PARAM_RULES = (
     "creation",
-    "update",
     "deletion",
     "required_linear_history",
     "required_signatures",
@@ -61,6 +61,7 @@ _PATTERN_RULES = (
 # Every rule type the upstream API documents (RULESETS.md).  A rule whose type
 # is outside this list fails the read closed.
 _RULE_TYPES = _NO_PARAM_RULES + _PATTERN_RULES + (
+    "update",
     "pull_request",
     "required_status_checks",
     "required_deployments",
@@ -298,6 +299,15 @@ def _rule_params(rule_type, params):
         if params is not None:
             _bad(f"{rule_type} rule")
         return None
+    if rule_type == "update":
+        if params is None:
+            return None
+        if not isinstance(params, dict):
+            _bad("update rule")
+        value = params.get("update_allows_fetch_and_merge")
+        if value is not None and not _is_bool(value):
+            _bad("update rule")
+        return {"update_allows_fetch_and_merge": value}
     if params is None:
         _bad(f"{rule_type} rule")
     if rule_type == "pull_request":
@@ -701,15 +711,63 @@ class ProtectionVerbsMixin:
 
     # -- fenced force update -------------------------------------------------
 
+    @staticmethod
+    def _workflows_subtree_sha(read, repo, commit_sha):
+        """The tree sha of .github/workflows at one commit, or None when the
+        path is absent at either level.
+
+        Bound to the requested commit exactly like _tree_rows:  the commit
+        answer must name the commit, and each tree answer must name its tree
+        untruncated.  A .github or workflows entry that is not a tree (a blob
+        or gitlink at that path) cannot be shown untouched, so it raises the
+        same unverifiable refusal as a truncated read.
+        """
+        from . import workflow_verbs as wv
+
+        commit = read(f"/repos/{repo}/git/commits/{commit_sha}")
+        if not isinstance(commit, dict) or commit.get("sha") != commit_sha:
+            raise wv.Refused(wv.TOO_LARGE_TO_VERIFY)
+        tree = commit.get("tree")
+        current = tree.get("sha") if isinstance(tree, dict) else None
+        if not isinstance(current, str) or not wv._SHA.fullmatch(current):
+            raise wv.Refused(wv.TOO_LARGE_TO_VERIFY)
+        for part in (".github", "workflows"):
+            data = read(f"/repos/{repo}/git/trees/{current}")
+            if (
+                not isinstance(data, dict)
+                or data.get("sha") != current
+                or data.get("truncated") is not False
+                or not isinstance(data.get("tree"), list)
+            ):
+                raise wv.Refused(wv.TOO_LARGE_TO_VERIFY)
+            entry = None
+            for row in data["tree"]:
+                if isinstance(row, dict) and row.get("path") == part:
+                    entry = row
+                    break
+            if entry is None:
+                return None
+            if (
+                entry.get("type") != "tree"
+                or not isinstance(entry.get("sha"), str)
+                or not wv._SHA.fullmatch(entry["sha"])
+            ):
+                raise wv.Refused(wv.TOO_LARGE_TO_VERIFY)
+            current = entry["sha"]
+        return current
+
     def _bearer_for_ref_rewrite(self, repo, base_sha, head_sha):
         """Bearer for a wf_ref_force_update move base_sha -> head_sha.
 
-        Same elevation rule as the fast-forward path, with one difference
-        that matters:  a rewrite is not a fast-forward, so the compare the
-        sibling path starts from cannot bound what the push lands.  The proof
-        here is always the complete two-tree diff between the old tip and the
-        new head, which covers every path whose (sha, mode, type) differs on
-        either side.  Fail closed:  an unverifiable proof writes nothing.
+        Same elevation rule as the fast-forward path, with a proof shaped
+        for a rewrite:  the compare the sibling path starts from cannot
+        bound what a non-fast-forward push lands, and a recursive whole-tree
+        diff is bounded by the tree read size.  The question the proof
+        answers is boolean - does any path under .github/workflows differ
+        between the old tip and the new head - and the .github/workflows
+        subtree sha answers it exactly at any repository size:  equal
+        subtree shas mean no workflow path differs, and different ones mean
+        one does.  Fail closed:  an unverifiable proof writes nothing.
         """
         from . import workflow_verbs as wv
 
@@ -732,9 +790,9 @@ class ProtectionVerbsMixin:
 
         base_commit = self._commit_of(read, repo, base_sha)
         head_commit = self._commit_of(read, repo, head_sha)
-        touches = self._base_changes_touch_workflows_via_trees(
-            read, repo, head_commit, base_commit
-        )
+        touches = self._workflows_subtree_sha(
+            read, repo, base_commit
+        ) != self._workflows_subtree_sha(read, repo, head_commit)
         if not touches:
             return self.bearer
         required = dict(wv.SPECS[self.action][0])
@@ -802,6 +860,12 @@ class ProtectionVerbsMixin:
         kind = "heads" if branch is not None else "tags"
         name = branch if branch is not None else tag
         path = f"/repos/{repo}/git/refs/{kind}/{quote(name, safe='/')}"
+        # The workflow proof runs BEFORE the fence read, so the fence check
+        # sits immediately before the PATCH:  the provider offers no
+        # compare-and-swap for ref updates (the same documented limit as
+        # wf_branch_update), and this order keeps the unguarded window down
+        # to that one read and the write itself.
+        bearer = self._bearer_for_ref_rewrite(repo, expected_sha, sha)
         try:
             prior = wv._obj(
                 self._get(f"/repos/{repo}/git/ref/{kind}/{quote(name, safe='/')}")
@@ -818,7 +882,6 @@ class ProtectionVerbsMixin:
             raise wv.Refused("ref changed")
         if wv._sub(prior, "object").get("sha") != expected_sha:
             raise wv.Refused("ref changed")
-        bearer = self._bearer_for_ref_rewrite(repo, expected_sha, sha)
         data = self.client._call("PATCH", path, {"sha": sha, "force": True}, bearer=bearer)
         result = wv._obj(data)
         got_sha = wv._sub(result, "object").get("sha")
