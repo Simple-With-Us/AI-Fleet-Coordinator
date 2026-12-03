@@ -44,6 +44,13 @@
       "matchFileNames": [
         "scripts/simple-tools-mcp/**"
       ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
       "minimumReleaseAge": "14 days",
       "automerge": false,
       "labels": [
