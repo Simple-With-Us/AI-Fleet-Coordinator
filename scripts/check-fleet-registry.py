@@ -591,9 +591,7 @@ def main() -> int:
         if not wf.is_file():
             errors.append(f"missing .github/workflows/{wf_name}")
             continue
-        errors.extend(
-            workflow_fleet_repos_errors(wf_name, wf.read_text(), public_repos)
-        )
+        errors.extend(workflow_fleet_repos_errors(wf_name, wf.read_text(), public_repos))
 
     backup_py = ROOT / "scripts" / "backup-fleet-to-gdrive.py"
     if backup_py.is_file():

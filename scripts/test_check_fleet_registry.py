@@ -158,15 +158,11 @@ class PublicActivityCompleteness(unittest.TestCase):
             apps, reg.PUBLIC_REPOS, {"GhostRepo": "no longer in the registry"}
         )
         self.assertTrue(any("GhostRepo" in e and "stale" in e for e in stale))
-        both = reg.public_activity_errors(
-            apps, reg.PUBLIC_REPOS, {"DealDex": "also published"}
-        )
+        both = reg.public_activity_errors(apps, reg.PUBLIC_REPOS, {"DealDex": "also published"})
         self.assertTrue(any("both" in e for e in both))
         mute = reg.public_activity_errors(apps, (), {"DealDex": "  "})
         self.assertTrue(any("no reason" in e for e in mute))
-        ok = reg.public_activity_errors(
-            apps, (), {"DealDex": "private repo; never published"}
-        )
+        ok = reg.public_activity_errors(apps, (), {"DealDex": "private repo; never published"})
         self.assertEqual(ok, [])
 
     def test_workflow_override_cannot_shrink_the_digest_set_silently(self) -> None:
@@ -176,22 +172,20 @@ class PublicActivityCompleteness(unittest.TestCase):
             [],
         )
         self.assertEqual(
-            reg.workflow_fleet_repos_errors(
-                "wf.yml", f'FLEET_REPOS: "{full}"\n', reg.PUBLIC_REPOS
-            ),
+            reg.workflow_fleet_repos_errors("wf.yml", f'FLEET_REPOS: "{full}"\n', reg.PUBLIC_REPOS),
             [],
         )
         self.assertEqual(
-            reg.workflow_fleet_repos_errors("wf.yml", "FLEET_OWNER: Simple-With-Us\n", reg.PUBLIC_REPOS),
+            reg.workflow_fleet_repos_errors(
+                "wf.yml", "FLEET_OWNER: Simple-With-Us\n", reg.PUBLIC_REPOS
+            ),
             [],
         )
         shrunk = ",".join(r for r in reg.PUBLIC_REPOS if r not in ("DealDex", "Personal-Site"))
         errors = reg.workflow_fleet_repos_errors(
             "wf.yml", f"FLEET_REPOS: {shrunk}\n", reg.PUBLIC_REPOS
         )
-        self.assertEqual(
-            errors, ["wf.yml FLEET_REPOS must match verified public allowlist"]
-        )
+        self.assertEqual(errors, ["wf.yml FLEET_REPOS must match verified public allowlist"])
 
 
 if __name__ == "__main__":
