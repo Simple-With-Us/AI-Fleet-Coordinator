@@ -201,7 +201,12 @@ def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None, 
         try:
             snapshot = reader(doc_id)
         except NotesUnavailable as error:
-            if str(error) != "coding-note-not-in-coding":
+            reason = str(error)
+            if reason == "coding-note-too-large":
+                raise note_outbox.DeliveryError("permanent", "note-too-large") from None
+            if reason == "coding-note-read-invalid":
+                raise note_outbox.DeliveryError("permanent", "provider-contract-invalid") from None
+            if reason != "coding-note-not-in-coding":
                 raise
             # The outbox counts these reads in a row and retires the record after
             # note_outbox.GONE_AFTER_READS of them (AFC-940).
@@ -222,6 +227,18 @@ def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None, 
             raise note_outbox.DeliveryError("permanent", "provider-contract-invalid")
         return snapshot
 
+    def unchanged_since(doc_id, revision):
+        # The re-read after a write only proves the note held still.  A note that became
+        # too large or unreadable meanwhile is a retryable failure under the same code:  the
+        # record keeps its cause, and the next attempt's first read decides whether to park
+        # it, so a written note is never parked unacknowledged.
+        try:
+            return validated_snapshot(doc_id)["revision"] == revision
+        except note_outbox.DeliveryError as error:
+            if error.category == "permanent":
+                raise note_outbox.DeliveryError("retryable", error.code) from None
+            raise
+
     try:
         if record.get("schema") != 2 or record.get("cancelled"):
             return False
@@ -230,7 +247,7 @@ def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None, 
         text_kind = "body" if text else "title-only"
         text = text or snapshot["name"].strip()
         if not text:
-            return False
+            raise note_outbox.DeliveryError("permanent", "note-empty")
         app, seat = sources.parse_note_title(snapshot["name"])
         doc = sources.Doc(
             note_doc_id(snapshot["id"]),
@@ -245,7 +262,7 @@ def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None, 
             extra={"text_kind": text_kind},
         )
         if doc.doc_id != record["doc_id"]:
-            return False
+            raise note_outbox.DeliveryError("permanent", "provider-contract-invalid")
         doc = sources.Doc(**note_outbox.prepare_document(doc))
         doc.extra["text_kind"] = text_kind
         key = note_outbox._key(doc.doc_id)
@@ -260,7 +277,7 @@ def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None, 
             if previous.get("doc_hash") == digest and receiver_verified(
                 doc, qd, previous.get("chunk_ids", [])
             ):
-                return validated_snapshot(doc.doc_id)["revision"] == snapshot["revision"]
+                return unchanged_since(doc.doc_id, snapshot["revision"])
             writer = ingest.Writer(
                 cfg,
                 qd,
@@ -279,10 +296,9 @@ def deliver_queued_note(record, root=None, lock_timeout_s=0, read_current=None, 
                 STATE_PATH,
                 live_owners={doc.doc_id},
             )
-            return (
-                receiver_verified(doc, qd, state.get(doc.doc_id, {}).get("chunk_ids", []))
-                and validated_snapshot(doc.doc_id)["revision"] == snapshot["revision"]
-            )
+            return receiver_verified(
+                doc, qd, state.get(doc.doc_id, {}).get("chunk_ids", [])
+            ) and unchanged_since(doc.doc_id, snapshot["revision"])
     except ingest.BudgetExhausted as stopped:
         if stopped.progress:
             raise note_outbox.DeliveryInProgress() from None
