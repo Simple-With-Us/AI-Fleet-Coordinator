@@ -1447,6 +1447,21 @@ class HookCliTests(unittest.TestCase):
                 rc, out, _ = self._main(["--format", "antigravity"], stdin)
                 self.assertEqual((rc, out), (0, "{}\n"))
 
+    def test_antigravity_toolcall_name_gates_shell_reading(self) -> None:
+        # A non-shell tool whose args happen to carry a command-like key is not a shell
+        # call:  the tool name under toolCall is honored before arguments are read.
+        write = json.dumps(
+            {"toolCall": {"name": "write_file", "args": {"CommandLine": self.DENY_CMD, "Cwd": "/tmp"}}}
+        )
+        rc, out, _ = self._main(["--format", "antigravity"], write)
+        self.assertEqual((rc, out), (0, "{}\n"))
+        shell = json.dumps(
+            {"toolCall": {"name": "run_command", "args": {"CommandLine": self.DENY_CMD, "Cwd": "/tmp"}}}
+        )
+        rc, out, _ = self._main(["--format", "antigravity"], shell)
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out)["decision"], "deny")
+
     def test_antigravity_toolcall_args_shape(self) -> None:
         # The documented PreToolUse shape nests the arguments under toolCall.args
         # (run_command sends CommandLine and Cwd there):  a temp clone denies, a plain
