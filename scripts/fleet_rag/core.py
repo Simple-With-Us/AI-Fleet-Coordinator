@@ -19,6 +19,7 @@ that only read may pass need_write=False so a machine without the write key stil
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import pathlib
@@ -213,13 +214,25 @@ def _host(url: str) -> str:
 def infisical_api() -> str:
     """Infisical API base, pinned to the shared client's default (AFC-881).
 
-    No environment name moves it:  a bearer-token read must never be redirected
-    to another origin by FLEET_RAG_INFISICAL_API or any other ambient value.
-    The shared client's own default is the only base, read at call time so
-    this reader and the shared client can never disagree about it.
+    No environment name moves it to another remote origin:  a bearer-token
+    read must never be redirected by FLEET_RAG_INFISICAL_API or any other
+    ambient value.  The shared client's own default is the only remote base,
+    read at call time so this reader and the shared client can never disagree
+    about it.  A loopback value under the old name is still honoured, as it
+    is in the shared client, because a local endpoint is the caller's own
+    machine.
     """
     import fleet_infisical as secrets
 
+    configured = (os.environ.get("FLEET_RAG_INFISICAL_API") or "").rstrip("/")
+    if configured:
+        host = urllib.parse.urlparse(configured).hostname or ""
+        try:
+            loopback = ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            loopback = host == "localhost"
+        if loopback:
+            return configured
     return secrets.API_BASE.rstrip("/")
 
 
