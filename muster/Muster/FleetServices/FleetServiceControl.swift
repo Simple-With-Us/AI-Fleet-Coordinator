@@ -128,7 +128,9 @@ public final class FleetServiceControl {
                     // on whether it is running, so it decides the state and
                     // pm2 only changes it.
                     states[descriptor.id] = await mcpServer?.state() ?? .unknown
-                    mcpRegisteredWithPM2 = pm2States?[appName] != nil
+                    if let pm2States {
+                        mcpRegisteredWithPM2 = pm2States[appName] != nil
+                    }
                 } else if let pm2States {
                     // pm2 answered.  An application it has no record of is not stopped,
                     // it is not in this Mac's pm2,  and it is not offered a start.
