@@ -34,11 +34,10 @@ xcodebuild -project Muster.xcodeproj -scheme Muster -configuration Debug \
   -sdk macosx -destination 'platform=macOS' -derivedDataPath .build/Panels \
   CODE_SIGNING_ALLOWED=NO build-for-testing
 MUSTER_DRIFT_LIVE=1 xcrun xctest .build/Panels/Build/Products/Debug/MusterTests.xctest
-MUSTER_PANEL_SNAPSHOT_DIR="$PWD/.build/private-audit/four-findings-panels" \
-  xcrun xctest .build/Panels/Build/Products/Debug/MusterPanelTests.xctest
+script/render_panels.sh
 ```
 
-The build succeeded.  The full native suite passed 2,087 tests, including a live drift watcher against a temporary fixture.  All nine panel tests passed and rendered 88 snapshots across window sizes and appearances.  Bitrig’s preview command exited with status 69 in the terminal session.
+The build succeeded.  The full native suite passed 2,087 tests, including a live drift watcher against a temporary fixture.  The panel script builds the separate MusterPanels scheme before running its nine tests and rendering 88 snapshots across window sizes and appearances.  Bitrig’s preview command exited with status 69 in the terminal session.
 
 The signed distribution path and build identity are described in [Muster Auto-Update](AUTO-UPDATE.md).
 
