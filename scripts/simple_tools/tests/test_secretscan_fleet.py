@@ -6,6 +6,7 @@ is a key-shaped literal (the gitleaks job runs on this repo, and so does the har
 from __future__ import annotations
 
 import copy
+import hashlib
 import importlib.util
 import json
 import secrets
@@ -323,6 +324,43 @@ class RedactFieldsTests(unittest.TestCase):
         token = "xai-" + alnum(60)
         _, paths = redact_fields({token: token})
         self.assertEqual(paths, ['$["%s"]' % WITHHELD])
+
+
+class WholeFileAttestationTests(unittest.TestCase):
+    """One whole-file attestation admits exactly those bytes.
+
+    The registry lives in this module, so the fleet's git client and the relay
+    read the same attestations.  A changed byte, another path, another
+    repository and a loaded credential all still refuse.
+    """
+
+    def test_an_attested_file_is_admitted_and_its_neighbours_are_not(self) -> None:
+        repo, path = "example-org/example-repo", "tests/attested.ts"
+        body = "const token = '" + "Xq7Lm2Vb9Rt4Yh6Nc3Wd8Kp" + "';\n"
+        registry = frozenset({(repo, path, hashlib.sha256(body.encode()).hexdigest())})
+        original = secretscan._REVIEWED_FIXTURES
+        try:
+            secretscan._REVIEWED_FIXTURES = registry
+            self.assertIsNone(secretscan.scan_file(repo, path, body))
+            self.assertIsNotNone(secretscan.scan_file(repo, path, body + " "))
+            self.assertIsNotNone(secretscan.scan_file(repo, path + "x", body))
+            self.assertIsNotNone(secretscan.scan_file(repo + "2", path, body))
+        finally:
+            secretscan._REVIEWED_FIXTURES = original
+
+    def test_a_loaded_credential_is_never_waived_by_an_attestation(self) -> None:
+        repo, path = "example-org/example-repo", "tests/attested.ts"
+        body = "const token = '" + "Xq7Lm2Vb9Rt4Yh6Nc3Wd8Kp" + "';\n"
+        registry = frozenset({(repo, path, hashlib.sha256(body.encode()).hexdigest())})
+        original = secretscan._REVIEWED_FIXTURES
+        try:
+            secretscan._REVIEWED_FIXTURES = registry
+            self.assertEqual(
+                secretscan.scan_file(repo, path, body, known=["Xq7Lm2Vb9Rt4Yh6Nc3Wd8Kp"]),
+                "a loaded credential",
+            )
+        finally:
+            secretscan._REVIEWED_FIXTURES = original
 
 
 if __name__ == "__main__":  # pragma: no cover

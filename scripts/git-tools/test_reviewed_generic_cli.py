@@ -79,3 +79,39 @@ class CliPublicIntegrityTests(unittest.TestCase):
                 multi, files=multi["files"] + [{"path": "other.json", "content_b64": encoded}]
             )
             self.assertIsNotNone(git._scan_arguments(other, "", "gr_wf_files_put"))
+
+
+class CliWholeFileAttestationTests(unittest.TestCase):
+    """The CLI reads a pushed file's content with the relay's own attestations.
+
+    A whole-file attestation admits those exact bytes on the file-content
+    routes, and nothing else:  another path, another repository, a changed
+    byte and a loaded credential all refuse.
+    """
+
+    def test_an_attested_file_is_admitted_on_the_file_routes_only(self):
+        scanner = git._scanner()
+        body = "const token = '" + "Xq7Lm2Vb9Rt4Yh6Nc3Wd8Kp" + "';\n"
+        repo, path = "example-org/example-repo", "tests/attested.ts"
+        encoded = base64.b64encode(body.encode()).decode()
+        registry = frozenset({(repo, path, hashlib.sha256(body.encode()).hexdigest())})
+        args = {
+            "repo": repo,
+            "branch": "feature/x",
+            "message": "fix",
+            "files": [{"path": path, "content_b64": encoded}],
+        }
+        with patch.object(scanner, "_REVIEWED_FIXTURES", registry):
+            self.assertIsNone(git._scan_arguments(args, "", "gr_wf_files_put"))
+            self.assertIsNotNone(git._scan_arguments(args, "", "gr_wf_issue_create"))
+            self.assertIsNotNone(git._scan_arguments(args, "Xq7Lm2Vb9Rt4", "gr_wf_files_put"))
+            changed = dict(
+                args,
+                files=[
+                    {"path": path, "content_b64": base64.b64encode((body + " ").encode()).decode()}
+                ],
+            )
+            self.assertIsNotNone(git._scan_arguments(changed, "", "gr_wf_files_put"))
+            self.assertIsNotNone(
+                git._scan_arguments(dict(args, repo=repo + "2"), "", "gr_wf_files_put")
+            )
