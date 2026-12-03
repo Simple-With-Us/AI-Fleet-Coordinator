@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-03 01:34 CST · timezone America/Chicago_
+_Generated 2026-12-03 03:12 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,22 +11,36 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-03
 
-*6 PRs merged · 1 issues opened · 3 issues closed*
+*15 PRs merged · 1 issues opened · 8 issues closed*
 
 ### Merged PRs
 
 - **AFC** `Instinct` [#2821](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2821): Treat empty AGENT_SEAT as unset in server lane guard context() _(by jaywedgeworth22)_
 - **AFC** [#2822](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2822): [ROB] Point the Tracked Qdrant Cron at the Fleet Volume _(by jaywedgeworth22)_
+- **AFC** `Grok Bot` [#2823](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2823): fix(host): flock the health-recover state dir so one loop owns the restart budget (ST-4563) _(by jaywedgeworth22)_
+- **AFC** `Grok Bot` [#2826](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2826): OPS-1130: wf_file_patch honors scan:allow on provider-shaped fixtures _(by jaywedgeworth22)_
+- **BF** `Z Code` [#2311](https://github.com/Simple-With-Us/BotFleet/pull/2311): BF-2635: Find The Draft The Release Workflow Made _(by jaywedgeworth22)_
+- **BF** `Grok Bot` `Sentry` [#2312](https://github.com/Simple-With-Us/BotFleet/pull/2312): OPS-1130: mark synthetic — redaction fixtures with scan:allow _(by jaywedgeworth22)_
+- **BF** `Z Code` [#2313](https://github.com/Simple-With-Us/BotFleet/pull/2313): BF-2737: Answer A Turn In The Native Mac Window _(by jaywedgeworth22)_
+- **CT** [#3210](https://github.com/Simple-With-Us/Congress.Trade/pull/3210): Lock file maintenance _(by renovate[bot])_
 - **CT** `Grok Bot` [#3213](https://github.com/Simple-With-Us/Congress.Trade/pull/3213): ogeText: keep a 278-T row whose AMOUNT cell is blank _(by jaywedgeworth22)_
 - **ST** `Claude` [#5543](https://github.com/Simple-With-Us/Socratic-Trade/pull/5543): ST-4718: Playwright Smoke green again (login baseline, mobile dashboard assertion) _(by jaywedgeworth22)_
 - **ST** `Claude` [#5546](https://github.com/Simple-With-Us/Socratic-Trade/pull/5546): ST-4719: bump cross-spawn to 7.1.2 (Dependabot alert 84) _(by jaywedgeworth22)_
+- **UM** `Z Code` [#2113](https://github.com/Simple-With-Us/Usage-Monitor/pull/2113): UM-1688: Let the collector installer's drift baseline express an additive patch _(by jaywedgeworth22)_
+- **UM** `Z Code` `Sentry` [#2124](https://github.com/Simple-With-Us/Usage-Monitor/pull/2124): UM-1684: prune the collectors' — receipt cache and reclaim what a dead instance left _(by jaywedgeworth22)_
+- **UM** `Z Code` `Claude` [#2125](https://github.com/Simple-With-Us/Usage-Monitor/pull/2125): UM-1689: clean the ledger's cross-host — duplicates _(by jaywedgeworth22)_
 - **UM** `Grok Bot` [#2126](https://github.com/Simple-With-Us/Usage-Monitor/pull/2126): Litestream: sync the replica every 30s so the shutdown flush finishes _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **BF** `Grok Bot` [BF-2737](https://linear.app/simple-with-us/issue/BF-2737/a-turn-typed-in-the-native-mac-window-never-gets-a-reply): A Turn Typed In The Native Mac Window Never Gets A Reply
 - **CT** `Grok Bot` [CT-2521](https://linear.app/simple-with-us/issue/CT-2521/ogetext-keep-a-278-t-row-whose-amount-cell-is-blank): ogeText: keep a 278-T row whose AMOUNT cell is blank
+- **ST** `Grok Bot` [ST-4563](https://linear.app/simple-with-us/issue/ST-4563/st-prod-fleet-health-recoversh-runs-twice-with-no-flock-so-the-restart): prod: fleet-health-recover.sh runs twice with no flock, so the restart budget does not bind
 - **ST** `Claude` [ST-4718](https://linear.app/simple-with-us/issue/ST-4718/st-playwright-smoke-red-on-main-login-baseline-never-refreshed-mobile): Playwright Smoke red on main: login baseline never refreshed, mobile dashboard test asserts hidden Decisions nav label
 - **ST** `Claude` [ST-4719](https://linear.app/simple-with-us/issue/ST-4719/dependabot-alert-84-bump-cross-spawn-to-712-windows-command-injection): Dependabot alert 84: bump cross-spawn to 7.1.2 (Windows command injection, dev-only)
+- **ST** `Z Code` [ST-4720](https://linear.app/simple-with-us/issue/ST-4720/socratictradezc-st-4667-item-5-the-phone-web-consoles-stop-control): ST-4667 item 5: the phone web console's STOP control carries a word from 390px
+- **UM** `Sentry` `Z Code` [UM-1684](https://linear.app/simple-with-us/issue/UM-1684/the-collectors-sentry-outbox-holds-255-mb-of-delivered-event-receipts): The collector's — outbox holds 255 MB of delivered-event receipts on the root filesystem, and two orphaned outboxes (92 MB) from collector instances that died on Nov 23-24 are never reclaimed
+- **UM** `Z Code` [UM-1688](https://linear.app/simple-with-us/issue/UM-1688/the-collector-installer-can-only-express-an-installed-set-that-equals): The collector installer can only express an installed set that equals one commit's tree, so an additive patch froze the server's collectors for three weeks, silently
 
 ### Issues opened
 
