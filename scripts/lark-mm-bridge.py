@@ -1316,9 +1316,7 @@ class Bridge:
             # answer in Lark either way.
             log("could not mirror the Lark exchange to Zulip: %s" % exc)
 
-    def _alert_turn_failure(
-        self, message_id, chat_id, session_id, phase, failure_class, elapsed
-    ):
+    def _alert_turn_failure(self, message_id, chat_id, session_id, phase, failure_class, elapsed):
         """Post one alert for a failed turn to Zulip #Alerts (AFC-445).
 
         A failed turn used to exist only in the bridge's error log on the
@@ -1368,10 +1366,7 @@ class Bridge:
             )
             log("alerted the failed turn for %s to #%s" % (message_id, ALERT_CHANNEL))
         except Exception as exc:
-            log(
-                "could not alert the failed turn for %s: %s"
-                % (message_id, type(exc).__name__)
-            )
+            log("could not alert the failed turn for %s: %s" % (message_id, type(exc).__name__))
 
     def _record_in_seat_inbox(
         self, chat_id, message_id, session_id, question, answer, sender_id=None
@@ -1903,9 +1898,7 @@ class Bridge:
                     failure_class=failure_class,
                 )
             )
-            self._alert_turn_failure(
-                message_id, chat_id, session_id, phase, failure_class, elapsed
-            )
+            self._alert_turn_failure(message_id, chat_id, session_id, phase, failure_class, elapsed)
             note = "MM could not answer: %s" % exc
             self._mirror(chat_id, session_id, content, note, failed=True, sender_id=sender_id)
             done = self._send(message_id, note)

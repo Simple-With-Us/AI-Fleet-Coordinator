@@ -1239,7 +1239,9 @@ class BridgeTests(unittest.TestCase):
             raise bridge_mod.SecretRefusal("code=secret field=text")
 
         bridge._reply = refuse
-        self.assertTrue(bridge._send("om_1", "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"))  # scan:allow(fake credential fixture for the refusal test)
+        self.assertTrue(
+            bridge._send("om_1", "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345")
+        )  # scan:allow(fake credential fixture for the refusal test)
         self.assertEqual(bridge.rows["om_1"], "refused")
 
     def test_a_delivered_reply_is_recorded_as_ok(self):
