@@ -85,6 +85,7 @@ import threading
 from collections.abc import Iterable, Mapping
 from typing import Any, NamedTuple
 
+from . import wake_router as WR
 from .identity import canonical_seat, seat_tag_for
 from .live import is_presence, topic_key
 from .service_identity import SERVICE_SEATS
@@ -617,8 +618,9 @@ class Context:
         self.own_cross_chat_wakes = bool(own_cross_chat_wakes)
         # The post as the wake router will read it:  the wake's excerpt, which the listener escapes
         # and cuts at 2,000 characters (adapters.routine_excerpt).  The daemon passes it with
-        # `own_cross_chat_wakes`, so a tag the router would not read (past the cut, or changed by
-        # the escaping) never makes the post a wake;  None reads the content as it stands.
+        # `own_cross_chat_wakes`, and the router's own parsers read it (`own_cross_chat_sender`), so
+        # a tag the router would not read the same way never makes the post a wake;  None reads the
+        # content as it stands.
         self.own_cross_chat_text = own_cross_chat_text
         # `daemon.wake_all_senders`:  every sender except the seat itself and the owner account on a non-human
         # client is eligible.  Off by default.
@@ -932,13 +934,9 @@ def _own_cross_chat(c: Classes, me: SeatIdentity, ctx: Context, content: str) ->
     - a real mention of the seat (`direct`:  Zulip's `mentioned` flag and a loud `@**Name**`
       outside code and quotes), in a channel, fresh, with no no-wake marker, no `·wake` or `·route`
       tag, no `@all`-class token or wildcard, outside an OWNER topic and a presence topic;
-    - the post opens with a compact intro of this seat whose letter is a pair (`[CLAUDE: XY.1.S`),
-      the sending chat;
-    - a mention outside code and quotes names a pair, and the first pair the wake router will read
-      (it reads code too, and reads the post only as the wake's excerpt carries it,
-      `Context.own_cross_chat_text`) is that same pair;
-    - the sending chat's own pair is not named by any mention anywhere, code, quotes and silent
-      mentions included."""
+    - the post as the wake will carry it (`Context.own_cross_chat_text`) names a sending chat and
+      addresses a different one, both read by the wake router's own parsers
+      (`own_cross_chat_sender`, which has the rest of the textual rules)."""
     if not (ctx.own_cross_chat_wakes and ctx.seat_has_routine and c.own and c.direct):
         return False
     if (
@@ -956,19 +954,52 @@ def _own_cross_chat(c: Classes, me: SeatIdentity, ctx: Context, content: str) ->
     ):
         return False
     routed = content if ctx.own_cross_chat_text is None else ctx.own_cross_chat_text
-    intro = parse_leading_compact_intro(routed)
+    return bool(own_cross_chat_sender(routed, content, me))
+
+
+def own_cross_chat_sender(
+    excerpt: str, content: str, me: SeatIdentity, *, body: Mapping[str, Any] | None = None
+) -> str:
+    """The sending chat's pair when this own post, as the wake router will read it, is one chat of
+    the seat tagging another, else "" (AFC-949).  `excerpt` is the wake's excerpt, with or without
+    its marker lines (the router reads it through `trusted_text` too);  `content` is the post as
+    Zulip has it;  `body`, when given, is the whole wake body that carries `excerpt`, read for the
+    address exactly as the router reads it.  The listener calls it when it routes the post and again
+    on the very body it sends, and the pair it returns is the `sender_letter` the wake carries, so
+    the router never reads the sender from text.  The sender and the address are the router's own
+    reads:
+
+    - the sender:  `split_excerpt`'s header, through `header_sender_letter`, is this seat's and names
+      a pair, and the compact intro the fleet posts with agrees (`[CLAUDE: XY.1.S`, no wake-quiet
+      marker);
+    - the address:  `letter_address_of`, the router's address read, gives a pair other than the
+      sender's;
+    - that pair is also tagged by a real mention outside code and quotes, so a pair named only in
+      code, a quote or a header the router cuts short never wakes;
+    - the sending chat's own pair is not named by any mention anywhere, code, quotes and silent
+      mentions included.
+
+    Every rule fails closed:  "" leaves the post dropped as `own`."""
+    text = WR.trusted_text(str(excerpt or "")).lstrip()
+    sender_part, _addressing = WR.split_excerpt(text)
+    sender = WR.header_sender_letter(sender_part, me.seat)
+    if not sender:
+        return ""
+    intro = parse_leading_compact_intro(text)
     if intro is None or intro["seat"] != me.seat or intro["marker"]:
-        return False
+        return ""
     thread = _PAIR_THREAD_RE.fullmatch(intro["thread"])
-    if thread is None:
-        return False
-    visible = _lettered_mentions(outside_code(content), me)
-    read_first = _lettered_mentions(routed, me)
-    return (
-        bool(visible)
-        and read_first[:1] == visible[:1]
-        and thread.group(1) not in _lettered_mentions(content, me, silent=True)
-    )
+    if thread is None or thread.group(1) != sender:
+        return ""
+    payload = body if body is not None else {"excerpt": text, "seat": me.seat}
+    address, _generation = WR.letter_address_of(payload, me.full_name)
+    if not address or address == sender:
+        return ""
+    if address not in _lettered_mentions(outside_code(content), me):
+        return ""
+    if sender in _lettered_mentions(content, me, silent=True):
+        return ""
+    return sender
 
 
 def _reply_target(

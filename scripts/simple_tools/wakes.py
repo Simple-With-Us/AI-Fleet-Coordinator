@@ -271,6 +271,11 @@ class Pending:
             None  # the newest trigger's message time, for the stale check
         )
         self.route_tagged = False  # a trigger is a `·route` post:  this wake never routes again
+        # The trigger is one chat of the seat tagging another (router class `own_cross_chat`,
+        # AFC-949).  Such a wake has its own coalescer slot (`slot`):  it never merges with another
+        # trigger, in either direction, because the wake is built from one trigger and the router
+        # picks it by the sender's tag alone, so a merged peer's ask would be lost, or the tag would.
+        self.own_cross_chat = False
         # The triggers that reached the seat because they answer one of its chats (router class
         # `reply_to_chat`, owner Nov 10 2026), each with the session letter of that chat ("" when the post
         # it answers carried none).  The wake row says so (`linked_by`, `reply_target_letter`), so a wrong
@@ -327,6 +332,8 @@ class Pending:
             )
         if "route_tag" in (item.get("classes") or []):
             self.route_tagged = True
+        if "own_cross_chat" in (item.get("classes") or []):
+            self.own_cross_chat = True
         if isinstance(message_id, int) and "reply" in (item.get("classes") or []):
             self.reply_links[message_id] = str(item.get("reply_target_letter") or "")
         sender = item.get("sender_id")
@@ -336,6 +343,15 @@ class Pending:
             # 2026-10-13) without re-reading the inbox to find out who asked.
             self.sender_id = sender
         self.owner = self.owner or owner
+
+    @property
+    def slot(self) -> tuple[str, str]:
+        """The wake's place in the coalescer:  (seat, topic key), shared by every trigger of the
+        topic, or for one chat's tag of a sibling chat (`own_cross_chat`) a place of its own, so
+        it never merges with any other trigger."""
+        if self.own_cross_chat:
+            return (self.seat, f"{self.key}\x00own:{self.wake_id}")
+        return (self.seat, self.key)
 
     def merge(self, other: Pending) -> None:
         """Absorb a NEWER pending for the same topic:  add() semantics, pending-to-pending.
@@ -409,6 +425,8 @@ class Pending:
         }
         if self.catch_up:
             row["catch_up"] = True
+        if self.own_cross_chat:
+            row["own_cross_chat"] = True
         link = self.reply_link()
         if link is not None:
             row["linked_by"], row["reply_target_letter"] = link
@@ -462,6 +480,8 @@ class Pending:
             if ids:
                 pending.reply_links[ids[-1]] = str(view.get("reply_target_letter") or "")
         pending.catch_up = view.get("catch_up") is True
+        # A restored own-seat tag keeps its own coalescer slot, so a restart never merges it.
+        pending.own_cross_chat = view.get("own_cross_chat") is True
         # Restoring the gate record is for a wake that is restored AFTER its start was decided.  Today
         # only `queued` and `accepted` wakes are reloaded (a `started` one is marked failed and never
         # re-run), and those rows carry no gate yet, so in production this finds nothing;  it is here so
@@ -477,7 +497,9 @@ class Pending:
 
 class Coalescer:
     """A wake-worthy item opens a quiet window per (seat, topic):  20 seconds, extended by each new
-    item up to 90 seconds from the first.  Owner items wait 5 seconds."""
+    item up to 90 seconds from the first.  Owner items wait 5 seconds.  One chat's tag of a
+    sibling chat (`own_cross_chat`, AFC-949) is the exception:  it waits its own window in a slot of
+    its own (`Pending.slot`) and never merges with another trigger, in either direction."""
 
     def __init__(
         self, *, window: float, max_window: float, owner_window: float, new_id: Callable[[], str]
@@ -490,8 +512,13 @@ class Coalescer:
 
     def offer(self, seat: str, item: Mapping[str, Any], owner: bool, now: float) -> Pending:
         key = (seat, L.topic_key(str(item.get("channel") or ""), str(item.get("topic") or "")))
-        pending = self.pending.get(key)
         wait = self.owner_window if owner else self.window
+        if "own_cross_chat" in (item.get("classes") or []):
+            alone = Pending(self.new_id(), seat, item, owner=owner, now=now, due=now + wait)
+            alone.add(item, owner)
+            self.pending[alone.slot] = alone
+            return alone
+        pending = self.pending.get(key)
         if pending is None:
             pending = Pending(self.new_id(), seat, item, owner=owner, now=now, due=now + wait)
             self.pending[key] = pending
@@ -511,8 +538,12 @@ class Coalescer:
         would drop those trigger ids and strand that row, so the OLDER pending absorbs
         the newer one's triggers (Pending.merge) and the caller closes the absorbed
         wake's ledger row and refreshes the survivor's:  no trigger id is lost and a
-        later crash recovery re-offers nothing twice."""
-        key = (pending.seat, pending.key)
+        later crash recovery re-offers nothing twice.  An own-seat tag goes back to its own
+        slot and never merges."""
+        key = pending.slot
+        if pending.own_cross_chat:
+            self.pending[key] = pending
+            return pending, None
         existing = self.pending.get(key)
         if existing is None or existing is pending:
             self.pending[key] = pending
@@ -527,7 +558,7 @@ class Coalescer:
     def take_due(self, now: float) -> list[Pending]:
         ready = [p for p in self.pending.values() if p.due <= now]
         for pending in ready:
-            self.pending.pop((pending.seat, pending.key), None)
+            self.pending.pop(pending.slot, None)
         return sorted(ready, key=lambda p: (not p.owner, p.due))
 
 

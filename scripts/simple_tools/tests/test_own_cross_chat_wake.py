@@ -10,7 +10,13 @@ the POST to the one wake router) against the fake Zulip and a fake router, then 
 the real wake router's parser, picker and delivery loop, so both halves are read together:  the
 listener sends the wake once, and the router wakes the tagged chat and nobody else, never the chat that
 sent it and never a sibling nobody tagged.  The listener does this only with
-`daemon.own_cross_chat_wakes` on;  off, which is the default, the post still drops as `own`."""
+`daemon.own_cross_chat_wakes` on;  off, which is the default, the post still drops as `own`.
+
+The listener decides with the wake router's own parsers, on the excerpt it sends, and marks the wake
+with the sending chat's pair (`sender_letter`);  the router reads the sender from that field alone.  So
+a peer's post that opens with the seat's own header is routed exactly as before, and a tag the router
+would read differently (a header it cuts short, a pair named only in a quote or code) never wakes.
+An own-seat tag also never shares a wake with another post in its topic, in either order."""
 
 from __future__ import annotations
 
@@ -102,7 +108,26 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         self.assertEqual(self.routine.received[0].path, "/wake/CLAUDE")
         body = self.routine.received[0].json()
         self.assertEqual((body["message_id"], body["trigger_ids"]), (mid, [mid]))
+        self.assertEqual(body.get("sender_letter"), "XY", "the listener marks the sending chat")
         return body
+
+    def two_posts(
+        self, first: tuple[str, str], second: tuple[str, str], *, extra_daemon: str = ON, wakes: int = 2
+    ) -> tuple[list[int], list[dict[str, Any]]]:
+        """Two posts in one topic, (sender, content) each, routed and run through one quiet window:
+        their message ids, and every body the listener POSTs, oldest trigger first.  `wakes` is how
+        many seat-inbox rows the two make."""
+        daemon = self.started(extra_daemon=extra_daemon)
+        self.routine.script.extend([202, 202])
+        ids = [self.fake.add_message(who, "simple-tools", "t", text) for who, text in (first, second)]
+        self.pump_until(daemon, lambda: len(self.inbox()) >= wakes)
+        daemon.pump("CLAUDE", timeout=0.5)
+        self.run_wakes(daemon)
+        self.assertTrue(self.routine.wait_for(1, timeout=10), "the router was never posted to")
+        self.run_wakes(daemon)
+        self.routine.wait_for(wakes, timeout=5)
+        bodies = [r.json() for r in self.routine.received]
+        return ids, sorted(bodies, key=lambda b: b["trigger_ids"][0])
 
     def real_router(
         self, deliver: Callable[..., WR.Delivery], clock: Callable[[], float]
@@ -346,3 +371,111 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         self.run_wakes(daemon)
         self.assertTrue(self.routine.wait_for(1, timeout=10))
         self.assertEqual([r.json()["trigger_ids"] for r in self.routine.received], [[peer]])
+
+    # Review of PR #2854 (AFC-949 round 3).
+
+    def assert_own_posts_drop(self, *contents: str) -> None:
+        """Each own post drops as `own`:  the listener sends no wake for it, so nobody is picked."""
+        daemon = self.started()
+        self.routine.script.append(202)
+        mids = [self.fake.add_message(self.fake.me, "simple-tools", "t", c) for c in contents]
+        # A peer's mention after them proves they were routed (one queue, in order).
+        peer = self.fake.add_message("Codex", "simple-tools", "t2", MENTION)
+        self.pump_until(daemon, lambda: len(self.inbox()) >= 1)
+        self.assertEqual([r["id"] for r in self.inbox()], [peer])
+        drops = {e["id"]: e["decision"].get("drop") for e in self.log_events("route")}
+        self.assertEqual([drops.get(m) for m in mids], ["own"] * len(mids))
+        self.run_wakes(daemon)
+        self.assertTrue(self.routine.wait_for(1, timeout=10))
+        self.assertEqual([r.json()["trigger_ids"] for r in self.routine.received], [[peer]])
+
+    def test_a_header_the_router_cuts_short_wakes_nobody(self) -> None:
+        # Finding 2:  a header whose `]` is not on its first line gave the router no sender, and the
+        # router then woke the sender itself (XY:  newest, holding the issue) for a gone XX.  The
+        # listener now reads the header the router reads, finds no sender, and sends nothing.
+        self.assert_own_posts_drop(
+            "[CLAUDE: XY.1.S \U0001F4C1ST → @**Claude** XX\nplease look, see [PR](https://x.test/1)\n"
+            "Forward for ST-4692.",
+            "[CLAUDE: XY.1.S \U0001F4C1ST\n→ @**Claude** XX] please look ST-4692",
+        )
+
+    def test_a_pair_named_only_in_a_quote_or_code_wakes_nobody(self) -> None:
+        # Finding 3:  (a) the router reads code and not quotes, so it read ZZ, named only in code;
+        # (b) it takes an indented ```quote fence as a quote and read no pair at all.  Both drop.
+        self.assert_own_posts_drop(
+            "[CLAUDE: XY.1.S \U0001F4C1ST] update\n> @**Claude** XX earlier\nsee `@**Claude** ZZ`\n"
+            "@**Claude** XX please look",
+            "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude** heads up\n- item\n  ```quote\n  @**Claude** XX\n"
+            "  ```\nST-4692\n",
+        )
+
+    def test_a_quote_both_ends_leave_out_still_lets_the_real_tag_wake_exactly_xx(self) -> None:
+        body = self.routed(XY_HEADER + " update\n> @**Claude** ZZ earlier\n@**Claude** XX please look")
+        delivered, receipt = self.outcome(body, [sender(), sibling(), tagged()])
+        self.assertEqual(delivered, [XX])
+        self.assertEqual(receipt["picked"], "letter")
+
+    def assert_peer_header_post_as_on_main(self, extra_daemon: str) -> None:
+        # A peer's post (the Codex bot) that opens with the woken seat's own header carries no
+        # mark, so the router reads no sender from it and picks it exactly as main (0e877bc00) does:
+        # with XX gone, the issue's tie goes to the newest holder, XY;  with XX live, XX by letter.
+        daemon = self.started(extra_daemon=extra_daemon)
+        self.routine.script.append(202)
+        content = "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude** XX please look ST-4692"
+        mid = self.fake.add_message("Codex", "simple-tools", "t", content)
+        self.pump_until(daemon, lambda: len(self.inbox()) >= 1)
+        self.assertNotIn("own_cross_chat", self.inbox()[0]["classes"])
+        self.run_wakes(daemon)
+        self.assertTrue(self.routine.wait_for(1, timeout=10))
+        (body,) = [r.json() for r in self.routine.received]
+        self.assertEqual(body["trigger_ids"], [mid])
+        self.assertNotIn("sender_letter", body)
+        self.assertEqual(WR.wake_from_payload(body, "Claude").sender_letter, "")
+        delivered, receipt = self.outcome(body, [sender(), sibling()])
+        self.assertEqual((delivered, receipt["reason"]), ([XY], "linear-issue-tie"))
+        self.assertEqual(self.outcome(body, [sender(), sibling(), tagged()])[0], [XX])
+
+    def test_a_peer_post_with_the_seats_header_is_routed_as_on_main_with_the_switch_on(self) -> None:
+        self.assert_peer_header_post_as_on_main(ON)
+
+    def test_a_peer_post_with_the_seats_header_is_routed_as_on_main_with_the_switch_off(self) -> None:
+        self.assert_peer_header_post_as_on_main("")
+
+    def assert_both_wakes_reach_their_own_chats(self, own_first: bool) -> None:
+        # Finding 1:  the coalescer merged a peer's ask with an own-seat tag in the same topic and
+        # built one wake from the newest trigger, so ZZ never got the peer's ask (or XX lost its
+        # tag).  The own-seat tag is now a wake of its own, in either order.
+        peer = ("Codex", "@**Claude** ZZ please review ST-4692")
+        mine = (self.fake.me, XY_TO_XX + BODY)
+        (first_id, second_id), bodies = self.two_posts(*((mine, peer) if own_first else (peer, mine)))
+        own_id, peer_id = (first_id, second_id) if own_first else (second_id, first_id)
+        self.assertEqual(sorted(b["trigger_ids"] for b in bodies), sorted([[own_id], [peer_id]]))
+        by_trigger = {b["trigger_ids"][0]: b for b in bodies}
+        self.assertEqual(by_trigger[own_id].get("sender_letter"), "XY")
+        self.assertNotIn("sender_letter", by_trigger[peer_id])
+        live = [sender(), sibling(), tagged()]
+        self.assertEqual(self.outcome(by_trigger[own_id], live)[0], [XX])
+        self.assertEqual(self.outcome(by_trigger[peer_id], live)[0], [ZZ])
+        # With XX gone, the own-seat tag wakes nobody, and the peer's ask still reaches ZZ.
+        self.assertEqual(self.outcome(by_trigger[own_id], [sender(), sibling()])[0], [])
+        self.assertEqual(self.outcome(by_trigger[peer_id], [sender(), sibling()])[0], [ZZ])
+
+    def test_a_peers_ask_then_an_own_seat_tag_are_two_wakes(self) -> None:
+        self.assert_both_wakes_reach_their_own_chats(own_first=False)
+
+    def test_an_own_seat_tag_then_a_peers_ask_are_two_wakes(self) -> None:
+        self.assert_both_wakes_reach_their_own_chats(own_first=True)
+
+    def test_an_own_seat_tag_is_never_sent_unmarked(self) -> None:
+        # The router reads the sender only from the mark, so an own post sent without it would be
+        # picked like a peer's post and could wake XY.  The listener checks the very body it sends:
+        # here the switch went off after the post was routed, and the wake fails instead.
+        daemon = self.started()
+        self.routine.script.append(202)
+        mid = self.fake.add_message(self.fake.me, "simple-tools", "t", XY_TO_XX + BODY)
+        self.pump_until(daemon, lambda: len(self.inbox()) >= 1)
+        daemon.config.own_cross_chat_wakes = False
+        self.run_wakes(daemon)
+        self.assertEqual(self.routine.received, [])
+        failed = [r for r in self.ledger() if r["state"] == "failed"]
+        self.assertEqual([(r["trigger_ids"], r["reason"]) for r in failed], [([mid], "own-cross-chat-off")])

@@ -1025,6 +1025,25 @@ XY_TO_MANY = (
 )
 BODY = "\nForward for ST-4692, please pick this up."
 MENTIONED = ["mentioned"]
+#: Review inputs (PR #2854).  A header whose closing bracket is not on its first line:  a typo with a
+#: markdown link later in the body, and a header that wraps.
+UNCLOSED = "[CLAUDE: XY.1.S \U0001F4C1ST → @**Claude** XX\nplease look, see [PR](https://x.test/1)"
+WRAPPED = "[CLAUDE: XY.1.S \U0001F4C1ST\n→ @**Claude** XX] please look"
+#: The visible tag is XX;  a quote names XX first, and a code span names ZZ before the visible tag.
+QUOTE_THEN_CODE = (
+    "[CLAUDE: XY.1.S \U0001F4C1ST] update\n> @**Claude** XX earlier\nsee `@**Claude** ZZ`\n"
+    "@**Claude** XX please look"
+)
+#: An indented ```quote block, which the router reads as a quote and the listener's check does not.
+INDENTED_QUOTE = "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude** heads up\n- item\n  ```quote\n  @**Claude** XX\n  ```\n"
+#: A quote that names ZZ, then a real tag of XX:  both ends leave the quote out.
+QUOTED_ZZ_THEN_XX = "[CLAUDE: XY.1.S \U0001F4C1ST] update\n> @**Claude** ZZ earlier\n@**Claude** XX please look"
+
+
+def routed(content: str) -> str:
+    """The post as the wake router reads it:  the wake's excerpt without its marker lines."""
+    excerpt = A.routine_excerpt(content, nonce="0123456789abcdef", message_id=500)[0]
+    return excerpt.split("\n", 1)[-1].rsplit("\n", 1)[0]
 
 
 def own(content, **kw):
@@ -1089,17 +1108,50 @@ class OwnCrossChatTests(unittest.TestCase):
     )
 
     def test_the_wake_router_reads_the_same_two_letters_from_what_the_listener_sends(self) -> None:
-        # The guard holds only if both ends read the same pair to wake and the same sending chat:  the
-        # listener's own check is the stricter one, and the router reads the excerpt the listener sends.
+        # The listener reads the excerpt it sends with the wake router's own parsers
+        # (own_cross_chat_sender), and the sender it finds is the `sender_letter` the body carries:
+        # the router reads the address from that excerpt and the sender from that field alone.
         for content in self.WAKING:
             with self.subTest(content=content):
-                c, d = R.route(own(content), ME, router_ctx(), [])
+                c, d = R.route(own(content), ME, router_ctx(own_cross_chat_text=routed(content)), [])
                 self.assertTrue(c.own_cross_chat)
                 self.assertEqual(d.wake, "peer")
                 excerpt = A.routine_excerpt(content, nonce="0123456789abcdef", message_id=500)[0]
                 payload = {"wake_id": "w-1", "seat": "CLAUDE", "message_id": 500, "excerpt": excerpt}
-                wake = WR.wake_from_payload(payload, "Claude")
+                self.assertEqual(R.own_cross_chat_sender(excerpt, content, ME, body=payload), "XY")
+                self.assertEqual(WR.wake_from_payload(payload, "Claude").sender_letter, "")
+                wake = WR.wake_from_payload(dict(payload, sender_letter="XY"), "Claude")
                 self.assertEqual((wake.letter, wake.sender_letter), ("XX", "XY"))
+
+    def test_a_header_the_router_cuts_short_drops_as_own(self) -> None:
+        # Review finding 2 (PR #2854):  the listener's compact-intro read crosses a line break, and the
+        # router's header read does not.  A header that wraps, or lacks its `]`, gave the router no
+        # sender, so it could pick the sender itself.  The listener now reads the router's header.
+        for content in (UNCLOSED, WRAPPED):
+            with self.subTest(content=content):
+                sender_part, _ = WR.split_excerpt(routed(content))
+                self.assertEqual(WR.header_sender_letter(sender_part, "CLAUDE"), "")
+                c, d = R.route(own(content), ME, router_ctx(own_cross_chat_text=routed(content)), [])
+                self.assertFalse(c.own_cross_chat)
+                self.assertEqual((d.seat_inbox, d.wake, d.drop_reason), (False, None, "own"))
+
+    def test_a_pair_named_only_in_a_quote_or_code_never_wakes(self) -> None:
+        # Review finding 3:  the router reads code but not quotes, and takes an indented ```quote
+        # fence as a quote, so it could address ZZ (named only in code) or nothing at all.  The
+        # router's own read now decides, and its pair must also be a mention outside code and quotes.
+        for name, content in (("a quote, then code", QUOTE_THEN_CODE), ("an indented quote", INDENTED_QUOTE)):
+            with self.subTest(name):
+                address = WR.letter_address_of({"excerpt": routed(content), "seat": "CLAUDE"}, "Claude")[0]
+                self.assertIn(address, ("ZZ", ""), "the router's own read of the post")
+                self.assertEqual(R.own_cross_chat_sender(routed(content), content, ME), "")
+                c, d = R.route(own(content), ME, router_ctx(own_cross_chat_text=routed(content)), [])
+                self.assertFalse(c.own_cross_chat)
+                self.assertEqual((d.seat_inbox, d.wake, d.drop_reason), (False, None, "own"))
+        # A quote the router also leaves out does not stop a real tag:  XX alone is addressed.
+        c, d = R.route(own(QUOTED_ZZ_THEN_XX), ME, router_ctx(own_cross_chat_text=routed(QUOTED_ZZ_THEN_XX)), [])
+        self.assertTrue(c.own_cross_chat)
+        address = WR.letter_address_of({"excerpt": routed(QUOTED_ZZ_THEN_XX), "seat": "CLAUDE"}, "Claude")[0]
+        self.assertEqual(address, "XX")
 
     def test_a_tag_the_wake_excerpt_does_not_carry_wakes_nobody(self) -> None:
         # The daemon hands the router the post as the wake router will read it.  A tag that text does

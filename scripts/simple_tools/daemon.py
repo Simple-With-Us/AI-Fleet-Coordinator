@@ -2336,6 +2336,43 @@ class Daemon:
         )
         return excerpt.split("\n", 1)[-1].rsplit("\n", 1)[0]
 
+    def _mark_own_cross_chat(
+        self,
+        runner: SeatRunner,
+        row: Mapping[str, Any],
+        body: dict[str, Any],
+        target: A.RoutineTarget,
+    ) -> str:
+        """Mark a wake whose trigger is the seat's own post with the sending chat's pair, the body's
+        `sender_letter` (AFC-949), and return "";  or return why it must not be sent.  Only such a
+        wake carries the field, and the wake router reads the sender from nowhere else, so an own
+        post sent without it would be routed like a peer's post and could wake the chat that wrote
+        it.  The pair is read again here from the very body that is sent, with the same rules the
+        route used (router.own_cross_chat_sender), so a trigger read back from Zulip, a catch-up
+        and a scrub that changed in between are all held to them.  A trigger that is not the seat's
+        own post is left alone."""
+        me = runner.me
+        own = "own_cross_chat" in (row.get("classes") or []) or (
+            me is not None and row.get("sender_id") == me.user_id
+        )
+        if not own:
+            return ""
+        if not self.config.own_cross_chat_wakes:
+            return "own-cross-chat-off"
+        if (
+            me is None
+            or target.payload == "zulip-webhook"
+            or not C.routes_to_router(runner.cfg.routine)
+        ):
+            return "own-cross-chat-unrouted"
+        sender = R.own_cross_chat_sender(
+            str(body.get("excerpt") or ""), str(row.get("content") or ""), me, body=body
+        )
+        if not sender:
+            return "own-cross-chat-unmarked"
+        body["sender_letter"] = sender
+        return ""
+
     def fleet_bot_names(self, runner: SeatRunner) -> dict[str, str]:
         """The fleet bots' full names (case-folded) mapped to their seat tags, so a loud `@**Name**`
         mention in a post reads as a tagged seat.  Cached until the user list, the tags or the owner pin
@@ -3126,6 +3163,12 @@ class Daemon:
                 self.log.write("wake-deferred", seat=pending.seat, wake_id=pending.wake_id)
             else:
                 self._not_run(runner, pending, reason, now)
+            return
+        if pending.own_cross_chat and not C.routes_to_router(runner.cfg.routine):
+            # One chat's tag of a sibling chat (AFC-949) goes only to the one wake router, which
+            # never picks the sender.  A reload that took the seat off the router since the post
+            # was routed leaves it no safe way to run, and a lease must never take it either.
+            self._drop(runner, pending, "own_cross_chat_unrouted", now)
             return
         lease_id = self.takeover(runner, pending)
         if lease_id:
@@ -5575,6 +5618,20 @@ class Daemon:
             scrub=self.scrub,
             held_back=held,
         )
+        refused = self._mark_own_cross_chat(runner, row, body, target)
+        if refused:
+            runner.ledger.append(
+                pending.row("failed", now, reason=refused, cost_usd=0.0, adapter="http")
+            )
+            self.log.write(
+                "wake-own-cross-chat-refused",
+                seat=runner.seat,
+                wake_id=pending.wake_id,
+                reason=refused,
+            )
+            if pending.catch_up and pending.trigger_ids:
+                HELD.mark_no_primary(runner.paths, pending.trigger_ids[-1], refused)
+            return
         if target.payload == "zulip-webhook":
             held, listed, lost = (
                 None,
