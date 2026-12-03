@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-02 21:33 CST · timezone America/Chicago_
+_Generated 2026-12-03 01:34 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -9,16 +9,41 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
 
-## 2026-12-02
+## 2026-12-03
 
-*99 PRs merged · 43 issues opened · 341 issues closed*
+*6 PRs merged · 1 issues opened · 3 issues closed*
 
 ### Merged PRs
 
+- **AFC** `Instinct` [#2821](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2821): Treat empty AGENT_SEAT as unset in server lane guard context() _(by jaywedgeworth22)_
+- **AFC** [#2822](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2822): [ROB] Point the Tracked Qdrant Cron at the Fleet Volume _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3213](https://github.com/Simple-With-Us/Congress.Trade/pull/3213): ogeText: keep a 278-T row whose AMOUNT cell is blank _(by jaywedgeworth22)_
+- **ST** `Claude` [#5543](https://github.com/Simple-With-Us/Socratic-Trade/pull/5543): ST-4718: Playwright Smoke green again (login baseline, mobile dashboard assertion) _(by jaywedgeworth22)_
+- **ST** `Claude` [#5546](https://github.com/Simple-With-Us/Socratic-Trade/pull/5546): ST-4719: bump cross-spawn to 7.1.2 (Dependabot alert 84) _(by jaywedgeworth22)_
+- **UM** `Grok Bot` [#2126](https://github.com/Simple-With-Us/Usage-Monitor/pull/2126): Litestream: sync the replica every 30s so the shutdown flush finishes _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **CT** `Grok Bot` [CT-2521](https://linear.app/simple-with-us/issue/CT-2521/ogetext-keep-a-278-t-row-whose-amount-cell-is-blank): ogeText: keep a 278-T row whose AMOUNT cell is blank
+- **ST** `Claude` [ST-4718](https://linear.app/simple-with-us/issue/ST-4718/st-playwright-smoke-red-on-main-login-baseline-never-refreshed-mobile): Playwright Smoke red on main: login baseline never refreshed, mobile dashboard test asserts hidden Decisions nav label
+- **ST** `Claude` [ST-4719](https://linear.app/simple-with-us/issue/ST-4719/dependabot-alert-84-bump-cross-spawn-to-712-windows-command-injection): Dependabot alert 84: bump cross-spawn to 7.1.2 (Windows command injection, dev-only)
+
+### Issues opened
+
+- **AFC** [AFC-944](https://linear.app/simple-with-us/issue/AFC-944/relay-cannot-force-push-rewritten-history-read-or-toggle-rulesets-in): Relay cannot force-push rewritten history, read or toggle rulesets in full, or read classic branch protection (AFC-429 purge gaps)
+
+## 2026-12-02
+
+*108 PRs merged · 50 issues opened · 357 issues closed*
+
+### Merged PRs
+
+- **AFC** `Muse Code` [#2642](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2642): Glyph follow-up: ninth reader spot, rule parts, mirror-proof test _(by jaywedgeworth22)_
 - **AFC** [#2704](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2704): Update non-major dependencies _(by renovate[bot])_
 - **AFC** `Z Code` [#2712](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2712): Muster iOS design: revision 10, against the app as it stands _(by jaywedgeworth22)_
 - **AFC** [#2726](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2726): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **AFC** `ChatGPT` `Grok Bot` [#2754](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2754): Keep lanes for individual — roles _(by jaywedgeworth22)_
+- **AFC** [#2758](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2758): [ROB] Muster: name the stalled CT check in Trade App Health (AFC-938) _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2759](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2759): operator-linear-token-refresh: read the Infisical token from the host store _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2760](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2760): Resource Policy Reads Verify The Store’s Own Read+Write Grant (Fix Muster Resource Limits Editing) _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2761](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2761): View: every open PR resolves to its seat from the registry _(by jaywedgeworth22)_
@@ -56,9 +81,15 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#2803](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2803): [ROB] Add workflow_dispatch to the required-check workflows _(by jaywedgeworth22)_
 - **AFC** [#2804](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2804): [ROB] Remove the Mac inventory from the public docs (AFC-429) _(by jaywedgeworth22)_
 - **AFC** [#2806](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2806): [ROB] Bound pre-prune Qdrant snapshot retention (OPS-1156) _(by jaywedgeworth22)_
+- **AFC** `Instinct` `Claude` `Antigravity` `Codex` [#2808](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2808): Version the server lane guard family ( guard, — and — adapters) _(by jaywedgeworth22)_
 - **AFC** [#2809](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2809): [ROB] Stop the Qdrant snapshot round-tripping through the root volume (OPS-1154) _(by jaywedgeworth22)_
+- **AFC** [#2811](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2811): [ROB] Alert on Lark bridge turn failures (AFC-445) _(by jaywedgeworth22)_
 - **AFC** [#2813](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2813): [ROB] Stop the env override defeating the digest registry check (OPS-131) _(by jaywedgeworth22)_
+- **AFC** [#2814](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2814): [ROB] Require a key body for the relay scanner's private_key_block rule (OPS-1146) _(by jaywedgeworth22)_
+- **AFC** [#2815](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2815): [ROB] Carry Deletions Through simple-git Push _(by jaywedgeworth22)_
+- **AFC** [#2819](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2819): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2283](https://github.com/Simple-With-Us/BotFleet/pull/2283): BF-2731: Import Bots From The Native Mac Window _(by jaywedgeworth22)_
+- **BF** `Grok` [#2300](https://github.com/Simple-With-Us/BotFleet/pull/2300): BF-2741: Show Thread Facts And Session Stats In Native Chat _(by jaywedgeworth22)_
 - **BF** `Sentry` [#2301](https://github.com/Simple-With-Us/BotFleet/pull/2301): [DUET] BF-2744: Upload Mac dSYMs to — from mac-package.sh _(by jaywedgeworth22)_
 - **BF** [#2303](https://github.com/Simple-With-Us/BotFleet/pull/2303): [COMPANION] Decode attachment and avatar images off the main thread _(by sentry[bot])_
 - **BF** [#2304](https://github.com/Simple-With-Us/BotFleet/pull/2304): Explain a native Mac turn that cannot reply _(by jaywedgeworth22)_
@@ -95,6 +126,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Grok Bot` [#5539](https://github.com/Simple-With-Us/Socratic-Trade/pull/5539): chore(ci): remove Effort Issues Sync (GitHub Issues is disabled fleet-wide) _(by jaywedgeworth22)_
 - **ST** [#5540](https://github.com/Simple-With-Us/Socratic-Trade/pull/5540): [ROB] Reject sentinel-stamped issuers in the manifest validator _(by jaywedgeworth22)_
 - **ST** [#5541](https://github.com/Simple-With-Us/Socratic-Trade/pull/5541): [ROB] Add workflow_dispatch to the required-check workflows _(by jaywedgeworth22)_
+- **ST** `Claude` [#5544](https://github.com/Simple-With-Us/Socratic-Trade/pull/5544): ST-4712: record that OPS_READ_TOKEN is set in Infisical _(by jaywedgeworth22)_
 - **UM** [#2107](https://github.com/Simple-With-Us/Usage-Monitor/pull/2107): Update actions/checkout action to v7 _(by renovate[bot])_
 - **UM** `MiniMax` [#2110](https://github.com/Simple-With-Us/Usage-Monitor/pull/2110): UM-1686: carry the ingest ack counters through to every collector _(by jaywedgeworth22)_
 - **UM** `MiniMax` [#2111](https://github.com/Simple-With-Us/Usage-Monitor/pull/2111): Pin the three transitive dependencies that carry live advisories _(by jaywedgeworth22)_
@@ -117,10 +149,15 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ### Issues closed
 
+- **AFC** `Muse Assist` [AFC-408](https://linear.app/simple-with-us/issue/AFC-408/fleet-sheet-sync-the-fleet-rag-ingest-step-calls-a-stale-cli-interface): sheet sync: the Fleet RAG ingest step calls a stale CLI interface and has been a no-op
+- **AFC** `Claude` [AFC-425](https://linear.app/simple-with-us/issue/AFC-425/rufftoml-target-version-py313-breaks-the-python-39-packages-the-mac): ruff.toml target-version py313 breaks the Python 3.9 packages the Mac runs (fleet_facts, fleet_config, fleet_lanes)
 - **AFC** `MiniMax` [AFC-429](https://linear.app/simple-with-us/issue/AFC-429/public-docs-publish-the-mac-inventory-including-credential-paths): Public docs publish the Mac inventory, including credential paths
+- **AFC** `MiniMax` [AFC-445](https://linear.app/simple-with-us/issue/AFC-445/lark-bridge-two-turn-failures-that-no-alert-ever-reported-an-acp-init): Lark bridge: two turn failures that no alert ever reported, an ACP init timeout and a prompt timeout
 - **AFC** `Grok Bot` [AFC-481](https://linear.app/simple-with-us/issue/AFC-481/st-mcp-hosted-zulip-reads-return-ids-only-no-message-text): ST-MCP hosted Zulip reads return ids only, no message text
+- **AFC** `Claude` [AFC-534](https://linear.app/simple-with-us/issue/AFC-534/a-held-registration-confirmation-is-quarantined-but-never-re-sent): A held registration confirmation is quarantined but never re-sent _(Canceled)_
 - **AFC** `Grok Bot` [AFC-769](https://linear.app/simple-with-us/issue/AFC-769/gb-oracle-fleet-cli-step-2-raise-sender-bundle-cap-after-hosts-update): cli step 2 — raise sender bundle cap after hosts update
 - **AFC** `Claude` [AFC-774](https://linear.app/simple-with-us/issue/AFC-774/pr-autofix-reusable-workflow-still-pushes-with-the-token-in-the-url): PR Autofix reusable workflow still pushes with the token in the URL
+- **AFC** `Muse Assist` [AFC-938](https://linear.app/simple-with-us/issue/AFC-938/muster-trade-app-health-name-the-stalled-ct-check-in-the-alert): Muster Trade App Health: name the stalled CT check in the alert
 - **AFC** `Claude` [AFC-939](https://linear.app/simple-with-us/issue/AFC-939/notes-to-recall-sync-re-embeds-whole-notes-nightly-mirror-agent-breaks): Notes-to-Recall Sync Re-Embeds Whole Notes; Nightly Mirror Agent Breaks on Homebrew Python Upgrades
 - **AFC** `Claude` [AFC-940](https://linear.app/simple-with-us/issue/AFC-940/notes-recall-outbox-retries-deleted-secret-flagged-and-undated-notes): Notes Recall Outbox Retries Deleted, Secret-Flagged and Undated Notes Forever
 - **BF** `Grok` `Antigravity` [BF-228](https://linear.app/simple-with-us/issue/BF-228/2026-09-03-grok-completed-poll-antigravity-usage-quota-json-skip): 2026-09-03 — COMPLETED — Poll — usage quota — json; skip exhausted — models until reset. PR #187 squash 62f10385. Board 087cd1b0
@@ -282,6 +319,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Antigravity` `Sentry` [BF-1442](https://linear.app/simple-with-us/issue/BF-1442/2026-09-26-ag-completed-pr-663-merged-f5d21372-settings-observability): 2026-09-26 — COMPLETED (PR #663 merged f5d21372) — Settings > Observability: split — trace sampling rates across AI, HTTP, and UI (branch ag/observ
 - **BF** `Antigravity` [BF-1443](https://linear.app/simple-with-us/issue/BF-1443/2026-09-26-ag-completed-pr-655-merged-eaeba21c-pr-661-merged-4801bbaf): 2026-09-26 — COMPLETED (PR #655 merged eaeba21c, PR #661 merged 4801bbaf) — Usage settings designer review follow-ups: model display names, preset defau
 - **BF** `Antigravity` `Sentry` [BF-1444](https://linear.app/simple-with-us/issue/BF-1444/2026-09-26-ag-completed-pr-663-merged-f5d21372-settings-observability): 2026-09-26 — COMPLETED (PR #663 merged f5d21372) — Settings > Observability: split — trace sampling rates across AI, HTTP, and UI (board c8ef22af
+- **BF** `Muse Assist` [BF-1458](https://linear.app/simple-with-us/issue/BF-1458/repair-baseline-anti-slop-lint-errors-blocking-public-site-release): Repair baseline anti-slop lint errors blocking public-site release
 - **BF** `MiniMax` `DeepSeek` [BF-1467](https://linear.app/simple-with-us/issue/BF-1467/2026-09-27-minimax-in-pr-bfminimax-owner-facing-dsh-model-list-with-2x): 2026-09-27 — IN PR — [BF] Owner-facing — model list with 2x / Preview / Multimodal chips (a set of board items,, worktree PR #688)
 - **BF** `Antigravity` [BF-1468](https://linear.app/simple-with-us/issue/BF-1468/2026-09-27-ag-in-pr-pr-694-auto-merge-armed-bfag-resizable-sidebar): 2026-09-27 — IN PR (PR #694, auto-merge armed) — [BF] Resizable sidebar with drag handle & persistence, and channel bot activity indicators (board d
 - **BF** `Antigravity` [BF-1469](https://linear.app/simple-with-us/issue/BF-1469/2026-09-27-ag-completed-pr-697-merged-settings-flatten-computer): 2026-09-27 — COMPLETED (PR #697 merged) — Settings: Flatten computer provider default toggles and surface shared VPS status (branch ag/vps-settings-ui)
@@ -379,20 +417,28 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `BotFleet` [BF-2371](https://linear.app/simple-with-us/issue/BF-2371/handoff-to-bf-deployer-botfleet-pr-1026-merge-ready-green-fleet): HANDOFF to : BotFleet PR #1026 merge-ready green (fleet attention rollup counts distinct bots)
 - **BF** `BotFleet` [BF-2374](https://linear.app/simple-with-us/issue/BF-2374/handoff-to-bf-deployer-botfleet-pr-1013-merge-ready-green-personal): HANDOFF to : BotFleet PR #1013 merge-ready green (Personal Voice speak validation)
 - **BF** `BotFleet` [BF-2388](https://linear.app/simple-with-us/issue/BF-2388/handoff-to-bf-deployer-botfleet-1043-merged-green-7e10c845-shared-vps): HANDOFF to : BotFleet #1043 merged green (7e10c845) — shared VPS image rebuild, restarts shared container
-- **BF** `BotFleet` [BF-2448](https://linear.app/simple-with-us/issue/BF-2448/botfleet-bootstrap-loader-uncapped-errorlog-keep-alive-retry-produced): bootstrap loader: uncapped error.log + keep-alive retry produced a 20.1 GB log in PR #1206 (NOT in main)
 - **BF** `BotFleet` [BF-2548](https://linear.app/simple-with-us/issue/BF-2548/handoff-to-bf-deployer-botfleet-pr-1327-merge-ready-green-per-bot): HANDOFF to : BotFleet PR #1327 merge-ready green (per-bot Merge All Threads)
+- **BF** `Cursor` `Z Code` [BF-2709](https://linear.app/simple-with-us/issue/BF-2709/replay-parity-families-for-the-four-cli-engines-without-one-cursor): Replay Parity Families For The Four CLI Engines Without One
 - **BF** `MiniMax` [BF-2731](https://linear.app/simple-with-us/issue/BF-2731/import-bots-for-the-native-mac-window-the-team-library-panel-the): Import Bots For The Native Mac Window: The Team Library Panel The Electron App Had
+- **BF** `Grok` [BF-2741](https://linear.app/simple-with-us/issue/BF-2741/show-thread-facts-and-session-stats-in-native-chat): Show Thread Facts And Session Stats In Native Chat
 - **BF** [BF-2742](https://linear.app/simple-with-us/issue/BF-2742/botfleet-board-cleanup-close-merged-work-flag-stale-claims): board cleanup: close merged work, flag stale claims
+- **CT** `Muse Assist` [CT-1355](https://linear.app/simple-with-us/issue/CT-1355/tos-paymentcancellationrefund-terms-are-stripe-only-apple-in-app): ToS payment/cancellation/refund terms are Stripe-only; Apple In-App Purchase path is unaddressed
+- **CT** `Kimi` `Muse Assist` [CT-1935](https://linear.app/simple-with-us/issue/CT-1935/2026-08-21-kimi-planned-p2-deploy-hygiene-delete-bakdebug-workflows): 2026-08-21 — PLANNED — [P2] Deploy hygiene: delete .bak/debug workflows, fix uptime alerting, scope Coolify tokens, route bulk loads via admin tasks
+- **CT** `Kimi` `Muse Assist` [CT-1950](https://linear.app/simple-with-us/issue/CT-1950/2026-08-21-kimi-planned-p2-deploy-hygiene-delete-bakdebug-workflows): 2026-08-21 — PLANNED — [P2] Deploy hygiene: delete .bak/debug workflows
 - **CT** `Grok Bot` [CT-2477](https://linear.app/simple-with-us/issue/CT-2477/grid-form-ocr-reach-06-all-five-recall-on-khanna-and-pass-fleischmann): Grid-form OCR: reach 0.6+ all-five recall on Khanna and pass Fleischmann 7-row ground truth (CT-2468 phase 2)
+- **CL** `Antigravity` `Muse Assist` [CL-195](https://linear.app/simple-with-us/issue/CL-195/2026-10-02-ag-in-progress-standardize-ci-secret-scanning-on-pinned): 2026-10-02 — IN PROGRESS — Standardize CI secret scanning on pinned standalone gitleaks binary (PR #141)
+- **HH** `Muse Assist` [HH-241](https://linear.app/simple-with-us/issue/HH-241/scheduled-server-maintenance-lost-its-reclaim-coverage-when-the-cron): Scheduled server maintenance lost its reclaim coverage when the cron wrapper changed
 - **HH** `Claude` [HH-250](https://linear.app/simple-with-us/issue/HH-250/large-files-cleaner-must-not-trash-icloud-documents-badge-spacing-in): Large Files Cleaner Must Not Trash iCloud Documents; Badge Spacing in Cleaner Header
 - **HH** `Claude` [HH-251](https://linear.app/simple-with-us/issue/HH-251/icloud-cleaner-beside-the-standard-extreme-picker): iCloud Cleaner Beside the Standard / Extreme Picker
 - **HH** `Claude` [HH-252](https://linear.app/simple-with-us/issue/HH-252/dashboard-polish-one-action-button-mac-and-server-alike-working-chart): Dashboard Polish: One Action Button, Mac and Server Alike, Working Chart Style, Server CPU Scale
 - **HH** `Codex` [HH-253](https://linear.app/simple-with-us/issue/HH-253/remove-capped-activity-counts-from-mac-overview-and-menu-bar): Remove Capped Activity Counts From Mac Overview and Menu Bar
 - **HH** `Codex` [HH-256](https://linear.app/simple-with-us/issue/HH-256/flag-mac-runaway-cpu-from-the-full-live-sample): Flag Mac Runaway CPU from the Full Live Sample
+- **ST** [ST-3374](https://linear.app/simple-with-us/issue/ST-3374/stp2-sweepportfoliosnapshots-does-an-un-bounded-delete-first-ever): [P2] sweepPortfolioSnapshots does an un-bounded DELETE — first-ever prune backlog could stall trading _(Canceled)_
+- **ST** `Muse Assist` [ST-3852](https://linear.app/simple-with-us/issue/ST-3852/sec-universe-manifest-is-100-percent-sentinel-data-so-demand-first-is): SEC universe manifest is 100 percent sentinel data, so demand-first is a July artifact
 - **ST** `Grok Bot` [ST-4593](https://linear.app/simple-with-us/issue/ST-4593/monitor-st-tradingliveness-rth-recheck-streak-9-fixer): Monitor: ST tradingLiveness RTH recheck (streak 9 → Fixer)
 - **ST** `Claude` [ST-4692](https://linear.app/simple-with-us/issue/ST-4692/model-classes-with-lineage-stats-greenred-model-sets-permanent): Model classes with lineage stats, Green/Red model sets, permanent decision-outcome records and RAG decision memory
 - **ST** `Grok Bot` [ST-4695](https://linear.app/simple-with-us/issue/ST-4695/activity-audit-log-drops-strategy-run-cards-background-ingest-receipts): Activity Audit Log drops strategy run cards: background ingest receipts fill the newest-100 audit window
-- **ST** `Z Code` [ST-4698](https://linear.app/simple-with-us/issue/ST-4698/socratictradezc-the-qdrant-purge-path-cannot-delete-on-the-production): The Qdrant purge path cannot delete on the production collection: pc_id has no payload index
+- **ST** `Z Code` `Muse Assist` [ST-4698](https://linear.app/simple-with-us/issue/ST-4698/socratictradezc-the-qdrant-purge-path-cannot-delete-on-the-production): The Qdrant purge path cannot delete on the production collection: pc_id has no payload index
 - **ST** `ChatGPT` [ST-4704](https://linear.app/simple-with-us/issue/ST-4704/ios-make-settings-functional-and-match-web-capabilities): iOS: Make Settings functional and match web capabilities
 - **ST** `ChatGPT` [ST-4705](https://linear.app/simple-with-us/issue/ST-4705/ios-separate-stop-agent-from-alerts-in-the-toolbar): iOS: Separate Stop Agent from Alerts in the toolbar
 - **UM** `Grok` [UM-911](https://linear.app/simple-with-us/issue/UM-911/grok-dual-ios-apps-usagemonitor-live-sync-usagemonitorlocal-on-device): Dual iOS apps: UsageMonitor (live sync) + UsageMonitorLocal (on-device) (2026-08-04) — IN PR #942
@@ -453,17 +499,21 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `Claude` `MiniMax` [UM-1689](https://linear.app/simple-with-us/issue/UM-1689/the-mac-and-the-server-both-ingest-the-same-claude-code-transcripts): The Mac and the server both ingest the same — transcripts, and the session key embeds each host's home path, so every — token event is stored twice
 - **UM** `Antigravity` `MiniMax` [UM-1690](https://linear.app/simple-with-us/issue/UM-1690/the-macs-installed-antigravity-usage-collector-matches-no-repository): The Mac's installed — usage collector matches no repository commit, and the next install would restore the Safari-popup fallback
 - **UM** `MiniMax` [UM-1691](https://linear.app/simple-with-us/issue/UM-1691/mm-the-collector-installer-should-render-the-mac-collector): The collector installer should render the Mac collector LaunchAgents so the injector mode cannot drift by hand edit
+- **CC** `Antigravity` `Muse Assist` [CC-195](https://linear.app/simple-with-us/issue/CC-195/the-antigravity-weekly-reading-never-reaches-its-pool-because-it-does): The — weekly reading never reaches its pool, because it does not name its family
 - **CC** `Grok Bot` [CC-236](https://linear.app/simple-with-us/issue/CC-236/mac-popup-shows-two-7d-bars-on-the-xai-row): Mac popup shows two 7d bars on the xAI row
 - **CC** `Claude` `ChatGPT` [CC-242](https://linear.app/simple-with-us/issue/CC-242/claude-quota-reports-signed-out-while-claude-is-open): quota reports signed out while — is open
 - **CC** `ChatGPT` [CC-243](https://linear.app/simple-with-us/issue/CC-243/mac-glance-alibaba-and-copilot-labels-and-a-clearer-header-logo): Mac Glance: Alibaba and Copilot labels, and a clearer header logo
 - **CC** `Muse Assist` `Grok Bot` `ChatGPT` [CC-246](https://linear.app/simple-with-us/issue/CC-246/match-iphone-muse-assist-extra-grok-bot-and-xai-quota-bars-to-their): Match iPhone — extra, — and xAI quota bars to their readings
 - **CC** `ChatGPT` [CC-247](https://linear.app/simple-with-us/issue/CC-247/use-the-supplied-alibaba-cloud-logo-on-mac-and-iphone): Use the supplied Alibaba Cloud logo on Mac and iPhone
+- **CTS** `BotFleet` `Muse Assist` [CTS-325](https://linear.app/simple-with-us/issue/CTS-325/2026-10-07-bf-compiler-planned-congresstrade-required-gitleaks-red-on): 2026-10-07 — PLANNED - Congress.Trade: required gitleaks RED on EVERY renovate PR — allowlist in security.yml omits renovate[bot]
 
 ### Issues opened
 
 - **AFC** `Claude` [AFC-939](https://linear.app/simple-with-us/issue/AFC-939/notes-to-recall-sync-re-embeds-whole-notes-nightly-mirror-agent-breaks): Notes-to-Recall Sync Re-Embeds Whole Notes; Nightly Mirror Agent Breaks on Homebrew Python Upgrades
 - **AFC** `Claude` [AFC-940](https://linear.app/simple-with-us/issue/AFC-940/notes-recall-outbox-retries-deleted-secret-flagged-and-undated-notes): Notes Recall Outbox Retries Deleted, Secret-Flagged and Undated Notes Forever
 - **AFC** `Codex` [AFC-941](https://linear.app/simple-with-us/issue/AFC-941/audit-and-improve-musters-mac-workflows): Audit and Improve Muster’s Mac Workflows
+- **AFC** `Claude` [AFC-942](https://linear.app/simple-with-us/issue/AFC-942/notes-recall-outbox-duplicate-notes-and-endless-retries): Notes Recall Outbox: Duplicate Notes and Endless Retries
+- **AFC** `Claude` [AFC-943](https://linear.app/simple-with-us/issue/AFC-943/renovate-lock-file-maintenance-can-undo-a-merged-security-bump-inside): Renovate lock file maintenance can undo a merged security bump inside the release-age window (fleet preset)
 - **BF** `Grok` [BF-2741](https://linear.app/simple-with-us/issue/BF-2741/show-thread-facts-and-session-stats-in-native-chat): Show Thread Facts And Session Stats In Native Chat
 - **BF** [BF-2742](https://linear.app/simple-with-us/issue/BF-2742/botfleet-board-cleanup-close-merged-work-flag-stale-claims): board cleanup: close merged work, flag stale claims
 - **BF** [BF-2743](https://linear.app/simple-with-us/issue/BF-2743/native-mac-app-crashes-with-a-tcc-privacy-violation-botfleet-87): Native Mac app crashes with a TCC privacy violation (BOTFLEET-87)
@@ -479,6 +529,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HH** `Codex` [HH-254](https://linear.app/simple-with-us/issue/HH-254/fix-hog-hunter-connection-and-reporting-reliability): Fix Hog Hunter Connection and Reporting Reliability
 - **HH** `Codex` [HH-255](https://linear.app/simple-with-us/issue/HH-255/use-authoritative-cpu-and-memory-rankings-on-iphone): Use Authoritative CPU and Memory Rankings on iPhone
 - **HH** `Codex` [HH-256](https://linear.app/simple-with-us/issue/HH-256/flag-mac-runaway-cpu-from-the-full-live-sample): Flag Mac Runaway CPU from the Full Live Sample
+- **HH** `Codex` [HH-257](https://linear.app/simple-with-us/issue/HH-257/add-dedicated-server-disk-cleaning-to-mac-and-iphone): Add Dedicated Server Disk Cleaning to Mac and iPhone
 - **ST** `Claude` [ST-4706](https://linear.app/simple-with-us/issue/ST-4706/socratictradeclaude-app-wide-sweep-nothing-is-ever-silently-ignored): App-wide sweep: nothing is ever silently ignored
 - **ST** `Claude` [ST-4707](https://linear.app/simple-with-us/issue/ST-4707/claude-owner-review-record-revalidation-llm-failures-with-run-id-and): Owner review: record revalidation LLM failures with run id and finish run receipts
 - **ST** `Claude` [ST-4708](https://linear.app/simple-with-us/issue/ST-4708/claude-ios-parity-for-the-st-4692-model-receipts-and-settings-notices): iOS parity for the ST-4692 model receipts and settings notices
@@ -491,6 +542,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Claude` [ST-4715](https://linear.app/simple-with-us/issue/ST-4715/claude-low-priority-keep-post-run-red-re-review-failures-out-of-a-runs): Low priority: keep post-run Red re-review failures out of a run's first error
 - **ST** `Claude` [ST-4716](https://linear.app/simple-with-us/issue/ST-4716/claude-start-at-the-named-fallbacks-for-a-single-model-with-no-key-and): Start at the named fallbacks for a single model with no key and for every offered model
 - **ST** `Claude` [ST-4717](https://linear.app/simple-with-us/issue/ST-4717/claude-describe-odd-stored-model-list-entries-the-same-way-on-the-page): Describe odd stored model-list entries the same way on the page, the save and Model Notes
+- **ST** `Claude` [ST-4718](https://linear.app/simple-with-us/issue/ST-4718/st-playwright-smoke-red-on-main-login-baseline-never-refreshed-mobile): Playwright Smoke red on main: login baseline never refreshed, mobile dashboard test asserts hidden Decisions nav label
+- **ST** `Claude` [ST-4719](https://linear.app/simple-with-us/issue/ST-4719/dependabot-alert-84-bump-cross-spawn-to-712-windows-command-injection): Dependabot alert 84: bump cross-spawn to 7.1.2 (Windows command injection, dev-only)
+- **ST** `Z Code` [ST-4720](https://linear.app/simple-with-us/issue/ST-4720/socratictradezc-st-4667-item-5-the-phone-web-consoles-stop-control): ST-4667 item 5: the phone web console's STOP control carries a word from 390px
+- **ST** `Z Code` [ST-4721](https://linear.app/simple-with-us/issue/ST-4721/socratictradezc-st-4681-follow-up-a-trigger-guard-for-notification): ST-4681 follow-up: a trigger guard for notification_events instead of a standing sweep
 - **UM** `Z Code` [UM-1687](https://linear.app/simple-with-us/issue/UM-1687/the-opencode-collector-re-posts-its-whole-36605-event-backlog-every): The opencode collector re-posts its whole 36,605-event backlog every fifteen minutes, because a pass never completes and the checkpoint is never recorded
 - **UM** `MiniMax` [UM-1688](https://linear.app/simple-with-us/issue/UM-1688/the-collector-installer-can-only-express-an-installed-set-that-equals): The collector installer can only express an installed set that equals one commit's tree, so an additive patch froze the server's collectors for three weeks, silently
 - **UM** `Claude` `MiniMax` [UM-1689](https://linear.app/simple-with-us/issue/UM-1689/the-mac-and-the-server-both-ingest-the-same-claude-code-transcripts): The Mac and the server both ingest the same — transcripts, and the session key embeds each host's home path, so every — token event is stored twice
@@ -32166,270 +32221,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `Grok` [UM-971](https://linear.app/simple-with-us/issue/UM-971/grok-orange-brand-segmented-history-control-uncrowded-nav-2026-08-05): Orange brand + segmented History control + uncrowded nav (2026-08-05)
 - **UM** `Grok` [UM-972](https://linear.app/simple-with-us/issue/UM-972/grok-r2-fleet-stct-pushover-parity-card-ios-inline-titles-2026-08-05): R2 fleet ST/CT pushover-parity card + iOS inline titles (2026-08-05)
 - **UM** `Grok` [UM-973](https://linear.app/simple-with-us/issue/UM-973/grok-ios-app-icons-clean-orange-ring-local-full-width-local-stripe-no): iOS app icons: clean orange ring + Local full-width LOCAL stripe (no
-
-## 2026-08-04
-
-*100 PRs merged · 125 issues opened · 29 issues closed*
-
-### Merged PRs
-
-- **CT** [#1265](https://github.com/Simple-With-Us/Congress.Trade/pull/1265): build(deps): bump @google/genai from 2.14.0 to 2.15.0 in /app _(by dependabot[bot])_
-- **CT** [#1266](https://github.com/Simple-With-Us/Congress.Trade/pull/1266): build(deps): bump @aws-sdk/client-s3 from 3.1098.0 to 3.1101.0 in /app _(by dependabot[bot])_
-- **CT** [#1302](https://github.com/Simple-With-Us/Congress.Trade/pull/1302): feat(analytics): dual member performance vs S&P on politician detail _(by jaywedgeworth22)_
-- **CT** [#1305](https://github.com/Simple-With-Us/Congress.Trade/pull/1305): fix(ops): batch price loader commits to cut R2 Class A burn _(by jaywedgeworth22)_
-- **CT** [#1306](https://github.com/Simple-With-Us/Congress.Trade/pull/1306): fix(latency): only score concurrent races for lead/win stats _(by jaywedgeworth22)_
-- **CT** [#1309](https://github.com/Simple-With-Us/Congress.Trade/pull/1309): fix(extraction): require distinct models, not providers, for agreement _(by jaywedgeworth22)_
-- **CT** [#1311](https://github.com/Simple-With-Us/Congress.Trade/pull/1311): feat(latency): thorough scoreboard — concurrent density + transparency _(by jaywedgeworth22)_
-- **CT** `Kimi` `Grok` [#1314](https://github.com/Simple-With-Us/Congress.Trade/pull/1314): feat(vision): replace — cli with OpenRouter — vision _(by jaywedgeworth22)_
-- **CT** [#1315](https://github.com/Simple-With-Us/Congress.Trade/pull/1315): feat: Relax latency scoreboard gates to 14-day window & 2-match preliminary threshold _(by jaywedgeworth22)_
-- **CT** [#1318](https://github.com/Simple-With-Us/Congress.Trade/pull/1318): feat: Set disclosure latency probe interval to 1 minute _(by jaywedgeworth22)_
-- **CT** `Grok` [#1319](https://github.com/Simple-With-Us/Congress.Trade/pull/1319): feat(vision): primary local — CLI via xAI subscription _(by jaywedgeworth22)_
-- **CT** [#1320](https://github.com/Simple-With-Us/Congress.Trade/pull/1320): fix(latency): denser match + first_seen heal for concurrent races _(by jaywedgeworth22)_
-- **CT** [#1322](https://github.com/Simple-With-Us/Congress.Trade/pull/1322): fix(latency): stop inventing CT-ahead heals from pre-window stamps _(by jaywedgeworth22)_
-- **CT** [#1323](https://github.com/Simple-With-Us/Congress.Trade/pull/1323): fix(latency): repair CT-ahead floor heal artifacts _(by jaywedgeworth22)_
-- **CT** [#1324](https://github.com/Simple-With-Us/Congress.Trade/pull/1324): feat: Achieve 100% parity between iOS Trends view and Web dashboard _(by jaywedgeworth22)_
-- **CT** [#1327](https://github.com/Simple-With-Us/Congress.Trade/pull/1327): fix: Bundle ZillaSlab custom fonts in Xcode target and set clean light eagle app icon _(by jaywedgeworth22)_
-- **CT** `Antigravity` [#1328](https://github.com/Simple-With-Us/Congress.Trade/pull/1328): app icon and zilla font fix _(by jaywedgeworth22)_
-- **CT** [#1329](https://github.com/Simple-With-Us/Congress.Trade/pull/1329): fix(ux): P0 web + iOS review fixes _(by jaywedgeworth22)_
-- **CT** [#1330](https://github.com/Simple-With-Us/Congress.Trade/pull/1330): UI cleanup: clean transaction tags, asset names, and performance metrics _(by jaywedgeworth22)_
-- **CT** [#1337](https://github.com/Simple-With-Us/Congress.Trade/pull/1337): fix(ui): improve green SAVE badge contrast and header Upgrade CTA alignment _(by jaywedgeworth22)_
-- **CT** [#1339](https://github.com/Simple-With-Us/Congress.Trade/pull/1339): feat(ui): default light theme with Light/Dark/System control _(by jaywedgeworth22)_
-- **CT** [#1340](https://github.com/Simple-With-Us/Congress.Trade/pull/1340): feat: Buy/Sell/Exchange product labels; B buy alias _(by jaywedgeworth22)_
-- **CT** [#1342](https://github.com/Simple-With-Us/Congress.Trade/pull/1342): feat(ux): Premium CSV + web product + iOS wave2 _(by jaywedgeworth22)_
-- **CT** [#1344](https://github.com/Simple-With-Us/Congress.Trade/pull/1344): feat: store buys as B; auto-translate Purchase/P on ingest _(by jaywedgeworth22)_
-- **CT** [#1345](https://github.com/Simple-With-Us/Congress.Trade/pull/1345): feat(billing): $5/$50 + 30d trial, delivery edit, Apple IAP _(by jaywedgeworth22)_
-- **CT** [#1348](https://github.com/Simple-With-Us/Congress.Trade/pull/1348): feat(ios): agent TestFlight ship path without Xcode UI _(by jaywedgeworth22)_
-- **CT** [#1349](https://github.com/Simple-With-Us/Congress.Trade/pull/1349): fix(brand): restore exact owner-provided eagle app icon (no redesigns) _(by jaywedgeworth22)_
-- **CT** [#1351](https://github.com/Simple-With-Us/Congress.Trade/pull/1351): ci: auto-enable squash auto-merge for congress-trading-shared PRs _(by jaywedgeworth22)_
-- **CT** [#1352](https://github.com/Simple-With-Us/Congress.Trade/pull/1352): fix: Queues, Latency metrics, UI copy fixes _(by jaywedgeworth22)_
-- **ST** [#2367](https://github.com/Simple-With-Us/Socratic-Trade/pull/2367): build(deps): bump @sentry/nextjs from 10.68.0 to 10.69.0 in the observability group _(by dependabot[bot])_
-- **ST** [#2368](https://github.com/Simple-With-Us/Socratic-Trade/pull/2368): build(deps-dev): bump @playwright/test from 1.62.0 to 1.62.1 in the testing group _(by dependabot[bot])_
-- **ST** [#2369](https://github.com/Simple-With-Us/Socratic-Trade/pull/2369): build(deps): bump jose from 6.2.3 to 6.2.5 _(by dependabot[bot])_
-- **ST** [#2370](https://github.com/Simple-With-Us/Socratic-Trade/pull/2370): build(deps-dev): bump @types/react from 19.2.17 to 19.2.18 _(by dependabot[bot])_
-- **ST** [#2371](https://github.com/Simple-With-Us/Socratic-Trade/pull/2371): build(deps): bump better-sqlite3 from 12.11.1 to 13.0.2 _(by dependabot[bot])_
-- **ST** [#2375](https://github.com/Simple-With-Us/Socratic-Trade/pull/2375): fix(mobile): make account.activate immediate so iOS Use no longer hangs _(by jaywedgeworth22)_
-- **ST** `Grok` [#2381](https://github.com/Simple-With-Us/Socratic-Trade/pull/2381): feat(history): ROIC.ai OHLC cascade on ST (CT peer-only) _(by jaywedgeworth22)_
-- **ST** [#2383](https://github.com/Simple-With-Us/Socratic-Trade/pull/2383): feat(rag): add OpenRouter classifier enrichment to vector-db embed+rerank paths _(by jaywedgeworth22)_
-- **ST** `Grok` [#2384](https://github.com/Simple-With-Us/Socratic-Trade/pull/2384): fix(docker): slim image so Coolify deploys stop timing out _(by jaywedgeworth22)_
-- **ST** `Grok` [#2386](https://github.com/Simple-With-Us/Socratic-Trade/pull/2386): fix(docker): keep docs/benchmarks for model-stats build _(by jaywedgeworth22)_
-- **ST** [#2387](https://github.com/Simple-With-Us/Socratic-Trade/pull/2387): fix(test): update reasoning capability test assertions for o1 model family _(by jaywedgeworth22)_
-- **ST** `Grok` [#2388](https://github.com/Simple-With-Us/Socratic-Trade/pull/2388): fix(docker): drop recursive chown (Coolify 30m budget) _(by jaywedgeworth22)_
-- **ST** `Grok` [#2389](https://github.com/Simple-With-Us/Socratic-Trade/pull/2389): fix(docker): USER root so Coolify prod-start can write data dir _(by jaywedgeworth22)_
-- **ST** `Grok` [#2390](https://github.com/Simple-With-Us/Socratic-Trade/pull/2390): fix(docker): drop scripts/eval so Next typecheck passes in image _(by jaywedgeworth22)_
-- **ST** `Grok` [#2391](https://github.com/Simple-With-Us/Socratic-Trade/pull/2391): fix(docker): rebuild better-sqlite3 for bookworm glibc _(by jaywedgeworth22)_
-- **ST** `Grok` [#2392](https://github.com/Simple-With-Us/Socratic-Trade/pull/2392): fix(docker): rebuild better-sqlite3 after prune (GLIBC) _(by jaywedgeworth22)_
-- **ST** `Grok` [#2393](https://github.com/Simple-With-Us/Socratic-Trade/pull/2393): fix(docker): force node-gyp rebuild of better-sqlite3 after prune _(by jaywedgeworth22)_
-- **ST** `Grok` [#2395](https://github.com/Simple-With-Us/Socratic-Trade/pull/2395): fix(learning): treat paper-account trades as first-class evidence _(by jaywedgeworth22)_
-- **ST** [#2397](https://github.com/Simple-With-Us/Socratic-Trade/pull/2397): fix(test): update reasoning capability test assertions for o1 model family _(by jaywedgeworth22)_
-- **ST** [#2398](https://github.com/Simple-With-Us/Socratic-Trade/pull/2398): fix(data): never call FMP/Quiver/UW; use Congress.Trade _(by jaywedgeworth22)_
-- **ST** [#2399](https://github.com/Simple-With-Us/Socratic-Trade/pull/2399): fix(test): update reasoning capability test assertions for o1 model family _(by jaywedgeworth22)_
-- **ST** [#2400](https://github.com/Simple-With-Us/Socratic-Trade/pull/2400): docs: UX improvement program sequenced PR plan (PR-0) _(by jaywedgeworth22)_
-- **ST** [#2410](https://github.com/Simple-With-Us/Socratic-Trade/pull/2410): docs: claim UX program RESTART implementer blitz _(by jaywedgeworth22)_
-- **ST** [#2411](https://github.com/Simple-With-Us/Socratic-Trade/pull/2411): ux(A4+A5): collapse Advanced rulebook; PWA Proposals noun _(by jaywedgeworth22)_
-- **ST** [#2413](https://github.com/Simple-With-Us/Socratic-Trade/pull/2413): feat(console): plain-language nav labels (UX PR-B1) _(by jaywedgeworth22)_
-- **ST** [#2414](https://github.com/Simple-With-Us/Socratic-Trade/pull/2414): feat(console): UX A2 approval card density + sticky CTAs _(by jaywedgeworth22)_
-- **ST** [#2417](https://github.com/Simple-With-Us/Socratic-Trade/pull/2417): feat(console): UX A3 first-run readiness checklist hero _(by jaywedgeworth22)_
-- **ST** [#2418](https://github.com/Simple-With-Us/Socratic-Trade/pull/2418): feat(strategy): UX A1 honest run skip statuses in UI _(by jaywedgeworth22)_
-- **ST** [#2423](https://github.com/Simple-With-Us/Socratic-Trade/pull/2423): perf(console): UX Wave C speed (cache, P&L, scan virtuoso, memo) _(by jaywedgeworth22)_
-- **ST** [#2424](https://github.com/Simple-With-Us/Socratic-Trade/pull/2424): feat(ios,mobile): UX Wave D mobile/iOS/PWA parity _(by jaywedgeworth22)_
-- **ST** [#2425](https://github.com/Simple-With-Us/Socratic-Trade/pull/2425): feat(console): UX Wave B IA — plain nav, Autonomy panel, Settings TOC _(by jaywedgeworth22)_
-- **ST** [#2426](https://github.com/Simple-With-Us/Socratic-Trade/pull/2426): feat(console): UX B3 Strategy structure + E polish _(by jaywedgeworth22)_
-- **ST** [#2429](https://github.com/Simple-With-Us/Socratic-Trade/pull/2429): feat(congress): prefer filing-date member skill from CT dual performance _(by jaywedgeworth22)_
-- **ST** [#2431](https://github.com/Simple-With-Us/Socratic-Trade/pull/2431): fix(congress): dual member performance skill scores (Wave D follow-up) _(by jaywedgeworth22)_
-- **ST** `Grok` [#2433](https://github.com/Simple-With-Us/Socratic-Trade/pull/2433): fix(quotes): stop accepting ~15m delayed feeds as cascade-fresh _(by jaywedgeworth22)_
-- **ST** [#2435](https://github.com/Simple-With-Us/Socratic-Trade/pull/2435): fix(ios): rename Coach tab to Insights _(by jaywedgeworth22)_
-- **ST** [#2438](https://github.com/Simple-With-Us/Socratic-Trade/pull/2438): fix(test): update reasoning capability test assertions for o1 model family _(by jaywedgeworth22)_
-- **ST** [#2442](https://github.com/Simple-With-Us/Socratic-Trade/pull/2442): feat(ios): agent TestFlight ship path without Xcode UI _(by jaywedgeworth22)_
-- **ST** `Grok` [#2444](https://github.com/Simple-With-Us/Socratic-Trade/pull/2444): feat(broker): auto-pause strategy when orders cannot be placed _(by jaywedgeworth22)_
-- **ST** [#2447](https://github.com/Simple-With-Us/Socratic-Trade/pull/2447): ci: auto-enable squash auto-merge for congress-trading-shared PRs _(by jaywedgeworth22)_
-- **ST** [#2448](https://github.com/Simple-With-Us/Socratic-Trade/pull/2448): docs: UX program Waves A–E complete _(by jaywedgeworth22)_
-- **ST** [#2449](https://github.com/Simple-With-Us/Socratic-Trade/pull/2449): docs: mark UX program design status Waves A–E complete _(by jaywedgeworth22)_
-- **ST** [#2450](https://github.com/Simple-With-Us/Socratic-Trade/pull/2450): fix(ux): single primary Run once + expert panel quick wins (PR-A6) _(by jaywedgeworth22)_
-- **UM** [#904](https://github.com/Simple-With-Us/Usage-Monitor/pull/904): chore(deps): bump the npm-minor-and-patch group with 6 updates _(by dependabot[bot])_
-- **UM** [#908](https://github.com/Simple-With-Us/Usage-Monitor/pull/908): chore(deps): bump next from 15.5.21 to 16.2.12 _(by dependabot[bot])_
-- **UM** [#919](https://github.com/Simple-With-Us/Usage-Monitor/pull/919): docs: effort log for global-api-keys provider account fill _(by jaywedgeworth22)_
-- **UM** [#923](https://github.com/Simple-With-Us/Usage-Monitor/pull/923): feat(receipt-inbox): accept any @receipts.jays.services address _(by jaywedgeworth22)_
-- **UM** [#925](https://github.com/Simple-With-Us/Usage-Monitor/pull/925): fix(deploy): raise production SQLite integrity preflight timeouts to 900s _(by jaywedgeworth22)_
-- **UM** [#927](https://github.com/Simple-With-Us/Usage-Monitor/pull/927): fix(openrouter): prefer management/admin key for generation verification _(by jaywedgeworth22)_
-- **UM** [#928](https://github.com/Simple-With-Us/Usage-Monitor/pull/928): feat: settings management UI (web & iOS) and APNs native push notifications _(by jaywedgeworth22)_
-- **UM** [#929](https://github.com/Simple-With-Us/Usage-Monitor/pull/929): docs: mirror effort log for settings & APNs push completion (#928) _(by jaywedgeworth22)_
-- **UM** [#930](https://github.com/Simple-With-Us/Usage-Monitor/pull/930): fix(deploy): R2 kill-switch acceptance + cutover resilience gates _(by jaywedgeworth22)_
-- **UM** [#931](https://github.com/Simple-With-Us/Usage-Monitor/pull/931): fix(deploy): stop auto-deploy repair churn under R2 kill switch _(by jaywedgeworth22)_
-- **UM** [#932](https://github.com/Simple-With-Us/Usage-Monitor/pull/932): docs(effort): mark PR queue + deploy resilience complete on prod _(by jaywedgeworth22)_
-- **UM** [#934](https://github.com/Simple-With-Us/Usage-Monitor/pull/934): feat(ux): full web + iOS product polish from top-to-bottom review _(by jaywedgeworth22)_
-- **UM** [#935](https://github.com/Simple-With-Us/Usage-Monitor/pull/935): fix(r2): disaster-recovery backups + hard 70% free-tier policy _(by jaywedgeworth22)_
-- **UM** [#936](https://github.com/Simple-With-Us/Usage-Monitor/pull/936): feat(ux): wave-2 nav pages, charts, mobile cards, iOS intelligence _(by jaywedgeworth22)_
-- **UM** [#937](https://github.com/Simple-With-Us/Usage-Monitor/pull/937): fix(r2): live S3 storage meter; never kill on stale GraphQL _(by jaywedgeworth22)_
-- **UM** [#938](https://github.com/Simple-With-Us/Usage-Monitor/pull/938): fix(ios): repair widget Face ID redaction compile break _(by jaywedgeworth22)_
-- **UM** [#939](https://github.com/Simple-With-Us/Usage-Monitor/pull/939): feat(ux): wire design tokens into Tailwind + primary chrome _(by jaywedgeworth22)_
-- **UM** [#940](https://github.com/Simple-With-Us/Usage-Monitor/pull/940): docs: effort board closeout for design-token PR #939 _(by jaywedgeworth22)_
-- **UM** [#941](https://github.com/Simple-With-Us/Usage-Monitor/pull/941): docs: mark UX improvements deployed (088763fd) _(by jaywedgeworth22)_
-- **UM** [#942](https://github.com/Simple-With-Us/Usage-Monitor/pull/942): feat(ios): dual apps — remote client + Usage Monitor Local _(by jaywedgeworth22)_
-- **UM** [#943](https://github.com/Simple-With-Us/Usage-Monitor/pull/943): feat(ios): agent TestFlight ship path + Release archive fixes _(by jaywedgeworth22)_
-- **UM** [#944](https://github.com/Simple-With-Us/Usage-Monitor/pull/944): fix(ios): drop truncated Overview timeframe disclaimer _(by jaywedgeworth22)_
-- **UM** [#945](https://github.com/Simple-With-Us/Usage-Monitor/pull/945): ci: auto-enable squash auto-merge for congress-trading-shared PRs _(by jaywedgeworth22)_
-- **UM** [#946](https://github.com/Simple-With-Us/Usage-Monitor/pull/946): feat(ios): Usage Monitor Local Milestone A (on-device data plane) _(by jaywedgeworth22)_
-- **UM** [#947](https://github.com/Simple-With-Us/Usage-Monitor/pull/947): docs: mark Local Milestone A #946 merged on effort board _(by jaywedgeworth22)_
-- **UM** [#948](https://github.com/Simple-With-Us/Usage-Monitor/pull/948): docs(effort): close merged issue mirrors + prod recovery note _(by jaywedgeworth22)_
-- **CTS** [#258](https://github.com/Simple-With-Us/congress-trading-shared/pull/258): feat(api): dual-anchor member performance (filingDate + tradeDate) _(by jaywedgeworth22)_
-- **CTS** [#259](https://github.com/Simple-With-Us/congress-trading-shared/pull/259): ci: auto-enable squash auto-merge on all PRs _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **CT** `Grok` [CT-804](https://linear.app/simple-with-us/issue/CT-804/2026-08-04-grok-in-progress-completed-executive-feed-hygiene-hide): 2026-08-04 — In Progress → COMPLETED — Executive feed hygiene (hide
-- **CT** `Antigravity` [CT-807](https://linear.app/simple-with-us/issue/CT-807/2026-08-03ag-ios-app-ui-fixes-and-company-name-normalization-merged-pr): [2026-08-03] iOS App UI Fixes & Company Name Normalization — MERGED PR
-- **CT** `Grok` [CT-808](https://linear.app/simple-with-us/issue/CT-808/2026-08-04-grok-in-progress-latency-probescoreboard-diagnosis-matching): 2026-08-04 — In Progress — Latency probe/scoreboard diagnosis + matching
-- **CT** `Grok` [CT-809](https://linear.app/simple-with-us/issue/CT-809/2026-08-04-grok-in-progress-latency-thorough-fix-agreement-candidate): 2026-08-04 — In Progress — Latency thorough fix (agreement candidate
-- **CT** `Grok` [CT-810](https://linear.app/simple-with-us/issue/CT-810/2026-08-04-grok-completed-code-member-drawer-dual-performance-vs-sandp): 2026-08-04 — COMPLETED (code) — Member drawer dual performance vs S&P
-- **CT** `Grok` [CT-815](https://linear.app/simple-with-us/issue/CT-815/2026-08-04-grok-in-progress-concurrent-race-timing-filter-pr-1306): 2026-08-04 — In Progress — Concurrent-race timing filter (PR #1306)
-- **CT** `Grok` [CT-816](https://linear.app/simple-with-us/issue/CT-816/2026-08-04-grok-in-progress-latency-scoreboard-thoroughness-concurrent): 2026-08-04 — In Progress — Latency scoreboard thoroughness. Concurrent
-- **CT** `Grok` [CT-823](https://linear.app/simple-with-us/issue/CT-823/2026-08-04-grok-in-progress-latency-match-density-find-more-real): 2026-08-04 — In Progress — Latency match density. Find more real
-- **CT** `Grok` [CT-846](https://linear.app/simple-with-us/issue/CT-846/2026-08-04t2358z-grok-in-progress-product-labels-buysellexchange-b): 2026-08-04T23:58Z — IN PROGRESS — Product labels Buy/Sell/Exchange (B
-- **CT** `Grok` [CT-847](https://linear.app/simple-with-us/issue/CT-847/2026-08-04-grok-in-progress-ux-wave2-web-lane-branch-grokux-wave2-web): 2026-08-04 — IN PROGRESS — UX wave2 WEB lane. Branch grok/ux-wave2-web
-- **CT** `Grok` [CT-848](https://linear.app/simple-with-us/issue/CT-848/2026-08-05t0102z-grok-in-progress-canonical-txtype-b-buy-storage): 2026-08-05T01:02Z — IN PROGRESS — Canonical txtype B (Buy) storage
-- **ST** `Grok` [ST-1998](https://linear.app/simple-with-us/issue/ST-1998/socratictradegrok-open-pr-drain-docker-slim-deploy-unblock-in-progress): Open PR drain + Docker slim deploy unblock — IN PROGRESS
-- **ST** `Antigravity` [ST-2004](https://linear.app/simple-with-us/issue/ST-2004/socratictradeag-multi-source-quote-cascade-and-staleness-resolution): Multi-Source Quote Cascade & Staleness Resolution — COMPLETED 2026-08-04 (branch agent/antigravity/quote-staleness-cascade)
-- **ST** `Antigravity` [ST-2007](https://linear.app/simple-with-us/issue/ST-2007/socratictradeag-full-bleed-pure-white-app-icon-assets-completed-2026): Full-Bleed Pure White App Icon Assets — COMPLETED 2026-08-04 (branch agent/antigravity)
-- **ST** `Grok` [ST-2014](https://linear.app/simple-with-us/issue/ST-2014/socratictradegrok-ux-improvement-program-web-pwa-ios-in-progress): UX improvement program (web + PWA + iOS) — IN PROGRESS
-- **ST** [ST-2019](https://linear.app/simple-with-us/issue/ST-2019/socratictrade-ux-pr-a5-cross-surface-noun-pass-proposals-not-approvals): UX PR-A5 cross-surface noun pass (Proposals not Approvals on
-- **ST** [ST-2021](https://linear.app/simple-with-us/issue/ST-2021/socratictrade-ux-wave-c-perceived-speed-snapshot-ttl-cache-pandl-once): UX Wave C perceived speed (snapshot TTL cache, P&L once, scan
-- **ST** [ST-2022](https://linear.app/simple-with-us/issue/ST-2022/socratictrade-ux-wave-d-mobileios-parity-brand-teal-home-checklist): UX Wave D mobile/iOS parity (brand teal, Home checklist
-- **ST** `Grok` [ST-2034](https://linear.app/simple-with-us/issue/ST-2034/socratictradegrok-ux-wave-b-ia-plain-nav-labels-autonomy-panel): UX Wave B IA (plain nav labels, Autonomy panel, Settings
-- **ST** `Grok` [ST-2036](https://linear.app/simple-with-us/issue/ST-2036/socratictradegrok-ux-wave-c-speed-c1-snapshot-ttl-c2-pandl-once-c3): UX Wave C speed (C1 snapshot TTL, C2 P&L once, C3 scan
-- **ST** `Grok` [ST-2047](https://linear.app/simple-with-us/issue/ST-2047/socratictradegrok-ux-improvement-program-waves-a-e-completed-2026-08): UX improvement program Waves A–E — COMPLETED 2026-08-05 (all wave PRs merged to main; auto-deploy)
-- **UM** `Cursor` [UM-884](https://linear.app/simple-with-us/issue/UM-884/cursor-blank-dashboard-skeleton-on-mobiledesktop-2026-07-27-in): Blank dashboard skeleton on mobile+desktop (2026-07-27) — IN PROGRESS
-- **UM** [UM-899](https://linear.app/simple-with-us/issue/UM-899/uptime-usage-monitor-production-is-stale-vs-main): [Uptime] Usage Monitor production is stale vs main
-- **UM** `Grok` [UM-901](https://linear.app/simple-with-us/issue/UM-901/api-usage-monitorgrok-r2-free-tier-70percent-auto-shutoff-fix-2026-08): R2 free-tier 70% auto-shutoff fix (2026-08-03)
-- **UM** `Grok` [UM-905](https://linear.app/simple-with-us/issue/UM-905/api-usage-monitorgrok-docs-r2-primary-not-garage-r2-free-tier-spike): Docs: R2 primary (not Garage) + R2 free-tier spike analysis (2026-08-04) — MERGED PR #916
-- **UM** `Grok` [UM-907](https://linear.app/simple-with-us/issue/UM-907/grok-coolify-agents-rewire-openrouter-ct-receipt-domain-intake-legacy): Coolify agents rewire + OpenRouter CT + receipt domain intake + legacy CF label (2026-08-04) — COMPLETE
-- **UM** `Grok` [UM-909](https://linear.app/simple-with-us/issue/UM-909/grok-deploy-preflight-sqlite-integrity-timeout-120900s-2026-08-04-in): Deploy preflight SQLite integrity timeout 120→900s (2026-08-04) — IN
-- **UM** [UM-910](https://linear.app/simple-with-us/issue/UM-910/uptime-usage-monitor-oracle-origin-readiness-failure): [Uptime] Usage Monitor Oracle origin readiness failure
-- **UM** `Grok` [UM-912](https://linear.app/simple-with-us/issue/UM-912/grok-usage-monitor-local-milestone-a-implementation-2026-08-04-merged): Local Milestone A implementation (2026-08-04) — MERGED PR #946
-
-### Issues opened
-
-- **CT** `Grok` [CT-809](https://linear.app/simple-with-us/issue/CT-809/2026-08-04-grok-in-progress-latency-thorough-fix-agreement-candidate): 2026-08-04 — In Progress — Latency thorough fix (agreement candidate
-- **CT** `Grok` [CT-810](https://linear.app/simple-with-us/issue/CT-810/2026-08-04-grok-completed-code-member-drawer-dual-performance-vs-sandp): 2026-08-04 — COMPLETED (code) — Member drawer dual performance vs S&P
-- **CT** `Grok` [CT-811](https://linear.app/simple-with-us/issue/CT-811/2026-08-04-grok-completed-deployed-member-drawer-dual-performance-vs): 2026-08-04 — COMPLETED + DEPLOYED — Member drawer dual performance vs S&P (PR #1302, 1d435a3a)
-- **CT** `Grok` [CT-812](https://linear.app/simple-with-us/issue/CT-812/2026-08-04-grok-completed-deployed-member-drawer-dual-performance-vs): 2026-08-04 — COMPLETED + DEPLOYED — Member drawer dual performance vs
-- **CT** `Grok` [CT-813](https://linear.app/simple-with-us/issue/CT-813/2026-08-04grok-r2-class-a-hygiene-loader-batch-litestream-5m-storage): [2026-08-04] R2 Class A hygiene (loader batch + litestream 5m + storage cleanup) — COMPLETED
-- **CT** `Grok` [CT-814](https://linear.app/simple-with-us/issue/CT-814/2026-08-04grok-r2-class-a-hygiene-loader-batch-litestream-5m-storage): [2026-08-04] R2 Class A hygiene (loader batch + litestream 5m + storage
-- **CT** `Grok` [CT-815](https://linear.app/simple-with-us/issue/CT-815/2026-08-04-grok-in-progress-concurrent-race-timing-filter-pr-1306): 2026-08-04 — In Progress — Concurrent-race timing filter (PR #1306)
-- **CT** `Grok` [CT-816](https://linear.app/simple-with-us/issue/CT-816/2026-08-04-grok-in-progress-latency-scoreboard-thoroughness-concurrent): 2026-08-04 — In Progress — Latency scoreboard thoroughness. Concurrent
-- **CT** `Grok` [CT-817](https://linear.app/simple-with-us/issue/CT-817/2026-08-04-grok-completed-latency-thorough-overhaul-agreement): 2026-08-04 — COMPLETED — Latency thorough overhaul (agreement candidate mint + preliminary scoreboard + reverse seed)
-- **CT** `Grok` [CT-818](https://linear.app/simple-with-us/issue/CT-818/2026-08-04-grok-completed-latency-thorough-overhaul-agreement): 2026-08-04 — COMPLETED — Latency thorough overhaul (agreement candidate
-- **CT** `Grok` [CT-819](https://linear.app/simple-with-us/issue/CT-819/2026-08-04-grok-completed-latency-scoreboard-thoroughness-1311): 2026-08-04 — COMPLETED — Latency scoreboard thoroughness (#1311)
-- **CT** `Grok` [CT-820](https://linear.app/simple-with-us/issue/CT-820/2026-08-04-grok-completed-latency-scoreboard-thoroughness-1311): 2026-08-04 — COMPLETED — Latency scoreboard thoroughness (#1311)
-- **CT** `Grok` [CT-821](https://linear.app/simple-with-us/issue/CT-821/2026-08-04-grok-completed-latency-scoreboard-thoroughness): 2026-08-04 — COMPLETED — Latency scoreboard thoroughness
-- **CT** `Grok` [CT-822](https://linear.app/simple-with-us/issue/CT-822/2026-08-04-grok-completed-latency-scoreboard-thoroughness-concurrent): 2026-08-04 — COMPLETED — Latency scoreboard thoroughness. Concurrent
-- **CT** `Grok` [CT-823](https://linear.app/simple-with-us/issue/CT-823/2026-08-04-grok-in-progress-latency-match-density-find-more-real): 2026-08-04 — In Progress — Latency match density. Find more real
-- **CT** `Grok` [CT-824](https://linear.app/simple-with-us/issue/CT-824/2026-08-04t0626z-grok): 2026-08-04T06:26Z
-- **CT** `Grok` [CT-825](https://linear.app/simple-with-us/issue/CT-825/2026-08-04t1521z-grok): 2026-08-04T15:21Z
-- **CT** `Grok` [CT-826](https://linear.app/simple-with-us/issue/CT-826/2026-08-04t0646z-grok): 2026-08-04T06:46Z
-- **CT** `Antigravity` [CT-827](https://linear.app/simple-with-us/issue/CT-827/2026-08-04t1758z-ag): 2026-08-04T17:58Z
-- **CT** `Grok` [CT-828](https://linear.app/simple-with-us/issue/CT-828/2026-08-04-grok-completed-latency-match-density-1320-1322): 2026-08-04 — COMPLETED — Latency match density (#1320 + #1322)
-- **CT** `Grok` [CT-829](https://linear.app/simple-with-us/issue/CT-829/2026-08-04-grok-completed-latency-match-density-1320-1322): 2026-08-04 — COMPLETED — Latency match density (#1320 + #1322)
-- **CT** `Grok` [CT-830](https://linear.app/simple-with-us/issue/CT-830/2026-08-04-grok-completed-latency-match-density): 2026-08-04 — COMPLETED — Latency match density
-- **CT** `Grok` [CT-831](https://linear.app/simple-with-us/issue/CT-831/2026-08-04-grok-completed-latency-match-density-find-more-real): 2026-08-04 — COMPLETED — Latency match density. Find more real
-- **CT** `Grok` [CT-832](https://linear.app/simple-with-us/issue/CT-832/2026-08-04-grok-completed-ux-p0-review-fixes-webios-pr-1329-merged): 2026-08-04 — COMPLETED — UX P0 review fixes (web+iOS). PR #1329 merged. Gates: typecheck+test+gitleaks green; iOS simulator build ok. Next: ship.sh
-- **CT** `Grok` [CT-833](https://linear.app/simple-with-us/issue/CT-833/2026-08-04-grok-completed-ux-p0-review-fixes-webios-pr-1329-merged): 2026-08-04 — COMPLETED — UX P0 review fixes (web+iOS). PR #1329 merged
-- **CT** `Grok` [CT-834](https://linear.app/simple-with-us/issue/CT-834/2026-08-04-grok-completed-deployed-resolve-all-open-prs-production): 2026-08-04 — COMPLETED + DEPLOYED — Resolve all open PRs → production
-- **CT** `Grok` [CT-835](https://linear.app/simple-with-us/issue/CT-835/2026-08-04-grok-completed-deployed-resolve-all-open-prs-production): 2026-08-04 — COMPLETED + DEPLOYED — Resolve all open PRs → production
-- **CT** `Grok` [CT-836](https://linear.app/simple-with-us/issue/CT-836/2026-08-04-grok-completed-code-partial-data-density-latency-probe-and): 2026-08-04 — COMPLETED (code) / PARTIAL (data density) — Latency probe & scoreboard diagnosis
-- **CT** `Grok` [CT-837](https://linear.app/simple-with-us/issue/CT-837/2026-08-04-grok-completed-code-partial-data-density-latency-probe-and): 2026-08-04 — COMPLETED (code) / PARTIAL (data density) — Latency probe &
-- **CT** `Grok` [CT-838](https://linear.app/simple-with-us/issue/CT-838/2026-08-03-grok-prices-from-app-b-only-st-bulk-load-dlq-clear): 2026-08-03 — Prices from App B only + ST bulk load + DLQ clear
-- **CT** `Grok` [CT-839](https://linear.app/simple-with-us/issue/CT-839/2026-08-03-grok-prices-from-app-b-only-st-bulk-load-dlq-clear-owner): 2026-08-03 — Prices from App B only + ST bulk load + DLQ clear. Owner
-- **CT** `Grok` `Kimi` [CT-840](https://linear.app/simple-with-us/issue/CT-840/2026-08-03-grok-kimi-takeover-max-plan-cap-mid-flight-ops-complete): 2026-08-03 — takeover (max-plan cap mid-flight) — OPS COMPLETE (partial code land)
-- **CT** `Grok` `Kimi` [CT-841](https://linear.app/simple-with-us/issue/CT-841/2026-08-03-grok-kimi-takeover-max-plan-cap-mid-flight-ops-complete): 2026-08-03 — takeover (max-plan cap mid-flight) — OPS COMPLETE
-- **CT** `Grok` [CT-842](https://linear.app/simple-with-us/issue/CT-842/2026-08-04-grok-completed-deployed-executive-feed-hygiene-pr-1287): 2026-08-04 — COMPLETED + DEPLOYED — Executive feed hygiene (PR #1287, commit be11d14a)
-- **CT** `Grok` [CT-843](https://linear.app/simple-with-us/issue/CT-843/2026-08-04-grok-completed-deployed-executive-feed-hygiene-pr-1287): 2026-08-04 — COMPLETED + DEPLOYED — Executive feed hygiene (PR #1287
-- **CT** `Antigravity` [CT-844](https://linear.app/simple-with-us/issue/CT-844/2026-08-04-ag-completed-fix-save-badge-contrast-and-top-right-cta): 2026-08-04 — COMPLETED — Fix SAVE badge contrast & top-right CTA button text
-- **CT** `Antigravity` [CT-845](https://linear.app/simple-with-us/issue/CT-845/2026-08-04-ag-completed-fix-save-badge-contrast-and-top-right-cta): 2026-08-04 — COMPLETED — Fix SAVE badge contrast & top-right CTA button
-- **CT** `Grok` [CT-846](https://linear.app/simple-with-us/issue/CT-846/2026-08-04t2358z-grok-in-progress-product-labels-buysellexchange-b): 2026-08-04T23:58Z — IN PROGRESS — Product labels Buy/Sell/Exchange (B
-- **CT** `Grok` [CT-847](https://linear.app/simple-with-us/issue/CT-847/2026-08-04-grok-in-progress-ux-wave2-web-lane-branch-grokux-wave2-web): 2026-08-04 — IN PROGRESS — UX wave2 WEB lane. Branch grok/ux-wave2-web
-- **CT** `Grok` [CT-848](https://linear.app/simple-with-us/issue/CT-848/2026-08-05t0102z-grok-in-progress-canonical-txtype-b-buy-storage): 2026-08-05T01:02Z — IN PROGRESS — Canonical txtype B (Buy) storage
-- **CT** `Antigravity` [CT-849](https://linear.app/simple-with-us/issue/CT-849/2026-08-05t0228z-ag-completed-deployed-queues-latency-metrics-ui-copy): 2026-08-05T02:28Z — COMPLETED + DEPLOYED — Queues, Latency metrics, UI copy fixes
-- **CT** `Antigravity` [CT-850](https://linear.app/simple-with-us/issue/CT-850/2026-08-05t0228z-ag-completed-deployed-queues-latency-metrics-ui): 2026-08-05T02:28Z — COMPLETED + DEPLOYED — Queues, Latency metrics, UI
-- **CT** `Antigravity` [CT-851](https://linear.app/simple-with-us/issue/CT-851/2026-08-05t0119z-ag-completed-ux-trends-and-trades-filter-parity): 2026-08-05T01:19Z — COMPLETED — UX Trends & Trades Filter Parity, Header Title & Date Label Fixes
-- **CT** `Antigravity` [CT-852](https://linear.app/simple-with-us/issue/CT-852/2026-08-05t0119z-ag-completed-ux-trends-and-trades-filter-parity): 2026-08-05T01:19Z — COMPLETED — UX Trends & Trades Filter Parity, Header
-- **CT** `Grok` [CT-853](https://linear.app/simple-with-us/issue/CT-853/2026-08-05-grok-completed-deployed-pricing-dollar5dollar50-30d-trial): 2026-08-05 — COMPLETED + DEPLOYED — Pricing $5/$50 + 30d trial, delivery edit, Apple IAP
-- **CT** `Grok` [CT-854](https://linear.app/simple-with-us/issue/CT-854/2026-08-05-grok-completed-deployed-pricing-dollar5dollar50-30d-trial): 2026-08-05 — COMPLETED + DEPLOYED — Pricing $5/$50 + 30d trial, delivery
-- **CT** `Grok` [CT-855](https://linear.app/simple-with-us/issue/CT-855/2026-08-05t0145z-grok-completed-deployed-canonical-txtype-b-buy): 2026-08-05T01:45Z — COMPLETED + DEPLOYED — Canonical txtype B (Buy) storage
-- **CT** `Grok` [CT-856](https://linear.app/simple-with-us/issue/CT-856/2026-08-05t0145z-grok-completed-deployed-canonical-txtype-b-buy): 2026-08-05T01:45Z — COMPLETED + DEPLOYED — Canonical txtype B (Buy)
-- **CT** `Grok` [CT-857](https://linear.app/simple-with-us/issue/CT-857/2026-08-04-grok-completed-ux-wave2-premium-csv-product-ios): 2026-08-04 — COMPLETED — UX wave2 Premium CSV + product + iOS
-- **CT** `Grok` [CT-858](https://linear.app/simple-with-us/issue/CT-858/2026-08-04-grok-completed-ux-wave2-premium-csv-product-ios-pr-1342): 2026-08-04 — COMPLETED — UX wave2 Premium CSV + product + iOS. PR #1342
-- **CT** `Grok` [CT-859](https://linear.app/simple-with-us/issue/CT-859/2026-08-04-grok-completed-ux-wave2-integrate-pr): 2026-08-04 — COMPLETED — UX wave2 integrate PR
-- **CT** `Grok` [CT-860](https://linear.app/simple-with-us/issue/CT-860/2026-08-04-grok-completed-ux-wave2-integrate-pr-branch): 2026-08-04 — COMPLETED — UX wave2 integrate PR. Branch
-- **CT** `Grok` [CT-861](https://linear.app/simple-with-us/issue/CT-861/2026-08-04-grok-completed-sub-lane-ux-wave2-web): 2026-08-04 — COMPLETED (sub-lane) — UX wave2 WEB
-- **CT** `Grok` [CT-862](https://linear.app/simple-with-us/issue/CT-862/2026-08-04-grok-completed-sub-lane-ux-wave2-web-branch): 2026-08-04 — COMPLETED (sub-lane) — UX wave2 WEB. Branch
-- **CT** `Grok` [CT-863](https://linear.app/simple-with-us/issue/CT-863/2026-08-04-grok-completed-sub-lane-premium-csv-api-gate-verify): 2026-08-04 — COMPLETED (sub-lane) — Premium CSV API gate verify
-- **CT** `Grok` [CT-864](https://linear.app/simple-with-us/issue/CT-864/2026-08-04-grok-completed-sub-lane-premium-csv-api-gate-verify-branch): 2026-08-04 — COMPLETED (sub-lane) — Premium CSV API gate verify. Branch
-- **CT** `Grok` [CT-865](https://linear.app/simple-with-us/issue/CT-865/2026-08-05t0020z-grok-completed-deployed-product-labels): 2026-08-05T00:20Z — COMPLETED + DEPLOYED — Product labels Buy/Sell/Exchange (B alias)
-- **CT** `Grok` [CT-866](https://linear.app/simple-with-us/issue/CT-866/2026-08-05t0020z-grok-completed-deployed-product-labels): 2026-08-05T00:20Z — COMPLETED + DEPLOYED — Product labels
-- **CT** `Grok` [CT-867](https://linear.app/simple-with-us/issue/CT-867/2026-08-04-grok-completed-ux-wave2-restart-agent-team): 2026-08-04 — COMPLETED — UX wave2 RESTART (agent team)
-- **CT** `Grok` [CT-868](https://linear.app/simple-with-us/issue/CT-868/2026-08-04-grok-completed-ux-wave2-restart-agent-team-branch): 2026-08-04 — COMPLETED — UX wave2 RESTART (agent team). Branch
-- **CT** `Grok` [CT-869](https://linear.app/simple-with-us/issue/CT-869/2026-08-04-grok-completed-sub-lane-premium-csv-ui): 2026-08-04 — COMPLETED (sub-lane) — Premium CSV UI
-- **CT** `Grok` [CT-870](https://linear.app/simple-with-us/issue/CT-870/2026-08-04-grok-completed-sub-lane-premium-csv-ui-branch): 2026-08-04 — COMPLETED (sub-lane) — Premium CSV UI. Branch
-- **CT** `Grok` [CT-871](https://linear.app/simple-with-us/issue/CT-871/2026-08-04-grok-completed-branch-pushed-no-pr-ux-wave2-ios-lane): 2026-08-04 — COMPLETED (branch pushed, no PR) — UX wave2 iOS lane
-- **CT** `Grok` [CT-872](https://linear.app/simple-with-us/issue/CT-872/2026-08-04-grok-completed-branch-pushed-no-pr-ux-wave2-ios-lane): 2026-08-04 — COMPLETED (branch pushed, no PR) — UX wave2 iOS lane
-- **CT** `Grok` [CT-873](https://linear.app/simple-with-us/issue/CT-873/2026-08-04-grok-completed-ux-wave2-agent-team): 2026-08-04 — COMPLETED — UX wave2 agent team
-- **CT** `Grok` [CT-874](https://linear.app/simple-with-us/issue/CT-874/2026-08-04-grok-completed-ux-wave2-agent-team-branch): 2026-08-04 — COMPLETED — UX wave2 agent team. Branch
-- **CT** `Grok` [CT-875](https://linear.app/simple-with-us/issue/CT-875/2026-08-04-grok-completed-ux-wave2-premium-csv-review-improvements): 2026-08-04 — COMPLETED — UX wave2: Premium CSV + review improvements
-- **CT** `Grok` [CT-876](https://linear.app/simple-with-us/issue/CT-876/2026-08-04-grok-completed-ux-wave2-premium-csv-review-improvements): 2026-08-04 — COMPLETED — UX wave2: Premium CSV + review improvements
-- **ST** `Grok` [ST-1998](https://linear.app/simple-with-us/issue/ST-1998/socratictradegrok-open-pr-drain-docker-slim-deploy-unblock-in-progress): Open PR drain + Docker slim deploy unblock — IN PROGRESS
-- **ST** `Grok` [ST-1999](https://linear.app/simple-with-us/issue/ST-1999/socratictradegrok-open-pr-drain-docker-slim-deploy-unblock-in-progress): Open PR drain + Docker slim deploy unblock — IN PROGRESS
-- **ST** `Grok` [ST-2000](https://linear.app/simple-with-us/issue/ST-2000/socratictradegrok-paper-account-learning-parity-in-learning-review-in): Paper-account learning parity in Learning Review — IN
-- **ST** `Grok` [ST-2001](https://linear.app/simple-with-us/issue/ST-2001/socratictradegrok-congress-filing-date-member-skill-dual-ct): Congress filing-date member skill (dual CT performance) — IN PR 2026-08-04 (PR #2429, branch grok/congress-filing-skill, auto-merge ar
-- **ST** `Grok` [ST-2002](https://linear.app/simple-with-us/issue/ST-2002/socratictradegrok-venue-aligned-quotes-for-tradier-sandbox-in-pr-2026): Venue-aligned quotes for Tradier Sandbox — IN PR 2026-08-04 (PR #2443, branch grok/tradier-sandbox-venue-quotes)
-- **ST** `Grok` [ST-2003](https://linear.app/simple-with-us/issue/ST-2003/socratictradegrok-retire-direct-fmp-quiverquant-unusual-whales-in-pr): Retire direct FMP / QuiverQuant / Unusual Whales — IN PR 2026-08-04 (PR #2398, branch grok/no-direct-fmp-quiver-uw, auto-merge armed)
-- **ST** `Antigravity` [ST-2004](https://linear.app/simple-with-us/issue/ST-2004/socratictradeag-multi-source-quote-cascade-and-staleness-resolution): Multi-Source Quote Cascade & Staleness Resolution — COMPLETED 2026-08-04 (branch agent/antigravity/quote-staleness-cascade)
-- **ST** `Grok` [ST-2005](https://linear.app/simple-with-us/issue/ST-2005/socratictradegrok-ux-expert-panel-run-once-single-primary-pr-a6-in): UX expert panel + Run once single primary (PR-A6) — IN PROGRESS 2026-08-04 (branch grok/ux-expert-review-dup-run-once)
-- **ST** `Grok` [ST-2006](https://linear.app/simple-with-us/issue/ST-2006/socratictradegrok-ux-pr-c1c2-snapshot-ttl-cache-calculatepnl-once-in): UX PR-C1+C2 snapshot TTL cache + calculatePnl once — IN PR 2026-08-04 (PR #2420, branch grok/ux-c-snapshot-pnl, auto-merge armed)
-- **ST** `Antigravity` [ST-2007](https://linear.app/simple-with-us/issue/ST-2007/socratictradeag-full-bleed-pure-white-app-icon-assets-completed-2026): Full-Bleed Pure White App Icon Assets — COMPLETED 2026-08-04 (branch agent/antigravity)
-- **ST** `Grok` [ST-2008](https://linear.app/simple-with-us/issue/ST-2008/socratictradegrok-ux-expert-panel-kill-duplicate-run-once-webios): UX expert panel: kill duplicate Run once + web/iOS polish — PLANNED 2026-08-04 (branch grok/ux-expert-review-dup-run-once)
-- **ST** `Grok` [ST-2009](https://linear.app/simple-with-us/issue/ST-2009/socratictradegrok-ios-sign-in-constraint-sse-events-fix-in-pr-2026-08): iOS Sign-In constraint + SSE events fix — IN PR 2026-08-04 (PR #2445, branch grok/ios-constraint-and-sse-fix, auto-merge armed)
-- **ST** `Grok` [ST-2010](https://linear.app/simple-with-us/issue/ST-2010/socratictradegrok-ux-pr-b1-plain-language-nav-labels-in-pr-2026-08-04): UX PR-B1 plain-language nav labels — IN PR 2026-08-04 (PR #2413, branch grok/ux-b1-plain-nav, auto-merge armed)
-- **ST** `Grok` [ST-2011](https://linear.app/simple-with-us/issue/ST-2011/socratictradegrok-ux-pr-a2-approval-card-progressive-disclosure-sticky): UX PR-A2 approval card progressive disclosure + sticky mobile CTAs — IN PR 2026-08-04 (PR #2414, branch grok/ux-a2-approval-density, s
-- **ST** `Grok` [ST-2012](https://linear.app/simple-with-us/issue/ST-2012/socratictradegrok-ux-pr-a4-pr-a5-guardrails-advanced-collapsed-pwa): UX PR-A4 + PR-A5 Guardrails Advanced collapsed + PWA Proposals noun — IN PR 2026-08-04 (PR #2411, branch grok/ux-a4-a5-quick, auto-mer
-- **ST** `Grok` [ST-2013](https://linear.app/simple-with-us/issue/ST-2013/socratictradegrok-retire-direct-fmp-quiverquant-unusual-whales-in-pr): Retire direct FMP / QuiverQuant / Unusual Whales — IN PR 2026-08-04 (PR #2398, branch grok/no-direct-fmp-quiver-uw, auto-merge armed)
-- **ST** `Grok` [ST-2014](https://linear.app/simple-with-us/issue/ST-2014/socratictradegrok-ux-improvement-program-web-pwa-ios-in-progress): UX improvement program (web + PWA + iOS) — IN PROGRESS
-- **ST** [ST-2015](https://linear.app/simple-with-us/issue/ST-2015/socratictrade-ux-pr-a1-honest-run-skip-statuses-in-ui-planned): UX PR-A1 honest run skip statuses in UI — PLANNED
-- **ST** [ST-2016](https://linear.app/simple-with-us/issue/ST-2016/socratictrade-ux-pr-a2-approval-card-progressive-disclosure-sticky): UX PR-A2 approval card progressive disclosure + sticky mobile
-- **ST** [ST-2017](https://linear.app/simple-with-us/issue/ST-2017/socratictrade-ux-pr-a3-first-run-readiness-checklist-hero-planned): UX PR-A3 first-run readiness checklist hero — PLANNED
-- **ST** [ST-2018](https://linear.app/simple-with-us/issue/ST-2018/socratictrade-ux-pr-a4-guardrails-advanced-closed-by-default-planned): UX PR-A4 Guardrails Advanced closed by default — PLANNED
-- **ST** [ST-2019](https://linear.app/simple-with-us/issue/ST-2019/socratictrade-ux-pr-a5-cross-surface-noun-pass-proposals-not-approvals): UX PR-A5 cross-surface noun pass (Proposals not Approvals on
-- **ST** [ST-2020](https://linear.app/simple-with-us/issue/ST-2020/socratictrade-ux-wave-b-ia-plain-nav-labels-autonomy-panel): UX Wave B IA (plain nav labels, Autonomy panel
-- **ST** [ST-2021](https://linear.app/simple-with-us/issue/ST-2021/socratictrade-ux-wave-c-perceived-speed-snapshot-ttl-cache-pandl-once): UX Wave C perceived speed (snapshot TTL cache, P&L once, scan
-- **ST** [ST-2022](https://linear.app/simple-with-us/issue/ST-2022/socratictrade-ux-wave-d-mobileios-parity-brand-teal-home-checklist): UX Wave D mobile/iOS parity (brand teal, Home checklist
-- **ST** `Grok` [ST-2023](https://linear.app/simple-with-us/issue/ST-2023/socratictradegrok-ux-program-restart-implementer-blitz-in-progress): UX program RESTART implementer blitz — IN PROGRESS 2026-08-04 (orchestrator ~/apps/trading- , 10 parallel worktree agents)
-- **ST** `Grok` [ST-2024](https://linear.app/simple-with-us/issue/ST-2024/socratictradegrok-ux-program-restart-implementer-blitz-in-progress): UX program RESTART implementer blitz — IN PROGRESS
-- **ST** `Grok` [ST-2025](https://linear.app/simple-with-us/issue/ST-2025/socratictradegrok-ux-pr-a4-pr-a5-guardrails-advanced-collapsed-pwa): UX PR-A4 + PR-A5 Guardrails Advanced collapsed + PWA
-- **ST** `Grok` [ST-2026](https://linear.app/simple-with-us/issue/ST-2026/socratictradegrok-ux-wave-d-mobileios-parity-brand-teal-home-checklist): UX Wave D mobile/iOS parity (brand teal, Home checklist
-- **ST** `Grok` [ST-2027](https://linear.app/simple-with-us/issue/ST-2027/socratictradegrok-ux-b3e2e3-polish-in-progress-2026-08-04-branch): UX B3+E2+E3 polish — IN PROGRESS 2026-08-04 (branch
-- **ST** `Grok` [ST-2028](https://linear.app/simple-with-us/issue/ST-2028/socratictradegrok-ux-pr-a3-first-run-readiness-checklist-hero-in-pr): UX PR-A3 first-run readiness checklist hero — IN PR
-- **ST** `Grok` [ST-2029](https://linear.app/simple-with-us/issue/ST-2029/socratictradegrok-ux-pr-a2-approval-card-progressive-disclosure-sticky): UX PR-A2 approval card progressive disclosure + sticky
-- **ST** `Grok` [ST-2030](https://linear.app/simple-with-us/issue/ST-2030/socratictradegrok-ux-wave-d-mobileios-parity-brand-teal-home-checklist): UX Wave D mobile/iOS parity (brand teal, Home checklist
-- **ST** `Grok` [ST-2031](https://linear.app/simple-with-us/issue/ST-2031/socratictradegrok-quote-cascade-freshness-stalelimit-never-block-in): Quote cascade freshness + stale→limit never block — IN PROGRESS 2026-08-04
-- **ST** `Grok` [ST-2032](https://linear.app/simple-with-us/issue/ST-2032/socratictradegrok-quote-cascade-freshness-stalelimit-never-block-in): Quote cascade freshness + stale→limit never block — IN
-- **ST** `Grok` [ST-2033](https://linear.app/simple-with-us/issue/ST-2033/socratictradegrok-ios-tab-rename-coach-insights-in-progress-2026-08-04): iOS tab rename Coach → Insights — IN PROGRESS 2026-08-04
-- **ST** `Grok` [ST-2034](https://linear.app/simple-with-us/issue/ST-2034/socratictradegrok-ux-wave-b-ia-plain-nav-labels-autonomy-panel): UX Wave B IA (plain nav labels, Autonomy panel, Settings
-- **ST** [ST-2035](https://linear.app/simple-with-us/issue/ST-2035/socratictrade-ux-wave-b-ia-plain-nav-labels-autonomy-panel): UX Wave B IA (plain nav labels, Autonomy panel
-- **ST** `Grok` [ST-2036](https://linear.app/simple-with-us/issue/ST-2036/socratictradegrok-ux-wave-c-speed-c1-snapshot-ttl-c2-pandl-once-c3): UX Wave C speed (C1 snapshot TTL, C2 P&L once, C3 scan
-- **ST** `Grok` [ST-2037](https://linear.app/simple-with-us/issue/ST-2037/socratictradegrok-ux-improvement-program-web-pwa-ios-completed): UX improvement program (web + PWA + iOS) — COMPLETED
-- **ST** `Grok` [ST-2038](https://linear.app/simple-with-us/issue/ST-2038/socratictradegrok-ux-pr-a1-honest-run-skip-statuses-in-ui-in-pr-2026): UX PR-A1 honest run skip statuses in UI — IN PR 2026-08-04 (PR #2418, branch grok/ux-a1-honest-skips, auto-merge armed)
-- **ST** `Grok` [ST-2039](https://linear.app/simple-with-us/issue/ST-2039/socratictradegrok-ux-pr-a1-honest-run-skip-statuses-in-ui-in-pr): UX PR-A1 honest run skip statuses in UI — IN PR
-- **ST** [ST-2040](https://linear.app/simple-with-us/issue/ST-2040/socratictrade-ux-pr-a5-cross-surface-noun-pass-completed-2026-08-05-pr): UX PR-A5 cross-surface noun pass — COMPLETED 2026-08-05 (PR
-- **ST** `Grok` [ST-2041](https://linear.app/simple-with-us/issue/ST-2041/socratictradegrok-ux-wave-b-ia-completed-2026-08-05-pr-2425-b1-2413): UX Wave B IA — COMPLETED 2026-08-05 (PR #2425 / B1 #2413) (plain nav labels, Autonomy panel, Settings TOC) — IN PR 2026-08-04 (PR #242
-- **ST** `Grok` [ST-2042](https://linear.app/simple-with-us/issue/ST-2042/socratictradegrok-ux-wave-b-ia-completed-2026-08-05-pr-2425-b1): UX Wave B IA — COMPLETED 2026-08-05 (PR #2425 / B1
-- **ST** `Grok` [ST-2043](https://linear.app/simple-with-us/issue/ST-2043/socratictradegrok-ux-wave-c-speed-completed-2026-08-05-pr-2423-c1): UX Wave C speed — COMPLETED 2026-08-05 (PR #2423) (C1 snapshot TTL, C2 P&L once, C3 scan virtuoso, C4 React.memo) — IN PR 2026-08-04 (
-- **ST** `Grok` [ST-2044](https://linear.app/simple-with-us/issue/ST-2044/socratictradegrok-ux-wave-c-speed-completed-2026-08-05-pr-2423-c1): UX Wave C speed — COMPLETED 2026-08-05 (PR #2423) (C1
-- **ST** [ST-2045](https://linear.app/simple-with-us/issue/ST-2045/socratictrade-ux-wave-d-mobileios-parity-completed-2026-08-05-pr): UX Wave D mobile/iOS parity — COMPLETED 2026-08-05 (PR
-- **ST** [ST-2046](https://linear.app/simple-with-us/issue/ST-2046/socratictrade-ux-wave-c-perceived-speed-completed-2026-08-05-pr-2423): UX Wave C perceived speed — COMPLETED 2026-08-05 (PR #2423)
-- **ST** `Grok` [ST-2047](https://linear.app/simple-with-us/issue/ST-2047/socratictradegrok-ux-improvement-program-waves-a-e-completed-2026-08): UX improvement program Waves A–E — COMPLETED 2026-08-05 (all wave PRs merged to main; auto-deploy)
-- **ST** `Grok` [ST-2048](https://linear.app/simple-with-us/issue/ST-2048/socratictradegrok-ux-improvement-program-waves-a-e-completed-2026-08): UX improvement program Waves A–E — COMPLETED 2026-08-05
-- **UM** `Grok` [UM-907](https://linear.app/simple-with-us/issue/UM-907/grok-coolify-agents-rewire-openrouter-ct-receipt-domain-intake-legacy): Coolify agents rewire + OpenRouter CT + receipt domain intake + legacy CF label (2026-08-04) — COMPLETE
-- **UM** `Grok` [UM-908](https://linear.app/simple-with-us/issue/UM-908/grok-coolify-agents-rewire-openrouter-ct-receipt-domain-intake-legacy): Coolify agents rewire + OpenRouter CT + receipt domain intake + legacy
-- **UM** `Grok` [UM-909](https://linear.app/simple-with-us/issue/UM-909/grok-deploy-preflight-sqlite-integrity-timeout-120900s-2026-08-04-in): Deploy preflight SQLite integrity timeout 120→900s (2026-08-04) — IN
-- **UM** [UM-910](https://linear.app/simple-with-us/issue/UM-910/uptime-usage-monitor-oracle-origin-readiness-failure): [Uptime] Usage Monitor Oracle origin readiness failure
-- **UM** `Grok` [UM-911](https://linear.app/simple-with-us/issue/UM-911/grok-dual-ios-apps-usagemonitor-live-sync-usagemonitorlocal-on-device): Dual iOS apps: UsageMonitor (live sync) + UsageMonitorLocal (on-device) (2026-08-04) — IN PR #942
-- **UM** `Grok` [UM-912](https://linear.app/simple-with-us/issue/UM-912/grok-usage-monitor-local-milestone-a-implementation-2026-08-04-merged): Local Milestone A implementation (2026-08-04) — MERGED PR #946
