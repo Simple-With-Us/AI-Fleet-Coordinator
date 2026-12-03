@@ -7,7 +7,7 @@ Values are never printed or logged.
 Run your own: set QDRANT_URL, QDRANT_API_KEY, TEI_URL, TEI_API_KEY and
 QDRANT_FLEET_COLLECTION in the environment and nothing else is needed -- no Infisical, no
 credentials file, no code edits.  Everything Infisical-shaped is a default that the
-environment overrides: FLEET_RAG_INFISICAL_API, FLEET_RAG_INFISICAL_PROJECT,
+environment overrides: FLEET_RAG_INFISICAL_PROJECT,
 FLEET_RAG_INFISICAL_ENV and FLEET_RAG_HANDOFF_FILE (an explicit KEY=value file of your own;
 there is no default file).
 
@@ -211,8 +211,16 @@ def _host(url: str) -> str:
 
 
 def infisical_api() -> str:
-    """Infisical API base.  FLEET_RAG_INFISICAL_API overrides it (self-hosted Infisical)."""
-    return (os.environ.get("FLEET_RAG_INFISICAL_API") or INFISICAL_API).rstrip("/")
+    """Infisical API base, pinned to the shared client's default (AFC-881).
+
+    No environment name moves it:  a bearer-token read must never be redirected
+    to another origin by FLEET_RAG_INFISICAL_API or any other ambient value.
+    The shared client's own default is the only base, read at call time so
+    this reader and the shared client can never disagree about it.
+    """
+    import fleet_infisical as secrets
+
+    return secrets.API_BASE.rstrip("/")
 
 
 def infisical_project() -> str:
