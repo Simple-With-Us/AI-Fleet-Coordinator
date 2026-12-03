@@ -44,6 +44,12 @@ class RepoAdminVerbs(unittest.TestCase):
             if write and action != "wf_repo_delete":
                 self.assertIn(action, _REAPPLY_STATE_ACTIONS)
 
+    def test_every_repo_admin_verb_is_a_known_policy_action(self):
+        from git_relay.policy import SeatPolicy
+
+        for action in REPO_ADMIN_SPECS:
+            self.assertIn(action, SeatPolicy.ALL_ACTIONS)
+
     def test_update_sends_only_named_fields_and_verifies(self):
         c, out = run(
             "wf_repo_update",
