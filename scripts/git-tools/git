@@ -2786,12 +2786,16 @@ def _push_tree_blobs(repo_dir: str, tree: str, cache: dict) -> frozenset:
     return cache[tree]
 
 
-def _push_tree_files(repo_dir: str, base_tree: str, tree: str, remote_blobs, bearer: str) -> tuple[list, list]:
+def _push_tree_files(repo: str, repo_dir: str, base_tree: str, tree: str, remote_blobs, bearer: str) -> tuple[list, list]:
     """What gr_wf_git_tree_create must do to `base_tree` to make `tree`, and every reason it cannot.
 
     A file whose blob the remote already has (it is in the base tree, or an earlier commit of this push sent
     it) is named by sha and its content is not sent again.  Nothing here is sent:  the reasons are collected
-    for every commit first, so a push that cannot finish does not start."""
+    for every commit first, so a push that cannot finish does not start.
+
+    `repo` is the owner/name this push writes to, and it is part of the file's
+    identity for the scan:  a reviewed fixture and an inline override are
+    granted for one exact repository, path and content."""
     files, reasons = [], []
     for status, old_mode, mode, blob, raw_path in _push_diff(repo_dir, base_tree, tree):
         try:
@@ -2858,7 +2862,20 @@ def _push_tree_files(repo_dir: str, base_tree: str, tree: str, remote_blobs, bea
         if known:
             files.append({"path": path, "mode": mode, "sha": blob, "size": size, "wire": 0})
             continue
-        if _scanner().scan(text, known=[bearer] if bearer else []) is not None:
+        # The same file-aware scan the relay's own publication gate uses:  a
+        # source expression, a reviewed fixture and an inline `scan:allow`
+        # marker are all read the same way here and there, so this client
+        # refuses nothing the relay would admit.  Every loaded credential and
+        # every dedicated shape still refuses, and the raw scan stays the
+        # fallback for a scanner copy without the file-aware entry point.
+        scanner = _scanner()
+        file_scan = getattr(scanner, "scan_file", None)
+        finding = (
+            file_scan(repo, path, text, known=[bearer] if bearer else [])
+            if callable(file_scan)
+            else scanner.scan(text, known=[bearer] if bearer else [])
+        )
+        if finding is not None:
             # The path only:  never the content, the match or the kind of secret.
             reasons.append(f"{shown} was flagged by the secret scan (content not shown).  " + SCAN_ALLOW_HINT.replace("send it again", "push again"))
             continue
@@ -2917,7 +2934,7 @@ def _push_batches(files: list) -> list[tuple[list, bool]]:
     return _push_pack(files)
 
 
-def _push_plan_commit(repo_dir: str, info: dict, parent_trees: list, remote_trees: set, sent_blobs: set, bearer: str, cache: dict) -> dict:
+def _push_plan_commit(repo: str, repo_dir: str, info: dict, parent_trees: list, remote_trees: set, sent_blobs: set, bearer: str, cache: dict) -> dict:
     """How one local commit is rebuilt, or why it cannot be.  Nothing is sent here."""
     reasons = []
     if not info["parents"]:
@@ -2940,7 +2957,7 @@ def _push_plan_commit(repo_dir: str, info: dict, parent_trees: list, remote_tree
     best = None
     for base in dict.fromkeys(parent_trees):
         remote_blobs = _push_tree_blobs(repo_dir, base, cache) | sent_blobs
-        files, why = _push_tree_files(repo_dir, base, info["tree"], remote_blobs, bearer)
+        files, why = _push_tree_files(repo, repo_dir, base, info["tree"], remote_blobs, bearer)
         rank = (len(why), len(files))
         if best is None or rank < best[0]:
             best = (rank, base, files, why)
@@ -3319,7 +3336,7 @@ def cmd_push(tools: dict, a, bearer: str, seat: str, deadline: float) -> int:
             tree = needed[parent]["tree"] if parent in needed else _push_read_commit(repo_dir, parent)["tree"]
             parent_trees.append(tree)
             remote_trees.add(tree)
-        plan = _push_plan_commit(repo_dir, info, parent_trees, remote_trees, frozenset(sent_blobs), bearer, cache)
+        plan = _push_plan_commit(repo, repo_dir, info, parent_trees, remote_trees, frozenset(sent_blobs), bearer, cache)
         plans[sha] = plan
         # The short sha only.  A commit's subject is part of its message, and a message is what the secret
         # scan may have just flagged:  no refusal, context or progress line on stderr ever carries one.
