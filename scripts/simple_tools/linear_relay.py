@@ -2614,7 +2614,12 @@ class RelayWorker:
                     entry["refreshed"] = time.strftime("%b %d %H:%M UTC", time.gmtime(self.clock()))
             if entry.get("dirty"):
                 entry["last_edit"] = 0.0  # asked for: the next flush is not batched
-            self._mark_caught_up(key)  # the topic was just read whole, as a catch-up reads it
+            if complete:
+                self._mark_caught_up(key)  # the read reached the end of the topic
+            else:
+                # The read stopped short:  the gap stays for the catch-up, as a repair
+                # read that did not reach the end settles nothing (Kody, PR 2807).
+                self._forget_catch_up(key)
             rendered += 1
         for key in self.ledger.archived_for(sid, topic_digest(topic)):
             issue = split_key(key)[0]
@@ -2628,9 +2633,22 @@ class RelayWorker:
                 continue
             if not read:
                 continue  # nothing to re-render from: the record and the comment stay
+            if not any(
+                message.get("malformed") is not True
+                and str(message.get("sender_email", "")).lower() != self.own_email
+                for message in read
+            ):
+                # Nothing recordable was read:  the archived record and the frozen
+                # comment stay as they are, so the next message restores the entry
+                # instead of building a second standing comment (Kody, PR 2807).
+                continue
             entry = self._restore(key, issue, sid, self.stream_names.get(sid, ""), topic)
             if entry is None:
                 continue
+            # The restore moved the record out of the archive into the live table, so
+            # the ledger changed even when the read holds nothing recordable:  say so
+            # now, not only when a comment is rendered (Kody, PR 2807).
+            self.ledger.mark_dirty()
             for message in read:
                 self._append_history(entry, message)
             if not entry["links"]:
