@@ -851,6 +851,7 @@ class NightlyJobTests(unittest.TestCase):
         self.assertIn("02:30:00 America/Chicago", timer)
         self.assertIn("Persistent=true", timer)
         self.assertIn("FLEET_RAG_NIGHTLY=0", example)
+        self.assertIn("FLEET_RAG_QDRANT_SNAPSHOT_VOLUME=/var/lib/docker/volumes/", example)
         self.assertNotIn(".secrets/", example)
         self.assertIn("# FLEET_RECALL_INFISICAL_TOKEN_FILE=", example)
         self.assertNotIn("systemctl enable", example)
