@@ -121,5 +121,78 @@ class SimpleToolsRows(unittest.TestCase):
         self.assertIn("live seat KIMI (", errors[0])
 
 
+class PublicActivityCompleteness(unittest.TestCase):
+    """OPS-131: the completeness check is anchored to fleet-apps.json, not to PUBLIC_REPOS itself."""
+
+    def test_every_registry_app_is_published_or_explicitly_excluded(self) -> None:
+        data = reg.load()
+        self.assertEqual(
+            reg.public_activity_errors(data["apps"], reg.PUBLIC_REPOS),
+            [],
+        )
+
+    def test_dealdex_and_personal_site_are_in_the_digest_set(self) -> None:
+        # The two apps OPS-131 lost: both must be in the generators' default set.
+        self.assertIn("DealDex", reg.PUBLIC_REPOS)
+        self.assertIn("Personal-Site", reg.PUBLIC_REPOS)
+        apps = [
+            {"repo": "DealDex", "acronym": "DD"},
+            {"repo": "Personal-Site", "acronym": "PS"},
+        ]
+        self.assertEqual(reg.public_activity_errors(apps, reg.PUBLIC_REPOS), [])
+
+    def test_a_registry_app_dropped_from_public_repos_fails_loudly(self) -> None:
+        apps = [
+            {"repo": "DealDex", "acronym": "DD"},
+            {"repo": "Personal-Site", "acronym": "PS"},
+        ]
+        shrunk = tuple(r for r in reg.PUBLIC_REPOS if r != "DealDex")
+        errors = reg.public_activity_errors(apps, shrunk)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("DealDex", errors[0])
+        self.assertIn("silently", errors[0])
+
+    def test_an_exclusion_must_be_current_reasoned_and_not_published(self) -> None:
+        apps = [{"repo": "DealDex", "acronym": "DD"}]
+        stale = reg.public_activity_errors(
+            apps, reg.PUBLIC_REPOS, {"GhostRepo": "no longer in the registry"}
+        )
+        self.assertTrue(any("GhostRepo" in e and "stale" in e for e in stale))
+        both = reg.public_activity_errors(
+            apps, reg.PUBLIC_REPOS, {"DealDex": "also published"}
+        )
+        self.assertTrue(any("both" in e for e in both))
+        mute = reg.public_activity_errors(apps, (), {"DealDex": "  "})
+        self.assertTrue(any("no reason" in e for e in mute))
+        ok = reg.public_activity_errors(
+            apps, (), {"DealDex": "private repo; never published"}
+        )
+        self.assertEqual(ok, [])
+
+    def test_workflow_override_cannot_shrink_the_digest_set_silently(self) -> None:
+        full = ",".join(reg.PUBLIC_REPOS)
+        self.assertEqual(
+            reg.workflow_fleet_repos_errors("wf.yml", f"FLEET_REPOS: {full}\n", reg.PUBLIC_REPOS),
+            [],
+        )
+        self.assertEqual(
+            reg.workflow_fleet_repos_errors(
+                "wf.yml", f'FLEET_REPOS: "{full}"\n', reg.PUBLIC_REPOS
+            ),
+            [],
+        )
+        self.assertEqual(
+            reg.workflow_fleet_repos_errors("wf.yml", "FLEET_OWNER: Simple-With-Us\n", reg.PUBLIC_REPOS),
+            [],
+        )
+        shrunk = ",".join(r for r in reg.PUBLIC_REPOS if r not in ("DealDex", "Personal-Site"))
+        errors = reg.workflow_fleet_repos_errors(
+            "wf.yml", f"FLEET_REPOS: {shrunk}\n", reg.PUBLIC_REPOS
+        )
+        self.assertEqual(
+            errors, ["wf.yml FLEET_REPOS must match verified public allowlist"]
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
