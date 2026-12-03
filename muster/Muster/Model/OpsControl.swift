@@ -2680,10 +2680,11 @@ final class OpsController: ObservableObject {
                 self.phase = .finished(action, outcome)
             }
             self.latestFleetCLIUpdateOutcome = outcome
-            if outcome.kind != .submitted || outcome.executionState == "expired" {
+            let settled = outcome.kind != .submitted || outcome.executionState == "expired"
+            if settled {
                 self.pendingUpdate = nil
             }
-            if outcome.kind != .submitted {
+            if settled {
                 self.record(pending.action, result: outcome.kind.rawValue, runID: OpsController.makeRunID(),
                             outcome: outcome, extra: ["recheck": "true"])
                 self.lastCompletedAction = pending.action
