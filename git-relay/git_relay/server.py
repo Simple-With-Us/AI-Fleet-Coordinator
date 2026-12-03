@@ -1114,6 +1114,8 @@ _REAPPLY_STATE_ACTIONS = frozenset(
         "wf_org_hook_ping",
         "wf_deploy_key_add",
         "wf_repo_update",
+        "wf_ruleset_enforcement_set",
+        "wf_org_ruleset_enforcement_set",
         "wf_repo_topics_set",
         "wf_deploy_key_delete",
         "wf_environment_put",
@@ -1189,6 +1191,8 @@ _WORKFLOW_AUDIT_SCALARS = (
     "release_id",
     "asset_id",
     "workflow_id",
+    "ruleset_id",
+    "enforcement",
     "artifact_id",
     "per_page",
     "page",
@@ -1349,8 +1353,7 @@ def _app_dispatch(self, seat: str, action: str, args: dict, repo: str) -> dict:
             "expires_in_seconds": max(0, int(expiry - time.time())),
         }
     if action == "create_repo":
-        # Not the seat mint ceiling.  organization_administration and administration
-        # writes stay rejected by token_for; this path mints the fixed pair and
+        # Not the seat mint ceiling.  This path mints the fixed pair and
         # revokes it before returning.
         if app_slug != seat:
             raise PolicyDenied("own App required")
