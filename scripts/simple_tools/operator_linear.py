@@ -61,6 +61,14 @@ rulings (2026-10-21 and 2026-10-23), with the keying stated exactly as the owner
     keeps its gap until then;  a read that fails is logged and tried again a minute or
     more later, from a point kept in memory only, so a restart before then loses that
     gap;  and a catch-up still open after 1000 further messages gives up, in the log.
+  - A silent topic can be re-rendered on demand (AFC-916).  Every path above waits for
+    the topic's next message, so a topic that never speaks again keeps a frozen mirror
+    even after its entry was pruned to the archive.  The engine's rerender_topic asks
+    the worker for the bounded repair instead:  the one topic is re-read from Zulip,
+    a live entry is re-rendered (and any message the read holds that is newer than
+    the newest it has recorded is recorded), an archived entry is restored and refilled as its next message
+    would restore it, and the standing comment is edited unbatched.  A topic whose
+    history cannot be read keeps its record and its frozen comment.
 
 What is different from the standalone relay:
 
@@ -574,6 +582,26 @@ class OperatorLinearComments:
             if client is not None:
                 self._client = client
             self.worker.set_public_streams(None)
+
+    def rerender_topic(self, client: ZulipClient | None, stream_id: int, topic: str) -> int:
+        """Re-render one topic's standing comments on demand (AFC-916): the worker's
+        rerender_topic under this engine's lock and cycle, then a tick, so a silent
+        topic's frozen mirror — a live entry, or one pruned to the ledger's archive —
+        is re-read from Zulip and edited without waiting for the topic's next message.
+        Returns how many standing comments were re-rendered; 0 when the engine is
+        stopped or nothing could be read."""
+        with self._lock:
+            if self.stopped is not None:
+                return 0
+            self._ensure_streams(client)
+            try:
+                self.worker.start_cycle()
+                rendered = self.worker.rerender_topic(stream_id, topic)
+                self.worker.tick()
+            except SystemExit as exc:
+                self._stop(exc)
+                return 0
+            return rendered
 
     def queue_registered(self) -> None:
         """A seat's event queue registered again (the daemon's connect, after a restart, an

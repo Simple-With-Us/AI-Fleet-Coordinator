@@ -20,6 +20,9 @@ These tests pin the behaviour the owner ruled on and the findings Echo's reviewe
   - a restart catches up (AFC-821): given the reader for it, a standing entry records the messages
     its topic got while the worker was not running, or not receiving it, once each, before the
     live one, and a read cut short or failed is continued by a later message;
+  - a silent topic's mirror can be re-rendered on demand (AFC-916): rerender_topic re-reads
+    the topic and re-renders its standing comments — restoring an archived entry as its
+    next message would — with no new message, and a second ask with nothing new is a no-op;
   - a Zulip field that carries anything credential-shaped is withheld whole;
   - a missing issue is not an auth failure, a transient error is retried while a not-found is
     not, and an error never carries the response body or the token.
@@ -3079,6 +3082,139 @@ class ReadablePostTests(WorkerCase):
         with mock.patch.object(lr, "REFRESH_PER_CYCLE", 2):
             self.w.tick()
         self.assertEqual(self.topic.whole_calls, 1)  # one read for the topic, not one an entry
+
+
+class RerenderTopicTests(WorkerCase):
+    """AFC-916, the on-demand re-render.  Every other path waits for a topic's next
+    message, so a silent topic's mirror stayed frozen — worst when its entry had been
+    pruned to the archive, where no path at all could reach it.  rerender_topic re-reads
+    the one topic and re-renders its standing comments without a new message."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.w = self.worker(history=self.topic.whole, history_since=self.topic.since)
+
+    def test_a_silent_topics_archived_mirror_is_rerendered_on_demand(self) -> None:
+        self.topic.messages = [past(1, "this is AFC-1")]
+        self.w.handle_event(message(1, "AFC-1 relay", "this is AFC-1"))
+        self.prune()
+        self.assertEqual(self.led.entries, {})
+        self.assertEqual(len(self.led.archive), 1)
+        # The topic stays silent: its first post is edited in Zulip and a second post
+        # lands in it, and no message ever reaches the worker again.
+        self.topic.messages = [past(1, "this is AFC-1, edited"), past(2, "said while silent")]
+        self.t[0] += 60
+        self.assertEqual(self.w.rerender_topic(5, "AFC-1 relay"), 1)
+        self.w.tick()
+        self.assertEqual(self.lin.create_calls, 1)  # no second comment
+        self.assertEqual([cid for cid, _body in self.lin.updated], ["c1"])  # the old one
+        body = self.lin.updated[0][1]
+        self.assertEqual(first_line(body), lr.marker_for("AFC-1", 1))
+        self.assertIn("this is AFC-1, edited", body)  # the changed source, picked up
+        self.assertIn("said while silent", body)
+        self.assertIn("Re-rendered from Zulip on", body)  # the comment says it was frozen
+        self.assertEqual(self.led.archive, {})  # the record left the archive with the entry
+        entry = self.led.entries[self.key("AFC-1", 5, "AFC-1 relay")]
+        self.assertEqual(entry["seen"], [1, 2])
+
+    def test_a_live_mirror_picks_up_an_edited_post_without_waiting_out_the_batch(self) -> None:
+        self.topic.messages = [past(1, "hello"), past(2, "again")]
+        self.w.handle_event(message(1, "AFC-1 relay", "hello"))
+        self.w.handle_event(message(2, "AFC-1 relay", "again"))
+        self.topic.messages = [past(1, "hello, edited in Zulip"), past(2, "again")]
+        self.t[0] += 60  # inside EDIT_INTERVAL since the create: a plain tick edits nothing
+        self.assertEqual(self.w.rerender_topic(5, "AFC-1 relay"), 1)
+        self.w.tick()
+        self.assertEqual([cid for cid, _body in self.lin.updated], ["c1"])
+        self.assertIn("hello, edited in Zulip", self.lin.updated[0][1])
+        self.assertIn("Re-rendered from Zulip on", self.lin.updated[0][1])
+
+    def test_a_current_mirror_and_its_neighbours_are_unaffected(self) -> None:
+        self.topic.topics = {
+            "AFC-1 relay": [past(1, "hello")],
+            "OPS-9 other": [past(1, "hello")],
+        }
+        self.w.handle_event(message(1, "AFC-1 relay", "hello"))
+        self.w.handle_event(message(1, "OPS-9 other", "hello", stream_id=5))
+        other_before = json.dumps(
+            self.led.entries[self.key("OPS-9", 5, "OPS-9 other")], sort_keys=True
+        )
+        self.t[0] += 60
+        # Nothing in Zulip changed: the ask is answered, and no comment is edited.
+        self.assertEqual(self.w.rerender_topic(5, "AFC-1 relay"), 1)
+        self.w.tick()
+        self.assertEqual(self.lin.updated, [])
+        self.assertEqual(self.lin.create_calls, 2)
+        self.assertEqual(
+            json.dumps(self.led.entries[self.key("OPS-9", 5, "OPS-9 other")], sort_keys=True),
+            other_before,
+        )
+
+    def test_a_second_rerender_with_nothing_new_writes_no_second_edit(self) -> None:
+        self.topic.messages = [past(1, "this is AFC-1")]
+        self.w.handle_event(message(1, "AFC-1 relay", "this is AFC-1"))
+        self.prune()
+        self.topic.messages = [past(1, "this is AFC-1, edited"), past(2, "said while silent")]
+        self.t[0] += 60
+        self.assertEqual(self.w.rerender_topic(5, "AFC-1 relay"), 1)
+        self.w.tick()
+        self.assertEqual(len(self.lin.updated), 1)
+        first_body = self.lin.updated[0][1]
+        self.t[0] += 60
+        self.assertEqual(self.w.rerender_topic(5, "AFC-1 relay"), 1)
+        self.w.tick()
+        self.assertEqual(len(self.lin.updated), 1)  # idempotent: no second edit
+        entry = self.led.entries[self.key("AFC-1", 5, "AFC-1 relay")]
+        self.assertFalse(entry["dirty"])
+        self.assertEqual(entry["seen"], [1, 2])  # and nothing recorded twice
+        self.assertIn("this is AFC-1, edited", first_body)
+
+    def test_a_rerender_of_a_topic_past_the_seen_window_records_nothing_twice(self) -> None:
+        # `seen` holds only the newest MAX_SEEN ids, so the oldest messages of a long
+        # topic are in neither `seen` nor `links` — but they were recorded and counted
+        # once already, and a re-render that re-read the topic from its start must not
+        # record, count or list them again (Seer, PR 2807).
+        total = lr.MAX_SEEN + 50
+        self.topic.messages = [past(mid, "m%d" % mid) for mid in range(1, total + 1)]
+        for mid in range(1, total + 1):
+            self.w.handle_event(message(mid, "AFC-1 relay", "m%d" % mid))
+        entry = self.led.entries[self.key("AFC-1", 5, "AFC-1 relay")]
+        self.assertEqual(entry["count"], total)
+        self.assertEqual(len(entry["seen"]), lr.MAX_SEEN)
+        self.t[0] += 700
+        self.w.tick()  # the batched edit of the feed itself lands; what follows is the ask's
+        self.assertEqual(len(self.lin.updated), 1)
+        self.lin.updated.clear()
+        self.t[0] += 60
+        self.assertEqual(self.w.rerender_topic(5, "AFC-1 relay"), 1)
+        self.w.tick()
+        self.assertEqual(self.lin.updated, [])  # nothing changed, so no edit
+        self.assertEqual(entry["count"], total)  # and nothing was counted twice
+        self.assertEqual(len(entry["seen"]), lr.MAX_SEEN)
+        self.assertEqual(
+            [item["mid"] for item in entry["links"]],
+            list(range(total - lr.MAX_LINKS_SHOWN + 1, total + 1)),
+        )
+
+    def test_a_rerender_whose_history_cannot_be_read_leaves_the_frozen_comment(self) -> None:
+        self.topic.messages = [past(1, "this is AFC-1")]
+        self.w.handle_event(message(1, "AFC-1 relay", "this is AFC-1"))
+        key = self.key("AFC-1", 5, "AFC-1 relay")
+        self.prune()
+        self.topic.whole_error = OSError("zulip is down")
+        self.t[0] += 60
+        self.assertEqual(self.w.rerender_topic(5, "AFC-1 relay"), 0)
+        self.w.tick()
+        self.assertEqual(self.lin.updated, [])
+        self.assertEqual(list(self.led.archive), [key])  # the record stays for a later ask
+        self.assertEqual(self.led.entries, {})
+
+    def test_a_rerender_with_no_history_reader_reads_and_writes_nothing(self) -> None:
+        w = self.worker()  # the standalone shape: no reader is ever given
+        w.handle_event(message(1, "AFC-1 relay", "hello"))
+        self.assertEqual(w.rerender_topic(5, "AFC-1 relay"), 0)
+        w.tick()
+        self.assertEqual(self.lin.updated, [])
 
 
 class RelayBotProblemTests(unittest.TestCase):
