@@ -277,36 +277,75 @@ def _shared_client():
             raise
 
 
-_SYSTEMD_CREDENTIAL_DIRECTORY = "/run/credentials/git-relay.service"
 _SYSTEMD_SOURCE_NAMES = {
     "/git-relay-owner": "git-relay-owner-token",
     "/github-apps": "git-relay-apps-token",
     "/tools": "git-relay-tools-token",
 }
+# One systemd unit name as a credential-directory component:  a leading
+# alphanumeric, then the punctuation systemd allows in unit names - never a
+# dot path element and never a separator.
+_SYSTEMD_UNIT_COMPONENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@-]{0,254}\Z")
+
+
+def _systemd_credential_directory(environ):
+    """This process's own systemd credential directory, or None.
+
+    systemd sets CREDENTIALS_DIRECTORY for every unit it hands credentials
+    to - the relay service's own directory and the seat-policy verify
+    transient unit's alike - always /run/credentials/<unit>, one unit-name
+    component under the fixed root.  Anything else (unset, relative, deeper,
+    a dot element) is not a systemd binding.
+    """
+    creds = environ.get("CREDENTIALS_DIRECTORY")
+    if not isinstance(creds, str):
+        return None
+    parts = creds.split("/")
+    if (
+        len(parts) != 4
+        or parts[0] != ""
+        or parts[1] != "run"
+        or parts[2] != "credentials"
+        or not _SYSTEMD_UNIT_COMPONENT.fullmatch(parts[3])
+    ):
+        return None
+    return creds
+
+
+def _systemd_source_name(path, scope, environ):
+    """The fixed credential name when path is exactly this process's own
+    systemd credential for scope, else None."""
+    name = _SYSTEMD_SOURCE_NAMES.get(scope)
+    directory = _systemd_credential_directory(environ)
+    if not name or directory is None or path != directory + "/" + name:
+        return None
+    return name
 
 
 def _open_systemd_source(path, scope, environ):
-    """Open only this service's fixed credential for the declared exact scope.
+    """Open only the fixed credential for the declared exact scope from this
+    process's own systemd credential directory.
 
     systemd's 0440 mask is accepted only with its exact named-service-UID ACL,
-    zero group/other rights, and root-owned no-follow directory chain. No new
-    consumer, arbitrary group-readable file, or another scope's token qualifies.
+    zero group/other rights, and root-owned no-follow directory chain.  The
+    directory is whichever one systemd bound for this process - the relay
+    service's, or the seat-policy verify transient unit's:  the custody
+    proven is systemd's placement plus the ACL naming this process's own
+    UID, not one unit's name.  No new consumer, arbitrary group-readable
+    file, or another scope's token qualifies.
     """
     from .policy_input import _systemd_acl
 
-    name = _SYSTEMD_SOURCE_NAMES.get(scope)
-    if (
-        not name
-        or environ.get("CREDENTIALS_DIRECTORY") != _SYSTEMD_CREDENTIAL_DIRECTORY
-        or path != _SYSTEMD_CREDENTIAL_DIRECTORY + "/" + name
-    ):
+    name = _systemd_source_name(path, scope, environ)
+    if not name:
         raise ValueError("systemd credential binding invalid")
+    components = _systemd_credential_directory(environ).split("/")[1:]
     parents = []
     token_fd = None
     try:
         parent = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
         parents.append(parent)
-        for component in ("run", "credentials", "git-relay.service"):
+        for component in components:
             parent = os.open(
                 component,
                 os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
@@ -379,7 +418,10 @@ class InfisicalSource:
         if not self._credential_file:
             raise AppTokenError(f"credential file binding required for {self._path}")
         try:
-            systemd = self._credential_file.startswith(_SYSTEMD_CREDENTIAL_DIRECTORY + "/")
+            systemd = (
+                _systemd_source_name(self._credential_file, self._path, self._environ)
+                is not None
+            )
             fd = (
                 _open_systemd_source(self._credential_file, self._path, self._environ)
                 if systemd

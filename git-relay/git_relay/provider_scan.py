@@ -25,3 +25,22 @@ def provider_token_text(value):
     if not isinstance(value, str):
         return False
     return bool(_PROVIDER.search(value))
+
+
+def provider_token_unallowed(value):
+    """True when a provider-key shape matches somewhere scan:allow(reason) does not waive.
+
+    OPS-1130: wf_file_patch's outer provider guard used provider_token_text, which
+    ignores the inline override that provenance_patch.apply_patch and the whole-file
+    scanner already honor.  A fixture whose provider-shaped line carries
+    scan:allow(reason) on that line or the line above is waived here; an unmarked
+    match still returns True.  The loaded-bearer check stays with the caller.
+    """
+    if not isinstance(value, str):
+        return False
+    from . import patch_secretscan as scanner
+
+    return any(
+        not scanner._allowed(value, match.start(), "provider")
+        for match in _PROVIDER.finditer(value)
+    )

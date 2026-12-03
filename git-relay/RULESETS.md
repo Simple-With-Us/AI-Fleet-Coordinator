@@ -1,4 +1,4 @@
-> Design proposal only, not implemented or deployed. These verb names are not grants. Current source intentionally keeps them out of seat policy until typed implementations, exact-scope minting and tests exist. Generic administration write-token minting stays forbidden.
+> Implemented in part (AFC-944, 2026-12-03):  wf_ruleset_get and wf_org_ruleset_get read one ruleset in full, and wf_ruleset_enforcement_set / wf_org_ruleset_enforcement_set set enforcement, fenced on the current value and verified by a fresh read.  Create, full update and delete remain proposals only;  their names are not grants.
 
 # Repository rulesets GitHub commands
 

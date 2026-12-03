@@ -1,4 +1,4 @@
-> Design proposal only, not implemented or deployed. These verb names are not grants. Current source intentionally keeps them out of seat policy until typed implementations, exact-scope minting and tests exist. Generic administration write-token minting stays forbidden.
+> Implemented in part (AFC-944, 2026-12-03):  wf_branch_protection_get reads one branch's classic protection in the verified shape below.  The update, delete and signature verbs remain proposals only;  their names are not grants.
 
 # Classic branch protection GitHub commands
 
