@@ -101,6 +101,23 @@ stream while the worker was not running is recorded like any other message the t
 as the whole-topic backfill records it; and the standalone process passes no such reader, so it
 catches nothing up.
 
+On-demand re-render (AFC-916).  Every path above waits for the topic to speak again:  a
+topic that stays silent keeps the text its comment was last written with, even after its
+entry was pruned to the archive and the posts in Zulip changed, so a reviewer asking what
+the mirror shows for an old topic had no answer.  RelayWorker.rerender_topic(stream_id,
+topic) is the bounded repair for that:  it re-reads the one topic from Zulip (the repair
+read's page and time bounds), re-renders the quotes of its live entries and records any
+message the read holds that is newer than the newest an entry has recorded, and restores an archived entry from
+its record and refills it from the topic's history, exactly as its next message would —
+then the next flush edits the same comment, unbatched, because the re-render was asked
+for.  A re-render whose text changed says so in the comment ("Re-rendered from Zulip
+on ..."), as a repair does, so a reader can tell a frozen mirror from a current one.  A
+topic whose history cannot be read keeps its archived record and its frozen comment, as
+a failed restore does.  The re-render is idempotent:  a second ask whose read holds
+nothing new changes no quote and writes no edit.  Hosted, the Operator exposes it as
+OperatorLinearComments.rerender_topic;  standalone there is no history reader, so a
+re-render there reads and writes nothing.
+
 Run (server instance, stdlib only, Python 3.11+):
 
     python3 -m simple_tools.linear_relay run        # long-running loop
@@ -2499,6 +2516,133 @@ class RelayWorker:
                 # does not take the cycle's one repair every cycle, and the other stale
                 # comments are repaired too (Kody, PR 2340).
                 self._refresh_retry[key] = self.monotonic() + REFRESH_RETRY
+
+    def rerender_topic(self, stream_id: int, topic: str) -> int:
+        """Re-render one topic's standing comments on demand, with no new message (AFC-916).
+
+        The bounded repair for a silent topic:  the topic is re-read from Zulip once (the
+        repair read's bounds, shared by every entry of the topic), a live entry's quotes
+        are re-rendered from that read and any message it holds that is newer than the
+        newest the entry has recorded is recorded in topic order, and an entry the ledger pruned to the archive is
+        restored from its record and refilled from the topic's history, exactly as its
+        next message would restore it (AFC-821).  An entry the re-render leaves dirty is
+        unbatched (its last edit time is cleared), so the caller's next tick edits the
+        standing comment at once instead of waiting out EDIT_INTERVAL for an answer that
+        was asked for.  A changed re-render carries the comment's re-rendered line, as a
+        repair does.
+
+        Nothing is read or written before the public-stream set has loaded, for a stream
+        that is not public, for a withheld topic, or with no history reader (the
+        standalone process).  A topic whose history cannot be read keeps its archived
+        records and its frozen comments, as a failed restore does, and a live entry whose
+        read holds none of its messages waits REFRESH_RETRY, as a failed repair does.
+        The ask itself is not retried or remembered:  asking again is the retry.
+
+        Idempotent:  a second ask whose read holds nothing new changes no quote, records
+        no message twice and leaves no entry dirty, so it writes no edit.  Returns how
+        many standing comments were re-rendered (restored ones included)."""
+        try:
+            sid = int(stream_id)
+        except (TypeError, ValueError):
+            return 0
+        if self.public_streams is None:
+            self.log(
+                "an on-demand re-render was asked for before the public-stream set "
+                "loaded; nothing was read or written"
+            )
+            return 0
+        if self._is_public(sid) is not True:
+            self._drop_private_archive()
+            return 0
+        if topic == WITHHELD:
+            return 0  # a topic whose title carried a credential cannot be read back
+        if self.history is None:
+            self.log(
+                "an on-demand re-render was asked for with no topic-history reader; "
+                "nothing was read or written"
+            )
+            return 0
+        cache: dict[tuple[int, str], Any] = {}
+        rendered = 0
+        for key, entry in self._entries_for(sid, topic):
+            if not entry.get("comment_id"):
+                continue  # no standing comment yet: a create is a message's work, not this
+            self._refresh_retry.pop(key, None)  # asked for: the repair wait does not apply
+            try:
+                read, complete = self._read_for_repair(entry, sid, topic, cache)
+            except Exception as exc:  # noqa: BLE001 - one bad entry must not stop the others
+                self.log(
+                    "the on-demand re-render of %s failed (%s)"
+                    % (self._label(entry), type(exc).__name__)
+                )
+                self._refresh_retry[key] = self.monotonic() + REFRESH_RETRY
+                continue
+            if read is None or not self._refresh(entry, read, complete):
+                # The read held none of this entry's messages:  it waits, as a repair does.
+                self._refresh_retry[key] = self.monotonic() + REFRESH_RETRY
+                continue
+            self._refresh_retry.pop(key, None)
+            added = False
+            # Only a message newer than the newest one the entry has recorded can be
+            # one it missed:  an older one the read holds is either in the entry or was
+            # recorded and later trimmed, and `seen` is a sliding window (MAX_SEEN), so
+            # re-recording an older one would count and list it twice (Seer, PR 2807).
+            # An interior gap — a missed message older than a recorded one — stays the
+            # catch-up's work, as it is everywhere else in this module.
+            newest_recorded = max(
+                [int(mid) for mid in entry["seen"]] + [int(item["mid"]) for item in entry["links"]],
+                default=0,
+            )
+            known = {int(item["mid"]) for item in entry["links"]}
+            for message in read:
+                try:
+                    mid = int(message["id"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if mid <= newest_recorded or mid in known:
+                    continue
+                if self._append_history(entry, message):
+                    added = True
+                    known.add(mid)
+            if added:
+                # A message the entry missed joins in topic order, not at the end.
+                entry["links"].sort(key=lambda item: int(item["mid"]))
+                self._trim_entry(entry)
+                entry["dirty"] = True
+                entry["last_touch"] = self.clock()
+                if not entry.get("refreshed"):
+                    entry["refreshed"] = time.strftime("%b %d %H:%M UTC", time.gmtime(self.clock()))
+            if entry.get("dirty"):
+                entry["last_edit"] = 0.0  # asked for: the next flush is not batched
+            self._mark_caught_up(key)  # the topic was just read whole, as a catch-up reads it
+            rendered += 1
+        for key in self.ledger.archived_for(sid, topic_digest(topic)):
+            issue = split_key(key)[0]
+            read, error = self._read_topic(sid, topic, cache)
+            if error:
+                self.log(
+                    "topic history for %s could not be read (%s); its archived comment "
+                    "is left as it is until it is asked for again"
+                    % (self._archived_label(key, self.ledger.archive[key]), error)
+                )
+                continue
+            if not read:
+                continue  # nothing to re-render from: the record and the comment stay
+            entry = self._restore(key, issue, sid, self.stream_names.get(sid, ""), topic)
+            if entry is None:
+                continue
+            for message in read:
+                self._append_history(entry, message)
+            if not entry["links"]:
+                continue  # nothing recordable was read: the comment is left as it is
+            entry["refreshed"] = time.strftime("%b %d %H:%M UTC", time.gmtime(self.clock()))
+            entry["dirty"] = True
+            entry["last_touch"] = self.clock()
+            self._mark_caught_up(key)
+            rendered += 1
+        if rendered:
+            self.ledger.mark_dirty()
+        return rendered
 
     def _append_history(self, entry: dict[str, Any], message: Mapping[str, Any]) -> bool:
         """Record one message read from Zulip's history, as _by_id checked it, the way the live
