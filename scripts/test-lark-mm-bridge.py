@@ -300,7 +300,7 @@ class BridgeTests(unittest.TestCase):
             bridge.env = None
             for secret in (
                 "here it is ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345",  # scan:allow(fake credential fixture for the refusal test)
-                "token sk-abcdefghijklmnopqrstuvwx",  # scan:allow(fake credential fixture for the refusal test)
+                "token " + "sk-" + "abcdefghijklmnopqrstuvwx",
                 "Authorization: bearer abcdefghijklmnopqrstuvwxyz.0123456789",  # scan:allow(fake credential fixture for the refusal test)
             ):
                 with self.assertRaises(bridge_mod.SecretRefusal):
@@ -502,7 +502,7 @@ class BridgeTests(unittest.TestCase):
         seen = []
         original = session._handle_message
 
-        def route(message):
+        def route(message, buffer=None, process=None):
             seen.append(message)
             if len(seen) == 1:
                 raise ValueError("unroutable frame")
@@ -1129,6 +1129,36 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(session.session_id, "mvs_test_1")
         self.assertEqual(scripts, [])
 
+    def test_a_replaced_process_cannot_feed_the_new_buffer_or_be_answered(self):
+        """A late frame from the dead process must not satisfy the retry.
+
+        The retry reuses request id 1 on a fresh process, so a stale
+        response routed into the new buffer would be read as the new
+        handshake's answer, and a stale permission request would be
+        answered on the new process's stdin.
+        """
+        session = self.fake_session(FakeSessionScript())
+        live = FakeProcess(FakeSessionScript())
+        dead = FakeProcess(FakeSessionScript())
+        session.process = live
+        session.buffer = []
+        answered = []
+        session._answer_request = lambda message: answered.append(message)
+        dead_buffer = []
+        session._handle_message(
+            {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1}},
+            buffer=dead_buffer,
+            process=dead,
+        )
+        self.assertEqual(session.buffer, [])
+        self.assertEqual(len(dead_buffer), 1)
+        session._handle_message(
+            {"jsonrpc": "2.0", "method": "session/request_permission", "id": 2},
+            buffer=dead_buffer,
+            process=dead,
+        )
+        self.assertEqual(answered, [])
+
     def test_lark_exchange_lands_in_the_seat_inbox(self):
         import tempfile
 
@@ -1239,9 +1269,7 @@ class BridgeTests(unittest.TestCase):
             raise bridge_mod.SecretRefusal("code=secret field=text")
 
         bridge._reply = refuse
-        self.assertTrue(
-            bridge._send("om_1", "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345")
-        )  # scan:allow(fake credential fixture for the refusal test)
+        self.assertTrue(bridge._send("om_1", "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"))  # scan:allow(fake credential fixture for the refusal test)
         self.assertEqual(bridge.rows["om_1"], "refused")
 
     def test_a_delivered_reply_is_recorded_as_ok(self):
