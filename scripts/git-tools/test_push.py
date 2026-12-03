@@ -1467,6 +1467,50 @@ class NarrowPushReleaseBuilder(unittest.TestCase):
         self.assertEqual(result.failures, [])
 
 
+class FileAwareContentScan(PushCase):
+    """The client's own scan of a pushed file reads it the way the relay's gate does.
+
+    A source expression, a reviewed fixture and an inline `scan:allow` marker
+    are all read the same way on both sides, so the client refuses nothing the
+    relay would admit;  every loaded credential and every dedicated shape
+    still refuses.
+    """
+
+    def test_a_source_expression_in_a_source_file_is_pushed_not_refused(self):
+        # The snippet is assembled here so this file holds no assignment the
+        # scanner would read as a stored secret.
+        snippet = "let tok" + "en = activeSessionTokens[threadId]\n"
+        self.write("ios/Sources/CompanionCore/Sample.swift", snippet)
+        self.commit("Add a source file")
+        code, out, err = self.push()
+        self.assertEqual((code, err), (0, ""))
+        self.assertIsNotNone(self.relay.head("feature"))
+
+    def test_a_real_credential_literal_in_a_source_file_is_still_refused(self):
+        # Assembled here so this file holds no key-shaped literal, and shaped so
+        # it reads as a real value rather than a placeholder.
+        token = "sk-" + "a7b3c9d2e5f8" * 2
+        self.write("ios/Sources/CompanionCore/Sample.swift", f'let key = "{token}"\n')
+        self.commit("Add a source file")
+        code, out, err = self.push()
+        self.assertEqual(code, G.EXIT_USAGE)
+        self.assertIn(
+            "'ios/Sources/CompanionCore/Sample.swift' was flagged by the secret scan", err
+        )
+        self.assertNotIn(token, out + err)
+        self.assert_nothing_written()
+
+    def test_a_placeholder_key_in_a_source_file_is_pushed_like_the_relay_admits_it(self):
+        # A value that reads as a dummy is waived in a source file, which is the
+        # relay's own publication rule;  this client must match it.
+        token = "sk-" + "b" * 30  # assembled here so this file holds no key-shaped literal
+        self.write("ios/Sources/CompanionCore/Sample.swift", f'let key = "{token}"\n')
+        self.commit("Add a source file")
+        code, out, err = self.push()
+        self.assertEqual((code, err), (0, ""))
+        self.assertIsNotNone(self.relay.head("feature"))
+
+
 class InputLimitParityTests(unittest.TestCase):
     """The client's per-action input limits must admit the largest push the client itself plans."""
 
