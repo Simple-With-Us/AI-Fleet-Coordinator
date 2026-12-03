@@ -5,7 +5,7 @@ from git_relay.protection_verbs import PROTECTION_SPECS
 from git_relay.server import _REAPPLY_STATE_ACTIONS
 from git_relay.workflow_verbs import SPECS, Refused, WorkflowVerbs
 
-from .test_workflow_verbs import REPO, SHA, Client, Minter, Policy
+from .test_workflow_verbs import CEILING, REPO, SHA, Client, Minter, Policy
 
 
 def run(action, args, *replies):
@@ -175,9 +175,54 @@ class ProtectionVerbs(unittest.TestCase):
         with self.assertRaises(RelayGitHubError):
             run("wf_ruleset_get", {"repo": REPO, "ruleset_id": 1}, org_ruleset_obj())
 
+    def test_ruleset_get_mints_administration_write(self):
+        # GitHub answers the repo ruleset read 502 under an administration:
+        # read mint and accepts it under the enforcement set's write mint, so
+        # the read's construction mint asks for write - the same treatment,
+        # proven live 2026-12-03.  The action itself stays a read.
+        client = Client(ruleset_obj())
+        minter = Minter()
+        ceiling = {**CEILING, "administration": "write"}
+        handle = WorkflowVerbs.for_action(
+            client, Policy(ceiling), minter, "swu-wise", "wf_ruleset_get", REPO
+        )
+        out = handle.run("wf_ruleset_get", {"repo": REPO, "ruleset_id": 20961344})
+        self.assertEqual(
+            minter.calls[0][2], {"administration": "write", "metadata": "read"}
+        )
+        self.assertEqual(client.calls[0][0:2], ("GET", f"/repos/{REPO}/rulesets/20961344"))
+        self.assertEqual(out["ruleset"]["enforcement"], "active")
+        self.assertFalse(SPECS["wf_ruleset_get"][1])
+
     def test_org_ruleset_get(self):
         c, out = run("wf_org_ruleset_get", {"repo": REPO, "ruleset_id": 25342652}, org_ruleset_obj())
         self.assertEqual(c.calls[0][0:2], ("GET", "/orgs/Simple-With-Us/rulesets/25342652"))
+        self.assertEqual(out["ruleset"]["source_type"], "Organization")
+
+    def test_org_ruleset_get_mints_through_namespace_route(self):
+        class NamespaceMinter(Minter):
+            def __init__(self):
+                super().__init__()
+                self.namespace_calls = []
+
+            def token_for_namespace(self, slug, owner, kind):
+                self.namespace_calls.append((slug, owner, kind))
+                return "org-namespace-bearer"
+
+        client = Client(org_ruleset_obj())
+        minter = NamespaceMinter()
+        handle = WorkflowVerbs.for_action(
+            client, Policy(), minter, "swu-wise", "wf_org_ruleset_get", REPO
+        )
+        out = handle.run("wf_org_ruleset_get", {"repo": REPO, "ruleset_id": 25342652})
+        # A repo-installation organization_administration read mint is
+        # refused 403 by the org endpoint, so the read mints the fixed pair
+        # through token_for_namespace for the repo's owner org - the org
+        # enforcement set's route - and the construction mint asked only
+        # for metadata read.
+        self.assertEqual(minter.namespace_calls, [("swu-wise", "Simple-With-Us", "org")])
+        self.assertEqual(minter.calls[0][2], {"metadata": "read"})
+        self.assertEqual(client.calls[0][3], "org-namespace-bearer")
         self.assertEqual(out["ruleset"]["source_type"], "Organization")
 
     def test_enforcement_set(self):
