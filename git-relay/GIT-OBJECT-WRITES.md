@@ -3,7 +3,7 @@
 Two default-off own-App contents:write commands create unattached objects, never
 update refs.  Tree creation requires a base tree and1-20 regular text files with
 40KiB cumulative content, no workflow paths, symlink/submodule mode, duplicate or
-prefix-overlapping paths, raw blob SHA or deletion.  Text is secret-scanned.
+prefix-overlapping paths or raw blob SHA.  An entry with delete exactly true (no text, sha or source_commit) drops a path from the base tree.  Text is secret-scanned.
 
 Opt-in larger-text class: allow_large_text exactly true raises blob text and tree
 cumulative content bounds to 716800 UTF-8 bytes (700 KiB); false or absent selects the base
@@ -19,6 +19,6 @@ apply, no configured grants and no live object created for this source test.
 
 This does not prove arbitrary existing tree/parent object contents safe.  Any later
 branch/ref mutation still needs its own execution authority and GitHub permissions.
-Raw tree modes, deletes, binary object writes and root/octopus commits remain
+Raw tree modes, binary object writes and root/octopus commits remain
 unimplemented.  Object existence is enforced by GitHub, not by a new live proof loop.
 Schema: https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json
