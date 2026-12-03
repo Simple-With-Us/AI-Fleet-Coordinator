@@ -5,7 +5,7 @@ from git_relay.protection_verbs import PROTECTION_SPECS
 from git_relay.server import _REAPPLY_STATE_ACTIONS
 from git_relay.workflow_verbs import SPECS, Refused, WorkflowVerbs
 
-from .test_workflow_verbs import REPO, SHA, Client, Policy
+from .test_workflow_verbs import REPO, SHA, Client, Minter, Policy
 
 
 def run(action, args, *replies):
@@ -149,6 +149,23 @@ class ProtectionVerbs(unittest.TestCase):
         self.assertEqual(checks[0], {"context": "test", "integration_id": 123})
         self.assertIsNone(checks[1]["integration_id"])
 
+    def test_ruleset_get_update_rule_parameters_and_deploy_key_actor(self):
+        obj = ruleset_obj(
+            rules=[
+                {"type": "update", "parameters": {"update_allows_fetch_and_merge": True}},
+                {"type": "creation"},
+            ],
+            bypass_actors=[{"actor_id": None, "actor_type": "DeployKey", "bypass_mode": "always"}],
+        )
+        _c, out = run("wf_ruleset_get", {"repo": REPO, "ruleset_id": 20961344}, obj)
+        self.assertEqual(
+            out["ruleset"]["rules"][0]["parameters"], {"update_allows_fetch_and_merge": True}
+        )
+        self.assertEqual(out["ruleset"]["bypass_actors"][0]["actor_type"], "DeployKey")
+        bad = ruleset_obj(rules=[{"type": "update", "parameters": {"update_allows_fetch_and_merge": "yes"}}])
+        with self.assertRaises(RelayGitHubError):
+            run("wf_ruleset_get", {"repo": REPO, "ruleset_id": 20961344}, bad)
+
     def test_ruleset_get_unknown_rule_type_fails_closed(self):
         bad = ruleset_obj(rules=[{"type": "not_a_rule"}])
         with self.assertRaises(RelayGitHubError):
@@ -252,6 +269,60 @@ class ProtectionVerbs(unittest.TestCase):
         )
         self.assertEqual(c.calls[1][0:2], ("PATCH", f"/repos/{REPO}/git/refs/tags/v1"))
         self.assertEqual(out["ref"], "refs/tags/v1")
+
+    def test_force_update_workflow_proof_no_touch_no_elevation(self):
+        new = "b" * 40
+        t1, t2 = "1" * 40, "2" * 40
+        client = Client(
+            {"sha": SHA, "tree": {"sha": t1}},
+            {"sha": t1, "truncated": False, "tree": []},
+            {"sha": new, "tree": {"sha": t2}},
+            {"sha": t2, "truncated": False, "tree": []},
+            {"ref": "refs/heads/scratch", "object": {"sha": SHA, "type": "commit"}},
+            {"ref": "refs/heads/scratch", "object": {"sha": new, "type": "commit"}},
+        )
+        minter = Minter()
+        handle = WorkflowVerbs.for_action(
+            client, Policy(), minter, "swu-wise", "wf_ref_force_update", REPO
+        )
+        out = handle.run(
+            "wf_ref_force_update",
+            {"repo": REPO, "branch": "scratch", "sha": new, "expected_sha": SHA, "rewrite": True},
+        )
+        self.assertEqual(out["sha"], new)
+        self.assertEqual(len(minter.calls), 1)  # only the construction mint
+
+    def test_force_update_workflow_proof_touch_elevates(self):
+        from .test_workflow_verbs import CEILING
+
+        new = "b" * 40
+        t1, t2, gh, w1, w2 = "1" * 40, "2" * 40, "3" * 40, "4" * 40, "5" * 40
+        github_row = {"path": ".github", "type": "tree", "sha": gh, "mode": "040000"}
+        client = Client(
+            {"sha": SHA, "tree": {"sha": t1}},
+            {"sha": t1, "truncated": False, "tree": [github_row]},
+            {"sha": gh, "truncated": False, "tree": [{"path": "workflows", "type": "tree", "sha": w1, "mode": "040000"}]},
+            {"sha": new, "tree": {"sha": t2}},
+            {"sha": t2, "truncated": False, "tree": [github_row]},
+            {"sha": gh, "truncated": False, "tree": [{"path": "workflows", "type": "tree", "sha": w2, "mode": "040000"}]},
+            {"ref": "refs/heads/scratch", "object": {"sha": SHA, "type": "commit"}},
+            {"ref": "refs/heads/scratch", "object": {"sha": new, "type": "commit"}},
+        )
+        minter = Minter()
+        ceiling = {**CEILING, "workflows": "write"}
+        handle = WorkflowVerbs.for_action(
+            client, Policy(ceiling), minter, "swu-wise", "wf_ref_force_update", REPO
+        )
+        out = handle.run(
+            "wf_ref_force_update",
+            {"repo": REPO, "branch": "scratch", "sha": new, "expected_sha": SHA, "rewrite": True},
+        )
+        self.assertEqual(out["sha"], new)
+        self.assertEqual(len(minter.calls), 2)
+        self.assertEqual(
+            minter.calls[1][2],
+            {"contents": "write", "workflows": "write", "metadata": "read"},
+        )
 
     def test_force_update_refusals(self):
         ref = {"ref": "refs/heads/scratch", "object": {"sha": SHA, "type": "commit"}}
