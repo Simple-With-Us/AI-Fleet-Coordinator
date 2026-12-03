@@ -170,7 +170,12 @@ class FakeRelay:
         if not 1 <= len(files) <= 20 or sum(len(t.encode()) for t in texts) > cap:
             self.refuse("gr_wf_git_tree_create", reason="bad_request_content_too_large")
         if any(
-            ("text" in f) == ("sha" in f) or f["path"].startswith(".github/workflows/")
+            (
+                ("text" in f or "sha" in f)
+                if f.get("delete") is True
+                else ("text" in f) == ("sha" in f)
+            )
+            or f["path"].startswith(".github/workflows/")
             for f in files
         ):
             self.refuse("gr_wf_git_tree_create", reason="bad_request_invalid_files")
@@ -182,6 +187,9 @@ class FakeRelay:
                 self.refuse("gr_wf_git_tree_create", reason="github_refused", status=422)
             git(self.bare, "read-tree", args["base_tree"], env=index)
             for f in files:
+                if f.get("delete") is True:
+                    git(self.bare, "update-index", "--force-remove", f["path"], env=index)
+                    continue
                 if "text" in f:
                     sha = git(self.bare, "hash-object", "-w", "--stdin", stdin=f["text"].encode())
                 else:
@@ -538,14 +546,68 @@ class Replay(PushCase):
         )
 
 
-class Refusals(PushCase):
-    def test_a_deletion_is_refused_by_name_before_any_write(self):
+    def test_a_deletion_is_carried_as_an_explicit_delete_entry(self):
         git(self.work, "rm", "-q", "docs/notes.md")
         self.commit("Remove the notes")
         code, _out, err = self.push()
+        self.assertEqual((code, err), (0, ""))
+        trees = self.relay.named("gr_wf_git_tree_create")
+        self.assertEqual(
+            [f for call in trees for f in call["files"]],
+            [{"path": "docs/notes.md", "mode": "100644", "delete": True}],
+        )
+        head = self.relay.head("feature")
+        self.assertEqual(self.tree(head, self.bare), self.tree("HEAD"))
+        self.assertNotIn("docs/notes.md", git(self.bare, "ls-tree", "-r", "--name-only", head))
+
+    def test_a_rename_is_carried_as_a_deletion_plus_the_new_file(self):
+        git(self.work, "mv", "docs/notes.md", "docs/renamed.md")
+        self.commit("Rename the notes")
+        code, _out, err = self.push()
+        self.assertEqual((code, err), (0, ""))
+        head = self.relay.head("feature")
+        self.assertEqual(self.tree(head, self.bare), self.tree("HEAD"))
+        names = git(self.bare, "ls-tree", "-r", "--name-only", head)
+        self.assertIn("docs/renamed.md", names)
+        self.assertNotIn("docs/notes.md", names)
+
+    def test_a_deletion_and_an_edit_in_one_commit_are_carried_together(self):
+        git(self.work, "rm", "-q", "docs/notes.md")
+        self.write("src/app.py", "print('two')\n")
+        self.commit("Remove the notes and change the app")
+        code, _out, err = self.push()
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
+
+
+class Refusals(PushCase):
+    def test_a_workflow_path_deletion_is_refused_by_name_before_any_write(self):
+        git(self.work, "checkout", "-q", self.default)
+        self.write(".github/workflows/ci.yml", "on: push\n")
+        added = self.commit("Add a workflow on the default branch")
+        git(self.work, "push", "-q", str(self.bare), self.default)
+        git(self.work, "update-ref", f"refs/remotes/origin/{self.default}", added)
+        git(self.work, "checkout", "-q", "-B", "feature")
+        git(self.work, "rm", "-q", ".github/workflows/ci.yml")
+        self.commit("Remove the workflow")
+        code, _out, err = self.push()
         self.assertEqual(code, G.EXIT_USAGE)
-        self.assertIn("it deletes 'docs/notes.md'", err)
-        self.assertIn("gr_wf_git_tree_create", err)
+        self.assertIn("'.github/workflows/ci.yml' is a workflow path", err)
+        self.assertIn("before anything was sent", err)
+        self.assert_nothing_written()
+
+    def test_a_symlink_deletion_is_refused_by_name_before_any_write(self):
+        git(self.work, "checkout", "-q", self.default)
+        os.symlink("README.md", self.work / "link")
+        added = self.commit("Add a symlink on the default branch")
+        git(self.work, "push", "-q", str(self.bare), self.default)
+        git(self.work, "update-ref", f"refs/remotes/origin/{self.default}", added)
+        git(self.work, "checkout", "-q", "-B", "feature")
+        git(self.work, "rm", "-q", "link")
+        self.commit("Remove the symlink")
+        code, _out, err = self.push()
+        self.assertEqual(code, G.EXIT_USAGE)
+        self.assertIn("'link' is a symlink (mode 120000)", err)
         self.assertIn("before anything was sent", err)
         self.assert_nothing_written()
 
@@ -726,7 +788,7 @@ class Refusals(PushCase):
         token = fake_token()
         self.write("a.txt", "a\n")
         self.commit("A fine commit first")
-        git(self.work, "rm", "-q", "docs/notes.md")  # a second reason on the same commit
+        os.symlink("README.md", self.work / "link")  # a second reason on the same commit
         flagged = self.commit(f"{token} rotate the deploy key\n\nBody line.")
         code, out, err = self.push()
         shown = out + err
@@ -737,7 +799,7 @@ class Refusals(PushCase):
             "the refusal does not name the commit by its short sha",
         )
         self.assertTrue(
-            f"commit {flagged[:10]}:  it deletes 'docs/notes.md'" in err,
+            f"commit {flagged[:10]}:  'link' is a symlink (mode 120000)" in err,
             "the commit's other reason is not named by its short sha",
         )
         self.assertTrue(token not in shown, "the flagged subject was printed")
@@ -851,13 +913,7 @@ class Refusals(PushCase):
             )
             self.assertEqual((proc.returncode, proc.stdout.decode().strip()), (0, name))
 
-    def test_a_rename_a_root_commit_and_an_octopus_merge_are_refused_by_name(self):
-        git(self.work, "mv", "docs/notes.md", "docs/renamed.md")
-        self.commit("Rename the notes")
-        code, _out, err = self.push()
-        self.assertEqual(code, G.EXIT_USAGE)
-        self.assertIn("it deletes 'docs/notes.md'", err)
-        self.assert_nothing_written()
+    def test_a_root_commit_and_an_octopus_merge_are_refused_by_name(self):
         git(self.work, "reset", "-q", "--hard", self.base)
         for side in ("s1", "s2"):
             git(self.work, "checkout", "-q", "-b", side, self.base)
@@ -1316,8 +1372,9 @@ class Identity(PushCase):
             G.build_parser().parse_args(["push", "--help"])
         text = " ".join(out.getvalue().split())
         for phrase in (
-            "a deletion",
-            "a rename",
+            "A deletion is carried as an explicit delete entry",
+            "a rename or a move is carried as that deletion plus the new file",
+            "the deletion of a symlink or a submodule",
             "a binary file",
             "a symlink or a submodule",
             "a workflow path",
