@@ -449,19 +449,29 @@ def public_activity_errors(
     PUBLIC_REPOS) or named in NON_PUBLIC_REGISTRY_REPOS with the reason it is
     not published, and an exclusion that is stale, contradictory, or
     unexplained is itself an error, so the exclusion list cannot quietly
-    grow or rot.
+    grow or rot.  An exclusion is only honoured when the app's own
+    fleet-apps.json row carries the machine-checked marker
+    ``"publicFeed": false``:  a reason string in the exclusion list alone
+    never suffices, so a published app cannot be hidden by editing only the
+    exclusion list.
     """
     if exclusions is None:
         exclusions = NON_PUBLIC_REGISTRY_REPOS
     published = {str(r).casefold() for r in public_repos}
     excluded = {str(k).casefold(): (str(k), str(v)) for k, v in exclusions.items()}
-    registry: dict[str, str] = {}
+    registry: dict[str, dict] = {}
     for app in apps:
         repo = str(app.get("repo") or "")
         if repo:
-            registry[repo.casefold()] = repo
+            registry[repo.casefold()] = app
     errors: list[str] = []
-    for key, repo in sorted(registry.items()):
+    for key, app in sorted(registry.items()):
+        repo = str(app.get("repo") or "")
+        if app.get("publicFeed") is False and key in published:
+            errors.append(
+                f"{repo} is marked \"publicFeed\": false in fleet-apps.json but "
+                "is in PUBLIC_REPOS; the registry row and the allowlist disagree"
+            )
         if key in published or key in excluded:
             continue
         errors.append(
@@ -474,6 +484,12 @@ def public_activity_errors(
             errors.append(
                 f"NON_PUBLIC_REGISTRY_REPOS names {repo}, which is not a "
                 "fleet-apps.json app; remove the stale exclusion"
+            )
+        elif registry[key].get("publicFeed") is not False:
+            errors.append(
+                f"NON_PUBLIC_REGISTRY_REPOS excludes {repo}, but its "
+                "fleet-apps.json row does not carry \"publicFeed\": false; an "
+                "exclusion must be declared on the registry row itself (OPS-131)"
             )
         if key in published:
             errors.append(
