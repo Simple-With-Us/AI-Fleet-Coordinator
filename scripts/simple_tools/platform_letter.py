@@ -481,7 +481,9 @@ class PlatformSpec:
                                registration, so it must not eat the chat's budget
     hook_budget               how many seconds this platform's hook has before its runtime stops it:
                                the row's own budget (0 for the shared one), which is what the ancestor
-                               walk may spend, the chat's own chain being reserved out of it
+                               walk may spend, the chat's own chain being reserved out of it.  An adapter
+                               wires it from the timeouts its installer writes (`tightest_budget`), and
+                               the per-call timeout is derived from it (`registry_call_timeout`, AFC-816)
     quiet_events               platform events whose hook output the platform does not take (Codex's SubagentStop has
                                no hookSpecificOutput): the hook still runs, and prints nothing for them
     chat_payload               from a native session id, the payload that chat's own start event would carry; it lets
@@ -1047,6 +1049,41 @@ REGISTER_CALLS = 3
 #: tightest of the shared budgets (HOOK_TIMEOUTS).  The ancestor walk may spend what is left of this
 #: after the chat's own chain is reserved out of it.
 SHARED_HOOK_BUDGET = min(HOOK_TIMEOUTS.values())
+#: The floor and the cap of a per-call timeout derived from a hook budget (AFC-816).  The floor:  a call given
+#: less than a second is a call that cannot answer, so a budget too small to share still gives each call one
+#: second, and the chain, not the call, is what overruns.  The cap:  a derived timeout never exceeds the shared
+#: one, so a platform with a generous budget keeps the timeout every platform already runs with, and derivation
+#: only ever shortens a call.
+API_TIMEOUT_FLOOR = 1
+API_TIMEOUT_CAP = _API_TIMEOUT
+
+
+def tightest_budget(timeouts: Mapping[str, int]) -> int:
+    """The tightest of a platform's installed hook timeouts, in seconds (0 when it installs none):  the budget an
+    adapter wires into its spec (`hook_budget`) from the very timeouts its installer writes, so the installed
+    hook file and the spec can never disagree about the budget."""
+    values = [
+        int(v)
+        for v in timeouts.values()
+        if isinstance(v, int) and not isinstance(v, bool) and v > 0
+    ]
+    return min(values) if values else 0
+
+
+def registry_call_timeout(spec: PlatformSpec) -> int:
+    """How long one registry call from this platform's hook may take, in seconds (AFC-816).
+
+    A row that declares its own deadline (`call_timeout`) keeps it.  Otherwise the timeout is derived from the
+    platform's own hook budget:  the tightest installed hook budget (`hook_budget`, wired from the adapter's
+    installed timeouts) divided by the longest chain a hook makes (REGISTER_CALLS), floored at
+    API_TIMEOUT_FLOOR and capped at API_TIMEOUT_CAP, so the chain's worst case fits inside the budget the
+    platform's runtime actually allows.  A row with no budget of its own keeps the shared timeout unchanged."""
+    if spec.call_timeout:
+        return spec.call_timeout
+    budget = spec.hook_budget
+    if not budget or budget <= 0:
+        return _API_TIMEOUT
+    return max(API_TIMEOUT_FLOOR, min(API_TIMEOUT_CAP, budget // REGISTER_CALLS))
 #: The calls one ancestor's best-effort registration makes are the calls any registration makes
 #: (REGISTER_CALLS):  its register, the reopen that may follow it when the registry says that
 #: ancestor is closed, and the title update that carries the lettered title.  An ancestor that was
@@ -1851,7 +1888,7 @@ class Chat:
             self.argv(op, title, parent, issues, project),
             self.env,
             self.transport,
-            timeout or self.spec.call_timeout,
+            timeout or registry_call_timeout(self.spec),
             api_call=self.api_call,
         )
 
@@ -3255,7 +3292,7 @@ def walk_allowance(spec: PlatformSpec) -> float:
     stops when they are spent:  a slow registry can cost a parent its registration, never the chat's
     own letter."""
     budget = spec.hook_budget or SHARED_HOOK_BUDGET
-    chain = REGISTER_CALLS * (spec.call_timeout or _API_TIMEOUT)
+    chain = REGISTER_CALLS * registry_call_timeout(spec)
     return max(0.0, float(budget - chain))
 
 
@@ -3307,7 +3344,7 @@ def _ensure_parent(chat: Chat, parent: str, depth: int = 0, allowance: float = 0
         # The chain is the register, the reopen that may follow it, and the title update, so each of
         # its calls gets a share of what is left and the chain cannot outlast the allowance.  A row
         # that declares no deadline of its own gets the shared one, not a one-second clamp.
-        cap = spec.parent_call_timeout or spec.call_timeout or _API_TIMEOUT
+        cap = spec.parent_call_timeout or registry_call_timeout(spec)
         mother.write(dict(note, failed_at=chat.now))
         started = time.monotonic()
         words, refusal = registry_words(str(note.get("title") or ""))

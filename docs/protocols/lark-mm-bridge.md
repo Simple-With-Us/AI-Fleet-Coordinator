@@ -12,6 +12,8 @@ The signal file is also the done-set:  it records the steps that are already don
 
 ACP notifications accept known flat and nested message updates while rejecting malformed sections.  Only agent message chunks are replies; thought chunks and echoed user chunks remain excluded.  Replies are scanned before sending, and uncertain delivery outcomes are retained without automatic replay.
 
+Every turn leaves one structured outcome record in the bridge log:  the message id, the phase the turn reached (initialize, prompt, reply), the outcome, the elapsed seconds and the MiniMax session id, with a failure class on a failed turn.  A failed turn also raises one alert in Zulip #Alerts, topic `lark-mm-bridge`, naming the failure class — `acp_init_timeout` for an ACP initialize handshake that ran out, `prompt_timeout` for a session/prompt that ran to its cap, `turn_failed` for anything else — the phase, the message and session ids and the elapsed seconds, so a dropped Lark message is visible to the fleet instead of only to whoever reads the Mac's error log (AFC-445).  An initialize timeout is retried once on a fresh ACP process before the turn is allowed to fail, and the log says whether the retry happened and whether it succeeded.  A successful turn produces no alert.
+
 Verify the source with the synthetic bridge test script using Python 3.9 or newer.  It launches no real model or Lark session.  Live authentication, authorized sender values and activation remain separate deployment steps, with an existing-job registration and a real receipt required before claiming live delivery.
 
 

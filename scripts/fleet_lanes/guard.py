@@ -798,7 +798,11 @@ def _extract(payload: Any) -> tuple[str, str, str | None] | None:
     """(command, cwd, scratchpad_dir) from a hook payload, or None when it is not a shell call."""
     if not isinstance(payload, Mapping):
         return None
+    tc = payload.get("toolCall", payload.get("tool_call"))
     tool = payload.get("tool_name", payload.get("toolName"))
+    if tool is None and isinstance(tc, Mapping):
+        # Antigravity's documented PreToolUse shape also nests the tool name.
+        tool = tc.get("name")
     if tool is not None:
         if not isinstance(tool, str):
             return None
@@ -808,6 +812,14 @@ def _extract(payload: Any) -> tuple[str, str, str | None] | None:
     ti = payload.get("tool_input", payload.get("toolInput"))
     if not isinstance(ti, Mapping):
         ti = {}
+    # Antigravity's documented PreToolUse shape nests the arguments under toolCall.args
+    # (run_command sends CommandLine and Cwd there).  An explicit tool_input wins over it.
+    if isinstance(tc, Mapping):
+        tc_args = tc.get("args")
+        if isinstance(tc_args, Mapping):
+            merged = dict(tc_args)
+            merged.update(ti)
+            ti = merged
     cmd: Any = None
     for key in ("command", "cmd", "CommandLine", "commandLine", "script"):
         if ti.get(key) is not None:

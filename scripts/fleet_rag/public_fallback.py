@@ -380,7 +380,7 @@ def require_direct_path(what: str) -> None:
     """
     if using_fake_backend() or local_override_active():
         return
-    if skip_private_requested() or tailscale_believed_down(tailscale_status_text()):
+    if skip_private_requested() or direct_path_blocked(tailscale_status_text()):
         raise FleetRagError(
             f"Tailscale is logged out on this Mac and `recall {what}` needs the direct Qdrant/TEI "
             "path (no public fallback for it).  Either run `tailscale login`, or open the SSH "
@@ -455,10 +455,12 @@ def call_public(name: str, kwargs: dict) -> dict:
     `call_with_fallback` prefixes it with why the local path was skipped."""
     if name not in REST_PATH:
         raise FleetRagError(f"no public REST route for {name!r}")
-    if name == 'recall_search':
-        require_safe_fields(query=kwargs.get('query'))
-    elif name == 'recall_contribute':
-        require_safe_fields(text=kwargs.get('text'), title=kwargs.get('title'), url=kwargs.get('url'))
+    if name == "recall_search":
+        require_safe_fields(query=kwargs.get("query"))
+    elif name == "recall_contribute":
+        require_safe_fields(
+            text=kwargs.get("text"), title=kwargs.get("title"), url=kwargs.get("url")
+        )
     owner_mutation = (
         name in ("recall_correct", "recall_retract")
         and str(kwargs.get("seat") or "").strip().upper() == "OWNER"

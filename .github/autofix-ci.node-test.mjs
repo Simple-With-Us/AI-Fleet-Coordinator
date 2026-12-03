@@ -45,9 +45,9 @@ test('the App token is minted the way pr-autofix-reusable does, with the same pi
   assert.match(creds, /AUTOFIX_APP_PRIVATE_KEY: \$\{\{ secrets\.SWU_AUTOFIX_GITHUB_APP_PRIVATE_KEY \}\}/);
   assert.match(creds, /mint_token=true/);
   assert.equal(ifOf(mint), "if: steps.app_push.outputs.mint_token == 'true'");
-  assert.match(mint, /uses: actions\/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3\.3\.0/);
+  assert.match(mint, /uses: actions\/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3\.4\.0/);
   const reusable = readFileSync(new URL('./workflows/pr-autofix-reusable.yml', import.meta.url), 'utf8');
-  assert(reusable.includes('actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510'), 'pin must match pr-autofix-reusable');
+  assert(reusable.includes('actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'), 'pin must match pr-autofix-reusable');
   assert.match(mint, /app-id: \$\{\{ vars\.SWU_AUTOFIX_GITHUB_APP_ID \}\}/);
   assert.match(mint, /private-key: \$\{\{ secrets\.SWU_AUTOFIX_GITHUB_APP_PRIVATE_KEY \}\}/);
   assert(steps.indexOf(ruff) < steps.indexOf(creds));
