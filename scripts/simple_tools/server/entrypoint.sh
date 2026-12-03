@@ -44,6 +44,6 @@ if [ -f "$tok_src" ] && [ ! -L "$tok_src" ] && [ -r "$tok_src" ] && [ "$(wc -c <
         && mv -f "$tok_dir/.$tok_name.tmp" "$tok_dir/$tok_name" \
         || echo "simple-chat: could not install $tok_name from $tok_src; notes queue will be unavailable" >&2
 else
-    echo "simple-chat: no usable $tok_src (missing, unreadable, symlink or over 64KB); notes queue will be unavailable until it is seeded" >&2
+    echo "simple-chat: no usable $tok_src (missing, unreadable, symlink or over 64KB); notes queue will be unavailable until the token file is restored" >&2
 fi
 exec python3 "$here/infisical_env.py" "$here/../../simple-chat" "$@"
