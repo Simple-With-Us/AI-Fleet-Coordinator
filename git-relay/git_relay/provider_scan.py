@@ -18,13 +18,11 @@ import re
 # keeps its name for the relay's runtime image and its own callers.
 from .patch_secretscan import PROVIDER_PATTERN, provider_token_text
 
+# The check itself is the shared scanner's, imported above and not redefined
+# here:  a local copy would shadow it and the relay's answer could drift from
+# the client's.  `_PROVIDER` stays for `provider_token_unallowed`, which walks
+# the matches and needs their positions.
 _PROVIDER = re.compile(PROVIDER_PATTERN)
-
-
-def provider_token_text(value):
-    if not isinstance(value, str):
-        return False
-    return bool(_PROVIDER.search(value))
 
 
 def provider_token_unallowed(value):
