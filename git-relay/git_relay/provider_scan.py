@@ -13,17 +13,11 @@ import re
 # embedded formats below follow the gitleaks v8.30.1 OpenAI/Anthropic corpus, not
 # an exhaustive vendor promise. Undocumented markerless embedded formats remain
 # uncertain; loaded-value and credential-context guards still apply.
-PROVIDER_PATTERN = (
-    r"sk-ant-(?:api03|admin01)-[A-Za-z0-9_-]{93}AA"
-    r"|sk-(?:proj|svcacct|admin)-(?:[A-Za-z0-9_-]{58}|[A-Za-z0-9_-]{74})"
-    r"T3BlbkFJ(?:[A-Za-z0-9_-]{58}|[A-Za-z0-9_-]{74})"
-    r"|(?<![\w])sk-(?:ant-|proj-|svcacct-|admin-)[A-Za-z0-9_-]{20,}"
-    r"|sk_(?:live|test)_[A-Za-z0-9]{16,}"
-    r"|sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}"
-    r"|(?<![\w])sk-[A-Za-z0-9_-]{20,}"
-    r"|(?i:\b(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)"
-    r"['\"]?\s*[:=]\s*['\"]?[A-Za-z0-9_-]*sk-[A-Za-z0-9_-]{20,})"
-)
+# The pattern and the check now live in the shared scanner, so the fleet git
+# client reads a provider-key shape exactly the way the relay does.  This module
+# keeps its name for the relay's runtime image and its own callers.
+from .patch_secretscan import PROVIDER_PATTERN, provider_token_text  # noqa: F401
+
 _PROVIDER = re.compile(PROVIDER_PATTERN)
 
 
