@@ -91,6 +91,10 @@ on:
           --max-turns 120
           --allowedTools "Edit,Write,Read,Bash"
         description: "Extra CLI args passed to claude-code-action"
+      claude_code_version:
+        description: Version of @anthropic-ai/claude-code to install.
+        type: string
+        default: "2.1.295"
       allowed_bots:
         required: false
         type: string
@@ -375,34 +379,45 @@ jobs:
           var_model: ${{ vars.SWU_AUTOFIX_MODEL }}
           default_model: ${{ inputs.model }}
 
+      - name: Install Claude Code
+        if: ${{ steps.guard.outputs.skip != 'true' && steps.request_gate.outputs.skip != 'true' }}
+        env:
+          CLAUDE_CODE_VERSION: ${{ inputs.claude_code_version }}
+        run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+
       - name: Run Claude Autofix
         id: claude
         if: ${{ steps.guard.outputs.skip != 'true' && steps.request_gate.outputs.skip != 'true' }}
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
-        # Routed to MiniMax via its Anthropic-compatible endpoint:  claude-code-action
-        # drives the Claude Code CLI, which honors ANTHROPIC_BASE_URL / _AUTH_TOKEN /
-        # _MODEL, so this bills the org MINIMAX_API_KEY instead of Anthropic.  Same
-        # endpoint and key wiring as the fleet's other autofix workflows.  The model
-        # id comes from the `model` input (MiniMax-M3.1-Flash, the id the
-        # fleet's Harness route already uses over api anthropic-messages).
+        # claude-code-action v1 (4411a9e9) validates for a direct-Anthropic
+        # credential and rejects ANTHROPIC_AUTH_TOKEN + ANTHROPIC_BASE_URL, so
+        # every non-MiniMax route failed before model execution (run
+        # 47131832633).  Run the CLI directly, the wiring pr-autofix-reusable.yml
+        # proves on every route;  the route action still empties
+        # ANTHROPIC_API_KEY off MiniMax, and the CLI honors ANTHROPIC_BASE_URL /
+        # _AUTH_TOKEN / _MODEL.
         env:
-          # Bearer auth for Meta (ANTHROPIC_AUTH_TOKEN);  MiniMax uses the same token env.
-          # Do not set ANTHROPIC_API_KEY on the Meta route — Model API rejects x-api-key.
           ANTHROPIC_AUTH_TOKEN: ${{ steps.model_route.outputs.route == 'meta' && (secrets.META_MODEL_API_TOKEN || 'MISSING-META-MODEL-API-TOKEN') || steps.model_route.outputs.route == 'openrouter' && (secrets.SWU_AUTOFIX_OPENROUTER_API_KEY || 'MISSING-OPENROUTER-API-KEY') || secrets.MINIMAX_API_KEY }}
-        with:
-          anthropic_api_key: ${{ steps.model_route.outputs.anthropic_api_key_mode == 'minimax' && secrets.MINIMAX_API_KEY || '' }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          allowed_bots: ${{ inputs.allowed_bots }}
-          prompt: ${{ inputs.prompt }}
-          claude_args: ${{ inputs.claude_args }}
-          # Keep raw SDK messages out of logs; retain only the bounded summary below.
-          show_full_output: "false"
-          # claude-code-action's buffered-inline-comment classifier hardcodes
-          # https://api.anthropic.com and reads anthropic_api_key directly,
-          # ignoring ANTHROPIC_BASE_URL - with a MiniMax key it would 401 and
-          # fall back to posting every buffered comment unfiltered. Disable the
-          # feature rather than rely on a classifier that can't authenticate.
-          classify_inline_comments: "false"
+          ANTHROPIC_API_KEY: ${{ steps.model_route.outputs.anthropic_api_key_mode == 'minimax' && secrets.MINIMAX_API_KEY || '' }}
+          PROMPT_TEXT: ${{ inputs.prompt }}
+          CLAUDE_ARGS: ${{ inputs.claude_args }}
+        run: |
+          set -euo pipefail
+          stream="$RUNNER_TEMP/claude-stream.ndjson"
+          out="$RUNNER_TEMP/claude-execution-output.json"
+          printf '%s\n' "$PROMPT_TEXT" > "$RUNNER_TEMP/autofix-prompt.md"
+          # claude_args arrives as one shell-words string (callers may quote); expand it the way a shell would.
+          eval "set -- $CLAUDE_ARGS"
+          echo "::group::Claude Code output"
+          rc=0
+          claude --print --verbose --dangerously-skip-permissions "$@" \
+            --output-format stream-json \
+            < "$RUNNER_TEMP/autofix-prompt.md" | tee "$stream" || rc=$?
+          echo "::endgroup::"
+          jq -s '.' "$stream" > "$out" || echo "::warning::Could not convert the Claude Code stream to JSON"
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::Claude Code exited with status $rc"
+            exit "$rc"
+          fi
 
       - name: Report Autofix Model Failure
         if: ${{ always() && steps.guard.outputs.skip != 'true' && steps.request_gate.outputs.skip != 'true' && steps.claude.conclusion == 'failure' }}
