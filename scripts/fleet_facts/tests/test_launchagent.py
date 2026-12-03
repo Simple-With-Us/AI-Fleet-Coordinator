@@ -15,6 +15,8 @@ PLIST = SCRIPTS / "launchd" / "com.jay.mac-facts-publish.plist"
 LABEL = "com.jay.mac-facts-publish"
 HOME = "/" + "Users" + "/jay"        # the plist is for the owner's Mac;  built here because test data may not hold a literal real path
 ISSUE = "AFC" + "-285"                # likewise a real Linear identifier
+LIVE_INVENTORY = Path.home() / "apps" / "MAC-LOCAL-PROCESSES.md"  # the private inventory on the owner's Mac;  the tracked public doc no longer mirrors it (AFC-429)
+requires_live_inventory = unittest.skipUnless(LIVE_INVENTORY.exists(), "the private Mac inventory lives only on the owner's Mac (AFC-429)")
 
 
 class LaunchAgentTests(unittest.TestCase):
@@ -78,8 +80,9 @@ class LaunchAgentTests(unittest.TestCase):
         files = re.search(r"expect_files=\((.*?)\n\)", text, re.S).group(1)
         self.assertIn('"${HOME}/apps/fleet-facts/mac-facts-publish"', files)
 
+    @requires_live_inventory
     def test_the_process_list_has_a_scheduled_row_and_a_changelog_line(self) -> None:
-        text = (REPO / "docs" / "MAC-LOCAL-PROCESSES.md").read_text(encoding="utf-8")
+        text = LIVE_INVENTORY.read_text(encoding="utf-8")
         scheduled = text.split("## Scheduled (fires, then exits)", 1)[1].split("\n## ", 1)[0]
         (row,) = [line for line in scheduled.splitlines() if line.startswith("| `%s`" % LABEL)]
         self.assertIn("every 3 hours", row)
@@ -89,6 +92,7 @@ class LaunchAgentTests(unittest.TestCase):
             self.assertIn(needle, row)
         self.assertIn(ISSUE, text.split("## Inventory Changelog & Historical Updates", 1)[1])
 
+    @requires_live_inventory
     def test_the_changelog_records_the_inventory_that_added_the_row(self) -> None:
         """The launch agent's provenance is in the changelog,  as an inventory entry.
 
@@ -100,7 +104,7 @@ class LaunchAgentTests(unittest.TestCase):
         entry is looked for where it is,  and it has to be an inventory entry like
         every other.
         """
-        text = (REPO / "docs" / "MAC-LOCAL-PROCESSES.md").read_text(encoding="utf-8")
+        text = LIVE_INVENTORY.read_text(encoding="utf-8")
         changelog = text.split("## Inventory Changelog & Historical Updates", 1)[1]
         # The section ends at the next heading:  a later section's "Last inventory:"
         # line is not part of this changelog and must not be counted here.
@@ -114,14 +118,16 @@ class LaunchAgentTests(unittest.TestCase):
             "the entry that names the launch agent does not name it",
         )
 
+    @requires_live_inventory
     def test_the_helper_row_no_longer_calls_the_launcher_a_stub(self) -> None:
-        text = (REPO / "docs" / "MAC-LOCAL-PROCESSES.md").read_text(encoding="utf-8")
+        text = LIVE_INVENTORY.read_text(encoding="utf-8")
         (row,) = [line for line in text.splitlines() if line.startswith("| `~/apps/fleet-facts/fleet-facts`")]
         self.assertNotIn("not yet written", row)
         self.assertNotIn("exits 3", row)
         self.assertIn("publish-mac", row)
 
 
+@requires_live_inventory
 class ZshenvRowTests(unittest.TestCase):
     """The always-on `~/.zshenv` row has to name the order the shell really uses.
 
@@ -134,7 +140,7 @@ class ZshenvRowTests(unittest.TestCase):
     """
 
     def setUp(self) -> None:
-        text = (REPO / "docs" / "MAC-LOCAL-PROCESSES.md").read_text(encoding="utf-8")
+        text = LIVE_INVENTORY.read_text(encoding="utf-8")
         (self.row,) = [line for line in text.splitlines() if line.startswith("| `~/.zshenv` (the `GH_TOKEN` refresh)")]
         # The row is prose, so the gap between its sentences is a real U+00A0 plus a
         # space in a converted document and two ASCII spaces in an unconverted one.
@@ -151,7 +157,7 @@ class ZshenvRowTests(unittest.TestCase):
     def test_the_sync_row_says_the_retired_script_is_gone(self) -> None:
         # The script lived in the retired reader package and went with it:  the row says so,
         # and it names the scoped service token as the way the folder is written now.
-        text = (REPO / "docs" / "MAC-LOCAL-PROCESSES.md").read_text(encoding="utf-8")
+        text = LIVE_INVENTORY.read_text(encoding="utf-8")
         (row,) = [line for line in text.splitlines() if line.startswith("| `scripts/fleet_secrets/sync_cli_login.py`")]
         flat = re.sub(r"\s+", " ", row)
         self.assertIn("Retired", flat)
@@ -185,6 +191,17 @@ class ZshenvRowTests(unittest.TestCase):
     def test_the_durable_piece_says_where_a_seat_own_login_comes_from(self) -> None:
         self.assertIn("A seat's own login is written from `--from file`", self.flat)
         self.assertIn("it is not a per-seat source", self.flat)
+
+
+class PublicDocsBoundaryTests(unittest.TestCase):
+    """The tracked public doc must not republish the private inventory (AFC-429)."""
+
+    def test_the_public_doc_carries_no_inventory_rows_or_credential_paths(self) -> None:
+        text = (REPO / "docs" / "MAC-LOCAL-PROCESSES.md").read_text(encoding="utf-8")
+        self.assertIn("not published", text)
+        self.assertNotIn(".secrets", text)
+        rows = [line for line in text.splitlines() if line.startswith("| `")]
+        self.assertEqual(rows, [], "the public doc carries inventory rows again")
 
 
 if __name__ == "__main__":  # pragma: no cover
