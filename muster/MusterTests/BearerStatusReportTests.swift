@@ -28,6 +28,44 @@ final class BearerStatusReportTests: XCTestCase {
         XCTAssertEqual(reading.alarms.map(\.key), ["identity:ZC"])
     }
 
+    func testConfirmationChecksTheExactRowAndCurrentPoll() throws {
+        let reading = parse(good)
+        let captured = try XCTUnwrap(reading.rows.first)
+        let observedAt = try XCTUnwrap(reading.generatedAt)
+        XCTAssertTrue(reading.matchesConfirmation(for: .rotate, captured: captured, observedAt: observedAt))
+        XCTAssertFalse(reading.matchesConfirmation(for: .mint, captured: captured, observedAt: observedAt))
+
+        for changed in [
+            good.replacingOccurrences(of: "\"mcpAccept\":true", with: "\"mcpAccept\":false"),
+            good.replacingOccurrences(of: "\"ok\":true", with: "\"ok\":false"),
+            good.replacingOccurrences(of: "16:07:00Z", with: "16:06:59Z")
+        ] {
+            XCTAssertFalse(parse(changed).matchesConfirmation(for: .rotate, captured: captured, observedAt: observedAt))
+        }
+        var duplicate = reading
+        duplicate.rows.append(captured)
+        XCTAssertFalse(duplicate.matchesConfirmation(for: .rotate, captured: captured, observedAt: observedAt))
+    }
+
+    @MainActor
+    func testSuccessfulActionWaitsForAStrictlyNewerHealthyPoll() throws {
+        let gate = BearerActionGate()
+        let reading = parse(good)
+        let observedAt = try XCTUnwrap(reading.generatedAt)
+        gate.waitForObservation(of: "WISE", after: observedAt)
+        gate.observe(reading)
+        XCTAssertNotNil(gate.awaitingObservation["WISE"])
+
+        var newer = reading
+        newer.generatedAt = observedAt.addingTimeInterval(1)
+        newer.pollOk = false
+        gate.observe(newer)
+        XCTAssertNotNil(gate.awaitingObservation["WISE"])
+        newer.pollOk = true
+        gate.observe(newer)
+        XCTAssertNil(gate.awaitingObservation["WISE"])
+    }
+
     func test_an_old_file_is_not_current() {
         XCTAssertFalse(parse(good, at: now.addingTimeInterval(20 * 60)).isCurrent)
     }

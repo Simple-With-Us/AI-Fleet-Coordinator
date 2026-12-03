@@ -41,16 +41,67 @@ final class MacServicesReportTests: XCTestCase {
 
         let failing = reading.agents[4]
         XCTAssertEqual(failing.state, .drift)
+        XCTAssertEqual(failing.statusText, "last run failed (exit 78)")
         // A flag that is not a JSON true is not a permission.
         XCTAssertFalse(failing.controllable)
 
         XCTAssertEqual(reading.state, .drift)
     }
 
+    func test_lifecycle_actions_and_fetch_require_current_observed_installed_permission() throws {
+        let label = OpsNames.fetchAgentLabel
+        let allowlist = OpsAllowlist(macAgents: [
+            OpsAllowlist.Entry(name: label, actions: ["start", "stop", "restart"]),
+        ])
+        let cases: [(name: String, fields: String, verbs: [OpsVerb], titles: [String], fetch: OpsVerb?)] = [
+            ("running", #""installed":true,"loaded":true,"pid":42"#, [.stop, .restart], ["Stop", "Restart"], .restart),
+            ("idle", #""installed":true,"loaded":true"#, [.start, .stop], ["Run Now", "Unload"], .start),
+            ("unloaded", #""installed":true,"loaded":false"#, [.start], ["Start"], .start),
+            ("unread", #""installed":true,"loaded":false,"error":"timeout""#, [], [], nil),
+            ("missing state", #""installed":true"#, [], [], nil),
+            ("absent", #""installed":false,"loaded":false"#, [], [], nil),
+        ]
+        for row in cases {
+            let json = #"{"schemaVersion":1,"tool":"fleet-mac-services","generatedAt":"2026-10-28T15:00:00Z","host":"mac","agents":[{"label":"\#(label)","controllable":true,\#(row.fields)}]}"#
+            let reading = try readText(json)
+            let agent = try XCTUnwrap(reading.agents.first)
+            XCTAssertEqual(agent.availableVerbs(allowlist: allowlist), row.verbs, row.name)
+            XCTAssertEqual(row.verbs.map { agent.buttonTitle(for: $0) }, row.titles, row.name)
+            XCTAssertTrue(agent.availableVerbs(allowlist: nil).isEmpty, row.name)
+            XCTAssertTrue(agent.availableVerbs(allowlist: OpsAllowlist()).isEmpty, row.name)
+            XCTAssertEqual(reading.fetchAction(allowlist: allowlist, now: generated),
+                           row.fetch.map { .macAgent(verb: $0, label: label) }, row.name)
+            XCTAssertNil(reading.fetchAction(allowlist: allowlist, now: generated.addingTimeInterval(16 * 60)),
+                         row.name)
+        }
+    }
+
     func test_a_stale_file_reads_as_unknown() throws {
         let reading = try readText(try fixture("mac_services_current", "json"), minutesAfter: 16)
         XCTAssertFalse(reading.isCurrent)
         XCTAssertEqual(reading.state, .unknown)
+    }
+
+    func test_a_running_agent_keeps_its_previous_exit_without_an_active_alert() throws {
+        let agent = try JSONDecoder().decode(
+            MacAgent.self,
+            from: Data(#"{"label":"example","installed":true,"loaded":true,"pid":42,"lastExitStatus":1}"#.utf8)
+        )
+        XCTAssertEqual(agent.state, .passed)
+        XCTAssertEqual(agent.statusText, "running, pid 42")
+        XCTAssertEqual(agent.previousExitText, "Previous exit code 1")
+        XCTAssertFalse(agent.needsReview)
+    }
+
+    func test_the_agent_filters_put_current_issues_first_and_keep_uninstalled_rows_findable() throws {
+        let reading = try readText(try fixture("mac_services_current", "json"))
+        let agents = reading.agents
+        XCTAssertEqual(MacAgentFilter.all.rows(in: agents), [agents[2], agents[4], agents[0], agents[1], agents[3]])
+        XCTAssertEqual(MacAgentFilter.review.rows(in: agents), [agents[2], agents[4]])
+        XCTAssertEqual(MacAgentFilter.notInstalled.rows(in: agents), [agents[3]])
+
+        let timedOut = try readText(try fixture("mac_services_agent_timeout", "json"))
+        XCTAssertEqual(MacAgentFilter.review.rows(in: timedOut.agents), [timedOut.agents[1]])
     }
 
     func test_a_malformed_file_reads_as_unknown() throws {

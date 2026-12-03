@@ -1164,6 +1164,17 @@ final class OpsAllowlistAndAuditTests: XCTestCase {
         XCTAssertEqual(full.filteredEntries(result: .problems).count, 2)
         XCTAssertEqual(full.filteredEntries(search: "timer").map { $0.target ?? "" }, ["fleet-server-status.timer"])
     }
+
+    func test_pending_outcomes_do_not_appear_as_problems_and_older_matches_are_findable() {
+        var lines = [#"{"host":"server","target":"older match","result":"failed"}"#]
+        lines += Array(repeating: #"{"host":"server","target":"newer update","result":"submitted"}"#,
+                       count: OpsAuditLog.defaultLimit)
+        lines += [#"{"result":"started"}"#, #"{"result":"unknown"}"#]
+        let reading = OpsAuditLog.parse(lines.joined(separator: "\n"), limit: OpsAuditLog.expandedLimit)
+        XCTAssertEqual(reading.filteredEntries(result: .problems).map(\.target), ["older match"])
+        XCTAssertEqual(reading.filteredEntries(result: .pending).count, OpsAuditLog.defaultLimit + 1)
+        XCTAssertEqual(reading.filteredEntries(result: .unknown).count, 1)
+    }
 }
 
 // MARK: - The flow
@@ -1612,11 +1623,73 @@ final class OpsControllerFlowTests: XCTestCase {
         let started = await gate.started
         XCTAssertTrue(started)
         ops.dismiss()
+        XCTAssertTrue(ops.hasPendingFleetCLIUpdate)
         await gate.release()
-        for _ in 0..<10 { await Task.yield() }
+        for _ in 0..<400 {
+            if !ops.isRechecking { break }
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
         XCTAssertEqual(ops.phase, .idle)
         XCTAssertFalse(ops.isRechecking)
+        XCTAssertFalse(ops.hasPendingFleetCLIUpdate)
+        XCTAssertEqual(ops.latestFleetCLIUpdateOutcome?.kind, .done)
+        XCTAssertEqual(ops.latestFleetCLIUpdateOutcome?.invocationID, receipt)
         XCTAssertEqual(base.recorded.filter { $0.contains("--yes") }.count, 1)
+    }
+
+    func test_a_server_unit_plan_with_the_wrong_scope_is_never_reviewed() async throws {
+        let system = #"{"ok":true,"commands":[["/usr/bin/systemctl","restart","fleet-server-status.timer"]],"result":"planned"}"#
+        let fake = FakeOpsRunner { _, _ in OpsProcessResult(exitCode: 0, stdout: system, stderr: "") }
+        let ops = controller(fake)
+        XCTAssertTrue(ops.plan(action, expectedServerUnitScope: "user"))
+        try await waitFor(ops) { phase in
+            if case .failed = phase { return true }
+            return false
+        }
+        XCTAssertNil(ops.beginApproval())
+        XCTAssertEqual(fake.recorded.count, 1)
+        XCTAssertFalse(fake.recorded.contains { $0.contains("--yes") })
+    }
+
+    func test_a_server_unit_scope_that_changes_after_review_is_never_run() async throws {
+        let user = #"{"ok":true,"commands":[["/usr/bin/systemctl","--user","restart","fleet-server-status.timer"]],"result":"planned"}"#
+        let system = #"{"ok":true,"commands":[["/usr/bin/systemctl","restart","fleet-server-status.timer"]],"result":"planned"}"#
+        let fake = FakeOpsRunner { _, count in
+            OpsProcessResult(exitCode: 0, stdout: count == 1 ? user : system, stderr: "")
+        }
+        let ops = controller(fake)
+        XCTAssertTrue(ops.plan(action, expectedServerUnitScope: "user"))
+        try await waitFor(ops, until: isReview)
+        guard case .review(_, let reviewed) = ops.phase else { return XCTFail("Expected review") }
+        XCTAssertEqual(reviewed.reviewedServerUnitScope, "user")
+        ops.confirm()
+        try await waitFor(ops) { phase in
+            if case .failed = phase { return true }
+            return false
+        }
+        XCTAssertNil(ops.beginApproval())
+        XCTAssertEqual(fake.recorded.count, 2)
+        XCTAssertFalse(fake.recorded.contains { $0.contains("--yes") })
+    }
+
+    func test_a_logs_plan_checks_scope_for_the_actual_journal_including_timer_aliases() async throws {
+        let user = #"{"ok":true,"commands":[["/usr/bin/journalctl","--user","-u","fleet-server-status.service","-n","200","--no-pager"]],"logsUnit":"fleet-server-status.service","result":"planned"}"#
+        let fake = FakeOpsRunner { _, _ in OpsProcessResult(exitCode: 0, stdout: user, stderr: "") }
+        let ops = controller(fake)
+        let logs = OpsAction.logs(unit: "fleet-server-status.timer")
+        XCTAssertTrue(ops.plan(logs, expectedServerUnitScope: "user"))
+        try await waitFor(ops, until: isReview)
+        guard case .review(_, let reviewed) = ops.phase else { return XCTFail("Expected review") }
+        XCTAssertEqual(reviewed.reviewedServerUnitScope, "user")
+        XCTAssertEqual(reviewed.logsUnit, "fleet-server-status.service")
+        ops.dismiss()
+        XCTAssertTrue(ops.plan(logs, expectedServerUnitScope: "system"))
+        try await waitFor(ops) { phase in
+            if case .failed = phase { return true }
+            return false
+        }
+        XCTAssertEqual(fake.recorded.count, 2)
+        XCTAssertFalse(fake.recorded.contains { $0.contains("--yes") })
     }
 
     func test_a_plan_that_changed_after_review_is_not_run() async throws {
@@ -2114,9 +2187,11 @@ final class OpsControllerFlowTests: XCTestCase {
         let planned = #"{"ok":true,"commands":[["systemctl","start","--no-block","fleet-cli-git-update.service"]],"result":"planned"}"#
         let submitted = #"{"ok":true,"commands":[["systemctl","start","--no-block","fleet-cli-git-update.service"]],"result":"submitted","invocationID":"\#(receipt)","baselineStartMonotonic":100}"#
         let completed = #"{"ok":true,"commands":[],"result":"done","executionState":"completed","verified":true,"invocationID":"\#(receipt)","baselineStartMonotonic":100}"#
-        let fake = FakeOpsRunner { invocation, _ in
+        let uncertain = #"{"ok":false,"commands":[],"result":"submitted","executionState":"submitted","invocationID":"\#(receipt)","baselineStartMonotonic":100}"#
+        let fake = FakeOpsRunner { invocation, count in
             if invocation.arguments.contains("update-status") {
-                return OpsProcessResult(exitCode: 0, stdout: completed, stderr: "")
+                // Plan, replan, submit, first recheck, second recheck.
+                return OpsProcessResult(exitCode: 0, stdout: count == 4 ? uncertain : completed, stderr: "")
             }
             return OpsProcessResult(exitCode: 0, stdout: invocation.arguments.contains("--plan") ? planned : submitted, stderr: "")
         }
@@ -2130,12 +2205,34 @@ final class OpsControllerFlowTests: XCTestCase {
         ops.confirm()
         try await waitFor(ops, until: isFinished)
         XCTAssertEqual(ops.completedRuns, 1)
+        ops.dismiss()
+        XCTAssertEqual(ops.phase, .idle)
+        XCTAssertTrue(ops.hasPendingFleetCLIUpdate)
+        XCTAssertTrue(ops.canRecheckUpdate)
+        XCTAssertFalse(ops.plan(.serverUpdate(name: "fleet-cli")))
+        ops.recheckSubmittedUpdate()
+        for _ in 0..<400 {
+            if !ops.isRechecking { break }
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
+        XCTAssertEqual(ops.phase, .idle)
+        XCTAssertEqual(ops.completedRuns, 1)
+        XCTAssertTrue(ops.canRecheckUpdate)
+        XCTAssertTrue(ops.latestFleetCLIUpdateOutcome?.detail.contains("no verified terminal result") == true)
         ops.recheckSubmittedUpdate()
         for _ in 0..<400 {
             if !ops.isRechecking { break }
             try await Task.sleep(nanoseconds: 1_000_000)
         }
         XCTAssertEqual(ops.completedRuns, 2)
+        XCTAssertEqual(ops.phase, .idle)
+        XCTAssertFalse(ops.hasPendingFleetCLIUpdate)
+        XCTAssertFalse(ops.canRecheckUpdate)
+        XCTAssertEqual(ops.latestFleetCLIUpdateOutcome?.kind, .done)
+        let readInvocations = fake.recorded.filter { $0.contains("update-status") }
+        XCTAssertEqual(readInvocations.count, 2)
+        XCTAssertEqual(readInvocations.first, readInvocations.last)
+        XCTAssertTrue(readInvocations.allSatisfy { $0.contains("fleet-cli.\(receipt).100") && $0.contains("--plan") })
         let rows = try rawRows(url)
         XCTAssertEqual(rows.map { $0["result"] }, ["started", "submitted", "done"])
         XCTAssertEqual(rows[1]["invocationID"], receipt)

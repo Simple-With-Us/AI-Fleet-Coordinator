@@ -27,13 +27,11 @@ struct SeatSetupView: View {
     @State private var inventoryHost: SeatSetupHost?
     /// When the reading shown was read, when it is one that succeeded.
     @State private var inventoryReadAt: Date?
-    /// The seat and host of each inventory read that is running, once per read.  A read the
-    /// panel has moved on from still runs to its end, so this is a list and not one flag.
-    @State private var inventoryReads: [SeatInventoryCache.Key] = []
-    /// Whether the reader is running for the seat and host shown.
+    /// The latest in-flight read for each seat and host the panel requested.
+    @State private var inventoryReads: [SeatInventoryCache.Key: SeatInventoryCache.Request] = [:]
     private var readingInventory: Bool {
         guard let shown = shownKey else { return false }
-        return inventoryReads.contains(shown)
+        return inventoryReads[shown] != nil
     }
 
     /// The seat and host the panel shows now.
@@ -50,6 +48,13 @@ struct SeatSetupView: View {
 
     private var seat: String? {
         SeatSetup.resolvedSeat(stored: storedSeat, roster: store.roster)
+    }
+
+    private var inventoryPlatform: String? {
+        guard let platform = SeatSetup.platform(of: cells), SeatInventoryDecoder.isPlatformId(platform) else {
+            return nil
+        }
+        return platform
     }
 
     /// Whether the engine has finished a run.  Until it has, the grid's cells are empty UNKNOWN
@@ -81,7 +86,7 @@ struct SeatSetupView: View {
                         }
                     case .server:
                         SectionPanel(title: "The Server", subtitle: "Seat \(seat), on the server") {
-                            Text("The engine checks the Mac only today, so it has no answers for the server.  This shows what the seat's platform has installed there, as names and counts.")
+                            Text("Seat Check evaluates the Mac.  Server platform inventory shows names and counts from the restricted server read.")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -89,7 +94,9 @@ struct SeatSetupView: View {
                         installed(seat)
                     }
                 } else {
-                    EmptyNote(text: "The engine has no seats to show yet.  Run it from the Compliance Grid or the Overview.")
+                    EmptyNote(text: store.engineLocation == nil
+                              ? "Muster could not find the Seat Check engine when it opened."
+                              : "Seat Check has no seats to show yet.")
                 }
             }
             .padding(.horizontal, 22)
@@ -134,9 +141,11 @@ struct SeatSetupView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            Button("Run The Engine Again") { store.refresh() }
-                .disabled(store.isRunning)
-                .help("Checks every seat's setup on the Mac again.")
+            Button("Run Seat Check") { store.refresh() }
+                .disabled(store.isRunning || store.engineLocation == nil)
+                .help(store.engineLocation == nil
+                      ? "Muster could not find the Seat Check engine when it opened."
+                      : "Checks seat setup on the Mac.")
         }
     }
 
@@ -285,7 +294,7 @@ struct SeatSetupView: View {
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
-                    Text("Reading what the platform has installed.")
+                    Text("Reading Platform Inventory…")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -301,7 +310,7 @@ struct SeatSetupView: View {
                     case .some(.unavailable(let why)):
                         EmptyNote(text: why)
                     case .none:
-                        EmptyNote(text: "No platform is known for this seat, so nothing was read.")
+                        EmptyNote(text: "Platform inventory is unavailable until Seat Check identifies the platform.")
                     }
                     if inventory != nil {
                         inventoryFooter
@@ -317,7 +326,7 @@ struct SeatSetupView: View {
             if readingInventory {
                 ProgressView()
                     .controlSize(.small)
-                Text("Reading again.")
+                Text("Reading Again…")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else if let readAt = inventoryReadAt {
@@ -330,9 +339,10 @@ struct SeatSetupView: View {
             Button("Read Again") {
                 Task { await readInventoryNow() }
             }
-            // While the engine runs, no platform is known for the seat, so nothing could be read.
-            .disabled(readingInventory || store.isRunning)
-            .help("Reads what the platform has installed \(host.inProse) now.")
+            .disabled(readingInventory || store.isRunning || inventoryPlatform == nil)
+            .help(inventoryPlatform == nil
+                  ? "Seat Check must identify the platform before inventory can be read."
+                  : "Reads what the platform has installed \(host.inProse) now.")
         }
     }
 
@@ -410,6 +420,7 @@ struct SeatSetupView: View {
             return
         }
         let fleetStore = store
+        let runStamp = fleetStore.generatedAt
         let wanted = ConfigKind.columnOrder.compactMap { fleetStore.cell(seat: seat, kind: $0) }
         let readHost = host
         let platform = SeatSetup.platform(of: wanted)
@@ -426,7 +437,7 @@ struct SeatSetupView: View {
             for cell in wanted { byKind[cell.kind] = fleetStore.artifacts(for: cell) }
             return byKind
         }.value
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, fleetStore.generatedAt == runStamp else { return }
         artifacts = loaded
         artifactsSeat = seat
 
@@ -444,26 +455,25 @@ struct SeatSetupView: View {
     /// cached and never drawn over the new seat or host (`showInventory`).
     @MainActor
     private func readInventoryNow() async {
-        guard let seat else { return }
-        let wanted = ConfigKind.columnOrder.compactMap { store.cell(seat: seat, kind: $0) }
-        await loadInventory(seat: seat, host: host, platform: SeatSetup.platform(of: wanted), force: true)
+        guard !store.isRunning, !readingInventory, let seat, let platform = inventoryPlatform else { return }
+        await loadInventory(seat: seat, host: host, platform: platform, force: true)
     }
 
     /// What the platform has installed, from the reading held for this seat and host when it is
     /// still good (SeatInventoryCache.decide), and from the reader otherwise.
     @MainActor
     private func loadInventory(seat: String, host readHost: SeatSetupHost, platform: String?, force: Bool) async {
+        guard !Task.isCancelled else { return }
         let cacheStore = SeatInventoryCacheStore.shared
         let held = cacheStore.cache.entry(seat: seat, host: readHost)
 
-        // While an engine run is in flight the cells carry no rules, so no platform is known.
-        // A reading already held for this seat and host stays on screen until the run lands.
-        guard let platform else {
+        // Hold a previous reading while the engine identifies the platform.
+        guard let platform, SeatInventoryDecoder.isPlatformId(platform) else {
             if let held {
                 showInventory(held.reading, readAt: held.readAt, seat: seat, host: readHost)
             } else if readHost == .server {
                 showInventory(
-                    .unavailable("No platform is known for this seat, so nothing was read on the server."),
+                    .unavailable("Server platform inventory is unavailable until Seat Check identifies the platform."),
                     readAt: nil, seat: seat, host: readHost
                 )
             } else {
@@ -482,8 +492,11 @@ struct SeatSetupView: View {
         }
 
         let readKey = SeatInventoryCache.Key(seat: seat, host: readHost)
-        inventoryReads.append(readKey)
-        let startedAt = Date()
+        let request = cacheStore.cache.beginRead(for: readKey, platform: platform, runStamp: runStamp)
+        inventoryReads[readKey] = request
+        defer {
+            if inventoryReads[readKey] == request { inventoryReads[readKey] = nil }
+        }
         let reading: SeatInventoryReading
         switch readHost {
         case .server:
@@ -493,16 +506,10 @@ struct SeatSetupView: View {
             reading = await MacSeatInventoryReader(repoRoot: repoRoot).read(platform: platform)
         }
         let readAt = Date()
-        // A reading that came back is kept even when the panel has moved on, so it is not run
-        // again on the way back.  A failed one is not kept.
-        cacheStore.cache.record(
-            reading, seat: seat, host: readHost, platform: platform, runStamp: runStamp,
-            startedAt: startedAt, at: readAt
-        )
-        if let index = inventoryReads.firstIndex(of: readKey) {
-            inventoryReads.remove(at: index)
-        }
-        guard !Task.isCancelled else { return }
+        // A successful read can still be cached after the panel moves on.
+        let cancelled = Task.isCancelled
+        guard cacheStore.cache.record(reading, for: request, at: readAt, cancelled: cancelled),
+              !cancelled else { return }
         if case .loaded = reading {
             showInventory(reading, readAt: readAt, seat: seat, host: readHost)
         } else {

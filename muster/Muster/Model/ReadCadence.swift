@@ -29,6 +29,14 @@ struct SeatInventoryCache {
         let host: SeatSetupHost
     }
 
+    /// A read's identity and the inputs it used, captured before suspension.
+    struct Request: Equatable {
+        let key: Key
+        fileprivate let generation: Int
+        fileprivate let platform: String
+        fileprivate let runStamp: Date?
+    }
+
     /// One reading that succeeded.
     struct Entry: Equatable {
         /// The platform it was read for, as the engine's rules named it then.
@@ -46,7 +54,9 @@ struct SeatInventoryCache {
         case useHeld(Entry)
     }
 
-    private(set) var entries: [Key: Entry] = [:]
+    private var entries: [Key: Entry] = [:]
+    private var pending: [Key: Int] = [:]
+    private var generation = 0
 
     func entry(seat: String, host: SeatSetupHost) -> Entry? {
         entries[Key(seat: seat, host: host)]
@@ -78,29 +88,34 @@ struct SeatInventoryCache {
         return .useHeld(held)
     }
 
-    /// Keep a reading that succeeded.  A failed one is not kept, and it drops the reading held
-    /// before it, so the failure is what the panel last saw and the next visit reads again.
-    ///
-    /// Two reads of one seat and host can overlap (Read Again while the panel's own read runs).
-    /// A failure drops only a reading taken before it started (`startedAt`), so a slow failure
-    /// never throws away a success that landed while it ran.
+    /// Starts a read for this seat and host.  Only that key's previous read is superseded.
+    mutating func beginRead(for key: Key, platform: String, runStamp: Date?) -> Request {
+        generation += 1
+        pending[key] = generation
+        return Request(key: key, generation: generation, platform: platform, runStamp: runStamp)
+    }
+
+    /// Accepts the newest completion for this seat and host.  The same decision gates
+    /// what is cached and what the view can show.  A cancelled failure leaves the cache
+    /// alone, and a real failure clears it so the next visit can try again.
+    @discardableResult
     mutating func record(
         _ reading: SeatInventoryReading,
-        seat: String,
-        host: SeatSetupHost,
-        platform: String,
-        runStamp: Date?,
-        startedAt: Date,
-        at readAt: Date
-    ) {
-        let key = Key(seat: seat, host: host)
+        for request: Request,
+        at readAt: Date,
+        cancelled: Bool = false
+    ) -> Bool {
+        guard pending[request.key] == request.generation else { return false }
+        pending[request.key] = nil
         switch reading {
         case .loaded:
-            entries[key] = Entry(platform: platform, reading: reading, readAt: readAt, runStamp: runStamp)
+            entries[request.key] = Entry(
+                platform: request.platform, reading: reading, readAt: readAt, runStamp: request.runStamp
+            )
         case .unavailable:
-            if let held = entries[key], held.readAt > startedAt { return }
-            entries[key] = nil
+            if !cancelled { entries[request.key] = nil }
         }
+        return true
     }
 
     /// The line under a reading:  when it was read, and how long it is shown again.

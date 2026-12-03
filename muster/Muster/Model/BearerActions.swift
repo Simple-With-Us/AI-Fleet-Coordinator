@@ -112,11 +112,14 @@ protocol BearerActionTransport {
 struct BearerActionRunner {
     var transport: BearerActionTransport
 
-    func run(_ request: BearerActionRequest) async -> BearerActionOutcome {
+    static let changedReportMessage = "The latest bearer report could not confirm this action.  Review the row and confirm again."
+
+    func run(_ request: BearerActionRequest, confirmBeforePost: () -> Bool) async -> BearerActionOutcome {
         guard let body = try? request.body() else { return .refused("The request could not be built.") }
         guard let token = await transport.accessToken() else {
             return .refused("No Cloudflare Access login on this Mac.  Run  cloudflared access login https://agents.simplewithus.com/admin  once.")
         }
+        guard confirmBeforePost() else { return .refused(Self.changedReportMessage) }
         guard let answer = await transport.post(body: body, accessToken: token) else {
             return .refused("The Worker could not be reached.  If a mint was sent, check Bearers again before trying a second time.")
         }

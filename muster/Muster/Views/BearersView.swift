@@ -12,15 +12,15 @@ import SwiftUI
 /// log, not in the pasteboard unless the owner presses Copy.
 struct BearersView: View {
     @State private var reading: BearerStatusReading?
-    @State private var readAt: Date?
+    @ObservedObject private var actions = BearerActionGate.shared
     @State private var pending: PendingAction?
-    @State private var running = false
     @State private var resultLine: String?
     @State private var shownBearer: ShownBearer?
 
     private struct PendingAction: Identifiable {
         let action: BearerAction
         let row: BearerStatusRow
+        let observedAt: Date
         var id: String { action.rawValue + row.identity }
     }
 
@@ -70,8 +70,7 @@ struct BearersView: View {
             BearerShownSheet(shown: shown.bearer, identity: shown.identity, expiresAt: shown.expiresAt) { shownBearer = nil }
         }
         .rereadsOnTickAndWake {
-            reading = BearerStatusReader.read()
-            readAt = Date()
+            reread()
         }
     }
 
@@ -82,8 +81,7 @@ struct BearersView: View {
                     .font(.largeTitle.weight(.semibold))
                 Spacer()
                 Button {
-                    reading = BearerStatusReader.read()
-                    readAt = Date()
+                    reread()
                 } label: {
                     Label("Read The Mac's Copy Again", systemImage: "arrow.clockwise")
                 }
@@ -176,7 +174,7 @@ struct BearersView: View {
                         .frame(width: 170, alignment: .leading)
                     Text(detail(row)).font(.caption).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
-                    actionButtons(row, current: reading.isCurrent)
+                    actionButtons(row, reading: reading)
                 }
                 .padding(.vertical, 6)
                 Divider()
@@ -200,36 +198,76 @@ struct BearersView: View {
     /// Mint needs no live bearer and rotate and revoke need one;  the Worker refuses the rest, and a row with
     /// missing credential records cannot mint or rotate, so those buttons are off and say which records.
     @ViewBuilder
-    private func actionButtons(_ row: BearerStatusRow, current: Bool) -> some View {
+    private func actionButtons(_ row: BearerStatusRow, reading: BearerStatusReading) -> some View {
+        let current = reading.canConfirmAction
         let live = row.active && !row.expired
-        let blocked = !row.missingRecords.isEmpty
+        let waiting = actions.awaitingObservation[row.identity] != nil
+        let disabled = actions.running || !current || waiting
+        let change: BearerAction = live ? .rotate : .mint
         HStack(spacing: 6) {
-            Button(live ? "Rotate" : "Mint") { pending = PendingAction(action: live ? .rotate : .mint, row: row) }
-                .disabled(running || !current || blocked)
-                .help(blocked ? "Missing records:  " + row.missingRecords.joined(separator: ", ")
-                              : (current ? "Mints a new bearer and shows it once." : "The poll's answer is not current."))
+            if waiting {
+                Text("Waiting for the next poll")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Button(change.verb) { confirm(change, row: row, reading: reading) }
+                .disabled(disabled || !row.allows(change))
+                .help(!row.missingRecords.isEmpty
+                      ? "Missing records:  " + row.missingRecords.joined(separator: ", ")
+                      : (current ? "Mints a new bearer and shows it once." : "The poll's answer is not current."))
             if live {
-                Button("Revoke", role: .destructive) { pending = PendingAction(action: .revoke, row: row) }
-                    .disabled(running || !current)
+                Button("Revoke", role: .destructive) { confirm(.revoke, row: row, reading: reading) }
+                    .disabled(disabled || !row.allows(.revoke))
             }
         }
         .controlSize(.small)
     }
 
+    private func confirm(_ action: BearerAction, row: BearerStatusRow, reading: BearerStatusReading) {
+        guard let observedAt = reading.generatedAt else { return }
+        pending = PendingAction(action: action, row: row, observedAt: observedAt)
+    }
+
+    private func reread() {
+        let latest = BearerStatusReader.read()
+        reading = latest
+        actions.observe(latest)
+    }
+
     private func run(_ item: PendingAction) {
-        running = true
-        resultLine = "Running " + item.action.verb.lowercased() + " for " + item.row.identity + "\u{2026}"
+        guard !actions.running, actions.awaitingObservation[item.row.identity] == nil else { return }
+        reread()
+        guard let reading, reading.matchesConfirmation(for: item.action, captured: item.row, observedAt: item.observedAt) else {
+            resultLine = BearerActionRunner.changedReportMessage
+            return
+        }
+        actions.running = true
+        resultLine = "Running " + item.action.verb.lowercased() + " for " + item.row.identity + "…"
         Task { @MainActor in
-            // A mint needs a value (the Worker refuses a seat mint without one);  a rotate passes the live
-            // bearer's own value through, nil when it is not known, and the Worker keeps it.
             let request = BearerActionRequest.make(item.action, identity: item.row.identity,
                                                    mcpAccept: BearerActionRequest.mcpAccept(for: item.action, live: item.row.mcpAccept))
-            let outcome = await BearerActionRunner(transport: LiveBearerActionTransport()).run(request)
-            resultLine = outcome.summary
-            if case .minted(let identity, let bearer, let expiresAt) = outcome {
-                shownBearer = ShownBearer(identity: identity, bearer: bearer, expiresAt: expiresAt)
+            var validatedAt = item.observedAt
+            let outcome = await BearerActionRunner(transport: LiveBearerActionTransport()).run(request) {
+                let latest = BearerStatusReader.read()
+                guard let observed = latest.generatedAt,
+                      latest.matchesConfirmation(for: item.action, captured: item.row, observedAt: item.observedAt) else {
+                    return false
+                }
+                validatedAt = observed
+                return true
             }
-            running = false
+            resultLine = outcome.summary
+            switch outcome {
+            case .minted(let identity, let bearer, let expiresAt):
+                shownBearer = ShownBearer(identity: identity, bearer: bearer, expiresAt: expiresAt)
+                actions.waitForObservation(of: item.row.identity, after: max(validatedAt, Date()))
+            case .revoked, .alreadyCompleted:
+                actions.waitForObservation(of: item.row.identity, after: max(validatedAt, Date()))
+            case .refused:
+                break
+            }
+            reread()
+            actions.running = false
         }
     }
 

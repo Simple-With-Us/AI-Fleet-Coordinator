@@ -25,6 +25,8 @@ private enum AppProcessesStateFilter: String, CaseIterable, Identifiable {
 struct AppProcessesView: View {
     @State private var reading: AppProcessesReading?
     @State private var loading = false
+    @State private var readAt: Date?
+    @State private var wokeAt: Date?
     @State private var showAppsWithoutProcesses = true
     @State private var stateFilter: AppProcessesStateFilter = .all
     @State private var searchText = ""
@@ -33,14 +35,21 @@ struct AppProcessesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                header
                 if loading && reading == nil {
+                    header(nil)
                     Text("Reading the app process report\u{2026}")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else if let reading {
-                    content(reading)
+                    TimelineView(.periodic(from: .now, by: ReportFreshness.tickInterval)) { context in
+                        let current = reading.aged(now: context.date, readAt: readAt, wokeAt: wokeAt)
+                        VStack(alignment: .leading, spacing: 16) {
+                            header(current)
+                            content(current)
+                        }
+                    }
                 } else {
+                    header(nil)
                     Text("No report read yet.\u{00A0} Refresh to read it.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -49,12 +58,12 @@ struct AppProcessesView: View {
             .padding(.horizontal, 22)
             .padding(.vertical, 18)
         }
-        .task { await load() }
+        .rereadsOnTickAndWake(onWake: { wokeAt = Date() }) { await load() }
     }
 
     // MARK: The header
 
-    private var header: some View {
+    private func header(_ reading: AppProcessesReading?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(MusterDestination.appProcesses.title)
@@ -101,7 +110,7 @@ struct AppProcessesView: View {
             problemBox("Not Known.\u{00A0} The report names no machine.")
         } else {
             if !reading.isCurrent {
-                problemBox("Not Known.\u{00A0} The report is older than 45 minutes, so nothing in it is current.\u{00A0} Every app reads Not Known until the doctor writes a fresh one.")
+                problemBox("Not Known.\u{00A0} The saved report is outside the current reading window.")
             }
             let hostWords = Set(reading.hosts.map(\.hostWord))
             let allCollapsed = !hostWords.isEmpty && hostWords.isSubset(of: collapsedHosts)
@@ -115,6 +124,13 @@ struct AppProcessesView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
+                if stateFilter != .all || !searchText.isEmpty || !showAppsWithoutProcesses {
+                    Button("Clear Filters") {
+                        stateFilter = .all
+                        searchText = ""
+                        showAppsWithoutProcesses = true
+                    }
+                }
                 Button(allCollapsed ? "Expand Hosts" : "Collapse Hosts") {
                     if allCollapsed {
                         collapsedHosts.subtract(hostWords)
@@ -152,7 +168,7 @@ struct AppProcessesView: View {
                 }
                 let toggled = appsRespectingToggle(host)
                 let visible = visibleApps(from: toggled)
-                if visible.isEmpty && !toggled.isEmpty {
+                if visible.isEmpty && !host.apps.isEmpty {
                     Text("No apps or processes match the current filter.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -329,12 +345,18 @@ struct AppProcessesView: View {
     }
 
     private func load() async {
+        guard !loading else { return }
         loading = true
         defer { loading = false }
         let url = AppProcessesReportReader.reportURL()
-        reading = await Task.detached(priority: .userInitiated) {
-            AppProcessesReportReader.read(at: url)
-        }.value
+        var started: Date
+        repeat {
+            started = Date()
+            reading = await Task.detached(priority: .utility) {
+                AppProcessesReportReader.read(at: url)
+            }.value
+            readAt = started
+        } while !Task.isCancelled && ReadStamp.wokeDuringRead(started: started, wokeAt: wokeAt)
     }
 }
 

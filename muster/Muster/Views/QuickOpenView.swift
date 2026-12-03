@@ -16,23 +16,65 @@ extension FocusedValues {
 ///
 /// The counts are the sidebar's own badges, handed in, so this view reads nothing.
 struct QuickOpenView: View {
-    let attention: [MusterDestination: String]
+    let attention: [MusterDestination: PanelAttention]
     let onChoose: (MusterDestination) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var highlighted = 0
     @FocusState private var fieldFocused: Bool
 
-    private var results: [MusterDestination] { QuickOpenSearch.results(query) }
-
     var body: some View {
+        let results = QuickOpenSearch.results(query)
         VStack(spacing: 0) {
-            TextField("Go To A Panel", text: $query)
+            searchField(results: results)
+            Divider()
+            if results.isEmpty {
+                ContentUnavailableView(
+                    "No Matching Panels",
+                    systemImage: "magnifyingglass",
+                    description: Text("Search by panel name, topic, or host.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollViewReader { proxy in
+                    List {
+                        ForEach(Array(results.enumerated()), id: \.element) { index, destination in
+                            resultButton(destination, selected: index == highlighted)
+                                .id(destination)
+                        }
+                    }
+                    .listStyle(.plain)
+                    .onChange(of: highlighted) { _, index in
+                        if results.indices.contains(index) { proxy.scrollTo(results[index]) }
+                    }
+                    .onChange(of: query) { _, _ in
+                        if let first = results.first { proxy.scrollTo(first, anchor: .top) }
+                    }
+                }
+            }
+            Divider()
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(12)
+        }
+        .frame(width: 480, height: 412)
+        .onAppear { fieldFocused = true }
+        .onChange(of: query) { _, _ in highlighted = 0 }
+        .onExitCommand { dismiss() }
+    }
+
+    private func searchField(results: [MusterDestination]) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField("Find A Panel", text: $query)
                 .textFieldStyle(.plain)
-                .font(.title3)
-                .padding(14)
                 .focused($fieldFocused)
-                // On the field itself, which holds the focus, so the arrows move the highlight.
+                // The search field keeps focus while the arrows move the result highlight.
                 .onKeyPress(.downArrow) {
                     highlighted = min(highlighted + 1, max(results.count - 1, 0))
                     return .handled
@@ -41,61 +83,55 @@ struct QuickOpenView: View {
                     highlighted = max(highlighted - 1, 0)
                     return .handled
                 }
-                .onSubmit { choose(highlighted) }
-                .accessibilityLabel("Go To A Panel")
-            Divider()
-            if results.isEmpty {
-                Text("No panel matches.")
+                .onSubmit {
+                    if results.indices.contains(highlighted) { choose(results[highlighted]) }
+                }
+            if !query.isEmpty {
+                Button("Clear Search", systemImage: "xmark.circle.fill") {
+                    query = ""
+                    fieldFocused = true
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .help("Clear Search")
+            }
+        }
+        .font(.title3)
+        .padding(14)
+    }
+
+    private func resultButton(_ destination: MusterDestination, selected: Bool) -> some View {
+        let status = attention[destination]
+        return Button {
+            choose(destination)
+        } label: {
+            HStack(spacing: 8) {
+                Label(destination.title, systemImage: destination.systemImage)
+                Text(destination.subtitle)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollViewReader { proxy in
-                    List {
-                        ForEach(Array(results.enumerated()), id: \.element) { index, destination in
-                            row(destination, selected: index == highlighted)
-                                .id(destination)
-                                .contentShape(Rectangle())
-                                .onTapGesture { choose(index) }
-                        }
-                    }
-                    .listStyle(.plain)
-                    .onChange(of: highlighted) { _, index in
-                        if results.indices.contains(index) { proxy.scrollTo(results[index]) }
-                    }
+                Spacer(minLength: 0)
+                if let status {
+                    Text(status.badge)
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Color.secondary.opacity(0.2)))
                 }
             }
+            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .frame(width: 460, height: 380)
-        .onAppear { fieldFocused = true }
-        .onChange(of: query) { _, _ in highlighted = 0 }
-        .onExitCommand { dismiss() }
-    }
-
-    private func row(_ destination: MusterDestination, selected: Bool) -> some View {
-        HStack {
-            Label(destination.title, systemImage: destination.systemImage)
-            Text(destination.subtitle)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer()
-            if let count = attention[destination] {
-                Text(count)
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1)
-                    .background(Capsule().fill(Color.secondary.opacity(0.2)))
-            }
-            // No Command-digit hint here: the Go menu's digits wait while this sheet is up.
-        }
-        .padding(.vertical, 2)
+        .buttonStyle(.plain)
         .listRowBackground(selected ? Color.accentColor.opacity(0.18) : Color.clear)
-        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(destination.title), \(destination.subtitle)")
+        .accessibilityValue(status?.words ?? "")
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .help(status?.words ?? "")
     }
 
-    private func choose(_ index: Int) {
-        guard results.indices.contains(index) else { return }
-        onChoose(results[index])
+    private func choose(_ destination: MusterDestination) {
+        onChoose(destination)
         dismiss()
     }
 }

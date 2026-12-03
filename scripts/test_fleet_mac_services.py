@@ -97,7 +97,7 @@ class FakeRunner:
             raise subprocess.TimeoutExpired(argv, kwargs.get("timeout"))
         if label in self.answers:
             return subprocess.CompletedProcess(argv, 0, self.answers[label], "")
-        return subprocess.CompletedProcess(argv, 113, "", NOT_FOUND_STDERR)
+        return subprocess.CompletedProcess(argv, 113, "", NOT_FOUND_STDERR.replace("com.jay.grok-idle-unload", label))
 
 
 def write_plist(directory, name, label):
@@ -106,6 +106,21 @@ def write_plist(directory, name, label):
 
 
 class ParsePrint(unittest.TestCase):
+    def test_only_a_missing_service_answer_proves_an_unloaded_label(self):
+        for code, output, expected_error in (
+            (113, NOT_FOUND_STDERR, None),
+            (113, "Could not find domain", "unreadable"),
+            (13, "Permission denied", "unreadable"),
+            (0, "unexpected output", "unreadable"),
+        ):
+            with self.subTest(code=code, output=output):
+                def runner(argv, **_):
+                    return subprocess.CompletedProcess(argv, code, output if code == 0 else "", output)
+
+                result = fms.launchd_status("com.jay.grok-idle-unload", 501, runner=runner)
+                self.assertFalse(result["loaded"])
+                self.assertEqual(result.get("error"), expected_error)
+
     def test_running_reads_top_level_pid_and_exit_not_nested(self):
         self.assertEqual(
             fms.parse_print(RUNNING), {"state": "running", "pid": 4242, "lastExitStatus": 0}

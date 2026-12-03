@@ -670,6 +670,35 @@ final class OperatorSeatsTableTests: XCTestCase {
 // MARK: - Recent wakes
 
 final class OperatorWakesTableTests: XCTestCase {
+    func test_only_a_complete_zero_is_displayed_as_no_wakes() {
+        let zero = OperatorWakeTotals(recent: 0)
+        let empty = OperatorWakesDocument(totals: zero, truncated: false)
+        XCTAssertEqual(OperatorPanelPresentation.wakesTable(empty, now: now).emptyState, .noWakes)
+
+        let partial = OperatorWakesDocument(totals: zero, truncated: true)
+        XCTAssertEqual(OperatorPanelPresentation.wakesTable(partial, now: now).emptyState, .incomplete)
+        let unreadable = OperatorWakesDocument(totals: zero, truncated: false, unreadable: ["JET"])
+        XCTAssertEqual(OperatorPanelPresentation.wakesTable(unreadable, now: now).emptyState, .incomplete)
+        let missingCount = OperatorWakesDocument(
+            totals: zero, truncated: false, seats: [OperatorWakeSeat(seat: "JET")]
+        )
+        XCTAssertEqual(OperatorPanelPresentation.wakesTable(missingCount, now: now).emptyState, .incomplete)
+        let missingCoverage = OperatorWakesDocument(totals: zero)
+        XCTAssertEqual(OperatorPanelPresentation.wakesTable(missingCoverage, now: now).emptyState, .incomplete)
+
+        let unloaded = OperatorWakesDocument(totals: OperatorWakeTotals(recent: 3))
+        let table = OperatorPanelPresentation.wakesTable(unloaded, now: now)
+        XCTAssertEqual(table.emptyState, .noRowsLoaded)
+        XCTAssertEqual(table.unloadedServerCount, 3)
+        let seatCountOnly = OperatorWakesDocument(seats: [OperatorWakeSeat(seat: "JET", recentTotal: 1)])
+        XCTAssertEqual(OperatorPanelPresentation.wakesTable(seatCountOnly, now: now).emptyState, .noRowsLoaded)
+    }
+
+    func test_a_filter_reports_no_matching_loaded_rows_separately() throws {
+        let table = OperatorPanelPresentation.wakesTable(try wakesDocument(), now: now, search: "does not match")
+        XCTAssertEqual(table.emptyState, .noMatches)
+    }
+
     func test_wakes_are_newest_first_across_seats() throws {
         let t = OperatorPanelPresentation.wakesTable(try wakesDocument(), now: now)
         XCTAssertEqual(t.rows.map(\.seat), ["CLAUDE", "CODEX", "CLAUDE"])

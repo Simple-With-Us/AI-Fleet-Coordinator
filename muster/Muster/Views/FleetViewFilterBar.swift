@@ -13,6 +13,7 @@ import SwiftUI
 /// It takes a binding and no store, so the test bundle compiles it (FleetViewFilterBarTests).
 struct FleetViewFilterBar: View {
     @Binding var filter: FleetViewFilter
+    @FocusState private var searchFocused: Bool
 
     /// The filter field never gets narrower than this, so its placeholder stays readable.
     static let fieldMinWidth: CGFloat = 220
@@ -25,6 +26,7 @@ struct FleetViewFilterBar: View {
                 kindPicker
                 field
                 attentionToggle
+                resetButton
                 Spacer(minLength: 0)
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -32,6 +34,7 @@ struct FleetViewFilterBar: View {
                 HStack(spacing: Self.spacing) {
                     field
                     attentionToggle
+                    resetButton
                     Spacer(minLength: 0)
                 }
             }
@@ -54,9 +57,11 @@ struct FleetViewFilterBar: View {
     }
 
     private var field: some View {
-        TextField("Filter apps, tools, seats, lanes, pull requests, or claims\u{2026}", text: $filter.query)
+        TextField("Search Apps & Work", text: $filter.query)
             .textFieldStyle(.roundedBorder)
-            .font(.system(size: 11, design: .monospaced))
+            .font(.callout)
+            .focused($searchFocused)
+            .help("Search apps, tools, seats, lanes, pull requests, and claims.")
             .frame(minWidth: Self.fieldMinWidth, idealWidth: Self.fieldMaxWidth, maxWidth: Self.fieldMaxWidth)
     }
 
@@ -65,5 +70,32 @@ struct FleetViewFilterBar: View {
             .toggleStyle(.checkbox)
             .fixedSize()
             .help("Shows only what needs someone:  pull requests that need action, expired claims, lanes git could not read, and tools that are missing or behind.")
+            .anchorPreference(key: FleetViewFilterBounds.self, value: .bounds) { [.attention: $0] }
+    }
+
+    @ViewBuilder
+    private var resetButton: some View {
+        if filter.isActive {
+            Button("Reset Filters") {
+                filter = FleetViewFilter()
+                searchFocused = true
+            }
+            .fixedSize()
+            .anchorPreference(key: FleetViewFilterBounds.self, value: .bounds) { [.reset: $0] }
+        }
+    }
+}
+
+/// The layout tests read the rendered controls' bounds across SwiftUI and AppKit implementations.
+struct FleetViewFilterBounds: PreferenceKey {
+    enum Control: Hashable { case attention, reset }
+
+    static var defaultValue: [Control: Anchor<CGRect>] { [:] }
+
+    static func reduce(
+        value: inout [Control: Anchor<CGRect>],
+        nextValue: () -> [Control: Anchor<CGRect>]
+    ) {
+        value.merge(nextValue()) { _, latest in latest }
     }
 }

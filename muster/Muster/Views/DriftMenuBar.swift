@@ -38,6 +38,9 @@ struct DriftMenuBarContent: View {
 
     var body: some View {
         let menu = MachineMenu(MachineMenuInputs(admin: admin, monitor: monitor, watch: watch, router: router))
+        Section {
+            Button(MachineMenuCopy.openMusterTitle) { perform(.openMuster) }
+        }
         Section(FleetHost.mac.heading) {
             items(menu.mac.items)
         }
@@ -45,15 +48,7 @@ struct DriftMenuBarContent: View {
             items(menu.server.items)
         }
         Section {
-            Button("Open Muster") { perform(.openMuster) }
-            Toggle("Launch Muster At Login", isOn: Binding(
-                get: { admin.launchesAtLogin },
-                set: { admin.setLaunchesAtLogin($0) }
-            ))
-            // The toggle goes back on its own when this fails,  so the reason has to be said.
-            if let problem = admin.loginItemProblem {
-                Button(MachineMenuCopy.oneRow(problem)) { perform(.openServices) }
-            }
+            SettingsLink { Text(MachineMenuCopy.settingsTitle) }
         }
         // The foot names the running build and its checkout,  so a report can say which
         // code the owner was looking at.
@@ -97,7 +92,10 @@ struct DriftMenuBarContent: View {
         case .askServer:
             watch.askServer()
         case .fetchFromServer:
-            let fetch = OpsAction.macAgent(verb: .restart, label: OpsNames.fetchAgentLabel)
+            guard let fetch = watch.macServices?.fetchAction(allowlist: router.allowlist) else {
+                MusterWindow.show(.macAgents, openWindow: openWindow)
+                return
+            }
             if router.plan(fetch) == .planOpened {
                 MusterWindow.show(openWindow: openWindow)
             }

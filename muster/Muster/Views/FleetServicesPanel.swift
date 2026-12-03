@@ -15,6 +15,7 @@ struct FleetServicesPanel: View {
 
     @EnvironmentObject private var admin: FleetAdmin
     @EnvironmentObject private var router: ServiceActionRouter
+    @EnvironmentObject private var watch: PlaceWatch
     @StateObject private var processModel = FleetProcessModel()
     @AppStorage(MusterSettings.keepServicesRunningDefaultsKey) private var keepServicesRunning = true
 
@@ -30,17 +31,16 @@ struct FleetServicesPanel: View {
                     }
                     .font(.callout)
                 }
-                serverCard
-                musterCard
-                reconcilerLine
-                if let problem = admin.ownerStopProblem {
-                    problemBox(problem, heading: "Muster Cannot Keep Your Stops")
-                }
                 if let problem = lastProblem {
                     problemBox(problem, heading: FleetActionWords.panelHeading(actionState: router.actionState,
                                                                                adminProblem: admin.problem,
                                                                                adminProblemIsNotKnown: admin.problemIsNotKnown))
                 }
+                if let problem = admin.ownerStopProblem {
+                    problemBox(problem, heading: "Muster Cannot Keep Your Stops")
+                }
+                serverCard
+                reconcilerLine
                 servicesSection
                 processesSection
             }
@@ -69,7 +69,13 @@ struct FleetServicesPanel: View {
             // The sidebar's name,  under the strip that says On The Mac.
             Text(MusterDestination.services.title)
                 .font(.largeTitle.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
             Spacer()
+            if admin.reading {
+                ProgressView("Checking Mac Services\u{2026}")
+                    .controlSize(.small)
+                    .font(.caption)
+            }
             Button {
                 Task { await admin.refresh() }
             } label: {
@@ -82,58 +88,44 @@ struct FleetServicesPanel: View {
 
     // MARK: What Muster does about a stopped service
 
-    /// Says whether Muster starts services again on its own,  and where to turn that off.
     private var reconcilerLine: some View {
-        Text(keepServicesRunning
-             ? "Muster starts a service again when its row says Keep Running and it stops, waits longer after each try, and stops trying after 3.\u{00A0} It never stops a service, and it never starts one you stopped from Muster.\u{00A0} Turn this off in Settings."
-             : "Muster does not start services on its own, because Keep Services Running is turned off in Settings.")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(recoveryStatus)
+                .foregroundStyle(.secondary)
+            SettingsLink { Text("Open Settings\u{2026}") }
+                .buttonStyle(.link)
+                .help("Change Keep Services Running under General.")
+        }
+        .font(.caption)
+    }
+
+    private var recoveryStatus: String {
+        guard keepServicesRunning else { return "Service recovery is off." }
+        return admin.ownerStopsUnreadable ? "Service recovery is paused." : "Service recovery is on."
     }
 
     // MARK: The server's own card
 
-    /// BotFleet Server's own controls.  It runs on the Mac,  and its name says Server,  so
-    /// the card says which machine at every turn.
-    ///
-    /// The server is stopped by asking the server itself,  because launchd does not
-    /// always own the process:  the installed wrapper exits when the harness is already
-    /// healthy,  and the desktop app forks its own harness when nothing answers on the
-    /// port,  so booting the agent out can leave a server that is still serving.
+    private var hasCurrentServices: Bool {
+        MachineMenuCopy.macServicesAreCurrent(readAt: admin.lastReadAt, now: max(watch.now, Date()))
+    }
+
+    /// BotFleet Server's startup preference.  Its operational controls share the service list.
     private var serverCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Text("BotFleet Server")
+                Text("BotFleet Server Startup")
                     .font(.headline)
                 PlaceBadge(place: .machine(.mac))
-                if admin.services != nil {
-                    ServiceStateBadge(marker: ServiceStateMarker.make(state: admin.localServiceState.managedState))
-                }
             }
-            Text(serverStateText)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            HStack(spacing: 12) {
-                // The card and the row are one service on one route.  A state that is not
-                // known offers neither:  the owner refreshes instead.
-                Button("Start \(FleetHost.mac.onTitle)") {
-                    startOnServer(.start)
-                }
-                .disabled(admin.localServiceState != .stopped || router.isBusy)
-                Button("Stop \(FleetHost.mac.onTitle)") {
-                    startOnServer(.stop)
-                }
-                .disabled(admin.localServiceState != .running || router.isBusy)
-                Toggle("Start At Mac Login", isOn: Binding(
-                    get: { admin.startsAtLogin },
-                    set: { wanted in Task { await admin.setStartsAtLogin(wanted) } }
-                ))
-                .toggleStyle(.switch)
-                .disabled(!admin.startupPolicySupported)
-            }
-            if !admin.startupPolicySupported {
-                Text("BotFleet on the Mac is too old to manage BotFleet Server's startup policy.")
+            Toggle("Start BotFleet Server At Login", isOn: Binding(
+                get: { admin.startsAtLogin },
+                set: { wanted in Task { await admin.setStartsAtLogin(wanted) } }
+            ))
+            .toggleStyle(.switch)
+            .disabled(!hasCurrentServices || !admin.startupPolicySupported || router.isBusy || admin.reading)
+            if hasCurrentServices && !admin.startupPolicySupported {
+                Text("This preference requires a BotFleet Server LaunchAgent with startup policy support.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -142,40 +134,6 @@ struct FleetServicesPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.secondary.opacity(0.08))
         .cornerRadius(10)
-    }
-
-    /// Muster's own row.  Launch Muster At Login is a Muster setting,  not a BotFleet Server
-    /// control,  so it sits in its own card rather than inside the server's.
-    private var musterCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Muster")
-                .font(.headline)
-            Toggle("Launch Muster At Login", isOn: Binding(
-                get: { admin.launchesAtLogin },
-                set: { admin.setLaunchesAtLogin($0) }
-            ))
-            .toggleStyle(.switch)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.08))
-        .cornerRadius(10)
-    }
-
-    /// What is known about BotFleet Server,  in three states.
-    private var serverStateText: String {
-        switch admin.localServiceState {
-        case .running: return "Running \(FleetHost.mac.inProse)."
-        case .stopped: return "Not running \(FleetHost.mac.inProse)."
-        case .unknown: return "State not known."
-        }
-    }
-
-    /// Runs one of the card's two buttons on the same route as the service's row.
-    private func startOnServer(_ action: ManagedServiceAction) {
-        guard let entry = admin.entries.first(where: { $0.id == FleetServiceRegistry.server.id }),
-              let menuAction = router.action(action, on: entry) else { return }
-        router.start(menuAction)
     }
 
     // MARK: The services
@@ -191,6 +149,11 @@ struct FleetServicesPanel: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
+                if !hasCurrentServices {
+                    Text("Showing the last service states.\u{00A0} Check The Mac's Services to use controls.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 if let line = pm2Line {
                     Text(line)
                         .font(.callout)
@@ -233,7 +196,7 @@ struct FleetServicesPanel: View {
     private func serviceRow(_ entry: FleetServiceEntry) -> some View {
         let unread = pm2Unread(entry)
         // pm2 did not answer,  so a button here could only fail:  the line above the rows says so.
-        let actions: [FleetAdminAction] = unread ? [] : fleetAdminActions(for: entry)
+        let actions: [FleetAdminAction] = unread || !hasCurrentServices ? [] : fleetAdminActions(for: entry)
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
             ServiceStateBadge(marker: entry.marker)
             VStack(alignment: .leading, spacing: 2) {
@@ -266,7 +229,7 @@ struct FleetServicesPanel: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if !unread, let why = whyActionsAreMissing(entry) {
+                if hasCurrentServices && !unread, let why = whyActionsAreMissing(entry) {
                     Text(why)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -279,7 +242,7 @@ struct FleetServicesPanel: View {
                         Button(action.title) {
                             router.start(menuAction)
                         }
-                        .disabled(router.isBusy)
+                        .disabled(router.isBusy || admin.reading)
                         .help("\(action.title) \(entry.title) \(entry.host.inProse)")
                         .accessibilityLabel("\(action.title) \(entry.title) \(entry.host.inProse)")
                     }

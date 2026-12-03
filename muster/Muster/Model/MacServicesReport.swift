@@ -35,6 +35,7 @@ struct MacAgent: Decodable, Identifiable, Equatable {
     let installed: Bool
     /// Whether launchd has it loaded.
     let loaded: Bool
+    private let lifecycleFieldsAreKnown: Bool
     let pid: Int?
     let lastExitStatus: Int?
     /// Whether the allowlist lets Muster start,  stop or restart it.
@@ -67,8 +68,11 @@ struct MacAgent: Decodable, Identifiable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? ""
         plistInRepo = (try? container.decodeIfPresent(Bool.self, forKey: .plistInRepo)) == true
-        installed = (try? container.decodeIfPresent(Bool.self, forKey: .installed)) == true
-        loaded = (try? container.decodeIfPresent(Bool.self, forKey: .loaded)) == true
+        let installedFlag = try? container.decode(Bool.self, forKey: .installed)
+        let loadedFlag = try? container.decode(Bool.self, forKey: .loaded)
+        installed = installedFlag == true
+        loaded = loadedFlag == true
+        lifecycleFieldsAreKnown = installedFlag != nil && loadedFlag != nil
         pid = try? container.decodeIfPresent(Int.self, forKey: .pid)
         lastExitStatus = try? container.decodeIfPresent(Int.self, forKey: .lastExitStatus)
         controllable = (try? container.decodeIfPresent(Bool.self, forKey: .controllable)) == true
@@ -116,20 +120,19 @@ struct MacAgent: Decodable, Identifiable, Equatable {
 
     /// True when the collector read this agent's launchd state,  so `loaded` is an
     /// observation and not the collector's fallback guess.
-    var isObserved: Bool { error == nil }
+    var isObserved: Bool { error == nil && lifecycleFieldsAreKnown }
 
     var id: String { label }
 
     /// The state the agent reads as.
     ///
-    /// A loaded agent whose last run exited cleanly is a pass,  a loaded agent whose last
-    /// run failed is drift,  an installed agent that is not loaded is drift,  and an
-    /// expected agent that is not installed is unproven:  some agents are installed by
-    /// hand and only on the Mac that needs them.  An agent the collector could not read
-    /// is unproven,  whatever its flags say:  its `loaded` is a guess.
+    /// A running agent's last exit describes its previous process.  A loaded agent
+    /// without a running process can be healthy between scheduled runs,  or in drift
+    /// if its most recent run failed.  Some agents are only installed on certain Macs.
     var state: CellState {
         guard isObserved else { return .unproven }
         if loaded {
+            if runningPID != nil { return .passed }
             if let status = lastExitStatus, status != 0 { return .drift }
             return .passed
         }
@@ -142,12 +145,66 @@ struct MacAgent: Decodable, Identifiable, Equatable {
         if let error = error {
             return error == "timeout" ? "launchctl timed out" : "launchctl error: \(error)"
         }
+        guard isObserved else { return "state could not be read" }
         if loaded {
-            if let pid = pid { return "running, pid \(pid)" }
-            if let status = lastExitStatus { return "loaded, last exit \(status)" }
+            if let runningPID { return "running, pid \(runningPID)" }
+            if let status = lastExitStatus {
+                return status == 0 ? "loaded, last exit 0" : "last run failed (exit \(status))"
+            }
             return "loaded"
         }
         return installed ? "installed, not loaded" : "not installed"
+    }
+
+    var previousExitText: String? {
+        guard runningPID != nil, let lastExitStatus, lastExitStatus != 0 else { return nil }
+        return "Previous exit code \(lastExitStatus)"
+    }
+
+    var needsReview: Bool { state == .drift || !isObserved }
+
+    /// Lifecycle actions are narrower than the allowlist.  For an idle, loaded job, Stop
+    /// unloads its schedule and Start runs it without killing an existing process.
+    func availableVerbs(allowlist: OpsAllowlist?) -> [OpsVerb] {
+        guard isObserved, installed, controllable, let allowlist else { return [] }
+        let matching: [OpsVerb]
+        if runningPID != nil {
+            matching = [.stop, .restart]
+        } else {
+            matching = loaded ? [.start, .stop] : [.start]
+        }
+        let granted = allowlist.verbs(forMacAgent: label)
+        return matching.filter(granted.contains)
+    }
+
+    func buttonTitle(for verb: OpsVerb) -> String {
+        guard loaded, runningPID == nil else { return verb.title }
+        switch verb {
+        case .start: return "Run Now"
+        case .stop: return "Unload"
+        case .restart: return verb.title
+        }
+    }
+
+    private var runningPID: Int? {
+        guard isObserved, loaded, let pid, pid > 0 else { return nil }
+        return pid
+    }
+}
+
+enum MacAgentFilter: String, CaseIterable, Identifiable {
+    case all = "All Agents"
+    case review = "Needs Review"
+    case notInstalled = "Not Installed"
+
+    var id: Self { self }
+
+    func rows(in agents: [MacAgent]) -> [MacAgent] {
+        switch self {
+        case .all: return agents.filter(\.needsReview) + agents.filter { !$0.needsReview }
+        case .review: return agents.filter(\.needsReview)
+        case .notInstalled: return agents.filter { $0.isObserved && !$0.installed && !$0.loaded }
+        }
     }
 }
 
@@ -203,6 +260,16 @@ struct MacServicesReading {
 
     /// How many agents the collector could not read.
     var unreadCount: Int { agents.filter { !$0.isObserved }.count }
+
+    /// The fetch shortcut runs the locally installed Doctor on its actual lifecycle route.
+    func fetchAction(allowlist: OpsAllowlist?, now: Date = Date()) -> OpsAction? {
+        let reading = aged(at: now)
+        guard reading.isCurrent, reading.problem == nil,
+              let agent = reading.agents.first(where: { $0.label == OpsNames.fetchAgentLabel }) else { return nil }
+        let verbs = agent.availableVerbs(allowlist: allowlist)
+        guard let verb = verbs.first(where: { $0 == .start || $0 == .restart }) else { return nil }
+        return .macAgent(verb: verb, label: agent.label)
+    }
 
     /// Re-evaluate the displayed evidence instead of freezing its original age.
     func aged(at now: Date) -> MacServicesReading {

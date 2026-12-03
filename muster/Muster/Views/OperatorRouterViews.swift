@@ -54,7 +54,7 @@ struct OperatorQueuesSection: View {
             case .read(let document)?:
                 let lines = OperatorPanelPresentation.queueLines(document, now: now)
                 if lines.isEmpty {
-                    EmptyNote(text: "No seat has wakes held back or notes waiting for you.")
+                    EmptyNote(text: OperatorPanelPresentation.queueEmptyMessage(document))
                 } else {
                     VStack(alignment: .leading, spacing: 4) {
                         OperatorQueueHeader()
@@ -74,7 +74,13 @@ struct OperatorQueuesSection: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if document.truncated == true {
-                    Text("The server lists more seats here than it sends, so this list is a floor.")
+                    Text("The server returned only some seat records, so this list shows the minimum known.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !lines.isEmpty, document.hasMissingQueueCounts {
+                    Text("Some seat queue counts were not reported.")
                         .font(.caption)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
@@ -199,5 +205,7 @@ private struct OperatorQueueRowView: View {
         }
         .padding(.vertical, 2)
         .textSelection(.enabled)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(line.seat), held back \(line.heldBack), reasons \(line.reasons), oldest held \(line.oldestHeld), owner queue \(line.ownerQueue), owner rows \(line.ownerRows)"))
     }
 }

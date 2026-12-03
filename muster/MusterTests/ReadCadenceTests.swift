@@ -87,10 +87,9 @@ final class ReadCadenceTests: XCTestCase {
 
     func test_a_reading_that_succeeded_is_kept_per_seat_and_host() {
         var cache = SeatInventoryCache()
-        cache.record(
-            loaded(), seat: "CLAUDE", host: .mac, platform: "claude", runStamp: runA,
-            startedAt: start.addingTimeInterval(-2), at: start
-        )
+        let key = SeatInventoryCache.Key(seat: "CLAUDE", host: .mac)
+        let request = cache.beginRead(for: key, platform: "claude", runStamp: runA)
+        XCTAssertTrue(cache.record(loaded(), for: request, at: start))
         XCTAssertEqual(cache.entry(seat: "CLAUDE", host: .mac)?.readAt, start)
         XCTAssertEqual(cache.entry(seat: "CLAUDE", host: .mac)?.runStamp, runA)
         XCTAssertEqual(cache.entry(seat: "CLAUDE", host: .mac)?.reading, loaded())
@@ -100,38 +99,78 @@ final class ReadCadenceTests: XCTestCase {
 
     func test_a_failed_read_is_not_kept_and_drops_the_reading_before_it() {
         var cache = SeatInventoryCache()
-        cache.record(
-            .unavailable("timed out"), seat: "CLAUDE", host: .server, platform: "claude", runStamp: runA,
-            startedAt: start.addingTimeInterval(-20), at: start
-        )
+        let key = SeatInventoryCache.Key(seat: "CLAUDE", host: .server)
+        let initial = cache.beginRead(for: key, platform: "claude", runStamp: runA)
+        XCTAssertTrue(cache.record(.unavailable("timed out"), for: initial, at: start))
         XCTAssertNil(cache.entry(seat: "CLAUDE", host: .server))
 
-        cache.record(
-            loaded(), seat: "CLAUDE", host: .server, platform: "claude", runStamp: runA,
-            startedAt: start.addingTimeInterval(-2), at: start
-        )
-        cache.record(
-            .unavailable("The server did not answer in time."), seat: "CLAUDE", host: .server,
-            platform: "claude", runStamp: runA, startedAt: start.addingTimeInterval(10), at: start.addingTimeInterval(30)
-        )
+        let fresh = cache.beginRead(for: key, platform: "claude", runStamp: runA)
+        XCTAssertTrue(cache.record(loaded(), for: fresh, at: start))
+        let retry = cache.beginRead(for: key, platform: "claude", runStamp: runA)
+        XCTAssertTrue(cache.record(.unavailable("The server did not answer in time."), for: retry,
+                                   at: start.addingTimeInterval(30)))
         XCTAssertNil(cache.entry(seat: "CLAUDE", host: .server))
         XCTAssertEqual(decide(cache.entry(seat: "CLAUDE", host: .server), host: .server, after: 31), .read)
     }
 
-    /// Two reads of one seat and host overlap:  a slow failure that started before a success
-    /// landed leaves the success in place.
-    func test_a_slow_failure_never_drops_a_success_that_landed_while_it_ran() {
+    func test_a_slow_failure_never_drops_a_newer_success() {
         var cache = SeatInventoryCache()
-        // The failing read starts first, at `start`.
-        cache.record(
-            loaded(), seat: "CLAUDE", host: .server, platform: "claude", runStamp: runA,
-            startedAt: start.addingTimeInterval(5), at: start.addingTimeInterval(8)
-        )
-        cache.record(
-            .unavailable("The server did not answer in time."), seat: "CLAUDE", host: .server,
-            platform: "claude", runStamp: runA, startedAt: start, at: start.addingTimeInterval(20)
-        )
-        XCTAssertEqual(cache.entry(seat: "CLAUDE", host: .server)?.readAt, start.addingTimeInterval(8))
+        let key = SeatInventoryCache.Key(seat: "CLAUDE", host: .server)
+        let slow = cache.beginRead(for: key, platform: "claude", runStamp: runA)
+        let fast = cache.beginRead(for: key, platform: "claude", runStamp: runA)
+        let fastReadAt = start.addingTimeInterval(8)
+
+        XCTAssertTrue(cache.record(loaded(), for: fast, at: fastReadAt))
+        XCTAssertFalse(cache.record(.unavailable("The server did not answer in time."), for: slow,
+                                    at: start.addingTimeInterval(20)))
+        XCTAssertEqual(cache.entry(seat: "CLAUDE", host: .server)?.readAt, fastReadAt)
+    }
+
+    func test_a_slow_success_never_replaces_a_newer_success() {
+        var cache = SeatInventoryCache()
+        let key = SeatInventoryCache.Key(seat: "CLAUDE", host: .mac)
+        let slow = cache.beginRead(for: key, platform: "claude", runStamp: runA)
+        let fast = cache.beginRead(for: key, platform: "codex", runStamp: runB)
+
+        XCTAssertTrue(cache.record(loaded("codex"), for: fast, at: start.addingTimeInterval(8)))
+        XCTAssertFalse(cache.record(loaded("claude"), for: slow, at: start.addingTimeInterval(20)))
+        XCTAssertEqual(cache.entry(seat: "CLAUDE", host: .mac)?.platform, "codex")
+        XCTAssertEqual(cache.entry(seat: "CLAUDE", host: .mac)?.runStamp, runB)
+    }
+
+    func test_superseded_success_is_ignored_while_the_newer_read_runs() {
+        var cache = SeatInventoryCache()
+        let key = SeatInventoryCache.Key(seat: "CLAUDE", host: .server)
+        let earlier = cache.beginRead(for: key, platform: "claude", runStamp: runA)
+        let later = cache.beginRead(for: key, platform: "claude", runStamp: runA)
+
+        XCTAssertFalse(cache.record(loaded(), for: earlier, at: start))
+        XCTAssertNil(cache.entry(seat: "CLAUDE", host: .server))
+        XCTAssertTrue(cache.record(.unavailable("timed out"), for: later, at: start.addingTimeInterval(10)))
+        XCTAssertNil(cache.entry(seat: "CLAUDE", host: .server))
+    }
+
+    func test_the_same_seat_keeps_separate_in_flight_reads_for_each_host() {
+        var cache = SeatInventoryCache()
+        let mac = cache.beginRead(for: .init(seat: "CLAUDE", host: .mac), platform: "claude", runStamp: runA)
+        let server = cache.beginRead(for: .init(seat: "CLAUDE", host: .server), platform: "claude", runStamp: runA)
+
+        XCTAssertTrue(cache.record(loaded(), for: server, at: start))
+        XCTAssertTrue(cache.record(loaded(), for: mac, at: start.addingTimeInterval(10)))
+        XCTAssertEqual(cache.entry(seat: "CLAUDE", host: .server)?.readAt, start)
+        XCTAssertEqual(cache.entry(seat: "CLAUDE", host: .mac)?.readAt, start.addingTimeInterval(10))
+    }
+
+    func test_a_cancelled_failure_preserves_the_last_success() {
+        var cache = SeatInventoryCache()
+        let key = SeatInventoryCache.Key(seat: "CLAUDE", host: .server)
+        let initial = cache.beginRead(for: key, platform: "claude", runStamp: runA)
+        XCTAssertTrue(cache.record(loaded(), for: initial, at: start))
+
+        let abandoned = cache.beginRead(for: key, platform: "claude", runStamp: runA)
+        XCTAssertTrue(cache.record(.unavailable("cancelled"), for: abandoned,
+                                   at: start.addingTimeInterval(20), cancelled: true))
+        XCTAssertEqual(cache.entry(seat: "CLAUDE", host: .server)?.readAt, start)
     }
 
     /// A read that comes back after the owner switched seat or host is not drawn over the new
@@ -233,7 +272,7 @@ final class ReadCadenceTests: XCTestCase {
         XCTAssertFalse(view.contains("String(describing: store.phase)"))
         XCTAssertTrue(view.contains("store.generatedAt.map"))
         XCTAssertTrue(view.contains("SeatInventoryCache.decide("))
-        XCTAssertTrue(view.contains("cacheStore.cache.record("))
+        XCTAssertTrue(view.contains("guard cacheStore.cache.record("))
         // A read that came back for another seat or host is dropped before it is drawn.
         XCTAssertTrue(view.contains("guard SeatInventoryCache.belongsOnScreen("))
     }

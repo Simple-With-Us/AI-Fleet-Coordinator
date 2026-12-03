@@ -56,8 +56,8 @@ enum SettingsCopy {
 
     static let checkoutTitle = "Fleet Checkout"
     static let checkoutHelper = join(
-        "Muster runs its fixes, service controls and Seat Setup from this folder.",
-        "Leave it on the usual place unless your fleet checkout is somewhere else.")
+        "Muster uses this checkout for fixes, Mac service controls, and Mac platform inventory in Seat Setup.",
+        "Seat Check uses the engine Muster found when it opened.")
     static let checkoutTooltip = join(
         "Saved as \(FleetConfigLocation.defaultsKey).",
         "\(FleetConfigLocation.environmentKey) is used only when nothing is saved.")
@@ -65,7 +65,7 @@ enum SettingsCopy {
         "Muster cannot find the fleet tools in this folder.",
         "Choose the folder of the fleet checkout.")
     static func checksElsewhere(_ path: String) -> String {
-        "The checks in the main window read \(path), not this folder."
+        "The Seat Check engine is running from \(path)."
     }
 
     static let scriptsTitle = "Fleet Scripts"
@@ -89,10 +89,11 @@ enum SettingsCopy {
         "A saved \(MusterSettings.retiredZulipSeatDefaultsKey) is removed at launch.",
         "\(MusterSettings.retiredZulipSeatEnvironmentKey) is no longer read.")
 
+    static let loginApprovalNeeded = "macOS requires approval in Login Items before Muster can open at login."
     static let servicesHelper = join(
-        "While Muster runs, it starts a service on the Mac again when it stops or fails, waits longer after each try, and stops trying after 3.",
-        "It never stops a service, and it never starts one you stopped from Muster.",
-        "The Services panel says what it does for each service.")
+        "Muster can start eligible Mac services while it runs.",
+        "For services marked Keep Running, it waits longer after each try and stops after three attempts.",
+        "Services you stop in Muster stay stopped.")
     static let shortMenuBarHelper = "Reads M OK \u{00B7} S ? in place of Mac OK \u{00B7} Server ?, for a crowded menu bar."
 
     static func checkoutRow(_ resolution: FleetConfigLocation.Resolution, engineRoot: URL?,
@@ -178,7 +179,10 @@ struct MusterFolderSection: View {
             }
             HStack {
                 Button("Choose Folder\u{2026}", action: choose)
-                Button("Use Default", action: useDefault).disabled(!row.hasChoice)
+                    .accessibilityLabel("Choose \(title) Folder")
+                Button("Use Default", action: useDefault)
+                    .accessibilityLabel("Use Default \(title) Folder")
+                    .disabled(!row.hasChoice)
             }
             Text(helper).font(.caption).foregroundStyle(.secondary).help(tooltip)
         } header: {
@@ -215,9 +219,44 @@ struct MusterFoldersPane: View {
     }
 }
 
-struct MusterZulipServicesPane: View {
+struct MusterGeneralPane: View {
+    @Binding var launchesAtLogin: Bool
+    var loginItemNeedsApproval: Bool
+    var loginItemProblem: String?
     @Binding var keepServicesRunning: Bool
+    var openLoginItems: () -> Void
 
+    var body: some View {
+        MusterSettingsPane {
+            Section("Startup") {
+                Toggle("Launch Muster At Login", isOn: $launchesAtLogin)
+                if loginItemNeedsApproval {
+                    Text(SettingsCopy.loginApprovalNeeded)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Open Login Items\u{2026}", action: openLoginItems)
+                }
+                if let loginItemProblem {
+                    Label {
+                        Text("Muster could not change its login item.\u{00A0} \(loginItemProblem)")
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
+                    .font(.caption)
+                }
+            }
+            Section("Service Recovery") {
+                Toggle("Keep Services Running", isOn: $keepServicesRunning)
+                Text(SettingsCopy.servicesHelper)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct MusterZulipPane: View {
     var body: some View {
         MusterSettingsPane {
             Section {
@@ -225,11 +264,6 @@ struct MusterZulipServicesPane: View {
                 Text(SettingsCopy.zulipHelper).font(.caption).foregroundStyle(.secondary)
                     .help(SettingsCopy.zulipTooltip)
             } header: { Text("Zulip").help(SettingsCopy.zulipTooltip) }
-            Section("Services") {
-                Toggle("Keep Services Running", isOn: $keepServicesRunning)
-                Text(SettingsCopy.servicesHelper)
-                    .font(.caption).foregroundStyle(.secondary)
-            }
         }
     }
 }

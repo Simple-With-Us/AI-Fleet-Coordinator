@@ -31,8 +31,10 @@ struct OperationsView: View {
     /// What the menu knows about reaching the server,  so an update is not offered as if it
     /// could run when the Mac already knows the server cannot be reached.
     @EnvironmentObject private var watch: PlaceWatch
+    @EnvironmentObject private var router: ServiceActionRouter
     /// The agents shown:  the newest good reading of the saved file or of a live collection.
     @State private var agents = MacAgentsShown()
+    @State private var agentFilter: MacAgentFilter = .all
     /// When the saved file was last read,  and when the Mac last woke.
     @State private var readAt: Date?
     @State private var wokeAt: Date?
@@ -224,7 +226,7 @@ struct OperationsView: View {
                     "LaunchAgents",
                     state: current ? services.state : nil,
                     detail: services.problem == nil
-                        ? "\(services.loadedCount) of \(services.agents.count) expected loaded"
+                        ? "\(services.loadedCount) loaded · \(services.agents.count) reported"
                             + (services.unreadCount > 0 ? ", \(services.unreadCount) unread" : "")
                         : ""
                 )
@@ -256,9 +258,9 @@ struct OperationsView: View {
                     // can see what they said without taking them for current health.
                     if !services.agents.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
-                            GridRowHeader(labels: ["Agent", "Installed", "Last Known State", "Actions"])
+                            GridRowHeader(labels: ["Agent", "Installed", "Last Known State"])
                             ForEach(services.agents) { agent in
-                                agentRow(agent)
+                                agentRow(agent, showsActions: false, verbs: [])
                             }
                         }
                         .opacity(0.55)
@@ -269,10 +271,7 @@ struct OperationsView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
-                    GridRowHeader(labels: ["Agent", "Installed", "State", "Actions"])
-                    ForEach(services.agents) { agent in
-                        agentRow(agent)
-                    }
+                    currentAgentRows(services.agents, allowlist: shown.collectProblem == nil ? allowlist : nil)
                 }
             } else {
                 sectionHeader("LaunchAgents", state: nil, detail: "")
@@ -283,7 +282,36 @@ struct OperationsView: View {
         }
     }
 
-    private func agentRow(_ agent: MacAgent) -> some View {
+    func currentAgentRows(_ agents: [MacAgent], allowlist: OpsAllowlist? = nil) -> some View {
+        let rows = agentFilter.rows(in: agents)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                Picker("Show", selection: $agentFilter) {
+                    ForEach(MacAgentFilter.allCases) { filter in
+                        Text(filter.rawValue).tag(filter)
+                    }
+                }
+                .pickerStyle(.menu)
+                .fixedSize()
+                Text(agentFilter == .all ? "\(rows.count) agents" : "\(rows.count) of \(agents.count) agents")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.bottom, 4)
+            if rows.isEmpty {
+                Text(agentFilter == .review ? "No agents need review." : "No uninstalled agents in this report.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                GridRowHeader(labels: ["Agent", "Installed", "State", "Actions"])
+                ForEach(rows) { agent in
+                    agentRow(agent, showsActions: true, verbs: agent.availableVerbs(allowlist: allowlist))
+                }
+            }
+        }
+    }
+
+    private func agentRow(_ agent: MacAgent, showsActions: Bool, verbs: [OpsVerb]) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(agent.label)
@@ -295,47 +323,48 @@ struct OperationsView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(agent.installed ? "yes" : "no")
+            Text(agent.isObserved ? (agent.installed ? "yes" : "no") : "—")
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 6) {
-                FleetToolsStateBadge(state: agent.state, width: 76)
-                Text(agent.statusText)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 4) {
-                if agent.controllable {
-                    ForEach(verbs(for: agent), id: \.self) { verb in
-                        let action = OpsAction.macAgent(verb: verb, label: agent.label)
-                        let spoken = action.title
-                        Button(verb.title) {
-                            controller.plan(action)
-                        }
-                        .controlSize(.small)
-                        .disabled(controller.refusesNewPlan)
-                        .help(spoken)
-                        .accessibilityLabel(spoken)
-                    }
-                } else {
-                    Text("not in the allowlist")
-                        .font(.system(size: 9))
+            VStack(alignment: .leading, spacing: 2) {
+                Label {
+                    Text(agent.statusText)
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: agent.needsReview ? "exclamationmark.circle.fill" : "circle.fill")
+                        .font(.caption2)
+                        .foregroundStyle(agent.state.tint)
+                        .accessibilityHidden(true)
+                }
+                if let previousExit = agent.previousExitText {
+                    Text(previousExit)
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if showsActions {
+                HStack(spacing: 4) {
+                    ForEach(verbs, id: \.self) { verb in
+                        let action = OpsAction.macAgent(verb: verb, label: agent.label)
+                        let title = agent.buttonTitle(for: verb)
+                        let spoken = "\(title) \(agent.label) On The Mac"
+                        Button("\(title)\u{2026}") {
+                            router.plan(action)
+                        }
+                        .controlSize(.small)
+                        .disabled(controller.refusesNewPlan || collectingAgents)
+                        .help(spoken)
+                        .accessibilityLabel(spoken)
+                    }
+                    if verbs.isEmpty { Spacer(minLength: 0) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding(.vertical, 2)
-    }
-
-    /// The verbs an agent gets:  the ones the allowlist names for it,  or all three when
-    /// this checkout has no entry.  The helper checks the allowlist again either way.
-    private func verbs(for agent: MacAgent) -> [OpsVerb] {
-        let named = allowlist?.verbs(forMacAgent: agent.label) ?? []
-        return named.isEmpty ? OpsVerb.allCases : named
     }
 
     // MARK: The server's updates
@@ -348,6 +377,12 @@ struct OperationsView: View {
 
     private var updatesSection: some View {
         let gate = serverGate
+        let current: Bool
+        if case .current = ServerReach.make(status: watch.status, tools: watch.tools) {
+            current = true
+        } else {
+            current = false
+        }
         return VStack(alignment: .leading, spacing: 8) {
             sectionHeader(
                 "Updates",
@@ -384,6 +419,9 @@ struct OperationsView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(allowlist.updates) { update in
+                        let service = updateService(update)
+                        let running = current && service.map(updateIsRunning) == true
+                        let pending = update.name == "fleet-cli" && controller.hasPendingFleetCLIUpdate
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 10) {
                                 Text(update.name)
@@ -396,13 +434,21 @@ struct OperationsView: View {
                                 Spacer(minLength: 0)
                                 let action = OpsAction.serverUpdate(name: update.name)
                                 let spoken = action.title
-                                Button("Run Update") {
+                                Button("Run Update\u{2026}") {
                                     controller.plan(action)
                                 }
                                 .controlSize(.small)
-                                .disabled(controller.refusesNewPlan || gate.blocked)
-                                .help(gate.blocked ? (gate.note ?? spoken) : spoken)
+                                .disabled(controller.refusesNewPlan || gate.blocked || running || pending)
+                                .help(running ? "The server already reports this update running." : (gate.note ?? spoken))
                                 .accessibilityLabel(spoken)
+                                if pending {
+                                    Button(controller.isRechecking ? "Checking Receipt\u{2026}" : "Recheck Update") {
+                                        controller.recheckSubmittedUpdate()
+                                    }
+                                    .controlSize(.small)
+                                    .disabled(!controller.canRecheckUpdate)
+                                    .help("Reads the receipt for the update already submitted.")
+                                }
                             }
                             if let run = updateRunState(update) {
                                 Text(run.text)
@@ -410,7 +456,7 @@ struct OperationsView: View {
                                     .foregroundStyle(run.failed ? Color.red : Color.accentColor)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
-                            if let status = updateStatus(update) {
+                            if let status = updateStatus(update, service: service, current: current) {
                                 Text(status.text)
                                     .font(.system(size: 10))
                                     .foregroundStyle(status.failed ? Color.red : Color.secondary)
@@ -450,22 +496,36 @@ struct OperationsView: View {
         case .failed(let shown, let problem) where shown == action:
             return (problem, true)
         default:
-            return nil
+            guard update.name == "fleet-cli", let outcome = controller.latestFleetCLIUpdateOutcome else { return nil }
+            let advice = outcome.advice(for: action).map { ServerStatusCopy.sentenceGap + $0 } ?? ""
+            return (outcome.resultTitle(for: action) + advice,
+                    outcome.kind == .failed || outcome.kind == .refused)
         }
+    }
+
+    private func updateService(_ update: OpsAllowlist.Update) -> ServerService? {
+        let services = watch.status?.services.filter { $0.validScope == update.scope } ?? []
+        return services.first { $0.job == update.unit } ?? services.first { $0.unit == update.unit }
+    }
+
+    private func updateIsRunning(_ service: ServerService) -> Bool {
+        service.jobRunning || (!service.unit.hasSuffix(".timer")
+            && (service.subState == "running" || service.activeState == "activating"))
     }
 
     /// The read-only status under an update's row:  the last run of its unit,  from the
     /// status report's own timer row,  and how far the component trails its upstream
     /// when the collector counted it.  Nil when the report says nothing about either.
-    private func updateStatus(_ update: OpsAllowlist.Update) -> (text: String, failed: Bool)? {
+    private func updateStatus(_ update: OpsAllowlist.Update, service: ServerService?, current: Bool) -> (text: String, failed: Bool)? {
         var parts: [String] = []
         var failed = false
-        if let services = watch.status?.services,
-           let service = services.first(where: { $0.job == update.unit })
-                ?? services.first(where: { $0.unit == update.unit }),
-           let run = service.runText() {
-            parts.append(run)
-            failed = service.lastRunFailed
+        if let service {
+            if !current && updateIsRunning(service) {
+                parts.append("The job was running.")
+            } else if let run = service.runText() {
+                parts.append(run)
+                failed = current && service.lastRunFailed
+            }
         }
         if let row = watch.status?.updates.first(where: { $0.name == update.name }),
            let behind = row.commitsBehind {
@@ -473,34 +533,35 @@ struct OperationsView: View {
             parts.append(behind == 0 ? "Up to date with \(upstream)." : "\(behind) behind \(upstream).")
         }
         guard !parts.isEmpty else { return nil }
-        return (parts.joined(separator: ServerStatusCopy.sentenceGap), failed)
+        let age: String
+        if let at = watch.status?.generatedAt {
+            age = "\(current ? "Reported" : "Last known") at \(FleetTime.clock(at))."
+        } else {
+            age = "Report time unavailable."
+        }
+        return (([age] + parts).joined(separator: ServerStatusCopy.sentenceGap), failed)
     }
 
     // MARK: The action history
 
     private var auditSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionHeader(
-                "Actions",
-                state: nil,
-                detail: auditExpanded
-                    ? "all parsed rows in recent 256 KB tail, newest first"
-                    : "last \(OpsAuditLog.defaultLimit) rows of recent 256 KB tail, newest first"
-            )
+            sectionHeader("Actions", state: nil, detail: "Newest first")
             if let audit {
                 if let problem = audit.problem {
                     problemBox(problem)
                 } else if audit.entries.isEmpty {
-                    Text("Nothing has been run from the Mac yet.")
+                    Text("No recent actions were recorded.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
-                    auditToolbar(audit: audit)
-                    let visible = audit.filteredEntries(
+                    let matches = audit.filteredEntries(
                         host: auditHostFilter,
                         result: auditResultFilter,
                         search: auditSearch
                     )
+                    let visible = auditExpanded ? matches : Array(matches.prefix(OpsAuditLog.defaultLimit))
+                    auditToolbar(shown: visible.count, matches: matches.count, total: audit.totalParsed)
                     if visible.isEmpty {
                         HStack(spacing: 8) {
                             Text("No actions match the current filter.")
@@ -521,17 +582,15 @@ struct OperationsView: View {
                             }
                         }
                     }
-                    if !auditExpanded && audit.moreCount > 0 {
-                        Button("Show All \(audit.totalParsed) Recent Tail Rows (\(audit.moreCount) More)") {
+                    if !auditExpanded && matches.count > visible.count {
+                        Button("Show \(matches.count - visible.count) More Matching Actions") {
                             auditExpanded = true
-                            Task { await load(collectAgents: false) }
                         }
                         .font(.caption.weight(.medium))
                         .buttonStyle(.link)
-                    } else if auditExpanded && audit.totalParsed > OpsAuditLog.defaultLimit {
+                    } else if auditExpanded && matches.count > OpsAuditLog.defaultLimit {
                         Button("Show First \(OpsAuditLog.defaultLimit) Rows") {
                             auditExpanded = false
-                            Task { await load(collectAgents: false) }
                         }
                         .font(.caption.weight(.medium))
                         .buttonStyle(.link)
@@ -552,7 +611,7 @@ struct OperationsView: View {
         }
     }
 
-    private func auditToolbar(audit: OpsAuditReading) -> some View {
+    private func auditToolbar(shown: Int, matches: Int, total: Int) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 MusterSearchField(prompt: "Filter verb, target, machine, or result\u{2026}", text: $auditSearch)
@@ -561,19 +620,16 @@ struct OperationsView: View {
                         Text(option.label).tag(option)
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                .pickerStyle(.menu)
                 Picker("Result", selection: $auditResultFilter) {
                     ForEach(OpsAuditResultFilter.allCases) { option in
                         Text(option.label).tag(option)
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                .pickerStyle(.menu)
             }
-            Text("Loaded \(audit.entries.count) of \(audit.totalParsed) rows from recent 256 KB tail")
+            let summary = matches == total ? "\(shown) of \(total) recent actions" : "\(shown) shown · \(matches) matches in \(total) recent actions"
+            Text(summary)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -642,12 +698,12 @@ struct OperationsView: View {
                 // stamped after the wake.  A wake mid-read queues its own pass through
                 // refreshRequests,  so the loop reads again.
                 let started = Date()
-                let auditLimit = auditExpanded ? OpsAuditLog.expandedLimit : OpsAuditLog.defaultLimit
+                let shouldReadAudit = part == .history
                 let (readServices, readAllowlist, readAudit) = await Task.detached(priority: .userInitiated) {
                     (
                         MacServicesReportReader.read(at: servicesURL),
                         OpsAllowlist.read(at: allowlistURL),
-                        OpsAuditLog.read(at: auditURL, limit: auditLimit)
+                        shouldReadAudit ? OpsAuditLog.read(at: auditURL, limit: OpsAuditLog.expandedLimit) : nil
                     )
                 }.value
                 // A newer saved file replaces older rows,  and a file that could not be read

@@ -640,6 +640,7 @@ struct ServerService: Decodable, Identifiable, Equatable {
     let controllable: Bool
     /// What the helper would really do for this unit,  when the collector asked it.
     let actions: [String]?
+    private let hasActionField: Bool
     /// True for a unit that is read and granted nothing.
     let watched: Bool
     /// True on the collector's own timer while the collector was running.
@@ -685,6 +686,7 @@ struct ServerService: Decodable, Identifiable, Equatable {
         // A unit is controllable only when the report says so in as many words:  a field
         // that is missing or unreadable is not a permission.
         controllable = (try? container.decodeIfPresent(Bool.self, forKey: .controllable)) == true
+        hasActionField = container.contains(.actions)
         actions = try? container.decodeIfPresent([String].self, forKey: .actions)
         watched = (try? container.decodeIfPresent(Bool.self, forKey: .watched)) == true
         selfObserved = (try? container.decodeIfPresent(Bool.self, forKey: .selfObserved)) == true
@@ -700,7 +702,7 @@ struct ServerService: Decodable, Identifiable, Equatable {
     }
 
     /// Two scopes can hold units of one name,  so the scope is part of the identity.
-    var id: String { "\(scope ?? "system")/\(unit)" }
+    var id: String { "\(scope ?? "unscoped")/\(unit)" }
 
     /// True when the timer's job last ended badly.
     ///
@@ -722,8 +724,44 @@ struct ServerService: Decodable, Identifiable, Equatable {
         actions.map { listed in OpsVerb.allCases.filter { listed.contains($0.rawValue) } }
     }
 
-    /// True unless the report lists this unit's actions and Logs is not among them.
-    var offersLogs: Bool { actions?.contains("logs") ?? true }
+    /// The helper explicitly reported a journal route for this row.
+    var offersLogs: Bool { actions?.contains("logs") == true }
+
+    var validScope: String? {
+        scope.flatMap { OpsAllowlist.serverScopes.contains($0) ? $0 : nil }
+    }
+
+    /// Current unit controls use the observed state. Waiting timers still have an active schedule.
+    func scopedActions(allowlist: OpsAllowlist?) -> [ScopedServerUnitAction] {
+        let verbs: [OpsVerb]
+        switch activeState {
+        case "active": verbs = [.stop, .restart]
+        case "inactive", "failed": verbs = [.start]
+        default: verbs = []
+        }
+        return scopedActions(allowlist: allowlist, eligibleVerbs: verbs)
+    }
+
+    /// A stopped report can be recovered without using its old unit state as current evidence.
+    func scopedActions(allowlist: OpsAllowlist?, eligibleVerbs: [OpsVerb]) -> [ScopedServerUnitAction] {
+        guard controllable, !watched, !unit.isEmpty, let scope = validScope else { return [] }
+        if let localScope = allowlist?.scope(forServerUnit: unit), localScope != scope { return [] }
+        let permitted: [OpsVerb]
+        if hasActionField {
+            permitted = listedVerbs ?? []
+        } else if let allowlist, allowlist.scope(forServerUnit: unit) == scope {
+            permitted = allowlist.verbs(forServerUnit: unit)
+        } else {
+            permitted = []
+        }
+        var choices = eligibleVerbs.filter { permitted.contains($0) }.map {
+            ScopedServerUnitAction(action: .serverUnit(verb: $0, unit: unit), scope: scope)
+        }
+        if offersLogs {
+            choices.append(ScopedServerUnitAction(action: .logs(unit: unit), scope: scope))
+        }
+        return choices
+    }
 
     /// A timer's job,  in words:  how it last went and when it runs next.  Nil for a unit
     /// that says neither.
@@ -776,6 +814,13 @@ struct ServerService: Decodable, Identifiable, Equatable {
         guard let since = since, let date = FleetTime.parse(since) else { return nil }
         return FleetTime.ageText(since: date)
     }
+}
+
+struct ScopedServerUnitAction: Equatable, Identifiable {
+    let action: OpsAction
+    let scope: String
+
+    var id: String { action.title }
 }
 
 /// One unit `systemctl --failed` named,  whether or not anything else names it.

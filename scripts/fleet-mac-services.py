@@ -168,7 +168,7 @@ class LaunchctlUnavailable(Exception):
 
 
 def launchd_status(label, uid, runner=subprocess.run):
-    """{loaded, pid, lastExitStatus}, with `error: "timeout"` when this one call timed out.
+    """{loaded, pid, lastExitStatus}, with a fixed error when this label could not be read.
 
     Raises LaunchctlUnavailable when launchctl cannot be run (missing, not executable)."""
     try:
@@ -185,8 +185,15 @@ def launchd_status(label, uid, runner=subprocess.run):
     except (OSError, subprocess.SubprocessError) as exc:
         raise LaunchctlUnavailable(str(exc))
     if out.returncode != 0:
-        return {"loaded": False, "pid": None, "lastExitStatus": None}
+        status = {"loaded": False, "pid": None, "lastExitStatus": None}
+        # launchctl uses best-effort failures here, including a missing GUI domain.
+        # Only an explicit missing-service answer proves the requested label is unloaded.
+        if out.returncode != 113 or f'Could not find service "{label}"' not in (out.stderr or ""):
+            status["error"] = "unreadable"
+        return status
     parsed = parse_print(out.stdout)
+    if parsed["state"] is None:
+        return {"loaded": False, "pid": None, "lastExitStatus": None, "error": "unreadable"}
     return {"loaded": True, "pid": parsed["pid"], "lastExitStatus": parsed["lastExitStatus"]}
 
 

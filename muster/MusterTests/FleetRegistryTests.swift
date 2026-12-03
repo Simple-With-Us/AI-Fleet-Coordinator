@@ -454,6 +454,14 @@ final class FleetRegistryTests: XCTestCase {
         XCTAssertFalse(FleetViewFilter().isActive)
     }
 
+    func test_filter_counts_distinguish_exact_matches_from_partial_coverage() {
+        let filtered = FleetViewFilter(query: "muster")
+        XCTAssertEqual(filtered.countText(matched: 2, loaded: 8, complete: true), "2 of 8")
+        XCTAssertEqual(filtered.countText(matched: 2, loaded: 8, complete: false), "2 of 8 loaded")
+        XCTAssertEqual(filtered.countText(matched: 0, loaded: 0, complete: false), "not known")
+        XCTAssertEqual(FleetViewFilter().countText(matched: 8, loaded: 8, complete: false), "at least 8")
+    }
+
     /// FLEETVIEW-34:  a branch prefix two seats share counts for each of them.
     func test_a_row_naming_two_seats_counts_for_each() throws {
         let registry = """

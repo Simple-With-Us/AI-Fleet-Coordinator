@@ -61,15 +61,16 @@ struct FleetOverviewView: View {
 
     private var splitView: some View {
         let menu = MachineMenu(MachineMenuInputs(admin: admin, monitor: monitor, watch: watch, router: router))
+        let attention = attentionCounts(menu: menu)
         // MusterMainSplit caps both columns (musterColumnHeight) and sets the sidebar's widths.
         return MusterMainSplit {
             List(selection: $destination) {
                 Section {
-                    sidebarRow(.overview, menu: menu)
+                    sidebarRow(.overview, attention: attention[.overview])
                 }
                 ForEach(MusterDestination.sidebarPlaces, id: \.sectionHeading) { place in
                     Section(place.sectionHeading) {
-                        ForEach(MusterDestination.listed(under: place)) { sidebarRow($0, menu: menu) }
+                        ForEach(MusterDestination.listed(under: place)) { sidebarRow($0, attention: attention[$0]) }
                     }
                 }
             }
@@ -80,22 +81,10 @@ struct FleetOverviewView: View {
                     PlaceStrip(place: place, source: destination.sourceLine(sourceInputs))
                     Divider()
                 }
-                if case .failed(let reason) = store.phase {
-                    FailureBanner(reason: reason)
+                if destination.usesSeatCheckResults {
+                    seatCheckDiagnostics
                 }
-                if let problem = store.manifestProblem {
-                    FailureBanner(
-                        reason: problem,
-                        title: "The manifest could not be read,  so the roster is not the manifest's."
-                    )
-                }
-                if let problem = store.registryProblem {
-                    FailureBanner(
-                        reason: problem,
-                        title: "The registry could not be read,  so the grid has no rows of its own."
-                    )
-                }
-                detail
+                detail(menu: menu, attention: attention)
                 // The fix activity describes the run and its cells, so it sits under the
                 // two places that read those cells and nowhere else.  The footer, with
                 // the command the app ran, is the grid's alone:  the Overview shows the
@@ -112,16 +101,22 @@ struct FleetOverviewView: View {
             .navigationSubtitle(destination.subtitle)
             .toolbar {
                 ToolbarItem {
-                    // The engine's run is the Overview's and the grid's.  Every other panel
-                    // keeps its own button, named for what it rereads, so the toolbar never
-                    // offers a refresh that leaves the panel in view unchanged.
-                    if destination == .overview || destination == .complianceGrid {
+                    Button("Quick Open…", systemImage: "magnifyingglass") {
+                        guard !MusterWindow.hasSheet else { return }
+                        quickOpenShown = true
+                    }
+                    .labelStyle(.iconOnly)
+                    .help("Quick Open (⌘K)")
+                }
+                // The other panels keep a refresh button for their own source of data.
+                if destination == .overview || destination == .complianceGrid {
+                    ToolbarItem {
                         Button {
                             store.refresh()
                         } label: {
                             Label("Check Seat Setup", systemImage: "checkmark.shield")
                         }
-                        .disabled(store.phase == .running)
+                        .disabled(store.phase == .running || store.engineLocation == nil)
                         .help("Checks the seats' setup on the Mac again.")
                     }
                 }
@@ -136,7 +131,7 @@ struct FleetOverviewView: View {
         .opsActionSheet()
         .focusedSceneValue(\.quickOpenShown, $quickOpenShown)
         .sheet(isPresented: $quickOpenShown) {
-            QuickOpenView(attention: attentionCounts(menu: menu)) { chosen in
+            QuickOpenView(attention: attention) { chosen in
                 destination = chosen
             }
         }
@@ -153,12 +148,43 @@ struct FleetOverviewView: View {
         .background(MusterWindowTracker())
     }
 
-    /// The attention count of every panel that has one, for Quick Open.  It is the sidebar's own
-    /// badge for each row, taken from models already loaded:  nothing is read again.
-    private func attentionCounts(menu: MachineMenu) -> [MusterDestination: String] {
-        var counts: [MusterDestination: String] = [:]
-        for place in MusterDestination.allCases {
-            if let badge = sidebarBadge(place, menu: menu) { counts[place] = badge }
+    @ViewBuilder
+    private var seatCheckDiagnostics: some View {
+        if case .failed(let reason) = store.phase {
+            SeatCheckDiagnostic(
+                title: store.engineLocation == nil ? "Seat Check Needs A Fleet Checkout" : "Seat Check Failed",
+                reason: reason,
+                retry: store.engineLocation == nil ? nil : { store.refresh() }
+            )
+        }
+        if let problem = store.manifestProblem {
+            SeatCheckDiagnostic(title: "Seat Manifest Could Not Be Read", reason: problem)
+        }
+        if let problem = store.registryProblem {
+            SeatCheckDiagnostic(title: "Seat Registry Could Not Be Read", reason: problem)
+        }
+    }
+
+    /// One set of badges from the loaded data, for the sidebar and Quick Open.
+    private func attentionCounts(menu: MachineMenu) -> [MusterDestination: PanelAttention] {
+        var counts: [MusterDestination: PanelAttention] = [:]
+        if isSeatCheckCurrent, let redCount = monitor.redCount {
+            if redCount > 0 {
+                counts[.complianceGrid] = PanelAttention(
+                    badge: "\(redCount)",
+                    words: redCount == 1 ? "1 red cell" : "\(redCount) red cells"
+                )
+            }
+        } else {
+            counts[.complianceGrid] = PanelAttention(badge: "?", words: "Seat check is unavailable or out of date.")
+        }
+        if let badge = SidebarBadges.services(admin.entries, pm2Answered: admin.pm2Answered ?? true,
+                                              readAt: admin.lastReadAt, now: watch.now) {
+            let current = SidebarBadges.readIsCurrent(readAt: admin.lastReadAt, now: watch.now)
+            counts[.services] = PanelAttention(badge: badge, words: SidebarBadges.servicesWords(badge, readIsCurrent: current))
+        }
+        if let badge = PlaceHealthWords.badge(menu.server.health) {
+            counts[.serverStatus] = PanelAttention(badge: badge, words: PlaceHealthWords.sentence(menu.server.health))
         }
         return counts
     }
@@ -173,54 +199,25 @@ struct FleetOverviewView: View {
     }
 
     /// One place in the sidebar,  with the badge its own reader gives,  or none.
-    @ViewBuilder
-    private func sidebarRow(_ place: MusterDestination, menu: MachineMenu) -> some View {
+    private func sidebarRow(_ place: MusterDestination, attention: PanelAttention?) -> some View {
         // One view for every row, with the tag outermost:  the list selects by the tag it finds
         // on the row, so a row with a badge and a row without one are built the same way.
-        let badge = sidebarBadge(place, menu: menu)
-        let words = place == .services
-            ? badge.map { SidebarBadges.servicesWords($0, readIsCurrent: SidebarBadges.readIsCurrent(readAt: admin.lastReadAt, now: watch.now)) }
-            : nil
         Label(place.title, systemImage: place.systemImage)
-            .badge(badge.map { Text($0) })
-            .modifier(BadgeWords(words: words))
+            .badge(attention.map { Text($0.badge) })
+            .modifier(BadgeWords(words: attention?.words))
             .tag(place)
     }
 
-    /// The badge a row carries.  Each one is its own reader's number:  nil reads unknown,
-    /// never nothing.
-    ///
-    /// Drift History carries none:  the current red count belongs to the grid, and the
-    /// history's own number is on the Overview's card.
-    private func sidebarBadge(_ place: MusterDestination, menu: MachineMenu) -> String? {
-        switch place {
-        case .complianceGrid:
-            guard let redCount = monitor.redCount else { return "?" }
-            // An old check,  as after a long sleep,  is not a clean grid.  The count is the last
-            // trusted run's,  so its age is that run's (GRID-33).
-            if let checkedAt = monitor.lastTrustedRunAt,
-               !SeatCheckFreshness.isCurrent(checkedAt: checkedAt, now: watch.now) { return "?" }
-            return redCount > 0 ? "\(redCount)" : nil
-        case .services:
-            // Measured against the watch's tick,  the clock the Mac card and the menu use,  so
-            // the window and the menu never disagree about one read.  The tick is a minute at
-            // most behind,  and the menu's own window allows for it.
-            return SidebarBadges.services(admin.entries, pm2Answered: admin.pm2Answered ?? true,
-                                          readAt: admin.lastReadAt, now: watch.now)
-        case .serverStatus:
-            return PlaceHealthWords.badge(menu.server.health)
-        case .overview, .macAgents, .driftHistory, .seatDetail, .operator,
-             .serverResourceLimits, .serverUpdates, .appsAndWork, .seats, .controls,
-             .hosts, .appProcesses, .virtualMachines, .bearers, .actionHistory:
-            return nil
-        }
+    private var isSeatCheckCurrent: Bool {
+        RunVerdict.isCurrent(lastTrustedAt: monitor.lastTrustedRunAt, now: watch.now)
     }
 
     @ViewBuilder
-    private var detail: some View {
+    private func detail(menu: MachineMenu, attention: [MusterDestination: PanelAttention]) -> some View {
         switch destination {
         case .overview:
-            OverviewView(selection: $destination, gridRequest: $gridRequest)
+            OverviewView(menu: menu, attention: attention,
+                         selection: $destination, gridRequest: $gridRequest)
         case .complianceGrid:
             FleetGridView(request: $gridRequest)
         case .appsAndWork:
@@ -240,7 +237,8 @@ struct FleetOverviewView: View {
         case .seatDetail:
             SeatSetupView()
         case .serverStatus:
-            ServerStatusPanel(openServerOperator: { destination = .operator })
+            ServerStatusPanel(openServerOperator: { destination = .operator },
+                              openMacAgents: { destination = .macAgents })
         case .serverResourceLimits:
             ResourceLimitsView(
                 readPolicy: { await OpsResourcePolicyReader().read() },
@@ -265,15 +263,16 @@ struct FleetOverviewView: View {
 
     /// The bar under the grid:  the verdict, the command the app ran, and the clock.
     private var footer: some View {
-        let verdict = RunVerdict.make(phase: store.phase, verdict: store.summary?.overallVerdict)
+        let isCurrent = isSeatCheckCurrent
+        let verdict = RunVerdict.make(phase: store.phase, verdict: store.summary?.overallVerdict, isCurrent: isCurrent)
         return VStack(spacing: 0) {
             Divider()
             HStack(spacing: 14) {
                 RunVerdictLabel(verdict: verdict, font: .system(size: 11, weight: .semibold))
                     // The footer's verdict is the grid's PASS,  and the tooltip says what that is.
                     // Only a verdict the engine returned has a meaning to state,  as the overview says.
-                    .help(RunVerdict.meaning(phase: store.phase, verdict: store.summary?.overallVerdict) ?? "")
-                if let failing = RunVerdict.failingText(store.summary) {
+                    .help(verdictHelp(isCurrent: isCurrent))
+                if isCurrent, let failing = RunVerdict.failingText(store.summary) {
                     Text(failing)
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
@@ -310,8 +309,12 @@ struct FleetOverviewView: View {
     }
 
     private var generatedText: String {
-        guard let generatedAt = store.generatedAt else { return "\u{2014}" }
-        return "Checked at " + FleetTime.clock(generatedAt)
+        SeatCheckFreshness.overviewLine(checkedAt: monitor.lastRunAt, now: watch.now) ?? "\u{2014}"
+    }
+
+    private func verdictHelp(isCurrent: Bool) -> String {
+        guard isCurrent else { return "Run a seat check to update this result." }
+        return RunVerdict.meaning(phase: store.phase, verdict: store.summary?.overallVerdict) ?? ""
     }
 }
 
@@ -345,17 +348,44 @@ struct RunVerdictLabel: View {
     }
 }
 
-/// The banner that says why the last run cannot be trusted.
-///
-/// It shows only the end of a long reason (`FailureReason`), so at the detail column's width
-/// a traceback cannot make one banner more than about 220 points tall, however long it is.
-/// Up to three banners can stack over the panel (a failed run, the manifest and the
-/// registry), so at the window's smallest height all three together can still leave the
-/// panel little room.  The full reason is one click away.
-///
-/// The reason keeps its vertical `fixedSize` so none of it is cut.  Measured at zero width
-/// it claims a minimum far taller than the window (PR 1442), and the detail column's cap
-/// (`musterColumnHeight`) is what keeps that out of the window's layout (AFC-616).
+/// Condense diagnostics above the panel and keep the complete reason available to copy.
+private struct SeatCheckDiagnostic: View {
+    let title: String
+    let reason: String
+    var retry: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            DisclosureGroup {
+                Text(FailureReason.display(reason, lines: 3, characters: 450).text)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .lineLimit(3)
+                Button("Copy Full Reason") {
+                    let pasteboard = NSPasteboard.general
+                    pasteboard.clearContents()
+                    pasteboard.setString(reason, forType: .string)
+                }
+                .buttonStyle(.link)
+                .font(.caption)
+            } label: {
+                Label(title, systemImage: "exclamationmark.triangle")
+                    .font(.callout.weight(.medium))
+            }
+            Spacer(minLength: 0)
+            if let retry {
+                Button("Retry Seat Check", systemImage: "arrow.clockwise", action: retry)
+            }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 6)
+        .background(Color.orange.opacity(0.10))
+    }
+}
+
+/// A detailed diagnostic for a panel that cannot load its own data.
 struct FailureBanner: View {
     let reason: String
     var title: String = "The engine did not answer, so every cell reads unknown."
