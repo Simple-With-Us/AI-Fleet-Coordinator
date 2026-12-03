@@ -123,6 +123,13 @@ class RobustnessTests(unittest.TestCase):
         self.assertEqual(g.shell_reason("echo x > $HOME/Code/BotFleet/oops", str(Path.home())), g.REASON)
         self.assertEqual(g.shell_reason(f"echo x > ${HOME}/Code/BotFleet/oops", str(Path.home())), g.REASON)
 
+    def test_empty_agent_seat_treated_as_unset(self):
+        with patch.dict(g.os.environ, {"AGENT_SEAT": "CODEX"}, clear=True):
+            expected = g.context()[1]
+        self.assertIsNotNone(expected)
+        with patch.dict(g.os.environ, {"AGENT_SEAT": ""}, clear=True):
+            self.assertEqual(g.context()[1], expected)
+
     def test_context_is_cached_per_environment(self):
         self.assertIs(g.context(), g.context())
 
