@@ -3323,8 +3323,8 @@ def cmd_push(tools: dict, a, bearer: str, seat: str, deadline: float) -> int:
         return 0
     uploads = [f for sha in order for f in plans[sha]["files"] if "text" in f]
     reused = sum(1 for sha in order for f in plans[sha]["files"] if "sha" in f)
-    reused = sum(1 for sha in order for f in plans[sha]["files"] if "sha" in f)
     deleted = sum(1 for sha in order for f in plans[sha]["files"] if "delete" in f)
+    tree_calls = sum(len(plans[sha]["batches"]) for sha in order)
     if a.dry_run:
         print(f"dry run:  nothing was sent.  Pushing {src} to {where} as {seat} would")
         print(f"  replay {len(order)} commit(s), oldest first:")
