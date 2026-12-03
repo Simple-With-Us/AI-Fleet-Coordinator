@@ -15,8 +15,8 @@ PLIST = SCRIPTS / "launchd" / "com.jay.mac-facts-publish.plist"
 LABEL = "com.jay.mac-facts-publish"
 HOME = "/" + "Users" + "/jay"        # the plist is for the owner's Mac;  built here because test data may not hold a literal real path
 ISSUE = "AFC" + "-285"                # likewise a real Linear identifier
-LIVE_INVENTORY = Path.home() / "apps" / "MAC-LOCAL-PROCESSES.md"  # the private inventory on the owner's Mac;  the tracked public doc no longer mirrors it (AFC-429)
-requires_live_inventory = unittest.skipUnless(LIVE_INVENTORY.exists(), "the private Mac inventory lives only on the owner's Mac (AFC-429)")
+LIVE_INVENTORY = Path.home() / "apps" / "MAC-LOCAL-PROCESSES.md"  # the private inventory on the owner's Mac;  the tracked public doc no longer mirrors it
+requires_live_inventory = unittest.skipUnless(LIVE_INVENTORY.exists(), "the private Mac inventory lives only on the owner's Mac")
 
 
 class LaunchAgentTests(unittest.TestCase):
@@ -194,7 +194,7 @@ class ZshenvRowTests(unittest.TestCase):
 
 
 class PublicDocsBoundaryTests(unittest.TestCase):
-    """The tracked public doc must not republish the private inventory (AFC-429)."""
+    """The tracked public doc must not republish the private inventory."""
 
     def test_the_public_doc_carries_no_inventory_rows_or_credential_paths(self) -> None:
         text = (REPO / "docs" / "MAC-LOCAL-PROCESSES.md").read_text(encoding="utf-8")

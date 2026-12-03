@@ -13,7 +13,7 @@ from .world import SCRIPTS
 REPO = SCRIPTS.parent
 PLIST = SCRIPTS / "launchd" / "com.jay.needs-owner-notify.plist"
 LABEL = "com.jay.needs-owner-notify"
-LIVE_INVENTORY = Path.home() / "apps" / "MAC-LOCAL-PROCESSES.md"  # the private inventory on the owner's Mac;  the tracked public doc no longer mirrors it (AFC-429)
+LIVE_INVENTORY = Path.home() / "apps" / "MAC-LOCAL-PROCESSES.md"  # the private inventory on the owner's Mac;  the tracked public doc no longer mirrors it
 
 
 class LaunchAgentTests(unittest.TestCase):
@@ -58,7 +58,7 @@ class LaunchAgentTests(unittest.TestCase):
         files = re.search(r"expect_files=\((.*?)\n\)", text, re.S).group(1)
         self.assertIn('"${HOME}/apps/needs-owner/needs-owner"', files)
 
-    @unittest.skipUnless(LIVE_INVENTORY.exists(), "the private Mac inventory lives only on the owner's Mac (AFC-429)")
+    @unittest.skipUnless(LIVE_INVENTORY.exists(), "the private Mac inventory lives only on the owner's Mac")
     def test_the_process_list_has_a_scheduled_row(self) -> None:
         text = LIVE_INVENTORY.read_text(encoding="utf-8")
         scheduled = text.split("## Scheduled (fires, then exits)", 1)[1].split("\n## ", 1)[0]
