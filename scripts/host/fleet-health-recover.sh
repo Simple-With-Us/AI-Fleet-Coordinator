@@ -14,6 +14,9 @@
 # Required env: APP_NAME APP_UUID RESOURCE_NAME INTERNAL_HEALTH_URL
 # Optional: HEALTH_URL CHECK_INTERVAL_SEC FAIL_THRESHOLD RESTART_COOLDOWN_SEC
 #           MAX_RESTARTS_PER_HOUR COOLIFY_BASE_URL COOLIFY_TOKEN NOTIFY_TITLE
+#           SENTRY_FLEET_DSN (or SENTRY_DSN) — Sentry event per remediation
+#           action and per fail-streak (OPS-957); unset = emission off.
+#           SENTRY_EMIT_DRY_RUN=1 prints the event payload instead of POSTing.
 # Instance lock (ST-4563): after mkdir of STATE_DIR, the process takes an
 # exclusive flock on $STATE_DIR/instance.lock so only one recover loop can
 # own that app's restart budget (last_restart / restarts.log).  A second
@@ -113,6 +116,182 @@ health_response_ok() {
 coolify_fallback_needed() {
   local docker_ok="$1"
   [[ "$docker_ok" -eq 0 ]]
+}
+
+# ── Sentry remediation events (OPS-957) ─────────────────────────────────────
+# Every remediation action (and every fail-streak that leads to one) emits a
+# Sentry event, so fleet automation work is centrally recorded instead of
+# hunted through journal logs.  Same fleet idiom as
+# scripts/sentry-ci-report.py: the DSN comes from SENTRY_FLEET_DSN
+# (SENTRY_DSN accepted as an alias), the envelope endpoint and public key are
+# parsed out of the DSN, and emission is fail-open everywhere — no DSN, a
+# malformed DSN, a missing python3, or a failed POST all skip silently and
+# NEVER change the remediation flow or its exit status.  The DSN and its key
+# are never logged.  On the host the DSN reaches this script through the
+# shared EnvironmentFile (/etc/congress-health-recover.env), provisioned
+# from Infisical like the Pushover credentials beside it.
+#
+#   sentry_emit <kind> <action> <outcome> <fails> <container-id>
+#               <container-name> <detail> <health-outcome>
+# kind is "remediation" or "fail_streak".  With SENTRY_EMIT_DRY_RUN=1 the
+# event payload is printed on stdout instead of POSTed (the test hook).
+
+sentry_event_payload() {
+  APP_NAME="${APP_NAME:-unknown}" RESOURCE_NAME="${RESOURCE_NAME:-unknown}" \
+  APP_UUID="${APP_UUID:-}" FAIL_THRESHOLD="${FAIL_THRESHOLD:-0}" \
+  SENTRY_KIND="$1" SENTRY_ACTION="$2" SENTRY_OUTCOME="$3" SENTRY_FAILS="$4" \
+  SENTRY_CONTAINER_ID="$5" SENTRY_CONTAINER_NAME="$6" SENTRY_DETAIL="$7" \
+  SENTRY_HEALTH="$8" python3 - <<'PYEOF'
+import json, os, socket, uuid
+from datetime import datetime, timezone
+
+kind = os.environ["SENTRY_KIND"]
+action = os.environ["SENTRY_ACTION"]
+outcome = os.environ["SENTRY_OUTCOME"]
+app = os.environ["APP_NAME"]
+try:
+    fails = int(os.environ["SENTRY_FAILS"])
+except ValueError:
+    fails = 0
+try:
+    threshold = int(os.environ["FAIL_THRESHOLD"])
+except ValueError:
+    threshold = 0
+if outcome in ("failed", "still_down"):
+    level = "error"
+elif kind == "fail_streak" or outcome == "restored":
+    level = "warning"
+else:
+    level = "info"
+now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+payload = {
+    "event_id": uuid.uuid4().hex,
+    "timestamp": now,
+    "platform": "other",
+    "level": level,
+    "environment": "fleet-host",
+    "message": (
+        f"fleet-health-recover {kind}: app={app} action={action} "
+        f"outcome={outcome} consecutive_fails={fails}"
+    ),
+    "tags": {
+        "app": app,
+        "action": action,
+        "outcome": outcome,
+        "kind": kind,
+    },
+    "extra": {
+        "container_name": os.environ["SENTRY_CONTAINER_NAME"],
+        "container_id": os.environ["SENTRY_CONTAINER_ID"],
+        "consecutive_fails": fails,
+        "fail_threshold": threshold,
+        "app_uuid": os.environ["APP_UUID"],
+        "resource_name": os.environ["RESOURCE_NAME"],
+        "action_detail": os.environ["SENTRY_DETAIL"],
+        "health_outcome": os.environ["SENTRY_HEALTH"],
+        "host": socket.gethostname(),
+        "observed_at": now,
+    },
+    "fingerprint": ["fleet-health-recover", app, kind, action],
+}
+print(json.dumps(payload))
+PYEOF
+}
+
+sentry_emit() {
+  local kind="$1" action="$2" outcome="$3" fails="$4" cid="$5" cname="$6" detail="$7" health="$8"
+  local payload
+  payload=$(sentry_event_payload "$kind" "$action" "$outcome" "$fails" "$cid" "$cname" "$detail" "$health") || return 0
+  [[ -n "$payload" ]] || return 0
+  if [[ "${SENTRY_EMIT_DRY_RUN:-}" == "1" ]]; then
+    printf '%s\n' "$payload"
+    return 0
+  fi
+  local dsn="${SENTRY_FLEET_DSN:-${SENTRY_DSN:-}}"
+  [[ -n "$dsn" ]] || return 0
+  SENTRY_PAYLOAD="$payload" SENTRY_DSN_VALUE="$dsn" python3 - <<'PYEOF' || true
+import json, os, re, urllib.request
+from datetime import datetime, timezone
+
+dsn = os.environ.get("SENTRY_DSN_VALUE", "").strip()
+m = re.match(r"^https://([^@]+)@([^/]+)/(.+)$", dsn)
+if not m:
+    raise SystemExit(0)
+public_key, host, project_id = m.groups()
+payload = json.loads(os.environ["SENTRY_PAYLOAD"])
+item_body = json.dumps(payload).encode("utf-8")
+envelope_header = json.dumps(
+    {"event_id": payload["event_id"],
+     "sent_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+).encode("utf-8")
+item_header = json.dumps({"type": "event", "length": len(item_body)}).encode("utf-8")
+body = envelope_header + b"\n" + item_header + b"\n" + item_body + b"\n"
+req = urllib.request.Request(
+    f"https://{host}/api/{project_id}/envelope/",
+    data=body,
+    method="POST",
+    headers={
+        "Content-Type": "application/x-sentry-envelope",
+        "X-Sentry-Auth": (
+            "Sentry sentry_version=7, "
+            "sentry_client=fleet-health-recover/1.0, "
+            f"sentry_key={public_key}"
+        ),
+    },
+)
+try:
+    with urllib.request.urlopen(req, timeout=10):
+        pass
+except Exception:
+    pass
+PYEOF
+  return 0
+}
+
+# Best-effort "<container-id> <container-name>" for event fields; empty when
+# the container is not found.  Never fails.
+sentry_container_fields() {
+  local id="" name=""
+  id=$(find_app_container 2>/dev/null || true)
+  if [[ -n "$id" ]]; then
+    name=$(docker inspect --format '{{.Name}}' "$id" 2>/dev/null | sed 's#^/##' || true)
+  fi
+  printf '%s %s\n' "$id" "$name"
+}
+
+# Rate gate for the non-action events (skips, run-guard defers, and the
+# no-container/no-fallback failure): remediate() runs on every loop pass
+# while FAILS stays at or over threshold, so an ungated skip would emit
+# every CHECK_INTERVAL_SEC for as long as the condition persists.  At most
+# one event per action per SENTRY_SKIP_EVENT_MIN_INTERVAL_SEC (default
+# 900), stamped per action in STATE_DIR like the Pushover notify stamp.
+# Restart events need no gate: a recorded restart trips the cooldown, so
+# they are naturally bounded.  Returns 0 = emit, 1 = suppress.  An unset
+# STATE_DIR (test hooks) allows the emit without stamping.
+sentry_skip_gate() {
+  local action="$1" now_ts="$2"
+  local min_interval="${SENTRY_SKIP_EVENT_MIN_INTERVAL_SEC:-900}"
+  [[ "$min_interval" =~ ^[0-9]+$ ]] || min_interval=900
+  [[ "$now_ts" =~ ^[0-9]+$ ]] || now_ts=0
+  [[ -n "${STATE_DIR:-}" ]] || return 0
+  local stamp_file="$STATE_DIR/sentry_skip_$action"
+  local last=0
+  [[ -f "$stamp_file" ]] && last=$(cat "$stamp_file" 2>/dev/null || echo 0)
+  [[ "$last" =~ ^[0-9]+$ ]] || last=0
+  if [[ $(( now_ts - last )) -lt "$min_interval" ]]; then
+    return 1
+  fi
+  mkdir -p "$STATE_DIR" || return 1
+  printf '%s\n' "$now_ts" > "$stamp_file" || return 1
+  return 0
+}
+
+# Emit one rate-gated non-action event.  Never fails.
+sentry_emit_gated() {
+  if sentry_skip_gate "$2" "$(now)"; then
+    sentry_emit "$@" || true
+  fi
+  return 0
 }
 
 # ── Run guard ────────────────────────────────────────────────────────────────
@@ -249,6 +428,23 @@ if [ "${1:-}" = "--run-guard-decide-rc" ]; then
   rc=0
   run_guard_decide "unknown stub" "${4:-0}" || rc=$?
   exit "$rc"
+fi
+#   bash fleet-health-recover.sh --sentry-event <kind> <action> <outcome>
+#       <fails> <container-id> <container-name> <detail> <health-outcome>
+#   Emits one Sentry event (or prints it with SENTRY_EMIT_DRY_RUN=1).  Always
+#   exits 0: emission is fail-open and must never break remediation.
+if [ "${1:-}" = "--sentry-event" ]; then
+  shift
+  [ "$#" -eq 8 ] || exit 2
+  sentry_emit "$@"
+  exit $?
+fi
+#   bash fleet-health-recover.sh --sentry-skip-gate <action> <now-epoch>
+#   0 = emit allowed, 1 = suppressed (STATE_DIR and
+#   SENTRY_SKIP_EVENT_MIN_INTERVAL_SEC from the environment).
+if [ "${1:-}" = "--sentry-skip-gate" ]; then
+  sentry_skip_gate "${2:-}" "${3:-0}"
+  exit $?
 fi
 #   bash fleet-health-recover.sh --check-response <url> <http-code> <body-file>
 if [ "${1:-}" = "--check-response" ]; then
@@ -540,18 +736,23 @@ restart_via_coolify_api() {
 }
 
 remediate() {
+  local _cid="" _cname=""
+  read -r _cid _cname <<<"$(sentry_container_fields)"
   if is_deploy_active; then
     log "remediate: skipped (Coolify build/deploy active)"
+    sentry_emit_gated remediation skip_deploy_active skipped "$FAILS" "$_cid" "$_cname" "Coolify build/deploy active" "unknown" || true
     return 0
   fi
   if ! cooldown_ok; then
     log "remediate: skipped (cooldown ${RESTART_COOLDOWN_SEC}s)"
+    sentry_emit_gated remediation skip_cooldown skipped "$FAILS" "$_cid" "$_cname" "restart cooldown ${RESTART_COOLDOWN_SEC}s not elapsed" "unknown" || true
     return 0
   fi
   local n
   n=$(restarts_last_hour)
   if [[ "$n" -ge "$MAX_RESTARTS_PER_HOUR" ]]; then
     log "remediate: skipped (already $n restarts in last hour; max $MAX_RESTARTS_PER_HOUR)"
+    sentry_emit_gated remediation skip_restart_budget skipped "$FAILS" "$_cid" "$_cname" "already $n restarts in last hour; max $MAX_RESTARTS_PER_HOUR" "down" || true
     notify "Health failing but restart budget is spent ($n/$MAX_RESTARTS_PER_HOUR this hour). Not self-healing — needs a human." "$NOTIFY_TITLE DOWN"
     return 0
   fi
@@ -562,6 +763,7 @@ remediate() {
     [[ -n "$guard_state" ]] || guard_state="unknown empty-state"
     run_guard_decide "$guard_state" "$(now)" || guard_rc=$?
     if [[ "$guard_rc" -eq 0 ]]; then
+      sentry_emit_gated remediation defer_run_guard deferred "$FAILS" "$_cid" "$_cname" "run guard: $guard_state" "unknown" || true
       return 0
     fi
   fi
@@ -579,6 +781,7 @@ remediate() {
 
   if [[ "$docker_ok" -eq 0 && "$api_ok" -eq 0 ]]; then
     log "remediate: FAILED — no container and no Coolify API fallback"
+    sentry_emit_gated remediation restart failed "$FAILS" "$_cid" "$_cname" "no container and no Coolify API fallback" "down" || true
     notify "Cannot self-heal $APP_NAME: no container and Coolify API restart unavailable." "$NOTIFY_TITLE DOWN"
     return 1
   fi
@@ -589,12 +792,18 @@ remediate() {
   echo "$ts" > "$(last_restart_file)"
   log "remediate: recorded restart ts=$ts docker_ok=$docker_ok api_ok=$api_ok"
 
+  local action_name="docker_restart"
+  if [[ "$docker_ok" -eq 0 ]]; then
+    action_name="coolify_api_restart"
+  fi
   sleep 45
   if check_health; then
     log "remediate: health restored after restart"
+    sentry_emit remediation "$action_name" restored "$FAILS" "$_cid" "$_cname" "restart recorded ts=$ts docker_ok=$docker_ok api_ok=$api_ok" "healthy" || true
     FAILS=0
   else
     log "remediate: health still down after restart"
+    sentry_emit remediation "$action_name" still_down "$FAILS" "$_cid" "$_cname" "restart recorded ts=$ts docker_ok=$docker_ok api_ok=$api_ok" "down" || true
     notify "Restarted $APP_NAME but internal /api/health is still failing." "$NOTIFY_TITLE DOWN"
   fi
 }
@@ -622,6 +831,10 @@ while true; do
     FAILS=$((FAILS + 1))
     log "health FAIL count=$FAILS/$FAIL_THRESHOLD"
     if [[ "$FAILS" -ge "$FAIL_THRESHOLD" ]]; then
+      if [[ "$FAILS" -eq "$FAIL_THRESHOLD" ]]; then
+        read -r _scid _scname <<<"$(sentry_container_fields)"
+        sentry_emit fail_streak fail_streak streak "$FAILS" "$_scid" "$_scname" "consecutive health failures reached threshold $FAIL_THRESHOLD" "down" || true
+      fi
       remediate || log "remediate: failed"
     fi
   fi
