@@ -281,7 +281,7 @@
         "merge_queues": "write",
         "metadata": "read",
         "organization_actions_variables": "write",
-        "organization_administration": "write",
+        "organization_administration": "read",
         "organization_codespaces_secrets": "write",
         "organization_dependabot_secrets": "write",
         "organization_hooks": "write",
