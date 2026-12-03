@@ -267,7 +267,6 @@ class Tests(unittest.TestCase):
             self.r.db.execute("select seat from outbox_v2 where id=22").fetchone()[0], "MA"
         )
 
-
     def test_worker_survives_once_exception(self):
         import threading
 
