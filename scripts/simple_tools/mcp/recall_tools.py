@@ -4,7 +4,8 @@ Same names and input schemas as the hosted Worker (scripts/simple_tools/mcp/reca
 from scripts/simple-tools-mcp/src/recall.js, and a hosted test fails when the two differ).  Execution is the
 fleet's own CLI, `scripts/recall`, run as a child with `--json`:  it reads its credentials from the
 environment (or `fleet-secrets` on the Mac) by itself, so no Qdrant or embedding key ever passes through this
-process.  Text for `recall_contribute` goes in on standard input, never on the command line.
+process.  An agent's route is hosted recall with its seat bearer:  the child gets the bearer or the seat
+declaration (PASS_NAMES) and needs no Qdrant, embedder or Infisical key.  Text for `recall_contribute` goes in on standard input, never on the command line.
 
 Hits come back inside the recall untrusted fence, exactly as on the hosted server.
 
@@ -56,6 +57,19 @@ CHILD_ENV_KEYS = (
 )
 # The variables `recall` itself reads to find its own corpus (docs/RAG-FLEET-INFRA.md, "Run your own").
 PASS_PREFIXES = ("QDRANT_", "TEI_", "RECALL_", "INFISICAL_")
+# What an agent's hosted recall needs (docs/RAG-FLEET-INFRA.md, scripts/recall header):  the seat bearer, or the
+# seat declaration whose own private bearer file the CLI reads itself, and the two switches that turn hosted
+# writes on.  Without these the child finds no bearer, falls to the local Qdrant/TEI route and tells the agent
+# those keys are missing.  The CLI never prints any of them;  Qdrant, TEI and Infisical keys still pass only
+# when the operator set them (PASS_PREFIXES).
+PASS_NAMES = (
+    "SIMPLE_TOOLS_BEARER",
+    "AGENT_LAUNCH_SEAT",
+    "AGENT_SEAT",
+    "AGENT_TAG",
+    "SIMPLE_RECALL_REMOTE",
+    "SIMPLE_RECALL_REMOTE_WRITES",
+)
 _MARKER_RE = re.compile(r"(?i)(BEGIN|END)[\W_]*UNTRUSTED[\W_]*(RECALL|ZULIP)")
 _LINE_BREAKS_RE = re.compile("[\u2028\u2029\x85]")
 
@@ -88,7 +102,7 @@ def find_recall(env: Mapping[str, str]) -> Path | None:
 
 
 def child_env(env: Mapping[str, str]) -> dict[str, str]:
-    out = {key: env[key] for key in CHILD_ENV_KEYS if env.get(key)}
+    out = {key: env[key] for key in CHILD_ENV_KEYS + PASS_NAMES if env.get(key)}
     out.update(
         {key: value for key, value in env.items() if key.startswith(PASS_PREFIXES) and value}
     )
