@@ -110,9 +110,20 @@ struct FleetServicesPanel: View {
         MachineMenuCopy.macServicesAreCurrent(readAt: admin.lastReadAt, now: max(watch.now, Date()))
     }
 
+    private var startupUnavailableReason: String? {
+        if admin.reading { return "Checking Mac Services…" }
+        if router.isBusy { return "Finish the current service action to change this preference." }
+        if !hasCurrentServices { return "Check The Mac’s Services to refresh this preference." }
+        if !admin.startupPolicySupported {
+            return "This preference requires a BotFleet Server LaunchAgent with startup policy support."
+        }
+        return nil
+    }
+
     /// BotFleet Server's startup preference.  Its operational controls share the service list.
     private var serverCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let unavailableReason = startupUnavailableReason
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Text("BotFleet Server Startup")
                     .font(.headline)
@@ -123,9 +134,9 @@ struct FleetServicesPanel: View {
                 set: { wanted in Task { await admin.setStartsAtLogin(wanted) } }
             ))
             .toggleStyle(.switch)
-            .disabled(!hasCurrentServices || !admin.startupPolicySupported || router.isBusy || admin.reading)
-            if hasCurrentServices && !admin.startupPolicySupported {
-                Text("This preference requires a BotFleet Server LaunchAgent with startup policy support.")
+            .disabled(unavailableReason != nil)
+            if let unavailableReason {
+                Text(unavailableReason)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

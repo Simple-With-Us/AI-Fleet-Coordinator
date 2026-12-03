@@ -16,7 +16,7 @@ struct FleetOverviewView: View {
     @EnvironmentObject private var admin: FleetAdmin
     @EnvironmentObject private var watch: PlaceWatch
     @EnvironmentObject private var router: ServiceActionRouter
-    @AppStorage(MusterSettings.themeDefaultsKey) private var theme: ThemeChoice = .system
+    @AppStorage(MusterSettings.themeDefaultsKey) private var theme = ThemeChoice.defaultChoice
     @AppStorage(MusterSettings.sidebarSelectionDefaultsKey) private var storedDestination = MusterDestination.overview.rawValue
     @State private var destination: MusterDestination
     /// The filter an Overview card asked the grid to open on,  held by this window only.

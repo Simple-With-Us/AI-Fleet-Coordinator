@@ -260,7 +260,7 @@ struct OperationsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             GridRowHeader(labels: ["Agent", "Installed", "Last Known State"])
                             ForEach(services.agents) { agent in
-                                agentRow(agent, showsActions: false, verbs: [])
+                                agentRow(agent, actions: nil)
                             }
                         }
                         .opacity(0.55)
@@ -271,6 +271,9 @@ struct OperationsView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
+                    if allowlist == nil {
+                        problemBox("Agent controls require permission settings from your fleet checkout.\u{00A0} Check Fleet Checkout in Settings → Folders.")
+                    }
                     currentAgentRows(services.agents, allowlist: shown.collectProblem == nil ? allowlist : nil)
                 }
             } else {
@@ -303,15 +306,16 @@ struct OperationsView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
-                GridRowHeader(labels: ["Agent", "Installed", "State", "Actions"])
+                let showsActions = allowlist != nil
+                GridRowHeader(labels: showsActions ? ["Agent", "Installed", "State", "Actions"] : ["Agent", "Installed", "State"])
                 ForEach(rows) { agent in
-                    agentRow(agent, showsActions: true, verbs: agent.availableVerbs(allowlist: allowlist))
+                    agentRow(agent, actions: showsActions ? agent.actionAvailability(allowlist: allowlist) : nil)
                 }
             }
         }
     }
 
-    private func agentRow(_ agent: MacAgent, showsActions: Bool, verbs: [OpsVerb]) -> some View {
+    private func agentRow(_ agent: MacAgent, actions: MacAgentActions?) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(agent.label)
@@ -345,8 +349,9 @@ struct OperationsView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if showsActions {
+            if let actions {
                 HStack(spacing: 4) {
+                    let verbs = actions.verbs
                     ForEach(verbs, id: \.self) { verb in
                         let action = OpsAction.macAgent(verb: verb, label: agent.label)
                         let title = agent.buttonTitle(for: verb)
@@ -359,7 +364,13 @@ struct OperationsView: View {
                         .help(spoken)
                         .accessibilityLabel(spoken)
                     }
-                    if verbs.isEmpty { Spacer(minLength: 0) }
+                    if actions == .needsProcessCheck {
+                        Text("Read the agents again to verify this process.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if verbs.isEmpty {
+                        Spacer(minLength: 0)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

@@ -41,3 +41,15 @@ MUSTER_PANEL_SNAPSHOT_DIR="$PWD/.build/private-audit/four-findings-panels" \
 The build succeeded.  The full native suite passed 2,087 tests, including a live drift watcher against a temporary fixture.  All nine panel tests passed and rendered 88 snapshots across window sizes and appearances.  Bitrig’s preview command exited with status 69 in the terminal session.
 
 The signed distribution path and build identity are described in [Muster Auto-Update](AUTO-UPDATE.md).
+
+## Control Availability Follow-Up
+
+| Finding | Change |
+| --- | --- |
+| A current Background Agents report can show a blank Actions column when Muster cannot read the local allowlist. | Explain the missing allowlist once and point to Fleet Checkout.  When an installed agent has no verified running process, explain the refresh step in its row. |
+| The BotFleet Server login switch can be disabled without a reason beside it. | Show whether a service check or another action is in progress, a fresh read is needed, or the installed service lacks startup policy support. |
+| A fresh install follows macOS appearance even though the current default is Light. | Use one Light fallback for the main window, Settings, and Dock icon.  Keep explicit Light, Dark, and System choices. |
+
+The offscreen sidebar snapshots omit native vibrancy.  Foreground sidebar contrast needs a foreground window for verification.
+
+Muster’s install transaction suite verifies the Operator Settings fixture against the complete sources that produce it.  After editing a producer, run `python3 muster/script/make_operator_settings_fixture.py --write` from the repository root, then run `python3 -m unittest discover -s muster/script -t muster/script -v`.  This refresh changed one producer fingerprint and preserved the 15 synthetic receipts.  The suite ran 111 tests successfully with one skipped on this Mac.

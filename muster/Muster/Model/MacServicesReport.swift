@@ -176,16 +176,27 @@ struct MacAgent: Decodable, Identifiable, Equatable {
         allowlist: OpsAllowlist?,
         readProcessBirth: (Int) -> MacProcessBirth? = MacProcessBirth.read
     ) -> [OpsVerb] {
-        guard isObserved, installed, controllable, let allowlist else { return [] }
+        actionAvailability(allowlist: allowlist, readProcessBirth: readProcessBirth).verbs
+    }
+
+    func actionAvailability(
+        allowlist: OpsAllowlist?,
+        readProcessBirth: (Int) -> MacProcessBirth? = MacProcessBirth.read
+    ) -> MacAgentActions {
+        guard isObserved, installed, controllable, let allowlist else { return .unavailable }
         let matching: [OpsVerb]
-        if let reportedRunningPID {
-            guard let pidStartedAt, readProcessBirth(reportedRunningPID) == pidStartedAt else { return [] }
+        if reportedRunningPID != nil {
             matching = [.stop, .restart]
         } else {
             matching = loaded ? [.start, .stop] : [.start]
         }
         let granted = allowlist.verbs(forMacAgent: label)
-        return matching.filter(granted.contains)
+        let verbs = matching.filter(granted.contains)
+        guard !verbs.isEmpty else { return .unavailable }
+        if let reportedRunningPID {
+            guard let pidStartedAt, readProcessBirth(reportedRunningPID) == pidStartedAt else { return .needsProcessCheck }
+        }
+        return .available(verbs)
     }
 
     func buttonTitle(for verb: OpsVerb) -> String {
@@ -200,6 +211,17 @@ struct MacAgent: Decodable, Identifiable, Equatable {
     private var reportedRunningPID: Int? {
         guard isObserved, loaded, let pid, pid > 0 else { return nil }
         return pid
+    }
+}
+
+enum MacAgentActions: Equatable {
+    case unavailable
+    case needsProcessCheck
+    case available([OpsVerb])
+
+    var verbs: [OpsVerb] {
+        if case .available(let verbs) = self { return verbs }
+        return []
     }
 }
 

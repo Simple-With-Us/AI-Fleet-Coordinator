@@ -159,7 +159,7 @@ private struct GoMenuItem: View {
 struct MusterSettingsView: View {
     @EnvironmentObject private var admin: FleetAdmin
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(MusterSettings.themeDefaultsKey) private var theme: ThemeChoice = .system
+    @AppStorage(MusterSettings.themeDefaultsKey) private var theme = ThemeChoice.defaultChoice
     @AppStorage(MusterSettings.shortMenuBarTextDefaultsKey) private var shortMenuBarText = false
     @AppStorage(MusterSettings.keepServicesRunningDefaultsKey) private var keepServicesRunning = true
 

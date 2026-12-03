@@ -6,6 +6,8 @@ enum ThemeChoice: String, CaseIterable, Identifiable {
     case light
     case dark
 
+    static let defaultChoice: Self = .light
+
     var id: String { rawValue }
 
     var title: String {
@@ -16,10 +18,9 @@ enum ThemeChoice: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The saved theme.  Nothing saved, or a value this build does not know, is System,
-    /// the same answer the windows' `@AppStorage` gives.
+    /// Use the same fallback here and in the windows' `@AppStorage`.
     static func saved(in defaults: UserDefaults) -> ThemeChoice {
-        defaults.string(forKey: MusterSettings.themeDefaultsKey).flatMap(ThemeChoice.init(rawValue:)) ?? .system
+        defaults.string(forKey: MusterSettings.themeDefaultsKey).flatMap(ThemeChoice.init(rawValue:)) ?? defaultChoice
     }
 
     /// The icon that matches this theme:  a theme the owner chose wins over the system's mode.

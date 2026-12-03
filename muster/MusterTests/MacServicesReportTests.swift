@@ -102,6 +102,10 @@ final class MacServicesReportTests: XCTestCase {
                 return birth
             }
             XCTAssertEqual(agent.statusText, "reported running, pid 42")
+            XCTAssertEqual(
+                agent.actionAvailability(allowlist: allowlist, readProcessBirth: readProcessBirth),
+                .needsProcessCheck
+            )
             XCTAssertTrue(agent.availableVerbs(allowlist: allowlist, readProcessBirth: readProcessBirth).isEmpty)
             XCTAssertNil(reading.fetchAction(allowlist: allowlist, now: generated, readProcessBirth: readProcessBirth))
         }
