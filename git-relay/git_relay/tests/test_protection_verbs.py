@@ -247,6 +247,43 @@ class ProtectionVerbs(unittest.TestCase):
         self.assertEqual(c.calls[1][0:2], ("PUT", "/orgs/Simple-With-Us/rulesets/25342652"))
         self.assertEqual(out["ruleset"]["enforcement"], "disabled")
 
+    def test_org_enforcement_set_mints_through_namespace_route(self):
+        class NamespaceMinter(Minter):
+            def __init__(self):
+                super().__init__()
+                self.namespace_calls = []
+
+            def token_for_namespace(self, slug, owner, kind):
+                self.namespace_calls.append((slug, owner, kind))
+                return "org-namespace-bearer"
+
+        client = Client(
+            org_ruleset_obj(),
+            {},
+            org_ruleset_obj(enforcement="disabled"),
+        )
+        minter = NamespaceMinter()
+        handle = WorkflowVerbs.for_action(
+            client, Policy(), minter, "swu-wise", "wf_org_ruleset_enforcement_set", REPO
+        )
+        out = handle.run(
+            "wf_org_ruleset_enforcement_set",
+            {
+                "repo": REPO,
+                "ruleset_id": 25342652,
+                "enforcement": "disabled",
+                "expected_enforcement": "active",
+            },
+        )
+        # The fixed pair mints through token_for_namespace for the repo's
+        # owner org (the create_repo route), never through token_for:  the
+        # construction mint asked only for metadata read.
+        self.assertEqual(minter.namespace_calls, [("swu-wise", "Simple-With-Us", "org")])
+        self.assertEqual(minter.calls[0][2], {"metadata": "read"})
+        self.assertEqual(client.calls[0][3], "org-namespace-bearer")
+        self.assertEqual(client.calls[1][3], "org-namespace-bearer")
+        self.assertEqual(out["ruleset"]["enforcement"], "disabled")
+
     def test_force_update_branch(self):
         new = "b" * 40
         c, out = run(
@@ -275,8 +312,8 @@ class ProtectionVerbs(unittest.TestCase):
         t1, t2 = "1" * 40, "2" * 40
         client = Client(
             {"sha": SHA, "tree": {"sha": t1}},
-            {"sha": t1, "truncated": False, "tree": []},
             {"sha": new, "tree": {"sha": t2}},
+            {"sha": t1, "truncated": False, "tree": []},
             {"sha": t2, "truncated": False, "tree": []},
             {"ref": "refs/heads/scratch", "object": {"sha": SHA, "type": "commit"}},
             {"ref": "refs/heads/scratch", "object": {"sha": new, "type": "commit"}},
@@ -300,9 +337,9 @@ class ProtectionVerbs(unittest.TestCase):
         github_row = {"path": ".github", "type": "tree", "sha": gh, "mode": "040000"}
         client = Client(
             {"sha": SHA, "tree": {"sha": t1}},
+            {"sha": new, "tree": {"sha": t2}},
             {"sha": t1, "truncated": False, "tree": [github_row]},
             {"sha": gh, "truncated": False, "tree": [{"path": "workflows", "type": "tree", "sha": w1, "mode": "040000"}]},
-            {"sha": new, "tree": {"sha": t2}},
             {"sha": t2, "truncated": False, "tree": [github_row]},
             {"sha": gh, "truncated": False, "tree": [{"path": "workflows", "type": "tree", "sha": w2, "mode": "040000"}]},
             {"ref": "refs/heads/scratch", "object": {"sha": SHA, "type": "commit"}},
