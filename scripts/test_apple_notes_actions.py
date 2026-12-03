@@ -31,6 +31,7 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -122,9 +123,9 @@ def answer():
         if os.environ.get("EXISTING_ONLY") == "1":
             return "{not_found}"
         record["wrote"] = "create"
-        return "x-coredata://stub/note/new"
+        return "x-coredata://stub/ICNote/p1"
     record["wrote"] = "create"
-    return "x-coredata://stub/note/new"
+    return "x-coredata://stub/ICNote/p1"
 
 
 out = answer()
@@ -221,6 +222,16 @@ class ActionsTestCase(unittest.TestCase):
             stub.chmod(0o700)
         self.osa = self.tmp / "osa"
         self.osa.mkdir(mode=0o700)
+        #  the persisted store the pin read-back verifies against (AFC-406):  the stub's created
+        #  note is row 1, pinned, so a successful Shortcut run verifies as pinned
+        self.store = self.tmp / "NoteStore.sqlite"
+        con = sqlite3.connect(self.store)
+        con.execute(
+            "CREATE TABLE ZICCLOUDSYNCINGOBJECT (Z_PK INTEGER PRIMARY KEY, ZISPINNED INTEGER)"
+        )
+        con.execute("INSERT INTO ZICCLOUDSYNCINGOBJECT (Z_PK, ZISPINNED) VALUES (1, 1)")
+        con.commit()
+        con.close()
         self.runs = self.tmp / "shortcut-runs"
         self.notes_file = self.tmp / "notes.json"
         self.notes_file.write_text(json.dumps(NOTES))
@@ -241,6 +252,7 @@ class ActionsTestCase(unittest.TestCase):
             "STUB_NOTES": str(self.notes_file),
             "STUB_RUNS": str(self.runs),
             "NOTES_PIN_LOCK_DIR": str(self.tmp / "pin.lock"),
+            "APPLE_NOTES_STORE": str(self.store),
             #  one Shortcut attempt, and no fleet_knobs lookup
             "APPLE_NOTES_PIN_RETRY": "0",
             "APPLE_NOTES_ACTION_LOG": str(self.log),
@@ -461,7 +473,7 @@ class ExistingOnlyTests(ActionsTestCase):
             "--update", "--session", "test-session-1234", "[AFC, Claude] Not There", "Body text."
         )
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("updated note id=x-coredata://stub/note/new", p.stdout)
+        self.assertIn("updated note id=x-coredata://stub/ICNote/p1", p.stdout)
         (call,) = self.calls()
         self.assertEqual(call["env"]["EXISTING_ONLY"], "0")
         self.assertEqual(call["wrote"], "create")
@@ -534,7 +546,7 @@ class ActionLogTests(ActionsTestCase):
         (call,) = self.calls()
         self.assertEqual(entry["mode"], "create")
         self.assertEqual(entry["title"], "[AFC, Claude] Log Probe")
-        self.assertEqual(entry["note_id"], "x-coredata://stub/note/new")
+        self.assertEqual(entry["note_id"], "x-coredata://stub/ICNote/p1")
         self.assertEqual((entry["exit"], entry["outcome"]), (0, "done"))
         self.assertEqual(entry["seat"], "CLAUDE")
         self.assertEqual(entry["session"], "test-session-1234")
