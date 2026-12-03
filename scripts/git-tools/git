@@ -2503,7 +2503,8 @@ def _remote_tree_shas(tools: dict, repo: str, head: str, bearer: str, seat: str,
 #
 # What the verbs allow decides what a push can carry (git-relay/GIT-OBJECT-WRITES.md):
 #   - gr_wf_git_tree_create takes a base tree and regular UTF-8 text files (mode 100644 or 100755), as text or
-#     as the sha of a blob the remote already has.  It cannot delete a path and carries no binary content, no
+#     as the sha of a blob the remote already has, and an entry with delete exactly true drops a path from the
+#     base tree, so a deletion (and with it a rename or a move) is carried.  It carries no binary content, no
 #     symlink and no submodule, so a commit that needs one of those is refused BY NAME before anything is sent.
 #   - gr_wf_git_commit_create takes a tree, one or two parents and a message.  It takes no author, committer,
 #     date or signature:  GitHub sets them to this bot's App.  So the remote commit ids always differ from the
@@ -2535,11 +2536,12 @@ PUSH_HELP = f"""\
 Replay the local commits a remote branch lacks through the relay's git-data tools, as this bot's own GitHub
 App, then create the branch or move it forward from the sha it was read at.  There is no git push and no
 force, and the default branch is refused.  Each commit keeps its tree, its parents (a merge keeps both, in
-order) and its message.
+order) and its message.  A deletion is carried as an explicit delete entry in the tree verb, and a rename or
+a move is carried as that deletion plus the new file.
 
 What push cannot carry.  Every commit is checked first, and one that needs any of these is refused by name
 before anything is written, so a push that cannot finish does not start:
-  - a deletion, and so a rename or a move (a rename is a deletion plus a new file)
+  - the deletion of a symlink or a submodule (a regular file's deletion is carried)
   - a binary file, or any file that is not UTF-8 text
   - a symlink or a submodule;  any mode other than 100644 and 100755
   - a workflow path (.github/workflows/...)
@@ -2755,7 +2757,7 @@ def _push_read_commit(repo_dir: str, sha: str) -> dict:
 
 
 def _push_diff(repo_dir: str, base_tree: str, tree: str) -> list[tuple[str, str, str, bytes]]:
-    """(status, new mode, new blob sha, path bytes) for every path that differs between two local trees."""
+    """(status, old mode, new mode, new blob sha, path bytes) for every path that differs between two trees."""
     _, raw = _local_git(
         repo_dir,
         ["diff-tree", "-r", "-z", "--raw", "--no-renames", "--no-abbrev", "--no-ext-diff"],
@@ -2767,7 +2769,7 @@ def _push_diff(repo_dir: str, base_tree: str, tree: str) -> list[tuple[str, str,
         meta = parts[index].decode("ascii", "replace").split(" ")
         if len(meta) != 5 or not meta[0].startswith(":"):
             die("local git diff-tree printed a line this client cannot read", EXIT_ERROR)
-        rows.append((meta[4][:1], meta[1], meta[3], parts[index + 1]))
+        rows.append((meta[4][:1], meta[0][1:], meta[1], meta[3], parts[index + 1]))
     return rows
 
 
@@ -2785,13 +2787,13 @@ def _push_tree_blobs(repo_dir: str, tree: str, cache: dict) -> frozenset:
 
 
 def _push_tree_files(repo_dir: str, base_tree: str, tree: str, remote_blobs, bearer: str) -> tuple[list, list]:
-    """What gr_wf_git_tree_create must add to `base_tree` to make `tree`, and every reason it cannot.
+    """What gr_wf_git_tree_create must do to `base_tree` to make `tree`, and every reason it cannot.
 
     A file whose blob the remote already has (it is in the base tree, or an earlier commit of this push sent
     it) is named by sha and its content is not sent again.  Nothing here is sent:  the reasons are collected
     for every commit first, so a push that cannot finish does not start."""
     files, reasons = [], []
-    for status, mode, blob, raw_path in _push_diff(repo_dir, base_tree, tree):
+    for status, old_mode, mode, blob, raw_path in _push_diff(repo_dir, base_tree, tree):
         try:
             path = raw_path.decode("utf-8")
         except UnicodeDecodeError:
@@ -2799,7 +2801,26 @@ def _push_tree_files(repo_dir: str, base_tree: str, tree: str, remote_blobs, bea
             continue
         shown = repr(_visible(path))
         if status == "D":
-            reasons.append(f"it deletes {shown};  the relay's tree verb (gr_wf_git_tree_create) cannot delete a path")
+            # A deletion is explicit in the tree verb (delete exactly true, the path's own mode, no text
+            # or sha), never inferred from a file missing here.  The checks mirror the write path below:
+            # only a regular file may be deleted, under a path the relay accepts, and a workflow path
+            # follows the same refusal as a workflow write.
+            if old_mode == "120000":
+                reasons.append(f"{shown} is a symlink (mode 120000);  the relay's tree verb deletes regular files only")
+                continue
+            if old_mode == "160000":
+                reasons.append(f"{shown} is a submodule (mode 160000);  push does not delete submodules")
+                continue
+            if old_mode not in ("100644", "100755"):
+                reasons.append(f"{shown} has mode {old_mode};  the relay's tree verb deletes modes 100644 and 100755 only")
+                continue
+            if _PUBLISH_PATH.fullmatch(path) is None:
+                reasons.append(f"{shown} is not a path the relay accepts (letters, digits and . _ / + @ ~ - only)")
+                continue
+            if path in (".github", ".github/workflows") or path.startswith(".github/workflows/"):
+                reasons.append(f"{shown} is a workflow path;  git-object push refuses it (full-file publish uses separate workflow permission checks)")
+                continue
+            files.append({"path": path, "mode": old_mode, "delete": True, "size": 0, "wire": 0})
             continue
         if mode == "120000":
             reasons.append(f"{shown} is a symlink (mode 120000);  the relay's tree verb takes regular files only")
@@ -3302,7 +3323,8 @@ def cmd_push(tools: dict, a, bearer: str, seat: str, deadline: float) -> int:
         return 0
     uploads = [f for sha in order for f in plans[sha]["files"] if "text" in f]
     reused = sum(1 for sha in order for f in plans[sha]["files"] if "sha" in f)
-    tree_calls = sum(len(plans[sha]["batches"]) for sha in order)
+    reused = sum(1 for sha in order for f in plans[sha]["files"] if "sha" in f)
+    deleted = sum(1 for sha in order for f in plans[sha]["files"] if "delete" in f)
     if a.dry_run:
         print(f"dry run:  nothing was sent.  Pushing {src} to {where} as {seat} would")
         print(f"  replay {len(order)} commit(s), oldest first:")
@@ -3313,6 +3335,7 @@ def cmd_push(tools: dict, a, bearer: str, seat: str, deadline: float) -> int:
         print(
             f"  upload {len(uploads)} new blob(s), {sum(f['size'] for f in uploads)} bytes, in {tree_calls} tree call(s)"
             + (f";  reuse {reused} blob(s) the remote already has" if reused else "")
+            + (f";  delete {deleted} path(s)" if deleted else "")
         )
         if head is None:
             print(f"  create the branch {branch} at the replayed tip")
@@ -3336,7 +3359,17 @@ def cmd_push(tools: dict, a, bearer: str, seat: str, deadline: float) -> int:
                         "repo": repo,
                         "base_tree": built,
                         "files": [
-                            {"path": f["path"], "mode": f["mode"], **({"text": f["text"]} if "text" in f else {"sha": f["sha"]})}
+                            {
+                                "path": f["path"],
+                                "mode": f["mode"],
+                                **(
+                                    {"text": f["text"]}
+                                    if "text" in f
+                                    else {"sha": f["sha"]}
+                                    if "sha" in f
+                                    else {"delete": True}
+                                ),
+                            }
                             for f in files
                         ],
                     }
