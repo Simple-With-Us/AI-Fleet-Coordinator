@@ -685,6 +685,11 @@ test('OPS-1146: a bare PEM marker is not a private key block; a marker with a bo
   assert.equal(validWfV1Args('wf_issue_create',{repo,title:h,body:'x'}),true);
   assert.equal(validWfV1Args('wf_issue_create',{repo,title:h+'\nQUJDREVGRw==',body:'x'}),false);
  }
+ // The header-line scan stays linear at blob scale:  a long run of literal
+ // \n sequences after a Proc-Type header, with no body, must pass promptly
+ // (the pre-fix grammar backtracked quadratically on this shape).
+ const bigHeader='-----BEGIN '+'PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED'+'\\n'.repeat(15000)+'!';
+ assert.equal(validWfV1Args('wf_git_blob_create',{repo,text:bigHeader}),true);
  // Read-back follows the same rule:  a blob holding only the marker validates,
  // a blob holding a marker plus a body does not.
  const bare='-----BEGIN '+'PRIVATE KEY-----';
