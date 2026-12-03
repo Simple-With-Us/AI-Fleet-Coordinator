@@ -1053,19 +1053,17 @@ def bounded_fetch_project(
     selected = {key: env[key] for key in (ENV_API, *ENV_NAMES, ENV_READ_PATHS) if key in env}
     if any(not isinstance(value, str) for value in selected.values()):
         raise UsageError("bounded-read-invalid")
-    # The provider can be named in code,  never only in the environment.  The
-    # request carries the effective base chosen here -- the explicit in-code
-    # argument when one is given,  otherwise this process's pinned default --
-    # and never a base the caller's own environment carried,  so a route can
-    # pin its own origin and a caller cannot be redirected by a stray value
-    # (AFC-881).
-    effective_base = API_BASE if api_base is None else api_base
-    if not isinstance(effective_base, str) or not effective_base:
-        raise UsageError("bounded-read-invalid")
-    try:
-        selected[ENV_API] = _normalize_provider(effective_base, strict=True)
-    except ValueError:
-        raise UsageError("bounded-read-invalid") from None
+    if api_base is not None:
+        # The provider can be named in code,  never only in the environment.  The
+        # argument is checked with the same rules a configured provider is,  and it
+        # wins over any base the caller's own environment carried,  so a route can
+        # pin its own origin and a caller cannot be redirected by a stray value.
+        if not isinstance(api_base, str) or not api_base:
+            raise UsageError("bounded-read-invalid")
+        try:
+            selected[ENV_API] = _normalize_provider(api_base, strict=True)
+        except ValueError:
+            raise UsageError("bounded-read-invalid") from None
     request = dict(
         schema=1,
         operation="named-fetch",
@@ -2087,11 +2085,27 @@ def _provider_base(env, *, strict=False):
     """The one provider base:  this client's built-in default (AFC-881).
 
     An environment value under FLEET_SECRETS_API or any other historical name
-    grants no endpoint authority and is never honoured, so a bearer-token
-    read cannot be redirected to another origin by an ambient value.  A route
-    that names its provider in code passes it as an argument, never through
-    the environment.
+    grants no endpoint authority over a remote origin:  a non-loopback value
+    is never honoured, so a bearer-token read cannot be redirected to another
+    origin by an ambient value.  A loopback value is honoured, as it is for
+    plaintext, because a local fixture or local endpoint is the caller's own
+    machine.  A route that names a remote provider in code passes it as an
+    argument, never through the environment.
     """
+    configured = env.get(ENV_API) if isinstance(env, Mapping) else None
+    if configured:
+        try:
+            candidate = _normalize_provider(configured, strict=strict)
+        except ValueError:
+            candidate = None
+        if candidate is not None:
+            host = urllib.parse.urlsplit(candidate).hostname or ""
+            try:
+                loopback = ipaddress.ip_address(host).is_loopback
+            except ValueError:
+                loopback = host == "localhost"
+            if loopback:
+                return candidate
     return _normalize_provider(API_BASE, strict=strict)
 
 def _write_provider(env):
