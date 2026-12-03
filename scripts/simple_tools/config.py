@@ -817,7 +817,7 @@ def _routine(seat: str, given: Any, problems: list[str]) -> RoutineConfig | None
                 'seat.%s.routine.payload "zulip-webhook" needs auth = "body-token"' % seat
             )
         bot_email_env = _env_name(
-            given.get("bot_email_env", code + "_BOT_EMAIL"),
+            given.get("bot_email_env", "ZULIP_" + code + "_EMAIL"),
             "seat.%s.routine.bot_email_env" % seat,
             problems,
         )
@@ -1186,22 +1186,8 @@ def from_dict(raw: Mapping[str, Any]) -> Config:
             cfg.host_wake_max_running = value
     elif cfg.host_wake_defer:
         cfg.host_wake_max_running = 2
-    # daemon.outgoing_webhook_seats is still validated, though nothing reads its value:  sender
-    # classification no longer consults it (router.classify).  The check stays until the email-wake
-    # path that replaces the outgoing webhooks is live and verified, and is then removed in a change
-    # of its own.
-    webhook_seats = daemon.get("outgoing_webhook_seats", [])
-    if not isinstance(webhook_seats, list) or not all(
-        isinstance(value, str) for value in webhook_seats
-    ):
-        errors.append("daemon.outgoing_webhook_seats must be a list of seat names")
-    else:
-        normalized = [value.upper() for value in webhook_seats]
-        invalid = [value for value in normalized if not _SEAT_RE.fullmatch(value)]
-        if invalid:
-            errors.append("daemon.outgoing_webhook_seats contains an invalid seat name")
-        elif len(set(normalized)) != len(normalized):
-            errors.append("daemon.outgoing_webhook_seats must not contain duplicates")
+    # daemon.outgoing_webhook_seats is retired (owner 2026-11-28):  the key is no longer read,
+    # and a config still carrying it is ignored, as unknown [daemon] keys always are.
     webhook = raw.get("outgoing_webhook") or {}
     if not isinstance(webhook, dict):
         errors.append("[outgoing_webhook] must be a table")
