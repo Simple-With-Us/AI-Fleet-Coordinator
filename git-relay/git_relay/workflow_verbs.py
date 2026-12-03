@@ -392,8 +392,9 @@ SPECS = {
     "wf_repo_list": ({"metadata": "read"}, False),
     "wf_pr_search": ({"pull_requests": "read"}, False),
     # Rulesets that apply to a branch, and the repository's ruleset list:  both are
-    # GitHub metadata reads.  Classic branch protection needs administration:read,
-    # which the fleet ceiling does not hold, so it has no verb here.
+    # GitHub metadata reads.  The full ruleset reads, the ruleset enforcement sets,
+    # the classic branch protection read and the fenced force update live in
+    # protection_verbs.py (administration / organization_administration).
     "wf_branch_rules": ({"metadata": "read"}, False),
     "wf_rulesets": ({"metadata": "read"}, False),
     "wf_labels": ({"issues": "read"}, False),
@@ -440,11 +441,13 @@ SPECS = {
 }
 from .hook_verbs import HOOK_SPECS, HookVerbsMixin
 from .repo_admin_verbs import REPO_ADMIN_SPECS, RepoAdminVerbsMixin
+from .protection_verbs import PROTECTION_SPECS, ProtectionVerbsMixin
 from .secret_verbs import SECRET_SPECS, SecretVerbsMixin
 
 SPECS.update(SECRET_SPECS)
 SPECS.update(HOOK_SPECS)
 SPECS.update(REPO_ADMIN_SPECS)
+SPECS.update(PROTECTION_SPECS)
 ACTIONS = tuple(SPECS)
 
 
@@ -1225,7 +1228,7 @@ def _hook_url_carries_secret(url):
     return any(_HOOK_TOKEN_SEGMENT.fullmatch(seg) for seg in parts.path.split("/") if seg)
 
 
-class WorkflowVerbs(RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
+class WorkflowVerbs(ProtectionVerbsMixin, RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
     def __init__(self, client, policy, seat, bearer, app_slug, action, repo):
         expected, _ = policy.app_identity(seat)
         if not bearer or app_slug != expected or app_slug != seat:
