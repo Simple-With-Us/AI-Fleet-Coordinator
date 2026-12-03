@@ -75,12 +75,13 @@ class Writes(unittest.TestCase):
                 a, {**args, "files": [placeholder]}
             )
         # A credential-shaped literal the file-aware scan does not waive as a
-        # placeholder is refused as well.  The body is deliberately obvious
-        # (base64 of a repeated word), so no checkout of this repository
-        # carries realistic key material.
+        # placeholder is refused as well.  The shape is an access-key id and
+        # the body is obviously synthetic, so no checkout of this repository
+        # carries realistic key material and the refusal comes from the
+        # file-aware gate rather than from the provider guard.
         credential_shaped = {
             "path": "src/Third.swift",
-            "text": 'let key = "sk-' + "Zm9vYmFy" * 3 + '"\n',
+            "text": 'let key = "AKIA' + "A" * 16 + '"\n',
             "mode": "100644",
         }
         with self.assertRaises(Refused):

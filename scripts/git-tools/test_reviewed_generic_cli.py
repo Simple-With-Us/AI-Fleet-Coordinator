@@ -52,7 +52,9 @@ def _registries(**values):
 class CliFixtureTests(unittest.TestCase):
     def test_only_scoped_file_content_can_use_exact_review(self):
         scanner = git._scanner()
-        body = "const token = '" + "Xq7Lm2Vb9Rt4Yh6Nc3Wd8Kp" + "';\n"
+        # An assigned value the generic-fixture registry can waive:  it is
+        # long enough to read as a stored secret, and obviously synthetic.
+        body = "const token = '" + "thequickbrownfoxjumpsover" + "';\n"
         repo, path = "example-org/example-repo", "tests/example.ts"
         encoded = base64.b64encode(body.encode()).decode()
         registry = frozenset({(repo, path, hashlib.sha256(body.encode()).hexdigest())})
@@ -75,7 +77,10 @@ class CliFixtureTests(unittest.TestCase):
             args["repo"] = repo + "2"
             self.assertIsNotNone(git._scan_arguments(args, "", "gr_wf_files_put"))
             args["repo"] = repo
-            self.assertIsNotNone(git._scan_arguments(args, "Xq7Lm2Vb9Rt4", "gr_wf_files_put"))
+            # A loaded credential refuses even where the registry admits the file.
+            self.assertIsNotNone(
+                git._scan_arguments(args, "thequickbrownfoxjumpsover", "gr_wf_files_put")
+            )
 
 
 class CliPublicIntegrityTests(unittest.TestCase):
@@ -122,7 +127,9 @@ class CliWholeFileAttestationTests(unittest.TestCase):
 
     def test_an_attested_file_is_admitted_on_the_file_routes_only(self):
         scanner = git._scanner()
-        body = "const token = '" + "Xq7Lm2Vb9Rt4Yh6Nc3Wd8Kp" + "';\n"
+        # An access-key-id shape with an obviously synthetic body:  the file
+        # aware scan refuses it, and only the attestation admits it.
+        body = "const token = '" + "AKIA" + "A" * 16 + "';\n"
         repo, path = "example-org/example-repo", "tests/attested.ts"
         encoded = base64.b64encode(body.encode()).decode()
         registry = frozenset({(repo, path, hashlib.sha256(body.encode()).hexdigest())})
@@ -135,7 +142,10 @@ class CliWholeFileAttestationTests(unittest.TestCase):
         with _registries(_REVIEWED_FIXTURES=registry):
             self.assertIsNone(git._scan_arguments(args, "", "gr_wf_files_put"))
             self.assertIsNotNone(git._scan_arguments(args, "", "gr_wf_issue_create"))
-            self.assertIsNotNone(git._scan_arguments(args, "Xq7Lm2Vb9Rt4", "gr_wf_files_put"))
+            # A loaded credential refuses even where the registry admits the file.
+            self.assertIsNotNone(
+                git._scan_arguments(args, "AKIA" + "A" * 16, "gr_wf_files_put")
+            )
             changed = dict(
                 args,
                 files=[
@@ -168,7 +178,9 @@ class CliTreeCreateContentTests(unittest.TestCase):
         self.assertIsNone(git._scan_arguments(args, "", "gr_wf_git_tree_create"))
 
     def test_an_attested_file_in_a_tree_entry_is_admitted(self):
-        body = "const token = '" + "Xq7Lm2Vb9Rt4Yh6Nc3Wd8Kp" + "';\n"
+        # An access-key-id shape with an obviously synthetic body:  the file
+        # aware scan refuses it, and only the attestation admits it.
+        body = "const token = '" + "AKIA" + "A" * 16 + "';\n"
         repo, path = "example-org/example-repo", "tests/attested.ts"
         registry = frozenset({(repo, path, hashlib.sha256(body.encode()).hexdigest())})
         args = {

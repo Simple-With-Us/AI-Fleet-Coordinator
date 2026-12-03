@@ -336,7 +336,9 @@ class WholeFileAttestationTests(unittest.TestCase):
 
     def test_an_attested_file_is_admitted_and_its_neighbours_are_not(self) -> None:
         repo, path = "example-org/example-repo", "tests/attested.ts"
-        body = "const token = '" + "Xq7Lm2Vb9Rt4Yh6Nc3Wd8Kp" + "';\n"
+        # An access-key-id shape with an obviously synthetic body:  the file
+        # aware scan refuses it, and only the attestation admits it.
+        body = "const token = '" + "AKIA" + "A" * 16 + "';\n"
         registry = frozenset({(repo, path, hashlib.sha256(body.encode()).hexdigest())})
         original = secretscan._REVIEWED_FIXTURES
         try:
@@ -350,13 +352,13 @@ class WholeFileAttestationTests(unittest.TestCase):
 
     def test_a_loaded_credential_is_never_waived_by_an_attestation(self) -> None:
         repo, path = "example-org/example-repo", "tests/attested.ts"
-        body = "const token = '" + "Xq7Lm2Vb9Rt4Yh6Nc3Wd8Kp" + "';\n"
+        body = "const token = '" + "test-token" + "';\n"
         registry = frozenset({(repo, path, hashlib.sha256(body.encode()).hexdigest())})
         original = secretscan._REVIEWED_FIXTURES
         try:
             secretscan._REVIEWED_FIXTURES = registry
             self.assertEqual(
-                secretscan.scan_file(repo, path, body, known=["Xq7Lm2Vb9Rt4Yh6Nc3Wd8Kp"]),
+                secretscan.scan_file(repo, path, body, known=["test-token"]),
                 "a loaded credential",
             )
         finally:
