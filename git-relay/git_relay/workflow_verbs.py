@@ -38,7 +38,8 @@ from urllib.parse import quote, urlsplit
 
 from .app_tokens import AppTokenError
 from .github_client import MAX_DOWNLOAD_CHUNK, RelayGitHubError
-from .provider_scan import PROVIDER_PATTERN, provider_token_text, provider_token_unallowed
+from .patch_secretscan import provider_token_text
+from .provider_scan import PROVIDER_PATTERN, provider_token_unallowed
 from .reviewed_fixtures import unreviewed_file_secret
 from .secret_scan import find_secret, first_secret_start, scan_refusal
 from .server import PreReadUnavailable, _perm_within_ceiling
@@ -7900,6 +7901,9 @@ class WorkflowVerbs(
                     decoded = decoded_raw.decode("utf-8")
                 except UnicodeDecodeError:
                     raise Refused("referenced blob is not utf-8 text") from None
+                # A provider-key shape is absolute on this route, and the
+                # fleet git CLI refuses the same shape before it offers it, so
+                # the two never disagree about what may be published.
                 if self._provider_token_text(decoded):
                     raise Refused("credential-shaped content refused")
                 referenced_total += len(decoded_raw)
@@ -7910,7 +7914,15 @@ class WorkflowVerbs(
                 continue
             if not isinstance(text, str) or self._provider_token_text(text):
                 raise Refused("invalid file content or path")
-            text_category = find_secret(text)
+            # The file-aware gate, the one the referenced-blob path below uses
+            # and the one the fleet git CLI reads a pushed file with:  a source
+            # expression, a reviewed fixture and an inline `scan:allow` marker
+            # are all read the same way, so the client never offers the relay
+            # content it would refuse.  A provider-key shape is absolute and
+            # refuses above, and every loaded credential still refuses.
+            text_category = unreviewed_file_secret(
+                repo, path, text.encode("utf-8", "replace"), known=self.loaded_known
+            )
             if text_category:
                 raise Refused(scan_refusal(f"args.files[{index}].text", text_category))
             try:
