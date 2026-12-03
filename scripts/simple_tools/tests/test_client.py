@@ -154,7 +154,12 @@ class ProtocolTests(Harness):
         write_rc(self.rc_path, email=BOT_EMAIL, key=self.key + "0", site=self.fake.url)
         result = self.run_cli("whoami")
         self.assertEqual(result.code, 5)
-        self.assertIn("Invalid API key", result.err)
+        # AFC-488:  a rejected key is reported with the masked preview, the status
+        # and Zulip's code, and Zulip's own message is dropped on purpose.
+        self.assertIn("Zulip refused the bot credential", result.err)
+        self.assertIn("[HTTP 401]", result.err)
+        self.assertIn("[zulip_code=UNAUTHORIZED]", result.err)
+        self.assertNotIn(self.key, result.err)
 
     def test_server_echoing_the_auth_header_is_scrubbed(self) -> None:
         self.fake.echo_auth = True
