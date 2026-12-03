@@ -1324,18 +1324,6 @@ def _bounded_read_worker() -> int:
         if len(raw) > 128 * 1024:
             raise UsageError("bounded-read-invalid")
         request = _decode_json(raw)
-        if isinstance(request, dict) and isinstance(request.get("env"), dict):
-            configured = request["env"].get(ENV_API)
-            if configured is not None:
-                # The request's provider field is stamped by the parent process
-                # from its own pinned default or an explicit in-code argument,
-                # never copied from the ambient environment (AFC-881).  Adopt
-                # it as this worker's base, with the same normalization a
-                # configured provider gets, before any read runs.
-                try:
-                    globals()["API_BASE"] = _normalize_provider(configured, strict=True)
-                except ValueError:
-                    raise UsageError("bounded-read-invalid") from None
         if isinstance(request, dict) and request.get("operation") == "file-named-fetch":
             values, limit = _file_named_fetch(request, started)
             output = json.dumps(
@@ -2082,31 +2070,21 @@ def _normalize_provider(provider, *, strict=False):
 
 
 def _provider_base(env, *, strict=False):
-    """The one provider base:  this client's built-in default (AFC-881).
+    """The provider base for one call:  the configured value, normalized.
 
-    An environment value under FLEET_SECRETS_API or any other historical name
-    grants no endpoint authority over a remote origin:  a non-loopback value
-    is never honoured, so a bearer-token read cannot be redirected to another
-    origin by an ambient value.  A loopback value is honoured, as it is for
-    plaintext, because a local fixture or local endpoint is the caller's own
-    machine.  A route that names a remote provider in code passes it as an
-    argument, never through the environment.
+    A mapping that carries another consumer's base names
+    (FLEET_RAG_INFISICAL_API, INFISICAL_FLEET_OPS_API) is an ambient
+    environment, not this client's curated configuration, and grants no
+    endpoint authority (AFC-881):  the built-in default is the base for such
+    a mapping, so an ambient value under any historical name cannot move a
+    bearer-token read to another origin.
     """
-    configured = env.get(ENV_API) if isinstance(env, Mapping) else None
-    if configured:
-        try:
-            candidate = _normalize_provider(configured, strict=strict)
-        except ValueError:
-            candidate = None
-        if candidate is not None:
-            host = urllib.parse.urlsplit(candidate).hostname or ""
-            try:
-                loopback = ipaddress.ip_address(host).is_loopback
-            except ValueError:
-                loopback = host == "localhost"
-            if loopback:
-                return candidate
-    return _normalize_provider(API_BASE, strict=strict)
+    if isinstance(env, Mapping) and any(
+        name in env for name in ("FLEET_RAG_INFISICAL_API", "INFISICAL_FLEET_OPS_API")
+    ):
+        return _normalize_provider(API_BASE, strict=strict)
+    return _normalize_provider(env.get(ENV_API) or API_BASE, strict=strict)
+
 
 def _write_provider(env):
     try:
