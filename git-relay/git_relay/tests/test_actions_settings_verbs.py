@@ -113,7 +113,11 @@ class GetTest(unittest.TestCase):
         cases = [
             ("wf_actions_access_get", ACCESS_PATH, {"access_level": "none"}),
             ("wf_actions_retention_get", RETENTION_PATH, {"days": 30, "maximum_allowed_days": 90}),
-            ("wf_actions_fork_approval_get", APPROVAL_PATH, {"approval_policy": "first_time_contributors"}),
+            (
+                "wf_actions_fork_approval_get",
+                APPROVAL_PATH,
+                {"approval_policy": "first_time_contributors"},
+            ),
             ("wf_actions_fork_workflows_get", FORK_WF_PATH, FORK_WF),
             ("wf_actions_selected_actions_get", SELECTED_PATH, SELECTED),
             ("wf_actions_workflow_permissions_get", WF_PERMS_PATH, WF_PERMS),
@@ -166,8 +170,13 @@ class SetTest(unittest.TestCase):
             run("wf_actions_selected_actions_set", {"patterns_allowed": ["ok", "has space"]})
 
     def test_access_set(self):
-        c, out = run("wf_actions_access_set", {"access_level": "organization"},
-                     {"access_level": "user"}, {}, {"access_level": "organization"})
+        c, out = run(
+            "wf_actions_access_set",
+            {"access_level": "organization"},
+            {"access_level": "user"},
+            {},
+            {"access_level": "organization"},
+        )
         self.assertEqual(c.calls[1], ("PUT", ACCESS_PATH, {"access_level": "organization"}))
         self.assertEqual(out, {"access": {"access_level": "organization"}})
 
@@ -181,9 +190,9 @@ class SetTest(unittest.TestCase):
     def test_retention_above_maximum_refused_before_write(self):
         c = Client({"days": 30, "maximum_allowed_days": 90})
         with self.assertRaises(Refused):
-            WorkflowVerbs(c, Policy(), "swu-wise", "own", "swu-wise",
-                          "wf_actions_retention_set", REPO).run(
-                "wf_actions_retention_set", {"repo": REPO, "days": 400})
+            WorkflowVerbs(
+                c, Policy(), "swu-wise", "own", "swu-wise", "wf_actions_retention_set", REPO
+            ).run("wf_actions_retention_set", {"repo": REPO, "days": 400})
         # only the pre-read happened
         self.assertEqual(len(c.calls), 1)
 
@@ -218,8 +227,11 @@ class SetTest(unittest.TestCase):
     def test_selected_actions_set_requires_selected_policy(self):
         # Policy is "all": refuse with 409 and no mutation.
         with self.assertRaises(RelayGitHubError) as ctx:
-            run("wf_actions_selected_actions_set", {"verified_allowed": False},
-                permissions(allowed_actions="all"))
+            run(
+                "wf_actions_selected_actions_set",
+                {"verified_allowed": False},
+                permissions(allowed_actions="all"),
+            )
         self.assertEqual(ctx.exception.status, 409)
 
     def test_selected_actions_set_under_selected_policy(self):
@@ -227,8 +239,12 @@ class SetTest(unittest.TestCase):
         sent = {"verified_allowed": False}
         post = dict(SELECTED, verified_allowed=False)
         c, out = run(
-            "wf_actions_selected_actions_set", sent,
-            permissions(allowed_actions="selected"), pre, {}, post,
+            "wf_actions_selected_actions_set",
+            sent,
+            permissions(allowed_actions="selected"),
+            pre,
+            {},
+            post,
         )
         self.assertEqual(c.calls[0], ("GET", PERMISSIONS_PATH, None))
         self.assertEqual(c.calls[1], ("GET", SELECTED_PATH, None))
@@ -240,7 +256,10 @@ class SetTest(unittest.TestCase):
         post = {"default_workflow_permissions": "write", "can_approve_pull_request_reviews": False}
         c, out = run(
             "wf_actions_workflow_permissions_set",
-            {"default_workflow_permissions": "write"}, pre, {}, post,
+            {"default_workflow_permissions": "write"},
+            pre,
+            {},
+            post,
         )
         self.assertEqual(c.calls[1], ("PUT", WF_PERMS_PATH, post))
         self.assertEqual(out, {"workflow_permissions": post})

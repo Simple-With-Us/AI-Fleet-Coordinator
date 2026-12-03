@@ -103,18 +103,14 @@ def _permissions_view(data):
             if data.get("allowed_actions") is None
             else _enum(data.get("allowed_actions"), _ALLOWED_ACTIONS, "actions permissions")
         ),
-        "sha_pinning_required": _bool(
-            data.get("sha_pinning_required"), "actions permissions"
-        ),
+        "sha_pinning_required": _bool(data.get("sha_pinning_required"), "actions permissions"),
     }
 
 
 def _access_view(data):
     if not isinstance(data, dict):
         _bad("actions access")
-    return {
-        "access_level": _enum(data.get("access_level"), _ACCESS_LEVELS, "actions access")
-    }
+    return {"access_level": _enum(data.get("access_level"), _ACCESS_LEVELS, "actions access")}
 
 
 def _retention_view(data):
@@ -122,9 +118,7 @@ def _retention_view(data):
         _bad("actions retention")
     return {
         "days": _days(data.get("days"), "actions retention"),
-        "maximum_allowed_days": _days(
-            data.get("maximum_allowed_days"), "actions retention"
-        ),
+        "maximum_allowed_days": _days(data.get("maximum_allowed_days"), "actions retention"),
     }
 
 
@@ -298,7 +292,11 @@ class ActionsSettingsVerbsMixin:
         if "allowed_actions" in args:
             _opt_enum(args, "allowed_actions", _ALLOWED_ACTIONS)
         view = self._actions_set(
-            f"/repos/{repo}/actions/permissions", "actions permissions", args, keys, _permissions_view
+            f"/repos/{repo}/actions/permissions",
+            "actions permissions",
+            args,
+            keys,
+            _permissions_view,
         )
         return {"permissions": view}
 
@@ -309,9 +307,7 @@ class ActionsSettingsVerbsMixin:
 
         wv._only(args, ("repo",))
         view = _access_view(
-            self._actions_read(
-                f"/repos/{repo}/actions/permissions/access", "actions access"
-            )
+            self._actions_read(f"/repos/{repo}/actions/permissions/access", "actions access")
         )
         return {"access": view}
 
@@ -354,7 +350,10 @@ class ActionsSettingsVerbsMixin:
             raise wv.Refused("days above maximum_allowed_days")
         self.client._call("PUT", path, {"days": days}, bearer=self.bearer)
         after = _retention_view(self._actions_verify_read(path, "actions retention"))
-        if after["days"] != days or after["maximum_allowed_days"] != current["maximum_allowed_days"]:
+        if (
+            after["days"] != days
+            or after["maximum_allowed_days"] != current["maximum_allowed_days"]
+        ):
             raise RelayGitHubError(502, "actions retention unverifiable")
         return {"retention": after}
 
