@@ -20,7 +20,7 @@ exact reviewed images:
 | Image | SHA-256 |
 |---|---|
 | Before (installed image this package expects) | `56e0e2c8b3e3da541e2d6a27a5a5a3381f3d9d7fe6ee059ff0fbb43fc4c250e7` |
-| After (reviewed candidate) | `2f855bc00cd42c50dec805450a7f70cbd9ec2e91a42c9437b9dbe797fe721a67` |
+| After (reviewed candidate) | `c0ec946add21a8d416aeb5d2440abc92f36aba942ac7495f73f090adbde107d2` |
 
 The before image is the file on main before the fix (unchanged since
 November 12, 2026); the after image is the file this change merges.  If the
@@ -100,16 +100,17 @@ and confirms the printed digest equals BEFORE above before continuing.
      --policy-sha256 <policy digest from step 1>
    ```
 
-   For a retry, add `--name provenance-patch-scan-allow-1130-aNN` and use the matching
-   root and unit below.
+   For a retry, add `--name provenance-patch-scan-allow-1130-aNN`.  In every command
+   below, `<NAME>` is `provenance-patch-scan-allow-1130` for the first attempt and
+   the `--name` value for a retry (the root and unit derive from it).
 
 3. Stage exactly `manifest.json`, `0.candidate`, `runner.py` and
    `runner-package/git_relay/*.py` from the build output, root-owned, into
-   `/opt/git-relay/transactions/provenance-patch-scan-allow-1130/`. Nothing else enters
+   `/opt/git-relay/transactions/<NAME>/`. Nothing else enters
    the root.
 
 4. Stage the operating seat's own proof bearer as
-   `/opt/git-relay/transactions/provenance-patch-scan-allow-1130/own-seat-proof-bearer`
+   `/opt/git-relay/transactions/<NAME>/own-seat-proof-bearer`
    (root:root, mode 0600). It is execution-time custody only: never in source,
    the manifest, logs or command arguments, and it is removed after the
    attempt.
@@ -117,15 +118,15 @@ and confirms the printed digest equals BEFORE above before continuing.
 5. Run via a transient oneshot supervisor unit (exact command line):
 
    ```sh
-   systemd-run --unit=git-relay-provenance-patch-scan-allow-1130.service \
+   systemd-run --unit=git-relay-<NAME>.service \
      --property=Type=oneshot \
      --property=User=root \
      --property=TimeoutStartSec=120 \
      --property=TimeoutStopSec=90 \
      --property=KillMode=control-group \
-     --property=ExecStopPost=/usr/bin/python3\ -I\ /opt/git-relay/transactions/provenance-patch-scan-allow-1130/runner.py\ recover \
+     --property=ExecStopPost=/usr/bin/python3\ -I\ /opt/git-relay/transactions/<NAME>/runner.py\ recover \
      --property=UMask=0077 \
-     /usr/bin/python3 -I /opt/git-relay/transactions/provenance-patch-scan-allow-1130/runner.py deploy
+     /usr/bin/python3 -I /opt/git-relay/transactions/<NAME>/runner.py deploy
    ```
 
    These are exactly the properties `supervisor_unit` requires and

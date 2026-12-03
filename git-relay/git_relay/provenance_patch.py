@@ -36,9 +36,22 @@ def _one_notice(scanner, text: str):
                 {
                     "kind": "scan:allow",
                     "sha256": hashlib.sha256(text.encode("utf-8", "replace")).hexdigest(),
-                    "overrides": events,
+                    "overrides": list({(e["label"], e["line"]): e for e in events}.values()),
                 }
             )
+
+
+@contextlib.contextmanager
+def _quiet(scanner):
+    """Base-side override uses are not notified on their own: the result scan reads every
+    unchanged base line again, so its single notice covers them (one patch, one notice)."""
+    state = scanner._local()
+    outer = getattr(state, "events", None)
+    state.events = []
+    try:
+        yield
+    finally:
+        state.events = outer
 
 
 def _unallowed(scanner, text: str, pattern, label: str) -> bool:
@@ -57,7 +70,7 @@ def apply_patch(base: bytes, edits: list[dict], known=()) -> bytes:
     base_text = base.decode("utf-8", "strict")
     if any(value and value in base_text for value in known):
         raise ValueError("loaded credential in base")
-    with _one_notice(scanner, base_text):
+    with _quiet(scanner):
         for label, pattern in scanner._PATTERNS:
             if label not in GENERIC and _unallowed(scanner, base_text, pattern, label):
                 raise ValueError("dedicated credential in base")

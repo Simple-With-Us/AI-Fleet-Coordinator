@@ -21,7 +21,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 class RuntimeProof:
     BASELINE = "56e0e2c8b3e3da541e2d6a27a5a5a3381f3d9d7fe6ee059ff0fbb43fc4c250e7"
-    CANDIDATE = "2f855bc00cd42c50dec805450a7f70cbd9ec2e91a42c9437b9dbe797fe721a67"
+    CANDIDATE = "c0ec946add21a8d416aeb5d2440abc92f36aba942ac7495f73f090adbde107d2"
     POLICY = "POLICY_SHA256_PLACEHOLDER"
     URL = "http://127.0.0.1:8471/v1/"
     REPO = "Simple-With-Us/AI-Fleet-Coordinator"

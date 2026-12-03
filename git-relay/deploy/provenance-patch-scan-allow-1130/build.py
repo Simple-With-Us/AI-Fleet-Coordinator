@@ -23,11 +23,11 @@ import re
 from pathlib import Path
 
 BEFORE = "56e0e2c8b3e3da541e2d6a27a5a5a3381f3d9d7fe6ee059ff0fbb43fc4c250e7"
-AFTER = "2f855bc00cd42c50dec805450a7f70cbd9ec2e91a42c9437b9dbe797fe721a67"
+AFTER = "c0ec946add21a8d416aeb5d2440abc92f36aba942ac7495f73f090adbde107d2"
 DEFAULT_NAME = "provenance-patch-scan-allow-1130"
 TRANSACTIONS = "/opt/git-relay/transactions"
 NAME = re.compile(r"provenance-patch-scan-allow-1130(?:-a[0-9]{2,3})?")
-PROOF_TEMPLATE = "ca29d59d58c1fb37d413d53e0fb31137b3bcbc178b0d3dbbf4324e250c8e44b8"
+PROOF_TEMPLATE = "1d38c23e90347a368363a96ac190d64c15e4531cdf0dfacd56f5c58e80ca8da8"
 MODULES = {
     "__init__.py": "e9c5519a796eab24d04e416e5bd30598015b5a03c09141d856a39d898d92c423",
     "deploy_guard.py": "536787ce91394b13e11620785d3a781aaac8ab8f38d5e7fa25757d82eba0d262",

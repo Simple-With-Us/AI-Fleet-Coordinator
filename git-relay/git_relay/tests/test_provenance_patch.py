@@ -177,3 +177,21 @@ class ScanAllowOverrideTests(unittest.TestCase):
         base = (self.ALLOW + "known-secret-value\n").encode()
         with self.assertRaises(ValueError):
             apply_patch(base, self._insert(base), known=["known-secret-value"])
+
+    def test_one_patch_sends_one_notice_covering_every_override_used(self):
+        from unittest import mock
+
+        from git_relay import patch_secretscan
+
+        base = (
+            self.ALLOW + 'const pem = "' + self.PEM + '";\n' + self.ALLOW + "const x = 1;\n"
+        ).encode()
+        with mock.patch.object(patch_secretscan, "_notify") as notify:
+            apply_patch(base, self._insert(base))
+        self.assertEqual(notify.call_count, 1)
+        event = notify.call_args.args[0]
+        self.assertEqual(event["kind"], "scan:allow")
+        self.assertEqual([o["label"] for o in event["overrides"]], ["private key block"])
+        with mock.patch.object(patch_secretscan, "_notify") as notify:
+            apply_patch(b"const a = 1;\n", [dict(start=0, end=0, text="// plain\n")])
+        notify.assert_not_called()
