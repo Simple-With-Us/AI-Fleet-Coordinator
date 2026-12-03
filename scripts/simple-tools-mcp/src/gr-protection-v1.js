@@ -1,0 +1,105 @@
+import {z} from 'zod';
+// Contract for the relay protection verbs (git-relay/git_relay/protection_verbs.py):
+// classic branch protection read, full ruleset reads, ruleset enforcement sets and
+// the fenced force update for rewritten refs. Answers are the verified projections
+// the relay returns after the call; an enforcement set answer must show the
+// enforcement the caller asked for, and a force update must name the exact ref.
+const REPO = { type: 'string', pattern: '^(?!.*\\.\\.)[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$', description: 'owner/name; org-level verbs use its owner as the organization' };
+const REF = { type: 'string', maxLength: 200, pattern: '^(?![/-])(?!.*[.][.])(?!.*(?:/|[.]lock)$)[A-Za-z0-9._/-]+$' };
+const SHA = { type: 'string', pattern: '^[0-9a-f]{40}$' };
+const ID = { type: 'integer', minimum: 1, maximum: 9007199254740991 };
+const ENFORCEMENT = { type: 'string', enum: ['disabled', 'active', 'evaluate'] };
+const obj = (required, properties) => ({ type: 'object', additionalProperties: false, required, properties });
+export const PROTECTION_SPECS = {
+  wf_branch_protection_get: ['Read one branch\'s classic branch protection in full (required status checks, enforce_admins, pull request review requirements, push restrictions, and the toggle flags including allow_force_pushes). An unprotected branch answers protection null. Administration read.', obj(['repo', 'branch'], { repo: REPO, branch: REF })],
+  wf_ruleset_get: ['Read one repository ruleset in full: enforcement, ref-name and repository conditions, bypass actors, and every rule with its parameters. Administration read.', obj(['repo', 'ruleset_id'], { repo: REPO, ruleset_id: ID })],
+  wf_org_ruleset_get: ['Read one organization ruleset in full: enforcement, conditions, bypass actors, and every rule with its parameters. The organization is the owner of the repo argument. Organization Administration read.', obj(['repo', 'ruleset_id'], { repo: REPO, ruleset_id: ID })],
+  wf_ruleset_enforcement_set: ['Set one repository ruleset\'s enforcement (disabled, active or evaluate), fenced on expected_enforcement and verified by a fresh read; the ruleset\'s other groups are carried unchanged. Administration write.', obj(['repo', 'ruleset_id', 'enforcement', 'expected_enforcement'], { repo: REPO, ruleset_id: ID, enforcement: ENFORCEMENT, expected_enforcement: ENFORCEMENT })],
+  wf_org_ruleset_enforcement_set: ['Set one organization ruleset\'s enforcement (disabled, active or evaluate), fenced on expected_enforcement and verified by a fresh read; the ruleset\'s other groups are carried unchanged. The organization is the owner of the repo argument. Organization Administration write.', obj(['repo', 'ruleset_id', 'enforcement', 'expected_enforcement'], { repo: REPO, ruleset_id: ID, enforcement: ENFORCEMENT, expected_enforcement: ENFORCEMENT })],
+  wf_ref_force_update: ['Force-move one branch or tag to a rewritten history: exactly one of branch or tag, the new sha, the expected_sha fence on the ref\'s current target, and rewrite must be true. Unlike wf_branch_update this may move the default branch; GitHub\'s own protections still apply. Contents write.', obj(['repo', 'sha', 'expected_sha', 'rewrite'], { repo: REPO, branch: REF, tag: REF, sha: SHA, expected_sha: SHA, rewrite: { type: 'boolean' } })],
+};
+export const PROTECTION_READ_ACTIONS = ['wf_branch_protection_get', 'wf_ruleset_get', 'wf_org_ruleset_get'];
+export const isProtectionAction = (action) => Object.hasOwn(PROTECTION_SPECS, action);
+
+const s = (n) => z.string().max(n);
+const ns = (n) => z.string().max(n).nullable();
+const pos = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+const nameList = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,100}(?:\[bot\])?$/)).max(100).nullable();
+const actorGroups = z.object({ users: nameList, teams: nameList, apps: nameList }).strict().nullable();
+const protection = z.object({
+  required_status_checks: z.object({
+    strict: z.boolean(),
+    contexts: z.array(s(255)).max(100),
+    checks: z.array(z.object({ context: s(255), app_id: z.number().int().min(-1).max(Number.MAX_SAFE_INTEGER).nullable() }).strict()).max(100).nullable(),
+  }).strict().nullable(),
+  enforce_admins: z.boolean(),
+  required_pull_request_reviews: z.object({
+    required_approving_review_count: z.number().int().min(0).max(6),
+    dismiss_stale_reviews: z.boolean(),
+    require_code_owner_reviews: z.boolean(),
+    require_last_push_approval: z.boolean(),
+    dismissal_restrictions: actorGroups,
+    bypass_pull_request_allowances: actorGroups,
+  }).strict().nullable(),
+  restrictions: actorGroups,
+  required_linear_history: z.boolean(),
+  allow_force_pushes: z.boolean(),
+  allow_deletions: z.boolean(),
+  block_creations: z.boolean(),
+  required_conversation_resolution: z.boolean(),
+  lock_branch: z.boolean(),
+  allow_fork_syncing: z.boolean(),
+}).strict();
+const nameConditions = z.object({ include: z.array(s(1024)).max(100), exclude: z.array(s(1024)).max(100) }).strict();
+const conditions = z.object({
+  ref_name: nameConditions.nullable(),
+  repository_name: nameConditions.extend({ protected: z.boolean().nullable() }).nullable(),
+  repository_id: z.object({ repository_ids: z.array(pos).max(1000) }).strict().nullable(),
+}).strict().nullable();
+const ruleset = z.object({
+  id: pos,
+  name: s(255),
+  target: z.enum(['branch', 'tag', 'push']),
+  source_type: z.enum(['Repository', 'Organization']),
+  source: s(255),
+  enforcement: z.enum(['disabled', 'active', 'evaluate']),
+  node_id: ns(200),
+  current_user_can_bypass: z.enum(['always', 'never', 'pull_request_only']).nullable(),
+  conditions,
+  bypass_actors: z.array(z.object({
+    actor_id: pos.nullable(),
+    actor_type: z.enum(['RepositoryRole', 'Team', 'Integration', 'OrganizationAdmin']),
+    bypass_mode: z.enum(['always', 'exempt', 'pull_request']),
+  }).strict()).max(100),
+  rules: z.array(z.object({ type: s(60), parameters: z.record(z.string().max(100), z.unknown()).nullable() }).strict()).max(100),
+  created_at: ns(64),
+  updated_at: ns(64),
+}).strict();
+const SCHEMAS = {
+  wf_branch_protection_get: z.object({ branch: s(200), protection: protection.nullable() }).strict(),
+  wf_ruleset_get: z.object({ ruleset }).strict(),
+  wf_org_ruleset_get: z.object({ ruleset }).strict(),
+  wf_ruleset_enforcement_set: z.object({ ruleset }).strict(),
+  wf_org_ruleset_enforcement_set: z.object({ ruleset }).strict(),
+  wf_ref_force_update: z.object({ ref: s(500), sha: z.string().regex(/^[0-9a-f]{40}$/) }).strict(),
+};
+// Rule parameters are projected per type by the relay; the front bounds their
+// encoded size instead of re-declaring every rule type's parameter shape.
+const boundedParameters = (body) => !body.ruleset || body.ruleset.rules.every((rule) => {
+  if (rule.parameters === null) return true;
+  try { return JSON.stringify(rule.parameters).length <= 65536; } catch { return false; }
+});
+export function validProtectionResponse(action, body, args) {
+  const schema = SCHEMAS[action];
+  if (!schema || !schema.safeParse(body).success) return false;
+  if (!boundedParameters(body)) return false;
+  if (!args) return true;
+  if (action === 'wf_branch_protection_get') return body.branch === args.branch;
+  if (action === 'wf_ref_force_update') {
+    const want = args.branch ? `refs/heads/${args.branch}` : `refs/tags/${args.tag}`;
+    return body.ref === want && body.sha === args.sha;
+  }
+  if (body.ruleset.id !== args.ruleset_id) return false;
+  if (action.endsWith('_enforcement_set')) return body.ruleset.enforcement === args.enforcement;
+  return true;
+}
