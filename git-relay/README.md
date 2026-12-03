@@ -51,7 +51,7 @@ the owner's cutover decision.
 
 ### PR Headers
 
-PR titles, descriptions and comments use compact fleet headers, for example `[CODEX:   GG.1.S]`, without `📁` or repository names.  A held PR description puts its concrete readiness criteria bullets and a blank line before the compact header.  Keep the actual writing session and any recipients; do not derive or reuse a session letter from GitHub metadata.  Kody trigger comments start with the literal `@kody start-review`, put the compact header on line 2 and include the full reviewed head SHA and context afterward.
+PR titles, descriptions and comments use compact fleet headers, for example `[CODEX:   GG.1.S]`, without `📂` or repository names.  A held PR description puts its concrete readiness criteria bullets and a blank line before the compact header.  Keep the actual writing session and any recipients; do not derive or reuse a session letter from GitHub metadata.  Kody trigger comments start with the literal `@kody start-review`, put the compact header on line 2 and include the full reviewed head SHA and context afterward.
 
 The hosted Fleet Tools front compacts supplied headers on explicit PR title, description, comment and review routes.  Direct HTTP and GR-MCP callers supply the compact form themselves; the independently packaged relay preserves it without importing another formatter.  Generic workflow issue-comment verbs retain ordinary issue context because their target may be an issue rather than a PR; use the explicit PR comment verb for PR context.  The existing `sentence_gap: false` option preserves supplied bytes, so those callers supply the required form themselves.  Ordinary GitHub issue, Zulip and Linear headers retain repository names.  Source publication does not establish a deployed formatter or delivered-message receipt.
 
@@ -364,15 +364,15 @@ On November 12, 2026 the `scripts/simple-tools-mcp/test/gr-front.test.mjs` row w
 On November 12, 2026 the `scripts/simple-tools-mcp/test/gr-front.test.mjs` row was refreshed to the AFC-727 bytes (source blob `6c5cae45145f20b36cf1641c59397c432cfb3784`, SHA-256 `34c5596e04e2352a729d0c377bfe15a5c8dc2a7a3fcef4bcadc1dd689833a46a`, 27,053 UTF-8 bytes).  The prior digest attested the pre-change bytes.  The whole file was re-checked.  The only delta is the dispatch-intent test now accepting `intent_id` without `expected_head_sha`, plus the paired call that follows it.  No credential literal was added or removed.  Dedicated shapes and loaded values still refuse, and any other byte still fails closed.
 After merging main (with PR #1826) into AFC-727, the row was refreshed again to the combined bytes (source blob `3a7c6b485d91a7f2dfee5922b3d026450d087fb1`, SHA-256 `2e239b1be679263cd6418d7e4d897d98d6c4b0ecfe48812dd0c0b939e950e394`, 30787 UTF-8 bytes).
 
-On December 1, 2026 two BotFleet whole-file rows were added for the BF-2709 replay
-families (the request is OPS-1151), and one match-pinned row was added for the
-BotFleet ACP runner in `git_relay/patch_secretscan.py` and its byte-identical copy
+On December 1, 2026 two BotFleet rows were added for the BF-2709 replay families
+(the request is OPS-1151), and one match-pinned row was added for the BotFleet
+ACP runner in `git_relay/patch_secretscan.py` and its byte-identical copy
 `scripts/simple_tools/secretscan.py`.  The complete files were read, not only the
 changed lines, and the record with the provenance, the exact hits and the
 negative controls is
 [BotFleet Replay Fixtures](../docs/security/reviewed-fixtures/botfleet-replay-fixtures-2026-12-01.md).
-The harness held one synthetic provider placeholder in a fixture environment map
-and the engine runner test held synthetic credential-shaped values in its
+The harness holds one synthetic provider placeholder in a fixture environment map
+and the engine runner test holds synthetic credential-shaped values in its
 header-shape and redaction fixtures;  neither file stores a credential, and the
 literal values are withheld from this document so it stays publishable under the
 scanner.  The ACP runner's single generic hit is a dictionary lookup assigned to
@@ -380,18 +380,6 @@ a local name, pinned by its exact span.  The whole-file rows bind the exact
 digest of the reviewed bytes, and any other byte, path or repository still fails
 closed.  This source change deploys only through the relay operator's normal
 review and authorizes no write by itself.
-
-On December 2, 2026 the two whole-file rows were removed again.  The replay
-families merged that day with the harness carrying a plainly fake placeholder
-instead of a token-shaped one and the engine runner test marking its synthetic
-header-shape fixture with the inline `scan:allow(reason)` marker the owner added
-on December 1, so both files pass the scan with no admission and the rows
-admitted bytes that exist nowhere on main.  The match-pinned row for the ACP
-runner stays, because that file's bytes are unchanged on main and the row is
-what lets a seat fix it.  Nothing about the gate is waived:  a dedicated
-provider shape, a bearer shape, a Zulip shape and every loaded credential value
-still refuse, and the inline marker waives one finding on one line and is
-logged every time the file is written.
 
 `mint_token` returns a raw App installation token, so it is NOT exposed over the MCP wrapper
 (a stdio transcript is too easy to capture);  seats that need a token for git-over-HTTPS call the
