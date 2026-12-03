@@ -40,17 +40,14 @@ from .secret_scan import find_secret
 # PR #1826) into AFC-727 (source blob 3a7c6b485d91a7f2dfee5922b3d026450d087fb1).  The bytes combine the
 # gr_create_repo name list (AFC-632), AFC-734 not_configured reasons and intent-only
 # gr_workflow_dispatch checks.  Added lines introduce no new dedicated secret pattern.
-# Two BotFleet rows were added 2026-12-01 for the BF-2709 replay families:  the ACP
-# replay harness carries a synthetic provider placeholder in a fixture environment
-# map, and the engine runner test carries a synthetic header-shape fixture.  Both
-# shapes are absolute, so only the exact full-file digest admits them; the full-file
-# review and provenance are in docs/security/reviewed-fixtures/
-# botfleet-replay-fixtures-2026-12-01.md, and the request is OPS-1151.
-# The harness row was refreshed later the same day to the exact bytes that also
-# carry the grok mismatched-tool-owner fixture origin/main already has and the
-# six model fixtures whose advertised current value no longer equals the
-# requested model.  The synthetic provider placeholder and its single generic
-# hit are unchanged;  only the digest moved.
+# The two BotFleet rows for the BF-2709 replay families were removed 2026-12-02.
+# The replay harness on main now carries a plainly fake placeholder instead of a
+# token-shaped one, and the engine runner test marks its synthetic header-shape
+# fixture with the inline scan:allow marker the owner added on 2026-12-01, so the
+# scanner admits both files with no whole-file row.  The history, the digests
+# that were attested and the reason each row existed are in
+# docs/security/reviewed-fixtures/botfleet-replay-fixtures-2026-12-01.md, and the
+# request was OPS-1151.
 _REVIEWED_FIXTURES = frozenset(
     {
         # CT #3197 endpoint regression; full-file provenance in the README.
@@ -124,17 +121,6 @@ _REVIEWED_FIXTURES = frozenset(
             "Simple-With-Us/AI-Fleet-Coordinator",
             "scripts/test_operator_provenance.py",
             "a72e105b054617eecebdd2011dfca341e08dbc9377e378dccc8733aa7fea2c1b",
-        ),
-        # BF-2709 replay families; full-file provenance in the README.
-        (
-            "Simple-With-Us/BotFleet",
-            "ios/Sources/CompanionCore/EngineReplayHarness.swift",
-            "3ff540b9ec8e6649f21e0e0a404bfbcbb4735c5f2e8a0c2ee50a2c595521319e",
-        ),
-        (
-            "Simple-With-Us/BotFleet",
-            "ios/Tests/CompanionCoreTests/EngineRunnerAndSupervisorTests.swift",
-            "b339373bd179f3f862d73f3764cf9cdf936db2d2d6ac411b23bb46dfdcdd90c9",
         ),
     }
 )

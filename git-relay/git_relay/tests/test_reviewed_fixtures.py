@@ -23,25 +23,11 @@ class ReviewedFixturesTests(TestCase):
     def test_registry_is_bounded_exact_and_cannot_be_supplied_by_caller(self):
         self.assertIsInstance(_REVIEWED_FIXTURES, frozenset)
         self.assertEqual(
-            len(_REVIEWED_FIXTURES), 16
-        )  # 13 existing AFC rows, the exact CT #3197 fixture row, two BF-2709 rows.
-        botfleet = {
-            (
-                "Simple-With-Us/BotFleet",
-                "ios/Sources/CompanionCore/EngineReplayHarness.swift",
-                "3ff540b9ec8e6649f21e0e0a404bfbcbb4735c5f2e8a0c2ee50a2c595521319e",
-            ),
-            (
-                "Simple-With-Us/BotFleet",
-                "ios/Tests/CompanionCoreTests/EngineRunnerAndSupervisorTests.swift",
-                "b339373bd179f3f862d73f3764cf9cdf936db2d2d6ac411b23bb46dfdcdd90c9",
-            ),
-        }
+            len(_REVIEWED_FIXTURES), 14
+        )  # 13 existing AFC rows and the exact CT #3197 fixture row.
         for repo, path, digest in _REVIEWED_FIXTURES:
             if repo == REPO:
                 self.assertTrue(path.startswith("scripts/"))
-            elif repo == "Simple-With-Us/BotFleet":
-                self.assertIn((repo, path, digest), botfleet)
             else:
                 self.assertEqual(
                     (repo, path, digest),
@@ -56,9 +42,6 @@ class ReviewedFixturesTests(TestCase):
         self.assertEqual(sum(repo == REPO for repo, _, _ in _REVIEWED_FIXTURES), 13)
         self.assertEqual(
             sum(repo == "Simple-With-Us/Congress.Trade" for repo, _, _ in _REVIEWED_FIXTURES), 1
-        )
-        self.assertEqual(
-            sum(repo == "Simple-With-Us/BotFleet" for repo, _, _ in _REVIEWED_FIXTURES), 2
         )
         args = self.args()
         args["reviewed_fixture"] = True
@@ -327,7 +310,7 @@ class CurrentManifestScopeTests(unittest.TestCase):
         self.assertEqual(row["path"], "scripts/simple_tools/tests/test_infisical_api_route.py")
         self.assertEqual(len(row["edits"]), 5)
         self.assertIn((row["repo"], row["path"], row["result_sha256"]), _REVIEWED_FIXTURES)
-        self.assertEqual(len(_REVIEWED_FIXTURES), 16)
+        self.assertEqual(len(_REVIEWED_FIXTURES), 14)
 
 
 class GrWorkflowV1AttestationRowTests(TestCase):
