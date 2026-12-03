@@ -213,7 +213,7 @@ These are optional, and best left unset:
    - `instance server; owner pinned: yes`
    - no line that starts with `RED` (config, partition, credential or role problems)
    - each GB bot (DIRECTOR, FIXER, DESIGNER, COMPILER, HOUSEKEEPER, PUBLISHER, DEPLOYER, MONITOR, PLUMBER, ORACLE, TRADER) `connected`, with `wake http (routine ready, api2.cursor.sh)` on the same line
-   - each cloud seat (MA, GROK-WEB, WISE, ECHO) `connected`, with `wake inbox`, and JET `connected` with `wake http (routine ready, agents.simplewithus.com)`
+   - each cloud seat MA and GROK-WEB `connected`, with `wake inbox`, WISE and ECHO `connected` with `wake http (routine ready, <relay host>)` once the email-wake block is applied, and JET `connected` with `wake http (routine ready, agents.simplewithus.com)`
    - no `disabled seats` line (it appears only when a section has `enabled = false`)
    - no `routine NOT ready` and no `DOWN` for any enabled seat
 
