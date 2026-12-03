@@ -120,7 +120,7 @@ def context():
     if env.get("AGENT_LAUNCHER"):
         seat = env.get("AGENT_LAUNCH_SEAT", "")
     else:
-        seat = env.get("AGENT_SEAT", "CODEX")
+        seat = env.get("AGENT_SEAT") or "CODEX"
     # This only chooses a local branch-prefix rule; it grants no fleet identity.
     try:
         ctx = temp_guard.make_context(env, home=str(Path.home()))
