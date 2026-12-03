@@ -38,7 +38,7 @@ class EmailWakeNameTests(ListenerSecondaryKeyTests):
         for seat in ("WISE", "ECHO"):
             primary[seat + "_WEBHOOK_URL"] = URL + seat.lower()
             primary[seat + "_WEBHOOK_TOKEN"] = secrets.token_hex(20)
-            primary[seat + "_BOT_EMAIL"] = seat.lower() + "-bot@example.test"
+            primary["ZULIP_" + seat + "_EMAIL"] = seat.lower() + "-bot@example.test"
         out, _ = self.load(primary, {})
         for name, value in primary.items():
             self.assertEqual(out.get(name), value, name)
@@ -50,19 +50,19 @@ class EmailWakeNameTests(ListenerSecondaryKeyTests):
         self.assertIn("WISE_ROUTINE_KEY", line)
 
     def test_the_secondary_supplies_no_url_and_no_bot_email(self):
-        out, _ = self.load({}, {"WISE_WEBHOOK_URL": URL + "wise", "WISE_BOT_EMAIL": "x@example.test"})
+        out, _ = self.load({}, {"WISE_WEBHOOK_URL": URL + "wise", "ZULIP_WISE_EMAIL": "x@example.test"})
         self.assertNotIn("WISE_ROUTINE_URL", out)
-        self.assertNotIn("WISE_BOT_EMAIL", out)
+        self.assertNotIn("ZULIP_WISE_EMAIL", out)
 
     def test_a_bot_email_that_is_not_an_address_is_refused_for_that_seat(self):
         for bad in ("a b@example.test", "a\tb@example.test", "a\nb", "", "x" * 300):
-            self.assertFalse(MODULE.seat_value_usable("WISE_BOT_EMAIL", bad), repr(bad))
+            self.assertFalse(MODULE.seat_value_usable("ZULIP_WISE_EMAIL", bad), repr(bad))
         # the address form and the bare Zulip bot identifier (no @) are both accepted, as the relay accepts both
         for good in ("wise-bot@example.test", '"wise-bot@example.test"', "echo-bot", "instinct-bat-bot"):
-            self.assertTrue(MODULE.seat_value_usable("WISE_BOT_EMAIL", good), good)
+            self.assertTrue(MODULE.seat_value_usable("ZULIP_WISE_EMAIL", good), good)
 
     def test_a_container_copy_of_the_bot_email_is_never_trusted(self):
-        self.assertTrue(MODULE.is_seat_name("WISE_BOT_EMAIL"))
+        self.assertTrue(MODULE.is_seat_name("ZULIP_WISE_EMAIL"))
 
 
 if __name__ == "__main__":

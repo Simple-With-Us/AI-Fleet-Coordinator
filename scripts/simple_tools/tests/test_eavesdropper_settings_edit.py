@@ -382,7 +382,7 @@ class RefusalTests(Case):
         self.assertEqual((status, answer["result"]), (0, "planned"))
 
     def test_the_webhook_route_keys_are_named_and_paired_as_the_config_requires(self) -> None:
-        self.assertEqual(M.seat_env_names("WISE", "bot_email_env"), ("WISE_BOT_EMAIL",))
+        self.assertEqual(M.seat_env_names("WISE", "bot_email_env"), ("ZULIP_WISE_EMAIL",))
         self.assertIn("WISE_WEBHOOK_URL", M.seat_env_names("WISE", "url_env"))
         self.assertIn("WISE_WEBHOOK_TOKEN", M.seat_env_names("WISE", "key_env"))
         spec = {
@@ -393,12 +393,12 @@ class RefusalTests(Case):
                 "bot_email_env": {"type": "seat-env"},
             },
         }
-        M.check_value(spec, {"payload": "zulip-webhook", "auth": "body-token", "bot_email_env": "WISE_BOT_EMAIL"}, "t", seat="WISE")
+        M.check_value(spec, {"payload": "zulip-webhook", "auth": "body-token", "bot_email_env": "ZULIP_WISE_EMAIL"}, "t", seat="WISE")
         M.check_value(spec, {"auth": "bearer"}, "t", seat="WISE")
         for bad in (
             {"payload": "zulip-webhook", "auth": "bearer"},
             {"payload": "wake", "auth": "body-token"},
-            {"payload": "wake", "auth": "bearer", "bot_email_env": "WISE_BOT_EMAIL"},
+            {"payload": "wake", "auth": "bearer", "bot_email_env": "ZULIP_WISE_EMAIL"},
         ):
             with self.subTest(bad=bad), self.assertRaises(M.Refusal):
                 M.check_value(spec, bad, "t", seat="WISE")

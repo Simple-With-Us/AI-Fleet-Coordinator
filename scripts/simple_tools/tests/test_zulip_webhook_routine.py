@@ -91,10 +91,10 @@ class ConfigTests(unittest.TestCase):
     def test_valid_shape(self):
         self.assertEqual(self.problems({"payload": "zulip-webhook", "auth": "body-token"}), [])
 
-    def test_the_bot_email_defaults_to_the_seat_bot_email_name(self):
+    def test_the_bot_email_defaults_to_the_seat_zulip_email_name(self):
         out: list[str] = []
         cfg = C._routine("WISE", {"payload": "zulip-webhook", "auth": "body-token"}, out)
-        self.assertEqual(cfg.bot_email_env, "WISE_BOT_EMAIL")
+        self.assertEqual(cfg.bot_email_env, "ZULIP_WISE_EMAIL")
         self.assertEqual((cfg.url_env, cfg.key_env), ("WISE_WEBHOOK_URL", "WISE_WEBHOOK_TOKEN"))
         plain = C._routine("WISE", {"auth": "hmac-sha256"}, [])
         self.assertEqual((plain.url_env, plain.key_env), ("WISE_ROUTINE_URL", "WISE_ROUTINE_KEY"))

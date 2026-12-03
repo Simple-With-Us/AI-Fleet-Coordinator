@@ -539,6 +539,9 @@ class InfisicalEnvTests(unittest.TestCase):
         # seat folder's allowlist.
         self.assertNotIn("OPERATOR_ZULIP_USER_ID", names)
         self.assertNotIn("OPERATOR_ZULIP_EMAIL", names)
+        # Rollout compat:  a live config still naming the retired <CODE>_BOT_EMAIL keeps loading
+        # until activation rewrites it.  Retire this assertion with the rollout fallbacks.
+        self.assertIn("ZC_BOT_EMAIL", names)
         # The Mac CLI seats are server seats since the one-listener cutover (owner, Tue, Nov 10).
         for name in ("ZULIP_CLAUDE_API_KEY", "ZULIP_CODEX_EMAIL", "ZULIP_ZC_API_KEY", "ZULIP_KIMI_API_KEY",
                      "ZULIP_AMP_API_KEY", "ZULIP_GROK_API_KEY", "ZULIP_OPENCODE_EMAIL"):

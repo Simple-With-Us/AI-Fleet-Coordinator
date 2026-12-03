@@ -16,6 +16,7 @@ NAMES = frozenset(
     (
         "RA_ENABLED",
         "RA_REPOS",
+        "RA_RECOVER_HELD",
         "RA_SEAT_MAP_JSON",
         "RA_PLATFORM_MAP_JSON",
         "RA_STATE_DIR",
@@ -27,6 +28,8 @@ NAMES = frozenset(
         "RA_INTERVAL_S",
         "RA_RELAY_URL",
         "RA_ROUTER_URL",
+        "RA_WEBHOOK_LISTEN",
+        "RA_WEBHOOK_SECRET_FILE",
     )
 )
 #: The local narrowing file never carries a secret:  the two credential VALUES may arrive only

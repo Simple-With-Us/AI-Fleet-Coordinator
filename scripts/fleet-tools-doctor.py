@@ -537,18 +537,6 @@ def release_policy():
 # out of a release (nothing runs them).  A test pins this copy to the release's REPO_ONLY.
 SHIPPED_REPO_ONLY = frozenset(
     {
-        # Official plugin is installed explicitly through its marketplace, not CLI sync.
-        "scripts/simple_tools/zcode_review_extension/bridge.mjs",
-        "scripts/simple_tools/zcode_review_extension/bridge.test.mjs",
-        "scripts/simple_tools/zcode_review_extension/delivery.mjs",
-        "scripts/simple_tools/zcode_review_extension/delivery.test.mjs",
-        "scripts/simple_tools/zcode_review_extension/extension.mjs",
-        "scripts/simple_tools/zcode_review_extension/journal.mjs",
-        "scripts/simple_tools/zcode_review_extension/journal.test.mjs",
-        "scripts/simple_tools/zcode_review_extension/owner.mjs",
-        "scripts/simple_tools/zcode_review_extension/plugin.json",
-        "scripts/simple_tools/zcode_review_extension/runtime.mjs",
-        "scripts/simple_tools/zcode_review_extension/runtime.test.mjs",
         # Default-off native qualification candidate. Explicit private host staging only;
         # never shipped or loaded by regular fleet CLI sync.
         "scripts/simple_tools/native_candidate/PROVENANCE.md",
