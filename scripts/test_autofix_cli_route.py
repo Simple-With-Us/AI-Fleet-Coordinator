@@ -49,6 +49,18 @@ class AutofixCliRouteTest(unittest.TestCase):
             self.assertIn("claude --print", text, path)
             self.assertIn("--output-format stream-json", text, path)
 
+    def test_args_parsed_without_eval(self):
+        for path in REUSABLES:
+            text = self.read(path)
+            self.assertNotIn('eval "set --', text, path)
+            self.assertIn("mapfile -t ARGS", text, path)
+
+    def test_git_identity_and_token_for_agent_commits(self):
+        for path in REUSABLES:
+            text = self.read(path)
+            self.assertIn("GH_TOKEN: ${{ github.token }}", text, path)
+            self.assertIn('git config user.name "github-actions[bot]"', text, path)
+
     def test_execution_output_where_the_usage_step_reads_it(self):
         for path in REUSABLES:
             text = self.read(path)
