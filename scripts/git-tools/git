@@ -2870,7 +2870,7 @@ def _push_tree_files(repo_dir: str, base_tree: str, tree: str, remote_blobs, bea
     return files, reasons
 
 
-def _push_batches(files: list) -> list[tuple[list, bool]]:
+def _push_pack(files: list) -> list[tuple[list, bool]]:
     """Groups that each fit one gr_wf_git_tree_create call, as (files, allow_large_text).  A text over the
     ordinary 40000-byte class travels alone in the larger class;  the rest are packed in order."""
     batches: list[tuple[list, bool]] = []
@@ -2898,6 +2898,23 @@ def _push_batches(files: list) -> list[tuple[list, bool]]:
     if current:
         batches.append((current, False))
     return batches
+
+
+def _push_batches(files: list) -> list[tuple[list, bool]]:
+    """The batches one commit is built with.  A deletion that prefix-conflicts with another entry — a file
+    swapped for a directory, or a directory for a file — travels in an earlier batch than the entry it
+    conflicts with:  the relay refuses two prefix-overlapping paths in one tree call, and the batches
+    chain, each built on the tree the one before it made, so the deletion lands first and the path is
+    free for what replaces it."""
+    deletes = [f for f in files if "delete" in f]
+    rest = [f for f in files if "delete" not in f]
+    if deletes and any(
+        f["path"].startswith(d["path"] + "/") or d["path"].startswith(f["path"] + "/")
+        for d in deletes
+        for f in rest
+    ):
+        return _push_pack(deletes) + _push_pack(rest)
+    return _push_pack(files)
 
 
 def _push_plan_commit(repo_dir: str, info: dict, parent_trees: list, remote_trees: set, sent_blobs: set, bearer: str, cache: dict) -> dict:
