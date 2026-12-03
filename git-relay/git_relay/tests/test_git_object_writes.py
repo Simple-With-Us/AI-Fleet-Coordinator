@@ -44,6 +44,88 @@ class Writes(unittest.TestCase):
             self.handle(c, a).run(a, wf)
         self.assertEqual(len(c.calls), 1)
 
+    def test_inline_text_reads_the_file_aware_gate(self):
+        # The inline text of a tree entry is read the way the referenced-blob
+        # path reads it, and the way the fleet git CLI reads a pushed file:  a
+        # source expression and a placeholder value are admitted, and every
+        # dedicated shape still refuses.
+        a = "wf_git_tree_create"
+        args = {
+            "repo": REPO,
+            "base_tree": SHA,
+            "files": [
+                {
+                    "path": "src/Thing.swift",
+                    "text": "let token = activeTokens[key]\n",
+                    "mode": "100644",
+                }
+            ],
+        }
+        c = Client({"sha": "b" * 40, "truncated": False, "tree": []})
+        self.assertEqual(self.handle(c, a).run(a, args)["tree"]["files"], 1)
+        # A provider-key shape is absolute:  it refuses above the file-aware
+        # scan, exactly as the referenced-blob path does.
+        placeholder = {
+            "path": "src/Other.swift",
+            "text": 'let key = "sk-' + "b" * 30 + '"\n',
+            "mode": "100644",
+        }
+        with self.assertRaises(Refused):
+            self.handle(Client({"sha": "b" * 40, "truncated": False, "tree": []}), a).run(
+                a, {**args, "files": [placeholder]}
+            )
+        real = {
+            "path": "src/Third.swift",
+            "text": 'let key = "sk-' + "a7b3c9d2e5f8" * 2 + '"\n',
+            "mode": "100644",
+        }
+        with self.assertRaises(Refused):
+            self.handle(Client({"sha": "b" * 40, "truncated": False, "tree": []}), a).run(
+                a, {**args, "files": [real]}
+            )
+
+    def test_a_referenced_blob_reads_the_same_gate_as_inline_text(self):
+        # The referenced-blob path and the inline-text path read file content
+        # the same way, so a file the one admits is admitted by the other, and
+        # a file the one refuses is refused by the other.
+        import base64
+        import hashlib
+
+        def blob_of(raw):
+            sha = hashlib.sha1(
+                b"blob " + str(len(raw)).encode() + b"\0" + raw, usedforsecurity=False
+            ).hexdigest()
+            return sha, {
+                "sha": sha,
+                "encoding": "base64",
+                "size": len(raw),
+                "content": base64.b64encode(raw).decode(),
+            }
+
+        a = "wf_git_tree_create"
+        source = b'let token = activeTokens[key]\n'
+        sha, blob = blob_of(source)
+        args = {
+            "repo": REPO,
+            "base_tree": SHA,
+            "files": [{"path": "src/Thing.swift", "sha": sha, "mode": "100644"}],
+        }
+        c = Client(blob, {"sha": "b" * 40, "truncated": False, "tree": []})
+        self.assertEqual(self.handle(c, a).run(a, args)["tree"]["files"], 1)
+        # A provider-key shape refuses on either path.
+        real_sha, real_blob = blob_of(b'let key = "sk-' + b"a7b3c9d2e5f8" * 2 + b'"\n')
+        with self.assertRaises(Refused):
+            self.handle(
+                Client(real_blob, {"sha": "b" * 40, "truncated": False, "tree": []}), a
+            ).run(
+                a,
+                {
+                    "repo": REPO,
+                    "base_tree": SHA,
+                    "files": [{"path": "src/Third.swift", "sha": real_sha, "mode": "100644"}],
+                },
+            )
+
     def test_tree_delete_entries(self):
         a = "wf_git_tree_create"
         args = {

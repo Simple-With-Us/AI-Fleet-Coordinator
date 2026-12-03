@@ -2870,11 +2870,19 @@ def _push_tree_files(repo: str, repo_dir: str, base_tree: str, tree: str, remote
         # fallback for a scanner copy without the file-aware entry point.
         scanner = _scanner()
         file_scan = getattr(scanner, "scan_file", None)
-        finding = (
-            file_scan(repo, path, text, known=[bearer] if bearer else [])
-            if callable(file_scan)
-            else scanner.scan(text, known=[bearer] if bearer else [])
-        )
+        provider = getattr(scanner, "provider_token_text", None)
+        # A provider-key shape is absolute on both sides:  the relay's git
+        # writers refuse it before the client is called, so this client must not
+        # offer it either, and the shared scanner's own check is the one that
+        # decides.
+        if callable(provider) and provider(text):
+            finding = "provider token shape"
+        else:
+            finding = (
+                file_scan(repo, path, text, known=[bearer] if bearer else [])
+                if callable(file_scan)
+                else scanner.scan(text, known=[bearer] if bearer else [])
+            )
         if finding is not None:
             # The path only:  never the content, the match or the kind of secret.
             reasons.append(f"{shown} was flagged by the secret scan (content not shown).  " + SCAN_ALLOW_HINT.replace("send it again", "push again"))

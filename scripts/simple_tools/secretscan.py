@@ -52,6 +52,32 @@ _PRIVATE_KEY_BODY = re.compile(
 
 _BEARER_IDENTIFIER_CARVEOUT = re.compile(r"(?i)\bauthorization:\s*bearer\s+(?!(?-i:[A-Z_][A-Z0-9_]*_[A-Z0-9_]*)\.?(?![A-Za-z0-9+/=._-]))[A-Za-z0-9+/=._-]{16,}")  # fmt: skip
 
+# Provider-key shapes without confusing ordinary longer words with keys.
+# Supported complete provider formats match inside other text.  Ambiguous
+# prefixes need a lexical boundary or credential assignment context.  This is
+# heuristic classification, not proof a key is real or a zero-false-negative
+# guarantee.  It is absolute:  no placeholder, no file-aware waiver and no
+# registry entry excuses a provider-shaped value.
+PROVIDER_PATTERN = (
+    r"sk-ant-(?:api03|admin01)-[A-Za-z0-9_-]{93}AA"
+    r"|sk-(?:proj|svcacct|admin)-(?:[A-Za-z0-9_-]{58}|[A-Za-z0-9_-]{74})"
+    r"T3BlbkFJ(?:[A-Za-z0-9_-]{58}|[A-Za-z0-9_-]{74})"
+    r"|(?<![\w])sk-(?:ant-|proj-|svcacct-|admin-)[A-Za-z0-9_-]{20,}"
+    r"|sk_(?:live|test)_[A-Za-z0-9]{16,}"
+    r"|sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}"
+    r"|(?<![\w])sk-[A-Za-z0-9_-]{20,}"
+    r"|(?i:\b(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)"
+    r"['\"]?\s*[:=]\s*['\"]?[A-Za-z0-9_-]*sk-[A-Za-z0-9_-]{20,})"
+)
+_PROVIDER = re.compile(PROVIDER_PATTERN)
+
+def provider_token_text(value: str) -> bool:
+    """True when the text carries a provider-key shape, in any of the supported formats."""
+    if not isinstance(value, str):
+        return False
+    return bool(_PROVIDER.search(value))
+
+
 _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("private key block", _PRIVATE_KEY_BODY),
     ("AWS access key", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),

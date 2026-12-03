@@ -127,3 +127,11 @@ registered file.
 These source reviews must pass the normal review, check and merge gates
 before any installed scanner changes.  Do not patch a live registry to
 unblock publication.
+
+## What these rows bind today
+
+The two whole-file rows were merged on December 1, 2026 with pull request 2738, and they bind the bytes this seat reviewed: the replay harness with the engine-specific model ids, and the engine runner test with the client-secret fixture written as one literal. The bytes that landed on BotFleet's main are a later carrier's version of the same two files, with the fixture values reworded, so those two rows bind content that is no longer at those paths and admit nothing today. The landed bytes are admitted by the scanner's own source classification and the host override instead, and their whole-file digests are `995b64190f3e4a4e56dae32a36efab91249838b0de598ca0b501526d3ff9cbc6` and `a60a790759f2b9803dedf188105402e1f7f7bdf1e14356d646145b3a04bfd852`.
+
+The match-pinned row for the ACP runner is live: `4112538fd7f49ea43e48bdf501582c0866f20a66401e40863d71fb1653f73f4f` is still the file's whole-file digest on main, and its single generic hit still sits at the pinned span.
+
+Re-pointing a row at the landed bytes needs a review of those bytes. That is the relay owner's call, not a digest swap.

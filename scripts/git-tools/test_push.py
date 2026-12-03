@@ -1500,15 +1500,20 @@ class FileAwareContentScan(PushCase):
         self.assertNotIn(token, out + err)
         self.assert_nothing_written()
 
-    def test_a_placeholder_key_in_a_source_file_is_pushed_like_the_relay_admits_it(self):
-        # A value that reads as a dummy is waived in a source file, which is the
-        # relay's own publication rule;  this client must match it.
+    def test_a_provider_key_shape_in_a_source_file_is_still_refused(self):
+        # A provider-key shape is absolute on both sides:  the relay's git
+        # writers refuse it before the client is called, so this client must
+        # not offer it either.
         token = "sk-" + "b" * 30  # assembled here so this file holds no key-shaped literal
         self.write("ios/Sources/CompanionCore/Sample.swift", f'let key = "{token}"\n')
         self.commit("Add a source file")
         code, out, err = self.push()
-        self.assertEqual((code, err), (0, ""))
-        self.assertIsNotNone(self.relay.head("feature"))
+        self.assertEqual(code, G.EXIT_USAGE)
+        self.assertIn(
+            "'ios/Sources/CompanionCore/Sample.swift' was flagged by the secret scan", err
+        )
+        self.assertNotIn(token, out + err)
+        self.assert_nothing_written()
 
 
 class InputLimitParityTests(unittest.TestCase):
