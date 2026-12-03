@@ -688,12 +688,13 @@ def load_config(need_write: bool = False, extra: Iterable[str] = ()) -> dict[str
     missing = [k for k in required if k not in cfg]
     if missing:
         raise FleetRagError(
-            "missing credentials: "
+            "a seat bearer is needed: agents set SIMPLE_TOOLS_BEARER (loaded from their approved"
+            + " source) and use hosted recall, which needs no Infisical, Qdrant or embedder (TEI) keys."
+            + "  To contribute, also set SIMPLE_RECALL_REMOTE=1 and SIMPLE_RECALL_REMOTE_WRITES=1."
+            + "  Only operators running a local corpus need the local route, and for that route these"
+            + " are missing credentials: "
             + ", ".join(missing)
-            + ".  A seat bearer is needed: agents set SIMPLE_TOOLS_BEARER (loaded from"
-            + " their approved source) and use hosted recall, which needs no Infisical, Qdrant"
-            + " or embedder keys.  Only operators running a local corpus set these keys in the"
-            + ' environment or Infisical; see docs/RAG-FLEET-INFRA.md "Run your own"'
+            + '.  See docs/RAG-FLEET-INFRA.md "Run your own"'
         )
     return cfg
 
