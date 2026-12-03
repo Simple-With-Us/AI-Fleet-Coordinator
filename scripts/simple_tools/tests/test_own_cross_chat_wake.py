@@ -7,14 +7,20 @@ post by the seat's own bot as `own`.
 
 These tests drive the whole listener route (a Zulip post, the router, the coalescer, the wake worker,
 the POST to the one wake router) against the fake Zulip and a fake router, then hand the POSTed body to
-the real wake router's parser and picker, so both halves are read together:  the listener sends the
-wake once, and the router picks the addressed chat and never the chat that sent it."""
+the real wake router's parser, picker and delivery loop, so both halves are read together:  the
+listener sends the wake once, and the router wakes the tagged chat and nobody else, never the chat that
+sent it and never a sibling nobody tagged.  The listener does this only with
+`daemon.own_cross_chat_wakes` on;  off, which is the default, the post still drops as `own`."""
 
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import secrets
 import shutil
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -25,18 +31,46 @@ from simple_tools import live as L
 from simple_tools import wake_router as WR
 from simple_tools.tests.harness import write_rc
 from simple_tools.tests.test_wake_receipts import MENTION, ReceiptHarness, router_seat
-from simple_tools.tests.test_wake_router import NEWEST, OLDER, REGISTRY_URL, FakeRegistry, row
+from simple_tools.tests.test_wake_router import (
+    NEWER,
+    NEWEST,
+    OLDER,
+    REGISTRY_URL,
+    FakeRegistry,
+    issue,
+    row,
+)
 
-HAIR = "\u200a"
+HAIR = " "
+#: The listener switch, on.  It is off by default.
+ON = "own_cross_chat_wakes = true"
+#: XY's compact header with no recipients, as a chat writes it before a tag in the body.
+XY_HEADER = "[CLAUDE:" + HAIR * 3 + "XY.1.S" + HAIR * 2 + "\U0001F4C1" + HAIR + "ST]"
 #: The first line of msg 645874199, with the fleet header's hair spaces.
 XY_TO_XX = "[CLAUDE:" + HAIR * 3 + "XY.1.S" + HAIR * 2 + "\U0001F4C1" + HAIR + "ST → @**Claude** XX]"
 BODY = "\nForward for ST-4692, please pick this up."
 XY = "dddddddd-0000-4000-8000-000000000004"
 XX = "eeeeeeee-0000-4000-8000-000000000005"
+ZZ = "ffffffff-0000-4000-8000-000000000006"
+
+
+def sender() -> dict:
+    """XY, the sending chat:  the newest, and it holds the post's issue."""
+    return row(XY, "XY", "Socratic review", assigned_at=NEWEST, issues=[issue("ST-4692")])
+
+
+def sibling() -> dict:
+    """ZZ, a live chat nobody tagged, which the issue, the topic or recency would otherwise pick."""
+    return row(ZZ, "ZZ", "Socratic t", assigned_at=NEWER, issues=[issue("ST-4692")])
+
+
+def tagged() -> dict:
+    """XX, the chat the post tags:  the oldest, with nothing else to say for it."""
+    return row(XX, "XX", "Other work", assigned_at=OLDER)
 
 
 class OwnCrossChatWakeTests(ReceiptHarness):
-    def started(self, extra_daemon: str = "") -> Any:
+    def started(self, extra_daemon: str = ON) -> Any:
         self.write_config(seats=router_seat("CLAUDE", "Claude"), extra_daemon=extra_daemon)
         daemon = self.daemon(
             env=self.env(**{C.ROUTER_BEARER_ENV: self.router_key, "CLAUDE_ROUTINE_URL": self.url()})
@@ -50,40 +84,12 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         daemon.tick()
         daemon.run_jobs("CLAUDE")
 
-    def pick(self, body: dict[str, Any], rows: list[dict]) -> WR.Pick:
-        """What the real wake router picks for the POSTed body, with these registry rows live."""
-        registry = FakeRegistry(rows)
-        # Under /tmp, as the router tests do:  a unix socket path is limited to about 104 bytes.
-        state = Path(tempfile.mkdtemp(prefix="wr", dir="/tmp"))
-        self.addCleanup(shutil.rmtree, state, True)
-        (state / "state").mkdir(mode=0o700)
-        platform = WR.Platform(
-            seat="CLAUDE",
-            platform="claude",
-            mention="Claude",
-            target_re=CW.SESSION_RE,
-            deliver=lambda target, wake, host="": WR.Delivery("completed", "fake", ack="confirmed"),
-        )
-        env = {
-            "HOME": str(state),
-            WR.registry_api.URL_ENV: REGISTRY_URL,
-            WR.registry_api.KEY_VAR: "registry-" + "0" * 16,
-        }
-        router = WR.Router(
-            platform,
-            env,
-            {**WR.ROUTER_DEFAULTS, "delivery_enabled": True},
-            state / "state",
-            lambda: ("k" * 48, ""),
-            clock=lambda: 1000.0,
-        )
-        with mock.patch.object(WR.registry_api, "call", registry):
-            return router.pick(WR.wake_from_payload(body, "Claude"))
-
-    def test_the_owners_example_wakes_the_addressed_chat_once_and_never_the_sender(self) -> None:
+    def routed(self, content: str) -> dict[str, Any]:
+        """Post `content` as the seat's own bot with the switch on, let the listener route it, and
+        answer the one body it POSTs to the wake router."""
         daemon = self.started()
         self.routine.script.append(202)
-        mid = self.fake.add_message(self.fake.me, "simple-tools", "t", XY_TO_XX + BODY)
+        mid = self.fake.add_message(self.fake.me, "simple-tools", "t", content)
         self.pump_until(daemon, lambda: len(self.inbox()) >= 1)
         (item,) = self.inbox()
         self.assertEqual(item["id"], mid)
@@ -93,20 +99,159 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         self.assertTrue(self.routine.wait_for(1, timeout=10), "the router was never posted to")
         self.run_wakes(daemon)
         self.assertEqual(len(self.routine.received), 1, "one post makes exactly one wake")
+        self.assertEqual(self.routine.received[0].path, "/wake/CLAUDE")
         body = self.routine.received[0].json()
         self.assertEqual((body["message_id"], body["trigger_ids"]), (mid, [mid]))
-        self.assertEqual(self.routine.received[0].path, "/wake/CLAUDE")
+        return body
+
+    def real_router(
+        self, deliver: Callable[..., WR.Delivery], clock: Callable[[], float]
+    ) -> tuple[WR.Router, Path]:
+        """The real wake router for CLAUDE, with its state in a fresh folder."""
+        # Under /tmp, as the router tests do:  a unix socket path is limited to about 104 bytes.
+        home = Path(tempfile.mkdtemp(prefix="wr", dir="/tmp"))
+        self.addCleanup(shutil.rmtree, home, True)
+        state = home / "state"
+        state.mkdir(mode=0o700)
+        platform = WR.Platform(
+            seat="CLAUDE",
+            platform="claude",
+            mention="Claude",
+            target_re=CW.SESSION_RE,
+            deliver=deliver,
+        )
+        env = {
+            "HOME": str(home),
+            WR.registry_api.URL_ENV: REGISTRY_URL,
+            WR.registry_api.KEY_VAR: "registry-" + "0" * 16,
+        }
+        router = WR.Router(
+            platform,
+            env,
+            {**WR.ROUTER_DEFAULTS, "delivery_enabled": True},
+            state,
+            lambda: ("k" * 48, ""),
+            clock=clock,
+        )
+        return router, state
+
+    def pick(self, body: dict[str, Any], rows: list[dict]) -> WR.Pick:
+        """What the real wake router picks for the POSTed body, with these registry rows live."""
+        router, _ = self.real_router(
+            lambda target, wake, host="": WR.Delivery("completed", "fake", ack="confirmed"),
+            lambda: 1000.0,
+        )
+        with mock.patch.object(WR.registry_api, "call", FakeRegistry(rows)):
+            return router.pick(WR.wake_from_payload(body, "Claude"))
+
+    def outcome(self, body: dict[str, Any], rows: list[dict]) -> tuple[list[str], dict[str, Any]]:
+        """Every chat the real wake router delivers the POSTed body to, with these registry rows
+        live, through every retry until the wake is finished, and the wake's final receipt."""
+        delivered: list[str] = []
+        now = [1000.0]
+
+        def deliver(target: WR.Target, wake: WR.Wake, host: str = "") -> WR.Delivery:
+            delivered.append(target.session_id)
+            return WR.Delivery("completed", "fake", ack="confirmed")
+
+        router, state = self.real_router(deliver, lambda: now[0])
+        wake = WR.wake_from_payload(body, "Claude")
+        quiet = contextlib.redirect_stderr(io.StringIO())  # the router's one line per wake
+        with quiet, mock.patch.object(WR.registry_api, "call", FakeRegistry(rows)):
+            self.assertEqual(router.accept(wake)[0], 202)
+            # More rounds than the wake has attempts, each past the longest backoff.
+            for _ in range(int(WR.ROUTER_DEFAULTS["max_attempts"]) + 2):
+                while router.run_once():
+                    pass
+                now[0] += 2000
+        receipt = json.loads((state / "done" / (wake.wake_id + ".json")).read_text(encoding="utf-8"))
+        return delivered, receipt
+
+    def test_the_owners_example_wakes_the_addressed_chat_once_and_never_the_sender(self) -> None:
+        body = self.routed(XY_TO_XX + BODY)
         wake = WR.wake_from_payload(body, "Claude")
         self.assertEqual((wake.letter, wake.sender_letter), ("XX", "XY"))
-        both = [
-            row(XY, "XY", "Socratic review", assigned_at=NEWEST),
-            row(XX, "XX", "Other work", assigned_at=OLDER),
-        ]
-        picked = self.pick(body, both)
+        live = [sender(), sibling(), tagged()]
+        picked = self.pick(body, live)
         self.assertEqual((picked.target.session_id, picked.picked), (XX, "letter"))
-        alone = self.pick(body, [row(XY, "XY", "Socratic review", assigned_at=NEWEST)])
-        self.assertIsNone(alone.target, "the sender's own chat was picked")
-        self.assertEqual(alone.reason, "no-live-session")
+        delivered, receipt = self.outcome(body, live)
+        self.assertEqual(delivered, [XX], "XX alone is woken, once")
+        self.assertEqual((receipt["status"], receipt["picked"]), ("delivered", "letter"))
+
+    def test_a_tag_of_a_gone_chat_wakes_nobody(self) -> None:
+        # XX has closed.  XY (the sender) and ZZ (a sibling) are live, and either would otherwise win
+        # the issue or recency:  neither is woken, then or on any retry.
+        body = self.routed(XY_TO_XX + BODY)
+        live = [sender(), sibling()]
+        picked = self.pick(body, live)
+        self.assertIsNone(picked.target)
+        self.assertEqual((picked.reason, picked.retry), (WR.OWN_SEAT_LETTER_NOT_LIVE, True))
+        delivered, receipt = self.outcome(body, live)
+        self.assertEqual(delivered, [], "a chat nobody tagged was woken")
+        self.assertEqual((receipt["status"], receipt["reason"]), ("dead", WR.OWN_SEAT_LETTER_NOT_LIVE))
+        self.assertIs(receipt["delivered"], False)
+
+    def assert_no_chat_holds_the_pair(self, text: str, pair: str) -> None:
+        body = self.routed(XY_HEADER + "\n" + text)
+        wake = WR.wake_from_payload(body, "Claude")
+        self.assertEqual((wake.letter, wake.sender_letter), (pair, "XY"))
+        live = [sender(), sibling(), tagged()]
+        picked = self.pick(body, live)
+        self.assertIsNone(picked.target)
+        self.assertEqual((picked.reason, picked.letter_live), (WR.OWN_SEAT_LETTER_NOT_LIVE, False))
+        delivered, receipt = self.outcome(body, live)
+        self.assertEqual(delivered, [], "a chat nobody tagged was woken")
+        self.assertEqual((receipt["status"], receipt["reason"]), ("dead", WR.OWN_SEAT_LETTER_NOT_LIVE))
+
+    def test_a_tag_followed_by_ci_wakes_nobody(self) -> None:
+        # `CI` reads as a pair, the way the wake router reads it, and no chat holds it.
+        self.assert_no_chat_holds_the_pair("@**Claude** CI is green", "CI")
+
+    def test_a_tag_followed_by_pr_wakes_nobody(self) -> None:
+        self.assert_no_chat_holds_the_pair("@**Claude** PR is merged", "PR")
+
+    def test_a_tag_past_the_end_of_the_wake_excerpt_wakes_nobody(self) -> None:
+        # The router reads a post only as far as the wake's excerpt goes (2,000 characters with its
+        # markers).  A tag after that is one the router never reads:  it would pick by the issue,
+        # the topic or recency, so the listener does not send it, and the post drops as `own`.
+        daemon = self.started()
+        self.routine.script.append(202)
+        filler = "\nThis line is filler, there to push the tag past the excerpt." * 40
+        mid = self.fake.add_message(
+            self.fake.me, "simple-tools", "t", XY_HEADER + filler + "\n@**Claude** XX please look"
+        )
+        # A peer's mention after it proves the own post was routed (one queue, in order).
+        peer = self.fake.add_message("Codex", "simple-tools", "t", MENTION)
+        self.pump_until(daemon, lambda: len(self.inbox()) >= 1)
+        self.assertEqual([r["id"] for r in self.inbox()], [peer])
+        (route,) = [e for e in self.log_events("route") if e["id"] == mid]
+        self.assertEqual(route["decision"]["drop"], "own")
+
+    def test_a_long_post_whose_tag_the_excerpt_keeps_still_wakes_the_tagged_chat(self) -> None:
+        # The header's recipient list opens the excerpt, so a long post still names XX to the router.
+        filler = "\nThis line is filler, there to push the post past the excerpt." * 40
+        body = self.routed(XY_TO_XX + BODY + filler)
+        self.assertIs(body.get("excerpt_truncated"), True)
+        wake = WR.wake_from_payload(body, "Claude")
+        self.assertEqual((wake.letter, wake.sender_letter), ("XX", "XY"))
+        delivered, receipt = self.outcome(body, [sender(), sibling(), tagged()])
+        self.assertEqual(delivered, [XX])
+
+    def test_with_the_switch_off_the_owners_example_still_drops_as_own(self) -> None:
+        daemon = self.started(extra_daemon="")
+        self.assertFalse(daemon.config.own_cross_chat_wakes)
+        self.routine.script.append(202)
+        mid = self.fake.add_message(self.fake.me, "simple-tools", "t", XY_TO_XX + BODY)
+        # A peer's mention after it proves the own post was routed (one queue, in order).
+        peer = self.fake.add_message("Codex", "simple-tools", "t", MENTION)
+        self.pump_until(daemon, lambda: len(self.inbox()) >= 1)
+        self.assertEqual([r["id"] for r in self.inbox()], [peer])
+        (route,) = [e for e in self.log_events("route") if e["id"] == mid]
+        self.assertEqual(route["decision"]["drop"], "own")
+        self.assertNotIn("own_cross_chat", route["classes"])
+        self.run_wakes(daemon)
+        self.assertTrue(self.routine.wait_for(1, timeout=10))
+        self.assertEqual([r.json()["trigger_ids"] for r in self.routine.received], [[peer]])
 
     def test_the_senders_own_letter_wakes_nobody(self) -> None:
         daemon = self.started()
@@ -122,7 +267,7 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         self.assertEqual(self.routine.received[0].json()["trigger_ids"], [peer])
 
     def test_a_topic_the_loop_guard_holds_drops_the_wake_like_any_other(self) -> None:
-        daemon = self.started(extra_daemon="wake_loop_prevention = true")
+        daemon = self.started(extra_daemon=ON + "\nwake_loop_prevention = true")
         key = L.topic_key("simple-tools", "t")
         for n in range(3):
             self.fake.add_message("Codex", "simple-tools", "t", "[CODEX·wake] re=%d done" % n)
@@ -152,7 +297,7 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         )
         partition = self.tmp / "partition-codex.toml"
         partition.write_text('[seats]\nCODEX = "mac"\n')
-        self.write_config(seats=router_seat("CODEX", "Codex"))
+        self.write_config(seats=router_seat("CODEX", "Codex"), extra_daemon=ON)
         daemon = self.daemon(
             env=self.env(
                 **{

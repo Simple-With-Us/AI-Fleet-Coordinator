@@ -1101,6 +1101,24 @@ class OwnCrossChatTests(unittest.TestCase):
                 wake = WR.wake_from_payload(payload, "Claude")
                 self.assertEqual((wake.letter, wake.sender_letter), ("XX", "XY"))
 
+    def test_a_tag_the_wake_excerpt_does_not_carry_wakes_nobody(self) -> None:
+        # The daemon hands the router the post as the wake router will read it.  A tag that text does
+        # not carry (cut off the end of a long post) is one the wake router would never read.
+        content = "[CLAUDE: XY.1.S \U0001F4C1ST] long status\n" + "filler line\n" * 300 + "@**Claude** XX please"
+        excerpt, cut = A.routine_excerpt(content, nonce="0123456789abcdef", message_id=500)
+        self.assertTrue(cut)
+        routed = excerpt.split("\n", 1)[-1].rsplit("\n", 1)[0]
+        self.assertTrue(R.route(own(content), ME, router_ctx(), [])[0].own_cross_chat, "the control")
+        c, d = R.route(own(content), ME, router_ctx(own_cross_chat_text=routed), [])
+        self.assertFalse(c.own_cross_chat)
+        self.assertEqual(d.drop_reason, "own")
+        # A tag in the header's recipient list opens the excerpt, so a long post still wakes.
+        long = XY_TO_XX + BODY + "\nfiller line" * 300
+        excerpt, cut = A.routine_excerpt(long, nonce="0123456789abcdef", message_id=500)
+        self.assertTrue(cut)
+        routed = excerpt.split("\n", 1)[-1].rsplit("\n", 1)[0]
+        self.assertTrue(R.route(own(long), ME, router_ctx(own_cross_chat_text=routed), [])[0].own_cross_chat)
+
     def test_two_sibling_letters_wake_once_for_the_first(self) -> None:
         # One post, one wake per seat, as for a peer's post:  the router addresses the first pair (XX).
         content = "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude** XX and @**Claude** ZZ, please"

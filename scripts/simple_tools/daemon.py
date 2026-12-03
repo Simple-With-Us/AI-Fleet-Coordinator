@@ -2280,12 +2280,33 @@ class Daemon:
         runner._sender_types_cache = (key, types)
         return types
 
-    def context(self, runner: SeatRunner, *, own_cross_chat: bool = False) -> R.Context:
-        """The router's context for this seat.  `own_cross_chat` is _route's, for a new post:  the
-        seat's own lettered tag of a sibling chat may then wake it (AFC-949), and only on a seat whose
-        routine is the one wake router, which never picks the sending chat.  Every other caller (an
-        edit, a redrive, the fanout, a trigger read again) keeps it off."""
+    def context(
+        self,
+        runner: SeatRunner,
+        *,
+        own_cross_chat: bool = False,
+        message: Mapping[str, Any] | None = None,
+    ) -> R.Context:
+        """The router's context for this seat.  `own_cross_chat` and `message` are _route's, for a
+        new post:  the seat's own lettered tag of a sibling chat may then wake it (AFC-949), and only
+        when the config turns that on (`daemon.own_cross_chat_wakes`, off by default) and the seat's
+        routine is the one wake router, which never picks the sending chat and picks such a wake by
+        its letter alone.  For the seat's own post the context also carries the post as that router
+        will read it (`routed_text`), so a tag it would not read never wakes.  Every other caller
+        (an edit, a redrive, the fanout, a trigger read again) keeps it off."""
         cfg = self.config
+        own_cross_chat = (
+            own_cross_chat
+            and message is not None
+            and cfg.own_cross_chat_wakes
+            and C.routes_to_router(runner.cfg.routine)
+        )
+        own_post = (
+            own_cross_chat
+            and runner.me is not None
+            and message is not None
+            and message.get("sender_id") == runner.me.user_id
+        )
         return R.Context(
             owner_user_id=cfg.owner_user_id,
             owner_clients=cfg.owner_clients,
@@ -2302,8 +2323,18 @@ class Daemon:
             topic_ledger=self.topic_ledger,
             bracket_recipient_wakes=runner.cfg.bracket_recipient_wakes,
             wake_all_senders=cfg.wake_all_senders,
-            own_cross_chat_wakes=own_cross_chat and C.routes_to_router(runner.cfg.routine),
+            own_cross_chat_wakes=own_cross_chat,
+            own_cross_chat_text=self.routed_text(message) if own_post and message else None,
         )
+
+    def routed_text(self, message: Mapping[str, Any]) -> str:
+        """A post as the wake router will read it (AFC-949):  the body of the wake's excerpt,
+        scrubbed, escaped and cut exactly as run_routine sends it (adapters.routine_body), without
+        the marker lines;  a cut one ends with the truncation notice, which names no chat."""
+        excerpt, _cut = A.routine_excerpt(
+            self.scrub(str(message.get("content") or "")), message_id=message.get("id")
+        )
+        return excerpt.split("\n", 1)[-1].rsplit("\n", 1)[0]
 
     def fleet_bot_names(self, runner: SeatRunner) -> dict[str, str]:
         """The fleet bots' full names (case-folded) mapped to their seat tags, so a loud `@**Name**`
@@ -2716,7 +2747,7 @@ class Daemon:
             )
         # A new post may be one chat's lettered tag of a sibling chat (AFC-949);  an edit never wakes
         # on the seat's own post, as before.
-        context = self.context(runner, own_cross_chat=not edited)
+        context = self.context(runner, own_cross_chat=not edited, message=message)
         c, d = R.route(message, runner.me, context, views)
         first_seen = message["id"] not in self.global_ring
         if first_seen:

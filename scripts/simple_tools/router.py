@@ -607,12 +607,19 @@ class Context:
         bracket_recipient_wakes: bool = False,
         wake_all_senders: bool = False,
         own_cross_chat_wakes: bool = False,
+        own_cross_chat_text: str | None = None,
     ) -> None:
         self.owner_user_id = owner_user_id
         # AFC-949:  the seat's own post may wake a sibling chat by its letter (class `own_cross_chat`).
-        # Off by default:  only the daemon's route of a new post, for a seat whose routine is the one
-        # wake router, turns it on (daemon._route), because only that router guards the sending chat.
+        # Off by default:  only the daemon's route of a new post, with `daemon.own_cross_chat_wakes`
+        # on and for a seat whose routine is the one wake router, turns it on (Daemon.context),
+        # because only that router guards the sending chat and picks by the letter alone.
         self.own_cross_chat_wakes = bool(own_cross_chat_wakes)
+        # The post as the wake router will read it:  the wake's excerpt, which the listener escapes
+        # and cuts at 2,000 characters (adapters.routine_excerpt).  The daemon passes it with
+        # `own_cross_chat_wakes`, so a tag the router would not read (past the cut, or changed by
+        # the escaping) never makes the post a wake;  None reads the content as it stands.
+        self.own_cross_chat_text = own_cross_chat_text
         # `daemon.wake_all_senders`:  every sender except the seat itself and the owner account on a non-human
         # client is eligible.  Off by default.
         self.wake_all_senders = bool(wake_all_senders)
@@ -919,15 +926,17 @@ def _own_cross_chat(c: Classes, me: SeatIdentity, ctx: Context, content: str) ->
     the seat by its letter (owner, AFC-949:  "make sure that zulip tags of one's own platform DO
     wake it")?  Every rule fails closed, so any other own post is still dropped as `own`:
 
-    - the daemon asked for it (`Context.own_cross_chat_wakes`:  a new post, not an edit, to a seat
-      whose routine is the one wake router, the only place the sending chat is guarded);
+    - the daemon asked for it (`Context.own_cross_chat_wakes`:  `daemon.own_cross_chat_wakes` is
+      on, and this is a new post, not an edit, to a seat whose routine is the one wake router, the
+      only place the sending chat is guarded and the pick goes by the letter alone);
     - a real mention of the seat (`direct`:  Zulip's `mentioned` flag and a loud `@**Name**`
       outside code and quotes), in a channel, fresh, with no no-wake marker, no `·wake` or `·route`
       tag, no `@all`-class token or wildcard, outside an OWNER topic and a presence topic;
     - the post opens with a compact intro of this seat whose letter is a pair (`[CLAUDE: XY.1.S`),
       the sending chat;
     - a mention outside code and quotes names a pair, and the first pair the wake router will read
-      (it reads code too) is that same pair;
+      (it reads code too, and reads the post only as the wake's excerpt carries it,
+      `Context.own_cross_chat_text`) is that same pair;
     - the sending chat's own pair is not named by any mention anywhere, code, quotes and silent
       mentions included."""
     if not (ctx.own_cross_chat_wakes and ctx.seat_has_routine and c.own and c.direct):
@@ -946,14 +955,15 @@ def _own_cross_chat(c: Classes, me: SeatIdentity, ctx: Context, content: str) ->
         or is_presence(c.channel, c.topic, ctx.presence)
     ):
         return False
-    intro = parse_leading_compact_intro(content)
+    routed = content if ctx.own_cross_chat_text is None else ctx.own_cross_chat_text
+    intro = parse_leading_compact_intro(routed)
     if intro is None or intro["seat"] != me.seat or intro["marker"]:
         return False
     thread = _PAIR_THREAD_RE.fullmatch(intro["thread"])
     if thread is None:
         return False
     visible = _lettered_mentions(outside_code(content), me)
-    read_first = _lettered_mentions(content, me)
+    read_first = _lettered_mentions(routed, me)
     return (
         bool(visible)
         and read_first[:1] == visible[:1]

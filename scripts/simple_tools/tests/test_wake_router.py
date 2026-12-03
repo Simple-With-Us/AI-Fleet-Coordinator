@@ -1599,35 +1599,77 @@ class OwnSeatSenderLetter(Base):
         pick = self.pick(self.HEADER + "please pick this up")
         self.assertEqual((pick.target.session_id, pick.picked, pick.reason), (self.XX, "letter", "letter"))
 
-    def test_the_sender_alone_is_no_live_session(self) -> None:
+    def test_the_sender_alone_waits_for_the_tagged_letter(self) -> None:
         self.registry.rows = [row(self.XY, "XY", "Wake router review", assigned_at=NEWEST)]
         pick = self.pick(self.HEADER + "please pick this up")
         self.assertIsNone(pick.target)
-        self.assertEqual((pick.reason, pick.retry), ("no-live-session", True))
+        self.assertEqual((pick.reason, pick.retry), (WR.OWN_SEAT_LETTER_NOT_LIVE, True))
 
-    def test_the_sender_is_never_picked_by_session_id_issue_topic_or_recency(self) -> None:
-        # XX is gone, so the chain carries on (the existing fallthrough);  XY is the newest chat, holds the
-        # issue, shares the topic's words and is named by its session id, and still is not picked.
+    def test_a_gone_letter_never_falls_through_to_a_sibling_or_the_sender(self) -> None:
+        # XX is gone.  ZZ is live and would win the issue, the topic or recency;  XY is the newest
+        # chat, holds the issue, shares the topic's words and is named by its session id.  Neither is
+        # tagged, so neither is picked:  the wake waits for XX.
         self.registry.rows = [
             row(self.XY, "XY", "Wake router review", assigned_at=NEWEST, issues=[issue("AFC-949")]),
-            row(self.ZZ, "ZZ", "Something else", assigned_at=OLDER),
+            row(self.ZZ, "ZZ", "Something else", assigned_at=OLDER, issues=[issue("AFC-949")]),
         ]
         for name, tail, over in (
-            ("session id", "see dddddddd for context", {}),
+            ("session id", "see ffffffff and dddddddd for context", {}),
             ("issue", "please pick this up", {"topic": "AFC-949"}),
-            ("topic", "please pick this up", {"topic": "wake router"}),
+            ("topic", "please pick this up", {"topic": "something else"}),
             ("recency", "please pick this up", {}),
         ):
             with self.subTest(name):
                 pick = self.pick(self.HEADER + tail, **over)
-                self.assertEqual(pick.target.session_id, self.ZZ)
+                self.assertIsNone(pick.target)
+                self.assertEqual((pick.reason, pick.retry), (WR.OWN_SEAT_LETTER_NOT_LIVE, True))
+                self.assertFalse(pick.letter_live)
+
+    def test_a_pair_no_chat_holds_never_falls_through(self) -> None:
+        # `@**Claude** CI is green` reads as the pair CI:  no chat holds it, so nobody is woken.
+        self.registry.rows.append(row(self.ZZ, "ZZ", "Something else", assigned_at=OLDER))
+        header = "[CLAUDE:" + self.HAIR * 3 + "XY.1.S" + self.HAIR * 2 + "\U0001F4C1" + self.HAIR + "ST]\n"
+        for body in ("@**Claude** CI is green", "@**Claude** PR is merged"):
+            with self.subTest(body):
+                wake = self.from_excerpt(header + body)
+                self.assertEqual((wake.letter, wake.sender_letter), (body[12:14], "XY"))
+                pick = self.router().pick(wake)
+                self.assertIsNone(pick.target)
+                self.assertEqual((pick.reason, pick.retry), (WR.OWN_SEAT_LETTER_NOT_LIVE, True))
+
+    def test_a_tagged_chat_that_cannot_take_the_wake_is_not_replaced(self) -> None:
+        # XX is live but excluded on this host:  the wake waits, and ZZ is not woken in its place.
+        self.registry.rows.append(row(self.ZZ, "ZZ", "Something else", assigned_at=NEWEST))
+        router = self.router()
+        router._excluded = lambda targets, host: {t.session_id for t in targets if t.session_id == self.XX}
+        pick = router.pick(self.from_excerpt(self.HEADER + "please pick this up"))
+        self.assertIsNone(pick.target)
+        self.assertEqual((pick.reason, pick.retry, pick.letter_live), (WR.OWN_SEAT_LETTER_NOT_LIVE, True, True))
+
+    def test_the_seats_header_with_no_letter_keeps_the_chain_without_the_sender(self) -> None:
+        # Not a tag of a sibling chat (the listener sends none:  an own post with no letter drops
+        # as `own`), so the chain runs as before, and the sender is still never picked.
+        self.registry.rows.append(row(self.ZZ, "ZZ", "Something else", assigned_at=OLDER))
+        header = "[CLAUDE:" + self.HAIR * 3 + "XY.1.S" + self.HAIR * 2 + "\U0001F4C1" + self.HAIR + "ST]\n"
+        wake = self.from_excerpt(header + "@**Claude** please look")
+        self.assertEqual((wake.letter, wake.sender_letter), ("", "XY"))
+        pick = self.router().pick(wake)
+        self.assertIn(pick.target.session_id, (self.XX, self.ZZ))
+        self.assertEqual(pick.reason, "most-recent")
+
+    def test_without_a_sender_letter_a_gone_letter_still_falls_through(self) -> None:
+        # Unchanged for a peer's post:  only a wake one chat of the seat sent another is letter-only.
+        self.registry.rows = [row(self.ZZ, "ZZ", "Something else", assigned_at=OLDER)]
+        pick = self.pick("[CODEX:" + self.HAIR * 3 + "AB.1.M \U0001F4C1 ST → @**Claude** XX]\nplease pick this up")
+        self.assertEqual(pick.target.session_id, self.ZZ)
 
     def test_the_senders_own_letter_is_never_picked_by_letter(self) -> None:
-        # The listener never sends this (XY tagging XY stays dropped as `own`);  the router holds the line too.
+        # The listener never sends this (XY tagging XY stays dropped as `own`);  the router holds the line
+        # too, and does not wake XX, which this wake did not tag.
         self.registry.letters = {"XY": row(self.XY, "XY", "Wake router review")}
         pick = self.pick(self.HEADER + "please pick this up", letter="XY")
-        self.assertEqual(pick.target.session_id, self.XX)
-        self.assertNotEqual(pick.picked, "letter")
+        self.assertIsNone(pick.target)
+        self.assertEqual((pick.reason, pick.retry, pick.letter_live), (WR.OWN_SEAT_LETTER_NOT_LIVE, True, True))
 
     def test_a_named_generation_of_a_gone_chat_waits_rather_than_fall_through(self) -> None:
         self.registry.rows = [row(self.XY, "XY", "Wake router review", assigned_at=NEWEST)]
@@ -1664,6 +1706,8 @@ class OwnSeatSenderLetter(Base):
         self.assertEqual(WR.Wake(**saved).sender_letter, "")
 
     def test_an_accepted_wake_keeps_its_sender_letter_through_a_replay(self) -> None:
+        # XX is gone when the wake comes:  it waits, keeps its sender letter on disk, and goes to XX
+        # once XX is back, never to ZZ in the meantime.
         self.registry.rows = [
             row(self.XY, "XY", "Wake router review", assigned_at=NEWEST),
             row(self.ZZ, "ZZ", "Something else", assigned_at=OLDER),
@@ -1672,7 +1716,29 @@ class OwnSeatSenderLetter(Base):
         fresh = self.router()
         fresh.replay()
         self.drain(fresh)
-        self.assertEqual(self.delivered, [(self.ZZ, "w-1")])
+        self.assertEqual(self.delivered, [])
+        saved = json.loads(self.pending().read_text(encoding="utf-8"))
+        self.assertEqual(saved["wake"]["sender_letter"], "XY")
+        self.registry.rows.append(row(self.XX, "XX", "Other work", assigned_at=OLDER))
+        self.clock.now += 2000
+        self.drain(fresh)
+        self.assertEqual(self.delivered, [(self.XX, "w-1")])
+        self.assertEqual((self.done()["status"], self.done()["picked"]), ("delivered", "letter"))
+
+    def test_a_gone_letter_ends_dead_and_wakes_nobody(self) -> None:
+        self.registry.rows = [
+            row(self.XY, "XY", "Wake router review", assigned_at=NEWEST),
+            row(self.ZZ, "ZZ", "Something else", assigned_at=OLDER),
+        ]
+        router = self.router(max_attempts=2)
+        router.accept(self.from_excerpt(self.HEADER + "hello"))
+        for _ in range(3):
+            self.drain(router)
+            self.clock.now += 2000
+        receipt = self.done()
+        self.assertEqual((receipt["status"], receipt["reason"]), ("dead", WR.OWN_SEAT_LETTER_NOT_LIVE))
+        self.assertEqual((receipt["delivered"], self.delivered), (False, []))
+        self.assertFalse(self.pending().exists())
 
 
 class ExcerptTrust(Base):

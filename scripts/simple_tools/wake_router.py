@@ -52,7 +52,12 @@ of the body, after the header and its mentions;  else `Claude AA,` or `Claude AA
 when the text names no other chat of the seat.  The three plain forms do not read code, an inline
 span or a fenced block, which shows how a chat is written and addresses nobody.  A letter no live
 chat holds falls through the pick as no letter does, but the wake still carries it, and a wake that
-carries a letter is not picked again when its chat is released before delivery (`_released`).
+carries a letter is not picked again when its chat is released before delivery (`_released`).  One
+exception:  a wake one chat of the seat sent to another (its header names a chat of the woken seat,
+`sender_letter`, AFC-949) and that addresses a letter goes by that letter alone.  When no chat that
+can take it holds that letter, it waits for one, within its bounded attempts, and never falls
+through (`OWN_SEAT_LETTER_NOT_LIVE`):  the sender tagged one chat, and any other would be a sibling
+nobody tagged.
 
 A pair and a generation.  A pair may name two live chats, because a chat that took the next
 generation of a pair keeps the pair while the earlier one holds it.  The address is read in the
@@ -364,6 +369,10 @@ UNREADABLE_ROW = "registry-row-unreadable"
 # this wake can go to.  It is neither malformed data nor a definite release, so it keeps its own
 # code and the wake's bounded attempts.
 AMBIGUOUS_LETTER = "letter-ambiguous"
+# A chat of the seat tagged another chat of the seat (AFC-949), and no chat that can take the wake
+# holds the pair it named.  Such a wake goes by its letter alone, so it waits for the pair, within
+# the wake's bounded attempts, and never falls through to a chat nobody tagged.
+OWN_SEAT_LETTER_NOT_LIVE = "own-seat-letter-not-live"
 # The registry has no address or no key on this host:  a deployment fault, and not an outage.
 # It is answered `failed`, so the retry is counted and the wake ends with the code that says so,
 # and the note names the variable that is missing.
@@ -572,8 +581,9 @@ class Wake:
     # The letter of the sending chat, read from a leading header of the woken seat's own
     # (`[CLAUDE: XY.1.S ...]` woken as CLAUDE gives XY), else "".  One chat of a seat may wake a
     # sibling chat by its letter (AFC-949), and that header carries no session fragment, so this is
-    # what keeps the sender from being picked (`_is_sender`).  It stays in the router:  `_envelope`
-    # leaves it off the wire, so an older receiver never sees a field it does not know.
+    # what keeps the sender from being picked (`_is_sender`).  A wake that carries it and addresses a
+    # letter is picked by that letter alone (`OWN_SEAT_LETTER_NOT_LIVE`).  It stays in the router:
+    # `_envelope` leaves it off the wire, so an older receiver never sees a field it does not know.
     sender_letter: str = ""
     linked_by: str = ""  # "reply" when the listener says the letter came from a reply, else ""
     # An exact-origin wake (the review-alert path) names one chat by full session id, with the
@@ -2049,7 +2059,9 @@ class Router:
     ) -> Pick:
         """The rules, in order:  an addressed letter;  a session-id fragment;  a Linear issue;  the
         chat whose title best shares the topic's words;  the optional decider;  recency.  A tie goes
-        to the most recent of the tied, and no step picks the sender's own chat.  A registry that
+        to the most recent of the tied, and no step picks the sender's own chat.  A wake one chat
+        of the seat sent another (`sender_letter`) that addresses a letter goes by that letter
+        alone and waits rather than fall through (`OWN_SEAT_LETTER_NOT_LIVE`).  A registry that
         cannot be read asks for a retry:  it is not "no live chat".  No live chat asks for one too,
         because a chat may register in time.  A chat whose row names another seat is never picked;
         the pick only records that the addressed letter is on one (`letter_other_seat`) and how
@@ -2112,6 +2124,21 @@ class Router:
                 # chat runs.  A chat that cannot take the wake (excluded, or the sender's own)
                 # does not make another chat answer for it.
                 return Pick(reason="no-live-session", retry=True, letter_live=letter_live)
+        if wake.sender_letter and wake.letter and not wake.required_session:
+            # One chat's tag of another chat of its own seat (AFC-949) wakes the chat it named and
+            # nobody else:  the letter step alone.  A pair no chat holds (`@**Claude** CI is
+            # green`, a chat since closed) and a holder that cannot take the wake never fall
+            # through to an issue, a topic or recency, which would wake a sibling nobody tagged.
+            # Like a named generation it waits, bounded, for the pair to be held, and each try asks
+            # the letter step alone again.  A wake with the seat's header and no letter is not such
+            # a tag (the listener sends none:  own posts without one drop as `own`), so it keeps
+            # the chain, with the sender still left out.
+            return Pick(
+                reason=OWN_SEAT_LETTER_NOT_LIVE,
+                retry=True,
+                letter_live=letter_live,
+                letter_other_seat=letter_other_seat,
+            )
         answer = registry_api.call(
             self.env,
             "history",
