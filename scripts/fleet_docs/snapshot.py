@@ -524,7 +524,7 @@ def build_emit(root, output):
     deferred = {}
     total = 0
     for name in sorted(set(classification["added"]) | set(classification["changed"])):
-        record = (classification["added"].get(name) or classification["changed"][name])
+        record = classification["added"].get(name) or classification["changed"][name]
         if total + record["size"] > EMIT_MAX_BYTES:
             deferred[name] = {"sha256": record["sha256"], "size": record["size"]}
             continue
@@ -776,9 +776,7 @@ def write_snapshot(root, manifest, output, base_sha256, mirror=None):
 
 def validate_mirror(value):
     require(isinstance(value, dict), "invalid-mirror-section")
-    require(
-        set(value) <= {"added", "changed", "missing", "preserve"}, "invalid-mirror-section"
-    )
+    require(set(value) <= {"added", "changed", "missing", "preserve"}, "invalid-mirror-section")
     out = {}
     for section in ("added", "changed", "preserve"):
         entries = value.get(section, {})
@@ -804,9 +802,7 @@ def validate_mirror(value):
     for name in missing:
         relative(name)
     out["missing"] = sorted(missing)
-    require(
-        not set(out["added"]) & set(out["changed"]), "mirror-sections-overlap"
-    )
+    require(not set(out["added"]) & set(out["changed"]), "mirror-sections-overlap")
     declared = set(out["added"]) | set(out["changed"])
     # A held path is declared as added/changed AND preserved with the same
     # record: the sender saw the content and chose to keep it in place.
@@ -814,9 +810,7 @@ def validate_mirror(value):
         current = out["added"].get(name) or out["changed"].get(name)
         require(current == record, "mirror-preserve-undeclared")
     require(not declared & set(out["missing"]), "mirror-sections-overlap")
-    require(
-        not set(out["preserve"]) & set(out["missing"]), "mirror-sections-overlap"
-    )
+    require(not set(out["preserve"]) & set(out["missing"]), "mirror-sections-overlap")
     return out
 
 
@@ -880,9 +874,7 @@ def receive(root, source, *, rename=os.rename):
                     or (kept is not None and kept["sha256"] == record["sha256"]),
                     "mirror-adoption-unaccounted",
                 )
-        require(
-            not set(mirror["preserve"]) & set(desired["files"]), "mirror-preserve-conflict"
-        )
+        require(not set(mirror["preserve"]) & set(desired["files"]), "mirror-preserve-conflict")
     if before:
 
         def _desired_history_record(name):

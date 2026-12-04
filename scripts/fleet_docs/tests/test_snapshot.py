@@ -426,8 +426,13 @@ class SnapshotTests(unittest.TestCase):
         self.repo.joinpath("notes.md").write_text("dropped on the mac")
         self.git("add", "notes.md")
         self.git(
-            "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
-            "commit", "-qm", "adopt dropped note",
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            "adopt dropped note",
         )
         self.git("update-ref", "refs/remotes/origin/main", self.git("rev-parse", "HEAD"))
         snapshot.collector().collect(None, self.source, repo_paths=[self.repo])
@@ -445,8 +450,13 @@ class SnapshotTests(unittest.TestCase):
         self.repo.joinpath("README.md").write_text("edited on the mac")
         self.git("add", "README.md")
         self.git(
-            "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
-            "commit", "-qm", "adopt edit",
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            "adopt edit",
         )
         self.git("update-ref", "refs/remotes/origin/main", self.git("rev-parse", "HEAD"))
         snapshot.collector().collect(None, self.source, repo_paths=[self.repo])
@@ -478,7 +488,9 @@ class SnapshotTests(unittest.TestCase):
         )
         self.assertEqual(result["state"], "synced")
         self.assertEqual(result["preserved"], 1)
-        self.assertEqual((self.destination / "Dropped" / "note.md").read_text(), "cannot be filed yet")
+        self.assertEqual(
+            (self.destination / "Dropped" / "note.md").read_text(), "cannot be filed yet"
+        )
 
     def test_mirror_receive_refuses_unaccounted_added_content(self):
         self.apply()
@@ -511,16 +523,12 @@ class SnapshotTests(unittest.TestCase):
         stream.seek(0)
         header = snapshot.json.loads(stream.readline())
         self.assertTrue(header["first_emit"])
-        self.assertEqual(
-            header["added"]["Dropped/note.md"]["size"], len("dropped on the mac")
-        )
+        self.assertEqual(header["added"]["Dropped/note.md"]["size"], len("dropped on the mac"))
         self.assertIn(f"Example/other/{TODAY}-README.md", header["changed"])
         self.assertEqual(header["missing"], [])
         with tarfile.open(fileobj=stream, mode="r|") as archive:
             names = sorted(member.name for member in archive)
-        self.assertEqual(
-            names, ["Dropped/note.md", f"Example/other/{TODAY}-README.md"]
-        )
+        self.assertEqual(names, ["Dropped/note.md", f"Example/other/{TODAY}-README.md"])
         self.assertTrue(snapshot.emit_state_path(self.destination).exists())
         stream = io.BytesIO()
         with snapshot.receiver_lock(self.destination):

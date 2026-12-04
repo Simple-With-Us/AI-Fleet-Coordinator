@@ -1229,11 +1229,7 @@ def _build_manifest(
         "repo": repo.name,
         "source_ref": repo.ref,
         "source_commit": repo.commit,
-        **(
-            {"tombstone_digest": manifest_tombstone_digest}
-            if manifest_tombstone_digest
-            else {}
-        ),
+        **({"tombstone_digest": manifest_tombstone_digest} if manifest_tombstone_digest else {}),
         "catalog_path": "catalog.json",
         "catalog_sha256": _sha256(_json_bytes(catalog)),
         "files": dict(sorted(current.items())),
@@ -1940,9 +1936,7 @@ def collect_repository(
                 continue
             # An adopted peer drop keeps the canonical path; the source document
             # files alongside it instead of overwriting it.
-            entry["layout_path"] = _document_layout_path(
-                path, None, collection_date, used_paths
-            )
+            entry["layout_path"] = _document_layout_path(path, None, collection_date, used_paths)
     for path, entry in layout.items():
         entry["category"] = entry["layout_path"].split("/", 1)[0]
         stem = PurePosixPath(entry["layout_path"]).name

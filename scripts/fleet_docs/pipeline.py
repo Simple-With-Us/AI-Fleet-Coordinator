@@ -434,7 +434,7 @@ def peer_emit(peer, run=run_child):
                     member.isfile() and not member.issparse() and member.name in header["carried"],
                     "unsafe-archive-member",
                 )
-                record = (header["added"].get(member.name) or header["changed"][member.name])
+                record = header["added"].get(member.name) or header["changed"][member.name]
                 snapshot.require(member.size == record["size"], "archive-size-mismatch")
                 data = member.extractfile and archive.extractfile(member).read(
                     snapshot.MAX_FILE_BYTES + 1
@@ -458,11 +458,11 @@ def load_tombstones(state):
     path = Path(state) / TOMBSTONES_NAME
     if not path.exists():
         return {}
-    value = snapshot.parse_bounded_json(
-        snapshot.read_file(path), reason="invalid-docs-tombstones"
-    )
+    value = snapshot.parse_bounded_json(snapshot.read_file(path), reason="invalid-docs-tombstones")
     snapshot.require(
-        isinstance(value, dict) and value.get("schema") == 1 and isinstance(value.get("entries"), list),
+        isinstance(value, dict)
+        and value.get("schema") == 1
+        and isinstance(value.get("entries"), list),
         "invalid-docs-tombstones",
     )
     tombstones = {}
@@ -483,9 +483,7 @@ def save_tombstones(state, tombstones):
     entries = []
     for repo in sorted(tombstones):
         for layout_path, sha256 in sorted(tombstones[repo]):
-            entries.append(
-                {"repo": repo, "layout_path": layout_path, "sha256": sha256, "epoch": 0}
-            )
+            entries.append({"repo": repo, "layout_path": layout_path, "sha256": sha256, "epoch": 0})
     entries = entries[-MAX_TOMBSTONES:]
     snapshot.atomic_write(
         Path(state), TOMBSTONES_NAME, snapshot.canonical({"schema": 1, "entries": entries})

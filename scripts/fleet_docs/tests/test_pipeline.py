@@ -350,8 +350,13 @@ class PipelineTests(unittest.TestCase):
         (repo / "README.md").write_text("# Fixture Repo\n")
         run_git("add", "README.md")
         run_git(
-            "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
-            "commit", "-qm", "fixture",
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            "fixture",
         )
         run_git("update-ref", "refs/remotes/origin/main", run_git("rev-parse", "HEAD"))
         library = code_root / "Docs"
@@ -402,7 +407,7 @@ class PipelineTests(unittest.TestCase):
             )
             self.assertEqual(summary["adopted"], 1)
             self.assertEqual(summary["held"], [])
-            (layout_path, drop), = drops["Fixture-Repo"].items()
+            ((layout_path, drop),) = drops["Fixture-Repo"].items()
             self.assertEqual(drop["content"], b"dropped")
             self.assertEqual(drop["origin"] if "origin" in drop else "drop", "drop")
             self.assertIn("Fixture-Repo/notes.md", mirror["added"])
@@ -410,7 +415,7 @@ class PipelineTests(unittest.TestCase):
             # The collector writes the drop into the library as its own.
             c.collect(None, library, repo_paths=[repo], drops_by_repo=drops)
             snapshot.validate_generated(library)
-            written = list(library.glob(f"Fixture-Repo/*/*-notes.md"))
+            written = list(library.glob("Fixture-Repo/*/*-notes.md"))
             self.assertEqual(len(written), 1)
             self.assertEqual(written[0].read_bytes(), b"dropped")
             manifest = c.parse_existing_manifest(
@@ -423,9 +428,7 @@ class PipelineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             c, repo, run_git, library, state = self._docs_library(tmp)
             existing = next((library / "Fixture-Repo").rglob("*-README.md"))
-            drift = self._emit(
-                added={"Fixture-Repo/copy.md": self._record(existing.read_text())}
-            )
+            drift = self._emit(added={"Fixture-Repo/copy.md": self._record(existing.read_text())})
             mirror, summary, drops, tombstones = pipeline.adopt_peer_drift(
                 library, state, {"peer": "mac"}, [], emit=lambda _peer: drift
             )
@@ -444,9 +447,7 @@ class PipelineTests(unittest.TestCase):
             )
             self.assertEqual(summary["held"], ["Random/note.md"])
             self.assertEqual(drops, {})
-            self.assertEqual(
-                sorted(mirror["preserve"]), ["Fixture-Repo/big.md", "Random/note.md"]
-            )
+            self.assertEqual(sorted(mirror["preserve"]), ["Fixture-Repo/big.md", "Random/note.md"])
 
     def test_adopt_first_emit_never_propagates_deletes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -470,9 +471,7 @@ class PipelineTests(unittest.TestCase):
                 library, state, {"peer": "mac"}, [], emit=lambda _peer: drift
             )
             self.assertEqual(summary["deleted"], 1)
-            c.collect(
-                None, library, repo_paths=[repo], tombstones_by_repo=tombstones
-            )
+            c.collect(None, library, repo_paths=[repo], tombstones_by_repo=tombstones)
             self.assertFalse(existing.exists())
             snapshot.validate_generated(library)
             manifest = c.parse_existing_manifest(
@@ -505,8 +504,13 @@ class PipelineTests(unittest.TestCase):
             (repo / "README.md").write_text("# Fixture Repo\n\nNew revision.\n")
             run_git("add", "README.md")
             run_git(
-                "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
-                "commit", "-qm", "revise",
+                "-c",
+                "user.name=fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "commit",
+                "-qm",
+                "revise",
             )
             run_git("update-ref", "refs/remotes/origin/main", run_git("rev-parse", "HEAD"))
             c.collect(
@@ -556,9 +560,7 @@ class PipelineTests(unittest.TestCase):
                 {"peer": "mac", "actor": "CODEX", "private_docs": [], "remote_sources": []},
                 remote=lambda _cfg, _stage: [],
                 transfer=transfer,
-                adopt=lambda *a, **k: pipeline.adopt_peer_drift(
-                    *a, **k, emit=lambda _peer: drift
-                ),
+                adopt=lambda *a, **k: pipeline.adopt_peer_drift(*a, **k, emit=lambda _peer: drift),
             )
             self.assertEqual(result["state"], "synced")
             self.assertIsNotNone(captured["mirror"])
