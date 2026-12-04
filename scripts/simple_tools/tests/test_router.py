@@ -2,10 +2,12 @@
 muted and followed topics, and the owner rule (owner id AND a human client)."""
 from __future__ import annotations
 
+import importlib
 import unittest
 
 from simple_tools import adapters as A
 from simple_tools import config as C
+from simple_tools import grok_wake, wake_service
 from simple_tools import router as R
 from simple_tools import wake_router as WR
 from simple_tools.live import topic_key
@@ -1038,6 +1040,18 @@ QUOTE_THEN_CODE = (
 INDENTED_QUOTE = "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude** heads up\n- item\n  ```quote\n  @**Claude** XX\n  ```\n"
 #: A quote that names ZZ, then a real tag of XX:  both ends leave the quote out.
 QUOTED_ZZ_THEN_XX = "[CLAUDE: XY.1.S \U0001F4C1ST] update\n> @**Claude** ZZ earlier\n@**Claude** XX please look"
+#: Second review inputs (PR #2854):  XX named only in code, after a bare mention of the seat.  The
+#: router's `uncoded` takes an indented fence (in a list item) and a double-backtick span as code;
+#: the listener's `outside_code` took neither.
+SEE = "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude** see the example:\n"
+INDENTED_FENCE = SEE + "- item\n  ```\n  @**Claude** XX please\n  ```\n"
+DOUBLE_BACKTICK = SEE + "use ``@**Claude** XX`` to address one\n"
+COLUMN_FENCE = SEE + "```\n@**Claude** XX please\n```\n"
+TILDE_FENCE = SEE + "~~~\n@**Claude** XX please\n~~~\n"
+#: GROK's bot is "Grok  (Build)" in the realm;  its wake router reads addresses as "Grok".
+GROK_FULL = "Grok  (Build)"
+GROK_ME = R.SeatIdentity("GROK", 1212597, GROK_FULL, "grok-build-bot@zulip.test")
+GROK_HEADER = "[GROK: AB.1.S \U0001F4C1ST]"
 
 
 def routed(content: str) -> str:
@@ -1152,6 +1166,68 @@ class OwnCrossChatTests(unittest.TestCase):
         self.assertTrue(c.own_cross_chat)
         address = WR.letter_address_of({"excerpt": routed(QUOTED_ZZ_THEN_XX), "seat": "CLAUDE"}, "Claude")[0]
         self.assertEqual(address, "XX")
+
+    def test_a_pair_named_only_in_code_under_either_reading_never_wakes(self) -> None:
+        # Second review, finding 2:  the router's `uncoded` takes an indented fence and a
+        # double-backtick span as code, and the listener's `outside_code` did not, so XX, named only
+        # there, was marked, and the router (whose first address form reads code) woke XX.  The pair
+        # must now be a mention outside code and quotes under both readings.
+        for name, content in (
+            ("an indented fence", INDENTED_FENCE),
+            ("a double-backtick span", DOUBLE_BACKTICK),
+            ("a column-0 fence", COLUMN_FENCE),
+            ("a tilde fence", TILDE_FENCE),
+        ):
+            with self.subTest(name):
+                address = WR.letter_address_of({"excerpt": routed(content), "seat": "CLAUDE"}, "Claude")[0]
+                self.assertEqual(address, "XX", "the router reads the pair from the code")
+                self.assertNotIn("@**Claude** XX", WR.uncoded(routed(content)), "the router's code reading")
+                self.assertEqual(R.own_cross_chat_sender(routed(content), content, ME), "")
+                c, d = R.route(own(content), ME, router_ctx(own_cross_chat_text=routed(content)), [])
+                self.assertFalse(c.own_cross_chat)
+                self.assertEqual((d.seat_inbox, d.wake, d.drop_reason), (False, None, "own"))
+
+    def grok(self, content: str) -> tuple[str, str]:
+        """GROK's own post:  the pair the listener marks as the sender ("" for none), and the letter
+        GROK's wake router reads as the address from the body that would carry it."""
+        excerpt = A.routine_excerpt(content, nonce="0123456789abcdef", message_id=500)[0]
+        body = {"wake_id": "w-1", "seat": "GROK", "message_id": 500, "excerpt": excerpt}
+        marked = R.own_cross_chat_sender(excerpt, content, GROK_ME, body=body)
+        return marked, WR.wake_from_payload(body, grok_wake.MENTION).letter
+
+    def test_grok_reads_the_address_with_its_routers_mention_name(self) -> None:
+        # Second review, finding 1:  the listener read the address with the bot's full name,
+        # "Grok  (Build)", and GROK's router with its platform's mention name, "Grok".  The listener
+        # marked a tag the router read as no address (so it woke nobody), or as another pair named
+        # in plain text (EF, not the CD the post tags).  It now reads with the router's name, so
+        # it marks a post only when the router reads the pair the post visibly tags.
+        tagged = GROK_HEADER + " @**%s** CD please look" % GROK_FULL
+        self.assertEqual(self.grok(tagged), ("", ""))
+        self.assertEqual(self.grok(tagged + "\nGrok EF, can you check too"), ("", "EF"))
+        self.assertEqual(self.grok(tagged + "\nGrok CD, can you check too"), ("AB", "CD"))
+
+    def test_every_routed_seat_reads_the_address_as_its_router_does(self) -> None:
+        # The listener reads an own-seat tag's address with WR.MENTION_NAMES[seat];  each seat's
+        # wake router reads it with its module's MENTION, which its builder hands over as
+        # Platform.mention.  The table must name every seat of the platform table, each with the
+        # module's own name, so both ends read the same pair.
+        self.assertEqual(set(WR.MENTION_NAMES), set(wake_service.BUILDERS))
+        for seat, builder in sorted(wake_service.BUILDERS.items()):
+            with self.subTest(seat=seat):
+                module = importlib.import_module(builder.module)
+                self.assertEqual((module.SEAT, WR.MENTION_NAMES[seat]), (seat, module.MENTION))
+                me = R.SeatIdentity(seat, 77, module.MENTION, "bot@zulip.test")
+                content = "[%s: XY.1.S \U0001F4C1ST] @**%s** XX please look" % (seat, module.MENTION)
+                excerpt = A.routine_excerpt(content, nonce="0123456789abcdef", message_id=500)[0]
+                body = {"wake_id": "w-1", "seat": seat, "message_id": 500, "excerpt": excerpt}
+                self.assertEqual(R.own_cross_chat_sender(excerpt, content, me, body=body), "XY")
+                listener = WR.letter_address_of(body, WR.MENTION_NAMES[seat])[0]
+                wake = WR.wake_from_payload(dict(body, sender_letter="XY"), module.MENTION)
+                self.assertEqual((listener, wake.letter, wake.sender_letter), ("XX", "XX", "XY"))
+        # A seat the router has no platform for never marks a post.
+        stranger = R.SeatIdentity("NOPE", 78, "Nope", "nope-bot@zulip.test")
+        content = "[NOPE: XY.1.S \U0001F4C1ST] @**Nope** XX please look"
+        self.assertEqual(R.own_cross_chat_sender(routed(content), content, stranger), "")
 
     def test_a_tag_the_wake_excerpt_does_not_carry_wakes_nobody(self) -> None:
         # The daemon hands the router the post as the wake router will read it.  A tag that text does

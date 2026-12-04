@@ -1364,6 +1364,24 @@ def _sender_seat(sender_part: str) -> str:
 #: A chat's pair as the `sender_letter` body field carries it:  exactly two capitals.
 SENDER_LETTER_RE = re.compile(r"[A-Z]{2}")
 
+#: Each routed seat's mention name, as its platform module hands it to this router
+#: (`Platform.mention`, the module's `MENTION`):  the name `letter_address_of` reads a wake's
+#: address with.  The listener reads an own-seat tag's address with the same name
+#: (router.own_cross_chat_sender, AFC-949), never with the bot's Zulip full name, which can differ
+#: ("Grok  (Build)" for GROK), so the letter it checks is the letter this router picks by.  A seat
+#: not listed has no name here, and its own posts never wake a sibling.  test_router holds this
+#: table equal to every module of the platform table (wake_service.BUILDERS).
+MENTION_NAMES: dict[str, str] = {
+    "AG": "Antigravity",
+    "CLAUDE": "Claude",
+    "CODEX": "Codex",
+    "GROK": "Grok",
+    "MC": "Muse Code",
+    "MM": "MiniMax",
+    "OPENCODE": "OpenCode",
+    "ZC": "ZCode",
+}
+
 
 def header_sender_letter(sender_part: str, seat: str) -> str:
     """The sending chat's pair when the sender part of a leading header (`split_excerpt`) is the

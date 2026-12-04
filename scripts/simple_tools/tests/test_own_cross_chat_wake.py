@@ -34,7 +34,9 @@ from unittest import mock
 from simple_tools import claude_wake as CW
 from simple_tools import config as C
 from simple_tools import live as L
+from simple_tools import router as R
 from simple_tools import wake_router as WR
+from simple_tools import wakes as W
 from simple_tools.tests.harness import write_rc
 from simple_tools.tests.test_wake_receipts import MENTION, ReceiptHarness, router_seat
 from simple_tools.tests.test_wake_router import (
@@ -479,3 +481,119 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         self.assertEqual(self.routine.received, [])
         failed = [r for r in self.ledger() if r["state"] == "failed"]
         self.assertEqual([(r["trigger_ids"], r["reason"]) for r in failed], [([mid], "own-cross-chat-off")])
+
+    def test_a_pair_named_only_in_code_the_router_reads_as_code_wakes_nobody(self) -> None:
+        # Second review, finding 2:  an indented fence and a double-backtick span are code to the
+        # router's `uncoded` and were not to the listener's own check, so XX, named only there, was
+        # marked, and the router's first address form, which reads code, woke XX.  Both drop.
+        see = "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude** see the example ST-4692:\n"
+        self.assert_own_posts_drop(
+            see + "- item\n  ```\n  @**Claude** XX please\n  ```\n",
+            see + "use ``@**Claude** XX`` to address one\n",
+        )
+
+    def caught_up(self) -> tuple[Any, int, W.Pending, int]:
+        """The seat's own-seat tag, woken once, then rebuilt as a catch-up wake the way _catch_up
+        rebuilds a held one (from its seat-inbox row):  the daemon, the message id, the catch-up,
+        and how many bodies had been POSTed before it.  A catch-up starts only when nothing of the
+        seat waits in the coalescer, so nothing does here."""
+        daemon = self.started()
+        self.routine.script.extend([202, 202, 202])
+        mine = self.fake.add_message(self.fake.me, "simple-tools", "t", XY_TO_XX + BODY)
+        self.pump_until(daemon, lambda: len(self.inbox()) >= 1)
+        self.run_wakes(daemon)
+        self.assertTrue(self.routine.wait_for(1, timeout=10))
+        self.run_wakes(daemon)
+        self.assertEqual(daemon.coalescer.pending, {})
+        caught = daemon._catch_up_pending(
+            daemon.seats["CLAUDE"], {"message_id": mine}, {}, self.clock.time()
+        )
+        self.assertTrue(caught.own_cross_chat)
+        self.assertNotEqual(caught.slot, ("CLAUDE", caught.key), "a slot of its own")
+        return daemon, mine, caught, len(self.routine.received)
+
+    def assert_a_peers_ask_keeps_apart(self, daemon: Any, mine: int, caught: W.Pending, sent: int) -> None:
+        """With the caught-up wake back in the coalescer, a peer's ask in the same topic makes a
+        wake of its own:  each body has its own trigger, and each reaches its own chat."""
+        peer = self.fake.add_message("Codex", "simple-tools", "t", "@**Claude** ZZ please review ST-4692")
+        self.pump_until(daemon, lambda: len(self.inbox()) >= 2)
+        (restored,) = [p for p in daemon.coalescer.pending.values() if p.wake_id == caught.wake_id]
+        self.assertEqual(restored.trigger_ids, [mine])
+        self.run_wakes(daemon)
+        self.assertTrue(self.routine.wait_for(sent + 2, timeout=10), "two wakes")
+        bodies = {b["trigger_ids"][0]: b for b in (r.json() for r in self.routine.received[sent:])}
+        self.assertEqual(sorted(bodies), sorted([mine, peer]))
+        self.assertEqual(bodies[mine]["trigger_ids"], [mine])
+        self.assertEqual(bodies[peer]["trigger_ids"], [peer])
+        self.assertEqual(bodies[mine].get("sender_letter"), "XY")
+        self.assertNotIn("sender_letter", bodies[peer])
+        live = [sender(), sibling(), tagged()]
+        self.assertEqual(self.outcome(bodies[mine], live)[0], [XX])
+        self.assertEqual(self.outcome(bodies[peer], live)[0], [ZZ])
+
+    def test_a_caught_up_own_seat_tag_keeps_its_own_wake_beside_a_peers_ask(self) -> None:
+        # Second review, finding 3:  a catch-up wake (_catch_up_pending) was built with its message
+        # id alone and lost the class, so the worker's drain re-arm, or crash recovery from its
+        # `queued` row, put it in the topic's shared slot.  A peer's ask then merged into it, the
+        # wake was built from the peer's post, ZZ was woken and XX never was.  In production order
+        # (the catch-up is re-armed, then the peer posts), the catch-up now keeps a slot of its own
+        # and both wakes reach their own chats.  This is the drain re-arm, which re-offers the
+        # same pending (finalize, then tick).
+        daemon, mine, caught, sent = self.caught_up()
+        daemon.coalescer.restore(caught)
+        self.assert_a_peers_ask_keeps_apart(daemon, mine, caught, sent)
+
+    def test_a_caught_up_own_seat_tag_keeps_its_own_wake_through_crash_recovery(self) -> None:
+        # The same, through crash recovery:  _catch_up writes the catch-up's `queued` row before
+        # finalize, and a restart rebuilds the wake from that row alone (_recover_ledgers, through
+        # the ledger's recover and Pending.from_view).
+        daemon, mine, caught, sent = self.caught_up()
+        runner = daemon.seats["CLAUDE"]
+        runner.ledger.append(caught.row("queued", self.clock.time()))
+        daemon._recover_ledgers()
+        (restored,) = daemon.coalescer.pending.values()
+        self.assertIsNot(restored, caught)
+        self.assertEqual(restored.wake_id, caught.wake_id)
+        self.assertTrue(restored.own_cross_chat)
+        self.assertEqual(restored.slot, caught.slot)
+        self.assert_a_peers_ask_keeps_apart(daemon, mine, caught, sent)
+
+    def test_a_catch_up_reads_the_class_from_the_held_wake_or_the_seat_inbox(self) -> None:
+        # _catch_up_pending's source is the held wake's ledger row when there is one, else the
+        # message's seat-inbox row, and it takes the class from that source alone.  An own-seat
+        # tag's wake has that one trigger and never merges, so its row carries the flag.
+        daemon = self.started()
+        mine = self.fake.add_message(self.fake.me, "simple-tools", "t", XY_TO_XX + BODY)
+        peer = self.fake.add_message("Codex", "simple-tools", "t2", MENTION)
+        self.pump_until(daemon, lambda: len(self.inbox()) >= 2)
+        runner = daemon.seats["CLAUDE"]
+        now = self.clock.time()
+
+        def caught(message_id: int, views: dict[str, dict[str, Any]]) -> bool:
+            record = {"message_id": message_id, "wake_ids": list(views)}
+            return daemon._catch_up_pending(runner, record, views, now).own_cross_chat
+
+        held = {"channel": "simple-tools", "topic": "t", "type": "stream"}
+        self.assertTrue(caught(mine, {"w-own": {**held, "trigger_ids": [mine], "own_cross_chat": True}}))
+        self.assertFalse(caught(peer, {"w-peer": {**held, "trigger_ids": [peer]}}))
+        self.assertTrue(caught(mine, {}), "the seat-inbox row's class")
+        self.assertFalse(caught(peer, {}))
+
+    def test_a_fault_while_marking_fails_the_wake_closed_and_the_worker_runs_on(self) -> None:
+        # Hardening:  the worker's run_jobs has only try/finally, so a raise while marking an own
+        # post would end the worker thread.  The wake fails closed instead (`own-cross-chat-error`,
+        # nothing sent), and the next wake still runs.
+        daemon = self.started()
+        self.routine.script.append(202)
+        mine = self.fake.add_message(self.fake.me, "simple-tools", "t", XY_TO_XX + BODY)
+        self.pump_until(daemon, lambda: len(self.inbox()) >= 1)
+        self.clock.advance(5)  # the own-seat tag's wake is due first
+        peer = self.fake.add_message("Codex", "simple-tools", "t2", MENTION)
+        self.pump_until(daemon, lambda: len(self.inbox()) >= 2)
+        with mock.patch.object(R, "own_cross_chat_sender", side_effect=RuntimeError("boom")):
+            self.run_wakes(daemon)
+        self.assertTrue(self.routine.wait_for(1, timeout=10), "the next wake still ran")
+        self.assertEqual([r.json()["trigger_ids"] for r in self.routine.received], [[peer]])
+        failed = [r for r in self.ledger() if r["state"] == "failed"]
+        self.assertEqual([(r["trigger_ids"], r["reason"]) for r in failed], [([mine], "own-cross-chat-error")])
+        self.assertEqual([e.get("error") for e in self.log_events("wake-own-cross-chat-error")], ["RuntimeError"])
