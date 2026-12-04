@@ -3180,6 +3180,13 @@ class Daemon:
             # never picks the sender.  A reload that took the seat off the router since the post
             # was routed leaves it no safe way to run, and a lease must never take it either.
             self._drop(runner, pending, "own_cross_chat_unrouted", now)
+            if pending.catch_up and pending.trigger_ids:
+                # Never a catch-up trigger again, as run_routine's refusals mark theirs:  the record
+                # would otherwise be every catch-up's first pick, dropped each time, and keep every
+                # other held-back record from surfacing until it expired.
+                HELD.mark_no_primary(
+                    runner.paths, pending.trigger_ids[-1], "own_cross_chat_unrouted"
+                )
             return
         lease_id = self.takeover(runner, pending)
         if lease_id:
@@ -5781,6 +5788,15 @@ class Daemon:
                 # The routine will never take this trigger (its channel is off the Worker's allowlist):
                 # another catch-up must not be built on it.  It stays held back and listed.
                 HELD.mark_no_primary(runner.paths, pending.trigger_ids[-1], "channel_refused")
+            if router and pending.catch_up and pending.own_cross_chat and pending.trigger_ids:
+                # A held-back own-seat tag is a catch-up trigger at most once (AFC-949).  The router
+                # has stored it and owns its retries from here:  it waits for the tagged chat,
+                # bounded, and ends dead (`own-seat-letter-not-live`) if none takes it.  Its receipt
+                # is read only on the receipt schedule, after the next catch-up is due, so waiting
+                # for it would send the same tag again and keep it the first pick ahead of every
+                # other held-back record.  It stays held back and listed, and surfaces with this
+                # wake if the receipt says delivered.
+                HELD.mark_no_primary(runner.paths, pending.trigger_ids[-1], "own_cross_chat_sent")
             return
         reason = self.scrub(result.error or "not accepted")
         runner.ledger.append(

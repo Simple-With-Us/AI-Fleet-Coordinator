@@ -33,6 +33,7 @@ from unittest import mock
 
 from simple_tools import claude_wake as CW
 from simple_tools import config as C
+from simple_tools import heldback as HELD
 from simple_tools import live as L
 from simple_tools import router as R
 from simple_tools import wake_router as WR
@@ -578,6 +579,101 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         self.assertFalse(caught(peer, {"w-peer": {**held, "trigger_ids": [peer]}}))
         self.assertTrue(caught(mine, {}), "the seat-inbox row's class")
         self.assertFalse(caught(peer, {}))
+
+    def held_peer_then_own(self, daemon: Any) -> tuple[int, int]:
+        """A peer's ask, then an own-seat tag for XX, each held back by a budget as finalize would
+        (`_hold`), so the own-seat tag is the newest record, every catch-up's first pick:  the
+        peer's message id and the own-seat tag's."""
+        runner = daemon.seats["CLAUDE"]
+        ids = []
+        for who, topic, text in (
+            ("Codex", "t2", "@**Claude** ZZ please review ST-4692"),
+            (self.fake.me, "t", XY_TO_XX + BODY),
+        ):
+            ids.append(self.fake.add_message(who, "simple-tools", topic, text))
+            self.pump_until(daemon, lambda n=len(ids): len(self.inbox()) >= n)
+            (pending,) = daemon.coalescer.pending.values()
+            daemon.coalescer.pending.clear()
+            daemon._hold(runner, pending, "wakes_per_hour", self.clock.time())
+        held = {r["message_id"] for r in HELD.load(runner.paths)["records"]}
+        self.assertEqual(held, set(ids))
+        return ids[0], ids[1]
+
+    def catch_up_round(self, daemon: Any) -> None:
+        """One catch-up round, as the daemon runs it:  the held-back upkeep starts a catch-up when
+        one is due (15 minutes after the last one surfaced nothing), and the seat's worker runs it."""
+        self.clock.advance(HELD.CATCH_UP_FIRST_WAIT + 1)
+        daemon.held_tick(daemon.seats["CLAUDE"], self.clock.time())
+        daemon.run_jobs("CLAUDE")
+
+    def no_primary(self, daemon: Any) -> dict[int, Any]:
+        return {
+            r["message_id"]: r.get("no_primary")
+            for r in HELD.load(daemon.seats["CLAUDE"].paths)["records"]
+        }
+
+    def test_a_held_own_seat_tag_the_router_never_delivers_is_caught_up_once(self) -> None:
+        # Final review:  nothing retired a held own-seat tag whose tagged chat is closed.  The router
+        # waits for XX and ends dead (`own-seat-letter-not-live`), so its catch-up surfaced nothing,
+        # the record stayed every catch-up's first pick, and the same tag was sent again each
+        # round while the peer's ask behind it never surfaced until the tag expired.  It is now a
+        # catch-up trigger once:  the router owns its retries from its 202.
+        daemon = self.started()
+        runner = daemon.seats["CLAUDE"]
+        peer, mine = self.held_peer_then_own(daemon)
+        self.routine.script.extend([202, 202])
+        self.catch_up_round(daemon)
+        self.assertTrue(self.routine.wait_for(1, timeout=10))
+        first = self.routine.received[0].json()
+        self.assertEqual((first["trigger_ids"], first.get("sender_letter")), ([mine], "XY"))
+        self.assertEqual(self.outcome(first, [sender(), sibling()])[0], [], "XX is closed:  nobody")
+        self.assertEqual(self.no_primary(daemon), {peer: None, mine: "own_cross_chat_sent"})
+        # The router's dead receipt is read on its own schedule;  it surfaces nothing.
+        self.answer(
+            first["wake_id"],
+            self.receipt(first["wake_id"], status="dead", reason=WR.OWN_SEAT_LETTER_NOT_LIVE, delivered=False),
+        )
+        self.pass_at(daemon, 31)
+        self.assertEqual([r["state"] for r in self.outcomes()], ["undelivered"])
+        self.assertEqual(set(self.no_primary(daemon)), {peer, mine})
+        # The next catch-up is the peer's ask, and its delivered receipt surfaces it.
+        self.catch_up_round(daemon)
+        self.assertTrue(self.routine.wait_for(2, timeout=10), "the peer's ask was never caught up")
+        second = self.routine.received[1].json()
+        self.assertEqual(second["trigger_ids"], [peer])
+        self.assertNotIn("sender_letter", second)
+        self.answer(second["wake_id"], self.receipt(second["wake_id"]))
+        self.pass_at(daemon, 31)
+        self.assertNotIn(peer, self.no_primary(daemon), "the peer's ask surfaced")
+        self.assertEqual(len(self.routine.received), 2, "the own-seat tag was sent once")
+        catch_ups = [e["message_id"] for e in self.log_events("catch-up")]
+        self.assertEqual(catch_ups, [mine, peer])
+        self.assertIs(runner.ledger.wakes()[first["wake_id"]].get("own_cross_chat"), True)
+
+    def test_a_held_own_seat_tag_of_a_seat_moved_off_the_router_is_dropped_once(self) -> None:
+        # Final review:  a catch-up keeps the class (round 4), so a seat moved off the router since
+        # the tag was held drops it in finalize (`own_cross_chat_unrouted`), which did not mark the
+        # record.  It stayed every catch-up's first pick, was dropped and told to the owner each
+        # round, and the peer's ask behind it never surfaced.  It is now dropped once.
+        daemon = self.started()
+        runner = daemon.seats["CLAUDE"]
+        peer, mine = self.held_peer_then_own(daemon)
+        runner.cfg.routine.key_env = "OTHER_ROUTINE_KEY"
+        daemon.env["OTHER_ROUTINE_KEY"] = "k" * 40
+        self.assertFalse(C.routes_to_router(runner.cfg.routine))
+        self.routine.script.append(202)
+        self.catch_up_round(daemon)
+        self.assertEqual(self.routine.received, [])
+        dropped = [r for r in self.ledger() if r["state"] == "dropped"]
+        self.assertEqual([(r["trigger_ids"], r["reason"]) for r in dropped], [([mine], "own_cross_chat_unrouted")])
+        self.assertEqual(self.no_primary(daemon), {peer: None, mine: "own_cross_chat_unrouted"})
+        self.catch_up_round(daemon)
+        self.assertTrue(self.routine.wait_for(1, timeout=10), "the peer's ask was never caught up")
+        self.assertEqual([r.json()["trigger_ids"] for r in self.routine.received], [[peer]])
+        self.assertNotIn(peer, self.no_primary(daemon), "the peer's ask surfaced")
+        dropped = [r for r in self.ledger() if r["state"] == "dropped"]
+        self.assertEqual(len(dropped), 1, "the own-seat tag was dropped once")
+        self.assertEqual([e["message_id"] for e in self.log_events("catch-up")], [mine, peer])
 
     def test_a_fault_while_marking_fails_the_wake_closed_and_the_worker_runs_on(self) -> None:
         # Hardening:  the worker's run_jobs has only try/finally, so a raise while marking an own
