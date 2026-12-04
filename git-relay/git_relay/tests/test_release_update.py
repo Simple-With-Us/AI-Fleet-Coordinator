@@ -60,6 +60,19 @@ class ReleaseUpdateMakeLatest(unittest.TestCase):
         with self.assertRaises(RelayGitHubError):
             handle(c).run("wf_release_update", {"repo": REPO, **BASE, "make_latest": True})
 
+    def test_make_latest_proof_read_error_is_unverifiable_not_refused(self):
+        class RaisingClient(Client):
+            def _call(self, method, path, payload=None, bearer=None, **kwargs):
+                self.calls.append((method, path, payload, bearer))
+                if method == "GET":
+                    raise RelayGitHubError(404, "no latest release")
+                return {"id": 4}
+
+        c = RaisingClient()
+        with self.assertRaises(RelayGitHubError) as caught:
+            handle(c).run("wf_release_update", {"repo": REPO, **BASE, "make_latest": True})
+        self.assertEqual(caught.exception.status, 502)
+
     def test_make_latest_false_sends_false_and_reads_nothing_back(self):
         c = Client({"id": 4})
         handle(c).run("wf_release_update", {"repo": REPO, **BASE, "make_latest": False})
