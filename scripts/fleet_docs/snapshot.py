@@ -354,17 +354,17 @@ def validate_generated(root):
 
 @contextmanager
 def receiver_lock(root):
-    require(root.name == "Generated", "unsafe-generated-root")
+    require(root.name == "Docs", "unsafe-docs-root")
     if not root.parent.exists() and not root.parent.is_symlink():
         grandparent = root.parent.parent
-        require(grandparent.is_dir() and not grandparent.is_symlink(), "unsafe-generated-root")
+        require(grandparent.is_dir() and not grandparent.is_symlink(), "unsafe-docs-root")
         gp_info = grandparent.lstat()
         require(
             gp_info.st_uid == os.getuid() and not gp_info.st_mode & 0o022,
             "unsafe-generated-parent",
         )
         root.parent.mkdir(mode=0o700, exist_ok=True)
-    require(root.parent.is_dir() and not root.parent.is_symlink(), "unsafe-generated-root")
+    require(root.parent.is_dir() and not root.parent.is_symlink(), "unsafe-docs-root")
     parent = root.parent.lstat()
     require(parent.st_uid == os.getuid() and not parent.st_mode & 0o022, "unsafe-generated-parent")
     path = root.parent / ".generated-docs-sync.lock"
@@ -467,8 +467,31 @@ def save_transaction(root, stage, backup, before, after):
     atomic_write(root.parent, transaction_path(root).name, canonical(document))
 
 
+def adopt_legacy_generated_root(root, *, rename=os.rename):
+    """One-time move of a pre-v2 Generated/ receiver library into the Docs root.
+
+    The legacy subtree must validate as a generated library before anything
+    moves. Sibling entries outside Generated (legacy documents awaiting the
+    two-way sync) are left untouched; only a name collision refuses, leaving
+    every byte where it is. Unknown siblings keep receive() failing closed on
+    its own validation until the pull stage adopts them."""
+    legacy = root / "Generated"
+    if not root.is_dir() or root.is_symlink() or not legacy.is_dir() or legacy.is_symlink():
+        return
+    validate_generated(legacy)
+    for entry in sorted(legacy.iterdir()):
+        target = root / entry.name
+        require(not target.exists() and not target.is_symlink(), "legacy-generated-collision")
+    for entry in sorted(legacy.iterdir()):
+        rename(entry, root / entry.name)
+    fsync_directory(root)
+    legacy.rmdir()
+    fsync_directory(root)
+
+
 def recover(root, *, rename=os.rename):
     """Recover only the exact recorded generated-tree transaction, preserving edited output."""
+    adopt_legacy_generated_root(root, rename=rename)
     path = transaction_path(root)
     if not path.exists() and not path.is_symlink():
         return

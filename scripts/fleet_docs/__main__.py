@@ -42,7 +42,7 @@ def main(argv=None):
             parser.error("--mirror-command requires an absolute executable without flags")
         return pipeline.run(command)
     code_root = Path(os.environ.get("FLEET_CODE_ROOT") or Path.home() / "Code").resolve()
-    root = code_root / "Docs/Generated"
+    root = code_root / "Docs"
     try:
         with snapshot.receiver_lock(root):
             snapshot.recover(root)
