@@ -221,6 +221,7 @@ def build(baseline, inputs, destination):
     fsync_directory(destination.parent)
     return manifest
 
+
 CLIENT_FILES = (
     "scripts/simple-git",
     "scripts/git-tools/git",
