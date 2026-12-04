@@ -122,11 +122,15 @@ class FromRepo(unittest.TestCase):
         self.repo.mkdir()
 
         def git(*a):
-            return subprocess.run(
-                ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t", *a],
-                check=True,
-                capture_output=True,
-            ).stdout.decode().strip()
+            return (
+                subprocess.run(
+                    ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                    check=True,
+                    capture_output=True,
+                )
+                .stdout.decode()
+                .strip()
+            )
 
         self.git = git
         git("init", "-q")
@@ -156,7 +160,6 @@ class FromRepo(unittest.TestCase):
         with self.assertRaises(ValueError):
             B.build_from_repo(self.repo, self.commit, self.root / "b")
         self.assertFalse((self.root / "a").exists())
-
 
     def test_a_failed_write_leaves_no_destination_and_a_retry_works(self):
         dest = self.root / "out"
