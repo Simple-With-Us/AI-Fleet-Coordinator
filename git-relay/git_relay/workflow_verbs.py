@@ -4585,7 +4585,12 @@ class WorkflowVerbs(
             raise RelayGitHubError(502, "write outcome unverifiable")
         if make_latest:
             # The PATCH receipt carries no Latest marker;  prove the slot moved.
-            latest = _obj(self._get(f"/repos/{repo}/releases/latest"))
+            # The write already landed, so a failed proof read is an unverifiable
+            # outcome, never a refusal:  convert any upstream error to the 502.
+            try:
+                latest = _obj(self._get(f"/repos/{repo}/releases/latest"))
+            except RelayGitHubError:
+                raise RelayGitHubError(502, "latest outcome unverifiable") from None
             if (
                 not isinstance(latest.get("id"), int)
                 or isinstance(latest.get("id"), bool)
