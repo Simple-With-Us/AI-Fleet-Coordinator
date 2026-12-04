@@ -4,7 +4,7 @@ Two pipelines deploy this repository's Workers, and each Worker belongs to exact
 
 | Worker | Pipeline | Gate |
 | --- | --- | --- |
-| `simple-tools-mcp` | `.github/workflows/worker-deploy.yml` | `WORKER_DEPLOY_ENABLED` and `SIMPLE_TOOLS_MCP_DEPLOY_ENABLED`, both off |
+| `simple-tools-mcp` | `.github/workflows/worker-deploy.yml` | `WORKER_DEPLOY_ENABLED` and `SIMPLE_TOOLS_MCP_DEPLOY_ENABLED`, both `true` since 2026-11-27 |
 | `alert-ingress` | `.github/workflows/alert-workers-deploy.yml` | A reviewed credential qualification receipt, plus the per-commit review gate |
 
 `pr-conflict-watch` was the alert pipeline's second target until it was retired on 2026-11-06 at the owner's request.  It had posted no alert since Oct 21, and its source, its target entry and its Zulip cutover receipt gate were removed.  `alert-ingress` is now the alert pipeline's only target, and the pipeline keeps its multi-target handling for a future one.
@@ -50,7 +50,7 @@ Autonomous deploy-on-merge is approved for all maintained Workers. Activation st
 
 CI reads the service-only MCP canary bearer from Infisical Fleet-OPS prod `/cloudflare` through its dedicated finite read-only service token. No seat bearer is delivered to CI. The canary authenticates on the real MCP route, initializes, lists the single `deploy_canary` tool and calls it for a fixed read-only answer. It grants no seat, upstream, storage or delegation capability. Missing credentials or failed proof block publishing. The same service proof runs before upload and after exact promotion, including no-change runs.
 
-The old live Worker does not implement this service path. Its one-time bootstrap is separate from routine CI: the operator proves existing live MCP through its own working transport, verifies current reviewed main, limits and guard, publishes exactly that main with the reviewed immutable-receipt publisher, then proves the dedicated service canary against the exact100percent live version. Only successful postproof permits arming `WORKER_DEPLOY_ENABLED` and `SIMPLE_TOOLS_MCP_DEPLOY_ENABLED`. Previews remain disabled. An operator preproof does not certify the old live publisher canary path.
+The old live Worker does not implement this service path. Its one-time bootstrap is separate from routine CI: the operator proves existing live MCP through its own working transport, verifies current reviewed main, limits and guard, publishes exactly that main with the reviewed immutable-receipt publisher, then proves the dedicated service canary against the exact100percent live version. Only successful postproof permits arming `WORKER_DEPLOY_ENABLED` and `SIMPLE_TOOLS_MCP_DEPLOY_ENABLED`. Previews remain disabled. An operator preproof does not certify the old live publisher canary path.  That arming is done: both variables were set to `true` on 2026-11-27, the Deploy mapped Workers run 46940971394 succeeded that day with the deploy step green, and the Worker was deployed on 2026-12-02.
 
 Once armed, a deploy waits if the Worker was deployed in the last hour, and the next scheduled run retries, so a burst of merges cannot restart Durable Objects repeatedly. A failed postproof fails the run and leaves the version live for deliberate recovery, never a blind rollback over an external writer. Secret drift remains a separate disabled-by-default gate.
 
