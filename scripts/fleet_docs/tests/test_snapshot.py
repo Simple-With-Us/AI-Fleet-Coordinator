@@ -1,5 +1,6 @@
 """Real collector output through the production snapshot and promotion paths."""
 
+import datetime
 import errno
 import io
 import os
@@ -12,6 +13,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fleet_docs import snapshot
+
+TODAY = datetime.date.today().isoformat()
 
 
 class SnapshotTests(unittest.TestCase):
@@ -108,7 +111,7 @@ class SnapshotTests(unittest.TestCase):
 
     def test_edited_or_unknown_generated_content_is_never_overwritten(self):
         self.apply()
-        path = self.destination / "Example/documents/README.md"
+        path = self.destination / f"Example/other/{TODAY}-README.md"
         path.write_text("unique edited content")
         with snapshot.receiver_lock(self.destination), self.assertRaises(snapshot.Refused):
             snapshot.receive(self.destination, self.payload())
@@ -250,17 +253,17 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(result["state"], "current")
 
     def test_directory_symlink_swap_before_anchor_is_refused(self):
-        documents = self.source / "Example/documents"
+        documents = self.source / "Example/other"
         foreign = self.root / "foreign"
         foreign.mkdir(mode=0o700)
-        (foreign / "README.md").write_text("foreign fixture must not be read")
-        (foreign / "README.md").chmod(0o600)
+        (foreign / f"{TODAY}-README.md").write_text("foreign fixture must not be read")
+        (foreign / f"{TODAY}-README.md").chmod(0o600)
         original = os.open
         swapped = False
 
         def swap(path, flags, *args, **kwargs):
             nonlocal swapped
-            if path == "documents" and "dir_fd" in kwargs and not swapped:
+            if path == "other" and "dir_fd" in kwargs and not swapped:
                 swapped = True
                 documents.rename(documents.with_name("original-documents"))
                 documents.symlink_to(foreign, target_is_directory=True)
@@ -270,29 +273,29 @@ class SnapshotTests(unittest.TestCase):
             patch.object(snapshot.os, "open", side_effect=swap),
             self.assertRaises(snapshot.Refused),
         ):
-            snapshot.read_file(documents / "README.md")
+            snapshot.read_file(documents / f"{TODAY}-README.md")
         self.assertTrue(swapped)
 
     def test_swap_after_directory_anchor_reads_pinned_original_only(self):
-        documents = self.source / "Example/documents"
-        expected = snapshot.read_file(documents / "README.md")
+        documents = self.source / "Example/other"
+        expected = snapshot.read_file(documents / f"{TODAY}-README.md")
         foreign = self.root / "foreign"
         foreign.mkdir(mode=0o700)
-        (foreign / "README.md").write_text("foreign fixture must not be read")
-        (foreign / "README.md").chmod(0o600)
+        (foreign / f"{TODAY}-README.md").write_text("foreign fixture must not be read")
+        (foreign / f"{TODAY}-README.md").chmod(0o600)
         original = os.open
         swapped = False
 
         def swap(path, flags, *args, **kwargs):
             nonlocal swapped
-            if path == "README.md" and "dir_fd" in kwargs and not swapped:
+            if path == f"{TODAY}-README.md" and "dir_fd" in kwargs and not swapped:
                 swapped = True
                 documents.rename(documents.with_name("original-documents"))
                 documents.symlink_to(foreign, target_is_directory=True)
             return original(path, flags, *args, **kwargs)
 
         with patch.object(snapshot.os, "open", side_effect=swap):
-            self.assertEqual(snapshot.read_file(documents / "README.md"), expected)
+            self.assertEqual(snapshot.read_file(documents / f"{TODAY}-README.md"), expected)
         self.assertTrue(swapped)
 
     def test_deep_new_paths_get_private_components(self):

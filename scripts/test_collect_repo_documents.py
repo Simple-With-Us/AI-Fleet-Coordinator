@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import hashlib
 import importlib.util
 import json
@@ -13,6 +14,8 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
+
+TODAY = datetime.date.today().isoformat()
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "collect-repo-documents.py"
@@ -127,36 +130,40 @@ class CollectorTests(unittest.TestCase):
 
         ops = collector.collect(self.code, self.output, check_only=False)
         mirror = self.output / "ExampleRepo"
-        self.assertTrue(any("reports/" in op for op in ops))
+        self.assertTrue(any(".versions/" in op for op in ops))
         self.assertEqual(
-            (mirror / "documents/docs/guide.md").read_text(),
+            (mirror / f"guides/{TODAY}-guide.md").read_text(),
             "Published docs.\n\n[runbook](runbooks/on-call.md) [chart](assets/chart.png) [escape](../../outside.md) [private](private/evidence.jsonl) [malformed](http://[broken)\n",
         )
         self.assertEqual(
-            (mirror / "documents/docs/runbooks/on-call.md").read_text(), "Operational runbook.\n"
+            (mirror / f"runbooks/{TODAY}-on-call.md").read_text(), "Operational runbook.\n"
         )
-        self.assertEqual((mirror / "documents/docs/assets/chart.png").read_bytes(), b"png fixture")
+        self.assertEqual((mirror / f"other/{TODAY}-chart.png").read_bytes(), b"png fixture")
         self.assertEqual(
-            (mirror / "documents/docs/reports/evidence.jsonl").read_text(),
+            (mirror / f"reports/{TODAY}-evidence.jsonl").read_text(),
             '{"result":"verified"}\n',
         )
-        self.assertFalse((mirror / "documents/docs/link.md").exists())
-        self.assertFalse((mirror / "documents/docs/.secrets/internal.md").exists())
-        self.assertFalse((mirror / "documents/.env.production").exists())
-        self.assertEqual(
-            (mirror / "documents/src/README.md").read_text(), "not a root README or docs path"
+        self.assertFalse((mirror / f"other/{TODAY}-link.md").exists())
+        self.assertFalse((mirror / f"other/{TODAY}-internal.md").exists())
+        self.assertFalse((mirror / f"other/{TODAY}-.env.production").exists())
+        self.assertEqual((mirror / f"other/{TODAY}-README.md").read_text(), "# Published README\n")
+        src_readme_key = (
+            f"other/{TODAY}-README-"
+            + hashlib.sha256(b"src/README.md").hexdigest()[:8]
+            + ".md"
         )
-        self.assertFalse((mirror / "documents/docs/private/owner.md").exists())
-        self.assertFalse((mirror / "documents/docs/private-audits/internal.md").exists())
-        self.assertEqual((mirror / "documents/REVIEW.md").read_text(), "Root-level review note")
-        self.assertFalse((mirror / "documents/docs/untracked.md").exists())
+        self.assertEqual((mirror / src_readme_key).read_text(), "not a root README or docs path")
+        self.assertFalse((mirror / f"other/{TODAY}-owner.md").exists())
+        self.assertFalse((mirror / f"audits/{TODAY}-internal.md").exists())
+        self.assertEqual((mirror / f"reviews/{TODAY}-REVIEW.md").read_text(), "Root-level review note")
+        self.assertFalse((mirror / f"other/{TODAY}-untracked.md").exists())
 
         manifest = json.loads((mirror / "manifest.json").read_text())
         self.assertEqual(manifest["source_ref"], "origin/main")
         self.assertEqual(manifest["source_commit"], published)
-        self.assertEqual(manifest["files"]["documents/docs/guide.md"]["source_commit"], published)
+        self.assertEqual(manifest["files"][f"guides/{TODAY}-guide.md"]["source_commit"], published)
         version_key = collector._manifest_version_key(manifest)
-        self.assertTrue((mirror / "reports" / version_key / "README.md").is_file())
+        self.assertTrue((mirror / ".versions" / version_key / "README.md").is_file())
         self.assertEqual(manifest["collection_policy_id"], "human-docs-v3")
         self.assertTrue((mirror / "catalog.json").is_file())
         self.assertIn(
@@ -209,7 +216,7 @@ class CollectorTests(unittest.TestCase):
         old_manifest_bytes = (mirror / "manifest.json").read_bytes()
         old_manifest = json.loads(old_manifest_bytes)
         old_version_key = collector._manifest_version_key(old_manifest)
-        old_report = mirror / "reports" / old_version_key
+        old_report = mirror / ".versions" / old_version_key
         old_versioned_manifest_bytes = (old_report / "manifest.json").read_bytes()
         old_versioned_readme_bytes = (old_report / "README.md").read_bytes()
         old_catalog_bytes = (mirror / "catalog.json").read_bytes()
@@ -269,9 +276,9 @@ class CollectorTests(unittest.TestCase):
         old_immutable = {
             relative: (mirror / relative).read_bytes()
             for relative in (
-                f"reports/{old_key}/manifest.json",
-                f"reports/{old_key}/README.md",
-                f"reports/{old_key}/catalog.json",
+                f".versions/{old_key}/manifest.json",
+                f".versions/{old_key}/README.md",
+                f".versions/{old_key}/catalog.json",
             )
         }
         old_catalog = (mirror / "catalog.json").read_bytes()
@@ -306,7 +313,7 @@ class CollectorTests(unittest.TestCase):
             "owner_repo": "NEW-OWNER/ExampleRepo",
         }
         self.assertNotEqual(new_key, collector._manifest_version_key(case_variant))
-        self.assertEqual(current["catalog_version_path"], f"reports/{new_key}/catalog.json")
+        self.assertEqual(current["catalog_version_path"], f".versions/{new_key}/catalog.json")
         for relative, content in old_immutable.items():
             self.assertEqual((mirror / relative).read_bytes(), content)
 
@@ -548,7 +555,7 @@ class CollectorTests(unittest.TestCase):
 
         mirror = self.output / "ExampleRepo"
         self.assertEqual(
-            (mirror / "documents/docs/guide.md").read_text(), "eligible published guide"
+            (mirror / f"guides/{TODAY}-guide.md").read_text(), "eligible published guide"
         )
         catalog = json.loads((mirror / "catalog.json").read_text())
         excluded = next(row for row in catalog["files"] if row["path"] == "vendor/excluded.md")
@@ -618,14 +625,23 @@ class CollectorTests(unittest.TestCase):
                 "catalog_path",
                 "catalog_sha256",
                 "catalog_version_path",
+                "layout_version",
             }
         }
         legacy["schema_version"] = 1
-        legacy["files"] = {
-            key: value
-            for key, value in current["files"].items()
-            if key in {"documents/README.md", "documents/docs/guide.md"}
-        }
+        legacy["files"] = dict(
+            sorted(
+                {
+                    f"documents/{value['source_path']}": {
+                        k2: v2
+                        for k2, v2 in value.items()
+                        if k2 in {"source_path", "source_commit", "sha256"}
+                    }
+                    for value in current["files"].values()
+                    if value["source_path"] in {"README.md", "docs/guide.md"}
+                }.items()
+            )
+        )
         legacy_readme = collector._legacy_repo_readme(
             collector.RepoInfo(repo.path, "fixture-owner", "ExampleRepo", "origin/main", commit),
             legacy,
@@ -636,12 +652,27 @@ class CollectorTests(unittest.TestCase):
         )
         legacy_bytes = collector._json_bytes(legacy)
         legacy_version = mirror / "reports" / commit
+        migrated_legacy_version = mirror / ".versions" / commit
         legacy_version.mkdir(parents=True, exist_ok=True)
         legacy_version.chmod(0o700)
         (legacy_version / "manifest.json").write_bytes(legacy_bytes)
         (legacy_version / "README.md").write_bytes(legacy_version_readme)
         (legacy_version / "manifest.json").chmod(0o600)
         (legacy_version / "README.md").chmod(0o600)
+        for old_key, record in legacy["files"].items():
+            v2_rel = next(
+                key
+                for key, value in current["files"].items()
+                if value["source_path"] == record["source_path"]
+            )
+            target = mirror / old_key
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((mirror / v2_rel).read_bytes())
+            target.chmod(0o600)
+            parent = target.parent
+            while parent != mirror:
+                parent.chmod(0o700)
+                parent = parent.parent
         manifest_path.write_bytes(legacy_bytes)
         (mirror / "README.md").write_bytes(legacy_readme)
         manifest_path.chmod(0o600)
@@ -652,13 +683,19 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(
             collector._load_previous_manifest(manifest_path, "ExampleRepo")["schema_version"], 2
         )
-        self.assertEqual((legacy_version / "manifest.json").read_bytes(), legacy_bytes)
-        self.assertEqual((legacy_version / "README.md").read_bytes(), legacy_version_readme)
+        self.assertEqual((migrated_legacy_version / "manifest.json").read_bytes(), legacy_bytes)
+        self.assertEqual(
+            (migrated_legacy_version / "README.md").read_bytes(), legacy_version_readme
+        )
+        self.assertFalse((mirror / "reports").exists())
+        self.assertFalse((mirror / "documents").exists())
+        migrated_doc = mirror / f"guides/{TODAY}-guide.md"
+        self.assertEqual(migrated_doc.read_text(), "Guide.\n")
         self.assertNotEqual(
             collector._manifest_version_key(legacy),
             collector._manifest_version_key(new_manifest),
         )
-        new_version = mirror / "reports" / collector._manifest_version_key(new_manifest)
+        new_version = mirror / ".versions" / collector._manifest_version_key(new_manifest)
         self.assertTrue((new_version / "manifest.json").is_file())
         self.assertEqual(new_manifest["collection_policy_id"], "human-docs-v3")
         prior_policy = {**new_manifest, "collection_policy_id": "human-docs-v1"}
@@ -673,7 +710,7 @@ class CollectorTests(unittest.TestCase):
 
         with collector._collection_lock(self.output, exclusive=True):
             transaction = collector._CollectionTransaction(self.output)
-            active_output = self.output / "ExampleRepo/documents/docs/active.md"
+            active_output = self.output / f"ExampleRepo/other/{TODAY}-active.md"
             transaction.write(active_output, b"first writer output", None)
             journal = self.output / collector.COLLECTION_TRANSACTION_DIR / "journal.jsonl"
             active_journal = journal.read_bytes()
@@ -747,7 +784,7 @@ class CollectorTests(unittest.TestCase):
         manifest = json.loads((self.output / "ExampleRepo/manifest.json").read_text())
         report = (
             self.output
-            / "ExampleRepo/reports"
+            / "ExampleRepo/.versions"
             / collector._manifest_version_key(manifest)
             / "README.md"
         )
@@ -771,7 +808,7 @@ class CollectorTests(unittest.TestCase):
         collector.collect_repository(info, direct_output)
         self.assertTrue(
             (
-                self.base / "direct-relative-output/ExampleRepo/documents/docs/reports/report.md"
+                self.base / f"direct-relative-output/ExampleRepo/reports/{TODAY}-report.md"
             ).is_file()
         )
 
@@ -809,25 +846,24 @@ class CollectorTests(unittest.TestCase):
         second.write("docs/second.md", "second")
         second.commit_published()
 
-        collision = self.output / "B-Repo/documents/docs/second.md"
+        collision = self.output / f"B-Repo/other/{TODAY}-second.md"
         collision.parent.mkdir(parents=True)
         self.output.chmod(0o700)
         (self.output / "B-Repo").chmod(0o700)
-        (self.output / "B-Repo/documents").chmod(0o700)
-        (self.output / "B-Repo/documents/docs").chmod(0o700)
+        (self.output / "B-Repo/other").chmod(0o700)
         collision.write_text("owner content")
         collision.chmod(0o600)
 
         with self.assertRaisesRegex(collector.CollectionError, "not collector-owned"):
             collector.collect(self.code, self.output)
-        self.assertFalse((self.output / "A-Repo/documents/docs/first.md").exists())
+        self.assertFalse((self.output / f"A-Repo/other/{TODAY}-first.md").exists())
         self.assertFalse((self.output / collector.COLLECTION_TRANSACTION_DIR).exists())
         self.assertEqual(collision.read_text(), "owner content")
 
         collision.unlink()
         collector.collect(self.code, self.output)
-        self.assertEqual((self.output / "A-Repo/documents/docs/first.md").read_text(), "first")
-        self.assertEqual((self.output / "B-Repo/documents/docs/second.md").read_text(), "second")
+        self.assertEqual((self.output / f"A-Repo/other/{TODAY}-first.md").read_text(), "first")
+        self.assertEqual((self.output / f"B-Repo/other/{TODAY}-second.md").read_text(), "second")
 
     def test_interrupted_multi_file_collection_recovers_without_manual_cleanup(self) -> None:
         repo = self.make_repo()
@@ -853,7 +889,7 @@ class CollectorTests(unittest.TestCase):
         def interrupt_after_document(path: Path, data: bytes, boundary: Path) -> None:
             nonlocal interrupted
             original_write(path, data, boundary)
-            if not interrupted and path == self.output / "ExampleRepo/documents/docs/new.md":
+            if not interrupted and path == self.output / f"ExampleRepo/other/{TODAY}-new.md":
                 interrupted = True
                 raise KeyboardInterrupt("injected process interruption")
 
@@ -871,10 +907,10 @@ class CollectorTests(unittest.TestCase):
             record["target"]: record for record in records if record["kind"] == "write"
         }
         self.assertEqual(
-            before_images["ExampleRepo/documents/docs/guide.md"]["before_sha256"],
+            before_images[f"ExampleRepo/guides/{TODAY}-guide.md"]["before_sha256"],
             hashlib.sha256(b"guide v1").hexdigest(),
         )
-        self.assertFalse(before_images["ExampleRepo/documents/docs/new.md"]["before_exists"])
+        self.assertFalse(before_images[f"ExampleRepo/other/{TODAY}-new.md"]["before_exists"])
         journal_before_check = journal.read_bytes()
         with self.assertRaisesRegex(collector.CollectionError, "--check will not recover"):
             collector.collect(self.code, self.output, check_only=True)
@@ -885,7 +921,7 @@ class CollectorTests(unittest.TestCase):
 
         def observe_rollback(path: Path, data: bytes, boundary: Path) -> None:
             nonlocal restored_guide
-            if path == self.output / "ExampleRepo/documents/docs/guide.md" and data == b"guide v1":
+            if path == self.output / f"ExampleRepo/guides/{TODAY}-guide.md" and data == b"guide v1":
                 restored_guide = True
             original_write(path, data, boundary)
 
@@ -895,10 +931,10 @@ class CollectorTests(unittest.TestCase):
         self.assertFalse(transaction_dir.exists())
         self.assertEqual(private_file.read_text(), "preserve")
         self.assertEqual(
-            (self.output / "ExampleRepo/documents/docs/guide.md").read_text(), "guide v2"
+            (self.output / f"ExampleRepo/guides/{TODAY}-guide.md").read_text(), "guide v2"
         )
         self.assertEqual(
-            (self.output / "ExampleRepo/documents/docs/new.md").read_text(), "new document"
+            (self.output / f"ExampleRepo/other/{TODAY}-new.md").read_text(), "new document"
         )
         self.assertEqual(
             json.loads((self.output / "ExampleRepo/manifest.json").read_text())["source_commit"],
@@ -912,7 +948,7 @@ class CollectorTests(unittest.TestCase):
         repo.write("docs/guide.md", "guide")
         repo.write("docs/reports/report.md", "report")
         repo.commit_published()
-        target = self.output / "ExampleRepo/documents/docs/guide.md"
+        target = self.output / f"ExampleRepo/guides/{TODAY}-guide.md"
         original_write = collector._atomic_write
         interrupted = False
 
@@ -939,7 +975,7 @@ class CollectorTests(unittest.TestCase):
         repo.write("docs/guide.md", "guide")
         repo.write("docs/reports/report.md", "report")
         repo.commit_published()
-        target = self.output / "ExampleRepo/documents/docs/guide.md"
+        target = self.output / f"ExampleRepo/guides/{TODAY}-guide.md"
         original_write = collector._atomic_write
         failed = False
 
@@ -961,7 +997,7 @@ class CollectorTests(unittest.TestCase):
 
     def test_transaction_journal_rejects_before_image_over_limit_without_mutation(self) -> None:
         output = self.base / "journal-cap-output"
-        target = output / "ExampleRepo/documents/docs/large.md"
+        target = output / f"ExampleRepo/other/{TODAY}-large.md"
         collector._atomic_write(target, b"x" * 1024, output)
         transaction = collector._CollectionTransaction(output)
         journal_before = transaction.journal.read_bytes()
@@ -983,13 +1019,13 @@ class CollectorTests(unittest.TestCase):
         self.assertFalse((header_only / collector.COLLECTION_TRANSACTION_DIR).exists())
 
         write_output = self.base / "unterminated-write"
-        target = write_output / "ExampleRepo/documents/docs/existing.md"
+        target = write_output / f"ExampleRepo/other/{TODAY}-existing.md"
         collector._atomic_write(target, b"before", write_output)
         write_txn = collector._CollectionTransaction(write_output)
         before = b"before"
         write_record = {
             "kind": "write",
-            "target": "ExampleRepo/documents/docs/existing.md",
+            "target": f"ExampleRepo/other/{TODAY}-existing.md",
             "before_exists": True,
             "before_sha256": hashlib.sha256(before).hexdigest(),
             "before_base64": collector.base64.b64encode(before).decode("ascii"),
@@ -1002,7 +1038,7 @@ class CollectorTests(unittest.TestCase):
 
         commit_output = self.base / "unterminated-commit"
         commit_txn = collector._CollectionTransaction(commit_output)
-        created = commit_output / "ExampleRepo/documents/docs/new.md"
+        created = commit_output / f"ExampleRepo/other/{TODAY}-new.md"
         commit_txn.write(created, b"after", None)
         commit_txn.journal.write_bytes(
             commit_txn.journal.read_bytes() + collector._json_line({"kind": "commit"}).rstrip(b"\n")
@@ -1045,7 +1081,7 @@ class CollectorTests(unittest.TestCase):
         repo.write("docs/guide.md", "source version one")
         repo.commit_published()
         collector.collect(self.code, self.output)
-        mirrored = self.output / "ExampleRepo/documents/docs/guide.md"
+        mirrored = self.output / f"ExampleRepo/guides/{TODAY}-guide.md"
         mirrored.write_text("private replacement")
 
         with self.assertRaisesRegex(collector.CollectionError, "changed or deleted"):
@@ -1077,24 +1113,23 @@ class CollectorTests(unittest.TestCase):
 
         collector.collect(self.code, self.output)
         mirror = self.output / "ExampleRepo"
-        self.assertEqual((mirror / "documents/docs/old.md").read_text(), "old source")
+        self.assertEqual((mirror / f"other/{TODAY}-old.md").read_text(), "old source")
         manifest = json.loads((mirror / "manifest.json").read_text())
-        self.assertTrue(manifest["files"]["documents/docs/old.md"]["retained"])
+        self.assertTrue(manifest["files"][f"other/{TODAY}-old.md"]["retained"])
         second_manifest = json.loads((mirror / "manifest.json").read_text())
         second_key = collector._manifest_version_key(second_manifest)
-        self.assertTrue((mirror / "reports" / first_key / "README.md").is_file())
-        self.assertTrue((mirror / "reports" / second_key / "README.md").is_file())
+        self.assertTrue((mirror / ".versions" / first_key / "README.md").is_file())
+        self.assertTrue((mirror / ".versions" / second_key / "README.md").is_file())
 
     def test_unowned_collision_and_output_symlink_are_rejected_without_overwrite(self) -> None:
         repo = self.make_repo()
         repo.write("docs/guide.md", "source")
         repo.commit_published()
-        collision = self.output / "ExampleRepo/documents/docs/guide.md"
+        collision = self.output / f"ExampleRepo/guides/{TODAY}-guide.md"
         collision.parent.mkdir(parents=True)
         self.output.chmod(0o700)
         (self.output / "ExampleRepo").chmod(0o700)
-        (self.output / "ExampleRepo/documents").chmod(0o700)
-        (self.output / "ExampleRepo/documents/docs").chmod(0o700)
+        (self.output / "ExampleRepo/guides").chmod(0o700)
         collision.write_text("private content")
         collision.chmod(0o600)
         with self.assertRaisesRegex(collector.CollectionError, "not collector-owned"):
@@ -1113,7 +1148,7 @@ class CollectorTests(unittest.TestCase):
         nested_repo.chmod(0o700)
         external = self.base / "outside"
         external.mkdir()
-        (nested_repo / "documents").symlink_to(external, target_is_directory=True)
+        (nested_repo / "guides").symlink_to(external, target_is_directory=True)
         with self.assertRaisesRegex(collector.CollectionError, "symlink"):
             collector.collect(self.code, nested_output)
         self.assertEqual(list(external.iterdir()), [])
@@ -1167,10 +1202,9 @@ class CollectorTests(unittest.TestCase):
         for directory in (
             self.output,
             self.output / "ExampleRepo",
-            self.output / "ExampleRepo/documents",
-            self.output / "ExampleRepo/documents/docs",
             self.output / "ExampleRepo/reports",
-            self.output / "ExampleRepo/reports" / collector._manifest_version_key(manifest),
+            self.output / "ExampleRepo/.versions",
+            self.output / "ExampleRepo/.versions" / collector._manifest_version_key(manifest),
         ):
             self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700, directory)
         for output in self.output.rglob("*"):
@@ -1248,15 +1282,15 @@ class CollectorTests(unittest.TestCase):
             )
         mirror = output / "Fleet-OPS"
         self.assertEqual(
-            (mirror / "documents/docs/private-audits/2026-10-30-audit.md").read_text(),
+            (mirror / "audits/2026-10-30-audit.md").read_text(),
             "[evidence](evidence.jsonl)",
         )
         self.assertEqual(
-            (mirror / "documents/docs/private-audits/evidence.jsonl").read_text(),
+            (mirror / f"audits/{TODAY}-evidence.jsonl").read_text(),
             '{"private":true}',
         )
-        self.assertFalse((mirror / "documents/docs/private-audits/keys/secret.md").exists())
-        self.assertFalse((mirror / "documents/docs/private-audits/.env").exists())
+        self.assertFalse((mirror / f"audits/{TODAY}-secret.md").exists())
+        self.assertFalse((mirror / f"audits/{TODAY}-.env").exists())
         self.assertEqual(stat.S_IMODE(output.stat().st_mode), 0o700)
         manifest = json.loads((mirror / "manifest.json").read_text())
         self.assertEqual(manifest["private_docs_opt_in"], "fixture-owner/Fleet-OPS")
@@ -1279,7 +1313,7 @@ class CollectorTests(unittest.TestCase):
 
         mirror = output / "Kodus-Config"
         self.assertEqual(
-            (mirror / "documents/docs/rule-curation.md").read_text(), "Private rules guide."
+            (mirror / f"other/{TODAY}-rule-curation.md").read_text(), "Private rules guide."
         )
         manifest = json.loads((mirror / "manifest.json").read_text())
         self.assertEqual(manifest["private_docs_opt_in"], "Simple-With-Us/Kodus-Config")
@@ -1315,9 +1349,9 @@ class CollectorTests(unittest.TestCase):
                 if path.is_file() and not path.is_symlink()
             }
             self.assertTrue(
-                any(path.startswith("documents/docs/private-audits/") for path in before)
+                any(path.startswith("audits/") for path in before)
             )
-            self.assertTrue(any(path.startswith("reports/") for path in before))
+            self.assertTrue(any(path.startswith(".versions/") for path in before))
 
             git(
                 repo.path,
@@ -1376,7 +1410,7 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual(status, 0)
             public_mirror = output / "Selected-Public-Repo"
             self.assertEqual(
-                (public_mirror / "documents/docs/public-guide.md").read_text(),
+                (public_mirror / f"other/{TODAY}-public-guide.md").read_text(),
                 "Selected public documentation.\n",
             )
             after_public_collection = {
@@ -1467,7 +1501,7 @@ class CollectorTests(unittest.TestCase):
                 for path in mirror.rglob("*")
                 if path.is_file()
                 and not path.is_symlink()
-                and "reports/" in path.relative_to(mirror).as_posix()
+                and ".versions/" in path.relative_to(mirror).as_posix()
             }
             self.assertTrue(report_history)
             initial_manifest = json.loads((mirror / "manifest.json").read_text())
@@ -1503,7 +1537,7 @@ class CollectorTests(unittest.TestCase):
             updated_manifest = json.loads((mirror / "manifest.json").read_text())
             self.assertEqual(updated_manifest["source_commit"], updated_commit)
             self.assertEqual(
-                (mirror / "documents/docs/private-audits/evidence.md").read_text(),
+                (mirror / f"audits/{TODAY}-evidence.md").read_text(),
                 "Case-varied private evidence.\n",
             )
             current_report_history = {
@@ -1514,7 +1548,7 @@ class CollectorTests(unittest.TestCase):
                 for path in mirror.rglob("*")
                 if path.is_file()
                 and not path.is_symlink()
-                and "reports/" in path.relative_to(mirror).as_posix()
+                and ".versions/" in path.relative_to(mirror).as_posix()
             }
             for name, snapshot in report_history.items():
                 self.assertEqual(current_report_history[name], snapshot)
@@ -1721,7 +1755,7 @@ class CollectorTests(unittest.TestCase):
         git(repo.path, "update-ref", "refs/remotes/origin/main", newer_commit)
 
         manifest, _ = collector.collect_repository(info, self.output)
-        mirrored = self.output / "ExampleRepo/documents/docs/guide.md"
+        mirrored = self.output / f"ExampleRepo/guides/{TODAY}-guide.md"
         self.assertEqual(mirrored.read_text(), "captured commit content")
         self.assertEqual(manifest["source_commit"], captured_commit)
         self.assertNotEqual(manifest["source_commit"], newer_commit)

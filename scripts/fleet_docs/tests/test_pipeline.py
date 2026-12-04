@@ -329,7 +329,7 @@ class PipelineTests(unittest.TestCase):
             self.assertTrue(
                 (
                     code_root
-                    / "Docs/Fixture-Repo/documents/docs/private-audits/2026-10-30-audit.md"
+                    / "Docs/Fixture-Repo/audits/2026-10-30-audit.md"
                 ).exists()
             )
 
