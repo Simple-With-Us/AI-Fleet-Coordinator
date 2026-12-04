@@ -13,7 +13,7 @@ test('same-path source proof is an exact immutable commit field, not a source-pa
   assert.equal(schema.additionalProperties,false);
   assert.equal(schema.properties.source_commit.pattern,'^[0-9a-f]{40}$');
   assert.ok(validWfV1Args('wf_git_tree_create',args([entry])));
-  for(const change of [{source_commit:'main'},{source_commit:null},{source_path:'different.txt'},{approved:true},{mode:'120000'}]){
+  for(const change of [{source_commit:'main'},{source_commit:null},{source_path:'different.txt'},{approved:true},{mode:'120777'}]){
     assert.equal(validWfV1Args('wf_git_tree_create',args([{...entry,...change}])),false);
   }
 });

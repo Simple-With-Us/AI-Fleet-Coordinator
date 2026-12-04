@@ -448,6 +448,7 @@ test('Git create UTF8 budgets and strict receipt parent sets',()=>{
  assert.ok(!validWfV1Args('wf_git_commit_create',{...args,message:'é'.repeat(16385)}));
  assert.ok(!validWfV1Args('wf_git_commit_create',{...args,parents:['b'.repeat(40),'b'.repeat(40)]}));
  assert.ok(!validWfV1Args('wf_git_blob_create',{repo,text:'é'.repeat(20001)}));
+ assert.equal(validWfV1Args('wf_git_blob_create',{repo,content_b64:'AAEC'}),true);assert.equal(validWfV1Args('wf_git_blob_create',{repo,content_b64:'AAEC',text:'x'}),false);assert.equal(validWfV1Args('wf_git_blob_create',{repo,content_b64:'A*EC'}),false);assert.equal(validWfV1Args('wf_git_blob_create',{repo}),false);assert.equal(validWfV1Args('wf_git_tree_create',{repo,base_tree:'a'.repeat(40),files:[{path:'m',mode:'160000',commit_sha:'b'.repeat(40)}]}),true);assert.equal(validWfV1Args('wf_git_tree_create',{repo,base_tree:'a'.repeat(40),files:[{path:'m',mode:'100644',commit_sha:'b'.repeat(40)}]}),false);
  assert.ok(!validWfV1Response('wf_git_commit_create',{commit:{sha:'a'.repeat(40),tree_sha:'b'.repeat(40),parents:[]}}));
  assert.ok(!validWfV1Response('wf_git_commit_create',{commit:{sha:'a'.repeat(40),tree_sha:'b'.repeat(40),parents:['c'.repeat(40),'c'.repeat(40)]}}));
 });
