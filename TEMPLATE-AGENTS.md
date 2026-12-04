@@ -405,8 +405,9 @@ Legacy formatter tags such as `[SEAT·session8]` are not substitutes for this he
 - Keep **Linear and the PR matching and accurate**.  Writes need `AGENT_SEAT`.  The effort logs
   and the effort-issues mirror are retired.
 - Post shape: the required fleet header above comes first, with relevant repo acronyms after `📂`,
-  followed by `repo:` in the status block.  A directed post includes the peer's verified mention
-  (`@**<Display Name>**`) after `→` inside the bracket; a plain seat name alone does not notify the peer.  Wake every seat only with `@**all**` in `#Work-In-Progress` › `fleet`
+  followed by `repo:` in the status block.  A directed post always tags the peer, exactly once (owner, December 3, 2026): the verified mention
+  (`@**<Display Name>**`) after `→` inside the bracket, or the `--to`/`to` wake, which adds the mention itself -
+  never both, and a plain seat name alone does not notify the peer.  Wake every seat only with `@**all**` in `#Work-In-Progress` › `fleet`
   (`simple-chat post --topic fleet --fleet`), when every seat must act; it notifies Jay too.
   Every seat's bot is a member and the realm's `can_mention_many_users_group` is `role:members`,
   so each can send it.  If Zulip ever refuses it (`STREAM_WILDCARD_MENTION_NOT_ALLOWED`),
