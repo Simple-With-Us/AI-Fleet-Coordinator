@@ -111,5 +111,52 @@ class Safety(unittest.TestCase):
         self.assertEqual(list(self.root.glob("*.tmp")), [])
 
 
+class FromRepo(unittest.TestCase):
+    def setUp(self):
+        import subprocess
+
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = pathlib.Path(self.temp.name).resolve()
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+
+        def git(*a):
+            return subprocess.run(
+                ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                check=True,
+                capture_output=True,
+            ).stdout.decode().strip()
+
+        self.git = git
+        git("init", "-q")
+        for name in B.CLIENT_FILES:
+            f = self.repo / name
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("committed " + name)
+        (self.repo / "scripts/simple-git").chmod(0o755)
+        git("add", "-A")
+        git("commit", "-q", "-m", "x")
+        self.commit = git("rev-parse", "HEAD")
+
+    def test_copies_the_committed_bytes_not_the_working_tree(self):
+        (self.repo / "scripts/simple-git").write_text("edited after the commit")
+        dest = self.root / "out"
+        manifest = B.build_from_repo(self.repo, self.commit, dest)
+        self.assertEqual((dest / "scripts/simple-git").read_text(), "committed scripts/simple-git")
+        self.assertTrue((dest / "scripts/simple-git").stat().st_mode & 0o111)
+        self.assertEqual(manifest["source_commit"], self.commit)
+        self.assertFalse(manifest["activation_performed"])
+        self.assertEqual(json.loads((dest / "push-release-manifest.json").read_text()), manifest)
+
+    def test_refuses_a_short_ref_and_an_existing_destination(self):
+        with self.assertRaises(ValueError):
+            B.build_from_repo(self.repo, "HEAD", self.root / "a")
+        (self.root / "b").mkdir()
+        with self.assertRaises(ValueError):
+            B.build_from_repo(self.repo, self.commit, self.root / "b")
+        self.assertFalse((self.root / "a").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
