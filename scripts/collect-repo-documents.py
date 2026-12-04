@@ -1655,8 +1655,10 @@ def _relocate_layout_v1_files(
     Every recorded file is hash-verified against the v1 manifest and copied to
     its v2 category path; nothing is deleted and no manifest, catalog or README
     is rewritten here - the caller's normal collection writes the new v2
-    manifest (a new version key, since layout_version joins the version key),
-    and the old documents/ tree is removed only after those writes succeed.
+    manifest (a new version key, since layout_version joins the version key).
+    The legacy reports/ version history and the old documents/ tree are moved
+    and removed only after those writes succeed, so an interrupted migration
+    leaves the v1 manifest consistent with the untouched history and tree.
     Returns the previous manifest rekeyed to v2 with per-entry layout metadata.
     """
     migration_date = datetime.date.fromtimestamp(manifest_path.stat().st_mtime).isoformat()
@@ -1684,16 +1686,6 @@ def _relocate_layout_v1_files(
         rekeyed[new_rel] = entry
     previous["files"] = dict(sorted(rekeyed.items()))
     previous["layout_version"] = LAYOUT_VERSION
-    legacy_versions = _safe_output_path(repo_root, LEGACY_VERSIONS_DIR)
-    if legacy_versions.is_dir():
-        target = _safe_output_path(repo_root, VERSIONS_DIR)
-        _ensure_private_directory(target, repo_root, create=True)
-        for entry in sorted(legacy_versions.iterdir()):
-            dest = target / entry.name
-            if dest.exists():
-                raise CollectionError("Version-history migration target already exists")
-            entry.rename(dest)
-        legacy_versions.rmdir()
     return previous
 
 
@@ -1948,10 +1940,28 @@ def collect_repository(
         if migrating_v1:
             import shutil
 
+            legacy_versions = _safe_output_path(repo_root, LEGACY_VERSIONS_DIR)
+            if legacy_versions.is_dir():
+                target = _safe_output_path(repo_root, VERSIONS_DIR)
+                _ensure_private_directory(target, repo_root, create=True)
+                for entry in sorted(legacy_versions.iterdir()):
+                    # Only version-history directories move. v2 layout documents
+                    # copied into the reports/ category stay where they belong.
+                    if not entry.is_dir():
+                        continue
+                    dest = target / entry.name
+                    if dest.exists():
+                        raise CollectionError("Version-history migration target already exists")
+                    entry.rename(dest)
+                try:
+                    legacy_versions.rmdir()
+                except OSError:
+                    # v2 reports-category documents share the folder; it stays.
+                    pass
             legacy_tree = _safe_output_path(repo_root, "documents")
             if legacy_tree.is_dir():
                 shutil.rmtree(legacy_tree)
-                operations.append(f"migrate {repo.name}: documents/ relocated to category layout")
+            operations.append(f"migrate {repo.name}: documents/ relocated to category layout")
     return manifest, operations
 
 

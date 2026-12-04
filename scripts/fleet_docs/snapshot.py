@@ -550,9 +550,22 @@ def receive(root, source, *, rename=os.rename):
         envelope.get("base_sha256") == (before["sha256"] if before else None), "destination-changed"
     )
     if before:
+
+        def _desired_history_record(name):
+            record = desired["files"].get(name)
+            if record is not None:
+                return record
+            parts = Path(name).parts
+            if parts[1] == "reports":
+                # A sender that migrated to the v2 layout moved its history from
+                # reports/ to .versions/; accept the same file at its new path.
+                migrated = str(Path(parts[0], ".versions", *parts[2:]))
+                return desired["files"].get(migrated)
+            return None
+
         require(
             all(
-                desired["files"].get(name) == record
+                _desired_history_record(name) == record
                 for name, record in before["files"].items()
                 if len(Path(name).parts) >= 4 and Path(name).parts[1] in {"reports", ".versions"}
             ),

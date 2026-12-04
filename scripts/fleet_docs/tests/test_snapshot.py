@@ -142,6 +142,22 @@ class SnapshotTests(unittest.TestCase):
         self.assertFalse(list(self.parent.glob(".generated-docs-stage-*")))
         self.assertFalse(snapshot.transaction_path(self.destination).exists())
 
+    def test_v1_receiver_history_accepts_migrated_versions_paths(self):
+        self.apply()
+        # Simulate a pre-migration (v1) receiver: its immutable history lives in
+        # reports/ while the sender now ships the same files under .versions/.
+        for repo_dir in self.destination.iterdir():
+            versions = repo_dir / ".versions"
+            if versions.is_dir():
+                reports = repo_dir / "reports"
+                reports.mkdir()
+                reports.chmod(0o700)
+                for entry in versions.iterdir():
+                    entry.rename(reports / entry.name)
+                versions.rmdir()
+        self.apply()
+        self.assertEqual(snapshot.inventory(self.source), snapshot.inventory(self.destination))
+
     def test_symlink_and_traversal_are_refused(self):
         (self.source / "escape").symlink_to(self.legacy)
         with self.assertRaises(snapshot.Refused):

@@ -148,14 +148,14 @@ class CollectorTests(unittest.TestCase):
         self.assertFalse((mirror / f"other/{TODAY}-.env.production").exists())
         self.assertEqual((mirror / f"other/{TODAY}-README.md").read_text(), "# Published README\n")
         src_readme_key = (
-            f"other/{TODAY}-README-" + hashlib.sha256(b"src/README.md").hexdigest()[:8] + ".md"
+            f"other/{TODAY}-README-"
+            + hashlib.sha256(b"src/README.md").hexdigest()[:8]
+            + ".md"
         )
         self.assertEqual((mirror / src_readme_key).read_text(), "not a root README or docs path")
         self.assertFalse((mirror / f"other/{TODAY}-owner.md").exists())
         self.assertFalse((mirror / f"audits/{TODAY}-internal.md").exists())
-        self.assertEqual(
-            (mirror / f"reviews/{TODAY}-REVIEW.md").read_text(), "Root-level review note"
-        )
+        self.assertEqual((mirror / f"reviews/{TODAY}-REVIEW.md").read_text(), "Root-level review note")
         self.assertFalse((mirror / f"other/{TODAY}-untracked.md").exists())
 
         manifest = json.loads((mirror / "manifest.json").read_text())
@@ -703,6 +703,91 @@ class CollectorTests(unittest.TestCase):
         readme = collector._repo_readme(collector._repo_info(repo.path), prior_policy, catalog)
         self.assertIn("collection policy `human-docs-v1`", readme.decode("utf-8"))
 
+    def test_v1_migration_keeps_reports_category_documents_out_of_versions(self) -> None:
+        repo = self.make_repo()
+        repo.write("README.md", "Root readme.\n")
+        repo.write("docs/report-weekly.md", "Weekly report.\n")
+        commit = repo.commit_published()
+        collector.collect(self.code, self.output)
+
+        mirror = self.output / "ExampleRepo"
+        manifest_path = mirror / "manifest.json"
+        current = json.loads(manifest_path.read_text())
+        legacy = {
+            key: value
+            for key, value in current.items()
+            if key
+            not in {
+                "collection_policy_id",
+                "catalog_policy_id",
+                "catalog_path",
+                "catalog_sha256",
+                "catalog_version_path",
+                "layout_version",
+            }
+        }
+        legacy["schema_version"] = 1
+        legacy["files"] = dict(
+            sorted(
+                {
+                    f"documents/{value['source_path']}": {
+                        k2: v2
+                        for k2, v2 in value.items()
+                        if k2 in {"source_path", "source_commit", "sha256"}
+                    }
+                    for value in current["files"].values()
+                }.items()
+            )
+        )
+        legacy_readme = collector._legacy_repo_readme(
+            collector.RepoInfo(repo.path, "fixture-owner", "ExampleRepo", "origin/main", commit),
+            legacy,
+        )
+        legacy_version_readme = collector._legacy_version_readme(
+            collector.RepoInfo(repo.path, "fixture-owner", "ExampleRepo", "origin/main", commit),
+            legacy,
+        )
+        legacy_bytes = collector._json_bytes(legacy)
+        legacy_version = mirror / "reports" / commit
+        legacy_version.mkdir(parents=True, exist_ok=True)
+        legacy_version.chmod(0o700)
+        (legacy_version / "manifest.json").write_bytes(legacy_bytes)
+        (legacy_version / "README.md").write_bytes(legacy_version_readme)
+        (legacy_version / "manifest.json").chmod(0o600)
+        (legacy_version / "README.md").chmod(0o600)
+        for old_key, record in legacy["files"].items():
+            v2_rel = next(
+                key
+                for key, value in current["files"].items()
+                if value["source_path"] == record["source_path"]
+            )
+            target = mirror / old_key
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((mirror / v2_rel).read_bytes())
+            target.chmod(0o600)
+            parent = target.parent
+            while parent != mirror:
+                parent.chmod(0o700)
+                parent = parent.parent
+        manifest_path.write_bytes(legacy_bytes)
+        (mirror / "README.md").write_bytes(legacy_readme)
+        manifest_path.chmod(0o600)
+        (mirror / "README.md").chmod(0o600)
+        (mirror / "catalog.json").unlink()
+
+        collector.collect_repository(collector._repo_info(repo.path), self.output)
+
+        # The v2 reports-category document stays in reports/; only the legacy
+        # version-history directory moves to .versions/.
+        migrated_doc = mirror / f"reports/{TODAY}-report-weekly.md"
+        self.assertEqual(migrated_doc.read_text(), "Weekly report.\n")
+        self.assertTrue(all(entry.is_dir() for entry in (mirror / ".versions").iterdir()))
+        self.assertEqual(
+            (mirror / ".versions" / commit / "manifest.json").read_bytes(), legacy_bytes
+        )
+        self.assertTrue((mirror / "reports").is_dir())
+        self.assertFalse((mirror / "documents").exists())
+
     def test_second_process_cannot_recover_a_live_writer_transaction(self) -> None:
         repo = self.make_repo()
         repo.write("docs/guide.md", "guide")
@@ -807,7 +892,9 @@ class CollectorTests(unittest.TestCase):
         direct_output = Path(os.path.relpath(self.base / "direct-relative-output", Path.cwd()))
         collector.collect_repository(info, direct_output)
         self.assertTrue(
-            (self.base / f"direct-relative-output/ExampleRepo/reports/{TODAY}-report.md").is_file()
+            (
+                self.base / f"direct-relative-output/ExampleRepo/reports/{TODAY}-report.md"
+            ).is_file()
         )
 
     def test_git_timeout_is_reported_as_a_distinct_collection_error(self) -> None:
@@ -1346,7 +1433,9 @@ class CollectorTests(unittest.TestCase):
                 for path in mirror.rglob("*")
                 if path.is_file() and not path.is_symlink()
             }
-            self.assertTrue(any(path.startswith("audits/") for path in before))
+            self.assertTrue(
+                any(path.startswith("audits/") for path in before)
+            )
             self.assertTrue(any(path.startswith(".versions/") for path in before))
 
             git(
