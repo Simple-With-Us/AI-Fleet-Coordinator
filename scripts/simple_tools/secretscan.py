@@ -142,7 +142,9 @@ _PLACEHOLDER_RUN = re.compile(r"(.)\1{5,}|abcdefgh|01234567|12345678|qwertyui", 
 
 
 def _placeholder(value: str) -> bool:
-    return _PLACEHOLDER_WORDS.search(value) is not None or _PLACEHOLDER_RUN.search(value) is not None
+    return (
+        _PLACEHOLDER_WORDS.search(value) is not None or _PLACEHOLDER_RUN.search(value) is not None
+    )
 
 
 # Only complete, unquoted expressions after a source assignment can be nonliteral.
@@ -381,9 +383,15 @@ def _notify(event: dict) -> None:
     try:
         subprocess.run([cmd], input=json.dumps(event), text=True, timeout=5, check=False)
     except subprocess.TimeoutExpired:
-        print("scan override notify hook timed out after 5 seconds (exit 124 equivalent)", file=sys.stderr)
+        print(
+            "scan override notify hook timed out after 5 seconds (exit 124 equivalent)",
+            file=sys.stderr,
+        )
     except OSError as exc:
-        print(f"scan override notify hook could not run (exit 127 equivalent): {type(exc).__name__}", file=sys.stderr)
+        print(
+            f"scan override notify hook could not run (exit 127 equivalent): {type(exc).__name__}",
+            file=sys.stderr,
+        )
     except subprocess.SubprocessError as exc:
         print(f"scan override notify hook failed: {type(exc).__name__}", file=sys.stderr)
 
@@ -670,8 +678,13 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
             file=sys.stderr,
         )
         _notify(
-            {"kind": "host-override", "repo": repo, "path": path, "sha256": key[2],
-             "granted_by": granted["granted_by"]}
+            {
+                "kind": "host-override",
+                "repo": repo,
+                "path": path,
+                "sha256": key[2],
+                "granted_by": granted["granted_by"],
+            }
         )
         return None
     if key in _REVIEWED_PUBLIC_INTEGRITIES:
@@ -770,7 +783,12 @@ def _locate(text: str, label: str, source_file: bool) -> int | None:
                     continue
             elif label in _PLACEHOLDER_LABELS and _placeholder(match.group().split()[-1]):
                 continue
-            if _ALLOW_MARKER.search(text[text.rfind("\n", 0, max(text.rfind("\n", 0, match.start()), 0)) + 1 : match.end()]):
+            if _ALLOW_MARKER.search(
+                text[
+                    text.rfind("\n", 0, max(text.rfind("\n", 0, match.start()), 0))
+                    + 1 : match.end()
+                ]
+            ):
                 continue
             return text.count("\n", 0, match.start()) + 1
     return None
