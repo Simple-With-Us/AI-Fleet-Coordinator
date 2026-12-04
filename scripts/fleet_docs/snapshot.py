@@ -517,7 +517,8 @@ def classify_library(root):
         else:
             artifact_drift.append(name)
     for name, record in current["files"].items():
-        if name not in expected:
+        # Local-only folders never leave this machine, so a drop there is not drift.
+        if name not in expected and not is_local_only(name):
             added[name] = record
     require(not artifact_drift, "peer-artifact-drift")
     base = hashlib.sha256(canonical(generated)).hexdigest() if generated else None
@@ -977,6 +978,27 @@ def receive(root, source, *, rename=os.rename):
                     preserved.flush()
                     os.fsync(preserved.fileno())
             fsync_directory(stage)
+        # This machine's own local-only folders ride through promotion untouched.
+        local_records = {}
+        for name, record in sorted(((before or {}).get("files") or {}).items()):
+            if not is_local_only(name) or name in desired["files"]:
+                continue
+            data = read_file(root / name, relaxed=True)
+            require(
+                len(data) == record["size"] and hashlib.sha256(data).hexdigest() == record["sha256"],
+                "local-only-changed-during-transfer",
+            )
+            fd = create_file(stage, name)
+            with os.fdopen(fd, "wb") as kept:
+                kept.write(data)
+                kept.flush()
+                os.fsync(kept.fileno())
+            local_records[name] = {"sha256": record["sha256"], "size": record["size"]}
+        if local_records:
+            for directory, _, _ in os.walk(stage, topdown=False):
+                fsync_directory(Path(directory))
+            fsync_directory(stage)
+        after_sha = inventory(stage)["sha256"]
         if mirror is None:
             require(
                 (validate_generated(root)["sha256"] if root.exists() else None)
@@ -989,9 +1011,7 @@ def receive(root, source, *, rename=os.rename):
                 == envelope.get("base_sha256"),
                 "destination-changed-during-transfer",
             )
-        save_transaction(
-            root, stage, backup, before["sha256"] if before else None, desired["sha256"]
-        )
+        save_transaction(root, stage, backup, before["sha256"] if before else None, after_sha)
         if root.exists():
             rename(root, backup)
             fsync_directory(root.parent)
@@ -1006,7 +1026,10 @@ def receive(root, source, *, rename=os.rename):
             raise
         result = inventory(root)
         if mirror is None:
-            require(result["sha256"] == desired["sha256"], "promoted-snapshot-mismatch")
+            require(
+                result["files"] == {**desired["files"], **local_records},
+                "promoted-snapshot-mismatch",
+            )
         else:
             require(
                 all(
@@ -1017,7 +1040,8 @@ def receive(root, source, *, rename=os.rename):
                     result["files"].get(name, {}).get("sha256") == record["sha256"]
                     for name, record in mirror["preserve"].items()
                 )
-                and len(result["files"]) == len(desired["files"]) + len(mirror["preserve"]),
+                and len(result["files"])
+                == len(desired["files"]) + len(mirror["preserve"]) + len(local_records),
                 "promoted-snapshot-mismatch",
             )
         if moved:
@@ -1041,14 +1065,14 @@ def receive(root, source, *, rename=os.rename):
             "files": len(result["files"]),
             "bytes": result["bytes"],
         }
-        if mirror is not None:
+        if mirror is not None or local_records:
             # The sender's receipt contract pins the library manifest; preserved
-            # peer files ride along under the full-root hash.
+            # peer files and local-only folders ride along under the full-root hash.
             receipt.update(
                 sha256=desired["sha256"],
                 files=len(desired["files"]),
                 bytes=desired["bytes"],
-                preserved=len(mirror["preserve"]),
+                preserved=len(mirror["preserve"]) if mirror is not None else 0,
                 root_sha256=result["sha256"],
             )
         return receipt
