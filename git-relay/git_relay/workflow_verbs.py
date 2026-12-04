@@ -7798,7 +7798,14 @@ class WorkflowVerbs(
                 # checks and the workflow gate above apply exactly as for a
                 # write, and the dedupe guard just ran.
                 seen.add(path)
-                entries.append({"path": path, "mode": mode, "type": "blob", "sha": None})
+                entries.append(
+                    {
+                        "path": path,
+                        "mode": mode,
+                        "type": "commit" if mode == "160000" else "blob",
+                        "sha": None,
+                    }
+                )
                 continue
             if sha is not None:
                 # An existing-blob reference still carries the attestation: the

@@ -113,6 +113,13 @@ class Modes(unittest.TestCase):
             [{"path": "vendor/lib", "mode": "160000", "type": "commit", "sha": "c" * 40}],
         )
 
+    def test_submodule_deletion_is_typed_commit(self):
+        out, c = self.run_tree([{"path": "vendor/lib", "mode": "160000", "delete": True}])
+        self.assertEqual(
+            c.calls[0][2]["tree"],
+            [{"path": "vendor/lib", "mode": "160000", "type": "commit", "sha": None}],
+        )
+
     def test_submodule_shape_refusals(self):
         for entry in [
             {"path": "m", "mode": "160000"},
