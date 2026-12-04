@@ -2205,7 +2205,17 @@ def _collect_unlocked(
                 / _manifest_version_key(manifest)
                 / "manifest.json"
             )
-            if _read_existing(old_version) != _read_existing(manifest_path):
+            live_source_only = _json_bytes(
+                {
+                    **manifest,
+                    "files": {
+                        key: record
+                        for key, record in manifest.get("files", {}).items()
+                        if record.get("origin") != "drop"
+                    },
+                }
+            )
+            if _read_existing(old_version) != live_source_only:
                 raise CollectionError(
                     "An existing manifest differs from its immutable versioned copy"
                 )
