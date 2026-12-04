@@ -636,10 +636,18 @@ class PipelineTests(unittest.TestCase):
 
     def test_peer_emit_rejects_malformed_expected_hashes(self):
         header = {
-            "schema": 1, "base_sha256": None, "first_emit": False, "added": {}, "changed": {},
-            "missing": [], "carried": [], "deferred": {}, "expected": {"a/b.md": "nothex"},
+            "schema": 1,
+            "base_sha256": None,
+            "first_emit": False,
+            "added": {},
+            "changed": {},
+            "missing": [],
+            "carried": [],
+            "deferred": {},
+            "expected": {"a/b.md": "nothex"},
         }
         import json as _json
+
         raw = _json.dumps(header).encode() + b"\n"
 
         class Done:

@@ -548,9 +548,7 @@ def adopt_peer_drift(root, state, configuration, batches, *, emit=peer_emit):
         manifests[manifest_path.parent.name] = value
     tombstones = load_tombstones(state)
     known_repos = {name.casefold(): name for name in manifests}
-    desired_hashes = {
-        record["sha256"] for record in snapshot.sync_view(current)["files"].values()
-    }
+    desired_hashes = {record["sha256"] for record in snapshot.sync_view(current)["files"].values()}
     expected = header.get("expected", {})
     conflicts = []
     drops_by_repo = {}
