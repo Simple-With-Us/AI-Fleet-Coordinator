@@ -148,14 +148,14 @@ class CollectorTests(unittest.TestCase):
         self.assertFalse((mirror / f"other/{TODAY}-.env.production").exists())
         self.assertEqual((mirror / f"other/{TODAY}-README.md").read_text(), "# Published README\n")
         src_readme_key = (
-            f"other/{TODAY}-README-"
-            + hashlib.sha256(b"src/README.md").hexdigest()[:8]
-            + ".md"
+            f"other/{TODAY}-README-" + hashlib.sha256(b"src/README.md").hexdigest()[:8] + ".md"
         )
         self.assertEqual((mirror / src_readme_key).read_text(), "not a root README or docs path")
         self.assertFalse((mirror / f"other/{TODAY}-owner.md").exists())
         self.assertFalse((mirror / f"audits/{TODAY}-internal.md").exists())
-        self.assertEqual((mirror / f"reviews/{TODAY}-REVIEW.md").read_text(), "Root-level review note")
+        self.assertEqual(
+            (mirror / f"reviews/{TODAY}-REVIEW.md").read_text(), "Root-level review note"
+        )
         self.assertFalse((mirror / f"other/{TODAY}-untracked.md").exists())
 
         manifest = json.loads((mirror / "manifest.json").read_text())
@@ -807,9 +807,7 @@ class CollectorTests(unittest.TestCase):
         direct_output = Path(os.path.relpath(self.base / "direct-relative-output", Path.cwd()))
         collector.collect_repository(info, direct_output)
         self.assertTrue(
-            (
-                self.base / f"direct-relative-output/ExampleRepo/reports/{TODAY}-report.md"
-            ).is_file()
+            (self.base / f"direct-relative-output/ExampleRepo/reports/{TODAY}-report.md").is_file()
         )
 
     def test_git_timeout_is_reported_as_a_distinct_collection_error(self) -> None:
@@ -1348,9 +1346,7 @@ class CollectorTests(unittest.TestCase):
                 for path in mirror.rglob("*")
                 if path.is_file() and not path.is_symlink()
             }
-            self.assertTrue(
-                any(path.startswith("audits/") for path in before)
-            )
+            self.assertTrue(any(path.startswith("audits/") for path in before))
             self.assertTrue(any(path.startswith(".versions/") for path in before))
 
             git(

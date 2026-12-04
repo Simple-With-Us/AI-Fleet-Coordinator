@@ -61,9 +61,7 @@ def _versions_dir_for(manifest: dict[str, Any]) -> str:
 
 def _document_category(source_path: str) -> str:
     parts = PurePosixPath(source_path).parts
-    category = next(
-        (_report_category(part) for part in parts[:-1] if _report_category(part)), None
-    )
+    category = next((_report_category(part) for part in parts[:-1] if _report_category(part)), None)
     if category is None:
         category = _report_document_kind(PurePosixPath(source_path).stem)
     if category is None:
@@ -85,9 +83,7 @@ def _document_date_prefix(
     match = _LAYOUT_DATE_PREFIX.match(stem)
     if match:
         return match.group(1)
-    if previous_entry is not None and isinstance(
-        previous_entry.get("collected_date"), str
-    ):
+    if previous_entry is not None and isinstance(previous_entry.get("collected_date"), str):
         return previous_entry["collected_date"]
     return collection_date
 
@@ -114,6 +110,8 @@ def _document_layout_path(
         raise CollectionError(f"Document layout collision for {source_path}")
     used_paths.add(candidate)
     return candidate
+
+
 VERIFIED_PRIVATE_DOC_REPOS = {
     "simple-with-us/fleet-ops",
     "simple-with-us/kodus-config",
@@ -1218,7 +1216,9 @@ def _build_manifest(
         manifest["private_docs_opt_in"] = private_docs_opt_in
     if repo.snapshot is not None:
         manifest["source_provenance"] = repo.snapshot.provenance()
-    manifest["catalog_version_path"] = f"{VERSIONS_DIR}/{_manifest_version_key(manifest)}/catalog.json"
+    manifest["catalog_version_path"] = (
+        f"{VERSIONS_DIR}/{_manifest_version_key(manifest)}/catalog.json"
+    )
     return manifest
 
 
@@ -1382,9 +1382,17 @@ def _version_readme(repo: RepoInfo, manifest: dict[str, Any]) -> bytes:
     if not any(not entry.get("retained") for entry in manifest["files"].values()):
         lines.append("- No eligible tracked documents were found.")
     if manifest.get("layout_version") == LAYOUT_VERSION:
-        lines.extend(["", "The corresponding current document copies are in the library's category folders (`../../<category>/`).", ""])
+        lines.extend(
+            [
+                "",
+                "The corresponding current document copies are in the library's category folders (`../../<category>/`).",
+                "",
+            ]
+        )
     else:
-        lines.extend(["", "The corresponding current document copies are in `../../documents/`.", ""])
+        lines.extend(
+            ["", "The corresponding current document copies are in `../../documents/`.", ""]
+        )
     return "\n".join(lines).encode("utf-8")
 
 
@@ -1408,9 +1416,17 @@ def _legacy_version_readme(repo: RepoInfo, manifest: dict[str, Any]) -> bytes:
     if not any(not entry.get("retained") for entry in manifest["files"].values()):
         lines.append("- No eligible tracked documents were found.")
     if manifest.get("layout_version") == LAYOUT_VERSION:
-        lines.extend(["", "The corresponding current document copies are in the library's category folders (`../../<category>/`).", ""])
+        lines.extend(
+            [
+                "",
+                "The corresponding current document copies are in the library's category folders (`../../<category>/`).",
+                "",
+            ]
+        )
     else:
-        lines.extend(["", "The corresponding current document copies are in `../../documents/`.", ""])
+        lines.extend(
+            ["", "The corresponding current document copies are in `../../documents/`.", ""]
+        )
     return "\n".join(lines).encode("utf-8")
 
 
@@ -1462,7 +1478,18 @@ def _report_category(stem: str) -> str | None:
 
 def _report_document_kind(stem: str) -> str | None:
     folded = stem.casefold()
-    for prefix in ("report", "audit", "review", "overview", "rollout", "research", "design", "guide", "runbook", "protocol"):
+    for prefix in (
+        "report",
+        "audit",
+        "review",
+        "overview",
+        "rollout",
+        "research",
+        "design",
+        "guide",
+        "runbook",
+        "protocol",
+    ):
         if folded == prefix or folded.startswith(f"{prefix}-") or folded.startswith(f"{prefix}_"):
             return _report_category(prefix)
     return None
@@ -1638,7 +1665,7 @@ def _relocate_layout_v1_files(
     for old_key, record in previous.get("files", {}).items():
         if not old_key.startswith("documents/") or not _safe_relative(old_key):
             raise CollectionError("Existing manifest contains an unsafe document path")
-        source_path = record.get("source_path", old_key[len("documents/"):])
+        source_path = record.get("source_path", old_key[len("documents/") :])
         new_rel = _document_layout_path(source_path, None, migration_date, used)
         old_file = _safe_output_path(repo_root, old_key)
         data = _read_existing(old_file)
@@ -1992,7 +2019,10 @@ def _collect_unlocked(
                 continue
             manifest = _load_previous_manifest(manifest_path, entry.name)
             old_version = (
-                entry / _versions_dir_for(manifest) / _manifest_version_key(manifest) / "manifest.json"
+                entry
+                / _versions_dir_for(manifest)
+                / _manifest_version_key(manifest)
+                / "manifest.json"
             )
             if _read_existing(old_version) != _read_existing(manifest_path):
                 raise CollectionError(

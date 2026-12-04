@@ -391,7 +391,10 @@ def library_documents(
                     output = relative_path(relative).as_posix()
                     source = relative_path(record["source_path"]).as_posix()
                     v1_ok = output.startswith("documents/") and output == "documents/" + source
-                    v2_ok = isinstance(record.get("layout_path"), str) and output == record["layout_path"]
+                    v2_ok = (
+                        isinstance(record.get("layout_path"), str)
+                        and output == record["layout_path"]
+                    )
                     if not (v1_ok or v2_ok):
                         raise ValueError("invalid-generated-document-path")
                     if Path(source).suffix.casefold() not in HUMAN_SUFFIXES:
