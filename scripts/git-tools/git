@@ -2629,7 +2629,6 @@ before anything is written, so a push that cannot finish does not start:
   - the deletion of a symlink or a submodule (a regular file's deletion is carried)
   - a binary file, or any file that is not UTF-8 text
   - a symlink or a submodule;  any mode other than 100644 and 100755
-  - a workflow path (.github/workflows/...)
   - a file over {PUSH_LARGE_TEXT_BYTES} bytes
   - a root commit (one with no parent) and an octopus merge (more than two parents)
   - a commit message that is blank, not UTF-8 or over {PUSH_MESSAGE_BYTES} bytes
@@ -2892,8 +2891,8 @@ def _push_tree_files(repo: str, repo_dir: str, base_tree: str, tree: str, remote
         if status == "D":
             # A deletion is explicit in the tree verb (delete exactly true, the path's own mode, no text
             # or sha), never inferred from a file missing here.  The checks mirror the write path below:
-            # only a regular file may be deleted, under a path the relay accepts, and a workflow path
-            # follows the same refusal as a workflow write.
+            # only a regular file may be deleted, under a path the relay accepts.  A workflow path is
+            # carried like any file:  the relay mints workflows:write only when the seat ceiling has it.
             if old_mode == "120000":
                 reasons.append(f"{shown} is a symlink (mode 120000);  the relay's tree verb deletes regular files only")
                 continue
@@ -2905,9 +2904,6 @@ def _push_tree_files(repo: str, repo_dir: str, base_tree: str, tree: str, remote
                 continue
             if _PUBLISH_PATH.fullmatch(path) is None:
                 reasons.append(f"{shown} is not a path the relay accepts (letters, digits and . _ / + @ ~ - only)")
-                continue
-            if path in (".github", ".github/workflows") or path.startswith(".github/workflows/"):
-                reasons.append(f"{shown} is a workflow path;  git-object push refuses it (full-file publish uses separate workflow permission checks)")
                 continue
             files.append({"path": path, "mode": old_mode, "delete": True, "size": 0, "wire": 0})
             continue
@@ -2922,9 +2918,6 @@ def _push_tree_files(repo: str, repo_dir: str, base_tree: str, tree: str, remote
             continue
         if _PUBLISH_PATH.fullmatch(path) is None:
             reasons.append(f"{shown} is not a path the relay accepts (letters, digits and . _ / + @ ~ - only)")
-            continue
-        if path in (".github", ".github/workflows") or path.startswith(".github/workflows/"):
-            reasons.append(f"{shown} is a workflow path;  git-object push refuses it (full-file publish uses separate workflow permission checks)")
             continue
         _, out = _local_git(repo_dir, ["cat-file", "-s"], operands=(blob,))
         size = int(out.decode("ascii", "replace").strip() or -1)
@@ -3213,7 +3206,7 @@ def _push_step(what: str, fn, paths: list | None = None, ref: str | None = None)
         elif reason == "bad_request_content_too_large":
             cause = f"the relay's size limit refused {where or 'the content'}"
         elif reason in ("bad_request_workflow_path_permission", "bad_request_invalid_files"):
-            cause = f"the relay refused a path or a file among {where or 'the files'} (it takes no workflow file and no credential-shaped path)"
+            cause = f"the relay refused a path or a file among {where or 'the files'} (a workflow path needs this seat's workflows:write ceiling;  a credential-shaped path is never accepted)"
         elif reason == "bad_request_default_branch_protected":
             cause = "the relay refuses to write the default branch"
         elif reason == "fence_mismatch":
