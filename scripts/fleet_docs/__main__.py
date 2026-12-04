@@ -25,6 +25,10 @@ def main(argv=None):
     commands.add_parser(
         "receive", help="Validate and atomically promote one private snapshot from stdin."
     )
+    commands.add_parser(
+        "emit",
+        help="Classify local drift against the received library and stream it for adoption.",
+    )
     sweep = commands.add_parser(
         "sweep", help="Preserve the authorized Git bootstrap, then refresh and replicate Docs."
     )
@@ -46,6 +50,9 @@ def main(argv=None):
     try:
         with snapshot.receiver_lock(root):
             snapshot.recover(root)
+            if args.command == "emit":
+                snapshot.build_emit(root, sys.stdout.buffer)
+                return 0
             if args.command == "status":
                 value = snapshot.validate_generated(root) if root.exists() else None
                 receipt = (
