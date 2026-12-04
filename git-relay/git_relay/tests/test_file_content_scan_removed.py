@@ -3,6 +3,7 @@ file carrying a token-shaped string must pass the file verbs; non-file text is s
 
 import base64
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -19,14 +20,7 @@ from git_relay.workflow_verbs import Refused, WorkflowVerbs
 
 # The SRI hashes npm writes; base64, 88 chars, mixed case.  The previous scanner called them a
 # Zulip-shaped API key.
-# scan:allow(npm SRI integrity fixture, not a credential)
-SRI = (
-    "sha"
-    + "512-"
-    + "puq+Gf35oI24FeN11LkoUQFqv9uwNeWpxXZi"
-    + "/Ji3rRIoKAzKnxRaZ+Gkj0vKS9ZCiTESfAbCdEfGhIjKlMnOpQrStUvWxYz0123456"
-    + "=="
-)
+SRI = "sha512-" + base64.b64encode(bytes((i * 37 + 11) % 256 for i in range(64))).decode()
 LOCK = json.dumps(
     {"packages": {"node_modules/x": {"version": "1.0.0", "integrity": SRI}}}, indent=2
 )
@@ -50,6 +44,7 @@ class FileContentScanRemoved(unittest.TestCase):
             ],
             capture_output=True,
             text=True,
+            env={**os.environ, "PYTHONPATH": os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))},
         )
         self.assertEqual(out.stdout.strip(), "False", out.stderr)
 
