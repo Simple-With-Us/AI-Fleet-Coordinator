@@ -1194,6 +1194,14 @@ def _build_manifest(
     # at their filed layout paths.
     for layout_path in sorted(drops):
         drop = drops[layout_path]
+        replaced_source = next(
+            (
+                path
+                for path, item in layout.items()
+                if item.get("replaced_by_drop") and item.get("layout_path") == layout_path
+            ),
+            None,
+        )
         current[layout_path] = {
             "source_path": drop["source_path"],
             "layout_path": layout_path,
@@ -1202,6 +1210,7 @@ def _build_manifest(
             "source_commit": repo.commit,
             "sha256": _sha256(drop["content"]),
             "origin": "drop",
+            **({"replaces_source_path": replaced_source} if replaced_source else {}),
         }
     # Retain removed source files so a new collection never destroys a historical copy.
     for path, item in previous.get("files", {}).items():
@@ -1916,6 +1925,12 @@ def collect_repository(
         for entry in previous.get("files", {}).values()
         if isinstance(entry.get("source_path"), str)
     }
+    for entry in previous.get("files", {}).values():
+        replaced = entry.get("replaces_source_path")
+        if isinstance(replaced, str) and replaced not in previous_by_source:
+            # The original source path stays mapped to the layout path its
+            # adopted drop took over, so the tombstone keeps suppressing it.
+            previous_by_source[replaced] = entry
     used_paths = set(previous.get("files", {})) | set(drops)
     collection_date = datetime.date.today().isoformat()
     layout = {
@@ -1933,6 +1948,7 @@ def collect_repository(
             if (entry["layout_path"], _sha256(content[path])) in tombstones:
                 # The peer edited this exact document: its drop replaces the
                 # source at this path and the tombstone suppresses the original.
+                entry["replaced_by_drop"] = True
                 continue
             # An adopted peer drop keeps the canonical path; the source document
             # files alongside it instead of overwriting it.
