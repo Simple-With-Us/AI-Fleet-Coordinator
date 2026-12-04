@@ -218,6 +218,21 @@ def reject_secrets(field: str, value: object) -> None:
 
 MAX_SCAN_DEPTH = 8
 MAX_SCAN_ENTRIES_PER_LEVEL = 64
+# Jay's rule (2026-12-01 01:27 CST, phonemsg-01M8R80NQ7FY1F08F55WSRVKWF): the file-content scanner
+# comes out entirely after one more wrongful block.  A regenerated DealDex package-lock.json was
+# refused as "a Zulip-shaped API key" on its public npm integrity hashes, with no inline override
+# possible in JSON.  File content is no longer scanned here; Gitleaks in CI is the content control.
+# Names, URLs, titles, messages, comments and other non-file text are still checked.
+FILE_CONTENT_SCAN_ENABLED = False
+
+
+def file_content_scan_enabled() -> bool:
+    return FILE_CONTENT_SCAN_ENABLED
+
+
+# Argument names that carry file content on the file and git-object verbs.
+_FILE_CONTENT_KEYS = frozenset({"text", "content_b64"})
+
 MAX_SCAN_NODES = 2000
 MAX_SCAN_BYTES = 256 * 1024
 
@@ -269,6 +284,7 @@ def scan_args(
     _depth: int = 0,
     _budget=None,
     _decoded_elsewhere: bool = False,
+    _file_action: bool = False,
 ) -> None:
     """Refuse a request when any nested string field matches a credential shape.
 
@@ -302,6 +318,18 @@ def scan_args(
         for key, item in value.items():
             child = f"{path}.{key}"
             if (
+                _file_action
+                and not FILE_CONTENT_SCAN_ENABLED
+                and key in _FILE_CONTENT_KEYS
+                and isinstance(item, str)
+            ):
+                # File content is not scanned.  It still counts against both bounds.
+                _budget[0] -= 1
+                _budget[1] -= len(item.encode("utf-8", "replace"))
+                if _budget[0] < 0 or _budget[1] < 0:
+                    raise InputTooComplexError(f"{path}: request exceeds the scan bounds")
+                continue
+            if (
                 _decoded_elsewhere
                 and key == "content_b64"
                 and isinstance(item, str)
@@ -318,7 +346,7 @@ def scan_args(
                 if _budget[0] < 0 or _budget[1] < 0:
                     raise InputTooComplexError(f"{path}: request exceeds the scan bounds")
                 continue
-            scan_args(item, child, _depth + 1, _budget, _decoded_elsewhere)
+            scan_args(item, child, _depth + 1, _budget, _decoded_elsewhere, _file_action)
         return
     if isinstance(value, (list, tuple)):
         if len(value) > MAX_SCAN_ENTRIES_PER_LEVEL:
@@ -326,4 +354,4 @@ def scan_args(
                 f"{path}: more than {MAX_SCAN_ENTRIES_PER_LEVEL} entries at one level"
             )
         for index, item in enumerate(value):
-            scan_args(item, f"{path}[{index}]", _depth + 1, _budget, _decoded_elsewhere)
+            scan_args(item, f"{path}[{index}]", _depth + 1, _budget, _decoded_elsewhere, _file_action)

@@ -561,16 +561,25 @@ class Relay:
                 if action in BINARY_REQUEST_ACTIONS:
                     # The base64 payload gets a larger text budget; the byte scan of the decoded
                     # content happens in the verb.
-                    scan_args(args, _budget=[MAX_SCAN_NODES, MAX_BINARY_REQUEST_BYTES])
+                    scan_args(
+                        args,
+                        _budget=[MAX_SCAN_NODES, MAX_BINARY_REQUEST_BYTES],
+                        _file_action=True,
+                    )
                 elif action in FILE_REQUEST_ACTIONS:
                     # wf_file_put and wf_files_put scan the decoded bytes of each file themselves.
                     scan_args(
                         args,
                         _budget=[MAX_SCAN_NODES, MAX_FILE_REQUEST_BYTES],
                         _decoded_elsewhere=True,
+                        _file_action=True,
                     )
                 elif action in LARGE_TEXT_REQUEST_ACTIONS:
-                    scan_args(args, _budget=[MAX_SCAN_NODES, MAX_LARGE_TEXT_REQUEST_BYTES])
+                    scan_args(
+                        args,
+                        _budget=[MAX_SCAN_NODES, MAX_LARGE_TEXT_REQUEST_BYTES],
+                        _file_action=True,
+                    )
                 elif action in SECRET_PUT_REQUEST_ACTIONS:
                     scan_args(args, _budget=[MAX_SCAN_NODES, MAX_SECRET_PUT_REQUEST_BYTES])
                 else:

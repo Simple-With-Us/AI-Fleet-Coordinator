@@ -277,6 +277,22 @@ class FakeRelay:
 
 
 @unittest.skipUnless(shutil.which("git"), "needs git")
+
+def _enable_file_content_scan(case):
+    """Turn the preserved file-content scanner on for one test (it is off by default)."""
+    patcher = mock.patch.object(G, "_FILE_CONTENT_SCAN", True)
+    patcher.start()
+    case.addCleanup(patcher.stop)
+    G._relay_gate()  # puts the relay package on sys.path, as the client does
+    try:
+        from git_relay import secret_scan as relay_scan
+    except ImportError:
+        return
+    previous = relay_scan.FILE_CONTENT_SCAN_ENABLED
+    relay_scan.FILE_CONTENT_SCAN_ENABLED = True
+    case.addCleanup(setattr, relay_scan, "FILE_CONTENT_SCAN_ENABLED", previous)
+
+
 class PushCase(unittest.TestCase):
     default = "trunk"
 
@@ -801,7 +817,16 @@ class Refusals(PushCase):
         self.assertIsNone(self.relay.head("feature"))
         self.assertEqual(self.relay.named("gr_wf_git_commit_create"), [])
 
+    def test_file_content_is_not_scanned_by_default(self):
+        # A token-shaped file pushes: file content is no longer scanned (Gitleaks in CI is the control).
+        self.assertIs(G._FILE_CONTENT_SCAN, False)
+        self.write("deploy/env.txt", "TOKEN=" + "ghp_" + "a1b2c3d4" * 5 + "\n")
+        self.commit("Add an env file")
+        code, _out, err = self.push()
+        self.assertEqual((code, err), (0, ""))
+
     def test_the_client_secret_scan_refuses_by_path_before_any_write(self):
+        _enable_file_content_scan(self)
         token = (
             "ghp_" + "a1b2c3d4" * 5
         )  # assembled here so that this file holds no token-shaped literal
@@ -1474,6 +1499,11 @@ class FileAwareContentScan(PushCase):
     relay would admit;  every loaded credential and every dedicated shape
     still refuses.
     """
+
+    def setUp(self):
+        super().setUp()
+        # These pin the preserved scanner code, which is off by default.
+        _enable_file_content_scan(self)
 
     def test_a_source_expression_in_a_source_file_is_pushed_not_refused(self):
         # The snippet is assembled here so this file holds no assignment the

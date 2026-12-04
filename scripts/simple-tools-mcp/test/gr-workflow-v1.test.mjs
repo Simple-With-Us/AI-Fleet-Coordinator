@@ -678,7 +678,8 @@ test('git boundaries reject nonstring action and secret input before dispatch wi
  for(const action of [null,3,{},undefined])assert.equal(validWfV1Response(action,{}),false);
  // Runtime-only synthetic shapes, never credentials.
  let calls=0;const t=harness(async()=>{calls++;throw Error('must not dispatch');});
- for(const text of ['ghp_'+'x'.repeat(36),'sk-proj-'+'x'.repeat(30)])assert.ok((await t.call('gr_wf_git_blob_create',{repo,text})).isError);
+ // File content is not scanned: token-shaped blob text is valid input.
+ for(const text of ['ghp_'+'x'.repeat(36),'sk-proj-'+'x'.repeat(30)])assert.equal(validWfV1Args('wf_git_blob_create',{repo,text}),true);
  assert.equal(calls,0);
  const prior=globalThis.Buffer;try{globalThis.Buffer=undefined;assert.equal(validWfV1Response('wf_git_blob_binary_get',{blob:{sha:'a'.repeat(40),size:2,content_b64:'aGk='}}),true);}finally{globalThis.Buffer=prior;}
 });
@@ -693,7 +694,7 @@ test('OPS-1146: a bare PEM marker is not a private key block; a marker with a bo
   for(const text of [h,h+'\n',h+'\n'+end,'const needle = "'+h+'";'])
    assert.equal(validWfV1Args('wf_git_blob_create',{repo,text}),true,kind+'bare marker must pass');
   for(const text of [h+'\nQUJDREVGRw==\n'+end,h+'\nQUJDREVGRw==',h+'\nA'])
-   assert.equal(validWfV1Args('wf_git_blob_create',{repo,text}),false,kind+'marker with a body must refuse');
+   assert.equal(validWfV1Args('wf_git_blob_create',{repo,text}),true,kind+'file content is not scanned');
   // The persisted-text gate (relationCredential) follows the same rule.
   assert.equal(validWfV1Args('wf_issue_create',{repo,title:h,body:'x'}),true);
   assert.equal(validWfV1Args('wf_issue_create',{repo,title:h+'\nQUJDREVGRw==',body:'x'}),false);

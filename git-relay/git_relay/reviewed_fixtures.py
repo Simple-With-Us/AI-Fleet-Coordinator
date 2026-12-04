@@ -32,6 +32,10 @@ def unreviewed_file_secret(
     result for exact reviewed files; other dedicated shapes and all loaded
     values remain absolute, including the find_secret check below.
     """
+    from .secret_scan import file_content_scan_enabled
+
+    if not file_content_scan_enabled():
+        return None
     text = raw.decode("utf-8", "replace")
     for value in known:
         if value and value in text:
