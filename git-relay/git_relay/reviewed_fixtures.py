@@ -32,10 +32,15 @@ def unreviewed_file_secret(
     result for exact reviewed files; other dedicated shapes and all loaded
     values remain absolute, including the find_secret check below.
     """
+    from .secret_scan import file_content_scan_enabled
+
     text = raw.decode("utf-8", "replace")
+    # An exact loaded value (our own bearer or a loaded seat credential) always refuses.  No pattern.
     for value in known:
         if value and value in text:
             return "a loaded credential"
+    if not file_content_scan_enabled():
+        return None
     if (repo, path, sha256(raw).hexdigest()) in _REVIEWED_FIXTURES:
         # A whole-file attestation admits these exact bytes, and the
         # provider-key guard stays absolute:  no registry entry excuses a

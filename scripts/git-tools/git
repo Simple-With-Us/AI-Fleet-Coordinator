@@ -825,6 +825,12 @@ def _relay_gate():
     return None
 
 
+# File content is not scanned (Jay's rule, phonemsg-01M8R80NQ7FY1F08F55WSRVKWF: one more wrongful block and
+# the file-content scanner comes out; a regenerated package-lock.json was refused on its npm integrity hashes).
+# Commit messages are still scanned.  Gitleaks in CI is the content control.
+_FILE_CONTENT_SCAN = False
+
+
 def _file_gate(repo: str, path: str, text: str, known: list) -> str | None:
     """Whether this file's content may be written, read the way the relay reads it.
 
@@ -834,6 +840,8 @@ def _file_gate(repo: str, path: str, text: str, known: list) -> str | None:
     publication gate decides when the relay package is importable, and the
     shared scanner's file-aware gate decides otherwise.
     """
+    if not _FILE_CONTENT_SCAN:
+        return None
     scanner = _scanner()
     provider = getattr(scanner, "provider_token_text", None)
     if callable(provider) and provider(text):

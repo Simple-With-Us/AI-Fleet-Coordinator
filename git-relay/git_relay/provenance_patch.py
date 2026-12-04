@@ -68,23 +68,29 @@ def apply_patch(base: bytes, edits: list[dict], known=()) -> bytes:
     base.decode("utf-8", "strict")
     scanner = _scanner()
     base_text = base.decode("utf-8", "strict")
+    from .secret_scan import file_content_scan_enabled
+
+    scanning = file_content_scan_enabled()
     if any(value and value in base_text for value in known):
         raise ValueError("loaded credential in base")
     with _quiet(scanner):
-        for label, pattern in scanner._PATTERNS:
+        for label, pattern in scanner._PATTERNS if scanning else ():
             if label not in GENERIC and _unallowed(scanner, base_text, pattern, label):
                 raise ValueError("dedicated credential in base")
         if any(
             scanner._zulip_shaped(m.group())
             and not scanner._allowed(base_text, m.start(), "a Zulip-shaped API key")
-            for m in scanner._ZULIP_SHAPED.finditer(base_text)
+            for m in (scanner._ZULIP_SHAPED.finditer(base_text) if scanning else ())
         ):
             raise ValueError("credential-shaped base")
     for edit in edits:
         if (
             isinstance(edit, dict)
             and isinstance(edit.get("text"), str)
-            and scanner.scan(edit["text"], known=known) is not None
+            and (
+                any(value and value in edit["text"] for value in known)
+                or (scanning and scanner.scan(edit["text"], known=known) is not None)
+            )
         ):
             raise ValueError("credential-shaped inserted text")
     output = bytearray()
@@ -122,6 +128,8 @@ def apply_patch(base: bytes, edits: list[dict], known=()) -> bytes:
     text = result.decode("utf-8", "strict")
     if any(value and value in text for value in known):
         raise ValueError("loaded credential")
+    if not scanning:
+        return result
     # One linear UTF-8 offset table, reused for every match.
     offsets = array("i", [0])
     for char in text:
