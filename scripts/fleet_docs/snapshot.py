@@ -985,7 +985,8 @@ def receive(root, source, *, rename=os.rename):
                 continue
             data = read_file(root / name, relaxed=True)
             require(
-                len(data) == record["size"] and hashlib.sha256(data).hexdigest() == record["sha256"],
+                len(data) == record["size"]
+                and hashlib.sha256(data).hexdigest() == record["sha256"],
                 "local-only-changed-during-transfer",
             )
             fd = create_file(stage, name)
