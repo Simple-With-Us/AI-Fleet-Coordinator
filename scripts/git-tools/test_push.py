@@ -1498,7 +1498,9 @@ class FileAwareContentScan(PushCase):
         self.commit("Add a source file")
         code, out, err = self.push()
         self.assertEqual(code, G.EXIT_USAGE)
-        self.assertIn("'ios/Sources/CompanionCore/Sample.swift' was flagged by the secret scan", err)
+        self.assertIn(
+            "'ios/Sources/CompanionCore/Sample.swift' was flagged by the secret scan", err
+        )
         self.assertNotIn(token, out + err)
         self.assert_nothing_written()
 
