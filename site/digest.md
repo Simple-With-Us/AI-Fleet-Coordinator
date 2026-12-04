@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-04 15:31 CST · timezone America/Chicago_
+_Generated 2026-12-04 16:05 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,10 +11,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-04
 
-*41 PRs merged · 10 issues opened · 11 issues closed*
+*42 PRs merged · 17 issues opened · 11 issues closed*
 
 ### Merged PRs
 
+- **AFC** [#2784](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2784): [ROB] Register homebrew-tap in fleet-apps.json _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2861](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2861): Docs mirror: two-way Mac pull + true-mirror deletes (PR 3) _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2863](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2863): AFC-929: merge-bot approval for unattributed-changes ruleset _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2864](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2864): Emit guide-text.js one source line per line so Kody can review its diffs _(by jaywedgeworth22)_
@@ -83,6 +84,13 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **FL** `Muse Code` [FL-91](https://linear.app/simple-with-us/issue/FL-91/fleet-mode-audit-and-fix-sweep-across-web-backend-and-ios): Fleet-mode audit and fix sweep across web, backend, and iOS
 - **HH** `Muse Code` [HH-263](https://linear.app/simple-with-us/issue/HH-263/critical-analysis-and-non-controversial-improvements-across-mac-iphone): Critical Analysis and Non-Controversial Improvements Across Mac, iPhone, and Server
 - **ST** `Z Code` [ST-4723](https://linear.app/simple-with-us/issue/ST-4723/socratictradezc-app-wide-audit-and-improvement-wave-backend-web-ios): App-wide audit and improvement wave (backend, web, iOS)
+- **ST** `Z Code` [ST-4724](https://linear.app/simple-with-us/issue/ST-4724/socratictradezc-audit-wave-public-auth-and-admin-web-fixes): Audit wave: public, auth and admin web fixes
+- **ST** `Z Code` [ST-4725](https://linear.app/simple-with-us/issue/ST-4725/socratictradezc-audit-wave-console-web-fixes): Audit wave: console web fixes
+- **ST** `Z Code` [ST-4726](https://linear.app/simple-with-us/issue/ST-4726/socratictradezc-audit-wave-data-and-llm-pipeline-fixes): Audit wave: data and LLM pipeline fixes
+- **ST** `Z Code` [ST-4727](https://linear.app/simple-with-us/issue/ST-4727/socratictradezc-audit-wave-api-route-fixes): Audit wave: API route fixes
+- **ST** `Z Code` [ST-4728](https://linear.app/simple-with-us/issue/ST-4728/socratictradezc-audit-wave-broker-execution-correctness-fixes): Audit wave: broker execution correctness fixes
+- **ST** `Z Code` [ST-4729](https://linear.app/simple-with-us/issue/ST-4729/socratictradezc-audit-wave-ci-and-docker-hygiene): Audit wave: CI and Docker hygiene
+- **ST** `Z Code` [ST-4730](https://linear.app/simple-with-us/issue/ST-4730/socratictradezc-audit-wave-ios-correctness-and-parity-fixes): Audit wave: iOS correctness and parity fixes
 
 ## 2026-12-03
 
