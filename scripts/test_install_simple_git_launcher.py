@@ -11,6 +11,7 @@ import importlib.util
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -152,6 +153,24 @@ class Activate(Base):
         self.assertEqual(
             os.path.realpath(self.launcher()), str(previous / "scripts" / "simple-git")
         )
+        # The unusable candidate is removed, so the next run rebuilds it instead of refusing
+        # the same broken release forever.
+        self.assertFalse(self.release().exists())
+
+    def test_a_failed_candidate_is_rebuilt_on_the_next_run(self):
+        with (
+            mock.patch.object(
+                inst._builder,
+                "build_from_repo",
+                side_effect=self.fake_build(("scripts/git-tools/git", "drift\n")),
+            ),
+            self.assertRaises(inst.Failed),
+        ):
+            inst.activate(self.repo, self.home, None)
+        self.assertFalse(self.release().exists())
+        result = inst.activate(self.repo, self.home, None)
+        self.assertEqual(result["status"], "activated")
+        self.assertTrue(self.release().exists())
 
     def test_refuses_a_release_mode_that_differs_from_the_commit(self):
         previous = self.install_previous()
@@ -212,6 +231,51 @@ class Activate(Base):
         inst.activate(self.repo, self.home, None)
         victim = self.release() / "scripts" / "git-tools" / "catalog.json"
         victim.write_text('{"tools": ["drift"]}\n')
+        with self.assertRaises(inst.Failed):
+            inst.activate(self.repo, self.home, None)
+
+    def test_a_regular_file_launcher_keeps_a_backup_for_the_rollback(self):
+        launcher = self.launcher()
+        launcher.write_text("old wrapper\n")
+        os.chmod(launcher, 0o755)
+        result = inst.activate(self.repo, self.home, None)
+        self.assertTrue(launcher.is_symlink())
+        pointer = Path(result["rollback_pointer"])
+        backup = pointer.with_name(pointer.name + ".backup")
+        self.assertTrue(backup.is_file())
+        self.assertEqual(backup.read_text(), "old wrapper\n")
+        # The pointer names the copy, never the launcher path the switch replaces.
+        self.assertEqual(os.path.realpath(pointer), str(backup))
+
+    def test_a_failed_switch_restores_a_regular_file_launcher(self):
+        launcher = self.launcher()
+        launcher.write_text("old wrapper\n")
+        os.chmod(launcher, 0o755)
+        with (
+            mock.patch.object(inst, "readback", side_effect=inst.Failed("readback failed")),
+            self.assertRaises(inst.Failed),
+        ):
+            inst.activate(self.repo, self.home, None)
+        self.assertFalse(launcher.is_symlink())
+        self.assertEqual(launcher.read_text(), "old wrapper\n")
+
+    def test_a_home_behind_a_symlink_still_reads_back(self):
+        link = self.root / "home-link"
+        link.symlink_to(self.home, target_is_directory=True)
+        result = inst.activate(self.repo, link, None)
+        self.assertEqual(result["status"], "activated")
+        self.assertTrue(self.launcher().is_symlink())
+
+    def test_the_share_directory_is_private(self):
+        inst.activate(self.repo, self.home, None)
+        self.assertEqual(stat.S_IMODE(self.share().stat().st_mode), 0o700)
+
+    def test_a_symlinked_share_directory_is_refused(self):
+        share = self.share()
+        share.parent.mkdir(parents=True, exist_ok=True)
+        elsewhere = self.root / "elsewhere"
+        elsewhere.mkdir()
+        share.symlink_to(elsewhere, target_is_directory=True)
         with self.assertRaises(inst.Failed):
             inst.activate(self.repo, self.home, None)
 
