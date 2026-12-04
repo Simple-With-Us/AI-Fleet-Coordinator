@@ -52,7 +52,14 @@ of the body, after the header and its mentions;  else `Claude AA,` or `Claude AA
 when the text names no other chat of the seat.  The three plain forms do not read code, an inline
 span or a fenced block, which shows how a chat is written and addresses nobody.  A letter no live
 chat holds falls through the pick as no letter does, but the wake still carries it, and a wake that
-carries a letter is not picked again when its chat is released before delivery (`_released`).
+carries a letter is not picked again when its chat is released before delivery (`_released`).  One
+exception:  a wake one chat of the seat sent to another (AFC-949) goes by its letter alone.  The
+listener marks such a wake, and only such a wake, with the body's `sender_letter`, the sending
+chat's pair;  the router never reads it from the post's text.  When no chat that can take the wake
+holds the addressed letter, it waits for one, within its bounded attempts, and never falls through
+(`OWN_SEAT_LETTER_NOT_LIVE`):  the sender tagged one chat, and any other would be a sibling nobody
+tagged.  Every other wake, a peer's post that opens with the seat's own header included, is picked
+as if the field did not exist.
 
 A pair and a generation.  A pair may name two live chats, because a chat that took the next
 generation of a pair keeps the pair while the earlier one holds it.  The address is read in the
@@ -364,6 +371,10 @@ UNREADABLE_ROW = "registry-row-unreadable"
 # this wake can go to.  It is neither malformed data nor a definite release, so it keeps its own
 # code and the wake's bounded attempts.
 AMBIGUOUS_LETTER = "letter-ambiguous"
+# A chat of the seat tagged another chat of the seat (AFC-949), and no chat that can take the wake
+# holds the pair it named.  Such a wake goes by its letter alone, so it waits for the pair, within
+# the wake's bounded attempts, and never falls through to a chat nobody tagged.
+OWN_SEAT_LETTER_NOT_LIVE = "own-seat-letter-not-live"
 # The registry has no address or no key on this host:  a deployment fault, and not an outage.
 # It is answered `failed`, so the retry is counted and the wake ends with the code that says so,
 # and the note names the variable that is missing.
@@ -569,6 +580,14 @@ class Wake:
     issue_ids: tuple[str, ...] = ()
     session_fragments: tuple[str, ...] = ()
     sender_fragment: str = ""
+    # The letter of the sending chat, when the listener marked this wake as one chat of the seat
+    # tagging another (AFC-949):  the body's `sender_letter`, exactly two capitals, else "".  It is
+    # never read from the post's text, so only the listener's own-cross-chat wakes carry it.  The
+    # fleet header carries no session fragment, so this is what keeps the sender from being picked
+    # (`_is_sender`), and a wake that carries it is picked by its letter alone
+    # (`OWN_SEAT_LETTER_NOT_LIVE`).  It stays in the router:  `_envelope` leaves it off the wire,
+    # so an older receiver never sees a field it does not know.
+    sender_letter: str = ""
     linked_by: str = ""  # "reply" when the listener says the letter came from a reply, else ""
     # An exact-origin wake (the review-alert path) names one chat by full session id, with the
     # letter and generation its creation attestation recorded as extra constraints.  It picks
@@ -1342,6 +1361,33 @@ def _sender_seat(sender_part: str) -> str:
     return found.group(1) if found else ""
 
 
+#: A chat's pair as the `sender_letter` body field carries it:  exactly two capitals.
+SENDER_LETTER_RE = re.compile(r"[A-Z]{2}")
+
+
+def header_sender_letter(sender_part: str, seat: str) -> str:
+    """The sending chat's pair when the sender part of a leading header (`split_excerpt`) is the
+    seat's own and names a pair (`CLAUDE:   XY.1.S  📁 ST` for CLAUDE gives XY), else "".  The
+    router never calls it:  the listener does (router.own_cross_chat_sender), on the excerpt the wake
+    will carry, to decide whether one chat of the seat tagged another and which chat sent it.  It
+    reads exactly two capitals and nothing else, because that is all the `sender_letter` body field
+    may carry."""
+    found = re.match(
+        r"^[\U0001F440\s]*\[?\s*([A-Z][A-Z0-9_-]*)\s*:\s*([A-Z]{2})(?![A-Za-z0-9])",
+        sender_part or "",
+    )
+    if found is None or not seat or found.group(1) != seat:
+        return ""
+    return found.group(2)
+
+
+def payload_sender_letter(payload: Mapping[str, Any]) -> str:
+    """The body's `sender_letter` when it is exactly two capitals, else "".  The HTTP handler
+    refuses any other non-empty value first (400), so this only guards other callers."""
+    value = payload.get("sender_letter")
+    return value if type(value) is str and SENDER_LETTER_RE.fullmatch(value) else ""
+
+
 def _drop_own_seat_quotes(addressing: str, seat: str) -> str:
     """`addressing` without bracket spans of the sender's own seat.  A quoted span of the sender's
     own seat is the sender writing about itself, and its interior fragment would pick the sender's
@@ -1376,6 +1422,7 @@ def wake_from_payload(payload: Mapping[str, Any], mention: str) -> Wake:
         issue_ids=tuple(dict.fromkeys(ISSUE_RE.findall(trusted_text(excerpt))))[:MAX_WAKE_ISSUES],
         session_fragments=fragments_in(unquoted(addressing)),
         sender_fragment=next(iter(fragments_in(sender_part)), ""),
+        sender_letter=payload_sender_letter(payload),
         linked_by="reply" if payload.get("linked_by") == "reply" else "",
         required_session=str(payload.get("require_session") or ""),
         require_letter=str(payload.get("require_letter") or ""),
@@ -2028,7 +2075,9 @@ class Router:
     ) -> Pick:
         """The rules, in order:  an addressed letter;  a session-id fragment;  a Linear issue;  the
         chat whose title best shares the topic's words;  the optional decider;  recency.  A tie goes
-        to the most recent of the tied, and no step picks the sender's own chat.  A registry that
+        to the most recent of the tied, and no step picks the sender's own chat.  A wake the
+        listener marked as one chat of the seat tagging another (`sender_letter`) goes by its letter
+        alone and waits rather than fall through (`OWN_SEAT_LETTER_NOT_LIVE`).  A registry that
         cannot be read asks for a retry:  it is not "no live chat".  No live chat asks for one too,
         because a chat may register in time.  A chat whose row names another seat is never picked;
         the pick only records that the addressed letter is on one (`letter_other_seat`) and how
@@ -2091,6 +2140,21 @@ class Router:
                 # chat runs.  A chat that cannot take the wake (excluded, or the sender's own)
                 # does not make another chat answer for it.
                 return Pick(reason="no-live-session", retry=True, letter_live=letter_live)
+        if wake.sender_letter:
+            # One chat's tag of another chat of its own seat (AFC-949), as the listener marked it,
+            # wakes the chat it named and nobody else:  the letter step alone.  A pair no chat holds
+            # (`@**Claude** CI is green`, a chat since closed) and a holder that cannot take the
+            # wake never fall through to an issue, a topic or recency, which would wake a sibling
+            # nobody tagged.  Like a named generation it waits, bounded, for the pair to be held,
+            # and each try asks the letter step alone again.  A marked wake with no letter, or one
+            # that also names an exact session, has no letter step to take, so it waits the same
+            # way and wakes nobody.
+            return Pick(
+                reason=OWN_SEAT_LETTER_NOT_LIVE,
+                retry=True,
+                letter_live=letter_live,
+                letter_other_seat=letter_other_seat,
+            )
         answer = registry_api.call(
             self.env,
             "history",
@@ -3774,6 +3838,13 @@ def _bare_id(session_id: str) -> str:
 
 
 def _is_sender(target: Target, wake: Wake) -> bool:
+    """Whether this chat sent the wake:  its session id starts with the sender header's fragment,
+    or its letter is the one the listener marked the wake with (`sender_letter`, AFC-949;  any
+    generation of it).
+    Every step of `pick` leaves such a chat out:  the letter, the session id, the issue, the topic
+    and recency."""
+    if wake.sender_letter and target.letter.upper() == wake.sender_letter:
+        return True
     bare = _bare_id(wake.sender_fragment)
     return bool(bare) and _bare_id(target.session_id).startswith(bare)
 
@@ -4198,6 +4269,13 @@ def make_handler(target: Router | Seats) -> type[BaseHTTPRequestHandler]:
             require_pr = str(payload.get("require_pr") or "")
             if require_pr and not REQUIRE_PR_RE.fullmatch(require_pr):
                 self._answer(400, {"error": "require_pr malformed"})
+                return
+            # The listener's mark on one chat's tag of a sibling chat (AFC-949):  a pair or nothing.
+            sender_letter = payload.get("sender_letter")
+            if sender_letter not in (None, "") and not (
+                type(sender_letter) is str and SENDER_LETTER_RE.fullmatch(sender_letter)
+            ):
+                self._answer(400, {"error": "sender_letter malformed"})
                 return
             if getattr(seats, "upgrade_quiesced", False) and payload.get("test") is not True:
                 self._answer(503, {"error": "upgrade intake quiesced"})

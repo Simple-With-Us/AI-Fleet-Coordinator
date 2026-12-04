@@ -63,6 +63,26 @@ class FailSoftConfig(unittest.TestCase):
             self.assertFalse(cfg.wake_loop_prevention, "a malformed value falls back to the off default")
             self.assertIn("daemon.wake_loop_prevention must be true or false", cfg.errors)
 
+    def test_own_cross_chat_wakes_is_explicit_boolean(self) -> None:
+        # AFC-949:  off in the code, so a listener never sends one chat's tag of a sibling to a wake
+        # router that may not pick it by its letter alone;  on only when the config says so.
+        self.assertFalse(C.from_dict({}).own_cross_chat_wakes)
+        self.assertTrue(C.from_dict({"daemon": {"own_cross_chat_wakes": True}}).own_cross_chat_wakes)
+        self.assertFalse(C.from_dict({"daemon": {"own_cross_chat_wakes": False}}).own_cross_chat_wakes)
+        for value in ("false", "true", 0, 1, None):
+            cfg = C.from_dict({"daemon": {"own_cross_chat_wakes": value}})
+            self.assertFalse(cfg.own_cross_chat_wakes, "a malformed value falls back to the off default")
+            self.assertIn("daemon.own_cross_chat_wakes must be true or false", cfg.errors)
+
+    def test_the_shipped_server_config_leaves_own_cross_chat_wakes_off(self) -> None:
+        # The key is turned on by hand on the live volume, after the wake router that picks by the
+        # letter alone is deployed;  the sample that seeds a fresh volume never turns it on.
+        from pathlib import Path
+
+        sample = Path(C.__file__).parent / "server" / "listener.toml"
+        cfg = C.from_dict(tomllib.loads(sample.read_text(encoding="utf-8")))
+        self.assertFalse(cfg.own_cross_chat_wakes)
+
 
     def assertDowngraded(self, cfg: C.Config) -> C.SeatConfig:
         self.assertIn("CLAUDE", cfg.seats, "the seat still loads")
