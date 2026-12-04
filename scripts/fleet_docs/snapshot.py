@@ -185,25 +185,39 @@ def fsync_directory(path):
         collector()._fsync_directory(path, fd=fd)
 
 
-def private(path, directory=False):
+def private(path, directory=False, *, relaxed=False):
     with anchored(path, directory=directory) as fd:
         info = os.fstat(fd)
-    require(
-        (stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode))
-        and info.st_uid == os.getuid()
-        and stat.S_IMODE(info.st_mode) == (0o700 if directory else 0o600),
-        "unsafe-library-entry",
-    )
+    if relaxed:
+        # Peer-dropped content awaiting adoption: same owner, never group/world
+        # writable. Adoption re-publishes it under the library's 0o600/0o700.
+        require(
+            (stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode))
+            and info.st_uid == os.getuid()
+            and not stat.S_IMODE(info.st_mode) & 0o022,
+            "unsafe-library-entry",
+        )
+    else:
+        require(
+            (stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode))
+            and info.st_uid == os.getuid()
+            and stat.S_IMODE(info.st_mode) == (0o700 if directory else 0o600),
+            "unsafe-library-entry",
+        )
     return info
 
 
-def read_file(path):
+def read_file(path, *, relaxed=False):
     with anchored(path) as fd, os.fdopen(os.dup(fd), "rb") as source:
         before = os.fstat(source.fileno())
         require(
             stat.S_ISREG(before.st_mode)
             and before.st_uid == os.getuid()
-            and stat.S_IMODE(before.st_mode) == 0o600
+            and (
+                not stat.S_IMODE(before.st_mode) & 0o022
+                if relaxed
+                else stat.S_IMODE(before.st_mode) == 0o600
+            )
             and before.st_size <= MAX_FILE_BYTES,
             "unsafe-library-entry",
         )
@@ -221,20 +235,20 @@ def read_file(path):
 RECEIVER_ARTIFACT_NAMES = {".generated-docs-sync.lock", ".generated-docs-transaction.json"}
 
 
-def inventory(root):
-    private(root, directory=True)
+def inventory(root, *, relaxed=False):
+    private(root, directory=True, relaxed=relaxed)
     require(not (root / ".collector-transaction").exists(), "collector-transaction-pending")
     files, total = {}, 0
     for directory, dirs, names in os.walk(root, followlinks=False):
         for name in dirs:
-            private(Path(directory) / name, directory=True)
+            private(Path(directory) / name, directory=True, relaxed=relaxed)
         for name in names:
             if name in RECEIVER_ARTIFACT_NAMES:
                 # Receiver lock/transaction artifacts may sit inside the root
                 # after the Generated -> Docs retarget; they are never content.
                 continue
             path = Path(directory) / name
-            data = read_file(path)
+            data = read_file(path, relaxed=relaxed)
             key = path.relative_to(root).as_posix()
             relative(key)
             files[key] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
@@ -345,8 +359,20 @@ def validate_generated(root):
                 )
                 expected.add(prefix + "catalog.json")
         version = reports / c._manifest_version_key(manifest)
+        # Versioned snapshots capture the source commit only; peer-adopted
+        # drops overlay the live manifest independently of any commit.
+        live_source_only = c._json_bytes(
+            {
+                **manifest,
+                "files": {
+                    key: record
+                    for key, record in manifest.get("files", {}).items()
+                    if record.get("origin") != "drop"
+                },
+            }
+        )
         require(
-            read_file(version / "manifest.json") == read_file(repo_root / "manifest.json"),
+            read_file(version / "manifest.json") == live_source_only,
             "current-version-mismatch",
         )
     require(repositories, "empty-or-unrecognized-library")
@@ -357,6 +383,184 @@ def validate_generated(root):
     expected.add("README.md")
     require(expected == set(current["files"]), "unknown-or-missing-library-files")
     return current
+
+
+EMIT_MAX_BYTES = 256 * 1024**2
+
+
+def expected_tree(root):
+    """Tolerant twin of validate_generated: expected path -> {sha256, kind}.
+
+    Content drift is reported, never refused here; structural corruption that
+    makes expectations unknowable refuses, matching the fail-closed contract."""
+    c = collector()
+    expected = {}
+
+    def put(name, digest, kind):
+        expected[name] = {"sha256": digest, "kind": kind}
+
+    if not root.is_dir() or root.is_symlink():
+        return expected
+    if (root / ".collector.lock").exists() or (root / ".collector.lock").is_symlink():
+        put(".collector.lock", hashlib.sha256(b"").hexdigest(), "artifact")
+    repositories = []
+    for repo_root in sorted(root.iterdir()):
+        if not repo_root.is_dir() or repo_root.is_symlink():
+            continue
+        if repo_root.name.casefold() == "private" or not (repo_root / "manifest.json").exists():
+            continue
+        prefix = repo_root.name + "/"
+        manifest_bytes = read_file(repo_root / "manifest.json")
+        manifest = c.parse_existing_manifest(manifest_bytes, repo_root.name)
+        require(bool(manifest), "peer-manifest-unreadable")
+        put(prefix + "manifest.json", hashlib.sha256(manifest_bytes).hexdigest(), "artifact")
+        for key, record in manifest.get("files", {}).items():
+            relative(key)
+            require(
+                isinstance(record, dict) and HEX.fullmatch(record.get("sha256", "")),
+                "peer-manifest-unreadable",
+            )
+            put(prefix + key, record["sha256"], "document")
+        owner, name = manifest["owner_repo"].split("/", 1)
+        info = c.RepoInfo(Path("."), owner, name, manifest["source_ref"], manifest["source_commit"])
+        repositories.append((info, manifest))
+        catalog = None
+        if manifest.get("collection_policy_id"):
+            data = read_file(repo_root / "catalog.json")
+            put(prefix + "catalog.json", hashlib.sha256(data).hexdigest(), "artifact")
+            catalog = parse_bounded_json(data, reason="peer-manifest-unreadable")
+        readme = (
+            c._repo_readme(info, manifest, catalog)
+            if catalog is not None
+            else c._legacy_repo_readme(info, manifest)
+        )
+        put(prefix + "README.md", hashlib.sha256(readme).hexdigest(), "artifact")
+        versions_dir = repo_root / ".versions"
+        if not versions_dir.is_dir():
+            versions_dir = repo_root / "reports"
+        if versions_dir.is_dir() and not versions_dir.is_symlink():
+            for version in sorted(versions_dir.iterdir()):
+                if not version.is_dir() or version.is_symlink():
+                    continue
+                try:
+                    past_bytes = read_file(version / "manifest.json")
+                except (OSError, Refused):
+                    continue
+                past = c.parse_existing_manifest(past_bytes, repo_root.name)
+                if not past or c._manifest_version_key(past) != version.name:
+                    continue
+                vprefix = prefix + versions_dir.name + "/" + version.name + "/"
+                put(vprefix + "manifest.json", hashlib.sha256(past_bytes).hexdigest(), "artifact")
+                past_owner, past_name = past["owner_repo"].split("/", 1)
+                past_info = c.RepoInfo(
+                    Path("."), past_owner, past_name, past["source_ref"], past["source_commit"]
+                )
+                vreadme = (
+                    c._version_readme(past_info, past)
+                    if past.get("collection_policy_id")
+                    else c._legacy_version_readme(past_info, past)
+                )
+                put(vprefix + "README.md", hashlib.sha256(vreadme).hexdigest(), "artifact")
+                if past.get("collection_policy_id"):
+                    try:
+                        vdata = read_file(version / "catalog.json")
+                    except (OSError, Refused):
+                        continue
+                    put(vprefix + "catalog.json", hashlib.sha256(vdata).hexdigest(), "artifact")
+    require(repositories, "empty-or-unrecognized-library")
+    put("README.md", hashlib.sha256(c._root_readme(repositories)).hexdigest(), "artifact")
+    return expected
+
+
+def classify_library(root):
+    """Classify the current root against its generated expectations.
+
+    Returns the untouched generated subset, Mac-side edits at generated
+    document paths, unfiled additions, and deleted generated documents.
+    Tampered generated artifacts refuse: they are corruption, not content."""
+    current = inventory(root, relaxed=True)
+    expected = expected_tree(root)
+    generated, changed, added, missing, artifact_drift = {}, {}, {}, [], []
+    for name, record in expected.items():
+        on_disk = current["files"].get(name)
+        if on_disk is None:
+            if record["kind"] == "document":
+                missing.append(name)
+        elif on_disk["sha256"] == record["sha256"]:
+            generated[name] = on_disk
+        elif record["kind"] == "document":
+            changed[name] = {**on_disk, "expected_sha256": record["sha256"]}
+        else:
+            artifact_drift.append(name)
+    for name, record in current["files"].items():
+        if name not in expected:
+            added[name] = record
+    require(not artifact_drift, "peer-artifact-drift")
+    base = hashlib.sha256(canonical(generated)).hexdigest() if generated else None
+    return {
+        "generated": generated,
+        "changed": changed,
+        "added": added,
+        "missing": sorted(missing),
+        "base_sha256": base,
+    }
+
+
+def emit_state_path(root):
+    return root.parent / ".generated-docs-emit.json"
+
+
+def build_emit(root, output):
+    """Stream one emit document: a JSON header line then a tar of added/changed
+    contents. The caller holds receiver_lock. Content beyond EMIT_MAX_BYTES is
+    listed as deferred (hashes only) so the sender preserves it for a later
+    sweep. Nothing here mutates the library; only the emit receipt marker is
+    written, after the stream is complete."""
+    recover(root)
+    classification = classify_library(root)
+    state_path = emit_state_path(root)
+    first_emit = not state_path.exists()
+    carried = {}
+    deferred = {}
+    total = 0
+    for name in sorted(set(classification["added"]) | set(classification["changed"])):
+        record = classification["added"].get(name) or classification["changed"][name]
+        if total + record["size"] > EMIT_MAX_BYTES:
+            deferred[name] = {"sha256": record["sha256"], "size": record["size"]}
+            continue
+        carried[name] = record
+        total += record["size"]
+    header = {
+        "schema": 1,
+        "base_sha256": classification["base_sha256"],
+        "first_emit": first_emit,
+        "added": {
+            name: {"sha256": r["sha256"], "size": r["size"]}
+            for name, r in classification["added"].items()
+        },
+        "changed": {
+            name: {"sha256": r["sha256"], "size": r["size"]}
+            for name, r in classification["changed"].items()
+        },
+        "missing": classification["missing"],
+        "carried": sorted(carried),
+        "deferred": deferred,
+    }
+    output.write(canonical(header))
+    with tarfile.open(fileobj=output, mode="w|") as archive:
+        for name in sorted(carried):
+            data = read_file(root / name, relaxed=True)
+            record = carried[name]
+            require(
+                len(data) == record["size"]
+                and hashlib.sha256(data).hexdigest() == record["sha256"],
+                "peer-library-changed-during-emit",
+            )
+            member = tarfile.TarInfo(name)
+            member.size = len(data)
+            member.mode = 0o600
+            archive.addfile(member, io.BytesIO(data))
+    atomic_write(root.parent, state_path.name, canonical({"schema": 1, "emitted": True}))
 
 
 @contextmanager
@@ -551,8 +755,11 @@ def recover(root, *, rename=os.rename):
     fsync_directory(root.parent)
 
 
-def write_snapshot(root, manifest, output, base_sha256):
-    output.write(canonical({"manifest": manifest, "base_sha256": base_sha256}))
+def write_snapshot(root, manifest, output, base_sha256, mirror=None):
+    envelope = {"manifest": manifest, "base_sha256": base_sha256}
+    if mirror is not None:
+        envelope["mirror"] = mirror
+    output.write(canonical(envelope))
     with tarfile.open(fileobj=output, mode="w|") as archive:
         for name, record in sorted(manifest["files"].items()):
             data = read_file(root / name)
@@ -567,6 +774,46 @@ def write_snapshot(root, manifest, output, base_sha256):
             archive.addfile(member, io.BytesIO(data))
 
 
+def validate_mirror(value):
+    require(isinstance(value, dict), "invalid-mirror-section")
+    require(set(value) <= {"added", "changed", "missing", "preserve"}, "invalid-mirror-section")
+    out = {}
+    for section in ("added", "changed", "preserve"):
+        entries = value.get(section, {})
+        require(isinstance(entries, dict), "invalid-mirror-section")
+        clean = {}
+        for name, record in entries.items():
+            relative(name)
+            require(
+                isinstance(record, dict)
+                and set(record) == {"sha256", "size"}
+                and HEX.fullmatch(record.get("sha256", ""))
+                and type(record.get("size")) is int
+                and 0 <= record["size"] <= MAX_FILE_BYTES,
+                "invalid-mirror-record",
+            )
+            clean[name] = record
+        out[section] = clean
+    missing = value.get("missing", [])
+    require(
+        isinstance(missing, list) and all(isinstance(name, str) for name in missing),
+        "invalid-mirror-section",
+    )
+    for name in missing:
+        relative(name)
+    out["missing"] = sorted(missing)
+    require(not set(out["added"]) & set(out["changed"]), "mirror-sections-overlap")
+    declared = set(out["added"]) | set(out["changed"])
+    # A held path is declared as added/changed AND preserved with the same
+    # record: the sender saw the content and chose to keep it in place.
+    for name, record in out["preserve"].items():
+        current = out["added"].get(name) or out["changed"].get(name)
+        require(current == record, "mirror-preserve-undeclared")
+    require(not declared & set(out["missing"]), "mirror-sections-overlap")
+    require(not set(out["preserve"]) & set(out["missing"]), "mirror-sections-overlap")
+    return out
+
+
 def receive(root, source, *, rename=os.rename):
     """The caller holds receiver_lock through validation, staging and promotion."""
     recover(root, rename=rename)
@@ -575,10 +822,59 @@ def receive(root, source, *, rename=os.rename):
     envelope = parse_bounded_json(header, reason="snapshot-header-bound")
     require(isinstance(envelope, dict), "invalid-snapshot-envelope")
     desired = validate_manifest(envelope.get("manifest"))
-    before = validate_generated(root) if root.exists() else None
-    require(
-        envelope.get("base_sha256") == (before["sha256"] if before else None), "destination-changed"
-    )
+    mirror = envelope.get("mirror")
+    if mirror is not None:
+        mirror = validate_mirror(mirror)
+    classification = None
+    if mirror is None:
+        before = validate_generated(root) if root.exists() else None
+        require(
+            envelope.get("base_sha256") == (before["sha256"] if before else None),
+            "destination-changed",
+        )
+    else:
+        # Mirror mode: the sender adopted this peer's drift; verify the actual
+        # drift matches the declaration exactly, then account for every byte.
+        if root.exists():
+            classification = classify_library(root)
+            require(
+                {
+                    name: {"sha256": r["sha256"], "size": r["size"]}
+                    for name, r in classification["added"].items()
+                }
+                == mirror["added"]
+                and {
+                    name: {"sha256": r["sha256"], "size": r["size"]}
+                    for name, r in classification["changed"].items()
+                }
+                == mirror["changed"]
+                and classification["missing"] == mirror["missing"],
+                "destination-changed",
+            )
+            before = inventory(root, relaxed=True)
+            require(
+                envelope.get("base_sha256") == classification["base_sha256"],
+                "destination-changed",
+            )
+        else:
+            require(
+                not mirror["added"]
+                and not mirror["changed"]
+                and not mirror["missing"]
+                and not mirror["preserve"],
+                "destination-changed",
+            )
+            before = None
+        desired_hashes = {record["sha256"] for record in desired["files"].values()}
+        for section in ("added", "changed"):
+            for name, record in mirror[section].items():
+                kept = mirror["preserve"].get(name)
+                require(
+                    record["sha256"] in desired_hashes
+                    or (kept is not None and kept["sha256"] == record["sha256"]),
+                    "mirror-adoption-unaccounted",
+                )
+        require(not set(mirror["preserve"]) & set(desired["files"]), "mirror-preserve-conflict")
     if before:
 
         def _desired_history_record(name):
@@ -593,10 +889,13 @@ def receive(root, source, *, rename=os.rename):
                 return desired["files"].get(migrated)
             return None
 
+        history_source = (
+            classification["generated"] if classification is not None else before["files"]
+        )
         require(
             all(
                 _desired_history_record(name) == record
-                for name, record in before["files"].items()
+                for name, record in history_source.items()
                 if len(Path(name).parts) >= 4 and Path(name).parts[1] in {"reports", ".versions"}
             ),
             "immutable-history-missing-or-changed",
@@ -636,11 +935,32 @@ def receive(root, source, *, rename=os.rename):
             fsync_directory(Path(directory))
         fsync_directory(root.parent)
         require(validate_generated(stage)["sha256"] == desired["sha256"], "staged-library-invalid")
-        require(
-            (validate_generated(root)["sha256"] if root.exists() else None)
-            == (before["sha256"] if before else None),
-            "destination-changed-during-transfer",
-        )
+        if mirror is not None and mirror["preserve"]:
+            for name, record in sorted(mirror["preserve"].items()):
+                data = read_file(root / name, relaxed=True)
+                require(
+                    len(data) == record["size"]
+                    and hashlib.sha256(data).hexdigest() == record["sha256"],
+                    "preserve-changed-during-transfer",
+                )
+                fd = create_file(stage, name)
+                with os.fdopen(fd, "wb") as preserved:
+                    preserved.write(data)
+                    preserved.flush()
+                    os.fsync(preserved.fileno())
+            fsync_directory(stage)
+        if mirror is None:
+            require(
+                (validate_generated(root)["sha256"] if root.exists() else None)
+                == (before["sha256"] if before else None),
+                "destination-changed-during-transfer",
+            )
+        else:
+            require(
+                (classify_library(root)["base_sha256"] if root.exists() else None)
+                == envelope.get("base_sha256"),
+                "destination-changed-during-transfer",
+            )
         save_transaction(
             root, stage, backup, before["sha256"] if before else None, desired["sha256"]
         )
@@ -657,22 +977,53 @@ def receive(root, source, *, rename=os.rename):
                 fsync_directory(root.parent)
             raise
         result = inventory(root)
-        require(result["sha256"] == desired["sha256"], "promoted-snapshot-mismatch")
-        if moved:
+        if mirror is None:
+            require(result["sha256"] == desired["sha256"], "promoted-snapshot-mismatch")
+        else:
             require(
-                validate_generated(backup)["sha256"] == before["sha256"],
-                "backup-changed-preserve-it",
+                all(
+                    result["files"].get(name, {}).get("sha256") == record["sha256"]
+                    for name, record in desired["files"].items()
+                )
+                and all(
+                    result["files"].get(name, {}).get("sha256") == record["sha256"]
+                    for name, record in mirror["preserve"].items()
+                )
+                and len(result["files"]) == len(desired["files"]) + len(mirror["preserve"]),
+                "promoted-snapshot-mismatch",
             )
+        if moved:
+            if mirror is None:
+                require(
+                    validate_generated(backup)["sha256"] == before["sha256"],
+                    "backup-changed-preserve-it",
+                )
+            else:
+                require(
+                    inventory(backup, relaxed=True)["sha256"] == before["sha256"],
+                    "backup-changed-preserve-it",
+                )
             shutil.rmtree(backup)
             fsync_directory(root.parent)
         transaction_path(root).unlink()
         fsync_directory(root.parent)
-        return {
+        receipt = {
             "state": "synced",
             "sha256": result["sha256"],
             "files": len(result["files"]),
             "bytes": result["bytes"],
         }
+        if mirror is not None:
+            # The sender's receipt contract pins the library manifest; preserved
+            # peer files ride along under the full-root hash.
+            receipt.update(
+                sha256=desired["sha256"],
+                files=len(desired["files"]),
+                bytes=desired["bytes"],
+                preserved=len(mirror["preserve"]),
+                root_sha256=result["sha256"],
+            )
+        return receipt
     finally:
         if stage.exists() and not transaction_path(root).exists():
             shutil.rmtree(stage)

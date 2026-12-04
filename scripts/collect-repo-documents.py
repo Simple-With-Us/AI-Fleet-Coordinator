@@ -1155,8 +1155,12 @@ def _build_manifest(
     catalog: dict[str, Any],
     private_docs_opt_in: str | None = None,
     layout: dict[str, dict[str, str]] | None = None,
+    drops: dict[str, dict[str, Any]] | None = None,
+    tombstones: set[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     layout = layout or {}
+    drops = drops or {}
+    tombstones = tombstones or set()
     current = {
         layout.get(path, {}).get("layout_path", f"documents/{path}"): {
             "source_path": path,
@@ -1177,10 +1181,53 @@ def _build_manifest(
         }
         for path in sorted(selected)
     }
+    # A peer-side delete of exact content suppresses its re-collection; source
+    # content that later changes no longer matches the tombstone and returns.
+    suppressed = sorted(
+        f"{key}:{record['sha256']}"
+        for key, record in current.items()
+        if (key, record["sha256"]) in tombstones
+    )
+    for key in [key for key, record in current.items() if (key, record["sha256"]) in tombstones]:
+        del current[key]
+    # Peer-dropped documents adopted by the two-way pull stage join the library
+    # at their filed layout paths.
+    for layout_path in sorted(drops):
+        drop = drops[layout_path]
+        replaced_source = next(
+            (
+                path
+                for path, item in layout.items()
+                if item.get("replaced_by_drop") and item.get("layout_path") == layout_path
+            ),
+            None,
+        )
+        current[layout_path] = {
+            "source_path": drop["source_path"],
+            "layout_path": layout_path,
+            "category": drop["category"],
+            "collected_date": drop["collected_date"],
+            "source_commit": repo.commit,
+            "sha256": _sha256(drop["content"]),
+            "origin": "drop",
+            **({"replaces_source_path": replaced_source} if replaced_source else {}),
+        }
     # Retain removed source files so a new collection never destroys a historical copy.
     for path, item in previous.get("files", {}).items():
         if path not in current:
-            current[path] = {**item, "retained": True}
+            if (path, item.get("sha256")) in tombstones:
+                suppressed.append(f"{path}:{item.get('sha256')}")
+            else:
+                current[path] = {**item, "retained": True}
+    suppressed = sorted(set(suppressed))
+    if suppressed:
+        # Tombstone suppressions change the collected view at a fixed commit, so
+        # they join the version key to keep each immutable snapshot distinct.
+        manifest_tombstone_digest = hashlib.sha256(
+            "|".join(suppressed).encode("utf-8")
+        ).hexdigest()[:16]
+    else:
+        manifest_tombstone_digest = None
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "layout_version": LAYOUT_VERSION,
@@ -1191,6 +1238,7 @@ def _build_manifest(
         "repo": repo.name,
         "source_ref": repo.ref,
         "source_commit": repo.commit,
+        **({"tombstone_digest": manifest_tombstone_digest} if manifest_tombstone_digest else {}),
         "catalog_path": "catalog.json",
         "catalog_sha256": _sha256(_json_bytes(catalog)),
         "files": dict(sorted(current.items())),
@@ -1235,6 +1283,8 @@ def _manifest_version_key(manifest: dict[str, Any]) -> str:
         commit = f"{commit}-layout-v{LAYOUT_VERSION}"
     if manifest.get("private_docs_opt_in"):
         commit = f"{commit}-private-docs"
+    if manifest.get("tombstone_digest"):
+        commit = f"{commit}-tombstoned-{manifest['tombstone_digest']}"
     if manifest.get("source_provenance"):
         commit = f"{commit}-git-relay"
     if "collection_identity_version" in manifest:
@@ -1309,7 +1359,11 @@ def _repo_readme(
     by_root: dict[str, list[str]] = {}
     for path in copied:
         if v2:
-            root = layout_by_source.get(path, "other").split("/", 1)[0]
+            if path not in layout_by_source:
+                # A peer-side delete tombstoned this source document out of the
+                # collection; the index simply omits it.
+                continue
+            root = layout_by_source[path].split("/", 1)[0]
         else:
             parts = PurePosixPath(path).parts
             root = parts[0] if len(parts) > 1 else "Repository root"
@@ -1695,7 +1749,11 @@ def collect_repository(
     check_only: bool = False,
     private_docs_opt_in: str | None = None,
     write_callback: Any | None = None,
+    drops: dict[str, dict[str, Any]] | None = None,
+    tombstones: set[tuple[str, str]] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
+    drops = drops or {}
+    tombstones = tombstones or set()
     output_root = Path(os.path.abspath(output_root))
     tree = _parse_tree(repo)
     selected, content, missing_links = _select_blobs(
@@ -1793,7 +1851,17 @@ def collect_repository(
         )
         previous_version_bytes = _read_existing(previous_version)
         old_manifest_bytes = _read_existing(manifest_path)
-        if previous_version_bytes is None or old_manifest_bytes != previous_version_bytes:
+        previous_source_only = _json_bytes(
+            {
+                **previous,
+                "files": {
+                    key: record
+                    for key, record in previous.get("files", {}).items()
+                    if record.get("origin") != "drop"
+                },
+            }
+        )
+        if previous_version_bytes is None or previous_source_only != previous_version_bytes:
             raise CollectionError("Existing manifest differs from its immutable versioned copy")
         previous_report_readme = _safe_output_path(
             repo_root,
@@ -1803,7 +1871,17 @@ def collect_repository(
         previous_repo_info = RepoInfo(
             repo.path, previous_owner, previous_name, previous["source_ref"], previous_commit
         )
-        previous_report_expected = _version_readme(previous_repo_info, previous)
+        previous_report_expected = _version_readme(
+            previous_repo_info,
+            {
+                **previous,
+                "files": {
+                    key: record
+                    for key, record in previous.get("files", {}).items()
+                    if record.get("origin") != "drop"
+                },
+            },
+        )
         if _read_existing(previous_report_readme) != previous_report_expected:
             raise CollectionError("An immutable versioned report README was changed or deleted")
         if previous.get("collection_policy_id"):
@@ -1847,7 +1925,13 @@ def collect_repository(
         for entry in previous.get("files", {}).values()
         if isinstance(entry.get("source_path"), str)
     }
-    used_paths = set(previous.get("files", {}))
+    for entry in previous.get("files", {}).values():
+        replaced = entry.get("replaces_source_path")
+        if isinstance(replaced, str) and replaced not in previous_by_source:
+            # The original source path stays mapped to the layout path its
+            # adopted drop took over, so the tombstone keeps suppressing it.
+            previous_by_source[replaced] = entry
+    used_paths = set(previous.get("files", {})) | set(drops)
     collection_date = datetime.date.today().isoformat()
     layout = {
         path: {
@@ -1860,6 +1944,16 @@ def collect_repository(
         for path in sorted(selected)
     }
     for path, entry in layout.items():
+        if entry["layout_path"] in drops:
+            if (entry["layout_path"], _sha256(content[path])) in tombstones:
+                # The peer edited this exact document: its drop replaces the
+                # source at this path and the tombstone suppresses the original.
+                entry["replaced_by_drop"] = True
+                continue
+            # An adopted peer drop keeps the canonical path; the source document
+            # files alongside it instead of overwriting it.
+            entry["layout_path"] = _document_layout_path(path, None, collection_date, used_paths)
+    for path, entry in layout.items():
         entry["category"] = entry["layout_path"].split("/", 1)[0]
         stem = PurePosixPath(entry["layout_path"]).name
         entry["collected_date"] = stem[:10]
@@ -1867,20 +1961,49 @@ def collect_repository(
         if prev is not None and isinstance(prev.get("collected_date"), str):
             entry["collected_date"] = prev["collected_date"]
     manifest = _build_manifest(
-        repo, selected, content, previous, missing_links, catalog, private_docs_opt_in, layout
+        repo,
+        selected,
+        content,
+        previous,
+        missing_links,
+        catalog,
+        private_docs_opt_in,
+        layout,
+        drops=drops,
+        tombstones=tombstones,
     )
     manifest_bytes = _json_bytes(manifest)
     catalog_bytes = _json_bytes(catalog)
     readme_bytes = _repo_readme(repo, manifest, catalog)
-    version_manifest = _json_bytes(manifest)
-    version_readme = _version_readme(repo, manifest)
+    # Immutable versioned copies capture the source commit only: peer-adopted
+    # drops overlay the library independently of any commit, so they stay out
+    # of the versioned snapshot and its key remains stable as drops come and go.
+    source_only_manifest = {
+        **manifest,
+        "files": {
+            key: record
+            for key, record in manifest["files"].items()
+            if record.get("origin") != "drop"
+        },
+    }
+    version_manifest = _json_bytes(source_only_manifest)
+    version_readme = _version_readme(repo, source_only_manifest)
     version_key = _manifest_version_key(manifest)
     desired: list[tuple[Path, bytes, str | None, bool]] = []
     for source_path in sorted(selected):
         out_relative = layout[source_path]["layout_path"]
+        if (out_relative, _sha256(content[source_path])) in tombstones:
+            # Suppressed by a peer-side delete; the planned tombstone deletion
+            # removes any existing copy after the transaction commits.
+            continue
         old_hash = previous.get("files", {}).get(out_relative, {}).get("sha256")
         desired.append(
             (_safe_output_path(repo_root, out_relative), content[source_path], old_hash, False)
+        )
+    for drop_path in sorted(drops):
+        old_hash = previous.get("files", {}).get(drop_path, {}).get("sha256")
+        desired.append(
+            (_safe_output_path(repo_root, drop_path), drops[drop_path]["content"], old_hash, False)
         )
     desired.extend(
         [
@@ -1965,6 +2088,66 @@ def collect_repository(
     return manifest, operations
 
 
+_LAYOUT_DOCUMENT_KEY = re.compile(r"[a-z]+/\d{4}-\d{2}-\d{2}-[^/]+$")
+
+
+def _plan_tombstone_deletions(
+    output_root: Path,
+    old_manifests: dict[str, dict[str, Any]],
+    tombstones_by_repo: dict[str, set[tuple[str, str]]],
+    drops_by_repo: dict[str, dict[str, dict[str, Any]]] | None = None,
+) -> list[tuple[Path, str]]:
+    """Resolve live tombstones to on-disk library files, hash-pinned.
+
+    Covers both files the new manifest just omitted (still listed in the
+    pre-collection manifest) and strays a crashed earlier sweep left behind."""
+    planned: list[tuple[Path, str]] = []
+    for name, tombstones in tombstones_by_repo.items():
+        if not tombstones:
+            continue
+        repo_root = _safe_output_path(output_root, name)
+        if not repo_root.is_dir() or repo_root.is_symlink():
+            continue
+        candidates = {
+            path
+            for path, record in old_manifests.get(name, {}).get("files", {}).items()
+            if (path, record.get("sha256")) in tombstones
+        }
+        for directory, _dirs, names in os.walk(repo_root, followlinks=False):
+            for filename in names:
+                full = Path(directory) / filename
+                relative = full.relative_to(repo_root).as_posix()
+                if _LAYOUT_DOCUMENT_KEY.fullmatch(relative):
+                    candidates.add(relative)
+        # An adopted drop landing at a tombstoned path replaces the original
+        # content in this same transaction; there is nothing left to delete.
+        candidates -= set((drops_by_repo or {}).get(name, {}))
+        for relative in sorted(candidates):
+            tombstoned = {sha for path, sha in tombstones if path == relative}
+            if not tombstoned:
+                continue
+            data = _read_existing(_safe_output_path(repo_root, relative))
+            if data is not None and _sha256(data) in tombstoned:
+                planned.append((_safe_output_path(repo_root, relative), _sha256(data)))
+    return planned
+
+
+def _execute_tombstone_deletions(planned: list[tuple[Path, str]]) -> None:
+    for path, expected_sha256 in planned:
+        data = _read_existing(path)
+        if data is None:
+            continue
+        if _sha256(data) != expected_sha256:
+            raise CollectionError("A tombstoned document changed before its deletion")
+        path.unlink()
+        parent = path.parent
+        while parent.name and parent != parent.parent and not any(parent.iterdir()):
+            if parent.name in {".versions", "reports"}:
+                break
+            parent.rmdir()
+            parent = parent.parent
+
+
 def _collect_unlocked(
     code_root: Path | None,
     output_root: Path,
@@ -1973,8 +2156,12 @@ def _collect_unlocked(
     repo_paths: list[Path] | None = None,
     private_docs_repo: str | None = None,
     resolved_repositories: tuple[list[RepoInfo], list[str]] | None = None,
+    drops_by_repo: dict[str, dict[str, dict[str, Any]]] | None = None,
+    tombstones_by_repo: dict[str, set[tuple[str, str]]] | None = None,
 ) -> list[str]:
     output_root = Path(os.path.abspath(output_root))
+    drops_by_repo = drops_by_repo or {}
+    tombstones_by_repo = tombstones_by_repo or {}
     if output_root.exists() and output_root.is_symlink():
         raise CollectionError("Output root must not be a symlink")
     repositories, skipped = resolved_repositories or discover_repositories(
@@ -2034,7 +2221,17 @@ def _collect_unlocked(
                 / _manifest_version_key(manifest)
                 / "manifest.json"
             )
-            if _read_existing(old_version) != _read_existing(manifest_path):
+            live_source_only = _json_bytes(
+                {
+                    **manifest,
+                    "files": {
+                        key: record
+                        for key, record in manifest.get("files", {}).items()
+                        if record.get("origin") != "drop"
+                    },
+                }
+            )
+            if _read_existing(old_version) != live_source_only:
                 raise CollectionError(
                     "An existing manifest differs from its immutable versioned copy"
                 )
@@ -2098,6 +2295,8 @@ def _collect_unlocked(
             output_root,
             check_only=True,
             private_docs_opt_in=private_opt_in_for(repo),
+            drops=drops_by_repo.get(repo.name),
+            tombstones=tombstones_by_repo.get(repo.name),
         )
         manifests.append((repo, manifest))
         operations.extend(planned)
@@ -2123,7 +2322,14 @@ def _collect_unlocked(
     if check_only:
         return operations
 
+    pending_deletions = _plan_tombstone_deletions(
+        output_root, old_manifests, tombstones_by_repo, drops_by_repo
+    )
+
     if not any(operation.startswith("write ") for operation in operations):
+        _execute_tombstone_deletions(pending_deletions)
+        if pending_deletions:
+            operations.append("delete tombstoned library documents")
         return operations
 
     transaction = _CollectionTransaction(output_root)
@@ -2134,6 +2340,8 @@ def _collect_unlocked(
                 output_root,
                 private_docs_opt_in=private_opt_in_for(repo),
                 write_callback=transaction.write,
+                drops=drops_by_repo.get(repo.name),
+                tombstones=tombstones_by_repo.get(repo.name),
             )
         if root_index_write:
             transaction.write(root_index, index_bytes, root_index_hash)
@@ -2146,6 +2354,12 @@ def _collect_unlocked(
                 "Collection failed and its transaction could not be recovered; rerun to retry recovery"
             ) from recovery_error
         raise
+    # Deletions never run inside the transaction: a rollback restores the old
+    # manifest, which still lists these files, and the next sweep re-plans the
+    # same deletions from the live tombstones.
+    _execute_tombstone_deletions(pending_deletions)
+    if pending_deletions:
+        operations.append("delete tombstoned library documents")
     return operations
 
 
@@ -2157,6 +2371,8 @@ def collect(
     repo_paths: list[Path] | None = None,
     private_docs_repo: str | None = None,
     git_source_descriptors: list[Path] | None = None,
+    drops_by_repo: dict[str, dict[str, dict[str, Any]]] | None = None,
+    tombstones_by_repo: dict[str, set[tuple[str, str]]] | None = None,
 ) -> list[str]:
     output_root = Path(os.path.abspath(output_root))
     if output_root.exists() and output_root.is_symlink():
@@ -2185,6 +2401,8 @@ def collect(
         return _collect_unlocked(
             code_root,
             output_root,
+            drops_by_repo=drops_by_repo,
+            tombstones_by_repo=tombstones_by_repo,
             requested=requested,
             check_only=check_only,
             repo_paths=repo_paths,

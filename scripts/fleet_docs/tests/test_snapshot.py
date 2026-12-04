@@ -255,7 +255,7 @@ class SnapshotTests(unittest.TestCase):
     def test_collector_lock_spans_snapshot_transfer(self):
         from fleet_docs import pipeline
 
-        def transfer(root, desired, configuration):
+        def transfer(root, desired, configuration, **_kwargs):
             with self.assertRaises(snapshot.collector().CollectionError):
                 snapshot.collector().collect(None, root, repo_paths=[self.repo])
             return {"state": "current", "sha256": desired["sha256"]}
@@ -265,6 +265,7 @@ class SnapshotTests(unittest.TestCase):
             self.root / "state",
             {"peer": "mac", "private_docs": [], "remote_sources": []},
             transfer=transfer,
+            adopt=lambda *a, **k: (None, None, {}, {}),
         )
         self.assertEqual(result["state"], "current")
 
@@ -397,6 +398,158 @@ class SnapshotTests(unittest.TestCase):
         stale.chmod(0o600)
         self.assertEqual(self.apply()["state"], "synced")
         self.assertEqual(snapshot.inventory(self.source), snapshot.inventory(self.destination))
+
+    def mirror_send(self, mirror):
+        desired = snapshot.validate_generated(self.source)
+        classification = snapshot.classify_library(self.destination)
+        stream = io.BytesIO()
+        snapshot.write_snapshot(
+            self.source, desired, stream, classification["base_sha256"], mirror=mirror
+        )
+        stream.seek(0)
+        with snapshot.receiver_lock(self.destination):
+            return snapshot.receive(self.destination, stream)
+
+    @staticmethod
+    def mirror_record(path):
+        data = path.read_bytes()
+        return {
+            "sha256": snapshot.hashlib.sha256(data).hexdigest(),
+            "size": len(data),
+        }
+
+    def test_mirror_receive_adopts_added_file(self):
+        self.apply()
+        dropped = self.destination / "Dropped" / "note.md"
+        dropped.parent.mkdir()
+        dropped.write_text("dropped on the mac")
+        self.repo.joinpath("notes.md").write_text("dropped on the mac")
+        self.git("add", "notes.md")
+        self.git(
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            "adopt dropped note",
+        )
+        self.git("update-ref", "refs/remotes/origin/main", self.git("rev-parse", "HEAD"))
+        snapshot.collector().collect(None, self.source, repo_paths=[self.repo])
+        result = self.mirror_send({"added": {"Dropped/note.md": self.mirror_record(dropped)}})
+        self.assertEqual(result["state"], "synced")
+        adopted = list(self.destination.glob(f"Example/other/{TODAY}-notes.md"))
+        self.assertEqual(len(adopted), 1)
+        self.assertEqual(adopted[0].read_text(), "dropped on the mac")
+        self.assertFalse((self.destination / "Dropped").exists())
+
+    def test_mirror_receive_keeps_edited_generated_document(self):
+        self.apply()
+        generated = self.destination / f"Example/other/{TODAY}-README.md"
+        generated.write_text("edited on the mac")
+        self.repo.joinpath("README.md").write_text("edited on the mac")
+        self.git("add", "README.md")
+        self.git(
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            "adopt edit",
+        )
+        self.git("update-ref", "refs/remotes/origin/main", self.git("rev-parse", "HEAD"))
+        snapshot.collector().collect(None, self.source, repo_paths=[self.repo])
+        result = self.mirror_send(
+            {"changed": {f"Example/other/{TODAY}-README.md": self.mirror_record(generated)}}
+        )
+        self.assertEqual(result["state"], "synced")
+        self.assertEqual(
+            (self.destination / f"Example/other/{TODAY}-README.md").read_text(),
+            "edited on the mac",
+        )
+
+    def test_mirror_receive_restores_when_delete_not_accepted(self):
+        self.apply()
+        doomed = f"Example/other/{TODAY}-README.md"
+        (self.destination / doomed).unlink()
+        result = self.mirror_send({"missing": [doomed]})
+        self.assertEqual(result["state"], "synced")
+        self.assertTrue((self.destination / doomed).exists())
+
+    def test_mirror_receive_preserves_held_files(self):
+        self.apply()
+        held = self.destination / "Dropped" / "note.md"
+        held.parent.mkdir()
+        held.write_text("cannot be filed yet")
+        record = self.mirror_record(held)
+        result = self.mirror_send(
+            {"added": {"Dropped/note.md": record}, "preserve": {"Dropped/note.md": record}}
+        )
+        self.assertEqual(result["state"], "synced")
+        self.assertEqual(result["preserved"], 1)
+        self.assertEqual(
+            (self.destination / "Dropped" / "note.md").read_text(), "cannot be filed yet"
+        )
+
+    def test_mirror_receive_refuses_unaccounted_added_content(self):
+        self.apply()
+        dropped = self.destination / "Dropped" / "note.md"
+        dropped.parent.mkdir()
+        dropped.write_text("dropped on the mac")
+        with self.assertRaisesRegex(snapshot.Refused, "mirror-adoption-unaccounted"):
+            self.mirror_send({"added": {"Dropped/note.md": self.mirror_record(dropped)}})
+        self.assertEqual(dropped.read_text(), "dropped on the mac")
+
+    def test_mirror_receive_refuses_undeclared_drift(self):
+        self.apply()
+        dropped = self.destination / "Dropped" / "note.md"
+        dropped.parent.mkdir()
+        dropped.write_text("dropped on the mac")
+        with self.assertRaisesRegex(snapshot.Refused, "destination-changed"):
+            self.mirror_send({})
+        self.assertEqual(dropped.read_text(), "dropped on the mac")
+
+    def test_emit_classifies_drift_and_marks_first_emit(self):
+        self.apply()
+        dropped = self.destination / "Dropped" / "note.md"
+        dropped.parent.mkdir()
+        dropped.write_text("dropped on the mac")
+        generated = self.destination / f"Example/other/{TODAY}-README.md"
+        generated.write_text("edited on the mac")
+        stream = io.BytesIO()
+        with snapshot.receiver_lock(self.destination):
+            snapshot.build_emit(self.destination, stream)
+        stream.seek(0)
+        header = snapshot.json.loads(stream.readline())
+        self.assertTrue(header["first_emit"])
+        self.assertEqual(header["added"]["Dropped/note.md"]["size"], len("dropped on the mac"))
+        self.assertIn(f"Example/other/{TODAY}-README.md", header["changed"])
+        self.assertEqual(header["missing"], [])
+        with tarfile.open(fileobj=stream, mode="r|") as archive:
+            names = sorted(member.name for member in archive)
+        self.assertEqual(names, ["Dropped/note.md", f"Example/other/{TODAY}-README.md"])
+        self.assertTrue(snapshot.emit_state_path(self.destination).exists())
+        stream = io.BytesIO()
+        with snapshot.receiver_lock(self.destination):
+            snapshot.build_emit(self.destination, stream)
+        stream.seek(0)
+        header = snapshot.json.loads(stream.readline())
+        self.assertFalse(header["first_emit"])
+
+    def test_emit_defers_content_beyond_the_byte_cap(self):
+        self.apply()
+        dropped = self.destination / "Dropped" / "big.md"
+        dropped.parent.mkdir()
+        dropped.write_text("x" * 1024)
+        with patch.object(snapshot, "EMIT_MAX_BYTES", 10):
+            stream = io.BytesIO()
+            with snapshot.receiver_lock(self.destination):
+                snapshot.build_emit(self.destination, stream)
+        stream.seek(0)
+        header = snapshot.json.loads(stream.readline())
+        self.assertEqual(header["carried"], [])
+        self.assertEqual(header["deferred"]["Dropped/big.md"]["size"], 1024)
 
     def test_receiver_lock_refuses_other_root_names(self):
         bad = self.parent / "NotDocs"
