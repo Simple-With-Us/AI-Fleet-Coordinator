@@ -68,7 +68,7 @@ Measured figures are from the audit of Nov 3-4, 2026.  CPU figures are a 14-day
 - **Triggers:** fetch, and the SeatGate alarm, which re-arms at 1 second while work is due.
 - **Consumers:** hosted clients over OAuth, and server seats through the stdio adapter and CLIs.
 - **Source:** `scripts/simple-tools-mcp`.
-- **Deploy:** by hand from `DEPLOY.md`.  Status `gated`.  Merge does not deploy it, and each deploy restarts the Durable Objects.
+- **Deploy:** `worker-deploy.yml` (Deploy mapped Workers) is armed: `WORKER_DEPLOY_ENABLED` and `SIMPLE_TOOLS_MCP_DEPLOY_ENABLED` have both been `true` since 2026-11-27, so merges to main auto-deploy on push to the target paths and on the twice-hourly schedule.  Status `gated`.  Verified live 2026-12-02: run 46940971394 succeeded and the Worker was deployed that day.  Each deploy restarts the Durable Objects, so the pipeline deploys only when the target paths changed and at most once an hour.
 - **Limits:** 300 ms CPU, 200 subrequests, sampling 1.  Measured CPU p99 78.9 ms, p99.9 120 ms, about 5.5 subrequests per request.  The true per-invocation maximum is not exposed by analytics.  The largest fan-out read from the code is `GET /admin`: about 131 SeatGate calls across 8 hosted seats and 44 bearer rows, plus its Infisical reads.  Whether each call or each stub counts as a subrequest is not verified.  Past the limit its reads show as unavailable or unknown instead of failing the page.
 - **Placement:** none in the tree, but a script-level targeted placement (`aws:eu-central-1`) is still set on the account and was left there on purpose (ECHO).  A Frankfurt pin (`placement.region = "aws:eu-central-1"`, #1734) was deployed as version 147 on Nov 11, 2026 and taken out again (rolled back to version 146, config removed in #1785).  Rolling a Worker version back does not clear its script-level placement: sixteen minutes after the rollback the Worker's `/settings` still read `{mode: targeted, region: aws:eu-central-1}`, while version 146's own description has no placement key and `/settings` had read `{}` before the pin.  What governed in practice was the serving version.  SeatGate Durable Object event wall time went from a median of 40 ms (67% of events at or under 60 ms) to 131 to 136 ms in three windows with the pin on (0% to 1% at or under 60 ms), and back to 45 ms (68%) after the rollback.  The CLAUDE tool times and CPU that first looked like pin effects were the time of day and load, and did not improve with the pin off.  After any placement switch, read `/settings` back from Cloudflare and take a SeatGate tail, and compare the whole distribution (the share at or under 60 ms) against a window at the same time of day.  Not verified: whether a later deploy re-applies the leftover script-level value, and which write would clear it.  ECHO decided to leave it in place.
 
@@ -80,7 +80,7 @@ Measured figures are from the audit of Nov 3-4, 2026.  CPU figures are a 14-day
 - **Triggers:** fetch, and a cron every 5 minutes that promotes incidents past their wait window.
 - **Consumers:** Datadog, PagerDuty, Better Stack and any vendor with a route in its `README.md` post to it on its workers.dev hostname, which stays on.  The Usage Monitor `/ops` card reads `GET /status`.
 - **Source:** `workers/alert-ingress`, design in its `README.md`.
-- **Deploy:** `alert-workers-deploy.yml` is the intended path.  Status `auto`.  It has been failing on a stale credential receipt, and any `wrangler.toml` change needs a manual reconcile by design.
+- **Deploy:** `alert-workers-deploy.yml` is the path, gated on the recorded credential qualification receipt (gate 2) and the per-commit review gate.  Status `auto`.  Verified live 2026-12-02: the latest run (46925360797) succeeded with the qualify and release steps green.  Any `wrangler.toml` change needs a manual reconcile by design.
 - **Limits:** 200 ms CPU, 50 subrequests, sampling 1.  Peak 36 ms CPU in the Durable Object.  A sweep spends one Zulip call per promoted incident, then one or more per touched topic, so about 17 to 25 incidents promoting in separate topics in one sweep can reach 50.  Past the limit `sendEventOnce` has already recorded `unknown` and never resends, yet the sweep still stores the incident as announced, so its log line is lost for good, and that topic's standing message stays stale until its next event.  That loss falls in a mass outage.  50 is the most the Free plan allows, so the real fix is in the code: stop promoting when the sweep's budget runs low, and leave the rest pending for the next sweep.
 
 ### pr-conflict-watch (Retired)
@@ -98,7 +98,7 @@ Measured figures are from the audit of Nov 3-4, 2026.  CPU figures are a 14-day
 - **Storage:** one D1 database.
 - **Triggers:** fetch, and a cron every 15 minutes that re-reads the ledger.
 - **Consumers:** the owner's browser.
-- **Source and deploy:** Usage-Monitor `workers/expenses-site`, `worker-deploy.yml` in that repository, with its gate variable off, so deploys are by hand.  Status `auto`.
+- **Source and deploy:** Usage-Monitor `workers/expenses-site`, deployed by `worker-deploy.yml` in that repository: `WORKER_DEPLOY_ENABLED` has been `true` since 2026-11-27, so merges auto-deploy on push to `workers/**` and on the twice-hourly schedule.  Status `auto`.  Verified live 2026-12-02: the Worker was deployed that day.
 - **Limits:** 100 ms CPU, 60 subrequests, sampling 1.  CPU p99 29 ms before the sync fix.  Each sync used to rewrite every row, 73,824 rows written a day.  Usage-Monitor PR 1902 went live at about 11:47 PM on Nov 4, 2026, and D1 rows written fell from about 3,185 an hour to 7 in the first hour on the new code.
 
 ### usage-monitor-receipt-inbox
@@ -108,7 +108,7 @@ Measured figures are from the audit of Nov 3-4, 2026.  CPU figures are a 14-day
 - **Storage:** one R2 bucket with a 180-day lifecycle rule; one SQLite Durable Object.
 - **Triggers:** email, fetch and a Durable Object alarm.
 - **Consumers:** the Usage Monitor app.
-- **Source and deploy:** Usage-Monitor `workers/receipt-inbox`, `worker-deploy.yml` with its gate off.  Status `auto`.
+- **Source and deploy:** Usage-Monitor `workers/receipt-inbox`, deployed by `worker-deploy.yml` in that repository: `WORKER_DEPLOY_ENABLED` has been `true` since 2026-11-27, so merges auto-deploy on push to `workers/**` and on the twice-hourly schedule.  Status `auto`.  Verified live 2026-12-02: the Worker was deployed that day.
 - **Limits:** 500 ms CPU, 30 subrequests, sampling 1.  CPU p99 41 ms.  Raised from 200 ms because the full intake path, measured in Node on the server and not in the Workers runtime, takes a median 238 ms at 8 MiB and 309 ms at 10 MiB for one base64 PDF, so 200 ms stops PDF mail from roughly 6.5 MiB and a stop loses the review row.  The cost stays small, because intake is capped at 100 messages and 100 MiB a day, of which public mail may use 60 messages.
 
 ### usage-monitor-receipt-lifecycle-auditor
@@ -118,7 +118,7 @@ Measured figures are from the audit of Nov 3-4, 2026.  CPU figures are a 14-day
 - **Storage:** one SQLite Durable Object.
 - **Triggers:** a cron every 12 hours, and the service binding.
 - **Consumers:** the receipt inbox.
-- **Source and deploy:** Usage-Monitor `workers/receipt-lifecycle-auditor`, by hand with a package script.  Status `auto`, blocked on an approved CI probe.
+- **Source and deploy:** Usage-Monitor `workers/receipt-lifecycle-auditor`, deployed by `worker-deploy.yml` in that repository, first in the deploy matrix, with the telemetry probe named in that repository's `scripts/worker-targets.json`.  `WORKER_DEPLOY_ENABLED` has been `true` since 2026-11-27, so merges auto-deploy.  Status `auto`.  Verified live 2026-12-02: the Worker was deployed that day.
 - **Limits:** 50 ms CPU, 20 subrequests, sampling 1.  CPU p99 about 3 ms.
 
 ### start-jays-services
