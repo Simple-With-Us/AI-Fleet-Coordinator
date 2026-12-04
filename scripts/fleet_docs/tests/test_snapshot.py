@@ -256,6 +256,29 @@ class SnapshotTests(unittest.TestCase):
         self.assertFalse(backup.exists())
         self.assertFalse(stage.exists())
 
+    def test_recover_mirrored_transaction_with_relaxed_held_tree(self):
+        self.apply()
+        note = self._local_note()
+        note.chmod(0o644)
+        before = snapshot.inventory(self.destination, relaxed=True)
+        with self.assertRaises(Exception):
+            snapshot.validate_generated(self.destination)
+        stage = self.parent / ".generated-docs-stage-fixture"
+        shutil.copytree(self.destination, stage)
+        backup = self.parent / ".generated-docs-backup-fixture"
+        with snapshot.receiver_lock(self.destination):
+            snapshot.save_transaction(
+                self.destination, stage, backup, before["sha256"], before["sha256"]
+            )
+            os.rename(self.destination, backup)
+            self.assertFalse(self.destination.exists())
+            snapshot.recover(self.destination)
+        self.assertEqual(snapshot.inventory(self.destination, relaxed=True), before)
+        self.assertEqual(note.read_bytes(), b"stays on this machine")
+        self.assertFalse(backup.exists())
+        self.assertFalse(stage.exists())
+        self.assertFalse(snapshot.transaction_path(self.destination).exists())
+
     def test_collector_lock_spans_snapshot_transfer(self):
         from fleet_docs import pipeline
 

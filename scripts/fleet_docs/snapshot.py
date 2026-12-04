@@ -729,6 +729,17 @@ def adopt_legacy_generated_root(root, *, rename=os.rename):
     fsync_directory(root)
 
 
+def _recorded_sha(path):
+    """Hash a tree the way the transaction recorded it.
+
+    A mirrored receive journals the pre-swap tree with inventory(relaxed=True),
+    so recovery must read it the same way. The recorded sha256 pins every byte
+    of every file, so a strict re-validation adds nothing and would reject a
+    legitimate held tree that the receive itself accepted.
+    """
+    return inventory(path, relaxed=True)["sha256"]
+
+
 def recover(root, *, rename=os.rename):
     """Recover only the exact recorded generated-tree transaction, preserving edited output."""
     adopt_legacy_generated_root(root, rename=rename)
@@ -758,24 +769,24 @@ def recover(root, *, rename=os.rename):
     stage, backup = root.parent / document["stage"], root.parent / document["backup"]
     if not root.exists() and backup.exists():
         require(
-            validate_generated(backup)["sha256"] == document["before"],
+            _recorded_sha(backup) == document["before"],
             "backup-edited-preserve-transaction",
         )
         rename(backup, root)
         fsync_directory(root.parent)
-    actual = validate_generated(root)["sha256"] if root.exists() else None
+    actual = _recorded_sha(root) if root.exists() else None
     require(actual in (document["before"], document["after"]), "output-edited-preserve-transaction")
     if backup.exists():
         require(
             actual == document["after"]
-            and validate_generated(backup)["sha256"] == document["before"],
+            and _recorded_sha(backup) == document["before"],
             "ambiguous-backup-preserve-transaction",
         )
         shutil.rmtree(backup)
         fsync_directory(root.parent)
     if stage.exists():
         require(
-            validate_generated(stage)["sha256"] == document["after"],
+            _recorded_sha(stage) == document["after"],
             "stage-edited-preserve-transaction",
         )
         shutil.rmtree(stage)
