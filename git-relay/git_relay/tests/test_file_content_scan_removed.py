@@ -20,7 +20,13 @@ from git_relay.workflow_verbs import Refused, WorkflowVerbs
 # The SRI hashes npm writes; base64, 88 chars, mixed case.  The previous scanner called them a
 # Zulip-shaped API key.
 # scan:allow(npm SRI integrity fixture, not a credential)
-SRI = "sha" + "512-" + "puq+Gf35oI24FeN11LkoUQFqv9uwNeWpxXZi" + "/Ji3rRIoKAzKnxRaZ+Gkj0vKS9ZCiTESfAbCdEfGhIjKlMnOpQrStUvWxYz0123456" + "=="
+SRI = (
+    "sha"
+    + "512-"
+    + "puq+Gf35oI24FeN11LkoUQFqv9uwNeWpxXZi"
+    + "/Ji3rRIoKAzKnxRaZ+Gkj0vKS9ZCiTESfAbCdEfGhIjKlMnOpQrStUvWxYz0123456"
+    + "=="
+)
 LOCK = json.dumps(
     {"packages": {"node_modules/x": {"version": "1.0.0", "integrity": SRI}}}, indent=2
 )
@@ -110,7 +116,13 @@ class EveryVerb(unittest.TestCase):
             files = [{"path": "docs/lock", "content_b64": base64.b64encode(text.encode()).decode()}]
             out = Multi(c).run(
                 "wf_files_put",
-                {"repo": REPO, "branch": "feat/x", "message": "m", "expected_head_sha": SHA, "files": files},
+                {
+                    "repo": REPO,
+                    "branch": "feat/x",
+                    "message": "m",
+                    "expected_head_sha": SHA,
+                    "files": files,
+                },
             )
             self.assertEqual(out["files"], 1)
 
@@ -168,7 +180,9 @@ class EveryVerb(unittest.TestCase):
                     "branch": "feat/x",
                     "message": "m",
                     "expected_head_sha": SHA,
-                    "files": [{"path": "a", "content_b64": base64.b64encode(bad.encode()).decode()}],
+                    "files": [
+                        {"path": "a", "content_b64": base64.b64encode(bad.encode()).decode()}
+                    ],
                 },
             )
         s, _ = svc({"default_branch": "main"})

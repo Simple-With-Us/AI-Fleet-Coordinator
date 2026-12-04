@@ -8103,9 +8103,14 @@ class WorkflowVerbs(
         if "content_b64" in args:
             return self._wf_git_blob_create_binary(repo, args)
         text = args.get("text")
-        if not isinstance(text, str) or (
-            file_content_scan_enabled() and (find_secret(text) or self._provider_token_text(text))
-        ) or any(k and k in text for k in self.loaded_known):
+        if (
+            not isinstance(text, str)
+            or (
+                file_content_scan_enabled()
+                and (find_secret(text) or self._provider_token_text(text))
+            )
+            or any(k and k in text for k in self.loaded_known)
+        ):
             raise Refused("invalid blob text")
         large = args.get("allow_large_text")
         if large is not None and large is not True and large is not False:
@@ -8948,7 +8953,9 @@ class WorkflowVerbs(
                 preserve = reviewed_base(repo, path, raw)
                 # Scan every complete input, even an eligible reviewed fixture. A
                 # finding may be retained only after exact output/origin validation.
-                base_finding = find_secret(raw.decode("utf-8")) if file_content_scan_enabled() else None
+                base_finding = (
+                    find_secret(raw.decode("utf-8")) if file_content_scan_enabled() else None
+                )
                 if base_finding and not preserve:
                     finding = base_finding
                     raise ValueError()
@@ -8968,8 +8975,7 @@ class WorkflowVerbs(
                     finding = result_finding
                     raise ValueError()
                 if (
-                    file_content_scan_enabled()
-                    and provider_token_unallowed(result.decode("utf-8"))
+                    file_content_scan_enabled() and provider_token_unallowed(result.decode("utf-8"))
                 ) or (self.bearer and self.bearer in result.decode("utf-8")):
                     raise ValueError()
             except (ValueError, TypeError, KeyError, UnicodeError):
