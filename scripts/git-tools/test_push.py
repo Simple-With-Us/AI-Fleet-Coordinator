@@ -692,12 +692,21 @@ class Refusals(PushCase):
         )
 
     def test_a_binary_file_over_the_limit_is_refused_by_name_before_any_write(self):
-        self.write("big.bin", b"\x00" + b"\xff" * (G.PUSH_REF_BLOB_BYTES + 1))
+        self.write("big.bin", b"\x00" + b"\xff" * (G.PUSH_BINARY_BYTES + 1))
         self.commit("Add a big binary")
         code, _out, err = self.push()
         self.assertEqual(code, G.EXIT_USAGE)
         self.assertIn("'big.bin' is", err)
         self.assertIn("bytes", err)
+        self.assert_nothing_written()
+
+    def test_a_binary_file_holding_the_loaded_credential_is_refused_before_any_write(self):
+        self.write("blob.bin", b"\x00\x01" + BEARER.encode() + b"\x02")
+        self.commit("Add a binary with the credential")
+        code, _out, err = self.push()
+        self.assertEqual(code, G.EXIT_USAGE)
+        self.assertIn("'blob.bin' holds a loaded credential", err)
+        self.assertTrue(BEARER not in err, "the credential was printed")
         self.assert_nothing_written()
 
     def test_a_symlink_and_a_submodule_are_carried(self):

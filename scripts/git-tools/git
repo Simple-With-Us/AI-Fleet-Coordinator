@@ -2616,6 +2616,9 @@ PUSH_REF_TOTAL_BYTES = 4 * 1024 * 1024  # all blobs named by sha in one call (MA
 PUSH_TREE_FILES = 20  # files in one call (MAX_FILES)
 PUSH_TREE_WIRE_BYTES = 5 * 1024 * 1024  # serialized text in one call, under the 6 MiB request allowance
 PUSH_MESSAGE_BYTES = 32768
+# A new binary file:  gr_wf_git_blob_create caps content_b64 at 933400 characters in the Worker schema, which is
+# 700050 raw bytes (the relay itself takes 700 KiB).
+PUSH_BINARY_BYTES = 700050
 _PUSH_BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,200}")
 _PUSH_REMOTE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 _PUSH_SHA = re.compile(r"[0-9a-f]{40}")
@@ -2639,7 +2642,7 @@ deletion of any of them.
 
 What push cannot carry.  Every commit is checked first, and one that needs any of these is refused by name
 before anything is written, so a push that cannot finish does not start:
-  - a binary file over {PUSH_REF_BLOB_BYTES} bytes
+  - a binary file over {PUSH_BINARY_BYTES} bytes
   - a symlink whose target is absolute, has a ".." or an empty part, or is over 1024 bytes
   - any mode other than 100644, 100755, 120000 and 160000
   - a file over {PUSH_LARGE_TEXT_BYTES} bytes
@@ -2968,10 +2971,13 @@ def _push_tree_files(repo: str, repo_dir: str, base_tree: str, tree: str, remote
         if text is None or "\x00" in text:
             # Binary content travels as a blob made with gr_wf_git_blob_create (content_b64) and is then named
             # by sha in the tree call.
-            if size > PUSH_REF_BLOB_BYTES:
+            if size > PUSH_BINARY_BYTES:
                 reasons.append(
-                    f"{shown} is a binary file of {size} bytes;  one binary file may be {PUSH_REF_BLOB_BYTES} bytes at most"
+                    f"{shown} is a binary file of {size} bytes;  one binary file may be {PUSH_BINARY_BYTES} bytes at most"
                 )
+                continue
+            if bearer and bearer.encode() in data:
+                reasons.append(f"{shown} holds a loaded credential (content not shown);  remove it and push again")
                 continue
             files.append({"path": path, "mode": mode, "sha": blob, "size": size, "wire": 0, "bin": data})
             continue
