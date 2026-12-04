@@ -218,6 +218,9 @@ def read_file(path):
     return data
 
 
+RECEIVER_ARTIFACT_NAMES = {".generated-docs-sync.lock", ".generated-docs-transaction.json"}
+
+
 def inventory(root):
     private(root, directory=True)
     require(not (root / ".collector-transaction").exists(), "collector-transaction-pending")
@@ -226,6 +229,10 @@ def inventory(root):
         for name in dirs:
             private(Path(directory) / name, directory=True)
         for name in names:
+            if name in RECEIVER_ARTIFACT_NAMES:
+                # Receiver lock/transaction artifacts may sit inside the root
+                # after the Generated -> Docs retarget; they are never content.
+                continue
             path = Path(directory) / name
             data = read_file(path)
             key = path.relative_to(root).as_posix()

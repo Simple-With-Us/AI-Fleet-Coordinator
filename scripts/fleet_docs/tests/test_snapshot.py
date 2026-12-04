@@ -388,6 +388,16 @@ class SnapshotTests(unittest.TestCase):
             # The lock guards the parent; the Docs root itself is created on write.
             self.assertTrue((code_dir / ".generated-docs-sync.lock").is_file())
 
+    def test_stale_receiver_lock_inside_docs_root_is_ignored(self):
+        self.apply()
+        docs = self.parent / "Docs"
+        # Pre-v2 receivers kept their lock at Docs/.generated-docs-sync.lock.
+        stale = docs / ".generated-docs-sync.lock"
+        stale.write_text("")
+        stale.chmod(0o600)
+        self.assertEqual(self.apply()["state"], "synced")
+        self.assertEqual(snapshot.inventory(self.source), snapshot.inventory(self.destination))
+
     def test_receiver_lock_refuses_other_root_names(self):
         bad = self.parent / "NotDocs"
         with self.assertRaisesRegex(snapshot.Refused, "unsafe-docs-root"):
