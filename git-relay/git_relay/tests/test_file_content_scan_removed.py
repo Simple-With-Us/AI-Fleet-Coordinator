@@ -9,11 +9,15 @@ import sys
 import unittest
 
 try:
-    from .test_file_patch import PatchTests, blob
-    from .test_workflow_verbs import REPO, SHA, Client, Multi, Policy, Tests, svc
+    from . import test_file_patch as _fp
+    from . import test_workflow_verbs as _wv
+    from .test_file_patch import blob
+    from .test_workflow_verbs import REPO, SHA, Client, Multi, Policy, svc
 except ImportError:
-    from test_file_patch import PatchTests, blob
-    from test_workflow_verbs import REPO, SHA, Client, Multi, Policy, Tests, svc
+    import test_file_patch as _fp
+    import test_workflow_verbs as _wv
+    from test_file_patch import blob
+    from test_workflow_verbs import REPO, SHA, Client, Multi, Policy, svc
 from git_relay import secret_scan
 from git_relay.reviewed_fixtures import unreviewed_file_secret
 from git_relay.workflow_verbs import Refused, WorkflowVerbs
@@ -107,7 +111,7 @@ class EveryVerb(unittest.TestCase):
 
     def test_files_put_carries_a_lockfile_and_a_deno_lock(self):
         for text in (LOCK, DENO):
-            c = Tests("test_wf_files_put_refusals")._git_data_client()
+            c = _wv.Tests("test_wf_files_put_refusals")._git_data_client()
             files = [{"path": "docs/lock", "content_b64": base64.b64encode(text.encode()).decode()}]
             out = Multi(c).run(
                 "wf_files_put",
@@ -142,7 +146,7 @@ class EveryVerb(unittest.TestCase):
 
     def test_file_patch_inserts_into_a_lockfile(self):
         for text in (LOCK, DENO):
-            args, replies = PatchTests("setup_case").setup_case()
+            args, replies = _fp.PatchTests("setup_case").setup_case()
             raw = text.encode()
             insert = ',\n "y": {"integrity": "' + SRI + '"}'
             at = raw.rindex(b"}")
@@ -157,7 +161,7 @@ class EveryVerb(unittest.TestCase):
             self.assertEqual(out["commit"], "e" * 40)
 
     def test_file_patch_still_refuses_the_exact_loaded_value(self):
-        args, replies = PatchTests("setup_case").setup_case()
+        args, replies = _fp.PatchTests("setup_case").setup_case()
         args["edits"][0]["text"] = "x " + LOADED
         c = Client(*replies)
         with self.assertRaises(Refused):
@@ -166,7 +170,7 @@ class EveryVerb(unittest.TestCase):
 
     def test_the_exact_loaded_value_still_refuses_in_file_text(self):
         bad = "line one\n" + LOADED + "\n"
-        c = Tests("test_wf_files_put_refusals")._git_data_client()
+        c = _wv.Tests("test_wf_files_put_refusals")._git_data_client()
         with self.assertRaises(Refused):
             Multi(c).run(
                 "wf_files_put",
@@ -209,6 +213,23 @@ class EveryVerb(unittest.TestCase):
 
         _scan_asset_bytes(LOCK.encode())
         _scan_asset_bytes(TOKENISH.encode())
+
+    def test_release_asset_upload_still_refuses_the_exact_loaded_value(self):
+        content = base64.b64encode(("x " + LOADED).encode()).decode()
+        for action in ("wf_release_asset_upload", "wf_release_asset_upload_binary"):
+            c = Client()
+            with self.assertRaises(Refused, msg=action):
+                Multi(c).run(
+                    action,
+                    {"repo": REPO, "release_id": 1, "name": "a.txt", "content_b64": content},
+                )
+            self.assertEqual(c.calls, [])
+
+    def test_file_patch_is_routed_as_a_file_action(self):
+        from git_relay import server
+
+        self.assertIn("wf_file_patch", server.FILE_PATCH_REQUEST_ACTIONS)
+        secret_scan.scan_args({"edits": [{"text": TOKENISH}]}, _file_action=True)
 
 
 if __name__ == "__main__":

@@ -3334,6 +3334,8 @@ class WorkflowVerbs(
             or (file_content_scan_enabled() and find_secret(text))
         ):
             raise Refused("invalid asset content")
+        if any(k and k.encode() in content for k in self.loaded_known):
+            raise Refused("invalid asset content")
         # Text-only slice avoids disguising credentials inside opaque binary archives.
         try:
             release = _obj(self._get(f"/repos/{repo}/releases/{release_id}"))
@@ -3376,6 +3378,8 @@ class WorkflowVerbs(
         except (ValueError, binascii.Error):
             raise Refused("asset must be valid base64") from None
         if not 1 <= len(content) <= MAX_BINARY_ASSET:
+            raise Refused("invalid asset content")
+        if any(k and k.encode() in content for k in self.loaded_known):
             raise Refused("invalid asset content")
         _scan_asset_bytes(content)
         try:

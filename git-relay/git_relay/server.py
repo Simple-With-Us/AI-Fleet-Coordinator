@@ -73,6 +73,8 @@ FILE_REQUEST_ACTIONS = frozenset({"wf_file_put", "wf_files_put"})
 # envelope allowance stays narrow and the verb owns the exact text bound.
 MAX_LARGE_TEXT_REQUEST_BYTES = 6 * 1024 * 1024
 LARGE_TEXT_REQUEST_ACTIONS = frozenset({"wf_git_blob_create", "wf_git_tree_create"})
+# Inserted text in edits[].text is file content, like the file writes above.
+FILE_PATCH_REQUEST_ACTIONS = frozenset({"wf_file_patch"})
 # Sealed secret values (up to 48 KiB, base64 plus envelope) exceed the default 64 KiB cap; the verb owns the exact bound.
 MAX_SECRET_PUT_REQUEST_BYTES = 128 * 1024
 SECRET_PUT_REQUEST_ACTIONS = frozenset(
@@ -575,6 +577,12 @@ class Relay:
                         _file_action=True,
                     )
                 elif action in LARGE_TEXT_REQUEST_ACTIONS:
+                    scan_args(
+                        args,
+                        _budget=[MAX_SCAN_NODES, MAX_LARGE_TEXT_REQUEST_BYTES],
+                        _file_action=True,
+                    )
+                elif action in FILE_PATCH_REQUEST_ACTIONS:
                     scan_args(
                         args,
                         _budget=[MAX_SCAN_NODES, MAX_LARGE_TEXT_REQUEST_BYTES],

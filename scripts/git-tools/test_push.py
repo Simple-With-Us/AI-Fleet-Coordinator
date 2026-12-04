@@ -276,7 +276,6 @@ class FakeRelay:
         return {"ref": f"refs/heads/{args['branch']}", "sha": args["sha"]}
 
 
-@unittest.skipUnless(shutil.which("git"), "needs git")
 def _enable_file_content_scan(case):
     """Turn the preserved file-content scanner on for one test (it is off by default)."""
     patcher = mock.patch.object(G, "_FILE_CONTENT_SCAN", True)
@@ -292,6 +291,7 @@ def _enable_file_content_scan(case):
     case.addCleanup(setattr, relay_scan, "FILE_CONTENT_SCAN_ENABLED", previous)
 
 
+@unittest.skipUnless(shutil.which("git"), "needs git")
 class PushCase(unittest.TestCase):
     default = "trunk"
 
