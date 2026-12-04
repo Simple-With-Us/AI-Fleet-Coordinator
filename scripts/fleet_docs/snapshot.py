@@ -387,6 +387,27 @@ def validate_generated(root):
 
 EMIT_MAX_BYTES = 256 * 1024**2
 
+# Top-level folders of the library that exist only on the machine that owns
+# them. They are never uploaded in a sender snapshot. The receiver keeps its own
+# through promotion because the emit classifies them as undeclared additions.
+LOCAL_ONLY_TOP_LEVEL = frozenset({"private"})
+
+
+def is_local_only(name):
+    parts = PurePosixPath(name).parts
+    return len(parts) > 1 and parts[0].casefold() in LOCAL_ONLY_TOP_LEVEL
+
+
+def sync_view(library):
+    """The part of a validated library that may leave this machine."""
+    files = {name: r for name, r in library["files"].items() if not is_local_only(name)}
+    return {
+        **library,
+        "files": files,
+        "sha256": hashlib.sha256(canonical(files)).hexdigest(),
+        "bytes": sum(r["size"] for r in files.values()),
+    }
+
 
 def expected_tree(root):
     """Tolerant twin of validate_generated: expected path -> {sha256, kind}.
@@ -481,15 +502,18 @@ def classify_library(root):
     current = inventory(root, relaxed=True)
     expected = expected_tree(root)
     generated, changed, added, missing, artifact_drift = {}, {}, {}, [], []
+    expected_hashes = {}
     for name, record in expected.items():
         on_disk = current["files"].get(name)
         if on_disk is None:
             if record["kind"] == "document":
                 missing.append(name)
+                expected_hashes[name] = record["sha256"]
         elif on_disk["sha256"] == record["sha256"]:
             generated[name] = on_disk
         elif record["kind"] == "document":
             changed[name] = {**on_disk, "expected_sha256": record["sha256"]}
+            expected_hashes[name] = record["sha256"]
         else:
             artifact_drift.append(name)
     for name, record in current["files"].items():
@@ -503,6 +527,7 @@ def classify_library(root):
         "added": added,
         "missing": sorted(missing),
         "base_sha256": base,
+        "expected": expected_hashes,
     }
 
 
@@ -543,6 +568,9 @@ def build_emit(root, output):
             for name, r in classification["changed"].items()
         },
         "missing": classification["missing"],
+        # The generated hash each edit or delete was made against, so the
+        # puller can refuse to overwrite a library copy that has moved on.
+        "expected": classification["expected"],
         "carried": sorted(carried),
         "deferred": deferred,
     }
