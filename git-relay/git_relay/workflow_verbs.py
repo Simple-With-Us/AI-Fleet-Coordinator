@@ -4546,6 +4546,7 @@ class WorkflowVerbs(
                 "body",
                 "draft",
                 "prerelease",
+                "make_latest",
             ),
         )
         release_id = _int(args, "release_id")
@@ -4557,10 +4558,19 @@ class WorkflowVerbs(
         prerelease = args.get("prerelease")
         if not isinstance(prerelease, bool):
             raise Refused("invalid prerelease")
+        payload = {"name": name, "body": body, "draft": draft, "prerelease": prerelease}
+        make_latest = args.get("make_latest")
+        if make_latest is not None:
+            if not isinstance(make_latest, bool):
+                raise Refused("invalid make_latest")
+            if make_latest and (draft or prerelease):
+                raise Refused("make_latest requires a published, non-prerelease release")
+            # GitHub takes make_latest as a string enum, not a boolean.
+            payload["make_latest"] = "true" if make_latest else "false"
         data = self.client._call(
             "PATCH",
             f"/repos/{repo}/releases/{release_id}",
-            {"name": name, "body": body, "draft": draft, "prerelease": prerelease},
+            payload,
             bearer=self.bearer,
         )
         if not isinstance(data, dict):
@@ -4573,6 +4583,20 @@ class WorkflowVerbs(
             or result["id"] != release_id
         ):
             raise RelayGitHubError(502, "write outcome unverifiable")
+        if make_latest:
+            # The PATCH receipt carries no Latest marker;  prove the slot moved.
+            # The write already landed, so a failed proof read is an unverifiable
+            # outcome, never a refusal:  convert any upstream error to the 502.
+            try:
+                latest = _obj(self._get(f"/repos/{repo}/releases/latest"))
+            except RelayGitHubError:
+                raise RelayGitHubError(502, "latest outcome unverifiable") from None
+            if (
+                not isinstance(latest.get("id"), int)
+                or isinstance(latest.get("id"), bool)
+                or latest["id"] != release_id
+            ):
+                raise RelayGitHubError(502, "latest outcome unverifiable")
         return {"result": result}
 
     def wf_issue_comment_update(self, repo, args):

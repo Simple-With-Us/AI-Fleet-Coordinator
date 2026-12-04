@@ -63,6 +63,8 @@ test('valid and invalid args',()=>{
   assert.ok(!validWfV1Args('wf_run_rerun',{repo:'a b/c',run_id:1}));
   assert.ok(validWfV1Args('wf_files_put',{repo,branch:'b',message:'m',expected_head_sha:'a'.repeat(40),files:[{path:'a.txt',content_b64:'QQ=='}]}));
   assert.ok(!validWfV1Args('wf_files_put',{repo,branch:'b',message:'m',expected_head_sha:'a'.repeat(40),files:[]}));
+  assert.ok(validWfV1Args('wf_release_update',{repo,release_id:2,name:'n',body:'b',draft:false,prerelease:false,make_latest:true}));
+  assert.ok(!validWfV1Args('wf_release_update',{repo,release_id:2,name:'n',body:'b',draft:false,prerelease:false,make_latest:'true'}));
 });
 
 import {HostedTools, HOSTED_READ_TOOLS, HOSTED_WRITE_TOOLS} from '../src/hosted-tools.js';
