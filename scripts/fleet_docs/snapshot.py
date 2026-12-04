@@ -854,6 +854,22 @@ def receive(root, source, *, rename=os.rename):
     mirror = envelope.get("mirror")
     if mirror is not None:
         mirror = validate_mirror(mirror)
+    # A peer that does not honor the local-only scope must not stage or promote
+    # a local-only entry over this machine's own; reject before anything is staged.
+    require(
+        not any(is_local_only(name) for name in desired["files"]),
+        "local-only-in-snapshot",
+    )
+    if mirror is not None:
+        require(
+            not any(
+                is_local_only(name)
+                for section in ("added", "changed", "preserve")
+                for name in mirror[section]
+            )
+            and not any(is_local_only(name) for name in mirror["missing"]),
+            "local-only-in-mirror",
+        )
     classification = None
     if mirror is None:
         before = validate_generated(root) if root.exists() else None
@@ -981,7 +997,7 @@ def receive(root, source, *, rename=os.rename):
         # This machine's own local-only folders ride through promotion untouched.
         local_records = {}
         for name, record in sorted(((before or {}).get("files") or {}).items()):
-            if not is_local_only(name) or name in desired["files"]:
+            if not is_local_only(name):
                 continue
             data = read_file(root / name, relaxed=True)
             require(
