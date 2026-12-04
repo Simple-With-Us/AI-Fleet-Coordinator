@@ -7756,7 +7756,12 @@ class WorkflowVerbs(
             delete = value.get("delete")
             if (delete is not None and delete is not True) or (
                 delete is True
-                and (text is not None or sha is not None or "source_commit" in value or "commit_sha" in value)
+                and (
+                    text is not None
+                    or sha is not None
+                    or "source_commit" in value
+                    or "commit_sha" in value
+                )
             ):
                 raise Refused("invalid file content or path")
             if (

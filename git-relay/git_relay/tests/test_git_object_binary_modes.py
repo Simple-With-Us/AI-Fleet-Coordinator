@@ -12,7 +12,9 @@ TREE = {"sha": "b" * 40, "truncated": False, "tree": []}
 
 
 def sha_of(raw):
-    return hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw, usedforsecurity=False).hexdigest()
+    return hashlib.sha1(
+        b"blob " + str(len(raw)).encode() + b"\0" + raw, usedforsecurity=False
+    ).hexdigest()
 
 
 class BinaryBlob(unittest.TestCase):
@@ -23,7 +25,9 @@ class BinaryBlob(unittest.TestCase):
         a = "wf_git_blob_create"
         raw = b"\x89PNG\r\n\x1a\n\x00\x00\xff\xfe"
         c = Client({"sha": sha_of(raw)})
-        out = self.handle(c, a).run(a, {"repo": REPO, "content_b64": base64.b64encode(raw).decode()})
+        out = self.handle(c, a).run(
+            a, {"repo": REPO, "content_b64": base64.b64encode(raw).decode()}
+        )
         self.assertEqual(out, {"blob": {"sha": sha_of(raw), "size": len(raw)}})
         self.assertEqual(c.calls[0][1], f"/repos/{REPO}/git/blobs")
         self.assertEqual(c.calls[0][2]["encoding"], "base64")
@@ -35,9 +39,17 @@ class BinaryBlob(unittest.TestCase):
             {"repo": REPO, "content_b64": "not base64!!"},
             {"repo": REPO, "content_b64": good, "text": "hi"},
             {"repo": REPO, "content_b64": good, "allow_large_text": True},
-            {"repo": REPO, "content_b64": base64.b64encode(b"\x00" * (MAX_REF_BLOB_RAW + 1)).decode()},
+            {
+                "repo": REPO,
+                "content_b64": base64.b64encode(b"\x00" * (MAX_REF_BLOB_RAW + 1)).decode(),
+            },
             {"repo": REPO, "content_b64": base64.b64encode(b"\xff\x00ghp_" + b"a" * 36).decode()},
-            {"repo": REPO, "content_b64": base64.b64encode(b"\xff\x00Authorization: Bearer " + b"a1" * 12).decode()},
+            {
+                "repo": REPO,
+                "content_b64": base64.b64encode(
+                    b"\xff\x00Authorization: Bearer " + b"a1" * 12
+                ).decode(),
+            },
         ]:
             c = Client({"sha": "0" * 40})
             with self.assertRaises(Refused):
@@ -68,11 +80,22 @@ class Modes(unittest.TestCase):
         out, c = self.run_tree([{"path": "link", "text": "docs/readme.md", "mode": "120000"}])
         self.assertEqual(out["tree"]["files"], 1)
         self.assertEqual(
-            c.calls[0][2]["tree"], [{"path": "link", "content": "docs/readme.md", "mode": "120000", "type": "blob"}]
+            c.calls[0][2]["tree"],
+            [{"path": "link", "content": "docs/readme.md", "mode": "120000", "type": "blob"}],
         )
 
     def test_symlink_targets_that_escape_or_are_unsafe_are_refused(self):
-        for target in ["/etc/passwd", "../x", "a/../../x", "a//b", "a/", "", "a\nb", "a\\b", "ghp_" + "a" * 36]:
+        for target in [
+            "/etc/passwd",
+            "../x",
+            "a/../../x",
+            "a//b",
+            "a/",
+            "",
+            "a\nb",
+            "a\\b",
+            "ghp_" + "a" * 36,
+        ]:
             c = Client(TREE)
             with self.assertRaises(Refused):
                 self.run_tree([{"path": "link", "text": target, "mode": "120000"}], c)
@@ -86,7 +109,8 @@ class Modes(unittest.TestCase):
         out, c = self.run_tree([{"path": "vendor/lib", "mode": "160000", "commit_sha": "c" * 40}])
         self.assertEqual(out["tree"]["files"], 1)
         self.assertEqual(
-            c.calls[0][2]["tree"], [{"path": "vendor/lib", "mode": "160000", "type": "commit", "sha": "c" * 40}]
+            c.calls[0][2]["tree"],
+            [{"path": "vendor/lib", "mode": "160000", "type": "commit", "sha": "c" * 40}],
         )
 
     def test_submodule_shape_refusals(self):
@@ -105,7 +129,9 @@ class Modes(unittest.TestCase):
 
     def test_submodule_at_a_workflow_path_keeps_the_workflow_gate(self):
         with self.assertRaises(Refused):
-            self.run_tree([{"path": ".github/workflows/x", "mode": "160000", "commit_sha": "c" * 40}])
+            self.run_tree(
+                [{"path": ".github/workflows/x", "mode": "160000", "commit_sha": "c" * 40}]
+            )
 
 
 if __name__ == "__main__":
