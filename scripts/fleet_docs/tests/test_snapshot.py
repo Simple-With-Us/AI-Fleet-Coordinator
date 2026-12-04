@@ -636,7 +636,9 @@ class SnapshotTests(unittest.TestCase):
         full = snapshot.validate_generated(self.source)
         self.assertIn("private/note.md", full["files"])
         stream = io.BytesIO()
-        snapshot.write_snapshot(self.source, full, stream, snapshot.validate_generated(self.destination)["sha256"])
+        snapshot.write_snapshot(
+            self.source, full, stream, snapshot.validate_generated(self.destination)["sha256"]
+        )
         stream.seek(0)
         with snapshot.receiver_lock(self.destination):
             with self.assertRaisesRegex(Exception, "local-only-in-snapshot"):
@@ -645,7 +647,11 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(stat_mode(note), 0o600)
         self.assertFalse(snapshot.transaction_path(self.destination).exists())
         self.assertEqual(
-            sorted(p.name for p in self.destination.parent.iterdir() if p.name.startswith(".generated-docs-stage")),
+            sorted(
+                p.name
+                for p in self.destination.parent.iterdir()
+                if p.name.startswith(".generated-docs-stage")
+            ),
             [],
         )
 
@@ -654,7 +660,12 @@ class SnapshotTests(unittest.TestCase):
         note = self._local_note("kept")
         before = note.read_bytes()
         record = self.mirror_record(note)
-        mirror = {"added": {"private/note.md": record}, "changed": {}, "missing": [], "preserve": {}}
+        mirror = {
+            "added": {"private/note.md": record},
+            "changed": {},
+            "missing": [],
+            "preserve": {},
+        }
         with self.assertRaisesRegex(Exception, "local-only-in-mirror"):
             self.mirror_send(mirror)
         self.assertEqual(note.read_bytes(), before)
