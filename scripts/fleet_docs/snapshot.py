@@ -784,7 +784,8 @@ def recover(root, *, rename=os.rename):
         )
     if backup.exists():
         require(
-            actual == document["after"] and _recorded_sha(backup, relaxed=True) == document["before"],
+            actual == document["after"]
+            and _recorded_sha(backup, relaxed=True) == document["before"],
             "ambiguous-backup-preserve-transaction",
         )
         shutil.rmtree(backup)
