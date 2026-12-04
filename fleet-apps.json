@@ -230,6 +230,7 @@
       "worktreePrefix": "homebrew-tap",
       "badgeClass": "repo-ht",
       "hasAppIcon": false,
+      "publicFeed": false,
       "kind": "infra",
       "notes": "Homebrew tap for the fleet's Mac apps (the repo's own GitHub description):  it holds the Casks distribution definitions and no product code of its own.  Its row exists so lane new can make tap lanes (AFC-883);  before this row the lane tool refused homebrew-tap outright, the same class of gap the Simple-With-Us row closed for the marketing repo (AFC-310).  HT is a registry key only and Jay may rename it:  no Linear team (file tap work under AFC), no Zulip linkifier (HT#n would link to a repo named HT, so use homebrew-tap#n), no digestColor and no public feed.  Its integration tree is ~/Code/homebrew-tap, on the repo's default branch main (verified from the repo itself).  Known follow-up, an owner step and not part of this row:  the tap repo's own merge automation fails loud until the owner provisions its GitHub App id and key from organisation configuration."
     }
