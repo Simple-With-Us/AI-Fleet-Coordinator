@@ -366,7 +366,7 @@ class PipelineTests(unittest.TestCase):
         return c, repo, run_git, library, state
 
     @staticmethod
-    def _emit(added=None, changed=None, missing=(), first_emit=False, deferred=None):
+    def _emit(added=None, changed=None, missing=(), first_emit=False, deferred=None, expected=None):
         added = added or {}
         changed = changed or {}
         deferred = deferred or {}
@@ -386,12 +386,17 @@ class PipelineTests(unittest.TestCase):
                 "added": strip(added),
                 "changed": strip(changed),
                 "missing": list(missing),
+                "expected": dict(expected or {}),
                 "carried": carried,
                 "deferred": strip(deferred),
             },
             "contents": contents,
             "mtimes": {},
         }
+
+    @staticmethod
+    def _sha(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
 
     @staticmethod
     def _record(text):
@@ -466,7 +471,7 @@ class PipelineTests(unittest.TestCase):
             c, repo, run_git, library, state = self._docs_library(tmp)
             existing = next((library / "Fixture-Repo").rglob("*-README.md"))
             peer_path = existing.relative_to(library).as_posix()
-            drift = self._emit(missing=[peer_path])
+            drift = self._emit(missing=[peer_path], expected={peer_path: self._sha(existing)})
             mirror, summary, drops, tombstones = pipeline.adopt_peer_drift(
                 library, state, {"peer": "mac"}, [], emit=lambda _peer: drift
             )
@@ -495,7 +500,7 @@ class PipelineTests(unittest.TestCase):
             c, repo, run_git, library, state = self._docs_library(tmp)
             existing = next((library / "Fixture-Repo").rglob("*-README.md"))
             peer_path = existing.relative_to(library).as_posix()
-            drift = self._emit(missing=[peer_path])
+            drift = self._emit(missing=[peer_path], expected={peer_path: self._sha(existing)})
             _, _, _, tombstones = pipeline.adopt_peer_drift(
                 library, state, {"peer": "mac"}, [], emit=lambda _peer: drift
             )
@@ -527,7 +532,10 @@ class PipelineTests(unittest.TestCase):
             c, repo, run_git, library, state = self._docs_library(tmp)
             existing = next((library / "Fixture-Repo").rglob("*-README.md"))
             peer_path = existing.relative_to(library).as_posix()
-            drift = self._emit(changed={peer_path: self._record("edited on the mac")})
+            drift = self._emit(
+                changed={peer_path: self._record("edited on the mac")},
+                expected={peer_path: self._sha(existing)},
+            )
             mirror, summary, drops, tombstones = pipeline.adopt_peer_drift(
                 library, state, {"peer": "mac"}, [], emit=lambda _peer: drift
             )
@@ -543,6 +551,111 @@ class PipelineTests(unittest.TestCase):
             )
             self.assertEqual(existing.read_bytes(), b"edited on the mac")
             snapshot.validate_generated(library)
+
+    def test_adopt_delete_is_skipped_when_the_library_copy_moved_on(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c, repo, run_git, library, state = self._docs_library(tmp)
+            existing = next((library / "Fixture-Repo").rglob("*-README.md"))
+            peer_path = existing.relative_to(library).as_posix()
+            # The peer deleted an older generated version (hash differs from the library's).
+            drift = self._emit(missing=[peer_path], expected={peer_path: "0" * 64})
+            mirror, summary, drops, tombstones = pipeline.adopt_peer_drift(
+                library, state, {"peer": "mac"}, [], emit=lambda _peer: drift
+            )
+            self.assertEqual(summary["deleted"], 0)
+            self.assertEqual(summary["conflicts"], [peer_path])
+            self.assertEqual(tombstones, {})
+            c.collect(None, library, repo_paths=[repo], tombstones_by_repo=tombstones)
+            self.assertTrue(existing.exists())
+
+    def test_adopt_delete_without_a_peer_hash_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c, repo, run_git, library, state = self._docs_library(tmp)
+            existing = next((library / "Fixture-Repo").rglob("*-README.md"))
+            peer_path = existing.relative_to(library).as_posix()
+            drift = self._emit(missing=[peer_path])
+            _, summary, _, tombstones = pipeline.adopt_peer_drift(
+                library, state, {"peer": "mac"}, [], emit=lambda _peer: drift
+            )
+            self.assertEqual((summary["deleted"], summary["conflicts"]), (0, [peer_path]))
+            self.assertEqual(tombstones, {})
+
+    def test_adopt_edit_against_a_stale_base_files_a_copy_and_keeps_the_library(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c, repo, run_git, library, state = self._docs_library(tmp)
+            existing = next((library / "Fixture-Repo").rglob("*-README.md"))
+            original = existing.read_bytes()
+            peer_path = existing.relative_to(library).as_posix()
+            drift = self._emit(
+                changed={peer_path: self._record("edited against an older version")},
+                expected={peer_path: "f" * 64},
+            )
+            mirror, summary, drops, tombstones = pipeline.adopt_peer_drift(
+                library, state, {"peer": "mac"}, [], emit=lambda _peer: drift
+            )
+            key = existing.relative_to(library / "Fixture-Repo").as_posix()
+            self.assertEqual(summary["conflicts"], [peer_path])
+            self.assertNotIn(key, drops["Fixture-Repo"])
+            ((filed, drop),) = drops["Fixture-Repo"].items()
+            self.assertEqual(drop["content"], b"edited against an older version")
+            self.assertEqual(tombstones, {})
+            c.collect(None, library, repo_paths=[repo], drops_by_repo=drops)
+            self.assertEqual(existing.read_bytes(), original)
+            self.assertTrue((library / "Fixture-Repo" / filed).exists())
+            snapshot.validate_generated(library)
+
+    def test_refresh_never_uploads_local_only_private_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c, repo, run_git, library, state = self._docs_library(tmp)
+            private_dir = library / "private"
+            private_dir.mkdir(mode=0o700)
+            note = private_dir / "mac-only.md"
+            note.write_text("never leaves the mac")
+            note.chmod(0o600)
+            self.assertIn("private/mac-only.md", snapshot.validate_generated(library)["files"])
+            captured = {}
+
+            def transfer(_root, desired, _cfg, mirror=None):
+                captured["desired"] = desired
+                return {"state": "synced", "sha256": desired["sha256"], "files": 0, "bytes": 0}
+
+            pipeline.refresh(
+                library.parent,
+                state,
+                {"peer": "mac", "actor": "CODEX", "private_docs": [], "remote_sources": []},
+                remote=lambda _cfg, _stage: [],
+                transfer=transfer,
+                adopt=lambda *a, **k: pipeline.adopt_peer_drift(
+                    *a, **k, emit=lambda _peer: self._emit()
+                ),
+            )
+            desired = captured["desired"]
+            self.assertFalse([n for n in desired["files"] if n.startswith("private/")])
+            snapshot.validate_manifest(desired)
+            self.assertTrue(note.exists())
+
+    def test_peer_emit_rejects_malformed_expected_hashes(self):
+        header = {
+            "schema": 1,
+            "base_sha256": None,
+            "first_emit": False,
+            "added": {},
+            "changed": {},
+            "missing": [],
+            "carried": [],
+            "deferred": {},
+            "expected": {"a/b.md": "nothex"},
+        }
+        import json as _json
+
+        raw = _json.dumps(header).encode() + b"\n"
+
+        class Done:
+            returncode = 0
+            stdout = raw
+
+        with self.assertRaises(snapshot.Refused):
+            pipeline.peer_emit("mac", run=lambda *a, **k: Done())
 
     def test_refresh_threads_mirror_into_transfer_and_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:

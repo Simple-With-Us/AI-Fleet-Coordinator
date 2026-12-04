@@ -537,6 +537,46 @@ class SnapshotTests(unittest.TestCase):
         header = snapshot.json.loads(stream.readline())
         self.assertFalse(header["first_emit"])
 
+    def test_emit_carries_the_expected_hash_for_edits_and_deletes(self):
+        self.apply()
+        generated = self.destination / f"Example/other/{TODAY}-README.md"
+        original_hash = snapshot.hashlib.sha256(generated.read_bytes()).hexdigest()
+        generated.write_text("edited on the mac")
+        stream = io.BytesIO()
+        with snapshot.receiver_lock(self.destination):
+            snapshot.build_emit(self.destination, stream)
+        stream.seek(0)
+        header = snapshot.json.loads(stream.readline())
+        self.assertEqual(header["expected"], {f"Example/other/{TODAY}-README.md": original_hash})
+        generated.unlink()
+        stream = io.BytesIO()
+        with snapshot.receiver_lock(self.destination):
+            snapshot.build_emit(self.destination, stream)
+        stream.seek(0)
+        header = snapshot.json.loads(stream.readline())
+        self.assertEqual(header["missing"], [f"Example/other/{TODAY}-README.md"])
+        self.assertEqual(header["expected"], {f"Example/other/{TODAY}-README.md": original_hash})
+
+    def test_sync_view_drops_local_only_folders_and_stays_a_valid_manifest(self):
+        private_dir = self.source / "private"
+        private_dir.mkdir(mode=0o700)
+        note = private_dir / "mac-only.md"
+        note.write_text("never uploaded")
+        note.chmod(0o600)
+        full = snapshot.validate_generated(self.source)
+        self.assertIn("private/mac-only.md", full["files"])
+        view = snapshot.sync_view(full)
+        self.assertNotIn("private/mac-only.md", view["files"])
+        self.assertTrue(snapshot.is_local_only("Private/x.md"))
+        self.assertFalse(snapshot.is_local_only("Example/private.md"))
+        snapshot.validate_manifest(view)
+        stream = io.BytesIO()
+        snapshot.write_snapshot(self.source, view, stream, None)
+        stream.seek(0)
+        with snapshot.receiver_lock(self.destination):
+            self.assertEqual(snapshot.receive(self.destination, stream)["state"], "synced")
+        self.assertFalse((self.destination / "private").exists())
+
     def test_emit_defers_content_beyond_the_byte_cap(self):
         self.apply()
         dropped = self.destination / "Dropped" / "big.md"

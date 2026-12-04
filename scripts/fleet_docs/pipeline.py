@@ -424,6 +424,17 @@ def peer_emit(peer, run=run_child):
             )
     for name in header["missing"]:
         snapshot.relative(name)
+    expected = header.get("expected", {})
+    snapshot.require(
+        isinstance(expected, dict)
+        and all(
+            isinstance(name, str) and isinstance(digest, str) and snapshot.HEX.fullmatch(digest)
+            for name, digest in expected.items()
+        ),
+        "invalid-peer-emit",
+    )
+    for name in expected:
+        snapshot.relative(name)
     snapshot.require(
         sorted(set(header["added"]) | set(header["changed"]))
         == sorted(set(header["carried"]) | set(header["deferred"])),
@@ -537,7 +548,9 @@ def adopt_peer_drift(root, state, configuration, batches, *, emit=peer_emit):
         manifests[manifest_path.parent.name] = value
     tombstones = load_tombstones(state)
     known_repos = {name.casefold(): name for name in manifests}
-    desired_hashes = {record["sha256"] for record in current["files"].values()}
+    desired_hashes = {record["sha256"] for record in snapshot.sync_view(current)["files"].values()}
+    expected = header.get("expected", {})
+    conflicts = []
     drops_by_repo = {}
     used_paths = set()
     for name, manifest in manifests.items():
@@ -582,6 +595,11 @@ def adopt_peer_drift(root, state, configuration, batches, *, emit=peer_emit):
             record = manifests[repo].get("files", {}).get(key)
             if record is None:
                 continue
+            if expected.get(peer_path) != record["sha256"]:
+                # The peer deleted a different version than the library holds now
+                # (or sent no proof): the library copy wins and comes back.
+                conflicts.append(peer_path)
+                continue
             tombstones.setdefault(repo, set()).add((key, record["sha256"]))
             deleted += 1
 
@@ -596,6 +614,13 @@ def adopt_peer_drift(root, state, configuration, batches, *, emit=peer_emit):
         if repo is not None:
             key = PurePosixPath(*parts[1:]).as_posix()
             previous = manifests[repo].get("files", {}).get(key)
+            if previous is not None and expected.get(peer_path) != previous["sha256"]:
+                # The edit was made against a version the library no longer
+                # holds (or the peer sent no proof). Keep the library copy and
+                # file the peer's version beside it instead of overwriting.
+                conflicts.append(peer_path)
+                adopt(peer_path, record)
+                continue
             if previous is not None:
                 # An edit at a generated path: the original content stays
                 # suppressed, the edited copy takes the same library path.
@@ -619,6 +644,7 @@ def adopt_peer_drift(root, state, configuration, batches, *, emit=peer_emit):
         "deduped": deduped,
         "deleted": deleted,
         "held": sorted(held),
+        "conflicts": sorted(conflicts),
         "preserved": len(preserve),
         "first_emit": header["first_emit"],
     }
@@ -719,7 +745,8 @@ def refresh(
                 if tombstones_by_repo:
                     merged["tombstones_by_repo"] = tombstones_by_repo
                 c._collect_unlocked(None, root, resolved_repositories=discovered, **merged)
-            desired = snapshot.validate_generated(root)
+            # Local-only folders such as private/ never leave this machine.
+            desired = snapshot.sync_view(snapshot.validate_generated(root))
             source_commits = {
                 path.parent.name: json.loads(snapshot.read_file(path))["source_commit"]
                 for path in root.glob("*/manifest.json")
