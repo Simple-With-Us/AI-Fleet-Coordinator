@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-04 02:19 CST · timezone America/Chicago_
+_Generated 2026-12-04 15:31 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,17 +11,78 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-04
 
-*3 PRs merged · 0 issues opened · 1 issues closed*
+*41 PRs merged · 10 issues opened · 11 issues closed*
 
 ### Merged PRs
 
 - **AFC** `Instinct` [#2861](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2861): Docs mirror: two-way Mac pull + true-mirror deletes (PR 3) _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2863](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2863): AFC-929: merge-bot approval for unattributed-changes ruleset _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2864](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2864): Emit guide-text.js one source line per line so Kody can review its diffs _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2865](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2865): simple-git push: carry workflow paths through the tree verb _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2866](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2866): protocol: always tag the recipient agent, exactly once _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2867](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2867): git-relay: binary blobs, symlink and submodule tree entries (PR 2a) _(by jaywedgeworth22)_
+- **AFC** [#2868](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2868): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2869](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2869): Docs mirror: refuse stale-base edits and deletes, keep private/ local-only _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2870](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2870): Docs mirror: emit never lists local-only folders, receiver keeps its own _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2871](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2871): Rebuild fleet-coordination.zip for the always-tag-once protocol _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2872](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2872): Docs mirror: receiver rejects local-only entries from a peer that ignores the scope _(by jaywedgeworth22)_
+- **AFC** [#2873](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2873): [ROB] Mirror the handbook (Fleet-OPS 704ea120b12c) _(by jaywedgeworth22)_
+- **AFC** [#2874](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2874): [ROB] Refresh the Worker Deploy Docs to Live State _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2875](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2875): Remove the file-content secret scanner from relay, Worker and git client (Gitleaks stays) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2876](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2876): Always-tag rule: state the — no-tag exception _(by jaywedgeworth22)_
+- **AFC** [#2877](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2877): [ROB] Record the fleet iOS versions in the manifest (re-issue of #2849) _(by jaywedgeworth22)_
+- **AFC** [#2878](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2878): [ROB] Relay release_update: add make_latest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2879](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2879): Rebuild fleet-coordination.zip from the current SKILL.md _(by jaywedgeworth22)_
+- **BF** `Codex` [#2294](https://github.com/Simple-With-Us/BotFleet/pull/2294): BF-2736: Clarify Mac Bot Controls And Threads _(by jaywedgeworth22)_
+- **BF** `Codex` [#2298](https://github.com/Simple-With-Us/BotFleet/pull/2298): BF-2740: Restore Mac Conversation Replies And Screenshot Previews _(by jaywedgeworth22)_
+- **BF** [#2314](https://github.com/Simple-With-Us/BotFleet/pull/2314): Native Mac: widen CLI search dirs to match env-path (BF-2737) _(by jaywedgeworth22)_
+- **BF** [#2316](https://github.com/Simple-With-Us/BotFleet/pull/2316): [ROB] Point the native Mac installer links at build 202612031201 _(by jaywedgeworth22)_
+- **CT** [#3212](https://github.com/Simple-With-Us/Congress.Trade/pull/3212): [ROB] Fix the What to Test Released stamp format _(by jaywedgeworth22)_
+- **CT** [#3214](https://github.com/Simple-With-Us/Congress.Trade/pull/3214): [ROB] Privacy Policy: disclose direct LLM extraction providers and Usage Monitor telemetry _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3215](https://github.com/Simple-With-Us/Congress.Trade/pull/3215): chore(ci): remove Effort Issues Sync (GitHub Issues is disabled fleet-wide) _(by jaywedgeworth22)_
+- **CT** `Sentry` [#3216](https://github.com/Simple-With-Us/Congress.Trade/pull/3216): [ROB] Align the — SDK with the fleet version (OPS-614) _(by jaywedgeworth22)_
+- **CT** [#3218](https://github.com/Simple-With-Us/Congress.Trade/pull/3218): [ROB] CT-1335 ToS Clarity: Executive Branch Filings Are EIGA, Not STOCK Act _(by jaywedgeworth22)_
+- **DD** [#615](https://github.com/Simple-With-Us/DealDex/pull/615): Update non-major dependencies _(by renovate[bot])_
+- **HH** [#432](https://github.com/Simple-With-Us/HogHunter/pull/432): [ROB] Fix the What to Test Released stamp format _(by jaywedgeworth22)_
+- **HH** [#438](https://github.com/Simple-With-Us/HogHunter/pull/438): [ROB] Reclaim tagged-but-unused Docker image generations (HH-242) _(by jaywedgeworth22)_
+- **HH** [#439](https://github.com/Simple-With-Us/HogHunter/pull/439): [ROB] Resolve the real filesystem behind reclaim targets (HH-244) _(by jaywedgeworth22)_
+- **HH** `Codex` [#442](https://github.com/Simple-With-Us/HogHunter/pull/442): Fix Menu Bar and Dashboard Overview Scrolling (HH-259) _(by jaywedgeworth22)_
+- **PS** [#312](https://github.com/Simple-With-Us/Personal-Site/pull/312): chore(deps): update actions/checkout action to v7 _(by renovate[bot])_
+- **PS** [#314](https://github.com/Simple-With-Us/Personal-Site/pull/314): chore(deps-dev): bump cross-spawn from 7.0.6 to 7.1.2 in /site _(by dependabot[bot])_
+- **PS** [#315](https://github.com/Simple-With-Us/Personal-Site/pull/315): chore: update static mirror of live site 2026-12-02 _(by github-actions[bot])_
+- **ST** [#5542](https://github.com/Simple-With-Us/Socratic-Trade/pull/5542): [ROB] Make MobileSnapshot collection decoding lossy per element (ST-3118) _(by jaywedgeworth22)_
+- **ST** `Z Code` [#5550](https://github.com/Simple-With-Us/Socratic-Trade/pull/5550): OPS-1150: the RTH deploy drain decides on the pending range, not on the head commit _(by jaywedgeworth22)_
+- **ST** `ChatGPT` [#5551](https://github.com/Simple-With-Us/Socratic-Trade/pull/5551): ST-4722: Prefer independent Red Team reviewers _(by jaywedgeworth22)_
+- **UM** [#2114](https://github.com/Simple-With-Us/Usage-Monitor/pull/2114): [ROB] Fix the What to Test Released stamp format _(by jaywedgeworth22)_
+- **UM** [#2121](https://github.com/Simple-With-Us/Usage-Monitor/pull/2121): [ROB] Pin the status-line token under the name the collector reads (UM-1508) _(by jaywedgeworth22)_
+- **UM** [#2133](https://github.com/Simple-With-Us/Usage-Monitor/pull/2133): [ROB] Pin Effect to v3 for @prisma/config and stop the v4 Renovate bump _(by jaywedgeworth22)_
 
 ### Issues closed
 
-- **AFC** `Antigravity` [AFC-929](https://linear.app/simple-with-us/issue/AFC-929/auto-merge-prs-regardless-of-authorpusher-under-unattributed-changes): Auto-merge PRs regardless of author/pusher under unattributed-changes ruleset and effective review gate
+- **AFC** [AFC-944](https://linear.app/simple-with-us/issue/AFC-944/relay-cannot-force-push-rewritten-history-read-or-toggle-rulesets-in): Relay cannot force-push rewritten history, read or toggle rulesets in full, or read classic branch protection (AFC-429 purge gaps)
+- **AFC** [AFC-953](https://linear.app/simple-with-us/issue/AFC-953/relay-protection-verbs-fix-ruleset-read-mints-and-seat-policy-verify): Relay protection verbs: fix ruleset read mints and seat-policy verify-apps custody route
+- **AFC** `Muse Assist` [AFC-955](https://linear.app/simple-with-us/issue/AFC-955/relay-wf-release-update-cannot-set-a-releases-latest-status-no-make): Relay: wf_release_update cannot set a release's Latest status (no make_latest)
+- **BF** `Codex` [BF-2736](https://linear.app/simple-with-us/issue/BF-2736/make-native-mac-bot-controls-discoverable-and-restore-readable-threads): Make Native Mac Bot Controls Discoverable And Restore Readable Threads
+- **CT** `Muse Assist` [CT-1335](https://linear.app/simple-with-us/issue/CT-1335/executive-branch-oge-278-t-filings-are-redistributed-in-a-paid-product): Executive-branch (OGE 278-T) filings are redistributed in a paid product with no EIGA §105(c) posture, and ToS §1 still says Congress-only
+- **HH** `Z Code` [HH-242](https://linear.app/simple-with-us/issue/HH-242/server-reclaim-must-cover-tagged-but-unused-docker-image-generations): Server reclaim must cover tagged-but-unused Docker image generations, not only dangling ones
+- **HH** `Z Code` [HH-244](https://linear.app/simple-with-us/issue/HH-244/reclaim-must-resolve-the-real-filesystem-behind-a-path-before-it-acts): Reclaim must resolve the real filesystem behind a path before it acts or reports bytes
+- **HH** `Codex` [HH-259](https://linear.app/simple-with-us/issue/HH-259/fix-menu-bar-summary-and-dashboard-activity-scrolling): Fix Menu Bar Summary and Dashboard Activity Scrolling
+- **ST** `Sentry` [ST-3118](https://linear.app/simple-with-us/issue/ST-3118/fixios-fail-closed-collection-decoding-in-mobilesnapshot-dynamic): fix(ios): Fail-closed collection decoding in MobileSnapshot, dynamic — environment tagging, and OAuth error visibility
+- **ST** `Instinct` [ST-4722](https://linear.app/simple-with-us/issue/ST-4722/follow-up-to-st-4692-no-red-verdict-from-the-proposers-own-model-line): Follow-up to ST-4692: no Red verdict from the proposer's own model line
+- **UM** `Instinct` `Claude` [UM-1508](https://linear.app/simple-with-us/issue/UM-1508/usage-monitorinstinct-before-flipping-usage-ingest-require-scoped): Before flipping USAGE_INGEST_REQUIRE_SCOPED_TOKENS=true: rename status-line plist token to ANTIGRAVITY_STATUSLINE_INGEST_TOKEN ( / Mac ops)
+
+### Issues opened
+
+- **AFC** [AFC-953](https://linear.app/simple-with-us/issue/AFC-953/relay-protection-verbs-fix-ruleset-read-mints-and-seat-policy-verify): Relay protection verbs: fix ruleset read mints and seat-policy verify-apps custody route
+- **AFC** [AFC-954](https://linear.app/simple-with-us/issue/AFC-954/native-auto-merge-armed-on-prs-without-a-completed-kody-review-armer): Native auto-merge armed on PRs without a completed Kody review; armer sweep failing
+- **AFC** [AFC-955](https://linear.app/simple-with-us/issue/AFC-955/relay-wf-release-update-cannot-set-a-releases-latest-status-no-make): Relay: wf_release_update cannot set a release's Latest status (no make_latest)
+- **AFC** `Codex` [AFC-956](https://linear.app/simple-with-us/issue/AFC-956/build-the-muster-iphone-and-ipad-companion): Build the Muster iPhone and iPad Companion
+- **C** `Codex` [C-156](https://linear.app/simple-with-us/issue/C-156/bring-cross-host-projects-and-usage-breakdowns-to-mac-and-ios): Bring Cross-Host Projects And Usage Breakdowns To Mac And iOS
+- **C** `Codex` [C-157](https://linear.app/simple-with-us/issue/C-157/open-the-exact-approval-from-a-notification): Open The Exact Approval From A Notification
+- **CT** `Muse Code` [CT-2523](https://linear.app/simple-with-us/issue/CT-2523/uu-fleet-mode-audit-top-12-fixes-ios-backend-web-ci): UU: Fleet-mode audit top-12 fixes (iOS, backend, web, CI)
+- **FL** `Muse Code` [FL-91](https://linear.app/simple-with-us/issue/FL-91/fleet-mode-audit-and-fix-sweep-across-web-backend-and-ios): Fleet-mode audit and fix sweep across web, backend, and iOS
+- **HH** `Muse Code` [HH-263](https://linear.app/simple-with-us/issue/HH-263/critical-analysis-and-non-controversial-improvements-across-mac-iphone): Critical Analysis and Non-Controversial Improvements Across Mac, iPhone, and Server
+- **ST** `Z Code` [ST-4723](https://linear.app/simple-with-us/issue/ST-4723/socratictradezc-app-wide-audit-and-improvement-wave-backend-web-ios): App-wide audit and improvement wave (backend, web, iOS)
 
 ## 2026-12-03
 
