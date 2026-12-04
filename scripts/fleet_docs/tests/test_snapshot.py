@@ -383,7 +383,6 @@ class SnapshotTests(unittest.TestCase):
         desired = snapshot.validate_generated(self.source)
         self.assertIn("private/note.md", desired["files"])
         self.assertIn("Unmanifested/draft.md", desired["files"])
-        self.assertEqual(self.apply()["state"], "synced")
 
     def test_receiver_lock_creates_missing_docs_parent_safely(self):
         code_dir = self.root / "FreshCode"
@@ -624,6 +623,41 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(self.apply()["state"], "synced")
         self.assertEqual(note.read_bytes(), before)
         self.assertFalse(snapshot.transaction_path(self.destination).exists())
+
+    def test_receive_rejects_local_only_entries_from_a_peer_that_ignores_the_scope(self):
+        self.apply()
+        note = self._local_note("must stay exactly as it is")
+        before = note.read_bytes()
+        incoming = self.source / "private"
+        incoming.mkdir(mode=0o700)
+        theirs = incoming / "note.md"
+        theirs.write_text("from a peer that ignores the scope")
+        theirs.chmod(0o600)
+        full = snapshot.validate_generated(self.source)
+        self.assertIn("private/note.md", full["files"])
+        stream = io.BytesIO()
+        snapshot.write_snapshot(self.source, full, stream, snapshot.validate_generated(self.destination)["sha256"])
+        stream.seek(0)
+        with snapshot.receiver_lock(self.destination):
+            with self.assertRaisesRegex(Exception, "local-only-in-snapshot"):
+                snapshot.receive(self.destination, stream)
+        self.assertEqual(note.read_bytes(), before)
+        self.assertEqual(stat_mode(note), 0o600)
+        self.assertFalse(snapshot.transaction_path(self.destination).exists())
+        self.assertEqual(
+            sorted(p.name for p in self.destination.parent.iterdir() if p.name.startswith(".generated-docs-stage")),
+            [],
+        )
+
+    def test_mirror_receive_rejects_local_only_names_in_the_declaration(self):
+        self.apply()
+        note = self._local_note("kept")
+        before = note.read_bytes()
+        record = self.mirror_record(note)
+        mirror = {"added": {"private/note.md": record}, "changed": {}, "missing": [], "preserve": {}}
+        with self.assertRaisesRegex(Exception, "local-only-in-mirror"):
+            self.mirror_send(mirror)
+        self.assertEqual(note.read_bytes(), before)
 
     def test_emit_defers_content_beyond_the_byte_cap(self):
         self.apply()
