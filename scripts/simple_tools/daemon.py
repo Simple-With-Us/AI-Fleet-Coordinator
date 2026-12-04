@@ -715,6 +715,17 @@ def _snake(name: str) -> str:
     return "".join(out)
 
 
+def _held_own_cross_chat(source: Mapping[str, Any]) -> bool:
+    """Is a held message one chat's tag of a sibling chat (`own_cross_chat`, AFC-949)?  A catch-up
+    rebuilt from it must keep the class, so its wake keeps a coalescer slot of its own
+    (`Pending.slot`) through the worker's drain re-arm and crash recovery, and never merges with a
+    peer's wake in the topic.  `source` is the catch-up's (Daemon._catch_up_pending), and either
+    kind says so by itself:  the held wake's ledger row carries the flag whenever that wake was an
+    own-seat tag (such a wake has that one trigger and never merges, so its row is the message's),
+    and the message's seat-inbox row carries the class."""
+    return source.get("own_cross_chat") is True or "own_cross_chat" in (source.get("classes") or [])
+
+
 class Daemon:
     def __init__(
         self,
@@ -3169,6 +3180,13 @@ class Daemon:
             # never picks the sender.  A reload that took the seat off the router since the post
             # was routed leaves it no safe way to run, and a lease must never take it either.
             self._drop(runner, pending, "own_cross_chat_unrouted", now)
+            if pending.catch_up and pending.trigger_ids:
+                # Never a catch-up trigger again, as run_routine's refusals mark theirs:  the record
+                # would otherwise be every catch-up's first pick, dropped each time, and keep every
+                # other held-back record from surfacing until it expired.
+                HELD.mark_no_primary(
+                    runner.paths, pending.trigger_ids[-1], "own_cross_chat_unrouted"
+                )
             return
         lease_id = self.takeover(runner, pending)
         if lease_id:
@@ -5618,7 +5636,17 @@ class Daemon:
             scrub=self.scrub,
             held_back=held,
         )
-        refused = self._mark_own_cross_chat(runner, row, body, target)
+        try:
+            refused = self._mark_own_cross_chat(runner, row, body, target)
+        except Exception as exc:  # noqa: BLE001 - a fault here fails this wake closed, never the worker
+            refused = "own-cross-chat-error"
+            body.pop("sender_letter", None)
+            self.log.write(
+                "wake-own-cross-chat-error",
+                seat=runner.seat,
+                wake_id=pending.wake_id,
+                error=self.scrub(type(exc).__name__),
+            )
         if refused:
             runner.ledger.append(
                 pending.row("failed", now, reason=refused, cost_usd=0.0, adapter="http")
@@ -5760,6 +5788,15 @@ class Daemon:
                 # The routine will never take this trigger (its channel is off the Worker's allowlist):
                 # another catch-up must not be built on it.  It stays held back and listed.
                 HELD.mark_no_primary(runner.paths, pending.trigger_ids[-1], "channel_refused")
+            if router and pending.catch_up and pending.own_cross_chat and pending.trigger_ids:
+                # A held-back own-seat tag is a catch-up trigger at most once (AFC-949).  The router
+                # has stored it and owns its retries from here:  it waits for the tagged chat,
+                # bounded, and ends dead (`own-seat-letter-not-live`) if none takes it.  Its receipt
+                # is read only on the receipt schedule, after the next catch-up is due, so waiting
+                # for it would send the same tag again and keep it the first pick ahead of every
+                # other held-back record.  It stays held back and listed, and surfaces with this
+                # wake if the receipt says delivered.
+                HELD.mark_no_primary(runner.paths, pending.trigger_ids[-1], "own_cross_chat_sent")
             return
         reason = self.scrub(result.error or "not accepted")
         runner.ledger.append(
@@ -6407,7 +6444,13 @@ class Daemon:
         }
         owner = record.get("owner") is True
         pending = W.Pending(self._new_wake_id(), runner.seat, item, owner=owner, now=now, due=now)
-        pending.add({"id": record["message_id"]}, owner)
+        pending.add(
+            {
+                "id": record["message_id"],
+                "classes": ["own_cross_chat"] if _held_own_cross_chat(source) else [],
+            },
+            owner,
+        )
         pending.route_tagged = (
             record.get("route_tagged") is True
             or source.get("route_tagged") is True
