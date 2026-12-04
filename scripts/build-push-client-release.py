@@ -5,6 +5,7 @@ import ast
 import hashlib
 import json
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -221,7 +222,6 @@ def build(baseline, inputs, destination):
     fsync_directory(destination.parent)
     return manifest
 
-
 CLIENT_FILES = (
     "scripts/simple-git",
     "scripts/git-tools/git",
@@ -245,7 +245,7 @@ def build_from_repo(repo, commit, destination):
 
     def git(*argv):
         return subprocess.run(
-            ["git", "-C", str(repo), *argv], check=True, capture_output=True
+            ["git", "-C", str(repo), *argv], check=True, capture_output=True, timeout=60
         ).stdout
 
     if git("cat-file", "-t", commit).strip() != b"commit":
@@ -261,22 +261,30 @@ def build_from_repo(repo, commit, destination):
     if destination.exists() or destination.is_symlink():
         raise ValueError("destination exists")
     destination = destination.parent.resolve(strict=True) / destination.name
-    destination.mkdir(mode=0o700)
-    for name, data in payload.items():
-        path = destination / name
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        atomic_write(path, data, modes[name])
-    manifest = {
-        "source_commit": commit,
-        "activation_performed": False,
-        "files": {name: digest(data) for name, data in payload.items()},
-        "state": "UNREVIEWED_NOT_INSTALLED",
-    }
-    atomic_write(
-        destination / "push-release-manifest.json",
-        (json.dumps(manifest, indent=2) + "\n").encode(),
-        0o644,
-    )
+    # Stage next to the destination and publish with one rename, so a failed write leaves nothing behind
+    # and a retry is not blocked by a partial release.
+    staging = destination.parent / (".%s.staging-%d" % (destination.name, os.getpid()))
+    staging.mkdir(mode=0o700)
+    try:
+        for name, data in payload.items():
+            path = staging / name
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            atomic_write(path, data, modes[name])
+        manifest = {
+            "source_commit": commit,
+            "activation_performed": False,
+            "files": {name: digest(data) for name, data in payload.items()},
+            "state": "UNREVIEWED_NOT_INSTALLED",
+        }
+        atomic_write(
+            staging / "push-release-manifest.json",
+            (json.dumps(manifest, indent=2) + "\n").encode(),
+            0o644,
+        )
+        os.rename(staging, destination)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     fsync_directory(destination.parent)
     return manifest
 
