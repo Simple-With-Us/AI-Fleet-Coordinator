@@ -364,6 +364,13 @@ jobs:
     - name: MCP catalog tests
       timeout-minutes: 10
       run: cd scripts && python3 -m unittest test_mcp_catalog -v
+    # The Mac's standalone simple-git launcher activation (AFC-951):  the activator's
+    # verify-before-switch, last-good-on-failure and tool-written-receipt rules, and the
+    # managed install entry that runs it.  Every test uses a temp home and a temp
+    # repository, so none of it touches the real Mac.
+    - name: simple-git launcher activation tests
+      timeout-minutes: 10
+      run: cd scripts && python3 -m unittest test_install_simple_git_launcher -v
     # Infisical knobs for the open-loops jobs:  fake-CLI fetch, last-known-good, secrets fail
     # closed, local files only narrow, and INFISICAL.md equal to the registry.
     - name: fleet_knobs tests
