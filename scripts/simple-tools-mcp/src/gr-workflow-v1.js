@@ -551,9 +551,9 @@ const binaryResponses={wf_release_asset_download:chunkSchema('asset_id'),wf_arti
 const lifecycleReview=z.object({id:positive,state:z.enum(['PENDING','COMMENTED','APPROVED','CHANGES_REQUESTED','DISMISSED']),commit_id:shaValue.nullable(),html_url:z.string().nullable()}).strict();
 const lifecycleResponses={wf_review_update:z.object({review:lifecycleReview}).strict(),wf_review_dismiss:z.object({review:lifecycleReview.refine(v=>v.state==='DISMISSED')}).strict(),wf_review_pending_delete:z.object({review:lifecycleReview.refine(v=>v.state==='PENDING')}).strict(),wf_review_comment_reply:z.object({comment:z.object({id:positive,in_reply_to_id:positive,html_url:z.string().nullable()}).strict()}).strict()};
 const gitResponses={
-    wf_git_blob_binary_get:z.object({blob:z.object({sha:gitSha,size:z.number().int().min(0).max(32000),content_b64:z.string().max(42668).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/)}).strict().refine(v=>{const raw=atob(v.content_b64);return raw.length===v.size&&btoa(raw)===v.content_b64&&!gitCredential.test(raw);})}).strict(),
+    wf_git_blob_binary_get:z.object({blob:z.object({sha:gitSha,size:z.number().int().min(0).max(32000),content_b64:z.string().max(42668).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/)}).strict().refine(v=>{const raw=atob(v.content_b64);return raw.length===v.size&&btoa(raw)===v.content_b64&&true;})}).strict(),
 
-    wf_git_blob_get:z.object({blob:z.object({sha:gitSha,size:z.number().int().min(0).max(40000),text:utfBytes(40000).refine(v=>!gitCredential.test(v))}).strict().refine(v=>new TextEncoder().encode(v.text).length===v.size)}).strict(),
+    wf_git_blob_get:z.object({blob:z.object({sha:gitSha,size:z.number().int().min(0).max(40000),text:utfBytes(40000)}).strict().refine(v=>new TextEncoder().encode(v.text).length===v.size)}).strict(),
     wf_git_blob_create:z.object({blob:z.object({sha:gitSha,size:z.number().int().min(0).max(716800)}).strict()}).strict(),
     wf_git_tree_get:z.object({tree:z.object({sha:gitSha,truncated:z.boolean(),entries:z.array(z.object({sha:gitSha,type:z.enum(['blob','tree','commit']),mode:z.enum(['100644','100755','040000','120000','160000']),path:utfBytes(1024).refine(v=>v.length>0)}).strict()).max(100)}).strict()}).strict(),
    };
@@ -779,7 +779,7 @@ export function validWfV1Response(action, body, args) {
  }
  if(discussionPages[action]){if(!discussionPages[action].safeParse(body).success||new TextEncoder().encode(JSON.stringify(body)).length>262144)return false;const rows=body.reviews??body.comments;return new Set(rows.map(x=>x.id)).size===rows.length&&rows.reduce((n,x)=>n+new TextEncoder().encode(x.body).length,0)<=262144&&(!args||body.number===args.number&&body.head_sha===args.expected_head_sha&&body.page===(args.page??1)&&rows.length<=(args.per_page??30)&&body.has_more===(rows.length===(args.per_page??30)));}
  const gitResponseSchema=action==='wf_git_blob_get'&&args&&args.allow_large_text===true
-  ?z.object({blob:z.object({sha:gitSha,size:z.number().int().min(0).max(716800),text:utfBytes(716800).refine(v=>!gitCredential.test(v))}).strict().refine(v=>new TextEncoder().encode(v.text).length===v.size)}).strict()
+  ?z.object({blob:z.object({sha:gitSha,size:z.number().int().min(0).max(716800),text:utfBytes(716800)}).strict().refine(v=>new TextEncoder().encode(v.text).length===v.size)}).strict()
   :gitResponses[action];
  if(gitResponseSchema&&!gitResponseSchema.safeParse(body).success)return false;
  if(action==='wf_git_blob_binary_get')return true;

@@ -354,6 +354,4 @@ def scan_args(
                 f"{path}: more than {MAX_SCAN_ENTRIES_PER_LEVEL} entries at one level"
             )
         for index, item in enumerate(value):
-            scan_args(
-                item, f"{path}[{index}]", _depth + 1, _budget, _decoded_elsewhere, _file_action
-            )
+            scan_args(item, f"{path}[{index}]", _depth + 1, _budget, _decoded_elsewhere, _file_action)

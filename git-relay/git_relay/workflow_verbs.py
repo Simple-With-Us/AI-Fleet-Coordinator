@@ -674,6 +674,8 @@ def _scan_asset_bytes(content, depth=0, budget=None):
     credential base64-encoded within a file) are not detected; this is a shape scan,
     not a guarantee.
     """
+    if not file_content_scan_enabled():
+        return
     if depth > 1:
         raise Refused("asset archive nesting is not supported")
     if budget is None:
@@ -3326,7 +3328,11 @@ class WorkflowVerbs(
             text = content.decode("utf-8")
         except (ValueError, UnicodeError, binascii.Error):
             raise Refused("asset must be bounded UTF-8 text") from None
-        if not 1 <= len(content) <= 32768 or "\x00" in text or find_secret(text):
+        if (
+            not 1 <= len(content) <= 32768
+            or "\x00" in text
+            or (file_content_scan_enabled() and find_secret(text))
+        ):
             raise Refused("invalid asset content")
         # Text-only slice avoids disguising credentials inside opaque binary archives.
         try:
@@ -7719,7 +7725,7 @@ class WorkflowVerbs(
             raise RelayGitHubError(502, "binary blob identity unverifiable")
         # Latin1 preserves all ASCII credential-shaped byte sequences, even in binary.
         # This is known-pattern scanning, never a guarantee of secret-free content.
-        if find_secret(raw.decode("latin1")):
+        if file_content_scan_enabled() and find_secret(raw.decode("latin1")):
             raise Refused("credential-shaped binary blob refused")
         return {
             "blob": {
@@ -7870,9 +7876,8 @@ class WorkflowVerbs(
                         # Always execute the full scanner. Only the exact immutable
                         # reviewed fixture may retain its baseline shaped finding.
                         find_secret(decoded)
-                        if file_content_scan_enabled() and (
-                            self._provider_token_text(decoded)
-                            or (self.bearer and self.bearer in decoded)
+                        if (file_content_scan_enabled() and self._provider_token_text(decoded)) or (
+                            self.bearer and self.bearer in decoded
                         ):
                             raise ValueError("absolute credential guard")
                     except RelayGitHubError as exc:
@@ -7949,8 +7954,8 @@ class WorkflowVerbs(
                     # token guard and the loaded-credential guard.  Never a guarantee of
                     # secret-free content, but no weaker than the text path's patterns.
                     decoded = decoded_raw.decode("latin1")
-                    if file_content_scan_enabled() and (
-                        find_secret(decoded) or any(k and k in decoded for k in self.loaded_known)
+                    if (file_content_scan_enabled() and find_secret(decoded)) or any(
+                        k and k in decoded for k in self.loaded_known
                     ):
                         raise Refused("credential-shaped binary blob refused") from None
                 # A provider-key shape is absolute on this route, and the
@@ -8088,7 +8093,7 @@ class WorkflowVerbs(
             != sha
         ):
             raise RelayGitHubError(502, "blob identity unverifiable")
-        if find_secret(text):
+        if file_content_scan_enabled() and find_secret(text):
             raise Refused("credential-shaped blob text refused")
         # Explicitly scan decoded text, never opaque base64.
         return {"blob": {"sha": sha, "size": len(raw), "text": text}}
@@ -8100,7 +8105,7 @@ class WorkflowVerbs(
         text = args.get("text")
         if not isinstance(text, str) or (
             file_content_scan_enabled() and (find_secret(text) or self._provider_token_text(text))
-        ):
+        ) or any(k and k in text for k in self.loaded_known):
             raise Refused("invalid blob text")
         large = args.get("allow_large_text")
         if large is not None and large is not True and large is not False:
@@ -8140,12 +8145,14 @@ class WorkflowVerbs(
         if len(raw) > MAX_REF_BLOB_RAW:
             raise Refused("invalid blob content")
         scan = raw.decode("latin1")
-        if file_content_scan_enabled() and (
-            find_secret(scan)
-            or self._provider_token_text(scan)
-            or re.search(PROVIDER_PATTERN, scan)
-            or any(k and k in scan for k in self.loaded_known)
-        ):
+        if (
+            file_content_scan_enabled()
+            and (
+                find_secret(scan)
+                or self._provider_token_text(scan)
+                or re.search(PROVIDER_PATTERN, scan)
+            )
+        ) or any(k and k in scan for k in self.loaded_known):
             raise Refused("credential-shaped binary blob refused")
         sha = hashlib.sha1(
             b"blob " + str(len(raw)).encode() + b"\0" + raw, usedforsecurity=False
@@ -8941,18 +8948,15 @@ class WorkflowVerbs(
                 preserve = reviewed_base(repo, path, raw)
                 # Scan every complete input, even an eligible reviewed fixture. A
                 # finding may be retained only after exact output/origin validation.
-                base_finding = (
-                    find_secret(raw.decode("utf-8")) if file_content_scan_enabled() else None
-                )
+                base_finding = find_secret(raw.decode("utf-8")) if file_content_scan_enabled() else None
                 if base_finding and not preserve:
                     finding = base_finding
                     raise ValueError()
                 # OPS-1130: honor inline scan:allow(reason) on provider-shaped fixtures.
                 # An unmarked provider match still refuses.  The loaded bearer is not waived.
-                if file_content_scan_enabled() and (
-                    provider_token_unallowed(raw.decode("utf-8"))
-                    or self.bearer in raw.decode("utf-8")
-                ):
+                if (
+                    file_content_scan_enabled() and provider_token_unallowed(raw.decode("utf-8"))
+                ) or (self.bearer and self.bearer in raw.decode("utf-8")):
                     raise ValueError()
                 result = apply_reviewed_patch(
                     repo, path, raw, args.get("edits"), known=[self.bearer]
@@ -8963,10 +8967,10 @@ class WorkflowVerbs(
                 if result_finding and not preserve:
                     finding = result_finding
                     raise ValueError()
-                if file_content_scan_enabled() and (
-                    provider_token_unallowed(result.decode("utf-8"))
-                    or (self.bearer and self.bearer in result.decode("utf-8"))
-                ):
+                if (
+                    file_content_scan_enabled()
+                    and provider_token_unallowed(result.decode("utf-8"))
+                ) or (self.bearer and self.bearer in result.decode("utf-8")):
                     raise ValueError()
             except (ValueError, TypeError, KeyError, UnicodeError):
                 if finding:
