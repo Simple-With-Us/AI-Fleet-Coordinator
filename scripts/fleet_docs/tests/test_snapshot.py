@@ -17,6 +17,10 @@ from fleet_docs import snapshot
 TODAY = datetime.date.today().isoformat()
 
 
+def stat_mode(path):
+    return os.stat(path).st_mode & 0o777
+
+
 class SnapshotTests(unittest.TestCase):
     def test_unflushed_transaction_is_never_published_at_the_authoritative_path(self):
         with (
@@ -576,6 +580,50 @@ class SnapshotTests(unittest.TestCase):
         with snapshot.receiver_lock(self.destination):
             self.assertEqual(snapshot.receive(self.destination, stream)["state"], "synced")
         self.assertFalse((self.destination / "private").exists())
+
+    def _local_note(self, text="stays on this machine"):
+        private_dir = self.destination / "private"
+        private_dir.mkdir(mode=0o700, exist_ok=True)
+        note = private_dir / "note.md"
+        note.write_text(text)
+        note.chmod(0o600)
+        return note
+
+    def test_emit_never_lists_or_carries_local_only_folders(self):
+        self.apply()
+        self._local_note()
+        dropped = self.destination / "Dropped" / "note.md"
+        dropped.parent.mkdir()
+        dropped.write_text("dropped on the mac")
+        stream = io.BytesIO()
+        with snapshot.receiver_lock(self.destination):
+            snapshot.build_emit(self.destination, stream)
+        stream.seek(0)
+        header = snapshot.json.loads(stream.readline())
+        self.assertEqual(sorted(header["added"]), ["Dropped/note.md"])
+        everything = snapshot.json.dumps(header)
+        self.assertNotIn("private", everything)
+        with tarfile.open(fileobj=stream, mode="r|") as archive:
+            names = sorted(member.name for member in archive)
+        self.assertEqual(names, ["Dropped/note.md"])
+
+    def test_mirror_receive_keeps_the_local_only_folder_byte_for_byte(self):
+        self.apply()
+        note = self._local_note("never uploaded, never deleted")
+        before = note.read_bytes()
+        result = self.mirror_send({})
+        self.assertEqual(result["state"], "synced")
+        self.assertEqual(note.read_bytes(), before)
+        self.assertEqual(stat_mode(note), 0o600)
+        self.assertEqual(result["preserved"], 0)
+
+    def test_plain_receive_keeps_the_local_only_folder(self):
+        self.apply()
+        note = self._local_note()
+        before = note.read_bytes()
+        self.assertEqual(self.apply()["state"], "synced")
+        self.assertEqual(note.read_bytes(), before)
+        self.assertFalse(snapshot.transaction_path(self.destination).exists())
 
     def test_emit_defers_content_beyond_the_byte_cap(self):
         self.apply()
