@@ -182,7 +182,6 @@ class FakeRelay:
                 if f.get("delete") is True
                 else ("text" in f) == ("sha" in f)
             )
-            or f["path"].startswith(".github/workflows/")
             for f in files
         ):
             self.refuse("gr_wf_git_tree_create", reason="bad_request_invalid_files")
@@ -614,7 +613,7 @@ class Replay(PushCase):
 
 
 class Refusals(PushCase):
-    def test_a_workflow_path_deletion_is_refused_by_name_before_any_write(self):
+    def test_a_workflow_path_deletion_is_carried_like_any_file_deletion(self):
         git(self.work, "checkout", "-q", self.default)
         self.write(".github/workflows/ci.yml", "on: push\n")
         added = self.commit("Add a workflow on the default branch")
@@ -624,10 +623,15 @@ class Refusals(PushCase):
         git(self.work, "rm", "-q", ".github/workflows/ci.yml")
         self.commit("Remove the workflow")
         code, _out, err = self.push()
-        self.assertEqual(code, G.EXIT_USAGE)
-        self.assertIn("'.github/workflows/ci.yml' is a workflow path", err)
-        self.assertIn("before anything was sent", err)
-        self.assert_nothing_written()
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
+
+    def test_a_workflow_file_is_carried_through_the_tree_verb(self):
+        self.write(".github/workflows/ci.yml", "on: push\n")
+        self.commit("Add a workflow")
+        code, _out, err = self.push()
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
 
     def test_a_symlink_deletion_is_refused_by_name_before_any_write(self):
         git(self.work, "checkout", "-q", self.default)
@@ -652,21 +656,17 @@ class Refusals(PushCase):
         self.assertIn("'logo.png' is a binary file", err)
         self.assert_nothing_written()
 
-    def test_a_symlink_a_submodule_and_a_workflow_file_are_refused_by_name(self):
+    def test_a_symlink_and_a_submodule_are_refused_by_name(self):
         os.symlink("README.md", self.work / "link")
         self.commit("Add a symlink")
         git(self.work, "update-index", "--add", "--cacheinfo", f"160000,{self.base},vendor/lib")
         git(self.work, *ME, "commit", "-q", "-m", "Add a submodule")
-        self.write(".github/workflows/ci.yml", "on: push\n")
-        git(self.work, "add", ".github")
-        git(self.work, *ME, "commit", "-q", "-m", "Add a workflow")
         code, _out, err = self.push()
         self.assertEqual(code, G.EXIT_USAGE)
         self.assertIn("'link' is a symlink (mode 120000)", err)
         self.assertIn("'vendor/lib' is a submodule (mode 160000)", err)
-        self.assertIn("'.github/workflows/ci.yml' is a workflow path", err)
         self.assertEqual(
-            len([line for line in err.splitlines() if "commit " in line]), 3
+            len([line for line in err.splitlines() if "commit " in line]), 2
         )  # one line per cause
         self.assert_nothing_written()
 
@@ -1410,7 +1410,6 @@ class Identity(PushCase):
             "the deletion of a symlink or a submodule",
             "a binary file",
             "a symlink or a submodule",
-            "a workflow path",
             f"a file over {G.PUSH_LARGE_TEXT_BYTES} bytes",
             "a root commit",
             "an octopus merge",
@@ -1499,7 +1498,9 @@ class FileAwareContentScan(PushCase):
         self.commit("Add a source file")
         code, out, err = self.push()
         self.assertEqual(code, G.EXIT_USAGE)
-        self.assertIn("'ios/Sources/CompanionCore/Sample.swift' was flagged by the secret scan", err)
+        self.assertIn(
+            "'ios/Sources/CompanionCore/Sample.swift' was flagged by the secret scan", err
+        )
         self.assertNotIn(token, out + err)
         self.assert_nothing_written()
 
