@@ -265,10 +265,12 @@ class SnapshotTests(unittest.TestCase):
             snapshot.validate_generated(self.destination)
         stage = self.parent / ".generated-docs-stage-fixture"
         shutil.copytree(self.destination, stage)
+        (stage / "private" / "note.md").chmod(0o600)
+        after = snapshot.inventory(stage)
         backup = self.parent / ".generated-docs-backup-fixture"
         with snapshot.receiver_lock(self.destination):
             snapshot.save_transaction(
-                self.destination, stage, backup, before["sha256"], before["sha256"]
+                self.destination, stage, backup, before["sha256"], after["sha256"]
             )
             os.rename(self.destination, backup)
             self.assertFalse(self.destination.exists())
@@ -278,6 +280,23 @@ class SnapshotTests(unittest.TestCase):
         self.assertFalse(backup.exists())
         self.assertFalse(stage.exists())
         self.assertFalse(snapshot.transaction_path(self.destination).exists())
+
+    def test_recover_reads_only_the_before_tree_relaxed(self):
+        self.apply()
+        note = self._local_note()
+        note.chmod(0o644)
+        loose = snapshot.inventory(self.destination, relaxed=True)
+        stage = self.parent / ".generated-docs-stage-fixture"
+        shutil.copytree(self.destination, stage)
+        backup = self.parent / ".generated-docs-backup-fixture"
+        with snapshot.receiver_lock(self.destination):
+            # The recorded "after" tree is this loose tree, which receive would
+            # never have promoted (it hashes the stage strictly).
+            snapshot.save_transaction(self.destination, stage, backup, "0" * 64, loose["sha256"])
+            with self.assertRaises(snapshot.Refused):
+                snapshot.recover(self.destination)
+        self.assertTrue(snapshot.transaction_path(self.destination).exists())
+        self.assertEqual(note.read_bytes(), b"stays on this machine")
 
     def test_collector_lock_spans_snapshot_transfer(self):
         from fleet_docs import pipeline
