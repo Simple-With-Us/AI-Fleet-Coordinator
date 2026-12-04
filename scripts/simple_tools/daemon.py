@@ -715,6 +715,17 @@ def _snake(name: str) -> str:
     return "".join(out)
 
 
+def _held_own_cross_chat(source: Mapping[str, Any]) -> bool:
+    """Is a held message one chat's tag of a sibling chat (`own_cross_chat`, AFC-949)?  A catch-up
+    rebuilt from it must keep the class, so its wake keeps a coalescer slot of its own
+    (`Pending.slot`) through the worker's drain re-arm and crash recovery, and never merges with a
+    peer's wake in the topic.  `source` is the catch-up's (Daemon._catch_up_pending), and either
+    kind says so by itself:  the held wake's ledger row carries the flag whenever that wake was an
+    own-seat tag (such a wake has that one trigger and never merges, so its row is the message's),
+    and the message's seat-inbox row carries the class."""
+    return source.get("own_cross_chat") is True or "own_cross_chat" in (source.get("classes") or [])
+
+
 class Daemon:
     def __init__(
         self,
@@ -2280,8 +2291,33 @@ class Daemon:
         runner._sender_types_cache = (key, types)
         return types
 
-    def context(self, runner: SeatRunner) -> R.Context:
+    def context(
+        self,
+        runner: SeatRunner,
+        *,
+        own_cross_chat: bool = False,
+        message: Mapping[str, Any] | None = None,
+    ) -> R.Context:
+        """The router's context for this seat.  `own_cross_chat` and `message` are _route's, for a
+        new post:  the seat's own lettered tag of a sibling chat may then wake it (AFC-949), and only
+        when the config turns that on (`daemon.own_cross_chat_wakes`, off by default) and the seat's
+        routine is the one wake router, which never picks the sending chat and picks such a wake by
+        its letter alone.  For the seat's own post the context also carries the post as that router
+        will read it (`routed_text`), so a tag it would not read never wakes.  Every other caller
+        (an edit, a redrive, the fanout, a trigger read again) keeps it off."""
         cfg = self.config
+        own_cross_chat = (
+            own_cross_chat
+            and message is not None
+            and cfg.own_cross_chat_wakes
+            and C.routes_to_router(runner.cfg.routine)
+        )
+        own_post = (
+            own_cross_chat
+            and runner.me is not None
+            and message is not None
+            and message.get("sender_id") == runner.me.user_id
+        )
         return R.Context(
             owner_user_id=cfg.owner_user_id,
             owner_clients=cfg.owner_clients,
@@ -2298,7 +2334,55 @@ class Daemon:
             topic_ledger=self.topic_ledger,
             bracket_recipient_wakes=runner.cfg.bracket_recipient_wakes,
             wake_all_senders=cfg.wake_all_senders,
+            own_cross_chat_wakes=own_cross_chat,
+            own_cross_chat_text=self.routed_text(message) if own_post and message else None,
         )
+
+    def routed_text(self, message: Mapping[str, Any]) -> str:
+        """A post as the wake router will read it (AFC-949):  the body of the wake's excerpt,
+        scrubbed, escaped and cut exactly as run_routine sends it (adapters.routine_body), without
+        the marker lines;  a cut one ends with the truncation notice, which names no chat."""
+        excerpt, _cut = A.routine_excerpt(
+            self.scrub(str(message.get("content") or "")), message_id=message.get("id")
+        )
+        return excerpt.split("\n", 1)[-1].rsplit("\n", 1)[0]
+
+    def _mark_own_cross_chat(
+        self,
+        runner: SeatRunner,
+        row: Mapping[str, Any],
+        body: dict[str, Any],
+        target: A.RoutineTarget,
+    ) -> str:
+        """Mark a wake whose trigger is the seat's own post with the sending chat's pair, the body's
+        `sender_letter` (AFC-949), and return "";  or return why it must not be sent.  Only such a
+        wake carries the field, and the wake router reads the sender from nowhere else, so an own
+        post sent without it would be routed like a peer's post and could wake the chat that wrote
+        it.  The pair is read again here from the very body that is sent, with the same rules the
+        route used (router.own_cross_chat_sender), so a trigger read back from Zulip, a catch-up
+        and a scrub that changed in between are all held to them.  A trigger that is not the seat's
+        own post is left alone."""
+        me = runner.me
+        own = "own_cross_chat" in (row.get("classes") or []) or (
+            me is not None and row.get("sender_id") == me.user_id
+        )
+        if not own:
+            return ""
+        if not self.config.own_cross_chat_wakes:
+            return "own-cross-chat-off"
+        if (
+            me is None
+            or target.payload == "zulip-webhook"
+            or not C.routes_to_router(runner.cfg.routine)
+        ):
+            return "own-cross-chat-unrouted"
+        sender = R.own_cross_chat_sender(
+            str(body.get("excerpt") or ""), str(row.get("content") or ""), me, body=body
+        )
+        if not sender:
+            return "own-cross-chat-unmarked"
+        body["sender_letter"] = sender
+        return ""
 
     def fleet_bot_names(self, runner: SeatRunner) -> dict[str, str]:
         """The fleet bots' full names (case-folded) mapped to their seat tags, so a loud `@**Name**`
@@ -2709,7 +2793,10 @@ class Daemon:
                 id=message.get("id"),
                 error=self.scrub(type(exc).__name__ + ": " + str(exc)),
             )
-        c, d = R.route(message, runner.me, self.context(runner), views)
+        # A new post may be one chat's lettered tag of a sibling chat (AFC-949);  an edit never wakes
+        # on the seat's own post, as before.
+        context = self.context(runner, own_cross_chat=not edited, message=message)
+        c, d = R.route(message, runner.me, context, views)
         first_seen = message["id"] not in self.global_ring
         if first_seen:
             # The note comes before the ring mark:  a note that raises is retried, and a later
@@ -2833,8 +2920,14 @@ class Daemon:
                 else:
                     matched = False
                     # The owner broadcast never reaches this branch, so a non-owner (or stale) message
-                    # that also carries `@all` keeps its chat nudge.
-                    if runner.seat in ("GROK", "CURSOR", "CODEX") and not c.dm:
+                    # that also carries `@all` keeps its chat nudge.  One chat's tag of a sibling chat
+                    # never takes the nudge (AFC-949):  the nudge goes to the chat bound to the topic,
+                    # which may be the sender, and only the wake router honours the letter.
+                    if (
+                        runner.seat in ("GROK", "CURSOR", "CODEX")
+                        and not c.dm
+                        and not c.own_cross_chat
+                    ):
                         matched = self.chat_queue(runner.seat).enqueue(
                             c.channel,
                             c.topic,
@@ -3081,6 +3174,19 @@ class Daemon:
                 self.log.write("wake-deferred", seat=pending.seat, wake_id=pending.wake_id)
             else:
                 self._not_run(runner, pending, reason, now)
+            return
+        if pending.own_cross_chat and not C.routes_to_router(runner.cfg.routine):
+            # One chat's tag of a sibling chat (AFC-949) goes only to the one wake router, which
+            # never picks the sender.  A reload that took the seat off the router since the post
+            # was routed leaves it no safe way to run, and a lease must never take it either.
+            self._drop(runner, pending, "own_cross_chat_unrouted", now)
+            if pending.catch_up and pending.trigger_ids:
+                # Never a catch-up trigger again, as run_routine's refusals mark theirs:  the record
+                # would otherwise be every catch-up's first pick, dropped each time, and keep every
+                # other held-back record from surfacing until it expired.
+                HELD.mark_no_primary(
+                    runner.paths, pending.trigger_ids[-1], "own_cross_chat_unrouted"
+                )
             return
         lease_id = self.takeover(runner, pending)
         if lease_id:
@@ -5530,6 +5636,30 @@ class Daemon:
             scrub=self.scrub,
             held_back=held,
         )
+        try:
+            refused = self._mark_own_cross_chat(runner, row, body, target)
+        except Exception as exc:  # noqa: BLE001 - a fault here fails this wake closed, never the worker
+            refused = "own-cross-chat-error"
+            body.pop("sender_letter", None)
+            self.log.write(
+                "wake-own-cross-chat-error",
+                seat=runner.seat,
+                wake_id=pending.wake_id,
+                error=self.scrub(type(exc).__name__),
+            )
+        if refused:
+            runner.ledger.append(
+                pending.row("failed", now, reason=refused, cost_usd=0.0, adapter="http")
+            )
+            self.log.write(
+                "wake-own-cross-chat-refused",
+                seat=runner.seat,
+                wake_id=pending.wake_id,
+                reason=refused,
+            )
+            if pending.catch_up and pending.trigger_ids:
+                HELD.mark_no_primary(runner.paths, pending.trigger_ids[-1], refused)
+            return
         if target.payload == "zulip-webhook":
             held, listed, lost = (
                 None,
@@ -5658,6 +5788,15 @@ class Daemon:
                 # The routine will never take this trigger (its channel is off the Worker's allowlist):
                 # another catch-up must not be built on it.  It stays held back and listed.
                 HELD.mark_no_primary(runner.paths, pending.trigger_ids[-1], "channel_refused")
+            if router and pending.catch_up and pending.own_cross_chat and pending.trigger_ids:
+                # A held-back own-seat tag is a catch-up trigger at most once (AFC-949).  The router
+                # has stored it and owns its retries from here:  it waits for the tagged chat,
+                # bounded, and ends dead (`own-seat-letter-not-live`) if none takes it.  Its receipt
+                # is read only on the receipt schedule, after the next catch-up is due, so waiting
+                # for it would send the same tag again and keep it the first pick ahead of every
+                # other held-back record.  It stays held back and listed, and surfaces with this
+                # wake if the receipt says delivered.
+                HELD.mark_no_primary(runner.paths, pending.trigger_ids[-1], "own_cross_chat_sent")
             return
         reason = self.scrub(result.error or "not accepted")
         runner.ledger.append(
@@ -6305,7 +6444,13 @@ class Daemon:
         }
         owner = record.get("owner") is True
         pending = W.Pending(self._new_wake_id(), runner.seat, item, owner=owner, now=now, due=now)
-        pending.add({"id": record["message_id"]}, owner)
+        pending.add(
+            {
+                "id": record["message_id"],
+                "classes": ["own_cross_chat"] if _held_own_cross_chat(source) else [],
+            },
+            owner,
+        )
         pending.route_tagged = (
             record.get("route_tagged") is True
             or source.get("route_tagged") is True

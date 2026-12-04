@@ -17,13 +17,15 @@ final class ThemeChoiceTests: XCTestCase {
         let defaults = suite()
         defaults.set("dark", forKey: MusterSettings.themeDefaultsKey)
         XCTAssertEqual(ThemeChoice.saved(in: defaults), .dark)
+        defaults.set("system", forKey: MusterSettings.themeDefaultsKey)
+        XCTAssertEqual(ThemeChoice.saved(in: defaults), .system)
     }
 
-    func testNothingSavedAndAnUnknownValueAreBothSystem() {
+    func testNothingSavedAndAnUnknownValueAreBothLight() {
         let defaults = suite()
-        XCTAssertEqual(ThemeChoice.saved(in: defaults), .system)
+        XCTAssertEqual(ThemeChoice.saved(in: defaults), .light)
         defaults.set("sepia", forKey: MusterSettings.themeDefaultsKey)
-        XCTAssertEqual(ThemeChoice.saved(in: defaults), .system)
+        XCTAssertEqual(ThemeChoice.saved(in: defaults), .light)
     }
 
     func testEachVariantNamesItsOwnImageSet() {

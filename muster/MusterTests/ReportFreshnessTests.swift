@@ -6,6 +6,30 @@ import XCTest
 /// Times are on Jay's clock:  2026-11-07 is after the change back from daylight time,  so
 /// Chicago is six hours behind UTC and 20:14Z is 2:14 PM.
 final class ReportFreshnessTests: XCTestCase {
+    func test_an_open_app_process_report_expires_and_waits_for_a_read_after_wake() throws {
+        let timestamp = "2027-01-15T08:00:00Z"
+        let readAt = try XCTUnwrap(FleetTime.parse(timestamp))
+        let report = """
+        {"schemaVersion":1,"tool":"fleet-app-processes","generatedAt":"\(timestamp)",
+         "apps":[{"acronym":"BF","displayName":"Example App"}],
+         "hosts":[{"host":"mac","reachable":true,"complete":true,"generatedAt":"\(timestamp)",
+                    "processes":[{"app":"BF","pid":502,"executable":"node","state":"running"}]},
+                   {"host":"server","reachable":true,"complete":true,"generatedAt":"\(timestamp)","processes":[]}]}
+        """
+        let reading = AppProcessesReportReader.parse(Data(report.utf8), now: readAt)
+        XCTAssertTrue(reading.isCurrent)
+        let aged = reading.aged(now: readAt.addingTimeInterval(46 * 60), readAt: readAt, wokeAt: nil)
+        XCTAssertFalse(aged.isCurrent)
+        XCTAssertEqual(aged.hosts.map(\.state), [.reportOld, .reportOld])
+        let app = try XCTUnwrap(aged.hosts.first?.apps.first { $0.acronym == "BF" })
+        XCTAssertEqual(app.state, .notKnown)
+        XCTAssertTrue(app.processes.isEmpty)
+
+        let wake = readAt.addingTimeInterval(30)
+        XCTAssertFalse(reading.aged(now: wake, readAt: readAt, wokeAt: wake).isCurrent)
+        XCTAssertTrue(reading.aged(now: wake, readAt: wake, wokeAt: wake).isCurrent)
+    }
+
     private let gap = "\u{00A0} "
 
     private func at(_ text: String) -> Date { FleetTime.parse(text)! }
@@ -263,8 +287,12 @@ final class ReportFreshnessTests: XCTestCase {
 
     func test_after_a_long_sleep_the_menu_no_longer_reads_the_mac_as_ok() {
         // The services were just read again on wake,  so only the seat check is old.
+        let states = Dictionary(uniqueKeysWithValues: FleetServiceRegistry.all.map {
+            ($0.id, $0.policy == .retired ? ManagedServiceState.stopped : .running)
+        })
+        let services = FleetServices(serverState: .running, states: states)
         func menu(seatCheckedAt: Date) -> MachineMenu {
-            MachineMenu(MachineMenuInputs(services: nil, lastReadAt: now, redCells: [],
+            MachineMenu(MachineMenuInputs(services: services, lastReadAt: now, redCells: [],
                                           lastRunWasTrusted: true, seatCheckedAt: seatCheckedAt,
                                           status: nil, tools: nil, now: now))
         }
@@ -380,7 +408,7 @@ final class ReportFreshnessTests: XCTestCase {
         XCTAssertFalse(ServerReach.notReadYet.offersFetch)
         XCTAssertFalse(ServerReach.current(reportAt: written, copiedAt: nil).offersFetch)
 
-        // The menu offers the fetch from the same rule.
+        // The same reach condition reveals a local diagnostic when no Doctor observation is available.
         var status = ServerStatusReading()
         status.fileMissing = true
         var tools = FleetToolsReading()
@@ -388,12 +416,12 @@ final class ReportFreshnessTests: XCTestCase {
         tools.isCurrent = true
         let menu = MachineMenu(MachineMenuInputs(status: status, tools: tools, now: now))
         XCTAssertEqual(menu.server.reach, .noReport)
-        XCTAssertTrue(menu.plainText.contains("Fetch The Server's Report Again\u{2026}"))
+        XCTAssertTrue(menu.plainText.contains("Check The Mac's Fetch Agent"))
     }
 
     func test_a_stale_or_unreachable_server_says_what_to_do_next() {
         XCTAssertEqual(ServerNextStep.sentence(.fetchStopped(lastFetchAt: nil, lastReportAt: nil)),
-                       "The Mac's copy is not being refreshed.\(gap)Fetch The Server's Report Again restarts the Fleet Tools Doctor on this Mac, which asks the server for a new copy.")
+                       "The Mac's copy is not being refreshed.\(gap)The local Fleet Tools Doctor can ask the server for a fresh copy.")
         XCTAssertEqual(ServerNextStep.sentence(.unreachable(checkedAt: nil, lastReportAt: nil)),
                        "The Mac could not reach the server on its last try.\(gap)Check The Server Now tries the connection and changes nothing;  once it answers, Fetch The Server's Report Again asks for a new copy.")
         XCTAssertEqual(ServerNextStep.sentence(.reportStopped(reachedAt: nil, reportAt: written)),
@@ -719,10 +747,11 @@ final class ReportFreshnessTests: XCTestCase {
         XCTAssertTrue(view.contains("ServerActionGate.make(reach: ServerReach.make(status: watch.status, tools: watch.tools),"))
         XCTAssertTrue(view.contains("ServerAskResult.latest(asked: watch.asked,"))
         XCTAssertTrue(view.contains("|| gate.blocked)"))
-        XCTAssertTrue(view.contains("guard !serverGate.blocked,"))
+        XCTAssertTrue(view.contains("guard !controller.refusesNewPlan, !serverGate.blocked,"))
         XCTAssertTrue(view.contains("Button(\"Check The Server Now\") { watch.askServer() }"))
-        XCTAssertTrue(view.contains("                receiptStatus\n                serverGateNote\n"),
-                      "the reason shows under the read's own status")
+        let receipt = try XCTUnwrap(view.range(of: "receiptStatusLine(now: now)"))
+        let gateNote = try XCTUnwrap(view.range(of: "serverGateNote(now: now)"))
+        XCTAssertLessThan(receipt.lowerBound, gateNote.lowerBound, "the reason follows the receipt on the same clock")
     }
 
     /// A wake after a read started means its bytes may be from before the sleep.

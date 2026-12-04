@@ -142,15 +142,21 @@ struct FleetHostsView: View {
     }
 
     /// Why the report could not be read at all.
-    private func problemBox(_ text: String) -> some View {
+    private func problemBox(_ text: String, heading: String? = nil) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
                 .accessibilityHidden(true)
-            Text(text)
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(.orange)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 3) {
+                if let heading {
+                    Text(heading)
+                        .font(.callout.weight(.semibold))
+                }
+                Text(text)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(.primary)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
@@ -162,21 +168,8 @@ struct FleetHostsView: View {
 
     private func hostsSection(_ reading: FleetToolsReading) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Text("Hosts")
-                    .font(.headline)
-                Picker("Category", selection: $categoryFilter) {
-                    ForEach(FleetHostCategoryFilter.allCases) { item in
-                        Text(item.rawValue).tag(item)
-                    }
-                }
-                .frame(maxWidth: 260)
-                TextField("Filter checks by tool, category, or detail…", text: $searchText)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11, design: .monospaced))
-                    .frame(maxWidth: 260)
-                Spacer()
-            }
+            Text("Hosts")
+                .font(.headline)
             if reading.hosts.isEmpty {
                 Text("The report names no hosts.")
                     .font(.callout)
@@ -217,6 +210,8 @@ struct FleetHostsView: View {
         VStack(alignment: .leading, spacing: 4) {
             Button {
                 expandedHost = expandedHost == host.host ? nil : host.host
+                categoryFilter = .notable
+                searchText = ""
             } label: {
                 HStack(spacing: 8) {
                     HStack(spacing: 4) {
@@ -296,18 +291,20 @@ struct FleetHostsView: View {
     /// The rows behind the counts,  filtered by category and search,  worst first.
     private func rows(_ host: FleetToolsHostVerdict) -> some View {
         let displayed = host.rows(matching: categoryFilter, search: searchText)
-        return VStack(alignment: .leading, spacing: 3) {
-            if displayed.isEmpty {
-                Text(
-                    host.reachable
-                        ? (categoryFilter == .notable && searchText.isEmpty
-                            ? "Every tool row on this host is current."
-                            : "No check rows match \(categoryFilter.rawValue).")
-                        : "The doctor read no row on this host."
-                )
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
+        return VStack(alignment: .leading, spacing: 6) {
+            if host.allRows.isEmpty && host.notableRows.isEmpty {
+                Text(host.reachable ? "The report lists no checks for this host." : "The doctor read no checks on this host.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             } else {
+                hostFilters
+                if displayed.isEmpty {
+                    Text(categoryFilter == .notable && searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                         ? "The report lists no notable checks for this host."
+                         : "No checks on this host match the current filters.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 ForEach(Array(displayed.enumerated()), id: \.offset) { _, row in
                     toolRow(row)
                 }
@@ -315,6 +312,26 @@ struct FleetHostsView: View {
         }
         .padding(.leading, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var hostFilters: some View {
+        HStack(spacing: 8) {
+            Picker("Category", selection: $categoryFilter) {
+                ForEach(FleetHostCategoryFilter.allCases) { item in
+                    Text(item.rawValue).tag(item)
+                }
+            }
+            .fixedSize()
+            MusterSearchField(prompt: "Filter checks by tool, category, or detail…", text: $searchText)
+                .frame(maxWidth: 260)
+            if categoryFilter != .notable || !searchText.isEmpty {
+                Button("Clear Filters") {
+                    categoryFilter = .notable
+                    searchText = ""
+                }
+                .controlSize(.small)
+            }
+        }
     }
 
     /// One check row:  its name and state,  the version columns when the doctor read any
@@ -445,14 +462,14 @@ struct FleetHostsView: View {
     ///
     /// The file is aged at `now`,  so the card goes stale while it is on screen when the
     /// file crosses its window.
-    private func workerHealthCard(_ raw: WorkerHealthReading, now: Date) -> some View {
+    func workerHealthCard(_ raw: WorkerHealthReading, now: Date) -> some View {
         let freshness = raw.freshness(now: now, readAt: readAt, wokeAt: wokeAt)
         let health = raw.aged(by: freshness)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Text("Worker Health")
                     .font(.headline)
-                if health.problem == nil && health.isCurrent {
+                if health.problem == nil && health.isCurrent && health.reachable {
                     FleetToolsStateBadge(state: health.state, width: 92)
                 }
                 Spacer()
@@ -470,7 +487,7 @@ struct FleetHostsView: View {
                     .foregroundStyle(freshness.verdict.isCurrent ? Color.secondary : Color.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("The Worker's Linear token for each hosted seat, from its signed health route.\(ServerStatusCopy.sentenceGap)The Worker runs hosted, on neither machine, and the Mac checks it every fifteen minutes.")
+            Text("Linear token health for hosted seats.\(ServerStatusCopy.sentenceGap)The Mac checks every 15 minutes.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -483,7 +500,8 @@ struct FleetHostsView: View {
             } else if !health.isCurrent {
                 problemBox(workerStaleNote(freshness))
             } else if !health.reachable {
-                problemBox("The collector could not reach the Worker: \(health.unreachableReason ?? "it did not say why").")
+                let issue = health.checkIssue ?? .unspecified
+                problemBox(issue.detail, heading: issue.title)
             } else if health.seats.isEmpty {
                 Text("The Worker named no seats.")
                     .font(.callout)

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// The bearer status the Mac's poll writes, and what Muster can say about it.
@@ -12,8 +13,8 @@ struct BearerStatusRow: Identifiable, Equatable {
     let identity: String
     let kind: String?
     let problem: String?
-    let active: Bool
-    let expired: Bool
+    let active: Bool?
+    let expired: Bool?
     let expiresAt: String?
     let mcpAccept: Bool?
     let paused: Bool?
@@ -23,12 +24,36 @@ struct BearerStatusRow: Identifiable, Equatable {
     /// The row's word:  a bearer in good standing says so, anything else says what the Worker said.
     var verdict: String {
         if let problem, problem != "ok" { return problem.replacingOccurrences(of: "_", with: " ") }
-        if expired { return "expired" }
-        if !active { return "no live bearer" }
+        guard hasObservedStatus else { return "not known" }
+        if expired == true { return "expired" }
+        if active == false { return "no live bearer" }
         return "live"
     }
 
-    var isHealthy: Bool { (problem == nil || problem == "ok") && active && !expired }
+    var hasObservedStatus: Bool {
+        active != nil && expired != nil && !(active == true && expired == true) && problem != "status_unavailable"
+    }
+
+    var isLive: Bool { hasObservedStatus && active == true && expired == false }
+
+    var isHealthy: Bool { (problem == nil || problem == "ok") && isLive }
+
+    func allows(_ action: BearerAction) -> Bool {
+        guard hasObservedStatus else { return false }
+        switch action {
+        case .mint: return !isLive && missingRecords.isEmpty
+        case .rotate: return isLive && missingRecords.isEmpty
+        case .revoke: return isLive
+        }
+    }
+
+    func matchesControlState(of other: Self) -> Bool {
+        identity == other.identity && kind == other.kind && problem == other.problem &&
+        active == other.active && expired == other.expired && expiresAt == other.expiresAt &&
+        mcpAccept == other.mcpAccept && paused == other.paused &&
+        Set(missingRecords) == Set(other.missingRecords)
+    }
+
 }
 
 struct BearerStatusAlarm: Identifiable, Equatable {
@@ -87,6 +112,16 @@ struct BearerStatusReading: Equatable {
     /// What the poll said went wrong, or why this file could not be read.
     var problem: String?
     var isCurrent = false
+
+    var canConfirmAction: Bool { isCurrent && pollOk && problem == nil && generatedAt != nil }
+
+    func matchesConfirmation(for action: BearerAction, captured: BearerStatusRow, observedAt: Date) -> Bool {
+        guard canConfirmAction, let generatedAt, generatedAt >= observedAt else { return false }
+        let matching = rows.filter { $0.identity == captured.identity }
+        guard matching.count == 1, let row = matching.first else { return false }
+        return row.allows(action) && row.matchesControlState(of: captured)
+    }
+
 }
 
 enum BearerStatusContract {
@@ -121,22 +156,31 @@ enum BearerStatusReader {
             return BearerStatusReading(problem: "The bearer status file is of another version, so it is not read.")
         }
         var reading = BearerStatusReading()
-        reading.pollOk = (object["ok"] as? Bool) ?? false
+        reading.pollOk = jsonBool(object["ok"]) ?? false
         if let text = object["generatedAt"] as? String { reading.generatedAt = FleetTime.parse(text) }
         if let error = object["error"] as? String { reading.problem = error.replacingOccurrences(of: "_", with: " ") }
-        reading.rows = ((object["rows"] as? [[String: Any]]) ?? []).compactMap { raw in
-            guard let identity = raw["identity"] as? String else { return nil }
+        let records = object["rows"] as? [Any]
+        var missingIdentity = false
+        reading.rows = (records ?? []).compactMap { value in
+            guard let raw = value as? [String: Any],
+                  let identity = raw["identity"] as? String, !identity.isEmpty else {
+                missingIdentity = true
+                return nil
+            }
             return BearerStatusRow(
                 identity: identity,
                 kind: raw["kind"] as? String,
                 problem: raw["problem"] as? String,
-                active: (raw["active"] as? Bool) ?? false,
-                expired: (raw["expired"] as? Bool) ?? false,
+                active: jsonBool(raw["active"]),
+                expired: jsonBool(raw["expired"]),
                 expiresAt: raw["expiresAt"] as? String,
-                mcpAccept: raw["mcpAccept"] as? Bool,
-                paused: raw["paused"] as? Bool,
+                mcpAccept: jsonBool(raw["mcpAccept"]),
+                paused: jsonBool(raw["paused"]),
                 missingRecords: (raw["missingRecords"] as? [String]) ?? [],
                 mismatchCount: raw["mismatchCount"] as? Int)
+        }
+        if records == nil || missingIdentity {
+            reading.problem = reading.problem ?? "The poll did not provide a complete list of bearer identities."
         }
         reading.seatTools = ((object["seatTools"] as? [[String: Any]]) ?? []).compactMap { raw in
             guard let seat = raw["seat"] as? String else { return nil }
@@ -160,5 +204,29 @@ enum BearerStatusReader {
             reading.problem = reading.problem ?? "The bearer status file has no time, so it is not current."
         }
         return reading
+    }
+
+    private static func jsonBool(_ value: Any?) -> Bool? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+        return number.boolValue
+    }
+}
+
+/// Keeps the local waiting gate across visits to the Bearers panel.
+@MainActor
+final class BearerActionGate: ObservableObject {
+    static let shared = BearerActionGate()
+
+    @Published var running = false
+    @Published private(set) var awaitingObservation: [String: Date] = [:]
+
+    func waitForObservation(of identity: String, after date: Date) {
+        awaitingObservation[identity] = date
+    }
+
+    func observe(_ reading: BearerStatusReading) {
+        guard reading.canConfirmAction, let observed = reading.generatedAt else { return }
+        let waiting = awaitingObservation.filter { _, completedAt in observed <= completedAt }
+        if waiting != awaitingObservation { awaitingObservation = waiting }
     }
 }

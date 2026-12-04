@@ -244,6 +244,28 @@ final class OperatorRouterHealthTests: XCTestCase {
 // MARK: - Held back and waiting for the owner
 
 final class OperatorQueueTests: XCTestCase {
+    func test_only_complete_zero_queue_counts_get_the_empty_message() {
+        let zero = OperatorWakeTotals(heldBack: 0, ownerQueue: 0)
+        let empty = OperatorWakesDocument(totals: zero, truncated: false)
+        XCTAssertEqual(OperatorPanelPresentation.queueEmptyMessage(empty),
+                       "No seat has wakes held back or notes waiting for you.")
+
+        let unreadable = OperatorWakesDocument(totals: zero, truncated: false, unreadable: ["JET"])
+        let incomplete = "Queue records are incomplete, so the totals are unknown."
+        XCTAssertEqual(OperatorPanelPresentation.queueEmptyMessage(unreadable), incomplete)
+        XCTAssertEqual(OperatorPanelPresentation.queueEmptyMessage(OperatorWakesDocument()), incomplete)
+        let truncated = OperatorWakesDocument(totals: zero, truncated: true)
+        XCTAssertEqual(OperatorPanelPresentation.queueEmptyMessage(truncated), incomplete)
+        let missingSeatCounts = OperatorWakesDocument(
+            totals: zero, truncated: false, seats: [OperatorWakeSeat(seat: "JET")]
+        )
+        XCTAssertEqual(OperatorPanelPresentation.queueEmptyMessage(missingSeatCounts), incomplete)
+
+        let unloaded = OperatorWakesDocument(totals: OperatorWakeTotals(heldBack: 0, ownerQueue: 2))
+        XCTAssertEqual(OperatorPanelPresentation.queueEmptyMessage(unloaded),
+                       "The server reported queued items without per-seat counts.")
+    }
+
     private func wakes() throws -> OperatorWakesDocument {
         let text = """
         {"ok": true, "verb": "server operator-wakes", "target": "server", "commands": [], "result": "planned",

@@ -35,6 +35,7 @@ from simple_tools.tests.test_wake_router import (
     Base,
     Killed,
     RemoteBase,
+    on_wire,
     row,
 )
 
@@ -1805,7 +1806,7 @@ class Wire(RemoteBase):
         expected = {
             "platform": "muse",
             "target": {"session_id": SID_A, "letter": "AA", "host": "mac", "generation": 3},
-            "wake": asdict(self.w),
+            "wake": on_wire(asdict(self.w)),
         }
         self.assertEqual(stdin, json.dumps(expected, ensure_ascii=False))
 

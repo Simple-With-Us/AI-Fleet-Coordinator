@@ -14,6 +14,8 @@ These tests pin the contract the owner ruled on (2026-10-21, 2026-10-23 and 2026
     are read after the newest one its comment had recorded, and join the comment before
     the live one;  so does a seat queue that registers again, and each history read has
     one deadline for all its pages;
+  - a silent topic's mirror can be re-rendered on demand through the engine (AFC-916):
+    rerender_topic re-reads the topic and edits the standing comment, unbatched;
   - no issue keys in a topic means no comment and no ledger entry, and text that merely
     looks key-shaped (UTF-8, COVID-19, a lowercase key) names nothing;
   - nothing is written until the public-stream set has loaded, and a history read that
@@ -778,6 +780,27 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(live, Path("/state/operator/linear-comments.json"))
         dry = opl.state_path("/state", {}, True)
         self.assertEqual(dry, Path("/state/operator/linear-comments.dry-run.json"))
+
+
+    def test_the_engine_rerenders_a_silent_topic_on_demand(self) -> None:
+        # AFC-916: the topic speaks once, then never again; its posts change in Zulip
+        # and a new one lands, and the on-demand re-render — not a new message — is
+        # what brings the standing comment current, unbatched.
+        zulip = FakeZulip([api_message(1, "this is AFC-1")])
+        eng = self.engine(zulip)
+        eng.feed_message(zulip, event_message(1, "AFC-1 relay", "this is AFC-1"))
+        self.assertEqual(len(self.lin.created), 1)
+        zulip.topic_messages = [
+            api_message(1, "this is AFC-1, edited"),
+            api_message(2, "said while silent"),
+        ]
+        self.t[0] += 60
+        self.assertEqual(eng.rerender_topic(zulip, 5, "AFC-1 relay"), 1)
+        self.assertEqual([cid for cid, _body in self.lin.updated], ["c1"])
+        body = self.lin.updated[0][1]
+        self.assertIn("this is AFC-1, edited", body)
+        self.assertIn("said while silent", body)
+        self.assertEqual(self.lin.create_calls, 1)
 
 
 class FakeHttp:

@@ -108,6 +108,10 @@ enum MusterDestination: String, CaseIterable, Identifiable {
         place?.title ?? "The Mac And The Server"
     }
 
+    var usesSeatCheckResults: Bool {
+        self == .overview || self == .complianceGrid || self == .seatDetail
+    }
+
     /// The sidebar's sections, in the order they read.
     static let sidebarPlaces: [FleetPlace] = [.machine(.mac), .machine(.server), .acrossFleet]
 
@@ -207,21 +211,49 @@ extension MusterDestination {
 
 /// Quick Open's search:  pure, so every panel's reachability is a test.
 enum QuickOpenSearch {
-    /// The panels that match the query, best first.  An empty query lists every panel in the
-    /// sidebar's order.  Every word of the query must be found in the title or a keyword,
-    /// ignoring case.  A title that starts with the first word comes first, then a title
-    /// that holds it, then a keyword match.
+    private static let scopeWords: Set<String> = ["mac", "macos", "local", "server", "hetzner", "fleet"]
+
+    /// Match every query word against the title, topics, or the panel's place.
+    /// Prefer the complete title, then partial title matches, then other matches.
     static func results(_ query: String) -> [MusterDestination] {
-        let words = query.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        guard let first = words.first else { return MusterDestination.allCases }
+        let words = searchWords(in: query)
+        guard !words.isEmpty else { return MusterDestination.allCases }
+        let phrase = words.joined(separator: " ")
         let matched = MusterDestination.allCases.enumerated().compactMap { index, destination -> (Int, Int, MusterDestination)? in
-            let title = destination.title.lowercased()
-            let haystack = ([title] + destination.keywords).joined(separator: " ")
-            guard words.allSatisfy({ haystack.contains($0) }) else { return nil }
-            let rank = title.hasPrefix(first) ? 0 : (title.contains(first) ? 1 : 2)
+            let title = searchWords(in: destination.title).joined(separator: " ")
+            let scope = scope(for: destination)
+            let haystack = ([title] + scope + destination.keywords).joined(separator: " ")
+            guard words.allSatisfy({ scopeWords.contains($0) ? scope.contains($0) : haystack.contains($0) }) else {
+                return nil
+            }
+            let rank: Int
+            if title == phrase {
+                rank = 0
+            } else if title.hasPrefix(phrase) {
+                rank = 1
+            } else if title.contains(phrase) {
+                rank = 2
+            } else {
+                rank = words.contains(where: title.contains) ? 3 : 4
+            }
             return (rank, index, destination)
         }
         return matched.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map { $0.2 }
+    }
+
+    private static func searchWords(in text: String) -> [String] {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .map(String.init)
+    }
+
+    private static func scope(for destination: MusterDestination) -> [String] {
+        switch destination.place {
+        case .machine(.mac): return ["the", "mac", "macos", "local"]
+        case .machine(.server): return ["the", "server", "hetzner"]
+        case .acrossFleet: return ["across", "the", "fleet"]
+        case nil: return []
+        }
     }
 }
 
@@ -380,6 +412,12 @@ enum PlaceHealthWords {
 
 // MARK: - The sidebar's badges
 
+/// The compact badge and what it counts, shared by the sidebar and Quick Open.
+struct PanelAttention {
+    let badge: String
+    let words: String
+}
+
 enum SidebarBadges {
     /// The Services row's badge:  how many services on the Mac need attention, by the menu's
     /// rule:  failed, could not be read, or started and given up on.
@@ -403,8 +441,7 @@ enum SidebarBadges {
 
     /// True when the Services read is recent enough to count, by the menu's own window.
     static func readIsCurrent(readAt: Date?, now: Date) -> Bool {
-        guard let readAt else { return false }
-        return now.timeIntervalSince(readAt) <= MachineMenuCopy.macReadWindow
+        MachineMenuCopy.macServicesAreCurrent(readAt: readAt, now: now)
     }
 
     /// The Services badge in words, for the row's help and for VoiceOver, so the number is
@@ -429,30 +466,20 @@ enum SidebarBadges {
 
 /// What Server Status offers when the report it holds is out of its window.
 ///
-/// The rows are the last report's, said to be not current.  The repairs come from the
-/// allowlist and never from the report, so an old report cannot take them away:  restarting
-/// the report timer is the repair when the server is reached and its report stopped.  A
-/// plan cannot change anything, and Touch ID comes before any run.
+/// The last report's unit rows and the scoped repair for a stopped report timer.
 enum ServerLastKnown {
-    /// One unit as the list shows it.  A unit can be named in two scopes, so a row is the
-    /// scope and the unit together, as `ServerService.id` is.
     struct Row: Equatable, Identifiable {
         let id: String
         let unit: String
-        /// The scope the last report gave, or nil for a unit it did not name or named with no
-        /// scope.  A missing scope is never shown as a scope, and never treated as `system`.
         let scope: String?
-        /// The unit's last state, in words.
         let lastState: String
+        var service: ServerService? = nil
     }
 
-    /// The rows to list:  the last report's, one per scope and unit, then the report timer
-    /// when the report named it in no scope and its repair is offered.  With no repairs the
-    /// unlisted timer row would say nothing the report said, so it is left out.
     static func rows(_ services: [ServerService], offersRepairs: Bool) -> [Row] {
         var rows = services.map { service in
             Row(id: service.id, unit: service.unit, scope: service.scope,
-                lastState: "last known \(service.activeState ?? "not known")")
+                lastState: "last known \(service.activeState ?? "not known")", service: service)
         }
         if offersRepairs, !services.contains(where: { $0.unit == OpsNames.reportTimerUnit }) {
             rows.append(Row(id: "unlisted/\(OpsNames.reportTimerUnit)", unit: OpsNames.reportTimerUnit,
@@ -461,32 +488,17 @@ enum ServerLastKnown {
         return rows
     }
 
-    /// The actions one row gets, which are the menu's own repair and nothing wider:  only
-    /// the report timer has any, Restart when the allowlist names it and Logs when the
-    /// allowlist names the unit at all.  Every other unit gets none.  An old report is no
-    /// reason to restart a unit it names, such as a production service, and no reason for a
-    /// Start or a Stop.
-    ///
-    /// An action names the unit and not its scope, and the server acts on the unit in the
-    /// scope its allowlist gives.  So a row from the report gets actions only when its scope
-    /// is that one:  a same-named unit in the other scope gets none, because the button
-    /// would act on a unit the row does not show.  A row the report did not name has no
-    /// scope of its own, and its actions run in the allowlist's.  The same holds for a
-    /// report row that gave no scope:  it shows the bare unit name, and the allowlist's scope
-    /// applies.
-    ///
-    /// The repairs are offered only when the menu offers its own:  when the server was
-    /// reached and its report stopped.  When the Mac's fetch stopped or could not reach the
-    /// server, the menu offers a fetch instead, and so the panel offers nothing.
-    static func actions(unit: String, scope: String?, allowlist: OpsAllowlist?, offersRepairs: Bool) -> [OpsAction] {
-        guard offersRepairs, unit == OpsNames.reportTimerUnit, let allowlist else { return [] }
-        if let scope, allowlist.scope(forServerUnit: unit) != scope { return [] }
-        let verbs = allowlist.verbs(forServerUnit: unit)
-        guard !verbs.isEmpty else { return [] }
-        var actions: [OpsAction] = []
-        if verbs.contains(.restart) { actions.append(.serverUnit(verb: .restart, unit: unit)) }
-        actions.append(.logs(unit: unit))
-        return actions
+    static func actions(for row: Row, allowlist: OpsAllowlist?, offersRepairs: Bool) -> [ScopedServerUnitAction] {
+        guard offersRepairs, row.unit == OpsNames.reportTimerUnit, let allowlist,
+              let scope = allowlist.scope(forServerUnit: row.unit), OpsAllowlist.serverScopes.contains(scope)
+        else { return [] }
+        if let service = row.service {
+            guard service.validScope == scope else { return [] }
+            let eligibleVerbs: [OpsVerb] = allowlist.verbs(forServerUnit: row.unit).contains(.restart) ? [.restart] : []
+            return service.scopedActions(allowlist: allowlist, eligibleVerbs: eligibleVerbs)
+        }
+        guard allowlist.verbs(forServerUnit: row.unit).contains(.restart) else { return [] }
+        return [ScopedServerUnitAction(action: .serverUnit(verb: .restart, unit: row.unit), scope: scope)]
     }
 }
 
@@ -580,6 +592,16 @@ struct RunVerdict: Equatable {
             default: return RunVerdict(words: "Not Known", tone: .notKnown)
             }
         }
+    }
+
+    /// The age of the last trusted answer, independent of a later failed attempt.
+    static func isCurrent(lastTrustedAt: Date?, now: Date) -> Bool {
+        guard let lastTrustedAt else { return true }
+        return SeatCheckFreshness.isCurrent(checkedAt: lastTrustedAt, now: now)
+    }
+
+    static func make(phase: FleetStore.Phase, verdict: String?, isCurrent: Bool) -> RunVerdict {
+        SeatCheckFreshness.verdict(make(phase: phase, verdict: verdict), isCurrent: isCurrent)
     }
 
     /// What the verdict means,  in `PassMeaning`'s words,  so "All Passing" here is the

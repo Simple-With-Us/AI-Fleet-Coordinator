@@ -219,15 +219,17 @@ A legacy empty `.janitor-keep` is `valid: false` and still honored.  Any present
 - its `owner_repo` has `gh_repos[repo] == "ok"` (the PR list for that repo was read in full);
 - it is a LINKED-WORKTREE that is registered in its parent, has no other discovered checkout inside it, and has a path with no newline, carriage return or NUL.  A full clone in a lane folder can read SAFE-TO-REMOVE but is never a candidate.
 
-A cleaner that reads a saved report checks first: `schema` is at least 2, `generated_at` is recent, `lsof` is `"ok"`, and `gh_repos[repo]` is `"ok"` for the repo.  It acts only on `cleaner_candidates`, removes with `git worktree remove` (never `rm -rf`), and never creates a `.janitor-keep` file.  `docs/protocols/lane-map.md` § Cleaners has the owner-facing statement.
+A cleaner that reads a saved report checks first: `schema` is at least 3, `generated_at` is recent, `lsof` is `"ok"`, and `gh_repos[repo]` is `"ok"` for the repo.  It acts only on `cleaner_candidates`, removes with `git worktree remove` (never `rm -rf`), and never creates a `.janitor-keep` file.  `docs/protocols/lane-map.md` § Cleaners has the owner-facing statement.
 
-### JSON schema (schema 2)
+### JSON schema (schema 3)
 
-Schema 2 is schema 1 plus `fresh_days`, `cleaner_min_days`, `gh_repos`, `cleaner_candidates` and `summary.cleaner_candidates`; `by_safety` can now hold `TOOL-CACHE`.  The lane signals (open-loops F4) are additive checkout fields in the same schema: nothing was renamed, removed or retyped, and a consumer that ignores them reads what it always read.
+Schema 3 is schema 2 plus the `parent_repo` guarantee below; nothing was renamed, removed or retyped.  Schema 2 was schema 1 plus `fresh_days`, `cleaner_min_days`, `gh_repos`, `cleaner_candidates` and `summary.cleaner_candidates`; `by_safety` can now hold `TOOL-CACHE`.  The lane signals (open-loops F4) are additive checkout fields in the same schema: nothing was renamed, removed or retyped, and a consumer that ignores them reads what it always read.
+
+Schema 3 guarantee: every checkout row carries `parent_repo` — a full clone's own path, or the repository that owns a linked worktree's git dir (an orphan whose missing gitdir path still names a parent carries that parent).  The one row that cannot carry a parent is an orphan whose `.git` file yields no gitdir path at all: it stays in the report with `parent_repo` null, an explicit `parent_repo` entry in `read_errors`, safety UNKNOWN and an ORPHAN anomaly.  A schema 3 consumer (the HogHunter Vacuum, with MIN_SCHEMA 3) identifies a lane by `parent_repo` and must refuse such a row rather than fall back to weaker identity checks.
 
 ```
 {
-  "schema": 2,
+  "schema": 3,
   "generated_at": "2026-10-07T16:15:00+00:00",   # UTC, from an injected clock
   "host": "...", "layout_mode": "nested|flat", "home": "...", "only_class": null,
   "fresh_days": 7, "cleaner_min_days": 7,        # effective candidate age floor; explicit cleaner retention overrides max(option, 7)
@@ -246,7 +248,7 @@ Schema 2 is schema 1 plus `fresh_days`, `cleaner_min_days`, `gh_repos`, `cleaner
 }
 ```
 
-A checkout holds: `path`, `realpath`, `kind` (LINKED-WORKTREE, FULL-CLONE, ORPHAN), `parent_repo`, `owner_repo`, `remote_url` (credentials redacted), `scope` (fleet, third-party, unknown), `location_class`, `lane_root`, `creating_tool`, `creating_tool_basis`, `tool_cache`, `found_by`, `branch`, `detached_sha`, `head_sha`, `last_commit`, `lane_age_days` (since the directory was created), `idle_days` (since the last commit or HEAD move), `dirty_tracked`, `dirty_untracked`, `ignored_local_count`, `ignored_local`, `ignored_regenerable`, `unpushed`, `unpushed_all_branches`, `has_stash`, `upstream`, `upstream_state` (none, in-sync, ahead, behind, diverged, gone), `pr_state`, `pr_number`, `pr_basis`, `registered`, `registered_worktrees`, `locked`, `cwd_procs` (null when lsof failed), `active`, `janitor_keep` (a `.janitor-keep` marker exists, in any state; NEEDS-REVIEW), `keep`, `git_op_in_progress`, `index_lock_age_hours`, `dirty_oldest_age_hours`, `dirty_newest_mtime`, `dirty_times_partial`, `last_change_at`, `last_change_basis`, `never_pushed`, `never_pushed_age_hours`, `pr_is_auto_draft`, `auto_draft_seat_commit` (these twelve are the lane signals below), `size_mb` (only with `--sizes`), `name_verdict` (null outside lane locations), `name_reasons`, `branch_verdict`, `safety`, `safety_reasons`, `dropped_ball`, `read_errors`.
+A checkout holds: `path`, `realpath`, `kind` (LINKED-WORKTREE, FULL-CLONE, ORPHAN), `parent_repo` (required on every row at schema 3; null only on the explicitly flagged orphan row described above), `owner_repo`, `remote_url` (credentials redacted), `scope` (fleet, third-party, unknown), `location_class`, `lane_root`, `creating_tool`, `creating_tool_basis`, `tool_cache`, `found_by`, `branch`, `detached_sha`, `head_sha`, `last_commit`, `lane_age_days` (since the directory was created), `idle_days` (since the last commit or HEAD move), `dirty_tracked`, `dirty_untracked`, `ignored_local_count`, `ignored_local`, `ignored_regenerable`, `unpushed`, `unpushed_all_branches`, `has_stash`, `upstream`, `upstream_state` (none, in-sync, ahead, behind, diverged, gone), `pr_state`, `pr_number`, `pr_basis`, `registered`, `registered_worktrees`, `locked`, `cwd_procs` (null when lsof failed), `active`, `janitor_keep` (a `.janitor-keep` marker exists, in any state; NEEDS-REVIEW), `keep`, `git_op_in_progress`, `index_lock_age_hours`, `dirty_oldest_age_hours`, `dirty_newest_mtime`, `dirty_times_partial`, `last_change_at`, `last_change_basis`, `never_pushed`, `never_pushed_age_hours`, `pr_is_auto_draft`, `auto_draft_seat_commit` (these twelve are the lane signals below), `size_mb` (only with `--sizes`), `name_verdict` (null outside lane locations), `name_reasons`, `branch_verdict`, `safety`, `safety_reasons`, `dropped_ball`, `read_errors`.
 
 Anomaly types, most urgent first: FORBIDDEN_TMP, FORBIDDEN_CODE_TOPLEVEL, ORPHAN, PRUNABLE, UNSANCTIONED, FULL-CLONE-IN-LANE, NAME-DRIFT, NON-LANE.  ALIAS-ONLY names (`ag`, `mm`) are allowed and are not anomalies.
 

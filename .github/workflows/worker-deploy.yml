@@ -34,6 +34,9 @@ jobs:
     if: vars.WORKER_DEPLOY_ENABLED == 'true' && vars.SIMPLE_TOOLS_MCP_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      # Set only when the deploy skipped inside min_deploy_interval_seconds.
+      retry_after: ${{ steps.publish.outputs.retry_after }}
     strategy:
       max-parallel: 1
       fail-fast: false
@@ -84,6 +87,7 @@ jobs:
           fi
           python3 scripts/deploy-mapped-worker.py --secrets "$TARGET" "${extra[@]}"
       - name: Deploy exact main and verify receipt
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ env.CLOUDFLARE_ST_MCP_DEPLOY }}
@@ -92,6 +96,28 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: 3a9368057468d0909cafaa85df12d1b7
           TARGET: ${{ matrix.worker }}
         run: python3 scripts/deploy-mapped-worker.py "$TARGET"
+  requeue:
+    # GitHub drops scheduled runs on a busy repository, so a deploy that skipped
+    # inside the interval cannot rely on the next cron tick.  Wait out the
+    # remaining interval, then ask for one more run of this workflow on main.  The
+    # job holds no secrets and can only start workflows.
+    needs: deploy
+    if: needs.deploy.outputs.retry_after != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      actions: write
+    steps:
+      - name: Wait out the interval, then re-queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RETRY_AFTER: ${{ needs.deploy.outputs.retry_after }}
+        run: |
+          case "$RETRY_AFTER" in ''|*[!0-9]*) exit 1 ;; esac
+          [ "$RETRY_AFTER" -le 3700 ] || exit 1
+          sleep "$RETRY_AFTER"
+          gh workflow run worker-deploy.yml --ref main
   secret-check:
     # Off until the owner creates the folder token.  Check only: the run script has no apply flag.
     if: vars.WORKER_SECRET_CHECK_ENABLED == 'true'

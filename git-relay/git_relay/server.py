@@ -1161,6 +1161,13 @@ _REAPPLY_STATE_ACTIONS = frozenset(
         "wf_automerge_enable",
         "wf_automerge_disable",
         "wf_release_asset_update",
+        "wf_actions_permissions_set",
+        "wf_actions_access_set",
+        "wf_actions_retention_set",
+        "wf_actions_fork_approval_set",
+        "wf_actions_fork_workflows_set",
+        "wf_actions_selected_actions_set",
+        "wf_actions_workflow_permissions_set",
     }
 )
 

@@ -9,6 +9,9 @@ export const REPO_ADMIN_SPECS = {
   wf_repo_settings: ['Read one repository settings view: description, homepage, topics, features, merge options, security_and_analysis. Administration read.', obj(['repo'], { repo: REPO })],
   wf_repo_update: ['Update named repository settings only: description, homepage (http(s) URL or empty), feature toggles, merge-method toggles, delete_branch_on_merge, allow_auto_merge, allow_update_branch, merge commit title/message formats, and security_and_analysis (secret_scanning, secret_scanning_push_protection). Every sent field is checked in the answer. No rename, privacy, archive or delete. Administration write.', obj(['repo'], {
     repo: REPO,
+    name: { type: "string", minLength: 1, maxLength: 100 },
+    default_branch: { type: 'string', minLength: 1, maxLength: 255 },
+    private: BOOL, archived: BOOL,
     description: { type: 'string', maxLength: 1024 },
     homepage: { type: 'string', maxLength: 1024 },
     has_issues: BOOL, has_wiki: BOOL, has_projects: BOOL, has_discussions: BOOL,
@@ -21,6 +24,7 @@ export const REPO_ADMIN_SPECS = {
     security_and_analysis: obj([], { secret_scanning: SEC, secret_scanning_push_protection: SEC }),
   })],
   wf_repo_topics_set: ['Replace the repository topics (up to 20 unique lowercase names). Administration write.', obj(['repo', 'topics'], { repo: REPO, topics: { type: 'array', minItems: 0, maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 50 } } })],
+  wf_repo_delete: ['Delete one repository. Irreversible: confirm_full_name must equal repo exactly, and success is reported only when a fresh read answers 404. Capability only: the seat policy decides who may call it. Administration write.', obj(['repo', 'confirm_full_name'], { repo: REPO, confirm_full_name: REPO })],
 };
 export const REPO_ADMIN_READ_ACTIONS = ['wf_repo_settings'];
 export const isRepoAdminAction = (action) => Object.hasOwn(REPO_ADMIN_SPECS, action);
@@ -41,12 +45,17 @@ const SCHEMAS = {
   wf_repo_settings: z.object({ settings }).strict(),
   wf_repo_update: z.object({ settings }).strict(),
   wf_repo_topics_set: z.object({ topics: z.array(s(50)).max(20) }).strict(),
+  wf_repo_delete: z.object({ deleted: z.literal(true), repo: s(200) }).strict(),
 };
 export function validRepoAdminResponse(action, body, args) {
   const schema = SCHEMAS[action];
   if (!schema || !schema.safeParse(body).success) return false;
   if (action === 'wf_repo_topics_set' && args && Array.isArray(args.topics)) {
     return [...body.topics].sort().join(',') === [...args.topics].sort().join(',');
+  }
+  if (action === 'wf_repo_delete' && args) return body.repo === args.repo;
+  if (action === 'wf_repo_update' && args && typeof args.name === 'string') {
+    return typeof body.settings.full_name === 'string' && body.settings.full_name.toLowerCase().endsWith('/' + args.name.toLowerCase());
   }
   return true;
 }

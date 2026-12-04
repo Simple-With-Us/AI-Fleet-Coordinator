@@ -104,7 +104,7 @@ struct VirtualMachinesView: View {
             } else {
                 problemBox(
                     "No VM reports are here yet.  The doctor pulls them with --vms from the VMs named in \(VmStatusContract.configPathText):  write {\"vms\": [{\"label\": \"<name>\", \"destination\": \"<ssh alias>\"}]} there (0600), give the pull key a forced-command line on each VM, and this panel fills in on the next doctor run.  docs/protocols/fleet-vm-status.md has the exact steps.")
-                Text("Nothing is wrong with the VMs themselves:  this panel only knows what a pulled report says, and no report has been pulled.")
+                Text("VM health is unknown until a report is available.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

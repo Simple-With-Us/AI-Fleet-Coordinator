@@ -1294,6 +1294,15 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(out["outcome"], "unchanged")
         self.assertEqual(out["label"], "AA")
 
+    def test_relabel_rerun_with_a_stale_parent_hint_still_answers_unchanged(self):
+        first = self._register("mm-1", platform="minimax")
+        self.assertEqual(first["label"], "AA")
+        out = self._relabel(
+            "mm-1", parent_session_id="mm-gone", letter_space="double", letter_pick="primary"
+        )
+        self.assertEqual(out["outcome"], "unchanged")
+        self.assertEqual(out["label"], "AA")
+
     def test_relabel_moves_a_child_into_its_parents_row(self):
         parent = self._register("mm-parent", platform="minimax")  # AA
         child = self._register("mm-child", platform="minimax")  # BB:  no parent was named

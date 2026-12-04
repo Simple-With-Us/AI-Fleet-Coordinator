@@ -5,6 +5,7 @@ import ast
 import hashlib
 import json
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -222,10 +223,85 @@ def build(baseline, inputs, destination):
     return manifest
 
 
+CLIENT_FILES = (
+    "scripts/simple-git",
+    "scripts/git-tools/git",
+    "scripts/git-tools/catalog.json",
+    "scripts/git-tools/export_catalog.py",
+    "scripts/simple_tools/secretscan.py",
+)
+
+
+def build_from_repo(repo, commit, destination):
+    """Copy the self-contained push client exactly as committed at COMMIT (read through git objects,
+    never the working tree), with a manifest of the file digests.  Never install it."""
+    import re
+    import subprocess
+
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("commit must be a full 40-hex sha")
+    repo = Path(repo)
+    if not repo.is_dir() or repo.is_symlink():
+        raise ValueError("repo must be a real directory")
+
+    def git(*argv):
+        return subprocess.run(
+            ["git", "-C", str(repo), *argv], check=True, capture_output=True, timeout=60
+        ).stdout
+
+    if git("cat-file", "-t", commit).strip() != b"commit":
+        raise ValueError("not a commit")
+    payload, modes = {}, {}
+    for name in CLIENT_FILES:
+        entry = git("ls-tree", commit, "--", name).decode().split()
+        if len(entry) < 4 or entry[1] != "blob" or entry[0] not in ("100644", "100755"):
+            raise ValueError("not a regular committed file: " + name)
+        payload[name] = git("cat-file", "blob", entry[2])
+        modes[name] = 0o755 if entry[0] == "100755" else 0o644
+    destination = Path(destination)
+    if destination.exists() or destination.is_symlink():
+        raise ValueError("destination exists")
+    destination = destination.parent.resolve(strict=True) / destination.name
+    # Stage next to the destination and publish with one rename, so a failed write leaves nothing behind
+    # and a retry is not blocked by a partial release.
+    staging = Path(tempfile.mkdtemp(dir=destination.parent, prefix=".%s.staging-" % destination.name))
+    try:
+        for name, data in payload.items():
+            path = staging / name
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            atomic_write(path, data, modes[name])
+        manifest = {
+            "source_commit": commit,
+            "activation_performed": False,
+            "files": {name: digest(data) for name, data in payload.items()},
+            "state": "UNREVIEWED_NOT_INSTALLED",
+        }
+        atomic_write(
+            staging / "push-release-manifest.json",
+            (json.dumps(manifest, indent=2) + "\n").encode(),
+            0o644,
+        )
+        os.rename(staging, destination)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    fsync_directory(destination.parent)
+    return manifest
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--baseline", required=True)
-    parser.add_argument("--inputs", required=True)
+    parser.add_argument("--baseline")
+    parser.add_argument("--inputs")
+    parser.add_argument("--repo", help="build from the client files committed at --commit instead")
+    parser.add_argument("--commit")
     parser.add_argument("--destination", required=True)
     args = parser.parse_args()
-    print(json.dumps(build(args.baseline, args.inputs, args.destination), indent=2))
+    if args.repo or args.commit:
+        if not (args.repo and args.commit) or args.baseline or args.inputs:
+            parser.error("--repo and --commit go together and exclude --baseline/--inputs")
+        print(json.dumps(build_from_repo(args.repo, args.commit, args.destination), indent=2))
+    else:
+        if not (args.baseline and args.inputs):
+            parser.error("--baseline and --inputs are required (or use --repo and --commit)")
+        print(json.dumps(build(args.baseline, args.inputs, args.destination), indent=2))

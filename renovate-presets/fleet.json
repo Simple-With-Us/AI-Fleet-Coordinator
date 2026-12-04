@@ -24,7 +24,8 @@
     "schedule": [
       "before 6am on the first day of the month"
     ],
-    "automerge": true
+    "automerge": true,
+    "minimumReleaseAge": null
   },
   "packageRules": [
     {
@@ -52,6 +53,13 @@
         "npm"
       ],
       "enabled": false
+    },
+    {
+      "description": "Lock file maintenance deletes the lockfile and regenerates it.  When minimumReleaseAge is set, Renovate passes npm --before, and a version a security update merged inside that window can be rolled back to an older release that still satisfies the range (Socratic-Trade #5521 reverted cross-spawn 7.1.2 to 7.0.6).  Do not apply the release-age cutoff to lock file maintenance.  AFC-943.",
+      "matchUpdateTypes": [
+        "lockFileMaintenance"
+      ],
+      "minimumReleaseAge": null
     }
   ],
   "vulnerabilityAlerts": {

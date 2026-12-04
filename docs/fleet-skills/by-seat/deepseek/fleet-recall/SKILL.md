@@ -1,7 +1,7 @@
 ---
 name: fleet-recall
 description: >-
-  Search the fleet's shared knowledge corpus (board resolutions, Apple Notes, effort logs, protocol docs, seat memories) before re-deriving a lesson, and contribute a reusable lesson after you learn one.  Use at the start of every turn and consider a useful contribution at the end of every turn.  Backed by the self-hosted fleet Qdrant collection on the Hetzner box.
+  Search the fleet's shared knowledge corpus (board resolutions, Apple Notes, effort logs, protocol docs, seat memories) before re-deriving a lesson, and contribute a reusable lesson after you learn one.  Use at the start of every turn and consider a useful contribution at the end of every turn.  Agents reach it with their own seat bearer; no Qdrant, embedder or Infisical key is needed.
 ---
 
 # Fleet recall
@@ -9,8 +9,15 @@ description: >-
 > **Retired seat.**  DSH (DeepSeek Harness) is retired (2026-09-19): use `CLUTCH` for `Simple-With-Us/Clutch`.  Do not take work as DSH and do not install this pack to `~/.deepseek/skills`.  This catalog copy is inactive.
 
 
-The fleet has one shared memory: the collection named by `QDRANT_FLEET_COLLECTION` in the self-hosted Qdrant on the
-Hetzner box, embedded by the self-hosted bge-m3 endpoint.  It holds every row of the old board with its
+The fleet has one shared memory, served by the hosted recall service.  **Your route is your own seat bearer:**
+set `SIMPLE_TOOLS_BEARER` (loaded from your approved source, never pasted into a command line) or run as a declared
+seat whose bearer file is in place, then call the MCP `recall_search` or run `recall "<topic>"`.  Reads need nothing
+else.  **You never need Qdrant, TEI (the embedder) or Infisical keys, and you must not ask anyone for them.**  If a
+recall call says it is unavailable or asks for TEI or Qdrant, the cause is a missing seat bearer in that process:
+check that first (`recall doctor` says so in one line), and do not report recall as down.  To contribute, correct or
+retract, also set `SIMPLE_RECALL_REMOTE=1` and `SIMPLE_RECALL_REMOTE_WRITES=1`.  The collection behind the service
+is self-hosted on the Hetzner box and embedded by the self-hosted bge-m3 endpoint; only the operator's local mode
+touches them directly.  It holds every row of the old board with its
 resolution (Linear issues join when the `linear` recall source ships), the Apple Notes archive, every effort log, the fleet protocol docs, the skills, and
 each seat's memory files, refreshed nightly by the BotFleet bot Oracle.  Canonical doc:
 `docs/RAG-FLEET-INFRA.md` in AI-Fleet-Coordinator.
@@ -54,12 +61,13 @@ of the window grouped by app, then category, one line per lesson (date, seat, ti
 line, doc_id, url).  The Sunday Oracle routine pastes it into its health note and the owner
 reads it in Apple Notes; use `--app` to scope a per-app closeout.
 
-**Setup health.**  `recall doctor [--json]` runs one setup pass: Infisical token file (mode 600,
-never the value), scoped read of the recall keys, TEI embedder, Qdrant reachability
-and point count, Mac mirror `.complete` age when `FLEET_RAG_MIRROR` is set, nightly `last.json`
-when the server job is configured, install completeness (`linear-board/`, `simple_tools/secretscan.py`),
-and `ingest.lock` when the exclusive flock is still held and the pid is not running.  Rows the host
-does not need are SKIP; any FAIL exits 1.
+**Setup health.**  `recall doctor [--json]` checks the hosted route: whether a seat bearer is configured and
+whether hosted writes are on.  That is all an agent needs.  `recall doctor --local [--json]` is the operator's
+local-mode pass (also the default when `QDRANT_URL` is set): Infisical token file (mode 600, never the value),
+scoped read of the recall keys, TEI embedder, Qdrant reachability and point count, Mac mirror `.complete` age
+when `FLEET_RAG_MIRROR` is set, nightly `last.json` when the server job is configured, install completeness
+(`linear-board/`, `simple_tools/secretscan.py`), and `ingest.lock` when the exclusive flock is still held and
+the pid is not running.  Rows the host does not need are SKIP; any FAIL exits 1.
 
 **Platform parity.**  `recall doctor --platforms [--box] [--json]` prints an OK/WARN/FAIL table:
 `fleet-recall` registered in every platform config (Claude, Cursor, Gemini, Codex, Grok,
@@ -67,8 +75,9 @@ grok-acp), the skill copied to each skills dir, the Claude Code hooks installed,
 30 h with `ok=true`, and the Qdrant sentinel age; `--box` adds the Hetzner health rows over
 ssh.  Only file names, route names, ages, and booleans are printed.  Exit 1 on any FAIL.
 
-**Tailscale down.**  `recall_search` / `recall_stats` / `recall_contribute` fall back to the
-public twin (hostname in `docs/RECALL-ACCESS-CHECK.md`) automatically when Tailscale is down on this Mac, but
+**Operator local mode only (Tailscale).**  Agents on the hosted route are unaffected by Tailscale.  An
+operator running a local corpus (`QDRANT_URL` set) falls back to the public twin (hostname in
+`docs/RECALL-ACCESS-CHECK.md`) automatically when Tailscale is down on that Mac, but
 `recall ingest`, `recall eval`, and the `doctor --platforms` sentinel row need the direct
 Qdrant/TEI path -- there is no public route for ingest and the public twin drops the
 rerank/per_doc knobs eval needs.  Those three fail fast with one actionable line instead of a
@@ -87,9 +96,8 @@ by saying `no lesson` (the two-word acknowledgment the Stop hook accepts) and ad
 prevents repeats and `FLEET_RECALL_HOOKS=0` disables both hooks.
 
 Cloud seats (Cursor cloud, Codex cloud, Claude cloud, Grok bots) reach the same three
-tools through the fleet MCP gateway (`docs/RECALL-ACCESS-CHECK.md` names the URL; Cloudflare Access +
-bearer).  Nothing else on the internet can reach the
-corpus; both services bind to the Tailscale mesh only.
+tools through the fleet MCP gateway with the same seat bearer (`docs/RECALL-ACCESS-CHECK.md` names the URL).
+Nothing else on the internet can reach the corpus; the Qdrant and TEI services bind to the Tailscale mesh only.
 
 ## Retrieval-Quality Eval
 

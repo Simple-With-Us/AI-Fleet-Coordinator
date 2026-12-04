@@ -3889,7 +3889,21 @@ def main(
         audit = (code, None)
         return code
     except Z.SimpleToolsError as exc:
-        rt.err("%s: %s" % (rt.prog, exc))
+        message = str(exc)
+        if isinstance(exc, Z.ApiError) and exc.status in (401, 403) and agent is not None:
+            # A rejected credential is reported with its masked preview only (AFC-488),
+            # the same report the MCP tools and operator_candidates give:  the preview,
+            # the status and Zulip's code, and never any other part of the key.  Zulip's
+            # own message is dropped here, because it is not needed to identify the key
+            # and the preview is the sanctioned form.
+            message = (
+                "Zulip refused the bot credential (%s);  verify the configured API key"
+                % Z.masked_credential(getattr(getattr(agent, "creds", None), "key", ""))
+            )
+            message += " [HTTP %s]" % exc.status
+            if exc.code:
+                message += " [zulip_code=%s]" % exc.code
+        rt.err("%s: %s" % (rt.prog, message))
         if agent is not None and agent._verified:
             audit = (exc.exit_code, None)
         return exc.exit_code

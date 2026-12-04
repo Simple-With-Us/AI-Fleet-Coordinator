@@ -609,6 +609,22 @@ class OverrideTests(unittest.TestCase):
             self.assertEqual(core.infisical_env(), core.SHARED_ENV)
             self.assertIsNone(core.handoff_file())
 
+    def test_api_base_env_names_do_not_change_the_effective_base(self) -> None:
+        # AFC-881:  an env-set base under any of the three historical names must
+        # not move a bearer-token read to another origin.  The shared client's
+        # built-in default is the only base, on the recall reader and in the
+        # shared client itself.
+        env = {
+            "FLEET_SECRETS_API": "https://evil.example.invalid/api",
+            "FLEET_RAG_INFISICAL_API": "https://evil.example.invalid/api",
+            "INFISICAL_FLEET_OPS_API": "https://evil.example.invalid/api",
+        }
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(core.infisical_api(), core.INFISICAL_API)
+            self.assertEqual(fi._provider_base(env), fi.API_BASE)
+            self.assertEqual(fi._provider_base(env, strict=True), fi.API_BASE)
+            self.assertEqual(fi._write_provider(env), fi.API_BASE)
+
     def test_environment_overrides(self) -> None:
         env = {
             "FLEET_RAG_INFISICAL_API": "https://infisical.example.invalid/api/",
@@ -617,7 +633,10 @@ class OverrideTests(unittest.TestCase):
             "FLEET_RAG_HANDOFF_FILE": "~/elsewhere/creds",
         }
         with mock.patch.dict(os.environ, env, clear=True):
-            self.assertEqual(core.infisical_api(), "https://infisical.example.invalid/api")
+            # The API base is the one value the environment cannot override
+            # (AFC-881):  it stays pinned to the shared default even when
+            # FLEET_RAG_INFISICAL_API names another origin.
+            self.assertEqual(core.infisical_api(), core.INFISICAL_API)
             self.assertEqual(core.infisical_project(), "proj-1234")
             self.assertEqual(core.infisical_env(), "prod")
             self.assertEqual(
@@ -653,11 +672,17 @@ class OverrideTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"FLEET_RAG_HANDOFF_FILE": str(path)}, clear=True):
                 self.assertEqual(core._identity("INFISICAL_SHARED"), (None, None))
 
-    def test_login_and_fetch_use_the_overridden_infisical(self) -> None:
+    def test_login_and_fetch_use_the_pinned_infisical(self) -> None:
         project = str(uuid.uuid4())
         with ScopedReadAPI({"TEI_RERANK_URL": "https://rr"}, project=project) as api:
+            # The base is pinned to the shared client's default (AFC-881),  so
+            # the test moves that default to its fake server in code and sets
+            # the old environment name to an origin that must be ignored.
+            base = mock.patch.object(fi, "API_BASE", api.env["FLEET_SECRETS_API"])
+            base.start()
+            self.addCleanup(base.stop)
             env = {**BYO, "FLEET_RECALL_INFISICAL_TOKEN": api.token,
-                   "FLEET_RAG_INFISICAL_API": api.env["FLEET_SECRETS_API"],
+                   "FLEET_RAG_INFISICAL_API": "https://ignored.example.invalid/api",
                    "FLEET_RAG_INFISICAL_PROJECT": project, "FLEET_RAG_INFISICAL_ENV": "prod"}
             with mock.patch.dict(os.environ, env, clear=True):
                 cfg = core.load_config()
@@ -698,6 +723,7 @@ class StandaloneScopedReaderTests(unittest.TestCase):
             boot = (
                 "import json,os,sys;sys.path.insert(0,sys.argv[1]);"
                 "from fleet_rag import core;import fleet_infisical as verifier;"
+                "verifier.API_BASE=os.environ['FLEET_SECRETS_API'];"
                 "assert os.path.commonpath([sys.argv[1],verifier.__file__])==sys.argv[1];"
                 "print(json.dumps(core.infisical_fetch({'RECALL_API_URL'})))"
             )
@@ -968,8 +994,14 @@ class PrimaryBindingTests(unittest.TestCase):
         import fleet_infisical as shared
         project = str(uuid.uuid4())
         with ScopedReadAPI({"TEI_URL": "https://tei.invalid"}, project=project) as api:
+            # The base is pinned to the shared client's default (AFC-881),  so
+            # the test moves that default to its fake server in code instead of
+            # putting a base in the environment.
+            base = mock.patch.object(fi, "API_BASE", api.env["FLEET_SECRETS_API"])
+            base.start()
+            self.addCleanup(base.stop)
             env = {"FLEET_RECALL_INFISICAL_TOKEN": api.token, "FLEET_RAG_INFISICAL_PROJECT": project,
-                   "FLEET_RAG_INFISICAL_API": api.env["FLEET_SECRETS_API"],
+                   "FLEET_RAG_INFISICAL_API": "https://ignored.example.invalid/api",
                    "INFISICAL_READ_PATHS": "/,/other", "INFISICAL_TOKEN": "unrelated-ambient"}
             with (mock.patch.dict(os.environ, env, clear=True),
                   mock.patch.object(shared, "bounded_fetch_project", wraps=shared.bounded_fetch_project) as called):

@@ -30,7 +30,7 @@ final class FleetViewStore: ObservableObject {
         var readTools: @Sendable () -> FleetToolsReading
         /// Builds the registry rows from `fleet-apps.json` at a checkout,  the run's answer
         /// and the tools report.
-        var readRegistry: @Sendable (URL, FleetViewEnvelope, FleetToolsReading) -> FleetRegistrySummary
+        var readRegistry: @Sendable (URL, FleetViewEnvelope?, FleetToolsReading) -> FleetRegistrySummary
         /// Finds the checkout when the caller did not name one.
         var locateRoot: @Sendable () -> URL?
 
@@ -41,7 +41,7 @@ final class FleetViewStore: ObservableObject {
             readTools: @escaping @Sendable () -> FleetToolsReading = {
                 FleetToolsReportReader.readDefault()
             },
-            readRegistry: @escaping @Sendable (URL, FleetViewEnvelope, FleetToolsReading) -> FleetRegistrySummary = {
+            readRegistry: @escaping @Sendable (URL, FleetViewEnvelope?, FleetToolsReading) -> FleetRegistrySummary = {
                 FleetRegistryReader.read(repoRoot: $0, viewOutput: $1, toolsReading: $2)
             },
             locateRoot: @escaping @Sendable () -> URL? = { EngineLocator.locate()?.root }
@@ -59,7 +59,8 @@ final class FleetViewStore: ObservableObject {
 
     /// The last good run's answer,  or nil before one and after a failed read.
     @Published private(set) var envelope: FleetViewEnvelope?
-    /// The apps and coding apps,  built from the last good run.  Empty after a failed read.
+    /// The local registry while the first work read is pending, then the rows with their counts.
+    /// Empty after a failed read.
     @Published private(set) var registrySummary = FleetRegistrySummary()
     /// Why the last read failed,  or nil when it did not.
     @Published private(set) var failure: FleetViewFailure?
@@ -82,7 +83,7 @@ final class FleetViewStore: ObservableObject {
 
     /// A read that is running,  with the checkout it was asked for and its place in line.
     private struct Flight {
-        /// The checkout the caller named,  or nil when the loader looks for it.
+        /// The resolved checkout, or nil if no checkout was found.
         let engineRoot: URL?
         /// Which read this is.  Only the newest read may write the page.
         let generation: Int
@@ -91,6 +92,8 @@ final class FleetViewStore: ObservableObject {
 
     /// The newest read,  while it runs.
     private var inFlight: Flight?
+    /// The resolved checkout for the current rows and their refresh window.
+    private var requestedRoot: URL?
     /// The number of the newest read started.  A read whose number is lower has been
     /// overtaken,  and drops its answer.
     private var latestGeneration = 0
@@ -116,9 +119,22 @@ final class FleetViewStore: ObservableObject {
     /// - Parameter engineRoot:  The checkout the app's own store found,  when it found one.
     ///   Without it the loader looks for the checkout itself,  as the page always has.
     func refresh(engineRoot: URL? = nil) async {
-        if let running = inFlight, running.engineRoot == engineRoot {
+        await refresh(root: engineRoot ?? loader.locateRoot())
+    }
+
+    private func refresh(root: URL?) async {
+        if let running = inFlight, running.engineRoot == root {
             await running.task.value
             return
+        }
+        if requestedRoot != root {
+            requestedRoot = root
+            envelope = nil
+            registrySummary = FleetRegistrySummary()
+            failure = nil
+            refreshClock = FleetViewRefreshClock()
+            lastSuccessAt = nil
+            lastFailureAt = nil
         }
         readsStarted += 1
         latestGeneration += 1
@@ -128,28 +144,32 @@ final class FleetViewStore: ObservableObject {
         // to another page) does not call it off:  the reading is there when the owner comes back.
         let task = Task { [weak self] in
             guard let self else { return }
-            await self.read(engineRoot: engineRoot, generation: generation)
+            await self.read(root: root, generation: generation)
             // An overtaken read leaves the newer one's flight and spinner alone.
             if self.inFlight?.generation == generation {
                 self.inFlight = nil
                 self.loading = false
             }
         }
-        inFlight = Flight(engineRoot: engineRoot, generation: generation, task: task)
+        inFlight = Flight(engineRoot: root, generation: generation, task: task)
         await task.value
     }
 
     /// Read unless the last good read is younger than `maximumAge`,  or the last read failed
     /// less than `failureRetryAfter` (or `maximumAge`,  if shorter) ago.
     func refreshIfOlder(than maximumAge: TimeInterval, engineRoot: URL? = nil) async {
-        if let lastSuccessAt, now().timeIntervalSince(lastSuccessAt) < maximumAge {
-            return
+        let root = engineRoot ?? loader.locateRoot()
+        if inFlight == nil, requestedRoot == root, maximumAge > 0 {
+            let currentTime = now()
+            if let lastSuccessAt, (0..<maximumAge).contains(currentTime.timeIntervalSince(lastSuccessAt)) {
+                return
+            }
+            let retryWindow = min(maximumAge, Self.failureRetryAfter)
+            if let lastFailureAt, (0..<retryWindow).contains(currentTime.timeIntervalSince(lastFailureAt)) {
+                return
+            }
         }
-        if let lastFailureAt,
-           now().timeIntervalSince(lastFailureAt) < min(maximumAge, Self.failureRetryAfter) {
-            return
-        }
-        await refresh(engineRoot: engineRoot)
+        await refresh(root: root)
     }
 
     /// One read,  as the page has always made it.
@@ -157,11 +177,10 @@ final class FleetViewStore: ObservableObject {
     /// The answer is worked out in full first and written to the page in one step,  and only
     /// when this is still the newest read:  a read another checkout's refresh overtook drops
     /// its answer.
-    private func read(engineRoot: URL?, generation: Int) async {
+    private func read(root: URL?, generation: Int) async {
         let readTools = loader.readTools
         let readRegistry = loader.readRegistry
         let loadView = loader.loadView
-        let root = engineRoot ?? loader.locateRoot()
         // The slow read (fleet-view:  GitHub, Linear and git) starts first, and the local tools
         // report is read while it runs, so the page waits for the slow read only (session AA,
         // with PR 1481).  `async let` keeps it a child of this read, so it is cancelled with it.
@@ -169,6 +188,12 @@ final class FleetViewStore: ObservableObject {
         let tools = await Task.detached(priority: .userInitiated) {
             readTools()
         }.value
+        if generation == latestGeneration, envelope == nil, let root {
+            let listing = await Task.detached(priority: .userInitiated) {
+                readRegistry(root, nil, tools)
+            }.value
+            if generation == latestGeneration { registrySummary = listing }
+        }
         do {
             let loaded = try await pendingView
             let summary: FleetRegistrySummary
@@ -182,12 +207,12 @@ final class FleetViewStore: ObservableObject {
                 summary = FleetRegistrySummary(problem: Self.missingCheckoutProblem)
             }
             guard generation == latestGeneration else { return }
+            registrySummary = summary
             envelope = loaded
             failure = nil
             refreshClock.recordSuccess(generatedAt: loaded.generatedAt, at: now())
             lastSuccessAt = now()
             lastFailureAt = nil
-            registrySummary = summary
         } catch {
             // Fail closed:  clear the lists, never show the last green.  The registry
             // rows go with them:  read back without the run's answer they carry lane,

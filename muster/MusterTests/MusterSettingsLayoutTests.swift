@@ -73,7 +73,11 @@ private struct LegacySettingsForm: View {
             }
             Section("Services") {
                 Toggle("Keep Services Running", isOn: .constant(true))
-                Text(SettingsCopy.servicesHelper).font(.caption).foregroundStyle(.secondary)
+                Text(SettingsCopy.join(
+                    "While Muster runs, it starts a service on the Mac again when it stops or fails, waits longer after each try, and stops trying after 3.",
+                    "It never stops a service, and it never starts one you stopped from Muster.",
+                    "The Services panel says what it does for each service."))
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Appearance") {
                 Picker("Theme", selection: .constant(ThemeChoice.system)) {
@@ -204,8 +208,22 @@ final class MusterSettingsLayoutTests: XCTestCase {
         assertNothingHidden(m)
     }
 
-    func testTheZulipAndServicesPaneShowsEveryLineWithoutScrolling() throws {
-        let m = try layOut("zulip-services", MusterZulipServicesPane(keepServicesRunning: .constant(true)))
+    func testTheGeneralPaneFitsStartupApprovalAndRecoveryWithoutScrolling() throws {
+        let view = MusterGeneralPane(
+            launchesAtLogin: .constant(true),
+            loginItemNeedsApproval: true,
+            loginItemProblem: SettingsCopy.join(
+                "macOS could not remove this item from Login Items.",
+                "Open Login Items in System Settings and check whether the application is still registered."),
+            keepServicesRunning: .constant(true),
+            openLoginItems: {})
+        let m = try layOut("general", view)
+        XCTAssertEqual(m.fitting.height, MusterSettingsLayout.paneHeight, accuracy: 1, "the pane is not its fixed size")
+        assertNothingHidden(m)
+    }
+
+    func testTheZulipPaneShowsEveryLineWithoutScrolling() throws {
+        let m = try layOut("zulip", MusterZulipPane())
         XCTAssertEqual(m.fitting.height, MusterSettingsLayout.paneHeight, accuracy: 1, "the pane is not its fixed size")
         assertNothingHidden(m)
     }
@@ -226,7 +244,7 @@ final class MusterSettingsLayoutTests: XCTestCase {
     // MARK: The scene itself
 
     /// No test runs the Settings scene, so its source is checked:  the scene carries no
-    /// `windowResizability`, and its root is the TabView of the four fixed-size panes, not a Form.
+    /// `windowResizability` and its root keeps the fixed-size panes in a TabView.
     func testTheSettingsSceneKeepsItsFixedSizeTabs() throws {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -236,6 +254,7 @@ final class MusterSettingsLayoutTests: XCTestCase {
         let sceneEnd = try XCTUnwrap(source.range(of: "MenuBarExtra", range: sceneStart.upperBound..<source.endIndex))
         let scene = source[sceneStart.lowerBound..<sceneEnd.lowerBound]
         XCTAssertTrue(scene.contains("MusterSettingsView()"), String(scene))
+        XCTAssertTrue(scene.contains(".environmentObject(admin)"), "Settings needs the shared login item status")
         XCTAssertFalse(scene.contains("windowResizability"), "the Settings scene sets windowResizability again")
         let viewStart = try XCTUnwrap(source.range(of: "struct MusterSettingsView: View {"))
         let viewEnd = try XCTUnwrap(source.range(of: "struct MusterFoldersTab: View {",
@@ -243,7 +262,10 @@ final class MusterSettingsLayoutTests: XCTestCase {
         let view = source[viewStart.upperBound..<viewEnd.lowerBound]
         XCTAssertTrue(view.contains("TabView {"), "the Settings root is no longer a TabView")
         XCTAssertFalse(view.contains("Form {"), "the Settings root is a single Form again")
-        for pane in ["MusterFoldersTab()", "MusterZulipServicesPane(", "MusterAppearancePane(",
+        let general = try XCTUnwrap(view.range(of: "MusterGeneralPane("))
+        let folders = try XCTUnwrap(view.range(of: "MusterFoldersTab()"))
+        XCTAssertLessThan(general.lowerBound, folders.lowerBound, "General should be the first Settings tab")
+        for pane in ["MusterZulipPane()", "MusterAppearancePane(",
                      "MusterSettingsPane { BuildIdentitySettingsSection() }"] {
             XCTAssertTrue(view.contains(pane), "the Settings TabView lost \(pane)")
         }

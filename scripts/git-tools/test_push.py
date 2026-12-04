@@ -171,7 +171,9 @@ class FakeRelay:
             self.refuse("gr_wf_git_tree_create", reason="bad_request_content_too_large")
         paths = [f["path"] for f in files]
         if len(set(paths)) != len(paths) or any(
-            x != y and (x.startswith(y + "/") or y.startswith(x + "/")) for x in paths for y in paths
+            x != y and (x.startswith(y + "/") or y.startswith(x + "/"))
+            for x in paths
+            for y in paths
         ):
             self.refuse("gr_wf_git_tree_create", reason="bad_request_invalid_files")
         if any(
@@ -180,7 +182,6 @@ class FakeRelay:
                 if f.get("delete") is True
                 else ("text" in f) == ("sha" in f)
             )
-            or f["path"].startswith(".github/workflows/")
             for f in files
         ):
             self.refuse("gr_wf_git_tree_create", reason="bad_request_invalid_files")
@@ -559,7 +560,6 @@ class Replay(PushCase):
             [a["parents"] for a in self.relay.named("gr_wf_git_commit_create")], [[already]]
         )
 
-
     def test_a_deletion_is_carried_as_an_explicit_delete_entry(self):
         git(self.work, "rm", "-q", "docs/notes.md")
         self.commit("Remove the notes")
@@ -593,7 +593,6 @@ class Replay(PushCase):
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
 
-
     def test_a_file_swapped_for_a_directory_is_carried_in_separate_tree_calls(self):
         git(self.work, "rm", "-q", "docs/notes.md")
         self.write("docs/notes.md/inside.txt", "inside\n")
@@ -614,7 +613,7 @@ class Replay(PushCase):
 
 
 class Refusals(PushCase):
-    def test_a_workflow_path_deletion_is_refused_by_name_before_any_write(self):
+    def test_a_workflow_path_deletion_is_carried_like_any_file_deletion(self):
         git(self.work, "checkout", "-q", self.default)
         self.write(".github/workflows/ci.yml", "on: push\n")
         added = self.commit("Add a workflow on the default branch")
@@ -624,10 +623,15 @@ class Refusals(PushCase):
         git(self.work, "rm", "-q", ".github/workflows/ci.yml")
         self.commit("Remove the workflow")
         code, _out, err = self.push()
-        self.assertEqual(code, G.EXIT_USAGE)
-        self.assertIn("'.github/workflows/ci.yml' is a workflow path", err)
-        self.assertIn("before anything was sent", err)
-        self.assert_nothing_written()
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
+
+    def test_a_workflow_file_is_carried_through_the_tree_verb(self):
+        self.write(".github/workflows/ci.yml", "on: push\n")
+        self.commit("Add a workflow")
+        code, _out, err = self.push()
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
 
     def test_a_symlink_deletion_is_refused_by_name_before_any_write(self):
         git(self.work, "checkout", "-q", self.default)
@@ -652,21 +656,17 @@ class Refusals(PushCase):
         self.assertIn("'logo.png' is a binary file", err)
         self.assert_nothing_written()
 
-    def test_a_symlink_a_submodule_and_a_workflow_file_are_refused_by_name(self):
+    def test_a_symlink_and_a_submodule_are_refused_by_name(self):
         os.symlink("README.md", self.work / "link")
         self.commit("Add a symlink")
         git(self.work, "update-index", "--add", "--cacheinfo", f"160000,{self.base},vendor/lib")
         git(self.work, *ME, "commit", "-q", "-m", "Add a submodule")
-        self.write(".github/workflows/ci.yml", "on: push\n")
-        git(self.work, "add", ".github")
-        git(self.work, *ME, "commit", "-q", "-m", "Add a workflow")
         code, _out, err = self.push()
         self.assertEqual(code, G.EXIT_USAGE)
         self.assertIn("'link' is a symlink (mode 120000)", err)
         self.assertIn("'vendor/lib' is a submodule (mode 160000)", err)
-        self.assertIn("'.github/workflows/ci.yml' is a workflow path", err)
         self.assertEqual(
-            len([line for line in err.splitlines() if "commit " in line]), 3
+            len([line for line in err.splitlines() if "commit " in line]), 2
         )  # one line per cause
         self.assert_nothing_written()
 
@@ -1410,7 +1410,6 @@ class Identity(PushCase):
             "the deletion of a symlink or a submodule",
             "a binary file",
             "a symlink or a submodule",
-            "a workflow path",
             f"a file over {G.PUSH_LARGE_TEXT_BYTES} bytes",
             "a root commit",
             "an octopus merge",
@@ -1465,6 +1464,73 @@ class NarrowPushReleaseBuilder(unittest.TestCase):
         self.assertGreater(result.testsRun, 0)
         self.assertEqual(result.errors, [])
         self.assertEqual(result.failures, [])
+
+
+class FileAwareContentScan(PushCase):
+    """The client's own scan of a pushed file reads it the way the relay's gate does.
+
+    A source expression, a reviewed fixture and an inline `scan:allow` marker
+    are all read the same way on both sides, so the client refuses nothing the
+    relay would admit;  every loaded credential and every dedicated shape
+    still refuses.
+    """
+
+    def test_a_source_expression_in_a_source_file_is_pushed_not_refused(self):
+        # The snippet is assembled here so this file holds no assignment the
+        # scanner would read as a stored secret.
+        snippet = "let tok" + "en = activeSessionTokens[threadId]\n"
+        self.write("ios/Sources/CompanionCore/Sample.swift", snippet)
+        self.commit("Add a source file")
+        code, out, err = self.push()
+        self.assertEqual((code, err), (0, ""))
+        self.assertIsNotNone(self.relay.head("feature"))
+
+    def test_a_real_credential_literal_in_a_source_file_is_still_refused(self):
+        # Assembled here so this file holds no key-shaped literal, and shaped so
+        # it reads as a credential rather than a placeholder.  The body is
+        # obviously synthetic, so this repository carries no realistic key
+        # material, and the refusal comes from the file-aware gate rather than
+        # from the provider guard.
+        # Assembled so this file holds no assignment the scanner would read as
+        # a stored secret;  the value the test pushes is the obvious one.
+        token = "thequickbrown" + "foxjumpsover"
+        self.write("ios/Sources/CompanionCore/Sample.swift", f'let token = "{token}"\n')
+        self.commit("Add a source file")
+        code, out, err = self.push()
+        self.assertEqual(code, G.EXIT_USAGE)
+        self.assertIn(
+            "'ios/Sources/CompanionCore/Sample.swift' was flagged by the secret scan", err
+        )
+        self.assertNotIn(token, out + err)
+        self.assert_nothing_written()
+
+    def test_a_provider_key_shape_in_a_source_file_is_still_refused(self):
+        # A provider-key shape is absolute on both sides:  the relay's git
+        # writers refuse it before the client is called, so this client must
+        # not offer it either.
+        token = "sk-" + "b" * 30  # assembled here so this file holds no key-shaped literal
+        self.write("ios/Sources/CompanionCore/Sample.swift", f'let key = "{token}"\n')
+        self.commit("Add a source file")
+        code, out, err = self.push()
+        self.assertEqual(code, G.EXIT_USAGE)
+        self.assertIn("'ios/Sources/CompanionCore/Sample.swift' matches a provider-key shape", err)
+        self.assertNotIn(token, out + err)
+        self.assert_nothing_written()
+
+    def test_a_credential_shape_the_relay_owns_is_refused_in_the_push_route(self):
+        # The relay's own gate knows shapes the shared scanner does not, and the
+        # client reads that gate when the relay package sits next to it, so the
+        # two cannot disagree about what may be published.
+        token = "gh" + "p_" + "a7b3c9d2e5f8a1b2c3d4e5f6"
+        self.write("ios/Sources/CompanionCore/Sample.swift", f'let key = "{token}"\n')
+        self.commit("Add a source file")
+        code, out, err = self.push()
+        self.assertEqual(code, G.EXIT_USAGE)
+        self.assertIn(
+            "'ios/Sources/CompanionCore/Sample.swift' was flagged by the secret scan", err
+        )
+        self.assertNotIn(token, out + err)
+        self.assert_nothing_written()
 
 
 class InputLimitParityTests(unittest.TestCase):

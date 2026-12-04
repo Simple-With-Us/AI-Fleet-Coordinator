@@ -89,6 +89,22 @@ FAIL=0
 for coll in "${!DEST[@]}"; do
   dest_dir="$ROOT/$coll"
   mkdir -p "$dest_dir"
+  # Local retention, pruned BEFORE the new snapshot lands (OPS-1153): keep
+  # only the newest KEEP_LOCAL - 1 snapshots (+ their checksums), so the
+  # incoming snapshot brings the total back to KEEP_LOCAL and the backup
+  # root never holds the new copy and a surplus old copy at the same time.
+  # If the new snapshot then fails, the box is one generation short
+  # locally; the off-box copy and the remote retention cover that gap.
+  # The || true guards the empty-directory case: with no snapshots yet,
+  # ls fails on the unexpanded glob and pipefail would otherwise abort.
+  prune_keep=$((KEEP_LOCAL - 1))
+  if [ "$prune_keep" -lt 0 ]; then
+    prune_keep=0
+  fi
+  ls -1t "$dest_dir"/*.snapshot 2>/dev/null | tail -n +$((prune_keep + 1)) | while read -r old; do
+    rm -f "$old" "${old}.sha256"
+    echo "[qdrant-snapshot] pruned $(basename "$old") at $(qdrant_ct_label)"
+  done || true
   echo "[qdrant-snapshot] $coll: creating snapshot"
   resp="$(api POST "/collections/$coll/snapshots?wait=true" 1800 || true)"
   name="$(printf '%s' "$resp" | jq -r '.result.name // empty' 2>/dev/null || true)"
@@ -142,11 +158,6 @@ for coll in "${!DEST[@]}"; do
     FAIL=1
   fi
 
-  # Local retention: keep the newest KEEP_LOCAL snapshots (+ their checksums).
-  ls -1t "$dest_dir"/*.snapshot 2>/dev/null | tail -n +$((KEEP_LOCAL + 1)) | while read -r old; do
-    rm -f "$old" "${old}.sha256"
-    echo "[qdrant-snapshot] pruned $(basename "$old") at $(qdrant_ct_label)"
-  done
 done
 
 # Anything Qdrant left behind under snapshots/ (aborted runs) is safe to drop after a day.

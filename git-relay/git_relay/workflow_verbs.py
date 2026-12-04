@@ -38,7 +38,8 @@ from urllib.parse import quote, urlsplit
 
 from .app_tokens import AppTokenError
 from .github_client import MAX_DOWNLOAD_CHUNK, RelayGitHubError
-from .provider_scan import PROVIDER_PATTERN, provider_token_text, provider_token_unallowed
+from .patch_secretscan import provider_token_text
+from .provider_scan import PROVIDER_PATTERN, provider_token_unallowed
 from .reviewed_fixtures import unreviewed_file_secret
 from .secret_scan import find_secret, first_secret_start, scan_refusal
 from .server import PreReadUnavailable, _perm_within_ceiling
@@ -439,15 +440,17 @@ SPECS = {
     "wf_file_patch": ({"contents": "write"}, True),
     "wf_merge_guarded": ({"contents": "write", "pull_requests": "write"}, True),
 }
+from .actions_settings_verbs import ACTIONS_SETTINGS_SPECS, ActionsSettingsVerbsMixin
 from .hook_verbs import HOOK_SPECS, HookVerbsMixin
-from .repo_admin_verbs import REPO_ADMIN_SPECS, RepoAdminVerbsMixin
 from .protection_verbs import PROTECTION_SPECS, ProtectionVerbsMixin
+from .repo_admin_verbs import REPO_ADMIN_SPECS, RepoAdminVerbsMixin
 from .secret_verbs import SECRET_SPECS, SecretVerbsMixin
 
 SPECS.update(SECRET_SPECS)
 SPECS.update(HOOK_SPECS)
 SPECS.update(REPO_ADMIN_SPECS)
 SPECS.update(PROTECTION_SPECS)
+SPECS.update(ACTIONS_SETTINGS_SPECS)
 ACTIONS = tuple(SPECS)
 
 
@@ -552,6 +555,15 @@ def _prefixed_default_message(message, *, encoded=False):
 
 
 _CODE_SEARCH_QUALIFIERS = ("path", "filename", "extension", "language")
+
+
+def _symlink_target_ok(target):
+    """A symlink target the relay carries: relative, inside the repository, plain text."""
+    if not isinstance(target, str) or not 1 <= len(target.encode("utf-8", "replace")) <= 1024:
+        return False
+    if target.startswith("/") or "\x00" in target or "\n" in target or "\\" in target:
+        return False
+    return all(part not in ("", "..") for part in target.split("/"))
 
 
 def _workflow_path(path):
@@ -1228,7 +1240,13 @@ def _hook_url_carries_secret(url):
     return any(_HOOK_TOKEN_SEGMENT.fullmatch(seg) for seg in parts.path.split("/") if seg)
 
 
-class WorkflowVerbs(ProtectionVerbsMixin, RepoAdminVerbsMixin, HookVerbsMixin, SecretVerbsMixin):
+class WorkflowVerbs(
+    ActionsSettingsVerbsMixin,
+    ProtectionVerbsMixin,
+    RepoAdminVerbsMixin,
+    HookVerbsMixin,
+    SecretVerbsMixin,
+):
     def __init__(self, client, policy, seat, bearer, app_slug, action, repo):
         expected, _ = policy.app_identity(seat)
         if not bearer or app_slug != expected or app_slug != seat:
@@ -7727,33 +7745,67 @@ class WorkflowVerbs(ProtectionVerbsMixin, RepoAdminVerbsMixin, HookVerbsMixin, S
         for index, value in enumerate(files):
             if not isinstance(value, dict):
                 raise Refused("invalid file")
-            _only(value, ("path", "text", "sha", "mode", "source_commit", "delete"))
+            _only(value, ("path", "text", "sha", "mode", "source_commit", "delete", "commit_sha"))
             path = _path(value)
             if find_secret(path) or self._provider_token_text(path):
                 raise Refused("credential-shaped file path refused")
-            mode = _enum(value, "mode", ("100644", "100755"))
+            mode = _enum(value, "mode", ("100644", "100755", "120000", "160000"))
             text, sha = value.get("text"), value.get("sha")
             if _workflow_path(path) and not self.workflow_write_allowed:
                 raise Refused("workflow permission required for this path")
             delete = value.get("delete")
             if (delete is not None and delete is not True) or (
-                delete is True and (text is not None or sha is not None or "source_commit" in value)
+                delete is True
+                and (
+                    text is not None
+                    or sha is not None
+                    or "source_commit" in value
+                    or "commit_sha" in value
+                )
             ):
                 raise Refused("invalid file content or path")
             if (
                 path in seen
                 or any(path.startswith(x + "/") or x.startswith(path + "/") for x in seen)
-                or (delete is not True and (text is None) == (sha is None))
+                or (delete is not True and mode != "160000" and (text is None) == (sha is None))
                 or ("source_commit" in value and sha is None)
             ):
                 raise Refused("invalid file content or path")
+            if "commit_sha" in value and mode != "160000":
+                raise Refused("invalid file content or path")
+            if mode == "160000" and delete is not True:
+                # A submodule entry is a gitlink: a commit sha only, no content to scan.
+                commit_sha = value.get("commit_sha")
+                if (
+                    not isinstance(commit_sha, str)
+                    or not _SHA.fullmatch(commit_sha)
+                    or text is not None
+                    or sha is not None
+                    or "source_commit" in value
+                ):
+                    raise Refused("invalid file content or path")
+                seen.add(path)
+                entries.append({"path": path, "mode": mode, "type": "commit", "sha": commit_sha})
+                continue
+            if mode == "120000" and delete is not True:
+                # A symlink target is text, scanned like any file below.  Only a relative
+                # target that stays inside the repository is carried.
+                if sha is not None or "source_commit" in value or not _symlink_target_ok(text):
+                    raise Refused("invalid file content or path")
             if delete is True:
                 # A deletion drops the path from the base tree (sha: null).  It
                 # adds no content, so there is nothing new to scan:  the path
                 # checks and the workflow gate above apply exactly as for a
                 # write, and the dedupe guard just ran.
                 seen.add(path)
-                entries.append({"path": path, "mode": mode, "type": "blob", "sha": None})
+                entries.append(
+                    {
+                        "path": path,
+                        "mode": mode,
+                        "type": "commit" if mode == "160000" else "blob",
+                        "sha": None,
+                    }
+                )
                 continue
             if sha is not None:
                 # An existing-blob reference still carries the attestation: the
@@ -7891,7 +7943,16 @@ class WorkflowVerbs(ProtectionVerbsMixin, RepoAdminVerbsMixin, HookVerbsMixin, S
                 try:
                     decoded = decoded_raw.decode("utf-8")
                 except UnicodeDecodeError:
-                    raise Refused("referenced blob is not utf-8 text") from None
+                    # Binary content: the same known-pattern scan the binary read uses
+                    # (latin1 keeps every ASCII credential-shaped sequence), the provider
+                    # token guard and the loaded-credential guard.  Never a guarantee of
+                    # secret-free content, but no weaker than the text path's patterns.
+                    decoded = decoded_raw.decode("latin1")
+                    if find_secret(decoded) or any(k and k in decoded for k in self.loaded_known):
+                        raise Refused("credential-shaped binary blob refused") from None
+                # A provider-key shape is absolute on this route, and the
+                # fleet git CLI refuses the same shape before it offers it, so
+                # the two never disagree about what may be published.
                 if self._provider_token_text(decoded):
                     raise Refused("credential-shaped content refused")
                 referenced_total += len(decoded_raw)
@@ -7902,7 +7963,15 @@ class WorkflowVerbs(ProtectionVerbsMixin, RepoAdminVerbsMixin, HookVerbsMixin, S
                 continue
             if not isinstance(text, str) or self._provider_token_text(text):
                 raise Refused("invalid file content or path")
-            text_category = find_secret(text)
+            # The file-aware gate, the one the referenced-blob path below uses
+            # and the one the fleet git CLI reads a pushed file with:  a source
+            # expression, a reviewed fixture and an inline `scan:allow` marker
+            # are all read the same way, so the client never offers the relay
+            # content it would refuse.  A provider-key shape is absolute and
+            # refuses above, and every loaded credential still refuses.
+            text_category = unreviewed_file_secret(
+                repo, path, text.encode("utf-8", "replace"), known=self.loaded_known
+            )
             if text_category:
                 raise Refused(scan_refusal(f"args.files[{index}].text", text_category))
             try:
@@ -8020,7 +8089,9 @@ class WorkflowVerbs(ProtectionVerbsMixin, RepoAdminVerbsMixin, HookVerbsMixin, S
         return {"blob": {"sha": sha, "size": len(raw), "text": text}}
 
     def wf_git_blob_create(self, repo, args):
-        _only(args, ("repo", "text", "allow_large_text"))
+        _only(args, ("repo", "text", "content_b64", "allow_large_text"))
+        if "content_b64" in args:
+            return self._wf_git_blob_create_binary(repo, args)
         text = args.get("text")
         if not isinstance(text, str) or find_secret(text) or self._provider_token_text(text):
             raise Refused("invalid blob text")
@@ -8041,6 +8112,39 @@ class WorkflowVerbs(ProtectionVerbsMixin, RepoAdminVerbsMixin, HookVerbsMixin, S
             "POST",
             f"/repos/{repo}/git/blobs",
             {"content": text, "encoding": "utf-8"},
+            bearer=self.bearer,
+        )
+        if not isinstance(result, dict) or result.get("sha") != sha:
+            raise RelayGitHubError(502, "blob creation receipt unverifiable")
+        return {"blob": {"sha": sha, "size": len(raw)}}
+
+    def _wf_git_blob_create_binary(self, repo, args):
+        if set(args) - {"repo", "content_b64"}:
+            raise Refused("invalid blob content")
+        b64 = args.get("content_b64")
+        if not isinstance(b64, str) or len(b64) > ((MAX_REF_BLOB_RAW + 2) // 3) * 4 + 16:
+            raise Refused("invalid blob content")
+        try:
+            raw = base64.b64decode("".join(b64.split()), validate=True)
+        except (ValueError, binascii.Error):
+            raise Refused("invalid blob content") from None
+        if len(raw) > MAX_REF_BLOB_RAW:
+            raise Refused("invalid blob content")
+        scan = raw.decode("latin1")
+        if (
+            find_secret(scan)
+            or self._provider_token_text(scan)
+            or re.search(PROVIDER_PATTERN, scan)
+            or any(k and k in scan for k in self.loaded_known)
+        ):
+            raise Refused("credential-shaped binary blob refused")
+        sha = hashlib.sha1(
+            b"blob " + str(len(raw)).encode() + b"\0" + raw, usedforsecurity=False
+        ).hexdigest()
+        result = self.client._call(
+            "POST",
+            f"/repos/{repo}/git/blobs",
+            {"content": base64.b64encode(raw).decode("ascii"), "encoding": "base64"},
             bearer=self.bearer,
         )
         if not isinstance(result, dict) or result.get("sha") != sha:

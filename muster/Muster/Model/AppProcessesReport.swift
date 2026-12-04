@@ -339,6 +339,28 @@ struct AppProcessesReading: Equatable {
     /// Why the report could not be read at all,  when it could not be.
     var problem: String?
     var hosts: [AppProcessesHostReading] = []
+
+    func aged(now: Date, readAt: Date?, wokeAt: Date?) -> Self {
+        guard let generatedAt, problem == nil else { return self }
+        var reading = self
+        reading.age = FleetTime.ageText(since: generatedAt, now: now)
+        let freshness = ReportFreshness(
+            generatedAt: generatedAt, maxAge: TimeInterval(AppProcessesContract.maxAgeSeconds),
+            now: now, readAt: readAt, wokeAt: wokeAt
+        )
+        reading.isCurrent = isCurrent && freshness.verdict.isCurrent
+        if !reading.isCurrent && isCurrent {
+            reading.hosts = hosts.map { host in
+                let apps = host.apps.map {
+                    AppProcessesAppReading(acronym: $0.acronym, displayName: $0.displayName,
+                                           state: .notKnown, processes: [])
+                }
+                return AppProcessesHostReading(hostWord: host.hostWord, state: .reportOld,
+                                              generatedAt: host.generatedAt, notes: host.notes, apps: apps)
+            }
+        }
+        return reading
+    }
 }
 
 // MARK: - The reader

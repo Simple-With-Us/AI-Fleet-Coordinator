@@ -999,6 +999,22 @@ final class OpsAllowlistAndAuditTests: XCTestCase {
         XCTAssertTrue(list.coolifyRedeploy)
     }
 
+    func test_server_journal_grants_use_configured_and_default_targets() throws {
+        let json = #"""
+        {"schemaVersion":1,"server":{"units":[
+            {"unit":"check.timer","scope":"user","actions":["restart"]},
+            {"unit":"check.service","scope":"user","actions":["restart"]},
+            {"unit":"custom.timer","scope":"system","actions":["restart"],"logsUnit":"worker.service"}
+        ]}}
+        """#
+        let list = try XCTUnwrap(OpsAllowlist.parse(Data(json.utf8)))
+        XCTAssertEqual(list.journal(forServerUnit: "check.timer")?.unit, "check.service")
+        XCTAssertEqual(list.journal(forServerUnit: "check.service")?.unit, "check.service")
+        XCTAssertEqual(list.journal(forServerUnit: "custom.timer")?.unit, "worker.service")
+        XCTAssertEqual(list.journal(forServerUnit: "custom.timer")?.scope, "system")
+        XCTAssertNil(list.journal(forServerUnit: "worker.service"))
+    }
+
     /// The server refuses the whole file when any entry is malformed, so the Mac does not read
     /// it either, and invents no scope or unit for an update that gave none.
     func test_the_allowlist_is_not_read_when_an_entry_is_malformed() throws {
@@ -1019,6 +1035,8 @@ final class OpsAllowlistAndAuditTests: XCTestCase {
             #""server":{"units":[{"unit":"a.timer","scope":"user","actions":["reboot"]}]}"#,
             #""server":{"units":[{"unit":"a.timer","scope":"user"}]}"#,
             #""server":{"units":[{"scope":"user","actions":["restart"]}]}"#,
+            #""server":{"units":[{"unit":"a.timer","scope":"user","actions":["restart"],"logsUnit":null}]}"#,
+            #""server":{"units":[{"unit":"a.timer","scope":"user","actions":["restart"],"logsUnit":"worker"}]}"#,
             #""mac":{"agents":[{"actions":["start"]}]}"#,
             #""mac":{"agents":[{"label":"com.jay.x","actions":[]}]}"#,
             #""mac":{"pm2Apps":[{"actions":["start"]}]}"#,
@@ -1164,6 +1182,17 @@ final class OpsAllowlistAndAuditTests: XCTestCase {
         XCTAssertEqual(full.filteredEntries(result: .problems).count, 2)
         XCTAssertEqual(full.filteredEntries(search: "timer").map { $0.target ?? "" }, ["fleet-server-status.timer"])
     }
+
+    func test_pending_outcomes_do_not_appear_as_problems_and_older_matches_are_findable() {
+        var lines = [#"{"host":"server","target":"older match","result":"failed"}"#]
+        lines += Array(repeating: #"{"host":"server","target":"newer update","result":"submitted"}"#,
+                       count: OpsAuditLog.defaultLimit)
+        lines += [#"{"result":"started"}"#, #"{"result":"unknown"}"#]
+        let reading = OpsAuditLog.parse(lines.joined(separator: "\n"), limit: OpsAuditLog.expandedLimit)
+        XCTAssertEqual(reading.filteredEntries(result: .problems).map(\.target), ["older match"])
+        XCTAssertEqual(reading.filteredEntries(result: .pending).count, OpsAuditLog.defaultLimit + 1)
+        XCTAssertEqual(reading.filteredEntries(result: .unknown).count, 1)
+    }
 }
 
 // MARK: - The flow
@@ -1306,14 +1335,28 @@ private struct GatedReceiptRunner: OpsRunning {
 @MainActor
 final class OpsControllerFlowTests: XCTestCase {
     private let action = OpsAction.serverUnit(verb: .restart, unit: "fleet-server-status.timer")
+    private let journalAction = OpsAction.logs(unit: "fleet-server-status.timer")
 
-    private func controller(_ runner: FakeOpsRunner, auditURL: URL? = nil) -> OpsController {
+    private func controller(
+        _ runner: OpsRunning, auditURL: URL? = nil, readAllowlist: @escaping () -> OpsAllowlist? = { nil }
+    ) -> OpsController {
         OpsController(
             runner: runner,
             makeBuilder: { exampleBuilder() },
             auditURL: auditURL,
-            checksInstall: false
+            checksInstall: false,
+            readAllowlist: readAllowlist
         )
+    }
+
+    private func journalAllowlist(logsUnit: String? = nil) -> OpsAllowlist {
+        OpsAllowlist(serverUnits: [
+            .init(name: "fleet-server-status.timer", actions: ["restart"], scope: "user", logsUnit: logsUnit)
+        ])
+    }
+
+    private func journalPlan(for unit: String) -> String {
+        #"{"ok":true,"commands":[["/usr/bin/journalctl","--user","-u","\#(unit)","-n","200","--no-pager"]],"logsUnit":"\#(unit)","result":"planned"}"#
     }
 
     /// A runner that plans with one fixture and runs with another.
@@ -1588,17 +1631,21 @@ final class OpsControllerFlowTests: XCTestCase {
         XCTAssertFalse(ops.lastRunWasListenerSettings)
     }
 
-    func test_closing_a_pending_recheck_does_not_reopen_the_sheet_or_run_an_update() async throws {
+    func test_closing_an_expired_recheck_does_not_reopen_the_sheet_or_run_an_update() async throws {
         let receipt = String(repeating: "a", count: 32)
         let planned = #"{"ok":true,"commands":[],"result":"planned"}"#
         let submitted = #"{"ok":true,"commands":[],"result":"submitted","invocationID":"\#(receipt)","baselineStartMonotonic":100}"#
-        let completed = #"{"ok":true,"commands":[],"result":"done","executionState":"completed","verified":true,"invocationID":"\#(receipt)","baselineStartMonotonic":100}"#
+        let expired = #"{"ok":true,"commands":[],"result":"submitted","executionState":"expired","verified":false,"invocationID":"\#(receipt)","baselineStartMonotonic":100}"#
         let base = FakeOpsRunner { invocation, _ in
             OpsProcessResult(exitCode: 0, stdout: invocation.arguments.contains("--plan") ? planned : submitted, stderr: "")
         }
         let gate = ReceiptReadGate()
-        let runner = GatedReceiptRunner(base: base, gate: gate, answer: completed)
-        let ops = OpsController(runner: runner, makeBuilder: { exampleBuilder() }, auditURL: nil, checksInstall: false)
+        let runner = GatedReceiptRunner(base: base, gate: gate, answer: expired)
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("muster-expired-recheck-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let auditURL = directory.appendingPathComponent("ops-audit.jsonl")
+        let ops = OpsController(runner: runner, makeBuilder: { exampleBuilder() }, auditURL: auditURL, checksInstall: false)
         ops.plan(.serverUpdate(name: "fleet-cli"))
         try await waitFor(ops, until: isReview)
         ops.confirm()
@@ -1612,11 +1659,122 @@ final class OpsControllerFlowTests: XCTestCase {
         let started = await gate.started
         XCTAssertTrue(started)
         ops.dismiss()
+        XCTAssertTrue(ops.hasPendingFleetCLIUpdate)
         await gate.release()
-        for _ in 0..<10 { await Task.yield() }
+        for _ in 0..<400 {
+            if !ops.isRechecking { break }
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
         XCTAssertEqual(ops.phase, .idle)
         XCTAssertFalse(ops.isRechecking)
+        XCTAssertFalse(ops.hasPendingFleetCLIUpdate)
+        XCTAssertEqual(ops.latestFleetCLIUpdateOutcome?.kind, .submitted)
+        XCTAssertEqual(ops.latestFleetCLIUpdateOutcome?.executionState, "expired")
+        XCTAssertFalse(ops.canRecheckUpdate)
+        let rows = try rawRows(auditURL)
+        XCTAssertEqual(rows.map { $0["result"] }, ["started", "submitted", "expired"])
+        XCTAssertEqual(rows.last?["invocationID"], receipt)
+        let audit = OpsAuditLog.read(at: auditURL)
+        XCTAssertEqual(audit.filteredEntries(result: .problems).map(\.result), ["expired"])
+        XCTAssertEqual(audit.filteredEntries(result: .pending).compactMap(\.result).sorted(), ["started", "submitted"])
+        XCTAssertEqual(ops.latestFleetCLIUpdateOutcome?.invocationID, receipt)
         XCTAssertEqual(base.recorded.filter { $0.contains("--yes") }.count, 1)
+    }
+
+    func test_a_server_unit_plan_with_the_wrong_scope_is_never_reviewed() async throws {
+        let system = #"{"ok":true,"commands":[["/usr/bin/systemctl","restart","fleet-server-status.timer"]],"result":"planned"}"#
+        let fake = FakeOpsRunner { _, _ in OpsProcessResult(exitCode: 0, stdout: system, stderr: "") }
+        let ops = controller(fake)
+        XCTAssertTrue(ops.plan(action, expectedServerUnitScope: "user"))
+        try await waitFor(ops) { phase in
+            if case .failed = phase { return true }
+            return false
+        }
+        XCTAssertNil(ops.beginApproval())
+        XCTAssertEqual(fake.recorded.count, 1)
+        XCTAssertFalse(fake.recorded.contains { $0.contains("--yes") })
+    }
+
+    func test_a_server_unit_scope_that_changes_after_review_is_never_run() async throws {
+        let user = #"{"ok":true,"commands":[["/usr/bin/systemctl","--user","restart","fleet-server-status.timer"]],"result":"planned"}"#
+        let system = #"{"ok":true,"commands":[["/usr/bin/systemctl","restart","fleet-server-status.timer"]],"result":"planned"}"#
+        let fake = FakeOpsRunner { _, count in
+            OpsProcessResult(exitCode: 0, stdout: count == 1 ? user : system, stderr: "")
+        }
+        let ops = controller(fake)
+        XCTAssertTrue(ops.plan(action, expectedServerUnitScope: "user"))
+        try await waitFor(ops, until: isReview)
+        guard case .review(_, let reviewed) = ops.phase else { return XCTFail("Expected review") }
+        XCTAssertEqual(reviewed.reviewedServerUnitScope, "user")
+        ops.confirm()
+        try await waitFor(ops) { phase in
+            if case .failed = phase { return true }
+            return false
+        }
+        XCTAssertNil(ops.beginApproval())
+        XCTAssertEqual(fake.recorded.count, 2)
+        XCTAssertFalse(fake.recorded.contains { $0.contains("--yes") })
+    }
+
+    func test_a_logs_plan_checks_scope_for_the_actual_journal_including_timer_aliases() async throws {
+        let user = journalPlan(for: "fleet-server-status.service")
+        let fake = FakeOpsRunner { _, _ in OpsProcessResult(exitCode: 0, stdout: user, stderr: "") }
+        let allowlist = journalAllowlist()
+        let ops = controller(fake, readAllowlist: { allowlist })
+        XCTAssertTrue(ops.plan(journalAction, expectedServerUnitScope: "user"))
+        try await waitFor(ops, until: isReview)
+        guard case .review(_, let reviewed) = ops.phase else { return XCTFail("Expected review") }
+        XCTAssertEqual(reviewed.reviewedServerUnitScope, "user")
+        XCTAssertEqual(reviewed.logsUnit, "fleet-server-status.service")
+        ops.dismiss()
+        XCTAssertTrue(ops.plan(journalAction, expectedServerUnitScope: "system"))
+        try await waitFor(ops) { phase in
+            if case .failed = phase { return true }
+            return false
+        }
+        XCTAssertEqual(fake.recorded.count, 2)
+        XCTAssertFalse(fake.recorded.contains { $0.contains("--yes") })
+    }
+
+    func test_a_logs_plan_for_another_journal_is_never_reviewed() async throws {
+        let wrong = journalPlan(for: "another-job.service")
+        let fake = FakeOpsRunner { _, _ in OpsProcessResult(exitCode: 0, stdout: wrong, stderr: "") }
+        let allowlist = journalAllowlist()
+        let ops = controller(fake, readAllowlist: { allowlist })
+        XCTAssertTrue(ops.plan(journalAction, expectedServerUnitScope: "user"))
+        try await waitFor(ops) { phase in
+            if case .failed = phase { return true }
+            return false
+        }
+        XCTAssertNil(ops.beginApproval())
+        XCTAssertEqual(fake.recorded.count, 1)
+        XCTAssertFalse(fake.recorded.contains { $0.contains("--yes") })
+    }
+
+    func test_a_configured_journal_alias_cannot_change_after_review() async throws {
+        let alias = "configured-job.service"
+        let planned = journalPlan(for: alias)
+        let replacement = "replacement-job.service"
+        let changed = journalPlan(for: replacement)
+        let fake = FakeOpsRunner { _, count in
+            OpsProcessResult(exitCode: 0, stdout: count == 1 ? planned : changed, stderr: "")
+        }
+        var allowlist = journalAllowlist(logsUnit: alias)
+        let ops = controller(fake, readAllowlist: { allowlist })
+        XCTAssertTrue(ops.plan(journalAction, expectedServerUnitScope: "user"))
+        try await waitFor(ops, until: isReview)
+        guard case .review(_, let reviewed) = ops.phase else { return XCTFail("Expected review") }
+        XCTAssertEqual(reviewed.logsUnit, alias)
+
+        allowlist = journalAllowlist(logsUnit: replacement)
+        ops.confirm()
+        try await waitFor(ops) { phase in
+            if case .failed = phase { return true }
+            return false
+        }
+        XCTAssertNil(ops.beginApproval())
+        XCTAssertEqual(fake.recorded.count, 2)
+        XCTAssertFalse(fake.recorded.contains { $0.contains("--yes") })
     }
 
     func test_a_plan_that_changed_after_review_is_not_run() async throws {
@@ -1750,14 +1908,15 @@ final class OpsControllerFlowTests: XCTestCase {
 
     /// A read changes nothing,  so one whose answer could not be read failed.
     func test_a_logs_run_whose_answer_could_not_be_read_failed() async throws {
-        let planned = try fixture("ops_result_planned", "json")
+        let planned = journalPlan(for: "fleet-server-status.service")
         let fake = ThrowingOpsRunner(planned: planned, throwFrom: 3, error: .outputTooLarge)
         let directory = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("muster-ops-flow-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("ops-audit.jsonl")
-        let ops = OpsController(runner: fake, makeBuilder: { exampleBuilder() }, auditURL: url, checksInstall: false)
-        ops.plan(.logs(unit: "fleet-server-status.timer"))
+        let allowlist = journalAllowlist()
+        let ops = controller(fake, auditURL: url, readAllowlist: { allowlist })
+        ops.plan(journalAction)
         try await waitFor(ops, until: isReview)
         ops.confirm()
         try await waitFor(ops) { phase in
@@ -2114,9 +2273,11 @@ final class OpsControllerFlowTests: XCTestCase {
         let planned = #"{"ok":true,"commands":[["systemctl","start","--no-block","fleet-cli-git-update.service"]],"result":"planned"}"#
         let submitted = #"{"ok":true,"commands":[["systemctl","start","--no-block","fleet-cli-git-update.service"]],"result":"submitted","invocationID":"\#(receipt)","baselineStartMonotonic":100}"#
         let completed = #"{"ok":true,"commands":[],"result":"done","executionState":"completed","verified":true,"invocationID":"\#(receipt)","baselineStartMonotonic":100}"#
-        let fake = FakeOpsRunner { invocation, _ in
+        let uncertain = #"{"ok":false,"commands":[],"result":"submitted","executionState":"submitted","invocationID":"\#(receipt)","baselineStartMonotonic":100}"#
+        let fake = FakeOpsRunner { invocation, count in
             if invocation.arguments.contains("update-status") {
-                return OpsProcessResult(exitCode: 0, stdout: completed, stderr: "")
+                // Plan, replan, submit, first recheck, second recheck.
+                return OpsProcessResult(exitCode: 0, stdout: count == 4 ? uncertain : completed, stderr: "")
             }
             return OpsProcessResult(exitCode: 0, stdout: invocation.arguments.contains("--plan") ? planned : submitted, stderr: "")
         }
@@ -2130,12 +2291,34 @@ final class OpsControllerFlowTests: XCTestCase {
         ops.confirm()
         try await waitFor(ops, until: isFinished)
         XCTAssertEqual(ops.completedRuns, 1)
+        ops.dismiss()
+        XCTAssertEqual(ops.phase, .idle)
+        XCTAssertTrue(ops.hasPendingFleetCLIUpdate)
+        XCTAssertTrue(ops.canRecheckUpdate)
+        XCTAssertFalse(ops.plan(.serverUpdate(name: "fleet-cli")))
+        ops.recheckSubmittedUpdate()
+        for _ in 0..<400 {
+            if !ops.isRechecking { break }
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
+        XCTAssertEqual(ops.phase, .idle)
+        XCTAssertEqual(ops.completedRuns, 1)
+        XCTAssertTrue(ops.canRecheckUpdate)
+        XCTAssertTrue(ops.latestFleetCLIUpdateOutcome?.detail.contains("no verified terminal result") == true)
         ops.recheckSubmittedUpdate()
         for _ in 0..<400 {
             if !ops.isRechecking { break }
             try await Task.sleep(nanoseconds: 1_000_000)
         }
         XCTAssertEqual(ops.completedRuns, 2)
+        XCTAssertEqual(ops.phase, .idle)
+        XCTAssertFalse(ops.hasPendingFleetCLIUpdate)
+        XCTAssertFalse(ops.canRecheckUpdate)
+        XCTAssertEqual(ops.latestFleetCLIUpdateOutcome?.kind, .done)
+        let readInvocations = fake.recorded.filter { $0.contains("update-status") }
+        XCTAssertEqual(readInvocations.count, 2)
+        XCTAssertEqual(readInvocations.first, readInvocations.last)
+        XCTAssertTrue(readInvocations.allSatisfy { $0.contains("fleet-cli.\(receipt).100") && $0.contains("--plan") })
         let rows = try rawRows(url)
         XCTAssertEqual(rows.map { $0["result"] }, ["started", "submitted", "done"])
         XCTAssertEqual(rows[1]["invocationID"], receipt)

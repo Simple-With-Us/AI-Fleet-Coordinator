@@ -87,6 +87,7 @@ private struct FleetAdminSnapshot {
     let serverState: ManagedServices.ServerState
     /// The state of every service,  by id.
     let states: [String: ManagedServiceState]
+    let mcpRegisteredWithPM2: Bool
     /// Whether this Mac's fleet can manage the server's startup policy.
     let startupPolicySupported: Bool
     /// Whether the server starts at login today.
@@ -137,13 +138,11 @@ final class FleetAdmin: ObservableObject {
     /// What is known about BotFleet Server on the Mac.  It is three states and not a yes
     /// or a no,  because a server that did not answer is not a server that stopped.
     @Published private(set) var localServiceState: ManagedServices.ServerState = .unknown
-    /// Whether Muster comes back at login.
-    ///
-    /// The menu bar item has to be there when the owner logs in,  so the app carries the
-    /// login item the way the BotFleet Control app did.
-    @Published private(set) var launchesAtLogin = false
-    /// Why the login item did not change,  which the menu's own toggle has to be able to say.
+    @Published private var loginItemStatus: SMAppService.Status = .notRegistered
     @Published private(set) var loginItemProblem: String?
+
+    var launchesAtLogin: Bool { loginItemStatus == .enabled || loginItemNeedsApproval }
+    var loginItemNeedsApproval: Bool { loginItemStatus == .requiresApproval }
     /// The work in flight that would block a stop,  as the server's last status
     /// said it,  or nil when nothing is in flight or the server did not answer.
     @Published private(set) var blockingWorkSummary: String?
@@ -242,7 +241,6 @@ final class FleetAdmin: ObservableObject {
                                                    serverPresence: presence.presence()).managedState
             }
         )
-        self.launchesAtLogin = SMAppService.mainApp.status == .enabled
         if let ownerStopStore {
             switch ownerStopStore.load() {
             case .stops(let stops):
@@ -355,13 +353,16 @@ final class FleetAdmin: ObservableObject {
         let snapshot = await Task.detached(priority: .userInitiated) {
             // launchctl and the socket probe block,  so they do not belong on
             // the main thread:  the menu has to stay alive while they answer.
+            let installedServerState = startup.installedServerState
             let serverState = ManagedServices.serverState(
                 statusAvailable: apiAvailable,
-                installedServerState: startup.installedServerState,
+                installedServerState: installedServerState,
                 serverPresence: presence.presence())
+            let observations = await control.observations(serverState: serverState, installedServerState: installedServerState)
             return FleetAdminSnapshot(serverState: serverState,
-                                      states: await control.states(serverState: serverState),
-                                      startupPolicySupported: startup.supportsPolicy,
+                                      states: observations.states,
+                                      mcpRegisteredWithPM2: observations.mcpRegisteredWithPM2,
+                                      startupPolicySupported: installedServerState != .notInstalled && startup.supportsPolicy,
                                       startsAtLogin: startup.startsAtLogin)
         }.value
         guard sequencer.isCurrent(generation) else { return }
@@ -399,7 +400,8 @@ final class FleetAdmin: ObservableObject {
                                 stoppedByOwner: ownerStops.ids,
                                 stoppedAt: ownerStops.stoppedAt,
                                 startupPolicySupported: snapshot.startupPolicySupported,
-                                reconcileNotes: reconcileNotes)
+                                reconcileNotes: reconcileNotes,
+                                mcpRegisteredWithPM2: snapshot.mcpRegisteredWithPM2)
         startupPolicySupported = snapshot.startupPolicySupported
         startsAtLogin = snapshot.startsAtLogin
         localServiceState = snapshot.serverState
@@ -414,7 +416,8 @@ final class FleetAdmin: ObservableObject {
                                       stoppedByOwner: ownerStops.ids,
                                       stoppedAt: ownerStops.stoppedAt,
                                       startupPolicySupported: services.startupPolicySupported,
-                                      reconcileNotes: reconcileNotes)
+                                      reconcileNotes: reconcileNotes,
+                                      mcpRegisteredWithPM2: services.mcpRegisteredWithPM2)
     }
 
     /// Sets what Muster says about the services it started.
@@ -723,28 +726,30 @@ final class FleetAdmin: ObservableObject {
         services?.entries ?? []
     }
 
-    /// Records whether Muster comes back at login.
-    ///
-    /// The menu bar item has to be there when the owner logs in,  so the app carries the
-    /// login item the way the BotFleet Control app did:  the owner may quit Muster,  and
-    /// the login item brings it back.
-    func setLaunchesAtLogin(_ enabled: Bool) {
-        problem = nil
+    /// macOS can change the registration while Muster is open.
+    func refreshLoginItem() {
+        let status = SMAppService.mainApp.status
+        guard loginItemStatus != status else { return }
+        loginItemStatus = status
         loginItemProblem = nil
+    }
+
+    func setLaunchesAtLogin(_ enabled: Bool) {
+        refreshLoginItem()
+        loginItemProblem = nil
+        guard enabled != launchesAtLogin else { return }
+
+        let service = SMAppService.mainApp
         do {
             if enabled {
-                if SMAppService.mainApp.status != .enabled {
-                    try SMAppService.mainApp.register()
-                }
+                try service.register()
             } else {
-                if SMAppService.mainApp.status == .enabled {
-                    try SMAppService.mainApp.unregister()
-                }
+                try service.unregister()
             }
+            refreshLoginItem()
         } catch {
-            problem = "The login item did not change:  \(error.localizedDescription)"
-            loginItemProblem = problem
+            refreshLoginItem()
+            loginItemProblem = error.localizedDescription
         }
-        launchesAtLogin = SMAppService.mainApp.status == .enabled
     }
 }

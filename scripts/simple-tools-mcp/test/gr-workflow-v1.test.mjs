@@ -9,6 +9,8 @@ const ra=readFileSync(new URL('../../../git-relay/git_relay/repo_admin_verbs.py'
 const raNames=[...ra.slice(ra.indexOf('REPO_ADMIN_SPECS = {'),ra.indexOf('REPO_ADMIN_READS')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]);
 const pv=readFileSync(new URL('../../../git-relay/git_relay/protection_verbs.py',import.meta.url),'utf8');
 const pvNames=[...pv.slice(pv.indexOf('PROTECTION_SPECS = {'),pv.indexOf('PROTECTION_READS')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]);
+const as=readFileSync(new URL('../../../git-relay/git_relay/actions_settings_verbs.py',import.meta.url),'utf8');
+const asNames=[...as.slice(as.indexOf('ACTIONS_SETTINGS_SPECS = {'),as.indexOf('_ALLOWED_ACTIONS =')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]);
 const hookNames=[...hv.slice(hv.indexOf('HOOK_SPECS = {'),hv.indexOf('HOOK_READS')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]);
 const scopes=[...sv.matchAll(/^    "((?:org|repo|env)_[a-z]+)": \(/gm)].map(m=>m[1]);
 const secretNames=scopes.flatMap(s=>['wf_secrets_','wf_secret_key_','wf_secret_put_','wf_secret_delete_',...(s.startsWith('org_')?['wf_secret_repos_','wf_secret_repos_set_']:[])].map(p=>p+s)).concat(['wf_org_variables','wf_org_variable_set','wf_org_variable_delete','wf_org_variable_repos','wf_org_variable_repos_set']);
@@ -19,11 +21,19 @@ const secretOnly=action=>{
     wf_org_variables:['repo','per_page','page'],wf_org_variable_set:['repo','name','value','visibility','selected_repository_ids'],wf_org_variable_delete:['repo','name'],wf_org_variable_repos:['repo','name','per_page','page'],wf_org_variable_repos_set:['repo','name','selected_repository_ids']};
   return (table[action]||table[k]||null)&&(table[action]||table[k]).slice().sort();
 };
-const specs=[...py.slice(py.indexOf('SPECS = {'),py.indexOf('from .secret_verbs')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]).concat(secretNames,hookNames,raNames,pvNames);
+const specs=[...py.slice(py.indexOf('SPECS = {'),py.indexOf('from .secret_verbs')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]).concat(secretNames,hookNames,raNames,pvNames,asNames);
 const onlyOf=name=>{
-  const body=(py+hv+ra+pv).split(/\n    def /).find(b=>b.startsWith(name+'('));
+  const body=(py+hv+ra+pv+as).split(/\n    def /).find(b=>b.startsWith(name+'('));
   const m=body&&body.match(/_only\(\s*args,\s*\(([^)]*)\),?\s*\)/);
-  return m?[...m[1].matchAll(/"([a-z0-9_]+)"/g)].map(x=>x[1]).sort():null;
+  if(m)return [...m[1].matchAll(/"([a-z0-9_]+)"/g)].map(x=>x[1]).sort();
+  // actions settings setters: _only(args, ("repo",) + keys), keys a tuple literal or the module tuple
+  if(body&&/_only\(args, \("repo",\) \+ keys\)/.test(body)){
+    const lit=body.match(/keys = \(([^)]*)\)/);
+    const mod=as.slice(as.indexOf('_FORK_WORKFLOW_KEYS = (')).match(/\(([^)]*)\)/);
+    const src=lit?lit[1]:(body.includes('keys = _FORK_WORKFLOW_KEYS')?mod[1]:null);
+    return src===null?null:['repo',...[...src.matchAll(/"([a-z0-9_]+)"/g)].map(x=>x[1])].sort();
+  }
+  return null;
 };
 test('names equal the relay SPECS',()=>{
   const rel=specs.slice().sort();
@@ -438,6 +448,7 @@ test('Git create UTF8 budgets and strict receipt parent sets',()=>{
  assert.ok(!validWfV1Args('wf_git_commit_create',{...args,message:'é'.repeat(16385)}));
  assert.ok(!validWfV1Args('wf_git_commit_create',{...args,parents:['b'.repeat(40),'b'.repeat(40)]}));
  assert.ok(!validWfV1Args('wf_git_blob_create',{repo,text:'é'.repeat(20001)}));
+ assert.equal(validWfV1Args('wf_git_blob_create',{repo,content_b64:'AAEC'}),true);assert.equal(validWfV1Args('wf_git_blob_create',{repo,content_b64:'AAEC',text:'x'}),false);assert.equal(validWfV1Args('wf_git_blob_create',{repo,content_b64:'A*EC'}),false);assert.equal(validWfV1Args('wf_git_blob_create',{repo}),false);assert.equal(validWfV1Args('wf_git_tree_create',{repo,base_tree:'a'.repeat(40),files:[{path:'m',mode:'160000',commit_sha:'b'.repeat(40)}]}),true);assert.equal(validWfV1Args('wf_git_tree_create',{repo,base_tree:'a'.repeat(40),files:[{path:'m',mode:'100644',commit_sha:'b'.repeat(40)}]}),false);
  assert.ok(!validWfV1Response('wf_git_commit_create',{commit:{sha:'a'.repeat(40),tree_sha:'b'.repeat(40),parents:[]}}));
  assert.ok(!validWfV1Response('wf_git_commit_create',{commit:{sha:'a'.repeat(40),tree_sha:'b'.repeat(40),parents:['c'.repeat(40),'c'.repeat(40)]}}));
 });

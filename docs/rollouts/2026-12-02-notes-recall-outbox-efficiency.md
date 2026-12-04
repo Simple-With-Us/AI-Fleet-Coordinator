@@ -46,3 +46,19 @@ What changed:
 - The runner's summary counts `source_gone`.
 
 Stored chunks of a deleted note stay in recall, because a missing note never authorizes pruning.
+
+## Records That Could Still Retry Forever (AFC-942)
+
+A delivery that nothing but an edit to the note could fix was still retried every hour, under a code that hid why:
+
+- A note over the size limit.  The Coding read's own size refusal was reported as a failed read, and `prepare_document`'s size check as an unknown failure.  Both are now a permanent `note-too-large`.
+- A read whose answer does not parse, and a document whose source is wrong.  Both are a permanent `provider-contract-invalid`.
+- A note with no title and no body text recall can read, which includes a note whose body is only an attachment.  The delivery returned False with no cause, so the record backed off and came back forever.  It is now a permanent `note-empty`, since recall has nothing to index until the note changes.
+
+Only the read before a write parks a record.  The re-read after a write proves only that the note held still, so a note that became too large or unreadable in between is a retryable failure under the same code:  the record shows the cause, and the next attempt's first read decides whether to park it.
+
+A permanent record waits until the note changes:  the drain skips it, and the next reconcile queues the note again when its Coding metadata changes.  A delivery that returns False for any other reason (a newer write superseded it, the note changed during the read, or the receiver proof did not hold yet) stays pending as before.  It now also drops the failure code an earlier attempt left on the record, so status shows the current cause rather than an old one.
+
+AFC-940 put one of its ten records down to two notes with the same title and an empty body:  recall point ids are a hash of the chunk text, so both notes write one point, and the second note's proof was thought to fail because the first owned the point.  That was wrong.  A delivery re-points a shared point to its own note before the proof, so both notes deliver, and a test now holds that.  Re-queued on December 2 at about 9:58 PM, the record delivered and verified in one run.  Its `delivery-outcome-unknown` was most likely left from the undated-read failures before the AFC-940 deploy, since the drain kept an old code on a later attempt that returned nothing, which this change stops.  The shared point names whichever of the two notes was delivered last;  both notes' state rows list it, so neither delivery removes it.
+
+Two limits remain.  If one of the two notes is later edited, the shared point is kept for the other, but its payload can still name the edited note until the other is delivered again, so recall can link that text to the wrong one of the two notes.  Nothing is deleted.  And a reconcile running in another process can record an edit's fingerprint in the milliseconds between a drain reading a record and parking it, which leaves the record parked until the next edit.  The secret-gate refusal has always had that window too.

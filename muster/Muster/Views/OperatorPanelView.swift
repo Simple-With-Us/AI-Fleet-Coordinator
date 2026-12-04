@@ -80,6 +80,7 @@ struct OperatorPanelView: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(OperatorPanelCopy.heading)
                 .font(.title2.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
             Spacer()
             Text(headerAge(now: now))
                 .font(.caption)
@@ -184,11 +185,7 @@ struct OperatorPanelView: View {
                             }
                         }
                     } else {
-                        LazyVStack(alignment: .leading, spacing: 4) {
-                            OperatorSeatHeader(showPlatform: true)
-                            Divider()
-                            ForEach(table.rows) { OperatorSeatRowView(row: $0, showPlatform: true) }
-                        }
+                        chatTable(table.rows)
                     }
                     if let note = table.note {
                         Text(note)
@@ -197,6 +194,30 @@ struct OperatorPanelView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+            }
+        }
+    }
+
+    private func chatTable(_ rows: [OperatorSeatRow]) -> some View {
+        let table = LazyVStack(alignment: .leading, spacing: 4) {
+            OperatorSeatHeader()
+            Divider()
+            ForEach(rows) { OperatorSeatRowView(row: $0) }
+        }
+        .frame(minWidth: OperatorColumns.chatTableWidth, alignment: .leading)
+
+        return ViewThatFits(in: .horizontal) {
+            table
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Scroll horizontally for Last Seen and Actions.", systemImage: "arrow.left.and.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ScrollView(.horizontal) {
+                    table
+                        .padding(.bottom, 8)
+                }
+                .scrollIndicators(.visible, axes: .horizontal)
+                .accessibilityIdentifier("operator-chat-table-scroll")
             }
         }
     }
@@ -246,7 +267,7 @@ struct OperatorPanelView: View {
             }
             Divider()
             ForEach(options, id: \.self) { option in
-                let label = option.isEmpty ? "No repo" : option
+                let label = option.isEmpty ? "Repo Unknown" : option
                 Toggle(label, isOn: Binding(
                     get: { selected.wrappedValue.contains(option) },
                     set: { picked in
@@ -282,22 +303,8 @@ struct OperatorPanelView: View {
                 )
                 VStack(alignment: .leading, spacing: 8) {
                     wakesToolbar(table: table)
-                    if table.rows.isEmpty {
-                        let anyLoaded = document.seats.contains { !$0.recent.isEmpty }
-                        if !anyLoaded {
-                            EmptyNote(text: "No wakes in the last 24 hours.")
-                        } else {
-                            HStack(spacing: 8) {
-                                Text("No wakes match the current filter.")
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
-                                Button("Reset Filters") {
-                                    wakeFilter = .all
-                                    wakeSearch = ""
-                                }
-                                .buttonStyle(.link)
-                            }
-                        }
+                    if let emptyState = table.emptyState {
+                        wakeEmptyState(emptyState)
                     } else if wakeGrouping == .newestFirst {
                         VStack(alignment: .leading, spacing: 4) {
                             OperatorWakeHeader()
@@ -325,7 +332,7 @@ struct OperatorPanelView: View {
                         .buttonStyle(.link)
                     }
                     if table.unloadedServerCount > 0 {
-                        Text("\(table.unloadedServerCount) older wakes on the server are counted in the total and not included in this list.")
+                        Text("The server counted \(table.unloadedServerCount) additional wakes without returning rows for them.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -342,6 +349,27 @@ struct OperatorPanelView: View {
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func wakeEmptyState(_ state: OperatorWakesTable.EmptyState) -> some View {
+        switch state {
+        case .noWakes:
+            EmptyNote(text: "No wakes were recorded for this period.")
+        case .noMatches:
+            HStack(spacing: 8) {
+                EmptyNote(text: "No loaded wakes match the current filter.")
+                Button("Reset Filters") {
+                    wakeFilter = .all
+                    wakeSearch = ""
+                }
+                .buttonStyle(.link)
+            }
+        case .noRowsLoaded:
+            EmptyNote(text: "The server reported wakes but returned no rows for them.")
+        case .incomplete:
+            EmptyNote(text: "The wake record is incomplete, so the total is unknown.")
         }
     }
 
@@ -505,6 +533,7 @@ private struct OperatorCellView: View {
 }
 
 private enum OperatorColumns {
+    static let spacing: CGFloat = 8
     static let seat: CGFloat = 105
     static let letter: CGFloat = 52
     static let platform: CGFloat = 76
@@ -514,41 +543,42 @@ private enum OperatorColumns {
     static let state: CGFloat = 66
     static let wake: CGFloat = 98
     static let router: CGFloat = 108
+    static let lastSeen: CGFloat = 94
+    static let actions: CGFloat = 80
     static let time: CGFloat = 140
+    static var chatTableWidth: CGFloat {
+        let columns = [seat, letter, platform, title, repo, host, state, wake, router, lastSeen, actions]
+        return columns.reduce(0, +) + CGFloat(columns.count - 1) * spacing
+    }
 }
 
 private struct OperatorSeatHeader: View {
-    let showPlatform: Bool
-
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: OperatorColumns.spacing) {
             header("Seat", OperatorColumns.seat)
             header("Letter", OperatorColumns.letter)
-            if showPlatform {
-                header("Platform", OperatorColumns.platform)
-            }
+            header("Platform", OperatorColumns.platform)
             header("Title", OperatorColumns.title)
             header("Repo", OperatorColumns.repo)
             header("Host", OperatorColumns.host)
             header("State", OperatorColumns.state)
             header("Wake", OperatorColumns.wake)
             header("Router", OperatorColumns.router)
-            header("Last seen", nil)
+            header("Last Seen", OperatorColumns.lastSeen)
+            header("Actions", OperatorColumns.actions)
         }
     }
 
-    private func header(_ title: String, _ width: CGFloat?) -> some View {
+    private func header(_ title: String, _ width: CGFloat) -> some View {
         Text(title)
             .font(.caption2.weight(.semibold))
             .foregroundStyle(.secondary)
             .frame(width: width, alignment: .leading)
-            .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
     }
 }
 
 private struct OperatorSeatRowView: View {
     let row: OperatorSeatRow
-    let showPlatform: Bool
     @ObservedObject private var controller = OpsController.shared
     @ObservedObject private var router = OperatorRouterHealthStore.shared
 
@@ -561,7 +591,7 @@ private struct OperatorSeatRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
+            HStack(spacing: OperatorColumns.spacing) {
                 Text(row.seat)
                     .font(.system(size: 11, design: .monospaced).weight(.semibold))
                     .lineLimit(1)
@@ -570,13 +600,11 @@ private struct OperatorSeatRowView: View {
                 Text(row.letter)
                     .font(.system(size: 11, design: .monospaced))
                     .frame(width: OperatorColumns.letter, alignment: .leading)
-                if showPlatform {
-                    Text(row.platform)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .frame(width: OperatorColumns.platform, alignment: .leading)
-                }
+                Text(row.platform)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(width: OperatorColumns.platform, alignment: .leading)
                 Text(row.title.isEmpty ? OperatorPanelText.none : row.title)
                     .font(.system(size: 11))
                     .lineLimit(1)
@@ -603,17 +631,23 @@ private struct OperatorSeatRowView: View {
                 Text(row.lastSeen)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let target = testTarget {
-                    // Only this press plans a test wake:  Show Plan, then Touch ID, through the
-                    // shared action sheet.  The plan names this one chat before anything is sent.
-                    Button("Test Wake") {
-                        controller.plan(.testWake(target))
+                    .frame(width: OperatorColumns.lastSeen, alignment: .leading)
+                Group {
+                    if let target = testTarget {
+                        // The plan names this one chat before any action.
+                        Button("Test Wake") {
+                            controller.plan(.testWake(target))
+                        }
+                        .controlSize(.mini)
+                        .disabled(controller.refusesNewPlan)
+                        .accessibilityLabel("Test Wake for \(target.name)")
+                        .help("Plan one dry-run wake addressed to \(target.name).\u{00A0} The router picks as for a real wake and delivers nothing.")
+                    } else {
+                        Color.clear.frame(height: 0)
+                            .accessibilityHidden(true)
                     }
-                    .controlSize(.mini)
-                    .disabled(controller.refusesNewPlan)
-                    .help("Plan one dry-run wake addressed to \(target.name).\u{00A0} The router picks as for a real wake and delivers nothing.")
                 }
+                .frame(width: OperatorColumns.actions, alignment: .leading)
             }
             if !row.issues.isEmpty {
                 Text("Issues: " + row.issues.joined(separator: " · "))
@@ -703,24 +737,27 @@ enum MusterClipboard {
 struct MusterSearchField: View {
     let prompt: String
     @Binding var text: String
+    @FocusState private var fieldFocused: Bool
 
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "magnifyingglass")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             TextField(prompt, text: $text)
                 .textFieldStyle(.roundedBorder)
+                .focused($fieldFocused)
             if !text.isEmpty {
-                Button {
+                Button("Clear Search", systemImage: "xmark.circle.fill") {
                     text = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    fieldFocused = true
                 }
+                .labelStyle(.iconOnly)
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 .buttonStyle(.plain)
-                .help("Clear filter text")
+                .help("Clear Search")
             }
         }
     }
@@ -759,6 +796,7 @@ struct MusterGroupHeaderButton: View {
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 10)
+                    .accessibilityHidden(true)
                 Text(title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
@@ -780,5 +818,7 @@ struct MusterGroupHeaderButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityValue(isExpanded ? Text("Expanded") : Text("Collapsed"))
+        .accessibilityAddTraits(.isHeader)
     }
 }

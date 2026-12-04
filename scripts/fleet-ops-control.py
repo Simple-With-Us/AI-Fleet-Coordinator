@@ -1592,6 +1592,18 @@ class Context:
 # MARK: - Building the commands
 
 
+def _launchd_running(output):
+    # Only the exact requested service's top-level fields carry its state.
+    states = re.findall(rb"^\tstate = ([^\r\n]*)$", output, re.MULTILINE)
+    pids = re.findall(rb"^\tpid = ([^\r\n]*)$", output, re.MULTILINE)
+    return (
+        states == [b"running"]
+        and len(pids) == 1
+        and re.fullmatch(rb"[1-9][0-9]{0,9}", pids[0]) is not None
+        and int(pids[0]) <= 2_147_483_647
+    )
+
+
 def mac_commands(ctx, config, action, label):
     if not ctx.platform.startswith("darwin"):
         raise Refused("mac verbs run only on the Mac")
@@ -1604,8 +1616,17 @@ def mac_commands(ctx, config, action, label):
         raise Refused("that action is not allowed for this label")
     domain = f"gui/{ctx.uid}"
     service = f"{domain}/{label}"
-    status, _ = ctx.runner([LAUNCHCTL, "print", service], timeout=15, env=ctx.child_env())
+    checking_restart = action == "restart"
+    status, observed = ctx.runner(
+        [LAUNCHCTL, "print", service],
+        timeout=15,
+        env=ctx.child_env(),
+        want_stdout=checking_restart,
+        max_bytes=64 * 1024 if checking_restart else None,
+    )
     loaded = status == 0
+    if checking_restart and (not loaded or not _launchd_running(observed)):
+        raise Refused("launchd could not confirm this agent is running")
     if action == "stop":
         return ([[LAUNCHCTL, "bootout", service]] if loaded else []), (
             "stopped" if loaded else "not loaded, nothing to stop"

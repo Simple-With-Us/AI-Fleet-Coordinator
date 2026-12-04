@@ -196,7 +196,7 @@
       "digestColor": "#155e75",
       "hasAppIcon": true, "iconFile": "agent-logos/app-fl.png",
       "kind": "product",
-      "notes": "Expiring artifact sharing and static hosting (fleetlink.online, fleetlink.app) with an iOS App Clip.  Public repo included in the public-activity allowlist (scripts/public_activity_repos.py); feed builds still verify current GitHub visibility.  The acronym FL was chosen on 2026-10-11 (AFC-252):  no other registry row, Linear team key or Zulip linkifier uses it, and Jay creates the Linear team FL.  FL#n links to FleetLink issues and FL-n to its Linear team (zulip-fleet-guide.md, Current Linkifiers).  The live fleetlink.online worker (fleet-share-api) is still built from fleetlink-legacy until cutover, so a fix to production today lands there."
+      "notes": "Expiring artifact sharing and static hosting (fleetlink.online, fleetlink.app) with an iOS App Clip.  Public repo included in the public-activity allowlist (scripts/public_activity_repos.py); feed builds still verify current GitHub visibility.  The acronym FL was chosen on 2026-10-11 (AFC-252):  no other registry row, Linear team key or Zulip linkifier uses it, and Jay creates the Linear team FL.  FL#n links to FleetLink issues and FL-n to its Linear team (zulip-fleet-guide.md, Current Linkifiers).  Production is the fleetlink-api worker built from this repo (see DEPLOY.md:  deploy on merge is enabled, and the older fleet-share-api worker serves no traffic since the zones moved to the FleetLink account), so a fix to production today lands here."
     },
     {
       "repo": "fleetlink-legacy",
@@ -208,7 +208,7 @@
       "badgeClass": "repo-fll",
       "hasAppIcon": false,
       "kind": "product",
-      "notes": "LEGACY, in maintenance until cutover.  Private repo of the live fleet-share-api worker that serves fleetlink.online and fleetlink.app (its wrangler.toml routes both zones);  the P0 auth hotfix of 2026-10-08 landed here.  Its row exists so lane new can make hotfix lanes.  Retire it with the Offboarding steps in docs/ONBOARDING-NEW-APP.md when FleetLink replaces it.  FLL is a registry key only and Jay may rename it:  no Linear team (file a hotfix under FL or AFC), no Zulip linkifier (FLL#n would link to a repo named FLL, so use fleetlink-legacy#n), no digestColor and no public feed.  Its integration tree is ~/Code/fleetlink-legacy, a plain clone of origin/main that agents never edit."
+      "notes": "RETIRED SOURCE, repo gone from GitHub.  This was the private repo of the fleet-share-api worker that served fleetlink.online and fleetlink.app;  the P0 auth hotfix of 2026-10-08 landed here.  Production has cut over to FleetLink (its fleetlink-api worker serves both zones and the older fleet-share-api worker serves no traffic), so nothing is built from this repo any more.  The repo itself no longer exists on GitHub (AFC-440;  last reachable state 2026-10-12, commit f3dfcdc), so lane new cannot clone it and no hotfix can land here.  This row is kept only as the record of that state until the owner rules on the AFC-440 questions (was the deletion intentional, and should the .github/pr-autofix-trusted.yml policy move into FleetLink, which has none);  remove the row with the Offboarding steps in docs/ONBOARDING-NEW-APP.md once that ruling lands.  FLL is a registry key only:  no Linear team, no Zulip linkifier, no digestColor and no public feed."
     },
     {
       "repo": "Simple-With-Us",
@@ -221,17 +221,6 @@
       "hasAppIcon": true, "iconFile": "agent-logos/app-swu.png",
       "kind": "marketing",
       "notes": "The fleet marketing repo:  the static catalog at https://simplewithus.com/ and one page per app.  It holds no product code;  each shipped tool lives in its own fleet repo.  Its row exists so lane new can make marketing-site lanes (AFC-297), and it is the reason the handbook records the swu lane prefix.  SWU is a registry key and the Linear team for Simple With Us website work.  Public catalog activity is included in the public-activity allowlist (scripts/public_activity_repos.py); feed builds still verify current GitHub visibility.  Its integration tree is ~/Code/Simple-With-Us, reset by a daemon, so all agent work happens in a lane."
-    },
-    {
-      "repo": "homebrew-tap",
-      "acronym": "HT",
-      "displayName": "Homebrew Tap",
-      "codeDir": "homebrew-tap",
-      "worktreePrefix": "homebrew-tap",
-      "badgeClass": "repo-ht",
-      "hasAppIcon": false,
-      "kind": "infra",
-      "notes": "Homebrew tap for the fleet's Mac apps (the repo's own GitHub description):  it holds the Casks distribution definitions and no product code of its own.  Its row exists so lane new can make tap lanes (AFC-883);  before this row the lane tool refused homebrew-tap outright, the same class of gap the Simple-With-Us row closed for the marketing repo (AFC-310).  HT is a registry key only and Jay may rename it:  no Linear team (file tap work under AFC), no Zulip linkifier (HT#n would link to a repo named HT, so use homebrew-tap#n), no digestColor and no public feed.  Its integration tree is ~/Code/homebrew-tap, on the repo's default branch main (verified from the repo itself).  Known follow-up, an owner step and not part of this row:  the tap repo's own merge automation fails loud until the owner provisions its GitHub App id and key from organisation configuration."
     }
   ],
   "seats": [
@@ -245,6 +234,17 @@
       ],
       "zulipBotEmail": "claude-bot@simplewithus.zulipchat.com",
       "zulipFileCode": "Claude"
+    },
+    {
+      "repo": "homebrew-tap",
+      "acronym": "HT",
+      "displayName": "Homebrew Tap",
+      "codeDir": "homebrew-tap",
+      "worktreePrefix": "homebrew-tap",
+      "badgeClass": "repo-ht",
+      "hasAppIcon": false,
+      "kind": "infra",
+      "notes": "Homebrew tap for the fleet's Mac apps (the repo's own GitHub description):  it holds the Casks distribution definitions and no product code of its own.  Its row exists so lane new can make tap lanes (AFC-883);  before this row the lane tool refused homebrew-tap outright, the same class of gap the Simple-With-Us row closed for the marketing repo (AFC-310).  HT is a registry key only and Jay may rename it:  no Linear team (file tap work under AFC), no Zulip linkifier (HT#n would link to a repo named HT, so use homebrew-tap#n), no digestColor and no public feed.  Its integration tree is ~/Code/homebrew-tap, on the repo's default branch main (verified from the repo itself).  Known follow-up, an owner step and not part of this row:  the tap repo's own merge automation fails loud until the owner provisions its GitHub App id and key from organisation configuration."
     },
     {
       "tag": "MONET",

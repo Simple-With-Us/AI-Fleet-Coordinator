@@ -1496,6 +1496,8 @@ struct OpsOutcome: Equatable {
     /// The unit whose journal a logs answer reads,  when the helper named one in a unit's own
     /// shape:  `fleet-server-status.service` for `fleet-server-status.timer`.
     var logsUnit: String? = nil
+    /// Scope verified against the live helper argv for an inventory-row action.
+    var reviewedServerUnitScope: String? = nil
     /// The resource name a redeploy plan or run gave,  in printable ASCII and at most 120
     /// characters.
     var resourceName: String? = nil
@@ -2210,6 +2212,7 @@ struct OpsAllowlist: Equatable {
         /// The scope a server unit is run in,  `user` or `system`,  when the allowlist says.
         /// The helper acts on a unit in this scope only,  whatever a row says.
         var scope: String? = nil
+        var logsUnit: String? = nil
     }
 
     struct Update: Equatable, Identifiable {
@@ -2253,6 +2256,19 @@ struct OpsAllowlist: Equatable {
         serverUnits.first(where: { $0.name == unit })?.scope
     }
 
+    /// The server helper's journal target for this grant, including configured aliases.
+    func journal(forServerUnit unit: String) -> (scope: String, unit: String)? {
+        let entries = serverUnits.filter { $0.name == unit }
+        guard entries.count == 1, let entry = entries.first, let scope = entry.scope,
+              Self.serverScopes.contains(scope), OpsCommandBuilder.isUnitName(unit) else { return nil }
+        if let logsUnit = entry.logsUnit {
+            guard OpsCommandBuilder.isUnitName(logsUnit) else { return nil }
+            return (scope, logsUnit)
+        }
+        let logsUnit = unit.hasSuffix(".timer") ? String(unit.dropLast(".timer".count)) + ".service" : unit
+        return (scope, logsUnit)
+    }
+
     private func verbs(in entries: [Entry], named name: String) -> [OpsVerb] {
         guard let entry = entries.first(where: { $0.name == name }) else { return [] }
         return OpsVerb.allCases.filter { entry.actions.contains($0.rawValue) }
@@ -2278,8 +2294,8 @@ struct OpsAllowlist: Equatable {
     /// file the server will not accept would only ever fail, and a value the file never
     /// gave is never filled in.  The faults are a list that is not a list of objects, a
     /// LaunchAgent without a string label, a pm2 application without a string name, a unit
-    /// without a string name or with a scope other than `user` or `system`, an update
-    /// without a string name, a string unit ending in `.service` and a scope of those two,
+    /// with an unreadable name, invalid scope, or invalid journal alias, an update with
+    /// an unreadable name, invalid service unit, or invalid scope,
     /// actions that are empty, not a list, or not `start`, `stop` and `restart`, a `mac`,
     /// `server` or `server.coolify` given as something other than an object, and a
     /// `server.coolify.redeploy` or `server.resourcePolicy` given as something other than a
@@ -2323,7 +2339,14 @@ struct OpsAllowlist: Equatable {
                 let scope = item["scope"] as? String, serverScopes.contains(scope),
                 let actions = verbWords(item)
             else { return nil }
-            list.serverUnits.append(Entry(name: unit, actions: actions, scope: scope))
+            let logsUnit: String?
+            if let alias = item["logsUnit"] {
+                guard let name = alias as? String, OpsCommandBuilder.isUnitName(name) else { return nil }
+                logsUnit = name
+            } else {
+                logsUnit = nil
+            }
+            list.serverUnits.append(Entry(name: unit, actions: actions, scope: scope, logsUnit: logsUnit))
         }
         for item in updates {
             guard
@@ -2498,6 +2521,8 @@ final class OpsController: ObservableObject {
         return false
     }
     @Published private(set) var isRechecking = false
+    @Published private(set) var latestFleetCLIUpdateOutcome: OpsOutcome?
+    @Published private(set) var hasPendingFleetCLIUpdate = false
     /// True while the approval question is up,  so every window holds its buttons.
     @Published private(set) var isAsking = false
     /// True when the owner closed the sheet while a plan or a run was still going.  A run
@@ -2534,6 +2559,18 @@ final class OpsController: ObservableObject {
     private var unresolved: (action: OpsAction, at: Date)?
     /// The start Muster is running on its own,  while `runUnattended` has it.
     private var unattendedAction: OpsAction?
+
+    private struct PendingUpdate: Equatable {
+        var action: OpsAction
+        var submitted: OpsOutcome
+        var invocationID: String
+        var baseline: UInt64
+    }
+
+    private var pendingUpdate: PendingUpdate? {
+        didSet { hasPendingFleetCLIUpdate = pendingUpdate != nil }
+    }
+    private static let fleetCLIUpdate = OpsAction.serverUpdate(name: "fleet-cli")
 
     /// How long a run with no answer is remembered when the same action is planned again.
     static let unresolvedMemory: TimeInterval = 60 * 60
@@ -2597,7 +2634,7 @@ final class OpsController: ObservableObject {
 
     /// True while a new plan would be refused:  an action is in hand,  or Muster is running
     /// a start of its own.  The buttons that ask for a plan hold while this is true.
-    var refusesNewPlan: Bool { isPresenting || isRunningUnattended }
+    var refusesNewPlan: Bool { isPresenting || isRunningUnattended || isRechecking }
 
     /// True while the sheet should be on screen.
     var isSheetShown: Bool { phase != .idle && !isSheetHidden }
@@ -2633,36 +2670,56 @@ final class OpsController: ObservableObject {
     }
 
     var canRecheckUpdate: Bool {
-        guard case .finished(.serverUpdate(let name), let outcome) = phase else { return false }
-        return name == "fleet-cli" && outcome.kind == .submitted && outcome.invocationID != nil
-            && outcome.baselineStartMonotonic != nil && outcome.executionState != "expired"
+        guard pendingUpdate != nil, task == nil, !isRunningUnattended else { return false }
+        switch phase {
+        case .idle, .finished(.serverUpdate("fleet-cli"), _): return true
+        default: return false
+        }
     }
 
-    /// A receipt read has no approval or write path and may be closed while pending.
-    ///
-    /// A recheck that settles the update adds a row to this Mac's log that names the same
-    /// service invocation,  so the submitted row does not stay the last word.
+    var canRecheckUpdateInSheet: Bool {
+        guard case .finished(.serverUpdate("fleet-cli"), _) = phase else { return false }
+        return canRecheckUpdate || isRechecking
+    }
+
+    /// Observe the exact submitted invocation, even after its sheet has been closed.
     func recheckSubmittedUpdate() {
-        guard canRecheckUpdate, task == nil,
-              case .finished(let action, let previous) = phase,
-              case .serverUpdate(let name) = action, let invocationID = previous.invocationID,
-              let baseline = previous.baselineStartMonotonic else { return }
+        guard canRecheckUpdate, let pending = pendingUpdate else { return }
         isRechecking = true
         notice = nil
         let reader = OpsUpdateReceiptReader(runner: runner, makeBuilder: makeBuilder)
         task = Task { [weak self] in
-            guard !Task.isCancelled else { return }
-            let outcome = await reader.read(name: name, invocationID: invocationID, baselineStartMonotonic: baseline)
-            guard !Task.isCancelled, let self else { return }
-            self.phase = .finished(action, outcome)
-            self.isRechecking = false
-            self.task = nil
-            if outcome.kind != .submitted {
-                self.record(action, result: outcome.kind.rawValue, runID: OpsController.makeRunID(),
+            let outcome = await reader.read(name: "fleet-cli", invocationID: pending.invocationID,
+                                            baselineStartMonotonic: pending.baseline)
+            guard let self else { return }
+            defer {
+                self.task = nil
+                self.isRechecking = false
+            }
+            guard self.pendingUpdate == pending else { return }
+            if case .finished(let action, _) = self.phase, action == pending.action {
+                self.phase = .finished(action, outcome)
+            }
+            self.latestFleetCLIUpdateOutcome = outcome
+            let expired = outcome.executionState == "expired"
+            if outcome.kind != .submitted || expired {
+                self.pendingUpdate = nil
+                self.record(pending.action, result: expired ? "expired" : outcome.kind.rawValue,
+                            runID: OpsController.makeRunID(),
                             outcome: outcome, extra: ["recheck": "true"])
-                self.lastCompletedAction = action
+                self.lastCompletedAction = pending.action
                 self.completedRuns += 1
             }
+        }
+    }
+
+    private func rememberFleetCLIUpdate(_ action: OpsAction, _ outcome: OpsOutcome) {
+        guard action == Self.fleetCLIUpdate else { return }
+        latestFleetCLIUpdateOutcome = outcome
+        if outcome.kind == .submitted, let invocationID = outcome.invocationID,
+           let baseline = outcome.baselineStartMonotonic, outcome.executionState != "expired" {
+            pendingUpdate = PendingUpdate(action: action, submitted: outcome, invocationID: invocationID,
+                                          baseline: baseline)
         }
     }
 
@@ -2671,7 +2728,7 @@ final class OpsController: ObservableObject {
     /// One action at a time:  a plan asked for while another action is planned,  waiting
     /// for review or running is refused,  and the one already there is left alone and shown.
     @discardableResult
-    func plan(_ action: OpsAction) -> Bool {
+    func plan(_ action: OpsAction, expectedServerUnitScope: String? = nil) -> Bool {
         switch phase {
         case .idle, .finished, .failed:
             break
@@ -2683,14 +2740,14 @@ final class OpsController: ObservableObject {
         // No sheet is up to show a refusal here,  so none is noted:  it would only surface
         // later,  under some other plan.  The buttons hold on `refusesNewPlan` instead.
         guard !isRunningUnattended else { return false }
-        guard task == nil else { return false }
+        guard task == nil, action != Self.fleetCLIUpdate || pendingUpdate == nil else { return false }
         notice = nil
         abandonPlan = false
         isSheetHidden = false
         clearUnitState()
         phase = .planning(action)
         task = Task { [weak self] in
-            await self?.runPlan(action)
+            await self?.runPlan(action, expectedServerUnitScope: expectedServerUnitScope)
         }
         return true
     }
@@ -2827,14 +2884,6 @@ final class OpsController: ObservableObject {
     /// hides it,  and it comes back with its result.  A plan being read is given up,  since
     /// it changes nothing.
     func dismiss() {
-        if isRechecking {
-            task?.cancel()
-            task = nil
-            isRechecking = false
-            phase = .idle
-            notice = nil
-            return
-        }
         guard !isAsking else { return }
         switch phase {
         case .planning:
@@ -2852,9 +2901,9 @@ final class OpsController: ObservableObject {
         }
     }
 
-    private func runPlan(_ action: OpsAction) async {
+    private func runPlan(_ action: OpsAction, expectedServerUnitScope: String?) async {
         defer { task = nil }
-        let outcome: OpsOutcome
+        var outcome: OpsOutcome
         do {
             outcome = try await execute(action, mode: .plan)
         } catch {
@@ -2864,6 +2913,10 @@ final class OpsController: ObservableObject {
         }
         if abandonPlan { return endAbandonedPlan() }
         if outcome.isSuccess(for: .plan) {
+            if let problem = bindServerUnitPlan(&outcome, to: action, expectedScope: expectedServerUnitScope) {
+                phase = .failed(action, problem)
+                return
+            }
             phase = .review(action, outcome)
             notice = unresolvedWarning(for: action)
         } else {
@@ -2892,7 +2945,7 @@ final class OpsController: ObservableObject {
             // The plan is read again after the owner said yes.  A second plan that was
             // refused or failed is shown with its own words,  and a plan that changed in
             // between is shown again instead of being run.
-            let fresh: OpsOutcome
+            var fresh: OpsOutcome
             do {
                 fresh = try await execute(action, mode: .plan)
             } catch {
@@ -2903,6 +2956,11 @@ final class OpsController: ObservableObject {
             guard fresh.isSuccess(for: .plan) else {
                 phase = .finished(action, fresh)
                 notice = "Nothing ran:\(ServerStatusCopy.sentenceGap)the plan read again after the approval did not succeed."
+                return
+            }
+            if let problem = bindServerUnitPlan(&fresh, to: action,
+                                                  expectedScope: reviewed.reviewedServerUnitScope, reviewed: reviewed) {
+                phase = .failed(action, problem)
                 return
             }
             guard
@@ -2946,6 +3004,7 @@ final class OpsController: ObservableObject {
             }
             phase = .finished(action, outcome)
             record(action, result: outcome.kind.rawValue, runID: runID, outcome: outcome)
+            rememberFleetCLIUpdate(action, outcome)
             remember(action, outcome)
         } catch {
             // A helper that could not be started ran nothing,  and its row says so.
@@ -2961,6 +3020,7 @@ final class OpsController: ObservableObject {
                                          runNotKnown: true)
                 phase = .finished(action, outcome)
                 record(action, result: outcome.kind.rawValue, runID: runID)
+                rememberFleetCLIUpdate(action, outcome)
                 remember(action, outcome)
             } else {
                 phase = .failed(action, error.localizedDescription)
@@ -2975,6 +3035,58 @@ final class OpsController: ObservableObject {
         // report the plan was made from.
         if started, readsUnitStateAfterRun, case .serverUnit(_, let unit) = action {
             readUnitState(unit)
+        }
+    }
+
+    private static let serverUnitScopeMismatch = ApplyCopy.join(
+        "The server did not confirm the unit scope shown in the inventory.",
+        "Refresh the inventory before trying again."
+    )
+
+    private static let serverJournalMismatch = ApplyCopy.join(
+        "Muster could not verify the journal for the selected unit.",
+        "Check Fleet Checkout in Settings → Folders, then refresh Server Status."
+    )
+
+    /// Journal actions use the current local grant and keep the binding reviewed by the owner.
+    private func bindServerUnitPlan(
+        _ plan: inout OpsOutcome, to action: OpsAction, expectedScope: String?, reviewed: OpsOutcome? = nil
+    ) -> String? {
+        if case .logs(let unit) = action {
+            guard let journal = readAllowlist()?.journal(forServerUnit: unit),
+                  expectedScope == nil || expectedScope == journal.scope,
+                  Self.matchesServerUnitScope(journal.scope, action: action, plan: plan, expectedLogsUnit: journal.unit)
+            else { return Self.serverJournalMismatch }
+            if let reviewed,
+               reviewed.reviewedServerUnitScope != journal.scope || reviewed.logsUnit != journal.unit {
+                return Self.serverJournalMismatch
+            }
+            plan.reviewedServerUnitScope = journal.scope
+        } else if let expectedScope {
+            guard Self.matchesServerUnitScope(expectedScope, action: action, plan: plan)
+            else { return Self.serverUnitScopeMismatch }
+            plan.reviewedServerUnitScope = expectedScope
+        }
+        return nil
+    }
+
+    private static func matchesServerUnitScope(
+        _ scope: String, action: OpsAction, plan: OpsOutcome, expectedLogsUnit: String? = nil
+    ) -> Bool {
+        guard scope == "user" || scope == "system", plan.commands.count == 1,
+              let command = plan.commands.first, let executable = command.first else { return false }
+        let arguments = Array(command.dropFirst())
+        let scopeFlags = scope == "user" ? ["--user"] : []
+        switch action {
+        case .serverUnit(let verb, let unit):
+            return ["/usr/bin/systemctl", "/bin/systemctl", "systemctl"].contains(executable)
+                && arguments == scopeFlags + [verb.rawValue, unit]
+        case .logs:
+            guard ["/usr/bin/journalctl", "/bin/journalctl", "journalctl"].contains(executable),
+                  let expectedLogsUnit, plan.logsUnit == expectedLogsUnit else { return false }
+            return arguments == scopeFlags + ["-u", expectedLogsUnit, "-n", "200", "--no-pager"]
+        default:
+            return false
         }
     }
 

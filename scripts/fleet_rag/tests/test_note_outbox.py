@@ -570,3 +570,178 @@ class StuckRecordTests(unittest.TestCase):
             with self.assertRaises(box.DeliveryError) as raised:
                 box.prepare_document(document())
         self.assertEqual((raised.exception.category, raised.exception.code), ('retryable', 'note-secret-gate-unavailable'))
+
+
+class EndlessRetryTests(unittest.TestCase):
+    """AFC-942:  a record nothing can change stops retrying until the note itself changes."""
+
+    setUp = OutboxTests.setUp
+    pending = OutboxTests.pending
+
+    ID = 'note/ABC/ICNote/p1'
+
+    def current(self, **fields):
+        base = {'id': 'x-coredata://ABC/ICNote/p1', 'name': 'Note', 'text': 'A durable operational note body.', 'modified': '2026-12-02T01:00:00', 'revision': 'r1'}
+        return dict(base, **fields)
+
+    def _deliver(self, reader):
+        queued = box.enqueue_id(self.ID, root=self.root, now=100)
+        with mock.patch.object(note_upsert.core, 'load_config', return_value={'fixture': True}):
+            box.drain(lambda record: note_upsert.deliver_queued_note(record, root=self.root, read_current=reader), root=self.root, now=100)
+        return queued
+
+    def assertParked(self, queued, code):
+        record = self.pending(queued)
+        self.assertEqual((record['delivery_state'], record['failure_code']), ('permanent', code))
+        again = mock.Mock(return_value=True)
+        box.drain(again, root=self.root, now=10 ** 10)
+        again.assert_not_called()
+
+    def test_read_names_a_too_large_note_and_keeps_a_mid_read_edit_retryable(self):
+        from fleet_rag import notes_export
+        big = notes_export.NotesUnavailable('osascript error: execution error: coding-note-too-large (-2700)')
+        with mock.patch.object(notes_export, '_osascript', side_effect=big):
+            with self.assertRaisesRegex(notes_export.NotesUnavailable, '^coding-note-too-large$'):
+                notes_export.read_current_coding_note(self.ID)
+        edited = notes_export.NotesUnavailable('osascript error: execution error: coding-note-changed (-2700)')
+        with mock.patch.object(notes_export, '_osascript', side_effect=edited):
+            with self.assertRaisesRegex(notes_export.NotesUnavailable, '^coding-note-read-unavailable$'):
+                notes_export.read_current_coding_note(self.ID)
+
+    def test_a_note_that_grows_too_large_after_the_write_stays_pending(self):
+        from fleet_rag import ingest, notes_export
+        from fleet_rag.tests.test_ingest import FakeQdrant
+
+        class Receiver(FakeQdrant):
+            def retrieve(self, point_id, **kwargs):
+                point = self.points.get(point_id)
+                return {'id': point_id, 'payload': point['payload']} if point else None
+
+        reader = mock.Mock(side_effect=[self.current(), notes_export.NotesUnavailable('coding-note-too-large')])
+        queued = box.enqueue_id(self.ID, root=self.root, now=100)
+        with tempfile.TemporaryDirectory() as temporary:
+            with mock.patch.object(note_upsert, 'STATE_PATH', Path(temporary) / 'state.json'), \
+                    mock.patch.object(note_upsert.core, 'load_config', return_value={'fixture': True}), \
+                    mock.patch.object(note_upsert.core, 'Qdrant', return_value=Receiver()), \
+                    mock.patch.object(box, 'prepare_document', side_effect=lambda doc: asdict(doc)), \
+                    mock.patch.object(ingest, 'embed', side_effect=lambda cfg, texts: [[0.1] * 4 for _ in texts]), \
+                    mock.patch.object(ingest, 'gitleaks_gate', return_value=set()), \
+                    mock.patch.object(ingest, 'EMBED_RATE', 1e9):
+                result = box.drain(lambda record: note_upsert.deliver_queued_note(record, root=self.root, read_current=reader), root=self.root, now=100)
+        self.assertEqual((result['verified'], result['pending'], result['retryable']), (0, 1, 1))
+        self.assertEqual(reader.call_count, 2)
+        record = self.pending(queued)
+        self.assertEqual((record['delivery_state'], record['failure_code']), ('retryable', 'note-too-large'))
+
+    def test_too_large_read_is_parked(self):
+        from fleet_rag import notes_export
+        self.assertParked(self._deliver(mock.Mock(side_effect=notes_export.NotesUnavailable('coding-note-too-large'))), 'note-too-large')
+
+    def test_invalid_read_is_parked(self):
+        from fleet_rag import notes_export
+        self.assertParked(self._deliver(mock.Mock(side_effect=notes_export.NotesUnavailable('coding-note-read-invalid'))), 'provider-contract-invalid')
+
+    def test_other_read_failures_stay_retryable(self):
+        from fleet_rag import notes_export
+        queued = self._deliver(mock.Mock(side_effect=notes_export.NotesUnavailable('coding-note-read-unavailable')))
+        self.assertNotEqual(self.pending(queued).get('delivery_state'), 'permanent')
+
+    def test_over_size_prepared_body_is_parked(self):
+        from simple_tools import secretscan
+        with mock.patch.object(secretscan, 'scan', return_value=None), mock.patch.object(box, 'MAX_BODY', 5):
+            queued = self._deliver(lambda _id: self.current())
+        self.assertParked(queued, 'note-too-large')
+
+    def test_wrong_source_is_parked(self):
+        from simple_tools import secretscan
+        doc = asdict(document())
+        doc['source'] = 'other'
+        with mock.patch.object(secretscan, 'scan', return_value=None):
+            with self.assertRaises(box.DeliveryError) as raised:
+                box.prepare_document(sources.Doc(**doc))
+        self.assertEqual((raised.exception.category, raised.exception.code), ('permanent', 'provider-contract-invalid'))
+
+    def test_empty_title_and_body_is_parked(self):
+        self.assertParked(self._deliver(lambda _id: self.current(name=' ', text='')), 'note-empty')
+
+    def test_a_parked_too_large_note_is_queued_again_when_its_metadata_changes(self):
+        from fleet_rag import notes_export
+        row = {'id': 'x-coredata://ABC/ICNote/p1', 'name': 'Title', 'modified': 'first', 'created': 'original'}
+        box.reconcile_coding(root=self.root, metadata_reader=lambda: [row])
+        self.assertEqual(box.reconcile_coding(root=self.root, metadata_reader=lambda: [dict(row, modified='second')])['queued'], 1)
+        record_path = next(p for p in self.root.glob('*.json') if p.name != 'coding-metadata.json')
+        reader = mock.Mock(side_effect=notes_export.NotesUnavailable('coding-note-too-large'))
+        with mock.patch.object(note_upsert.core, 'load_config', return_value={'fixture': True}):
+            box.drain(lambda record: note_upsert.deliver_queued_note(record, root=self.root, read_current=reader), root=self.root, now=100)
+        self.assertEqual(json.loads(record_path.read_text())['delivery_state'], 'permanent')
+        again = box.reconcile_coding(root=self.root, metadata_reader=lambda: [dict(row, modified='third')])
+        self.assertEqual(again['queued'], 1)
+        requeued = json.loads(record_path.read_text())
+        self.assertNotIn('delivery_state', requeued)
+        self.assertNotIn('failure_code', requeued)
+        delivered = mock.Mock(return_value=True)
+        self.assertEqual(box.drain(delivered, root=self.root, now=10 ** 6)['verified'], 1)
+        delivered.assert_called_once()
+
+    def test_an_in_progress_attempt_drops_the_cause_an_earlier_one_left(self):
+        queued = box.enqueue_id(self.ID, root=self.root, now=100)
+        box.drain(mock.Mock(side_effect=box.DeliveryError('retryable', 'delivery-http-retryable')), root=self.root, now=100)
+        box.drain(mock.Mock(side_effect=box.DeliveryInProgress()), root=self.root, now=10 ** 6)
+        record = self.pending(queued)
+        self.assertNotIn('failure_code', record)
+        self.assertNotIn('delivery_state', record)
+        self.assertEqual((record['attempts'], record['next_attempt']), (1, 0))
+
+    def test_an_undelivered_attempt_drops_the_cause_an_earlier_one_left(self):
+        queued = box.enqueue_id(self.ID, root=self.root, now=100)
+        box.drain(mock.Mock(side_effect=box.DeliveryError('retryable', 'delivery-http-retryable')), root=self.root, now=100)
+        self.assertEqual(self.pending(queued)['failure_code'], 'delivery-http-retryable')
+        box.drain(mock.Mock(return_value=False), root=self.root, now=10 ** 6)
+        record = self.pending(queued)
+        self.assertNotIn('failure_code', record)
+        self.assertNotIn('delivery_state', record)
+        self.assertEqual(record['attempts'], 2)
+
+    def test_new_codes_carry_only_the_code(self):
+        for code in ('note-too-large', 'note-empty'):
+            error = box.DeliveryError('permanent', code)
+            self.assertEqual((str(error), error.code), (code, code))
+
+
+class DuplicateNoteTests(unittest.TestCase):
+    """AFC-942:  two notes with the same title and body share one recall point, and both deliver."""
+
+    setUp = OutboxTests.setUp
+
+    def test_identical_notes_both_verify_and_keep_the_shared_point(self):
+        from fleet_rag import ingest
+        from fleet_rag.tests.test_ingest import FakeQdrant
+
+        class Receiver(FakeQdrant):
+            def retrieve(self, point_id, **kwargs):
+                point = self.points.get(point_id)
+                return {'id': point_id, 'payload': point['payload']} if point else None
+
+        qd = Receiver()
+        notes = {'note/ABC/ICNote/' + name: {'id': 'x-coredata://ABC/ICNote/' + name, 'name': 'Untitled', 'text': '', 'modified': '', 'revision': 'r1'} for name in ('p1', 'p2')}
+        with tempfile.TemporaryDirectory() as temporary:
+            state = Path(temporary) / 'state.json'
+            with mock.patch.object(note_upsert, 'STATE_PATH', state), \
+                    mock.patch.object(note_upsert.core, 'load_config', return_value={'fixture': True}), \
+                    mock.patch.object(note_upsert.core, 'Qdrant', return_value=qd), \
+                    mock.patch.object(box, 'prepare_document', side_effect=lambda doc: asdict(doc)), \
+                    mock.patch.object(ingest, 'embed', side_effect=lambda cfg, texts: [[0.1] * 4 for _ in texts]), \
+                    mock.patch.object(ingest, 'gitleaks_gate', return_value=set()), \
+                    mock.patch.object(ingest, 'EMBED_RATE', 1e9):
+                deliver = lambda record: note_upsert.deliver_queued_note(record, root=self.root, read_current=lambda doc_id: dict(notes[doc_id]))
+                for doc_id in notes:
+                    box.enqueue_id(doc_id, root=self.root, now=100)
+                    self.assertEqual(box.drain(deliver, root=self.root, now=100, only_key=box._key(doc_id))['verified'], 1)
+                # Redelivering the first takes the shared point back and still verifies.
+                box.enqueue_id('note/ABC/ICNote/p1', root=self.root, now=100)
+                self.assertEqual(box.drain(deliver, root=self.root, now=100)['verified'], 1)
+            stored = json.loads(state.read_text())
+        self.assertEqual(len(qd.points), 1)
+        (point_id, point), = qd.points.items()
+        self.assertEqual(point['payload']['doc_id'], 'note/ABC/ICNote/p1')
+        self.assertEqual([stored[doc_id]['chunk_ids'] for doc_id in notes], [[point_id], [point_id]])

@@ -59,6 +59,49 @@ enum WorkerHealthState: String {
     }
 }
 
+/// The point at which the Mac collector stopped before it could obtain health data.
+enum WorkerHealthCheckIssue: Equatable {
+    case signingKeyUnavailable
+    case noResponse
+    case routeMissingOrRefused
+    case httpStatus(Int)
+    case unspecified
+
+    init(errorCode: String?) {
+        switch errorCode {
+        case "no_key": self = .signingKeyUnavailable
+        case "no_answer": self = .noResponse
+        case "not_configured_or_refused": self = .routeMissingOrRefused
+        case let code? where code.hasPrefix("http_"):
+            if let status = Int(code.dropFirst(5)), (100...599).contains(status) {
+                self = .httpStatus(status)
+            } else {
+                self = .unspecified
+            }
+        default: self = .unspecified
+        }
+    }
+
+    var title: String {
+        self == .signingKeyUnavailable ? "Worker Health Not Checked" : "Worker Health Unavailable"
+    }
+
+    var detail: String {
+        switch self {
+        case .signingKeyUnavailable:
+            return "The Mac collector needs access to its signing key before it can make a request."
+        case .noResponse:
+            return "The Worker did not answer the last request."
+        case .routeMissingOrRefused:
+            return "The Worker refused the request or its health route is unavailable."
+        case .httpStatus(let status):
+            return "The Worker returned HTTP \(status) without a usable health report."
+        case .unspecified:
+            return "The collector returned no usable health data or recognized reason."
+        }
+    }
+}
+
 // MARK: - The rows
 
 /// One seat's Linear token,  as the Worker described it.
@@ -170,8 +213,7 @@ struct WorkerHealthReading {
     var problem: String?
     /// Whether the collector reached the Worker.
     var reachable: Bool = false
-    /// Why the collector could not reach the Worker,  in the app's own words.
-    var unreachableReason: String?
+    var checkIssue: WorkerHealthCheckIssue?
     /// The Worker's worst seat state.
     var worst: WorkerHealthState = .unknown
     /// Whether the Worker's credential bundle is valid,  when it said.
@@ -193,24 +235,6 @@ enum WorkerHealthReportReader {
             .appendingPathComponent("state", isDirectory: true)
             .appendingPathComponent("fleet-tools", isDirectory: true)
             .appendingPathComponent("worker-health.json", isDirectory: false)
-    }
-
-    /// The collector's fixed codes,  in words.
-    ///
-    /// A code this app does not know is shown as it is,  because it is a fixed code and
-    /// never upstream text.
-    static func describe(errorCode: String?) -> String {
-        guard let code = errorCode, !code.isEmpty else { return "the collector did not say why" }
-        switch code {
-        case "no_key": return "the signing key could not be read on this Mac"
-        case "no_answer": return "the Worker did not answer"
-        case "not_configured_or_refused": return "the Worker refused the request or has no health route"
-        default:
-            if code.hasPrefix("http_") {
-                return "the Worker answered HTTP \(code.dropFirst(5))"
-            }
-            return code
-        }
     }
 
     /// Read the file at a path and say what it means.
@@ -273,7 +297,7 @@ enum WorkerHealthReportReader {
             // An unreachable Worker's seats are not a reading:  the collector writes none,
             // and any it did write would be observations that were never made.
             reading.worst = .unknown
-            reading.unreachableReason = describe(errorCode: report.error)
+            reading.checkIssue = WorkerHealthCheckIssue(errorCode: report.error)
         }
         reading.state = overall(of: reading)
         return reading

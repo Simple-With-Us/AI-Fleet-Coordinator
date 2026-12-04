@@ -33,8 +33,8 @@ final class FleetViewStoreTests: XCTestCase {
         let loader = FleetViewStore.Loader(
             loadView: { try await script.load() },
             readTools: { FleetToolsReading() },
-            readRegistry: { checkout, _, _ in
-                script.recordRegistry(root: checkout)
+            readRegistry: { checkout, envelope, _ in
+                if envelope != nil { script.recordRegistry(root: checkout) }
                 return FleetRegistrySummary(zulipChannel: "from-the-registry")
             },
             locateRoot: { root }
@@ -84,7 +84,8 @@ final class FleetViewStoreTests: XCTestCase {
         let loader = FleetViewStore.Loader(
             loadView: { try await script.load() },
             readTools: { FleetToolsReading() },
-            readRegistry: { checkout, _, _ in
+            readRegistry: { checkout, envelope, _ in
+                guard envelope != nil else { return FleetRegistrySummary() }
                 script.recordRegistry(root: checkout)
                 // The older checkout's rows take longer,  so its read lands after the newer one.
                 if checkout == older {
@@ -192,6 +193,36 @@ final class FleetViewStoreTests: XCTestCase {
         clock.advance(by: 51)
         await store.refreshIfOlder(than: 60)
         XCTAssertEqual(script.loads, 2, "a return after the window did not read")
+    }
+
+    func test_a_different_checkout_does_not_reuse_a_recent_result_or_failure() async throws {
+        let script = FleetViewLoadScript(envelope: try envelope())
+        let store = makeStore(script: script)
+        let second = URL(fileURLWithPath: "/tmp/afc-second")
+        let third = URL(fileURLWithPath: "/tmp/afc-third")
+
+        await store.refreshIfOlder(than: 60)
+        script.fails = true
+        await store.refreshIfOlder(than: 60, engineRoot: second)
+        XCTAssertNil(store.envelope)
+        XCTAssertTrue(store.failed)
+
+        script.fails = false
+        await store.refreshIfOlder(than: 60, engineRoot: third)
+        XCTAssertEqual(script.loads, 3)
+        XCTAssertEqual(script.registryRoots.last, third)
+        XCTAssertFalse(store.failed)
+    }
+
+    func test_a_backwards_clock_does_not_keep_an_old_read_fresh() async throws {
+        let script = FleetViewLoadScript(envelope: try envelope())
+        let clock = FleetViewStoreClock()
+        let store = makeStore(script: script, clock: clock)
+        await store.refresh()
+
+        clock.advance(by: -120)
+        await store.refreshIfOlder(than: 60)
+        XCTAssertEqual(script.loads, 2)
     }
 
     /// A return to a page that failed reads again:  a failure is nothing worth keeping.  But

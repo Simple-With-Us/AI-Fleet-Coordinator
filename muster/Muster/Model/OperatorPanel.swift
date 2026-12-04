@@ -397,6 +397,12 @@ struct OperatorWakesDocument: Decodable, Equatable {
     /// Seats whose wake record could not be read.
     let unreadable: [String]
 
+    var hasCompleteCoverage: Bool { truncated == false && unreadable.isEmpty }
+    var hasMissingRecentCounts: Bool { seats.contains { $0.recentTotal == nil } }
+    var hasMissingQueueCounts: Bool {
+        seats.contains { $0.heldBack?.count == nil || $0.ownerQueue?.pending == nil }
+    }
+
     enum CodingKeys: String, CodingKey {
         case schema, instance, totals, truncated, seats, unreadable
         case generatedAtText = "generated_at"
@@ -855,6 +861,13 @@ struct OperatorWakeSeatGroup: Equatable, Identifiable {
 }
 
 struct OperatorWakesTable: Equatable {
+    enum EmptyState: Equatable {
+        case noWakes
+        case noMatches
+        case noRowsLoaded
+        case incomplete
+    }
+
     let rows: [OperatorWakeLine]
     let moreCount: Int
     /// Held back and waiting for the owner, shown only when either is not zero.
@@ -864,6 +877,7 @@ struct OperatorWakesTable: Equatable {
     var loadedMoreCount: Int = 0
     var unloadedServerCount: Int = 0
     var seatGroups: [OperatorWakeSeatGroup] = []
+    var emptyState: EmptyState? = nil
 }
 
 /// Everything the Operator panel says, computed from the readings and a clock, so each card,
@@ -1006,7 +1020,7 @@ enum OperatorPanelPresentation {
             lines.append("The router's own state is not in what the server reports.")
         }
         let total = document.totals?.recent
-        let isFloor = !document.unreadable.isEmpty || document.truncated == true
+        let isFloor = !document.hasCompleteCoverage || document.hasMissingRecentCounts
         if let total {
             let words = OperatorPanelText.counted(total, "wake", "wakes")
             lines.append(isFloor ? "At least \(words) in the last 24 hours." : "\(words) in the last 24 hours.")
@@ -1345,6 +1359,20 @@ enum OperatorPanelPresentation {
         return parts.isEmpty ? OperatorPanelText.none : parts.joined(separator: ", ")
     }
 
+    static func queueEmptyMessage(_ document: OperatorWakesDocument) -> String {
+        if (document.totals?.heldBack ?? 0) > 0 || (document.totals?.ownerQueue ?? 0) > 0
+            || document.seats.contains(where: { seat in
+                seat.heldBack?.rows.isEmpty == false || seat.ownerQueue?.rows.isEmpty == false
+            }) {
+            return "The server reported queued items without per-seat counts."
+        }
+        if document.hasCompleteCoverage, !document.hasMissingQueueCounts,
+           document.totals?.heldBack == 0, document.totals?.ownerQueue == 0 {
+            return "No seat has wakes held back or notes waiting for you."
+        }
+        return "Queue records are incomplete, so the totals are unknown."
+    }
+
     static func wakesTable(
         _ document: OperatorWakesDocument,
         now: Date,
@@ -1431,6 +1459,18 @@ enum OperatorPanelPresentation {
         let unloaded = max(0, counted - ordered.count)
         let isUnfiltered = (filter == .all) && needle.isEmpty
         let more = isUnfiltered ? max(0, max(counted, ordered.count) - rows.count) : loadedMore
+        let emptyState: OperatorWakesTable.EmptyState?
+        if !matchingItems.isEmpty {
+            emptyState = nil
+        } else if !ordered.isEmpty {
+            emptyState = .noMatches
+        } else if unloaded > 0 || document.seats.contains(where: { ($0.recentTotal ?? 0) > 0 }) {
+            emptyState = .noRowsLoaded
+        } else if !document.hasCompleteCoverage || document.hasMissingRecentCounts || document.totals?.recent != 0 {
+            emptyState = .incomplete
+        } else {
+            emptyState = .noWakes
+        }
 
         var summaryParts: [String] = []
         if let held = document.totals?.heldBack, held > 0 {
@@ -1447,6 +1487,9 @@ enum OperatorPanelPresentation {
         if document.truncated == true {
             notes.append("The server lists only some seats, so the counts here are a floor.")
         }
+        if document.hasMissingRecentCounts {
+            notes.append("Some seat wake counts were not reported.")
+        }
         return OperatorWakesTable(
             rows: rows,
             moreCount: more,
@@ -1455,7 +1498,8 @@ enum OperatorPanelPresentation {
             totalLoadedCount: matchingItems.count,
             loadedMoreCount: loadedMore,
             unloadedServerCount: unloaded,
-            seatGroups: seatGroups
+            seatGroups: seatGroups,
+            emptyState: emptyState
         )
     }
 

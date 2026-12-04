@@ -28,6 +28,24 @@ final class FleetAdminTests: XCTestCase {
         XCTAssertFalse(admin.entries.contains { $0.id == "grok-acp" })
     }
 
+    func testAMissingServerLaunchAgentAllowsOnlyStopWhileTheServerAnswers() async throws {
+        let server = FleetAdminServer()
+        let admin = makeAdmin(commands: FleetAdminCommands(), server: server,
+                              wrapperInstalled: true, serverAgentInstalled: false)
+        await waitForTheFleet(admin)
+
+        let running = try XCTUnwrap(admin.entries.first { $0.id == FleetServiceRegistry.server.id })
+        XCTAssertEqual(running.state, .running)
+        XCTAssertEqual(running.availableActions, [.stop])
+
+        server.requestStop()
+        server.closePort(forLooks: 100)
+        await admin.refresh()
+        let absent = try XCTUnwrap(admin.entries.first { $0.id == FleetServiceRegistry.server.id })
+        XCTAssertEqual(absent.state, .notInstalled)
+        XCTAssertTrue(absent.availableActions.isEmpty)
+    }
+
     /// The read shells out to launchctl and opens a socket,  so it cannot run on the
     /// main thread:  the menu has to stay alive while they answer.
     func testTheLaunchctlReadDoesNotHappenOnTheMainThread() async {
@@ -683,6 +701,7 @@ final class FleetAdminTests: XCTestCase {
                             server: FleetAdminServer,
                             refreshInterval: TimeInterval? = nil,
                             wrapperInstalled: Bool = false,
+                            serverAgentInstalled: Bool = true,
                             stopWait: ServerPortWait = .stop,
                             startWait: ServerPortWait = ServerPortWait(attempts: 8, interval: 0),
                             ownerStopStore: OwnerStopStoring? = nil,
@@ -694,7 +713,8 @@ final class FleetAdminTests: XCTestCase {
             .appendingPathComponent("fleet-admin-tests-\(UUID().uuidString)", isDirectory: true)
         let agents = home.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
         try? FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
-        for label in ["app.botfleet.server", "app.botfleet.companion"] {
+        let labels = serverAgentInstalled ? ["app.botfleet.server", "app.botfleet.companion"] : ["app.botfleet.companion"]
+        for label in labels {
             FileManager.default.createFile(atPath: agents.appendingPathComponent("\(label).plist").path,
                                            contents: Data("<plist/>".utf8))
         }

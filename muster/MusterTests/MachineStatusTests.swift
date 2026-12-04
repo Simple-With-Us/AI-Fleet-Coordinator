@@ -25,8 +25,8 @@ final class MachineStatusTests: XCTestCase {
     // MARK: - The fixtures
 
     private static let unitLines = [
-        #"{"unit":"fleet-server-status.timer","scope":"user","activeState":"active","subState":"waiting","controllable":true}"#,
-        #"{"unit":"fleet-cli-git-update.timer","scope":"system","activeState":"active","subState":"waiting","controllable":true}"#,
+        #"{"unit":"fleet-server-status.timer","scope":"user","activeState":"active","subState":"waiting","controllable":true,"actions":["start","stop","restart","logs"]}"#,
+        #"{"unit":"fleet-cli-git-update.timer","scope":"system","activeState":"active","subState":"waiting","controllable":true,"actions":["start","stop","restart","logs"]}"#,
     ]
 
     private static let healthyMetrics =
@@ -107,8 +107,8 @@ final class MachineStatusTests: XCTestCase {
             OpsAllowlist.Entry(name: $0, actions: ["start", "stop", "restart"])
         },
         serverUnits: [
-            OpsAllowlist.Entry(name: "fleet-server-status.timer", actions: ["start", "stop", "restart"]),
-            OpsAllowlist.Entry(name: "fleet-cli-git-update.timer", actions: ["start", "stop", "restart"]),
+            OpsAllowlist.Entry(name: "fleet-server-status.timer", actions: ["start", "stop", "restart"], scope: "user"),
+            OpsAllowlist.Entry(name: "fleet-cli-git-update.timer", actions: ["start", "stop", "restart"], scope: "system"),
         ]
     )
 
@@ -135,6 +135,7 @@ final class MachineStatusTests: XCTestCase {
         unprovenCells: [DriftRedCell] = [],
         lastRunWasTrusted: Bool? = true,
         transitions: [DriftTransition] = [],
+        seatCheckedAt: Date? = nil,
         status: ServerStatusReading?,
         tools: FleetToolsReading?,
         asked: ServerAskResult? = nil,
@@ -150,6 +151,7 @@ final class MachineStatusTests: XCTestCase {
             unprovenCells: unprovenCells,
             lastRunWasTrusted: lastRunWasTrusted,
             transitions: transitions,
+            seatCheckedAt: seatCheckedAt,
             status: status,
             tools: tools,
             asked: asked,
@@ -181,6 +183,8 @@ final class MachineStatusTests: XCTestCase {
         let menu = MachineMenu(try healthyMenu())
         let appRows = (0..<17).map { "    run\($0):  running" }.joined(separator: "\n")
         let expected = """
+        Open Muster
+        ----------
         The Mac
         Checked at 2:46 PM
         Core Services On The Mac:  7 running, 0 stopped, 1 not installed, 1 retired
@@ -210,10 +214,8 @@ final class MachineStatusTests: XCTestCase {
         Platform Bridges On The Mac:  0 running, 2 stopped
             Antigravity ACP:  stopped
                 Start On The Mac\u{2026}
-                Restart On The Mac\u{2026}
             Grok Leader:  stopped
                 Start On The Mac\u{2026}
-                Restart On The Mac\u{2026}
         Seat Setup:  no red or drifted cells
         Check The Mac Now
         ----------
@@ -233,8 +235,7 @@ final class MachineStatusTests: XCTestCase {
         Open Server Status
         Check The Server Now
         ----------
-        Open Muster
-        Launch Muster At Login
+        Settings\u{2026}
         """
         XCTAssertEqual(menu.plainText, expected)
         XCTAssertEqual(menu.barTitle(short: false), "Mac OK \u{00B7} Server OK")
@@ -258,14 +259,13 @@ final class MachineStatusTests: XCTestCase {
         // No loose service rows on screen 1:  Shellular sorts first inside Core Services.
         let topLevelRows = menu.mac.items.filter { if case .row = $0 { return true }; return false }
         XCTAssertTrue(topLevelRows.isEmpty)
-        let top = Array(lines(menu).prefix(6))
+        let top = Array(lines(menu).drop(while: { $0 != FleetHost.mac.heading }).prefix(5))
         XCTAssertEqual(top, [
             "The Mac",
             "Checked at 2:46 PM",
             "Core Services On The Mac:  6 running, 1 failed, 0 stopped, 1 not installed, 1 retired",
             "    Shellular:  failed, should be running",
             "        Start On The Mac\u{2026}",
-            "        Restart On The Mac\u{2026}",
         ])
         let kind = ConfigKind.hooks.title
         assertLines(menu, contain: [
@@ -284,7 +284,7 @@ final class MachineStatusTests: XCTestCase {
         let menu = MachineMenu(inputs(macServices: agents, status: try statusReading(), tools: try toolsReading()))
         assertLines(menu, contain: [
             "Platform Bridges On The Mac:  0 running, 2 stopped, 1 of 1 agents loaded",
-            "    Claude Remote Control:  running, pid 101",
+            "    Claude Remote Control:  reported running, pid 101",
             "Background Agents On The Mac:  1 drifted, 1 of 2 loaded",
             "    Merge Shepherd:  installed, not loaded",
             "    Mac Services Report:  loaded, last exit 0",
@@ -327,7 +327,7 @@ final class MachineStatusTests: XCTestCase {
         ))
         assertLines(menu, contain: [
             "Background Agents On The Mac:  1 drifted, 1 of 2 loaded",
-            "    Claude Remote Control:  running, pid 101",
+            "    Claude Remote Control:  reported running, pid 101",
         ])
     }
 
@@ -336,8 +336,8 @@ final class MachineStatusTests: XCTestCase {
             #"{"unit":"afc-wake-router.service","scope":"system","activeState":"active","subState":"running","controllable":false}"#,
             #"{"unit":"shellular.service","scope":"system","activeState":"failed","subState":"failed","controllable":false}"#,
             #"{"unit":"afc-wa-bridge.service","scope":"system","activeState":"active","subState":"running","controllable":false}"#,
-            #"{"unit":"fleet-server-status.timer","scope":"user","activeState":"active","subState":"waiting","controllable":true}"#,
-            #"{"unit":"fleet-cli-git-update.timer","scope":"system","activeState":"active","subState":"waiting","controllable":true}"#,
+            #"{"unit":"fleet-server-status.timer","scope":"user","activeState":"active","subState":"waiting","controllable":true,"actions":["start","stop","restart","logs"]}"#,
+            #"{"unit":"fleet-cli-git-update.timer","scope":"system","activeState":"active","subState":"waiting","controllable":true,"actions":["start","stop","restart","logs"]}"#,
         ]
         let menu = MachineMenu(inputs(status: try statusReading(units: units), tools: try toolsReading()))
         // Zero loose unit rows at screen 1.
@@ -411,14 +411,15 @@ final class MachineStatusTests: XCTestCase {
     }
 
     func testAServerVerbTheAllowlistDoesNotNameIsNotOffered() throws {
-        let reading = try statusReading()
+        let legacy = #"{"unit":"fleet-server-status.timer","scope":"user","activeState":"active","controllable":true}"#
+        let reading = try statusReading(units: [legacy])
         let none = MachineMenu(inputs(status: reading, tools: try toolsReading(), allowlist: nil))
         XCTAssertTrue(actions(in: none.server.items).isEmpty)
         let startOnly = OpsAllowlist(serverUnits: [
-            OpsAllowlist.Entry(name: "fleet-server-status.timer", actions: ["start"]),
+            OpsAllowlist.Entry(name: "fleet-server-status.timer", actions: ["start"], scope: "user"),
         ])
         let some = MachineMenu(inputs(status: reading, tools: try toolsReading(), allowlist: startOnly))
-        XCTAssertEqual(actions(in: some.server.items).map(\.title), ["Read Logs On The Server\u{2026}"])
+        XCTAssertTrue(actions(in: some.server.items).isEmpty)
     }
 
     // MARK: - The server's reach,  first match wins
@@ -432,7 +433,7 @@ final class MachineStatusTests: XCTestCase {
             "The Mac stopped fetching the server's report.\u{00A0} Last fetch at 11:02 AM.",
             "Last report from 10:45 AM, so it is not current.\u{00A0} Whether the server is up is not known.",
             "Timers On The Server:  not known",
-            "Fetch The Server's Report Again\u{2026}",
+            "Check The Mac's Fetch Agent",
             "Check The Server Now",
         ])
         XCTAssertEqual(menu.barTitle(short: false), "Mac 1 \u{00B7} Server ?")
@@ -447,20 +448,20 @@ final class MachineStatusTests: XCTestCase {
         assertLines(menu, contain: [
             "The Mac could not reach the server at 2:45 PM.\u{00A0} Last report from 2:30 PM, so it is not current.",
             "Timers On The Server:  not known",
-            "Fetch The Server's Report Again\u{2026}",
+            "Check The Mac's Fetch Agent",
         ])
         XCTAssertEqual(menu.barTitle(short: false), "Mac OK \u{00B7} Server ?")
         XCTAssertTrue(actions(in: menu.server.items).isEmpty)
     }
 
-    func testAReachedServerWhoseReportStoppedOffersTheTimerRestart() throws {
+    func testAReachedServerWhoseReportStoppedOffersScopedTimerRecovery() throws {
         let menu = MachineMenu(inputs(
             status: try statusReading(generatedAt: "2026-11-04T19:02:00Z"),
             tools: try toolsReading()
         ))
         assertLines(menu, contain: [
             "Reached at 2:45 PM, but its report stopped at 1:02 PM.",
-            "Restart Server Report Timer On The Server\u{2026}",
+            "Recover Server Report Timer On The Server\u{2026}",
             "Read Logs On The Server\u{2026}",
             "Check The Server Now",
         ])
@@ -469,13 +470,31 @@ final class MachineStatusTests: XCTestCase {
             .ops(.serverUnit(verb: .restart, unit: "fleet-server-status.timer")),
             .ops(.logs(unit: "fleet-server-status.timer")),
         ])
+        XCTAssertEqual(actions(in: menu.server.items).compactMap(\.expectedServerUnitScope), ["user", "user"])
+
+        let wrongScope = OpsAllowlist(serverUnits: [
+            OpsAllowlist.Entry(name: OpsNames.reportTimerUnit, actions: ["restart"], scope: "system"),
+        ])
+        let mismatched = MachineMenu(inputs(
+            status: try statusReading(generatedAt: "2026-11-04T19:02:00Z"),
+            tools: try toolsReading(), allowlist: wrongScope
+        ))
+        XCTAssertTrue(actions(in: mismatched.server.items).isEmpty)
     }
 
-    func testNoReportOnTheMacIsNotKnownAndOffersAFetch() throws {
+    func testNoReportOnTheMacIsNotKnownAndOpensBackgroundAgents() throws {
         let menu = MachineMenu(inputs(status: missingStatus(), tools: try toolsReading()))
-        assertLines(menu, contain: ["No server report on the Mac yet.", "Fetch The Server's Report Again\u{2026}"])
+        assertLines(menu, contain: ["No server report on the Mac yet.", "Check The Mac's Fetch Agent"])
         XCTAssertEqual(menu.server.health, .notKnown)
         XCTAssertTrue(actions(in: menu.server.items).isEmpty)
+    }
+
+    func testNoServerReportOffersFetchWhenTheDoctorIsCurrentlyControllable() throws {
+        let doctor = #"{"label":"com.jay.fleet-tools-doctor","installed":true,"loaded":false,"controllable":true}"#
+        let menu = MachineMenu(inputs(macServices: macAgentsReading(agents: [doctor]),
+                                      status: missingStatus(), tools: try toolsReading()))
+        assertLines(menu, contain: ["Fetch The Server's Report Again\u{2026}"])
+        XCTAssertFalse(menu.plainText.contains("Check The Mac's Fetch Agent"))
     }
 
     func testAVersionRefusalReachesTheMenuAndSaysWhatToUpdate() throws {
@@ -492,10 +511,10 @@ final class MachineStatusTests: XCTestCase {
         XCTAssertEqual(doctor.server.health, .notKnown)
     }
 
-    func testAReportThatDidNotComeFromTheServerIsRefusedAndOffersAFetch() throws {
+    func testAReportThatDidNotComeFromTheServerOpensBackgroundAgents() throws {
         let menu = MachineMenu(inputs(status: try statusReading(hostRole: "mac"), tools: try toolsReading()))
         // The doctor's next fetch writes the server's own report over the wrong file.
-        assertLines(menu, contain: ["This report did not come from the server.", "Fetch The Server's Report Again\u{2026}"])
+        assertLines(menu, contain: ["This report did not come from the server.", "Check The Mac's Fetch Agent"])
         XCTAssertEqual(menu.server.health, .notKnown)
         XCTAssertTrue(actions(in: menu.server.items).isEmpty)
     }
@@ -616,12 +635,70 @@ final class MachineStatusTests: XCTestCase {
 
     // MARK: - The Mac's health
 
-    func testAReadOlderThanFiveMinutesIsNotCurrentAndKeepsItsActions() throws {
+    func testAReadOlderThanFiveMinutesIsNotCurrentAndHidesItsActions() throws {
         let menu = MachineMenu(inputs(lastReadAt: now.addingTimeInterval(-301),
                                       status: try statusReading(), tools: try toolsReading()))
         assertLines(menu, contain: ["Last checked at 2:40 PM, so this is not current."])
         XCTAssertEqual(menu.mac.health, .notKnown)
-        XCTAssertFalse(actions(in: menu.mac.items).isEmpty)
+        XCTAssertTrue(actions(in: menu.mac.items).isEmpty)
+    }
+
+    func testCurrentServiceFailureSurvivesAnOldSeatCheck() throws {
+        let oldRed = DriftRedCell(seat: "MA", kind: ConfigKind.hooks.rawValue, ruleID: nil, state: .missing)
+        let oldDrift = DriftRedCell(seat: "MM", kind: ConfigKind.hooks.rawValue, ruleID: nil, state: .drift)
+        let menu = MachineMenu(inputs(
+            services: Self.macServices(changing: ["shellular": .failed]),
+            redCells: [oldRed], driftCells: [oldDrift], seatCheckedAt: now.addingTimeInterval(-901),
+            status: try statusReading(), tools: try toolsReading()
+        ))
+        XCTAssertEqual(menu.barTitle(short: false), "Mac 1+ \u{00B7} Server OK")
+        XCTAssertTrue(menu.plainText.contains("Seat Setup:  not current"))
+        XCTAssertFalse(menu.plainText.contains("1 red cell"))
+    }
+
+    func testCurrentSeatFindingsSurviveAnOldServiceRead() throws {
+        let red = DriftRedCell(seat: "MA", kind: ConfigKind.hooks.rawValue, ruleID: nil, state: .missing)
+        let drift = DriftRedCell(seat: "MM", kind: ConfigKind.hooks.rawValue, ruleID: nil, state: .drift)
+        let menu = MachineMenu(inputs(
+            services: Self.macServices(changing: ["shellular": .failed]), lastReadAt: now.addingTimeInterval(-301),
+            redCells: [red], driftCells: [drift], seatCheckedAt: now,
+            status: try statusReading(), tools: try toolsReading()
+        ))
+        XCTAssertEqual(menu.mac.health, .attention(2, someUnread: true))
+    }
+
+    func testAMissingServiceReadDoesNotMakeTheMacOK() {
+        let menu = MachineMenu(inputs(services: nil, seatCheckedAt: now, status: nil, tools: nil))
+        XCTAssertEqual(menu.mac.health, .notKnown)
+    }
+
+    func testStaleBackgroundAgentDoesNotAddToACurrentServiceFailure() {
+        let report = macAgentsReading()
+        XCTAssertTrue(report.isCurrent)
+        var sources = inputs(
+            services: Self.macServices(changing: ["shellular": .failed]), macServices: report,
+            status: nil, tools: nil
+        )
+        sources.now = now.addingTimeInterval(TimeInterval(MacServicesContract.maxAgeSeconds) + 60)
+        sources.lastReadAt = sources.now
+        sources.seatCheckedAt = sources.now
+
+        let menu = MachineMenu(sources)
+        XCTAssertEqual(menu.mac.health, .attention(1, someUnread: true))
+        assertLines(menu, contain: ["Background Agents:  no current report"])
+        XCTAssertFalse(menu.plainText.contains("Merge Shepherd"))
+    }
+
+    func testTheSameLaunchAgentIsCountedOnceAcrossCurrentReads() {
+        let agents = macAgentsReading(agents: [
+            #"{"label":"com.jay.code-main-keeper","plistInRepo":true,"installed":true,"loaded":false,"controllable":true}"#,
+            #"{"label":"com.jay.fleet-mac-services","plistInRepo":true,"installed":true,"loaded":false,"error":"timeout"}"#,
+        ])
+        let menu = MachineMenu(inputs(
+            services: Self.macServices(changing: ["com.jay.code-main-keeper": .failed]), macServices: agents,
+            status: nil, tools: nil
+        ))
+        XCTAssertEqual(menu.mac.health, .attention(1, someUnread: true))
     }
 
     func testAnEngineThatCouldNotBeTrustedIsNotKnownAndNotZero() throws {
@@ -652,7 +729,7 @@ final class MachineStatusTests: XCTestCase {
         let unproven = DriftRedCell(seat: "MA", kind: ConfigKind.hooks.rawValue, ruleID: nil, state: .unproven)
         let menu = MachineMenu(inputs(redCells: [red], unprovenCells: [unproven],
                                       status: try statusReading(), tools: try toolsReading()))
-        XCTAssertEqual(menu.mac.health, .attention(1, someUnread: false))
+        XCTAssertEqual(menu.mac.health, .attention(1, someUnread: true))
         assertLines(menu, contain: ["Seat Setup:  1 red cell, 1 not proven"])
     }
 

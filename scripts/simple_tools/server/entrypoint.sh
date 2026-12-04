@@ -6,6 +6,11 @@
 # `simple-chat daemon init` pins the owner in that copy.  Then it execs simple-chat with the
 # container's arguments (default:  daemon run --wait-lock).
 #
+# Notes token:  the container's filesystem is ephemeral, so on every start it installs the
+# notes-operator-ro token from $SIMPLE_TOOLS_STATE_DIR/token-store/ (seeded once by hand, see
+# docs/protocols/eavesdropper-server.md) into $HOME/.config/infisical/tokens/.  A missing, unreadable, symlinked
+# or oversized source logs one line and does not stop startup.
+#
 # Credentials:  INFISICAL_TOKEN, EAVESDROPPER_WAKE_ROUTER_INFISICAL_TOKEN and INFISICAL_PROJECT_ID are
 # required.  infisical_env.py loads the listener's variables from Infisical (prod /zulip and /operator
 # with the primary token, /wake-router with the second) and the optional bound sources, then execs
@@ -25,5 +30,20 @@ mkdir -p "$SIMPLE_TOOLS_STATE_DIR"
 if [ ! -e "$SIMPLE_TOOLS_CONFIG" ]; then
     cp "$here/listener.toml" "$SIMPLE_TOOLS_CONFIG"
     echo "simple-chat: seeded $SIMPLE_TOOLS_CONFIG from the image's sample; run simple-chat daemon init to pin the owner" >&2
+fi
+# Restore the notes-operator-ro service token from the persistent state volume.
+# The container filesystem is ephemeral, so a Coolify recreate loses $HOME.
+# Source: $SIMPLE_TOOLS_STATE_DIR/token-store/notes-operator-ro.token (seeded once, never from the image).
+tok_name=notes-operator-ro.token
+tok_src="$SIMPLE_TOOLS_STATE_DIR/token-store/$tok_name"
+tok_dir="$HOME/.config/infisical/tokens"
+if [ -f "$tok_src" ] && [ ! -L "$tok_src" ] && [ -r "$tok_src" ] && [ "$(wc -c < "$tok_src")" -le 65536 ]; then
+    mkdir -p "$HOME/.config/infisical" "$tok_dir"
+    chmod 0700 "$HOME/.config" "$HOME/.config/infisical" "$tok_dir"
+    cp "$tok_src" "$tok_dir/.$tok_name.tmp" && chmod 0600 "$tok_dir/.$tok_name.tmp" \
+        && mv -f "$tok_dir/.$tok_name.tmp" "$tok_dir/$tok_name" \
+        || echo "simple-chat: could not install $tok_name from $tok_src; notes queue will be unavailable" >&2
+else
+    echo "simple-chat: no usable $tok_src (missing, unreadable, symlink or over 64KB); notes queue will be unavailable until the token file is restored" >&2
 fi
 exec python3 "$here/infisical_env.py" "$here/../../simple-chat" "$@"

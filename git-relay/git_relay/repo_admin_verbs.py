@@ -2,7 +2,10 @@
 
 Only the fields a caller names are sent.  Every sent field is checked in GitHub's answer
 before the verb reports success.  Strings are bounded and secret-scanned before any call.
-Rename, privacy, archive and delete are not part of these verbs.
+Rename, default branch, privacy and archive are named fields of wf_repo_update.
+wf_repo_delete removes the repository itself: it needs confirm_full_name equal to repo,
+reads the repository first, and reports success only when a fresh read answers 404.
+Capability only: a seat needs its own policy grant before either can run.
 """
 
 import re
@@ -16,6 +19,7 @@ REPO_ADMIN_SPECS = {
     "wf_repo_settings": ({ADMIN: "read"}, False),
     "wf_repo_update": ({ADMIN: "write"}, True),
     "wf_repo_topics_set": ({ADMIN: "write"}, True),
+    "wf_repo_delete": ({ADMIN: "write"}, True),
 }
 REPO_ADMIN_READS = tuple(a for a, (_, w) in REPO_ADMIN_SPECS.items() if not w)
 
@@ -41,6 +45,8 @@ _ENUMS = {
 }
 _SECURITY = ("secret_scanning", "secret_scanning_push_protection")
 _TEXT_LIMIT = 1024
+_REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
+_BRANCH = re.compile(r"(?![/-])(?!.*\.\.)(?!.*(?:/|\.lock)$)[A-Za-z0-9._/-]{1,255}")
 
 
 def _text(args, key, refused):
@@ -116,6 +122,10 @@ class RepoAdminVerbsMixin:
             args,
             (
                 "repo",
+                "name",
+                "default_branch",
+                "private",
+                "archived",
                 "description",
                 "homepage",
                 "security_and_analysis",
@@ -137,6 +147,27 @@ class RepoAdminVerbsMixin:
             ),
         )
         body = {}
+        if "name" in args:
+            new = args["name"]
+            if (
+                not isinstance(new, str)
+                or not _REPO_NAME.fullmatch(new)
+                or new in (".", "..")
+                or new.lower().endswith(".git")
+                or find_secret(new)
+            ):
+                raise wv.Refused("invalid name")
+            body["name"] = new
+        if "default_branch" in args:
+            branch = args["default_branch"]
+            if not isinstance(branch, str) or not _BRANCH.fullmatch(branch):
+                raise wv.Refused("invalid default_branch")
+            body["default_branch"] = branch
+        for key in ("private", "archived"):
+            if key in args:
+                if type(args[key]) is not bool:
+                    raise wv.Refused(f"invalid {key}")
+                body[key] = args[key]
         if "description" in args:
             body["description"] = _text(args, "description", wv.Refused)
         if "homepage" in args:
@@ -157,9 +188,16 @@ class RepoAdminVerbsMixin:
             raise wv.Refused("nothing to update")
         self.client._call("PATCH", f"/repos/{repo}", body, bearer=self.bearer)
         # The answer is checked against a fresh read, not the PATCH echo alone.
-        view = _settings_view(self._get(f"/repos/{repo}"))
+        # A rename moves the path: the fresh read goes to the new name.
+        read_path = f"/repos/{repo}"
+        if "name" in body:
+            read_path = f"/repos/{repo.split('/')[0]}/{body['name']}"
+        view = _settings_view(self._get(read_path))
         for key, want in body.items():
-            if key == "security_and_analysis":
+            if key == "name":
+                if (view["full_name"] or "").lower() != f"{repo.split('/')[0]}/{want}".lower():
+                    raise RelayGitHubError(502, "update unverified: name")
+            elif key == "security_and_analysis":
                 got = view["security_and_analysis"] or {}
                 for sk, sv in want.items():
                     if got.get(sk) != sv["status"]:
@@ -190,3 +228,26 @@ class RepoAdminVerbsMixin:
         if not isinstance(names, list) or sorted(names) != sorted(topics):
             raise RelayGitHubError(502, "topics unverifiable")
         return {"topics": names}
+
+    def wf_repo_delete(self, repo, args):
+        """Delete one repository, only when confirm_full_name equals repo exactly."""
+        from . import workflow_verbs as wv
+
+        wv._only(args, ("repo", "confirm_full_name"))
+        if args.get("confirm_full_name") != repo:
+            raise wv.Refused("confirm_full_name must equal repo exactly")
+        before = _settings_view(self._get(f"/repos/{repo}"))
+        if (before["full_name"] or "").lower() != repo.lower():
+            raise RelayGitHubError(502, "repository delete unverifiable")
+        result = self.client._call(
+            "DELETE", f"/repos/{repo}", None, bearer=self.bearer, expected_status=204
+        )
+        if result != {}:
+            raise RelayGitHubError(502, "repository delete unverifiable")
+        try:
+            self._get(f"/repos/{repo}")
+        except RelayGitHubError as exc:
+            if exc.status == 404:
+                return {"deleted": True, "repo": repo}
+            raise RelayGitHubError(502, "repository delete unverifiable") from None
+        raise RelayGitHubError(502, "repository delete unverifiable")

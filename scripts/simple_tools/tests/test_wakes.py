@@ -281,6 +281,55 @@ class CoalescerTests(unittest.TestCase):
         self.assertEqual(peer.owner_ids, [301])
         self.assertEqual([x.owner for x in c.take_due(200.0)], [True, True])
 
+    def test_an_own_seat_tag_never_merges_in_either_order(self) -> None:
+        # AFC-949:  one chat's tag of a sibling chat is a wake of its own.  Merged with a peer's post
+        # in the same topic, the wake is built from one trigger, so the peer's ask or the tag is lost.
+        topic = {"channel": "simple-tools", "topic": "t"}
+        own = dict(topic, classes=["own", "own_cross_chat"])
+        for order in ("peer first", "own first"):
+            with self.subTest(order):
+                c = self.make()
+                items = [(dict(topic, id=1), "peer"), (dict(own, id=2), "own")]
+                if order == "own first":
+                    items.reverse()
+                wakes = {who: c.offer("CLAUDE", item, False, 0.0) for item, who in items}
+                c.offer("CLAUDE", dict(topic, id=3), False, 5.0)  # a later peer post joins the peer's
+                self.assertIsNot(wakes["peer"], wakes["own"])
+                self.assertEqual(wakes["own"].trigger_ids, [2])
+                self.assertTrue(wakes["own"].own_cross_chat)
+                self.assertEqual(wakes["peer"].trigger_ids, [1, 3])
+                self.assertFalse(wakes["peer"].own_cross_chat)
+                due = c.take_due(200.0)
+                self.assertEqual(sorted(p.wake_id for p in due), sorted(p.wake_id for p in wakes.values()))
+                self.assertEqual((c.pending, c.take_due(400.0)), ({}, []), "each wake fires once")
+
+    def test_two_own_seat_tags_in_one_topic_stay_apart(self) -> None:
+        c = self.make()
+        own = {"channel": "simple-tools", "topic": "t", "classes": ["own_cross_chat"]}
+        first = c.offer("CLAUDE", dict(own, id=1), False, 0.0)
+        second = c.offer("CLAUDE", dict(own, id=2), False, 1.0)
+        self.assertEqual((first.trigger_ids, second.trigger_ids), ([1], [2]))
+        self.assertEqual(len(c.take_due(100.0)), 2)
+
+    def test_a_restored_own_seat_tag_keeps_its_own_slot(self) -> None:
+        # A deferred restore and a restart's recovery both go through restore():  an own-seat tag is
+        # never folded into the topic's pending wake, nor the topic's wake into it.
+        c = self.make()
+        topic = {"channel": "simple-tools", "topic": "t"}
+        peer = c.offer("CLAUDE", dict(topic, id=1), False, 0.0)
+        own = W.Pending("w-own", "CLAUDE", topic, owner=False, now=0.0, due=0.0)
+        own.add(dict(topic, id=2, classes=["own_cross_chat"]), False)
+        view = own.row("queued", 0.0)
+        self.assertIs(view["own_cross_chat"], True)
+        restored = W.Pending.from_view(view)
+        self.assertTrue(restored.own_cross_chat)
+        self.assertEqual(c.restore(restored), (restored, None))
+        self.assertEqual((peer.trigger_ids, restored.trigger_ids), ([1], [2]))
+        self.assertEqual(c.restore(restored), (restored, None), "restored twice, still one slot")
+        self.assertEqual(len(c.pending), 2)
+        self.assertNotIn("own_cross_chat", peer.row("queued", 0.0))
+        self.assertFalse(W.Pending.from_view(peer.row("queued", 0.0)).own_cross_chat)
+
 
 class LedgerAndGuardTests(unittest.TestCase):
     def setUp(self) -> None:

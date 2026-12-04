@@ -292,9 +292,9 @@ struct DriftHistoryView: View {
     /// The empty state,  which says what the list would hold.
     private var empty: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Nothing has turned red.")
+            Text("No drift transitions are recorded on this Mac.")
                 .font(.callout.weight(.medium))
-            Text("A cell is added here when it turns red,  and it is kept until it is cleared.")
+            Text("Muster records transitions as it observes them.  Clearing history removes those records.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

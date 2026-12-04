@@ -211,6 +211,9 @@ def read_current_coding_note(doc_id: str) -> dict:
         # is a failed read.
         if "coding-note-unavailable" in str(error):
             raise NotesUnavailable("coding-note-not-in-coding") from None
+        # The script's own size refusal: nothing changes until the note does.
+        if "coding-note-too-large" in str(error):
+            raise NotesUnavailable("coding-note-too-large") from None
         raise NotesUnavailable("coding-note-read-unavailable") from None
     except Exception:
         raise NotesUnavailable("coding-note-read-unavailable") from None

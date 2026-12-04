@@ -182,6 +182,12 @@ struct MachineMenu: Equatable {
 enum MachineMenuCopy {
     /// How long a read of the Mac stays current.
     static let macReadWindow: TimeInterval = 5 * 60
+
+    static func macServicesAreCurrent(readAt: Date?, now: Date) -> Bool {
+        guard let readAt else { return false }
+        let age = now.timeIntervalSince(readAt)
+        return age >= -60 && age <= macReadWindow
+    }
     /// How many red cells the menu names before it points at the grid.
     static let cellRowLimit = 8
     /// How long a reason can be in a menu row.  The rest is in the Services panel.
@@ -223,8 +229,8 @@ enum MachineMenuCopy {
         let entries = inputs.services?.entries ?? []
         let pm2Answered = inputs.services?.pm2Answered ?? true
         let macIsCurrent: Bool
-        if let readAt = inputs.lastReadAt {
-            macIsCurrent = inputs.now.timeIntervalSince(readAt) <= macReadWindow
+        if let readAt = inputs.lastReadAt, inputs.services != nil {
+            macIsCurrent = macServicesAreCurrent(readAt: readAt, now: inputs.now)
             items.append(.line(macIsCurrent
                 ? "Checked at \(FleetTime.clock(readAt))"
                 : "Last checked at \(FleetTime.clock(readAt)), so this is not current."))
@@ -243,11 +249,10 @@ enum MachineMenuCopy {
             items.append(.line("pm2 did not answer, so \(unreadPM2.count) services are not known."))
         }
 
-        let rows = entries.map { (entry: $0, row: serviceRow($0, allowlist: inputs.allowlist, pm2Answered: pm2Answered)) }
-        let problems = rows.filter { pair in
-            isProblem(pair.entry) && !(isPM2Row(pair.entry) && !pm2Answered)
+        let rows = entries.map {
+            (entry: $0, row: serviceRow($0, allowlist: inputs.allowlist, pm2Answered: pm2Answered,
+                                        isCurrent: macIsCurrent))
         }
-
         // Category submenus only on screen 1:  no loose individual failing service rows.
         // Problem items sort to the top inside their own submenu.
         let coreRows = rows.filter { $0.entry.menuCategory == .core }
@@ -259,7 +264,14 @@ enum MachineMenuCopy {
         }
 
         let bridgeRows = rows.filter { $0.entry.menuCategory == .platformBridge }
-        let macAgents = (inputs.macServices?.isCurrent == true) ? (inputs.macServices?.agents ?? []) : []
+        let agentReport = inputs.macServices?.aged(at: inputs.now)
+        let agentsAreCurrent = agentReport?.isCurrent == true && agentReport?.problem == nil
+        let macAgents = agentsAreCurrent ? agentReport?.agents ?? [] : []
+        let agentsAreIncomplete = agentReport != nil
+            && (macAgents.isEmpty || (agentReport?.unreadCount ?? 0) > 0)
+        if agentReport != nil, macAgents.isEmpty {
+            items.append(.line("Background Agents:  no current report"))
+        }
         let bridgeAgents = macAgents.filter { OpsNames.isMacPlatformBridgeAgent($0.label) }
         let otherAgents = macAgents.filter { !OpsNames.isMacPlatformBridgeAgent($0.label) }
 
@@ -277,11 +289,9 @@ enum MachineMenuCopy {
             let sorted = otherAgents.filter { $0.state != .passed } + otherAgents.filter { $0.state == .passed }
             var agentItems = sorted.map { MenuItem.line(macAgentLine($0)) }
             agentItems.append(.command(title: "Open Background Agents", .openBackgroundAgents))
-            let loaded = otherAgents.filter(\.loaded).count
+            let counts = agentCounts(otherAgents)
             let drifted = otherAgents.filter { $0.state == .drift }.count
-            let summary = drifted > 0
-                ? "\(drifted) drifted, \(loaded) of \(otherAgents.count) loaded"
-                : "\(loaded) of \(otherAgents.count) loaded"
+            let summary = drifted > 0 ? "\(drifted) drifted, \(counts)" : counts
             items.append(.group(title: "Background Agents \(FleetHost.mac.onTitle):  \(summary)",
                                 items: agentItems))
         }
@@ -289,9 +299,28 @@ enum MachineMenuCopy {
         items.append(seatItem(inputs))
         items.append(.command(title: "Check The Mac Now", .checkMac))
 
-        let agentProblems = macAgents.filter { $0.state == .drift }.count
-        let health = macHealth(inputs, problems: problems.count + agentProblems, fetchStopped: fetchStopped,
-                               macIsCurrent: macIsCurrent, pm2Answered: pm2Answered)
+        let currentServices = macIsCurrent ? entries : []
+        let serviceProblems = currentServices.filter { isProblem($0) && (pm2Answered || !isPM2Row($0)) }
+
+        // The doctor report and live service read can name the same LaunchAgent.
+        var agentProblems = Set(macAgents.filter { $0.state == .drift }.map(\.label))
+        if fetchStopped { agentProblems.insert(OpsNames.fetchAgentLabel) }
+        for entry in serviceProblems {
+            if case .launchAgent(let label) = entry.kind { agentProblems.remove(label) }
+        }
+
+        let seatsAreCurrent = inputs.lastRunWasTrusted != false
+            && inputs.redCells != nil && seatCheckIsCurrent(inputs)
+        let seatProblems = seatsAreCurrent ? (inputs.redCells?.count ?? 0) + inputs.driftCells.count : 0
+        let count = serviceProblems.count + agentProblems.count + seatProblems
+        let someUnread = !macIsCurrent || !pm2Answered || currentServices.contains { $0.state == .unknown }
+            || !seatsAreCurrent || !inputs.unprovenCells.isEmpty || agentsAreIncomplete
+        let health: MachineHealth
+        if count > 0 {
+            health = .attention(count, someUnread: someUnread)
+        } else {
+            health = someUnread ? .notKnown : .ok
+        }
         return MacPlaceSummary(health: health, items: items)
     }
 
@@ -303,23 +332,17 @@ enum MachineMenuCopy {
         guard !agents.isEmpty else { return serviceCounts(services) }
         var parts: [String] = []
         if !services.isEmpty { parts.append(serviceCounts(services)) }
-        let loaded = agents.filter(\.loaded).count
-        parts.append("\(loaded) of \(agents.count) agents loaded")
+        parts.append(agentCounts(agents, forBridges: true))
         return parts.joined(separator: ", ")
     }
 
-    private static func macHealth(_ inputs: MachineMenuInputs, problems: Int, fetchStopped: Bool,
-                                  macIsCurrent: Bool, pm2Answered: Bool) -> MachineHealth {
-        // An old seat check is not a reading:  the Mac reads not known until a new one lands,
-        // even when its services were just read again.
-        guard macIsCurrent, seatCheckIsCurrent(inputs), let reds = inputs.redCells else { return .notKnown }
-        let count = reds.count + inputs.driftCells.count + problems + (fetchStopped ? 1 : 0)
-        if !pm2Answered {
-            return count == 0 ? .notKnown : .attention(count, someUnread: true)
-        }
-        // A Mac with a cell not yet proven is not known to be fine,  so it is never OK.
-        if count == 0, !inputs.unprovenCells.isEmpty { return .notKnown }
-        return count == 0 ? .ok : .attention(count, someUnread: false)
+    private static func agentCounts(_ agents: [MacAgent], forBridges: Bool = false) -> String {
+        let observed = agents.filter(\.isObserved)
+        let unread = agents.count - observed.count
+        guard !observed.isEmpty else { return "\(unread) not read" }
+        let noun = forBridges ? " agents" : ""
+        let loaded = "\(observed.filter(\.loaded).count) of \(observed.count)\(noun) loaded"
+        return unread == 0 ? loaded : "\(loaded), \(unread) not read"
     }
 
     /// True for a row pm2 answers for.  When pm2 does not answer,  these rows are not known,
@@ -357,11 +380,12 @@ enum MachineMenuCopy {
     }
 
     /// One service's row:  its title,  its state and the actions it offers.
-    static func serviceRow(_ entry: FleetServiceEntry, allowlist: OpsAllowlist?, pm2Answered: Bool) -> MenuRow {
+    static func serviceRow(_ entry: FleetServiceEntry, allowlist: OpsAllowlist?, pm2Answered: Bool,
+                           isCurrent: Bool = true) -> MenuRow {
         var title = "\(entry.menuRowTitle):  \(entry.summary)"
         // The owner's stop,  or what Muster did about it,  so the menu says who stopped it.
         if let note = entry.menuNote { title += " (\(note))" }
-        guard pm2Answered || !isPM2Row(entry) else {
+        guard isCurrent, pm2Answered || !isPM2Row(entry) else {
             return MenuRow(title: title, actions: [])
         }
         let order: [ManagedServiceAction] = [.start, .restart, .stop]
@@ -395,15 +419,14 @@ enum MachineMenuCopy {
     }
 
     private static func seatItem(_ inputs: MachineMenuInputs) -> MenuItem {
-        if inputs.redCells != nil, let checkedAt = inputs.seatCheckedAt, !seatCheckIsCurrent(inputs) {
-            // The counts are from an old check,  so they are not said as if they were current.
-            return .line(SeatCheckFreshness.menuLine(checkedAt: checkedAt, now: inputs.now))
+        if inputs.lastRunWasTrusted == false {
+            return .line("Seat setup:  the last check could not be trusted.")
         }
         guard let reds = inputs.redCells else {
-            if inputs.lastRunWasTrusted == false {
-                return .line("Seat setup:  the last check could not be trusted.")
-            }
             return .line("Seat Setup:  checking\u{2026}")
+        }
+        if let checkedAt = inputs.seatCheckedAt, !seatCheckIsCurrent(inputs) {
+            return .line(SeatCheckFreshness.menuLine(checkedAt: checkedAt, now: inputs.now))
         }
         let drifted = inputs.driftCells
         let unproven = inputs.unprovenCells.count
@@ -490,7 +513,7 @@ enum MachineMenuCopy {
                 "Reached at \(FleetTime.clock($0)), but its report stopped at \(FleetTime.clock(reportAt))."
             } ?? "Its report stopped at \(FleetTime.clock(reportAt))."
             items.append(.line(stopped))
-            items.append(contentsOf: reportTimerRepair(inputs.allowlist))
+            items.append(contentsOf: reportTimerRepair(inputs.status?.services ?? [], allowlist: inputs.allowlist))
             health = .attention(1, someUnread: false)
         case .noReport:
             items.append(.line("No server report on the Mac yet."))
@@ -529,7 +552,11 @@ enum MachineMenuCopy {
         items.append(.command(title: "Open Server Status", .openServerStatus))
         // Server Status offers the same fetch from the same rule (`ServerReach.offersFetch`).
         if reach.offersFetch {
-            items.append(.command(title: "Fetch The Server's Report Again\u{2026}", .fetchFromServer))
+            if inputs.macServices?.fetchAction(allowlist: inputs.allowlist, now: inputs.now) != nil {
+                items.append(.command(title: "Fetch The Server's Report Again\u{2026}", .fetchFromServer))
+            } else {
+                items.append(.command(title: "Check The Mac's Fetch Agent", .openBackgroundAgents))
+            }
         }
         items.append(inputs.isAsking
             ? .line("Checking the server\u{2026}")
@@ -555,23 +582,18 @@ enum MachineMenuCopy {
     ///
     /// A plan cannot change anything,  and the verbs come from the allowlist and not from
     /// the report,  so a stale report does not take this away.
-    private static func reportTimerRepair(_ allowlist: OpsAllowlist?) -> [MenuItem] {
-        let unit = OpsNames.reportTimerUnit
-        guard let allowlist else { return [] }
-        var items: [MenuItem] = []
-        let verbs = allowlist.verbs(forServerUnit: unit)
-        if verbs.contains(.restart) {
-            items.append(.action(unitAction(.serverUnit(verb: .restart, unit: unit),
-                                            word: "Restart \(OpsNames.unitTitle(unit))")))
+    private static func reportTimerRepair(_ services: [ServerService], allowlist: OpsAllowlist?) -> [MenuItem] {
+        ServerLastKnown.rows(services, offersRepairs: true).flatMap { row in
+            ServerLastKnown.actions(for: row, allowlist: allowlist, offersRepairs: true).map { scoped in
+                let title: String
+                if case .logs = scoped.action {
+                    title = "Read Logs"
+                } else {
+                    title = "Recover \(OpsNames.unitTitle(row.unit))"
+                }
+                return .action(MenuAction.plan(scoped.action, word: title, expectedServerUnitScope: scoped.scope))
+            }
         }
-        if !verbs.isEmpty {
-            items.append(.action(unitAction(.logs(unit: unit), word: "Read Logs")))
-        }
-        return items
-    }
-
-    private static func unitAction(_ action: OpsAction, word: String) -> MenuAction {
-        MenuAction.plan(action, word: word)
     }
 
     private static func currentItems(_ status: ServerStatusReading, allowlist: OpsAllowlist?) -> [MenuItem] {
@@ -691,23 +713,19 @@ enum MachineMenuCopy {
     /// so Stop stays in the panel,  behind the plan and Touch ID.
     static func unitRow(_ service: ServerService, allowlist: OpsAllowlist?) -> MenuRow {
         let title = "\(OpsNames.menuUnitTitle(service.unit)):  \(service.activeState ?? "not known")"
-        guard service.controllable, let verbs = allowlist?.verbs(forServerUnit: service.unit), !verbs.isEmpty else {
-            return MenuRow(title: title, actions: [])
-        }
-        var actions: [MenuAction] = []
-        switch service.activeState ?? "" {
-        case "active":
-            if verbs.contains(.restart) {
-                actions.append(unitAction(.serverUnit(verb: .restart, unit: service.unit), word: "Restart"))
+        let actions = service.scopedActions(allowlist: allowlist).compactMap { scoped -> MenuAction? in
+            let word: String
+            switch scoped.action {
+            case .serverUnit(let verb, _):
+                guard verb != .stop else { return nil }
+                word = verb.title
+            case .logs:
+                word = "Read Logs"
+            default:
+                return nil
             }
-        case "failed", "inactive":
-            if verbs.contains(.start) {
-                actions.append(unitAction(.serverUnit(verb: .start, unit: service.unit), word: "Start"))
-            }
-        default:
-            break
+            return MenuAction.plan(scoped.action, word: word, expectedServerUnitScope: scoped.scope)
         }
-        actions.append(unitAction(.logs(unit: service.unit), word: "Read Logs"))
         return MenuRow(title: title, actions: actions)
     }
 
@@ -725,7 +743,7 @@ enum MachineMenuCopy {
             return .line(line)
         case .failed, .notKnown:
             // The whole reason is in the Services panel,  selectable.
-            return .command(title: oneRow(line), .openServices)
+            return .command(title: oneRow(line), host == .server ? .openServerStatus : .openServices)
         }
     }
 
@@ -738,16 +756,18 @@ enum MachineMenuCopy {
 
     // MARK: The plain text
 
+    static let openMusterTitle = "Open Muster"
+    static let settingsTitle = "Settings\u{2026}"
+
     /// The menu as strings,  with each submenu indented,  the way the design writes it.
     static func plainText(_ menu: MachineMenu) -> String {
-        var lines: [String] = [FleetHost.mac.heading]
+        var lines = [openMusterTitle, "----------", FleetHost.mac.heading]
         lines.append(contentsOf: flatten(menu.mac.items, indent: ""))
         lines.append("----------")
         lines.append(FleetHost.server.heading)
         lines.append(contentsOf: flatten(menu.server.items, indent: ""))
         lines.append("----------")
-        lines.append("Open Muster")
-        lines.append("Launch Muster At Login")
+        lines.append(settingsTitle)
         return lines.joined(separator: "\n")
     }
 

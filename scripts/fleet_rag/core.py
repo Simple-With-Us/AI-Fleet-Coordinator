@@ -7,7 +7,7 @@ Values are never printed or logged.
 Run your own: set QDRANT_URL, QDRANT_API_KEY, TEI_URL, TEI_API_KEY and
 QDRANT_FLEET_COLLECTION in the environment and nothing else is needed -- no Infisical, no
 credentials file, no code edits.  Everything Infisical-shaped is a default that the
-environment overrides: FLEET_RAG_INFISICAL_API, FLEET_RAG_INFISICAL_PROJECT,
+environment overrides: FLEET_RAG_INFISICAL_PROJECT,
 FLEET_RAG_INFISICAL_ENV and FLEET_RAG_HANDOFF_FILE (an explicit KEY=value file of your own;
 there is no default file).
 
@@ -19,6 +19,7 @@ that only read may pass need_write=False so a machine without the write key stil
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import pathlib
@@ -211,8 +212,28 @@ def _host(url: str) -> str:
 
 
 def infisical_api() -> str:
-    """Infisical API base.  FLEET_RAG_INFISICAL_API overrides it (self-hosted Infisical)."""
-    return (os.environ.get("FLEET_RAG_INFISICAL_API") or INFISICAL_API).rstrip("/")
+    """Infisical API base, pinned to the shared client's default (AFC-881).
+
+    No environment name moves it to another remote origin:  a bearer-token
+    read must never be redirected by FLEET_RAG_INFISICAL_API or any other
+    ambient value.  The shared client's own default is the only remote base,
+    read at call time so this reader and the shared client can never disagree
+    about it.  A loopback value under the old name is still honoured, as it
+    is in the shared client, because a local endpoint is the caller's own
+    machine.
+    """
+    import fleet_infisical as secrets
+
+    configured = (os.environ.get("FLEET_RAG_INFISICAL_API") or "").rstrip("/")
+    if configured:
+        host = urllib.parse.urlparse(configured).hostname or ""
+        try:
+            loopback = ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            loopback = host == "localhost"
+        if loopback:
+            return configured
+    return secrets.API_BASE.rstrip("/")
 
 
 def infisical_project() -> str:
@@ -667,12 +688,13 @@ def load_config(need_write: bool = False, extra: Iterable[str] = ()) -> dict[str
     missing = [k for k in required if k not in cfg]
     if missing:
         raise FleetRagError(
-            "missing credentials: "
+            "a seat bearer is needed: agents set SIMPLE_TOOLS_BEARER (loaded from their approved"
+            + " source) and use hosted recall, which needs no Infisical, Qdrant or embedder (TEI) keys."
+            + "  To contribute, also set SIMPLE_RECALL_REMOTE=1 and SIMPLE_RECALL_REMOTE_WRITES=1."
+            + "  Only operators running a local corpus need the local route, and for that route these"
+            + " are missing credentials: "
             + ", ".join(missing)
-            + ".  A seat bearer is needed: agents set SIMPLE_TOOLS_BEARER (loaded from"
-            + " their approved source) and use hosted recall, which needs no Infisical, Qdrant"
-            + " or embedder keys.  Only operators running a local corpus set these keys in the"
-            + ' environment or Infisical; see docs/RAG-FLEET-INFRA.md "Run your own"'
+            + '.  See docs/RAG-FLEET-INFRA.md "Run your own"'
         )
     return cfg
 

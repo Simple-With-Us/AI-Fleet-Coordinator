@@ -337,6 +337,8 @@ export const BOARD_SLUG_TEAM = Object.freeze({
   "fleet-ops": "OPS",
   fleetlink: "FL",
   "fleetlink-legacy": "FL",
+  "fleetlink-online": "FL",
+  "fleet-link": "FL",
   "hog-hunter": "HH",
   hoghunter: "HH",
   personal: "PS",

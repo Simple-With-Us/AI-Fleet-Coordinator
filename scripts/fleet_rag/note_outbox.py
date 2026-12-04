@@ -51,6 +51,8 @@ class DeliveryError(OutboxError):
                 "note-secret-gate-refused",
                 "note-secret-gate-unavailable",
                 "note-not-in-coding",
+                "note-too-large",
+                "note-empty",
                 "delivery-budget-exhausted",
             }
             else "delivery-outcome-unknown"
@@ -275,8 +277,10 @@ def prepare_document(document):
     for name, value in data.items():
         if isinstance(value, str):
             data[name] = scrub(value)[0]
-    if data.get("source") != "apple-note" or len(data["text_markdown"].encode()) > MAX_BODY:
-        raise OutboxError("invalid-note-document")
+    if len(data["text_markdown"].encode()) > MAX_BODY:
+        raise DeliveryError("permanent", "note-too-large")
+    if data.get("source") != "apple-note":
+        raise DeliveryError("permanent", "provider-contract-invalid")
     _key(data["doc_id"])
     serialized = json.dumps(data, sort_keys=True, ensure_ascii=False)
     # A refusal is permanent until the note changes; a missing scanner is the host's
@@ -514,10 +518,15 @@ def drain(deliver, root=None, now=None, limit=2, only_key=None):
                             update["attempts"] = int(record.get("attempts", 0))
                             update["next_attempt"] = 0
                             result["in_progress"] = result.get("in_progress", 0) + 1
-                        elif failure is not None:
+                        if failure is not None:
                             update["failure_code"] = failure.code
                             update["delivery_state"] = failure.category
                             result[failure.category] = result.get(failure.category, 0) + 1
+                        else:
+                            # Not delivered and nothing failed (in progress, or unproven):
+                            # drop the cause an earlier attempt left, so status is current.
+                            update.pop("failure_code", None)
+                            update.pop("delivery_state", None)
                         # Only reads in a row count toward retiring a gone note.
                         if gone_reads:
                             update["gone_reads"] = gone_reads
