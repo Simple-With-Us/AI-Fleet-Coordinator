@@ -76,7 +76,7 @@ class SnapshotTests(unittest.TestCase):
         snapshot.collector().collect(None, self.source, repo_paths=[self.repo])
         self.parent = self.root / "MacDocs"
         self.parent.mkdir()
-        self.destination = self.parent / "Generated"
+        self.destination = self.parent / "Docs"
         self.legacy = self.parent / "legacy.txt"
         self.legacy.write_text("preserve legacy document")
 
@@ -383,10 +383,83 @@ class SnapshotTests(unittest.TestCase):
     def test_receiver_lock_creates_missing_docs_parent_safely(self):
         code_dir = self.root / "FreshCode"
         code_dir.mkdir(mode=0o700)
-        generated = code_dir / "Docs/Generated"
-        with snapshot.receiver_lock(generated):
-            self.assertTrue((code_dir / "Docs").is_dir())
-            self.assertTrue((code_dir / "Docs/.generated-docs-sync.lock").is_file())
+        docs = code_dir / "Docs"
+        with snapshot.receiver_lock(docs):
+            # The lock guards the parent; the Docs root itself is created on write.
+            self.assertTrue((code_dir / ".generated-docs-sync.lock").is_file())
+
+    def test_stale_receiver_lock_inside_docs_root_is_ignored(self):
+        self.apply()
+        docs = self.parent / "Docs"
+        # Pre-v2 receivers kept their lock at Docs/.generated-docs-sync.lock.
+        stale = docs / ".generated-docs-sync.lock"
+        stale.write_text("")
+        stale.chmod(0o600)
+        self.assertEqual(self.apply()["state"], "synced")
+        self.assertEqual(snapshot.inventory(self.source), snapshot.inventory(self.destination))
+
+    def test_receiver_lock_refuses_other_root_names(self):
+        bad = self.parent / "NotDocs"
+        with self.assertRaisesRegex(snapshot.Refused, "unsafe-docs-root"):
+            with snapshot.receiver_lock(bad):
+                pass
+
+    def test_legacy_generated_root_is_adopted_into_docs_root(self):
+        self.apply()
+        docs = self.parent / "Docs"
+        # Rebuild the pre-v2 shape: the library inside a Generated/ bucket.
+        legacy_root = self.root / "legacy-holder" / "Docs"
+        legacy_root.mkdir(parents=True)
+        shutil.copytree(docs, legacy_root / "Generated")
+        for entry in list(docs.iterdir()):
+            if entry.is_dir():
+                shutil.rmtree(entry)
+            else:
+                entry.unlink()
+        (legacy_root / "Generated").rename(docs / "Generated")
+        self.assertTrue((docs / "Generated").is_dir())
+        with snapshot.receiver_lock(docs):
+            snapshot.recover(docs)
+        self.assertFalse((docs / "Generated").exists())
+        self.assertEqual(snapshot.inventory(self.source), snapshot.inventory(docs))
+        # A normal receive keeps working on the adopted root.
+        self.apply()
+        self.assertEqual(snapshot.inventory(self.source), snapshot.inventory(self.destination))
+
+    def test_legacy_generated_root_adoption_preserves_unrelated_siblings(self):
+        self.apply()
+        docs = self.parent / "Docs"
+        legacy = self.root / "legacy-holder2" / "Docs"
+        legacy.mkdir(parents=True)
+        legacy.chmod(0o700)
+        shutil.copytree(docs, legacy / "Generated")
+        (legacy / "notes.txt").write_text("keep me")
+        (legacy / "notes.txt").chmod(0o600)
+        with snapshot.receiver_lock(legacy):
+            snapshot.recover(legacy)
+        self.assertFalse((legacy / "Generated").exists())
+        self.assertEqual((legacy / "notes.txt").read_text(), "keep me")
+        source_files = snapshot.inventory(self.source)["files"]
+        legacy_files = snapshot.inventory(legacy)["files"]
+        self.assertTrue(all(legacy_files.get(name) == rec for name, rec in source_files.items()))
+        self.assertIn("notes.txt", legacy_files)
+        # The unknown sibling keeps receive() failing closed until the pull
+        # stage adopts it: validation refuses rather than replacing the root.
+        with self.assertRaises(snapshot.Refused):
+            snapshot.validate_generated(legacy)
+
+    def test_legacy_generated_root_collision_is_refused_without_moving(self):
+        self.apply()
+        docs = self.parent / "Docs"
+        legacy = self.root / "legacy-holder3" / "Docs"
+        legacy.mkdir(parents=True)
+        shutil.copytree(docs, legacy / "Generated")
+        first_repo = next(path for path in sorted(docs.iterdir()) if path.is_dir())
+        (legacy / first_repo.name).mkdir()
+        with self.assertRaisesRegex(snapshot.Refused, "legacy-generated-collision"):
+            with snapshot.receiver_lock(legacy):
+                snapshot.recover(legacy)
+        self.assertTrue((legacy / "Generated").is_dir())
 
     def test_parse_bounded_json_rejects_excessive_depth_and_nodes(self):
         nested = "[" * (snapshot.MAX_JSON_DEPTH + 1) + "]" * (snapshot.MAX_JSON_DEPTH + 1)
