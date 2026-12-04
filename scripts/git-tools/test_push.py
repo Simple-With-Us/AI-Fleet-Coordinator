@@ -168,7 +168,12 @@ class FakeRelay:
         raw = base64.b64decode(args["content_b64"], validate=True)
         if len(raw) > 700 * 1024:
             self.refuse("gr_wf_git_blob_create", reason="bad_request_invalid_blob_content")
-        return {"blob": {"sha": git(self.bare, "hash-object", "-w", "--stdin", stdin=raw), "size": len(raw)}}
+        return {
+            "blob": {
+                "sha": git(self.bare, "hash-object", "-w", "--stdin", stdin=raw),
+                "size": len(raw),
+            }
+        }
 
     def t_git_tree_create(self, args):
         files = args["files"]
@@ -682,7 +687,9 @@ class Refusals(PushCase):
         self.assertEqual(len(blobs), 1)
         self.assertIn("content_b64", blobs[0])
         entry = self.relay.named("gr_wf_git_tree_create")[-1]["files"][0]
-        self.assertEqual((entry["path"], "sha" in entry, "text" in entry), ("logo.png", True, False))
+        self.assertEqual(
+            (entry["path"], "sha" in entry, "text" in entry), ("logo.png", True, False)
+        )
 
     def test_a_binary_file_over_the_limit_is_refused_by_name_before_any_write(self):
         self.write("big.bin", b"\x00" + b"\xff" * (G.PUSH_REF_BLOB_BYTES + 1))
@@ -701,10 +708,15 @@ class Refusals(PushCase):
         code, _out, err = self.push()
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
-        entries = {f["path"]: f for c in self.relay.named("gr_wf_git_tree_create") for f in c["files"]}
-        self.assertEqual((entries["link"]["mode"], entries["link"]["text"]), ("120000", "README.md"))
+        entries = {
+            f["path"]: f for c in self.relay.named("gr_wf_git_tree_create") for f in c["files"]
+        }
         self.assertEqual(
-            (entries["vendor/lib"]["mode"], entries["vendor/lib"]["commit_sha"]), ("160000", self.base)
+            (entries["link"]["mode"], entries["link"]["text"]), ("120000", "README.md")
+        )
+        self.assertEqual(
+            (entries["vendor/lib"]["mode"], entries["vendor/lib"]["commit_sha"]),
+            ("160000", self.base),
         )
 
     def test_a_symlink_the_relay_would_not_carry_is_refused_by_name(self):
@@ -886,7 +898,8 @@ class Refusals(PushCase):
             "the refusal does not name the commit by its short sha",
         )
         self.assertTrue(
-            f"commit {flagged[:10]}:  'link' is a symlink whose target the relay does not carry" in err,
+            f"commit {flagged[:10]}:  'link' is a symlink whose target the relay does not carry"
+            in err,
             "the commit's other reason is not named by its short sha",
         )
         self.assertTrue(token not in shown, "the flagged subject was printed")
