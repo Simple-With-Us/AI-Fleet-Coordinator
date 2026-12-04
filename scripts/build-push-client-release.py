@@ -264,8 +264,7 @@ def build_from_repo(repo, commit, destination):
     destination = destination.parent.resolve(strict=True) / destination.name
     # Stage next to the destination and publish with one rename, so a failed write leaves nothing behind
     # and a retry is not blocked by a partial release.
-    staging = destination.parent / (".%s.staging-%d" % (destination.name, os.getpid()))
-    staging.mkdir(mode=0o700)
+    staging = Path(tempfile.mkdtemp(dir=destination.parent, prefix=".%s.staging-" % destination.name))
     try:
         for name, data in payload.items():
             path = staging / name
