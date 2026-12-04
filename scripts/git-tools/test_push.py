@@ -10,6 +10,7 @@ Arguments are checked against the shipped catalog's schemas, as a real call's ar
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -163,6 +164,12 @@ class FakeRelay:
             }
         }
 
+    def t_git_blob_create(self, args):
+        raw = base64.b64decode(args["content_b64"], validate=True)
+        if len(raw) > 700 * 1024:
+            self.refuse("gr_wf_git_blob_create", reason="bad_request_invalid_blob_content")
+        return {"blob": {"sha": git(self.bare, "hash-object", "-w", "--stdin", stdin=raw), "size": len(raw)}}
+
     def t_git_tree_create(self, args):
         files = args["files"]
         texts = [f["text"] for f in files if "text" in f]
@@ -178,9 +185,11 @@ class FakeRelay:
             self.refuse("gr_wf_git_tree_create", reason="bad_request_invalid_files")
         if any(
             (
-                ("text" in f or "sha" in f)
+                ("text" in f or "sha" in f or "commit_sha" in f)
                 if f.get("delete") is True
-                else ("text" in f) == ("sha" in f)
+                else ("commit_sha" not in f or "text" in f or "sha" in f)
+                if f["mode"] == "160000"
+                else ("commit_sha" in f or ("text" in f) == ("sha" in f))
             )
             for f in files
         ):
@@ -205,7 +214,9 @@ class FakeRelay:
                         env=index,
                     )
                     continue
-                if "text" in f:
+                if "commit_sha" in f:
+                    sha = f["commit_sha"]
+                elif "text" in f:
                     sha = git(self.bare, "hash-object", "-w", "--stdin", stdin=f["text"].encode())
                 else:
                     sha = f["sha"]
@@ -648,7 +659,7 @@ class Refusals(PushCase):
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
 
-    def test_a_symlink_deletion_is_refused_by_name_before_any_write(self):
+    def test_a_symlink_deletion_is_carried(self):
         git(self.work, "checkout", "-q", self.default)
         os.symlink("README.md", self.work / "link")
         added = self.commit("Add a symlink on the default branch")
@@ -658,31 +669,50 @@ class Refusals(PushCase):
         git(self.work, "rm", "-q", "link")
         self.commit("Remove the symlink")
         code, _out, err = self.push()
-        self.assertEqual(code, G.EXIT_USAGE)
-        self.assertIn("'link' is a symlink (mode 120000)", err)
-        self.assertIn("before anything was sent", err)
-        self.assert_nothing_written()
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
 
-    def test_a_binary_file_is_refused_by_name_before_any_write(self):
+    def test_a_binary_file_is_made_as_a_blob_then_named_by_sha(self):
         self.write("logo.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\xff\xfe")
         self.commit("Add a logo")
         code, _out, err = self.push()
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
+        blobs = self.relay.named("gr_wf_git_blob_create")
+        self.assertEqual(len(blobs), 1)
+        self.assertIn("content_b64", blobs[0])
+        entry = self.relay.named("gr_wf_git_tree_create")[-1]["files"][0]
+        self.assertEqual((entry["path"], "sha" in entry, "text" in entry), ("logo.png", True, False))
+
+    def test_a_binary_file_over_the_limit_is_refused_by_name_before_any_write(self):
+        self.write("big.bin", b"\x00" + b"\xff" * (G.PUSH_REF_BLOB_BYTES + 1))
+        self.commit("Add a big binary")
+        code, _out, err = self.push()
         self.assertEqual(code, G.EXIT_USAGE)
-        self.assertIn("'logo.png' is a binary file", err)
+        self.assertIn("'big.bin' is", err)
+        self.assertIn("bytes", err)
         self.assert_nothing_written()
 
-    def test_a_symlink_and_a_submodule_are_refused_by_name(self):
+    def test_a_symlink_and_a_submodule_are_carried(self):
         os.symlink("README.md", self.work / "link")
         self.commit("Add a symlink")
         git(self.work, "update-index", "--add", "--cacheinfo", f"160000,{self.base},vendor/lib")
         git(self.work, *ME, "commit", "-q", "-m", "Add a submodule")
         code, _out, err = self.push()
-        self.assertEqual(code, G.EXIT_USAGE)
-        self.assertIn("'link' is a symlink (mode 120000)", err)
-        self.assertIn("'vendor/lib' is a submodule (mode 160000)", err)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
+        entries = {f["path"]: f for c in self.relay.named("gr_wf_git_tree_create") for f in c["files"]}
+        self.assertEqual((entries["link"]["mode"], entries["link"]["text"]), ("120000", "README.md"))
         self.assertEqual(
-            len([line for line in err.splitlines() if "commit " in line]), 2
-        )  # one line per cause
+            (entries["vendor/lib"]["mode"], entries["vendor/lib"]["commit_sha"]), ("160000", self.base)
+        )
+
+    def test_a_symlink_the_relay_would_not_carry_is_refused_by_name(self):
+        os.symlink("../outside", self.work / "link")
+        self.commit("Add an escaping symlink")
+        code, _out, err = self.push()
+        self.assertEqual(code, G.EXIT_USAGE)
+        self.assertIn("'link' is a symlink whose target the relay does not carry", err)
         self.assert_nothing_written()
 
     def test_an_oversize_file_is_refused_before_any_write_naming_the_path_and_the_limit(self):
@@ -845,7 +875,7 @@ class Refusals(PushCase):
         token = fake_token()
         self.write("a.txt", "a\n")
         self.commit("A fine commit first")
-        os.symlink("README.md", self.work / "link")  # a second reason on the same commit
+        os.symlink("../outside", self.work / "link")  # a second reason on the same commit
         flagged = self.commit(f"{token} rotate the deploy key\n\nBody line.")
         code, out, err = self.push()
         shown = out + err
@@ -856,7 +886,7 @@ class Refusals(PushCase):
             "the refusal does not name the commit by its short sha",
         )
         self.assertTrue(
-            f"commit {flagged[:10]}:  'link' is a symlink (mode 120000)" in err,
+            f"commit {flagged[:10]}:  'link' is a symlink whose target the relay does not carry" in err,
             "the commit's other reason is not named by its short sha",
         )
         self.assertTrue(token not in shown, "the flagged subject was printed")
@@ -1431,9 +1461,9 @@ class Identity(PushCase):
         for phrase in (
             "A deletion is carried as an explicit delete entry",
             "a rename or a move is carried as that deletion plus the new file",
-            "the deletion of a symlink or a submodule",
-            "a binary file",
-            "a symlink or a submodule",
+            "What push carries: text files, binary files",
+            "a binary file over",
+            "a symlink whose target is absolute",
             f"a file over {G.PUSH_LARGE_TEXT_BYTES} bytes",
             "a root commit",
             "an octopus merge",
