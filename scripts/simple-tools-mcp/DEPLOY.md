@@ -338,7 +338,7 @@ The nine notes tools (`notes_create`, `notes_update`, `notes_pin`, `notes_delete
 
 **Moved Wed, Nov 4, 2026:**  the Operator's origin is `https://operator.simplewithus.com` (owner rename), and `https://operator.jays.services` is retired.  `LISTENER_API_URL` names the new origin, and the fleet knob `OPERATOR_API_URL` was set to the same origin ("Listener read API" step 2).
 
-The `guide` tool serves `src/guide-text.js`, generated from `docs/protocols/simple-tools-guide.md`:  after editing that page run `node scripts/export-guide.mjs` (a test fails when it is stale).  `recall_*` specs are shared with the stdio server through `scripts/simple_tools/mcp/recall-tools.json`:  after changing `src/recall.js` run `node scripts/export-recall-tools.mjs`.  Clients that cache `tools/list` refresh the connector to see the new tools (the notes tools went from five to eight).
+The `guide` tool serves `src/guide-body.js`, generated from `docs/protocols/simple-tools-guide.md`:  after editing that page run `node scripts/export-guide.mjs` (a test fails when it is stale).  `recall_*` specs are shared with the stdio server through `scripts/simple_tools/mcp/recall-tools.json`:  after changing `src/recall.js` run `node scripts/export-recall-tools.mjs`.  Clients that cache `tools/list` refresh the connector to see the new tools (the notes tools went from five to eight).
 
 ## AFC-477 second-event spike (temporary)
 
