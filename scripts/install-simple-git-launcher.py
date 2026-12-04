@@ -69,6 +69,26 @@ def git_bytes(repo: Path, *args: str) -> bytes:
     return result.stdout
 
 
+def private_dir(path: Path) -> None:
+    """Create PATH, and every missing parent, with owner-only permissions.
+
+    An existing directory keeps its own mode; only what this creates is private.  A symlinked
+    path is refused rather than followed, so a link cannot redirect what this writes.
+    """
+    missing: list[Path] = []
+    probe = path
+    while not probe.exists() and not probe.is_symlink():
+        missing.append(probe)
+        if probe.parent == probe:
+            break
+        probe = probe.parent
+    if probe.is_symlink():
+        raise Failed(f"{probe} is a symlink; refusing to use it")
+    for directory in reversed(missing):
+        directory.mkdir(mode=0o700)
+        os.chmod(directory, 0o700)
+
+
 def share_dir(home: Path) -> Path:
     return home / ".local" / "share" / "simple-git"
 
@@ -126,7 +146,7 @@ def verify_release(release: Path, repo: Path, commit: str) -> dict[str, str]:
 
 def publish(repo: Path, commit: str, release: Path) -> None:
     """Build the release with the builder's own byte-pinned path."""
-    release.parent.mkdir(parents=True, exist_ok=True)
+    private_dir(release.parent)
     if release.exists() or release.is_symlink():
         raise Failed(f"release already exists: {release}")
     try:
@@ -135,6 +155,21 @@ def publish(repo: Path, commit: str, release: Path) -> None:
         if release.exists():
             shutil.rmtree(release, ignore_errors=True)
         raise Failed(f"the builder refused this release: {exc}") from None
+
+
+def discard_candidate(release: Path, launcher: Path) -> None:
+    """Remove a candidate that does not match its commit, so the next run rebuilds it.
+
+    A release the live launcher is running from is left alone: removing it would break the
+    launcher, and the next run refuses it again with the launcher untouched.
+    """
+    live = current_target(launcher)
+    if live is not None and live.startswith(str(release)):
+        return
+    if release.is_symlink():
+        release.unlink()
+    elif release.exists():
+        shutil.rmtree(release, ignore_errors=True)
 
 
 def write_receipt(release: Path, commit: str, digests: dict[str, str], note: str) -> dict:
@@ -160,7 +195,7 @@ def receipt_state(release: Path) -> dict:
 
 def replace_symlink(link: Path, target: Path) -> None:
     """Point LINK at TARGET, atomically."""
-    link.parent.mkdir(parents=True, exist_ok=True)
+    private_dir(link.parent)
     tmp = link.with_name(link.name + ".fleet-launcher.tmp")
     if tmp.exists() or tmp.is_symlink():
         tmp.unlink()
@@ -177,13 +212,37 @@ def current_target(launcher: Path) -> str | None:
     return None
 
 
-def restore_launcher(launcher: Path, previous: str | None) -> None:
-    """Put the launcher back on the last-good target."""
-    if previous is None:
+def launcher_state(launcher: Path) -> tuple[str, str | None, int]:
+    """What the launcher is now: a symlink, a regular file, or nothing.
+
+    The regular-file case carries the file's mode, so a restore puts back the file it was.
+    """
+    if launcher.is_symlink():
+        return ("symlink", os.path.realpath(launcher), 0)
+    if launcher.exists():
+        return ("file", str(launcher), stat.S_IMODE(launcher.stat().st_mode))
+    return ("none", None, 0)
+
+
+def restore_launcher(
+    launcher: Path, state: tuple[str, str | None, int], backup: Path | None
+) -> None:
+    """Put the launcher back the way it was."""
+    kind, value, mode = state
+    if kind == "none":
         if launcher.is_symlink() or launcher.exists():
             launcher.unlink()
         return
-    replace_symlink(launcher, Path(previous))
+    if kind == "file":
+        # The original was a regular file, so put the file back.  A symlink to the launcher
+        # itself would be a loop, and a symlink to the backup would not be the file.
+        if launcher.is_symlink() or launcher.exists():
+            launcher.unlink()
+        if backup is not None and backup.is_file():
+            shutil.copy2(backup, launcher)
+            os.chmod(launcher, mode or 0o755)
+        return
+    replace_symlink(launcher, Path(value))
 
 
 def readback(launcher: Path, release: Path) -> dict:
@@ -191,7 +250,7 @@ def readback(launcher: Path, release: Path) -> dict:
     if not launcher.is_symlink():
         raise Failed("the launcher is not a symlink after the switch")
     resolved = Path(os.path.realpath(launcher))
-    expected = release / "scripts" / "simple-git"
+    expected = Path(os.path.realpath(release / "scripts" / "simple-git"))
     if resolved != expected:
         raise Failed(f"the launcher reads back as {resolved}, not {expected}")
     if not os.access(resolved, os.X_OK):
@@ -200,6 +259,8 @@ def readback(launcher: Path, release: Path) -> dict:
 
 
 def activate(repo: Path, home: Path, commit: str | None) -> dict:
+    # A home reached through a symlink would make the readback compare two different paths.
+    home = Path(os.path.realpath(home))
     share = share_dir(home)
     launcher = launcher_path(home)
     releases = share / "releases"
@@ -214,24 +275,42 @@ def activate(repo: Path, home: Path, commit: str | None) -> dict:
         f"rollback = repoint {launcher} to previous-simple-git-target.{tag}"
     )
 
-    previous = current_target(launcher)
+    kind, previous, mode = launcher_state(launcher)
 
     if not release.exists():
         publish(repo, commit, release)
     # Bytes and modes first, before anything live changes.
-    digests = verify_release(release, repo, commit)
+    try:
+        digests = verify_release(release, repo, commit)
+    except Failed:
+        # A candidate that does not match its commit is unusable.  Remove it, so the next run
+        # rebuilds it instead of refusing the same broken candidate forever.
+        discard_candidate(release, launcher)
+        raise
 
-    if previous == str(target):
+    if kind == "symlink" and previous == os.path.realpath(target):
         # The launcher already runs this release.  Make sure the receipt says so, and stop.
         if receipt_state(release).get("state") == "ACTIVE":
             return {"status": "already-current", "commit": commit, "release": str(release)}
         write_receipt(release, commit, digests, note)
         return {"status": "receipt-repaired", "commit": commit, "release": str(release)}
 
+    backup: Path | None = None
+    rollback_target: Path | None = None
     if previous is not None:
+        if kind == "file":
+            # The switch replaces a regular-file launcher, so keep a copy of it: a pointer back
+            # to the launcher path would resolve to the new release, and a restore that linked
+            # the launcher to itself would be a loop.
+            backup = share / f"previous-simple-git-target.{tag}.backup"
+            private_dir(share)
+            shutil.copy2(launcher, backup)
+            rollback_target = backup
+        else:
+            rollback_target = Path(previous)
         # Record the rollback target before the switch, so a failed switch still has a record.
-        replace_symlink(share / f"previous-simple-git-target.{tag}", Path(previous))
-        replace_symlink(share / "previous-simple-git-target", Path(previous))
+        replace_symlink(share / f"previous-simple-git-target.{tag}", rollback_target)
+        replace_symlink(share / "previous-simple-git-target", rollback_target)
 
     try:
         replace_symlink(launcher, target)
@@ -242,7 +321,7 @@ def activate(repo: Path, home: Path, commit: str | None) -> dict:
         if receipt.get("state") != "ACTIVE" or receipt.get("activation_performed") is not True:
             raise Failed("the receipt does not record the activation")
     except Exception:
-        restore_launcher(launcher, previous)
+        restore_launcher(launcher, (kind, previous, mode), backup)
         raise
     return {
         "status": "activated",
@@ -255,6 +334,7 @@ def activate(repo: Path, home: Path, commit: str | None) -> dict:
 
 
 def status(home: Path) -> dict:
+    home = Path(os.path.realpath(home))
     share = share_dir(home)
     launcher = launcher_path(home)
     releases = share / "releases"
