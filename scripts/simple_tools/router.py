@@ -972,10 +972,14 @@ def own_cross_chat_sender(
     - the sender:  `split_excerpt`'s header, through `header_sender_letter`, is this seat's and names
       a pair, and the compact intro the fleet posts with agrees (`[CLAUDE: XY.1.S`, no wake-quiet
       marker);
-    - the address:  `letter_address_of`, the router's address read, gives a pair other than the
-      sender's;
-    - that pair is also tagged by a real mention outside code and quotes, so a pair named only in
-      code, a quote or a header the router cuts short never wakes;
+    - the address:  `letter_address_of`, the router's address read, with the mention name the
+      router reads it with (`WR.MENTION_NAMES`, its platform's `Platform.mention`, which is not
+      always the bot's Zulip full name), gives a pair other than the sender's;  a seat with no
+      such name never wakes;
+    - that pair is also tagged by a real mention (the bot's full name) that is outside code and
+      quotes under both readings of them:  the listener's (`outside_code`) and the router's
+      (`unquoted`, then `uncoded`, which also takes an indented fence or a double-backtick span as
+      code), so a pair named only in code, a quote or a header the router cuts short never wakes;
     - the sending chat's own pair is not named by any mention anywhere, code, quotes and silent
       mentions included.
 
@@ -991,11 +995,16 @@ def own_cross_chat_sender(
     thread = _PAIR_THREAD_RE.fullmatch(intro["thread"])
     if thread is None or thread.group(1) != sender:
         return ""
+    mention = WR.MENTION_NAMES.get(me.seat, "")
+    if not mention:
+        return ""
     payload = body if body is not None else {"excerpt": text, "seat": me.seat}
-    address, _generation = WR.letter_address_of(payload, me.full_name)
+    address, _generation = WR.letter_address_of(payload, mention)
     if not address or address == sender:
         return ""
     if address not in _lettered_mentions(outside_code(content), me):
+        return ""
+    if address not in _lettered_mentions(WR.uncoded(WR.unquoted(text)), me):
         return ""
     if sender in _lettered_mentions(content, me, silent=True):
         return ""

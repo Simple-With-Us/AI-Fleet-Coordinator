@@ -715,6 +715,17 @@ def _snake(name: str) -> str:
     return "".join(out)
 
 
+def _held_own_cross_chat(source: Mapping[str, Any]) -> bool:
+    """Is a held message one chat's tag of a sibling chat (`own_cross_chat`, AFC-949)?  A catch-up
+    rebuilt from it must keep the class, so its wake keeps a coalescer slot of its own
+    (`Pending.slot`) through the worker's drain re-arm and crash recovery, and never merges with a
+    peer's wake in the topic.  `source` is the catch-up's (Daemon._catch_up_pending), and either
+    kind says so by itself:  the held wake's ledger row carries the flag whenever that wake was an
+    own-seat tag (such a wake has that one trigger and never merges, so its row is the message's),
+    and the message's seat-inbox row carries the class."""
+    return source.get("own_cross_chat") is True or "own_cross_chat" in (source.get("classes") or [])
+
+
 class Daemon:
     def __init__(
         self,
@@ -5618,7 +5629,17 @@ class Daemon:
             scrub=self.scrub,
             held_back=held,
         )
-        refused = self._mark_own_cross_chat(runner, row, body, target)
+        try:
+            refused = self._mark_own_cross_chat(runner, row, body, target)
+        except Exception as exc:  # noqa: BLE001 - a fault here fails this wake closed, never the worker
+            refused = "own-cross-chat-error"
+            body.pop("sender_letter", None)
+            self.log.write(
+                "wake-own-cross-chat-error",
+                seat=runner.seat,
+                wake_id=pending.wake_id,
+                error=self.scrub(type(exc).__name__),
+            )
         if refused:
             runner.ledger.append(
                 pending.row("failed", now, reason=refused, cost_usd=0.0, adapter="http")
@@ -6407,7 +6428,13 @@ class Daemon:
         }
         owner = record.get("owner") is True
         pending = W.Pending(self._new_wake_id(), runner.seat, item, owner=owner, now=now, due=now)
-        pending.add({"id": record["message_id"]}, owner)
+        pending.add(
+            {
+                "id": record["message_id"],
+                "classes": ["own_cross_chat"] if _held_own_cross_chat(source) else [],
+            },
+            owner,
+        )
         pending.route_tagged = (
             record.get("route_tagged") is True
             or source.get("route_tagged") is True
