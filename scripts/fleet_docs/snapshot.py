@@ -265,8 +265,14 @@ def validate_generated(root):
         expected.add(repo_root.name + "/manifest.json")
         for key, record in manifest.get("files", {}).items():
             relative(key)
+            is_v1_key = key.startswith("documents/")
+            is_v2_key = (
+                isinstance(record, dict)
+                and record.get("layout_path") == key
+                and bool(re.fullmatch(r"[a-z]+/\d{4}-\d{2}-\d{2}-[^/]+", key))
+            )
             require(
-                key.startswith("documents/")
+                (is_v1_key or is_v2_key)
                 and isinstance(record, dict)
                 and HEX.fullmatch(record.get("sha256", "")),
                 "unrecognized-document-record",
@@ -299,8 +305,11 @@ def validate_generated(root):
         )
         require(read_file(repo_root / "README.md") == readme, "generated-readme-edited")
         expected.add(repo_root.name + "/README.md")
-        reports = repo_root / "reports"
-        require(reports.is_dir(), "version-history-missing")
+        versions_dir = repo_root / ".versions"
+        if not versions_dir.is_dir():
+            versions_dir = repo_root / "reports"
+        require(versions_dir.is_dir(), "version-history-missing")
+        reports = versions_dir
         for version in reports.iterdir():
             require(version.is_dir(), "unknown-version-entry")
             past = c.parse_existing_manifest(read_file(version / "manifest.json"), repo_root.name)
@@ -308,7 +317,7 @@ def validate_generated(root):
                 past and c._manifest_version_key(past) == version.name,
                 "version-provenance-mismatch",
             )
-            prefix = repo_root.name + "/reports/" + version.name + "/"
+            prefix = repo_root.name + "/" + reports.name + "/" + version.name + "/"
             expected.add(prefix + "manifest.json")
             past_owner, past_name = past["owner_repo"].split("/", 1)
             past_info = c.RepoInfo(
@@ -541,11 +550,24 @@ def receive(root, source, *, rename=os.rename):
         envelope.get("base_sha256") == (before["sha256"] if before else None), "destination-changed"
     )
     if before:
+
+        def _desired_history_record(name):
+            record = desired["files"].get(name)
+            if record is not None:
+                return record
+            parts = Path(name).parts
+            if parts[1] == "reports":
+                # A sender that migrated to the v2 layout moved its history from
+                # reports/ to .versions/; accept the same file at its new path.
+                migrated = str(Path(parts[0], ".versions", *parts[2:]))
+                return desired["files"].get(migrated)
+            return None
+
         require(
             all(
-                desired["files"].get(name) == record
+                _desired_history_record(name) == record
                 for name, record in before["files"].items()
-                if len(Path(name).parts) >= 4 and Path(name).parts[1] == "reports"
+                if len(Path(name).parts) >= 4 and Path(name).parts[1] in {"reports", ".versions"}
             ),
             "immutable-history-missing-or-changed",
         )

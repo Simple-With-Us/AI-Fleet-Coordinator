@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import datetime
 import errno
 import fcntl
 import hashlib
@@ -36,6 +37,81 @@ SCHEMA_VERSION = 2
 LEGACY_SCHEMA_VERSIONS = {1, 2}
 COLLECTION_POLICY_ID = repo_catalog.COLLECTION_POLICY_ID
 COLLECTION_IDENTITY_VERSION = 1
+LAYOUT_VERSION = 2
+VERSIONS_DIR = ".versions"
+LEGACY_VERSIONS_DIR = "reports"
+LEGACY_LAYOUT_VERSIONS = {1}
+_LAYOUT_DATE_PREFIX = re.compile(r"^(\d{4}-\d{2}-\d{2})[-_]")
+
+
+_COLLECTOR_CATEGORY_ALIASES = {
+    "private-audits": "audits",
+    "guide": "guides",
+    "guides": "guides",
+    "runbook": "runbooks",
+    "runbooks": "runbooks",
+    "protocol": "protocols",
+    "protocols": "protocols",
+}
+
+
+def _versions_dir_for(manifest: dict[str, Any]) -> str:
+    return VERSIONS_DIR if manifest.get("layout_version") == LAYOUT_VERSION else LEGACY_VERSIONS_DIR
+
+
+def _document_category(source_path: str) -> str:
+    parts = PurePosixPath(source_path).parts
+    category = next((_report_category(part) for part in parts[:-1] if _report_category(part)), None)
+    if category is None:
+        category = _report_document_kind(PurePosixPath(source_path).stem)
+    if category is None:
+        category = next(
+            (
+                _COLLECTOR_CATEGORY_ALIASES[part.casefold()]
+                for part in parts[:-1]
+                if part.casefold() in _COLLECTOR_CATEGORY_ALIASES
+            ),
+            None,
+        )
+    return category or "other"
+
+
+def _document_date_prefix(
+    source_path: str, previous_entry: dict[str, Any] | None, collection_date: str
+) -> str:
+    stem = PurePosixPath(source_path).stem
+    match = _LAYOUT_DATE_PREFIX.match(stem)
+    if match:
+        return match.group(1)
+    if previous_entry is not None and isinstance(previous_entry.get("collected_date"), str):
+        return previous_entry["collected_date"]
+    return collection_date
+
+
+def _document_layout_path(
+    source_path: str,
+    previous_entry: dict[str, Any] | None,
+    collection_date: str,
+    used_paths: set[str],
+) -> str:
+    """Map a repo-relative source path to its <category>/<date>-<name> library path."""
+    if previous_entry is not None and isinstance(previous_entry.get("layout_path"), str):
+        return previous_entry["layout_path"]
+    category = _document_category(source_path)
+    date = _document_date_prefix(source_path, previous_entry, collection_date)
+    posix = PurePosixPath(source_path)
+    name = _LAYOUT_DATE_PREFIX.sub("", posix.stem).strip("-_") or posix.stem
+    suffix = posix.suffix
+    candidate = f"{category}/{date}-{name}{suffix}"
+    if candidate in used_paths:
+        digest = hashlib.sha256(source_path.encode("utf-8")).hexdigest()[:8]
+        candidate = f"{category}/{date}-{name}-{digest}{suffix}"
+    if candidate in used_paths:
+        raise CollectionError(f"Document layout collision for {source_path}")
+    used_paths.add(candidate)
+    return candidate
+
+
 VERIFIED_PRIVATE_DOC_REPOS = {
     "simple-with-us/fleet-ops",
     "simple-with-us/kodus-config",
@@ -1078,10 +1154,15 @@ def _build_manifest(
     missing_links: list[dict[str, str]],
     catalog: dict[str, Any],
     private_docs_opt_in: str | None = None,
+    layout: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
+    layout = layout or {}
     current = {
-        f"documents/{path}": {
+        layout.get(path, {}).get("layout_path", f"documents/{path}"): {
             "source_path": path,
+            "layout_path": layout.get(path, {}).get("layout_path", f"documents/{path}"),
+            "category": layout.get(path, {}).get("category"),
+            "collected_date": layout.get(path, {}).get("collected_date"),
             "source_commit": repo.commit,
             "sha256": _sha256(content[path]),
             **(
@@ -1102,6 +1183,7 @@ def _build_manifest(
             current[path] = {**item, "retained": True}
     manifest = {
         "schema_version": SCHEMA_VERSION,
+        "layout_version": LAYOUT_VERSION,
         "collection_policy_id": COLLECTION_POLICY_ID,
         "catalog_policy_id": repo_catalog.CATALOG_POLICY_ID,
         "generated_by": "collect-repo-documents.py",
@@ -1134,7 +1216,9 @@ def _build_manifest(
         manifest["private_docs_opt_in"] = private_docs_opt_in
     if repo.snapshot is not None:
         manifest["source_provenance"] = repo.snapshot.provenance()
-    manifest["catalog_version_path"] = f"reports/{_manifest_version_key(manifest)}/catalog.json"
+    manifest["catalog_version_path"] = (
+        f"{VERSIONS_DIR}/{_manifest_version_key(manifest)}/catalog.json"
+    )
     return manifest
 
 
@@ -1147,6 +1231,8 @@ def _manifest_version_key(manifest: dict[str, Any]) -> str:
     ]
     if policies:
         commit = f"{commit}-{'-'.join(policies)}"
+    if manifest.get("layout_version") == LAYOUT_VERSION:
+        commit = f"{commit}-layout-v{LAYOUT_VERSION}"
     if manifest.get("private_docs_opt_in"):
         commit = f"{commit}-private-docs"
     if manifest.get("source_provenance"):
@@ -1178,8 +1264,12 @@ def _legacy_repo_readme(repo: RepoInfo, manifest: dict[str, Any]) -> bytes:
         "## Documents",
         "",
     ]
+    layout_by_source = {
+        entry["source_path"]: entry.get("layout_path", f"documents/{entry['source_path']}")
+        for entry in manifest["files"].values()
+    }
     lines.extend(
-        f"- [`{_markdown_label(path)}`](documents/{_markdown_link(path)})"
+        f"- [`{_markdown_label(path)}`]({_markdown_link(layout_by_source[path])})"
         for path in sorted(active)
     )
     if not active:
@@ -1211,10 +1301,18 @@ def _repo_readme(
     copied = [
         entry["path"] for entry in catalog.get("files", []) if entry.get("copied_to_documents")
     ]
+    v2 = manifest.get("layout_version") == LAYOUT_VERSION
+    layout_by_source = {
+        entry["source_path"]: entry.get("layout_path", f"documents/{entry['source_path']}")
+        for entry in manifest["files"].values()
+    }
     by_root: dict[str, list[str]] = {}
     for path in copied:
-        parts = PurePosixPath(path).parts
-        root = parts[0] if len(parts) > 1 else "Repository root"
+        if v2:
+            root = layout_by_source.get(path, "other").split("/", 1)[0]
+        else:
+            parts = PurePosixPath(path).parts
+            root = parts[0] if len(parts) > 1 else "Repository root"
         by_root.setdefault(root, []).append(path)
     collection_policy_id = manifest.get("collection_policy_id", COLLECTION_POLICY_ID)
     lines = [
@@ -1235,7 +1333,7 @@ def _repo_readme(
     for root in sorted(by_root, key=str.casefold):
         lines.extend([f"### `{_markdown_label(root)}`", ""])
         lines.extend(
-            f"- [`{_markdown_label(path)}`](documents/{_markdown_link(path)})"
+            f"- [`{_markdown_label(path)}`]({_markdown_link(layout_by_source[path])})"
             for path in sorted(by_root[root])
         )
         lines.append("")
@@ -1244,7 +1342,7 @@ def _repo_readme(
     version_key = _manifest_version_key(manifest)
     lines.extend(
         [
-            f"Immutable collection: [reports/{version_key}/README.md](reports/{version_key}/README.md).",
+            f"Immutable collection: [{_versions_dir_for(manifest)}/{version_key}/README.md]({_versions_dir_for(manifest)}/{version_key}/README.md).",
             "",
         ]
     )
@@ -1283,7 +1381,18 @@ def _version_readme(repo: RepoInfo, manifest: dict[str, Any]) -> bytes:
     )
     if not any(not entry.get("retained") for entry in manifest["files"].values()):
         lines.append("- No eligible tracked documents were found.")
-    lines.extend(["", "The corresponding current document copies are in `../../documents/`.", ""])
+    if manifest.get("layout_version") == LAYOUT_VERSION:
+        lines.extend(
+            [
+                "",
+                "The corresponding current document copies are in the library's category folders (`../../<category>/`).",
+                "",
+            ]
+        )
+    else:
+        lines.extend(
+            ["", "The corresponding current document copies are in `../../documents/`.", ""]
+        )
     return "\n".join(lines).encode("utf-8")
 
 
@@ -1306,7 +1415,18 @@ def _legacy_version_readme(repo: RepoInfo, manifest: dict[str, Any]) -> bytes:
     )
     if not any(not entry.get("retained") for entry in manifest["files"].values()):
         lines.append("- No eligible tracked documents were found.")
-    lines.extend(["", "The corresponding current document copies are in `../../documents/`.", ""])
+    if manifest.get("layout_version") == LAYOUT_VERSION:
+        lines.extend(
+            [
+                "",
+                "The corresponding current document copies are in the library's category folders (`../../<category>/`).",
+                "",
+            ]
+        )
+    else:
+        lines.extend(
+            ["", "The corresponding current document copies are in `../../documents/`.", ""]
+        )
     return "\n".join(lines).encode("utf-8")
 
 
@@ -1346,13 +1466,30 @@ def _report_category(stem: str) -> str | None:
         "research": "research",
         "design": "designs",
         "designs": "designs",
+        "guide": "guides",
+        "guides": "guides",
+        "runbook": "runbooks",
+        "runbooks": "runbooks",
+        "protocol": "protocols",
+        "protocols": "protocols",
     }
     return aliases.get(stem.casefold())
 
 
 def _report_document_kind(stem: str) -> str | None:
     folded = stem.casefold()
-    for prefix in ("report", "audit", "review", "overview", "rollout", "research", "design"):
+    for prefix in (
+        "report",
+        "audit",
+        "review",
+        "overview",
+        "rollout",
+        "research",
+        "design",
+        "guide",
+        "runbook",
+        "protocol",
+    ):
         if folded == prefix or folded.startswith(f"{prefix}-") or folded.startswith(f"{prefix}_"):
             return _report_category(prefix)
     return None
@@ -1510,6 +1647,48 @@ def _paths_overlap(first: Path, second: Path) -> bool:
         return False
 
 
+def _relocate_layout_v1_files(
+    repo_root: Path, manifest_path: Path, previous: dict[str, Any]
+) -> dict[str, Any]:
+    """Copy a v1 (documents/<source path>) library's files to the v2 layout.
+
+    Every recorded file is hash-verified against the v1 manifest and copied to
+    its v2 category path; nothing is deleted and no manifest, catalog or README
+    is rewritten here - the caller's normal collection writes the new v2
+    manifest (a new version key, since layout_version joins the version key).
+    The legacy reports/ version history and the old documents/ tree are moved
+    and removed only after those writes succeed, so an interrupted migration
+    leaves the v1 manifest consistent with the untouched history and tree.
+    Returns the previous manifest rekeyed to v2 with per-entry layout metadata.
+    """
+    migration_date = datetime.date.fromtimestamp(manifest_path.stat().st_mtime).isoformat()
+    used: set[str] = set()
+    rekeyed: dict[str, Any] = {}
+    for old_key, record in previous.get("files", {}).items():
+        if not old_key.startswith("documents/") or not _safe_relative(old_key):
+            raise CollectionError("Existing manifest contains an unsafe document path")
+        source_path = record.get("source_path", old_key[len("documents/") :])
+        new_rel = _document_layout_path(source_path, None, migration_date, used)
+        old_file = _safe_output_path(repo_root, old_key)
+        data = _read_existing(old_file)
+        if data is None or _sha256(data) != record.get("sha256"):
+            raise CollectionError("A generated document was changed or deleted")
+        new_file = _safe_output_path(repo_root, new_rel)
+        _ensure_private_directory(new_file.parent, repo_root, create=True)
+        _atomic_write(new_file, data, repo_root)
+        entry = {**record}
+        entry.pop("mode", None)
+        entry.pop("object_id", None)
+        entry.pop("size_bytes", None)
+        entry["layout_path"] = new_rel
+        entry["category"] = new_rel.split("/", 1)[0]
+        entry["collected_date"] = migration_date
+        rekeyed[new_rel] = entry
+    previous["files"] = dict(sorted(rekeyed.items()))
+    previous["layout_version"] = LAYOUT_VERSION
+    return previous
+
+
 def collect_repository(
     repo: RepoInfo,
     output_root: Path,
@@ -1559,6 +1738,7 @@ def collect_repository(
         _check_private_directory(repo_root)
     manifest_path = _safe_output_path(repo_root, "manifest.json")
     previous = _load_previous_manifest(manifest_path, repo.name)
+    migrating_v1 = bool(previous) and previous.get("layout_version") != LAYOUT_VERSION
     previous_private_opt_in = previous.get("private_docs_opt_in")
     if "private_docs_opt_in" in previous:
         previous_private_identity = _private_opt_in_identity(previous_private_opt_in)
@@ -1599,7 +1779,8 @@ def collect_repository(
     if previous:
         previous_commit = previous.get("source_commit")
         for output_path, record in previous.get("files", {}).items():
-            if not output_path.startswith("documents/") or not _safe_relative(output_path):
+            expected_key = record.get("layout_path", output_path)
+            if output_path != expected_key or not _safe_relative(output_path):
                 raise CollectionError("Existing manifest contains an unsafe document path")
             mirrored = _safe_output_path(repo_root, output_path)
             old_content = _read_existing(mirrored)
@@ -1607,14 +1788,16 @@ def collect_repository(
                 raise CollectionError("A generated document was changed or deleted")
         previous_version_key = _manifest_version_key(previous)
         previous_version = _safe_output_path(
-            repo_root, f"reports/{previous_version_key}/manifest.json"
+            repo_root,
+            f"{_versions_dir_for(previous)}/{previous_version_key}/manifest.json",
         )
         previous_version_bytes = _read_existing(previous_version)
         old_manifest_bytes = _read_existing(manifest_path)
         if previous_version_bytes is None or old_manifest_bytes != previous_version_bytes:
             raise CollectionError("Existing manifest differs from its immutable versioned copy")
         previous_report_readme = _safe_output_path(
-            repo_root, f"reports/{previous_version_key}/README.md"
+            repo_root,
+            f"{_versions_dir_for(previous)}/{previous_version_key}/README.md",
         )
         previous_owner, previous_name = previous["owner_repo"].split("/", 1)
         previous_repo_info = RepoInfo(
@@ -1657,8 +1840,34 @@ def collect_repository(
         )
         if old_readme != expected_old_readme:
             raise CollectionError("An existing generated repository README was changed or deleted")
+    if migrating_v1 and not check_only:
+        previous = _relocate_layout_v1_files(repo_root, manifest_path, previous)
+    previous_by_source = {
+        entry["source_path"]: entry
+        for entry in previous.get("files", {}).values()
+        if isinstance(entry.get("source_path"), str)
+    }
+    used_paths = set(previous.get("files", {}))
+    collection_date = datetime.date.today().isoformat()
+    layout = {
+        path: {
+            "layout_path": _document_layout_path(
+                path, previous_by_source.get(path), collection_date, used_paths
+            ),
+            "category": None,
+            "collected_date": None,
+        }
+        for path in sorted(selected)
+    }
+    for path, entry in layout.items():
+        entry["category"] = entry["layout_path"].split("/", 1)[0]
+        stem = PurePosixPath(entry["layout_path"]).name
+        entry["collected_date"] = stem[:10]
+        prev = previous_by_source.get(path)
+        if prev is not None and isinstance(prev.get("collected_date"), str):
+            entry["collected_date"] = prev["collected_date"]
     manifest = _build_manifest(
-        repo, selected, content, previous, missing_links, catalog, private_docs_opt_in
+        repo, selected, content, previous, missing_links, catalog, private_docs_opt_in, layout
     )
     manifest_bytes = _json_bytes(manifest)
     catalog_bytes = _json_bytes(catalog)
@@ -1668,7 +1877,7 @@ def collect_repository(
     version_key = _manifest_version_key(manifest)
     desired: list[tuple[Path, bytes, str | None, bool]] = []
     for source_path in sorted(selected):
-        out_relative = f"documents/{source_path}"
+        out_relative = layout[source_path]["layout_path"]
         old_hash = previous.get("files", {}).get(out_relative, {}).get("sha256")
         desired.append(
             (_safe_output_path(repo_root, out_relative), content[source_path], old_hash, False)
@@ -1676,19 +1885,19 @@ def collect_repository(
     desired.extend(
         [
             (
-                _safe_output_path(repo_root, f"reports/{version_key}/catalog.json"),
+                _safe_output_path(repo_root, f"{VERSIONS_DIR}/{version_key}/catalog.json"),
                 catalog_bytes,
                 None,
                 True,
             ),
             (
-                _safe_output_path(repo_root, f"reports/{version_key}/manifest.json"),
+                _safe_output_path(repo_root, f"{VERSIONS_DIR}/{version_key}/manifest.json"),
                 version_manifest,
                 None,
                 True,
             ),
             (
-                _safe_output_path(repo_root, f"reports/{version_key}/README.md"),
+                _safe_output_path(repo_root, f"{VERSIONS_DIR}/{version_key}/README.md"),
                 version_readme,
                 None,
                 True,
@@ -1728,6 +1937,31 @@ def collect_repository(
                 _atomic_write(path, data, output_root)
             else:
                 write_callback(path, data, expected_before_hash)
+        if migrating_v1:
+            import shutil
+
+            legacy_versions = _safe_output_path(repo_root, LEGACY_VERSIONS_DIR)
+            if legacy_versions.is_dir():
+                target = _safe_output_path(repo_root, VERSIONS_DIR)
+                _ensure_private_directory(target, repo_root, create=True)
+                for entry in sorted(legacy_versions.iterdir()):
+                    # Only version-history directories move. v2 layout documents
+                    # copied into the reports/ category stay where they belong.
+                    if not entry.is_dir():
+                        continue
+                    dest = target / entry.name
+                    if dest.exists():
+                        raise CollectionError("Version-history migration target already exists")
+                    entry.rename(dest)
+                try:
+                    legacy_versions.rmdir()
+                except OSError:
+                    # v2 reports-category documents share the folder; it stays.
+                    pass
+            legacy_tree = _safe_output_path(repo_root, "documents")
+            if legacy_tree.is_dir():
+                shutil.rmtree(legacy_tree)
+            operations.append(f"migrate {repo.name}: documents/ relocated to category layout")
     return manifest, operations
 
 
@@ -1794,7 +2028,12 @@ def _collect_unlocked(
             if not manifest_path.exists():
                 continue
             manifest = _load_previous_manifest(manifest_path, entry.name)
-            old_version = entry / "reports" / _manifest_version_key(manifest) / "manifest.json"
+            old_version = (
+                entry
+                / _versions_dir_for(manifest)
+                / _manifest_version_key(manifest)
+                / "manifest.json"
+            )
             if _read_existing(old_version) != _read_existing(manifest_path):
                 raise CollectionError(
                     "An existing manifest differs from its immutable versioned copy"

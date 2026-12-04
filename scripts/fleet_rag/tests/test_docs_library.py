@@ -64,6 +64,22 @@ class LibraryTests(unittest.TestCase):
         (child/'manifest.json').write_text(json.dumps(manifest))
         return child,manifest
 
+    def collection_v2(self,data=None):
+        child=self.docs/'Generated/Clutch';(child/'other').mkdir(parents=True)
+        data=self.raw if data is None else data
+        rel='other/2026-11-01-current.md'
+        (child/rel).write_bytes(data)
+        manifest={'schema_version':2,'layout_version':2,'generated_by':'collect-repo-documents.py','owner_repo':'Simple-With-Us/Clutch','repo':'Clutch','source_commit':self.repositories[0].commit,'files':{rel:{'source_path':'docs/current.md','source_commit':self.repositories[0].commit,'sha256':hashlib.sha256(data).hexdigest(),'layout_path':rel,'category':'other','collected_date':'2026-11-01'}}}
+        (child/'manifest.json').write_text(json.dumps(manifest))
+        return child,manifest
+
+    def test_v2_category_layout_collection_is_ingested(self):
+        child,_=self.collection_v2()
+        (self.docs/'unique.txt').write_text('A unique legacy operational lesson.')
+        result=self.read()
+        self.assertEqual([d.doc_id for d in result],['doc/library/legacy/' + hashlib.sha256((self.docs/'unique.txt').read_bytes()).hexdigest()])
+        self.assertEqual(set(self.document.extra['source_aliases']),{str(child/'other/2026-11-01-current.md')})
+
     def read(self):
         return list(library.library_documents(self.docs,self.repositories,self.canonical,self.make_doc,lambda p:False,self.warnings.append))
 

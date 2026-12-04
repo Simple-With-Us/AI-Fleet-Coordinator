@@ -326,12 +326,7 @@ class PipelineTests(unittest.TestCase):
                 },
             )
             self.assertEqual(result["state"], "synced")
-            self.assertTrue(
-                (
-                    code_root
-                    / "Docs/Fixture-Repo/documents/docs/private-audits/2026-10-30-audit.md"
-                ).exists()
-            )
+            self.assertTrue((code_root / "Docs/Fixture-Repo/audits/2026-10-30-audit.md").exists())
 
     def test_child_relay_environment_strips_ambient_bearer(self):
         env = pipeline.child_relay_environment(
