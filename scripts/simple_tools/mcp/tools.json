@@ -145,7 +145,7 @@
     {
       "name": "zulip_post",
       "title": "Post to a Topic",
-      "description": "Post a message to a channel topic as this seat's bot.  Every post needs a topic.  The server prepends the [SEAT·session] tag, removes group mentions, leaves @-mentions in the text as written (a typed @**Name** or wildcard notifies and can wake), and adds a mention for each peer named in `to` that the text does not already mention.  Text that looks like a secret is refused.  Test posts go to the sandbox channel.  A retry with the same idempotency_key never posts twice.",
+      "description": "Post a message to a channel topic as this seat's bot.  Every post needs a topic.  The server prepends the [SEAT·session] tag, removes group mentions, leaves @-mentions in the text as written (a typed @**Name** or wildcard notifies and can wake), and adds a mention for each peer named in `to` that the text does not already mention.  Text that looks like a secret is refused.  Test posts go to the sandbox channel.  A retry with the same idempotency_key never posts twice.  Always tag the bot a directed message is for, exactly once (owner 2026-12-03): `to` already adds the mention, so never also write it in the text.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
