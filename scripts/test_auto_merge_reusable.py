@@ -1713,5 +1713,147 @@ class MintWiringContract(unittest.TestCase):
         self.assertIn("permission-pull-requests: write", block)
 
 
+APPROVE_STEP_NAME = "Approve verified head for unattributed-changes ruleset"
+
+FAKE_GH_MERGE_BOT_APPROVE = r"""#!/bin/bash
+printf '%s\n' "$*" >> "$GH_CALLS"
+H="1111111111111111111111111111111111111111"
+if [[ "$*" == *"--method POST"* && "$*" == *"/reviews"* ]]; then
+  cat > "$GH_POST_BODY"
+  [ "$GH_FAKE_MODE" = "post_fails" ] && exit 1
+  exit 0
+fi
+if [[ "$*" == *"repos/"*"/pulls/"*"/reviews?per_page=100"* ]]; then
+  case "$GH_FAKE_MODE" in
+    reviews_read_fails) exit 1 ;;
+    already_approved)
+      printf '%s\n' '{"id":10,"state":"APPROVED","commit_id":"'"$H"'","login":"swu-merge-automation[bot]"}' ;;
+    approved_old_commit)
+      printf '%s\n' '{"id":10,"state":"APPROVED","commit_id":"2222222222222222222222222222222222222222","login":"swu-merge-automation[bot]"}' ;;
+    dismissed_same_commit)
+      printf '%s\n' '{"id":10,"state":"APPROVED","commit_id":"'"$H"'","login":"swu-merge-automation[bot]"}'
+      printf '%s\n' '{"id":11,"state":"DISMISSED","commit_id":"'"$H"'","login":"swu-merge-automation[bot]"}' ;;
+    bad_review_id)
+      printf '%s\n' '{"id":"oops","state":"APPROVED","commit_id":"'"$H"'","login":"swu-merge-automation[bot]"}' ;;
+    *)
+      printf '%s\n' '{"id":2,"state":"COMMENTED","commit_id":"'"$H"'","login":"kody-ai[bot]"}' ;;
+  esac
+  exit 0
+fi
+if [[ "$*" == *"repos/"*"/pulls/"* ]]; then
+  case "$GH_FAKE_MODE" in
+    pr_read_fails) exit 1 ;;
+    head_moved)
+      printf '%s\n' '{"head":"3333333333333333333333333333333333333333","author":"jaywedgeworth22"}' ;;
+    self_authored)
+      printf '%s\n' '{"head":"'"$H"'","author":"swu-merge-automation[bot]"}' ;;
+    *)
+      printf '%s\n' '{"head":"'"$H"'","author":"jaywedgeworth22"}' ;;
+  esac
+  exit 0
+fi
+exit 1
+"""
+
+
+def run_merge_bot_approve(
+    mode: str = "clean",
+    expected_head: str = "1" * 40,
+    expected_actor: str = "swu-merge-automation[bot]",
+    repo: str = "Simple-With-Us/Example",
+    pr_number: str = "7",
+) -> tuple[int, str, list[str], str]:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        calls = root / "calls.txt"
+        post_body = root / "post.json"
+        fake = root / "gh"
+        fake.write_text(FAKE_GH_MERGE_BOT_APPROVE, encoding="utf-8")
+        fake.chmod(0o755)
+        script = root / "approve.sh"
+        script.write_text(step_script(APPROVE_STEP_NAME), encoding="utf-8")
+        env = dict(os.environ)
+        env["PATH"] = f"{root}:{env.get('PATH', '')}"
+        env.update(
+            {
+                "GH_FAKE_MODE": mode,
+                "GH_CALLS": str(calls),
+                "GH_POST_BODY": str(post_body),
+                "GH_TOKEN": "fake-token",
+                "REPO": repo,
+                "PR_NUMBER": pr_number,
+                "EXPECTED_HEAD": expected_head,
+                "EXPECTED_MERGE_ACTOR": expected_actor,
+            }
+        )
+        proc = subprocess.run(
+            ["bash", str(script)],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=30,
+            check=False,
+        )
+        recorded = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
+        body = post_body.read_text(encoding="utf-8") if post_body.exists() else ""
+        return proc.returncode, proc.stdout + proc.stderr, recorded, body
+
+
+class UnattributedChangesApproval(unittest.TestCase):
+    """Option A: swu-merge-automation[bot] submits one commit-pinned APPROVED
+    review on EXPECTED_HEAD once all gates pass, satisfying GitHub's
+    require_extra_approval_for_unattributed_changes ruleset without weakening
+    branch protection."""
+
+    def test_submits_commit_pinned_approval_on_clean_head(self) -> None:
+        code, out, calls, body = run_merge_bot_approve("clean")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Submitted commit-pinned APPROVED review", out)
+        post_calls = [c for c in calls if "--method POST" in c]
+        self.assertEqual(len(post_calls), 1, calls)
+        self.assertIn('"commit_id": "' + ("1" * 40) + '"', body)
+        self.assertIn('"event": "APPROVE"', body)
+
+    def test_idempotent_when_already_approved_on_same_head(self) -> None:
+        code, out, calls, body = run_merge_bot_approve("already_approved")
+        self.assertEqual(code, 0, out)
+        self.assertIn("already holds an active APPROVED review", out)
+        self.assertFalse([c for c in calls if "--method POST" in c], calls)
+        self.assertEqual(body, "")
+
+    def test_reapproves_when_prior_approval_was_older_commit(self) -> None:
+        code, out, calls, _body = run_merge_bot_approve("approved_old_commit")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len([c for c in calls if "--method POST" in c]), 1, calls)
+
+    def test_reapproves_when_prior_approval_was_dismissed(self) -> None:
+        code, out, calls, _body = run_merge_bot_approve("dismissed_same_commit")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len([c for c in calls if "--method POST" in c]), 1, calls)
+
+    def test_skips_self_approval_when_pr_authored_by_merge_bot(self) -> None:
+        code, out, calls, _body = run_merge_bot_approve("self_authored")
+        self.assertEqual(code, 0, out)
+        self.assertIn("skipping self-approval", out)
+        self.assertFalse([c for c in calls if "--method POST" in c], calls)
+
+    def test_fails_closed_on_head_drift_or_bad_inputs_or_api_errors(self) -> None:
+        for kwargs in (
+            {"mode": "head_moved"},
+            {"mode": "pr_read_fails"},
+            {"mode": "reviews_read_fails"},
+            {"mode": "bad_review_id"},
+            {"mode": "post_fails"},
+            {"expected_head": ""},
+            {"expected_head": "not-a-sha"},
+            {"expected_actor": "jaywedgeworth22"},
+            {"pr_number": "0"},
+            {"repo": "Simple-With-Us/.."},
+        ):
+            with self.subTest(kwargs=kwargs):
+                code, out, _calls, _body = run_merge_bot_approve(**kwargs)
+                self.assertNotEqual(code, 0, out)
+
+
 if __name__ == "__main__":
     unittest.main()

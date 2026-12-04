@@ -47,6 +47,18 @@ jobs:
 - The token must match the explicit `expected_merge_actor` bot login via
   authenticated GraphQL `viewer.login`. Missing configuration, a personal
   account, another bot, or an unverifiable response prevents arming.
+- Unattributed-changes approval (Option A): org and repository rulesets keep
+  `require_extra_approval_for_unattributed_changes: true` enabled while PRs are
+  authored under the single owner account via `gr_open_pr` and seat or autofix
+  GitHub Apps push commits.  Once classification, the arming boundary, and the
+  `expected_merge_actor` principal check have all passed on the classified head,
+  the write-access merge service App submits one idempotent commit-pinned
+  `APPROVED` review on `EXPECTED_HEAD` (skipping self-approval if the PR author
+  matches `expected_merge_actor`, and skipping duplicate writes if an active
+  `APPROVED` review on that exact head already exists).  When a PR becomes
+  ineligible, `disarm` (`github-actions[bot]`) also dismisses any active
+  `APPROVED` review from `expected_merge_actor` so a held or reopened PR never
+  retains a stale merge-bot approval.
 - Disarming uses only `GITHUB_TOKEN`, verifies `github-actions[bot]`, and reads
   back the final armed state. It never retries with `merge_token`. A refused
   or unreadable disarm is an error, not a reported success.
