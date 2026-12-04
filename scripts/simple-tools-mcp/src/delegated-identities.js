@@ -22,7 +22,7 @@ import { guideResult, GuideArgs, GUIDE_URL } from "./guide.js";
 import { canonicalSeatName } from "./identity-aliases.js";
 import { parseArgs } from "./args.js";
 import { z } from "zod";
-import { GUIDE_TEXT } from "./guide-text.js";
+import { GUIDE_TEXT } from "./guide-body.js";
 
 const GuideCall = GuideArgs.extend({ identity: z.unknown().optional() });
 const CatalogCall = z.strictObject({ identity: z.unknown().optional(), cursor: z.string().max(24).optional() });
