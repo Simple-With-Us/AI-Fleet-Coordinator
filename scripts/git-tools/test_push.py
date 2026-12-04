@@ -277,7 +277,6 @@ class FakeRelay:
 
 
 @unittest.skipUnless(shutil.which("git"), "needs git")
-
 def _enable_file_content_scan(case):
     """Turn the preserved file-content scanner on for one test (it is off by default)."""
     patcher = mock.patch.object(G, "_FILE_CONTENT_SCAN", True)

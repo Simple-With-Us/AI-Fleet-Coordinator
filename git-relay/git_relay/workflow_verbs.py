@@ -8941,7 +8941,9 @@ class WorkflowVerbs(
                 preserve = reviewed_base(repo, path, raw)
                 # Scan every complete input, even an eligible reviewed fixture. A
                 # finding may be retained only after exact output/origin validation.
-                base_finding = find_secret(raw.decode("utf-8")) if file_content_scan_enabled() else None
+                base_finding = (
+                    find_secret(raw.decode("utf-8")) if file_content_scan_enabled() else None
+                )
                 if base_finding and not preserve:
                     finding = base_finding
                     raise ValueError()
