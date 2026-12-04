@@ -397,11 +397,18 @@ def peer_emit(peer, run=run_child):
         isinstance(header, dict)
         and header.get("schema") == 1
         and type(header.get("first_emit")) is bool
-        and (header.get("base_sha256") is None or isinstance(header.get("base_sha256"), str))
+        and (
+            header.get("base_sha256") is None
+            or (
+                isinstance(header.get("base_sha256"), str)
+                and snapshot.HEX.fullmatch(header["base_sha256"])
+            )
+        )
         and isinstance(header.get("added"), dict)
         and isinstance(header.get("changed"), dict)
         and isinstance(header.get("missing"), list)
         and isinstance(header.get("carried"), list)
+        and all(isinstance(name, str) for name in header["carried"])
         and isinstance(header.get("deferred"), dict),
         "invalid-peer-emit",
     )
