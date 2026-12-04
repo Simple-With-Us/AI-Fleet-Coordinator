@@ -360,3 +360,17 @@ class GrFrontAttestationRowTests(TestCase):
             unreviewed_file_secret(support.REPO, self.PATH, drifted),
             "bearer_credential",
         )
+
+
+class SharedRegistryTests(unittest.TestCase):
+    """The relay and the fleet's git client read one registry.
+
+    The attestation rows live in the shared scanner, in the byte-identical
+    pair `patch_secretscan` and `scripts/simple_tools/secretscan.py`, so the
+    client cannot refuse a file the relay admits.
+    """
+
+    def test_the_registry_is_the_shared_scanner_registry(self):
+        from git_relay import patch_secretscan, reviewed_fixtures
+
+        self.assertIs(reviewed_fixtures._REVIEWED_FIXTURES, patch_secretscan._REVIEWED_FIXTURES)

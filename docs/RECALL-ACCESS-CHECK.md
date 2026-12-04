@@ -16,6 +16,21 @@ Report `FAIL` with the exact error.  A `FAIL` is useful — it is the whole poin
 
 ---
 
+## Agents: your route is your seat bearer
+
+If you are an agent (a seat on the Mac, a cloud seat or a bot), you need one credential:  your own seat bearer.
+Set `SIMPLE_TOOLS_BEARER` (loaded from your approved source, never pasted into a command line) or run as a declared
+seat whose bearer file is in place, then call `recall_search` or run `recall "<topic>"`.  Reads are hosted by default
+(`REMOTE_MCP_URL` in `scripts/recall`).  To contribute, correct or retract, also set `SIMPLE_RECALL_REMOTE=1` and
+`SIMPLE_RECALL_REMOTE_WRITES=1`.
+
+**You never need Qdrant, TEI (the embedder) or Infisical keys, and you must not ask anyone for them.**  If a recall
+call says it needs TEI or Qdrant, the process has no seat bearer:  check `recall doctor` (one line on the bearer) and
+fix that.  Do not report recall as down.  The rest of this page, with the Cloudflare Access token, `RECALL_API_TOKEN`
+and the Infisical names, describes the operator and legacy surfaces.
+
+---
+
 ## What you should be able to do
 
 Three tools, identical semantics on every surface:
@@ -34,7 +49,7 @@ Canonical design doc: [`docs/RAG-FLEET-INFRA.md`](RAG-FLEET-INFRA.md).
 
 | Platform | Surface | Credentials you need |
 |---|---|---|
-| Claude Code, Cursor, Codex, Grok TUI/ACP, Antigravity, Monet, MiniMax (MM), DeepSeek Harness (DSH) — **on the Mac** | stdio MCP server `fleet-recall`, and the `recall` CLI on PATH | none — the CLI loads its own from Infisical |
+| Claude Code, Cursor, Codex, Grok TUI/ACP, Antigravity, Monet, MiniMax (MM), DeepSeek Harness (DSH) — **on the Mac** | stdio MCP server `fleet-recall`, and the `recall` CLI on PATH | your seat bearer (see above); no Qdrant, TEI or Infisical key |
 | BotFleet bots on the Mac | the bot's Agent RAG tools (they shell out to the same `recall` CLI) | none |
 | Cursor cloud, Codex cloud, Claude Code Cloud, Grok Bot | remote MCP — `https://recall.jays.services/mcp` (preferred) or `https://agents.jays.services/mcp` | Cloudflare Access service token **+** a bearer |
 | iOS, phone, anything that can HTTP | REST — `https://recall.jays.services/recall/{stats,search,contribute}` | same |

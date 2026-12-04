@@ -47,7 +47,8 @@ final class WorkerHealthReportTests: XCTestCase {
         XCTAssertNil(reading.problem)
         XCTAssertFalse(reading.reachable)
         XCTAssertTrue(reading.seats.isEmpty)
-        XCTAssertEqual(reading.unreachableReason, "the signing key could not be read on this Mac")
+        XCTAssertEqual(reading.checkIssue, .signingKeyUnavailable)
+        XCTAssertEqual(reading.checkIssue?.title, "Worker Health Not Checked")
         XCTAssertEqual(reading.state, .unproven)
     }
 
@@ -107,11 +108,13 @@ final class WorkerHealthReportTests: XCTestCase {
         XCTAssertEqual(reading.seats.first?.cellState, .unproven)
     }
 
-    func test_the_error_codes_read_as_words() {
-        XCTAssertEqual(WorkerHealthReportReader.describe(errorCode: "http_503"), "the Worker answered HTTP 503")
-        XCTAssertEqual(WorkerHealthReportReader.describe(errorCode: "no_answer"), "the Worker did not answer")
-        XCTAssertEqual(WorkerHealthReportReader.describe(errorCode: nil), "the collector did not say why")
-        XCTAssertEqual(WorkerHealthReportReader.describe(errorCode: "odd_code"), "odd_code")
+    func test_the_error_codes_distinguish_a_response_from_a_skipped_check() {
+        XCTAssertEqual(WorkerHealthCheckIssue(errorCode: "http_503"), .httpStatus(503))
+        XCTAssertEqual(WorkerHealthCheckIssue(errorCode: "http_200"), .httpStatus(200))
+        XCTAssertEqual(WorkerHealthCheckIssue(errorCode: "no_answer"), .noResponse)
+        XCTAssertEqual(WorkerHealthCheckIssue(errorCode: "not_configured_or_refused"), .routeMissingOrRefused)
+        XCTAssertEqual(WorkerHealthCheckIssue(errorCode: nil), .unspecified)
+        XCTAssertEqual(WorkerHealthCheckIssue(errorCode: "http_unknown"), .unspecified)
     }
 
     func test_the_file_is_read_from_the_state_directory() {

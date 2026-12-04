@@ -67,16 +67,24 @@ final class BearerActionsTests: XCTestCase {
     func test_the_runner_sends_the_owner_token_and_the_body() async throws {
         let box = FakeTransport.Box()
         let transport = FakeTransport(token: "a.b.c", answer: (200, json(#"{"ok":true,"action":"revoke","identity":"WISE"}"#)), sent: box)
-        let out = await BearerActionRunner(transport: transport).run(.make(.revoke, identity: "WISE", mcpAccept: nil))
+        let out = await BearerActionRunner(transport: transport).run(.make(.revoke, identity: "WISE", mcpAccept: nil), confirmBeforePost: { true })
         XCTAssertEqual(out, .revoked(identity: "WISE"))
         XCTAssertEqual(box.token, "a.b.c")
         XCTAssertEqual(String(data: try XCTUnwrap(box.body), encoding: .utf8), #"{"action":"revoke","identity":"WISE"}"#)
     }
 
+    func test_a_changed_local_report_prevents_the_post_after_authorization() async {
+        let transport = FakeTransport(token: "fixture", answer: nil)
+        let runner = BearerActionRunner(transport: transport)
+        let outcome = await runner.run(.make(.revoke, identity: "WISE", mcpAccept: nil)) { false }
+        XCTAssertEqual(outcome, .refused(BearerActionRunner.changedReportMessage))
+        XCTAssertNil(transport.sent.body)
+    }
+
     func test_no_login_or_no_answer_sends_nothing_or_says_so() async {
-        let none = await BearerActionRunner(transport: FakeTransport(token: nil, answer: nil)).run(.make(.revoke, identity: "WISE", mcpAccept: nil))
+        let none = await BearerActionRunner(transport: FakeTransport(token: nil, answer: nil)).run(.make(.revoke, identity: "WISE", mcpAccept: nil), confirmBeforePost: { true })
         XCTAssertEqual(none.summary.contains("cloudflared access login"), true)
-        let down = await BearerActionRunner(transport: FakeTransport(token: "a.b.c", answer: nil)).run(.make(.mint, identity: "WISE", mcpAccept: true))
+        let down = await BearerActionRunner(transport: FakeTransport(token: "a.b.c", answer: nil)).run(.make(.mint, identity: "WISE", mcpAccept: true), confirmBeforePost: { true })
         XCTAssertTrue(down.summary.contains("could not be reached"))
     }
 }

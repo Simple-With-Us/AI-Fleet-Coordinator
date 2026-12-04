@@ -265,11 +265,12 @@ value matching a credential shape is stored hashed, whatever key it arrived unde
 
 ### Reviewed security-test fixtures
 
-File writes still scan the full decoded content before any GitHub write. The
-server-owned `git_relay/reviewed_fixtures.py` records fourteen exact-content
-attestations: thirteen AFC synthetic credential-rejection fixtures and the
-CT endpoint regression fixture documented below. Each entry binds
-repository, destination path and SHA-256 of the entire file. It is not a caller
+File writes still scan the full decoded content before any GitHub write.  The fourteen exact-content
+attestations live in the shared scanner, in the byte-identical pair `git_relay/patch_secretscan.py` and
+`scripts/simple_tools/secretscan.py`, and `git_relay/reviewed_fixtures.py` imports that one registry, so the
+relay and the fleet's git client read the same list:  thirteen AFC synthetic credential-rejection
+fixtures and the CT endpoint regression fixture documented below.  Each entry binds repository, destination
+path and SHA-256 of the entire file.  It is not a caller
 option, path-wide exemption, environment setting or trust in existing Git history.
 Changing one byte or destination invalidates the attestation; any credential shape
 then fails closed. The ordinary scanner and the rejection tests are unchanged.

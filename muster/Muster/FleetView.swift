@@ -26,11 +26,8 @@ struct FleetView: View {
 
     @EnvironmentObject private var store: FleetStore
     /// The page's reading, held for the whole app (`FleetViewStore`), so it outlives this view.
-    @ObservedObject private var reading = FleetViewStore.shared
-    /// The apps and coding apps listed from fleet-apps.json while the work read runs.  Shown
-    /// only while the counts are pending:  the store's rows take over when its read lands.
-    @State private var earlyRegistry: FleetRegistrySummary?
-    @State private var filter = FleetViewFilter()
+    @ObservedObject private var reading: FleetViewStore
+    @State private var filter: FleetViewFilter
     @State private var collapsed: Set<PageSection> = [.lanes]
     @State private var openRepos: Set<String> = []
 
@@ -40,12 +37,13 @@ struct FleetView: View {
     private var refreshClock: FleetViewRefreshClock { reading.refreshClock }
     private var failed: Bool { reading.failed }
 
-    /// The rows on screen:  the early listing while the counts are read, else the store's rows,
-    /// which it rebuilds with the work read before it sets the envelope.
-    private var registrySummary: FleetRegistrySummary {
-        if countsPending, let earlyRegistry { return earlyRegistry }
-        return reading.registrySummary
+    @MainActor
+    init(reading: FleetViewStore? = nil, initialFilter: FleetViewFilter = FleetViewFilter()) {
+        self.reading = reading ?? .shared
+        _filter = State(initialValue: initialFilter)
     }
+
+    private var registrySummary: FleetRegistrySummary { reading.registrySummary }
 
     /// The apps are listed but this refresh's work read has not come back:  their lane, pull
     /// request and claim counts are being read, which is neither zero nor a failure.
@@ -138,7 +136,10 @@ struct FleetView: View {
             }
         }
         .padding(24)
-        .task { await load(force: false) }
+        .task(id: store.engineRoot) { await load(force: false) }
+        .onChange(of: filter, initial: true) { _, filter in
+            if filter.isActive { collapsed.remove(.lanes) }
+        }
     }
 
     /// The header line's tint at a moment:  secondary while the collection is fresh,  and amber
@@ -160,8 +161,12 @@ struct FleetView: View {
         return Section {
             if !collapsed.contains(.attention) {
                 if items.isEmpty {
-                    Label("Nothing needs attention.", systemImage: "checkmark.circle")
-                        .foregroundStyle(.green)
+                    if allRead {
+                        Label("No issues were reported in this snapshot.", systemImage: "checkmark.circle")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("The attention list is incomplete.").foregroundStyle(.secondary)
+                    }
                 }
                 ForEach(items) { item in
                     attentionRow(item)
@@ -174,7 +179,7 @@ struct FleetView: View {
         } header: {
             sectionHeader(
                 .attention,
-                title: "Needs Attention",
+                title: "Fleet-Wide Attention",
                 count: "\(items.count)",
                 detail: envelope.verdictText,
                 detailIsProblem: !allRead
@@ -187,9 +192,10 @@ struct FleetView: View {
         let rows = section.items
             .filter { filter.includes($0, app: registrySummary.app(forRepo: $0.repo)) }
             .sorted(by: FleetViewEnvelope.PullRequest.listOrder)
-        let action = section.items.filter(\.needsAction).count
+        let action = rows.filter(\.needsAction).count
+        let actionText = action == 1 ? "result needs" : "results need"
         let detail = section.isKnown
-            ? "From GitHub, the same from every machine.\u{00A0} \(FleetWords.count(action, "needs", "need")) action;  drafts and running checks are waiting, not problems."
+            ? "From GitHub.\u{00A0} \(action) \(actionText) action."
             : "Not known:  \(section.reason)"
         return Section {
             if !collapsed.contains(.pullRequests) {
@@ -205,7 +211,7 @@ struct FleetView: View {
             sectionHeader(
                 .pullRequests,
                 title: "Open Pull Requests",
-                count: WorkCount(observed: section.items.count, complete: section.isKnown).text,
+                count: filter.countText(matched: rows.count, loaded: section.items.count, complete: section.isKnown),
                 detail: detail,
                 detailIsProblem: !section.isKnown
             )
@@ -235,7 +241,7 @@ struct FleetView: View {
             sectionHeader(
                 .claims,
                 title: "Linear Claims In Progress",
-                count: WorkCount(observed: section.items.count, complete: section.isKnown).text,
+                count: filter.countText(matched: rows.count, loaded: section.items.count, complete: section.isKnown),
                 detail: detail,
                 detailIsProblem: !section.isKnown
             )
@@ -272,7 +278,9 @@ struct FleetView: View {
             sectionHeader(
                 .apps,
                 title: "Work By App",
-                count: "\(registrySummary.apps.count)",
+                count: registrySummary.problem == nil
+                    ? filter.countText(matched: rows.count, loaded: registrySummary.apps.count, complete: true)
+                    : "not known",
                 detail: "Open lanes, pull requests and claims for each app in fleet-apps.json.\u{00A0} This is work in progress, not whether the app is up."
             )
         }
@@ -296,7 +304,9 @@ struct FleetView: View {
             sectionHeader(
                 .codingApps,
                 title: "Coding Apps & Harnesses",
-                count: "\(registrySummary.codingApps.count)",
+                count: registrySummary.problem == nil
+                    ? filter.countText(matched: rows.count, loaded: registrySummary.codingApps.count, complete: true)
+                    : "not known",
                 detail: "The app each seat runs in, and its tool on each machine.\u{00A0} \(registrySummary.toolsSourceText)",
                 detailIsProblem: registrySummary.toolsNote != nil
             )
@@ -306,7 +316,6 @@ struct FleetView: View {
     private func laneSection(_ envelope: FleetViewEnvelope) -> some View {
         let section = envelope.sections.lanes
         let rows = section.items.filter { filter.includes($0, app: registrySummary.app(forRepo: $0.repo)) }
-        let groups = FleetLaneGroup.groups(rows)
         let detail = section.isKnown
             ? "\(envelope.lanesCaption)\u{00A0} \(section.reason)."
             : "Not known:  \(section.reason)"
@@ -316,7 +325,7 @@ struct FleetView: View {
                     total: section.items.count, shown: rows.count, isKnown: section.isKnown,
                     reason: section.reason, noneText: "No lanes \(envelope.host?.inProse ?? "on this machine")."
                 ))
-                ForEach(groups) { group in
+                ForEach(FleetLaneGroup.groups(rows)) { group in
                     laneGroupRow(group)
                     if searching || openRepos.contains(group.repo) {
                         ForEach(group.lanes) { lane in
@@ -329,7 +338,7 @@ struct FleetView: View {
             sectionHeader(
                 .lanes,
                 title: envelope.lanesHeading,
-                count: WorkCount(observed: section.items.count, complete: section.isKnown).text,
+                count: filter.countText(matched: rows.count, loaded: section.items.count, complete: section.isKnown),
                 detail: detail,
                 detailIsProblem: !section.isKnown
             )
@@ -341,7 +350,7 @@ struct FleetView: View {
     private func attentionRow(_ item: FleetAttentionItem) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: item.kind == .notRead ? "questionmark.circle" : "exclamationmark.triangle.fill")
-                .foregroundStyle(.red)
+                .foregroundStyle(item.kind == .notRead ? Color.orange : Color.red)
                 .accessibilityHidden(true)
             Text(item.text)
                 .fixedSize(horizontal: false, vertical: true)
@@ -350,6 +359,7 @@ struct FleetView: View {
             if let url = item.url {
                 Link("Open", destination: url)
                     .font(.caption)
+                    .accessibilityLabel("Open \(item.text)")
             }
         }
     }
@@ -367,8 +377,9 @@ struct FleetView: View {
                 .foregroundStyle(severityColor(pr.severity))
                 .help("\(pr.severity.label):  \(pr.statusText)")
             if let url = pr.url {
-                Link("Open", destination: url)
+                Link("View PR", destination: url)
                     .font(.caption)
+                    .accessibilityLabel("View pull request \(pr.repo) number \(pr.number)")
             }
         }
         .contextMenu {
@@ -395,8 +406,9 @@ struct FleetView: View {
                     .foregroundStyle(.secondary)
             }
             if let url = claim.url {
-                Link("Open", destination: url)
+                Link("View Claim", destination: url)
                     .font(.caption)
+                    .accessibilityLabel("View claim \(claim.identifier)")
             }
         }
         .contextMenu {
@@ -640,11 +652,8 @@ struct FleetView: View {
         if let empty {
             switch empty {
             case .hiddenByFilter:
-                HStack {
-                    Text("Nothing here matches the filter.")
-                        .foregroundStyle(.secondary)
-                    Button("Clear Filters") { filter = FleetViewFilter() }
-                }
+                Text("Nothing here matches the filter.")
+                    .foregroundStyle(.secondary)
             case .noRows(let text):
                 Text(text)
                     .foregroundStyle(.secondary)
@@ -763,76 +772,14 @@ struct FleetView: View {
             .frame(minWidth: 64, alignment: .leading)
     }
 
-    /// Reads the page through the app's store:  a visit reads only when the reading on hand is
-    /// older than `visitFreshness` (`force` false), and the Refresh button always reads.  A
-    /// visit after the checkout changed always reads too, since the store's window counts only
-    /// age (Kody, PR 1481).  The store keeps one read in flight, fails closed, and rebuilds the
-    /// rows with the work read before it sets the envelope, so pending never ends while the rows
-    /// still hold counts that were not read (Sentry, PR 1450).
+    /// The store owns the listing, the work read, and the checkout's refresh window.
     @MainActor
     private func load(force: Bool) async {
-        let reading = self.reading
         let named = store.engineRoot
-        let checkoutChanged = FleetViewReadingOrigin.checkoutChanged(to: named)
-        FleetViewReadingOrigin.record(named)
-        let mustRead = force || checkoutChanged
-        // The work read (`fleet_view status`) is the slow one:  it reads pull requests across the
-        // fleet's repos, Linear claims and every lane, and took 8.5 s on the server.  It is asked
-        // for first and runs while the local reads below finish, so the page never waits on it
-        // to list the apps.  (The store reads the tools report, a local file, just before it
-        // starts `fleet_view`.)  A visit inside the window to the same checkout starts nothing,
-        // and one during a read of the same checkout joins it.
-        let work = Task { @MainActor in
-            if mustRead {
-                await reading.refresh(engineRoot: named)
-            } else {
-                await reading.refreshIfOlder(than: Self.visitFreshness, engineRoot: named)
-            }
+        if force {
+            await reading.refresh(engineRoot: named)
+        } else {
+            await reading.refreshIfOlder(than: Self.visitFreshness, engineRoot: named)
         }
-        // With no work read on screen yet, the apps and coding apps show at once from
-        // fleet-apps.json and the tools report.  Their lane, pull request and claim counts say
-        // they are being read (`countsPending`), never zero, until the work read comes back.
-        // A listing from an earlier load is dropped first, so another checkout's apps never
-        // show under this load's pending counts (Kody, PR 1481).
-        if reading.envelope == nil || checkoutChanged {
-            earlyRegistry = nil
-        }
-        if reading.envelope == nil, let root = named ?? EngineLocator.locate()?.root {
-            let tools = await Task.detached(priority: .userInitiated) {
-                FleetToolsReportReader.readDefault()
-            }.value
-            let listed = await Task.detached(priority: .userInitiated) {
-                FleetRegistryReader.read(repoRoot: root, viewOutput: nil, toolsReading: tools)
-            }.value
-            // A later load for another checkout may have started while this listing was read;
-            // its listing, not this one, belongs on screen.
-            if !FleetViewReadingOrigin.checkoutChanged(to: named) {
-                earlyRegistry = listed
-            }
-        }
-        await work.value
-    }
-}
-
-/// The checkout the page last asked the store to read, kept for the app's life like the
-/// store's reading itself.  `FleetViewStore.refreshIfOlder` counts only the reading's age, so
-/// without this a return to the page inside the window after the checkout changed would show
-/// the old checkout's apps, pull requests, claims and lanes (Kody, PR 1481).
-@MainActor
-private enum FleetViewReadingOrigin {
-    /// Whether the page has asked for a read yet in this run of the app.
-    private static var asked = false
-    /// The checkout that read was asked for, or nil when the store was left to find it.
-    private static var engineRoot: URL?
-
-    /// Whether `named` is another checkout than the one the last read was asked for.  Before
-    /// any read there is nothing to differ from.
-    static func checkoutChanged(to named: URL?) -> Bool {
-        asked && engineRoot != named
-    }
-
-    static func record(_ named: URL?) {
-        asked = true
-        engineRoot = named
     }
 }

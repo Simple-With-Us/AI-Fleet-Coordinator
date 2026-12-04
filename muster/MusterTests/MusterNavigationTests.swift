@@ -342,6 +342,25 @@ final class MusterNavigationTests: XCTestCase {
         XCTAssertEqual(RunVerdict.make(phase: .loaded, verdict: nil).tone, .notKnown)
     }
 
+    func test_old_seat_results_use_the_shared_not_current_verdict() {
+        let lastTrustedAt = Date(timeIntervalSince1970: 1000)
+        let deadline = lastTrustedAt.addingTimeInterval(SeatCheckFreshness.window)
+        XCTAssertTrue(RunVerdict.isCurrent(lastTrustedAt: lastTrustedAt, now: deadline))
+        let afterDeadline = deadline.addingTimeInterval(1)
+        let isCurrent = RunVerdict.isCurrent(lastTrustedAt: lastTrustedAt, now: afterDeadline)
+        XCTAssertFalse(isCurrent)
+        XCTAssertEqual(RunVerdict.make(phase: .loaded, verdict: "PASS", isCurrent: isCurrent),
+                       RunVerdict(words: "Not Current", tone: .notKnown))
+        XCTAssertEqual(RunVerdict.make(phase: .loaded, verdict: "FAIL", isCurrent: isCurrent),
+                       RunVerdict(words: "Not Current", tone: .notKnown))
+        XCTAssertEqual(RunVerdict.make(phase: .running, verdict: "PASS", isCurrent: isCurrent).tone, .neutral)
+    }
+
+    func test_seat_check_diagnostics_only_appear_on_result_consumers() {
+        XCTAssertEqual(MusterDestination.allCases.filter(\.usesSeatCheckResults),
+                       [.overview, .complianceGrid, .seatDetail])
+    }
+
     /// The verdict's meaning is PassMeaning's sentence,  and only for a verdict the engine returned.
     func test_verdict_meaning_is_the_grids_pass() {
         XCTAssertEqual(
@@ -436,8 +455,9 @@ final class MusterNavigationTests: XCTestCase {
         let full = OpsAllowlist(serverUnits: [
             OpsAllowlist.Entry(name: unit, actions: ["start", "stop", "restart"], scope: "user"),
         ])
-        XCTAssertEqual(ServerLastKnown.actions(unit: unit, scope: "user", allowlist: full, offersRepairs: false), [])
-        XCTAssertEqual(ServerLastKnown.actions(unit: unit, scope: nil, allowlist: full, offersRepairs: false), [])
+        let timer = try service(unit, "active", scope: "user")
+        let rows = ServerLastKnown.rows([timer], offersRepairs: false)
+        XCTAssertTrue(rows.flatMap { ServerLastKnown.actions(for: $0, allowlist: full, offersRepairs: false) }.isEmpty)
     }
 
     /// One unit in two scopes is two rows, each with its own state and its own identity.
@@ -453,60 +473,47 @@ final class MusterNavigationTests: XCTestCase {
         XCTAssertEqual(rows.map(\.lastState), ["last known active", "last known failed"])
     }
 
-    /// The repairs come from the allowlist only, and never Start or Stop on an old state.
-    func test_last_known_offers_only_the_allowlists_restart_and_logs() {
+    func test_last_known_repairs_require_scope_and_permission() throws {
         let unit = OpsNames.reportTimerUnit
         let full = OpsAllowlist(serverUnits: [
             OpsAllowlist.Entry(name: unit, actions: ["start", "stop", "restart"], scope: "user"),
         ])
-        XCTAssertEqual(ServerLastKnown.actions(unit: unit, scope: "user", allowlist: full, offersRepairs: true),
-                       [.serverUnit(verb: .restart, unit: unit), .logs(unit: unit)])
-        let startOnly = OpsAllowlist(serverUnits: [OpsAllowlist.Entry(name: unit, actions: ["start"], scope: "user")])
-        XCTAssertEqual(ServerLastKnown.actions(unit: unit, scope: "user", allowlist: startOnly, offersRepairs: true),
-                       [.logs(unit: unit)])
-        XCTAssertEqual(ServerLastKnown.actions(unit: unit, scope: "user", allowlist: OpsAllowlist(), offersRepairs: true), [])
-        XCTAssertEqual(ServerLastKnown.actions(unit: unit, scope: "user", allowlist: nil, offersRepairs: true), [])
-        for action in ServerLastKnown.actions(unit: unit, scope: "user", allowlist: full, offersRepairs: true) {
-            XCTAssertEqual(action.runsOn, .server)
-        }
+        let timer = try service(unit, "inactive", scope: "user")
+        let row = try XCTUnwrap(ServerLastKnown.rows([timer], offersRepairs: true).first)
+        let restart = ScopedServerUnitAction(action: .serverUnit(verb: .restart, unit: unit), scope: "user")
+        XCTAssertEqual(ServerLastKnown.actions(for: row, allowlist: full, offersRepairs: true), [restart])
+        XCTAssertEqual(ServerLastKnown.actions(for: row, allowlist: OpsAllowlist(), offersRepairs: true), [])
+        XCTAssertEqual(ServerLastKnown.actions(for: row, allowlist: nil, offersRepairs: true), [])
+
+        let unlisted = try XCTUnwrap(ServerLastKnown.rows([], offersRepairs: true).first)
+        XCTAssertEqual(ServerLastKnown.actions(for: unlisted, allowlist: full, offersRepairs: true), [restart])
+
+        let explicit = try JSONDecoder().decode(ServerService.self, from: Data(
+            #"{"unit":"\#(unit)","scope":"user","activeState":"inactive","controllable":true,"actions":["logs"]}"#.utf8
+        ))
+        let explicitRow = try XCTUnwrap(ServerLastKnown.rows([explicit], offersRepairs: true).first)
+        XCTAssertEqual(ServerLastKnown.actions(for: explicitRow, allowlist: full, offersRepairs: true),
+                       [ScopedServerUnitAction(action: .logs(unit: unit), scope: "user")])
     }
 
-    /// An old report is no reason to restart some other unit it names, even one the
-    /// allowlist allows:  only the report timer, the menu's own repair, gets a button.
-    func test_last_known_offers_nothing_on_a_unit_that_is_not_the_report_timer() {
+    func test_last_known_excludes_other_units_and_mismatched_or_missing_scopes() throws {
+        let unit = OpsNames.reportTimerUnit
         let production = "fleet-recall.service"
         let allowlist = OpsAllowlist(serverUnits: [
             OpsAllowlist.Entry(name: production, actions: ["start", "stop", "restart"], scope: "system"),
-            OpsAllowlist.Entry(name: OpsNames.reportTimerUnit, actions: ["restart"], scope: "user"),
-        ])
-        XCTAssertEqual(ServerLastKnown.actions(unit: production, scope: "system", allowlist: allowlist, offersRepairs: true), [])
-        XCTAssertEqual(ServerLastKnown.actions(unit: production, scope: nil, allowlist: allowlist, offersRepairs: true), [])
-        XCTAssertFalse(ServerLastKnown.actions(unit: OpsNames.reportTimerUnit, scope: "user", allowlist: allowlist,
-                                               offersRepairs: true).isEmpty)
-    }
-
-    /// A report row with no scope keeps no scope:  it is not shown as `system`.
-    func test_last_known_does_not_invent_a_scope_for_a_row_with_none() throws {
-        let json = #"{"unit":"no-scope.timer","activeState":"active","controllable":true}"#
-        let service = try JSONDecoder().decode(ServerService.self, from: Data(json.utf8))
-        let rows = ServerLastKnown.rows([service], offersRepairs: false)
-        XCTAssertEqual(rows.count, 1)
-        XCTAssertNil(rows.first?.scope)
-    }
-
-    /// An action names the unit and not its scope, and the server acts in the allowlist's
-    /// scope.  A row in the other scope gets no button, because it would act on a unit the
-    /// row does not show.  A row the report did not name runs in the allowlist's scope.
-    func test_last_known_offers_nothing_on_a_row_in_another_scope() {
-        let unit = OpsNames.reportTimerUnit
-        let allowlist = OpsAllowlist(serverUnits: [
             OpsAllowlist.Entry(name: unit, actions: ["restart"], scope: "user"),
         ])
-        XCTAssertEqual(ServerLastKnown.actions(unit: unit, scope: "system", allowlist: allowlist, offersRepairs: true), [])
-        XCTAssertEqual(ServerLastKnown.actions(unit: unit, scope: nil, allowlist: allowlist, offersRepairs: true),
-                       [.serverUnit(verb: .restart, unit: unit), .logs(unit: unit)])
-        let noScope = OpsAllowlist(serverUnits: [OpsAllowlist.Entry(name: unit, actions: ["restart"])])
-        XCTAssertEqual(ServerLastKnown.actions(unit: unit, scope: "user", allowlist: noScope, offersRepairs: true), [])
+        let missingScope = try JSONDecoder().decode(ServerService.self, from: Data(
+            #"{"unit":"\#(unit)","activeState":"active","controllable":true}"#.utf8
+        ))
+        let rows = ServerLastKnown.rows([
+            try service(production, "active"),
+            try service(unit, "active", scope: "system"),
+            missingScope,
+        ], offersRepairs: true)
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertNil(rows.last?.scope)
+        XCTAssertTrue(rows.flatMap { ServerLastKnown.actions(for: $0, allowlist: allowlist, offersRepairs: true) }.isEmpty)
     }
 
     // MARK: Server Status follows the menu's reach

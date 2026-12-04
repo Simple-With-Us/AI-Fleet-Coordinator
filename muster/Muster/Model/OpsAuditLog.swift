@@ -66,13 +66,15 @@ struct OpsAuditEntry: Decodable, Identifiable, Equatable {
         case "submitted": return .unproven
         case "done": return .passed
         case "planned": return .passed
-        case "refused": return .drift
+        case "refused", "expired": return .drift
         // Muster's own row for a run whose helper could not be started:  nothing ran.
         case "not-run": return .drift
         case "failed": return .missing
         default: return .unproven
         }
     }
+
+    var isPending: Bool { result == "started" || result == "submitted" }
 }
 
 /// Host filter for Action History.
@@ -97,6 +99,8 @@ enum OpsAuditResultFilter: String, CaseIterable, Identifiable {
     case all
     case succeeded
     case problems
+    case pending
+    case unknown
 
     var id: String { rawValue }
 
@@ -105,6 +109,8 @@ enum OpsAuditResultFilter: String, CaseIterable, Identifiable {
         case .all: return "All"
         case .succeeded: return "Succeeded"
         case .problems: return "Problems"
+        case .pending: return "Started Or Submitted"
+        case .unknown: return "Unknown Result"
         }
     }
 }
@@ -148,7 +154,11 @@ struct OpsAuditReading: Equatable {
             case .succeeded:
                 guard entry.state == .passed else { return false }
             case .problems:
-                guard entry.state != .passed else { return false }
+                guard entry.state == .drift || entry.state == .missing else { return false }
+            case .pending:
+                guard entry.isPending else { return false }
+            case .unknown:
+                guard entry.state == .unproven, !entry.isPending else { return false }
             }
             guard !needle.isEmpty else { return true }
             let fields = [entry.host, entry.verb, entry.target, entry.result, entry.via, entry.clockText]

@@ -24,7 +24,7 @@ Post or comment only with a real result, a decision, an approval ask or a breaka
 
 ## 4. Start a Job, End the Turn
 
-For waits over a few minutes, such as CI, deploys and long builds, start the job, end the turn and let the completion wake you.  Sleeping in a turn burns the time limit without moving the work.  46 turns hit the 900 s ceiling in two days.
+For waits over a few minutes, such as CI, deploys and long builds, start the job, end the turn and let the completion wake you.  This never means asking the owner, or ending with nothing that will wake you:  watching your own PR's CI needs no OK (owner, Dec 3, 2026), so start that wait before the turn ends.  Sleeping in a turn burns the time limit without moving the work.  46 turns hit the 900 s ceiling in two days.
 
 ## 5. Bounded Tool Output
 

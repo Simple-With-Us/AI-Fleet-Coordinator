@@ -186,7 +186,7 @@ class Structure(unittest.TestCase):
                             "(inputs.use_protected_merge_app == false && secrets.merge_token)",
                             v,
                         )
-        self.assertEqual(len(consumers), 6)
+        self.assertEqual(len(consumers), 7)
 
     def test_no_pr_expression_in_program_text(self):
         for j in D["jobs"].values():

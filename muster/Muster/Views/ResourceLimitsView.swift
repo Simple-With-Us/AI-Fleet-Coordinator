@@ -79,32 +79,33 @@ struct ResourceLimitsView: View {
         }
     }
 
-    /// Both time-dependent parts (the receipt status and the summary) tick on this one schedule,
-    /// anchored at a fixed origin so they are handed the same instant.  The cards below do not
-    /// depend on the time and are not rebuilt on the tick.
+    /// The receipt, summary and review controls share the same advancing clock.
     private static let clockOrigin = Date()
     private static var tick: PeriodicTimelineSchedule { .periodic(from: clockOrigin, by: 5) }
 
     private var scrollContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header
-                receiptStatus
-                serverGateNote
-                if let snapshot = reading.snapshot {
-                    timedSummary(snapshot)
-                    cpuCard(snapshot)
-                    memoryCard(snapshot)
-                    borrowingCard(snapshot)
-                    receiptCard(snapshot)
-                } else {
-                    unknownCard
+            TimelineView(Self.tick) { context in
+                let now = context.date
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                    receiptStatusLine(now: now)
+                    serverGateNote(now: now)
+                    if let snapshot = reading.snapshot {
+                        summaryBody(snapshot, state: reading.state(at: now))
+                        cpuCard(snapshot, now: now)
+                        memoryCard(snapshot, now: now)
+                        borrowingCard(snapshot, now: now)
+                        receiptCard(snapshot)
+                    } else {
+                        unknownCard
+                    }
                 }
+                .frame(maxWidth: 920, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 20)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
-            .frame(maxWidth: 920, alignment: .leading)
-            .padding(.horizontal, 24)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .center)
         }
     }
 
@@ -119,19 +120,6 @@ struct ResourceLimitsView: View {
     }
 
     // MARK: - Where the values came from and how old they are
-
-    /// Status line rendered from the shared `TimelineView` clock (RESOURCES-8).
-    private var receiptStatus: some View {
-        TimelineView(Self.tick) { context in
-            receiptStatusLine(now: context.date)
-        }
-    }
-
-    private func timedSummary(_ snapshot: ResourcePolicySnapshot) -> some View {
-        TimelineView(Self.tick) { context in
-            summaryBody(snapshot, state: reading.state(at: context.date))
-        }
-    }
 
     private func receiptStatusLine(now: Date) -> some View {
         let state = reading.state(at: now)
@@ -191,9 +179,9 @@ struct ResourceLimitsView: View {
     /// warning that the Mac has no current word from the server is not shown beside a direct
     /// read this page has just made,  which is that word.
     @ViewBuilder
-    private var serverGateNote: some View {
+    private func serverGateNote(now: Date) -> some View {
         let gate = serverGate
-        if let note = gate.note, gate.blocked || !hasReviewableReceipt {
+        if let note = gate.note, gate.blocked || !reading.canReviewChanges(at: now) {
             HStack(alignment: .top, spacing: 10) {
                 Text(note)
                     .font(.callout)
@@ -256,7 +244,7 @@ struct ResourceLimitsView: View {
 
     // MARK: - CPU
 
-    private func cpuCard(_ snapshot: ResourcePolicySnapshot) -> some View {
+    private func cpuCard(_ snapshot: ResourcePolicySnapshot, now: Date) -> some View {
         let liveCores: Int? = snapshot.observed.flatMap { $0.cpuCores }
         return GroupBox("CPU") {
             VStack(alignment: .leading, spacing: 16) {
@@ -264,9 +252,10 @@ struct ResourceLimitsView: View {
                     .cpuCores,
                     snapshot: snapshot,
                     inEffect: liveCores.map { (label: "In Effect", value: ResourcePolicyField.cpuCores.display(Double($0))) },
-                    help: ResourceLimitsCopy.cpuCoresHelp(snapshot, cores: drafts.value(.cpuCores, in: snapshot))
+                    help: ResourceLimitsCopy.cpuCoresHelp(snapshot, cores: drafts.value(.cpuCores, in: snapshot)),
+                    now: now
                 )
-                weightControl(snapshot)
+                weightControl(snapshot, now: now)
             }
             .padding(.vertical, 4)
         }
@@ -275,7 +264,7 @@ struct ResourceLimitsView: View {
     /// CPU weight is a choice of the two useful values or a typed one,  never a 10,000-step
     /// slider,  and a typed value counts as it is typed (RESOURCES-18,  A11Y-47).
     @ViewBuilder
-    private func weightControl(_ snapshot: ResourcePolicySnapshot) -> some View {
+    private func weightControl(_ snapshot: ResourcePolicySnapshot, now: Date) -> some View {
         let field = ResourcePolicyField.cpuWeight
         let value = drafts.value(field, in: snapshot)
         let liveWeight: Int? = snapshot.observed.flatMap { $0.cpuWeight }
@@ -296,14 +285,12 @@ struct ResourceLimitsView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .disabled(!hasReviewableReceipt)
                 if weightChoice(value) == .custom {
                     HStack(spacing: 10) {
                         TextField("1 to 10,000", text: weightTextBinding(snapshot))
                             .textFieldStyle(.roundedBorder)
                             .monospacedDigit()
                             .frame(width: 120)
-                            .disabled(!hasReviewableReceipt)
                             .accessibilityLabel("Custom CPU Weight")
                         if weightTextInvalid {
                             Label("Enter a whole number from 1 to 10,000.", systemImage: "exclamationmark.triangle.fill")
@@ -312,7 +299,7 @@ struct ResourceLimitsView: View {
                         }
                     }
                 }
-                reviewRow(field, snapshot: snapshot)
+                reviewRow(field, snapshot: snapshot, now: now)
             } else {
                 Label("Unknown.\u{00A0} The saved policy sets no CPU weight, so it cannot be changed here.", systemImage: "questionmark.circle")
                     .font(.caption)
@@ -371,7 +358,7 @@ struct ResourceLimitsView: View {
 
     // MARK: - Memory
 
-    private func memoryCard(_ snapshot: ResourcePolicySnapshot) -> some View {
+    private func memoryCard(_ snapshot: ResourcePolicySnapshot, now: Date) -> some View {
         let pressure = drafts.value(.ramBudgetGiB, in: snapshot) ?? snapshot.desired.ramPressureGiB
         let critical = drafts.value(.ramCriticalGiB, in: snapshot) ?? snapshot.desired.ramCriticalGiB
         let reserve = drafts.value(.ramReserveGiB, in: snapshot) ?? snapshot.desired.reserveGiB
@@ -384,19 +371,22 @@ struct ResourceLimitsView: View {
                     help: ResourceLimitsCopy.pressureHelp(
                         snapshot, pressure: pressure,
                         borrowing: (drafts.value(.borrowIdle, in: snapshot) ?? (snapshot.desired.allowBorrowing ? 1 : 0)) >= 0.5
-                    )
+                    ),
+                    now: now
                 )
                 numericControl(
                     .ramCriticalGiB,
                     snapshot: snapshot,
                     inEffect: nil,
-                    help: ResourceLimitsCopy.criticalHelp(snapshot, critical: critical)
+                    help: ResourceLimitsCopy.criticalHelp(snapshot, critical: critical),
+                    now: now
                 )
                 numericControl(
                     .ramReserveGiB,
                     snapshot: snapshot,
                     inEffect: nil,
-                    help: ResourceLimitsCopy.reserveHelp(snapshot, reserve: reserve)
+                    help: ResourceLimitsCopy.reserveHelp(snapshot, reserve: reserve),
+                    now: now
                 )
                 productionHeadroom(snapshot, pressure: pressure, reserve: reserve)
                 if let total = snapshot.totalMemoryGiB {
@@ -434,7 +424,7 @@ struct ResourceLimitsView: View {
 
     // MARK: - Borrowing
 
-    private func borrowingCard(_ snapshot: ResourcePolicySnapshot) -> some View {
+    private func borrowingCard(_ snapshot: ResourcePolicySnapshot, now: Date) -> some View {
         let field = ResourcePolicyField.borrowIdle
         let on = (drafts.value(field, in: snapshot) ?? 0) >= 0.5
         return GroupBox(field.title) {
@@ -444,7 +434,6 @@ struct ResourceLimitsView: View {
                         get: { on },
                         set: { drafts.set(field, to: $0 ? 1 : 0, in: snapshot) }
                     ))
-                    .disabled(!hasReviewableReceipt)
                     if drafts.isEdited(field) { editedTag }
                 }
                 Text(ResourceLimitsCopy.borrowHelp(on: on))
@@ -452,7 +441,7 @@ struct ResourceLimitsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 valueLine(field, snapshot: snapshot, inEffect: nil)
-                reviewRow(field, snapshot: snapshot)
+                reviewRow(field, snapshot: snapshot, now: now)
             }
             .padding(.vertical, 4)
         }
@@ -513,8 +502,6 @@ struct ResourceLimitsView: View {
 
     // MARK: - Shared controls
 
-    private var hasReviewableReceipt: Bool { reading.canReviewChanges(at: Date()) }
-
     private var editedTag: some View {
         Text("Edited")
             .font(.caption.weight(.semibold))
@@ -529,7 +516,8 @@ struct ResourceLimitsView: View {
         _ field: ResourcePolicyField,
         snapshot: ResourcePolicySnapshot,
         inEffect: InEffect?,
-        help: String
+        help: String,
+        now: Date
     ) -> some View {
         let value = drafts.value(field, in: snapshot)
         VStack(alignment: .leading, spacing: 8) {
@@ -543,10 +531,9 @@ struct ResourceLimitsView: View {
             }
             if let range = field.range(in: snapshot), field.persistedValue(in: snapshot) != nil {
                 Slider(value: draftBinding(field, snapshot: snapshot, fallback: range.lowerBound), in: range, step: 1)
-                    .disabled(!hasReviewableReceipt)
                     .accessibilityLabel(field.title)
                     .accessibilityValue(field.display(value))
-                reviewRow(field, snapshot: snapshot)
+                reviewRow(field, snapshot: snapshot, now: now)
             } else {
                 Label("Unknown.\u{00A0} The server's limits or the saved value are not available, so this cannot be changed here.", systemImage: "questionmark.circle")
                     .font(.caption)
@@ -563,7 +550,7 @@ struct ResourceLimitsView: View {
     /// Review,  Revert,  and the note when the server's saved value moved under an edit
     /// (RESOURCES-9).
     @ViewBuilder
-    private func reviewRow(_ field: ResourcePolicyField, snapshot: ResourcePolicySnapshot) -> some View {
+    private func reviewRow(_ field: ResourcePolicyField, snapshot: ResourcePolicySnapshot, now: Date) -> some View {
         let edited = drafts.isEdited(field)
         let value = drafts.value(field, in: snapshot)
         let validation = value.flatMap { field.validate(value: $0, in: snapshot) }
@@ -574,7 +561,7 @@ struct ResourceLimitsView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Button("Review Change") { review(field) }
-                    .disabled(!hasReviewableReceipt || !edited || validation != nil || moved != nil || typingInvalid
+                    .disabled(!reading.canReviewChanges(at: now) || controller.refusesNewPlan || !edited || validation != nil || moved != nil || typingInvalid
                               || gate.blocked)
                     .help(gate.blocked ? (gate.note ?? "") : "")
                 if edited {
@@ -627,6 +614,7 @@ struct ResourceLimitsView: View {
     /// Send the edit for review.  An expired read is read again first,  and the review then
     /// goes on by itself when the new read still allows it (RESOURCES-8).
     private func review(_ field: ResourcePolicyField) {
+        guard !controller.refusesNewPlan, !serverGate.blocked else { return }
         if reading.canReviewChanges(at: Date()) {
             send(field)
             return
@@ -663,7 +651,8 @@ struct ResourceLimitsView: View {
     }
 
     private func send(_ field: ResourcePolicyField) {
-        guard !serverGate.blocked,
+        guard !controller.refusesNewPlan, !serverGate.blocked,
+              reading.canReviewChanges(at: Date()),
               let snapshot = reading.snapshot,
               let revision = snapshot.reviewRevision,
               drafts.isEdited(field),

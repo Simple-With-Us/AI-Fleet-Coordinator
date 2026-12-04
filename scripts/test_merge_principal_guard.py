@@ -56,13 +56,35 @@ class PrincipalGuard(unittest.TestCase):
 
 
 class DisarmPrincipal(unittest.TestCase):
-    def run_disarm(self, actor="github-actions[bot]", mode="ok"):
+    def run_disarm(
+        self,
+        actor="github-actions[bot]",
+        mode="ok",
+        expected_merge_actor="",
+    ):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             gh = root / "gh"
             gh.write_text("""#!/bin/bash
 printf '%s\\n' "$*" >> "$CALLS"
 case "$*" in
+  *"/dismissals"*)
+    cat >/dev/null
+    [ "$MODE" = dismiss_fails ] && exit 1
+    [ "$MODE" = dismiss_raced ] && exit 1
+    exit 0 ;;
+  *"/reviews/42"*)
+    [ "$MODE" = dismiss_raced ] && { echo DISMISSED; exit 0; }
+    echo APPROVED; exit 0 ;;
+  *"/reviews?per_page=100"*)
+    [ "$MODE" = reviews_read_fails ] && exit 1
+    if [ "$MODE" = has_bot_approval ] || [ "$MODE" = dismiss_fails ] || [ "$MODE" = dismiss_raced ]; then
+      printf '%s\\n' '{"id":42,"state":"APPROVED","login":"swu-merge-automation[bot]"}'
+      printf '%s\\n' '{"id":7,"state":"COMMENTED","login":"kody-ai[bot]"}'
+    else
+      printf '%s\\n' '{"id":7,"state":"COMMENTED","login":"kody-ai[bot]"}'
+    fi
+    exit 0 ;;
   api*) [ "$MODE" = api_failure ] && exit 1; printf '%s\\n' "$ACTOR" ;;
   'pr view'*)
     if [ "$MODE" = off ] || [ -f "$DONE" ]; then echo off
@@ -86,7 +108,10 @@ esac
                 CALLS=str(root / "calls"),
                 DONE=str(root / "done"),
                 GH_TOKEN="repository-token",
-                PR_URL="https://github.com/example/repo/pull/1",
+                REPO="Simple-With-Us/Example",
+                PR_NUMBER="1",
+                PR_URL="https://github.com/Simple-With-Us/Example/pull/1",
+                EXPECTED_MERGE_ACTOR=expected_merge_actor,
                 REASON="hold",
             )
             result = subprocess.run(
@@ -133,6 +158,35 @@ esac
 
     def test_lost_response_readback(self):
         self.assertEqual(self.run_disarm(mode="response_lost")[0], 0)
+
+    def test_dismisses_stale_merge_bot_approval_on_disarm(self):
+        code, calls = self.run_disarm(
+            mode="has_bot_approval",
+            expected_merge_actor="swu-merge-automation[bot]",
+        )
+        self.assertEqual(code, 0, calls)
+        self.assertIn("reviews/42/dismissals", calls)
+
+    def test_dismissal_race_accepts_already_dismissed_readback(self):
+        code, calls = self.run_disarm(
+            mode="dismiss_raced",
+            expected_merge_actor="swu-merge-automation[bot]",
+        )
+        self.assertEqual(code, 0, calls)
+        self.assertIn("reviews/42/dismissals", calls)
+
+    def test_dismissal_failure_or_personal_merge_actor_fails_closed(self):
+        for mode, expected_actor in (
+            ("dismiss_fails", "swu-merge-automation[bot]"),
+            ("reviews_read_fails", "swu-merge-automation[bot]"),
+            ("off", "jaywedgeworth22"),
+        ):
+            with self.subTest(mode=mode, expected_actor=expected_actor):
+                code, _calls = self.run_disarm(
+                    mode=mode,
+                    expected_merge_actor=expected_actor,
+                )
+                self.assertNotEqual(code, 0)
 
 
 class RelayWorkflowContainment(unittest.TestCase):

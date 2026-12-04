@@ -4,7 +4,8 @@ Same names and input schemas as the hosted Worker (scripts/simple_tools/mcp/reca
 from scripts/simple-tools-mcp/src/recall.js, and a hosted test fails when the two differ).  Execution is the
 fleet's own CLI, `scripts/recall`, run as a child with `--json`:  it reads its credentials from the
 environment (or `fleet-secrets` on the Mac) by itself, so no Qdrant or embedding key ever passes through this
-process.  Text for `recall_contribute` goes in on standard input, never on the command line.
+process.  An agent's route is hosted recall with its seat bearer:  the child gets the bearer or the seat
+declaration (PASS_NAMES) and needs no Qdrant, embedder or Infisical key.  Text for `recall_contribute` goes in on standard input, never on the command line.
 
 Hits come back inside the recall untrusted fence, exactly as on the hosted server.
 
@@ -56,6 +57,19 @@ CHILD_ENV_KEYS = (
 )
 # The variables `recall` itself reads to find its own corpus (docs/RAG-FLEET-INFRA.md, "Run your own").
 PASS_PREFIXES = ("QDRANT_", "TEI_", "RECALL_", "INFISICAL_")
+# What an agent's hosted recall needs (docs/RAG-FLEET-INFRA.md, scripts/recall header):  the seat bearer, or the
+# seat declaration whose own private bearer file the CLI reads itself, and the two switches that turn hosted
+# writes on.  Without these the child finds no bearer, falls to the local Qdrant/TEI route and tells the agent
+# those keys are missing.  The CLI never prints any of them;  Qdrant, TEI and Infisical keys still pass only
+# when the operator set them (PASS_PREFIXES).
+PASS_NAMES = (
+    "SIMPLE_TOOLS_BEARER",
+    "AGENT_LAUNCH_SEAT",
+    "AGENT_SEAT",
+    "AGENT_TAG",
+    "SIMPLE_RECALL_REMOTE",
+    "SIMPLE_RECALL_REMOTE_WRITES",
+)
 _MARKER_RE = re.compile(r"(?i)(BEGIN|END)[\W_]*UNTRUSTED[\W_]*(RECALL|ZULIP)")
 _LINE_BREAKS_RE = re.compile("[\u2028\u2029\x85]")
 
@@ -88,7 +102,7 @@ def find_recall(env: Mapping[str, str]) -> Path | None:
 
 
 def child_env(env: Mapping[str, str]) -> dict[str, str]:
-    out = {key: env[key] for key in CHILD_ENV_KEYS if env.get(key)}
+    out = {key: env[key] for key in CHILD_ENV_KEYS + PASS_NAMES if env.get(key)}
     out.update(
         {key: value for key, value in env.items() if key.startswith(PASS_PREFIXES) and value}
     )
@@ -265,6 +279,19 @@ def envelope(header: str, summary: str, items: list[Mapping[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def hosted_payload(data: Mapping[str, Any]) -> tuple[Mapping[str, Any], list[str]] | None:
+    """The hosted route's --json output: {"structured": {...}, "content": [{"text": ...}]}."""
+    structured = data.get("structured")
+    if not isinstance(structured, dict):
+        return None
+    texts = [
+        part["text"]
+        for part in (data.get("content") or [])
+        if isinstance(part, dict) and isinstance(part.get("text"), str)
+    ]
+    return structured, texts
+
+
 # ---- the five tools -----------------------------------------------------------------------------
 
 
@@ -317,6 +344,27 @@ def search(
         argv += ["--include-retracted"]
     argv += ["--", query]
     code, data, err = run(argv, stdin=b"", env=env, runner=runner)
+    if data is not None and "hits" not in data and hosted_payload(data) is not None:
+        # The hosted route (a seat bearer, the default) prints {structured, content}, not the local hits.
+        structured, texts = hosted_payload(data)
+        header = "simple-tools recall_search:  query %s" % json.dumps(
+            clean(query, 100)[0], ensure_ascii=False
+        )
+        items = [{"text": clean(t, HIT_TEXT_LIMIT * limit)[0]} for t in texts]
+        doc_ids = [clean(d, HIT_TITLE_LIMIT)[0] for d in (structured.get("doc_ids") or [])[:limit]]
+        mode = clean(structured.get("mode") if isinstance(structured.get("mode"), str) else "", 40)[
+            0
+        ]
+        summary = "%d hit%s%s" % (
+            len(doc_ids),
+            "" if len(doc_ids) == 1 else "s",
+            (", mode %s" % mode) if mode else "",
+        )
+        return envelope(header, summary, items), {
+            "count": len(doc_ids),
+            "mode": mode,
+            "doc_ids": doc_ids,
+        }
     if data is None or "hits" not in data:
         raise failure(code, err)
     hits = [hit_item(h) for h in (data.get("hits") or [])[:limit] if isinstance(h, Mapping)]
@@ -342,6 +390,9 @@ def stats(*, env: Mapping[str, str], runner: Runner | None = None) -> tuple[str,
     code, data, err = run(["stats", "--json"], stdin=b"", env=env, runner=runner)
     if data is None or code != 0:
         raise failure(code, err)
+    hosted = hosted_payload(data) if "points" not in data else None
+    if hosted is not None:
+        data = hosted[0]
 
     def counts(value: Any) -> dict[str, int]:
         out: dict[str, int] = {}
@@ -399,9 +450,11 @@ def contribute(
         "-",
         "--category=" + str(args["category"]),
         "--app=" + str(args.get("app") or "fleet"),
-        "--seat=" + identity,
         "--json",
     ]
+    if env.get("SIMPLE_RECALL_REMOTE", "").strip() != "1":
+        # Remote mode refuses --seat: the hosted server attributes the lesson to the bearer's seat.
+        argv.insert(argv.index("--json"), "--seat=" + identity)
     if title:
         argv += ["--title=" + title]
     if url:
@@ -525,9 +578,11 @@ def correct(
         doc_id,
         "-",
         "--reason=" + reason,
-        "--seat=" + identity,
         "--json",
     ]
+    if env.get("SIMPLE_RECALL_REMOTE", "").strip() != "1":
+        # Remote mode refuses --seat: the hosted server attributes the lesson to the bearer's seat.
+        argv.insert(argv.index("--json"), "--seat=" + identity)
     if title:
         argv += ["--title=" + title]
     if url:
@@ -568,9 +623,11 @@ def retract(
         "retract",
         doc_id,
         "--reason=" + reason,
-        "--seat=" + identity,
         "--json",
     ]
+    if env.get("SIMPLE_RECALL_REMOTE", "").strip() != "1":
+        # Remote mode refuses --seat: the hosted server attributes the lesson to the bearer's seat.
+        argv.insert(argv.index("--json"), "--seat=" + identity)
     if expected_revision is not None:
         argv += ["--expected-revision=" + str(expected_revision)]
     code, data, err = run(argv, stdin=b"", env=env, runner=runner)

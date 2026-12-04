@@ -340,7 +340,7 @@ enum ServerNextStep {
         case .notReadYet, .current:
             return nil
         case .fetchStopped:
-            return "The Mac's copy is not being refreshed.\(gap)Fetch The Server's Report Again restarts the Fleet Tools Doctor on this Mac, which asks the server for a new copy."
+            return "The Mac's copy is not being refreshed.\(gap)The local Fleet Tools Doctor can ask the server for a fresh copy."
         case .unreachable:
             return "The Mac could not reach the server on its last try.\(gap)Check The Server Now tries the connection and changes nothing;  once it answers, Fetch The Server's Report Again asks for a new copy."
         case .reportStopped:

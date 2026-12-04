@@ -1477,6 +1477,82 @@ jobs:
           fi
           echo "Configured bot merge principal verified."
 
+      - name: Approve verified head for unattributed-changes ruleset
+        if: ${{ !inputs.use_wise_relay && steps.token-gate.outputs.armed == 'true' }}
+        env:
+          GH_TOKEN: ${{ steps.merge_app.outputs.token || (inputs.use_protected_merge_app == false && secrets.merge_token) || '' }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.rearm_pr_number != '' && inputs.rearm_pr_number || github.event.pull_request.number }}
+          EXPECTED_HEAD: ${{ needs.classify.outputs.head }}
+          EXPECTED_MERGE_ACTOR: ${{ inputs.expected_merge_actor }}
+        run: |
+          set -euo pipefail
+          # Org and repo rulesets keep require_extra_approval_for_unattributed_changes: true
+          # (Option A).  All PRs are authored by the owner account via gr_open_pr while seat
+          # and autofix GitHub Apps push commits, and kody-ai[bot] emits COMMENTED reviews
+          # without repository write access.  Once classification, the arming boundary and
+          # the bot principal check have all passed on EXPECTED_HEAD, the dedicated write-access
+          # merge service App submits one idempotent commit-pinned APPROVED review on EXPECTED_HEAD
+          # so unattributed bot commits do not block GitHub's merge gate.
+          [[ "${EXPECTED_HEAD:-}" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Invalid classified head SHA for merge-bot approval; refusing to arm."; exit 1; }
+          case "${EXPECTED_MERGE_ACTOR:-}" in
+            *'[bot]') ;;
+            *) echo "::error::An explicit bot merge principal is required before merge-bot approval."; exit 1 ;;
+          esac
+          [[ "${PR_NUMBER:-}" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid PR number for merge-bot approval."; exit 1; }
+          if ! [[ "${REPO:-}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || [[ "$REPO" == *..* ]]; then
+            echo "::error::Invalid repository for merge-bot approval."
+            exit 1
+          fi
+          if ! pr_meta="$(gh api "repos/$REPO/pulls/$PR_NUMBER" --method GET --jq '{head: (.head.sha // ""), author: ((.user // {}).login // "")}' 2>/dev/null)"; then
+            echo "::error::Cannot read PR metadata before submitting merge-bot approval; refusing to arm."
+            exit 1
+          fi
+          live_head="$(jq -r '.head' <<< "$pr_meta")"
+          pr_author="$(jq -r '.author' <<< "$pr_meta")"
+          if [ "$live_head" != "$EXPECTED_HEAD" ]; then
+            echo "::error::PR head moved before merge-bot approval (expected $EXPECTED_HEAD, got $live_head); refusing to arm."
+            exit 1
+          fi
+          if [ "$pr_author" = "$EXPECTED_MERGE_ACTOR" ]; then
+            echo "PR author matches $EXPECTED_MERGE_ACTOR; skipping self-approval."
+            exit 0
+          fi
+          if ! reviews_lines="$(gh api "repos/$REPO/pulls/$PR_NUMBER/reviews?per_page=100" --method GET --paginate \
+               --jq '.[] | {id, state, commit_id, login: ((.user // {}).login // "")}' 2>/dev/null)"; then
+            echo "::error::Cannot read PR reviews before submitting merge-bot approval; refusing to arm."
+            exit 1
+          fi
+          if ! already_approved="$(printf '%s\n' "$reviews_lines" | jq -rs --arg actor "$EXPECTED_MERGE_ACTOR" --arg head "$EXPECTED_HEAD" '
+              ([ .[] | select(.login == $actor and (.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")) ]) as $mine
+              | if any($mine[]; (.id | type) != "number") then "ERROR"
+                else
+                  ($mine | sort_by(.id) | .[-1]) as $last
+                  | if $last != null and $last.state == "APPROVED" and $last.commit_id == $head
+                    then "true" else "false" end
+                end' 2>/dev/null)"; then
+            echo "::error::Cannot parse PR reviews before submitting merge-bot approval; refusing to arm."
+            exit 1
+          fi
+          case "$already_approved" in
+            true)
+              echo "$EXPECTED_MERGE_ACTOR already holds an active APPROVED review on $EXPECTED_HEAD."
+              exit 0
+              ;;
+            false) ;;
+            *)
+              echo "::error::Merge-bot review lookup needs numeric review ids - failing closed."
+              exit 1
+              ;;
+          esac
+          if ! jq -n --arg commit_id "$EXPECTED_HEAD" \
+               '{commit_id: $commit_id, event: "APPROVE", body: ("Auto-merge gate verified on " + $commit_id + ".")}' \
+             | gh api --method POST "repos/$REPO/pulls/$PR_NUMBER/reviews" --input - >/dev/null 2>&1; then
+            echo "::error::Failed to submit commit-pinned APPROVED review on $EXPECTED_HEAD for $REPO#$PR_NUMBER."
+            exit 1
+          fi
+          echo "Submitted commit-pinned APPROVED review on $EXPECTED_HEAD as $EXPECTED_MERGE_ACTOR."
+
       - name: Enable auto-merge (squash + delete branch)
         if: ${{ !inputs.use_wise_relay && steps.token-gate.outputs.armed == 'true' }}
         env:
@@ -1538,6 +1614,7 @@ jobs:
           PR_NUMBER: ${{ inputs.rearm_pr_number != '' && inputs.rearm_pr_number || github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ needs.classify.outputs.pr_url }}
+          EXPECTED_MERGE_ACTOR: ${{ inputs.expected_merge_actor }}
           REASON: ${{ needs.classify.outputs.skip == 'true' && needs.classify.outputs.reason || 'arm job failed after a pass - clearing any prior arm' }}
         run: |
           set -euo pipefail
@@ -1557,14 +1634,61 @@ jobs:
             echo "::error::Disarm requires the repository Actions bot; no elevated credential fallback."
             exit 1
           fi
+          dismiss_merge_bot_approvals() {
+            [ -n "${EXPECTED_MERGE_ACTOR:-}" ] || return 0
+            case "$EXPECTED_MERGE_ACTOR" in
+              *'[bot]') ;;
+              *) echo "::error::Disarm expected_merge_actor must be a bot login"; exit 1 ;;
+            esac
+            [[ "${PR_NUMBER:-}" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Disarm PR number invalid"; exit 1; }
+            if ! [[ "${REPO:-}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || [[ "$REPO" == *..* ]]; then
+              echo "::error::Disarm repository invalid"
+              exit 1
+            fi
+            local reviews_lines rev_ids rev_id cur_state
+            if ! reviews_lines="$(gh api "repos/$REPO/pulls/$PR_NUMBER/reviews?per_page=100" --method GET --paginate \
+                 --jq '.[] | {id, state, login: ((.user // {}).login // "")}' 2>/dev/null)"; then
+              echo "::error::Cannot read PR reviews to clear prior merge-bot approvals for $PR_URL"
+              exit 1
+            fi
+            if ! rev_ids="$(printf '%s\n' "$reviews_lines" | jq -rs --arg actor "$EXPECTED_MERGE_ACTOR" '
+                [ .[] | select(.login == $actor and .state == "APPROVED") ] as $active
+                | if any($active[]; (.id | type) != "number") then error("non-numeric review id")
+                  else $active[] | (.id | tostring) end' 2>/dev/null)"; then
+              echo "::error::Cannot parse PR reviews to clear prior merge-bot approvals for $PR_URL"
+              exit 1
+            fi
+            while read -r rev_id; do
+              [ -n "$rev_id" ] || continue
+              [[ "$rev_id" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid review id '$rev_id'"; exit 1; }
+              if ! jq -n --arg message "PR ineligible ($REASON); dismissing prior merge-bot approval." \
+                   '{message: $message}' \
+                 | gh api --method PUT "repos/$REPO/pulls/$PR_NUMBER/reviews/$rev_id/dismissals" --input - >/dev/null 2>&1; then
+                cur_state="$(gh api "repos/$REPO/pulls/$PR_NUMBER/reviews/$rev_id" --method GET --jq '.state // ""' 2>/dev/null || true)"
+                if [ "$cur_state" != "DISMISSED" ]; then
+                  echo "::error::Failed to dismiss prior $EXPECTED_MERGE_ACTOR approval $rev_id for $PR_URL"
+                  exit 1
+                fi
+              fi
+              echo "Dismissed stale $EXPECTED_MERGE_ACTOR approval $rev_id."
+            done <<< "$rev_ids"
+          }
           read_state() { gh pr view "$PR_URL" --json autoMergeRequest --jq 'if .autoMergeRequest == null then "off" else "armed" end' 2>/dev/null || true; }
           state="$(read_state)"
-          if [ "$state" = "off" ]; then echo "auto-merge already off."; exit 0; fi
+          if [ "$state" = "off" ]; then
+            echo "auto-merge already off."
+            dismiss_merge_bot_approvals
+            exit 0
+          fi
           # A failed response may follow a successful write. Read back either way.
           gh pr merge --disable-auto "$PR_URL" >/dev/null 2>&1 || true
           state="$(read_state)"
           case "$state" in
-            off) echo "auto-merge disabled."; exit 0;;
+            off)
+              echo "auto-merge disabled."
+              dismiss_merge_bot_approvals
+              exit 0
+              ;;
             armed) echo "::error::auto-merge still armed for $PR_URL; repository bot could not disable it"; exit 1;;
             *) echo "::error::auto-merge state is unreadable for $PR_URL - failing closed"; exit 1;;
           esac

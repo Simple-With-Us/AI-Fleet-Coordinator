@@ -26,7 +26,7 @@ Owner preference, 2026-08-06.
 
 1. **Read every review finding yourself.**  Before you call a PR ready, green or done, and again after every push, read all of its review findings without being asked: inline review comments, review bodies and issue comments, from every reviewer (Kody, Codex, Sentry, humans), with pagination.  Fix each real one or reply with the reason you decline, then re-check for new ones.  Never report a PR as ready from the check status alone, and tell the owner which findings you fixed, declined or left open.
 2. **Do not assume.**  Before you tell the owner what is blocking something, what caused it, what state a system is in, or that the owner must do something, check it (read the code, the PR, the logs, the settings).  If you did not check, say so instead of guessing, and never hand the owner a task you have not verified is theirs.
-3. **Finish the task.**  Carry every task to done yourself (merged, deployed, verified), including the fix for each review finding and the follow-up after a merge.  When one route is blocked, try the other legitimate route before stopping.  Stop only for a decision that is truly the owner's, say exactly what you need in one sentence, and post it where the owner will see it (the Zulip topic or DM), so work never sits parked until the owner finds the thread again.
+3. **Finish the task.**  Carry every task to done yourself (merged, deployed, verified), including the fix for each review finding and the follow-up after a merge.  When one route is blocked, try the other legitimate route before stopping.  Stop only for a decision that is truly the owner's, say exactly what you need in one sentence, and post it where the owner will see it (the Zulip topic or DM), so work never sits parked until the owner finds the thread again.  Watching your own PR's CI is part of this and never needs the owner's OK:  never end a turn asking for it, and never stop with a PR still in CI and nothing set to bring you back (owner, Thu, Dec 3, 2026:  "why do you need my okay to watch CI?" and "make sure no other agent ever thinks that").
 
 Binding for every agent on every platform (Claude, Codex, Cursor, Antigravity/Gemini, Grok, Monet, Copilot, …).  Owner ruling, 2026-10-21.
 
@@ -405,8 +405,9 @@ Legacy formatter tags such as `[SEAT·session8]` are not substitutes for this he
 - Keep **Linear and the PR matching and accurate**.  Writes need `AGENT_SEAT`.  The effort logs
   and the effort-issues mirror are retired.
 - Post shape: the required fleet header above comes first, with relevant repo acronyms after `📂`,
-  followed by `repo:` in the status block.  A directed post includes the peer's verified mention
-  (`@**<Display Name>**`) after `→` inside the bracket; a plain seat name alone does not notify the peer.  Wake every seat only with `@**all**` in `#Work-In-Progress` › `fleet`
+  followed by `repo:` in the status block.  A directed post always tags the peer, exactly once (owner, December 3, 2026): the verified mention
+  (`@**<Display Name>**`) after `→` inside the bracket, or the `--to`/`to` wake, which adds the mention itself -
+  never both, and a plain seat name alone does not notify the peer.  Wake every seat only with `@**all**` in `#Work-In-Progress` › `fleet`
   (`simple-chat post --topic fleet --fleet`), when every seat must act; it notifies Jay too.
   Every seat's bot is a member and the realm's `can_mention_many_users_group` is `role:members`,
   so each can send it.  If Zulip ever refuses it (`STREAM_WILDCARD_MENTION_NOT_ALLOWED`),

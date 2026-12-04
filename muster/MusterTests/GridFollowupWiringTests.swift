@@ -270,12 +270,14 @@ final class GridFollowupWiringTests: XCTestCase {
     /// is measured from the last trusted run.
     func test_the_counts_age_from_the_last_trusted_run() throws {
         let overview = try source("Views/OverviewView.swift")
-        XCTAssertTrue(overview.contains(
-            "monitor.lastTrustedRunAt.map { SeatCheckFreshness.isCurrent(checkedAt: $0, now: watch.now) } ?? true"
-        ))
         let window = try source("FleetOverviewView.swift")
-        XCTAssertTrue(window.contains("if let checkedAt = monitor.lastTrustedRunAt,"))
-        XCTAssertFalse(window.contains("if let checkedAt = monitor.lastRunAt,"))
+        let sharedAge = "RunVerdict.isCurrent(lastTrustedAt: monitor.lastTrustedRunAt, now: watch.now)"
+        XCTAssertTrue(overview.contains(sharedAge))
+        XCTAssertTrue(window.contains(sharedAge))
+        XCTAssertTrue(window.contains("if isSeatCheckCurrent, let redCount = monitor.redCount"))
+        let footer = try body(of: "private var footer:", before: "private var generatedText:", in: window)
+        XCTAssertTrue(footer.contains("let isCurrent = isSeatCheckCurrent"))
+        XCTAssertTrue(footer.contains("verdict: store.summary?.overallVerdict, isCurrent: isCurrent"))
     }
 
     // MARK: Gone names

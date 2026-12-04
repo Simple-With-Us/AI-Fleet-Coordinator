@@ -564,6 +564,12 @@ class Config:
         # person, a webhook or an integration wakes the seat as a peer.  The owner account used through a non-human
         # client stays ineligible (`owner_api`), and the loop guard, the stale rule and the budgets still apply.
         self.wake_all_senders = False
+        # `daemon.own_cross_chat_wakes` (off by default, AFC-949):  a post by one chat of a seat that
+        # tags another chat of the same seat by its letter wakes that chat instead of dropping as
+        # `own` (router._own_cross_chat).  The wake router must already pick such a wake by its
+        # letter alone (`wake_router.OWN_SEAT_LETTER_NOT_LIVE`) before this is turned on:  an older
+        # router could pick the sending chat or a sibling nobody tagged.
+        self.own_cross_chat_wakes = False
         # `[operator] dm_allow`:  the user ids besides the pinned owner that the Operator may hand a
         # tagged address's candidate list to (AFC-412).  The list carries internal session ids and
         # titles, so it is empty by default and only the owner is served.
@@ -1076,6 +1082,11 @@ def from_dict(raw: Mapping[str, Any]) -> Config:
         errors.append("daemon.wake_all_senders must be true or false")
     else:
         cfg.wake_all_senders = wake_all
+    own_cross_chat = daemon.get("own_cross_chat_wakes", False)
+    if not isinstance(own_cross_chat, bool):
+        errors.append("daemon.own_cross_chat_wakes must be true or false")
+    else:
+        cfg.own_cross_chat_wakes = own_cross_chat
     clients = daemon.get("owner_clients", DEFAULT_OWNER_CLIENTS)
     if not isinstance(clients, list) or not all(isinstance(c, str) for c in clients):
         errors.append("daemon.owner_clients must be a list of client names")

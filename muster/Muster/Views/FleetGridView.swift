@@ -713,14 +713,17 @@ struct PanelResizeHandle: View {
     @Binding var height: CGFloat
     @State private var startHeight: CGFloat = 0
     @State private var hovering = false
+    @FocusState private var focused: Bool
+
+    private let step: CGFloat = 24
 
     var body: some View {
         ZStack {
             Rectangle()
                 .fill(Color.clear)
-                .frame(height: 9)
+                .frame(height: 14)
             Capsule()
-                .fill(Color.secondary.opacity(hovering ? 0.65 : 0.3))
+                .fill(Color.secondary.opacity(hovering || focused ? 0.75 : 0.3))
                 .frame(width: 44, height: 3)
         }
         .contentShape(Rectangle())
@@ -739,8 +742,27 @@ struct PanelResizeHandle: View {
                     hovering = false
                 }
         )
-        .accessibilityLabel("Resize the detail panel")
-        .accessibilityHint("Drag up to make the panel taller")
+        .focusable()
+        .focused($focused)
+        .onKeyPress(.upArrow) {
+            height += step
+            return .handled
+        }
+        .onKeyPress(.downArrow) {
+            height -= step
+            return .handled
+        }
+        .help("Drag or use the Up and Down Arrow keys to resize.")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Detail panel height")
+        .accessibilityValue("\(Int(height.rounded())) points")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: height += step
+            case .decrement: height -= step
+            @unknown default: break
+            }
+        }
     }
 }
 

@@ -52,6 +52,33 @@ _PRIVATE_KEY_BODY = re.compile(
 
 _BEARER_IDENTIFIER_CARVEOUT = re.compile(r"(?i)\bauthorization:\s*bearer\s+(?!(?-i:[A-Z_][A-Z0-9_]*_[A-Z0-9_]*)\.?(?![A-Za-z0-9+/=._-]))[A-Za-z0-9+/=._-]{16,}")  # fmt: skip
 
+# Provider-key shapes without confusing ordinary longer words with keys.
+# Supported complete provider formats match inside other text.  Ambiguous
+# prefixes need a lexical boundary or credential assignment context.  This is
+# heuristic classification, not proof a key is real or a zero-false-negative
+# guarantee.  It is absolute:  no placeholder, no file-aware waiver and no
+# registry entry excuses a provider-shaped value.
+PROVIDER_PATTERN = (
+    r"sk-ant-(?:api03|admin01)-[A-Za-z0-9_-]{93}AA"
+    r"|sk-(?:proj|svcacct|admin)-(?:[A-Za-z0-9_-]{58}|[A-Za-z0-9_-]{74})"
+    r"T3BlbkFJ(?:[A-Za-z0-9_-]{58}|[A-Za-z0-9_-]{74})"
+    r"|(?<![\w])sk-(?:ant-|proj-|svcacct-|admin-)[A-Za-z0-9_-]{20,}"
+    r"|sk_(?:live|test)_[A-Za-z0-9]{16,}"
+    r"|sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}"
+    r"|(?<![\w])sk-[A-Za-z0-9_-]{20,}"
+    r"|(?i:\b(?:[A-Z][A-Z0-9_]*_)?(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)"
+    r"['\"]?\s*[:=]\s*['\"]?[A-Za-z0-9_-]*sk-[A-Za-z0-9_-]{20,})"
+)
+_PROVIDER = re.compile(PROVIDER_PATTERN)
+
+
+def provider_token_text(value: str) -> bool:
+    """True when the text carries a provider-key shape, in any of the supported formats."""
+    if not isinstance(value, str):
+        return False
+    return bool(_PROVIDER.search(value))
+
+
 _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("private key block", _PRIVATE_KEY_BODY),
     ("AWS access key", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
@@ -543,6 +570,126 @@ _REVIEWED_GENERIC_FIXTURES: frozenset[tuple[str, str, str]] = frozenset(
         ),
     }
 )
+# Whole-file attestations for outbound security-test fixtures.  Each row is
+# one exact (repository, path, sha256) whose complete bytes a human reviewed;
+# the digest binds the row, and nothing else about the row is a grant.  A
+# loaded credential is never waived, and a changed byte, another match or a
+# removed match refuses.
+#
+# Source of truth: the corrected rename checkpoint
+# 81d8bb0cd4f5a63d3dc330b8f42be4a3e93e87a3 (tree
+# b548e1a81d4fd18d72206f8c1f22cb41a6d19bcf, built on main
+# ac6d5d44500937274aeddfc794a05fb427158f8c); 11 of the 13 triples verify
+# byte-exact against that tree. gr-workflow-v1.test.mjs (PR #1707) and
+# gr-front.test.mjs (PR #1826) are the two exceptions recorded below and are
+# not the checkpoint bytes. The first checkpoint
+# 4977e6a7970dc0a25638181600137fe06167dcec is retained as original evidence
+# only, never as a shipping target. Ten rows are unchanged from that first
+# re-attestation; three rows (test_install_mcp.py, integration.workerd.mjs,
+# test_infisical_api_route.py) are refreshed from the corrected checkpoint.
+# The
+# rename-affected destinations are future targets: absent on main, matching
+# nothing and failing closed until the exact attested bytes land.
+# Only these exact bytes at these exact repository destinations are attested
+# synthetic fixtures.
+# The source Git blob ids and review procedure are recorded in the README.
+# The Infisical API-route row is separately refreshed for the current rename
+# reconciliation tree550beb61fb7cd372b3504d3b4f023130d7d730ec. Its immutable
+# main27801add source, five safe rename/import/env edits and whole credential-
+# line origin proof are recorded in preservation-pending-manifest.json. All
+# credential-shaped spans are unchanged; provider/loaded guards are NOT waived.
+# The gr-workflow-v1.test.mjs row was refreshed 2026-11-10 to the exact bytes under
+# review in PR #1707 (source blob 804d547cb96bba4cade20a058e76ec32c1fa7022), not the
+# 81d8bb0c checkpoint bytes, which never landed on main; provenance in the README.
+# The gr-front.test.mjs row was refreshed 2026-11-12 after merging main (AFC-734,
+# PR #1826) into AFC-727 (source blob 3a7c6b485d91a7f2dfee5922b3d026450d087fb1).  The bytes combine the
+# gr_create_repo name list (AFC-632), AFC-734 not_configured reasons and intent-only
+# gr_workflow_dispatch checks.  Added lines introduce no new dedicated secret pattern.
+# The two BotFleet rows for the BF-2709 replay families were removed 2026-12-02.
+# The replay harness on main now carries a plainly fake placeholder instead of a
+# token-shaped one, and the engine runner test marks its synthetic header-shape
+# fixture with the inline scan:allow marker the owner added on 2026-12-01, so the
+# scanner admits both files with no whole-file row.  The history, the digests
+# that were attested and the reason each row existed are in
+# docs/security/reviewed-fixtures/botfleet-replay-fixtures-2026-12-01.md, and the
+# request was OPS-1151.
+_REVIEWED_FIXTURES = frozenset(
+    {
+        # CT #3197 endpoint regression; full-file provenance in the README.
+        (
+            "Simple-With-Us/Congress.Trade",
+            "app/src/admin/__tests__/reviewQueueFailures.test.ts",
+            "ef488ddc69bec439d19097ac231e04bf0016a9d6330906d544da04a258f51d48",
+        ),
+        (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/fleet_lanes/tests/test_install_mcp.py",
+            "a0b944f012a3fa8c27dfe52cab1c53ef8893ec4f945e6b62eb6c297f42e8853b",
+        ),
+        (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/simple-tools-mcp/DEPLOY-PHASE0.md",
+            "5f85629a6a6979a763063ad3b79fd56b5d77ab93d2cd0e6da4c200485debca3f",
+        ),
+        (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/simple-tools-mcp/test/gr-assert.test.mjs",
+            "ecfa713b33754e1331a8fee0e07c67271fc186908a52830839f1b530a246dad8",
+        ),
+        (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/simple-tools-mcp/test/gr-front.test.mjs",
+            # AFC-727 intent-only dispatch + AFC-734 reasons + gr_create_repo names (AFC-632).
+            "2e239b1be679263cd6418d7e4d897d98d6c4b0ecfe48812dd0c0b939e950e394",
+        ),
+        (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/simple-tools-mcp/test/gr-workflow-v1.test.mjs",
+            "8a0cf816252c39f32202429861483d0d128d4a30a7ff92e6cbbbad988ee7dad2",
+        ),
+        (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/simple-tools-mcp/test/integration.workerd.mjs",
+            "2b76ceeed6f6fdf66f6e04523d05cc9652e00377e82bcb55268ceaf143e10f8c",
+        ),
+        (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/simple_tools/mcp/fixtures.jsonl",
+            "bea6ca376aefdce65ce0295dbc72cef4a396b051c8add3e6d0174fc917c81829",
+        ),
+        (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/simple_tools/tests/test_infisical_api_route.py",
+            "3ee7aac6e82c0f22bbadc29ba915cc05054c7d5e3c0962f9c84f9db5b8f94d88",
+        ),
+        (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/simple_tools/tests/test_mcp_extras.py",
+            "d31c6f0a7f84f17dd0d480714a5d0be9f05fad97d3a3ef5d519da68b304bc95a",
+        ),
+        (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/simple_tools/tests/test_operator_github.py",
+            "ef10944dc053c2f4bf664f1ee796257d0deb4d64f1bb786be9ad58ec3ea4b442",
+        ),
+        (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/simple_tools/tests/test_operator_send.py",
+            "4353cf8e69c53151e3340c4a1bed374e380bac3dfa076e22d8c08eb575963873",
+        ),
+        (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/test-lark-mm-bridge.py",
+            "622857abf785c2259317900a15ab2bbf0c3de067533141425002ede784f788d4",
+        ),
+        (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/test_operator_provenance.py",
+            "a72e105b054617eecebdd2011dfca341e08dbc9377e378dccc8733aa7fea2c1b",
+        ),
+    }
+)
+
 # Exact reviewed match spans, in decoded Unicode character offsets, not bytes.
 # Full-file digest remains mandatory. Values are never stored in this registry.
 # CT offsets come from the source owner's whole-file location-only review.
@@ -694,6 +841,17 @@ def scan_file(repo: str, path: str, text: str, known: Iterable[str] = ()) -> str
                 return "a loaded credential"
         kind = scan(text, known)
         return None if kind == "a Zulip-shaped API key" else kind
+    if key in _REVIEWED_FIXTURES:
+        # A whole-file attestation admits these exact bytes:  the review read
+        # every shape in them.  A loaded credential is never waived, and the
+        # provider-key guard stays absolute:  no registry entry excuses a
+        # provider-shaped value.
+        for value in tuple(known):
+            if value and value in text:
+                return "a loaded credential"
+        if provider_token_text(text):
+            return scan(text, known) or "Anthropic or OpenAI key"
+        return None
     reviewed_matches = _REVIEWED_GENERIC_MATCHES.get(key)
     if key not in _REVIEWED_GENERIC_FIXTURES and reviewed_matches is None:
         # Language-aware classification, not a file/path or digest waiver.

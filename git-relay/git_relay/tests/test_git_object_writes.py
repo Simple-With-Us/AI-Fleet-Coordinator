@@ -31,7 +31,7 @@ class Writes(unittest.TestCase):
         )
         self.assertEqual(c.calls[0][3], "own")
         for files in [
-            [{"path": "a", "text": "hi", "mode": "120000"}],
+            [{"path": "a", "text": "/etc/passwd", "mode": "120000"}],
             [{"path": "a", "text": "é" * 20001, "mode": "100644"}],
             args["files"] * 2,
         ]:
@@ -43,6 +43,95 @@ class Writes(unittest.TestCase):
         with self.assertRaises(Refused):
             self.handle(c, a).run(a, wf)
         self.assertEqual(len(c.calls), 1)
+
+    def test_inline_text_reads_the_file_aware_gate(self):
+        # The inline text of a tree entry is read the way the referenced-blob
+        # path reads it, and the way the fleet git CLI reads a pushed file:  a
+        # source expression and a placeholder value are admitted, and every
+        # dedicated shape still refuses.
+        a = "wf_git_tree_create"
+        args = {
+            "repo": REPO,
+            "base_tree": SHA,
+            "files": [
+                {
+                    "path": "src/Thing.swift",
+                    "text": "let token = activeTokens[key]\n",
+                    "mode": "100644",
+                }
+            ],
+        }
+        c = Client({"sha": "b" * 40, "truncated": False, "tree": []})
+        self.assertEqual(self.handle(c, a).run(a, args)["tree"]["files"], 1)
+        # A provider-key shape is absolute:  it refuses above the file-aware
+        # scan, exactly as the referenced-blob path does.
+        placeholder = {
+            "path": "src/Other.swift",
+            "text": 'let key = "sk-' + "b" * 30 + '"\n',
+            "mode": "100644",
+        }
+        with self.assertRaises(Refused):
+            self.handle(Client({"sha": "b" * 40, "truncated": False, "tree": []}), a).run(
+                a, {**args, "files": [placeholder]}
+            )
+        # A credential-shaped literal the file-aware scan does not waive as a
+        # placeholder is refused as well.  The body is obviously synthetic, so
+        # no checkout of this repository carries realistic key material, and
+        # the refusal comes from the file-aware gate rather than from the
+        # provider guard.
+        credential_shaped = {
+            "path": "src/Third.swift",
+            "text": 'let token = "' + "thequickbrownfoxjumpsover" + '"\n',
+            "mode": "100644",
+        }
+        with self.assertRaises(Refused):
+            self.handle(Client({"sha": "b" * 40, "truncated": False, "tree": []}), a).run(
+                a, {**args, "files": [credential_shaped]}
+            )
+
+    def test_a_referenced_blob_reads_the_same_gate_as_inline_text(self):
+        # The referenced-blob path and the inline-text path read file content
+        # the same way, so a file the one admits is admitted by the other, and
+        # a file the one refuses is refused by the other.
+        import base64
+        import hashlib
+
+        def blob_of(raw):
+            sha = hashlib.sha1(
+                b"blob " + str(len(raw)).encode() + b"\0" + raw, usedforsecurity=False
+            ).hexdigest()
+            return sha, {
+                "sha": sha,
+                "encoding": "base64",
+                "size": len(raw),
+                "content": base64.b64encode(raw).decode(),
+            }
+
+        a = "wf_git_tree_create"
+        source = b"let token = activeTokens[key]\n"
+        sha, blob = blob_of(source)
+        args = {
+            "repo": REPO,
+            "base_tree": SHA,
+            "files": [{"path": "src/Thing.swift", "sha": sha, "mode": "100644"}],
+        }
+        c = Client(blob, {"sha": "b" * 40, "truncated": False, "tree": []})
+        self.assertEqual(self.handle(c, a).run(a, args)["tree"]["files"], 1)
+        # A provider-key shape refuses on either path.  The body is obviously
+        # synthetic (base64 of a repeated word), so the repository carries no
+        # realistic key material.
+        real_sha, real_blob = blob_of(b'let key = "sk-' + b"Zm9vYmFy" * 3 + b'"\n')
+        with self.assertRaises(Refused):
+            self.handle(
+                Client(real_blob, {"sha": "b" * 40, "truncated": False, "tree": []}), a
+            ).run(
+                a,
+                {
+                    "repo": REPO,
+                    "base_tree": SHA,
+                    "files": [{"path": "src/Third.swift", "sha": real_sha, "mode": "100644"}],
+                },
+            )
 
     def test_tree_delete_entries(self):
         a = "wf_git_tree_create"
@@ -168,15 +257,26 @@ class Writes(unittest.TestCase):
                     "files": [{"path": "big.py", "sha": blob_sha, "mode": "100644"}],
                 },
             )
-        # Binary (non-UTF-8) blob content is refused:  parity with inline text.
+        # Binary (non-UTF-8) blob content is carried after the latin1 known-pattern scan.
         bin_sha, bin_blob = blob_of(b"\xff\xfe\x00\x01binary")
+        out = self.handle(Client(bin_blob, tree_reply), a).run(
+            a,
+            {
+                "repo": REPO,
+                "base_tree": SHA,
+                "files": [{"path": "bin.dat", "sha": bin_sha, "mode": "100644"}],
+            },
+        )
+        self.assertEqual(out["tree"]["files"], 1)
+        # A credential-shaped sequence inside binary content is still refused.
+        leak_sha, leak_blob = blob_of(b"\xff\xfe\x00ghp_" + b"a" * 36 + b"\x00")
         with self.assertRaises(Refused):
-            self.handle(Client(bin_blob), a).run(
+            self.handle(Client(leak_blob), a).run(
                 a,
                 {
                     "repo": REPO,
                     "base_tree": SHA,
-                    "files": [{"path": "bin.dat", "sha": bin_sha, "mode": "100644"}],
+                    "files": [{"path": "bin.dat", "sha": leak_sha, "mode": "100644"}],
                 },
             )
         # Shape refusals before any upstream call:  mixed keys, workflow path, bad mode.
@@ -268,11 +368,15 @@ class Writes(unittest.TestCase):
         ):
             self.handle(c, a).run(a, {**base, "files": files_for(secret)})
         self.assertEqual(len(c.calls), 1)
-        # non-utf-8 referenced content is refused (text trees only)
+        # non-utf-8 referenced content is scanned as binary: clean bytes pass, secrets refuse
         non_utf = blob(b"\xff\xfe\x00")
-        c = Client(non_utf)
-        with self.assertRaisesRegex(Refused, "^referenced blob is not utf-8 text$"):
-            self.handle(c, a).run(a, {**base, "files": files_for(non_utf)})
+        c = Client(non_utf, {"sha": "e" * 40, "truncated": False, "tree": []})
+        self.handle(c, a).run(a, {**base, "files": files_for(non_utf)})
+        self.assertEqual(len(c.calls), 2)
+        leaky = blob(b"\xff\x00ghp_" + b"a" * 36)
+        c = Client(leaky)
+        with self.assertRaises(Refused):
+            self.handle(c, a).run(a, {**base, "files": files_for(leaky)})
         self.assertEqual(len(c.calls), 1)
         # GitHub wraps blob base64 at 60 columns: wrapped content still decodes
         wrapped = blob(b"hi")

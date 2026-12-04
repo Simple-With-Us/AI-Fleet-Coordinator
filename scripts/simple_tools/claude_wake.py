@@ -214,6 +214,10 @@ NEVER_RAN = frozenset(
 OLD_MAC_REFUSAL = asdict(WR.Delivery("refused", code=BAD_REQUEST))
 LETTER_RE = re.compile(r"[A-Z]{1,2}")
 TARGET_FIELDS = frozenset(WR.Target.__dataclass_fields__)
+#: Wake fields only the router reads, so `_envelope` never sends them:  the pick is made before
+#: anything is sent, and an older receiver refuses a wake key it does not know.  `sender_letter`
+#: keeps the sending chat out of the pick (AFC-949).
+ROUTER_ONLY_FIELDS = ("sender_letter",)
 BYPASS_NOTE = "receiver-bypasses-prompts-inbound-default-may-hold"
 
 DEFAULTS: dict[str, Any] = {
@@ -638,6 +642,8 @@ def _envelope(platform: str, target: WR.Target, wake: WR.Wake) -> dict[str, Any]
     # no contract, so leave it out. Never hide a nonempty constraint from one.
     if wire_wake.get("require_issue") == "":
         wire_wake.pop("require_issue", None)
+    for name in ROUTER_ONLY_FIELDS:
+        wire_wake.pop(name, None)
     return {
         "platform": platform,
         "target": {

@@ -182,6 +182,10 @@ struct OpsActionSheet: View {
                 Text(action.effectSentence)
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
+                if let scope = outcome.reviewedServerUnitScope {
+                    Text(scope == "user" ? "Unit Scope: User" : "Unit Scope: System")
+                        .font(.callout.weight(.semibold))
+                }
                 if let scope = Self.redeployScope(action) {
                     Text(scope)
                         .font(.callout.weight(.semibold))
@@ -551,7 +555,7 @@ struct OpsActionSheet: View {
                 Button("Close") { controller.dismiss() }
                     .keyboardShortcut(.cancelAction)
             case .idle, .finished, .failed:
-                if controller.canRecheckUpdate {
+                if controller.canRecheckUpdateInSheet {
                     Button("Recheck Update") { controller.recheckSubmittedUpdate() }
                         .disabled(controller.isRechecking)
                 }

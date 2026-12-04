@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import datetime
 import fcntl
+import hashlib
 import importlib.util
 import json
 import os
@@ -10,10 +12,11 @@ import re
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 from contextlib import contextmanager
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from fleet_lanes.code_main_sync import run_child, state_directory
 
@@ -357,7 +360,298 @@ def peer_status(peer, run=run_child):
     return value
 
 
-def replicate(root, desired, configuration, *, status=peer_status, runner=run_child):
+def peer_emit(peer, run=run_child):
+    """Pull the receiver's drift classification plus added/changed content."""
+    result = run(
+        [
+            "ssh",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=yes",
+            "-o",
+            "ConnectTimeout=10",
+            peer,
+            REMOTE_COMMAND + " emit",
+        ],
+        capture_output=True,
+        timeout=600,
+        check=False,
+    )
+    raw = result.stdout or b""
+    snapshot.require(
+        len(raw) <= snapshot.EMIT_MAX_BYTES + snapshot.MAX_HEADER + 4096,
+        "docs-peer-emit-unavailable",
+    )
+    header_bytes, separator, body = raw.partition(b"\n")
+    snapshot.require(bool(separator), "docs-peer-emit-unavailable")
+    header = snapshot.parse_bounded_json(header_bytes, reason="docs-peer-emit-unavailable")
+    if result.returncode == 1:
+        if isinstance(header, dict) and header.get("state") == "refused":
+            reason = header.get("reason")
+            if isinstance(reason, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", reason):
+                raise snapshot.Refused(reason)
+        raise snapshot.Refused("docs-peer-not-ready")
+    snapshot.require(result.returncode == 0, "docs-peer-emit-unavailable")
+    snapshot.require(
+        isinstance(header, dict)
+        and header.get("schema") == 1
+        and type(header.get("first_emit")) is bool
+        and (
+            header.get("base_sha256") is None
+            or (
+                isinstance(header.get("base_sha256"), str)
+                and snapshot.HEX.fullmatch(header["base_sha256"])
+            )
+        )
+        and isinstance(header.get("added"), dict)
+        and isinstance(header.get("changed"), dict)
+        and isinstance(header.get("missing"), list)
+        and isinstance(header.get("carried"), list)
+        and all(isinstance(name, str) for name in header["carried"])
+        and isinstance(header.get("deferred"), dict),
+        "invalid-peer-emit",
+    )
+    for section in ("added", "changed", "deferred"):
+        for name, record in header[section].items():
+            snapshot.relative(name)
+            snapshot.require(
+                isinstance(record, dict)
+                and snapshot.HEX.fullmatch(record.get("sha256", ""))
+                and type(record.get("size")) is int
+                and 0 <= record["size"] <= snapshot.MAX_FILE_BYTES,
+                "invalid-peer-emit",
+            )
+    for name in header["missing"]:
+        snapshot.relative(name)
+    expected = header.get("expected", {})
+    snapshot.require(
+        isinstance(expected, dict)
+        and all(
+            isinstance(name, str) and isinstance(digest, str) and snapshot.HEX.fullmatch(digest)
+            for name, digest in expected.items()
+        ),
+        "invalid-peer-emit",
+    )
+    for name in expected:
+        snapshot.relative(name)
+    snapshot.require(
+        sorted(set(header["added"]) | set(header["changed"]))
+        == sorted(set(header["carried"]) | set(header["deferred"])),
+        "invalid-peer-emit",
+    )
+    contents = {}
+    mtimes = {}
+    with tempfile.TemporaryFile() as staging:
+        staging.write(body)
+        staging.seek(0)
+        with tarfile.open(fileobj=staging, mode="r|") as archive:
+            for member in archive:
+                snapshot.relative(member.name)
+                snapshot.require(
+                    member.isfile() and not member.issparse() and member.name in header["carried"],
+                    "unsafe-archive-member",
+                )
+                record = header["added"].get(member.name) or header["changed"][member.name]
+                snapshot.require(member.size == record["size"], "archive-size-mismatch")
+                data = member.extractfile and archive.extractfile(member).read(
+                    snapshot.MAX_FILE_BYTES + 1
+                )
+                snapshot.require(
+                    len(data) == record["size"]
+                    and hashlib.sha256(data).hexdigest() == record["sha256"],
+                    "archive-content-mismatch",
+                )
+                contents[member.name] = data
+                mtimes[member.name] = member.mtime
+    snapshot.require(sorted(contents) == sorted(header["carried"]), "archive-files-missing")
+    return {"header": header, "contents": contents, "mtimes": mtimes}
+
+
+TOMBSTONES_NAME = "tombstones.json"
+MAX_TOMBSTONES = 10_000
+
+
+def load_tombstones(state):
+    path = Path(state) / TOMBSTONES_NAME
+    if not path.exists():
+        return {}
+    value = snapshot.parse_bounded_json(snapshot.read_file(path), reason="invalid-docs-tombstones")
+    snapshot.require(
+        isinstance(value, dict)
+        and value.get("schema") == 1
+        and isinstance(value.get("entries"), list),
+        "invalid-docs-tombstones",
+    )
+    tombstones = {}
+    for entry in value["entries"]:
+        snapshot.require(
+            isinstance(entry, dict)
+            and isinstance(entry.get("repo"), str)
+            and isinstance(entry.get("layout_path"), str)
+            and snapshot.HEX.fullmatch(entry.get("sha256", ""))
+            and type(entry.get("epoch")) in (int, float),
+            "invalid-docs-tombstones",
+        )
+        tombstones.setdefault(entry["repo"], set()).add((entry["layout_path"], entry["sha256"]))
+    return tombstones
+
+
+def save_tombstones(state, tombstones):
+    entries = []
+    for repo in sorted(tombstones):
+        for layout_path, sha256 in sorted(tombstones[repo]):
+            entries.append({"repo": repo, "layout_path": layout_path, "sha256": sha256, "epoch": 0})
+    entries = entries[-MAX_TOMBSTONES:]
+    snapshot.atomic_write(
+        Path(state), TOMBSTONES_NAME, snapshot.canonical({"schema": 1, "entries": entries})
+    )
+
+
+def _filed_layout_path(relative, mtime, used):
+    c = snapshot.collector()
+    posix = PurePosixPath(relative)
+    if re.fullmatch(r"[a-z]+/\d{4}-\d{2}-\d{2}-[^/]+", relative):
+        candidate = relative
+    else:
+        category = c._document_category(relative)
+        try:
+            date = datetime.date.fromtimestamp(mtime).isoformat() if mtime else None
+        except (OverflowError, OSError, ValueError):
+            date = None
+        date = date or datetime.date.today().isoformat()
+        name = c._LAYOUT_DATE_PREFIX.sub("", posix.stem).strip("-_") or posix.stem
+        candidate = f"{category}/{date}-{name}{posix.suffix}"
+    if candidate in used:
+        digest = hashlib.sha256(relative.encode("utf-8")).hexdigest()[:8]
+        stem, suffix = PurePosixPath(candidate).stem, PurePosixPath(candidate).suffix
+        candidate = f"{PurePosixPath(candidate).parent}/{stem}-{digest}{suffix}"
+    snapshot.require(candidate not in used, "docs-drop-layout-collision")
+    used.add(candidate)
+    return candidate
+
+
+def adopt_peer_drift(root, state, configuration, batches, *, emit=peer_emit):
+    """One pull pass: classify the peer's drift, file its documents into the
+    library, propagate its deletes through tombstones, and describe the result
+    as the mirror section the next snapshot carries back."""
+    drift = emit(configuration["peer"])
+    header = drift["header"]
+    contents = drift["contents"]
+    mtimes = drift["mtimes"]
+    current = snapshot.validate_generated(root)
+    manifests = {}
+    for manifest_path in root.glob("*/manifest.json"):
+        value = snapshot.collector().parse_existing_manifest(
+            snapshot.read_file(manifest_path), manifest_path.parent.name
+        )
+        manifests[manifest_path.parent.name] = value
+    tombstones = load_tombstones(state)
+    known_repos = {name.casefold(): name for name in manifests}
+    desired_hashes = {record["sha256"] for record in snapshot.sync_view(current)["files"].values()}
+    expected = header.get("expected", {})
+    conflicts = []
+    drops_by_repo = {}
+    used_paths = set()
+    for name, manifest in manifests.items():
+        used_paths.update(manifest.get("files", {}))
+    adopted = deduped = 0
+    held = {}
+
+    def adopt(peer_path, record, *, drop_layout=None):
+        nonlocal adopted, deduped
+        if drop_layout is None and record["sha256"] in desired_hashes:
+            deduped += 1
+            return
+        parts = PurePosixPath(peer_path).parts
+        repo = known_repos.get(parts[0].casefold()) if len(parts) > 1 else None
+        if repo is None and drop_layout is None:
+            held[peer_path] = {"sha256": record["sha256"], "size": record["size"]}
+            return
+        if drop_layout is not None:
+            # An edit at a generated path takes that exact library path; the
+            # tombstoned original it replaces is suppressed by the collector.
+            layout_path = drop_layout
+            used_paths.add(layout_path)
+        else:
+            relative = PurePosixPath(*parts[1:]).as_posix()
+            layout_path = _filed_layout_path(relative, mtimes.get(peer_path), used_paths)
+        drops_by_repo.setdefault(repo, {})[layout_path] = {
+            "source_path": "drop:" + peer_path,
+            "content": contents[peer_path],
+            "category": layout_path.split("/", 1)[0],
+            "collected_date": PurePosixPath(layout_path).name[:10],
+        }
+        adopted += 1
+
+    deleted = 0
+    if not header["first_emit"]:
+        for peer_path in header["missing"]:
+            parts = PurePosixPath(peer_path).parts
+            repo = known_repos.get(parts[0].casefold()) if len(parts) > 1 else None
+            if repo is None:
+                continue
+            key = PurePosixPath(*parts[1:]).as_posix()
+            record = manifests[repo].get("files", {}).get(key)
+            if record is None:
+                continue
+            if expected.get(peer_path) != record["sha256"]:
+                # The peer deleted a different version than the library holds now
+                # (or sent no proof): the library copy wins and comes back.
+                conflicts.append(peer_path)
+                continue
+            tombstones.setdefault(repo, set()).add((key, record["sha256"]))
+            deleted += 1
+
+    for peer_path, record in header["added"].items():
+        if peer_path in contents:
+            adopt(peer_path, record)
+    for peer_path, record in header["changed"].items():
+        if peer_path not in contents:
+            continue
+        parts = PurePosixPath(peer_path).parts
+        repo = known_repos.get(parts[0].casefold()) if len(parts) > 1 else None
+        if repo is not None:
+            key = PurePosixPath(*parts[1:]).as_posix()
+            previous = manifests[repo].get("files", {}).get(key)
+            if previous is not None and expected.get(peer_path) != previous["sha256"]:
+                # The edit was made against a version the library no longer
+                # holds (or the peer sent no proof). Keep the library copy and
+                # file the peer's version beside it instead of overwriting.
+                conflicts.append(peer_path)
+                adopt(peer_path, record)
+                continue
+            if previous is not None:
+                # An edit at a generated path: the original content stays
+                # suppressed, the edited copy takes the same library path.
+                tombstones.setdefault(repo, set()).add((key, previous["sha256"]))
+                adopt(peer_path, record, drop_layout=key)
+                continue
+        adopt(peer_path, record)
+
+    preserve = dict(held)
+    for peer_path, record in header["deferred"].items():
+        preserve[peer_path] = {"sha256": record["sha256"], "size": record["size"]}
+    save_tombstones(state, tombstones)
+    mirror = {
+        "added": header["added"],
+        "changed": header["changed"],
+        "missing": header["missing"],
+        "preserve": preserve,
+    }
+    summary = {
+        "adopted": adopted,
+        "deduped": deduped,
+        "deleted": deleted,
+        "held": sorted(held),
+        "conflicts": sorted(conflicts),
+        "preserved": len(preserve),
+        "first_emit": header["first_emit"],
+    }
+    return mirror, summary, drops_by_repo, tombstones
+
+
+def replicate(root, desired, configuration, *, status=peer_status, runner=run_child, mirror=None):
     previous = status(configuration["peer"])
     if previous.get("sha256") == desired["sha256"]:
         return {
@@ -367,7 +661,7 @@ def replicate(root, desired, configuration, *, status=peer_status, runner=run_ch
             "bytes": desired["bytes"],
         }
     with tempfile.TemporaryFile() as payload:
-        snapshot.write_snapshot(root, desired, payload, previous.get("sha256"))
+        snapshot.write_snapshot(root, desired, payload, previous.get("sha256"), mirror=mirror)
         payload.seek(0)
         # The payload is private disk-backed staging and stdin, never argv or logs.
         try:
@@ -404,7 +698,15 @@ def replicate(root, desired, configuration, *, status=peer_status, runner=run_ch
     return receipt
 
 
-def refresh(code_root, state, configuration, *, remote=prepare_remote_sources, transfer=replicate):
+def refresh(
+    code_root,
+    state,
+    configuration,
+    *,
+    remote=prepare_remote_sources,
+    transfer=replicate,
+    adopt=adopt_peer_drift,
+):
     c = snapshot.collector()
     root = code_root / "Docs"
     with (
@@ -426,16 +728,34 @@ def refresh(code_root, state, configuration, *, remote=prepare_remote_sources, t
         # One existing collector lock spans every batch, snapshot construction and transfer.
         with c._collection_lock(root, exclusive=True):
             validate_existing_profile(root, configuration, batches)
+            mirror = None
+            mirror_summary = None
+            drops_by_repo = {}
+            tombstones_by_repo = {}
+            if root.exists():
+                # Two-way pull: adopt what the peer dropped or edited, propagate
+                # its deletes, and carry held files through the next promotion.
+                mirror, mirror_summary, drops_by_repo, tombstones_by_repo = adopt(
+                    root, state, configuration, batches
+                )
             for options, discovered in batches:
-                c._collect_unlocked(None, root, resolved_repositories=discovered, **options)
-            desired = snapshot.validate_generated(root)
+                merged = dict(options)
+                if drops_by_repo:
+                    merged["drops_by_repo"] = drops_by_repo
+                if tombstones_by_repo:
+                    merged["tombstones_by_repo"] = tombstones_by_repo
+                c._collect_unlocked(None, root, resolved_repositories=discovered, **merged)
+            # Local-only folders such as private/ never leave this machine.
+            desired = snapshot.sync_view(snapshot.validate_generated(root))
             source_commits = {
                 path.parent.name: json.loads(snapshot.read_file(path))["source_commit"]
                 for path in root.glob("*/manifest.json")
             }
-            receipt = transfer(root, desired, configuration)
+            receipt = transfer(root, desired, configuration, mirror=mirror)
     receipt["remote_sources"] = remote_proof
     receipt["source_commits"] = source_commits
+    if mirror_summary is not None:
+        receipt["peer_mirror"] = mirror_summary
     return receipt
 
 

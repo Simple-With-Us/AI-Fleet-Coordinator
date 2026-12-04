@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 @main
@@ -86,6 +87,7 @@ struct MusterApp: App {
         Settings {
             MusterSettingsView()
                 .environmentObject(store)
+                .environmentObject(admin)
         }
 
         // The menu bar item names both places,  so the owner sees what needs attention and
@@ -153,24 +155,35 @@ private struct GoMenuItem: View {
     }
 }
 
-/// The app's Settings scene:  four panes of one fixed size,  so the window (which Settings
-/// sizes to its content) fits a short screen and nothing hides below an unseen scroller.
-/// Zulip has no seat to choose:  the Seats panel reads only as the Operator (AFC-654).
+/// Each Settings pane has the same fixed size so the window fits a short screen.
 struct MusterSettingsView: View {
-    @AppStorage(MusterSettings.themeDefaultsKey) private var theme: ThemeChoice = .system
+    @EnvironmentObject private var admin: FleetAdmin
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(MusterSettings.themeDefaultsKey) private var theme = ThemeChoice.defaultChoice
     @AppStorage(MusterSettings.shortMenuBarTextDefaultsKey) private var shortMenuBarText = false
     @AppStorage(MusterSettings.keepServicesRunningDefaultsKey) private var keepServicesRunning = true
 
     var body: some View {
         TabView {
+            MusterGeneralPane(
+                launchesAtLogin: Binding(get: { admin.launchesAtLogin }, set: { admin.setLaunchesAtLogin($0) }),
+                loginItemNeedsApproval: admin.loginItemNeedsApproval,
+                loginItemProblem: admin.loginItemProblem,
+                keepServicesRunning: $keepServicesRunning,
+                openLoginItems: SMAppService.openSystemSettingsLoginItems)
+                .tabItem { Label("General", systemImage: "gearshape") }
             MusterFoldersTab()
                 .tabItem { Label("Folders", systemImage: "folder") }
-            MusterZulipServicesPane(keepServicesRunning: $keepServicesRunning)
-                .tabItem { Label("Zulip And Services", systemImage: "bubble.left.and.text.bubble.right") }
+            MusterZulipPane()
+                .tabItem { Label("Zulip", systemImage: "bubble.left.and.text.bubble.right") }
             MusterAppearancePane(theme: $theme, shortMenuBarText: $shortMenuBarText)
                 .tabItem { Label("Appearance", systemImage: "paintbrush") }
             MusterSettingsPane { BuildIdentitySettingsSection() }
                 .tabItem { Label("This Build", systemImage: "info.circle") }
+        }
+        .onAppear { admin.refreshLoginItem() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { admin.refreshLoginItem() }
         }
         // The Settings window follows the same stored theme as the main window (AFC-592).
         .preferredColorScheme(theme.colorScheme)

@@ -36,6 +36,7 @@ class CategoryTests(unittest.TestCase):
 
     def test_file_decode_scope_and_loaded_guard(self):
         scanner = mock.Mock()
+        scanner.provider_token_text.return_value = False
         scanner.scan_file.return_value = "assigned secret"
         args = {
             "repo": "o/r",
@@ -43,7 +44,10 @@ class CategoryTests(unittest.TestCase):
                 {"path": "test.py", "content_b64": base64.b64encode(b"synthetic text").decode()}
             ],
         }
-        with mock.patch.object(git, "_scanner", return_value=scanner):
+        with (
+            mock.patch.object(git, "_scanner", return_value=scanner),
+            mock.patch.object(git, "_relay_gate", return_value=None),
+        ):
             result = git._scan_arguments(args, "synthetic-bearer", "gr_wf_files_put")
         self.assertEqual(
             result, r"secret_scan:files\u005b0\u005d.content_b64 [category=assigned secret]"
@@ -135,6 +139,9 @@ class CategoryTests(unittest.TestCase):
         ]
 
         class Scanner:
+            def provider_token_text(self, value):
+                return False
+
             def scan(self, value, known=()):
                 return "assigned secret" if "synthetic-token" in value else None
 
@@ -142,7 +149,10 @@ class CategoryTests(unittest.TestCase):
                 return self.scan(value, known)
 
         for case in cases:
-            with mock.patch.object(git, "_scanner", return_value=Scanner()):
+            with (
+                mock.patch.object(git, "_scanner", return_value=Scanner()),
+                mock.patch.object(git, "_relay_gate", return_value=None),
+            ):
                 before = pristine(case, Scanner())
                 after = git._scan_arguments(case, "", "gr_wf_files_put")
             self.assertEqual(before is None, after is None)
