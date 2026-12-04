@@ -183,9 +183,9 @@ class RealRegistryTests(unittest.TestCase):
         extras = {a.name: a for a in reg.apps if not a.registered}
         # Simple-With-Us left this list in AFC-297:  lane new refused it until the
         # registry carried a row, so it is registered now and not an extra.
-        for name in ("Kodus-Config", "upptime-status", "mmx-acp", "homebrew-tap"):
+        for name in ("Kodus-Config", "upptime-status", "mmx-acp"):
             self.assertIn(name, extras)
-        for name in ("FleetLink", "fleetlink-legacy", "CodeCaps", "Simple-With-Us"):
+        for name in ("FleetLink", "fleetlink-legacy", "CodeCaps", "Simple-With-Us", "homebrew-tap"):
             self.assertNotIn(
                 name,
                 extras,
