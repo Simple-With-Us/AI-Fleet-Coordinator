@@ -31,7 +31,7 @@ class Writes(unittest.TestCase):
         )
         self.assertEqual(c.calls[0][3], "own")
         for files in [
-            [{"path": "a", "text": "hi", "mode": "120000"}],
+            [{"path": "a", "text": "/etc/passwd", "mode": "120000"}],
             [{"path": "a", "text": "é" * 20001, "mode": "100644"}],
             args["files"] * 2,
         ]:
@@ -257,15 +257,26 @@ class Writes(unittest.TestCase):
                     "files": [{"path": "big.py", "sha": blob_sha, "mode": "100644"}],
                 },
             )
-        # Binary (non-UTF-8) blob content is refused:  parity with inline text.
+        # Binary (non-UTF-8) blob content is carried after the latin1 known-pattern scan.
         bin_sha, bin_blob = blob_of(b"\xff\xfe\x00\x01binary")
+        out = self.handle(Client(bin_blob, tree_reply), a).run(
+            a,
+            {
+                "repo": REPO,
+                "base_tree": SHA,
+                "files": [{"path": "bin.dat", "sha": bin_sha, "mode": "100644"}],
+            },
+        )
+        self.assertEqual(out["tree"]["files"], 1)
+        # A credential-shaped sequence inside binary content is still refused.
+        leak_sha, leak_blob = blob_of(b"\xff\xfe\x00ghp_" + b"a" * 36 + b"\x00")
         with self.assertRaises(Refused):
-            self.handle(Client(bin_blob), a).run(
+            self.handle(Client(leak_blob), a).run(
                 a,
                 {
                     "repo": REPO,
                     "base_tree": SHA,
-                    "files": [{"path": "bin.dat", "sha": bin_sha, "mode": "100644"}],
+                    "files": [{"path": "bin.dat", "sha": leak_sha, "mode": "100644"}],
                 },
             )
         # Shape refusals before any upstream call:  mixed keys, workflow path, bad mode.
@@ -357,11 +368,15 @@ class Writes(unittest.TestCase):
         ):
             self.handle(c, a).run(a, {**base, "files": files_for(secret)})
         self.assertEqual(len(c.calls), 1)
-        # non-utf-8 referenced content is refused (text trees only)
+        # non-utf-8 referenced content is scanned as binary: clean bytes pass, secrets refuse
         non_utf = blob(b"\xff\xfe\x00")
-        c = Client(non_utf)
-        with self.assertRaisesRegex(Refused, "^referenced blob is not utf-8 text$"):
-            self.handle(c, a).run(a, {**base, "files": files_for(non_utf)})
+        c = Client(non_utf, {"sha": "e" * 40, "truncated": False, "tree": []})
+        self.handle(c, a).run(a, {**base, "files": files_for(non_utf)})
+        self.assertEqual(len(c.calls), 2)
+        leaky = blob(b"\xff\x00ghp_" + b"a" * 36)
+        c = Client(leaky)
+        with self.assertRaises(Refused):
+            self.handle(c, a).run(a, {**base, "files": files_for(leaky)})
         self.assertEqual(len(c.calls), 1)
         # GitHub wraps blob base64 at 60 columns: wrapped content still decodes
         wrapped = blob(b"hi")

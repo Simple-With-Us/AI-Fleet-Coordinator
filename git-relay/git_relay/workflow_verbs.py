@@ -557,6 +557,15 @@ def _prefixed_default_message(message, *, encoded=False):
 _CODE_SEARCH_QUALIFIERS = ("path", "filename", "extension", "language")
 
 
+def _symlink_target_ok(target):
+    """A symlink target the relay carries: relative, inside the repository, plain text."""
+    if not isinstance(target, str) or not 1 <= len(target.encode("utf-8", "replace")) <= 1024:
+        return False
+    if target.startswith("/") or "\x00" in target or "\n" in target or "\\" in target:
+        return False
+    return all(part not in ("", "..") for part in target.split("/"))
+
+
 def _workflow_path(path):
     """A relay write targeting the workflows dir itself, its parent, or anything under it."""
     return path == ".github" or path == ".github/workflows" or path.startswith(".github/workflows/")
@@ -7736,33 +7745,67 @@ class WorkflowVerbs(
         for index, value in enumerate(files):
             if not isinstance(value, dict):
                 raise Refused("invalid file")
-            _only(value, ("path", "text", "sha", "mode", "source_commit", "delete"))
+            _only(value, ("path", "text", "sha", "mode", "source_commit", "delete", "commit_sha"))
             path = _path(value)
             if find_secret(path) or self._provider_token_text(path):
                 raise Refused("credential-shaped file path refused")
-            mode = _enum(value, "mode", ("100644", "100755"))
+            mode = _enum(value, "mode", ("100644", "100755", "120000", "160000"))
             text, sha = value.get("text"), value.get("sha")
             if _workflow_path(path) and not self.workflow_write_allowed:
                 raise Refused("workflow permission required for this path")
             delete = value.get("delete")
             if (delete is not None and delete is not True) or (
-                delete is True and (text is not None or sha is not None or "source_commit" in value)
+                delete is True
+                and (
+                    text is not None
+                    or sha is not None
+                    or "source_commit" in value
+                    or "commit_sha" in value
+                )
             ):
                 raise Refused("invalid file content or path")
             if (
                 path in seen
                 or any(path.startswith(x + "/") or x.startswith(path + "/") for x in seen)
-                or (delete is not True and (text is None) == (sha is None))
+                or (delete is not True and mode != "160000" and (text is None) == (sha is None))
                 or ("source_commit" in value and sha is None)
             ):
                 raise Refused("invalid file content or path")
+            if "commit_sha" in value and mode != "160000":
+                raise Refused("invalid file content or path")
+            if mode == "160000" and delete is not True:
+                # A submodule entry is a gitlink: a commit sha only, no content to scan.
+                commit_sha = value.get("commit_sha")
+                if (
+                    not isinstance(commit_sha, str)
+                    or not _SHA.fullmatch(commit_sha)
+                    or text is not None
+                    or sha is not None
+                    or "source_commit" in value
+                ):
+                    raise Refused("invalid file content or path")
+                seen.add(path)
+                entries.append({"path": path, "mode": mode, "type": "commit", "sha": commit_sha})
+                continue
+            if mode == "120000" and delete is not True:
+                # A symlink target is text, scanned like any file below.  Only a relative
+                # target that stays inside the repository is carried.
+                if sha is not None or "source_commit" in value or not _symlink_target_ok(text):
+                    raise Refused("invalid file content or path")
             if delete is True:
                 # A deletion drops the path from the base tree (sha: null).  It
                 # adds no content, so there is nothing new to scan:  the path
                 # checks and the workflow gate above apply exactly as for a
                 # write, and the dedupe guard just ran.
                 seen.add(path)
-                entries.append({"path": path, "mode": mode, "type": "blob", "sha": None})
+                entries.append(
+                    {
+                        "path": path,
+                        "mode": mode,
+                        "type": "commit" if mode == "160000" else "blob",
+                        "sha": None,
+                    }
+                )
                 continue
             if sha is not None:
                 # An existing-blob reference still carries the attestation: the
@@ -7900,7 +7943,13 @@ class WorkflowVerbs(
                 try:
                     decoded = decoded_raw.decode("utf-8")
                 except UnicodeDecodeError:
-                    raise Refused("referenced blob is not utf-8 text") from None
+                    # Binary content: the same known-pattern scan the binary read uses
+                    # (latin1 keeps every ASCII credential-shaped sequence), the provider
+                    # token guard and the loaded-credential guard.  Never a guarantee of
+                    # secret-free content, but no weaker than the text path's patterns.
+                    decoded = decoded_raw.decode("latin1")
+                    if find_secret(decoded) or any(k and k in decoded for k in self.loaded_known):
+                        raise Refused("credential-shaped binary blob refused") from None
                 # A provider-key shape is absolute on this route, and the
                 # fleet git CLI refuses the same shape before it offers it, so
                 # the two never disagree about what may be published.
@@ -8040,7 +8089,9 @@ class WorkflowVerbs(
         return {"blob": {"sha": sha, "size": len(raw), "text": text}}
 
     def wf_git_blob_create(self, repo, args):
-        _only(args, ("repo", "text", "allow_large_text"))
+        _only(args, ("repo", "text", "content_b64", "allow_large_text"))
+        if "content_b64" in args:
+            return self._wf_git_blob_create_binary(repo, args)
         text = args.get("text")
         if not isinstance(text, str) or find_secret(text) or self._provider_token_text(text):
             raise Refused("invalid blob text")
@@ -8061,6 +8112,39 @@ class WorkflowVerbs(
             "POST",
             f"/repos/{repo}/git/blobs",
             {"content": text, "encoding": "utf-8"},
+            bearer=self.bearer,
+        )
+        if not isinstance(result, dict) or result.get("sha") != sha:
+            raise RelayGitHubError(502, "blob creation receipt unverifiable")
+        return {"blob": {"sha": sha, "size": len(raw)}}
+
+    def _wf_git_blob_create_binary(self, repo, args):
+        if set(args) - {"repo", "content_b64"}:
+            raise Refused("invalid blob content")
+        b64 = args.get("content_b64")
+        if not isinstance(b64, str) or len(b64) > ((MAX_REF_BLOB_RAW + 2) // 3) * 4 + 16:
+            raise Refused("invalid blob content")
+        try:
+            raw = base64.b64decode("".join(b64.split()), validate=True)
+        except (ValueError, binascii.Error):
+            raise Refused("invalid blob content") from None
+        if len(raw) > MAX_REF_BLOB_RAW:
+            raise Refused("invalid blob content")
+        scan = raw.decode("latin1")
+        if (
+            find_secret(scan)
+            or self._provider_token_text(scan)
+            or re.search(PROVIDER_PATTERN, scan)
+            or any(k and k in scan for k in self.loaded_known)
+        ):
+            raise Refused("credential-shaped binary blob refused")
+        sha = hashlib.sha1(
+            b"blob " + str(len(raw)).encode() + b"\0" + raw, usedforsecurity=False
+        ).hexdigest()
+        result = self.client._call(
+            "POST",
+            f"/repos/{repo}/git/blobs",
+            {"content": base64.b64encode(raw).decode("ascii"), "encoding": "base64"},
             bearer=self.bearer,
         )
         if not isinstance(result, dict) or result.get("sha") != sha:
