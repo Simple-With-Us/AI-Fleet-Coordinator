@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Bundle docs/protocols/simple-tools-guide.md into src/guide-text.js, so the Worker (and the node tests)
-// import the guide as a plain JavaScript string.  test/guide.test.mjs fails when the committed module differs.
+// import the guide as a plain JavaScript string.  The module holds one source line per line (joined with newlines) so a
+// diff of it stays readable to reviewers and review bots.  test/guide.test.mjs fails when the committed module differs.
 //   node scripts/export-guide.mjs          write src/guide-text.js
 //   node scripts/export-guide.mjs --check  exit 1 when it is stale
 import { readFileSync, writeFileSync } from "node:fs";
@@ -13,7 +14,7 @@ export const GUIDE_MODULE = path.resolve(HERE, "../src/guide-text.js");
 
 export function guideModuleText() {
   const md = readFileSync(GUIDE_MD, "utf8");
-  return `// GENERATED from docs/protocols/simple-tools-guide.md by scripts/export-guide.mjs;  do not edit.\n// Regenerate with:  cd scripts/simple-tools-mcp && node scripts/export-guide.mjs\nexport const GUIDE_TEXT = ${JSON.stringify(md)};\n`;
+  return `// GENERATED from docs/protocols/simple-tools-guide.md by scripts/export-guide.mjs;  do not edit.\n// Regenerate with:  cd scripts/simple-tools-mcp && node scripts/export-guide.mjs\nexport const GUIDE_TEXT = [\n${md.split("\n").map((line) => `  ${JSON.stringify(line)},`).join("\n")}\n].join("\\n");\n`;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
