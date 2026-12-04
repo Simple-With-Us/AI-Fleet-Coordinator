@@ -118,3 +118,44 @@ list. The builder now takes `scripts/git-tools/git` at the current main bytes (d
 `INPUTS`) and replaces the baseline's `_KNOWN_PATTERN_DIGESTS` block with that file's block, so the
 output carries the same reviewed digest set as main. Everything else is unchanged: five pinned
 baseline files, two pinned inputs, pinned output digests, inactive and not installed.
+
+## Activation on the Mac
+
+The builder is build-only and stays that way: its receipt says `UNREVIEWED_NOT_INSTALLED`, and
+`activation_performed` is false.  The activation is a separate step, `scripts/install-simple-git-launcher.py`,
+and it is what a managed install entry runs.
+
+The managed entry is the `simple-git-launcher` unit in `deploy/mac/installs.toml`.  It watches the five client
+files, so the Mac's runtime sync job installs the launcher whenever an approved main revision moves those
+bytes, and does nothing when they did not move.
+
+What the activator does, in order:
+
+1. Builds the release with the builder's own byte-pinned path, so the candidate bytes are the ones the
+   builder reviewed.
+2. Verifies every client file against the commit it came from, both the sha256 of the bytes and the file
+   mode.  A candidate that does not match is refused, and the launcher keeps running what it ran before.
+3. Publishes the release under `~/.local/share/simple-git/releases/afc-main-<commit>`.
+4. Records the rollback pointer, `~/.local/share/simple-git/previous-simple-git-target.pmain<short>`, and
+   refreshes the base `previous-simple-git-target`, both pointing at the target that was live before the
+   switch.
+5. Switches `~/.local/bin/simple-git` with an atomic symlink replace.
+6. Reads the launcher back: it must resolve into the new release and be executable.  A failure puts the
+   last-good target back.
+
+The receipt is written by the activator, after the activation happened, and this tool is its only writer.  A
+receipt that claims an activation is therefore always a receipt a tool wrote.  A receipt edited by hand is
+repaired on the next run, and a release whose bytes do not match its commit is refused.
+
+The scanner rules are unchanged: `scripts/simple_tools/secretscan.py` is copied byte for byte from the
+commit, and the activator never edits it.
+
+The unit's smoke test runs the normal launcher, `~/.local/bin/simple-git --help`, so a launcher that cannot
+run is a failed install, and the engine restores the previous one.
+
+Run it by hand with:
+
+```text
+python3 -I scripts/install-simple-git-launcher.py --repo /path/to/checkout --home "$HOME"
+python3 -I scripts/install-simple-git-launcher.py --status
+```
