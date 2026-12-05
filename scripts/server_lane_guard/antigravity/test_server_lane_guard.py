@@ -104,11 +104,11 @@ def main():
             mark = "ok  " if got == expect else "FAIL"
             failed += got != expect
             print("%s %-5s %-12s %-30s %s" % (mark, expect, tool, cwd, json.dumps(args)[:70]))
-        # fail-open on unreadable input: {} and exit 0
+        # fail-open on unreadable input: an explicit allow and exit 0
         for label, raw in (("bad json", "not json"), ("empty stdin", ""),
                            ("unknown tool", json.dumps({"toolCall": {"name": "x", "args": {}}}))):
             rc, out = invoke(raw)
-            good = rc == 0 and out.strip() == "{}"
+            good = rc == 0 and json.loads(out).get("decision") == "allow"
             failed += not good
             print("%s %-5s %-12s %s" % ("ok  " if good else "FAIL", "allow", "fail-open", label))
         # parsed input with the wrong shape is refused with a clear reason

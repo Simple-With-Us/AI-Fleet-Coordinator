@@ -1223,10 +1223,10 @@ def render_hook_shim(
         out.append(f"{indent}  *{ch}*) ;;")
     out += [
         f"{indent}  *)",
-        f"{indent}    # Antigravity fails closed on hook output it cannot parse: a silent allow reads as a",
-        f"{indent}    # deny with an empty reason, so its prefilter allow answers with the empty object.",
+        f"{indent}    # Antigravity fails closed on hook output without an explicit decision: a bare",
+        f"{indent}    # {{}} reads as a deny with an empty reason, so its prefilter allow is explicit.",
         f"{indent}    case \" $* \" in",
-        f"{indent}      *antigravity*) printf '%s\\n' '{{}}' ;;",
+        f"{indent}      *antigravity*) printf '%s\\n' '{{\"decision\":\"allow\"}}' ;;",
         f"{indent}    esac",
         f"{indent}    exit 0 ;;",
         f"{indent}esac",
@@ -3298,10 +3298,10 @@ def probe_command(
             elif must_deny:
                 problem = check_deny_output(fmt, res.stdout, marker)
             elif fmt == "antigravity":
-                # Antigravity fails closed on output it cannot parse, so its allow is the
-                # empty object exactly:  silence or anything else is a broken hook.
-                if res.stdout != b"{}\n":
-                    problem = "allow probe must print the empty object"
+                # Antigravity fails closed on output without an explicit decision, so its
+                # allow is the decision object exactly:  anything else is a broken hook.
+                if res.stdout != b'{"decision":"allow"}\n':
+                    problem = "allow probe must print an explicit allow decision"
             elif res.stdout:
                 problem = "allow probe produced output"
             observed = f"exit={res.returncode} stdout={_brief(res.stdout)}"
@@ -10344,7 +10344,7 @@ _PREFILTER_CLAUSE = re.compile(r"^[ \t]*\*[^\n]*\) ;;[ \t]*\n", re.MULTILINE)
 
 def empty_prefilter(shim_text: str) -> str:
     """The hook shim with every prefilter pattern removed, leaving only the allow-all fall-through
-    (which answers Antigravity with the empty object):  a shim that allows everything without starting
+    (which answers Antigravity with an explicit allow decision):  a shim that allows everything without starting
     Python.  For the self-test and the tests, which prove that `verify` fails on exactly that.  Text
     without a prefilter comes back unchanged."""
     return _PREFILTER_CLAUSE.sub("", shim_text)
