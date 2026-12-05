@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-05 13:34 CST · timezone America/Chicago_
+_Generated 2026-12-05 15:20 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-05
 
-*45 PRs merged · 20 issues opened · 27 issues closed*
+*53 PRs merged · 22 issues opened · 29 issues closed*
 
 ### Merged PRs
 
@@ -22,6 +22,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Codex` [#2892](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2892): BF-2758 Publish BotFleet TestFlight Build 202612051022 to the Update Feed _(by jaywedgeworth22)_
 - **AFC** `Codex` [#2893](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2893): AFC-958 Reconcile Concurrent iOS Version Manifest Publishes _(by jaywedgeworth22)_
 - **AFC** `Codex` [#2894](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2894): BF-2758 Publish BotFleet TestFlight Build 202612051139 _(by jaywedgeworth22)_
+- **AFC** `Codex` [#2895](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2895): AFC-959 Isolate Quota Concurrency Tests From OAuth Setup _(by jaywedgeworth22)_
 - **BF** `Codex` [#2293](https://github.com/Simple-With-Us/BotFleet/pull/2293): BF-2732: Add Native Mac Rooms And Attributed Turns _(by jaywedgeworth22)_
 - **BF** `Codex` [#2317](https://github.com/Simple-With-Us/BotFleet/pull/2317): BF-2749 Recover Native Parity Sweep Fixes _(by jaywedgeworth22)_
 - **BF** `Codex` [#2318](https://github.com/Simple-With-Us/BotFleet/pull/2318): BF-2750 Wait For Linux Harness Readiness _(by jaywedgeworth22)_
@@ -45,7 +46,14 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [#2337](https://github.com/Simple-With-Us/BotFleet/pull/2337): BF-2758 Recover TestFlight Manifest Publication From Shared Branch Conflicts _(by jaywedgeworth22)_
 - **BF** `Codex` [#2339](https://github.com/Simple-With-Us/BotFleet/pull/2339): BF-2759 Prepare Owned Native Search Hits With Visible Text _(by jaywedgeworth22)_
 - **BF** `Codex` [#2340](https://github.com/Simple-With-Us/BotFleet/pull/2340): BF-2760 Correct Current Desktop and Self-Hosted Platform Guidance _(by jaywedgeworth22)_
+- **BF** `Codex` [#2342](https://github.com/Simple-With-Us/BotFleet/pull/2342): BF-2746 Bind Native Cancellation to Exact Turn Identity _(by jaywedgeworth22)_
 - **BF** `Codex` [#2344](https://github.com/Simple-With-Us/BotFleet/pull/2344): BF-2761 Show the Selected Chat Host in the Mac Toolbar _(by jaywedgeworth22)_
+- **BF** `Codex` [#2345](https://github.com/Simple-With-Us/BotFleet/pull/2345): BF-2762 Describe First Model Output Timing In Chat _(by jaywedgeworth22)_
+- **BF** `Codex` [#2346](https://github.com/Simple-With-Us/BotFleet/pull/2346): BF-2758 Skip Optional Sheet Sync Without a Home Directory _(by jaywedgeworth22)_
+- **BF** `Codex` [#2348](https://github.com/Simple-With-Us/BotFleet/pull/2348): BF-2740 Share The Displayed Paired Conversation From iPhone _(by jaywedgeworth22)_
+- **BF** `Codex` [#2349](https://github.com/Simple-With-Us/BotFleet/pull/2349): BF-2740 Keep The Mac Transcript At Its Reading Position _(by jaywedgeworth22)_
+- **BF** `Codex` [#2351](https://github.com/Simple-With-Us/BotFleet/pull/2351): BF-2740 Clarify Mac Import And Dictation Controls _(by jaywedgeworth22)_
+- **BF** `Codex` [#2352](https://github.com/Simple-With-Us/BotFleet/pull/2352): BF-2763 Show The Dispatched Model On Browser Room Replies _(by jaywedgeworth22)_
 - **HH** `Codex` [#446](https://github.com/Simple-With-Us/HogHunter/pull/446): Fix iPhone TestFlight Dashboard Launch Crash (HH-266) _(by jaywedgeworth22)_
 - **HH** `Claude` [#449](https://github.com/Simple-With-Us/HogHunter/pull/449): HH-261: The Older Cleaner Rules Keep Any Repository or SwiftPM Mirror _(by jaywedgeworth22)_
 - **HH** `Claude` [#450](https://github.com/Simple-With-Us/HogHunter/pull/450): HH-262: The Tick Watchdog Posts Its Own Banner When a Tick Wedges in Its Imports _(by jaywedgeworth22)_
@@ -78,6 +86,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2759](https://linear.app/simple-with-us/issue/BF-2759/restore-conversation-search-on-iphones-paired-to-the-native-mac): Restore Conversation Search On iPhones Paired To The Native Mac
 - **BF** `Codex` [BF-2760](https://linear.app/simple-with-us/issue/BF-2760/correct-desktop-platform-and-update-guidance-after-the-native-release): Correct Desktop Platform And Update Guidance After The Native Release
 - **BF** `Codex` [BF-2761](https://linear.app/simple-with-us/issue/BF-2761/show-the-selected-chat-host-in-the-mac-toolbar): Show The Selected Chat Host In The Mac Toolbar
+- **BF** `Codex` [BF-2762](https://linear.app/simple-with-us/issue/BF-2762/show-what-the-first-model-output-timing-measures): Show What The First Model Output Timing Measures
+- **BF** `Codex` [BF-2763](https://linear.app/simple-with-us/issue/BF-2763/keep-historical-room-reply-model-labels-accurate): Keep Historical Room Reply Model Labels Accurate
 - **HH** `Claude` [HH-261](https://linear.app/simple-with-us/issue/HH-261/the-clean-swiftpm-clone-proof-cannot-show-a-clone-holds-nothing-so): The clean SwiftPM clone proof cannot show a clone holds nothing, so three cleaner rules can delete a local commit
 - **HH** `Claude` [HH-262](https://linear.app/simple-with-us/issue/HH-262/a-tick-that-wedges-in-its-own-imports-every-time-is-only-ever-reported): A tick that wedges in its own imports every time is only ever reported to the log
 - **HH** `Codex` [HH-266](https://linear.app/simple-with-us/issue/HH-266/fix-iphone-testflight-launch-crash-in-dashboard-activity): Fix iPhone TestFlight Launch Crash in Dashboard Activity
@@ -108,6 +118,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2762](https://linear.app/simple-with-us/issue/BF-2762/show-what-the-first-model-output-timing-measures): Show What The First Model Output Timing Measures
 - **BF** `Codex` [BF-2763](https://linear.app/simple-with-us/issue/BF-2763/keep-historical-room-reply-model-labels-accurate): Keep Historical Room Reply Model Labels Accurate
 - **BF** `Codex` [BF-2764](https://linear.app/simple-with-us/issue/BF-2764/restore-native-room-launches-after-per-speaker-isolation): Restore Native Room Launches After Per-Speaker Isolation
+- **BF** `Codex` [BF-2765](https://linear.app/simple-with-us/issue/BF-2765/reconcile-accepted-companion-sends-after-a-lost-reply): Reconcile Accepted Companion Sends After A Lost Reply
+- **BF** `Codex` [BF-2766](https://linear.app/simple-with-us/issue/BF-2766/open-exact-iphone-transcript-links-without-switching-the-active-bot): Open Exact iPhone Transcript Links Without Switching The Active Bot Conversation
 - **HH** `Claude` [HH-268](https://linear.app/simple-with-us/issue/HH-268/lane-retirement-and-dependency-cleanup-refuse-every-doctor-report): Lane Retirement and Dependency Cleanup Refuse Every Doctor Report Since the 3-Day Default Shipped
 - **HH** `Claude` [HH-269](https://linear.app/simple-with-us/issue/HH-269/python-suites-fail-under-the-macs-system-python-39-and-one-process): Python Suites Fail Under the Mac's System Python 3.9, and One Process-Group Test Is Timing-Flaky
 - **HH** `Claude` [HH-270](https://linear.app/simple-with-us/issue/HH-270/the-mac-app-still-treats-7-days-as-the-merged-worktree-retention): The Mac App Still Treats 7 Days as the Merged-Worktree Retention Default
@@ -4800,7 +4812,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-11-08
 
-*98 PRs merged · 8 issues opened · 6 issues closed*
+*97 PRs merged · 8 issues opened · 6 issues closed*
 
 ### Merged PRs
 
@@ -4831,7 +4843,6 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#1524](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/1524): recall: give recall_search its own 45 s read budget _(by jaywedgeworth22)_
 - **AFC** [#1525](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/1525): Identity tests: accept the Nov 5 post-header text in the handbook mirror _(by jaywedgeworth22)_
 - **AFC** [#1526](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/1526): bridge: name a fixed code for an invalid consult decision _(by jaywedgeworth22)_
-- **AFC** [#1527](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/1527): CI: Muster approval tests in their own step, and on Python 3.14 (needs the owner's merge, AFC-654) _(by jaywedgeworth22)_
 - **AFC** [#1527](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/1527): CI: Muster approval tests in their own step, and on Python 3.14 (needs the owner's merge, AFC-654) _(by jaywedgeworth22)_
 - **AFC** [#1528](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/1528): Docs: scoped per-Worker deploy token route (versions upload/deploy) + 2026-11-08 ops record _(by jaywedgeworth22)_
 - **AFC** [#1529](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/1529): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
