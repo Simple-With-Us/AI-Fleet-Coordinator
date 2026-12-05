@@ -14,6 +14,7 @@ on:
     branches: [main]
     paths:
       - "fleet-apps.json"
+      - "site/ios-versions.json"
       - "scripts/build-fleet-daily-digest.py"
       - "scripts/build-agent-calendar.py"
       - "scripts/ics_utils.py"
