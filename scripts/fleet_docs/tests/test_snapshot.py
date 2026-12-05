@@ -312,7 +312,9 @@ class SnapshotTests(unittest.TestCase):
         with snapshot.receiver_lock(self.destination):
             # Before and after share one content hash and a backup exists, so the
             # root is the promoted tree.  It is loose, so it was edited.
-            snapshot.save_transaction(self.destination, stage, backup, loose["sha256"], loose["sha256"])
+            snapshot.save_transaction(
+                self.destination, stage, backup, loose["sha256"], loose["sha256"]
+            )
             with self.assertRaises(snapshot.Refused):
                 snapshot.recover(self.destination)
         self.assertTrue(snapshot.transaction_path(self.destination).exists())
