@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-05 15:20 CST · timezone America/Chicago_
+_Generated 2026-12-05 15:27 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-05
 
-*53 PRs merged · 22 issues opened · 29 issues closed*
+*54 PRs merged · 22 issues opened · 29 issues closed*
 
 ### Merged PRs
 
@@ -23,6 +23,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Codex` [#2893](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2893): AFC-958 Reconcile Concurrent iOS Version Manifest Publishes _(by jaywedgeworth22)_
 - **AFC** `Codex` [#2894](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2894): BF-2758 Publish BotFleet TestFlight Build 202612051139 _(by jaywedgeworth22)_
 - **AFC** `Codex` [#2895](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2895): AFC-959 Isolate Quota Concurrency Tests From OAuth Setup _(by jaywedgeworth22)_
+- **AFC** [#2896](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2896): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2293](https://github.com/Simple-With-Us/BotFleet/pull/2293): BF-2732: Add Native Mac Rooms And Attributed Turns _(by jaywedgeworth22)_
 - **BF** `Codex` [#2317](https://github.com/Simple-With-Us/BotFleet/pull/2317): BF-2749 Recover Native Parity Sweep Fixes _(by jaywedgeworth22)_
 - **BF** `Codex` [#2318](https://github.com/Simple-With-Us/BotFleet/pull/2318): BF-2750 Wait For Linux Harness Readiness _(by jaywedgeworth22)_
