@@ -106,7 +106,7 @@ def emit_allow(fmt: str, stdout: IO) -> None:
     if fmt != "antigravity":
         return
     try:
-        stdout.write(json.dumps({"decision": "allow"}) + "\n")
+        stdout.write('{\"decision\":\"allow\"}\n')
         stdout.flush()
     except Exception:
         pass

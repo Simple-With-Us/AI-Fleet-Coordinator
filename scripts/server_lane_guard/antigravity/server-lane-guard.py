@@ -117,15 +117,15 @@ def main():
                           "reason": "Server lane guard refused a malformed hook payload: %s" % exc}))
         return
     except Exception:
-        print(json.dumps({"decision": "allow"}))
+        print('{\"decision\":\"allow\"}')
         return
     if payload is None:
-        print(json.dumps({"decision": "allow"}))
+        print('{\"decision\":\"allow\"}')
         return
     try:
         guard = load_guard()
     except Exception:
-        print(json.dumps({"decision": "allow"}))
+        print('{\"decision\":\"allow\"}')
         return
     try:
         reason = guard.evaluate(payload)
@@ -134,7 +134,7 @@ def main():
     if reason:
         print(json.dumps({"decision": "deny", "reason": reason}))
     else:
-        print(json.dumps({"decision": "allow"}))
+        print('{\"decision\":\"allow\"}')
 
 
 if __name__ == "__main__":

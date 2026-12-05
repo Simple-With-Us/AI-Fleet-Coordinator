@@ -1445,7 +1445,7 @@ class HookCliTests(unittest.TestCase):
         for stdin in (json.dumps(_payload("git status")), "", "not json", '{"tool_input": 5}'):
             with self.subTest(stdin):
                 rc, out, _ = self._main(["--format", "antigravity"], stdin)
-                self.assertEqual((rc, out), (0, '{"decision": "allow"}\n'))
+                self.assertEqual((rc, out), (0, '{"decision":"allow"}\n'))
 
     def test_antigravity_toolcall_name_gates_shell_reading(self) -> None:
         # A non-shell tool whose args happen to carry a command-like key is not a shell
@@ -1454,7 +1454,7 @@ class HookCliTests(unittest.TestCase):
             {"toolCall": {"name": "write_file", "args": {"CommandLine": self.DENY_CMD, "Cwd": "/tmp"}}}
         )
         rc, out, _ = self._main(["--format", "antigravity"], write)
-        self.assertEqual((rc, out), (0, '{"decision": "allow"}\n'))
+        self.assertEqual((rc, out), (0, '{"decision":"allow"}\n'))
         shell = json.dumps(
             {"toolCall": {"name": "run_command", "args": {"CommandLine": self.DENY_CMD, "Cwd": "/tmp"}}}
         )
@@ -1478,7 +1478,7 @@ class HookCliTests(unittest.TestCase):
         allow = json.dumps(
             {"tool_name": "run_command", "toolCall": {"args": {"CommandLine": "pwd", "Cwd": "/tmp"}}}
         )
-        self.assertEqual(self._main(["--format", "antigravity"], allow)[:2], (0, '{"decision": "allow"}\n'))
+        self.assertEqual(self._main(["--format", "antigravity"], allow)[:2], (0, '{"decision":"allow"}\n'))
         both = json.dumps(
             {
                 "tool_name": "run_command",
@@ -1486,7 +1486,7 @@ class HookCliTests(unittest.TestCase):
                 "toolCall": {"args": {"CommandLine": self.DENY_CMD}},
             }
         )
-        self.assertEqual(self._main(["--format", "antigravity"], both)[:2], (0, '{"decision": "allow"}\n'))
+        self.assertEqual(self._main(["--format", "antigravity"], both)[:2], (0, '{"decision":"allow"}\n'))
 
     def test_allow_prints_nothing(self) -> None:
         for argv in ([], ["--exit2"], ["--format", "cursor"]):
