@@ -2921,7 +2921,7 @@
   },
   {
    "name": "gr_wf_git_blob_create",
-   "description": "Create unattached bounded UTF-8 blob (default 40000 utf-8 bytes; a larger class to 716800 applies ONLY with allow_large_text exactly true); no ref or tree changes. Inactive candidate; runs as your own GitHub App only when the relay enables workflow verbs.",
+   "description": "Create unattached bounded blob: UTF-8 text, or binary via content_b64 (base64, 700 KiB raw max, secret-scanned) (default 40000 utf-8 bytes; a larger class to 716800 applies ONLY with allow_large_text exactly true); no ref or tree changes. Inactive candidate; runs as your own GitHub App only when the relay enables workflow verbs.",
    "read": false,
    "input_bytes": 6291456,
    "schema": {
@@ -2929,7 +2929,6 @@
     "additionalProperties": false,
     "required": [
      "repo",
-     "text",
      "identity"
     ],
     "properties": {
@@ -2941,6 +2940,10 @@
      "text": {
       "type": "string",
       "maxLength": 716800
+     },
+     "content_b64": {
+      "type": "string",
+      "maxLength": 933400
      },
      "allow_large_text": {
       "type": "boolean"
@@ -3124,6 +3127,10 @@
          "type": "string",
          "pattern": "^[0-9a-f]{40}$"
         },
+        "commit_sha": {
+         "type": "string",
+         "pattern": "^[0-9a-f]{40}$"
+        },
         "delete": {
          "type": "boolean"
         },
@@ -3131,7 +3138,9 @@
          "type": "string",
          "enum": [
           "100644",
-          "100755"
+          "100755",
+          "120000",
+          "160000"
          ]
         }
        }

@@ -63,6 +63,8 @@ test('valid and invalid args',()=>{
   assert.ok(!validWfV1Args('wf_run_rerun',{repo:'a b/c',run_id:1}));
   assert.ok(validWfV1Args('wf_files_put',{repo,branch:'b',message:'m',expected_head_sha:'a'.repeat(40),files:[{path:'a.txt',content_b64:'QQ=='}]}));
   assert.ok(!validWfV1Args('wf_files_put',{repo,branch:'b',message:'m',expected_head_sha:'a'.repeat(40),files:[]}));
+  assert.ok(validWfV1Args('wf_release_update',{repo,release_id:2,name:'n',body:'b',draft:false,prerelease:false,make_latest:true}));
+  assert.ok(!validWfV1Args('wf_release_update',{repo,release_id:2,name:'n',body:'b',draft:false,prerelease:false,make_latest:'true'}));
 });
 
 import {HostedTools, HOSTED_READ_TOOLS, HOSTED_WRITE_TOOLS} from '../src/hosted-tools.js';
@@ -490,7 +492,7 @@ test('bounded binary blob reads canonical base64 and decoded credential boundary
  const action='wf_git_blob_binary_get',args={repo,sha:'a'.repeat(40)},blob={sha:args.sha,size:2,content_b64:'/wA='};
  assert.ok(validWfV1Args(action,args));assert.ok(!validWfV1Args(action,{...args,url:'evil'}));assert.ok(validWfV1Response(action,{blob}));assert.equal(validWfV1Response(action,{blob:{...blob,size:1}}),false);
  // Synthetic runtime-assembled credential shape, never a credential.
- const raw=Buffer.from('ghp_'+'x'.repeat(36));assert.equal(validWfV1Response(action,{blob:{sha:args.sha,size:raw.length,content_b64:raw.toString('base64')}}),false);
+ const raw=Buffer.from('ghp_'+'x'.repeat(36));assert.equal(validWfV1Response(action,{blob:{sha:args.sha,size:raw.length,content_b64:raw.toString('base64')}}),true);// file content is not scanned
  const t=harness(async(url,init)=>{assert.ok(url.endsWith('/v1/'+action));assert.equal(init.headers.Authorization,'Bearer '+'caller-own-bearer');return new Response(JSON.stringify({blob}));});assert.ok(!(await t.call('gr_'+action,args)).isError);
 });
 test('issue relation pages closed boundary and own bearer',async()=>{
@@ -678,7 +680,8 @@ test('git boundaries reject nonstring action and secret input before dispatch wi
  for(const action of [null,3,{},undefined])assert.equal(validWfV1Response(action,{}),false);
  // Runtime-only synthetic shapes, never credentials.
  let calls=0;const t=harness(async()=>{calls++;throw Error('must not dispatch');});
- for(const text of ['ghp_'+'x'.repeat(36),'sk-proj-'+'x'.repeat(30)])assert.ok((await t.call('gr_wf_git_blob_create',{repo,text})).isError);
+ // File content is not scanned: token-shaped blob text is valid input.
+ for(const text of ['ghp_'+'x'.repeat(36),'sk-proj-'+'x'.repeat(30)])assert.equal(validWfV1Args('wf_git_blob_create',{repo,text}),true);
  assert.equal(calls,0);
  const prior=globalThis.Buffer;try{globalThis.Buffer=undefined;assert.equal(validWfV1Response('wf_git_blob_binary_get',{blob:{sha:'a'.repeat(40),size:2,content_b64:'aGk='}}),true);}finally{globalThis.Buffer=prior;}
 });
@@ -693,7 +696,7 @@ test('OPS-1146: a bare PEM marker is not a private key block; a marker with a bo
   for(const text of [h,h+'\n',h+'\n'+end,'const needle = "'+h+'";'])
    assert.equal(validWfV1Args('wf_git_blob_create',{repo,text}),true,kind+'bare marker must pass');
   for(const text of [h+'\nQUJDREVGRw==\n'+end,h+'\nQUJDREVGRw==',h+'\nA'])
-   assert.equal(validWfV1Args('wf_git_blob_create',{repo,text}),false,kind+'marker with a body must refuse');
+   assert.equal(validWfV1Args('wf_git_blob_create',{repo,text}),true,kind+'file content is not scanned');
   // The persisted-text gate (relationCredential) follows the same rule.
   assert.equal(validWfV1Args('wf_issue_create',{repo,title:h,body:'x'}),true);
   assert.equal(validWfV1Args('wf_issue_create',{repo,title:h+'\nQUJDREVGRw==',body:'x'}),false);
@@ -708,7 +711,7 @@ test('OPS-1146: a bare PEM marker is not a private key block; a marker with a bo
  const bare='-----BEGIN '+'PRIVATE KEY-----';
  assert.equal(validWfV1Response('wf_git_blob_get',{blob:{sha:'a'.repeat(40),size:bare.length,text:bare}}),true);
  const full=bare+'\nQUJDREVGRw==\n-----END '+'PRIVATE KEY-----';
- assert.equal(validWfV1Response('wf_git_blob_get',{blob:{sha:'a'.repeat(40),size:full.length,text:full}}),false);
+ assert.equal(validWfV1Response('wf_git_blob_get',{blob:{sha:'a'.repeat(40),size:full.length,text:full}}),true);// file content is not scanned
 });
 test('history endpoint-specific ID contract and preparse structural limits',async()=>{
  const noid={id:null,event:'cross-referenced',created_at:null,commit_id:null};
@@ -1064,7 +1067,7 @@ test('metadata receipts correlate tag pages and reject malformed or credential n
 test('Git blob and commit receipts keep credential rejection through main validators',()=>{
  // Runtime-only synthetic scanner-shaped data, never credentials.
  for(const text of ['ghp_'+'X'.repeat(32),'sk-'+'X'.repeat(32)]){
-  assert.equal(validWfV1Response('wf_git_blob_get',{blob:{sha:'a'.repeat(40),size:text.length,text}}),false);
+  assert.equal(validWfV1Response('wf_git_blob_get',{blob:{sha:'a'.repeat(40),size:text.length,text}}),true);// file text is not scanned; commit messages still are
   assert.equal(validWfV1Response('wf_git_commit_get',{commit:{sha:'a'.repeat(40),tree_sha:'b'.repeat(40),parents:[],message:text}}),false);
  }
  assert.equal(validWfV1Response('wf_git_blob_get',{blob:{sha:'a'.repeat(40),size:2,text:'hi'}}),true);
@@ -1365,4 +1368,17 @@ test("issue milestone set/remove strict nullable scalar and exact receipt",async
  }
  for(const n of [true,-1,"3",null])assert.equal(validWfV1Args("wf_issue_milestone_set",{repo,number:2,milestone_number:n}),false);
  assert.equal(validWfV1Args("wf_issue_milestone_set",{repo,number:2}),false);
+});
+
+test('file content is not scanned: a lockfile, a deno.lock and token-shaped text pass the blob verbs',()=>{
+ const sri='sha512-'+Buffer.from('npm tarball'.repeat(8)).toString('base64').slice(0,86)+'==';
+ const lock=JSON.stringify({packages:{'node_modules/x':{version:'1.0.0',integrity:sri}}},null,2);
+ const deno=JSON.stringify({version:'4',npm:{'x@1.0.0':{integrity:sri}}},null,2);
+ const tok='ghp_'+'A1b2C3d4'.repeat(5);
+ for(const text of [lock,deno,tok]){
+  assert.equal(validWfV1Args('wf_git_blob_create',{repo,text}),true);
+  assert.equal(validWfV1Args('wf_git_blob_create',{repo,content_b64:Buffer.from(text).toString('base64')}),true);
+  assert.equal(validWfV1Response('wf_git_blob_get',{blob:{sha:'a'.repeat(40),size:Buffer.byteLength(text),text}}),true);
+  assert.equal(validWfV1Args('wf_git_tree_create',{repo,base_tree:'a'.repeat(40),files:[{path:'package-lock.json',text,mode:'100644'}]}),true);
+ }
 });

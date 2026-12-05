@@ -729,6 +729,16 @@ def adopt_legacy_generated_root(root, *, rename=os.rename):
     fsync_directory(root)
 
 
+def _recorded_sha(path, *, relaxed):
+    """Hash a tree the way the transaction recorded it.
+
+    A mirrored receive journals the pre-swap tree with inventory(relaxed=True),
+    so only that "before" tree is read relaxed. The staged "after" tree is
+    hashed strictly, exactly as receive recorded it.
+    """
+    return inventory(path, relaxed=relaxed)["sha256"]
+
+
 def recover(root, *, rename=os.rename):
     """Recover only the exact recorded generated-tree transaction, preserving edited output."""
     adopt_legacy_generated_root(root, rename=rename)
@@ -758,24 +768,33 @@ def recover(root, *, rename=os.rename):
     stage, backup = root.parent / document["stage"], root.parent / document["backup"]
     if not root.exists() and backup.exists():
         require(
-            validate_generated(backup)["sha256"] == document["before"],
+            _recorded_sha(backup, relaxed=True) == document["before"],
             "backup-edited-preserve-transaction",
         )
         rename(backup, root)
         fsync_directory(root.parent)
-    actual = validate_generated(root)["sha256"] if root.exists() else None
+    actual = _recorded_sha(root, relaxed=True) if root.exists() else None
     require(actual in (document["before"], document["after"]), "output-edited-preserve-transaction")
+    if actual == document["after"] and (actual != document["before"] or backup.exists()):
+        # Only the recorded "before" tree may be read relaxed. A root that is
+        # the "after" tree, or that sits beside a backup (so it is the promoted
+        # tree), must also pass the strict check, even when before and after
+        # share one content hash.
+        require(
+            _recorded_sha(root, relaxed=False) == document["after"],
+            "output-edited-preserve-transaction",
+        )
     if backup.exists():
         require(
             actual == document["after"]
-            and validate_generated(backup)["sha256"] == document["before"],
+            and _recorded_sha(backup, relaxed=True) == document["before"],
             "ambiguous-backup-preserve-transaction",
         )
         shutil.rmtree(backup)
         fsync_directory(root.parent)
     if stage.exists():
         require(
-            validate_generated(stage)["sha256"] == document["after"],
+            _recorded_sha(stage, relaxed=False) == document["after"],
             "stage-edited-preserve-transaction",
         )
         shutil.rmtree(stage)

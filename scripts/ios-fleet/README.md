@@ -81,12 +81,12 @@ Two rules the copy must keep:
    re-read on every pass of the publish loop.  Same class as DealDex #173.
 3. **One shared branch, serialized by compare-and-swap, never by force.**  Every publish lands
    on `ios-versions-publish/fleet` and its one open pull request, so two ships cannot open two
-   pull requests that conflict on the top-level `updatedAt`.  The write carries the branch
-   file's blob sha, so a lost race is refused and re-read; when the default branch moved, the
-   branch gets a real merge commit through a non-force ref update (a bump another publisher
-   pushed meanwhile is kept); the branch is only reset when it has nothing the default branch
-   lacks.  An app both sides changed differently stops the run for a human.  The schema is
-   unchanged (`updatedAt` stays top-level).
+   pull requests that conflict on the top-level `updatedAt`.  Each attempt compares commit
+   SHAs and uses those same SHAs to read the manifests.  The content write carries the file's
+   blob SHA, and branch merges and fast-forwards use non-force ref updates.  A lost race
+   causes a fresh read.  If both sides update a row within the same marketing version and
+   all other metadata match, the higher decimal build wins.  A late publish preserves the
+   newer row on either branch.  Other overlapping row changes require manual reconciliation.
 4. **The credential is `GH_TOKEN` (the fleet GH_PAT, passed by the ship workflow) or a scoped Infisical
    read of `GITHUB_PAT` made with this consumer's own scoped service token, read from the consumer's own
    store.**  A bare `gh` login is never used, and a hand-set environment value never replaces the reviewed

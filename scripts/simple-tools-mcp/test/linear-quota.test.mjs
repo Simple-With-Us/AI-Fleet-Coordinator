@@ -100,6 +100,8 @@ test("quota: two seats on one app user share one bucket, distinct app users do n
 test("quota: concurrent cold calls resolve identity once and never overspend", async () => {
   const stores = new Map();
   const { client, linear } = build({ quota: memoryQuota({ perHour: 6, stores }) });
+  // Mint once so the concurrent calls exercise cold identity discovery.
+  await client.token();
   const outcomes = await Promise.all(Array.from({ length: 20 }, () => client.call(Q_TEAMS, { first: 1 }).then(() => "ok", (e) => e.kind)));
   assert.equal(outcomes.filter((o) => o === "ok").length, 5, "six slots, one spent by the whoami that proved the user");
   assert.equal(outcomes.filter((o) => o === "budget_exhausted").length, 15);

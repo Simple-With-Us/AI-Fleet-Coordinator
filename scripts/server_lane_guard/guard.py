@@ -59,7 +59,8 @@ REASON = ("Server lane guard: %s contains GitHub integration copies.  "
           "Read-only inspection, git fetch, fast-forward-only origin/main updates, "
           "and creation of a worktree under %s are allowed." % (CODE, LANES, LANES))
 READ = {"pwd", "ls", "cat", "head", "tail", "wc", "stat", "file", "readlink",
-        "realpath", "du", "diff", "cmp", "rg", "grep", "test", "[", "true"}
+        "realpath", "du", "diff", "cmp", "rg", "grep", "test", "[", "true",
+        "echo", "printf"}
 GIT_READ = {"status", "diff", "log", "show", "rev-parse", "show-ref",
             "for-each-ref", "ls-files", "ls-tree", "ls-remote", "describe"}
 CONTROL = {";", "&&", "||", "|", "&", "\n"}

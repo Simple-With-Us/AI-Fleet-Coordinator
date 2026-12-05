@@ -256,6 +256,70 @@ class SnapshotTests(unittest.TestCase):
         self.assertFalse(backup.exists())
         self.assertFalse(stage.exists())
 
+    def test_recover_mirrored_transaction_with_relaxed_held_tree(self):
+        self.apply()
+        note = self._local_note()
+        note.chmod(0o644)
+        before = snapshot.inventory(self.destination, relaxed=True)
+        with self.assertRaises(Exception):
+            snapshot.validate_generated(self.destination)
+        stage = self.parent / ".generated-docs-stage-fixture"
+        shutil.copytree(self.destination, stage)
+        (stage / "private" / "note.md").chmod(0o600)
+        after = snapshot.inventory(stage)
+        backup = self.parent / ".generated-docs-backup-fixture"
+        with snapshot.receiver_lock(self.destination):
+            snapshot.save_transaction(
+                self.destination, stage, backup, before["sha256"], after["sha256"]
+            )
+            os.rename(self.destination, backup)
+            self.assertFalse(self.destination.exists())
+            snapshot.recover(self.destination)
+        self.assertEqual(snapshot.inventory(self.destination, relaxed=True), before)
+        self.assertEqual(note.read_bytes(), b"stays on this machine")
+        self.assertFalse(backup.exists())
+        self.assertFalse(stage.exists())
+        self.assertFalse(snapshot.transaction_path(self.destination).exists())
+
+    def test_recover_reads_only_the_before_tree_relaxed(self):
+        self.apply()
+        note = self._local_note()
+        note.chmod(0o644)
+        loose = snapshot.inventory(self.destination, relaxed=True)
+        stage = self.parent / ".generated-docs-stage-fixture"
+        shutil.copytree(self.destination, stage)
+        backup = self.parent / ".generated-docs-backup-fixture"
+        with snapshot.receiver_lock(self.destination):
+            # The recorded "after" tree is this loose tree, which receive would
+            # never have promoted (it hashes the stage strictly).
+            snapshot.save_transaction(self.destination, stage, backup, "0" * 64, loose["sha256"])
+            with self.assertRaises(snapshot.Refused):
+                snapshot.recover(self.destination)
+        self.assertTrue(snapshot.transaction_path(self.destination).exists())
+        self.assertEqual(note.read_bytes(), b"stays on this machine")
+
+    def test_recover_checks_promoted_root_strictly_when_hashes_match(self):
+        self.apply()
+        note = self._local_note()
+        note.chmod(0o644)
+        loose = snapshot.inventory(self.destination, relaxed=True)
+        stage = self.parent / ".generated-docs-stage-fixture"
+        shutil.copytree(self.destination, stage)
+        (stage / "private" / "note.md").chmod(0o600)
+        backup = self.parent / ".generated-docs-backup-fixture"
+        shutil.copytree(self.destination, backup)
+        self.assertEqual(snapshot.inventory(stage)["sha256"], loose["sha256"])
+        with snapshot.receiver_lock(self.destination):
+            # Before and after share one content hash and a backup exists, so the
+            # root is the promoted tree.  It is loose, so it was edited.
+            snapshot.save_transaction(
+                self.destination, stage, backup, loose["sha256"], loose["sha256"]
+            )
+            with self.assertRaises(snapshot.Refused):
+                snapshot.recover(self.destination)
+        self.assertTrue(snapshot.transaction_path(self.destination).exists())
+        self.assertTrue(backup.exists())
+
     def test_collector_lock_spans_snapshot_transfer(self):
         from fleet_docs import pipeline
 
