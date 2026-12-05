@@ -100,12 +100,13 @@ def render(reason: str, fmt: str, destination: str = "") -> str:
 
 def emit_allow(fmt: str, stdout: IO) -> None:
     """The allow answer for a platform whose contract needs one.  Antigravity fails closed on
-    hook output it cannot parse, so silence reads as a deny with an empty reason:  its allow is
-    an explicit empty object, which leaves its own permission flow in charge.  Never raises."""
+    hook output without an explicit decision, so silence or a bare {} reads as a deny with an
+    empty reason (language server 2.38.0, proven 2026-12-04):  its allow is an explicit
+    decision object, which leaves its own permission flow in charge.  Never raises."""
     if fmt != "antigravity":
         return
     try:
-        stdout.write("{}\n")
+        stdout.write(json.dumps({"decision": "allow"}) + "\n")
         stdout.flush()
     except Exception:
         pass

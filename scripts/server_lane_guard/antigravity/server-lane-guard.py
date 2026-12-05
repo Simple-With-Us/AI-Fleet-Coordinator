@@ -16,7 +16,7 @@ way the Claude adapter does.  Antigravity differences:
 - A run_command is evaluated as if it began with `cd <cwd> &&`; a plain `lane ...`
   call is evaluated from the home directory, so `lane new` works from the
   integration tree.
-- A deny is {"decision": "deny", "reason": ...}; an allow is {}.  Both exit 0.
+- A deny is {"decision": "deny", "reason": ...}; an allow is {"decision": "allow"}.  Both exit 0.
 
 A payload that parses but has the wrong shape is refused with a clear reason.
 Unreadable input or a broken install (import error, missing guard) allows the
@@ -117,15 +117,15 @@ def main():
                           "reason": "Server lane guard refused a malformed hook payload: %s" % exc}))
         return
     except Exception:
-        print("{}")
+        print(json.dumps({"decision": "allow"}))
         return
     if payload is None:
-        print("{}")
+        print(json.dumps({"decision": "allow"}))
         return
     try:
         guard = load_guard()
     except Exception:
-        print("{}")
+        print(json.dumps({"decision": "allow"}))
         return
     try:
         reason = guard.evaluate(payload)
@@ -134,7 +134,7 @@ def main():
     if reason:
         print(json.dumps({"decision": "deny", "reason": reason}))
     else:
-        print("{}")
+        print(json.dumps({"decision": "allow"}))
 
 
 if __name__ == "__main__":

@@ -35,6 +35,7 @@ class GuardTests(unittest.TestCase):
     def test_inspection_and_maintenance_allowed(self):
         for cmd in ["git status --short --branch", "git worktree list", "ls -la", "rg -n pattern app",
                     "cat AGENTS.md", "sed -n '1,20p' AGENTS.md", "git fetch origin main",
+                    "echo hi", "printf hi", f"cd {CODE}/Example-Repo && echo hi",
                     "git merge --ff-only origin/main", "git pull --ff-only origin main",
                     "git status && git diff", f"cd {LANES}/Example-Repo/codex-demo && npm test",
                     f"git worktree add -b codex/demo {LANES}/Example-Repo/codex-demo origin/main"]:
