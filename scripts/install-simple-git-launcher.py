@@ -37,6 +37,7 @@ from pathlib import Path
 GIT = "/usr/bin/git"
 RECEIPT = "push-release-manifest.json"
 HEX40 = re.compile(r"[0-9a-f]{40}")
+STEP_TIMEOUT = 60
 
 _spec = importlib.util.spec_from_file_location(
     "push_builder", Path(__file__).with_name("build-push-client-release.py")
@@ -245,6 +246,29 @@ def restore_launcher(
     replace_symlink(launcher, Path(value))
 
 
+def launcher_runs(launcher: Path) -> dict:
+    """Run the activated launcher, so the receipt is written only after it runs.
+
+    The managed unit runs the same check as its smoke test.  Running it here means a launcher
+    that cannot run never gets a receipt that says it is active, whichever order the engine
+    runs the two in.
+    """
+    try:
+        result = subprocess.run(
+            [str(launcher), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=STEP_TIMEOUT,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Failed(f"the activated launcher could not run: {type(exc).__name__}") from None
+    if result.returncode != 0:
+        tail = (result.stderr or result.stdout or "").strip().splitlines()[-1:] or [""]
+        raise Failed(f"the activated launcher exited {result.returncode}: {tail[0][:160]}")
+    return {"exit": result.returncode}
+
+
 def readback(launcher: Path, release: Path) -> dict:
     """Read the normal launcher back: it must resolve to this release and run."""
     if not launcher.is_symlink():
@@ -315,7 +339,9 @@ def activate(repo: Path, home: Path, commit: str | None) -> dict:
     try:
         replace_symlink(launcher, target)
         readback(launcher, release)
-        # The receipt is written only after the activation actually happened.
+        launcher_runs(launcher)
+        # The receipt is written only after the activation actually happened, and only after
+        # the launcher runs, so a receipt never claims more than what happened.
         write_receipt(release, commit, digests, note)
         receipt = receipt_state(release)
         if receipt.get("state") != "ACTIVE" or receipt.get("activation_performed") is not True:
