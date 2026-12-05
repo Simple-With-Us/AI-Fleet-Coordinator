@@ -298,6 +298,28 @@ class SnapshotTests(unittest.TestCase):
         self.assertTrue(snapshot.transaction_path(self.destination).exists())
         self.assertEqual(note.read_bytes(), b"stays on this machine")
 
+    def test_recover_checks_promoted_root_strictly_when_hashes_match(self):
+        self.apply()
+        note = self._local_note()
+        note.chmod(0o644)
+        loose = snapshot.inventory(self.destination, relaxed=True)
+        stage = self.parent / ".generated-docs-stage-fixture"
+        shutil.copytree(self.destination, stage)
+        (stage / "private" / "note.md").chmod(0o600)
+        backup = self.parent / ".generated-docs-backup-fixture"
+        shutil.copytree(self.destination, backup)
+        self.assertEqual(snapshot.inventory(stage)["sha256"], loose["sha256"])
+        with snapshot.receiver_lock(self.destination):
+            # Before and after share one content hash and a backup exists, so the
+            # root is the promoted tree.  It is loose, so it was edited.
+            snapshot.save_transaction(
+                self.destination, stage, backup, loose["sha256"], loose["sha256"]
+            )
+            with self.assertRaises(snapshot.Refused):
+                snapshot.recover(self.destination)
+        self.assertTrue(snapshot.transaction_path(self.destination).exists())
+        self.assertTrue(backup.exists())
+
     def test_collector_lock_spans_snapshot_transfer(self):
         from fleet_docs import pipeline
 
