@@ -279,6 +279,22 @@ class Activate(Base):
         with self.assertRaises(inst.Failed):
             inst.activate(self.repo, self.home, None)
 
+    def test_a_launcher_that_cannot_run_leaves_no_active_receipt(self):
+        previous = self.install_previous()
+        # A launcher that matches the commit exactly, but cannot run.
+        path = self.repo / "scripts/simple-git"
+        path.write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(2)\n")
+        os.chmod(path, 0o755)
+        self.sha = self.commit("a launcher that cannot run")
+        with self.assertRaises(inst.Failed):
+            inst.activate(self.repo, self.home, None)
+        self.assertEqual(
+            os.path.realpath(self.launcher()), str(previous / "scripts" / "simple-git")
+        )
+        receipt = json.loads((self.release() / "push-release-manifest.json").read_text())
+        self.assertNotEqual(receipt.get("state"), "ACTIVE")
+        self.assertNotEqual(receipt.get("activation_performed"), True)
+
 
 MANIFEST = """
 [[unit]]
