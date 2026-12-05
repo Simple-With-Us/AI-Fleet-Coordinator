@@ -775,9 +775,11 @@ def recover(root, *, rename=os.rename):
         fsync_directory(root.parent)
     actual = _recorded_sha(root, relaxed=True) if root.exists() else None
     require(actual in (document["before"], document["after"]), "output-edited-preserve-transaction")
-    if actual is not None and actual != document["before"]:
-        # Only the recorded "before" tree may be read relaxed. A tree that is
-        # not the before tree must be the strictly valid "after" tree.
+    if actual == document["after"] and (actual != document["before"] or backup.exists()):
+        # Only the recorded "before" tree may be read relaxed. A root that is
+        # the "after" tree, or that sits beside a backup (so it is the promoted
+        # tree), must also pass the strict check, even when before and after
+        # share one content hash.
         require(
             _recorded_sha(root, relaxed=False) == document["after"],
             "output-edited-preserve-transaction",
