@@ -1,0 +1,375 @@
+"""Tests for scripts/install-simple-git-launcher.py: verify before switching, last-good on
+failure, a tool-written receipt, and the managed catch-up after offline time.
+
+Run:  python3 -m unittest scripts/test_install_simple_git_launcher.py   (from the repo root)
+"""
+
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+
+
+def _load(name: str, path: Path):
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+inst = _load("simple_git_launcher_under_test", HERE / "install-simple-git-launcher.py")
+md = _load("mac_deploy_under_test", HERE / "mac-deploy.py")
+
+# The five files a push client release carries.  The launcher is executable; the rest are not.
+CLIENT_FILES = {
+    "scripts/simple-git": (
+        "#!/usr/bin/env python3\nimport sys\nsys.exit(0 if sys.argv[1:] == ['--help'] else 2)\n",
+        0o755,
+    ),
+    "scripts/git-tools/git": ("print('git')\n", 0o644),
+    "scripts/git-tools/catalog.json": ('{"tools": []}\n', 0o644),
+    "scripts/git-tools/export_catalog.py": ("print('export')\n", 0o644),
+    "scripts/simple_tools/secretscan.py": ("print('scan')\n", 0o644),
+}
+
+
+def sh(repo: Path, *args: str) -> str:
+    result = subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
+    )
+    return result.stdout.strip()
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name).resolve()
+        self.home = self.root / "home"
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        (self.home / ".local" / "bin").mkdir(parents=True)
+        (self.home / ".local" / "share").mkdir(parents=True)
+        self.write_client_files()
+        sh(self.repo, "init", "-q")
+        self.sha = self.commit("one")
+
+    def write_client_files(self) -> None:
+        for name, (text, mode) in CLIENT_FILES.items():
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+            os.chmod(path, mode)
+
+    def commit(self, msg: str) -> str:
+        sh(self.repo, "add", "-A")
+        sh(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", msg)
+        return sh(self.repo, "rev-parse", "HEAD")
+
+    def launcher(self) -> Path:
+        return self.home / ".local" / "bin" / "simple-git"
+
+    def share(self) -> Path:
+        return self.home / ".local" / "share" / "simple-git"
+
+    def release(self, commit: str | None = None) -> Path:
+        return self.share() / "releases" / inst.release_name(commit or self.sha)
+
+    def install_previous(self) -> Path:
+        """A live launcher on some earlier release, so the rollback target has a value."""
+        previous = self.share() / "releases" / ("afc-main-" + "0" * 40)
+        (previous / "scripts").mkdir(parents=True)
+        (previous / "scripts" / "simple-git").write_text("old\n")
+        os.chmod(previous / "scripts" / "simple-git", 0o755)
+        inst.replace_symlink(self.launcher(), previous / "scripts" / "simple-git")
+        return previous
+
+    def fake_build(self, mangle=None):
+        """A stand-in for the builder that writes a release the way the builder writes one."""
+
+        def build(repo, commit, destination):
+            for name, (text, mode) in CLIENT_FILES.items():
+                path = destination / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                data = text if mangle is None or name != mangle[0] else mangle[1]
+                path.write_text(data)
+                os.chmod(path, mode)
+            (destination / "push-release-manifest.json").write_text("{}")
+
+        return build
+
+
+class Activate(Base):
+    def test_activates_and_writes_a_tool_written_receipt(self):
+        result = inst.activate(self.repo, self.home, None)
+        self.assertEqual(result["status"], "activated")
+        self.assertTrue(self.launcher().is_symlink())
+        self.assertEqual(
+            os.path.realpath(self.launcher()), str(self.release() / "scripts" / "simple-git")
+        )
+        receipt = json.loads((self.release() / "push-release-manifest.json").read_text())
+        self.assertEqual(receipt["state"], "ACTIVE")
+        self.assertTrue(receipt["activation_performed"])
+        self.assertEqual(receipt["source_commit"], self.sha)
+        self.assertEqual(set(receipt["files"]), set(CLIENT_FILES))
+        self.assertIn("rollback", receipt["note"])
+
+    def test_the_receipt_digests_match_the_commit(self):
+        inst.activate(self.repo, self.home, None)
+        receipt = json.loads((self.release() / "push-release-manifest.json").read_text())
+        for name, (text, _mode) in CLIENT_FILES.items():
+            self.assertEqual(receipt["files"][name], inst._builder.digest(text.encode()))
+
+    def test_the_scanner_copy_is_byte_identical_to_the_commit(self):
+        inst.activate(self.repo, self.home, None)
+        installed = self.release() / "scripts" / "simple_tools" / "secretscan.py"
+        committed = self.repo / "scripts" / "simple_tools" / "secretscan.py"
+        self.assertEqual(installed.read_bytes(), committed.read_bytes())
+
+    def test_refuses_release_bytes_that_differ_from_the_commit(self):
+        previous = self.install_previous()
+        with (
+            mock.patch.object(
+                inst._builder,
+                "build_from_repo",
+                side_effect=self.fake_build(("scripts/git-tools/git", "drift\n")),
+            ),
+            self.assertRaises(inst.Failed),
+        ):
+            inst.activate(self.repo, self.home, None)
+        self.assertEqual(
+            os.path.realpath(self.launcher()), str(previous / "scripts" / "simple-git")
+        )
+        # The unusable candidate is removed, so the next run rebuilds it instead of refusing
+        # the same broken release forever.
+        self.assertFalse(self.release().exists())
+
+    def test_a_failed_candidate_is_rebuilt_on_the_next_run(self):
+        with (
+            mock.patch.object(
+                inst._builder,
+                "build_from_repo",
+                side_effect=self.fake_build(("scripts/git-tools/git", "drift\n")),
+            ),
+            self.assertRaises(inst.Failed),
+        ):
+            inst.activate(self.repo, self.home, None)
+        self.assertFalse(self.release().exists())
+        result = inst.activate(self.repo, self.home, None)
+        self.assertEqual(result["status"], "activated")
+        self.assertTrue(self.release().exists())
+
+    def test_refuses_a_release_mode_that_differs_from_the_commit(self):
+        previous = self.install_previous()
+
+        def build(repo, commit, destination):
+            self.fake_build()(repo, commit, destination)
+            os.chmod(destination / "scripts" / "simple-git", 0o644)
+
+        with (
+            mock.patch.object(inst._builder, "build_from_repo", side_effect=build),
+            self.assertRaises(inst.Failed),
+        ):
+            inst.activate(self.repo, self.home, None)
+        self.assertEqual(
+            os.path.realpath(self.launcher()), str(previous / "scripts" / "simple-git")
+        )
+
+    def test_keeps_the_last_good_launcher_when_the_readback_fails(self):
+        previous = self.install_previous()
+        with (
+            mock.patch.object(inst, "readback", side_effect=inst.Failed("readback failed")),
+            self.assertRaises(inst.Failed),
+        ):
+            inst.activate(self.repo, self.home, None)
+        self.assertEqual(
+            os.path.realpath(self.launcher()), str(previous / "scripts" / "simple-git")
+        )
+
+    def test_the_rollback_pointer_names_the_previous_target(self):
+        previous = self.install_previous()
+        result = inst.activate(self.repo, self.home, None)
+        pointer = Path(result["rollback_pointer"])
+        self.assertTrue(pointer.is_symlink())
+        self.assertEqual(os.path.realpath(pointer), str(previous / "scripts" / "simple-git"))
+        base = self.share() / "previous-simple-git-target"
+        self.assertEqual(os.path.realpath(base), str(previous / "scripts" / "simple-git"))
+
+    def test_a_second_run_is_a_no_op(self):
+        inst.activate(self.repo, self.home, None)
+        target = os.path.realpath(self.launcher())
+        result = inst.activate(self.repo, self.home, None)
+        self.assertEqual(result["status"], "already-current")
+        self.assertEqual(os.path.realpath(self.launcher()), target)
+
+    def test_a_receipt_that_was_edited_by_hand_is_repaired(self):
+        inst.activate(self.repo, self.home, None)
+        receipt = self.release() / "push-release-manifest.json"
+        data = json.loads(receipt.read_text())
+        data["state"] = "UNREVIEWED_NOT_INSTALLED"
+        data["activation_performed"] = False
+        receipt.write_text(json.dumps(data))
+        result = inst.activate(self.repo, self.home, None)
+        self.assertEqual(result["status"], "receipt-repaired")
+        repaired = json.loads(receipt.read_text())
+        self.assertEqual(repaired["state"], "ACTIVE")
+
+    def test_a_release_whose_bytes_do_not_match_the_commit_is_refused(self):
+        inst.activate(self.repo, self.home, None)
+        victim = self.release() / "scripts" / "git-tools" / "catalog.json"
+        victim.write_text('{"tools": ["drift"]}\n')
+        with self.assertRaises(inst.Failed):
+            inst.activate(self.repo, self.home, None)
+
+    def test_a_regular_file_launcher_keeps_a_backup_for_the_rollback(self):
+        launcher = self.launcher()
+        launcher.write_text("old wrapper\n")
+        os.chmod(launcher, 0o755)
+        result = inst.activate(self.repo, self.home, None)
+        self.assertTrue(launcher.is_symlink())
+        pointer = Path(result["rollback_pointer"])
+        backup = pointer.with_name(pointer.name + ".backup")
+        self.assertTrue(backup.is_file())
+        self.assertEqual(backup.read_text(), "old wrapper\n")
+        # The pointer names the copy, never the launcher path the switch replaces.
+        self.assertEqual(os.path.realpath(pointer), str(backup))
+
+    def test_a_failed_switch_restores_a_regular_file_launcher(self):
+        launcher = self.launcher()
+        launcher.write_text("old wrapper\n")
+        os.chmod(launcher, 0o755)
+        with (
+            mock.patch.object(inst, "readback", side_effect=inst.Failed("readback failed")),
+            self.assertRaises(inst.Failed),
+        ):
+            inst.activate(self.repo, self.home, None)
+        self.assertFalse(launcher.is_symlink())
+        self.assertEqual(launcher.read_text(), "old wrapper\n")
+
+    def test_a_home_behind_a_symlink_still_reads_back(self):
+        link = self.root / "home-link"
+        link.symlink_to(self.home, target_is_directory=True)
+        result = inst.activate(self.repo, link, None)
+        self.assertEqual(result["status"], "activated")
+        self.assertTrue(self.launcher().is_symlink())
+
+    def test_the_share_directory_is_private(self):
+        inst.activate(self.repo, self.home, None)
+        self.assertEqual(stat.S_IMODE(self.share().stat().st_mode), 0o700)
+
+    def test_a_symlinked_share_directory_is_refused(self):
+        share = self.share()
+        share.parent.mkdir(parents=True, exist_ok=True)
+        elsewhere = self.root / "elsewhere"
+        elsewhere.mkdir()
+        share.symlink_to(elsewhere, target_is_directory=True)
+        with self.assertRaises(inst.Failed):
+            inst.activate(self.repo, self.home, None)
+
+    def test_a_launcher_that_cannot_run_leaves_no_active_receipt(self):
+        previous = self.install_previous()
+        # A launcher that matches the commit exactly, but cannot run.
+        path = self.repo / "scripts/simple-git"
+        path.write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(2)\n")
+        os.chmod(path, 0o755)
+        self.sha = self.commit("a launcher that cannot run")
+        with self.assertRaises(inst.Failed):
+            inst.activate(self.repo, self.home, None)
+        self.assertEqual(
+            os.path.realpath(self.launcher()), str(previous / "scripts" / "simple-git")
+        )
+        receipt = json.loads((self.release() / "push-release-manifest.json").read_text())
+        self.assertNotEqual(receipt.get("state"), "ACTIVE")
+        self.assertNotEqual(receipt.get("activation_performed"), True)
+
+
+MANIFEST = """
+[[unit]]
+id = "simple-git-launcher"
+watch = ["scripts/simple-git", "scripts/git-tools/git", "scripts/git-tools/catalog.json",
+         "scripts/git-tools/export_catalog.py", "scripts/simple_tools/secretscan.py"]
+installer = ["{python}", "$REPO/scripts/install-simple-git-launcher.py", "--repo", "$REPO", "--home", "$HOME"]
+expect = ["$HOME/.local/bin/simple-git"]
+backup = ["$HOME/.local/bin/simple-git"]
+smoke = ["{python}", "$HOME/.local/bin/simple-git", "--help"]
+stamp_file = "$HOME/.local/share/simple-git/.installed-commit"
+"""
+
+
+class ManagedUnit(Base):
+    """The managed Mac updater: the engine installs, retries, and catches up."""
+
+    def setUp(self):
+        super().setUp()
+        (self.repo / "deploy" / "mac").mkdir(parents=True)
+        for name in ("install-simple-git-launcher.py", "build-push-client-release.py"):
+            shutil.copy2(HERE / name, self.repo / "scripts" / name)
+        (self.repo / "deploy" / "mac" / "installs.toml").write_text(
+            MANIFEST.format(python=sys.executable)
+        )
+        self.sha = self.commit("with the unit")
+
+    def run_deploy(self) -> int:
+        return md.main(["run", "--repo", str(self.repo), "--home", str(self.home)])
+
+    def launcher_target(self) -> str:
+        return os.path.realpath(self.launcher())
+
+    def test_the_managed_unit_installs_the_launcher(self):
+        self.assertEqual(self.run_deploy(), 0)
+        self.assertTrue(self.launcher().is_symlink())
+        self.assertIn(self.sha, self.launcher_target())
+
+    def test_the_managed_unit_catches_up_after_offline_time(self):
+        self.assertEqual(self.run_deploy(), 0)
+        first = self.launcher_target()
+        # The Mac was offline while main moved: the client file changed and the stamp is behind.
+        path = self.repo / "scripts" / "git-tools" / "catalog.json"
+        path.write_text('{"tools": ["later"]}\n')
+        self.sha = self.commit("client moved")
+        self.assertEqual(self.run_deploy(), 0)
+        self.assertNotEqual(self.launcher_target(), first)
+        self.assertIn(self.sha, self.launcher_target())
+        receipt = json.loads(
+            (
+                self.share()
+                / "releases"
+                / inst.release_name(self.sha)
+                / "push-release-manifest.json"
+            ).read_text()
+        )
+        self.assertEqual(receipt["source_commit"], self.sha)
+
+    def test_the_managed_unit_does_not_install_when_the_client_did_not_move(self):
+        self.assertEqual(self.run_deploy(), 0)
+        first = self.launcher_target()
+        (self.repo / "notes.md").write_text("unrelated\n")
+        self.commit("unrelated change")
+        self.assertEqual(self.run_deploy(), 0)
+        self.assertEqual(self.launcher_target(), first)
+
+    def test_the_managed_unit_keeps_the_last_good_when_the_smoke_fails(self):
+        # The smoke reads the launcher; a launcher that cannot run is a failed install.
+        (self.repo / "deploy" / "mac" / "installs.toml").write_text(
+            MANIFEST.format(python=sys.executable).replace('"--help"]', '"--help", "--not-a-flag"]')
+        )
+        self.commit("smoke fails")
+        self.assertEqual(self.run_deploy(), 1)
+        self.assertFalse(self.launcher().exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
