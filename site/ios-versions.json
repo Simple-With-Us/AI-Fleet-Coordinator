@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04T09:25:50Z",
+  "updatedAt": "2026-12-05T15:15:14Z",
   "apps": {
     "app.botfleet": {
       "marketingVersion": "1.0.29",
@@ -81,19 +81,19 @@
     },
     "com.socratictrade.ios": {
       "marketingVersion": "0.1.0",
-      "build": "202612040239",
+      "build": "202612050323",
       "appleId": 6815511597,
       "displayName": "Socratic-Trade"
     },
     "com.simplewithus.codecaps.ios": {
       "marketingVersion": "0.1.0",
-      "build": "202612031100",
+      "build": "202612050705",
       "appleId": 6814623846,
       "displayName": "CodeCaps Companion"
     },
     "app.botfleet.ios": {
       "marketingVersion": "0.1.0",
-      "build": "202612040310",
+      "build": "202612050803",
       "appleId": 6820175685,
       "displayName": "BotFleet"
     },
