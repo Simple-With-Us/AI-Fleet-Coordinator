@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-05 16:31 CST · timezone America/Chicago_
+_Generated 2026-12-05 18:03 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-05
 
-*58 PRs merged · 22 issues opened · 30 issues closed*
+*62 PRs merged · 22 issues opened · 31 issues closed*
 
 ### Merged PRs
 
@@ -25,6 +25,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Codex` [#2895](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2895): AFC-959 Isolate Quota Concurrency Tests From OAuth Setup _(by jaywedgeworth22)_
 - **AFC** [#2896](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2896): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#2897](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2897): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#2898](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2898): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2293](https://github.com/Simple-With-Us/BotFleet/pull/2293): BF-2732: Add Native Mac Rooms And Attributed Turns _(by jaywedgeworth22)_
 - **BF** `Codex` [#2317](https://github.com/Simple-With-Us/BotFleet/pull/2317): BF-2749 Recover Native Parity Sweep Fixes _(by jaywedgeworth22)_
 - **BF** `Codex` [#2318](https://github.com/Simple-With-Us/BotFleet/pull/2318): BF-2750 Wait For Linux Harness Readiness _(by jaywedgeworth22)_
@@ -59,13 +60,16 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [#2351](https://github.com/Simple-With-Us/BotFleet/pull/2351): BF-2740 Clarify Mac Import And Dictation Controls _(by jaywedgeworth22)_
 - **BF** `Codex` [#2352](https://github.com/Simple-With-Us/BotFleet/pull/2352): BF-2763 Show The Dispatched Model On Browser Room Replies _(by jaywedgeworth22)_
 - **BF** `Codex` `Muse Assist` [#2353](https://github.com/Simple-With-Us/BotFleet/pull/2353): BF-2764 Restore — And — Replies In Native Mac Rooms _(by jaywedgeworth22)_
+- **BF** `Codex` [#2355](https://github.com/Simple-With-Us/BotFleet/pull/2355): BF-2765 Preserve Exact Companion Delivery And Queue Ownership _(by jaywedgeworth22)_
 - **HH** `Codex` [#446](https://github.com/Simple-With-Us/HogHunter/pull/446): Fix iPhone TestFlight Dashboard Launch Crash (HH-266) _(by jaywedgeworth22)_
 - **HH** `Claude` [#449](https://github.com/Simple-With-Us/HogHunter/pull/449): HH-261: The Older Cleaner Rules Keep Any Repository or SwiftPM Mirror _(by jaywedgeworth22)_
 - **HH** `Claude` [#450](https://github.com/Simple-With-Us/HogHunter/pull/450): HH-262: The Tick Watchdog Posts Its Own Banner When a Tick Wedges in Its Imports _(by jaywedgeworth22)_
 - **HH** `Claude` [#451](https://github.com/Simple-With-Us/HogHunter/pull/451): HH-268: Always Send the Lane Retention to the Doctor _(by jaywedgeworth22)_
 - **HH** `Claude` [#452](https://github.com/Simple-With-Us/HogHunter/pull/452): HH-270: Use the Shipped 3-Day Worktree Retention in the Mac App _(by jaywedgeworth22)_
 - **HH** `Claude` [#453](https://github.com/Simple-With-Us/HogHunter/pull/453): HH-271: Push Seeds Missing Settings and Never Lands a Stale Copy _(by jaywedgeworth22)_
+- **SWU** `Antigravity` [#123](https://github.com/Simple-With-Us/Simple-With-Us/pull/123): AFC-929: bump auto-merge reusable for unattributed-changes approval _(by jaywedgeworth22)_
 - **ST** `Z Code` [#5553](https://github.com/Simple-With-Us/Socratic-Trade/pull/5553): OPS-1150: the RTH drain replays the delivery that carries the runtime change, and proves the deploy landed _(by jaywedgeworth22)_
+- **ST** `Z Code` [#5554](https://github.com/Simple-With-Us/Socratic-Trade/pull/5554): ST-4730: iOS correctness, honest partial data and parity copy _(by jaywedgeworth22)_
 - **ST** `Z Code` [#5555](https://github.com/Simple-With-Us/Socratic-Trade/pull/5555): ST-4729: CI and Docker hygiene - fail guards, shared watch paths, script hygiene _(by jaywedgeworth22)_
 - **ST** `Z Code` [#5557](https://github.com/Simple-With-Us/Socratic-Trade/pull/5557): ST-4724: honest access-denied reasons, named admin tables, public-page polish _(by jaywedgeworth22)_
 - **ST** `Z Code` [#5559](https://github.com/Simple-With-Us/Socratic-Trade/pull/5559): ST-4728: failed broker reads fail loudly instead of lying about orders _(by jaywedgeworth22)_
@@ -104,6 +108,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Z Code` [ST-4725](https://linear.app/simple-with-us/issue/ST-4725/socratictradezc-audit-wave-console-web-fixes): Audit wave: console web fixes
 - **ST** `Z Code` [ST-4728](https://linear.app/simple-with-us/issue/ST-4728/socratictradezc-audit-wave-broker-execution-correctness-fixes): Audit wave: broker execution correctness fixes
 - **ST** `Z Code` [ST-4729](https://linear.app/simple-with-us/issue/ST-4729/socratictradezc-audit-wave-ci-and-docker-hygiene): Audit wave: CI and Docker hygiene
+- **ST** `Z Code` [ST-4730](https://linear.app/simple-with-us/issue/ST-4730/socratictradezc-audit-wave-ios-correctness-and-parity-fixes): Audit wave: iOS correctness and parity fixes
 - **ST** `Z Code` [ST-4731](https://linear.app/simple-with-us/issue/ST-4731/socratictradezc-audit-wave-ci-workflow-hygiene-and-action-pinning): Audit wave: CI workflow hygiene and action pinning
 - **CC** `Antigravity` [CC-249](https://linear.app/simple-with-us/issue/CC-249/fix-scheduled-vendor-reset-mislabeling-and-add-per-platform-reset-push): Fix scheduled Vendor Reset mislabeling and add per-platform reset push controls
 
