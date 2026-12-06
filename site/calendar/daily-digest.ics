@@ -11,11 +11,11 @@ REFRESH-INTERVAL;VALUE=DURATION:PT6H
 X-PUBLISHED-TTL:PT6H
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-05@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261205
 DTEND;VALUE=DATE:20261206
-SUMMARY:Fleet: 62 merged · 22 opened · 31 closed
-DESCRIPTION:62 PRs merged · 22 issues opened · 31 issues closed\n\nMerged
+SUMMARY:Fleet: 73 merged · 22 opened · 32 closed
+DESCRIPTION:73 PRs merged · 22 issues opened · 32 issues closed\n\nMerged
   PRs:\n- [AI-Fleet-Coordinator#2887] chore: record com.socratictrade.ios 0
  .1.0 in the fleet iOS manifest\n- [AI-Fleet-Coordinator#2888] (claude) OPS
  -1169: Never Draft a PR for Merge-Gate Blockers\n- [AI-Fleet-Coordinator#2
@@ -30,97 +30,98 @@ DESCRIPTION:62 PRs merged · 22 issues opened · 31 issues closed\n\nMerged
   fleet iOS versions in the manifest\n- [AI-Fleet-Coordinator#2897] chore: 
  record the fleet iOS versions in the manifest\n- [AI-Fleet-Coordinator#289
  8] chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest\n- 
- [BotFleet#2293] (codex) BF-2732: Add Native Mac Rooms And Attributed Turns
- \n- [BotFleet#2317] (codex) BF-2749 Recover Native Parity Sweep Fixes\n- [
- BotFleet#2318] (codex) BF-2750 Wait For Linux Harness Readiness\n- [BotFle
- et#2319] (codex) BF-2748 Keep The iPhone Composer Responsive\n- [BotFleet#
- 2320] (codex) BF-2751 Serve Verified Native Mac Releases Through Sparkle\n
- - [BotFleet#2322] (codex) BF-2752 Stamp BotFleet TestFlight Builds At Buil
- d Start\n- [BotFleet#2323] (codex) BF-2752 Stamp Native Mac Releases At Ar
- chive Start\n- [BotFleet#2324] (codex) BF-2753 Clarify Desktop Host Switch
- ing And Phone Pairing\n- [BotFleet#2325] (codex) BF-2754 Reduce Native Tra
- nscript Grouping Cost\n- [BotFleet#2326] (codex) BF-2748 Keep The iPhone C
- omposer Responsive In Chat\n- [BotFleet#2327] (codex) BF-2755 Open Exact M
- ac Conversations From Notifications\n- [BotFleet#2328] (codex) BF-2756 Rev
- eal The Exact iPhone Notification Request\n- [BotFleet#2329] (codex) BF-27
- 40 Find Exact Messages In Mac Conversations\n- [BotFleet#2330] (codex) BF-
- 2757 Edit an Untested Desktop Server URL\n- [BotFleet#2331] (codex) BF-275
- 2 Document Apple Build Start Timestamps\n- [BotFleet#2332] (codex) BF-2752
-  Verify the Native Release Draft From Its Create Response\n- [BotFleet#233
- 3] (codex) BF-2740 Keep Mac Room Chats On Their Own Threads\n- [BotFleet#2
- 334] (codex) BF-2759 Restore Conversation Search On Paired iPhones\n- [Bot
- Fleet#2335] (codex) BF-2746 Restore Native Mac History For Paired iPhones\
- n- [BotFleet#2336] (codex) BF-2746 Keep iPhone Push Registration Scoped to
-  Its Pairing\n- [BotFleet#2337] (codex) BF-2758 Recover TestFlight Manifes
- t Publication From Shared Branch Conflicts\n- [BotFleet#2339] (codex) BF-2
- 759 Prepare Owned Native Search Hits With Visible Text\n- [BotFleet#2340] 
- (codex) BF-2760 Correct Current Desktop and Self-Hosted Platform Guidance\
- n- [BotFleet#2341] (codex) BF-2746 Respect Paired Send Capabilities and Pr
- eserve iPhone Drafts\n- [BotFleet#2342] (codex) BF-2746 Bind Native Cancel
- lation to Exact Turn Identity\n- [BotFleet#2344] (codex) BF-2761 Show the 
- Selected Chat Host in the Mac Toolbar\n- [BotFleet#2345] (codex) BF-2762 D
- escribe First Model Output Timing In Chat\n- [BotFleet#2346] (codex) BF-27
- 58 Skip Optional Sheet Sync Without a Home Directory\n- [BotFleet#2347] (c
- odex) BF-2745 Enforce Capability And Admission In Server First Placement\n
-   … +22 more\n\nIssues closed:\n- [AFC-959] (codex) Isolate Linear Quota
-  Concurrency Fixture From OAuth Minting\n- [BF-2748] (codex) iPhone Compos
- er Freezes On The First Keystroke\n- [BF-2749] (codex) Recover The Native 
- Parity Sweep Fixes\n- [BF-2750] (codex) Wait For Linux Harness Readiness B
- efore Reporting A Successful Install\n- [BF-2751] (codex) Serve New Native
-  Mac Releases Through Sparkle\n- [BF-2752] (codex) Use Build-Run Timestamp
- s For BotFleet Apple Releases\n- [BF-2753] (codex) Clarify Desktop Host Sw
- itching And Phone Pairing\n- [BF-2754] (codex) Reduce Native Transcript Gr
- ouping Work\n- [BF-2755] (codex) Open The Exact Mac Conversation From Noti
- fications\n- [BF-2756] (codex) Reveal The Exact Approval Or Question From 
- An iPhone Notification\n- [BF-2757] (codex) Edit an Untested Desktop Serve
- r URL\n- [BF-2758] (codex) Repair BotFleet’s TestFlight Update Manifest\
- n- [BF-2759] (codex) Restore Conversation Search On iPhones Paired To The 
- Native Mac\n- [BF-2760] (codex) Correct Desktop Platform And Update Guidan
- ce After The Native Release\n- [BF-2761] (codex) Show The Selected Chat Ho
- st In The Mac Toolbar\n- [BF-2762] (codex) Show What The First Model Outpu
- t Timing Measures\n- [BF-2763] (codex) Keep Historical Room Reply Model La
- bels Accurate\n- [BF-2764] (codex) Restore Native Room Launches After Per-
- Speaker Isolation\n- [HH-261] (claude) The clean SwiftPM clone proof canno
- t show a clone holds nothing\, so three cleaner rules can delete a local c
- ommit\n- [HH-262] (claude) A tick that wedges in its own imports every tim
- e is only ever reported to the log\n- [HH-266] (codex) Fix iPhone TestFlig
- ht Launch Crash in Dashboard Activity\n- [HH-268] (claude) Lane Retirement
-  and Dependency Cleanup Refuse Every Doctor Report Since the 3-Day Default
-  Shipped\n- [HH-270] (claude) The Mac App Still Treats 7 Days as the Merge
- d-Worktree Retention Default\n- [HH-271] (claude) Settings Push Writes Sta
- le and Default Values Over the Owner's Newer Infisical Settings\n- [ST-472
- 4] (zcode) Audit wave: public\, auth and admin web fixes\n- [ST-4725] (zco
- de) Audit wave: console web fixes\n- [ST-4728] (zcode) Audit wave: broker 
- execution correctness fixes\n- [ST-4729] (zcode) Audit wave: CI and Docker
-  hygiene\n- [ST-4730] (zcode) Audit wave: iOS correctness and parity fixes
- \n- [ST-4731] (zcode) Audit wave: CI workflow hygiene and action pinning\n
-   … +1 more\n\nIssues opened:\n- [AFC-957] (claude) Mac code-main-keeper
- : a stray agent skill file stalled three Code checkouts for days\, and its
-  sweeps now time out\n- [AFC-958] (codex) Reconcile Concurrent iOS Version
-  Manifest Publishes\n- [AFC-959] (codex) Isolate Linear Quota Concurrency 
- Fixture From OAuth Minting\n- [BF-2753] (codex) Clarify Desktop Host Switc
- hing And Phone Pairing\n- [BF-2754] (codex) Reduce Native Transcript Group
- ing Work\n- [BF-2755] (codex) Open The Exact Mac Conversation From Notific
- ations\n- [BF-2756] (codex) Reveal The Exact Approval Or Question From An 
- iPhone Notification\n- [BF-2757] (codex) Edit an Untested Desktop Server U
- RL\n- [BF-2758] (codex) Repair BotFleet’s TestFlight Update Manifest\n- 
- [BF-2759] (codex) Restore Conversation Search On iPhones Paired To The Nat
- ive Mac\n- [BF-2760] (codex) Correct Desktop Platform And Update Guidance 
- After The Native Release\n- [BF-2761] (codex) Show The Selected Chat Host 
- In The Mac Toolbar\n- [BF-2762] (codex) Show What The First Model Output T
- iming Measures\n- [BF-2763] (codex) Keep Historical Room Reply Model Label
- s Accurate\n- [BF-2764] (codex) Restore Native Room Launches After Per-Spe
- aker Isolation\n- [BF-2765] (codex) Reconcile Accepted Companion Sends Aft
- er A Lost Reply\n- [BF-2766] (codex) Open Exact iPhone Transcript Links Wi
- thout Switching The Active Bot Conversation\n- [HH-268] (claude) Lane Reti
- rement and Dependency Cleanup Refuse Every Doctor Report Since the 3-Day D
- efault Shipped\n- [HH-269] (claude) Python Suites Fail Under the Mac's Sys
- tem Python 3.9\, and One Process-Group Test Is Timing-Flaky\n- [HH-270] (c
- laude) The Mac App Still Treats 7 Days as the Merged-Worktree Retention De
- fault\n- [HH-271] (claude) Settings Push Writes Stale and Default Values O
- ver the Owner's Newer Infisical Settings\n- [HH-272] (claude) Settings Win
- dow Edits of the Refresh Interval and Alert Thresholds Never Reach Infisic
- al and Revert at the Next Refresh
+ [AI-Fleet-Coordinator#2899] (ag) AFC-929: bump auto-merge reusable for una
+ ttributed-changes approval\n- [AI-Fleet-Coordinator#2900] chore: record th
+ e fleet iOS versions in the manifest\n- [BotFleet#2293] (codex) BF-2732: A
+ dd Native Mac Rooms And Attributed Turns\n- [BotFleet#2317] (codex) BF-274
+ 9 Recover Native Parity Sweep Fixes\n- [BotFleet#2318] (codex) BF-2750 Wai
+ t For Linux Harness Readiness\n- [BotFleet#2319] (codex) BF-2748 Keep The 
+ iPhone Composer Responsive\n- [BotFleet#2320] (codex) BF-2751 Serve Verifi
+ ed Native Mac Releases Through Sparkle\n- [BotFleet#2322] (codex) BF-2752 
+ Stamp BotFleet TestFlight Builds At Build Start\n- [BotFleet#2323] (codex)
+  BF-2752 Stamp Native Mac Releases At Archive Start\n- [BotFleet#2324] (co
+ dex) BF-2753 Clarify Desktop Host Switching And Phone Pairing\n- [BotFleet
+ #2325] (codex) BF-2754 Reduce Native Transcript Grouping Cost\n- [BotFleet
+ #2326] (codex) BF-2748 Keep The iPhone Composer Responsive In Chat\n- [Bot
+ Fleet#2327] (codex) BF-2755 Open Exact Mac Conversations From Notification
+ s\n- [BotFleet#2328] (codex) BF-2756 Reveal The Exact iPhone Notification 
+ Request\n- [BotFleet#2329] (codex) BF-2740 Find Exact Messages In Mac Conv
+ ersations\n- [BotFleet#2330] (codex) BF-2757 Edit an Untested Desktop Serv
+ er URL\n- [BotFleet#2331] (codex) BF-2752 Document Apple Build Start Times
+ tamps\n- [BotFleet#2332] (codex) BF-2752 Verify the Native Release Draft F
+ rom Its Create Response\n- [BotFleet#2333] (codex) BF-2740 Keep Mac Room C
+ hats On Their Own Threads\n- [BotFleet#2334] (codex) BF-2759 Restore Conve
+ rsation Search On Paired iPhones\n- [BotFleet#2335] (codex) BF-2746 Restor
+ e Native Mac History For Paired iPhones\n- [BotFleet#2336] (codex) BF-2746
+  Keep iPhone Push Registration Scoped to Its Pairing\n- [BotFleet#2337] (c
+ odex) BF-2758 Recover TestFlight Manifest Publication From Shared Branch C
+ onflicts\n- [BotFleet#2339] (codex) BF-2759 Prepare Owned Native Search Hi
+ ts With Visible Text\n- [BotFleet#2340] (codex) BF-2760 Correct Current De
+ sktop and Self-Hosted Platform Guidance\n- [BotFleet#2341] (codex) BF-2746
+  Respect Paired Send Capabilities and Preserve iPhone Drafts\n- [BotFleet#
+ 2342] (codex) BF-2746 Bind Native Cancellation to Exact Turn Identity\n- [
+ BotFleet#2344] (codex) BF-2761 Show the Selected Chat Host in the Mac Tool
+ bar\n- [BotFleet#2345] (codex) BF-2762 Describe First Model Output Timing 
+ In Chat\n  … +33 more\n\nIssues closed:\n- [AFC-929] (ag) Auto-merge PRs
+  regardless of author/pusher under unattributed-changes ruleset and effect
+ ive review gate\n- [AFC-959] (codex) Isolate Linear Quota Concurrency Fixt
+ ure From OAuth Minting\n- [BF-2748] (codex) iPhone Composer Freezes On The
+  First Keystroke\n- [BF-2749] (codex) Recover The Native Parity Sweep Fixe
+ s\n- [BF-2750] (codex) Wait For Linux Harness Readiness Before Reporting A
+  Successful Install\n- [BF-2751] (codex) Serve New Native Mac Releases Thr
+ ough Sparkle\n- [BF-2752] (codex) Use Build-Run Timestamps For BotFleet Ap
+ ple Releases\n- [BF-2753] (codex) Clarify Desktop Host Switching And Phone
+  Pairing\n- [BF-2754] (codex) Reduce Native Transcript Grouping Work\n- [B
+ F-2755] (codex) Open The Exact Mac Conversation From Notifications\n- [BF-
+ 2756] (codex) Reveal The Exact Approval Or Question From An iPhone Notific
+ ation\n- [BF-2757] (codex) Edit an Untested Desktop Server URL\n- [BF-2758
+ ] (codex) Repair BotFleet’s TestFlight Update Manifest\n- [BF-2759] (cod
+ ex) Restore Conversation Search On iPhones Paired To The Native Mac\n- [BF
+ -2760] (codex) Correct Desktop Platform And Update Guidance After The Nati
+ ve Release\n- [BF-2761] (codex) Show The Selected Chat Host In The Mac Too
+ lbar\n- [BF-2762] (codex) Show What The First Model Output Timing Measures
+ \n- [BF-2763] (codex) Keep Historical Room Reply Model Labels Accurate\n- 
+ [BF-2764] (codex) Restore Native Room Launches After Per-Speaker Isolation
+ \n- [HH-261] (claude) The clean SwiftPM clone proof cannot show a clone ho
+ lds nothing\, so three cleaner rules can delete a local commit\n- [HH-262]
+  (claude) A tick that wedges in its own imports every time is only ever re
+ ported to the log\n- [HH-266] (codex) Fix iPhone TestFlight Launch Crash i
+ n Dashboard Activity\n- [HH-268] (claude) Lane Retirement and Dependency C
+ leanup Refuse Every Doctor Report Since the 3-Day Default Shipped\n- [HH-2
+ 70] (claude) The Mac App Still Treats 7 Days as the Merged-Worktree Retent
+ ion Default\n- [HH-271] (claude) Settings Push Writes Stale and Default Va
+ lues Over the Owner's Newer Infisical Settings\n- [ST-4724] (zcode) Audit 
+ wave: public\, auth and admin web fixes\n- [ST-4725] (zcode) Audit wave: c
+ onsole web fixes\n- [ST-4728] (zcode) Audit wave: broker execution correct
+ ness fixes\n- [ST-4729] (zcode) Audit wave: CI and Docker hygiene\n- [ST-4
+ 730] (zcode) Audit wave: iOS correctness and parity fixes\n  … +2 more\n
+ \nIssues opened:\n- [AFC-957] (claude) Mac code-main-keeper: a stray agent
+  skill file stalled three Code checkouts for days\, and its sweeps now tim
+ e out\n- [AFC-958] (codex) Reconcile Concurrent iOS Version Manifest Publi
+ shes\n- [AFC-959] (codex) Isolate Linear Quota Concurrency Fixture From OA
+ uth Minting\n- [BF-2753] (codex) Clarify Desktop Host Switching And Phone 
+ Pairing\n- [BF-2754] (codex) Reduce Native Transcript Grouping Work\n- [BF
+ -2755] (codex) Open The Exact Mac Conversation From Notifications\n- [BF-2
+ 756] (codex) Reveal The Exact Approval Or Question From An iPhone Notifica
+ tion\n- [BF-2757] (codex) Edit an Untested Desktop Server URL\n- [BF-2758]
+  (codex) Repair BotFleet’s TestFlight Update Manifest\n- [BF-2759] (code
+ x) Restore Conversation Search On iPhones Paired To The Native Mac\n- [BF-
+ 2760] (codex) Correct Desktop Platform And Update Guidance After The Nativ
+ e Release\n- [BF-2761] (codex) Show The Selected Chat Host In The Mac Tool
+ bar\n- [BF-2762] (codex) Show What The First Model Output Timing Measures\
+ n- [BF-2763] (codex) Keep Historical Room Reply Model Labels Accurate\n- [
+ BF-2764] (codex) Restore Native Room Launches After Per-Speaker Isolation\
+ n- [BF-2765] (codex) Reconcile Accepted Companion Sends After A Lost Reply
+ \n- [BF-2766] (codex) Open Exact iPhone Transcript Links Without Switching
+  The Active Bot Conversation\n- [HH-268] (claude) Lane Retirement and Depe
+ ndency Cleanup Refuse Every Doctor Report Since the 3-Day Default Shipped\
+ n- [HH-269] (claude) Python Suites Fail Under the Mac's System Python 3.9\
+ , and One Process-Group Test Is Timing-Flaky\n- [HH-270] (claude) The Mac 
+ App Still Treats 7 Days as the Merged-Worktree Retention Default\n- [HH-27
+ 1] (claude) Settings Push Writes Stale and Default Values Over the Owner's
+  Newer Infisical Settings\n- [HH-272] (claude) Settings Window Edits of th
+ e Refresh Interval and Alert Thresholds Never Reach Infisical and Revert a
+ t the Next Refresh
 URL:https://simple-with-us.github.io/AI-Fleet-Coordinator/#2026-12-05
 CATEGORIES:fleet-daily,agent-activity
 STATUS:CONFIRMED
@@ -128,7 +129,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-04@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261204
 DTEND;VALUE=DATE:20261205
 SUMMARY:Fleet: 65 merged · 30 opened · 21 closed
@@ -251,7 +252,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-03@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261203
 DTEND;VALUE=DATE:20261204
 SUMMARY:Fleet: 78 merged · 18 opened · 18 closed
@@ -377,7 +378,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-02@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261202
 DTEND;VALUE=DATE:20261203
 SUMMARY:Fleet: 108 merged · 50 opened · 357 closed
@@ -539,7 +540,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-01@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261201
 DTEND;VALUE=DATE:20261202
 SUMMARY:Fleet: 79 merged · 21 opened · 17 closed
@@ -651,7 +652,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-30@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261130
 DTEND;VALUE=DATE:20261201
 SUMMARY:Fleet: 61 merged · 19 opened · 17 closed
@@ -777,7 +778,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-29@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261129
 DTEND;VALUE=DATE:20261130
 SUMMARY:Fleet: 67 merged · 17 opened · 11 closed
@@ -894,7 +895,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-28@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261128
 DTEND;VALUE=DATE:20261129
 SUMMARY:Fleet: 47 merged · 6 opened · 6 closed
@@ -978,7 +979,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-27@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261127
 DTEND;VALUE=DATE:20261128
 SUMMARY:Fleet: 96 merged · 22 opened · 24 closed
@@ -1113,7 +1114,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-26@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261126
 DTEND;VALUE=DATE:20261127
 SUMMARY:Fleet: 54 merged · 12 opened · 17 closed
@@ -1215,7 +1216,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-25@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261125
 DTEND;VALUE=DATE:20261126
 SUMMARY:Fleet: 135 merged · 32 opened · 364 closed
@@ -1378,7 +1379,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-24@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261124
 DTEND;VALUE=DATE:20261125
 SUMMARY:Fleet: 82 merged · 31 opened · 36 closed
@@ -1544,7 +1545,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-23@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261123
 DTEND;VALUE=DATE:20261124
 SUMMARY:Fleet: 89 merged · 28 opened · 31 closed
@@ -1705,7 +1706,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-22@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261122
 DTEND;VALUE=DATE:20261123
 SUMMARY:Fleet: 72 merged · 36 opened · 25 closed
@@ -1846,7 +1847,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-21@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261121
 DTEND;VALUE=DATE:20261122
 SUMMARY:Fleet: 114 merged · 32 opened · 29 closed
@@ -1980,7 +1981,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-20@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261120
 DTEND;VALUE=DATE:20261121
 SUMMARY:Fleet: 59 merged · 7 opened · 7 closed
@@ -2062,7 +2063,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-19@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261119
 DTEND;VALUE=DATE:20261120
 SUMMARY:Fleet: 58 merged · 4 opened · 15 closed
@@ -2157,7 +2158,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-18@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261118
 DTEND;VALUE=DATE:20261119
 SUMMARY:Fleet: 83 merged · 25 opened · 14 closed
@@ -2284,7 +2285,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-17@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261117
 DTEND;VALUE=DATE:20261118
 SUMMARY:Fleet: 26 merged · 15 opened · 16 closed
@@ -2371,7 +2372,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-16@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261116
 DTEND;VALUE=DATE:20261117
 SUMMARY:Fleet: 46 merged · 6 opened · 6 closed
@@ -2447,7 +2448,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-15@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261115
 DTEND;VALUE=DATE:20261116
 SUMMARY:Fleet: 69 merged · 21 opened · 66 closed
@@ -2593,7 +2594,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-14@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261114
 DTEND;VALUE=DATE:20261115
 SUMMARY:Fleet: 42 merged · 4 opened · 2 closed
@@ -2661,7 +2662,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-13@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261113
 DTEND;VALUE=DATE:20261114
 SUMMARY:Fleet: 59 merged · 12 opened · 20 closed
@@ -2758,7 +2759,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-12@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261112
 DTEND;VALUE=DATE:20261113
 SUMMARY:Fleet: 169 merged · 25 opened · 125 closed
@@ -2898,7 +2899,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-11@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261111
 DTEND;VALUE=DATE:20261112
 SUMMARY:Fleet: 203 merged · 204 opened · 126 closed
@@ -3046,7 +3047,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-10@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261110
 DTEND;VALUE=DATE:20261111
 SUMMARY:Fleet: 117 merged · 36 opened · 24 closed
@@ -3193,7 +3194,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-09@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261109
 DTEND;VALUE=DATE:20261110
 SUMMARY:Fleet: 100 merged · 35 opened · 26 closed
@@ -3345,7 +3346,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-08@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261108
 DTEND;VALUE=DATE:20261109
 SUMMARY:Fleet: 97 merged · 8 opened · 6 closed
@@ -3438,7 +3439,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-07@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261107
 DTEND;VALUE=DATE:20261108
 SUMMARY:Fleet: 125 merged · 28 opened · 32 closed
@@ -3589,7 +3590,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-06@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261106
 DTEND;VALUE=DATE:20261107
 SUMMARY:Fleet: 92 merged · 10 opened · 11 closed
@@ -3680,7 +3681,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-05@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261105
 DTEND;VALUE=DATE:20261106
 SUMMARY:Fleet: 78 merged · 35 opened · 11 closed
@@ -3809,7 +3810,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-04@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261104
 DTEND;VALUE=DATE:20261105
 SUMMARY:Fleet: 65 merged · 31 opened · 19 closed
@@ -3932,7 +3933,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-03@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261103
 DTEND;VALUE=DATE:20261104
 SUMMARY:Fleet: 152 merged · 72 opened · 45 closed
@@ -4071,7 +4072,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-02@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261102
 DTEND;VALUE=DATE:20261103
 SUMMARY:Fleet: 107 merged · 13 opened · 27 closed
@@ -4192,7 +4193,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-01@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261101
 DTEND;VALUE=DATE:20261102
 SUMMARY:Fleet: 78 merged · 9 opened · 8 closed
@@ -4276,7 +4277,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-31@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261031
 DTEND;VALUE=DATE:20261101
 SUMMARY:Fleet: 49 merged · 11 opened · 12 closed
@@ -4361,7 +4362,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-30@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261030
 DTEND;VALUE=DATE:20261031
 SUMMARY:Fleet: 106 merged · 32 opened · 23 closed
@@ -4488,7 +4489,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-29@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261029
 DTEND;VALUE=DATE:20261030
 SUMMARY:Fleet: 172 merged · 27 opened · 24 closed
@@ -4630,7 +4631,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-28@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261028
 DTEND;VALUE=DATE:20261029
 SUMMARY:Fleet: 101 merged · 2 opened · 6 closed
@@ -4707,7 +4708,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-27@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261027
 DTEND;VALUE=DATE:20261028
 SUMMARY:Fleet: 93 merged · 7 opened · 12 closed
@@ -4798,7 +4799,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-26@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261026
 DTEND;VALUE=DATE:20261027
 SUMMARY:Fleet: 102 merged · 51 opened · 45 closed
@@ -4949,7 +4950,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-25@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261025
 DTEND;VALUE=DATE:20261026
 SUMMARY:Fleet: 67 merged · 53 opened · 51 closed
@@ -5109,7 +5110,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-24@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261024
 DTEND;VALUE=DATE:20261025
 SUMMARY:Fleet: 102 merged · 42 opened · 31 closed
@@ -5272,7 +5273,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-23@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261023
 DTEND;VALUE=DATE:20261024
 SUMMARY:Fleet: 82 merged · 39 opened · 49 closed
@@ -5438,7 +5439,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-22@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261022
 DTEND;VALUE=DATE:20261023
 SUMMARY:Fleet: 70 merged · 36 opened · 13 closed
@@ -5566,7 +5567,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-21@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261021
 DTEND;VALUE=DATE:20261022
 SUMMARY:Fleet: 223 merged · 64 opened · 71 closed
@@ -5714,7 +5715,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-20@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261020
 DTEND;VALUE=DATE:20261021
 SUMMARY:Fleet: 149 merged · 61 opened · 46 closed
@@ -5855,7 +5856,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-19@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261019
 DTEND;VALUE=DATE:20261020
 SUMMARY:Fleet: 168 merged · 122 opened · 40 closed
@@ -6000,7 +6001,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-18@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261018
 DTEND;VALUE=DATE:20261019
 SUMMARY:Fleet: 153 merged · 91 opened · 726 closed
@@ -6180,7 +6181,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-17@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261017
 DTEND;VALUE=DATE:20261018
 SUMMARY:Fleet: 181 merged · 39 opened · 32 closed
@@ -6331,7 +6332,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-16@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261016
 DTEND;VALUE=DATE:20261017
 SUMMARY:Fleet: 100 merged · 36 opened · 31 closed
@@ -6481,7 +6482,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-15@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261015
 DTEND;VALUE=DATE:20261016
 SUMMARY:Fleet: 172 merged · 62 opened · 221 closed
@@ -6628,7 +6629,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-14@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261014
 DTEND;VALUE=DATE:20261015
 SUMMARY:Fleet: 78 merged · 23 opened · 8 closed
@@ -6718,7 +6719,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-13@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261013
 DTEND;VALUE=DATE:20261014
 SUMMARY:Fleet: 111 merged · 22 opened · 4 closed
@@ -6803,7 +6804,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-12@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261012
 DTEND;VALUE=DATE:20261013
 SUMMARY:Fleet: 73 merged · 14 opened · 12 closed
@@ -6890,7 +6891,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-11@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261011
 DTEND;VALUE=DATE:20261012
 SUMMARY:Fleet: 264 merged · 56 opened · 35 closed
@@ -7045,7 +7046,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-10@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261010
 DTEND;VALUE=DATE:20261011
 SUMMARY:Fleet: 111 merged · 131 opened · 3241 closed
@@ -7214,7 +7215,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-09@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261009
 DTEND;VALUE=DATE:20261010
 SUMMARY:Fleet: 185 merged · 241 opened · 72 closed
@@ -7376,7 +7377,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-08@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261008
 DTEND;VALUE=DATE:20261009
 SUMMARY:Fleet: 61 merged · 118 opened · 17 closed
@@ -7527,7 +7528,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-07@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261007
 DTEND;VALUE=DATE:20261008
 SUMMARY:Fleet: 162 merged · 154 opened · 75 closed
@@ -7696,7 +7697,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-06@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261006
 DTEND;VALUE=DATE:20261007
 SUMMARY:Fleet: 40 merged · 111 opened · 15 closed
@@ -7836,7 +7837,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-05@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261005
 DTEND;VALUE=DATE:20261006
 SUMMARY:Fleet: 115 merged · 260 opened · 111 closed
@@ -8002,7 +8003,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-04@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261004
 DTEND;VALUE=DATE:20261005
 SUMMARY:Fleet: 78 merged · 255 opened · 75 closed
@@ -8156,7 +8157,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-03@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261003
 DTEND;VALUE=DATE:20261004
 SUMMARY:Fleet: 59 merged · 151 opened · 58 closed
@@ -8320,7 +8321,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-02@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261002
 DTEND;VALUE=DATE:20261003
 SUMMARY:Fleet: 76 merged · 134 opened · 30 closed
@@ -8503,7 +8504,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-01@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20261001
 DTEND;VALUE=DATE:20261002
 SUMMARY:Fleet: 66 merged · 137 opened · 34 closed
@@ -8678,7 +8679,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-30@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260930
 DTEND;VALUE=DATE:20261001
 SUMMARY:Fleet: 72 merged · 95 opened · 43 closed
@@ -8851,7 +8852,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-29@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260929
 DTEND;VALUE=DATE:20260930
 SUMMARY:Fleet: 25 merged · 63 opened · 10 closed
@@ -8942,7 +8943,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-28@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260928
 DTEND;VALUE=DATE:20260929
 SUMMARY:Fleet: 83 merged · 159 opened · 74 closed
@@ -9110,7 +9111,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-27@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260927
 DTEND;VALUE=DATE:20260928
 SUMMARY:Fleet: 153 merged · 289 opened · 79 closed
@@ -9248,7 +9249,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-26@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260926
 DTEND;VALUE=DATE:20260927
 SUMMARY:Fleet: 75 merged · 114 opened · 37 closed
@@ -9391,7 +9392,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-25@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260925
 DTEND;VALUE=DATE:20260926
 SUMMARY:Fleet: 82 merged · 103 opened · 29 closed
@@ -9566,7 +9567,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-24@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260924
 DTEND;VALUE=DATE:20260925
 SUMMARY:Fleet: 92 merged · 230 opened · 41 closed
@@ -9729,7 +9730,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-23@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260923
 DTEND;VALUE=DATE:20260924
 SUMMARY:Fleet: 23 merged · 283 opened · 243 closed
@@ -9872,7 +9873,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-22@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260922
 DTEND;VALUE=DATE:20260923
 SUMMARY:Fleet: 22 merged · 48 opened · 22 closed
@@ -10003,7 +10004,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-21@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260921
 DTEND;VALUE=DATE:20260922
 SUMMARY:Fleet: 62 merged · 76 opened · 14 closed
@@ -10136,7 +10137,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-20@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260920
 DTEND;VALUE=DATE:20260921
 SUMMARY:Fleet: 38 merged · 99 opened · 36 closed
@@ -10305,7 +10306,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-19@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260919
 DTEND;VALUE=DATE:20260920
 SUMMARY:Fleet: 36 merged · 91 opened · 60 closed
@@ -10496,7 +10497,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-18@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260918
 DTEND;VALUE=DATE:20260919
 SUMMARY:Fleet: 117 merged · 174 opened · 148 closed
@@ -10667,7 +10668,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-17@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260917
 DTEND;VALUE=DATE:20260918
 SUMMARY:Fleet: 50 merged · 59 opened · 42 closed
@@ -10846,7 +10847,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-16@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260916
 DTEND;VALUE=DATE:20260917
 SUMMARY:Fleet: 45 merged · 112 opened · 39 closed
@@ -11031,7 +11032,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-15@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260915
 DTEND;VALUE=DATE:20260916
 SUMMARY:Fleet: 104 merged · 299 opened · 379 closed
@@ -11176,7 +11177,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-14@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260914
 DTEND;VALUE=DATE:20260915
 SUMMARY:Fleet: 17 merged · 15 opened · 14 closed
@@ -11257,7 +11258,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-13@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260913
 DTEND;VALUE=DATE:20260914
 SUMMARY:Fleet: 58 merged · 184 opened · 78 closed
@@ -11412,7 +11413,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-12@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260912
 DTEND;VALUE=DATE:20260913
 SUMMARY:Fleet: 65 merged · 290 opened · 185 closed
@@ -11556,7 +11557,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-11@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260911
 DTEND;VALUE=DATE:20260912
 SUMMARY:Fleet: 15 merged · 59 opened · 61 closed
@@ -11684,7 +11685,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-10@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260910
 DTEND;VALUE=DATE:20260911
 SUMMARY:Fleet: 20 merged · 16 opened · 10 closed
@@ -11759,7 +11760,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-09@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260909
 DTEND;VALUE=DATE:20260910
 SUMMARY:Fleet: 34 merged · 152 opened · 16 closed
@@ -11879,7 +11880,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-08@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260908
 DTEND;VALUE=DATE:20260909
 SUMMARY:Fleet: 43 merged · 100 opened · 27 closed
@@ -12054,7 +12055,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-07@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260907
 DTEND;VALUE=DATE:20260908
 SUMMARY:Fleet: 45 merged · 100 opened · 38 closed
@@ -12217,7 +12218,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-06@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260906
 DTEND;VALUE=DATE:20260907
 SUMMARY:Fleet: 18 merged · 32 opened · 5 closed
@@ -12296,7 +12297,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-05@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260905
 DTEND;VALUE=DATE:20260906
 SUMMARY:Fleet: 30 merged · 34 opened · 21 closed
@@ -12428,7 +12429,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-04@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260904
 DTEND;VALUE=DATE:20260905
 SUMMARY:Fleet: 64 merged · 146 opened · 49 closed
@@ -12592,7 +12593,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-03@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260903
 DTEND;VALUE=DATE:20260904
 SUMMARY:Fleet: 44 merged · 127 opened · 47 closed
@@ -12772,7 +12773,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-02@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260902
 DTEND;VALUE=DATE:20260903
 SUMMARY:Fleet: 82 merged · 91 opened · 55 closed
@@ -12939,7 +12940,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-01@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260901
 DTEND;VALUE=DATE:20260902
 SUMMARY:Fleet: 175 merged · 309 opened · 148 closed
@@ -13087,7 +13088,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-31@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260831
 DTEND;VALUE=DATE:20260901
 SUMMARY:Fleet: 88 merged · 130 opened · 41 closed
@@ -13252,7 +13253,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-30@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260830
 DTEND;VALUE=DATE:20260831
 SUMMARY:Fleet: 11 merged · 24 opened · 16 closed
@@ -13331,7 +13332,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-29@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260829
 DTEND;VALUE=DATE:20260830
 SUMMARY:Fleet: 19 merged · 4 opened · 3 closed
@@ -13380,7 +13381,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-28@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260828
 DTEND;VALUE=DATE:20260829
 SUMMARY:Fleet: 16 merged · 21 opened · 13 closed
@@ -13466,7 +13467,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-27@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260827
 DTEND;VALUE=DATE:20260828
 SUMMARY:Fleet: 28 merged · 69 opened · 46 closed
@@ -13587,7 +13588,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-26@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260826
 DTEND;VALUE=DATE:20260827
 SUMMARY:Fleet: 64 merged · 57 opened · 25 closed
@@ -13735,7 +13736,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-25@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260825
 DTEND;VALUE=DATE:20260826
 SUMMARY:Fleet: 25 merged · 31 opened · 21 closed
@@ -13863,7 +13864,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-24@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260824
 DTEND;VALUE=DATE:20260825
 SUMMARY:Fleet: 112 merged · 46 opened · 19 closed
@@ -13991,7 +13992,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-23@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260823
 DTEND;VALUE=DATE:20260824
 SUMMARY:Fleet: 31 merged · 82 opened · 22 closed
@@ -14108,7 +14109,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-22@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260822
 DTEND;VALUE=DATE:20260823
 SUMMARY:Fleet: 59 merged · 145 opened · 121 closed
@@ -14255,7 +14256,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-21@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260821
 DTEND;VALUE=DATE:20260822
 SUMMARY:Fleet: 170 merged · 199 opened · 96 closed
@@ -14396,7 +14397,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-20@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260820
 DTEND;VALUE=DATE:20260821
 SUMMARY:Fleet: 113 merged · 284 opened · 87 closed
@@ -14567,7 +14568,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-19@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260819
 DTEND;VALUE=DATE:20260820
 SUMMARY:Fleet: 58 merged · 732 opened · 28 closed
@@ -14717,7 +14718,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-18@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260818
 DTEND;VALUE=DATE:20260819
 SUMMARY:Fleet: 42 merged · 110 opened · 91 closed
@@ -14856,7 +14857,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-17@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260817
 DTEND;VALUE=DATE:20260818
 SUMMARY:Fleet: 53 merged · 197 opened · 133 closed
@@ -15012,7 +15013,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-16@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260816
 DTEND;VALUE=DATE:20260817
 SUMMARY:Fleet: 42 merged · 41 opened · 32 closed
@@ -15174,7 +15175,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-15@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260815
 DTEND;VALUE=DATE:20260816
 SUMMARY:Fleet: 37 merged · 46 opened · 37 closed
@@ -15316,7 +15317,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-14@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260814
 DTEND;VALUE=DATE:20260815
 SUMMARY:Fleet: 71 merged · 101 opened · 56 closed
@@ -15474,7 +15475,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-13@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260813
 DTEND;VALUE=DATE:20260814
 SUMMARY:Fleet: 86 merged · 101 opened · 45 closed
@@ -15609,7 +15610,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-12@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260812
 DTEND;VALUE=DATE:20260813
 SUMMARY:Fleet: 110 merged · 77 opened · 45 closed
@@ -15774,7 +15775,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-11@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260811
 DTEND;VALUE=DATE:20260812
 SUMMARY:Fleet: 89 merged · 34 opened · 11 closed
@@ -15904,7 +15905,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-10@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260810
 DTEND;VALUE=DATE:20260811
 SUMMARY:Fleet: 85 merged · 52 opened · 10 closed
@@ -16027,7 +16028,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-09@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260809
 DTEND;VALUE=DATE:20260810
 SUMMARY:Fleet: 29 merged · 25 opened · 9 closed
@@ -16130,7 +16131,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-08@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260808
 DTEND;VALUE=DATE:20260809
 SUMMARY:Fleet: 56 merged · 41 opened · 24 closed
@@ -16275,7 +16276,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-07@AI-Fleet-Coordinator
-DTSTAMP:20261206T000322Z
+DTSTAMP:20261206T013332Z
 DTSTART;VALUE=DATE:20260807
 DTEND;VALUE=DATE:20260808
 SUMMARY:Fleet: 50 merged · 50 opened · 23 closed

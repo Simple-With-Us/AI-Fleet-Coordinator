@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-05 18:03 CST · timezone America/Chicago_
+_Generated 2026-12-05 19:33 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-05
 
-*62 PRs merged · 22 issues opened · 31 issues closed*
+*73 PRs merged · 22 issues opened · 32 issues closed*
 
 ### Merged PRs
 
@@ -26,6 +26,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#2896](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2896): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#2897](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2897): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#2898](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2898): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **AFC** `Antigravity` [#2899](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2899): AFC-929: bump auto-merge reusable for unattributed-changes approval _(by jaywedgeworth22)_
+- **AFC** [#2900](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2900): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2293](https://github.com/Simple-With-Us/BotFleet/pull/2293): BF-2732: Add Native Mac Rooms And Attributed Turns _(by jaywedgeworth22)_
 - **BF** `Codex` [#2317](https://github.com/Simple-With-Us/BotFleet/pull/2317): BF-2749 Recover Native Parity Sweep Fixes _(by jaywedgeworth22)_
 - **BF** `Codex` [#2318](https://github.com/Simple-With-Us/BotFleet/pull/2318): BF-2750 Wait For Linux Harness Readiness _(by jaywedgeworth22)_
@@ -61,12 +63,20 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [#2352](https://github.com/Simple-With-Us/BotFleet/pull/2352): BF-2763 Show The Dispatched Model On Browser Room Replies _(by jaywedgeworth22)_
 - **BF** `Codex` `Muse Assist` [#2353](https://github.com/Simple-With-Us/BotFleet/pull/2353): BF-2764 Restore — And — Replies In Native Mac Rooms _(by jaywedgeworth22)_
 - **BF** `Codex` [#2355](https://github.com/Simple-With-Us/BotFleet/pull/2355): BF-2765 Preserve Exact Companion Delivery And Queue Ownership _(by jaywedgeworth22)_
+- **BF** `Antigravity` [#2356](https://github.com/Simple-With-Us/BotFleet/pull/2356): AFC-929: bump auto-merge reusable for unattributed-changes approval _(by jaywedgeworth22)_
+- **C** `Antigravity` [#376](https://github.com/Simple-With-Us/Clutch/pull/376): AFC-929: bump auto-merge reusable for unattributed-changes approval _(by jaywedgeworth22)_
+- **CL** `Antigravity` [#365](https://github.com/Simple-With-Us/ContactLogo/pull/365): AFC-929: bump auto-merge reusable for unattributed-changes approval _(by jaywedgeworth22)_
+- **DD** `Antigravity` [#622](https://github.com/Simple-With-Us/DealDex/pull/622): AFC-929: bump auto-merge reusable for unattributed-changes approval _(by jaywedgeworth22)_
+- **FL** `Antigravity` [#244](https://github.com/Simple-With-Us/FleetLink/pull/244): AFC-929: bump auto-merge reusable for unattributed-changes approval _(by jaywedgeworth22)_
 - **HH** `Codex` [#446](https://github.com/Simple-With-Us/HogHunter/pull/446): Fix iPhone TestFlight Dashboard Launch Crash (HH-266) _(by jaywedgeworth22)_
 - **HH** `Claude` [#449](https://github.com/Simple-With-Us/HogHunter/pull/449): HH-261: The Older Cleaner Rules Keep Any Repository or SwiftPM Mirror _(by jaywedgeworth22)_
 - **HH** `Claude` [#450](https://github.com/Simple-With-Us/HogHunter/pull/450): HH-262: The Tick Watchdog Posts Its Own Banner When a Tick Wedges in Its Imports _(by jaywedgeworth22)_
 - **HH** `Claude` [#451](https://github.com/Simple-With-Us/HogHunter/pull/451): HH-268: Always Send the Lane Retention to the Doctor _(by jaywedgeworth22)_
 - **HH** `Claude` [#452](https://github.com/Simple-With-Us/HogHunter/pull/452): HH-270: Use the Shipped 3-Day Worktree Retention in the Mac App _(by jaywedgeworth22)_
 - **HH** `Claude` [#453](https://github.com/Simple-With-Us/HogHunter/pull/453): HH-271: Push Seeds Missing Settings and Never Lands a Stale Copy _(by jaywedgeworth22)_
+- **HH** `Antigravity` [#454](https://github.com/Simple-With-Us/HogHunter/pull/454): AFC-929: bump auto-merge reusable for unattributed-changes approval _(by jaywedgeworth22)_
+- **PS** `Antigravity` [#320](https://github.com/Simple-With-Us/Personal-Site/pull/320): AFC-929: bump auto-merge reusable for unattributed-changes approval _(by jaywedgeworth22)_
+- **PS** [#321](https://github.com/Simple-With-Us/Personal-Site/pull/321): chore(deps): bump minimatch from 11.0.9 to 11.0.10 in /site _(by dependabot[bot])_
 - **SWU** `Antigravity` [#123](https://github.com/Simple-With-Us/Simple-With-Us/pull/123): AFC-929: bump auto-merge reusable for unattributed-changes approval _(by jaywedgeworth22)_
 - **ST** `Z Code` [#5553](https://github.com/Simple-With-Us/Socratic-Trade/pull/5553): OPS-1150: the RTH drain replays the delivery that carries the runtime change, and proves the deploy landed _(by jaywedgeworth22)_
 - **ST** `Z Code` [#5554](https://github.com/Simple-With-Us/Socratic-Trade/pull/5554): ST-4730: iOS correctness, honest partial data and parity copy _(by jaywedgeworth22)_
@@ -77,9 +87,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Z Code` [#5561](https://github.com/Simple-With-Us/Socratic-Trade/pull/5561): OPS-1150: the drain keeps a degraded health body and its parser never fails its caller _(by jaywedgeworth22)_
 - **ST** `Z Code` [#5562](https://github.com/Simple-With-Us/Socratic-Trade/pull/5562): ST-4725: the phone console tells the truth about time, failure and reachability _(by jaywedgeworth22)_
 - **CC** `Antigravity` [#584](https://github.com/Simple-With-Us/codecaps/pull/584): CC-249: Fix scheduled Vendor Reset mislabeling and add per-platform reset push controls _(by jaywedgeworth22)_
+- **CC** `Antigravity` [#586](https://github.com/Simple-With-Us/codecaps/pull/586): AFC-929: bump auto-merge reusable for unattributed-changes approval _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **AFC** `Antigravity` [AFC-929](https://linear.app/simple-with-us/issue/AFC-929/auto-merge-prs-regardless-of-authorpusher-under-unattributed-changes): Auto-merge PRs regardless of author/pusher under unattributed-changes ruleset and effective review gate
 - **AFC** `Codex` [AFC-959](https://linear.app/simple-with-us/issue/AFC-959/isolate-linear-quota-concurrency-fixture-from-oauth-minting): Isolate Linear Quota Concurrency Fixture From OAuth Minting
 - **BF** `Codex` [BF-2748](https://linear.app/simple-with-us/issue/BF-2748/iphone-composer-freezes-on-the-first-keystroke): iPhone Composer Freezes On The First Keystroke
 - **BF** `Codex` [BF-2749](https://linear.app/simple-with-us/issue/BF-2749/recover-the-native-parity-sweep-fixes): Recover The Native Parity Sweep Fixes
