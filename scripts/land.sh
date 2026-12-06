@@ -11,7 +11,8 @@
 #   4. Runs tsc, npm test, npm run build — all must pass
 #   5. Allows .github/workflows/ changes when the gh token has the 'workflow' scope; only
 #      blocks them when the scope is missing (then: gh auth refresh -s workflow, or ci-pending/)
-#   6. Pushes the agent branch and opens a PR via gh
+#   6. Pushes the agent branch and opens a PR via gh (does not arm auto-merge;
+#      arm it with gr_wf_automerge_enable after a completed Kody review)
 #
 # Safe to re-run: idempotent.  Re-running after fixing a conflict or test
 # failure picks up where it left off.
@@ -273,12 +274,12 @@ PR_URL="$(gh pr create \
 echo ""
 ok "PR ready: ${PR_URL}"
 
-info "Enabling auto-merge..."
-if gh pr merge "${PR_URL}" --auto --squash >/dev/null 2>&1; then
-  ok "Auto-merge enabled for ${PR_URL}"
-else
-  warn "Failed to enable auto-merge. You may need to merge manually."
-fi
+# Auto-merge is NOT armed here.  `gh` on this host is the owner login, so a
+# a gh auto-merge call from this script arms the PR as the owner, outside the
+# relay audit log and before any Kody review (AFC-954).  Arm it after a
+# completed Kody review on the current head, with the relay tool
+# gr_wf_automerge_enable (identity = your own seat tag, method SQUASH).
+info "Auto-merge left unarmed (arm via gr_wf_automerge_enable after Kody review)."
 
 echo ""
 echo -e "${BOLD}Next steps for reviewer:${RESET}"

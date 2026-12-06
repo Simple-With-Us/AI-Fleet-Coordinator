@@ -50,6 +50,10 @@ NON_PUBLIC_REGISTRY_REPOS = {
         "private legacy repo in maintenance until the FleetLink cutover; its "
         "registry row records no public feed"
     ),
+    "homebrew-tap": (
+        "Homebrew tap holding Cask distribution definitions for the fleet's "
+        "Mac apps; its registry row records no public feed (AFC-883)"
+    ),
 }
 
 HISTORICAL_PUBLIC_REPO_ALIASES = {

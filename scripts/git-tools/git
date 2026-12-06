@@ -825,6 +825,12 @@ def _relay_gate():
     return None
 
 
+# File content is not scanned (Jay's rule, phonemsg-01M8R80NQ7FY1F08F55WSRVKWF: one more wrongful block and
+# the file-content scanner comes out; a regenerated package-lock.json was refused on its npm integrity hashes).
+# Commit messages are still scanned.  Gitleaks in CI is the content control.
+_FILE_CONTENT_SCAN = False
+
+
 def _file_gate(repo: str, path: str, text: str, known: list) -> str | None:
     """Whether this file's content may be written, read the way the relay reads it.
 
@@ -834,6 +840,8 @@ def _file_gate(repo: str, path: str, text: str, known: list) -> str | None:
     publication gate decides when the relay package is importable, and the
     shared scanner's file-aware gate decides otherwise.
     """
+    if not _FILE_CONTENT_SCAN:
+        return None
     scanner = _scanner()
     provider = getattr(scanner, "provider_token_text", None)
     if callable(provider) and provider(text):
@@ -2587,10 +2595,11 @@ def _remote_tree_shas(tools: dict, repo: str, head: str, bearer: str, seat: str,
 # built by a relay tool call as this bot's own GitHub App, and this client holds no GitHub credential.
 #
 # What the verbs allow decides what a push can carry (git-relay/GIT-OBJECT-WRITES.md):
-#   - gr_wf_git_tree_create takes a base tree and regular UTF-8 text files (mode 100644 or 100755), as text or
-#     as the sha of a blob the remote already has, and an entry with delete exactly true drops a path from the
-#     base tree, so a deletion (and with it a rename or a move) is carried.  It carries no binary content, no
-#     symlink and no submodule, so a commit that needs one of those is refused BY NAME before anything is sent.
+#   - gr_wf_git_tree_create takes a base tree and files (mode 100644 or 100755) as UTF-8 text or as the sha of a
+#     blob the remote already has, a symlink (mode 120000, the target as text), a submodule (mode 160000, with
+#     commit_sha) and an entry with delete exactly true drops a path from the base tree, so a deletion (and with
+#     it a rename or a move) is carried.  A binary file is made first with gr_wf_git_blob_create (content_b64)
+#     and then named by sha.  Anything else is refused BY NAME before anything is sent.
 #   - gr_wf_git_commit_create takes a tree, one or two parents and a message.  It takes no author, committer,
 #     date or signature:  GitHub sets them to this bot's App.  So the remote commit ids always differ from the
 #     local ones, and this machine remembers each pair (the replay map) so that a later push continues from them.
@@ -2607,6 +2616,9 @@ PUSH_REF_TOTAL_BYTES = 4 * 1024 * 1024  # all blobs named by sha in one call (MA
 PUSH_TREE_FILES = 20  # files in one call (MAX_FILES)
 PUSH_TREE_WIRE_BYTES = 5 * 1024 * 1024  # serialized text in one call, under the 6 MiB request allowance
 PUSH_MESSAGE_BYTES = 32768
+# A new binary file:  gr_wf_git_blob_create caps content_b64 at 933400 characters in the Worker schema, which is
+# 700050 raw bytes (the relay itself takes 700 KiB).
+PUSH_BINARY_BYTES = 700050
 _PUSH_BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,200}")
 _PUSH_REMOTE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 _PUSH_SHA = re.compile(r"[0-9a-f]{40}")
@@ -2624,12 +2636,15 @@ force, and the default branch is refused.  Each commit keeps its tree, its paren
 order) and its message.  A deletion is carried as an explicit delete entry in the tree verb, and a rename or
 a move is carried as that deletion plus the new file.
 
+What push carries:  text files, binary files (made as a blob with content_b64, then named by sha in the tree
+call), symlinks (mode 120000, the target as text), submodules (mode 160000, the commit sha only) and the
+deletion of any of them.
+
 What push cannot carry.  Every commit is checked first, and one that needs any of these is refused by name
 before anything is written, so a push that cannot finish does not start:
-  - the deletion of a symlink or a submodule (a regular file's deletion is carried)
-  - a binary file, or any file that is not UTF-8 text
-  - a symlink or a submodule;  any mode other than 100644 and 100755
-  - a workflow path (.github/workflows/...)
+  - a binary file over {PUSH_BINARY_BYTES} bytes
+  - a symlink whose target is absolute, has a ".." or an empty part, or is over 1024 bytes
+  - any mode other than 100644, 100755, 120000 and 160000
   - a file over {PUSH_LARGE_TEXT_BYTES} bytes
   - a root commit (one with no parent) and an octopus merge (more than two parents)
   - a commit message that is blank, not UTF-8 or over {PUSH_MESSAGE_BYTES} bytes
@@ -2871,6 +2886,15 @@ def _push_tree_blobs(repo_dir: str, tree: str, cache: dict) -> frozenset:
     return cache[tree]
 
 
+def _symlink_target_ok(target: str) -> bool:
+    """A symlink target the relay carries (workflow_verbs._symlink_target_ok):  relative, inside the repository."""
+    if not 1 <= len(target.encode("utf-8", "replace")) <= 1024:
+        return False
+    if target.startswith("/") or "\x00" in target or "\n" in target or "\\" in target:
+        return False
+    return all(part not in ("", "..") for part in target.split("/"))
+
+
 def _push_tree_files(repo: str, repo_dir: str, base_tree: str, tree: str, remote_blobs, bearer: str) -> tuple[list, list]:
     """What gr_wf_git_tree_create must do to `base_tree` to make `tree`, and every reason it cannot.
 
@@ -2892,39 +2916,39 @@ def _push_tree_files(repo: str, repo_dir: str, base_tree: str, tree: str, remote
         if status == "D":
             # A deletion is explicit in the tree verb (delete exactly true, the path's own mode, no text
             # or sha), never inferred from a file missing here.  The checks mirror the write path below:
-            # only a regular file may be deleted, under a path the relay accepts, and a workflow path
-            # follows the same refusal as a workflow write.
-            if old_mode == "120000":
-                reasons.append(f"{shown} is a symlink (mode 120000);  the relay's tree verb deletes regular files only")
-                continue
-            if old_mode == "160000":
-                reasons.append(f"{shown} is a submodule (mode 160000);  push does not delete submodules")
-                continue
-            if old_mode not in ("100644", "100755"):
-                reasons.append(f"{shown} has mode {old_mode};  the relay's tree verb deletes modes 100644 and 100755 only")
+            # only a regular file may be deleted, under a path the relay accepts.  A workflow path is
+            # carried like any file:  the relay mints workflows:write only when the seat ceiling has it.
+            if old_mode not in ("100644", "100755", "120000", "160000"):
+                reasons.append(f"{shown} has mode {old_mode};  the relay's tree verb deletes modes 100644, 100755, 120000 and 160000 only")
                 continue
             if _PUBLISH_PATH.fullmatch(path) is None:
                 reasons.append(f"{shown} is not a path the relay accepts (letters, digits and . _ / + @ ~ - only)")
                 continue
-            if path in (".github", ".github/workflows") or path.startswith(".github/workflows/"):
-                reasons.append(f"{shown} is a workflow path;  git-object push refuses it (full-file publish uses separate workflow permission checks)")
-                continue
             files.append({"path": path, "mode": old_mode, "delete": True, "size": 0, "wire": 0})
             continue
-        if mode == "120000":
-            reasons.append(f"{shown} is a symlink (mode 120000);  the relay's tree verb takes regular files only")
-            continue
-        if mode == "160000":
-            reasons.append(f"{shown} is a submodule (mode 160000);  push does not send submodules")
-            continue
-        if mode not in ("100644", "100755"):
-            reasons.append(f"{shown} has mode {mode};  the relay's tree verb takes modes 100644 and 100755 only")
+        if mode not in ("100644", "100755", "120000", "160000"):
+            reasons.append(f"{shown} has mode {mode};  the relay's tree verb takes modes 100644, 100755, 120000 and 160000 only")
             continue
         if _PUBLISH_PATH.fullmatch(path) is None:
             reasons.append(f"{shown} is not a path the relay accepts (letters, digits and . _ / + @ ~ - only)")
             continue
-        if path in (".github", ".github/workflows") or path.startswith(".github/workflows/"):
-            reasons.append(f"{shown} is a workflow path;  git-object push refuses it (full-file publish uses separate workflow permission checks)")
+        if mode == "160000":
+            # A submodule is a gitlink:  the commit sha only, no content.
+            files.append({"path": path, "mode": mode, "commit_sha": blob, "size": 0, "wire": 0})
+            continue
+        if mode == "120000":
+            _, data = _local_git(repo_dir, ["cat-file"], operands=("blob", blob))
+            try:
+                target = data.decode("utf-8")
+            except UnicodeDecodeError:
+                target = None
+            if target is None or not _symlink_target_ok(target):
+                reasons.append(
+                    f"{shown} is a symlink whose target the relay does not carry (a relative path inside the "
+                    "repository, no \"..\" part, no empty part, 1 to 1024 bytes of text)"
+                )
+                continue
+            files.append({"path": path, "mode": mode, "text": target, "size": len(data), "wire": len(json.dumps(target)), "blob": blob})
             continue
         _, out = _local_git(repo_dir, ["cat-file", "-s"], operands=(blob,))
         size = int(out.decode("ascii", "replace").strip() or -1)
@@ -2936,16 +2960,26 @@ def _push_tree_files(repo: str, repo_dir: str, base_tree: str, tree: str, remote
                 "(larger files are AFC-623)"
             )
             continue
+        if known:
+            files.append({"path": path, "mode": mode, "sha": blob, "size": size, "wire": 0})
+            continue
         _, data = _local_git(repo_dir, ["cat-file"], operands=("blob", blob))
         try:
             text = data.decode("utf-8")
         except UnicodeDecodeError:
             text = None
         if text is None or "\x00" in text:
-            reasons.append(f"{shown} is a binary file;  the relay's git-data verbs carry UTF-8 text only")
-            continue
-        if known:
-            files.append({"path": path, "mode": mode, "sha": blob, "size": size, "wire": 0})
+            # Binary content travels as a blob made with gr_wf_git_blob_create (content_b64) and is then named
+            # by sha in the tree call.
+            if size > PUSH_BINARY_BYTES:
+                reasons.append(
+                    f"{shown} is a binary file of {size} bytes;  one binary file may be {PUSH_BINARY_BYTES} bytes at most"
+                )
+                continue
+            if bearer and bearer.encode() in data:
+                reasons.append(f"{shown} holds a loaded credential (content not shown);  remove it and push again")
+                continue
+            files.append({"path": path, "mode": mode, "sha": blob, "size": size, "wire": 0, "bin": data})
             continue
         # The same gate the relay's own writers use:  a source expression, a
         # reviewed fixture and an inline `scan:allow` marker are read the same
@@ -3213,7 +3247,7 @@ def _push_step(what: str, fn, paths: list | None = None, ref: str | None = None)
         elif reason == "bad_request_content_too_large":
             cause = f"the relay's size limit refused {where or 'the content'}"
         elif reason in ("bad_request_workflow_path_permission", "bad_request_invalid_files"):
-            cause = f"the relay refused a path or a file among {where or 'the files'} (it takes no workflow file and no credential-shaped path)"
+            cause = f"the relay refused a path or a file among {where or 'the files'} (a workflow path needs this seat's workflows:write ceiling;  a credential-shaped path is never accepted)"
         elif reason == "bad_request_default_branch_protected":
             cause = "the relay refuses to write the default branch"
         elif reason == "fence_mismatch":
@@ -3427,6 +3461,7 @@ def cmd_push(tools: dict, a, bearer: str, seat: str, deadline: float) -> int:
         problems.extend(f"commit {sha[:10]}:  {why}" for why in plan["reasons"])
         remote_trees.add(info["tree"])
         sent_blobs.update(f["blob"] for f in plan["files"] if "text" in f)
+        sent_blobs.update(f["sha"] for f in plan["files"] if "bin" in f)
     if problems:
         sys.stderr.write(f"{prog()}: push refused before anything was sent, the branch was not moved:\n")
         for line in problems:
@@ -3439,8 +3474,8 @@ def cmd_push(tools: dict, a, bearer: str, seat: str, deadline: float) -> int:
     if not order and head == remote_id[tip]:
         print(f"Everything up-to-date:  {where} is at {head}")
         return 0
-    uploads = [f for sha in order for f in plans[sha]["files"] if "text" in f]
-    reused = sum(1 for sha in order for f in plans[sha]["files"] if "sha" in f)
+    uploads = [f for sha in order for f in plans[sha]["files"] if "text" in f or "bin" in f]
+    reused = sum(1 for sha in order for f in plans[sha]["files"] if "sha" in f and "bin" not in f)
     deleted = sum(1 for sha in order for f in plans[sha]["files"] if "delete" in f)
     tree_calls = sum(len(plans[sha]["batches"]) for sha in order)
     if a.dry_run:
@@ -3472,6 +3507,22 @@ def cmd_push(tools: dict, a, bearer: str, seat: str, deadline: float) -> int:
             label = f"commit {sha[:10]}"
             if plan["batches"]:
                 built = plan["base"]
+                for new in (f for files, _large in plan["batches"] for f in files if "bin" in f):
+                    # A binary file is made as a blob first, then named by sha in the tree call.
+                    made_blob = _push_step(
+                        label,
+                        lambda: call(
+                            "gr_wf_git_blob_create",
+                            {"repo": repo, "content_b64": base64.b64encode(new["bin"]).decode("ascii")},
+                        ),
+                        paths=[new["path"]],
+                    )
+                    if _push_result_sha(made_blob, "blob", "sha") != new["sha"]:
+                        die(
+                            f"push stopped at {label}:  BLOB MISMATCH:  the relay made a different blob for a binary "
+                            "file than the local one;  nothing refers to it and the branch was not moved",
+                            EXIT_ERROR,
+                        )
                 for files, large in plan["batches"]:
                     args = {
                         "repo": repo,
@@ -3485,6 +3536,8 @@ def cmd_push(tools: dict, a, bearer: str, seat: str, deadline: float) -> int:
                                     if "text" in f
                                     else {"sha": f["sha"]}
                                     if "sha" in f
+                                    else {"commit_sha": f["commit_sha"]}
+                                    if "commit_sha" in f
                                     else {"delete": True}
                                 ),
                             }
