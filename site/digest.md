@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-07 03:58 CST · timezone America/Chicago_
+_Generated 2026-12-07 11:47 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,18 +11,27 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-07
 
-*10 PRs merged · 0 issues opened · 0 issues closed*
+*19 PRs merged · 0 issues opened · 0 issues closed*
 
 ### Merged PRs
 
 - **AFC** [#2901](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2901): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **AFC** [#2902](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2902): Update non-major dependencies _(by renovate[bot])_
+- **AFC** [#2903](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2903): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2358](https://github.com/Simple-With-Us/BotFleet/pull/2358): [ROB] Add — M4 as a selectable model option _(by jaywedgeworth22)_
 - **C** `MiniMax` [#377](https://github.com/Simple-With-Us/Clutch/pull/377): [ROB] Add — M4 as a selectable model _(by jaywedgeworth22)_
+- **CL** [#368](https://github.com/Simple-With-Us/ContactLogo/pull/368): [CONTACTLOGO-V] Throttle matching stage updates and cache review buckets on ReviewSession _(by sentry[bot])_
+- **CL** [#369](https://github.com/Simple-With-Us/ContactLogo/pull/369): Update non-major dependencies _(by renovate[bot])_
 - **HH** [#457](https://github.com/Simple-With-Us/HogHunter/pull/457): Update golang Docker tag to v1.27 _(by renovate[bot])_
 - **HH** [#458](https://github.com/Simple-With-Us/HogHunter/pull/458): Keep Hog Hunter’s iPhone Mac and Server tabs scoped _(by jaywedgeworth22)_
+- **PS** [#322](https://github.com/Simple-With-Us/Personal-Site/pull/322): chore(deps): update non-major dependencies _(by renovate[bot])_
+- **ST** [#5564](https://github.com/Simple-With-Us/Socratic-Trade/pull/5564): Center the iPhone Stop button and surface Strategy Models on Home _(by jaywedgeworth22)_
 - **ST** [#5565](https://github.com/Simple-With-Us/Socratic-Trade/pull/5565): Repair the Socratic Trade auto-merge workflow reference _(by jaywedgeworth22)_
 - **ST** [#5566](https://github.com/Simple-With-Us/Socratic-Trade/pull/5566): chore(deps): update dependency @playwright/test to v1.65.2 _(by renovate[bot])_
+- **ST** `MiniMax` [#5569](https://github.com/Simple-With-Us/Socratic-Trade/pull/5569): [ROB] Add — M4 as a selectable option _(by jaywedgeworth22)_
+- **ST** [#5570](https://github.com/Simple-With-Us/Socratic-Trade/pull/5570): Update dependency eslint to v10.16.0 _(by renovate[bot])_
+- **ST** [#5571](https://github.com/Simple-With-Us/Socratic-Trade/pull/5571): Update observability _(by renovate[bot])_
+- **ST** `MiniMax` [#5572](https://github.com/Simple-With-Us/Socratic-Trade/pull/5572): Keep — M4 opt-in for default strategy rotation _(by jaywedgeworth22)_
 - **CC** [#588](https://github.com/Simple-With-Us/codecaps/pull/588): [ROB] Dedupe aliased manifest groups in the widget parse so a plan renders once _(by jaywedgeworth22)_
 - **CTS** [#432](https://github.com/Simple-With-Us/congress-trading-shared/pull/432): Update non-major dependencies _(by renovate[bot])_
 
