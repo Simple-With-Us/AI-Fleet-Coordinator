@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-06 15:22 CST · timezone America/Chicago_
+_Generated 2026-12-07 03:35 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -9,12 +9,30 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
 
-## 2026-12-06
+## 2026-12-07
 
-*2 PRs merged · 1 issues opened · 0 issues closed*
+*9 PRs merged · 0 issues opened · 0 issues closed*
 
 ### Merged PRs
 
+- **AFC** [#2901](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2901): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2358](https://github.com/Simple-With-Us/BotFleet/pull/2358): [ROB] Add — M4 as a selectable model option _(by jaywedgeworth22)_
+- **C** `MiniMax` [#377](https://github.com/Simple-With-Us/Clutch/pull/377): [ROB] Add — M4 as a selectable model _(by jaywedgeworth22)_
+- **HH** [#457](https://github.com/Simple-With-Us/HogHunter/pull/457): Update golang Docker tag to v1.27 _(by renovate[bot])_
+- **HH** [#458](https://github.com/Simple-With-Us/HogHunter/pull/458): Keep Hog Hunter’s iPhone Mac and Server tabs scoped _(by jaywedgeworth22)_
+- **ST** [#5565](https://github.com/Simple-With-Us/Socratic-Trade/pull/5565): Repair the Socratic Trade auto-merge workflow reference _(by jaywedgeworth22)_
+- **ST** [#5566](https://github.com/Simple-With-Us/Socratic-Trade/pull/5566): chore(deps): update dependency @playwright/test to v1.65.2 _(by renovate[bot])_
+- **CC** [#588](https://github.com/Simple-With-Us/codecaps/pull/588): [ROB] Dedupe aliased manifest groups in the widget parse so a plan renders once _(by jaywedgeworth22)_
+- **CTS** [#432](https://github.com/Simple-With-Us/congress-trading-shared/pull/432): Update non-major dependencies _(by renovate[bot])_
+
+## 2026-12-06
+
+*4 PRs merged · 1 issues opened · 0 issues closed*
+
+### Merged PRs
+
+- **BF** [#2357](https://github.com/Simple-With-Us/BotFleet/pull/2357): [ROB] Raise the iOS ship cron monitor threshold to 24 missed check-ins _(by jaywedgeworth22)_
+- **DD** [#623](https://github.com/Simple-With-Us/DealDex/pull/623): [ROB] Raise the iOS ship cron monitor threshold to 24 missed check-ins _(by jaywedgeworth22)_
 - **HH** `Instinct` [#456](https://github.com/Simple-With-Us/HogHunter/pull/456): iOS: single connection menu in the top left _(by jaywedgeworth22)_
 - **ST** [#5563](https://github.com/Simple-With-Us/Socratic-Trade/pull/5563): [ROB] Fix gitleaks push range (OPS-993) _(by jaywedgeworth22)_
 
@@ -31446,137 +31464,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Claude` [ST-2243](https://linear.app/simple-with-us/issue/ST-2243/socratictrademonet-prod-event-loop-stalls-during-backfill): Prod event-loop stalls during backfill: instrumentation + loop yields — IN PROGRESS 2026-08-09 ~11:45pm CT (branch monet/sec-worker-e
 - **UM** `Codex` [UM-999](https://linear.app/simple-with-us/issue/UM-999/usage-monitorcodex-codex-cloud-protocol-bootstrap-in-progress-2026-08): Cloud protocol bootstrap — In Progress 2026-08-09
 - **UM** `Grok` [UM-1000](https://linear.app/simple-with-us/issue/UM-1000/grok-mobile-nav-brand-label-always-visible-usage-monitor-in-pr-1063): Mobile nav brand label always visible ("Usage Monitor") — IN PR #1063
-
-## 2026-08-08
-
-*56 PRs merged · 41 issues opened · 24 issues closed*
-
-### Merged PRs
-
-- **CT** [#1516](https://github.com/Simple-With-Us/Congress.Trade/pull/1516): fix(secrets/ios): Infisical aliases + cream AppIcon _(by jaywedgeworth22)_
-- **CT** `Grok` [#1517](https://github.com/Simple-With-Us/Congress.Trade/pull/1517): feat(ui): click politician, trade, or company anywhere _(by jaywedgeworth22)_
-- **CT** `Grok` [#1518](https://github.com/Simple-With-Us/Congress.Trade/pull/1518): fix(logos): reject empty logo.dev bodies and fall through _(by jaywedgeworth22)_
-- **CT** [#1519](https://github.com/Simple-With-Us/Congress.Trade/pull/1519): ci: always enable auto-merge on non-draft PRs _(by jaywedgeworth22)_
-- **CT** [#1520](https://github.com/Simple-With-Us/Congress.Trade/pull/1520): ci: hosted-runner fallback via CT_CI_RUNNER gate (oracle box down) _(by jaywedgeworth22)_
-- **CT** [#1521](https://github.com/Simple-With-Us/Congress.Trade/pull/1521): fix(server): silence CSP and 404 noise from console _(by jaywedgeworth22)_
-- **CT** `Claude` [#1522](https://github.com/Simple-With-Us/Congress.Trade/pull/1522): fix(ios): wire ticker/politician tap-through on Trends rows _(by jaywedgeworth22)_
-- **CT** [#1524](https://github.com/Simple-With-Us/Congress.Trade/pull/1524): fix(deps): bump nanoid — unblocks the repo-wide red Audit gate _(by jaywedgeworth22)_
-- **CT** `Claude` [#1525](https://github.com/Simple-With-Us/Congress.Trade/pull/1525): fix(delivery): server-side asset display-name resolver _(by jaywedgeworth22)_
-- **CT** [#1528](https://github.com/Simple-With-Us/Congress.Trade/pull/1528): fix(members): dedupe split filer identities + party label + perf (#1452, #1454) _(by jaywedgeworth22)_
-- **CT** `Claude` [#1531](https://github.com/Simple-With-Us/Congress.Trade/pull/1531): feat(ui): owner UX work order — toolbar groups, mobile menu, latency placement, click-anywhere _(by jaywedgeworth22)_
-- **CT** [#1532](https://github.com/Simple-With-Us/Congress.Trade/pull/1532): fix(ui): Trends shared filter row parity on desktop (verifier follow-up to #1531) _(by jaywedgeworth22)_
-- **CT** [#1533](https://github.com/Simple-With-Us/Congress.Trade/pull/1533): feat(ui): design convergence — adopt app design language _(by jaywedgeworth22)_
-- **CT** [#1535](https://github.com/Simple-With-Us/Congress.Trade/pull/1535): fix(ui): mobile count-row grid via ID specificity (design-QA follow-up to #1533) + board closeout _(by jaywedgeworth22)_
-- **CT** `Grok` [#1538](https://github.com/Simple-With-Us/Congress.Trade/pull/1538): fix(ios): rename xcodeproj to Congress.Trade.xcodeproj _(by jaywedgeworth22)_
-- **CT** `Claude` [#1540](https://github.com/Simple-With-Us/Congress.Trade/pull/1540): feat(ios): owner punch list #2 — chrome, sort, pages, People tab, menu _(by jaywedgeworth22)_
-- **CT** `Claude` [#1541](https://github.com/Simple-With-Us/Congress.Trade/pull/1541): feat(ui): owner punch list #2 — web chrome + drawers _(by jaywedgeworth22)_
-- **CT** `Grok` [#1544](https://github.com/Simple-With-Us/Congress.Trade/pull/1544): fix(ops): stop sqlite-web crash loop that 502'd congress.trade _(by jaywedgeworth22)_
-- **CT** [#1546](https://github.com/Simple-With-Us/Congress.Trade/pull/1546): chore: congress-trade@1.0.0 package identity _(by jaywedgeworth22)_
-- **CT** `Claude` [#1547](https://github.com/Simple-With-Us/Congress.Trade/pull/1547): feat(ios): multi-select filter menus _(by jaywedgeworth22)_
-- **CT** [#1550](https://github.com/Simple-With-Us/Congress.Trade/pull/1550): docs: off-host backups live (B2 primary + weekly R2 pending token) _(by jaywedgeworth22)_
-- **CT** `Claude` [#1551](https://github.com/Simple-With-Us/Congress.Trade/pull/1551): fix(ui): owner follow-up batch — badge clip P1 + 11 Trends/mobile fixes _(by jaywedgeworth22)_
-- **CT** [#1553](https://github.com/Simple-With-Us/Congress.Trade/pull/1553): feat(auth,billing): Sign in with Apple + StoreKit 2 IAP backend, entitlement Stripe-OR-Apple _(by jaywedgeworth22)_
-- **CT** [#1555](https://github.com/Simple-With-Us/Congress.Trade/pull/1555): docs(effort-log): closeout Apple backend lane _(by jaywedgeworth22)_
-- **CT** [#1557](https://github.com/Simple-With-Us/Congress.Trade/pull/1557): fix(ui): sticky Slowest Filers header + remove dead 60px table gutter _(by jaywedgeworth22)_
-- **CT** `Claude` [#1558](https://github.com/Simple-With-Us/Congress.Trade/pull/1558): feat(ios): Sign in with Apple + StoreKit 2 IAP client _(by jaywedgeworth22)_
-- **CT** [#1560](https://github.com/Simple-With-Us/Congress.Trade/pull/1560): SECURITY: lock down live unverified Apple premium-grant endpoint _(by jaywedgeworth22)_
-- **CT** `Claude` [#1561](https://github.com/Simple-With-Us/Congress.Trade/pull/1561): fix(ios): route Manage Subscription by entitlement source, harden Apple sign-in _(by jaywedgeworth22)_
-- **CT** `Claude` [#1562](https://github.com/Simple-With-Us/Congress.Trade/pull/1562): fix(security): full X.509 path validation for Apple JWS x5c chain _(by jaywedgeworth22)_
-- **CT** `Grok` [#1564](https://github.com/Simple-With-Us/Congress.Trade/pull/1564): feat(ui/ops): trades << < > >> pager + autonomous uptime recovery _(by jaywedgeworth22)_
-- **CT** [#1565](https://github.com/Simple-With-Us/Congress.Trade/pull/1565): docs(ios): TestFlight ship receipt + ASC API-key signing runbook _(by jaywedgeworth22)_
-- **CT** `Claude` [#1566](https://github.com/Simple-With-Us/Congress.Trade/pull/1566): fix(ui): trades count accuracy + stable table layout _(by jaywedgeworth22)_
-- **CT** [#1569](https://github.com/Simple-With-Us/Congress.Trade/pull/1569): fix(feed): name search returned zero for real senators; zero-result totals froze _(by jaywedgeworth22)_
-- **CT** `Grok` [#1570](https://github.com/Simple-With-Us/Congress.Trade/pull/1570): feat(brand): hi-res lockup + transparent web icons; opaque iOS AppIcon _(by jaywedgeworth22)_
-- **CT** [#1573](https://github.com/Simple-With-Us/Congress.Trade/pull/1573): fix(review-queue): make review_queue.resolved=1 an honest signal _(by jaywedgeworth22)_
-- **CT** [#1579](https://github.com/Simple-With-Us/Congress.Trade/pull/1579): fix(ingestion): autonomy fixes so pipeline self-heals without an operator _(by jaywedgeworth22)_
-- **CT** `Grok` [#1581](https://github.com/Simple-With-Us/Congress.Trade/pull/1581): fix(ios): owner AppIcon plate (opaque only) _(by jaywedgeworth22)_
-- **CT** [#1582](https://github.com/Simple-With-Us/Congress.Trade/pull/1582): fix(ingestion): autonomy sweeps + health were blind to the exact backlog they target _(by jaywedgeworth22)_
-- **CT** `Claude` [#1583](https://github.com/Simple-With-Us/Congress.Trade/pull/1583): fix(extraction): OGE 278-T parser for stuck executive-branch filings _(by jaywedgeworth22)_
-- **CT** `Grok` [#1584](https://github.com/Simple-With-Us/Congress.Trade/pull/1584): docs(effort): closeout trades pager + uptime recovery #1564 _(by jaywedgeworth22)_
-- **CT** `Grok` [#1585](https://github.com/Simple-With-Us/Congress.Trade/pull/1585): docs(agents): Apple Notes close-out seat + living updates _(by jaywedgeworth22)_
-- **CT** `Claude` [#1588](https://github.com/Simple-With-Us/Congress.Trade/pull/1588): chore(admin): add read-only /debug-raw-text/:id diagnostic _(by jaywedgeworth22)_
-- **CT** `Claude` [#1589](https://github.com/Simple-With-Us/Congress.Trade/pull/1589): fix(extraction): ogeText must not split merged text on newlines _(by jaywedgeworth22)_
-- **ST** [#2586](https://github.com/Simple-With-Us/Socratic-Trade/pull/2586): fix(settings): rename Phone push channel to ntfy.sh, drop recommended badge _(by jaywedgeworth22)_
-- **ST** [#2587](https://github.com/Simple-With-Us/Socratic-Trade/pull/2587): feat(backup): weekly R2 cold snapshot of prod SQLite (second-provider DR) _(by jaywedgeworth22)_
-- **ST** [#2588](https://github.com/Simple-With-Us/Socratic-Trade/pull/2588): fix(console): real /console/decisions index page (#2556) _(by jaywedgeworth22)_
-- **ST** [#2589](https://github.com/Simple-With-Us/Socratic-Trade/pull/2589): fix(results): data-integrity wave B — sanity-bound inferred transfers, SPY-unavailable state, lot-ledger reconciliation (#2557, #2548) _(by jaywedgeworth22)_
-- **ST** [#2590](https://github.com/Simple-With-Us/Socratic-Trade/pull/2590): fix(feed): route ingest/embed audits to System, fold BUY/TRADE duplicate rows, roll up no-op embed audits (#2553) _(by jaywedgeworth22)_
-- **ST** [#2591](https://github.com/Simple-With-Us/Socratic-Trade/pull/2591): fix(mobile): PWA market session + collapsed receipts; iOS SSE connected indicator (#2559, #2551) _(by jaywedgeworth22)_
-- **ST** [#2594](https://github.com/Simple-With-Us/Socratic-Trade/pull/2594): feat(console): sentence-gap copy rule + Proposals empty-state merge (owner mobile punch list 2026-08-08, items 1-2) _(by jaywedgeworth22)_
-- **ST** [#2595](https://github.com/Simple-With-Us/Socratic-Trade/pull/2595): style(chrome): Run-once glyph = emoji bolt (owner preference 2026-08-08) — chrome button + empty-state inline reference _(by jaywedgeworth22)_
-- **ST** [#2596](https://github.com/Simple-With-Us/Socratic-Trade/pull/2596): feat(rag): monthly Pinecone write-unit breaker — stop paid re-embed churn on exhausted quota _(by jaywedgeworth22)_
-- **UM** [#1057](https://github.com/Simple-With-Us/Usage-Monitor/pull/1057): feat(web): iOS client AppIcon for favicon, nav, and PWA _(by jaywedgeworth22)_
-- **UM** [#1059](https://github.com/Simple-With-Us/Usage-Monitor/pull/1059): ci: always enable auto-merge on non-draft PRs _(by jaywedgeworth22)_
-- **UM** `Grok` [#1060](https://github.com/Simple-With-Us/Usage-Monitor/pull/1060): docs(agents): Apple Notes close-out seat + living updates _(by jaywedgeworth22)_
-- **UM** [#1061](https://github.com/Simple-With-Us/Usage-Monitor/pull/1061): fix(ios): declare no non-exempt encryption for TestFlight _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **CT** [CT-940](https://linear.app/simple-with-us/issue/CT-940/data-duplicate-member-identities-split-trade-history-eg-michael-t): Data: duplicate member identities split trade history (e.g. 'Michael T. McCaul' vs 'Michael McCaul')
-- **CT** [CT-942](https://linear.app/simple-with-us/issue/CT-942/perf-apimembers-takes-6s-people-tab-stuck-on-loading-directory): Perf: /api/members takes ~6s — People tab stuck on 'Loading directory…'
-- **CT** [CT-943](https://linear.app/simple-with-us/issue/CT-943/owner-decision-filing-latency-comparison-widget-placement-copy): Owner decision: Filing Latency Comparison widget placement + copy (currently self-reports 8% win vs Quiver on every public tab)
-- **CT** [CT-944](https://linear.app/simple-with-us/issue/CT-944/mobile-brand-logo-hidden-behind-3-button-theme-toggle-at-375px): Mobile: brand logo hidden behind 3-button theme toggle at 375px; disclaimer auto-expanded eats first screen
-- **CT** `Claude` [CT-981](https://linear.app/simple-with-us/issue/CT-981/2026-08-08t1449z-monet-in-pr-auto-merge-enabled-ios-entity): 2026-08-08T14:49Z — IN PR (auto-merge enabled) — iOS entity
-- **CT** `Claude` [CT-982](https://linear.app/simple-with-us/issue/CT-982/2026-08-08-monet-pr-open-auto-merge-queued-server-side-asset): 2026-08-08 — PR OPEN (auto-merge queued) — Server-side asset
-- **CT** `Claude` [CT-984](https://linear.app/simple-with-us/issue/CT-984/2026-08-08-monet-in-pr-members-directory-dedupe-perf-1452-1454): 2026-08-08 — IN PR — Members directory dedupe + perf (#1452, #1454)
-- **CT** `Claude` [CT-985](https://linear.app/simple-with-us/issue/CT-985/2026-08-08t1629z-monet-in-pr-auto-merge-enabled-design-convergence): 2026-08-08T16:29Z — IN PR (auto-merge enabled) — Design convergence
-- **CT** `Claude` [CT-986](https://linear.app/simple-with-us/issue/CT-986/2026-08-08-monet-completed-owner-ux-work-order-wave-review-issue-fixes): 2026-08-08 — COMPLETED — Owner UX work-order wave + review-issue fixes
-- **CT** `Claude` [CT-995](https://linear.app/simple-with-us/issue/CT-995/2026-08-09-monet-in-pr-apple-backend-sign-in-with-apple-storekit-2): 2026-08-09 — IN PR — Apple backend: Sign in with Apple + StoreKit 2
-- **CT** `Claude` [CT-996](https://linear.app/simple-with-us/issue/CT-996/2026-08-09-monet-merged-162163b2-apple-backend-sign-in-with-apple): 2026-08-09 — MERGED (162163b2) — Apple backend: Sign in with Apple +
-- **CT** `Grok` [CT-1000](https://linear.app/simple-with-us/issue/CT-1000/2026-08-09t0031z-grok-in-progress-trades-pager-autonomous): 2026-08-09T00:31Z — IN PROGRESS — Trades pager <<<> >> + autonomous
-- **ST** [ST-2187](https://linear.app/simple-with-us/issue/ST-2187/p1-shared-package-lockfile-drift-manifest-pins-congress-trading-shared): P1: shared-package lockfile drift — manifest pins congress-trading-shared v2.5.1, lockfile ships 2.5.0 (filingDate member-skill dependency not deployed)
-- **ST** [ST-2188](https://linear.app/simple-with-us/issue/ST-2188/p1-open-lots-ledger-contradicts-live-positions-t-long-91119-vs-actual): P1: open-lots ledger contradicts live positions (T long 91.119 vs actual short −1.881; AXP lot with no position) — tax/wash-sale numbers built on wrong lots
-- **ST** [ST-2189](https://linear.app/simple-with-us/issue/ST-2189/p1-two-short-positions-sit-unmanaged-protection-because): P1: two short positions sit unmanaged (Protection '—') because shortSellingEnabled is off with shorts on the book — needs an attention banner
-- **ST** [ST-2191](https://linear.app/simple-with-us/issue/ST-2191/p1-pwa-proposal-cards-need-the-consoles-collapsed-receipt-treatment): P1: PWA proposal cards need the console's collapsed-receipt treatment (raw [Sizing]/[Risk] wall on mobile)
-- **ST** [ST-2192](https://linear.app/simple-with-us/issue/ST-2192/p2-red-team-critic-failures-are-under-surfaced-show-cause-on-the-chip): P2: Red Team critic failures are under-surfaced — show cause on the chip and track failure rate (4 of 5 pending proposals had no working critic)
-- **ST** [ST-2193](https://linear.app/simple-with-us/issue/ST-2193/p2-activity-feed-signal-to-noise-duplicate-buytrade-rows-per-action): P2: Activity feed signal-to-noise — duplicate BUY/TRADE rows per action, SEC-ingest flood bypasses the System group, per-minute no-op embed audits
-- **ST** [ST-2194](https://linear.app/simple-with-us/issue/ST-2194/p2-cross-surface-run-state-vocabulary-pwa-says-running-while-console): P2: cross-surface run-state vocabulary — PWA says 'Running' while console says 'Paused · market closed' for the same account
-- **ST** [ST-2195](https://linear.app/simple-with-us/issue/ST-2195/p2-alert-center-fatigue-per-condition-mutesnooze-single-provider): P2: alert center fatigue — per-condition mute/snooze + single provider-outage rollup row
-- **ST** [ST-2196](https://linear.app/simple-with-us/issue/ST-2196/p1-home-all-decisions-link-404s-consoledecisions-has-no-index-page): P1: Home 'All Decisions' link 404s — /console/decisions has no index page (verified live)
-- **ST** [ST-2197](https://linear.app/simple-with-us/issue/ST-2197/p1-inflated-account-return-persists-after-2536-phantom-dollar365k): P1: inflated account return persists AFTER #2536 — phantom $36.5k inferred withdrawal + SPY benchmark 0.00% (live repro on build containing the fix)
-- **ST** [ST-2199](https://linear.app/simple-with-us/issue/ST-2199/p2-mobile-streamsession-state-bugs-ios-live-updates-indicator-stays): P2: mobile stream/session state bugs — iOS 'Live updates' indicator stays false on healthy idle stream; PWA Market metric always renders 'Closed' (marketSession type drift)
-- **ST** [ST-2202](https://linear.app/simple-with-us/issue/ST-2202/p2p3-stale-copy-dead-code-polish-batch-fmp-mentions-in-live): P2/P3: stale-copy + dead-code polish batch — FMP mentions in live tooltips/captions, paper-mode vocabulary, Coach/Assistant label, dead event, dark-mode candle colors, misc iOS
-
-### Issues opened
-
-- **CT** [CT-980](https://linear.app/simple-with-us/issue/CT-980/latency-comparison-undercounts-cross-source-matches-methodology): Latency comparison undercounts cross-source matches — methodology redesign (owner request 2026-08-08)
-- **CT** `Claude` [CT-981](https://linear.app/simple-with-us/issue/CT-981/2026-08-08t1449z-monet-in-pr-auto-merge-enabled-ios-entity): 2026-08-08T14:49Z — IN PR (auto-merge enabled) — iOS entity
-- **CT** `Claude` [CT-982](https://linear.app/simple-with-us/issue/CT-982/2026-08-08-monet-pr-open-auto-merge-queued-server-side-asset): 2026-08-08 — PR OPEN (auto-merge queued) — Server-side asset
-- **CT** [CT-983](https://linear.app/simple-with-us/issue/CT-983/design-convergence-web-adopts-the-ios-apps-design-language-one-system): Design convergence: web adopts the iOS app's design language (one system on both)
-- **CT** `Claude` [CT-984](https://linear.app/simple-with-us/issue/CT-984/2026-08-08-monet-in-pr-members-directory-dedupe-perf-1452-1454): 2026-08-08 — IN PR — Members directory dedupe + perf (#1452, #1454)
-- **CT** `Claude` [CT-985](https://linear.app/simple-with-us/issue/CT-985/2026-08-08t1629z-monet-in-pr-auto-merge-enabled-design-convergence): 2026-08-08T16:29Z — IN PR (auto-merge enabled) — Design convergence
-- **CT** `Claude` [CT-986](https://linear.app/simple-with-us/issue/CT-986/2026-08-08-monet-completed-owner-ux-work-order-wave-review-issue-fixes): 2026-08-08 — COMPLETED — Owner UX work-order wave + review-issue fixes
-- **CT** [CT-987](https://linear.app/simple-with-us/issue/CT-987/deploy-brief-no-available-server-downtime-on-every-coolify-container): Deploy: brief 'no available server' downtime on every Coolify container swap
-- **CT** `Grok` [CT-988](https://linear.app/simple-with-us/issue/CT-988/2026-08-08t1855z-grok-in-progress-ios-xcodeproj-brand-rename): 2026-08-08T18:55Z — IN PROGRESS — iOS xcodeproj brand rename
-- **CT** `Claude` [CT-989](https://linear.app/simple-with-us/issue/CT-989/2026-08-09-monet-in-pr-web-punch-list-2-web-chrome-drawers-lanes): 2026-08-09 — IN PR — Web punch list #2 — web chrome + drawers (Lanes
-- **CT** `Claude` [CT-990](https://linear.app/simple-with-us/issue/CT-990/2026-08-09-monet-in-pr-auto-merge-enabled-ios-punch-list-lane-i1i2): 2026-08-09 — IN PR (auto-merge enabled) — iOS punch list lane I1+I2
-- **CT** `Grok` [CT-991](https://linear.app/simple-with-us/issue/CT-991/2026-08-08t2040z-grok-in-pr-root-cause-empty-sqlitewebpassword): 2026-08-08T20:40Z — IN PR — Root cause: empty SQLITEWEBPASSWORD →
-- **CT** `Claude` [CT-992](https://linear.app/simple-with-us/issue/CT-992/2026-08-09-monet-in-pr-auto-merge-enabled-ios-multi-select-filter): 2026-08-09 — IN PR (auto-merge enabled) — iOS multi-select filter pills
-- **CT** [CT-993](https://linear.app/simple-with-us/issue/CT-993/ios-pre-existing-testsettradetypesendstypequeryparam-mock-race-flaky): iOS: pre-existing testSetTradeTypeSendsTypeQueryParam mock race (flaky on main)
-- **CT** `Claude` [CT-994](https://linear.app/simple-with-us/issue/CT-994/2026-08-09-monet-in-pr-auto-merge-enabled-web-owner-follow-up-batch-2): 2026-08-09 — IN PR (auto-merge enabled) — Web owner follow-up batch #2
-- **CT** `Claude` [CT-995](https://linear.app/simple-with-us/issue/CT-995/2026-08-09-monet-in-pr-apple-backend-sign-in-with-apple-storekit-2): 2026-08-09 — IN PR — Apple backend: Sign in with Apple + StoreKit 2
-- **CT** `Claude` [CT-996](https://linear.app/simple-with-us/issue/CT-996/2026-08-09-monet-merged-162163b2-apple-backend-sign-in-with-apple): 2026-08-09 — MERGED (162163b2) — Apple backend: Sign in with Apple +
-- **CT** `Claude` [CT-997](https://linear.app/simple-with-us/issue/CT-997/2026-08-09-monet-in-pr-auto-merge-enabled-ios-sign-in-with-apple): 2026-08-09 — IN PR (auto-merge enabled) — iOS Sign in with Apple +
-- **CT** `Claude` [CT-998](https://linear.app/simple-with-us/issue/CT-998/2026-08-09-monet-in-pr-auto-merge-enabled-security-apple-jws-x5c-full): 2026-08-09 — IN PR (auto-merge enabled) — SECURITY: Apple JWS x5c full
-- **CT** `Claude` [CT-999](https://linear.app/simple-with-us/issue/CT-999/2026-08-09-monet-in-pr-auto-merge-enabled-trades-tab-count-accuracy-3): 2026-08-09 — IN PR (auto-merge enabled) — Trades-tab count accuracy (3
-- **CT** `Grok` [CT-1000](https://linear.app/simple-with-us/issue/CT-1000/2026-08-09t0031z-grok-in-progress-trades-pager-autonomous): 2026-08-09T00:31Z — IN PROGRESS — Trades pager <<<> >> + autonomous
-- **CT** `Grok` [CT-1001](https://linear.app/simple-with-us/issue/CT-1001/2026-08-09t0357z-grok-in-progress-hi-res-brand-lockup-white-letter): 2026-08-09T03:57Z — IN PROGRESS — Hi-res brand lockup + white-letter dark mode
-- **CT** `Grok` [CT-1002](https://linear.app/simple-with-us/issue/CT-1002/2026-08-09t0357z-grok-in-progress-hi-res-brand-lockup-white-letter): 2026-08-09T03:57Z — IN PROGRESS — Hi-res brand lockup + white-letter
-- **CT** [CT-1003](https://linear.app/simple-with-us/issue/CT-1003/one-time-backfill-reconcile-547-filings-rows-desynced-from-resolved): One-time backfill: reconcile 547 filings rows desynced from resolved review_queue state
-- **CT** [CT-1004](https://linear.app/simple-with-us/issue/CT-1004/scanned-pdf-corpus-needs-visionocr-extraction-deliberately-out-of): scanned_pdf corpus needs vision/OCR extraction — deliberately out of scope for the deterministic autonomy fix
-- **CT** `Grok` [CT-1005](https://linear.app/simple-with-us/issue/CT-1005/data-hygiene-delete-manual-test-probe-row-s-grok-probe-should-not): Data hygiene: delete manual test-probe row S — should-not-exist-zzzz from prod filings
-- **CT** [CT-1006](https://linear.app/simple-with-us/issue/CT-1006/check-whether-the-house-bulk-fd-zip-fetch-is-degraded-186-persisted): Check whether the House bulk FD ZIP fetch is degraded (186 persisted rows stuck filed_date-NULL past catch-up window)
-- **CT** `Claude` [CT-1007](https://linear.app/simple-with-us/issue/CT-1007/2026-08-09-monet-in-pr-auto-merge-enabled-review-queue-false-all-done): 2026-08-09 — IN PR (auto-merge enabled) — Review-queue false "all done"
-- **CT** `Claude` [CT-1008](https://linear.app/simple-with-us/issue/CT-1008/2026-08-09-monet-in-pr-auto-merge-enabled-ingestion-pipeline-autonomy): 2026-08-09 — IN PR (auto-merge enabled) — Ingestion pipeline autonomy
-- **CT** `Claude` [CT-1009](https://linear.app/simple-with-us/issue/CT-1009/2026-08-09-monet-in-pr-auto-merge-enabled-lane-2-deterministic-only): 2026-08-09 — IN PR (auto-merge enabled) — Lane 2: deterministic-only
-- **CT** `Grok` [CT-1010](https://linear.app/simple-with-us/issue/CT-1010/2026-08-09t0433z-grok-completeddeployed-trades-pager-autonomous-uptime): 2026-08-09T04:33Z — COMPLETED/DEPLOYED — Trades pager + autonomous uptime recovery (#1564)
-- **CT** `Grok` [CT-1011](https://linear.app/simple-with-us/issue/CT-1011/2026-08-09t0433z-grok-completeddeployed-trades-pager-autonomous): 2026-08-09T04:33Z — COMPLETED/DEPLOYED — Trades pager + autonomous
-- **ST** `Claude` [ST-2225](https://linear.app/simple-with-us/issue/ST-2225/socratictrademonet-review-fix-wave-c-feedalertscritic-locally): Review-fix wave C: feed/alerts/critic — LOCALLY COMMITTED / IN PR 2026-08-08 (branch monet/review-fixes-c, isolated worktree)
-- **ST** `Claude` [ST-2226](https://linear.app/simple-with-us/issue/ST-2226/socratictrademonet-review-fix-wave-b-data-integrity-2557-phantom): Review-fix wave B "data integrity" (#2557 phantom inferred transfers + SPY-unavailable state; #2548 lot-ledger vs positions) — IN PR
-- **ST** `Claude` [ST-2227](https://linear.app/simple-with-us/issue/ST-2227/socratictrademonet-review-fixes-wave-d-mobile-2559-pwa-marketsession): Review-fixes wave D — mobile (#2559 PWA marketSession + iOS SSE indicator, #2551 PWA collapsed receipts) — IN PR 2026-08-08 (branch m
-- **ST** `Claude` [ST-2228](https://linear.app/simple-with-us/issue/ST-2228/socratictrademonet-review-fix-wave-e-owner-mobile-punch-list-iphone): Review-fix wave E: owner mobile punch list (iPhone Safari console) — IN PR 2026-08-08 (branch monet/review-fixes-e, isolated worktree)
-- **ST** `Grok` [ST-2229](https://linear.app/simple-with-us/issue/ST-2229/socratictradegrok-settings-delivery-rename-phone-push-ntfysh-drop): Settings delivery: rename Phone Push → ntfy.sh, drop recommended·free badge — IN PROGRESS 2026-08-08
-- **ST** `Claude` [ST-2230](https://linear.app/simple-with-us/issue/ST-2230/socratictrademonet-weekly-r2-cold-snapshot-second-provider-dr-of-prod): Weekly R2 cold snapshot (second-provider DR of prod SQLite) — LOCALLY COMMITTED / IN PR 2026-08-08 (branch monet/r2-cold-snapshot, la
-- **ST** `Claude` [ST-2231](https://linear.app/simple-with-us/issue/ST-2231/socratictrademonet-review-fixes-wave-a-quick-correctness-copy-batch): Review-fixes wave A: quick correctness + copy batch (#2547 #2549 #2554 #2556 #2562) — IN PR 2026-08-08 (branch monet/review-fixes-a
-- **ST** [ST-2232](https://linear.app/simple-with-us/issue/ST-2232/p2-pwa-delete-account-collapsed-button-has-no-onclick-danger-zone-can): P2: PWA delete-account collapsed button has no onClick — danger zone can never be opened from the UI
-- **ST** [ST-2233](https://linear.app/simple-with-us/issue/ST-2233/p2-strategyts-regenerates-proposalid-between-receipt-emit-and-persist): P2: strategy.ts regenerates proposalId between receipt-emit and persist — orphaned receipts (source fix for the BUY/TRADE feed dup)
