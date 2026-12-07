@@ -32,6 +32,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 GIT = "/usr/bin/git"
@@ -252,19 +253,27 @@ def launcher_runs(launcher: Path) -> dict:
     The managed unit runs the same check as its smoke test.  Running it here means a launcher
     that cannot run never gets a receipt that says it is active, whichever order the engine
     runs the two in.
+
+    The output goes to a scratch file, never to a pipe buffered in memory:  a candidate
+    launcher that writes without stopping would otherwise exhaust memory before
+    STEP_TIMEOUT fires.  Only the last bytes are read back, for the failure message.
     """
     try:
-        result = subprocess.run(
-            [str(launcher), "--help"],
-            capture_output=True,
-            text=True,
-            timeout=STEP_TIMEOUT,
-            check=False,
-        )
+        with tempfile.TemporaryFile() as sink:
+            result = subprocess.run(
+                [str(launcher), "--help"],
+                stdout=sink,
+                stderr=subprocess.STDOUT,
+                timeout=STEP_TIMEOUT,
+                check=False,
+            )
+            sink.seek(0, os.SEEK_END)
+            sink.seek(max(0, sink.tell() - 4096))
+            tail_bytes = sink.read()
     except (OSError, subprocess.SubprocessError) as exc:
         raise Failed(f"the activated launcher could not run: {type(exc).__name__}") from None
     if result.returncode != 0:
-        tail = (result.stderr or result.stdout or "").strip().splitlines()[-1:] or [""]
+        tail = tail_bytes.decode("utf-8", "replace").strip().splitlines()[-1:] or [""]
         raise Failed(f"the activated launcher exited {result.returncode}: {tail[0][:160]}")
     return {"exit": result.returncode}
 
