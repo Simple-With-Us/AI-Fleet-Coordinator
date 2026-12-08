@@ -1710,27 +1710,29 @@ class MacUpdaterTests(HomeCase):
         self.assertEqual((row["state"], row["status"]), ("missing", "FAIL"))
 
 
+FIXTURE_UPDATER = {
+    "app": "FixtureApp",
+    "label": "com.example.fixture-update",
+    "checkout": "apps/fixture-runtime",
+    "pause": ".fixture/update.pause",
+    "badSha": ".fixture/update.bad-sha",
+    "log": "~/apps/logs/fixture-update.log",
+    "untrackedBlocks": False,
+    "modeOnlyClears": True,
+}
+FIXTURE_KEEPER = {
+    "app": "FixtureKept",
+    "label": "com.example.fixture-keeper",
+    "repo": "FixtureRepo",
+    "log": "~/apps/logs/fixture-keeper.log",
+    "untrackedBlocks": True,
+}
+
+
 class AppDeploymentTests(HomeCase):
     """AFC-968:  a paused, failing or skipping app updater on the Mac is a row, and it turns red."""
 
     LOADED = "gui/501/x = {\n\tstate = not running\n\truns = 9\n\tlast exit code = 0\n}\n"
-    UPDATER = {
-        "app": "FixtureApp",
-        "label": "com.example.fixture-update",
-        "checkout": "apps/fixture-runtime",
-        "pause": ".fixture/update.pause",
-        "badSha": ".fixture/update.bad-sha",
-        "log": "~/apps/logs/fixture-update.log",
-        "untrackedBlocks": False,
-        "modeOnlyClears": True,
-    }
-    KEEPER = {
-        "app": "FixtureKept",
-        "label": "com.example.fixture-keeper",
-        "repo": "FixtureRepo",
-        "log": "~/apps/logs/fixture-keeper.log",
-        "untrackedBlocks": True,
-    }
 
     def setUp(self):
         super().setUp()
@@ -1751,7 +1753,7 @@ class AppDeploymentTests(HomeCase):
         clock=None,
         repo=None,
     ):
-        spec = spec or self.UPDATER
+        spec = spec or FIXTURE_UPDATER
         runner = fake_runner(
             [
                 (("launchctl", "print"), launchctl or (0, self.LOADED)),
@@ -1823,13 +1825,13 @@ class AppDeploymentTests(HomeCase):
         hog = self.home / "Code/FixtureRepo"
         (hog / ".git").mkdir(parents=True)
         row = self.row(
-            spec=self.KEEPER, repo=hog, listing="?? skills/system/run-workflow/SKILL.md\n"
+            spec=FIXTURE_KEEPER, repo=hog, listing="?? skills/system/run-workflow/SKILL.md\n"
         )
         self.assertEqual(row["status"], "FAIL")
         self.assertIn("1 untracked file blocks the updater", row["reason"])
         self.assertIn("SKILL.md", row["reason"])
         calls = []
-        self.row(spec=self.KEEPER, repo=hog, calls=calls)
+        self.row(spec=FIXTURE_KEEPER, repo=hog, calls=calls)
         status = [c for c in calls if "status" in c]
         self.assertTrue(status and not any("core.fileMode=false" in c for c in status))
 
@@ -1867,8 +1869,31 @@ class AppDeploymentTests(HomeCase):
         self.assertEqual((row["status"], row["state"]), ("WARN", "unknown"))
         self.assertIn("launchctl print failed", row["reason"])
 
+    def test_a_local_ref_never_judges_behind(self):
+        # Kody on #2928:  without a GitHub read, a stale local origin/main is no ground for red.
+        now = 1_800_000_000.0
+        row = self.row(network=False, clock=lambda: now)
+        previous = {"hosts": [{"host": "mac", "checks": [row]}]}
+        row = self.row(network=False, previous=previous, clock=lambda: now + 3 * 3600)
+        self.assertEqual((row["status"], row["state"]), ("WARN", "unknown"))
+        self.assertIn("GitHub was not read", row["reason"])
+        row = self.row(network=False, tracked=" M src/web/server.ts\n")
+        self.assertEqual(row["status"], "WARN")
+
+    def test_as_root_a_user_writable_checkout_is_not_read(self):
+        # Kody on #2928:  the same root gate find_repo applies, before any git runs there.
+        calls = []
+        with (
+            mock.patch.object(doctor.os, "geteuid", return_value=0),
+            mock.patch.object(doctor, "dir_is_root_safe", return_value=False),
+        ):
+            row = self.row(calls=calls)
+        self.assertEqual((row["status"], row["state"]), ("WARN", "unknown"))
+        self.assertIn("not read as root", row["reason"])
+        self.assertFalse([c for c in calls if c and c[0] == "git"])
+
     def test_no_deployment_is_unknown_not_red(self):
-        row = self.row(spec=self.KEEPER, repo=None)
+        row = self.row(spec=FIXTURE_KEEPER, repo=None)
         self.assertEqual((row["status"], row["state"]), ("WARN", "unknown"))
 
 
