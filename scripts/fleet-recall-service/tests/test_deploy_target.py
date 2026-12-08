@@ -14,8 +14,7 @@ import re
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 
@@ -146,7 +145,9 @@ class WrongValueIsRefused(unittest.TestCase):
         return handle.name
 
     def test_an_app_row_is_not_read_as_the_project(self):
-        path = self._write("| Socratic.Trade | `some-other-app-uuid` | https://socratictrade.com |\n")
+        path = self._write(
+            "| Socratic.Trade | `some-other-app-uuid` | https://socratictrade.com |\n"
+        )
         with self.assertRaises(DeployTargetError) as caught:
             resolve_deploy_target(env={}, inventory_paths_arg=[Path(path)])
         self.assertEqual(caught.exception.value, PROJECT_VALUE)

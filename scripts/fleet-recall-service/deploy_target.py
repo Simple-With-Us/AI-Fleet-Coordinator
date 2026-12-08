@@ -36,9 +36,9 @@ import json
 import os
 import re
 import sys
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 ENV_PROJECT_ID = "RECALL_COOLIFY_PROJECT_ID"
 ENV_SERVER_ID = "RECALL_COOLIFY_SERVER_ID"
@@ -118,13 +118,13 @@ def _clean(raw: object) -> str:
     return text
 
 
-def _label_candidates(line: str) -> Dict[str, List[str]]:
+def _label_candidates(line: str) -> dict[str, list[str]]:
     """Read labelled Coolify rows out of one line of an inventory file.
 
     Only a row whose own label cell names the Coolify project or the Coolify
     server counts, so an app row never stands in for either.
     """
-    candidates: Dict[str, List[str]] = {}
+    candidates: dict[str, list[str]] = {}
     cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
     if not cells:
         return candidates
@@ -140,7 +140,7 @@ def _label_candidates(line: str) -> Dict[str, List[str]]:
     return candidates
 
 
-def load_inventory(path: Path) -> Tuple[Dict[str, str], Dict[str, List[str]]]:
+def load_inventory(path: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
     """Read one deployment inventory file.
 
     Returns the explicit key/value pairs and, separately, every labelled row
@@ -158,8 +158,8 @@ def load_inventory(path: Path) -> Tuple[Dict[str, str], Dict[str, List[str]]]:
         values = dict((str(key).strip().lower(), _clean(value)) for key, value in data.items())
         return values, {}
 
-    values: Dict[str, str] = {}
-    labelled: Dict[str, List[str]] = {}
+    values: dict[str, str] = {}
+    labelled: dict[str, list[str]] = {}
     for line in text.splitlines():
         candidate = line.strip()
         if not candidate or candidate.startswith("#"):
@@ -180,7 +180,7 @@ def _first(values: Mapping[str, str], keys: Sequence[str]) -> str:
     return ""
 
 
-def inventory_paths(env: Mapping[str, str], explicit: Optional[Sequence[Path]] = None) -> List[Path]:
+def inventory_paths(env: Mapping[str, str], explicit: Sequence[Path] | None = None) -> list[Path]:
     """The inventory files to read, in order of preference."""
     if explicit is not None:
         return [Path(path).expanduser() for path in explicit]
@@ -190,10 +190,10 @@ def inventory_paths(env: Mapping[str, str], explicit: Optional[Sequence[Path]] =
     return [Path(path).expanduser() for path in DEFAULT_INVENTORY_PATHS]
 
 
-def load_inventories(paths: Sequence[Path]) -> Tuple[Dict[str, str], Dict[str, List[str]]]:
+def load_inventories(paths: Sequence[Path]) -> tuple[dict[str, str], dict[str, list[str]]]:
     """Merge the readable inventory files into explicit values and candidates."""
-    values: Dict[str, str] = {}
-    labelled: Dict[str, List[str]] = {}
+    values: dict[str, str] = {}
+    labelled: dict[str, list[str]] = {}
     for path in paths:
         try:
             file_values, file_labelled = load_inventory(path)
@@ -216,7 +216,7 @@ def _lookup(
     keys: Sequence[str],
     explicit: Mapping[str, str],
     candidates: Sequence[str],
-) -> Tuple[str, List[str]]:
+) -> tuple[str, list[str]]:
     """Find the value for one identifier and the distinct candidates behind it.
 
     Returns an empty value when no source carries it.  More than one candidate
@@ -227,7 +227,7 @@ def _lookup(
     from_keys = _first(explicit, keys)
     if from_keys:
         return from_keys, [from_keys]
-    distinct: List[str] = []
+    distinct: list[str] = []
     for candidate in candidates:
         if candidate and candidate not in distinct:
             distinct.append(candidate)
@@ -237,9 +237,9 @@ def _lookup(
 
 
 def resolve_deploy_target(
-    env: Optional[Mapping[str, str]] = None,
-    inventory_paths_arg: Optional[Sequence[Path]] = None,
-    inventory: Optional[Mapping[str, str]] = None,
+    env: Mapping[str, str] | None = None,
+    inventory_paths_arg: Sequence[Path] | None = None,
+    inventory: Mapping[str, str] | None = None,
 ) -> DeployTarget:
     """Resolve the Coolify project id and the server id.
 
@@ -249,7 +249,7 @@ def resolve_deploy_target(
     """
     environ: Mapping[str, str] = os.environ if env is None else env
 
-    labelled: Dict[str, List[str]] = {}
+    labelled: dict[str, list[str]] = {}
     if inventory is None:
         inventory, labelled = load_inventories(inventory_paths(environ, inventory_paths_arg))
 
@@ -268,7 +268,10 @@ def resolve_deploy_target(
         labelled.get(SERVER_VALUE, []),
     )
 
-    for value, candidates in ((PROJECT_VALUE, project_candidates), (SERVER_VALUE, server_candidates)):
+    for value, candidates in (
+        (PROJECT_VALUE, project_candidates),
+        (SERVER_VALUE, server_candidates),
+    ):
         if len(candidates) > 1:
             raise DeployTargetError(
                 value,
@@ -276,7 +279,7 @@ def resolve_deploy_target(
                 % (len(candidates), ENV_FOR_VALUE[value]),
             )
 
-    missing: List[str] = []
+    missing: list[str] = []
     if not project_id:
         missing.append(PROJECT_VALUE)
     if not server_id:
@@ -290,10 +293,10 @@ def resolve_deploy_target(
     return DeployTarget(project_id=project_id, server_id=server_id)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Print the resolved identifiers for an operator to use in the Coolify UI."""
-    args: List[str] = list(sys.argv[1:] if argv is None else argv)
-    explicit: Optional[List[Path]] = None
+    args: list[str] = list(sys.argv[1:] if argv is None else argv)
+    explicit: list[Path] | None = None
     as_json = False
     index = 0
     while index < len(args):
@@ -320,7 +323,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
 
     if as_json:
-        print(json.dumps({"coolify_project_id": target.project_id, "coolify_server_id": target.server_id}))
+        print(
+            json.dumps(
+                {"coolify_project_id": target.project_id, "coolify_server_id": target.server_id}
+            )
+        )
     else:
         print("coolify_project_id = %s" % target.project_id)
         print("coolify_server_id = %s" % target.server_id)
