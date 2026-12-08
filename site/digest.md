@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-08 01:23 CST · timezone America/Chicago_
+_Generated 2026-12-08 02:43 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,15 +11,24 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-08
 
-*5 PRs merged · 0 issues opened · 0 issues closed*
+*9 PRs merged · 2 issues opened · 0 issues closed*
 
 ### Merged PRs
 
 - **AFC** [#2907](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2907): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **AFC** [#2911](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2911): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#2913](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2913): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **BF** `Codex` [#2321](https://github.com/Simple-With-Us/BotFleet/pull/2321): BF-2746 Restore Native Mac Bot History And Turns On Paired iPhones _(by jaywedgeworth22)_
 - **BF** `Codex` [#2338](https://github.com/Simple-With-Us/BotFleet/pull/2338): BF-2746 Mirror Mac Foreground Activity and Stop the Exact Paired Turn _(by jaywedgeworth22)_
+- **BF** `Codex` [#2343](https://github.com/Simple-With-Us/BotFleet/pull/2343): BF-2745 Recover Native Mac Worker Job Output and Approved-Job Evidence _(by jaywedgeworth22)_
 - **BF** `Codex` [#2350](https://github.com/Simple-With-Us/BotFleet/pull/2350): BF-2746 Keep iPhone Chat History With Its Own Paired Host _(by jaywedgeworth22)_
+- **UM** `Muse Code` [#2136](https://github.com/Simple-With-Us/Usage-Monitor/pull/2136): [ROB] Emit the Untouched 5h Window When — Reports No Usage _(by jaywedgeworth22)_
 - **CC** `Sentry` [#590](https://github.com/Simple-With-Us/codecaps/pull/590): [ROB] Surface the — cli logs in the iOS ship job log _(by jaywedgeworth22)_
+
+### Issues opened
+
+- **AFC** `Antigravity` [AFC-961](https://linear.app/simple-with-us/issue/AFC-961/add-server-botfleet-local-vm-monitoring-and-startstoprestart-controls): Add server BotFleet Local VM monitoring and start/stop/restart controls to Muster
+- **BF** `Antigravity` [BF-2768](https://linear.app/simple-with-us/issue/BF-2768/fix-local-vm-startup-and-linux-perms-compact-model-info-strip-vm): Fix Local VM startup & Linux perms, compact model info strip, VM controls & Mac SSH
 
 ## 2026-12-07
 
