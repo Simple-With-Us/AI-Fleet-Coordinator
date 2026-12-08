@@ -317,9 +317,10 @@ class Interrupted(Base):
         self.assertNotEqual(state.get("activation_performed"), True)
 
     def interrupt(self) -> None:
-        with mock.patch.object(
-            inst, "launcher_runs", side_effect=SystemExit("the run was killed")
-        ), self.assertRaises(SystemExit):
+        with (
+            mock.patch.object(inst, "launcher_runs", side_effect=SystemExit("the run was killed")),
+            self.assertRaises(SystemExit),
+        ):
             inst.activate(self.repo, self.home, None)
         # The activation was killed before the receipt, so the manifest is still the builder's.
         self.assert_not_active()
@@ -440,18 +441,17 @@ class ManagedUnit(Base):
         self.sha = self.commit("a launcher that cannot run")
         # The state an activation killed mid-run leaves behind: the launcher is switched and no
         # receipt was written.
-        with mock.patch.object(
-            inst, "launcher_runs", side_effect=SystemExit("the run was killed")
-        ), self.assertRaises(SystemExit):
+        with (
+            mock.patch.object(inst, "launcher_runs", side_effect=SystemExit("the run was killed")),
+            self.assertRaises(SystemExit),
+        ):
             inst.activate(self.repo, self.home, None)
         stamp = self.share() / ".installed-commit"
         self.assertFalse(stamp.exists())
         # The managed unit now runs the activator against that state.
         self.assertEqual(self.run_deploy(), 1)
         # Nothing says the candidate is active, and no successful stamp was written.
-        manifest = json.loads(
-            (self.release() / "push-release-manifest.json").read_text()
-        )
+        manifest = json.loads((self.release() / "push-release-manifest.json").read_text())
         self.assertNotEqual(manifest.get("state"), "ACTIVE")
         self.assertNotEqual(manifest.get("activation_performed"), True)
         self.assertFalse(stamp.exists())
