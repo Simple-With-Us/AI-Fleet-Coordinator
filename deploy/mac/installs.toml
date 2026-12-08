@@ -74,6 +74,8 @@ id = "simple-git-launcher"
 description = "the standalone simple-git launcher (~/.local/bin/simple-git), its release and its activation receipt"
 watch = ["scripts/simple-git", "scripts/git-tools/git", "scripts/git-tools/catalog.json",
          "scripts/git-tools/export_catalog.py", "scripts/simple_tools/secretscan.py"]
+prepare = ["/opt/homebrew/bin/python3", "-I", "$REPO/scripts/install-simple-git-launcher.py",
+           "--recover", "--home", "$HOME"]
 installer = ["/opt/homebrew/bin/python3", "-I", "$REPO/scripts/install-simple-git-launcher.py",
              "--repo", "$REPO", "--home", "$HOME"]
 expect = ["$HOME/.local/bin/simple-git", "$HOME/.local/share/simple-git/releases"]

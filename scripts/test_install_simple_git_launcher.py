@@ -1,5 +1,6 @@
 """Tests for scripts/install-simple-git-launcher.py: verify before switching, last-good on
-failure, a tool-written receipt, and the managed catch-up after offline time.
+failure, a tool-written receipt, the recovery of an interrupted candidate, and the managed
+catch-up after offline time.
 
 Run:  python3 -m unittest scripts/test_install_simple_git_launcher.py   (from the repo root)
 """
@@ -392,6 +393,50 @@ class Interrupted(Base):
         self.assertFalse(self.launcher().is_symlink())
         self.assertFalse(self.launcher().exists())
 
+    def test_the_recovery_puts_the_launcher_back_on_the_last_good_target(self):
+        previous = self.install_previous()
+        path = self.repo / "scripts/simple-git"
+        path.write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(2)\n")
+        os.chmod(path, 0o755)
+        self.sha = self.commit("a launcher that cannot run")
+        self.interrupt()
+        result = inst.recover(self.home)
+        self.assertEqual(result["status"], "repaired")
+        self.assertEqual(
+            os.path.realpath(self.launcher()), str(previous / "scripts" / "simple-git")
+        )
+
+    def test_the_recovery_removes_the_launcher_when_no_target_was_live(self):
+        path = self.repo / "scripts/simple-git"
+        path.write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(2)\n")
+        os.chmod(path, 0o755)
+        self.sha = self.commit("a launcher that cannot run")
+        self.interrupt()
+        result = inst.recover(self.home)
+        self.assertEqual(result["status"], "repaired")
+        self.assertIsNone(result["target"])
+        self.assertFalse(self.launcher().exists())
+        self.assertFalse(self.launcher().is_symlink())
+
+    def test_the_recovery_leaves_a_candidate_that_runs_alone(self):
+        marker = self.root / "the-launcher-ran"
+        path = self.repo / "scripts/simple-git"
+        path.write_text(
+            "#!/usr/bin/env python3\n"
+            "import pathlib, sys\n"
+            "pathlib.Path(" + repr(str(marker)) + ").write_text('ran')\n"
+            "sys.exit(0 if sys.argv[1:] == ['--help'] else 2)\n"
+        )
+        os.chmod(path, 0o755)
+        self.sha = self.commit("a launcher that leaves a mark")
+        self.interrupt()
+        result = inst.recover(self.home)
+        self.assertEqual(result["status"], "nothing-to-recover")
+        # The candidate is untouched:  the next activation checks it and writes its receipt.
+        self.assertEqual(
+            os.path.realpath(self.launcher()), str(self.release() / "scripts" / "simple-git")
+        )
+
     def test_an_interrupted_candidate_that_runs_is_checked_before_it_gets_a_receipt(self):
         marker = self.root / "the-launcher-ran"
         # The candidate runs, and it leaves a mark, so the test can see that it really ran.
@@ -420,6 +465,7 @@ MANIFEST = """
 id = "simple-git-launcher"
 watch = ["scripts/simple-git", "scripts/git-tools/git", "scripts/git-tools/catalog.json",
          "scripts/git-tools/export_catalog.py", "scripts/simple_tools/secretscan.py"]
+prepare = ["{python}", "$REPO/scripts/install-simple-git-launcher.py", "--recover", "--home", "$HOME"]
 installer = ["{python}", "$REPO/scripts/install-simple-git-launcher.py", "--repo", "$REPO", "--home", "$HOME"]
 expect = ["$HOME/.local/bin/simple-git"]
 backup = ["$HOME/.local/bin/simple-git", "$HOME/.local/share/simple-git/previous-simple-git-target"]
@@ -502,6 +548,34 @@ class ManagedUnit(Base):
         self.assertNotEqual(manifest.get("state"), "ACTIVE")
         self.assertNotEqual(manifest.get("activation_performed"), True)
         self.assertFalse(stamp.exists())
+        # The launcher is gone, the way it was before the interrupted activation:  this was a
+        # first install, so no target was live before it.
+        self.assertFalse(self.launcher().exists())
+        self.assertFalse(self.launcher().is_symlink())
+
+    def test_the_managed_unit_leaves_the_last_good_launcher_after_an_interrupted_candidate(self):
+        # A good release is live first, so there is a target to fall back to.
+        good = self.install_previous()
+        # Then a candidate that matches the commit exactly, but cannot run.
+        path = self.repo / "scripts/simple-git"
+        path.write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(2)\n")
+        os.chmod(path, 0o755)
+        self.sha = self.commit("a launcher that cannot run")
+        # The state an activation killed mid-run leaves behind:  the launcher is switched and no
+        # receipt was written.
+        with (
+            mock.patch.object(inst, "launcher_runs", side_effect=SystemExit("the run was killed")),
+            self.assertRaises(SystemExit),
+        ):
+            inst.activate(self.repo, self.home, None)
+        self.assertEqual(
+            os.path.realpath(self.launcher()), str(self.release() / "scripts" / "simple-git")
+        )
+        # The managed unit now runs the activator against that state.
+        self.assertEqual(self.run_deploy(), 1)
+        # The launcher is back on the target that was live before the interrupted switch, not on
+        # the candidate the rollback snapshot held.
+        self.assertEqual(os.path.realpath(self.launcher()), str(good / "scripts" / "simple-git"))
 
     def test_the_managed_unit_keeps_the_last_good_when_the_smoke_fails(self):
         # The smoke reads the launcher; a launcher that cannot run is a failed install.
