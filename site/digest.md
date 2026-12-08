@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-08 14:57 CST · timezone America/Chicago_
+_Generated 2026-12-08 16:36 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-08
 
-*30 PRs merged · 13 issues opened · 16 issues closed*
+*39 PRs merged · 16 issues opened · 18 issues closed*
 
 ### Merged PRs
 
@@ -24,7 +24,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#2920](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2920): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `MiniMax` [#2921](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2921): AFC-950: prove the runtime content is on main instead of testing shas _(by jaywedgeworth22)_
 - **AFC** `MiniMax` [#2922](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2922): AFC-370: reconcile the managed agent config when the checkout moves _(by jaywedgeworth22)_
+- **AFC** `MiniMax` [#2923](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2923): AFC-876: keep the Coolify identifiers out of the fleet-recall deploy files _(by jaywedgeworth22)_
 - **AFC** [#2924](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2924): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `MiniMax` [#2925](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2925): OPS-1173: refuse a Linear document body shorter than the live body _(by jaywedgeworth22)_
+- **AFC** [#2927](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2927): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2321](https://github.com/Simple-With-Us/BotFleet/pull/2321): BF-2746 Restore Native Mac Bot History And Turns On Paired iPhones _(by jaywedgeworth22)_
 - **BF** `Codex` [#2338](https://github.com/Simple-With-Us/BotFleet/pull/2338): BF-2746 Mirror Mac Foreground Activity and Stop the Exact Paired Turn _(by jaywedgeworth22)_
 - **BF** `Codex` [#2343](https://github.com/Simple-With-Us/BotFleet/pull/2343): BF-2745 Recover Native Mac Worker Job Output and Approved-Job Evidence _(by jaywedgeworth22)_
@@ -33,10 +36,15 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `MiniMax` [#2364](https://github.com/Simple-With-Us/BotFleet/pull/2364): BF-2769: Give The Native Mac App Its Message Actions _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2366](https://github.com/Simple-With-Us/BotFleet/pull/2366): BF-2769: Give The Mac Bot Editor Its Model Settings _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2367](https://github.com/Simple-With-Us/BotFleet/pull/2367): BF-2769: Record The Upstream Review Through v0.1.199 _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2370](https://github.com/Simple-With-Us/BotFleet/pull/2370): BF-2769: Let The Native Mac App Carry Files And Play A Reply _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2371](https://github.com/Simple-With-Us/BotFleet/pull/2371): BF-2769: Record The Ports That Landed _(by jaywedgeworth22)_
 - **C** `MiniMax` [#379](https://github.com/Simple-With-Us/Clutch/pull/379): G7: delete the dead dock-app AppKit _(by jaywedgeworth22)_
 - **C** `MiniMax` [#380](https://github.com/Simple-With-Us/Clutch/pull/380): I5: prove no status is colour alone and lock it with a test _(by jaywedgeworth22)_
 - **C** `MiniMax` [#381](https://github.com/Simple-With-Us/Clutch/pull/381): I5: mark the catalog entry landed _(by jaywedgeworth22)_
+- **C** `MiniMax` [#382](https://github.com/Simple-With-Us/Clutch/pull/382): G7: name the native app's WebKit use correctly in the updater comment _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3222](https://github.com/Simple-With-Us/Congress.Trade/pull/3222): docs: list docs2md as a candidate document-reading provider _(by jaywedgeworth22)_
+- **CT** `Sentry` [#3223](https://github.com/Simple-With-Us/Congress.Trade/pull/3223): [ROB] Pin — cli to v3 in the ship script _(by jaywedgeworth22)_
+- **DD** `Sentry` [#625](https://github.com/Simple-With-Us/DealDex/pull/625): [ROB] Pin — cli to v3 in the ship script _(by jaywedgeworth22)_
 - **SWU** `ChatGPT` [#124](https://github.com/Simple-With-Us/Simple-With-Us/pull/124): [SWU] Refresh app descriptions and screenshots _(by jaywedgeworth22)_
 - **UM** `Muse Code` [#2136](https://github.com/Simple-With-Us/Usage-Monitor/pull/2136): [ROB] Emit the Untouched 5h Window When — Reports No Usage _(by jaywedgeworth22)_
 - **UM** `Muse Assist` [#2137](https://github.com/Simple-With-Us/Usage-Monitor/pull/2137): [ROB] Confirm Unchanged — Windows So They Stay Fresh Without Re-Posting _(by jaywedgeworth22)_
@@ -45,12 +53,14 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CC** `Sentry` [#590](https://github.com/Simple-With-Us/codecaps/pull/590): [ROB] Surface the — cli logs in the iOS ship job log _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#591](https://github.com/Simple-With-Us/codecaps/pull/591): CC-250: Align iPhone app and widget quota rows _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#592](https://github.com/Simple-With-Us/codecaps/pull/592): CC-251: Retain visible Mac provider marks _(by jaywedgeworth22)_
+- **CC** `ChatGPT` `Muse Assist` [#593](https://github.com/Simple-With-Us/codecaps/pull/593): CC-237: honor confirmed — readings on iPhone _(by jaywedgeworth22)_
 
 ### Issues closed
 
 - **AFC** `Cursor` [AFC-370](https://linear.app/simple-with-us/issue/AFC-370/fleet-gitops-g2-agent-configs-skills-rules-blocks-hooks-mcp-reconciled): GitOps G2: Agent configs (skills, rules blocks, hooks, MCP) reconciled on every host from main
 - **AFC** `MiniMax` [AFC-850](https://linear.app/simple-with-us/issue/AFC-850/ledger-row-mm-nov-18-2026-pushing-the-afc-847-branch-fell-back-to-gh): Ledger row ( Nov 18, 2026): pushing the AFC-847 branch fell back to gh, because the relay's tree verb refuses a file over 100,000 bytes
 - **AFC** `MiniMax` [AFC-853](https://linear.app/simple-with-us/issue/AFC-853/ledger-row-mm-nov-19-2026-reading-pr-2308s-check-runs-fell-back-to-gh): Ledger row ( Nov 19, 2026): reading PR #2308's check runs fell back to gh, because the relay's workflow verbs answer an empty census for every head
+- **AFC** `MiniMax` [AFC-876](https://linear.app/simple-with-us/issue/AFC-876/mm-oo3s-afc-the-pre-existing-on-main-findings-from-the-retirement): The pre-existing-on-main findings from the retirement review
 - **AFC** `MiniMax` [AFC-917](https://linear.app/simple-with-us/issue/AFC-917/mm-tt1m-afc-the-relays-policy-writer-keeps-the-replaced-files-owner-so): The relay's policy writer keeps the replaced file's owner, so a root-run write leaves the relay unable to read its own policy
 - **AFC** `MiniMax` [AFC-918](https://linear.app/simple-with-us/issue/AFC-918/mm-tt1m-afc-the-servers-code-mirror-skips-four-trees-that-carry): The server's Code mirror skips four trees that carry another seat's local work, so three of them fall behind origin/main
 - **AFC** `MiniMax` [AFC-919](https://linear.app/simple-with-us/issue/AFC-919/mm-tt1m-afc-the-operators-zulip-to-linear-mirror-copies-a-post-as-it): The Operator's Zulip-to-Linear mirror copies a post as it was when it was sent, so a repaired header stays wrong in the mirrored comment
@@ -62,6 +72,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `MiniMax` [C-145](https://linear.app/simple-with-us/issue/C-145/zcode-acp-launcher-test-assumes-zcode-acp-server-is-absent-from-the): zcode-acp launcher test assumes zcode-acp-server is absent from the host
 - **SWU** `ChatGPT` [SWU-24](https://linear.app/simple-with-us/issue/SWU-24/refresh-simple-with-us-app-descriptions-and-outdated-screenshots): Refresh Simple With Us app descriptions and outdated screenshots
 - **UM** `MiniMax` `Codex` [UM-1692](https://linear.app/simple-with-us/issue/UM-1692/mm-give-the-macs-codex-collector-a-per-consumer-scoped-grant-and-an): Give the Mac's — collector a per-consumer scoped grant and an injector profile, so it stops depending on the shared automation identity
+- **CC** `Codex` [CC-237](https://linear.app/simple-with-us/issue/CC-237/unify-shared-pool-speed-indicators-and-compact-iphone-quota-meters): Unify Shared-Pool Speed Indicators And Compact iPhone Quota Meters
 - **CC** `Muse Assist` `ChatGPT` [CC-250](https://linear.app/simple-with-us/issue/CC-250/match-iphone-quota-app-and-widget-rows-align-muse-assist-extra): Match iPhone quota app and widget rows, align — Extra
 - **CC** `ChatGPT` [CC-251](https://linear.app/simple-with-us/issue/CC-251/restore-provider-marks-in-mac-glance-and-pip): Restore provider marks in Mac Glance and PiP
 
@@ -74,8 +85,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `MiniMax` [AFC-965](https://linear.app/simple-with-us/issue/AFC-965/the-macs-checkout-mover-runs-a-stale-copy-of-code-main-syncpy-so-a-fix): The Mac's checkout mover runs a stale copy of code_main_sync.py, so a fix to it never reaches the Mac
 - **AFC** `MiniMax` [AFC-966](https://linear.app/simple-with-us/issue/AFC-966/private-host-addresses-are-committed-in-eleven-files-including-the): Private host addresses are committed in eleven files, including the fleet-recall deploy example
 - **AFC** `MiniMax` [AFC-967](https://linear.app/simple-with-us/issue/AFC-967/two-of-the-five-retirement-review-findings-on-main-still-have-no-issue): Two of the five retirement-review findings on main still have no issue of their own
+- **AFC** [AFC-968](https://linear.app/simple-with-us/issue/AFC-968/the-fleet-doctor-never-looks-at-the-macs-app-updaters-so-a-paused-or): The fleet doctor never looks at the Mac's app updaters, so a paused or skipping updater reads as all clear
 - **BF** `Antigravity` [BF-2768](https://linear.app/simple-with-us/issue/BF-2768/fix-local-vm-startup-and-linux-perms-compact-model-info-strip-vm): Fix Local VM startup & Linux perms, compact model info strip, VM controls & Mac SSH
 - **BF** `MiniMax` [BF-2769](https://linear.app/simple-with-us/issue/BF-2769/mm-give-the-native-mac-app-more-than-full-parity-with-the-prior): Give The Native Mac App More Than Full Parity With The Prior Electron App, And Port OpenMausBot v0.1.193-v0.1.199
+- **BF** `MiniMax` [BF-2770](https://linear.app/simple-with-us/issue/BF-2770/bf-2769-port-the-upstream-slices-no-lane-holds): BF-2769: Port The Upstream Slices No Lane Holds
+- **BF** `MiniMax` [BF-2771](https://linear.app/simple-with-us/issue/BF-2771/the-acp-driver-has-no-deadline-so-an-engine-that-never-answers-stalls): The ACP Driver Has No Deadline, So An Engine That Never Answers Stalls A Suite Instead Of Failing It
 - **C** `ChatGPT` [C-161](https://linear.app/simple-with-us/issue/C-161/diagnose-iphone-pairing-with-the-mac-clutch-host): Diagnose iPhone pairing with the Mac Clutch host
 - **SWU** `ChatGPT` [SWU-24](https://linear.app/simple-with-us/issue/SWU-24/refresh-simple-with-us-app-descriptions-and-outdated-screenshots): Refresh Simple With Us app descriptions and outdated screenshots
 - **CC** `Muse Assist` `ChatGPT` [CC-250](https://linear.app/simple-with-us/issue/CC-250/match-iphone-quota-app-and-widget-rows-align-muse-assist-extra): Match iPhone quota app and widget rows, align — Extra
