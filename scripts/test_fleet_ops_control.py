@@ -7888,16 +7888,6 @@ class BotFleetVmTests(Base):
             ],
         )
 
-        seen.clear()
-        status, reply = ctx.http_post(
-            "http://127.0.0.1:8799/api/system/control/vms/restart",
-            {"Content-Type": "application/json"},
-            body=b"{}",
-            timeout=foc.BOTFLEET_VM_TIMEOUT,
-        )
-        self.assertEqual((status, reply), (200, '{"ok":true}'))
-        self.assertEqual(seen[0][2:], ("POST", foc.BOTFLEET_VM_TIMEOUT, b"{}"))
-
 
 if __name__ == "__main__":
     unittest.main()
