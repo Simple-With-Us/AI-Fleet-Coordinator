@@ -57,6 +57,7 @@ class World(unittest.TestCase):
         (self.profiles / "node_modules").mkdir()
         (self.profiles / "notes").mkdir()  # no cordis.yml: not a profile
         # things a real DSH_HOME holds that must never be copied
+        # scan:allow(a made-up sentinel that proves the credentials file is never copied)
         (self.tmp / "dsh" / ".credentials.yaml").write_text("secret: sentinel-credential\n")
         (self.tmp / "dsh" / "settings.yaml").write_text("key: sentinel-setting\n")
 
@@ -84,6 +85,36 @@ class FindTests(World):
         self.assertIsNone(DC.find_dsh(str(home)))
         os.chmod(binary, 0o755)
         self.assertEqual(DC.find_dsh(str(home)), str(binary))
+
+    def test_the_engine_is_found_at_the_shared_install_under_the_apps_folder(self) -> None:
+        home = self.tmp / "h"
+        apps = self.tmp / "apps"
+        binary = apps / "cli" / "dsh" / "node_modules" / ".bin" / "dsh"
+        binary.parent.mkdir(parents=True)
+        binary.write_text("x")
+        self.assertIsNone(DC.find_dsh(str(home), str(apps)))
+        os.chmod(binary, 0o755)
+        self.assertEqual(DC.find_dsh(str(home), str(apps)), str(binary))
+
+    def test_the_standalone_clone_is_found_before_the_shared_install(self) -> None:
+        home = self.tmp / "h"
+        apps = self.tmp / "apps"
+        clone = apps / "clutch-runtime" / "node_modules" / ".bin" / "dsh"
+        shared = apps / "cli" / "dsh" / "node_modules" / ".bin" / "dsh"
+        for binary in (clone, shared):
+            binary.parent.mkdir(parents=True)
+            binary.write_text("x")
+            os.chmod(binary, 0o755)
+        self.assertEqual(DC.find_dsh(str(home), str(apps)), str(clone))
+
+    def test_the_apps_folder_the_host_names_is_the_one_that_is_searched(self) -> None:
+        home = self.tmp / "h"
+        under_home = home / "apps" / "cli" / "dsh" / "node_modules" / ".bin" / "dsh"
+        under_home.parent.mkdir(parents=True)
+        under_home.write_text("x")
+        os.chmod(under_home, 0o755)
+        self.assertIsNone(DC.find_dsh(str(home), str(self.tmp / "apps")))
+        self.assertEqual(DC.find_dsh(str(home)), str(under_home))
 
     def test_profile_names_are_folders_with_a_cordis_yml(self) -> None:
         self.assertEqual(DC.profile_names(str(self.profiles)), ["headless", "web"])

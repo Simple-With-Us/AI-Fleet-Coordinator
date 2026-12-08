@@ -4,6 +4,9 @@
 The shared implementation of the server's `code-main-sync` job and the Mac's existing `code-main-keeper` schedule.  The
 Mac's compatibility shell entrypoint delegates here; synchronization behavior is implemented only once.
 
+When the AI-Fleet-Coordinator clone moves, the managed agent config is reconciled from it right away (AFC-370), so a
+skill, rule block, hook or MCP registration that lands on main reaches the host without a hand run.
+
     python3 code_main_sync.py [--dry-run]
 
 Two faults kept the old job failing on every run for days:
@@ -52,6 +55,8 @@ from urllib.parse import urlsplit
 GIT = os.environ.get("FLEET_GIT_SHIM_REAL") or "/usr/bin/git"
 TIMEOUT = 120
 STALE_LOCK_S = 3600
+AGENT_CONFIG_CLONE = "AI-Fleet-Coordinator"
+RECONCILE_TIMEOUT_S = 300
 FLEET_OWNERS = {"simple-with-us", "jaywedgeworth22"}
 CANONICAL_OWNERS = {"simple-with-us": "Simple-With-Us", "jaywedgeworth22": "Simple-With-Us"}
 
@@ -261,6 +266,30 @@ def _exception(repo: Path, env: Mapping[str, str], home: Path, code_root: Path):
     return P.find_exception((str(repo),), roots, P.load_exceptions_strict(env=env), host=P.host_kind(env))
 
 
+def repoint_main_upstream(repo: Path) -> bool:
+    """Point main at origin/main, whatever it tracked before.
+
+    A clone whose upstream was a remote branch that no longer exists reads its branch state
+    with no upstream at all, and the tool could only skip such a clone.  A clone the tool only
+    skips never comes back to main, and the doctor points at this tool as the remedy, so the
+    remedy has to work.  This writes the branch config the way the operator repaired it by
+    hand on Dec 3, 2026:  the remote is origin and the merge ref is refs/heads/main.
+    """
+    code, _ = git(repo, "config", "branch.main.remote", "origin")
+    if code != 0:
+        return False
+    code, _ = git(repo, "config", "branch.main.merge", "refs/heads/main")
+    if code != 0:
+        return False
+    code, remote = git(repo, "config", "--get", "branch.main.remote")
+    if code != 0 or remote.strip() != "origin":
+        return False
+    code, merge = git(repo, "config", "--get", "branch.main.merge")
+    if code != 0 or merge.strip() != "refs/heads/main":
+        return False
+    return True
+
+
 def process_repo(repo: Path, dry_run: bool, counters: dict[str, int], *, env: Mapping[str, str], home: Path,
                  code_root: Path, problems: list[tuple[str, str]] | None = None) -> None:
     problems = [] if problems is None else problems
@@ -297,10 +326,39 @@ def process_repo(repo: Path, dry_run: bool, counters: dict[str, int], *, env: Ma
         log(f"skip {repo.name}: cannot read branch state")
         return
     branch, head, upstream = state
-    if branch != "main" or upstream != "origin/main":
+    if branch != "main":
         counters["skipped"] += 1
         log(f"skip {repo.name}: expected main tracking origin/main, on {branch or 'a detached HEAD'}")
         return
+    if upstream != "origin/main":
+        # The upstream of main is gone (a remote branch that no longer exists) or was never
+        # set.  A clone this tool only skips never comes back to main, and the doctor points at
+        # this tool as the remedy, so the remedy has to work:  repoint main at origin/main,
+        # which is the repair the operator made by hand on Dec 3, 2026.  A dirty tree is never
+        # touched, and a main that is ahead of origin/main is still left alone by the checks
+        # further down.
+        code, dirty = git(repo, "status", "--porcelain=v1", "--untracked-files=all")
+        if code != 0:
+            counters["failed"] += 1
+            log(f"fail {repo.name}: git status exit={code}")
+            return
+        if dirty:
+            counters["skipped"] += 1
+            n = len(dirty.splitlines())
+            log(f"skip {repo.name}: working tree is dirty")
+            problems.append((repo.name, f"dirty ({n} path{'s' if n != 1 else ''})"))
+            return
+        if not repoint_main_upstream(repo):
+            counters["skipped"] += 1
+            log(f"skip {repo.name}: main does not track origin/main and it could not be repointed")
+            return
+        log(f"repaired {repo.name}: main now tracks origin/main")
+        state = checkout_state(repo)
+        if state is None:
+            counters["skipped"] += 1
+            log(f"skip {repo.name}: cannot read branch state")
+            return
+        branch, head, upstream = state
     code, dirty = git(repo, "status", "--porcelain=v1", "--untracked-files=all")
     if code != 0:
         counters["failed"] += 1
@@ -685,6 +743,51 @@ def run_child(command, *, timeout, capture_output=False, input=None, **options):
             signal.signal(signal.SIGTERM, previous)
 
 
+def reconcile_agent_config(code_root: Path, env: Mapping[str, str]) -> tuple[bool, str]:
+    """Apply the managed agent config from the checkout that just moved (AFC-370).
+
+    A skill, rule block, hook or MCP registration that lands on main has to
+    reach this host without a hand run, so the checkout mover applies it right
+    after the AFC clone moves.  The reconciler runs from that clone, so it
+    installs exactly the templates it just fetched.
+
+    It stays fail-closed:  a host whose managed config did not reconcile is a
+    host that drifted from main, and the doctor reports that as a failure, so
+    the sync says so here too instead of leaving it for a person to find.
+    """
+    scripts = code_root / AGENT_CONFIG_CLONE / "scripts"
+    if not (scripts / "fleet_agent_config").is_dir():
+        return True, "no AI-Fleet-Coordinator checkout on this host, nothing to reconcile"
+    child_env = dict(env)
+    # The reconciler is a module in that checkout, so the checkout is the import path.
+    child_env["PYTHONPATH"] = str(scripts)
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-m", "fleet_agent_config", "reconcile", "--apply", "--json"],
+            cwd=str(scripts),
+            env=child_env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=RECONCILE_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        return False, f"reconcile timed out after {RECONCILE_TIMEOUT_S}s"
+    except OSError as exc:
+        return False, f"reconcile could not start ({type(exc).__name__})"
+    if proc.returncode not in (0, 1):
+        return False, f"reconcile exit={proc.returncode}"
+    try:
+        envelope = json.loads(proc.stdout.decode("utf-8", errors="replace"))
+    except ValueError:
+        return False, "reconcile produced no readable result"
+    if not isinstance(envelope, dict) or envelope.get("ok") is not True:
+        summary = envelope.get("summary") if isinstance(envelope, dict) else None
+        return False, f"managed config still drifts ({summary or 'unknown'})"
+    applied = envelope.get("applied")
+    applied = [str(item) for item in applied] if isinstance(applied, list) else []
+    return True, ("applied " + ", ".join(applied)) if applied else "no managed drift"
+
+
 def run_sweep_command(command: list[str]) -> int:
     """Keep the host's existing authorization bootstrap inside every sweep."""
     try:
@@ -882,10 +985,12 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
                 write_sync_stamp(env, 1)
                 return 1
             log("github route: own-seat relay configured; each clone verifies its URL rewrite")
+        agent_config_moved = False
         for repo in sorted(root.iterdir(), key=lambda path: path.name.casefold()):
             if repo.name.startswith(".") or not repo.is_dir():
                 continue
             before_failed = counters["failed"]
+            before_updated = counters["updated"]
             try:
                 process_repo(repo, args.dry_run, counters, env=env, home=home, code_root=root, problems=problems)
             except Exception as exc:  # noqa: BLE001 - one clone must not stop the others
@@ -893,6 +998,16 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
                 log(f"fail {repo.name}: {type(exc).__name__}")
             if counters["failed"] > before_failed and not any(name == repo.name for name, _ in problems):
                 problems.append((repo.name, "failed to sync (see the job log)"))
+            if repo.name == AGENT_CONFIG_CLONE and counters["updated"] > before_updated:
+                agent_config_moved = True
+        if agent_config_moved and not args.dry_run:
+            # The checkout that carries the managed templates just moved, so
+            # this host's agent config is reconciled from it without a hand run.
+            reconciled, detail = reconcile_agent_config(root, env=env)
+            log(f"agent-config: {'ok' if reconciled else 'fail'}: {detail}")
+            if not reconciled:
+                counters["failed"] += 1
+                problems.append((AGENT_CONFIG_CLONE, f"managed agent config did not reconcile ({detail})"))
         log("summary: " + " ".join(f"{key}={value}" for key, value in counters.items()))
         if not args.dry_run:
             alert_problems(problems, env, state)

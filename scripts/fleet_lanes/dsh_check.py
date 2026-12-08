@@ -37,10 +37,32 @@ DEFAULT_TIMEOUT = 120.0
 PATCH_NAME = "cordis.patch.yml"
 
 
-def find_dsh(home: str) -> str | None:
-    """The pinned engine binary of the standalone Clutch clone, or None."""
-    cand = os.path.join(home, "apps", "clutch-runtime", "node_modules", ".bin", "dsh")
-    return cand if os.path.isfile(cand) and os.access(cand, os.X_OK) else None
+#: The engine under the apps folder, in the order the engine is looked for:  the standalone
+#: clone first, then the shared install.  Both are relative to the apps folder the host keeps.
+DSH_RELATIVE_PATHS = (
+    os.path.join("clutch-runtime", "node_modules", ".bin", "dsh"),
+    os.path.join("cli", "dsh", "node_modules", ".bin", "dsh"),
+)
+
+
+def dsh_candidates(home: str, apps_dir: str | None = None) -> list[str]:
+    """Every path the pinned engine is looked for, in order.
+
+    The engine lives under the apps folder the host keeps:  the standalone clone at
+    `<apps>/clutch-runtime` and the shared install at `<apps>/cli/dsh`.  `apps_dir` is the
+    apps folder the host names (FLEET_APPS_ROOT), so a host that keeps its trees on a volume
+    is found there and not under the home.
+    """
+    apps = apps_dir or os.path.join(home, "apps")
+    return [os.path.join(apps, rel) for rel in DSH_RELATIVE_PATHS]
+
+
+def find_dsh(home: str, apps_dir: str | None = None) -> str | None:
+    """The pinned engine binary of the Clutch install, or None."""
+    for cand in dsh_candidates(home, apps_dir):
+        if os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return None
 
 
 def profile_names(profiles_dir: str) -> list[str]:

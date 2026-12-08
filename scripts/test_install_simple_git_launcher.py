@@ -98,6 +98,42 @@ class Base(unittest.TestCase):
         inst.replace_symlink(self.launcher(), previous / "scripts" / "simple-git")
         return previous
 
+    def _child_peak_rss(self, launcher: Path) -> int:
+        """The peak resident size of a fresh process that ran the launcher, in bytes.
+
+        The probe reports its own peak from /proc/self/status (VmHWM), which is fresh after
+        an exec.  resource.getrusage(RUSAGE_SELF).ru_maxrss is not:  a fork inherits the
+        parent's counter and Linux does not reset it on exec, so the probe would report the
+        peak of this test process and the two measurements would be equal whatever the
+        activator did with the launcher's output.
+        """
+        probe = self.root / "rss-probe.py"
+        probe.write_text(
+            "import importlib.machinery, importlib.util, pathlib, resource, sys\n"
+            f"loader = importlib.machinery.SourceFileLoader("
+            f"'probe_act', {str(HERE / 'install-simple-git-launcher.py')!r})\n"
+            "spec = importlib.util.spec_from_loader(loader.name, loader)\n"
+            "mod = importlib.util.module_from_spec(spec)\n"
+            "loader.exec_module(mod)\n"
+            f"mod.launcher_runs(pathlib.Path({str(launcher)!r}))\n"
+            "peak = 0\n"
+            "try:\n"
+            "    for line in pathlib.Path('/proc/self/status').read_text().splitlines():\n"
+            "        if line.startswith('VmHWM:'):\n"
+            "            peak = int(line.split()[1]) * 1024\n"
+            "            break\n"
+            "except OSError:\n"
+            "    pass\n"
+            "if not peak:\n"
+            "    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss\n"
+            "    peak = peak if sys.platform == 'darwin' else peak * 1024\n"
+            "print(peak)\n"
+        )
+        done = subprocess.run(
+            [sys.executable, str(probe)], capture_output=True, text=True, check=True
+        )
+        return int(done.stdout.strip().splitlines()[-1])
+
     def fake_build(self, mangle=None):
         """A stand-in for the builder that writes a release the way the builder writes one."""
 
@@ -295,6 +331,59 @@ class Activate(Base):
         receipt = json.loads((self.release() / "push-release-manifest.json").read_text())
         self.assertNotEqual(receipt.get("state"), "ACTIVE")
         self.assertNotEqual(receipt.get("activation_performed"), True)
+
+    def test_a_launcher_that_writes_without_end_does_not_exhaust_the_process(self):
+        # The output must not be buffered in memory:  a launcher that writes without end would
+        # otherwise exhaust the process before STEP_TIMEOUT fires.  The measurement runs in a
+        # fresh process, so a peak this test process reached earlier cannot hide the growth.
+        quiet = self.root / "quiet-launcher"
+        quiet.write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n")
+        os.chmod(quiet, 0o755)
+        chatty = self.root / "chatty-launcher"
+        chatty.write_text(
+            "#!/usr/bin/env python3\n"
+            "import sys\n"
+            "chunk = b'x' * 65536\n"
+            "for _ in range(128):\n"
+            "    sys.stdout.buffer.write(chunk)\n"
+            "    sys.stderr.buffer.write(chunk)\n"
+            "sys.exit(0)\n"
+        )
+        os.chmod(chatty, 0o755)
+        self.assertEqual(inst.launcher_runs(chatty), {"exit": 0})
+        grew = self._child_peak_rss(chatty) - self._child_peak_rss(quiet)
+        self.assertLess(grew, 4 * 1024 * 1024)
+
+    def test_the_child_output_is_not_captured_into_memory(self):
+        # The output must go to a file, never into a pipe this process reads:  capture_output
+        # would let a launcher that writes without end exhaust this process before the timeout.
+        seen = {}
+
+        def run(args, **kwargs):
+            seen.update(kwargs)
+            kwargs["stdout"].write(b"hello\n")
+            kwargs["stdout"].flush()
+            return subprocess.CompletedProcess(args, 0)
+
+        path = self.repo / "scripts/simple-git"
+        path.write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n")
+        os.chmod(path, 0o755)
+        with mock.patch.object(inst.subprocess, "run", run):
+            self.assertEqual(inst.launcher_runs(path), {"exit": 0})
+        self.assertNotIn("capture_output", seen)
+        self.assertTrue(hasattr(seen["stdout"], "write"))
+
+    def test_the_failure_line_is_bounded_when_the_launcher_floods_the_output(self):
+        path = self.repo / "scripts/simple-git"
+        path.write_text(
+            "#!/usr/bin/env python3\nimport sys\nsys.stdout.write('y' * 1000000)\nsys.exit(3)\n"
+        )
+        os.chmod(path, 0o755)
+        with self.assertRaises(inst.Failed) as caught:
+            inst.launcher_runs(path)
+        message = str(caught.exception)
+        self.assertIn("exited 3", message)
+        self.assertLessEqual(len(message), 260)
 
 
 class Interrupted(Base):
