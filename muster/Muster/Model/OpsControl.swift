@@ -286,7 +286,8 @@ enum OpsAction: Equatable {
             guard let read = plan?.logsUnit, read != unit else { return title }
             return "Read the last logs of \(read) \(place)"
         case .macAgent, .serverUnit, .serverUpdate, .knobSet, .knobUnset, .pm2App, .serverResource,
-             .resourceStatus, .eavesdropperStatus, .unitStatus, .serverListenerSettings, .testWake, .eavesdropperPause:
+             .resourceStatus, .eavesdropperStatus, .unitStatus, .serverListenerSettings, .testWake,
+             .eavesdropperPause, .serverBotFleetVm:
             return title
         }
     }

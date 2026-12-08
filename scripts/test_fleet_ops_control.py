@@ -7826,6 +7826,14 @@ class BotFleetVmTests(Base):
         code, ans = self.run_main(["server", "vm-start", "other", "--plan", "--json"], self.ctx())
         self.assertEqual((code, ans["result"]), (2, "refused"), ans)
 
+    def test_timeout_or_5xx_returns_unknown_over_ssh(self):
+        self.write_vm_config()
+        ctx = self.ctx()
+        ctx.http_post_json = lambda url, headers, body, timeout=60: (502, "bad gateway")
+        code, ans = self.run_main(["server", "vm-restart", "botfleet", "--yes", "--json"], ctx)
+        self.assertEqual((code, ans["result"]), (1, "unknown"), ans)
+        self.assertEqual(self.audit_rows()[0]["result"], "unknown")
+
 
 if __name__ == "__main__":
     unittest.main()

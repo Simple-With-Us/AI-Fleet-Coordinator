@@ -106,7 +106,8 @@ struct ServiceActionSubject: Equatable {
             title = action.subjectTitle
             self.verb = .readLogs
         case .serverUpdate, .coolifyRedeploy, .knobSet, .knobUnset, .serverResource, .resourceStatus,
-             .eavesdropperStatus, .unitStatus, .serverListenerSettings, .testWake, .eavesdropperPause:
+             .eavesdropperStatus, .unitStatus, .serverListenerSettings, .testWake, .eavesdropperPause,
+             .serverBotFleetVm:
             title = action.title
             self.verb = .other
         }
