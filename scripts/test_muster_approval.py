@@ -1579,7 +1579,18 @@ class CommandTests(Checks):
         self.assertEqual(ma.SSH_SAFE_RE.pattern, foc.SSH_SAFE_RE.pattern)
 
     def test_the_change_verbs_are_the_helpers_own(self):
-        helper = {"start", "stop", "restart", "logs", "update", "redeploy", "resource-policy"}
+        helper = {
+            "start",
+            "stop",
+            "restart",
+            "logs",
+            "update",
+            "redeploy",
+            "resource-policy",
+            "vm-start",
+            "vm-stop",
+            "vm-restart",
+        }
         self.assertEqual(set(ma.CHANGE_VERBS), helper)
         self.assertEqual(set(ma.READ_VERBS), {"resource-status", "seat-inventory", "update-status"})
         self.assertNotIn("eavesdropper-status", ma.CHANGE_VERBS + ma.READ_VERBS)

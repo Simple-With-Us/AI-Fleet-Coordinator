@@ -1378,6 +1378,118 @@ def redeploy_allowed(path, controller=DEFAULT_CONTROLLER):
     return bool(verdict and verdict.get("redeploy"))
 
 
+def _fetch_botfleet_vm_api(port, timeout=5):
+    """Read `GET /api/local-computer` over loopback with no proxy or redirects."""
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        conn.request("GET", "/api/local-computer", headers={"Accept": "application/json"})
+        response = conn.getresponse()
+        raw = response.read(256 * 1024)
+        if response.status != 200:
+            return None
+        doc = json.loads(raw.decode("utf-8", "replace"))
+        return doc if isinstance(doc, dict) else None
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+    finally:
+        conn.close()
+
+
+def collect_botfleet_vm(control=DEFAULT_CONTROL, run_command=run, fetcher=None):
+    """Sanitized status of the server's BotFleet Local VM, from allowlist + loopback API."""
+    verdict = helper_verdict(control)
+    vm_cfg = verdict.get("botfleetVm") if isinstance(verdict, dict) else None
+    actions = list(vm_cfg.get("actions") or []) if isinstance(vm_cfg, dict) else []
+    if not isinstance(vm_cfg, dict):
+        server = control_server_section(control)
+        raw_vm = server.get("botfleetVm") if isinstance(server, dict) else None
+        if not isinstance(raw_vm, dict):
+            return None
+        target = raw_vm.get("target")
+        container = raw_vm.get("container")
+        port = raw_vm.get("port")
+        if (
+            not isinstance(target, str)
+            or not target
+            or not isinstance(container, str)
+            or not container
+            or type(port) is not int
+            or not (1024 <= port <= 65535)
+        ):
+            return None
+        vm_cfg = {"target": target, "container": container, "port": port}
+
+    target = vm_cfg["target"]
+    container = vm_cfg["container"]
+    port = vm_cfg["port"]
+    fetch = fetcher or _fetch_botfleet_vm_api
+    payload = fetch(port)
+    if isinstance(payload, dict):
+        state = payload.get("container")
+        if state not in ("running", "stopped", "created", "missing"):
+            state = "unknown"
+        problem = payload.get("problem")
+        problem_text = (
+            problem.strip()[:200] if isinstance(problem, str) and problem.strip() else None
+        )
+        runtime = payload.get("runtime")
+        mode = payload.get("mode")
+        row = {
+            "target": target,
+            "containerName": (
+                payload.get("container_name")
+                if isinstance(payload.get("container_name"), str) and payload.get("container_name")
+                else container
+            ),
+            "containerState": state,
+            "actions": actions,
+            "source": "api",
+        }
+        if isinstance(runtime, str) and runtime:
+            row["runtime"] = runtime
+        if isinstance(payload.get("daemonUp"), bool):
+            row["daemonUp"] = payload["daemonUp"]
+        if isinstance(payload.get("image"), bool):
+            row["image"] = payload["image"]
+        if isinstance(payload.get("ready"), bool):
+            row["ready"] = payload["ready"]
+        if isinstance(payload.get("desktopReady"), bool):
+            row["desktopReady"] = payload["desktopReady"]
+        if problem_text is not None:
+            row["problem"] = problem_text
+        if mode in ("shared", "per-bot"):
+            row["mode"] = mode
+        return row
+
+    out = run_command(
+        ["docker", "inspect", "--format", "{{.State.Status}}", container],
+        timeout=5,
+    )
+    if isinstance(out, str):
+        raw_state = out.strip().lower()
+        mapped = "stopped" if raw_state in ("exited", "dead") else raw_state
+        if mapped not in ("running", "stopped", "created", "missing"):
+            mapped = "unknown"
+        return {
+            "target": target,
+            "containerName": container,
+            "containerState": mapped,
+            "ready": False,
+            "problem": "BotFleet API unreachable",
+            "actions": actions,
+            "source": "docker",
+        }
+    return {
+        "target": target,
+        "containerName": container,
+        "containerState": "missing",
+        "ready": False,
+        "problem": "BotFleet API and container unavailable",
+        "actions": actions,
+        "source": "docker",
+    }
+
+
 def watched_units(path):
     """The units `server.watch` names,  as (unit, scope):  read,  and granted nothing.
 
@@ -2557,6 +2669,7 @@ def build_report(
     host_config=None,
     updates=None,
     coolify_settings=None,
+    botfleet_vm=None,
 ):
     """The report,  as Muster reads it.
 
@@ -2624,6 +2737,8 @@ def build_report(
         document["updates"] = updates
     if coolify_settings:
         document["coolifySettings"] = coolify_settings
+    if botfleet_vm is not None:
+        document["botfleetVm"] = botfleet_vm
     return document
 
 
@@ -2865,6 +2980,7 @@ def main(argv=None, run_command=run, proc=Path("/proc")):
             broker_dir=args.broker_dir,
         ),
         coolify_settings=coolify_settings,
+        botfleet_vm=collect_botfleet_vm(args.control, run_command=run_command),
     )
 
     if args.dry_run:

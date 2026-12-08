@@ -1048,12 +1048,13 @@ struct ServerStatusReport: Decodable {
     let processSampleSeconds: Double?
     /// The allowlisted updates,  when the collector wrote them.
     let updates: [ServerUpdateStatus]
+    let botfleetVm: BotFleetVmStatus?
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion, tool, generatedAt, host, hostRole, coolify, processes, files
         case hostMetrics, services, filesSummary, resourcePolicy
         case failedUnits, removedCheckouts, applications, collection, processSampleSeconds
-        case updates
+        case updates, botfleetVm
     }
 
     init(from decoder: Decoder) throws {
@@ -1080,6 +1081,100 @@ struct ServerStatusReport: Decodable {
         collection = try? container.decodeIfPresent(ServerCollection.self, forKey: .collection)
         processSampleSeconds = try? container.decodeIfPresent(Double.self, forKey: .processSampleSeconds)
         updates = (try? container.decodeIfPresent([ServerUpdateStatus].self, forKey: .updates)) ?? []
+        botfleetVm = try? container.decodeIfPresent(BotFleetVmStatus.self, forKey: .botfleetVm)
+    }
+}
+
+/// Sanitized snapshot of BotFleet's shared Local VM (`botfleet-computer-jay`) on the server.
+struct BotFleetVmStatus: Decodable, Equatable {
+    let target: String
+    let containerName: String?
+    let runtime: String?
+    let daemonUp: Bool?
+    let image: Bool?
+    let containerState: String?
+    let ready: Bool?
+    let desktopReady: Bool?
+    let problem: String?
+    let mode: String?
+    let actions: [String]
+    let source: String?
+
+    enum CodingKeys: String, CodingKey {
+        case target, containerName, runtime, daemonUp, image
+        case containerState, ready, desktopReady, problem, mode, actions, source
+    }
+
+    init(
+        target: String = "botfleet",
+        containerName: String? = nil,
+        runtime: String? = nil,
+        daemonUp: Bool? = nil,
+        image: Bool? = nil,
+        containerState: String? = nil,
+        ready: Bool? = nil,
+        desktopReady: Bool? = nil,
+        problem: String? = nil,
+        mode: String? = nil,
+        actions: [String] = [],
+        source: String? = nil
+    ) {
+        self.target = target
+        self.containerName = containerName
+        self.runtime = runtime
+        self.daemonUp = daemonUp
+        self.image = image
+        self.containerState = containerState
+        self.ready = ready
+        self.desktopReady = desktopReady
+        self.problem = problem
+        self.mode = mode
+        self.actions = actions
+        self.source = source
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        target = (try? container.decodeIfPresent(String.self, forKey: .target)) ?? "botfleet"
+        containerName = try? container.decodeIfPresent(String.self, forKey: .containerName)
+        runtime = try? container.decodeIfPresent(String.self, forKey: .runtime)
+        daemonUp = try? container.decodeIfPresent(Bool.self, forKey: .daemonUp)
+        image = try? container.decodeIfPresent(Bool.self, forKey: .image)
+        containerState = try? container.decodeIfPresent(String.self, forKey: .containerState)
+        ready = try? container.decodeIfPresent(Bool.self, forKey: .ready)
+        desktopReady = try? container.decodeIfPresent(Bool.self, forKey: .desktopReady)
+        problem = try? container.decodeIfPresent(String.self, forKey: .problem)
+        mode = try? container.decodeIfPresent(String.self, forKey: .mode)
+        actions = (try? container.decodeIfPresent([String].self, forKey: .actions)) ?? []
+        source = try? container.decodeIfPresent(String.self, forKey: .source)
+    }
+
+    var state: CellState {
+        if ready == true { return .passed }
+        if containerState == "running" && desktopReady != true { return .drift }
+        if containerState == "stopped" || containerState == "missing" || ready == false { return .missing }
+        return .unproven
+    }
+
+    var statusText: String {
+        if ready == true { return "Ready" }
+        if let problem, !problem.isEmpty { return problem }
+        if let containerState, !containerState.isEmpty { return containerState.capitalized }
+        return "Unknown"
+    }
+
+    func offers(_ verb: OpsVerb, allowlist: OpsAllowlist?) -> Bool {
+        let verbName = "vm-\(verb.rawValue)"
+        let allowed = allowlist?.allowsBotFleetVm(verb, target: target) ?? actions.contains(verbName)
+        guard allowed else { return false }
+        switch verb {
+        case .start:
+            return containerState != "running"
+        case .stop:
+            return containerState == "running"
+        case .restart:
+            return true
+        }
     }
 }
 
@@ -1132,6 +1227,8 @@ struct ServerStatusReading {
     var processSampleSeconds: Double?
     /// The allowlisted updates,  in the report's own order.
     var updates: [ServerUpdateStatus] = []
+    /// Sanitized BotFleet server VM snapshot when present in the report.
+    var botfleetVm: BotFleetVmStatus? = nil
     /// The verdict for the whole report.
     var state: CellState = .unknown
 
@@ -1357,6 +1454,7 @@ enum ServerStatusReportReader {
         reading.collection = report.collection
         reading.processSampleSeconds = report.processSampleSeconds
         reading.updates = report.updates
+        reading.botfleetVm = report.botfleetVm
         // A report out of its window is not a reading:  the whole report reads unknown,
         // even where every row in it looks fine.
         reading.state = overall(of: reading)

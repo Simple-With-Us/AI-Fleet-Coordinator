@@ -867,4 +867,39 @@ final class ServerStatusExtensionTests: XCTestCase {
             row.updatedAt.map { FleetTime.parse($0) != nil } ?? true
         })
     }
+
+    func test_botfleet_vm_status_decodes_and_evaluates_actions() throws {
+        let json = """
+        {
+          "schemaVersion": 1,
+          "tool": "fleet-server-status",
+          "generatedAt": "2026-10-28T14:58:00Z",
+          "coolify": [],
+          "processes": [],
+          "files": [],
+          "botfleetVm": {
+            "target": "botfleet",
+            "containerName": "botfleet-computer-jay",
+            "runtime": "docker",
+            "daemonUp": true,
+            "image": true,
+            "containerState": "running",
+            "ready": true,
+            "desktopReady": true,
+            "mode": "shared",
+            "actions": ["vm-start", "vm-stop", "vm-restart"],
+            "source": "api"
+          }
+        }
+        """
+        let reading = try readText(json)
+        let vm = try XCTUnwrap(reading.botfleetVm)
+        XCTAssertEqual(vm.target, "botfleet")
+        XCTAssertEqual(vm.containerName, "botfleet-computer-jay")
+        XCTAssertEqual(vm.state, .passed)
+        XCTAssertEqual(vm.statusText, "Ready")
+        XCTAssertFalse(vm.offers(.start, allowlist: nil))
+        XCTAssertTrue(vm.offers(.stop, allowlist: nil))
+        XCTAssertTrue(vm.offers(.restart, allowlist: nil))
+    }
 }

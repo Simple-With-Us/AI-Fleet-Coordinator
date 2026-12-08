@@ -7783,5 +7783,49 @@ class StaleEditorAllowlistTests(unittest.TestCase):
         self.assertIn("worker_seats", allowlist["tables"]["notes_queue"])
 
 
+class BotFleetVmTests(Base):
+    def write_vm_config(self, actions=("vm-start", "vm-stop", "vm-restart")):
+        config = json.loads(json.dumps(CONFIG))
+        config["server"]["botfleetVm"] = {
+            "target": "botfleet",
+            "container": "botfleet-computer-jay",
+            "port": 8799,
+            "actions": list(actions),
+        }
+        self.config_path.write_text(json.dumps(config))
+
+    def test_plan_and_yes_post_to_loopback_and_audit(self):
+        self.write_vm_config()
+        posted = []
+
+        def fake_post_json(url, headers, body, timeout=60):
+            posted.append((url, headers, body, timeout))
+            return 200, '{"ok":true}'
+
+        ctx = self.ctx()
+        ctx.http_post_json = fake_post_json
+        code, ans = self.run_main(["server", "vm-restart", "botfleet", "--plan", "--json"], ctx)
+        self.assertEqual((code, ans["result"]), (0, "planned"), ans)
+        self.assertEqual(
+            ans["commands"],
+            [["botfleet-vm", "POST", "http://127.0.0.1:8799/api/system/control/vms/restart"]],
+        )
+        self.assertEqual(posted, [])
+
+        code, ans = self.run_main(["server", "vm-restart", "botfleet", "--yes", "--json"], ctx)
+        self.assertEqual((code, ans["result"]), (0, "done"), ans)
+        self.assertEqual(len(posted), 1)
+        self.assertEqual(posted[0][0], "http://127.0.0.1:8799/api/system/control/vms/restart")
+        self.assertEqual(posted[0][2], b"{}")
+        self.assertEqual(self.audit_rows()[0]["target"], "botfleet-vm")
+
+    def test_refuses_when_missing_or_action_disallowed(self):
+        self.write_vm_config(actions=("vm-start",))
+        code, ans = self.run_main(["server", "vm-stop", "botfleet", "--plan", "--json"], self.ctx())
+        self.assertEqual((code, ans["result"]), (2, "refused"), ans)
+        code, ans = self.run_main(["server", "vm-start", "other", "--plan", "--json"], self.ctx())
+        self.assertEqual((code, ans["result"]), (2, "refused"), ans)
+
+
 if __name__ == "__main__":
     unittest.main()

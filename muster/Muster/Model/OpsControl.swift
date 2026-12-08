@@ -153,6 +153,8 @@ enum OpsAction: Equatable {
     /// resume with nothing to lift, and reads the result back from the status.  Only a button the
     /// owner presses plans one, and nothing runs it unattended.  `OperatorPause.swift`.
     case eavesdropperPause(OperatorPauseRequest)
+    /// `server vm-start|vm-stop|vm-restart TARGET`, run on the server for BotFleet's Local VM.
+    case serverBotFleetVm(verb: OpsVerb, target: String)
 
     /// The verb the helper names in its answer to `.eavesdropperStatus`.
     static let eavesdropperStatusVerb = "server eavesdropper-status"
@@ -176,7 +178,8 @@ enum OpsAction: Equatable {
     var runsOn: FleetHost {
         switch self {
         case .serverUnit, .serverUpdate, .coolifyRedeploy, .logs, .serverResource, .resourceStatus,
-             .eavesdropperStatus, .unitStatus, .serverListenerSettings, .testWake, .eavesdropperPause:
+             .eavesdropperStatus, .unitStatus, .serverListenerSettings, .testWake, .eavesdropperPause,
+             .serverBotFleetVm:
             return .server
         case .macAgent, .knobSet, .knobUnset, .pm2App:
             return .mac
@@ -189,7 +192,7 @@ enum OpsAction: Equatable {
         case .knobSet, .knobUnset: return .acrossFleet
         case .macAgent, .serverUnit, .serverUpdate, .coolifyRedeploy, .pm2App, .logs,
              .serverResource, .resourceStatus, .eavesdropperStatus, .unitStatus, .serverListenerSettings,
-             .testWake, .eavesdropperPause:
+             .testWake, .eavesdropperPause, .serverBotFleetVm:
             return .machine(runsOn)
         }
     }
@@ -206,7 +209,7 @@ enum OpsAction: Equatable {
         // A test wake delivers nothing, and the router still logs a test receipt, so a run whose
         // answer was lost is not known to have done nothing.
         case .macAgent, .serverUnit, .serverUpdate, .coolifyRedeploy, .knobSet, .knobUnset, .pm2App,
-             .serverResource, .serverListenerSettings, .testWake, .eavesdropperPause:
+             .serverResource, .serverListenerSettings, .testWake, .eavesdropperPause, .serverBotFleetVm:
             return false
         }
     }
@@ -229,6 +232,7 @@ enum OpsAction: Equatable {
         case .unitStatus(let unit): return OpsNames.unitTitle(unit)
         case .testWake(let target): return target.name
         case .eavesdropperPause(let request): return request.seat ?? "The Eavesdropper"
+        case .serverBotFleetVm(_, let target): return target == "botfleet" ? "BotFleet Local VM" : "BotFleet VM (\(target))"
         }
     }
 
@@ -260,6 +264,8 @@ enum OpsAction: Equatable {
             case .pauseWakes: return "Pause wakes for \(request.name) \(place)"
             case .resume: return "Resume \(request.name) \(place)"
             }
+        case .serverBotFleetVm(let verb, _):
+            return "\(verb.title) \(subjectTitle) \(place)"
         }
     }
 
@@ -356,6 +362,12 @@ enum OpsAction: Equatable {
                     : "Lifts \(request.name)'s own pause \(place).\(gap)A fleet-wide pause, if one is on, stays."
                 return "\(lifted)\(gap)The server refuses it when there is nothing to lift, and reads the result back from the Eavesdropper's status."
             }
+        case .serverBotFleetVm(let verb, _):
+            switch verb {
+            case .start: return "Asks BotFleet \(place) to start its shared Local VM desktop."
+            case .stop: return "Asks BotFleet \(place) to stop its Local VM desktops."
+            case .restart: return "Asks BotFleet \(place) to recreate and restart its shared Local VM desktop."
+            }
         }
     }
 
@@ -385,7 +397,8 @@ enum OpsAction: Equatable {
             }
             return "It stops right away on the server, and stays stopped until you start it again."
         case .serverUpdate, .coolifyRedeploy, .knobSet, .knobUnset, .logs, .serverResource, .resourceStatus,
-             .eavesdropperStatus, .unitStatus, .serverListenerSettings, .testWake, .eavesdropperPause:
+             .eavesdropperStatus, .unitStatus, .serverListenerSettings, .testWake, .eavesdropperPause,
+             .serverBotFleetVm:
             return nil
         }
     }
@@ -416,6 +429,7 @@ enum OpsAction: Equatable {
         case .serverListenerSettings: return .serverListenerSettings
         case .testWake: return .testWake
         case .eavesdropperPause: return .eavesdropperPause
+        case .serverBotFleetVm: return .serverBotFleetVm
         }
     }
 
@@ -437,6 +451,7 @@ enum OpsAction: Equatable {
         case .unitStatus: return "server unit status"
         case .testWake: return "server test-wake"
         case .eavesdropperPause(let request): return OpsAction.pauseVerb(request)
+        case .serverBotFleetVm(let verb, _): return "server vm-\(verb.rawValue)"
         }
     }
 
@@ -462,6 +477,7 @@ enum OpsAction: Equatable {
         case .serverListenerSettings: return "eavesdropper settings"
         case .testWake(let target): return target.word
         case .eavesdropperPause(let request): return request.targetWord
+        case .serverBotFleetVm: return "botfleet-vm"
         }
     }
 
@@ -489,6 +505,7 @@ enum OpsAction: Equatable {
         case .testWake(let target): return ["server", "test-wake", target.word]
         // `server` or one seat:  `OpsCommandBuilder.validate` checks the seat's shape first.
         case .eavesdropperPause(let request): return ["server", request.verbWord, request.targetWord]
+        case .serverBotFleetVm(let verb, let target): return ["server", "vm-\(verb.rawValue)", target]
         }
     }
 }
@@ -498,7 +515,7 @@ enum OpsAction: Equatable {
 enum OpsActionCase: CaseIterable {
     case macAgent, serverUnit, serverUpdate, coolifyRedeploy, knobSet, knobUnset
     case pm2App, logs, serverResource, resourceStatus, eavesdropperStatus, unitStatus
-    case serverListenerSettings, testWake, eavesdropperPause
+    case serverListenerSettings, testWake, eavesdropperPause, serverBotFleetVm
 
     /// One valid action of this case.
     var sample: OpsAction {
@@ -525,6 +542,8 @@ enum OpsActionCase: CaseIterable {
             return .testWake(OperatorWakeTarget(seat: "CLAUDE", letter: "BB", generation: 2, hostCode: "S"))
         case .eavesdropperPause:
             return .eavesdropperPause(OperatorPauseRequest(kind: .pauseWakes, seat: "CLAUDE"))
+        case .serverBotFleetVm:
+            return .serverBotFleetVm(verb: .restart, target: "botfleet")
         }
     }
 
@@ -778,6 +797,15 @@ struct OpsCommandBuilder {
     }
 
     /// A Coolify resource id in the helper's own shape:  short letters and digits.
+    static func isBotFleetVmTarget(_ value: String) -> Bool {
+        guard (1...64).contains(value.count),
+              let first = value.unicodeScalars.first,
+              isLowerCaseLetter(first) || isDigit(first) else { return false }
+        return value.unicodeScalars.allSatisfy {
+            isLowerCaseLetter($0) || isDigit($0) || $0 == "-"
+        }
+    }
+
     static func isResourceID(_ value: String) -> Bool {
         guard (6...64).contains(value.count) else { return false }
         return value.unicodeScalars.allSatisfy { isLetter($0) || isDigit($0) }
@@ -859,6 +887,8 @@ struct OpsCommandBuilder {
             guard target.isValid else { throw OpsControlError.invalidArgument("test wake chat") }
         case .eavesdropperPause(let request):
             guard request.isValid else { throw OpsControlError.invalidArgument("pause seat") }
+        case .serverBotFleetVm(_, let target):
+            guard isBotFleetVmTarget(target) else { throw OpsControlError.invalidArgument("botfleet vm target") }
         case .resourceStatus, .eavesdropperStatus:
             break
         }
@@ -890,7 +920,8 @@ struct OpsCommandBuilder {
             case .macAgent, .pm2App: return helperURL
             case .knobSet, .knobUnset: return repoRoot.appendingPathComponent(OpsControlRoute.knobsEntryPoint)
             case .serverUnit, .serverUpdate, .coolifyRedeploy, .logs, .serverResource, .resourceStatus,
-                 .eavesdropperStatus, .unitStatus, .serverListenerSettings, .testWake, .eavesdropperPause: return nil
+                 .eavesdropperStatus, .unitStatus, .serverListenerSettings, .testWake, .eavesdropperPause,
+                 .serverBotFleetVm: return nil
             }
         }
     }
@@ -1090,7 +1121,8 @@ struct OpsCommandBuilder {
                     timeout: timeout
                 )
             case .serverUnit, .serverUpdate, .coolifyRedeploy, .logs, .serverResource, .resourceStatus,
-                 .eavesdropperStatus, .unitStatus, .serverListenerSettings, .testWake, .eavesdropperPause:
+                 .eavesdropperStatus, .unitStatus, .serverListenerSettings, .testWake, .eavesdropperPause,
+                 .serverBotFleetVm:
                 // `runsOn` says these are the server's,  so this cannot be reached.  It
                 // refuses rather than running a server action on the Mac.
                 throw OpsControlError.invalidArgument("route")
@@ -2231,9 +2263,15 @@ struct OpsAllowlist: Equatable {
     var serverUnits: [Entry] = []
     var updates: [Update] = []
     var coolifyRedeploy: Bool = false
+    var botfleetVmTarget: String? = nil
+    var botfleetVmActions: [String] = []
     /// The server's `watch` units:  read and granted nothing,  so they get no verb buttons,
     /// but `server unit-status` may read them (`allowsUnitStatus`).
     var watchUnits: [String] = []
+
+    func allowsBotFleetVm(_ verb: OpsVerb, target: String) -> Bool {
+        botfleetVmTarget == target && botfleetVmActions.contains("vm-\(verb.rawValue)")
+    }
 
     /// The verbs the allowlist names for a LaunchAgent,  in the app's order.
     func verbs(forMacAgent label: String) -> [OpsVerb] {
@@ -2357,6 +2395,21 @@ struct OpsAllowlist: Equatable {
             list.updates.append(Update(name: name, unit: unit, scope: scope))
         }
         list.coolifyRedeploy = (coolify["redeploy"] as? Bool) == true
+        if let rawVm = server["botfleetVm"] {
+            guard let vm = rawVm as? [String: Any],
+                  let target = vm["target"] as? String, OpsCommandBuilder.isBotFleetVmTarget(target),
+                  let container = vm["container"] as? String, !container.isEmpty,
+                  let portNumber = vm["port"] as? NSNumber,
+                  CFGetTypeID(portNumber) != CFBooleanGetTypeID(),
+                  portNumber.doubleValue == Double(portNumber.intValue),
+                  (1024...65535).contains(portNumber.intValue),
+                  let actions = vm["actions"] as? [String], !actions.isEmpty,
+                  Set(actions).count == actions.count,
+                  actions.allSatisfy({ ["vm-start", "vm-stop", "vm-restart"].contains($0) })
+            else { return nil }
+            list.botfleetVmTarget = target
+            list.botfleetVmActions = actions
+        }
         // The `watch` units grant nothing,  so a malformed one costs only its own state read:
         // it is skipped,  and the file is not refused for it here.  The server still checks.
         if let watch = server["watch"] as? [Any] {
@@ -2815,7 +2868,7 @@ final class OpsController: ObservableObject {
             guard verb == .start else { return nil }
         case .serverUnit, .serverUpdate, .coolifyRedeploy, .knobSet, .knobUnset, .logs,
              .serverResource, .resourceStatus, .eavesdropperStatus, .unitStatus, .serverListenerSettings,
-             .testWake, .eavesdropperPause:
+             .testWake, .eavesdropperPause, .serverBotFleetVm:
             return nil
         }
         guard !isBusy, !isPresenting, task == nil else { return nil }

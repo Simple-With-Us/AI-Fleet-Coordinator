@@ -227,6 +227,7 @@ STATUS_MAX_AGE_SECONDS = 45 * 60
 SSH_COMMAND_MAX = 256
 
 ACTIONS = ("start", "stop", "restart")
+VM_ACTIONS = ("vm-start", "vm-stop", "vm-restart")
 SCOPES = ("system", "user")
 # Every pattern below is used with `fullmatch`, never `match`, because `$` would also
 # accept a trailing newline.
@@ -235,6 +236,15 @@ LABEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,126}")
 # A systemd unit this tool may name: a plain service or timer, no template or path escapes.
 UNIT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,120}\.(service|timer)")
 UPDATE_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+VM_TARGET_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+VM_CONTAINER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+VM_AUDIT_TARGET = "botfleet-vm"
+BOTFLEET_VM_TIMEOUT = 60
+BOTFLEET_VM_ENDPOINTS = {
+    "vm-start": "/api/system/control/vms/start",
+    "vm-stop": "/api/system/control/vms/stop",
+    "vm-restart": "/api/system/control/vms/restart",
+}
 # A pm2 application name: the registry's own lowercase shape, never a flag or a path.
 PM2_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 LOG_MAX_LINES = 200
@@ -1043,6 +1053,34 @@ def validate_config(doc):
         bad("server.coolify")
     if type(server.get("resourcePolicy", False)) is not bool:
         bad("server.resourcePolicy")
+    raw_vm = server.get("botfleetVm")
+    botfleet_vm = None
+    if raw_vm is not None:
+        if not isinstance(raw_vm, dict):
+            bad("server.botfleetVm")
+        vm_target = raw_vm.get("target")
+        vm_container = raw_vm.get("container")
+        vm_port = raw_vm.get("port")
+        vm_actions = raw_vm.get("actions")
+        if (
+            not isinstance(vm_target, str)
+            or not VM_TARGET_RE.fullmatch(vm_target)
+            or not isinstance(vm_container, str)
+            or not VM_CONTAINER_RE.fullmatch(vm_container)
+            or type(vm_port) is not int
+            or not (1024 <= vm_port <= 65535)
+            or not isinstance(vm_actions, list)
+            or not vm_actions
+            or len(set(vm_actions)) != len(vm_actions)
+            or any(a not in VM_ACTIONS for a in vm_actions)
+        ):
+            bad("server.botfleetVm")
+        botfleet_vm = {
+            "target": vm_target,
+            "container": vm_container,
+            "port": vm_port,
+            "actions": list(vm_actions),
+        }
     return {
         "agents": agents,
         "pm2": pm2_apps,
@@ -1051,6 +1089,7 @@ def validate_config(doc):
         "updates": updates,
         "redeploy": bool(coolify.get("redeploy", False)),
         "resourcePolicy": server.get("resourcePolicy", False),
+        "botfleetVm": botfleet_vm,
     }
 
 
@@ -1337,7 +1376,7 @@ class NoAnswer(int):
     sent = True
 
 
-def http_request(url, headers, method="GET", timeout=HTTP_TIMEOUT):
+def http_request(url, headers, method="GET", timeout=HTTP_TIMEOUT, body=None):
     """(status, body) of one request, or (0, "") when there was no answer.
 
     The body is bounded and returned because the install check has to tell a refused
@@ -1363,7 +1402,7 @@ def http_request(url, headers, method="GET", timeout=HTTP_TIMEOUT):
     try:
         request = urllib.request.Request(
             url,
-            data=b"" if method == "POST" else None,
+            data=body if body is not None else (b"" if method == "POST" else None),
             method=method,
             headers=headers,
         )
@@ -1541,6 +1580,7 @@ class Context:
         reader=None,
         stdin=None,
         router_health=None,
+        http_post_json=None,
     ):
         self.platform = platform or sys.platform
         self.uid = os.getuid() if uid is None else uid
@@ -1551,6 +1591,14 @@ class Context:
         # replaces `http` replaces every request the script makes.
         self.http = http or http_request
         self.http_post = http_post or (lambda url, headers: self.http(url, headers, method="POST"))
+        if http_post_json is not None:
+            self.http_post_json = http_post_json
+        elif http_post is not None:
+            self.http_post_json = lambda url, headers, body, timeout=BOTFLEET_VM_TIMEOUT: http_post(url, headers)
+        else:
+            self.http_post_json = lambda url, headers, body, timeout=BOTFLEET_VM_TIMEOUT: self.http(
+                url, headers, method="POST", timeout=timeout, body=body
+            )
         self.now = now or time.time
         self.config_path = config_path
         self.status_path = status_path or (
@@ -4680,6 +4728,19 @@ def _coolify_failed(status) -> Failed:
     )
 
 
+def _botfleet_vm_failed(status) -> Failed:
+    if _is_http_status(status) and status in (408, 429, 409):
+        return Failed(f"BotFleet VM control returned HTTP {status}", error_code="retryable")
+    if _is_http_status(status) and 400 <= status < 500:
+        return Failed(f"BotFleet refused the VM action (HTTP {status})")
+    if _is_http_status(status):
+        return Failed(f"BotFleet VM control returned HTTP {status}", timed_out=500 <= status < 600)
+    return Failed(
+        "BotFleet VM control did not answer",
+        timed_out=bool(getattr(status, "sent", False)),
+    )
+
+
 def check_token(ctx):
     """(answer, exit status) for `--check-token`: read the token as a redeploy would, then
     ask Coolify whether it accepts that token for a deploy.  The probe names the nil
@@ -4757,11 +4818,34 @@ def plan_request(ctx, config, scope, action, target):
         if isinstance(service, str) and name.endswith(f" ({service})"):
             name = name[: -len(f" ({service})")]
         return [["coolify", "POST", f"/api/v1/deploy?{query}"]], "redeploy", name[:120]
+    if action in VM_ACTIONS:
+        _server_only(ctx)
+        vm = config.get("botfleetVm")
+        if not vm or target != vm["target"] or action not in vm["actions"]:
+            raise Refused("that BotFleet VM action is not in the allowlist", reason="allowlist_miss")
+        endpoint = BOTFLEET_VM_ENDPOINTS[action]
+        url = f"http://127.0.0.1:{vm['port']}{endpoint}"
+        return [["botfleet-vm", "POST", url]], action, VM_AUDIT_TARGET
     raise Refused("unknown server verb")
 
 
 def execute(ctx, scope, action, target, commands):
     """Run the planned commands in order; the first failure stops the rest.  Returns detail."""
+    if scope == "server" and action in VM_ACTIONS:
+        url = commands[0][2]
+        parts = urllib.parse.urlsplit(url)
+        if parts.scheme != "http" or parts.hostname != "127.0.0.1":
+            raise Refused("BotFleet VM control URL must target loopback")
+        status, _body = ctx.http_post_json(
+            url,
+            {"Content-Type": "application/json", "Accept": "application/json"},
+            b"{}",
+            BOTFLEET_VM_TIMEOUT,
+        )
+        if not _is_http_status(status) or not (200 <= status < 300):
+            raise _botfleet_vm_failed(status)
+        verb_word = action.removeprefix("vm-")
+        return f"BotFleet VM {verb_word} completed (HTTP {status})"
     if scope == "server" and action == "redeploy":
         base = coolify_base(ctx)
         coolify_token = read_coolify_token(ctx)
@@ -5514,6 +5598,8 @@ class _MusterBackend:
             return UPDATE_RE.fullmatch(target) is not None
         if verb == "redeploy":
             return UUID_RE.fullmatch(target) is not None
+        if verb in VM_ACTIONS:
+            return VM_TARGET_RE.fullmatch(target) is not None
         if verb == "update-status":
             match = UPDATE_STATUS_RE.fullmatch(target)
             return match is not None and int(match.group(2)) <= UINT64_MAX
@@ -5776,6 +5862,7 @@ def parse_ssh_command(text):
     if (
         plain[1]
         not in ACTIONS
+        + VM_ACTIONS
         + (
             "update",
             "update-status",

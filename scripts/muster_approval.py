@@ -369,7 +369,7 @@ OUTCOMES = ("done", "submitted", "failed", "unknown", "planned")
 # The verb table of section 4.  The `server` scope has the change verbs and the read verbs; the
 # `muster` scope has `trust-list current` (`--plan`) and `trust-list chain` (`--yes`).  The `mac` and
 # `pm2` scopes and `server eavesdropper-status` are not offered.
-CHANGE_VERBS = ("start", "stop", "restart", "logs", "update", "redeploy", "resource-policy")
+CHANGE_VERBS = ("start", "stop", "restart", "logs", "update", "redeploy", "resource-policy", "vm-start", "vm-stop", "vm-restart")
 READ_VERBS = ("resource-status", "seat-inventory", "update-status")
 SERVER_SCOPE = "server"
 MUSTER_SCOPE = "muster"
