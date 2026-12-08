@@ -1401,23 +1401,11 @@ def collect_botfleet_vm(control=DEFAULT_CONTROL, run_command=run, fetcher=None):
     vm_cfg = verdict.get("botfleetVm") if isinstance(verdict, dict) else None
     actions = list(vm_cfg.get("actions") or []) if isinstance(vm_cfg, dict) else []
     if not isinstance(vm_cfg, dict):
-        server = control_server_section(control)
-        raw_vm = server.get("botfleetVm") if isinstance(server, dict) else None
-        if not isinstance(raw_vm, dict):
-            return None
-        target = raw_vm.get("target")
-        container = raw_vm.get("container")
-        port = raw_vm.get("port")
-        if (
-            not isinstance(target, str)
-            or not target
-            or not isinstance(container, str)
-            or not container
-            or type(port) is not int
-            or not (1024 <= port <= 65535)
-        ):
-            return None
-        vm_cfg = {"target": target, "container": container, "port": port}
+        # The helper refused the file (or has no VM section):  this reader is never
+        # wider than the helper, so there is nothing to report.  The raw file is
+        # never re-read here, because a `botfleetVm` entry the helper rejected
+        # must not reach the report through a fallback.
+        return None
 
     target = vm_cfg["target"]
     container = vm_cfg["container"]
