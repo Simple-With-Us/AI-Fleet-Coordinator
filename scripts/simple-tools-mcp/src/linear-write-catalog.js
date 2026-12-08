@@ -2,13 +2,16 @@
 // argument types, and default selections were checked against Linear's public
 // GraphQL schema at github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql.
 const arg = (type, schema, required = false) => ({ type, required, schema });
+// A wrapper-local argument:  the server reads it and never sends it upstream,
+// so it never becomes a GraphQL variable and never reaches Linear.
+const localArg = (description, schema) => ({ type: 'Int', required: false, description, local: true, schema });
 const text = (required = false) => arg(required ? "String!" : "String", { type: "string" }, required);
 const flag = () => arg("Boolean", { type: "boolean" });
 const integer = (type, required, minimum, maximum) => arg(type, { type: "integer", minimum, maximum }, required);
 const input = (type) => arg(`${type}!`, { type: "object", additionalProperties: true }, true);
 const id = () => text(true);
 
-const command = (name, title, root, args, selection, description, destructive = false) => ({
+const command = (name, title, root, args, selection, description, destructive = false, localArgs = null) => ({
   name: `linear_${name}`,
   title,
   description,
@@ -16,6 +19,7 @@ const command = (name, title, root, args, selection, description, destructive = 
   args,
   selection,
   destructive,
+  ...(localArgs ? { localArgs } : {}),
 });
 
 export const LINEAR_WRITE_COMMANDS = Object.freeze([
@@ -34,7 +38,14 @@ export const LINEAR_WRITE_COMMANDS = Object.freeze([
   command("unresolve_comment", "Unresolve Comment", "commentUnresolve", { id: id() }, "success comment { id body }", "Reopen a resolved Linear comment thread."),
 
   command("create_document", "Create Document", "documentCreate", { input: input("DocumentCreateInput") }, "success document { id title }", "Create a Linear document."),
-  command("update_document", "Update Document", "documentUpdate", { id: id(), input: input("DocumentUpdateInput") }, "success document { id title }", "Update a Linear document."),
+  // A document update replaces the whole body, so the server checks the live body
+  // length before the write:  a body shorter than the live body truncates the
+  // document silently, which is how the shared deficiency log lost 89,603
+  // characters on Dec 8, 2026.  The fence argument is wrapper-local:  the server
+  // reads it, compares it with the live length and never sends it on.
+  command("update_document", "Update Document", "documentUpdate", { id: id(), input: input("DocumentUpdateInput") }, "success document { id title }", "Update a Linear document.", false, {
+    expected_body_length: localArg("Confirm a shorter body:  the live body length of the document, in characters.  A body shorter than the live body is refused without it.", { type: "integer", minimum: 0 }),
+  }),
   command("delete_document", "Delete Document", "documentDelete", { id: id() }, "success entity { id }", "Delete a Linear document.", true),
   command("unarchive_document", "Restore Document", "documentUnarchive", { id: id() }, "success entity { id }", "Restore an archived Linear document."),
 
