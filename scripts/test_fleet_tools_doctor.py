@@ -1710,6 +1710,193 @@ class MacUpdaterTests(HomeCase):
         self.assertEqual((row["state"], row["status"]), ("missing", "FAIL"))
 
 
+FIXTURE_UPDATER = {
+    "app": "FixtureApp",
+    "label": "com.example.fixture-update",
+    "checkout": "apps/fixture-runtime",
+    "pause": ".fixture/update.pause",
+    "badSha": ".fixture/update.bad-sha",
+    "log": "~/apps/logs/fixture-update.log",
+    "untrackedBlocks": False,
+    "modeOnlyClears": True,
+}
+FIXTURE_KEEPER = {
+    "app": "FixtureKept",
+    "label": "com.example.fixture-keeper",
+    "repo": "FixtureRepo",
+    "log": "~/apps/logs/fixture-keeper.log",
+    "untrackedBlocks": True,
+}
+
+
+class AppDeploymentTests(HomeCase):
+    """AFC-968:  a paused, failing or skipping app updater on the Mac is a row, and it turns red."""
+
+    LOADED = "gui/501/x = {\n\tstate = not running\n\truns = 9\n\tlast exit code = 0\n}\n"
+
+    def setUp(self):
+        super().setUp()
+        (self.home / "apps/fixture-runtime/.git").mkdir(parents=True)
+
+    def row(
+        self,
+        spec=None,
+        calls=None,
+        ahead="0",
+        head=OLD,
+        main=TIP,
+        launchctl=None,
+        tracked="",
+        listing="",
+        network=True,
+        previous=None,
+        clock=None,
+        repo=None,
+    ):
+        spec = spec or FIXTURE_UPDATER
+        runner = fake_runner(
+            [
+                (("launchctl", "print"), launchctl or (0, self.LOADED)),
+                (("rev-parse", "HEAD"), (0, head + "\n")),
+                (("ls-remote",), (0, f"{main}\trefs/heads/main\n") if network else (2, "")),
+                (("rev-parse", "origin/main"), (0, main + "\n")),
+                (("cat-file",), (0, "")),
+                (("rev-list", f"{main}..{head}"), (0, ahead + "\n")),
+                (("rev-list",), (0, "111\n")),
+                (("status", "--untracked-files=no"), (0, tracked)),
+                (("status", "--untracked-files=all"), (0, listing)),
+            ],
+            calls,
+        )
+        report = doctor.Report()
+        with mock.patch.multiple(
+            doctor, APP_DEPLOYMENTS=(spec,), find_repo=lambda name, euid=None: repo
+        ):
+            doctor.check_app_deployments(
+                report, network, runner, previous, clock or (lambda: 1_800_000_000.0)
+            )
+        return report.row(f"app-updater:{spec['app']}")
+
+    def test_at_main_read_from_github_is_current(self):
+        row = self.row(head=TIP)
+        self.assertEqual(
+            (row["status"], row["state"], row["category"]), ("OK", "current", "service")
+        )
+        row = self.row(head=TIP, network=False)  # only the local origin/main ref
+        self.assertEqual((row["status"], row["state"]), ("WARN", "unknown"))
+
+    def test_a_pause_is_amber_for_a_day_then_red(self):
+        pause = self.touch(".fixture/update.pause", "")
+        now = 1_800_000_000.0
+        os.utime(pause, (now - 3600, now - 3600))
+        row = self.row(clock=lambda: now)
+        self.assertEqual((row["status"], row["state"]), ("WARN", "stale"))
+        self.assertIn("paused by ~/.fixture/update.pause", row["reason"])
+        os.utime(pause, (now - 48 * 86400, now - 48 * 86400))  # weeks, silently
+        row = self.row(clock=lambda: now)
+        self.assertEqual((row["status"], row["state"]), ("FAIL", "stale"))
+        self.assertIn("48 days", row["reason"])
+        self.assertIn("111 commits behind", row["detail"])
+        # Paused at main is still red:  nothing moves the deployment when main does.
+        row = self.row(head=TIP, clock=lambda: now)
+        self.assertEqual(row["status"], "FAIL")
+
+    def test_an_unloaded_or_failing_job_is_red(self):
+        row = self.row(launchctl=(113, "", "Could not find service"))
+        self.assertEqual((row["status"], row["state"]), ("FAIL", "missing"))
+        failing = self.LOADED.replace("last exit code = 0", "last exit code = 1")
+        row = self.row(launchctl=(0, failing))
+        self.assertEqual(row["status"], "FAIL")
+        self.assertIn("last exited 1", row["reason"])
+
+    def test_a_blocker_the_updater_will_not_clear_is_red_at_once(self):
+        row = self.row(tracked=" M src/web/server.ts\n")
+        self.assertEqual(row["status"], "FAIL")
+        self.assertIn("tracked changes", row["reason"])
+        # The first updater resets mode-only drift itself, so its status ignores file modes;  the
+        # kept one's does not, so its status keeps them.
+        calls = []
+        self.row(calls=calls)
+        status = [c for c in calls if "status" in c]
+        self.assertTrue(status and all("core.fileMode=false" in c for c in status))
+        # An untracked file blocks only where the updater counts one (the kept one does).
+        row = self.row(listing="?? notes.txt\n")
+        self.assertEqual(row["status"], "WARN")
+        hog = self.home / "Code/FixtureRepo"
+        (hog / ".git").mkdir(parents=True)
+        row = self.row(
+            spec=FIXTURE_KEEPER, repo=hog, listing="?? skills/system/run-workflow/SKILL.md\n"
+        )
+        self.assertEqual(row["status"], "FAIL")
+        self.assertIn("1 untracked file blocks the updater", row["reason"])
+        self.assertIn("SKILL.md", row["reason"])
+        calls = []
+        self.row(spec=FIXTURE_KEEPER, repo=hog, calls=calls)
+        status = [c for c in calls if "status" in c]
+        self.assertTrue(status and not any("core.fileMode=false" in c for c in status))
+
+    def test_behind_the_same_main_turns_red_after_the_window(self):
+        now = 1_800_000_000.0
+        row = self.row(clock=lambda: now)
+        self.assertEqual((row["status"], row["state"]), ("WARN", "stale"))
+        previous = {"hosts": [{"host": "mac", "checks": [row]}]}
+        later = self.row(previous=previous, clock=lambda: now + 61 * 60)
+        self.assertEqual(later["status"], "FAIL")
+        self.assertEqual(later["behindSince"], row["behindSince"])
+        self.assertIn("no blocker found", later["reason"])
+        # A new main restarts the window:  the updater has not had its chance at it yet.
+        moved = self.row(main="d" * 40, previous=previous, clock=lambda: now + 61 * 60)
+        self.assertEqual(moved["status"], "WARN")
+
+    def test_a_rolled_back_main_waits_amber(self):
+        self.touch(".fixture/update.bad-sha", TIP + "\n")
+        row = self.row(clock=lambda: 1_800_000_000.0)
+        self.assertEqual(row["status"], "WARN")
+        self.assertIn("rolled back", row["reason"])
+
+    def test_ahead_or_diverged_is_its_own_blocker(self):
+        # Kody on #2928:  a clone with commits main lacks is not "0 commits behind" and stuck;  no
+        # fast-forward moves it, so it is red at once with its own reason.
+        row = self.row(ahead="2")
+        self.assertEqual(row["status"], "FAIL")
+        self.assertIn("2 commits main does not", row["reason"])
+        self.assertIn("ahead or diverged", row["reason"])
+        self.assertNotIn("no blocker found", row["reason"])
+
+    def test_an_unreadable_launchctl_is_unknown_never_a_pass(self):
+        # Kody on #2928:  launchctl that did not answer is unknown, as on the runtime updater row.
+        row = self.row(head=TIP, launchctl=OSError("launchctl"))
+        self.assertEqual((row["status"], row["state"]), ("WARN", "unknown"))
+        self.assertIn("launchctl print failed", row["reason"])
+
+    def test_a_local_ref_never_judges_behind(self):
+        # Kody on #2928:  without a GitHub read, a stale local origin/main is no ground for red.
+        now = 1_800_000_000.0
+        row = self.row(network=False, clock=lambda: now)
+        previous = {"hosts": [{"host": "mac", "checks": [row]}]}
+        row = self.row(network=False, previous=previous, clock=lambda: now + 3 * 3600)
+        self.assertEqual((row["status"], row["state"]), ("WARN", "unknown"))
+        self.assertIn("GitHub was not read", row["reason"])
+        row = self.row(network=False, tracked=" M src/web/server.ts\n")
+        self.assertEqual(row["status"], "WARN")
+
+    def test_as_root_a_user_writable_checkout_is_not_read(self):
+        # Kody on #2928:  the same root gate find_repo applies, before any git runs there.
+        calls = []
+        with (
+            mock.patch.object(doctor.os, "geteuid", return_value=0),
+            mock.patch.object(doctor, "dir_is_root_safe", return_value=False),
+        ):
+            row = self.row(calls=calls)
+        self.assertEqual((row["status"], row["state"]), ("WARN", "unknown"))
+        self.assertIn("not read as root", row["reason"])
+        self.assertFalse([c for c in calls if c and c[0] == "git"])
+
+    def test_no_deployment_is_unknown_not_red(self):
+        row = self.row(spec=FIXTURE_KEEPER, repo=None)
+        self.assertEqual((row["status"], row["state"]), ("WARN", "unknown"))
+
+
 # The real PATH, taken before a case empties it:  the copy comparison reads a real repository.
 GIT_PATH = os.environ.get("PATH", "/usr/bin:/bin:/opt/homebrew/bin")
 
