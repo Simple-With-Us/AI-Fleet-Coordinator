@@ -3993,6 +3993,20 @@ class BotFleetVmCollectorTests(unittest.TestCase):
         self.assertNotIn("viewer_url", json.dumps(row))
         self.assertNotIn("secret", json.dumps(row))
 
+    def test_no_row_when_the_helper_refuses_the_allowlist(self):
+        # One malformed entry refuses the whole file in the helper, so the
+        # collector must not resurrect the VM row from the raw file.
+        doc = self.allowlist()
+        doc["server"]["botfleetVm"]["actions"] = ["vm-start", "vm-destroy"]
+        with tempfile.TemporaryDirectory() as tmp:
+            control = Path(tmp) / "control.json"
+            control.write_text(json.dumps(doc))
+            row = collector.collect_botfleet_vm(
+                control=control,
+                fetcher=lambda port: {"container": "running"},
+            )
+        self.assertIsNone(row)
+
     def test_falls_back_to_docker_inspect_when_api_is_down(self):
         with tempfile.TemporaryDirectory() as tmp:
             control = Path(tmp) / "control.json"
