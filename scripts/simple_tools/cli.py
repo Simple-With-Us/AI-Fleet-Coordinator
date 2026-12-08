@@ -3214,6 +3214,11 @@ _REMOTE_CODES = frozenset(
         "response_too_large",
         "refused_secret",
         "not_found",
+        # The Linear document body fence codes:  a document update that would shrink or empty the body.
+        "document_body_shorter",
+        "document_body_empty",
+        "document_body_fence_mismatch",
+        "document_changed",
         "channel_not_allowed",
         "claim_held",
         "zulip_error",

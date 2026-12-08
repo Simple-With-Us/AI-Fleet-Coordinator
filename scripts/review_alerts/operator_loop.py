@@ -15,7 +15,7 @@ import time
 
 from . import events, github_read, hint_inbox, issue_events, messages, service, wakes
 from .operator_origin_bridge import RegistryOriginBinder
-from .operator_pr_origin import Held
+from .operator_pr_origin import Held, hold_label
 
 #: Bounded hint drain per worker iteration:  a hint burst can never postpone
 #: the independent poll deadline forever, and status writes stay cheap.
@@ -407,7 +407,11 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
                         )
                         log("review-alert-cycle", **counts)
                 except Exception as exc:
-                    log("review-alert-error", reason=type(exc).__name__)
+                    # Name the hold:  hold_label maps the allowlisted Held
+                    # reason codes (no private context), everything else
+                    # stays its bare class name.  A bare "Held" hid the
+                    # cycle-killing reason here since Dec 3.
+                    log("review-alert-error", reason=hold_label(exc))
                     # Error backoff is a REAL positive wait on stop alone:
                     # independent of the nudge (a queued hint must not
                     # hot-loop a failing cycle) and of the poll deadline

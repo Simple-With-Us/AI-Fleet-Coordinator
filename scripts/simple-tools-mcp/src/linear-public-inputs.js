@@ -61,3 +61,38 @@ export function assertPublicInputs(command, values) {
   }
   return values;
 }
+
+
+// The document body fence.  A document update replaces the whole body, so a
+// body shorter than the live body truncates the document silently.  The
+// caller confirms the live length with the fence argument;  an empty body is
+// refused outright.
+export const DOCUMENT_BODY_FENCE = "expected_body_length";
+
+/**
+ * Refuse a document body shorter than the live body, unless the caller
+ * confirms the live length with the fence argument.  True when the write may
+ * go ahead.
+ */
+export function assertDocumentBodyLength({ bodyLength, liveLength, fence = undefined }) {
+  if (!Number.isInteger(bodyLength) || bodyLength < 0) {
+    throw new ToolError("invalid_argument", "The document body length must be a non-negative integer.");
+  }
+  if (bodyLength === 0) {
+    throw new ToolError("document_body_empty", "document_body_empty:  a document update cannot write an empty body.  Read the document and write its body back, or leave content out of the update.");
+  }
+  if (!Number.isInteger(liveLength) || liveLength < 0) {
+    throw new ToolError("invalid_argument", "The live document body length must be a non-negative integer.");
+  }
+  if (bodyLength >= liveLength) return true;
+  if (fence === undefined || fence === null) {
+    throw new ToolError("document_body_shorter", "document_body_shorter:  the new body is " + bodyLength + " characters and the live body is " + liveLength + " characters, so this update would truncate the document.  Read the document for its live length and pass " + DOCUMENT_BODY_FENCE + "=" + liveLength + " to confirm the shrink.");
+  }
+  if (!Number.isInteger(fence) || fence < 0) {
+    throw new ToolError("invalid_argument", DOCUMENT_BODY_FENCE + " must be a non-negative integer.");
+  }
+  if (fence !== liveLength) {
+    throw new ToolError("document_body_fence_mismatch", "document_body_fence_mismatch:  " + DOCUMENT_BODY_FENCE + "=" + fence + " does not match the live body length of " + liveLength + " characters.  Read the document for its live length and pass " + DOCUMENT_BODY_FENCE + "=" + liveLength + ".");
+  }
+  return true;
+}

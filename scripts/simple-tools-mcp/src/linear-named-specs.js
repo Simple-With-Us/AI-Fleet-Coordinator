@@ -62,6 +62,12 @@ export const LINEAR_NAMED_COMMANDS = Object.freeze([
 export const LINEAR_NAMED_BY_NAME = Object.freeze(Object.fromEntries(LINEAR_NAMED_COMMANDS.map((c) => [c.name, c])));
 export const LINEAR_NAMED_TOOLS = Object.freeze(LINEAR_NAMED_COMMANDS.map((command) => {
   const properties = Object.fromEntries(Object.entries(command.args).map(([name, arg]) => [name, { ...arg.schema, ...(arg.description ? { description: arg.description } : {}), ...(name === "id" ? { minLength: 1 } : {}) }]));
+  // Wrapper-local arguments:  the server reads them and never sends them
+  // upstream, so they are offered on the tool but never become a GraphQL
+  // variable.  A save command takes the update variant local arguments too.
+  for (const [name, arg] of Object.entries({ ...(command.localArgs ?? {}), ...(command.variants?.update?.localArgs ?? {}) })) {
+    properties[name] = { ...arg.schema, ...(arg.description ? { description: arg.description } : {}) };
+  }
   // A document read returns one whole document:  the fleet's own deficiency
   // log passed 26K characters and the shared 24,000 default made it
   // unreadable in one call (response_too_large).  The first fix advertised

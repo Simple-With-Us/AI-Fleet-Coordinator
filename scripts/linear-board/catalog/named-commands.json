@@ -5923,6 +5923,11 @@
       "input_schema": {
         "additionalProperties": false,
         "properties": {
+          "expected_body_length": {
+            "description": "Confirm a shorter body:  the live body length of the document, in characters.  A body shorter than the live body is refused without it.",
+            "minimum": 0,
+            "type": "integer"
+          },
           "id": {
             "minLength": 1,
             "type": "string"
@@ -11224,6 +11229,11 @@
       "input_schema": {
         "additionalProperties": false,
         "properties": {
+          "expected_body_length": {
+            "description": "Confirm a shorter body:  the live body length of the document, in characters.  A body shorter than the live body is refused without it.",
+            "minimum": 0,
+            "type": "integer"
+          },
           "id": {
             "minLength": 1,
             "type": "string"
