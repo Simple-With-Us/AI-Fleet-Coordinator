@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-07 22:18 CST · timezone America/Chicago_
+_Generated 2026-12-07 23:46 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-07
 
-*43 PRs merged · 1 issues opened · 8 issues closed*
+*47 PRs merged · 1 issues opened · 8 issues closed*
 
 ### Merged PRs
 
@@ -22,6 +22,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#2904](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2904): chore: net.dealdex 0.1.0 _(by jaywedgeworth22)_
 - **AFC** [#2905](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2905): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#2906](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2906): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **AFC** `MiniMax` [#2908](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2908): AFC-951: Check An Interrupted Candidate Before It Gets A Receipt _(by jaywedgeworth22)_
+- **AFC** `MiniMax` [#2909](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2909): AFC-951: Repair The Interrupted Candidate Before The Engine Snapshots It _(by jaywedgeworth22)_
+- **AFC** [#2910](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2910): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2354](https://github.com/Simple-With-Us/BotFleet/pull/2354): BF-2740 Answer Preset Questions In Native Mac Chat _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2358](https://github.com/Simple-With-Us/BotFleet/pull/2358): [ROB] Add — M4 as a selectable model option _(by jaywedgeworth22)_
 - **BF** [#2359](https://github.com/Simple-With-Us/BotFleet/pull/2359): Update non-major dependencies _(by renovate[bot])_
@@ -52,6 +55,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** [#5570](https://github.com/Simple-With-Us/Socratic-Trade/pull/5570): Update dependency eslint to v10.16.0 _(by renovate[bot])_
 - **ST** [#5571](https://github.com/Simple-With-Us/Socratic-Trade/pull/5571): Update observability _(by renovate[bot])_
 - **ST** `MiniMax` [#5572](https://github.com/Simple-With-Us/Socratic-Trade/pull/5572): Keep — M4 opt-in for default strategy rotation _(by jaywedgeworth22)_
+- **ST** `ChatGPT` [#5573](https://github.com/Simple-With-Us/Socratic-Trade/pull/5573): Keep later TestFlight builds visible after Not Now _(by jaywedgeworth22)_
 - **UM** [#2135](https://github.com/Simple-With-Us/Usage-Monitor/pull/2135): Update non-major dependencies _(by renovate[bot])_
 - **CC** `Antigravity` [#585](https://github.com/Simple-With-Us/codecaps/pull/585): CC-248: Add per-platform 5h/7d auto-start quota nudges and wait-to-start detection _(by jaywedgeworth22)_
 - **CC** [#587](https://github.com/Simple-With-Us/codecaps/pull/587): [ROB] Raise the iOS ship cron monitor threshold to 24 missed check-ins _(by jaywedgeworth22)_
