@@ -1714,32 +1714,33 @@ class AppDeploymentTests(HomeCase):
     """AFC-968:  a paused, failing or skipping app updater on the Mac is a row, and it turns red."""
 
     LOADED = "gui/501/x = {\n\tstate = not running\n\truns = 9\n\tlast exit code = 0\n}\n"
-    CLUTCH = {
-        "app": "Clutch",
-        "label": "com.jay.clutch-auto-update",
-        "checkout": "apps/clutch-runtime",
-        "pause": ".clutch/auto-update.pause",
-        "badSha": ".clutch/auto-update.bad-sha",
-        "log": "~/apps/logs/clutch-auto-update.log",
+    UPDATER = {
+        "app": "FixtureApp",
+        "label": "com.example.fixture-update",
+        "checkout": "apps/fixture-runtime",
+        "pause": ".fixture/update.pause",
+        "badSha": ".fixture/update.bad-sha",
+        "log": "~/apps/logs/fixture-update.log",
         "untrackedBlocks": False,
         "modeOnlyClears": True,
     }
     KEEPER = {
-        "app": "HogHunter",
-        "label": "com.jay.code-main-keeper",
-        "repo": "HogHunter",
-        "log": "~/apps/logs/code-main-keeper.log",
+        "app": "FixtureKept",
+        "label": "com.example.fixture-keeper",
+        "repo": "FixtureRepo",
+        "log": "~/apps/logs/fixture-keeper.log",
         "untrackedBlocks": True,
     }
 
     def setUp(self):
         super().setUp()
-        (self.home / "apps/clutch-runtime/.git").mkdir(parents=True)
+        (self.home / "apps/fixture-runtime/.git").mkdir(parents=True)
 
     def row(
         self,
         spec=None,
         calls=None,
+        ahead="0",
         head=OLD,
         main=TIP,
         launchctl=None,
@@ -1750,7 +1751,7 @@ class AppDeploymentTests(HomeCase):
         clock=None,
         repo=None,
     ):
-        spec = spec or self.CLUTCH
+        spec = spec or self.UPDATER
         runner = fake_runner(
             [
                 (("launchctl", "print"), launchctl or (0, self.LOADED)),
@@ -1758,6 +1759,7 @@ class AppDeploymentTests(HomeCase):
                 (("ls-remote",), (0, f"{main}\trefs/heads/main\n") if network else (2, "")),
                 (("rev-parse", "origin/main"), (0, main + "\n")),
                 (("cat-file",), (0, "")),
+                (("rev-list", f"{main}..{head}"), (0, ahead + "\n")),
                 (("rev-list",), (0, "111\n")),
                 (("status", "--untracked-files=no"), (0, tracked)),
                 (("status", "--untracked-files=all"), (0, listing)),
@@ -1782,13 +1784,13 @@ class AppDeploymentTests(HomeCase):
         self.assertEqual((row["status"], row["state"]), ("WARN", "unknown"))
 
     def test_a_pause_is_amber_for_a_day_then_red(self):
-        pause = self.touch(".clutch/auto-update.pause", "")
+        pause = self.touch(".fixture/update.pause", "")
         now = 1_800_000_000.0
         os.utime(pause, (now - 3600, now - 3600))
         row = self.row(clock=lambda: now)
         self.assertEqual((row["status"], row["state"]), ("WARN", "stale"))
-        self.assertIn("paused by ~/.clutch/auto-update.pause", row["reason"])
-        os.utime(pause, (now - 48 * 86400, now - 48 * 86400))  # the Oct 21 case:  weeks, silently
+        self.assertIn("paused by ~/.fixture/update.pause", row["reason"])
+        os.utime(pause, (now - 48 * 86400, now - 48 * 86400))  # weeks, silently
         row = self.row(clock=lambda: now)
         self.assertEqual((row["status"], row["state"]), ("FAIL", "stale"))
         self.assertIn("48 days", row["reason"])
@@ -1809,16 +1811,16 @@ class AppDeploymentTests(HomeCase):
         row = self.row(tracked=" M src/web/server.ts\n")
         self.assertEqual(row["status"], "FAIL")
         self.assertIn("tracked changes", row["reason"])
-        # Clutch's updater resets mode-only drift itself, so its status ignores file modes;  the
-        # Code keeper does not, so its status keeps them.
+        # The first updater resets mode-only drift itself, so its status ignores file modes;  the
+        # kept one's does not, so its status keeps them.
         calls = []
         self.row(calls=calls)
         status = [c for c in calls if "status" in c]
         self.assertTrue(status and all("core.fileMode=false" in c for c in status))
-        # An untracked file blocks only where the updater counts one (the Code keeper does).
+        # An untracked file blocks only where the updater counts one (the kept one does).
         row = self.row(listing="?? notes.txt\n")
         self.assertEqual(row["status"], "WARN")
-        hog = self.home / "Code/HogHunter"
+        hog = self.home / "Code/FixtureRepo"
         (hog / ".git").mkdir(parents=True)
         row = self.row(
             spec=self.KEEPER, repo=hog, listing="?? skills/system/run-workflow/SKILL.md\n"
@@ -1845,10 +1847,25 @@ class AppDeploymentTests(HomeCase):
         self.assertEqual(moved["status"], "WARN")
 
     def test_a_rolled_back_main_waits_amber(self):
-        self.touch(".clutch/auto-update.bad-sha", TIP + "\n")
+        self.touch(".fixture/update.bad-sha", TIP + "\n")
         row = self.row(clock=lambda: 1_800_000_000.0)
         self.assertEqual(row["status"], "WARN")
         self.assertIn("rolled back", row["reason"])
+
+    def test_ahead_or_diverged_is_its_own_blocker(self):
+        # Kody on #2928:  a clone with commits main lacks is not "0 commits behind" and stuck;  no
+        # fast-forward moves it, so it is red at once with its own reason.
+        row = self.row(ahead="2")
+        self.assertEqual(row["status"], "FAIL")
+        self.assertIn("2 commits main does not", row["reason"])
+        self.assertIn("ahead or diverged", row["reason"])
+        self.assertNotIn("no blocker found", row["reason"])
+
+    def test_an_unreadable_launchctl_is_unknown_never_a_pass(self):
+        # Kody on #2928:  launchctl that did not answer is unknown, as on the runtime updater row.
+        row = self.row(head=TIP, launchctl=OSError("launchctl"))
+        self.assertEqual((row["status"], row["state"]), ("WARN", "unknown"))
+        self.assertIn("launchctl print failed", row["reason"])
 
     def test_no_deployment_is_unknown_not_red(self):
         row = self.row(spec=self.KEEPER, repo=None)
