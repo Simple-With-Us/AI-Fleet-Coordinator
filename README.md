@@ -11,6 +11,12 @@ This repository also contains **[Muster](muster/README.md)**, the native macOS a
 
 [AFC Overview](https://simplewithus.com/ai-fleet-coordinator/) · [Muster](https://simplewithus.com/muster/) · [Public Activity Feed](https://simple-with-us.github.io/AI-Fleet-Coordinator/)
 
+## Screenshots
+
+<img src="docs/muster-apps-and-work.webp" width="760" alt="Muster Apps and Work panel showing a sample review, claim, and task lane">
+
+Muster groups reviews, claims, and task lanes in Apps & Work. Shown with sample data.  [Capture source](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/actions/runs/48159685193/artifacts/16216738145).
+
 ## What Lives Here
 
 | Component | Purpose | Start Here |
