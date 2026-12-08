@@ -1,4 +1,4 @@
-import { assertPublicInputs } from "./linear-public-inputs.js";
+import { assertDocumentBodyLength, assertPublicInputs, DOCUMENT_BODY_FENCE } from "./linear-public-inputs.js";
 import { parse, Kind } from 'graphql';
 import { ToolError, scanSecret } from './contract.js';
 import { apiQuery, apiMutation } from './linear-api.js';
@@ -109,6 +109,64 @@ function sliceDocumentContent(tools, offset, length) {
   });
 }
 
+
+// The length of a document body, measured the way the read path measures it,
+// so the number a caller saw as content_total is the number the fence must
+// carry.
+function documentBodyLength(tools, text) {
+  const scrubbed = tools.scrub(text);
+  const cleaned = scanSecret(scrubbed, tools.known) ? "[redacted secret]" : linearClean(scrubbed)[0];
+  return cleaned.length;
+}
+
+// The live body of a document and the stamp of that body, read from Linear
+// before a write.
+async function liveDocumentBody(tools, id) {
+  await tools.reserveLinear("read");
+  const result = await tools.linearCall(() => tools.linear.call(
+    "query SimpleToolsDocumentBody($id: String!) { document(id: $id) { content updatedAt } }", { id },
+  ));
+  const document = result?.document;
+  if (typeof document?.content !== "string") {
+    throw new ToolError("not_found", "The document has no readable body, so its length cannot be checked.");
+  }
+  return { length: documentBodyLength(tools, document.content), updatedAt: document.updatedAt ?? null };
+}
+
+// The stamp of a document alone:  a cheap re-read that catches an edit made
+// while this update was being prepared.
+async function liveDocumentStamp(tools, id) {
+  await tools.reserveLinear("read");
+  const result = await tools.linearCall(() => tools.linear.call(
+    "query SimpleToolsDocumentStamp($id: String!) { document(id: $id) { updatedAt } }", { id },
+  ));
+  return result?.document?.updatedAt ?? null;
+}
+
+// A document update replaces the whole body, so a body shorter than the live
+// body is refused unless the caller confirms the live length with the fence
+// argument.  The fence rides on the command declaration, so every other
+// command keeps its behaviour.
+async function guardDocumentBody(tools, entry, args) {
+  const command = entry.variants ? (args.id !== undefined ? entry.variants.update : entry.variants.create) : entry;
+  if (!command.localArgs || !Object.hasOwn(command.localArgs, DOCUMENT_BODY_FENCE)) return;
+  const body = args.input && typeof args.input === "object" ? args.input.content : undefined;
+  if (typeof body !== "string") return;
+  if (typeof args.id !== "string" || !args.id) {
+    throw new ToolError("invalid_argument", "A document update needs a document id.");
+  }
+  const live = await liveDocumentBody(tools, args.id);
+  assertDocumentBodyLength({ bodyLength: documentBodyLength(tools, body), liveLength: live.length, fence: args[DOCUMENT_BODY_FENCE] });
+  // Linear's public documentUpdate takes no version precondition, so the write
+  // cannot be made atomic with the read.  The closest guard the public API
+  // allows is a cheap stamp re-read right before the write:  a document
+  // edited in between is refused instead of overwritten.
+  const stamp = await liveDocumentStamp(tools, args.id);
+  if (stamp !== live.updatedAt) {
+    throw new ToolError("document_changed", "document_changed:  the document was edited while this update was being prepared, so the body length check ran against stale content.  Read the document again and repeat the update.");
+  }
+}
+
 export function callNamedLinear(tools, name, args, audit) {
   const { args: workArgs, full } = splitFullArg(args);
   if (!full && workArgs.first === undefined && name.startsWith(LINEAR_LIST_SEARCH_PREFIX)) {
@@ -117,7 +175,9 @@ export function callNamedLinear(tools, name, args, audit) {
   const { entry, document, variables } = buildNamedOperation(name, workArgs);
   const shared = { variables, max_chars: workArgs.max_chars ?? NAMED_DEFAULT_MAX_CHARS[name], full };
   if (entry.write) {
-    return apiMutation(tools, { ...shared, mutation: document, idempotency_key: args.idempotency_key, session: args.session }, audit);
+    return guardDocumentBody(tools, entry, workArgs).then(() => apiMutation(
+      tools, { ...shared, mutation: document, idempotency_key: args.idempotency_key, session: args.session }, audit,
+    ));
   }
   if (name === "linear_get_document" && (workArgs.content_offset !== undefined || workArgs.content_length !== undefined)) {
     const offset = workArgs.content_offset ?? 0;

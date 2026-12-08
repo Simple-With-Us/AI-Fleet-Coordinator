@@ -1,9 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ToolError } from "../src/contract.js";
-import { assertPublicInputs, INTERNAL_INPUT_FIELDS, PUBLIC_INPUT_FIELDS } from "../src/linear-public-inputs.js";
+import { assertDocumentBodyLength, assertPublicInputs, DOCUMENT_BODY_FENCE, INTERNAL_INPUT_FIELDS, PUBLIC_INPUT_FIELDS } from "../src/linear-public-inputs.js";
 import { LINEAR_READ_COMMANDS } from "../src/linear-read-catalog.js";
 import { LINEAR_WRITE_COMMANDS } from "../src/linear-write-catalog.js";
+import { LINEAR_NAMED_TOOLS } from "../src/linear-named-specs.js";
+import { callNamedLinear } from "../src/linear-named.js";
+import { HostedTools } from "../src/hosted-tools.js";
+import { loadConfig } from "../src/config.js";
+import * as S from "../src/seat-state.js";
+import { testEnv } from "./helpers.mjs";
+import { readFileSync } from "node:fs";
 
 const named = (catalog, name) => {
   const command = catalog.find((item) => item.name === name);
@@ -93,4 +100,133 @@ test("GraphQL singleton list coercion remains available for public typed inputs"
   const command = named(LINEAR_READ_COMMANDS, "linear_list_issues");
   const value = { filter: { and: { title: { contains: "Fleet" } }, id: { in: "issue-id" } } };
   assert.doesNotThrow(() => assertPublicInputs(command, value));
+});
+
+
+// The live body of the fixture document:  the guard compares the new body with it.
+const LIVE_BODY = "Fleet deficiency log line.\n".repeat(200);
+const LIVE_STAMP = "2026-12-08T00:00:00.000Z";
+const EDITED_STAMP = "2026-12-08T00:05:00.000Z";
+
+function linearFixture(edited = false) {
+  const store = S.memoryStore();
+  const gate = Object.fromEntries(["reserve", "auditCall", "linearApiBegin", "linearApiSet", "linearApiDrop"]
+    .map((name) => [name, (args) => S[name](store, args)]));
+  const requests = [];
+  const linear = {
+    secrets: () => [],
+    confirmViewer: async () => ({ name: "MM", app: true }),
+    async call(query, variables) {
+      requests.push({ query, variables });
+      if (query.includes("SimpleToolsDocumentBody")) return { document: { id: variables.id, content: LIVE_BODY, updatedAt: LIVE_STAMP } };
+      if (query.includes("SimpleToolsDocumentStamp")) return { document: { id: variables.id, updatedAt: edited ? EDITED_STAMP : LIVE_STAMP } };
+      if (query.includes("documentUpdate")) return { documentUpdate: { success: true, document: { id: variables.id, title: "Log" } } };
+      return { success: true };
+    },
+  };
+  const tools = new HostedTools({
+    seat: "MM", scopes: ["zulip:read", "zulip:write"], config: loadConfig(testEnv()), zulip: null, key: "", gate,
+    linear, linearWrites: true, sleep: async () => {}, log: () => {},
+  });
+  return { tools, requests };
+}
+
+const writes = (requests) => requests.filter((request) => request.query.includes("documentUpdate")).length;
+
+test("a document body shorter than the live body is refused with a named error", () => {
+  assert.throws(() => assertDocumentBodyLength({ bodyLength: 2577, liveLength: 92180 }), (error) => {
+    assert.ok(error instanceof ToolError);
+    assert.equal(error.code, "document_body_shorter");
+    assert.match(error.message, /^document_body_shorter:/);
+    assert.ok(error.message.includes("92180"), error.message);
+    return true;
+  });
+});
+
+test("the fence argument confirms the shrink and the write goes through", () => {
+  assert.equal(assertDocumentBodyLength({ bodyLength: 2577, liveLength: 92180, fence: 92180 }), true);
+});
+
+test("a body that is not shorter than the live body needs no fence", () => {
+  assert.equal(assertDocumentBodyLength({ bodyLength: 92180, liveLength: 92180 }), true);
+  assert.equal(assertDocumentBodyLength({ bodyLength: 92181, liveLength: 92180 }), true);
+});
+
+test("an empty document body is refused outright", () => {
+  assert.throws(() => assertDocumentBodyLength({ bodyLength: 0, liveLength: 92180, fence: 92180 }), (error) => {
+    assert.ok(error instanceof ToolError);
+    assert.equal(error.code, "document_body_empty");
+    return true;
+  });
+});
+
+test("a fence that does not match the live body length is refused", () => {
+  assert.throws(() => assertDocumentBodyLength({ bodyLength: 2577, liveLength: 92180, fence: 1234 }), (error) => {
+    assert.ok(error instanceof ToolError);
+    assert.equal(error.code, "document_body_fence_mismatch");
+    return true;
+  });
+});
+
+test("the update_document command declares the fence argument and never sends it upstream", () => {
+  const command = named(LINEAR_WRITE_COMMANDS, "linear_update_document");
+  assert.deepEqual(Object.keys(command.localArgs), [DOCUMENT_BODY_FENCE]);
+  assert.equal(command.localArgs[DOCUMENT_BODY_FENCE].local, true);
+  assert.equal(Object.hasOwn(command.args, DOCUMENT_BODY_FENCE), false, "the fence never becomes a GraphQL variable");
+  const tool = LINEAR_NAMED_TOOLS.find((entry) => entry.name === "linear_update_document");
+  assert.equal(tool.inputSchema.properties[DOCUMENT_BODY_FENCE].type, "integer");
+  assert.equal(tool.inputSchema.required.includes(DOCUMENT_BODY_FENCE), false);
+});
+
+test("the mirrored parity catalog carries the fence argument", () => {
+  const catalog = JSON.parse(readFileSync(new URL("../../linear-board/catalog/named-commands.json", import.meta.url), "utf8"));
+  const command = catalog.commands.find((entry) => entry.name === "linear_update_document");
+  assert.equal(command.input_schema.properties[DOCUMENT_BODY_FENCE].type, "integer");
+  assert.equal(command.args.map((arg) => arg.name).includes(DOCUMENT_BODY_FENCE), false);
+});
+
+test("a document update shorter than the live body is refused and nothing is written", async () => {
+  const { tools, requests } = linearFixture();
+  await assert.rejects(
+    () => callNamedLinear(tools, "linear_update_document", {
+      id: "doc-1", input: { content: "short body" }, idempotency_key: "fence-1",
+    }, { tool: "linear_update_document" }),
+    (error) => {
+      assert.ok(error instanceof ToolError);
+      assert.equal(error.code, "document_body_shorter");
+      return true;
+    },
+  );
+  assert.equal(writes(requests), 0, "the refused update reached Linear");
+});
+
+test("the fence argument lets the confirmed shrink through to the write", async () => {
+  const { tools, requests } = linearFixture();
+  await callNamedLinear(tools, "linear_update_document", {
+    id: "doc-1", input: { content: "short body" }, expected_body_length: LIVE_BODY.length, idempotency_key: "fence-2",
+  }, { tool: "linear_update_document" });
+  assert.equal(writes(requests), 1, "the confirmed update never reached Linear");
+});
+
+test("a document edited while the update was prepared is refused instead of overwritten", async () => {
+  const { tools, requests } = linearFixture(true);
+  await assert.rejects(
+    () => callNamedLinear(tools, "linear_update_document", {
+      id: "doc-1", input: { content: LIVE_BODY }, idempotency_key: "fence-4",
+    }, { tool: "linear_update_document" }),
+    (error) => {
+      assert.ok(error instanceof ToolError);
+      assert.equal(error.code, "document_changed");
+      return true;
+    },
+  );
+  assert.equal(writes(requests), 0, "the stale update reached Linear");
+});
+
+test("a document update that is not shorter than the live body needs no fence", async () => {
+  const { tools, requests } = linearFixture();
+  await callNamedLinear(tools, "linear_update_document", {
+    id: "doc-1", input: { content: LIVE_BODY }, idempotency_key: "fence-3",
+  }, { tool: "linear_update_document" });
+  assert.equal(writes(requests), 1, "the update never reached Linear");
 });
