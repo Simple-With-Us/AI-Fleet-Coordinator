@@ -66,6 +66,9 @@ Checks:
               the server's fleet-cli-git-update and fleet-tools-doctor timers);  on the server,
               updater:fleet-server-status.timer also says whether the collector's report is
               fresh and linger is on for the user it runs as
+  app-updater:<A>  on the Mac, each app deployment a LaunchAgent keeps on its main (APP_DEPLOYMENTS):
+              the job is loaded, not paused, exits cleanly, and the deployment is not stuck behind
+              main (AFC-968)
   agent-config  skills, rules blocks, guard hooks and MCP config versus this checkout
               (check only; owner instruction files stay report-only and do not fail the row)
 
@@ -310,6 +313,39 @@ MAC_UPDATER_LOG = "~/apps/logs/simple-tools-runtime-sync.log"
 # Its state folder (STATE_DIR in scripts/simple-tools-runtime-sync.sh):  the pause file and the
 # commit it refused are kept here.
 MAC_UPDATER_STATE = ".simple-tools"
+# The Mac's app deployments and the LaunchAgent that keeps each on its origin/main (AFC-968).  The
+# runtime row above covers only the fleet's own tools, so before this table a paused or skipping app
+# updater read as all clear:  Clutch's updater stands down silently on its pause file, and the Code
+# keeper logs a skip on every pass and nothing else.  Paths are relative to the home folder.
+#   checkout          the deployment the app's jobs run from;  `repo` instead finds it under the
+#                     Code roots, as the keeper does
+#   pause / badSha    the updater's own pause file and the commit it rolled back, when it has them
+#   untrackedBlocks   the updater counts an untracked file as dirty and skips the checkout
+#   modeOnlyClears    the updater resets a file-mode-only change itself, so it is no blocker
+APP_DEPLOYMENTS = (
+    {
+        "app": "Clutch",
+        "label": "com.jay.clutch-auto-update",
+        "checkout": "apps/clutch-runtime",
+        "pause": ".clutch/auto-update.pause",
+        "badSha": ".clutch/auto-update.bad-sha",
+        "log": "~/apps/logs/clutch-auto-update.log",
+        "untrackedBlocks": False,
+        "modeOnlyClears": True,
+    },
+    {
+        "app": "HogHunter",
+        "label": "com.jay.code-main-keeper",
+        "repo": "HogHunter",
+        "log": "~/apps/logs/code-main-keeper.log",
+        "untrackedBlocks": True,
+    },
+)
+# An owner's pause is amber for a day, then red:  a pause nobody lifted is how Clutch sat for weeks.
+APP_PAUSE_GRACE_HOURS = 24
+# Behind the same main with no blocker found:  amber for this long, then red.  The doctor runs every
+# 15 minutes and the updaters every 2 to 5, so an hour is several missed chances to move.
+APP_STALL_MINUTES = 60
 SERVER_TIMERS = ("fleet-cli-git-update.timer", "fleet-tools-doctor.timer")
 # The collector is a systemd user unit for the forced-command user (scripts/systemd), so it
 # runs only while that user's manager does:  with linger on, or while someone is logged in.
@@ -1322,6 +1358,163 @@ def check_mac_runtime(
     return finish(
         status, f"runtime at {short(head)}, main {short(tip)} ({count}):  {why}", "stale", why
     )
+
+
+def _ago_words(seconds: float) -> str:
+    minutes = int(seconds // 60)
+    if minutes < 120:
+        return f"{minutes} minutes"
+    hours = minutes // 60
+    return f"{hours} hours" if hours < 48 else f"{hours // 24} days"
+
+
+def check_app_deployments(
+    report: Report,
+    network: bool,
+    runner: Callable = subprocess.run,
+    previous: dict | None = None,
+    clock: Callable = time.time,
+) -> None:
+    """One `app-updater:<App>` row per Mac app deployment in APP_DEPLOYMENTS (AFC-968).
+
+    Red when the job that moves the deployment is not loaded or its last run failed, when its pause
+    file is older than APP_PAUSE_GRACE_HOURS, when the deployment is behind main with a blocker the
+    updater will not clear on its own (tracked changes, an untracked file where the updater counts
+    one, a merge in progress), or when it has sat behind the same main for APP_STALL_MINUTES with no
+    blocker found.  Amber inside those windows, when main was not read from GitHub, and when main is
+    the commit the updater already rolled back.  Current only at main read from GitHub in this run.
+    The row's `behindSince` carries the stall window across runs.  Read-only:  nothing is moved."""
+    now = clock()
+    prev_rows = {
+        r.get("check"): r
+        for r in previous_host(previous, "mac").get("checks") or []
+        if isinstance(r, dict)
+    }
+    for spec in APP_DEPLOYMENTS:
+        app_deployment_row(report, spec, network, runner, prev_rows, now)
+
+
+def app_deployment_row(
+    report: Report,
+    spec: dict,
+    network: bool,
+    runner: Callable,
+    prev_rows: dict,
+    now: float,
+) -> None:
+    """The `app-updater:<App>` row for one APP_DEPLOYMENTS entry (see check_app_deployments)."""
+    check = f"app-updater:{spec['app']}"
+    label = spec["label"]
+    fields = {"category": "service", "tool": None}
+    repo = HOME / spec["checkout"] if spec.get("checkout") else find_repo(spec["repo"])
+    if repo is None or not (repo / ".git").exists():
+        why = "no deployment checkout on this Mac"
+        report.add(check, "WARN", why, state="unknown", reason=why, **fields)
+        return
+    job = launchd_job(label, runner) or {"label": label, "loaded": None}
+    head = git_try(repo, "rev-parse", "HEAD", runner=runner) or ""
+    main, source = remote_main_with_source(repo, network, runner)
+    behind = None
+    if head and main and head != main:
+        behind = commits_between(repo, head, main, runner)
+    prev = prev_rows.get(check) or {}
+    since = None
+    if head and main and head != main:
+        carried = parse_utc(prev.get("behindSince"))
+        same = prev.get("installed") == head and prev.get("expectedRev") == main
+        since = carried if (same and carried is not None and carried <= now) else now
+    fields.update(
+        installed=head or None,
+        expectedRev=main or None,
+        behindCommits=behind,
+        behindSince=utc_now(lambda: since) if since is not None else None,
+        label=label,
+    )
+    where = ""
+    if since is not None:
+        count = "" if behind is None else f" ({behind} commits behind)"
+        where = f"{repo} at {short(head)}, main {short(main)}{count}"
+
+    def add(status: str, row_state: str, why: str) -> None:
+        detail = why + (f";  {where}" if where else "")
+        report.add(check, status, detail, state=row_state, reason=why, **fields)
+
+    pause = HOME / spec["pause"] if spec.get("pause") else None
+    try:
+        paused_at = pause.stat().st_mtime if pause is not None else None
+    except OSError:
+        paused_at = None
+    if job.get("loaded") is False:
+        add("FAIL", "missing", f"{label} is not loaded")
+        return
+    if paused_at is not None:
+        age = max(0.0, now - paused_at)
+        when = time.strftime("%b %d", time.localtime(paused_at))
+        why = f"paused by ~/{spec['pause']} since {when} ({_ago_words(age)});  remove it to resume"
+        add("FAIL" if age >= APP_PAUSE_GRACE_HOURS * 3600 else "WARN", "stale", why)
+        return
+    if job.get("lastExit") not in (None, "0", "(never exited)"):
+        add("FAIL", "stale", f"{label} last exited {job.get('lastExit')}:  see {spec['log']}")
+        return
+    if not head:
+        add("WARN", "unknown", f"cannot read HEAD in {repo}")
+        return
+    if not main:
+        add("WARN", "unknown", "main was not read")
+        return
+    if head == main:
+        if source == "remote":
+            add("OK", "current", f"at main {short(main)}")
+        else:
+            add(
+                "WARN",
+                "unknown",
+                f"at the local origin/main {short(main)};  GitHub was not read in this run",
+            )
+        return
+    blocking = []
+    # Clutch's updater resets mode-only drift (npm ci's chmod) itself, so only content counts there.
+    mode = ("-c", "core.fileMode=false") if spec.get("modeOnlyClears") else ()
+    tracked = git_try(repo, *mode, "status", "--porcelain", "--untracked-files=no", runner=runner)
+    if tracked:
+        blocking.append("tracked changes block the updater")
+    if spec.get("untrackedBlocks"):
+        listing = (
+            git_try(repo, "status", "--porcelain", "--untracked-files=all", runner=runner) or ""
+        )
+        loose = [line[3:] for line in listing.splitlines() if line.startswith("?? ")]
+        if loose:
+            blocking.append(
+                f"{len(loose)} untracked file{'s block' if len(loose) != 1 else ' blocks'} the updater"
+                f" ({', '.join(loose[:2])}{' and more' if len(loose) > 2 else ''})"
+            )
+    if (repo / ".git/MERGE_HEAD").exists() or (repo / ".git/rebase-merge").exists():
+        blocking.append("a merge or rebase is in progress")
+    try:
+        bad = (HOME / spec["badSha"]).read_text().strip() if spec.get("badSha") else ""
+    except OSError:
+        bad = ""
+    stuck = now - since
+    if blocking:
+        add("FAIL", "stale", ";  ".join(blocking) + f":  see {spec['log']}")
+    elif bad and bad == main:
+        add(
+            "WARN",
+            "stale",
+            f"main {short(main)} failed the updater's checks and was rolled back;  it waits for main to move",
+        )
+    elif stuck >= APP_STALL_MINUTES * 60:
+        add(
+            "FAIL",
+            "stale",
+            f"behind the same main for {_ago_words(stuck)} with no blocker found:  see {spec['log']}",
+        )
+    else:
+        add(
+            "WARN",
+            "stale",
+            f"behind for {_ago_words(stuck)};  red after {APP_STALL_MINUTES} minutes behind the same main",
+        )
 
 
 def check_runtime(
@@ -3951,6 +4144,8 @@ def run(
             reason=why,
         )
     checkouts = check_checkouts(report, network, runner, host)
+    if host == "mac":
+        check_app_deployments(report, network, runner, previous)
     check_commands(report)
     check_catalogs(report, host)
     check_tool_files(report)
