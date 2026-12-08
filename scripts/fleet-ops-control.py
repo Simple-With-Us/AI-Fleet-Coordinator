@@ -5445,7 +5445,9 @@ def handle(
             answer["errorCode"] = exc.error_code
         if exc.completed is not None:
             answer["completedCommands"] = exc.completed
-        if exc.timed_out and (require_approval or (scope == "server" and action in ("redeploy", *VM_ACTIONS))):
+        if exc.timed_out and (
+            require_approval or (scope == "server" and action in ("redeploy", *VM_ACTIONS))
+        ):
             # Started and killed at its time limit: the route's word is `unknown`, in the answer and
             # in the one audit row (section 13).  A caller without the route's switch still gets
             # `failed`, as ever,  except for a redeploy:  its POST may have been applied before
