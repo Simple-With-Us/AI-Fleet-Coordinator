@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-08 00:37 CST · timezone America/Chicago_
+_Generated 2026-12-08 01:23 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,12 +11,14 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-08
 
-*3 PRs merged · 0 issues opened · 0 issues closed*
+*5 PRs merged · 0 issues opened · 0 issues closed*
 
 ### Merged PRs
 
 - **AFC** [#2907](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2907): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **AFC** [#2911](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2911): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2338](https://github.com/Simple-With-Us/BotFleet/pull/2338): BF-2746 Mirror Mac Foreground Activity and Stop the Exact Paired Turn _(by jaywedgeworth22)_
+- **BF** `Codex` [#2350](https://github.com/Simple-With-Us/BotFleet/pull/2350): BF-2746 Keep iPhone Chat History With Its Own Paired Host _(by jaywedgeworth22)_
 - **CC** `Sentry` [#590](https://github.com/Simple-With-Us/codecaps/pull/590): [ROB] Surface the — cli logs in the iOS ship job log _(by jaywedgeworth22)_
 
 ## 2026-12-07
