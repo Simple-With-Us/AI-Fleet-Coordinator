@@ -9,7 +9,9 @@
 # LaunchAgent com.jay.simple-tools-runtime-sync runs this every 120 seconds.  Each run:
 #   1. fetches origin (60 second cap);
 #   2. if origin/main differs from the runtime HEAD AND the worktree has no tracked changes, checks out
-#      origin/main detached;
+#      origin/main detached;  a clean worktree moves even when the installed commit is not an
+#      ancestor of main (a runtime installed from a pull request's head), and that move is logged
+#      as NON-ANCESTOR-ADVANCE, because it is not a fast-forward;
 #   3. smoke-tests the new code (`simple-chat --version`); on failure it goes back to the old commit and
 #      remembers the bad commit so it is not retried until origin/main moves again;
 # The Mac listener (com.jay.operator) is retired (owner, Tue, Nov 10; AFC-836):  this sync
@@ -25,6 +27,10 @@
 set -u
 
 RUNTIME="${SIMPLE_TOOLS_RUNTIME:-/Users/jay/apps/lanes/_managed/fleet/simple-tools-runtime}"
+# The Mac's interpreter.  The LaunchAgent runs with a minimal environment, so the path is
+# absolute;  a test on another host points this at its own python3, the same way the runtime
+# path and the log path are already overridable.
+PYTHON="${SIMPLE_TOOLS_RUNTIME_SYNC_PYTHON:-/opt/homebrew/bin/python3}"
 STATE_DIR="$HOME/.simple-tools"
 LOCK_DIR="$STATE_DIR/runtime-sync.lock"
 PAUSE_FILE="$STATE_DIR/runtime-sync.pause"
@@ -132,7 +138,7 @@ deploy_tick() {
     log "MAC-DEPLOY-SKIPPED  runtime worktree has tracked changes; copies not checked this tick"
     return 0
   }
-  if ! perl -e 'alarm 400; exec @ARGV' /opt/homebrew/bin/python3 -I \
+  if ! perl -e 'alarm 400; exec @ARGV' "$PYTHON" -I \
       "$RUNTIME/scripts/mac-deploy.py" run --repo "$RUNTIME" >/dev/null 2>>"$LOG"; then
     log "MAC-DEPLOY-FAILED  see ~/.fleet-deploy/deploy.log; the next tick retries"
   fi
@@ -177,7 +183,7 @@ main() {
   # Never loads or unloads LaunchAgents; apply is only via mac_gitops reconcile --apply by hand.
   if [ -e "$STATE_DIR/mac-gitops-check.enabled" ]; then
     if [ -f "$RUNTIME/deploy/mac/manifest.toml" ] && [ -f "$RUNTIME/scripts/mac-gitops-reconcile.py" ]; then
-      if ! perl -e 'alarm 60; exec @ARGV' /opt/homebrew/bin/python3 -I \
+      if ! perl -e 'alarm 60; exec @ARGV' "$PYTHON" -I \
           "$RUNTIME/scripts/mac-gitops-reconcile.py" \
           --manifest "$RUNTIME/deploy/mac/manifest.toml" \
           --repo-root "$RUNTIME" \
@@ -193,7 +199,7 @@ main() {
   if [ -e "$STATE_DIR/coolify-cli-sync.enabled" ]; then
     if [ ! -f "$RUNTIME/scripts/fleet-cli-sync.py" ]; then
       log "COOLIFY-CLI-SYNC-MISSING  published pusher is not available yet; will retry next run"
-    elif ! perl -e 'alarm 95; exec @ARGV' /opt/homebrew/bin/python3 \
+    elif ! perl -e 'alarm 95; exec @ARGV' "$PYTHON" \
         "$RUNTIME/scripts/fleet-cli-sync.py" --source-repo "$RUNTIME" >/dev/null 2>&1; then
       log "COOLIFY-CLI-SYNC-FAILED  code push did not complete; will retry next run"
     fi
@@ -210,10 +216,12 @@ main() {
     # answer a prompt on and a stalled run holds the whole alarm on every tick.
     if ! rgit fetch -q origin; then
       log "FETCH-FAILED  git fetch origin did not finish; will retry next run"
+      deploy_tick
       exit 0
     fi
   elif ! fetch_public_runtime; then
     log "FETCH-FAILED  fixed public-source retrieval failed; no credential fallback"
+    deploy_tick
     exit 0
   fi
 
@@ -241,9 +249,16 @@ main() {
     exit 0
   fi
 
+  # The installed commit is not always an ancestor of main.  A runtime installed from a pull
+  # request's head (a squash merge leaves that head unreachable from main) sits on a commit main
+  # does not contain, and refusing to move it left the runtime stale for good.  The worktree is
+  # already proven clean of tracked changes above, so there is no local work to lose:  the
+  # installed commit stays in the object store, and it stays reachable from the remote that
+  # published it.  The move is not a fast-forward, so the log gives it its own name.
+  local not_ancestor=0
   if ! rgit merge-base --is-ancestor "$old" "$new"; then
-    log "NON-FAST-FORWARD  main is not a descendant of the installed commit; left untouched"
-    exit 1
+    not_ancestor=1
+    log "NON-ANCESTOR-ADVANCE  installed commit ${old:0:7} is not in main ${new:0:7}; the worktree is clean, so the checkout moves onto main (not a fast-forward)"
   fi
   local changed
   changed="$(rgit diff --name-only "$old" "$new" 2>/dev/null)" || {
@@ -258,7 +273,7 @@ main() {
   fi
 
   # Smoke test the new code before any restart can take the listener down with it.
-  if ! perl -e 'alarm 60; exec @ARGV' /opt/homebrew/bin/python3 "$RUNTIME/scripts/simple-chat" --version >/dev/null 2>&1; then
+  if ! perl -e 'alarm 60; exec @ARGV' "$PYTHON" "$RUNTIME/scripts/simple-chat" --version >/dev/null 2>&1; then
     log "SMOKE-FAILED  simple-chat --version failed at ${new:0:7}; rolled back to ${old:0:7} and will not retry it"
     rgit checkout -q --detach "$old" || log "ROLLBACK-FAILED  could not return to ${old:0:7}"
     printf '%s\n' "$new" > "$BAD_FILE"
@@ -266,7 +281,11 @@ main() {
   fi
   rm -f "$BAD_FILE"
 
-  log "UPDATED  ${old:0:7} -> ${new:0:7}  ($(printf '%s\n' "$changed" | grep -c .) files)"
+  local move_note=""
+  if [ "$not_ancestor" = "1" ]; then
+    move_note="  (not a fast-forward)"
+  fi
+  log "UPDATED  ${old:0:7} -> ${new:0:7}  ($(printf '%s\n' "$changed" | grep -c .) files)${move_note}"
 
   if printf '%s\n' "$changed" | grep -Eq "$PLUGIN_RE"; then
     log "PLUGIN-CHANGED  the Claude plugin source moved; refresh with: claude plugin marketplace update afc"
