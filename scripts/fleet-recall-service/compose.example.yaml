@@ -1,12 +1,16 @@
-# fleet-recall-service on Coolify (Docker Compose resource).  No build pipeline: the stock
+# fleet-recall-service on Coolify (Docker Compose resource).  No build pipeline: the stock
 # python:3.14-slim image fetches the public repo tarball at start and runs bootstrap.sh from it
 # (which also installs the pinned gitleaks binary before starting the server).
 #
-# Coolify: project l11qegr5vie93o7dqlfjgd6n / environment production / server jxzqcs3h6g1wiipnnblhismp,
-# FQDN https://recall.jays.services -> service recall-api port 8080.  See README.md for the steps.
+# Coolify: environment production / FQDN https://recall.jays.services -> service recall-api
+# port 8080.  The project id and the server id are private deployment inventory: run
+# scripts/fleet-recall-service/deploy_target.py to print them, then use them in the
+# Coolify UI.  The helper reads the operator environment or the local deployment
+# inventory, and fails with a named error when neither carries a value.  
+# See README.md for the steps.
 #
 # ${SERVICE_PASSWORD_RECALLTOKEN} is Coolify's magic variable: it generates the bearer token and
-# shows it under the resource's environment variables.  Infisical is the source of truth
+# shows it under the resource's environment variables.  Infisical is the source of truth
 # for the service's settings (see INFISICAL.md at the repo root): its Infisical-read route verifies
 # a scoped read token before loading QDRANT_* / TEI_* / RECALL_* at startup.  Bind INFISICAL_TOKEN
 # for that route and, separately, INFISICAL_WRITE_TOKEN if admin settings writes are needed.
@@ -63,7 +67,7 @@ services:
       - TEI_URL=${TEI_URL:-http://100.69.77.26:8081}
       - TEI_API_KEY=${TEI_API_KEY}
       - TEI_EMBED_MODEL=${TEI_EMBED_MODEL:-BAAI/bge-m3}
-      # Optional cross-encoder rerank (Coolify service tei-reranker).  Without these the
+      # Optional cross-encoder rerank (Coolify service tei-reranker).  Without these the
       # service still answers, but search returns the fused order (mode "hybrid") instead of
       # "hybrid+rerank", which measurably lowers Recall@5.
       - TEI_RERANK_URL=${TEI_RERANK_URL:-}

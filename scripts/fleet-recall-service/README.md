@@ -121,12 +121,16 @@ Logs go to stdout as `time method path status`; no bodies, headers, query string
 - `compose.example.yaml` — the Coolify resource: stock `python:3.14-slim`, a `python -c` command
   that downloads the tarball, extracts `bootstrap.sh`, and execs it; healthcheck on `/health`;
   1 CPU / 1 GiB; `restart: unless-stopped`; `expose: 8080` with no host binding
+- `deploy_target.py` — resolves the Coolify project id and the server id from the operator
+  environment or the local deployment inventory, and fails with a named error naming the
+  missing value; prints them with `python3 scripts/fleet-recall-service/deploy_target.py`
 - `Dockerfile` — COPY-based image for anyone who prefers a build (`docker build -f
   scripts/fleet-recall-service/Dockerfile scripts`), a `RUN` step that installs gitleaks via the
   same bootstrap code (build args `GITLEAKS_VERSION`, `RECALL_GITLEAKS_REQUIRED=1`), non-root
   uid 10001, same healthcheck
 - Tests: `scripts/fleet_rag/tests/test_service.py` (`cd scripts && python3 -m unittest
-  fleet_rag.tests.test_service -v`)
+  fleet_rag.tests.test_service -v`), and `scripts/fleet-recall-service/tests/test_deploy_target.py`
+  (`cd scripts/fleet-recall-service && python3 -m unittest discover -s tests -t . -v`)
 
 ## Run it locally
 
@@ -159,12 +163,32 @@ attach `recall-api` to the two service networks and use the `qdrant` / `tei` ali
 
 ## Deploy on Coolify (orchestrator applies; nothing here is automated)
 
-Targets: project `l11qegr5vie93o7dqlfjgd6n`, environment `production`, server
-`jxzqcs3h6g1wiipnnblhismp` (the Hetzner box; its public addresses are private
-deployment inventory, so they live in the operator's own inventory on that Mac), FQDN `https://recall.jays.services`.
+Targets: environment `production` on the Hetzner server, FQDN `https://recall.jays.services`.
+The Coolify project id and the server id are private deployment inventory, so they live
+in the operator's own inventory on that Mac and are not committed here.
+
+Resolve both of them before you touch the Coolify UI:
+
+```bash
+python3 scripts/fleet-recall-service/deploy_target.py
+```
+
+The helper reads them from the operator environment (`RECALL_COOLIFY_PROJECT_ID` and
+`RECALL_COOLIFY_SERVER_ID`), or from the local deployment inventory: the file named by
+`RECALL_DEPLOY_INVENTORY`, else the first of `~/apps/recall-deploy-inventory.json` and
+`~/Code/Fleet-OPS/ATTACK-MAP.md` that exists.
+It reads a JSON object, a `key = value` file, or a labelled inventory row, and a labelled
+row counts only when its own label names the Coolify project or the Coolify server.
+A JSON inventory has to hold text values: a nested object, an array or a boolean is
+refused as an unusable inventory instead of being turned into an identifier.
+Every candidate for a value counts, across every key spelling and every labelled row, so
+two spellings that disagree are refused rather than silently resolved.
+When neither source carries a value it fails with a named error that says which one is
+missing, and when the inventory holds more than one candidate for a value it refuses to
+pick one and names that value, rather than deploying to a guessed target.
 
 1. **Coolify resource.**  Project → production → *New Resource* → *Docker Compose* (empty) on
-   server `jxzqcs3h6g1wiipnnblhismp`.  Paste `compose.example.yaml`.  Name it `recall-api`.
+   the server the helper printed.  Paste `compose.example.yaml`.  Name it `recall-api`.
    Leave *Connect to predefined network* on (the default) so Traefik can reach it.
 2. **Environment variables** (the compose `${…}` references appear in the resource's
    *Environment Variables* tab).  From Infisical shared/prod (project
