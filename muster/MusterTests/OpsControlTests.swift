@@ -2534,6 +2534,11 @@ final class OpsControllerUnattendedTests: XCTestCase {
     }
 
     func test_botfleet_vm_actions_build_server_commands_and_parse_allowlist() throws {
+        let sshPrefix = [
+            "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=yes",
+            "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
+            "fleet-ops-ctl", "--",
+        ]
         let invocation = try exampleBuilder().invocation(
             for: .serverBotFleetVm(verb: .restart, target: "botfleet"), mode: .plan
         )
