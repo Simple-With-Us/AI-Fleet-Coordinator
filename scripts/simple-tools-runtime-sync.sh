@@ -63,6 +63,33 @@ rgit() {
     "$@"
 }
 
+# Echo a main commit that carries the installed commit's content, or nothing at all.
+#
+# The runtime checkout is a detached worktree with no local commits, so the question is never
+# "is this commit still on main" but "does main carry this content".  The answer has to be about
+# main's current content and not about a commit main once carried:  a commit whose content was
+# later reverted sits in main's history and is not in main, and a proof that matched it would
+# replace the installed state with content main does not have.
+#
+# So the proof is the content itself:  main must still carry what the installed commit wrote, at
+# the paths that commit changed.  The changed paths are read NUL-delimited and passed as one
+# quoted argument each, so a filename with a space is one pathspec and not two.
+content_on_main() {
+  local old="$1" new="$2" base path
+  local -a path_args=()
+  base="$(rgit rev-parse "${old}^" 2>/dev/null)" || base=""
+  [ -n "$base" ] || return 0
+  while IFS= read -r -d '' path; do
+    path_args+=("$path")
+  done < <(rgit diff --name-only -z "$base" "$old" 2>/dev/null)
+  [ "${#path_args[@]}" -gt 0 ] || return 0
+  if rgit diff --quiet "$old" "$new" -- "${path_args[@]}" 2>/dev/null; then
+    printf '%s\n' "$new"
+    return 0
+  fi
+  return 0
+}
+
 # Retrieve exactly one approved public repository/ref in an isolated bare repo.
 # Public-source updater, approved by the owner Nov 18, 2026.  Network Git sees no host
 # Git config, credentials, SSH agent, hooks or proxy.  Import is local-only;  the runtime
@@ -242,8 +269,20 @@ main() {
   fi
 
   if ! rgit merge-base --is-ancestor "$old" "$new"; then
-    log "NON-FAST-FORWARD  main is not a descendant of the installed commit; left untouched"
-    exit 1
+    # The ancestor test is about shas, and a branch pushed through the relay is replayed into a
+    # parallel chain of commits that hold the same content and carry new shas.  The commit the
+    # runtime holds can therefore be the twin of a commit main already carries and still fail
+    # that test, which is what left this Mac's runtime stuck on a commit whose content was on
+    # main.  The checkout is a clean detached worktree, so the only thing worth protecting is
+    # content main never got:  ask that with a content proof instead of a sha test.
+    local twin
+    twin="$(content_on_main "$old" "$new")" || twin=""
+    if [ -n "$twin" ]; then
+      log "CONTENT-ON-MAIN  ${old:0:7} is already on main as ${twin:0:7}; advancing to ${new:0:7}"
+    else
+      log "NON-FAST-FORWARD  main is not a descendant of the installed commit and does not carry its content; left untouched"
+      exit 1
+    fi
   fi
   local changed
   changed="$(rgit diff --name-only "$old" "$new" 2>/dev/null)" || {

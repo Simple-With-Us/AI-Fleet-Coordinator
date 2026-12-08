@@ -894,8 +894,9 @@ class SessionRegistry:
         A main chat (no `after`) takes only a doubled pair (AA, BB ... ZZ):  the free one issued the fewest times,
         counting every row the seat's namespace holds for it, including rows written before this rule ("count the
         history"), so a pair issued five times waits behind one issued three times;  among those, the alphabetically earliest pair is chosen.
-        A released pair remains behind any free pair with fewer past issues.  When all 26 are live the letter is
-        refused ("ok just refuse actually is fine") and the chat carries on unlettered.
+        A released pair remains behind any free pair with fewer past issues.  When all 26 are live, the
+        least-used pair is issued again with a new generation (the last-resort capacity path), and the
+        generation number in the bracketed header tells the two chats apart.
 
         `after` is the pair its parent chat holds, for a subthread:  the first pair after the parent's (pairs_after,
         the owner's Oct 29 naming:  DD's children DE, DF, DG;  XX's XY, XZ, XA, XB;  never the doubled pair) that is not
