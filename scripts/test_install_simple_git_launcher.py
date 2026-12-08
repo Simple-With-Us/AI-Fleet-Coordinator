@@ -345,6 +345,30 @@ class Interrupted(Base):
         # and nothing says the candidate is active.
         self.assert_not_active()
 
+    def test_an_interrupted_candidate_with_no_prior_launcher_leaves_it_absent(self):
+        # A pointer from an earlier era, naming a release that was never the live target here.
+        old = self.share() / "releases" / ("afc-main-" + "1" * 40)
+        (old / "scripts").mkdir(parents=True)
+        (old / "scripts" / "simple-git").write_text("old\n")
+        os.chmod(old / "scripts" / "simple-git", 0o755)
+        inst.replace_symlink(
+            self.share() / "previous-simple-git-target", old / "scripts" / "simple-git"
+        )
+        # A launcher that matches the commit exactly, but cannot run.
+        path = self.repo / "scripts/simple-git"
+        path.write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(2)\n")
+        os.chmod(path, 0o755)
+        self.sha = self.commit("a launcher that cannot run")
+        # The launcher never existed before this activation, so this activation recorded no
+        # prior target of its own.
+        self.interrupt()
+        with self.assertRaises(inst.Failed):
+            inst.activate(self.repo, self.home, None)
+        # The launcher is absent again, as it was before the interrupted activation, and the
+        # release the shared pointer names is not restored: it was never live here.
+        self.assertFalse(self.launcher().is_symlink())
+        self.assertFalse(self.launcher().exists())
+
     def test_an_interrupted_candidate_that_runs_is_checked_before_it_gets_a_receipt(self):
         marker = self.root / "the-launcher-ran"
         # The candidate runs, and it leaves a mark, so the test can see that it really ran.

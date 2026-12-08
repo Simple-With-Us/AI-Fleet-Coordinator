@@ -248,23 +248,21 @@ def restore_launcher(
 
 
 def prior_target(share: Path, tag: str, candidate: Path) -> Path | None:
-    """The target the launcher ran before CANDIDATE, from the rollback records.
+    """The target the launcher ran before CANDIDATE, from this activation's own record.
 
-    The pointers are written before the switch, so an activation that was interrupted after the
-    switch still names the target that was live before it.  A pointer that names the candidate
-    itself, or a target that is no longer there, is not a prior target.
+    The pointer for this commit is written before the switch, so an activation that was
+    interrupted after the switch still names the target that was live before it.  Only that
+    pointer counts: the shared pointer is refreshed by every activation and is never cleared, so
+    it can name a release from an earlier era that was never the live target here.  A pointer
+    that names the candidate itself, or a target that is no longer there, is not a prior target.
     """
-    for pointer in (
-        share / f"previous-simple-git-target.{tag}",
-        share / "previous-simple-git-target",
-    ):
-        if not pointer.is_symlink():
-            continue
-        resolved = Path(os.path.realpath(pointer))
-        if resolved == candidate or not resolved.exists():
-            continue
-        return resolved
-    return None
+    pointer = share / f"previous-simple-git-target.{tag}"
+    if not pointer.is_symlink():
+        return None
+    resolved = Path(os.path.realpath(pointer))
+    if resolved == candidate or not resolved.exists():
+        return None
+    return resolved
 
 
 def restore_prior(launcher: Path, share: Path, tag: str, prior: Path) -> None:
@@ -371,6 +369,10 @@ def activate(repo: Path, home: Path, commit: str | None) -> dict:
             prior = prior_target(share, tag, Path(os.path.realpath(target)))
             if prior is not None:
                 restore_prior(launcher, share, tag, prior)
+            elif launcher.is_symlink() or launcher.exists():
+                # This activation recorded no prior target, so the launcher did not exist before
+                # it: put it back the way it was, absent.
+                launcher.unlink()
             raise
         write_receipt(release, commit, digests, note)
         return {"status": "receipt-repaired", "commit": commit, "release": str(release)}
