@@ -296,6 +296,77 @@ class Activate(Base):
         self.assertNotEqual(receipt.get("activation_performed"), True)
 
 
+class Interrupted(Base):
+    """An activation that was interrupted after the switch, before the check.
+
+    The state is the one a killed run leaves behind: the launcher points at the candidate and no
+    receipt was written.  A process that died never runs the activator's own restore clause, so
+    the launcher stays switched.  SystemExit is used for it because it is not an Exception.
+    """
+
+    def receipt(self) -> dict:
+        """The manifest in the release: the builder's placeholder, or the activator's receipt."""
+        path = self.release() / "push-release-manifest.json"
+        if not path.exists():
+            return {}
+        return json.loads(path.read_text())
+
+    def assert_not_active(self) -> None:
+        state = self.receipt()
+        self.assertNotEqual(state.get("state"), "ACTIVE")
+        self.assertNotEqual(state.get("activation_performed"), True)
+
+    def interrupt(self) -> None:
+        with mock.patch.object(
+            inst, "launcher_runs", side_effect=SystemExit("the run was killed")
+        ), self.assertRaises(SystemExit):
+            inst.activate(self.repo, self.home, None)
+        # The activation was killed before the receipt, so the manifest is still the builder's.
+        self.assert_not_active()
+        self.assertEqual(
+            os.path.realpath(self.launcher()), str(self.release() / "scripts" / "simple-git")
+        )
+
+    def test_an_interrupted_candidate_that_cannot_run_restores_the_prior_target(self):
+        previous = self.install_previous()
+        # A launcher that matches the commit exactly, but cannot run.
+        path = self.repo / "scripts/simple-git"
+        path.write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(2)\n")
+        os.chmod(path, 0o755)
+        self.sha = self.commit("a launcher that cannot run")
+        self.interrupt()
+        with self.assertRaises(inst.Failed):
+            inst.activate(self.repo, self.home, None)
+        # The launcher is back on the target that was live before the interrupted switch.
+        self.assertEqual(
+            os.path.realpath(self.launcher()), str(previous / "scripts" / "simple-git")
+        )
+        # and nothing says the candidate is active.
+        self.assert_not_active()
+
+    def test_an_interrupted_candidate_that_runs_is_checked_before_it_gets_a_receipt(self):
+        marker = self.root / "the-launcher-ran"
+        # The candidate runs, and it leaves a mark, so the test can see that it really ran.
+        path = self.repo / "scripts/simple-git"
+        path.write_text(
+            "#!/usr/bin/env python3\n"
+            "import pathlib, sys\n"
+            "pathlib.Path(" + repr(str(marker)) + ").write_text('ran')\n"
+            "sys.exit(0 if sys.argv[1:] == ['--help'] else 2)\n"
+        )
+        os.chmod(path, 0o755)
+        self.sha = self.commit("a launcher that leaves a mark")
+        self.interrupt()
+        self.assertFalse(marker.exists())
+        result = inst.activate(self.repo, self.home, None)
+        self.assertEqual(result["status"], "receipt-repaired")
+        # The check ran before the receipt was written.
+        self.assertTrue(marker.exists())
+        receipt = json.loads((self.release() / "push-release-manifest.json").read_text())
+        self.assertEqual(receipt["state"], "ACTIVE")
+        self.assertTrue(receipt["activation_performed"])
+
+
 MANIFEST = """
 [[unit]]
 id = "simple-git-launcher"
@@ -303,7 +374,7 @@ watch = ["scripts/simple-git", "scripts/git-tools/git", "scripts/git-tools/catal
          "scripts/git-tools/export_catalog.py", "scripts/simple_tools/secretscan.py"]
 installer = ["{python}", "$REPO/scripts/install-simple-git-launcher.py", "--repo", "$REPO", "--home", "$HOME"]
 expect = ["$HOME/.local/bin/simple-git"]
-backup = ["$HOME/.local/bin/simple-git"]
+backup = ["$HOME/.local/bin/simple-git", "$HOME/.local/share/simple-git/previous-simple-git-target"]
 smoke = ["{python}", "$HOME/.local/bin/simple-git", "--help"]
 stamp_file = "$HOME/.local/share/simple-git/.installed-commit"
 """
@@ -360,6 +431,30 @@ class ManagedUnit(Base):
         self.commit("unrelated change")
         self.assertEqual(self.run_deploy(), 0)
         self.assertEqual(self.launcher_target(), first)
+
+    def test_the_managed_unit_gives_no_successful_stamp_for_an_interrupted_candidate(self):
+        # A launcher that matches the commit exactly, but cannot run.
+        path = self.repo / "scripts/simple-git"
+        path.write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(2)\n")
+        os.chmod(path, 0o755)
+        self.sha = self.commit("a launcher that cannot run")
+        # The state an activation killed mid-run leaves behind: the launcher is switched and no
+        # receipt was written.
+        with mock.patch.object(
+            inst, "launcher_runs", side_effect=SystemExit("the run was killed")
+        ), self.assertRaises(SystemExit):
+            inst.activate(self.repo, self.home, None)
+        stamp = self.share() / ".installed-commit"
+        self.assertFalse(stamp.exists())
+        # The managed unit now runs the activator against that state.
+        self.assertEqual(self.run_deploy(), 1)
+        # Nothing says the candidate is active, and no successful stamp was written.
+        manifest = json.loads(
+            (self.release() / "push-release-manifest.json").read_text()
+        )
+        self.assertNotEqual(manifest.get("state"), "ACTIVE")
+        self.assertNotEqual(manifest.get("activation_performed"), True)
+        self.assertFalse(stamp.exists())
 
     def test_the_managed_unit_keeps_the_last_good_when_the_smoke_fails(self):
         # The smoke reads the launcher; a launcher that cannot run is a failed install.

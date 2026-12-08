@@ -247,6 +247,42 @@ def restore_launcher(
     replace_symlink(launcher, Path(value))
 
 
+def prior_target(share: Path, tag: str, candidate: Path) -> Path | None:
+    """The target the launcher ran before CANDIDATE, from the rollback records.
+
+    The pointers are written before the switch, so an activation that was interrupted after the
+    switch still names the target that was live before it.  A pointer that names the candidate
+    itself, or a target that is no longer there, is not a prior target.
+    """
+    for pointer in (
+        share / f"previous-simple-git-target.{tag}",
+        share / "previous-simple-git-target",
+    ):
+        if not pointer.is_symlink():
+            continue
+        resolved = Path(os.path.realpath(pointer))
+        if resolved == candidate or not resolved.exists():
+            continue
+        return resolved
+    return None
+
+
+def restore_prior(launcher: Path, share: Path, tag: str, prior: Path) -> None:
+    """Put the launcher back on the target that was live before an interrupted switch.
+
+    A launcher that was a regular file before the switch is put back as that file: the backup the
+    switch made is a copy of it, and a symlink to the copy is not the file the owner had.  A
+    launcher that was a symlink goes back to pointing at the same target.
+    """
+    backup = share / f"previous-simple-git-target.{tag}.backup"
+    if prior == backup:
+        if launcher.is_symlink() or launcher.exists():
+            launcher.unlink()
+        shutil.copy2(prior, launcher)
+        return
+    replace_symlink(launcher, prior)
+
+
 def launcher_runs(launcher: Path) -> dict:
     """Run the activated launcher, so the receipt is written only after it runs.
 
@@ -322,9 +358,20 @@ def activate(repo: Path, home: Path, commit: str | None) -> dict:
         raise
 
     if kind == "symlink" and previous == os.path.realpath(target):
-        # The launcher already runs this release.  Make sure the receipt says so, and stop.
+        # The launcher already runs this release.  Either an earlier activation finished and only
+        # its receipt is missing, or an activation was interrupted after the switch and before the
+        # check below.  The check runs first either way: a candidate that cannot run never gets a
+        # receipt that says it is active, and the launcher goes back to the target that was live
+        # before the interrupted switch.
         if receipt_state(release).get("state") == "ACTIVE":
             return {"status": "already-current", "commit": commit, "release": str(release)}
+        try:
+            launcher_runs(launcher)
+        except Failed:
+            prior = prior_target(share, tag, Path(os.path.realpath(target)))
+            if prior is not None:
+                restore_prior(launcher, share, tag, prior)
+            raise
         write_receipt(release, commit, digests, note)
         return {"status": "receipt-repaired", "commit": commit, "release": str(release)}
 
