@@ -7860,6 +7860,44 @@ class BotFleetVmTests(Base):
         self.assertEqual(seen[0][2], b"{}")
         self.assertEqual(seen[0][3], foc.BOTFLEET_VM_TIMEOUT)
 
+    def test_http_seam_forwards_body_and_timeout(self):
+        seen = []
+
+        def fake_http(url, headers, method="GET", timeout=None, body=None):
+            seen.append((url, headers, method, timeout, body))
+            return 200, '{"ok":true}'
+
+        ctx = foc.Context(home=self.home, http=fake_http)
+        status, reply = ctx.http_post_json(
+            "http://127.0.0.1:8799/api/system/control/vms/restart",
+            {"Content-Type": "application/json"},
+            b"{}",
+            timeout=foc.BOTFLEET_VM_TIMEOUT,
+        )
+        self.assertEqual((status, reply), (200, '{"ok":true}'))
+        self.assertEqual(
+            seen,
+            [
+                (
+                    "http://127.0.0.1:8799/api/system/control/vms/restart",
+                    {"Content-Type": "application/json"},
+                    "POST",
+                    foc.BOTFLEET_VM_TIMEOUT,
+                    b"{}",
+                )
+            ],
+        )
+
+        seen.clear()
+        status, reply = ctx.http_post(
+            "http://127.0.0.1:8799/api/system/control/vms/restart",
+            {"Content-Type": "application/json"},
+            body=b"{}",
+            timeout=foc.BOTFLEET_VM_TIMEOUT,
+        )
+        self.assertEqual((status, reply), (200, '{"ok":true}'))
+        self.assertEqual(seen[0][2:], ("POST", foc.BOTFLEET_VM_TIMEOUT, b"{}"))
+
 
 if __name__ == "__main__":
     unittest.main()
