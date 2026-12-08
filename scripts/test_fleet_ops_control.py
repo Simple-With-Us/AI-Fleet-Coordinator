@@ -192,7 +192,7 @@ class Base(unittest.TestCase):
         self.http_methods.append(method)
         return self.http_status, self.http_body
 
-    def http_post(self, url, headers):
+    def http_post(self, url, headers, body=None, timeout=None):
         self.http_calls.append((url, dict(headers)))
         self.http_methods.append("POST")
         return self.http_status, self.http_body
@@ -7840,6 +7840,25 @@ class BotFleetVmTests(Base):
             ["server", "vm-start", "botfleet", "--plan", "--json"], self.ctx()
         )
         self.assertEqual((code, ans["result"]), (2, "refused"), ans)
+
+    def test_http_post_adapter_forwards_body_and_timeout(self):
+        seen = []
+
+        def fake_post(url, headers, body=None, timeout=None):
+            seen.append((url, headers, body, timeout))
+            return 200, '{"ok":true}'
+
+        ctx = foc.Context(home=self.home, http_post=fake_post)
+        status, reply = ctx.http_post_json(
+            "http://127.0.0.1:8799/api/system/control/vms/restart",
+            {"Content-Type": "application/json"},
+            b"{}",
+            timeout=foc.BOTFLEET_VM_TIMEOUT,
+        )
+        self.assertEqual((status, reply), (200, '{"ok":true}'))
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0][2], b"{}")
+        self.assertEqual(seen[0][3], foc.BOTFLEET_VM_TIMEOUT)
 
 
 if __name__ == "__main__":

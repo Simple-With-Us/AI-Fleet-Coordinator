@@ -1591,12 +1591,16 @@ class Context:
         # One injectable HTTP path:  a POST goes through the same seam, so a test that
         # replaces `http` replaces every request the script makes.
         self.http = http or http_request
-        self.http_post = http_post or (lambda url, headers: self.http(url, headers, method="POST"))
+        self.http_post = http_post or (
+            lambda url, headers, body=None, timeout=HTTP_TIMEOUT: self.http(
+                url, headers, method="POST"
+            )
+        )
         if http_post_json is not None:
             self.http_post_json = http_post_json
         elif http_post is not None:
             self.http_post_json = lambda url, headers, body, timeout=BOTFLEET_VM_TIMEOUT: http_post(
-                url, headers
+                url, headers, body=body, timeout=timeout
             )
         else:
             self.http_post_json = lambda url, headers, body, timeout=BOTFLEET_VM_TIMEOUT: self.http(
