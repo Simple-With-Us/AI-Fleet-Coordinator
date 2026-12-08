@@ -1589,11 +1589,13 @@ class Context:
         self.environ = dict(os.environ if environ is None else environ)
         self.runner = runner or run_command
         # One injectable HTTP path:  a POST goes through the same seam, so a test that
-        # replaces `http` replaces every request the script makes.
+        # replaces `http` replaces every request the script makes.  The seam's
+        # signature is (url, headers, method, timeout, body), and every adapter
+        # forwards the body and the timeout to it.
         self.http = http or http_request
         self.http_post = http_post or (
             lambda url, headers, body=None, timeout=HTTP_TIMEOUT: self.http(
-                url, headers, method="POST"
+                url, headers, method="POST", timeout=timeout, body=body
             )
         )
         if http_post_json is not None:
