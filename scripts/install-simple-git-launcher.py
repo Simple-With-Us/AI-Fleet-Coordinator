@@ -247,6 +247,46 @@ def restore_launcher(
     replace_symlink(launcher, Path(value))
 
 
+def remove_pointer(pointer: Path) -> None:
+    """Remove a rollback pointer if it is there."""
+    if pointer.is_symlink() or pointer.exists():
+        pointer.unlink()
+
+
+def prior_target(share: Path, tag: str, candidate: Path) -> Path | None:
+    """The target the launcher ran before CANDIDATE, from this activation's own record.
+
+    The pointer for this commit is written before the switch, so an activation that was
+    interrupted after the switch still names the target that was live before it.  Only that
+    pointer counts: the shared pointer is refreshed by every activation and is never cleared, so
+    it can name a release from an earlier era that was never the live target here.  A pointer
+    that names the candidate itself, or a target that is no longer there, is not a prior target.
+    """
+    pointer = share / f"previous-simple-git-target.{tag}"
+    if not pointer.is_symlink():
+        return None
+    resolved = Path(os.path.realpath(pointer))
+    if resolved == candidate or not resolved.exists():
+        return None
+    return resolved
+
+
+def restore_prior(launcher: Path, share: Path, tag: str, prior: Path) -> None:
+    """Put the launcher back on the target that was live before an interrupted switch.
+
+    A launcher that was a regular file before the switch is put back as that file: the backup the
+    switch made is a copy of it, and a symlink to the copy is not the file the owner had.  A
+    launcher that was a symlink goes back to pointing at the same target.
+    """
+    backup = share / f"previous-simple-git-target.{tag}.backup"
+    if prior == backup:
+        if launcher.is_symlink() or launcher.exists():
+            launcher.unlink()
+        shutil.copy2(prior, launcher)
+        return
+    replace_symlink(launcher, prior)
+
+
 def launcher_runs(launcher: Path) -> dict:
     """Run the activated launcher, so the receipt is written only after it runs.
 
@@ -310,6 +350,12 @@ def activate(repo: Path, home: Path, commit: str | None) -> dict:
 
     kind, previous, mode = launcher_state(launcher)
 
+    if previous is None:
+        # No target was live before this activation, so this commit's pointer is cleared:  a
+        # record left by an earlier activation of the same commit is not a prior target, and a
+        # later recovery must not mistake it for one.
+        remove_pointer(share / f"previous-simple-git-target.{tag}")
+
     if not release.exists():
         publish(repo, commit, release)
     # Bytes and modes first, before anything live changes.
@@ -322,9 +368,24 @@ def activate(repo: Path, home: Path, commit: str | None) -> dict:
         raise
 
     if kind == "symlink" and previous == os.path.realpath(target):
-        # The launcher already runs this release.  Make sure the receipt says so, and stop.
+        # The launcher already runs this release.  Either an earlier activation finished and only
+        # its receipt is missing, or an activation was interrupted after the switch and before the
+        # check below.  The check runs first either way: a candidate that cannot run never gets a
+        # receipt that says it is active, and the launcher goes back to the target that was live
+        # before the interrupted switch.
         if receipt_state(release).get("state") == "ACTIVE":
             return {"status": "already-current", "commit": commit, "release": str(release)}
+        try:
+            launcher_runs(launcher)
+        except Failed:
+            prior = prior_target(share, tag, Path(os.path.realpath(target)))
+            if prior is not None:
+                restore_prior(launcher, share, tag, prior)
+            elif launcher.is_symlink() or launcher.exists():
+                # This activation recorded no prior target, so the launcher did not exist before
+                # it: put it back the way it was, absent.
+                launcher.unlink()
+            raise
         write_receipt(release, commit, digests, note)
         return {"status": "receipt-repaired", "commit": commit, "release": str(release)}
 
