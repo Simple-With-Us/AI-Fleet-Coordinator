@@ -150,7 +150,12 @@ When the launcher already runs this release, step 7 still runs before step 8:  
 run never gets a receipt that says it is active, and the launcher goes back to the target that was live
 before the switch.  The rollback pointers are written before the switch, so an activation that was
 interrupted after the switch still names the target that was live before it, and the next run restores that
-target instead of accepting the candidate.
+target instead of accepting the candidate.  Only that pointer counts:  the shared
+pointer is refreshed by every activation and is never cleared, so it can name a release from an earlier era.
+
+When the launcher had no target that was live before the activation, that commit's pointer is cleared before
+the switch, so a record left by an earlier activation of the same commit cannot be mistaken for a prior
+target, and a refused candidate leaves the launcher absent, as it was before.
 
 The receipt is written by the activator, after the activation happened, and this tool is its only writer.  A
 receipt that claims an activation is therefore always a receipt a tool wrote.  A receipt edited by hand is
