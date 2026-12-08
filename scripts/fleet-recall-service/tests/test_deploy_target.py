@@ -248,6 +248,169 @@ class CommandLine(unittest.TestCase):
         self.assertIn(PROJECT_VALUE, stderr.getvalue())
 
 
+class MalformedInventoryShape(unittest.TestCase):
+    """A JSON inventory that cannot hold an identifier is refused at the boundary."""
+
+    def _write(self, body: str) -> str:
+        handle = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8")
+        try:
+            handle.write(body)
+        finally:
+            handle.close()
+        self.addCleanup(os.unlink, handle.name)
+        return handle.name
+
+    def test_a_nested_object_is_refused(self):
+        path = self._write(json.dumps({"coolify_project_id": {"id": FAKE_PROJECT}}))
+        with self.assertRaises(DeployTargetInventoryError):
+            resolve_deploy_target(env={}, inventory_paths_arg=[Path(path)])
+
+    def test_an_array_is_refused(self):
+        path = self._write(json.dumps({"coolify_server_id": [FAKE_SERVER]}))
+        with self.assertRaises(DeployTargetInventoryError):
+            resolve_deploy_target(env={}, inventory_paths_arg=[Path(path)])
+
+    def test_a_boolean_is_refused(self):
+        path = self._write(json.dumps({"coolify_project_id": True}))
+        with self.assertRaises(DeployTargetInventoryError):
+            resolve_deploy_target(env={}, inventory_paths_arg=[Path(path)])
+
+    def test_a_null_is_refused(self):
+        path = self._write(json.dumps({"coolify_project_id": None}))
+        with self.assertRaises(DeployTargetInventoryError):
+            resolve_deploy_target(env={}, inventory_paths_arg=[Path(path)])
+
+    def test_a_scalar_value_is_still_accepted(self):
+        path = self._write(
+            json.dumps({"coolify_project_id": FAKE_PROJECT, "coolify_server_id": FAKE_SERVER})
+        )
+        target = resolve_deploy_target(env={}, inventory_paths_arg=[Path(path)])
+        self.assertEqual(target.project_id, FAKE_PROJECT)
+        self.assertEqual(target.server_id, FAKE_SERVER)
+
+
+class ConflictingCandidates(unittest.TestCase):
+    """Two different values for one identifier are an error, not a silent pick."""
+
+    def _write(self, body: str, suffix: str = ".txt") -> str:
+        handle = tempfile.NamedTemporaryFile("w", suffix=suffix, delete=False, encoding="utf-8")
+        try:
+            handle.write(body)
+        finally:
+            handle.close()
+        self.addCleanup(os.unlink, handle.name)
+        return handle.name
+
+    def test_two_key_spellings_that_disagree_are_refused(self):
+        path = self._write(
+            "coolify_project_id = %s\nproject_id = another-placeholder\ncoolify_server_id = %s\n"
+            % (FAKE_PROJECT, FAKE_SERVER)
+        )
+        with self.assertRaises(DeployTargetError) as caught:
+            resolve_deploy_target(env={}, inventory_paths_arg=[Path(path)])
+        self.assertEqual(caught.exception.value, PROJECT_VALUE)
+
+    def test_two_inventory_files_that_disagree_are_refused(self):
+        first = self._write(
+            json.dumps({"coolify_project_id": FAKE_PROJECT, "coolify_server_id": FAKE_SERVER}),
+            suffix=".json",
+        )
+        second = self._write(
+            json.dumps({"coolify_project_id": "another-placeholder"}), suffix=".json"
+        )
+        with self.assertRaises(DeployTargetError) as caught:
+            resolve_deploy_target(env={}, inventory_paths_arg=[Path(first), Path(second)])
+        self.assertEqual(caught.exception.value, PROJECT_VALUE)
+
+    def test_a_labelled_row_that_disagrees_with_a_key_is_refused(self):
+        path = self._write(
+            "coolify_project_id = %s\n| Coolify **project** UUID | \u0060another-placeholder\u0060 |\n"
+            % FAKE_PROJECT
+        )
+        with self.assertRaises(DeployTargetError) as caught:
+            resolve_deploy_target(
+                env={ENV_SERVER_ID: FAKE_SERVER}, inventory_paths_arg=[Path(path)]
+            )
+        self.assertEqual(caught.exception.value, PROJECT_VALUE)
+
+    def test_agreeing_candidates_resolve(self):
+        path = self._write(
+            "coolify_project_id = %s\nproject_id = %s\ncoolify_server_id = %s\n"
+            % (FAKE_PROJECT, FAKE_PROJECT, FAKE_SERVER)
+        )
+        target = resolve_deploy_target(env={}, inventory_paths_arg=[Path(path)])
+        self.assertEqual(target.project_id, FAKE_PROJECT)
+        self.assertEqual(target.server_id, FAKE_SERVER)
+
+    def test_the_environment_still_breaks_the_conflict(self):
+        path = self._write(
+            "coolify_project_id = %s\nproject_id = another-placeholder\n" % FAKE_PROJECT
+        )
+        target = resolve_deploy_target(
+            env={ENV_PROJECT_ID: FAKE_PROJECT, ENV_SERVER_ID: FAKE_SERVER},
+            inventory_paths_arg=[Path(path)],
+        )
+        self.assertEqual(target.project_id, FAKE_PROJECT)
+        self.assertEqual(target.server_id, FAKE_SERVER)
+
+
+class DefaultInventoryOrder(unittest.TestCase):
+    """Only the first default inventory that exists is read."""
+
+    def _write(self, body: str, suffix: str = ".json") -> str:
+        handle = tempfile.NamedTemporaryFile("w", suffix=suffix, delete=False, encoding="utf-8")
+        try:
+            handle.write(body)
+        finally:
+            handle.close()
+        self.addCleanup(os.unlink, handle.name)
+        return handle.name
+
+    def test_a_later_default_cannot_block_resolution(self):
+        first = self._write(
+            json.dumps({"coolify_project_id": FAKE_PROJECT, "coolify_server_id": FAKE_SERVER})
+        )
+        second = self._write("{ this is not json")
+        original = deploy_target.DEFAULT_INVENTORY_PATHS
+        deploy_target.DEFAULT_INVENTORY_PATHS = (first, second)
+        try:
+            target = resolve_deploy_target(env={})
+        finally:
+            deploy_target.DEFAULT_INVENTORY_PATHS = original
+        self.assertEqual(target.project_id, FAKE_PROJECT)
+        self.assertEqual(target.server_id, FAKE_SERVER)
+
+    def test_the_first_default_that_exists_is_the_one_read(self):
+        first = self._write(
+            json.dumps({"coolify_project_id": FAKE_PROJECT, "coolify_server_id": FAKE_SERVER})
+        )
+        second = self._write(
+            json.dumps(
+                {
+                    "coolify_project_id": "another-placeholder",
+                    "coolify_server_id": "another-placeholder",
+                }
+            )
+        )
+        original = deploy_target.DEFAULT_INVENTORY_PATHS
+        deploy_target.DEFAULT_INVENTORY_PATHS = (first, second)
+        try:
+            paths = deploy_target.inventory_paths({}, None)
+        finally:
+            deploy_target.DEFAULT_INVENTORY_PATHS = original
+        self.assertEqual([Path(path) for path in paths], [Path(first)])
+
+    def test_a_broken_first_default_is_reported_rather_than_skipped(self):
+        broken = self._write("{ this is not json")
+        original = deploy_target.DEFAULT_INVENTORY_PATHS
+        deploy_target.DEFAULT_INVENTORY_PATHS = (broken,)
+        try:
+            with self.assertRaises(DeployTargetInventoryError):
+                resolve_deploy_target(env={})
+        finally:
+            deploy_target.DEFAULT_INVENTORY_PATHS = original
+
+
 class NothingIsCommitted(unittest.TestCase):
     """The deploy files carry no deployment identifier in plain text."""
 

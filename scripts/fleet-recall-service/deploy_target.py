@@ -20,11 +20,13 @@ Accepted key spellings in the inventory:
   project:  coolify_project_id, coolify_project_uuid, project_id
   server:   coolify_server_id,  coolify_server_uuid,  server_id
 
-Two rules keep a wrong value from reaching the Coolify UI.  A labelled row counts
-only when its own label names the Coolify project or the Coolify server, so an
-app row never stands in for either.  When the inventory holds more than one
-candidate for a value the helper refuses to pick and raises DeployTargetError
-naming that value, because a guessed target reaches the wrong host.
+Three rules keep a wrong value from reaching the Coolify UI.  A labelled row
+counts only when its own label names the Coolify project or the Coolify server,
+so an app row never stands in for either.  Every candidate for a value has to
+agree: a second spelling of the key, a second inventory file, or a labelled row
+that disagrees is ambiguity, and the helper raises DeployTargetError naming that
+value rather than picking one.  A JSON inventory has to hold text keys and
+scalar values, because a nested object or an array is not an identifier.
 
 Nothing here talks to Coolify: the helper only resolves the identifiers an
 operator then types into the Coolify UI.
@@ -46,6 +48,8 @@ ENV_INVENTORY = "RECALL_DEPLOY_INVENTORY"
 
 # The operator's own inventory on that Mac: first a file they keep for this
 # service, then the private fleet inventory that carries the Coolify host rows.
+# Only the first one that exists is read, so a later file never holds up a
+# target the earlier one already carries.
 DEFAULT_INVENTORY_PATHS = (
     "~/apps/recall-deploy-inventory.json",
     "~/Code/Fleet-OPS/ATTACK-MAP.md",
@@ -72,6 +76,10 @@ ENV_FOR_VALUE = {
     PROJECT_VALUE: ENV_PROJECT_ID,
     SERVER_VALUE: ENV_SERVER_ID,
 }
+
+# A JSON value is only usable as an identifier when it is a scalar.  A bool is
+# a scalar in Python but never an identifier, so it is refused too.
+_SCALAR = (str, int, float)
 
 
 class DeployTargetError(RuntimeError):
@@ -140,25 +148,21 @@ def _label_candidates(line: str) -> dict[str, list[str]]:
     return candidates
 
 
-def load_inventory(path: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
+def load_inventory(path: Path) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     """Read one deployment inventory file.
 
     Returns the explicit key/value pairs and, separately, every labelled row
-    candidate, so the caller can refuse to guess between candidates.  A JSON
-    object is read as a JSON object; anything else is read as "key = value"
-    lines and labelled rows, because the operator keeps this inventory in
-    whichever shape suits the host.
+    candidate, each as the list of values found for it, so the caller can
+    refuse to guess between candidates.  A JSON object is read as a JSON
+    object; anything else is read as "key = value" lines and labelled rows,
+    because the operator keeps this inventory in whichever shape suits the host.
     """
     text = Path(path).read_text(encoding="utf-8")
     stripped = text.strip()
     if stripped.startswith("{"):
-        data = json.loads(stripped)
-        if not isinstance(data, dict):
-            raise DeployTargetInventoryError("inventory %s is not a JSON object" % path)
-        values = dict((str(key).strip().lower(), _clean(value)) for key, value in data.items())
-        return values, {}
+        return _load_json_inventory(path, stripped)
 
-    values: dict[str, str] = {}
+    values: dict[str, list[str]] = {}
     labelled: dict[str, list[str]] = {}
     for line in text.splitlines():
         candidate = line.strip()
@@ -166,33 +170,62 @@ def load_inventory(path: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
             continue
         match = _KEY_LINE.match(candidate)
         if match:
-            values[match.group(1).lower()] = _clean(match.group(2))
+            value = _clean(match.group(2))
+            if value:
+                values.setdefault(match.group(1).lower(), []).append(value)
         for key, found in _label_candidates(candidate).items():
             labelled.setdefault(key, []).extend(found)
     return values, labelled
 
 
-def _first(values: Mapping[str, str], keys: Sequence[str]) -> str:
-    for key in keys:
-        value = _clean(values.get(key, ""))
-        if value:
-            return value
-    return ""
+def _load_json_inventory(
+    path: Path, stripped: str
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Read a JSON inventory, refusing a shape that cannot hold an identifier.
+
+    A nested object, an array or a boolean is not an identifier, so the
+    inventory is refused at the boundary instead of being turned into text.
+    """
+    data = json.loads(stripped)
+    if not isinstance(data, dict):
+        raise DeployTargetInventoryError("inventory %s is not a JSON object" % path)
+    values: dict[str, list[str]] = {}
+    for key, value in data.items():
+        if not isinstance(key, str):
+            raise DeployTargetInventoryError("inventory %s has a non-text key" % path)
+        if isinstance(value, bool) or not isinstance(value, _SCALAR):
+            raise DeployTargetInventoryError(
+                "inventory %s holds a %s for %s; an identifier is text"
+                % (path, type(value).__name__, key)
+            )
+        cleaned = _clean(value)
+        if cleaned:
+            values.setdefault(key.strip().lower(), []).append(cleaned)
+    return values, {}
 
 
 def inventory_paths(env: Mapping[str, str], explicit: Sequence[Path] | None = None) -> list[Path]:
-    """The inventory files to read, in order of preference."""
+    """The inventory files to read, in order of preference.
+
+    Without an explicit path the operator environment names one file, and
+    otherwise only the first default file that exists is read: a later default
+    never holds up a target the earlier one already carries.
+    """
     if explicit is not None:
         return [Path(path).expanduser() for path in explicit]
     from_env = _clean(env.get(ENV_INVENTORY, ""))
     if from_env:
         return [Path(from_env).expanduser()]
-    return [Path(path).expanduser() for path in DEFAULT_INVENTORY_PATHS]
+    for path in DEFAULT_INVENTORY_PATHS:
+        candidate = Path(path).expanduser()
+        if candidate.exists():
+            return [candidate]
+    return []
 
 
-def load_inventories(paths: Sequence[Path]) -> tuple[dict[str, str], dict[str, list[str]]]:
-    """Merge the readable inventory files into explicit values and candidates."""
-    values: dict[str, str] = {}
+def load_inventories(paths: Sequence[Path]) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Merge the readable inventory files into values and candidates."""
+    values: dict[str, list[str]] = {}
     labelled: dict[str, list[str]] = {}
     for path in paths:
         try:
@@ -203,37 +236,33 @@ def load_inventories(paths: Sequence[Path]) -> tuple[dict[str, str], dict[str, l
             raise DeployTargetInventoryError("inventory %s is not readable JSON: %s" % (path, exc))
         except OSError as exc:
             raise DeployTargetInventoryError("inventory %s is not readable: %s" % (path, exc))
-        for key, value in file_values.items():
-            values.setdefault(key, value)
+        for key, found in file_values.items():
+            values.setdefault(key, []).extend(found)
         for key, found in file_labelled.items():
             labelled.setdefault(key, []).extend(found)
     return values, labelled
 
 
-def _lookup(
+def _candidates_for(
     value: str,
-    env_value: str,
     keys: Sequence[str],
-    explicit: Mapping[str, str],
-    candidates: Sequence[str],
-) -> tuple[str, list[str]]:
-    """Find the value for one identifier and the distinct candidates behind it.
+    values: Mapping[str, list[str]],
+    labelled: Mapping[str, list[str]],
+) -> list[str]:
+    """Every distinct candidate the inventory holds for one identifier.
 
-    Returns an empty value when no source carries it.  More than one candidate
-    is returned as-is, so the caller can refuse to guess.
+    The key spellings and the labelled rows are pooled, because each of them
+    states the same identifier and a disagreement between them is ambiguity.
     """
-    if env_value:
-        return env_value, [env_value]
-    from_keys = _first(explicit, keys)
-    if from_keys:
-        return from_keys, [from_keys]
     distinct: list[str] = []
-    for candidate in candidates:
+    for key in keys:
+        for candidate in values.get(key, []):
+            if candidate and candidate not in distinct:
+                distinct.append(candidate)
+    for candidate in labelled.get(value, []):
         if candidate and candidate not in distinct:
             distinct.append(candidate)
-    if len(distinct) == 1:
-        return distinct[0], distinct
-    return "", distinct
+    return distinct
 
 
 def resolve_deploy_target(
@@ -243,46 +272,42 @@ def resolve_deploy_target(
 ) -> DeployTarget:
     """Resolve the Coolify project id and the server id.
 
-    The operator environment wins over the inventory.  When neither source
-    carries a value, or the inventory is ambiguous, DeployTargetError names the
-    value it is about.
+    The operator environment wins over the inventory.  When the inventory holds
+    more than one candidate for a value it is ambiguous, and DeployTargetError
+    names the value it is about.  When neither source carries a value,
+    DeployTargetError names the value that is missing.
     """
     environ: Mapping[str, str] = os.environ if env is None else env
 
-    labelled: dict[str, list[str]] = {}
     if inventory is None:
-        inventory, labelled = load_inventories(inventory_paths(environ, inventory_paths_arg))
+        values, labelled = load_inventories(inventory_paths(environ, inventory_paths_arg))
+    else:
+        values = {}
+        for key, value in inventory.items():
+            cleaned = _clean(value)
+            if cleaned:
+                values.setdefault(str(key).strip().lower(), []).append(cleaned)
+        labelled = {}
 
-    project_id, project_candidates = _lookup(
-        PROJECT_VALUE,
-        _clean(environ.get(ENV_PROJECT_ID, "")),
-        PROJECT_KEYS,
-        inventory,
-        labelled.get(PROJECT_VALUE, []),
-    )
-    server_id, server_candidates = _lookup(
-        SERVER_VALUE,
-        _clean(environ.get(ENV_SERVER_ID, "")),
-        SERVER_KEYS,
-        inventory,
-        labelled.get(SERVER_VALUE, []),
-    )
-
-    for value, candidates in (
-        (PROJECT_VALUE, project_candidates),
-        (SERVER_VALUE, server_candidates),
-    ):
+    resolved: dict[str, str] = {}
+    for value, keys in ((PROJECT_VALUE, PROJECT_KEYS), (SERVER_VALUE, SERVER_KEYS)):
+        from_env = _clean(environ.get(ENV_FOR_VALUE[value], ""))
+        if from_env:
+            resolved[value] = from_env
+            continue
+        candidates = _candidates_for(value, keys, values, labelled)
         if len(candidates) > 1:
             raise DeployTargetError(
                 value,
                 "the deployment inventory holds %d candidates for it; set %s to the one you mean"
                 % (len(candidates), ENV_FOR_VALUE[value]),
             )
+        resolved[value] = candidates[0] if candidates else ""
 
     missing: list[str] = []
-    if not project_id:
+    if not resolved[PROJECT_VALUE]:
         missing.append(PROJECT_VALUE)
-    if not server_id:
+    if not resolved[SERVER_VALUE]:
         missing.append(SERVER_VALUE)
     if missing:
         detail = ""
@@ -290,7 +315,7 @@ def resolve_deploy_target(
             detail = "also missing: %s" % ", ".join(missing[1:])
         raise DeployTargetError(missing[0], detail)
 
-    return DeployTarget(project_id=project_id, server_id=server_id)
+    return DeployTarget(project_id=resolved[PROJECT_VALUE], server_id=resolved[SERVER_VALUE])
 
 
 def main(argv: Sequence[str] | None = None) -> int:

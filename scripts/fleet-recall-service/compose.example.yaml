@@ -3,9 +3,11 @@
 # (which also installs the pinned gitleaks binary before starting the server).
 #
 # Coolify: environment production / FQDN https://recall.jays.services -> service recall-api
-# port 8080.  The project id and the server id are private deployment inventory: run
+# port 8080.  The project id and the server id are private deployment inventory: run
 # scripts/fleet-recall-service/deploy_target.py to print them, then use them in the
-# Coolify UI.  See README.md for the steps.
+# Coolify UI.  The helper reads the operator environment or the local deployment
+# inventory, and fails with a named error when neither carries a value.  
+# See README.md for the steps.
 #
 # ${SERVICE_PASSWORD_RECALLTOKEN} is Coolify's magic variable: it generates the bearer token and
 # shows it under the resource's environment variables.  Infisical is the source of truth

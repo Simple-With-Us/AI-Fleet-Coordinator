@@ -179,6 +179,10 @@ The helper reads them from the operator environment (`RECALL_COOLIFY_PROJECT_ID`
 `~/Code/Fleet-OPS/ATTACK-MAP.md` that exists.
 It reads a JSON object, a `key = value` file, or a labelled inventory row, and a labelled
 row counts only when its own label names the Coolify project or the Coolify server.
+A JSON inventory has to hold text values: a nested object, an array or a boolean is
+refused as an unusable inventory instead of being turned into an identifier.
+Every candidate for a value counts, across every key spelling and every labelled row, so
+two spellings that disagree are refused rather than silently resolved.
 When neither source carries a value it fails with a named error that says which one is
 missing, and when the inventory holds more than one candidate for a value it refuses to
 pick one and names that value, rather than deploying to a guessed target.
