@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-07 21:03 CST · timezone America/Chicago_
+_Generated 2026-12-07 22:18 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-07
 
-*39 PRs merged · 1 issues opened · 6 issues closed*
+*43 PRs merged · 1 issues opened · 8 issues closed*
 
 ### Merged PRs
 
@@ -20,6 +20,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#2902](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2902): Update non-major dependencies _(by renovate[bot])_
 - **AFC** [#2903](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2903): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
 - **AFC** [#2904](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2904): chore: net.dealdex 0.1.0 _(by jaywedgeworth22)_
+- **AFC** [#2905](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2905): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#2906](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2906): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **BF** `Codex` [#2354](https://github.com/Simple-With-Us/BotFleet/pull/2354): BF-2740 Answer Preset Questions In Native Mac Chat _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2358](https://github.com/Simple-With-Us/BotFleet/pull/2358): [ROB] Add — M4 as a selectable model option _(by jaywedgeworth22)_
 - **BF** [#2359](https://github.com/Simple-With-Us/BotFleet/pull/2359): Update non-major dependencies _(by renovate[bot])_
 - **BF** `Muse Code` [#2360](https://github.com/Simple-With-Us/BotFleet/pull/2360): BF-2767 Upload Mac dSYMs from the native release workflow _(by jaywedgeworth22)_
@@ -39,6 +42,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **PS** [#319](https://github.com/Simple-With-Us/Personal-Site/pull/319): chore: update static mirror of live site 2026-12-05 _(by github-actions[bot])_
 - **PS** [#322](https://github.com/Simple-With-Us/Personal-Site/pull/322): chore(deps): update non-major dependencies _(by renovate[bot])_
 - **PS** [#323](https://github.com/Simple-With-Us/Personal-Site/pull/323): [ROB] Make the mirror-site App-token mint fail loudly, with no GITHUB_TOKEN fallback _(by jaywedgeworth22)_
+- **ST** `Z Code` [#5556](https://github.com/Simple-With-Us/Socratic-Trade/pull/5556): ST-4726: bound, scrub and single-flight the data and LLM pipeline _(by jaywedgeworth22)_
 - **ST** `Z Code` [#5558](https://github.com/Simple-With-Us/Socratic-Trade/pull/5558): ST-4727: truthful placement outcomes and honest server faults across the API routes _(by jaywedgeworth22)_
 - **ST** [#5564](https://github.com/Simple-With-Us/Socratic-Trade/pull/5564): Center the iPhone Stop button and surface Strategy Models on Home _(by jaywedgeworth22)_
 - **ST** [#5565](https://github.com/Simple-With-Us/Socratic-Trade/pull/5565): Repair the Socratic Trade auto-merge workflow reference _(by jaywedgeworth22)_
@@ -58,9 +62,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 ### Issues closed
 
 - **AFC** `MiniMax` [AFC-951](https://linear.app/simple-with-us/issue/AFC-951/mm-the-macs-standalone-simple-git-launcher-has-no-recorded-activation): The Mac's standalone simple-git launcher has no recorded activation, so its rollback record is a hand-made pointer chain
+- **BF** `Codex` [BF-2740](https://linear.app/simple-with-us/issue/BF-2740/restore-electron-conversation-and-desktop-parity-in-the-native-mac-app): Restore Electron Conversation And Desktop Parity In The Native Mac App
 - **BF** `Muse Code` [BF-2767](https://linear.app/simple-with-us/issue/BF-2767/upload-mac-dsyms-from-the-native-release-workflow): Upload Mac dSYMs From The Native Release Workflow
 - **FL** `Codex` [FL-90](https://linear.app/simple-with-us/issue/FL-90/improve-fleetlink-website-and-ios-usability): Improve FleetLink Website and iOS Usability
 - **HH** `Codex` [HH-267](https://linear.app/simple-with-us/issue/HH-267/keep-the-crowded-mac-menu-bar-summary-fixed): Keep the Crowded Mac Menu Bar Summary Fixed
+- **ST** `Z Code` [ST-4726](https://linear.app/simple-with-us/issue/ST-4726/socratictradezc-audit-wave-data-and-llm-pipeline-fixes): Audit wave: data and LLM pipeline fixes
 - **ST** `Z Code` [ST-4727](https://linear.app/simple-with-us/issue/ST-4727/socratictradezc-audit-wave-api-route-fixes): Audit wave: API route fixes
 - **CC** `Antigravity` [CC-248](https://linear.app/simple-with-us/issue/CC-248/add-per-platform-5h7d-auto-start-quota-nudges-and-wait-to-start): Add per-platform 5h/7d auto-start quota nudges and wait-to-start detection
 
