@@ -1071,6 +1071,7 @@ def validate_config(doc):
             or not (1024 <= vm_port <= 65535)
             or not isinstance(vm_actions, list)
             or not vm_actions
+            or any(not isinstance(a, str) for a in vm_actions)
             or len(set(vm_actions)) != len(vm_actions)
             or any(a not in VM_ACTIONS for a in vm_actions)
         ):

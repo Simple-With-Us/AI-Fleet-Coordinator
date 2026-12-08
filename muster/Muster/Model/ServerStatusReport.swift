@@ -1085,7 +1085,7 @@ struct ServerStatusReport: Decodable {
     }
 }
 
-/// Sanitized snapshot of BotFleet's shared Local VM (`botfleet-computer-jay`) on the server.
+/// Sanitized snapshot of BotFleet's shared Local VM container on the server.
 struct BotFleetVmStatus: Decodable, Equatable {
     let target: String
     let containerName: String?

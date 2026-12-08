@@ -7788,7 +7788,7 @@ class BotFleetVmTests(Base):
         config = json.loads(json.dumps(CONFIG))
         config["server"]["botfleetVm"] = {
             "target": "botfleet",
-            "container": "botfleet-computer-jay",
+            "container": "botfleet-computer-fixture",
             "port": 8799,
             "actions": list(actions),
         }
@@ -7833,6 +7833,11 @@ class BotFleetVmTests(Base):
         code, ans = self.run_main(["server", "vm-restart", "botfleet", "--yes", "--json"], ctx)
         self.assertEqual((code, ans["result"]), (1, "unknown"), ans)
         self.assertEqual(self.audit_rows()[0]["result"], "unknown")
+
+    def test_refuses_non_string_unhashable_vm_action(self):
+        self.write_vm_config(actions=[{"action": "vm-start"}])
+        code, ans = self.run_main(["server", "vm-start", "botfleet", "--plan", "--json"], self.ctx())
+        self.assertEqual((code, ans["result"]), (2, "refused"), ans)
 
 
 if __name__ == "__main__":

@@ -3947,7 +3947,7 @@ class BotFleetVmCollectorTests(unittest.TestCase):
             "server": {
                 "botfleetVm": {
                     "target": "botfleet",
-                    "container": "botfleet-computer-jay",
+                    "container": "botfleet-computer-fixture",
                     "port": 8799,
                     "actions": ["vm-start", "vm-stop", "vm-restart"],
                 }
@@ -3968,7 +3968,7 @@ class BotFleetVmCollectorTests(unittest.TestCase):
                     "desktopReady": True,
                     "ready": True,
                     "problem": None,
-                    "container_name": "botfleet-computer-jay",
+                    "container_name": "botfleet-computer-fixture",
                     "mode": "shared",
                     "viewer_url": "http://127.0.0.1:6901/?password=secret",
                     "commands": {"install": "brew install docker"},
@@ -3978,7 +3978,7 @@ class BotFleetVmCollectorTests(unittest.TestCase):
             row,
             {
                 "target": "botfleet",
-                "containerName": "botfleet-computer-jay",
+                "containerName": "botfleet-computer-fixture",
                 "containerState": "running",
                 "actions": ["vm-start", "vm-stop", "vm-restart"],
                 "source": "api",

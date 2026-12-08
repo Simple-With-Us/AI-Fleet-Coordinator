@@ -2550,7 +2550,7 @@ final class OpsControllerUnattendedTests: XCTestCase {
             "coolify": {"redeploy": true},
             "botfleetVm": {
               "target": "botfleet",
-              "container": "botfleet-computer-jay",
+              "container": "botfleet-computer-fixture",
               "port": 8799,
               "actions": ["vm-start", "vm-restart"]
             }

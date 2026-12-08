@@ -879,7 +879,7 @@ final class ServerStatusExtensionTests: XCTestCase {
           "files": [],
           "botfleetVm": {
             "target": "botfleet",
-            "containerName": "botfleet-computer-jay",
+            "containerName": "botfleet-computer-fixture",
             "runtime": "docker",
             "daemonUp": true,
             "image": true,
@@ -895,7 +895,7 @@ final class ServerStatusExtensionTests: XCTestCase {
         let reading = try readText(json)
         let vm = try XCTUnwrap(reading.botfleetVm)
         XCTAssertEqual(vm.target, "botfleet")
-        XCTAssertEqual(vm.containerName, "botfleet-computer-jay")
+        XCTAssertEqual(vm.containerName, "botfleet-computer-fixture")
         XCTAssertEqual(vm.state, .passed)
         XCTAssertEqual(vm.statusText, "Ready")
         XCTAssertFalse(vm.offers(.start, allowlist: nil))
