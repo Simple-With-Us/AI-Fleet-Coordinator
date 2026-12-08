@@ -5555,6 +5555,25 @@ class ClutchBlockTests(World):
         self.assertIn("patchReload: web live", reload_check[0].detail)
         self.assertNotIn("read once", reload_check[0].detail)
 
+    def test_the_engine_is_found_at_the_shared_install_under_the_apps_folder(self) -> None:
+        # A host that keeps the engine at <apps>/cli/dsh rather than at the standalone clone
+        # must still be able to prove the patch, or the block refuses to write it.
+        (self.home / "apps" / "clutch-runtime" / "node_modules" / ".bin" / "dsh").unlink()
+        shared = self.home / "apps" / "cli" / "dsh" / "node_modules" / ".bin" / "dsh"
+        shared.parent.mkdir(parents=True)
+        shared.write_text(FAKE_DSH.format(python=sys.executable, flag=str(self.flag)))
+        os.chmod(shared, 0o755)
+        r = self.apply()
+        self.assertEqual(r.status, "added", r)
+
+    def test_the_message_names_every_place_the_engine_is_looked_for(self) -> None:
+        (self.home / "apps" / "clutch-runtime" / "node_modules" / ".bin" / "dsh").unlink()
+        r = self.apply()
+        self.assertNotEqual(r.status, "added", r)
+        detail = r.detail.replace(os.sep, "/")
+        self.assertIn("clutch-runtime", detail)
+        self.assertIn("cli/dsh", detail)
+
     def test_the_owners_patch_entries_survive_and_a_backup_is_made(self) -> None:
         mine = (
             "# my layer\n- id: typert-gateway\n  config:\n    websocketHeartbeatIntervalMs: 15000\n"
