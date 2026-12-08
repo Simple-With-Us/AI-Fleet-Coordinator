@@ -13,6 +13,11 @@ Two faults kept the old job failing on every run for days:
     STALE_LOCK_S that no process holds is now cleared.  One that is younger or held stays, and that clone is reported
     as failed.  Removing the lock file loses nothing: git writes the new index there and renames it only on success.
   * git's stderr was thrown away, so `fast-forward exit=1` was all the log said.  It now carries git's first line.
+  * A `main` that tracked a branch deleted on the remote was skipped on every run, so the doctor's own remedy could
+    never clear it.  The tracking configuration is now pointed at `origin/main` (configuration only:  no history is
+    rewritten, no branch is deleted, and no commit is made) and the ordinary fast-forward follows.  The remote is asked
+    which branches are live there, because a local remote-tracking ref is no proof:  a branch deleted without a
+    `fetch --prune` leaves one behind.  Local commits are still refused, because the merge is a fast-forward only.
 
 Every fetch requires FLEET_SYNC_RELAY_URL and goes through the relay's read-only `/git/` route as the seat that the bearer names.
 A missing or unusable route fails the eligible clone without a direct fetch.  This job never discovers or exports a GitHub credential.
@@ -154,6 +159,25 @@ def relay_git_env(env: Mapping[str, str], remote: str | None = None) -> dict[str
     return out
 
 
+def relay_route(repo: Path, env: Mapping[str, str], remote: str) -> tuple[dict[str, str] | None, str]:
+    """The git environment that sends this clone's origin through the relay, and why there is none.
+
+    The configured route is the only route:  every fetch runs as this job's seat, so nothing on this host (a login in
+    git's helper, an SSH key, a URL credential) can serve one.  The second value is empty when the route is usable, and
+    names the reason when it is not.
+    """
+    if not (env.get("FLEET_SYNC_RELAY_URL") or "").strip():
+        return None, "FLEET_SYNC_RELAY_URL is required (the required own-seat relay route is not configured)"
+    route_env = relay_git_env(env, remote)
+    if route_env is None:
+        return None, "the relay route is configured but not usable"
+    # Git decides what the rewrite means, so git is asked:  a rule elsewhere in its config could win over this one.
+    code, resolved, _ = git_full(repo, "ls-remote", "--get-url", "origin", extra_env=route_env)
+    if code != 0 or resolved != relay_fetch_url(env, origin_repo(remote) or ""):
+        return None, "origin does not resolve to the relay route"
+    return route_env, ""
+
+
 def git_full(repo: Path, *args: str, timeout: int = TIMEOUT, extra_env: Mapping[str, str] | None = None) -> tuple[int, str, str]:
     try:
         result = subprocess.run([GIT, "-C", str(repo), *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -244,6 +268,38 @@ def checkout_state(repo: Path) -> tuple[str, str, str] | None:
     return branch, head, upstream
 
 
+def live_remote_branches(repo: Path, env: Mapping[str, str], remote: str) -> set[str] | None:
+    """The branch names that exist on the remote right now, or None when no live read worked.
+
+    A local remote-tracking ref is no proof of it:  a branch deleted on the remote without a `fetch --prune` leaves one
+    behind.  The remote is asked through the same route every fetch uses.
+    """
+    route_env, _ = relay_route(repo, env, remote)
+    if route_env is None:
+        return None
+    code, out, _ = git_full(repo, "ls-remote", "--heads", "origin", extra_env=route_env)
+    if code != 0:
+        return None
+    names = set()
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0] and parts[1].startswith("refs/heads/"):
+            names.add(parts[1][len("refs/heads/"):])
+    return names
+
+
+def repoint_to_origin_main(repo: Path) -> bool:
+    """Point main's tracking configuration at origin/main.
+
+    Configuration only:  no history is rewritten, no branch is deleted, and no commit is made.
+    """
+    code, _, _ = git_full(repo, "config", "branch.main.remote", "origin")
+    if code != 0:
+        return False
+    code, _, _ = git_full(repo, "config", "branch.main.merge", "refs/heads/main")
+    return code == 0
+
+
 def _exception(repo: Path, env: Mapping[str, str], home: Path, code_root: Path):
     """The exception hit for this clone, in date or not, or None.  Raises when the rows cannot be trusted, which fails the clone."""
     from fleet_lanes import (
@@ -297,10 +353,22 @@ def process_repo(repo: Path, dry_run: bool, counters: dict[str, int], *, env: Ma
         log(f"skip {repo.name}: cannot read branch state")
         return
     branch, head, upstream = state
-    if branch != "main" or upstream != "origin/main":
+    if branch != "main":
         counters["skipped"] += 1
         log(f"skip {repo.name}: expected main tracking origin/main, on {branch or 'a detached HEAD'}")
         return
+    # main's upstream may be a branch that no longer exists on the remote.  A local remote-tracking ref is no proof of
+    # it:  a branch deleted on the remote without a `fetch --prune` leaves one behind, and the clone would then never
+    # sync again.  A dry run reads local refs only, so it cannot ask the remote and leaves the clone alone.
+    repoint = False
+    if upstream != "origin/main":
+        name = upstream[len("origin/"):] if upstream.startswith("origin/") else ""
+        live = None if dry_run else live_remote_branches(repo, env, remote)
+        if not name or live is None or name in live or "main" not in live:
+            counters["skipped"] += 1
+            log(f"skip {repo.name}: main tracks {upstream or 'no branch'}, not origin/main")
+            return
+        repoint = True
     code, dirty = git(repo, "status", "--porcelain=v1", "--untracked-files=all")
     if code != 0:
         counters["failed"] += 1
@@ -329,30 +397,22 @@ def process_repo(repo: Path, dry_run: bool, counters: dict[str, int], *, env: Ma
             log(f"dry-run {repo.name}: main is ahead of or diverged from local origin/main")
         return
     fetch_args = ("fetch", "--quiet", "--no-tags", "origin", "refs/heads/main:refs/remotes/origin/main")
-    relay_env = None
-    if not (env.get("FLEET_SYNC_RELAY_URL") or "").strip():
+    relay_env, why = relay_route(repo, env, remote)
+    if relay_env is None:
         counters["failed"] += 1
-        log(f"fail {repo.name}: FLEET_SYNC_RELAY_URL is required (the required own-seat relay route is not configured)")
+        log(f"fail {repo.name}: {why}")
         return
-    else:
-        # The configured route is the only route:  every fetch runs as this job's seat, so nothing on this host (a login in
-        # git's helper, an SSH key, a URL credential) can serve one.  If the route cannot be set up, the clone fails.
-        relay_env = relay_git_env(env, remote)
-        if relay_env is None:
-            counters["failed"] += 1
-            log(f"fail {repo.name}: the relay route is configured but not usable")
-            return
-        # Git decides what the rewrite means, so git is asked:  a rule elsewhere in its config could win over this one.
-        code, resolved, _ = git_full(repo, "ls-remote", "--get-url", "origin", extra_env=relay_env)
-        if code != 0 or resolved != relay_fetch_url(env, origin_repo(remote) or ""):
-            counters["failed"] += 1
-            log(f"fail {repo.name}: origin does not resolve to the relay route")
-            return
     code, _, err = git_full(repo, *fetch_args, extra_env=relay_env)
     if code != 0:
         counters["failed"] += 1
         log(f"fail {repo.name}: fetch exit={code}: {_first_line(err)}")
         return
+    if repoint:
+        if not repoint_to_origin_main(repo):
+            counters["failed"] += 1
+            log(f"fail {repo.name}: main's tracking configuration cannot be pointed at origin/main")
+            return
+        log(f"repair {repo.name}: main tracked {upstream}, which the remote no longer has; it now tracks origin/main")
     after = checkout_state(repo)
     code, dirty_after = git(repo, "status", "--porcelain=v1", "--untracked-files=all")
     if after is None or after[0] != "main" or after[1] != head or after[2] != "origin/main" or code != 0 or dirty_after:

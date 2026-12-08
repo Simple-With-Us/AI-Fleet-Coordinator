@@ -88,6 +88,13 @@ class SyncCase(unittest.TestCase):
     def origin(self) -> str:
         return run(["rev-parse", "HEAD"], self.seed)
 
+    def delete_remote_upstream(self, name: str = "echo/jet-chat-header-tag") -> None:
+        """Leave main tracking a branch that no longer exists on origin, the way a deleted remote branch leaves it."""
+        run(["push", "-q", "origin", "HEAD:refs/heads/" + name], self.seed)
+        run(["fetch", "-q", "origin"], self.repo)
+        run(["branch", "--set-upstream-to=origin/" + name, "main"], self.repo)
+        run(["push", "-q", "origin", "--delete", name], self.seed)
+
     def age(self, path: Path, hours: float) -> None:
         when = time.time() - hours * 3600
         os.utime(path, (when, when))
@@ -154,6 +161,36 @@ class Basics(SyncCase):
         before = self.head()
         code, out = self.sync()
         self.assertEqual((code, self.head()), (0, before))
+        self.assertIn("ahead of or diverged", out)
+
+    def test_main_tracking_a_deleted_remote_branch_is_repointed_at_origin_main(self) -> None:
+        self.delete_remote_upstream()
+        code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.head(), self.origin())
+        self.assertIn("updated Example", out)
+        self.assertEqual(run(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], self.repo), "origin/main")
+
+    def test_main_tracking_a_live_remote_branch_is_still_left_alone(self) -> None:
+        run(["push", "-q", "origin", "HEAD:refs/heads/echo/live-branch"], self.seed)
+        run(["fetch", "-q", "origin"], self.repo)
+        run(["branch", "--set-upstream-to=origin/echo/live-branch", "main"], self.repo)
+        before = self.head()
+        code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.head(), before)
+        self.assertNotIn("updated Example", out)
+        self.assertEqual(run(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], self.repo),
+                         "origin/echo/live-branch")
+
+    def test_main_tracking_a_deleted_remote_branch_keeps_local_commits(self) -> None:
+        self.delete_remote_upstream()
+        run(["commit", "-q", "--allow-empty", "-m", "local"], self.repo)
+        before = self.head()
+        code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.head(), before)
+        self.assertNotIn("updated Example", out)
         self.assertIn("ahead of or diverged", out)
 
     def test_a_clone_on_another_branch_is_left_alone(self) -> None:
