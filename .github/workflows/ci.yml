@@ -583,6 +583,13 @@ jobs:
       run: |
         pip install "PyYAML==6.0.3"
         cd scripts/actions-spend && python3 -m unittest discover -s tests -t . -v
+    # fleet-recall deploy target (AFC-876).  Placeholders only:  no Coolify call
+    # and no network.  It proves the deploy files carry no deployment identifier
+    # and that the resolver names the value it could not find.
+    - name: Fleet recall deploy target tests
+      timeout-minutes: 10
+      run: |
+        cd scripts/fleet-recall-service && python3 -m unittest discover -s tests -t . -v
     # Owner rule 2026-10-21:  the request gate fires only on a tag that opens
     # the comment.  The test runs the reusables' own marked gate block.
     - name: Autofix request gate tests
