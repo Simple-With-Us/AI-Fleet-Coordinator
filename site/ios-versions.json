@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-08T21:47:08Z",
+  "updatedAt": "2026-12-08T22:52:17Z",
   "apps": {
     "app.botfleet": {
       "marketingVersion": "1.0.29",
@@ -46,7 +46,7 @@
     },
     "net.dealdex": {
       "marketingVersion": "0.1.0",
-      "build": "202612071813",
+      "build": "202612081627",
       "appleId": 6804249232,
       "displayName": "DealDex"
     },
