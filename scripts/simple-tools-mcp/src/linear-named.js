@@ -119,17 +119,28 @@ function documentBodyLength(tools, text) {
   return cleaned.length;
 }
 
-// The live body length of a document, read from Linear before a write.
-async function liveDocumentBodyLength(tools, id) {
+// The live body of a document and the stamp of that body, read from Linear
+// before a write.
+async function liveDocumentBody(tools, id) {
   await tools.reserveLinear("read");
   const result = await tools.linearCall(() => tools.linear.call(
-    "query SimpleToolsDocumentBody($id: String!) { document(id: $id) { content } }", { id },
+    "query SimpleToolsDocumentBody($id: String!) { document(id: $id) { content updatedAt } }", { id },
   ));
-  const content = result?.document?.content;
-  if (typeof content !== "string") {
+  const document = result?.document;
+  if (typeof document?.content !== "string") {
     throw new ToolError("not_found", "The document has no readable body, so its length cannot be checked.");
   }
-  return documentBodyLength(tools, content);
+  return { length: documentBodyLength(tools, document.content), updatedAt: document.updatedAt ?? null };
+}
+
+// The stamp of a document alone:  a cheap re-read that catches an edit made
+// while this update was being prepared.
+async function liveDocumentStamp(tools, id) {
+  await tools.reserveLinear("read");
+  const result = await tools.linearCall(() => tools.linear.call(
+    "query SimpleToolsDocumentStamp($id: String!) { document(id: $id) { updatedAt } }", { id },
+  ));
+  return result?.document?.updatedAt ?? null;
 }
 
 // A document update replaces the whole body, so a body shorter than the live
@@ -144,8 +155,16 @@ async function guardDocumentBody(tools, entry, args) {
   if (typeof args.id !== "string" || !args.id) {
     throw new ToolError("invalid_argument", "A document update needs a document id.");
   }
-  const liveLength = await liveDocumentBodyLength(tools, args.id);
-  assertDocumentBodyLength({ bodyLength: documentBodyLength(tools, body), liveLength, fence: args[DOCUMENT_BODY_FENCE] });
+  const live = await liveDocumentBody(tools, args.id);
+  assertDocumentBodyLength({ bodyLength: documentBodyLength(tools, body), liveLength: live.length, fence: args[DOCUMENT_BODY_FENCE] });
+  // Linear's public documentUpdate takes no version precondition, so the write
+  // cannot be made atomic with the read.  The closest guard the public API
+  // allows is a cheap stamp re-read right before the write:  a document
+  // edited in between is refused instead of overwritten.
+  const stamp = await liveDocumentStamp(tools, args.id);
+  if (stamp !== live.updatedAt) {
+    throw new ToolError("document_changed", "document_changed:  the document was edited while this update was being prepared, so the body length check ran against stale content.  Read the document again and repeat the update.");
+  }
 }
 
 export function callNamedLinear(tools, name, args, audit) {

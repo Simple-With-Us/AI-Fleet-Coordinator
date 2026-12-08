@@ -105,8 +105,10 @@ test("GraphQL singleton list coercion remains available for public typed inputs"
 
 // The live body of the fixture document:  the guard compares the new body with it.
 const LIVE_BODY = "Fleet deficiency log line.\n".repeat(200);
+const LIVE_STAMP = "2026-12-08T00:00:00.000Z";
+const EDITED_STAMP = "2026-12-08T00:05:00.000Z";
 
-function linearFixture() {
+function linearFixture(edited = false) {
   const store = S.memoryStore();
   const gate = Object.fromEntries(["reserve", "auditCall", "linearApiBegin", "linearApiSet", "linearApiDrop"]
     .map((name) => [name, (args) => S[name](store, args)]));
@@ -116,7 +118,8 @@ function linearFixture() {
     confirmViewer: async () => ({ name: "MM", app: true }),
     async call(query, variables) {
       requests.push({ query, variables });
-      if (query.includes("SimpleToolsDocumentBody")) return { document: { id: variables.id, content: LIVE_BODY } };
+      if (query.includes("SimpleToolsDocumentBody")) return { document: { id: variables.id, content: LIVE_BODY, updatedAt: LIVE_STAMP } };
+      if (query.includes("SimpleToolsDocumentStamp")) return { document: { id: variables.id, updatedAt: edited ? EDITED_STAMP : LIVE_STAMP } };
       if (query.includes("documentUpdate")) return { documentUpdate: { success: true, document: { id: variables.id, title: "Log" } } };
       return { success: true };
     },
@@ -203,6 +206,21 @@ test("the fence argument lets the confirmed shrink through to the write", async 
     id: "doc-1", input: { content: "short body" }, expected_body_length: LIVE_BODY.length, idempotency_key: "fence-2",
   }, { tool: "linear_update_document" });
   assert.equal(writes(requests), 1, "the confirmed update never reached Linear");
+});
+
+test("a document edited while the update was prepared is refused instead of overwritten", async () => {
+  const { tools, requests } = linearFixture(true);
+  await assert.rejects(
+    () => callNamedLinear(tools, "linear_update_document", {
+      id: "doc-1", input: { content: LIVE_BODY }, idempotency_key: "fence-4",
+    }, { tool: "linear_update_document" }),
+    (error) => {
+      assert.ok(error instanceof ToolError);
+      assert.equal(error.code, "document_changed");
+      return true;
+    },
+  );
+  assert.equal(writes(requests), 0, "the stale update reached Linear");
 });
 
 test("a document update that is not shorter than the live body needs no fence", async () => {
