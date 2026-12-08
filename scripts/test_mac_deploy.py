@@ -129,7 +129,9 @@ class Deploy(Base):
     def test_missing_installer_binary_is_terminal_not_retried(self):
         self.run_deploy()
         m = self.repo / "deploy/mac/installs.toml"
-        m.write_text(m.read_text().replace('installer = ["/bin/sh"', 'installer = ["/nonexistent/sh"', 1))
+        m.write_text(
+            m.read_text().replace('installer = ["/bin/sh"', 'installer = ["/nonexistent/sh"', 1)
+        )
         (self.repo / "inst/payload").write_text("good v2\n")
         bad = self.commit("missing binary")
         self.assertEqual(self.run_deploy(), 1)
@@ -142,7 +144,9 @@ class Deploy(Base):
         cfg = self.home / "shared.json"
         cfg.write_text("before\n")
         m = self.repo / "deploy/mac/installs.toml"
-        m.write_text(m.read_text().replace("backup = [", 'snapshot = ["$HOME/shared.json"]\nbackup = [', 1))
+        m.write_text(
+            m.read_text().replace("backup = [", 'snapshot = ["$HOME/shared.json"]\nbackup = [', 1)
+        )
         (self.repo / "inst/payload").write_text("broken\n")
         self.commit("bad with snapshot")
         cfg.write_text("edited by another tool\n")
@@ -205,7 +209,10 @@ class Deploy(Base):
         (self.home / "root/payload").unlink()
         text = (self.repo / "deploy/mac/installs.toml").read_text()
         (self.repo / "deploy/mac/installs.toml").write_text(
-            text.replace('backup = ["$HOME/root"]', 'backup = ["$HOME/root"]\nexpect = ["$HOME/root/payload"]')
+            text.replace(
+                'backup = ["$HOME/root"]',
+                'backup = ["$HOME/root"]\nexpect = ["$HOME/root/payload"]',
+            )
         )
         self.commit("expect")
         self.run_deploy()

@@ -338,7 +338,12 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
             continue  # a transient failure is pausing; the next tick after the pause retries
         why = needs_install(unit, entry, head, repo, home)
         if why is None:
-            if not dry and entry.get("ok") and entry.get("commit") != head and entry.get("bad") != head:
+            if (
+                not dry
+                and entry.get("ok")
+                and entry.get("commit") != head
+                and entry.get("bad") != head
+            ):
                 entry["commit"] = head  # nothing watched changed: advance the stamp, no install
                 write_stamp(unit, head, home, repo)
             continue
@@ -368,7 +373,9 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
             if isinstance(exc, (Retryable, OSError, shutil.Error)):
                 # Transient: no bad commit, retry after a pause (the install is restored above).
                 entry["retry_after"] = int(time.time()) + RETRY_PAUSE_S
-                entry["retries"] = entry.get("retries", 0) + 1 if entry.get("retry_commit") == head else 1
+                entry["retries"] = (
+                    entry.get("retries", 0) + 1 if entry.get("retry_commit") == head else 1
+                )
                 entry["retry_commit"] = head
                 if entry["retries"] >= MAX_RETRIES:
                     entry["bad"] = head  # still failing after repeated tries: park until main moves
