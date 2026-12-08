@@ -369,6 +369,29 @@ class Interrupted(Base):
         self.assertFalse(self.launcher().is_symlink())
         self.assertFalse(self.launcher().exists())
 
+    def test_an_activation_with_no_prior_target_clears_its_stale_pointer(self):
+        # A launcher that matches the commit exactly, but cannot run.
+        path = self.repo / "scripts/simple-git"
+        path.write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(2)\n")
+        os.chmod(path, 0o755)
+        self.sha = self.commit("a launcher that cannot run")
+        # A pointer left by an earlier activation of this same commit, naming a release that
+        # was never live here.
+        old = self.share() / "releases" / ("afc-main-" + "1" * 40)
+        (old / "scripts").mkdir(parents=True)
+        (old / "scripts" / "simple-git").write_text("old\n")
+        os.chmod(old / "scripts" / "simple-git", 0o755)
+        pointer = self.share() / f"previous-simple-git-target.{inst.pointer_tag(self.sha)}"
+        inst.replace_symlink(pointer, old / "scripts" / "simple-git")
+        self.interrupt()
+        # The stale pointer for this commit is cleared, so the recovery below cannot restore a
+        # target that was never live.
+        self.assertFalse(pointer.is_symlink())
+        with self.assertRaises(inst.Failed):
+            inst.activate(self.repo, self.home, None)
+        self.assertFalse(self.launcher().is_symlink())
+        self.assertFalse(self.launcher().exists())
+
     def test_an_interrupted_candidate_that_runs_is_checked_before_it_gets_a_receipt(self):
         marker = self.root / "the-launcher-ran"
         # The candidate runs, and it leaves a mark, so the test can see that it really ran.

@@ -247,6 +247,12 @@ def restore_launcher(
     replace_symlink(launcher, Path(value))
 
 
+def remove_pointer(pointer: Path) -> None:
+    """Remove a rollback pointer if it is there."""
+    if pointer.is_symlink() or pointer.exists():
+        pointer.unlink()
+
+
 def prior_target(share: Path, tag: str, candidate: Path) -> Path | None:
     """The target the launcher ran before CANDIDATE, from this activation's own record.
 
@@ -343,6 +349,12 @@ def activate(repo: Path, home: Path, commit: str | None) -> dict:
     )
 
     kind, previous, mode = launcher_state(launcher)
+
+    if previous is None:
+        # No target was live before this activation, so this commit's pointer is cleared:  a
+        # record left by an earlier activation of the same commit is not a prior target, and a
+        # later recovery must not mistake it for one.
+        remove_pointer(share / f"previous-simple-git-target.{tag}")
 
     if not release.exists():
         publish(repo, commit, release)
