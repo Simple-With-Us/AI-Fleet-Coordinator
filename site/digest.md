@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-07 11:47 CST · timezone America/Chicago_
+_Generated 2026-12-07 19:20 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,20 +11,30 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-07
 
-*19 PRs merged · 0 issues opened · 0 issues closed*
+*30 PRs merged · 0 issues opened · 2 issues closed*
 
 ### Merged PRs
 
+- **AFC** `MiniMax` [#2882](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2882): AFC-951: a managed activation path for the Mac standalone simple-git launcher _(by jaywedgeworth22)_
 - **AFC** [#2901](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2901): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **AFC** [#2902](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2902): Update non-major dependencies _(by renovate[bot])_
 - **AFC** [#2903](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2903): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **AFC** [#2904](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2904): chore: net.dealdex 0.1.0 _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2358](https://github.com/Simple-With-Us/BotFleet/pull/2358): [ROB] Add — M4 as a selectable model option _(by jaywedgeworth22)_
+- **BF** [#2359](https://github.com/Simple-With-Us/BotFleet/pull/2359): Update non-major dependencies _(by renovate[bot])_
 - **C** `MiniMax` [#377](https://github.com/Simple-With-Us/Clutch/pull/377): [ROB] Add — M4 as a selectable model _(by jaywedgeworth22)_
+- **C** [#378](https://github.com/Simple-With-Us/Clutch/pull/378): Update non-major dependencies _(by renovate[bot])_
+- **CT** [#3221](https://github.com/Simple-With-Us/Congress.Trade/pull/3221): [ROB] Align @sentry/deno with the fleet version (OPS-614) _(by jaywedgeworth22)_
+- **CL** [#367](https://github.com/Simple-With-Us/ContactLogo/pull/367): chore(deps-dev): bump minimatch from 11.0.9 to 11.0.10 in /web _(by dependabot[bot])_
 - **CL** [#368](https://github.com/Simple-With-Us/ContactLogo/pull/368): [CONTACTLOGO-V] Throttle matching stage updates and cache review buckets on ReviewSession _(by sentry[bot])_
 - **CL** [#369](https://github.com/Simple-With-Us/ContactLogo/pull/369): Update non-major dependencies _(by renovate[bot])_
+- **DD** [#624](https://github.com/Simple-With-Us/DealDex/pull/624): Update non-major dependencies _(by renovate[bot])_
+- **FL** `Codex` [#243](https://github.com/Simple-With-Us/FleetLink/pull/243): FL-90 Improve FleetLink Website and iPhone Sharing _(by jaywedgeworth22)_
 - **HH** [#457](https://github.com/Simple-With-Us/HogHunter/pull/457): Update golang Docker tag to v1.27 _(by renovate[bot])_
 - **HH** [#458](https://github.com/Simple-With-Us/HogHunter/pull/458): Keep Hog Hunter’s iPhone Mac and Server tabs scoped _(by jaywedgeworth22)_
+- **PS** [#319](https://github.com/Simple-With-Us/Personal-Site/pull/319): chore: update static mirror of live site 2026-12-05 _(by github-actions[bot])_
 - **PS** [#322](https://github.com/Simple-With-Us/Personal-Site/pull/322): chore(deps): update non-major dependencies _(by renovate[bot])_
+- **PS** [#323](https://github.com/Simple-With-Us/Personal-Site/pull/323): [ROB] Make the mirror-site App-token mint fail loudly, with no GITHUB_TOKEN fallback _(by jaywedgeworth22)_
 - **ST** [#5564](https://github.com/Simple-With-Us/Socratic-Trade/pull/5564): Center the iPhone Stop button and surface Strategy Models on Home _(by jaywedgeworth22)_
 - **ST** [#5565](https://github.com/Simple-With-Us/Socratic-Trade/pull/5565): Repair the Socratic Trade auto-merge workflow reference _(by jaywedgeworth22)_
 - **ST** [#5566](https://github.com/Simple-With-Us/Socratic-Trade/pull/5566): chore(deps): update dependency @playwright/test to v1.65.2 _(by renovate[bot])_
@@ -32,8 +42,14 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** [#5570](https://github.com/Simple-With-Us/Socratic-Trade/pull/5570): Update dependency eslint to v10.16.0 _(by renovate[bot])_
 - **ST** [#5571](https://github.com/Simple-With-Us/Socratic-Trade/pull/5571): Update observability _(by renovate[bot])_
 - **ST** `MiniMax` [#5572](https://github.com/Simple-With-Us/Socratic-Trade/pull/5572): Keep — M4 opt-in for default strategy rotation _(by jaywedgeworth22)_
+- **UM** [#2135](https://github.com/Simple-With-Us/Usage-Monitor/pull/2135): Update non-major dependencies _(by renovate[bot])_
 - **CC** [#588](https://github.com/Simple-With-Us/codecaps/pull/588): [ROB] Dedupe aliased manifest groups in the widget parse so a plan renders once _(by jaywedgeworth22)_
 - **CTS** [#432](https://github.com/Simple-With-Us/congress-trading-shared/pull/432): Update non-major dependencies _(by renovate[bot])_
+
+### Issues closed
+
+- **AFC** `MiniMax` [AFC-951](https://linear.app/simple-with-us/issue/AFC-951/mm-the-macs-standalone-simple-git-launcher-has-no-recorded-activation): The Mac's standalone simple-git launcher has no recorded activation, so its rollback record is a hand-made pointer chain
+- **FL** `Codex` [FL-90](https://linear.app/simple-with-us/issue/FL-90/improve-fleetlink-website-and-ios-usability): Improve FleetLink Website and iOS Usability
 
 ## 2026-12-06
 
