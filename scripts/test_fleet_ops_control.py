@@ -7836,7 +7836,9 @@ class BotFleetVmTests(Base):
 
     def test_refuses_non_string_unhashable_vm_action(self):
         self.write_vm_config(actions=[{"action": "vm-start"}])
-        code, ans = self.run_main(["server", "vm-start", "botfleet", "--plan", "--json"], self.ctx())
+        code, ans = self.run_main(
+            ["server", "vm-start", "botfleet", "--plan", "--json"], self.ctx()
+        )
         self.assertEqual((code, ans["result"]), (2, "refused"), ans)
 
 
