@@ -4,6 +4,9 @@
 The shared implementation of the server's `code-main-sync` job and the Mac's existing `code-main-keeper` schedule.  The
 Mac's compatibility shell entrypoint delegates here; synchronization behavior is implemented only once.
 
+When the AI-Fleet-Coordinator clone moves, the managed agent config is reconciled from it right away (AFC-370), so a
+skill, rule block, hook or MCP registration that lands on main reaches the host without a hand run.
+
     python3 code_main_sync.py [--dry-run]
 
 Two faults kept the old job failing on every run for days:
