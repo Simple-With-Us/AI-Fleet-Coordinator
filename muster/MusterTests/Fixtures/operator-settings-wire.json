@@ -751,7 +751,7 @@
     }
   },
   "producer_sha256": {
-    "scripts/fleet-ops-control.py": "f436f54c523b907d812c4f9f69518b0f6c2b449afa87f85c5c32f2a49de935ab",
+    "scripts/fleet-ops-control.py": "9fe494e7de5fcc5d1d29c914dd097d36f0cb7a33431d4ee4ac71f47f09b6789a",
     "scripts/simple_tools/server/eavesdropper_settings_edit.py": "f452b4db68cff5842da7f26f0f0ea32619f20a1fdff71f3024da9ab8bc901cd6",
     "scripts/simple_tools/server/operator_settings.py": "146dad4b13a5180a57db6ebf7b0c7128a4811068d60d790b99b1d764dfe0c09d",
     "scripts/simple_tools/operator_github_state.py": "a86f230b4902252be43b918bef1768c645744b0106d3edfade5a169f97f1cf89"
