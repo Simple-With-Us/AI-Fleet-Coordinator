@@ -174,6 +174,9 @@ before the interrupted switch, or away entirely when there was none. The backup
 state, and the ordinary rollback restores that state instead of the interrupted one. Without the prepare
 step the engine would snapshot the interrupted candidate and its rollback would put that candidate back.
 
+A prepare step that fails stops the unit for that tick:  the engine changes nothing, and the
+unit is remembered as failed, so it is not retried until main moves.
+
 Run it by hand with:
 
 ```text
