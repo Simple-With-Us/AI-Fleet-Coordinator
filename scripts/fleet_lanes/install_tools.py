@@ -7220,11 +7220,10 @@ def _clutch_dsh(
     new_text: str, paths: Paths, dsh_bin: str | None, timeout: float
 ) -> tuple[str, str]:
     """(PASS | FAIL | SKIP, detail): the pinned engine's --dump-config on a scratch copy of the profiles."""
-    binary = dsh_bin or DC.find_dsh(paths.home)
+    binary = dsh_bin or DC.find_dsh(paths.home, paths.apps_dir)
     if not binary:
-        return "SKIP", (
-            "the pinned dsh was not found at ~/apps/clutch-runtime/node_modules/.bin/dsh (pass --dsh PATH)"
-        )
+        looked = " or ".join(DC.dsh_candidates(paths.home, paths.apps_dir))
+        return "SKIP", f"the pinned dsh was not found at {looked} (pass --dsh PATH)"
     ok, detail = DC.check_patch(
         binary,
         new_text,
