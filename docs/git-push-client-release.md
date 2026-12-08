@@ -168,9 +168,19 @@ commit, and the activator never edits it.
 The unit's smoke test runs the normal launcher, `~/.local/bin/simple-git --help`, so a launcher that cannot
 run is a failed install, and the engine restores the previous one.
 
+The unit also declares a prepare step, which runs before the engine takes its backup:  `--recover` puts
+a launcher that an interrupted activation left pointing at a candidate back on the target that was live
+before the interrupted switch, or away entirely when there was none. The backup then holds a known-good
+state, and the ordinary rollback restores that state instead of the interrupted one. Without the prepare
+step the engine would snapshot the interrupted candidate and its rollback would put that candidate back.
+
+A prepare step that fails stops the unit for that tick:  the engine changes nothing, and the
+unit is remembered as failed, so it is not retried until main moves.
+
 Run it by hand with:
 
 ```text
 python3 -I scripts/install-simple-git-launcher.py --repo /path/to/checkout --home "$HOME"
+python3 -I scripts/install-simple-git-launcher.py --recover --home "$HOME"
 python3 -I scripts/install-simple-git-launcher.py --status
 ```

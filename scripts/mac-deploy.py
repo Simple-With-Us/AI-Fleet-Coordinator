@@ -8,12 +8,14 @@ follows main by itself.  This script closes that gap deterministically:
 
   deploy/mac/installs.toml   one entry per copy: the repo paths it comes from (watch), how it is
                              installed (an installer command or an exact file map), the smoke test,
-                             and what to back up.
+                             and what to back up.  A unit may also declare a prepare command,
+                             which runs before the backup is taken.
   run                        for every unit: compare the stamped commit and the live files with the
-                             checkout HEAD.  Out of date or drifted: back up, install, smoke test,
-                             stamp.  A failed install or smoke restores the backup, remembers the bad
-                             commit and does not retry until main moves.  Every call re-evaluates
-                             every unit, so a missed or failed tick is retried by the next one.
+                             checkout HEAD.  Out of date or drifted: prepare, back up, install,
+                             smoke test, stamp.  A failed install or smoke restores the backup,
+                             remembers the bad commit and does not retry until main moves.  Every
+                             call re-evaluates every unit, so a missed or failed tick is retried by
+                             the next one.
   status                     the stamp of every unit (commit, time, result) as JSON.
 
 State: ~/.fleet-deploy/state.json (stamps), ~/.fleet-deploy/backups/<unit>/ (newest 5 kept),
@@ -277,6 +279,19 @@ def write_stamp(unit: dict, head: str, home: Path, repo: Path) -> None:
     )
 
 
+def prepare_unit(unit: dict, home: Path, repo: Path) -> None:
+    """Run the unit's prepare command before its backup is taken.
+
+    A unit that declares one gets its state repaired first, so the snapshot holds a known-good
+    state and the rollback restores that state instead of one an interrupted install left
+    behind.  Units that declare none keep the ordinary order: back up, then install.
+    """
+    cmd = unit.get("prepare")
+    if not cmd:
+        return
+    run_cmd(cmd, home, repo, unit.get("cwd"), unit.get("env"))
+
+
 def install_unit(unit: dict, head: str, home: Path, repo: Path) -> None:
     for src, dst, mode in file_pairs(unit, home, repo):
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -323,7 +338,12 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
             continue  # a transient failure is pausing; the next tick after the pause retries
         why = needs_install(unit, entry, head, repo, home)
         if why is None:
-            if not dry and entry.get("ok") and entry.get("commit") != head and entry.get("bad") != head:
+            if (
+                not dry
+                and entry.get("ok")
+                and entry.get("commit") != head
+                and entry.get("bad") != head
+            ):
                 entry["commit"] = head  # nothing watched changed: advance the stamp, no install
                 write_stamp(unit, head, home, repo)
             continue
@@ -335,6 +355,7 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
             continue
         backup: Path | None = None
         try:
+            prepare_unit(unit, home, repo)
             backup = make_backup(unit, home, repo)
             install_unit(unit, head, home, repo)
         except (Failed, OSError, shutil.Error) as exc:
@@ -352,7 +373,9 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
             if isinstance(exc, (Retryable, OSError, shutil.Error)):
                 # Transient: no bad commit, retry after a pause (the install is restored above).
                 entry["retry_after"] = int(time.time()) + RETRY_PAUSE_S
-                entry["retries"] = entry.get("retries", 0) + 1 if entry.get("retry_commit") == head else 1
+                entry["retries"] = (
+                    entry.get("retries", 0) + 1 if entry.get("retry_commit") == head else 1
+                )
                 entry["retry_commit"] = head
                 if entry["retries"] >= MAX_RETRIES:
                     entry["bad"] = head  # still failing after repeated tries: park until main moves

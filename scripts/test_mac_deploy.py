@@ -129,7 +129,9 @@ class Deploy(Base):
     def test_missing_installer_binary_is_terminal_not_retried(self):
         self.run_deploy()
         m = self.repo / "deploy/mac/installs.toml"
-        m.write_text(m.read_text().replace('installer = ["/bin/sh"', 'installer = ["/nonexistent/sh"', 1))
+        m.write_text(
+            m.read_text().replace('installer = ["/bin/sh"', 'installer = ["/nonexistent/sh"', 1)
+        )
         (self.repo / "inst/payload").write_text("good v2\n")
         bad = self.commit("missing binary")
         self.assertEqual(self.run_deploy(), 1)
@@ -142,7 +144,9 @@ class Deploy(Base):
         cfg = self.home / "shared.json"
         cfg.write_text("before\n")
         m = self.repo / "deploy/mac/installs.toml"
-        m.write_text(m.read_text().replace("backup = [", 'snapshot = ["$HOME/shared.json"]\nbackup = [', 1))
+        m.write_text(
+            m.read_text().replace("backup = [", 'snapshot = ["$HOME/shared.json"]\nbackup = [', 1)
+        )
         (self.repo / "inst/payload").write_text("broken\n")
         self.commit("bad with snapshot")
         cfg.write_text("edited by another tool\n")
@@ -205,7 +209,10 @@ class Deploy(Base):
         (self.home / "root/payload").unlink()
         text = (self.repo / "deploy/mac/installs.toml").read_text()
         (self.repo / "deploy/mac/installs.toml").write_text(
-            text.replace('backup = ["$HOME/root"]', 'backup = ["$HOME/root"]\nexpect = ["$HOME/root/payload"]')
+            text.replace(
+                'backup = ["$HOME/root"]',
+                'backup = ["$HOME/root"]\nexpect = ["$HOME/root/payload"]',
+            )
         )
         self.commit("expect")
         self.run_deploy()
@@ -267,6 +274,58 @@ class Deploy(Base):
     def test_status_reports_stamps(self):
         self.run_deploy()
         self.assertEqual(md.main(["status", "--home", str(self.home), "--json"]), 0)
+
+    def test_a_prepare_command_runs_before_the_backup_is_taken(self):
+        # The prepare repairs the state, so the snapshot holds the repaired state and the
+        # rollback restores that state rather than the one the install found.
+        (self.repo / "deploy/mac/installs.toml").write_text(
+            MANIFEST
+            + """
+[[unit]]
+id = "prep"
+watch = ["prep/"]
+prepare = ["/bin/sh", "-c", "printf prepared > $HOME/root/prepared"]
+installer = ["/bin/sh", "-c", "exit 1"]
+backup = ["$HOME/root"]
+smoke = ["/bin/sh", "-c", "true"]
+"""
+        )
+        self.commit("a unit with a prepare command")
+        self.assertEqual(self.run_deploy(), 1)
+        # The prepare ran before the backup, so the rollback restored the prepared state.
+        self.assertEqual((self.home / "root" / "prepared").read_text(), "prepared")
+
+    def test_a_unit_without_a_prepare_command_keeps_the_ordinary_rollback(self):
+        # The first install puts the tool in place.
+        self.assertEqual(self.run_deploy(), 0)
+        self.assertEqual((self.home / "bin/tool.txt").read_text(), "ok v1\n")
+        # "nope" holds no "ok", so the file unit's smoke fails and the install is rolled back.
+        (self.repo / "tool.txt").write_text("nope\n")
+        self.commit("a tool that fails its smoke")
+        self.assertEqual(self.run_deploy(), 1)
+        # The file unit has no prepare command, so its backup holds the previous bytes and the
+        # rollback restores them.
+        self.assertEqual((self.home / "bin/tool.txt").read_text(), "ok v1\n")
+
+    def test_a_failed_prepare_leaves_the_unit_untouched(self):
+        (self.repo / "deploy/mac/installs.toml").write_text(
+            MANIFEST
+            + """
+[[unit]]
+id = "prep"
+watch = ["prep/"]
+prepare = ["/bin/sh", "-c", "exit 3"]
+installer = ["/bin/sh", "-c", "printf installed > $HOME/root/installed-by-prep"]
+backup = ["$HOME/root"]
+smoke = ["/bin/sh", "-c", "true"]
+"""
+        )
+        self.commit("a unit whose prepare fails")
+        self.assertEqual(self.run_deploy(), 1)
+        # The prepare failed, so the install never ran and nothing it writes is there.
+        self.assertFalse((self.home / "root" / "installed-by-prep").exists())
+        # The unit is remembered as failed, so the next tick does not retry it until main moves.
+        self.assertFalse(self.state()["prep"]["ok"])
 
     def test_manifest_requires_smoke_and_watch(self):
         (self.repo / "deploy/mac/installs.toml").write_text(

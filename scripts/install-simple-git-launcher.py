@@ -37,6 +37,7 @@ from pathlib import Path
 
 GIT = "/usr/bin/git"
 RECEIPT = "push-release-manifest.json"
+RELEASE_PREFIX = "afc-main-"
 HEX40 = re.compile(r"[0-9a-f]{40}")
 STEP_TIMEOUT = 60
 
@@ -102,7 +103,19 @@ def launcher_path(home: Path) -> Path:
 def release_name(commit: str) -> str:
     """The release directory name for a commit.  Deterministic, so a repeated run at the same
     commit finds its own release instead of building a second one."""
-    return f"afc-main-{commit}"
+    return f"{RELEASE_PREFIX}{commit}"
+
+
+def release_commit(release: Path) -> str | None:
+    """The commit a release was built from, read back from its deterministic directory name.
+
+    None when the directory does not carry a commit, so a directory this tool did not name is
+    never mistaken for one of its own releases.
+    """
+    if not release.name.startswith(RELEASE_PREFIX):
+        return None
+    commit = release.name[len(RELEASE_PREFIX) :]
+    return commit if HEX40.fullmatch(commit) else None
 
 
 def pointer_tag(commit: str) -> str:
@@ -287,6 +300,47 @@ def restore_prior(launcher: Path, share: Path, tag: str, prior: Path) -> None:
     replace_symlink(launcher, prior)
 
 
+def interrupted_release(launcher: Path, share: Path) -> tuple[Path, str] | None:
+    """The release the launcher runs and the commit it was built from.
+
+    None when the launcher does not run a release of this share, or names a directory that does
+    not carry its commit.  A launcher that runs anything else is not this tool's business.
+    """
+    if not launcher.is_symlink():
+        return None
+    resolved = Path(os.path.realpath(launcher))
+    releases = Path(os.path.realpath(share / "releases"))
+    try:
+        relative = resolved.relative_to(releases)
+    except ValueError:
+        return None
+    parts = relative.parts
+    if len(parts) != 3 or parts[1] != "scripts" or parts[2] != "simple-git":
+        return None
+    release = releases / parts[0]
+    commit = release_commit(release)
+    if commit is None:
+        return None
+    return release, commit
+
+
+def repair_interrupted(launcher: Path, share: Path, candidate: Path, commit: str) -> dict:
+    """Put the launcher back on the target that was live before an interrupted switch.
+
+    The pointer for this commit was written before the switch, so it names the target that was
+    live before the interrupted activation.  When there was no such target, the launcher did not
+    exist before it, and it goes back to being absent.
+    """
+    tag = pointer_tag(commit)
+    prior = prior_target(share, tag, candidate)
+    if prior is not None:
+        restore_prior(launcher, share, tag, prior)
+        return {"target": str(prior), "removed": False}
+    if launcher.is_symlink() or launcher.exists():
+        launcher.unlink()
+    return {"target": None, "removed": True}
+
+
 def launcher_runs(launcher: Path) -> dict:
     """Run the activated launcher, so the receipt is written only after it runs.
 
@@ -378,13 +432,7 @@ def activate(repo: Path, home: Path, commit: str | None) -> dict:
         try:
             launcher_runs(launcher)
         except Failed:
-            prior = prior_target(share, tag, Path(os.path.realpath(target)))
-            if prior is not None:
-                restore_prior(launcher, share, tag, prior)
-            elif launcher.is_symlink() or launcher.exists():
-                # This activation recorded no prior target, so the launcher did not exist before
-                # it: put it back the way it was, absent.
-                launcher.unlink()
+            repair_interrupted(launcher, share, Path(os.path.realpath(target)), commit)
             raise
         write_receipt(release, commit, digests, note)
         return {"status": "receipt-repaired", "commit": commit, "release": str(release)}
@@ -429,6 +477,43 @@ def activate(repo: Path, home: Path, commit: str | None) -> dict:
     }
 
 
+def recover(home: Path) -> dict:
+    """Repair a launcher left pointing at a candidate that was never activated.
+
+    An activation interrupted after the switch leaves the launcher pointing at a release with no
+    receipt.  When that release cannot run, the launcher goes back to the target that was live
+    before the interrupted switch, or away entirely when there was none.
+
+    This runs before the managed engine takes its backup, so the snapshot holds a known-good
+    state and the ordinary rollback restores that state instead of the interrupted one.
+    """
+    home = Path(os.path.realpath(home))
+    share = share_dir(home)
+    launcher = launcher_path(home)
+    found = interrupted_release(launcher, share)
+    if found is None:
+        return {"status": "nothing-to-recover", "launcher": str(launcher)}
+    release, commit = found
+    if receipt_state(release).get("state") == "ACTIVE":
+        # The candidate is activated and recorded, so there is nothing to repair.
+        return {"status": "nothing-to-recover", "launcher": str(launcher), "release": str(release)}
+    try:
+        launcher_runs(launcher)
+    except Failed:
+        pass
+    else:
+        # The candidate runs; only its receipt is missing, and the next activation writes it.
+        return {"status": "nothing-to-recover", "launcher": str(launcher), "release": str(release)}
+    repaired = repair_interrupted(launcher, share, Path(os.path.realpath(launcher)), commit)
+    return {
+        "status": "repaired",
+        "launcher": str(launcher),
+        "release": str(release),
+        "commit": commit,
+        **repaired,
+    }
+
+
 def status(home: Path) -> dict:
     home = Path(os.path.realpath(home))
     share = share_dir(home)
@@ -451,10 +536,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--home", default=str(Path.home()))
     ap.add_argument("--commit")
     ap.add_argument("--status", action="store_true")
+    ap.add_argument("--recover", action="store_true")
     args = ap.parse_args(argv)
     try:
         if args.status:
             result = status(Path(args.home))
+        elif args.recover:
+            result = recover(Path(args.home))
         else:
             result = activate(Path(args.repo), Path(args.home), args.commit)
     except (Failed, OSError, ValueError) as exc:
