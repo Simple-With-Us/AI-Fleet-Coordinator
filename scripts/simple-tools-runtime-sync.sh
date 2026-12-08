@@ -79,24 +79,28 @@ rgit() {
 # Neither proof can pass when main never received the content:  a pull request closed unmerged,
 # or a commit that was reverted, leaves main's content different and the caller leaves the
 # checkout alone.
+# Echo a main commit that carries the installed commit's content, or nothing at all.
+#
+# The runtime checkout is a detached worktree with no local commits, so the question is never
+# "is this commit still on main" but "does main carry this content".  The answer has to be about
+# main's current content and not about a commit main once carried:  a commit whose content was
+# later reverted sits in main's history and is not in main, and a proof that matched it would
+# replace the installed state with content main does not have.
+#
+# So the proof is the content itself:  main must still carry what the installed commit wrote, at
+# the paths that commit changed.  The changed paths are read NUL-delimited and passed as one
+# quoted argument each, so a filename with a space is one pathspec and not two.
 content_on_main() {
-  local old="$1" new="$2" tree twin base paths
-  tree="$(rgit rev-parse "${old}^{tree}" 2>/dev/null)" || tree=""
-  if [ -n "$tree" ]; then
-    twin="$(rgit log --format='%H %T' "$new" 2>/dev/null | awk -v t="$tree" '$2 == t {print $1; exit}')"
-    if [ -n "$twin" ]; then
-      printf '%s
-' "$twin"
-      return 0
-    fi
-  fi
+  local old="$1" new="$2" base path
+  local -a path_args=()
   base="$(rgit rev-parse "${old}^" 2>/dev/null)" || base=""
   [ -n "$base" ] || return 0
-  paths="$(rgit diff --name-only "$base" "$old" 2>/dev/null)" || paths=""
-  [ -n "$paths" ] || return 0
-  if rgit diff --quiet "$old" "$new" -- $paths 2>/dev/null; then
-    printf '%s
-' "$new"
+  while IFS= read -r -d '' path; do
+    path_args+=("$path")
+  done < <(rgit diff --name-only -z "$base" "$old" 2>/dev/null)
+  [ "${#path_args[@]}" -gt 0 ] || return 0
+  if rgit diff --quiet "$old" "$new" -- "${path_args[@]}" 2>/dev/null; then
+    printf '%s\n' "$new"
     return 0
   fi
   return 0

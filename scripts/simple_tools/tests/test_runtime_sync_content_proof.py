@@ -114,5 +114,49 @@ class RuntimeSyncContentProofTests(unittest.TestCase):
         self.assertEqual(self.proof(head, main_head), "")
 
 
+    def test_a_changed_path_with_a_space_is_one_pathspec(self):
+        # A filename with a space must be one pathspec.  Split, the path is never compared and
+        # the proof passes for content main does not carry.
+        git(self.repo, "checkout", "-q", "-b", "pr")
+        self.write("a file.txt", "from the pull request\n")
+        head = self.commit("the pull request head")
+        git(self.repo, "checkout", "-q", "main")
+        self.write("a file.txt", "something else\n")
+        main_head = self.commit("main carries other content")
+        self.assertEqual(self.proof(head, main_head), "")
+
+    def test_a_changed_path_with_a_space_that_main_carries_is_proved(self):
+        git(self.repo, "checkout", "-q", "-b", "pr")
+        self.write("a file.txt", "from the pull request\n")
+        head = self.commit("the pull request head")
+        git(self.repo, "checkout", "-q", "main")
+        self.write("a file.txt", "from the pull request\n")
+        main_head = self.commit("main carries the same content")
+        self.assertEqual(self.proof(head, main_head), main_head)
+
+    def test_content_main_reverted_is_not_proved(self):
+        # The twin of a commit main once carried is in main's history and is not in main.
+        self.write("keep.txt", "changed\n")
+        carried = self.commit("the change main carried")
+        tree = git(self.repo, "rev-parse", carried + "^{tree}").strip()
+        parent = git(self.repo, "rev-parse", carried + "^").strip()
+        twin = git(
+            self.repo,
+            "-c",
+            "user.name=Twin",
+            "-c",
+            "user.email=twin@example.com",
+            "commit-tree",
+            tree,
+            "-p",
+            parent,
+            "-m",
+            "the same content, a new sha",
+        ).strip()
+        self.write("keep.txt", "base\n")
+        reverted = self.commit("the revert")
+        self.assertEqual(self.proof(twin, reverted), "")
+
+
 if __name__ == "__main__":
     unittest.main()
