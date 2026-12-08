@@ -587,3 +587,29 @@ class DirtyAlertTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VanishedUpstream(SyncCase):
+    """AFC-952:  a clone whose upstream is a remote branch that no longer exists."""
+
+    def gone_upstream(self) -> None:
+        run(["push", "-q", "origin", "HEAD:refs/heads/gone"], self.seed)
+        run(["fetch", "-q", "origin"], self.repo)
+        run(["branch", "--set-upstream-to=origin/gone", "main"], self.repo)
+        run(["push", "-q", "origin", "--delete", "gone"], self.seed)
+        run(["fetch", "-q", "--prune", "origin"], self.repo)
+
+    def test_the_repair_the_doctor_points_at_clears_the_failure(self) -> None:
+        self.gone_upstream()
+        self.assertEqual(S.checkout_state(self.repo)[2], "", "the upstream should be gone")
+        code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.head(), self.origin(), "the clone should have moved to main")
+
+    def test_a_dirty_tree_is_never_touched(self) -> None:
+        self.gone_upstream()
+        (self.repo / "dirty.txt").write_text("mine\n", encoding="utf-8")
+        before = self.head()
+        code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.head(), before, "a dirty tree must not be moved")
