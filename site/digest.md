@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-07 23:46 CST · timezone America/Chicago_
+_Generated 2026-12-08 00:37 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -8,6 +8,16 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HTML:** https://simple-with-us.github.io/AI-Fleet-Coordinator/
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
+
+## 2026-12-08
+
+*3 PRs merged · 0 issues opened · 0 issues closed*
+
+### Merged PRs
+
+- **AFC** [#2907](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2907): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **BF** `Codex` [#2338](https://github.com/Simple-With-Us/BotFleet/pull/2338): BF-2746 Mirror Mac Foreground Activity and Stop the Exact Paired Turn _(by jaywedgeworth22)_
+- **CC** `Sentry` [#590](https://github.com/Simple-With-Us/codecaps/pull/590): [ROB] Surface the — cli logs in the iOS ship job log _(by jaywedgeworth22)_
 
 ## 2026-12-07
 
@@ -31441,79 +31451,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Grok` [ST-2251](https://linear.app/simple-with-us/issue/ST-2251/socratictradegrok-default-light-theme-fleet-ruling-in-progress-2026-08): Default light theme (fleet ruling) — IN PROGRESS 2026-08-10 (branch grok/default-light-theme)
 - **ST** `Grok` [ST-2252](https://linear.app/simple-with-us/issue/ST-2252/socratictradegrok-default-light-theme-fleet-ruling-in-progress): Default light theme (fleet ruling) — IN PROGRESS
 - **UM** `Grok` [UM-1001](https://linear.app/simple-with-us/issue/UM-1001/usage-monitorgrok-openrouter-credit-probe-endpoint-dedicated): OpenRouter credit probe endpoint + dedicated UptimeRobot
-
-## 2026-08-09
-
-*29 PRs merged · 25 issues opened · 9 issues closed*
-
-### Merged PRs
-
-- **AFC** `Grok` [#15](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/15): docs(fleet): Apple Notes [APP, Agent] + timestamp standard _(by jaywedgeworth22)_
-- **AFC** [#16](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/16): style(digest): polish activity site UI _(by jaywedgeworth22)_
-- **CT** `Claude` [#1590](https://github.com/Simple-With-Us/Congress.Trade/pull/1590): docs(effort): closeout Lane 2 deterministic recovery _(by jaywedgeworth22)_
-- **CT** [#1592](https://github.com/Simple-With-Us/Congress.Trade/pull/1592): fix(health): signal only on genuinely stuck filings (provider stubs + legacy resolutions) _(by jaywedgeworth22)_
-- **CT** [#1593](https://github.com/Simple-With-Us/Congress.Trade/pull/1593): docs(agents): Apple Notes [APP, Agent] title + timestamp row _(by jaywedgeworth22)_
-- **CT** [#1594](https://github.com/Simple-With-Us/Congress.Trade/pull/1594): fix(ui): table grow/shrink on col resize + plain cleaning notes _(by jaywedgeworth22)_
-- **CT** [#1595](https://github.com/Simple-With-Us/Congress.Trade/pull/1595): fix(ui/web): themed-ink exchange toggle + real semantic legend colors _(by jaywedgeworth22)_
-- **CT** `Claude` [#1596](https://github.com/Simple-With-Us/Congress.Trade/pull/1596): fix(ios): restore broken main build; confirm Exchange filter already ships _(by jaywedgeworth22)_
-- **CT** [#1597](https://github.com/Simple-With-Us/Congress.Trade/pull/1597): fix(ios): Max Miller profile decode + build repair _(by jaywedgeworth22)_
-- **CT** [#1600](https://github.com/Simple-With-Us/Congress.Trade/pull/1600): fix(brand): light social OG share image with current eagle _(by jaywedgeworth22)_
-- **CT** [#1602](https://github.com/Simple-With-Us/Congress.Trade/pull/1602): fix(senate): thread env.SENATE_RELAY_URL explicitly (fixes intermittent WAF block) _(by jaywedgeworth22)_
-- **CT** [#1603](https://github.com/Simple-With-Us/Congress.Trade/pull/1603): docs(effort): Senate 5yr sweep — Docker hairpin NAT root cause + Cloudflare tunnel fix _(by jaywedgeworth22)_
-- **CT** `Codex` [#1606](https://github.com/Simple-With-Us/Congress.Trade/pull/1606): chore: standardize — Cloud coordination setup _(by jaywedgeworth22)_
-- **CT** [#1608](https://github.com/Simple-With-Us/Congress.Trade/pull/1608): docs(effort): Senate 5yr sweep COMPLETE — final results + House/Exec gap finding _(by jaywedgeworth22)_
-- **CT** [#1610](https://github.com/Simple-With-Us/Congress.Trade/pull/1610): fix(senate): route document fetches through the relay too, not just search _(by jaywedgeworth22)_
-- **CT** [#1611](https://github.com/Simple-With-Us/Congress.Trade/pull/1611): docs(effort): 3-branch gap root causes + fixes closeout _(by jaywedgeworth22)_
-- **CT** [#1613](https://github.com/Simple-With-Us/Congress.Trade/pull/1613): Owner UX punchlist: Trends formatting sweep, Directory People/Assets, Delivery overhaul, committees sync _(by jaywedgeworth22)_
-- **CT** `Claude` [#1615](https://github.com/Simple-With-Us/Congress.Trade/pull/1615): docs(effort): — punchlist closeout (#1613 merged) _(by jaywedgeworth22)_
-- **CT** `Claude` [#1617](https://github.com/Simple-With-Us/Congress.Trade/pull/1617): docs(effort): restamp — rows owner-local CT (UTC Z deprecated on boards) _(by jaywedgeworth22)_
-- **ST** [#2598](https://github.com/Simple-With-Us/Socratic-Trade/pull/2598): feat(rag): monthly Pinecone write-unit breaker — stop paid re-embed churn on exhausted quota _(by jaywedgeworth22)_
-- **ST** [#2599](https://github.com/Simple-With-Us/Socratic-Trade/pull/2599): fix(rag): "database is locked" is OUR SQLite, not a Pinecone outage _(by jaywedgeworth22)_
-- **ST** [#2600](https://github.com/Simple-With-Us/Socratic-Trade/pull/2600): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2601](https://github.com/Simple-With-Us/Socratic-Trade/pull/2601): docs(agents): Apple Notes [APP, Agent] title + timestamp row _(by jaywedgeworth22)_
-- **ST** [#2602](https://github.com/Simple-With-Us/Socratic-Trade/pull/2602): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2604](https://github.com/Simple-With-Us/Socratic-Trade/pull/2604): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2605](https://github.com/Simple-With-Us/Socratic-Trade/pull/2605): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **UM** [#1062](https://github.com/Simple-With-Us/Usage-Monitor/pull/1062): docs(agents): Apple Notes [APP, Agent] title + timestamp row _(by jaywedgeworth22)_
-- **UM** [#1063](https://github.com/Simple-With-Us/Usage-Monitor/pull/1063): fix(nav): always show Usage Monitor brand next to icon on mobile _(by jaywedgeworth22)_
-- **UM** `Codex` [#1065](https://github.com/Simple-With-Us/Usage-Monitor/pull/1065): chore: standardize — Cloud coordination setup _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **CT** `Claude` [CT-1009](https://linear.app/simple-with-us/issue/CT-1009/2026-08-09-monet-in-pr-auto-merge-enabled-lane-2-deterministic-only): 2026-08-09 — IN PR (auto-merge enabled) — Lane 2: deterministic-only
-- **CT** `Claude` [CT-1014](https://linear.app/simple-with-us/issue/CT-1014/2026-08-09-monet-in-pr-auto-merge-enabled-ios-exchange-filter-confirm): 2026-08-09 — IN PR (auto-merge enabled) — iOS Exchange filter confirm +
-- **CT** `Claude` [CT-1017](https://linear.app/simple-with-us/issue/CT-1017/2026-08-09t2255z-monet-in-progress-senate-5-year-historical-backfill): 2026-08-09T22:55Z — IN PROGRESS — Senate 5-year historical backfill
-- **CT** `Claude` [CT-1019](https://linear.app/simple-with-us/issue/CT-1019/2026-08-09t2255z-monet-completed-senate-5-year-historical-backfill): 2026-08-09T22:55Z — COMPLETED — Senate 5-year historical backfill
-- **CT** `Claude` [CT-1020](https://linear.app/simple-with-us/issue/CT-1020/2026-08-10t0230z-monet-in-progress-pipeline-draining-5-year3-branch): 2026-08-10T02:30Z — IN PROGRESS (pipeline draining) — 5-year/3-branch
-- **CT** `Claude` [CT-1021](https://linear.app/simple-with-us/issue/CT-1021/2026-08-09-claude-in-pr-auto-merge-intended-owner-webios-ux-punchlist): 2026-08-09 — IN PR (auto-merge intended) — Owner web/iOS UX punchlist
-- **ST** `Claude` [ST-2238](https://linear.app/simple-with-us/issue/ST-2238/socratictrademonet-pinecone-trial-ingest-throughput-audit-monthly): Pinecone trial: ingest-throughput audit + monthly write-unit PACE guard — DEPLOYED 2026-08-09 (PR #2600 merged, auto-deployed) (branc
-- **ST** `Claude` [ST-2241](https://linear.app/simple-with-us/issue/ST-2241/socratictrademonet-pinecone-trial-activation-knobs-live-in-prod-edgar): Pinecone trial ACTIVATION: knobs live in prod + EDGAR shard-field fix + SEC backfill seed — DEPLOYED 2026-08-09 (PR #2602 merged + de
-- **UM** `Codex` [UM-999](https://linear.app/simple-with-us/issue/UM-999/usage-monitorcodex-codex-cloud-protocol-bootstrap-in-progress-2026-08): Cloud protocol bootstrap — In Progress 2026-08-09
-
-### Issues opened
-
-- **CT** `Claude` [CT-1012](https://linear.app/simple-with-us/issue/CT-1012/2026-08-09-monet-deployed-lane-2-deterministic-only-stuck-filing): 2026-08-09 — DEPLOYED — Lane 2: deterministic-only stuck-filing
-- **CT** `Claude` [CT-1013](https://linear.app/simple-with-us/issue/CT-1013/2026-08-09-monet-in-pr-auto-merge-enabled-icontooltip-color-fixes): 2026-08-09 — IN PR (auto-merge enabled) — Icon/tooltip color fixes
-- **CT** `Claude` [CT-1014](https://linear.app/simple-with-us/issue/CT-1014/2026-08-09-monet-in-pr-auto-merge-enabled-ios-exchange-filter-confirm): 2026-08-09 — IN PR (auto-merge enabled) — iOS Exchange filter confirm +
-- **CT** `Grok` [CT-1015](https://linear.app/simple-with-us/issue/CT-1015/2026-08-09t2221z-grok-in-progress-social-og-share-image-light-refresh): 2026-08-09T22:21Z — IN PROGRESS — Social OG share image light refresh
-- **CT** [CT-1016](https://linear.app/simple-with-us/issue/CT-1016/senate-ingestion-relay-depends-on-an-ephemeral-tunnel-one-agents-mac): Senate ingestion relay depends on an ephemeral tunnel + one agent's Mac staying on
-- **CT** `Claude` [CT-1017](https://linear.app/simple-with-us/issue/CT-1017/2026-08-09t2255z-monet-in-progress-senate-5-year-historical-backfill): 2026-08-09T22:55Z — IN PROGRESS — Senate 5-year historical backfill
-- **CT** [CT-1018](https://linear.app/simple-with-us/issue/CT-1018/house-executive-2024-2025-coverage-dip-house-2025-fully-absent): House + Executive 2024-2025 coverage dip — House 2025 fully absent
-- **CT** `Claude` [CT-1019](https://linear.app/simple-with-us/issue/CT-1019/2026-08-09t2255z-monet-completed-senate-5-year-historical-backfill): 2026-08-09T22:55Z — COMPLETED — Senate 5-year historical backfill
-- **CT** `Claude` [CT-1020](https://linear.app/simple-with-us/issue/CT-1020/2026-08-10t0230z-monet-in-progress-pipeline-draining-5-year3-branch): 2026-08-10T02:30Z — IN PROGRESS (pipeline draining) — 5-year/3-branch
-- **CT** `Claude` [CT-1021](https://linear.app/simple-with-us/issue/CT-1021/2026-08-09-claude-in-pr-auto-merge-intended-owner-webios-ux-punchlist): 2026-08-09 — IN PR (auto-merge intended) — Owner web/iOS UX punchlist
-- **CT** `Claude` [CT-1022](https://linear.app/simple-with-us/issue/CT-1022/2026-08-09-claude-completedmerged-1613-owner-webios-ux-punchlist): 2026-08-09 — COMPLETED/MERGED (#1613) — Owner web/iOS UX punchlist
-- **CT** `Claude` [CT-1023](https://linear.app/simple-with-us/issue/CT-1023/2026-08-09-930pm-ct-monet-in-progress-pipeline-draining): 2026-08-09 9:30pm CT — IN PROGRESS (pipeline draining)
-- **CT** `Claude` [CT-1024](https://linear.app/simple-with-us/issue/CT-1024/2026-08-09-555pm-ct-monet-completed-senate-5-year-historical-backfill): 2026-08-09 5:55pm CT — COMPLETED — Senate 5-year historical backfill
-- **ST** `Claude` [ST-2234](https://linear.app/simple-with-us/issue/ST-2234/socratictrademonet-pinecone-trial-activation-knobs-live-in-prod-edgar): Pinecone trial ACTIVATION: knobs live in prod + EDGAR shard-field fix + SEC backfill seed — IN PROGRESS 2026-08-09 (branch monet/sec
-- **ST** `Codex` [ST-2235](https://linear.app/simple-with-us/issue/ST-2235/congresstradecodex-codex-cloud-protocol-bootstrap-in-progress-2026-08): [Congress.Trade] — Cloud protocol bootstrap — In Progress 2026-08-09
-- **ST** `Claude` [ST-2236](https://linear.app/simple-with-us/issue/ST-2236/socratictrademonet-durable-embed-stage-embed-once-guarantee-for-paid): Durable embed stage — embed-once guarantee for paid document embeddings — LOCALLY COMMITTED / IN PR 2026-08-09 (branch monet/embed-st
-- **ST** `Claude` [ST-2237](https://linear.app/simple-with-us/issue/ST-2237/socratictrademonet-edgar-403-worker-hardening-ua-injection-block-aware): EDGAR 403 worker hardening: UA injection + block-aware deferral + dead-letter requeue — IN PROGRESS 2026-08-09 (branch monet/sec-work
-- **ST** `Claude` [ST-2238](https://linear.app/simple-with-us/issue/ST-2238/socratictrademonet-pinecone-trial-ingest-throughput-audit-monthly): Pinecone trial: ingest-throughput audit + monthly write-unit PACE guard — DEPLOYED 2026-08-09 (PR #2600 merged, auto-deployed) (branc
-- **ST** `Claude` [ST-2239](https://linear.app/simple-with-us/issue/ST-2239/socratictrademonet-pinecone-monthly-write-unit-exhaustion-breaker-stop): Pinecone monthly write-unit exhaustion breaker (stop paid re-embed churn + alert spam + queue retry storm) — LOCALLY COMMITTED / IN P
-- **ST** `Claude` [ST-2240](https://linear.app/simple-with-us/issue/ST-2240/socratictrademonet-pinecone-connection-failed-database-is-locked-local): "Pinecone connection failed / database is locked" — local SQLite contention root cause + stop mislabelling local faults as provider o
-- **ST** `Claude` [ST-2241](https://linear.app/simple-with-us/issue/ST-2241/socratictrademonet-pinecone-trial-activation-knobs-live-in-prod-edgar): Pinecone trial ACTIVATION: knobs live in prod + EDGAR shard-field fix + SEC backfill seed — DEPLOYED 2026-08-09 (PR #2602 merged + de
-- **ST** `Claude` [ST-2242](https://linear.app/simple-with-us/issue/ST-2242/socratictrademonet-prod-incident-overnight-2026-08-0910-ingest-event): PROD INCIDENT overnight 2026-08-09/10: ingest event-loop pins took the site down repeatedly — site RESTORED, ingest PAUSED pending fi
-- **ST** `Claude` [ST-2243](https://linear.app/simple-with-us/issue/ST-2243/socratictrademonet-prod-event-loop-stalls-during-backfill): Prod event-loop stalls during backfill: instrumentation + loop yields — IN PROGRESS 2026-08-09 ~11:45pm CT (branch monet/sec-worker-e
-- **UM** `Codex` [UM-999](https://linear.app/simple-with-us/issue/UM-999/usage-monitorcodex-codex-cloud-protocol-bootstrap-in-progress-2026-08): Cloud protocol bootstrap — In Progress 2026-08-09
-- **UM** `Grok` [UM-1000](https://linear.app/simple-with-us/issue/UM-1000/grok-mobile-nav-brand-label-always-visible-usage-monitor-in-pr-1063): Mobile nav brand label always visible ("Usage Monitor") — IN PR #1063
