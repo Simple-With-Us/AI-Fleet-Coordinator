@@ -66,22 +66,6 @@ rgit() {
 # Echo a main commit that carries the installed commit's content, or nothing at all.
 #
 # The runtime checkout is a detached worktree with no local commits, so the question is never
-# "is this commit still on main" but "does main already carry this content".  Two content
-# proofs, because a branch pushed through the relay is replayed into a parallel chain of commits
-# that hold the same content and carry new shas:
-#
-#   1.  A commit on main with the same tree.  The installed commit is the twin of a commit main
-#       already carries, which is what a relay-pushed branch leaves behind.
-#   2.  The content at every path the installed commit changed is the content main carries at
-#       those paths.  The installed commit is a pull request head whose content was squash-merged
-#       onto main.
-#
-# Neither proof can pass when main never received the content:  a pull request closed unmerged,
-# or a commit that was reverted, leaves main's content different and the caller leaves the
-# checkout alone.
-# Echo a main commit that carries the installed commit's content, or nothing at all.
-#
-# The runtime checkout is a detached worktree with no local commits, so the question is never
 # "is this commit still on main" but "does main carry this content".  The answer has to be about
 # main's current content and not about a commit main once carried:  a commit whose content was
 # later reverted sits in main's history and is not in main, and a proof that matched it would
