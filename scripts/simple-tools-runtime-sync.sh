@@ -63,6 +63,45 @@ rgit() {
     "$@"
 }
 
+# Echo a main commit that carries the installed commit's content, or nothing at all.
+#
+# The runtime checkout is a detached worktree with no local commits, so the question is never
+# "is this commit still on main" but "does main already carry this content".  Two content
+# proofs, because a branch pushed through the relay is replayed into a parallel chain of commits
+# that hold the same content and carry new shas:
+#
+#   1.  A commit on main with the same tree.  The installed commit is the twin of a commit main
+#       already carries, which is what a relay-pushed branch leaves behind.
+#   2.  The content at every path the installed commit changed is the content main carries at
+#       those paths.  The installed commit is a pull request head whose content was squash-merged
+#       onto main.
+#
+# Neither proof can pass when main never received the content:  a pull request closed unmerged,
+# or a commit that was reverted, leaves main's content different and the caller leaves the
+# checkout alone.
+content_on_main() {
+  local old="$1" new="$2" tree twin base paths
+  tree="$(rgit rev-parse "${old}^{tree}" 2>/dev/null)" || tree=""
+  if [ -n "$tree" ]; then
+    twin="$(rgit log --format='%H %T' "$new" 2>/dev/null | awk -v t="$tree" '$2 == t {print $1; exit}')"
+    if [ -n "$twin" ]; then
+      printf '%s
+' "$twin"
+      return 0
+    fi
+  fi
+  base="$(rgit rev-parse "${old}^" 2>/dev/null)" || base=""
+  [ -n "$base" ] || return 0
+  paths="$(rgit diff --name-only "$base" "$old" 2>/dev/null)" || paths=""
+  [ -n "$paths" ] || return 0
+  if rgit diff --quiet "$old" "$new" -- $paths 2>/dev/null; then
+    printf '%s
+' "$new"
+    return 0
+  fi
+  return 0
+}
+
 # Retrieve exactly one approved public repository/ref in an isolated bare repo.
 # Public-source updater, approved by the owner Nov 18, 2026.  Network Git sees no host
 # Git config, credentials, SSH agent, hooks or proxy.  Import is local-only;  the runtime
@@ -242,8 +281,20 @@ main() {
   fi
 
   if ! rgit merge-base --is-ancestor "$old" "$new"; then
-    log "NON-FAST-FORWARD  main is not a descendant of the installed commit; left untouched"
-    exit 1
+    # The ancestor test is about shas, and a branch pushed through the relay is replayed into a
+    # parallel chain of commits that hold the same content and carry new shas.  The commit the
+    # runtime holds can therefore be the twin of a commit main already carries and still fail
+    # that test, which is what left this Mac's runtime stuck on a commit whose content was on
+    # main.  The checkout is a clean detached worktree, so the only thing worth protecting is
+    # content main never got:  ask that with a content proof instead of a sha test.
+    local twin
+    twin="$(content_on_main "$old" "$new")" || twin=""
+    if [ -n "$twin" ]; then
+      log "CONTENT-ON-MAIN  ${old:0:7} is already on main as ${twin:0:7}; advancing to ${new:0:7}"
+    else
+      log "NON-FAST-FORWARD  main is not a descendant of the installed commit and does not carry its content; left untouched"
+      exit 1
+    fi
   fi
   local changed
   changed="$(rgit diff --name-only "$old" "$new" 2>/dev/null)" || {
