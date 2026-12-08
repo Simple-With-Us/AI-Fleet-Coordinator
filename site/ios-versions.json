@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-08T07:02:32Z",
+  "updatedAt": "2026-12-08T20:38:20Z",
   "apps": {
     "app.botfleet": {
       "marketingVersion": "1.0.29",
@@ -87,13 +87,13 @@
     },
     "com.simplewithus.codecaps.ios": {
       "marketingVersion": "0.1.0",
-      "build": "202612080021",
+      "build": "202612081345",
       "appleId": 6814623846,
       "displayName": "CodeCaps Companion"
     },
     "app.botfleet.ios": {
       "marketingVersion": "0.1.0",
-      "build": "202612072125",
+      "build": "202612081115",
       "appleId": 6820175685,
       "displayName": "BotFleet"
     },
