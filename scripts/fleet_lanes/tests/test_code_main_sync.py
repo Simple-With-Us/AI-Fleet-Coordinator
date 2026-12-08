@@ -613,3 +613,128 @@ class VanishedUpstream(SyncCase):
         code, out = self.sync()
         self.assertEqual(code, 0, out)
         self.assertEqual(self.head(), before, "a dirty tree must not be moved")
+
+
+class AgentConfig(SyncCase):
+    """The managed agent config has to reach the host without a hand run (AFC-370)."""
+
+    def afc_clone(self) -> Path:
+        """A second clone that moves with the upstream, so the AFC checkout advances."""
+        clone = self.code / S.AGENT_CONFIG_CLONE
+        run(["clone", "-q", str(self.upstream), str(clone)], self.home)
+        run(["commit", "-q", "--allow-empty", "-m", "three"], self.seed)
+        run(["push", "-q", "origin", "HEAD:main"], self.seed)
+        return clone
+
+    def test_the_managed_config_is_reconciled_after_the_afc_checkout_moves(self) -> None:
+        self.afc_clone()
+        with mock.patch.object(S, "reconcile_agent_config", return_value=(True, "no managed drift")) as reconcile:
+            code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(reconcile.call_count, 1)
+        self.assertEqual(reconcile.call_args.args[0], self.code)
+        self.assertIn("agent-config: ok", out)
+
+    def test_no_reconcile_when_the_afc_checkout_stays_put(self) -> None:
+        self.afc_clone()
+        with mock.patch.object(S, "reconcile_agent_config", return_value=(True, "no managed drift")) as reconcile:
+            code, out = self.sync()
+            self.assertEqual(code, 0, out)
+            self.assertEqual(reconcile.call_count, 1)
+            code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(reconcile.call_count, 1, "a checkout that did not move must not reconcile")
+        self.assertNotIn("agent-config:", out)
+
+    def test_a_reconcile_that_cannot_reconcile_fails_the_job(self) -> None:
+        self.afc_clone()
+        with mock.patch.object(S, "reconcile_agent_config", return_value=(False, "managed config still drifts (1 drift)")):
+            code, out = self.sync()
+        self.assertEqual(code, 1)
+        self.assertIn("agent-config: fail", out)
+
+    def test_a_dry_run_never_reconciles(self) -> None:
+        self.afc_clone()
+        with mock.patch.object(S, "reconcile_agent_config", return_value=(True, "no managed drift")) as reconcile:
+            code, out = self.sync("--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(reconcile.call_count, 0)
+
+
+class ReconcileCommand(unittest.TestCase):
+    """The reconciler call itself:  the checkout is the import path, and every failure is a failure."""
+
+    def scripts(self, root: Path) -> Path:
+        scripts = root / S.AGENT_CONFIG_CLONE / "scripts"
+        (scripts / "fleet_agent_config").mkdir(parents=True)
+        return scripts
+
+    def run_reconcile(self, root: Path, **kwargs) -> tuple[bool, str, mock.Mock]:
+        runner = mock.Mock(**kwargs)
+        with mock.patch.object(S.subprocess, "run", runner):
+            ok, detail = S.reconcile_agent_config(root, env={"HOME": str(root), "PATH": os.environ["PATH"]})
+        return ok, detail, runner
+
+    def test_it_runs_the_reconciler_from_the_checkout_that_moved(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = self.scripts(root)
+            proc = mock.Mock(returncode=0, stdout=json.dumps({"ok": True, "applied": ["hooks:clutch"], "summary": "no drift"}).encode())
+            ok, detail, runner = self.run_reconcile(root, return_value=proc)
+        self.assertTrue(ok)
+        self.assertIn("hooks:clutch", detail)
+        command = runner.call_args.args[0]
+        self.assertEqual(command[1:], ["-m", "fleet_agent_config", "reconcile", "--apply", "--json"])
+        self.assertEqual(runner.call_args.kwargs["cwd"], str(scripts))
+        self.assertEqual(runner.call_args.kwargs["env"]["PYTHONPATH"], str(scripts))
+
+    def test_drift_that_survives_the_apply_is_a_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.scripts(root)
+            proc = mock.Mock(returncode=1, stdout=json.dumps({"ok": False, "summary": "1 drift"}).encode())
+            ok, detail, _runner = self.run_reconcile(root, return_value=proc)
+        self.assertFalse(ok)
+        self.assertIn("1 drift", detail)
+
+    def test_an_unexpected_exit_is_a_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.scripts(root)
+            proc = mock.Mock(returncode=64, stdout=b"")
+            ok, detail, _runner = self.run_reconcile(root, return_value=proc)
+        self.assertFalse(ok)
+        self.assertIn("exit=64", detail)
+
+    def test_a_result_that_cannot_be_read_is_a_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.scripts(root)
+            proc = mock.Mock(returncode=0, stdout=b"not json")
+            ok, detail, _runner = self.run_reconcile(root, return_value=proc)
+        self.assertFalse(ok)
+        self.assertIn("readable", detail)
+
+    def test_a_timeout_is_a_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.scripts(root)
+            ok, detail, _runner = self.run_reconcile(root, side_effect=subprocess.TimeoutExpired(cmd="x", timeout=1))
+        self.assertFalse(ok)
+        self.assertIn("timed out", detail)
+
+    def test_a_reconciler_that_cannot_start_is_a_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.scripts(root)
+            ok, detail, _runner = self.run_reconcile(root, side_effect=OSError("no python"))
+        self.assertFalse(ok)
+        self.assertIn("could not start", detail)
+
+    def test_a_host_without_the_checkout_reconciles_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ok, detail, runner = self.run_reconcile(root)
+        self.assertTrue(ok)
+        self.assertIn("nothing to reconcile", detail)
+        runner.assert_not_called()
