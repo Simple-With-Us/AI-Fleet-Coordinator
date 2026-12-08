@@ -81,6 +81,9 @@ struct ServerStatusPanel: View {
                         if reading.hasServicesHalf {
                             servicesSection(reading)
                         }
+                        if let vm = reading.botfleetVm {
+                            botfleetVmSection(vm)
+                        }
                         coolifySection(reading)
                         processesSection(reading)
                         configSection(reading)
@@ -604,6 +607,45 @@ struct ServerStatusPanel: View {
         .disabled(controller.refusesNewPlan)
         .accessibilityLabel("\(choice.action.title) (\(choice.scope) scope)")
         .help("\(detail) (\(choice.scope) scope)")
+    }
+
+    private func botfleetVmSection(_ vm: BotFleetVmStatus) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader("BotFleet Local VM", vm.state, vm.containerName ?? vm.target)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(vm.statusText)
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    HStack(spacing: 8) {
+                        if let runtime = vm.runtime, !runtime.isEmpty {
+                            Text("Runtime: \(runtime)")
+                        }
+                        if let state = vm.containerState, !state.isEmpty {
+                            Text("Container: \(state)")
+                        }
+                        if let desktopReady = vm.desktopReady {
+                            Text("Desktop: \(desktopReady ? "ready" : "not ready")")
+                        }
+                        if let mode = vm.mode, !mode.isEmpty {
+                            Text("Mode: \(mode)")
+                        }
+                    }
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                ForEach(OpsVerb.allCases, id: \.self) { verb in
+                    if vm.offers(verb, allowlist: allowlist) {
+                        Button("\(verb.title)…") {
+                            router.plan(.serverBotFleetVm(verb: verb, target: vm.target))
+                        }
+                        .disabled(router.isBusy || controller.refusesNewPlan)
+                    }
+                }
+            }
+            .padding(10)
+            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+        }
     }
 
     private func coolifySection(_ reading: ServerStatusReading) -> some View {

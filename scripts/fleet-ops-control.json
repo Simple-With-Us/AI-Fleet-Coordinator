@@ -80,6 +80,12 @@
     "updates": [
       {"name": "fleet-cli", "unit": "fleet-cli-git-update.service", "scope": "system"}
     ],
-    "coolify": {"redeploy": true}
+    "coolify": {"redeploy": true},
+    "botfleetVm": {
+      "target": "botfleet",
+      "container": "botfleet-computer-jay",
+      "port": 8799,
+      "actions": ["vm-start", "vm-stop", "vm-restart"]
+    }
   }
 }

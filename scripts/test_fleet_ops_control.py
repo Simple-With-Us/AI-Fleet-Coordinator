@@ -192,7 +192,7 @@ class Base(unittest.TestCase):
         self.http_methods.append(method)
         return self.http_status, self.http_body
 
-    def http_post(self, url, headers):
+    def http_post(self, url, headers, body=None, timeout=None):
         self.http_calls.append((url, dict(headers)))
         self.http_methods.append("POST")
         return self.http_status, self.http_body
@@ -7781,6 +7781,112 @@ class StaleEditorAllowlistTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertNotIn("skippedAllowlist", fields)
         self.assertIn("worker_seats", allowlist["tables"]["notes_queue"])
+
+
+class BotFleetVmTests(Base):
+    def write_vm_config(self, actions=("vm-start", "vm-stop", "vm-restart")):
+        config = json.loads(json.dumps(CONFIG))
+        config["server"]["botfleetVm"] = {
+            "target": "botfleet",
+            "container": "botfleet-computer-fixture",
+            "port": 8799,
+            "actions": list(actions),
+        }
+        self.config_path.write_text(json.dumps(config))
+
+    def test_plan_and_yes_post_to_loopback_and_audit(self):
+        self.write_vm_config()
+        posted = []
+
+        def fake_post_json(url, headers, body, timeout=60):
+            posted.append((url, headers, body, timeout))
+            return 200, '{"ok":true}'
+
+        ctx = self.ctx()
+        ctx.http_post_json = fake_post_json
+        code, ans = self.run_main(["server", "vm-restart", "botfleet", "--plan", "--json"], ctx)
+        self.assertEqual((code, ans["result"]), (0, "planned"), ans)
+        self.assertEqual(
+            ans["commands"],
+            [["botfleet-vm", "POST", "http://127.0.0.1:8799/api/system/control/vms/restart"]],
+        )
+        self.assertEqual(posted, [])
+
+        code, ans = self.run_main(["server", "vm-restart", "botfleet", "--yes", "--json"], ctx)
+        self.assertEqual((code, ans["result"]), (0, "done"), ans)
+        self.assertEqual(len(posted), 1)
+        self.assertEqual(posted[0][0], "http://127.0.0.1:8799/api/system/control/vms/restart")
+        self.assertEqual(posted[0][2], b"{}")
+        self.assertEqual(self.audit_rows()[0]["target"], "botfleet-vm")
+
+    def test_refuses_when_missing_or_action_disallowed(self):
+        self.write_vm_config(actions=("vm-start",))
+        code, ans = self.run_main(["server", "vm-stop", "botfleet", "--plan", "--json"], self.ctx())
+        self.assertEqual((code, ans["result"]), (2, "refused"), ans)
+        code, ans = self.run_main(["server", "vm-start", "other", "--plan", "--json"], self.ctx())
+        self.assertEqual((code, ans["result"]), (2, "refused"), ans)
+
+    def test_timeout_or_5xx_returns_unknown_over_ssh(self):
+        self.write_vm_config()
+        ctx = self.ctx()
+        ctx.http_post_json = lambda url, headers, body, timeout=60: (502, "bad gateway")
+        code, ans = self.run_main(["server", "vm-restart", "botfleet", "--yes", "--json"], ctx)
+        self.assertEqual((code, ans["result"]), (1, "unknown"), ans)
+        self.assertEqual(self.audit_rows()[0]["result"], "unknown")
+
+    def test_refuses_non_string_unhashable_vm_action(self):
+        self.write_vm_config(actions=[{"action": "vm-start"}])
+        code, ans = self.run_main(
+            ["server", "vm-start", "botfleet", "--plan", "--json"], self.ctx()
+        )
+        self.assertEqual((code, ans["result"]), (2, "refused"), ans)
+
+    def test_http_post_adapter_forwards_body_and_timeout(self):
+        seen = []
+
+        def fake_post(url, headers, body=None, timeout=None):
+            seen.append((url, headers, body, timeout))
+            return 200, '{"ok":true}'
+
+        ctx = foc.Context(home=self.home, http_post=fake_post)
+        status, reply = ctx.http_post_json(
+            "http://127.0.0.1:8799/api/system/control/vms/restart",
+            {"Content-Type": "application/json"},
+            b"{}",
+            timeout=foc.BOTFLEET_VM_TIMEOUT,
+        )
+        self.assertEqual((status, reply), (200, '{"ok":true}'))
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0][2], b"{}")
+        self.assertEqual(seen[0][3], foc.BOTFLEET_VM_TIMEOUT)
+
+    def test_http_seam_forwards_body_and_timeout(self):
+        seen = []
+
+        def fake_http(url, headers, method="GET", timeout=None, body=None):
+            seen.append((url, headers, method, timeout, body))
+            return 200, '{"ok":true}'
+
+        ctx = foc.Context(home=self.home, http=fake_http)
+        status, reply = ctx.http_post_json(
+            "http://127.0.0.1:8799/api/system/control/vms/restart",
+            {"Content-Type": "application/json"},
+            b"{}",
+            timeout=foc.BOTFLEET_VM_TIMEOUT,
+        )
+        self.assertEqual((status, reply), (200, '{"ok":true}'))
+        self.assertEqual(
+            seen,
+            [
+                (
+                    "http://127.0.0.1:8799/api/system/control/vms/restart",
+                    {"Content-Type": "application/json"},
+                    "POST",
+                    foc.BOTFLEET_VM_TIMEOUT,
+                    b"{}",
+                )
+            ],
+        )
 
 
 if __name__ == "__main__":

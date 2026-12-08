@@ -3940,5 +3940,87 @@ class UpdateRowsTests(unittest.TestCase):
         self.assertNotIn("updates", document)
 
 
+class BotFleetVmCollectorTests(unittest.TestCase):
+    def allowlist(self):
+        return {
+            "schemaVersion": 1,
+            "server": {
+                "botfleetVm": {
+                    "target": "botfleet",
+                    "container": "botfleet-computer-fixture",
+                    "port": 8799,
+                    "actions": ["vm-start", "vm-stop", "vm-restart"],
+                }
+            },
+        }
+
+    def test_collects_sanitized_fields_from_api_without_viewer_url(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            control = Path(tmp) / "control.json"
+            control.write_text(json.dumps(self.allowlist()))
+            row = collector.collect_botfleet_vm(
+                control=control,
+                fetcher=lambda port: {
+                    "runtime": "docker",
+                    "daemonUp": True,
+                    "image": True,
+                    "container": "running",
+                    "desktopReady": True,
+                    "ready": True,
+                    "problem": None,
+                    "container_name": "botfleet-computer-fixture",
+                    "mode": "shared",
+                    "viewer_url": "http://127.0.0.1:6901/?password=secret",
+                    "commands": {"install": "brew install docker"},
+                },
+            )
+        self.assertEqual(
+            row,
+            {
+                "target": "botfleet",
+                "containerName": "botfleet-computer-fixture",
+                "containerState": "running",
+                "actions": ["vm-start", "vm-stop", "vm-restart"],
+                "source": "api",
+                "runtime": "docker",
+                "daemonUp": True,
+                "image": True,
+                "ready": True,
+                "desktopReady": True,
+                "mode": "shared",
+            },
+        )
+        self.assertNotIn("viewer_url", json.dumps(row))
+        self.assertNotIn("secret", json.dumps(row))
+
+    def test_no_row_when_the_helper_refuses_the_allowlist(self):
+        # One malformed entry refuses the whole file in the helper, so the
+        # collector must not resurrect the VM row from the raw file.
+        doc = self.allowlist()
+        doc["server"]["botfleetVm"]["actions"] = ["vm-start", "vm-destroy"]
+        with tempfile.TemporaryDirectory() as tmp:
+            control = Path(tmp) / "control.json"
+            control.write_text(json.dumps(doc))
+            row = collector.collect_botfleet_vm(
+                control=control,
+                fetcher=lambda port: {"container": "running"},
+            )
+        self.assertIsNone(row)
+
+    def test_falls_back_to_docker_inspect_when_api_is_down(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            control = Path(tmp) / "control.json"
+            control.write_text(json.dumps(self.allowlist()))
+            row = collector.collect_botfleet_vm(
+                control=control,
+                fetcher=lambda port: None,
+                run_command=lambda argv, timeout=5: "exited\n",
+            )
+        self.assertEqual(row["containerState"], "stopped")
+        self.assertEqual(row["ready"], False)
+        self.assertEqual(row["source"], "docker")
+        self.assertEqual(row["problem"], "BotFleet API unreachable")
+
+
 if __name__ == "__main__":
     unittest.main()

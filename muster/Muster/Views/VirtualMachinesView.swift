@@ -18,6 +18,9 @@ import SwiftUI
 /// age and verdict out again every thirty seconds,  so a card left open goes stale when its
 /// report does instead of keeping the answer it had when the panel opened.
 struct VirtualMachinesView: View {
+    @EnvironmentObject private var watch: PlaceWatch
+    @EnvironmentObject private var router: ServiceActionRouter
+    @ObservedObject private var controller = OpsController.shared
     @State private var fleet: VmFleetReading?
     @State private var loading = false
     /// When the copies were last read.
@@ -29,6 +32,9 @@ struct VirtualMachinesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+                if let serverVm = watch.status?.botfleetVm {
+                    serverBotFleetVmCard(serverVm)
+                }
                 if loading && fleet == nil {
                     Text("Reading the VMs' reports\u{2026}")
                         .font(.callout)
@@ -57,6 +63,47 @@ struct VirtualMachinesView: View {
         .rereadsOnTickAndWake(onWake: { wokeAt = Date() }) {
             await load()
         }
+    }
+
+    private func serverBotFleetVmCard(_ vm: BotFleetVmStatus) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Text("BotFleet Server VM")
+                    .font(.headline)
+                if let name = vm.containerName, !name.isEmpty {
+                    Text(name)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                FleetToolsStateBadge(state: vm.state, width: 92)
+            }
+            HStack(spacing: 12) {
+                Text(vm.statusText)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                if let runtime = vm.runtime, !runtime.isEmpty {
+                    Text("runtime \(runtime)")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                if let desktopReady = vm.desktopReady {
+                    Text(desktopReady ? "desktop ready" : "desktop not ready")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                ForEach(OpsVerb.allCases, id: \.self) { verb in
+                    if vm.offers(verb, allowlist: router.allowlist) {
+                        Button("\(verb.title)…") {
+                            router.plan(.serverBotFleetVm(verb: verb, target: vm.target))
+                        }
+                        .disabled(router.isBusy || controller.refusesNewPlan)
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
     }
 
     // MARK: The header

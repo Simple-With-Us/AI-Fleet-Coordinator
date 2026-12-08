@@ -2532,4 +2532,39 @@ final class OpsControllerUnattendedTests: XCTestCase {
         XCTAssertFalse(ops.refusesNewPlan)
         XCTAssertEqual(ops.completedRuns, 1)
     }
+
+    func test_botfleet_vm_actions_build_server_commands_and_parse_allowlist() throws {
+        let sshPrefix = [
+            "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=yes",
+            "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
+            "fleet-ops-ctl", "--",
+        ]
+        let invocation = try exampleBuilder().invocation(
+            for: .serverBotFleetVm(verb: .restart, target: "botfleet"), mode: .plan
+        )
+        XCTAssertEqual(invocation.arguments, sshPrefix + ["server", "vm-restart", "botfleet", "--plan", "--json"])
+        XCTAssertEqual(OpsAction.serverBotFleetVm(verb: .start, target: "botfleet").auditTarget, "botfleet-vm")
+
+        let allowlistData = Data("""
+        {
+          "schemaVersion": 1,
+          "mac": {"agents": [], "pm2Apps": []},
+          "server": {
+            "units": [],
+            "updates": [],
+            "coolify": {"redeploy": true},
+            "botfleetVm": {
+              "target": "botfleet",
+              "container": "botfleet-computer-fixture",
+              "port": 8799,
+              "actions": ["vm-start", "vm-restart"]
+            }
+          }
+        }
+        """.utf8)
+        let allowlist = try XCTUnwrap(OpsAllowlist.parse(allowlistData))
+        XCTAssertTrue(allowlist.allowsBotFleetVm(.start, target: "botfleet"))
+        XCTAssertTrue(allowlist.allowsBotFleetVm(.restart, target: "botfleet"))
+        XCTAssertFalse(allowlist.allowsBotFleetVm(.stop, target: "botfleet"))
+    }
 }
