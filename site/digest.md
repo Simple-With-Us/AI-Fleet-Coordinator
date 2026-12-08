@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-08 12:09 CST · timezone America/Chicago_
+_Generated 2026-12-08 13:38 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-08
 
-*15 PRs merged · 7 issues opened · 11 issues closed*
+*21 PRs merged · 10 issues opened · 12 issues closed*
 
 ### Merged PRs
 
@@ -22,12 +22,18 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `MiniMax` [#2916](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2916): AFC-962: find the Clutch engine under the apps folder the host keeps _(by jaywedgeworth22)_
 - **AFC** `MiniMax` [#2919](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2919): AFC-952: a clone whose upstream is gone must not be skipped for good _(by jaywedgeworth22)_
 - **AFC** [#2920](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2920): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `MiniMax` [#2921](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2921): AFC-950: prove the runtime content is on main instead of testing shas _(by jaywedgeworth22)_
 - **BF** `Codex` [#2321](https://github.com/Simple-With-Us/BotFleet/pull/2321): BF-2746 Restore Native Mac Bot History And Turns On Paired iPhones _(by jaywedgeworth22)_
 - **BF** `Codex` [#2338](https://github.com/Simple-With-Us/BotFleet/pull/2338): BF-2746 Mirror Mac Foreground Activity and Stop the Exact Paired Turn _(by jaywedgeworth22)_
 - **BF** `Codex` [#2343](https://github.com/Simple-With-Us/BotFleet/pull/2343): BF-2745 Recover Native Mac Worker Job Output and Approved-Job Evidence _(by jaywedgeworth22)_
 - **BF** `Codex` [#2350](https://github.com/Simple-With-Us/BotFleet/pull/2350): BF-2746 Keep iPhone Chat History With Its Own Paired Host _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2363](https://github.com/Simple-With-Us/BotFleet/pull/2363): BF-2769: Let A Bot Hold A Hundred MCP Servers _(by jaywedgeworth22)_
+- **C** `MiniMax` [#379](https://github.com/Simple-With-Us/Clutch/pull/379): G7: delete the dead dock-app AppKit _(by jaywedgeworth22)_
+- **C** `MiniMax` [#380](https://github.com/Simple-With-Us/Clutch/pull/380): I5: prove no status is colour alone and lock it with a test _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3222](https://github.com/Simple-With-Us/Congress.Trade/pull/3222): docs: list docs2md as a candidate document-reading provider _(by jaywedgeworth22)_
 - **UM** `Muse Code` [#2136](https://github.com/Simple-With-Us/Usage-Monitor/pull/2136): [ROB] Emit the Untouched 5h Window When — Reports No Usage _(by jaywedgeworth22)_
 - **UM** `Muse Assist` [#2137](https://github.com/Simple-With-Us/Usage-Monitor/pull/2137): [ROB] Confirm Unchanged — Windows So They Stay Fresh Without Re-Posting _(by jaywedgeworth22)_
+- **UM** `MiniMax` `Codex` [#2138](https://github.com/Simple-With-Us/Usage-Monitor/pull/2138): UM-1692: let the — collector use its own hub bearer _(by jaywedgeworth22)_
 - **CC** `Sentry` [#590](https://github.com/Simple-With-Us/codecaps/pull/590): [ROB] Surface the — cli logs in the iOS ship job log _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#592](https://github.com/Simple-With-Us/codecaps/pull/592): CC-251: Retain visible Mac provider marks _(by jaywedgeworth22)_
 
@@ -40,6 +46,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `MiniMax` [AFC-919](https://linear.app/simple-with-us/issue/AFC-919/mm-tt1m-afc-the-operators-zulip-to-linear-mirror-copies-a-post-as-it): The Operator's Zulip-to-Linear mirror copies a post as it was when it was sent, so a repaired header stays wrong in the mirrored comment
 - **AFC** `MiniMax` [AFC-923](https://linear.app/simple-with-us/issue/AFC-923/the-minimax-host-cannot-report-which-chats-it-still-holds-the-live): The — host cannot report which chats it still holds: the live-chat report is refused as too large
 - **AFC** `MiniMax` [AFC-924](https://linear.app/simple-with-us/issue/AFC-924/the-operator-must-issue-a-live-pair-with-a-new-generation-when-every): The Operator must issue a live pair with a new generation when every pair is live, instead of refusing the chat
+- **AFC** `MiniMax` [AFC-950](https://linear.app/simple-with-us/issue/AFC-950/mm-the-macs-runtime-updater-refuses-to-advance-after-a-squash-merge-so): The Mac's runtime updater refuses to advance after a squash merge, so the runtime stays on a pre-squash commit
 - **AFC** `MiniMax` [AFC-952](https://linear.app/simple-with-us/issue/AFC-952/mm-code-main-sync-skips-a-checkout-whose-main-tracks-a-deleted-remote): code-main-sync skips a checkout whose main tracks a deleted remote branch, so the doctor's own remedy cannot clear the failure
 - **AFC** `MiniMax` [AFC-962](https://linear.app/simple-with-us/issue/AFC-962/mm-the-clutch-block-cannot-find-the-engine-on-a-host-that-keeps-its): The Clutch block cannot find the engine on a host that keeps its trees on a volume, so the doctor's clutch hook check drifts forever
 - **C** `MiniMax` [C-145](https://linear.app/simple-with-us/issue/C-145/zcode-acp-launcher-test-assumes-zcode-acp-server-is-absent-from-the): zcode-acp launcher test assumes zcode-acp-server is absent from the host
@@ -50,8 +57,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Antigravity` [AFC-961](https://linear.app/simple-with-us/issue/AFC-961/add-server-botfleet-local-vm-monitoring-and-startstoprestart-controls): Add server BotFleet Local VM monitoring and start/stop/restart controls to Muster
 - **AFC** `MiniMax` [AFC-962](https://linear.app/simple-with-us/issue/AFC-962/mm-the-clutch-block-cannot-find-the-engine-on-a-host-that-keeps-its): The Clutch block cannot find the engine on a host that keeps its trees on a volume, so the doctor's clutch hook check drifts forever
 - **AFC** `MiniMax` [AFC-963](https://linear.app/simple-with-us/issue/AFC-963/kody-answers-a-review-request-on-an-already-reviewed-head-with-no): Kody answers a review request on an already-reviewed head with "No changed files in this pull request", so the head never gets a receipt
+- **AFC** `MiniMax` [AFC-964](https://linear.app/simple-with-us/issue/AFC-964/mm-a-memory-starved-mac-turns-the-fleets-own-short-timeout-jobs-red): A memory-starved Mac turns the fleet's own short-timeout jobs red, and the log line points at the job instead of at the host
 - **BF** `Antigravity` [BF-2768](https://linear.app/simple-with-us/issue/BF-2768/fix-local-vm-startup-and-linux-perms-compact-model-info-strip-vm): Fix Local VM startup & Linux perms, compact model info strip, VM controls & Mac SSH
 - **BF** `MiniMax` [BF-2769](https://linear.app/simple-with-us/issue/BF-2769/mm-give-the-native-mac-app-more-than-full-parity-with-the-prior): Give The Native Mac App More Than Full Parity With The Prior Electron App, And Port OpenMausBot v0.1.193-v0.1.199
+- **C** `ChatGPT` [C-161](https://linear.app/simple-with-us/issue/C-161/diagnose-iphone-pairing-with-the-mac-clutch-host): Diagnose iPhone pairing with the Mac Clutch host
+- **SWU** `ChatGPT` [SWU-24](https://linear.app/simple-with-us/issue/SWU-24/refresh-simple-with-us-app-descriptions-and-outdated-screenshots): Refresh Simple With Us app descriptions and outdated screenshots
 - **CC** `Muse Assist` `ChatGPT` [CC-250](https://linear.app/simple-with-us/issue/CC-250/match-iphone-quota-app-and-widget-rows-align-muse-assist-extra): Match iPhone quota app and widget rows, align — Extra
 - **CC** `ChatGPT` [CC-251](https://linear.app/simple-with-us/issue/CC-251/restore-provider-marks-in-mac-glance-and-pip): Restore provider marks in Mac Glance and PiP
 
