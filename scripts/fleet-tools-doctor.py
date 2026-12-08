@@ -1411,12 +1411,15 @@ def app_deployment_row(
         why = "no deployment checkout on this Mac"
         report.add(check, "WARN", why, state="unknown", reason=why, **fields)
         return
-    job = launchd_job(label, runner) or {"label": label, "loaded": None}
+    job = launchd_job(label, runner)
     head = git_try(repo, "rev-parse", "HEAD", runner=runner) or ""
     main, source = remote_main_with_source(repo, network, runner)
-    behind = None
+    behind = ahead = None
     if head and main and head != main:
         behind = commits_between(repo, head, main, runner)
+        # Commits the deployment has that main does not:  ahead or diverged, which neither updater
+        # moves (a fast-forward cannot), so it is a blocker and never a stall to wait out.
+        ahead = commits_between(repo, main, head, runner)
     prev = prev_rows.get(check) or {}
     since = None
     if head and main and head != main:
@@ -1432,7 +1435,12 @@ def app_deployment_row(
     )
     where = ""
     if since is not None:
-        count = "" if behind is None else f" ({behind} commits behind)"
+        counts = []
+        if behind:
+            counts.append(f"{behind} commits behind")
+        if ahead:
+            counts.append(f"{ahead} commits main does not have")
+        count = f" ({', '.join(counts)})" if counts else ""
         where = f"{repo} at {short(head)}, main {short(main)}{count}"
 
     def add(status: str, row_state: str, why: str) -> None:
@@ -1444,7 +1452,7 @@ def app_deployment_row(
         paused_at = pause.stat().st_mtime if pause is not None else None
     except OSError:
         paused_at = None
-    if job.get("loaded") is False:
+    if job is not None and job.get("loaded") is False:
         add("FAIL", "missing", f"{label} is not loaded")
         return
     if paused_at is not None:
@@ -1452,6 +1460,10 @@ def app_deployment_row(
         when = time.strftime("%b %d", time.localtime(paused_at))
         why = f"paused by ~/{spec['pause']} since {when} ({_ago_words(age)});  remove it to resume"
         add("FAIL" if age >= APP_PAUSE_GRACE_HOURS * 3600 else "WARN", "stale", why)
+        return
+    if job is None:
+        # launchctl did not answer:  the job's state is unknown, never a pass.
+        add("WARN", "unknown", "launchctl print failed")
         return
     if job.get("lastExit") not in (None, "0", "(never exited)"):
         add("FAIL", "stale", f"{label} last exited {job.get('lastExit')}:  see {spec['log']}")
@@ -1473,6 +1485,11 @@ def app_deployment_row(
             )
         return
     blocking = []
+    if ahead:
+        blocking.append(
+            f"the deployment has {ahead} commit{'s' if ahead != 1 else ''} main does not"
+            " (ahead or diverged), so the updater cannot fast-forward it"
+        )
     # Clutch's updater resets mode-only drift (npm ci's chmod) itself, so only content counts there.
     mode = ("-c", "core.fileMode=false") if spec.get("modeOnlyClears") else ()
     tracked = git_try(repo, *mode, "status", "--porcelain", "--untracked-files=no", runner=runner)
