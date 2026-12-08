@@ -1594,7 +1594,9 @@ class Context:
         if http_post_json is not None:
             self.http_post_json = http_post_json
         elif http_post is not None:
-            self.http_post_json = lambda url, headers, body, timeout=BOTFLEET_VM_TIMEOUT: http_post(url, headers)
+            self.http_post_json = lambda url, headers, body, timeout=BOTFLEET_VM_TIMEOUT: http_post(
+                url, headers
+            )
         else:
             self.http_post_json = lambda url, headers, body, timeout=BOTFLEET_VM_TIMEOUT: self.http(
                 url, headers, method="POST", timeout=timeout, body=body
@@ -4822,7 +4824,9 @@ def plan_request(ctx, config, scope, action, target):
         _server_only(ctx)
         vm = config.get("botfleetVm")
         if not vm or target != vm["target"] or action not in vm["actions"]:
-            raise Refused("that BotFleet VM action is not in the allowlist", reason="allowlist_miss")
+            raise Refused(
+                "that BotFleet VM action is not in the allowlist", reason="allowlist_miss"
+            )
         endpoint = BOTFLEET_VM_ENDPOINTS[action]
         url = f"http://127.0.0.1:{vm['port']}{endpoint}"
         return [["botfleet-vm", "POST", url]], action, VM_AUDIT_TARGET
