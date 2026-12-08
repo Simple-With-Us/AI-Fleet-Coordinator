@@ -5,7 +5,7 @@
 
 # AI Fleet Coordinator
 
-AI Fleet Coordinator (AFC) is the shared toolkit behind [Simple With Us](https://simplewithus.com/)'s AI coding fleet.  It brings coordination, repository workflows, configuration checks, and public activity reporting together across coding platforms, the Mac, and Linux servers.
+AI Fleet Coordinator (AFC) helps coding agents share work without stepping on each other: isolate task lanes, coordinate reviews, and inspect configuration across Mac and Linux.
 
 This repository also contains **[Muster](muster/README.md)**, the native macOS app for fleet administration.  Muster gives the owner a place to inspect fleet health, services, coding seats, work, and configuration drift, with explicit machine targets for supported actions.
 
