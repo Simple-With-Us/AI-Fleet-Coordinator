@@ -1406,7 +1406,16 @@ def app_deployment_row(
     check = f"app-updater:{spec['app']}"
     label = spec["label"]
     fields = {"category": "service", "tool": None}
-    repo = HOME / spec["checkout"] if spec.get("checkout") else find_repo(spec["repo"])
+    if spec.get("checkout"):
+        repo = HOME / spec["checkout"]
+        # The same gate find_repo applies:  as root, never run git (and so a repo-local hook or
+        # fsmonitor) in a tree another user can write.
+        if os.geteuid() == 0 and not dir_is_root_safe(str(repo)):
+            why = f"{repo} is writable by another user, so it is not read as root"
+            report.add(check, "WARN", why, state="unknown", reason=why, **fields)
+            return
+    else:
+        repo = find_repo(spec["repo"])
     if repo is None or not (repo / ".git").exists():
         why = "no deployment checkout on this Mac"
         report.add(check, "WARN", why, state="unknown", reason=why, **fields)
@@ -1474,15 +1483,13 @@ def app_deployment_row(
     if not main:
         add("WARN", "unknown", "main was not read")
         return
+    if source != "remote":
+        # Only the checkout's own origin/main ref was read (AFC-461):  never current, and never a
+        # stall or a blocker verdict against a main this run did not see.
+        add("WARN", "unknown", f"GitHub was not read in this run (local origin/main {short(main)})")
+        return
     if head == main:
-        if source == "remote":
-            add("OK", "current", f"at main {short(main)}")
-        else:
-            add(
-                "WARN",
-                "unknown",
-                f"at the local origin/main {short(main)};  GitHub was not read in this run",
-            )
+        add("OK", "current", f"at main {short(main)}")
         return
     blocking = []
     if ahead:
