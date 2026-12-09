@@ -305,6 +305,110 @@ class MessageDelivery(unittest.TestCase):
             svc.cycle()
             self.assertEqual(router.submitted[0]["message_id"], 321)
 
+    def test_each_failed_destination_check_names_itself(self):
+        """AFC-971:  292 alerts sat unresolved for six days because every failed check
+        raised the same bare exception.  Each check now carries its own fixed code."""
+        bot = dict(user_id=123, is_bot=True, is_active=True)
+        stream = dict(stream_id=646987, subscribers=[123])
+        cases = [
+            (dict(streams=[]), "stream-not-subscribed"),
+            (dict(streams=[dict(stream, stream_id=9)]), "stream-not-subscribed"),
+            (dict(streams=[dict(stream, is_archived=True)]), "stream-not-subscribed"),
+            (dict(streams=[stream, stream]), "stream-ambiguous"),
+            (dict(streams=[dict(stream, subscribers=None)]), "subscribers-unavailable"),
+            (dict(streams=[dict(stream, subscribers=[999])]), "bot-not-subscribed"),
+            (dict(bots=[]), "bot-not-found"),
+            (dict(bots=[bot, bot]), "bot-ambiguous"),
+        ]
+        for changes, expected in cases:
+            with self.subTest(changes=changes):
+                origin, client, resolve = self.destination_fixture(**changes)
+                poster = messages.OperatorMessages(mock.Mock(), resolve)
+                with self.assertRaises(messages.MessageDestinationUnresolved) as caught:
+                    poster.post({"_review_origin": origin}, {}, "")
+                self.assertEqual(caught.exception.code, expected)
+        origin, client, resolve = self.destination_fixture()
+        with self.assertRaises(messages.MessageDestinationUnresolved) as caught:
+            messages.OperatorMessages(mock.Mock(), resolve).post({"_review_origin": None}, {}, "")
+        self.assertEqual(caught.exception.code, "origin-invalid")
+
+    def test_a_failed_read_names_its_class_and_status_but_never_its_text(self):
+        class Refused(Exception):
+            status = 403
+
+        class Slow(Exception):
+            timeout = True
+            code = "operator_building"
+
+        class Odd(Exception):
+            status = 99  # not an HTTP status
+            code = "Has A Space"  # not a fixed lower-case token
+
+        cases = [
+            (Refused("https://example.invalid/?key=SECRET-VALUE"), "read-failed:Refused:403"),
+            (Slow("token abc123"), "read-failed:Slow:operator_building:timeout"),
+            (Odd("password hunter2"), "read-failed:Odd"),
+            (OSError("metadata unavailable"), "read-failed:OSError"),
+        ]
+        for exc, expected in cases:
+            with self.subTest(exc=type(exc).__name__):
+                origin, client, resolve = self.destination_fixture()
+                client.get.side_effect = exc
+                send = mock.Mock()
+                poster = messages.OperatorMessages(send, resolve)
+                with self.assertRaises(messages.MessageDestinationUnresolved) as caught:
+                    poster.post({"_review_origin": origin}, {}, "")
+                self.assertEqual(caught.exception.code, expected)
+                for private in ("SECRET", "abc123", "hunter2", "example.invalid"):
+                    self.assertNotIn(private, caught.exception.code)
+                    self.assertNotIn(private, str(caught.exception))
+                send.assert_not_called()
+
+    def test_an_unmapped_event_or_bad_key_is_named_too(self):
+        for event, expected in (
+            (dict(repo="not a repo", number=7, kind="review_submitted"), "event-invalid"),
+            (dict(repo=fixtures.REPO, number=0, kind="review_submitted"), "event-invalid"),
+        ):
+            with self.subTest(event=event):
+                origin, client, resolve = self.destination_fixture()
+                with self.assertRaises(messages.MessageDestinationUnresolved) as caught:
+                    messages.OperatorMessages(mock.Mock(), resolve).post(
+                        {"_review_origin": origin}, event, ""
+                    )
+                self.assertEqual(caught.exception.code, expected)
+        origin, client, resolve = self.destination_fixture()
+        with self.assertRaises(messages.MessageDestinationUnresolved) as caught:
+            messages.OperatorMessages(mock.Mock(), resolve).post(
+                {"_review_origin": origin},
+                dict(repo=fixtures.REPO, number=7, kind="not_a_kind"),
+                "",
+            )
+        self.assertEqual(caught.exception.code, "event-kind-unmapped")
+
+    def test_pending_reason_is_recorded_counted_and_visible_in_status(self):
+        with tempfile.TemporaryDirectory() as d:
+            poster = mock.Mock(side_effect=messages.MessageDestinationUnresolved("bot-not-found"))
+            svc, router = self.runner(d, poster)
+            counts = svc.cycle()
+            self.assertEqual(router.submitted, [])
+            self.assertGreaterEqual(counts["message_pending"], 1)
+            (pending,) = svc.store.pending()
+            reason = "operator-message-destination-unresolved:bot-not-found"
+            self.assertEqual(pending["reason"], reason)
+            snapshot = svc.status_snapshot()
+            self.assertEqual(snapshot["pending"][0]["reason"], reason)
+            self.assertEqual(snapshot["pending_reasons"], {reason: 1})
+            poster.side_effect = None
+            poster.return_value = 321
+            svc.cycle()
+            self.assertEqual(router.submitted[0]["message_id"], 321)
+            self.assertNotIn(reason, svc.status_snapshot()["pending_reasons"])
+
+    def test_a_cycle_with_nothing_pending_still_reports_the_counter(self):
+        with tempfile.TemporaryDirectory() as d:
+            svc, router = self.runner(d, mock.Mock(return_value=321))
+            self.assertEqual(svc.cycle()["message_pending"], 0)
+
     def test_only_independently_bound_origin_reaches_destination_resolver(self):
         with tempfile.TemporaryDirectory() as d:
             poster = mock.Mock(return_value=321)

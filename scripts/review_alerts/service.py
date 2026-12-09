@@ -46,6 +46,7 @@ import os
 import re
 import sys
 import time
+from collections import Counter
 from datetime import UTC, datetime
 
 from . import (
@@ -592,6 +593,9 @@ class AlertService:
             "unknown": 0,
             "read_errors": 0,
             "redriven": 0,
+            # Events whose Side-Chats message could not be posted this cycle.  They are
+            # neither held nor delivered, so without this they were in no counter.
+            "message_pending": 0,
         }
         if self.gate_seat:
             self.router.check_require_pr_support(self.gate_seat, probe_id=str(int(self.clock())))
@@ -2135,11 +2139,17 @@ class AlertService:
             message_id = self.message_poster(posting_owner, row, row.get("link") or "")
             if type(message_id) is not int or not 0 < message_id <= 2**63 - 1:
                 raise ValueError("invalid-message-id")
-        except messages.MessageDestinationUnresolved:
-            self._finish(posting, "message-pending", "operator-message-destination-unresolved")
+        except messages.MessageDestinationUnresolved as exc:
+            # AFC-971:  the ledger row, the status file and the cycle line all say WHICH
+            # check failed.  A bare exception keeps the old, unnamed reason.
+            code = getattr(exc, "code", None)
+            reason = "operator-message-destination-unresolved" + (":" + code if code else "")
+            self._finish(posting, "message-pending", reason)
+            counts["message_pending"] = counts.get("message_pending", 0) + 1
             return
         except messages.MessageRetryable:
             self._finish(posting, "message-pending", "operator-message-unavailable")
+            counts["message_pending"] = counts.get("message_pending", 0) + 1
             return
         except Exception:
             self._finish(posting, "held", "operator-message-outcome-unknown")
@@ -2292,6 +2302,7 @@ class AlertService:
         """The operationally visible surface:  counts, every held event with
         its reason, and every pending event.  Written to status.json each
         cycle so a stuck alert is found here, not by reading the log."""
+        pending_rows = self.store.pending()
         return {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "counts": self.store.counts(),
@@ -2343,11 +2354,18 @@ class AlertService:
                         "event_id",
                         "epoch",
                         "status",
+                        "reason",
                         "ts",
                     )
                 }
-                for r in self.store.pending()
+                for r in pending_rows
             ],
+            # Why events are waiting, by reason.  A stuck alert is found here, not by
+            # reading the ledger:  292 events once sat in `message-pending` for six days
+            # while this file listed them with no reason (AFC-971).
+            "pending_reasons": dict(
+                sorted(Counter(str(r.get("reason") or "none") for r in pending_rows).items())
+            ),
         }
 
 
