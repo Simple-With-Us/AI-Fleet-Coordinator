@@ -21,4 +21,7 @@ if [ "${1:-}" = "-n" ]; then
   shift
   set -- --dry-run "$@"
 fi
-exec python3 -I -B "$SYNC" "$@" >> "$LOG_DIR/code-main-keeper.log" 2>&1
+# The long-lived loop copies this log to .1 and empties it in place once it passes about 20 MB (AFC-957).
+# Every writer opens it with >> (O_APPEND), so emptying it in place loses no later line.
+export CODE_MAIN_KEEPER_LOG="$LOG_DIR/code-main-keeper.log"
+exec python3 -I -B "$SYNC" "$@" >> "$CODE_MAIN_KEEPER_LOG" 2>&1

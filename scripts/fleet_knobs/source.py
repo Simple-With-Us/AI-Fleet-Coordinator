@@ -162,8 +162,21 @@ def _scoped_fetch(
     except Exception as exc:
         if getattr(exc, "reason", None) == "token-expired-or-invalid":
             raise FetchFailed("token-expired-or-invalid") from None
-        raise FetchFailed("scoped-read-failed") from None
+        raise FetchFailed(_failure_reason(exc)) from None
     return _pick(result, wanted)
+
+
+def _failure_reason(exc: Exception) -> str:
+    """`scoped-read-failed`, with the helper's failure kind when it gave one (AFC-957).
+
+    `unavailable` (Infisical could not be reached or answered late) and `refused` (it answered no) need different
+    fixes, so the kind is kept.  Only those two closed words are used:  never the exception's text, which may hold
+    a response body.
+    """
+    kind = getattr(exc, "failure_kind", None)
+    if isinstance(kind, str) and kind in ("unavailable", "refused"):
+        return "scoped-read-failed-" + kind
+    return "scoped-read-failed"
 
 
 def _load_helper() -> ModuleType | None:
