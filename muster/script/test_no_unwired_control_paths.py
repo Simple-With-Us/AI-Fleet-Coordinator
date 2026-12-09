@@ -92,7 +92,10 @@ class NoUnwiredControlPathTests(unittest.TestCase):
                 # BF-2527 (Dec 8 owner ruling):  ControlAPI.swift may call the
                 # loopback-only BotFleet VM lifecycle routes, wired through
                 # FleetAdmin into VirtualMachinesView, with zero credentials.
-                if pattern in (r"/api/system/control/vms/", r"/api/system/control/remote-vms/") and path.name == "ControlAPI.swift":
+                if (
+                    pattern in (r"/api/system/control/vms/", r"/api/system/control/remote-vms/")
+                    and path.name == "ControlAPI.swift"
+                ):
                     continue
                 self.assertIsNone(re.search(pattern, code), "%s matches %s" % (path.name, pattern))
 
