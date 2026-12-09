@@ -13,7 +13,10 @@ set -euo pipefail
 
 CONTAINER="${QDRANT_CONTAINER:-qdrant-ookh0qmlgrbxlwbbe6lolx6g}"
 VOLUME="${QDRANT_VOLUME:-/var/lib/docker/volumes/ookh0qmlgrbxlwbbe6lolx6g_qdrant-storage/_data}"
-API="${QDRANT_API:-http://100.69.77.26:6333}"
+# The Qdrant endpoint is private deployment inventory and is not committed here: it is
+# resolved on this box at run time (QDRANT_API, else the published container port, else this
+# box's own mesh address), and a missing value is a named failure, never a wrong default.
+API="${QDRANT_API:-}"
 ROOT="${QDRANT_BACKUP_ROOT:-/data/backups/qdrant}"
 KEEP_LOCAL="${QDRANT_KEEP_LOCAL:-2}"          # snapshots per collection kept on the box
 KEEP_REMOTE_DAYS="${QDRANT_KEEP_REMOTE_DAYS:-14}"
@@ -22,6 +25,39 @@ declare -A DEST=(
   ["socratic-trade"]="b2:jays-socratic-trade-eu/hetzner/qdrant/socratic-trade"
   ["fleet-agents"]="b2:jays-fleet-shared-eu/hetzner/qdrant/fleet-agents"
 )
+
+
+# This box's own mesh address, read from Tailscale; empty when Tailscale is not installed.
+box_mesh_host() {
+  local host="" bin
+  for bin in tailscale /usr/bin/tailscale /usr/local/bin/tailscale; do
+    if command -v "$bin" >/dev/null 2>&1; then
+      host="$("$bin" ip -4 2>/dev/null | head -1)"
+      [ -n "$host" ] && break
+    fi
+  done
+  printf '%s' "$host"
+}
+
+# The Qdrant endpoint on this box.  QDRANT_API wins; else the published port of the container;
+# else this box's own mesh address.  Nothing is guessed: when none of them carries it, the
+# caller gets a named error instead of a wrong address.  The operator-side reader for the same
+# endpoints is fleet_rag/deploy_endpoint.py.
+box_qdrant_api() {
+  local published host
+  published="$(docker port "$CONTAINER" 6333/tcp 2>/dev/null | head -1)"
+  case "$published" in
+    ""|0.0.0.0:*|"[::]":*|:::*) ;;
+    *) printf 'http://%s' "$published"; return 0 ;;
+  esac
+  host="$(box_mesh_host)"
+  if [ -n "$host" ]; then
+    printf 'http://%s:6333' "$host"
+    return 0
+  fi
+  echo "fleet-qdrant-snapshot: the Qdrant endpoint is not available: set QDRANT_API in the environment, or run this on a host with Tailscale" >&2
+  return 1
+}
 
 # Log label (Jay 2026-10-30): UTC stamp plus Central wall time with offset,
 # e.g. "20261030T032000Z (10:20pm CDT, -05:00)".  Log lines only; snapshot file
@@ -77,6 +113,12 @@ KEY="$(docker inspect "$CONTAINER" --format '{{range .Config.Env}}{{println .}}{
 if [ -z "$KEY" ]; then
   echo "[qdrant-snapshot] FAIL cannot read API key from container env"
   exit 1
+fi
+if [ -z "$API" ]; then
+  API="$(box_qdrant_api)" || {
+    echo "[qdrant-snapshot] FAIL the Qdrant endpoint is not available: set QDRANT_API in the environment"
+    exit 1
+  }
 fi
 api() { curl -sS --max-time "${3:-1800}" -H "api-key: $KEY" -H 'Content-Type: application/json' -X "$1" "$API$2"; }
 

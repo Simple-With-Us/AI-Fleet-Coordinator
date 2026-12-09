@@ -72,6 +72,11 @@ from collections.abc import Callable
 from typing import Any
 
 from . import __version__, core, recall_api
+
+try:
+    from . import deploy_endpoint
+except ImportError:  # a stale install that predates the endpoint reader
+    deploy_endpoint = None
 from .core import FleetRagError
 from .credential_gate import require_safe_fields
 
@@ -88,9 +93,14 @@ LOCAL_MUTATION_ENV = "FLEET_RECALL_LOCAL_MUTATIONS"
 # non-"utun" interface is positive evidence the private hop is gone, not silence to read as
 # "assume up".
 TAILSCALE_CGNAT = ipaddress.ip_network("100.64.0.0/10")
-# The private Qdrant host documented in docs/RAG-FLEET-INFRA.md, used only as a fallback when
-# QDRANT_URL is not set in the environment (e.g. before recall_api.load_config() has run).
-DEFAULT_QDRANT_URL = "http://100.69.77.26:6333"
+# The mesh host of the Qdrant service is private deployment inventory and is not committed
+# here.  It is resolved at run time by fleet_rag.deploy_endpoint, which reads the operator
+# environment (RECALL_QDRANT_URL / RECALL_TEI_URL) or the local deployment inventory and
+# raises a named error naming the missing value when neither carries it.  The route check
+# below falls back to an address inside the mesh range when nothing carries it: the routing
+# table answers the same way for every host in the range, so the check still tells "there is
+# no mesh route" from "the mesh route is there".
+MESH_PROBE_HOST = str(TAILSCALE_CGNAT.network_address + 1)
 ROUTE_BIN = "/sbin/route"
 ROUTE_TIMEOUT = 2.0
 
@@ -237,10 +247,26 @@ def tailscale_believed_down(status_text: str | None) -> bool:
     return False
 
 
+def _resolved_mesh_host() -> str:
+    """The private Qdrant host, resolved from the operator environment or the local deployment
+    inventory.  Empty when neither source carries it, or when the reader is not installed."""
+    if deploy_endpoint is None:
+        return ""
+    try:
+        return deploy_endpoint.resolve_endpoint().host
+    except (deploy_endpoint.DeployEndpointError, deploy_endpoint.DeployEndpointInventoryError):
+        return ""
+
+
 def _qdrant_url_for_route_check() -> str:
-    """QDRANT_URL from the environment, or the documented default private host -- only used to
-    pick which host to ask the routing table about, never to make a network call itself."""
-    return os.environ.get("QDRANT_URL", "").strip() or DEFAULT_QDRANT_URL
+    """QDRANT_URL from the environment, else the resolved private host -- only used to pick which
+    host to ask the routing table about, never to make a network call itself."""
+    configured = os.environ.get("QDRANT_URL", "").strip()
+    if configured:
+        return configured
+    host = _resolved_mesh_host() or MESH_PROBE_HOST
+    port = deploy_endpoint.QDRANT_PORT if deploy_endpoint is not None else 6333
+    return "http://%s:%d" % (host, port)
 
 
 def private_route_bypasses_tailscale(
@@ -261,7 +287,7 @@ def private_route_bypasses_tailscale(
     Returns True only when ALL of:
       - `sys.platform == "darwin"` (this signal is macOS-specific; every other platform, CI
         included, returns False unconditionally -- unchanged behavior there)
-      - the configured (or documented-default) `QDRANT_URL` host is an IPv4 literal inside
+      - the configured or resolved `QDRANT_URL` host is an IPv4 literal inside
         Tailscale's CGNAT range (`TAILSCALE_CGNAT`, 100.64.0.0/10) -- an operator's `Run your
         own` deployment on a normal host is never treated as Tailscale-routed
       - `route -n get <ip>` (via `run`, injectable, defaults to `subprocess.run`) completes
