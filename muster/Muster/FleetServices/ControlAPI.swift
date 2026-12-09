@@ -1,28 +1,64 @@
 import Foundation
 
-public struct LocalVM: Decodable, Equatable, Sendable {
+public struct LocalVM: Decodable, Equatable, Sendable, Identifiable {
     public let key: String
     public let name: String
     public let running: Bool
     public let state: String?
+    public let ready: Bool?
+    public let desktopReady: Bool?
+    public let problem: String?
+    public let containerName: String?
+    public let runtime: String?
+    public let host: String?
 
-    public init(key: String, name: String, running: Bool, state: String? = nil) {
+    public init(
+        key: String,
+        name: String,
+        running: Bool,
+        state: String? = nil,
+        ready: Bool? = nil,
+        desktopReady: Bool? = nil,
+        problem: String? = nil,
+        containerName: String? = nil,
+        runtime: String? = nil,
+        host: String? = nil
+    ) {
         self.key = key
         self.name = name
         self.running = running
         self.state = state
+        self.ready = ready
+        self.desktopReady = desktopReady
+        self.problem = problem
+        self.containerName = containerName
+        self.runtime = runtime
+        self.host = host
+    }
+
+    public var id: String { key }
+
+    public var canStart: Bool {
+        ["missing", "created", "stopped"].contains(state ?? "")
+    }
+
+    public var canStop: Bool { running }
+
+    public var canRestart: Bool {
+        state != "not_configured"
     }
 }
 
 /// The server's answer to `/api/system/control`.
 ///
-/// Muster reads only the active-bot count and the blocking work.  The Local
-/// VM list and the persist-on-exit flag are still decoded, because they are
-/// part of the answer's shape and an answer without them is not the
-/// BotFleet Server's;  nothing in Muster acts on them.
+/// Muster reads the active-bot count, the blocking work, and both Local and
+/// Remote / Cloud VM states managed by the BotFleet Server on this Mac.
+/// `remoteVms` is optional so older BotFleet Servers that only report
+/// `localVms` still decode cleanly.
 public struct ControlStatus: Decodable, Equatable, Sendable {
     public let activeBotCount: Int
     public let localVms: [LocalVM]
+    public let remoteVms: [LocalVM]?
     public let persistOnExit: Bool
     /// The work in flight that would block a stop, per kind.
     ///
@@ -36,11 +72,13 @@ public struct ControlStatus: Decodable, Equatable, Sendable {
     public init(
         activeBotCount: Int,
         localVms: [LocalVM],
+        remoteVms: [LocalVM]? = nil,
         persistOnExit: Bool = true,
         blockingWork: [BlockingWork]? = nil
     ) {
         self.activeBotCount = activeBotCount
         self.localVms = localVms
+        self.remoteVms = remoteVms
         self.persistOnExit = persistOnExit
         self.blockingWork = blockingWork
     }
@@ -94,8 +132,9 @@ public enum ControlAPIError: LocalizedError, Equatable {
 ///
 /// This client talks to that one server and no other:  a base URL that is
 /// not loopback http is refused before anything is sent, and no request
-/// carries a credential, so Muster holds none.  The remote-host, token and
-/// VM power paths it was ported with had no caller and were removed.
+/// carries a credential, so Muster holds none.  Muster uses these loopback
+/// routes to stop the local server and to monitor and drive its managed
+/// Local and Remote / Cloud VMs.
 public final class ControlAPI {
     /// Where the BotFleet Server listens on this Mac.
     public static let defaultBaseURL = URL(string: "http://127.0.0.1:8799")!
@@ -180,6 +219,14 @@ public final class ControlAPI {
     }
 
     public func stopServer() async throws { try await post("/api/system/control/stop") }
+
+    public func startSharedLocalVM() async throws { try await post("/api/system/control/vms/start") }
+    public func restartSharedLocalVM() async throws { try await post("/api/system/control/vms/restart") }
+    public func stopLocalVMs() async throws { try await post("/api/system/control/vms/stop") }
+
+    public func startSharedRemoteVM() async throws { try await post("/api/system/control/remote-vms/start") }
+    public func restartSharedRemoteVM() async throws { try await post("/api/system/control/remote-vms/restart") }
+    public func stopRemoteVMs() async throws { try await post("/api/system/control/remote-vms/stop") }
 
     private func post(_ path: String) async throws {
         try await verifyIdentity()

@@ -12,10 +12,16 @@ AFC-879 is that reviewed change for one path only:  the owner ordered the
 process monitor back, wired into the Services panel this time, because a
 helper whose manager has stopped is reported by no manager and only a
 census of the Mac itself can see it.  `ProcessMonitor.swift` is therefore
-allowed back, with its `kill` on the fleet's own processes, and nothing
-else in this test is relaxed:  the VM providers, the offline VM helpers,
-the persistence policy and the multi-host store stay removed, and no
-other file may run the system kill command.
+allowed back, with its `kill` on the fleet's own processes.
+
+BF-2527 (owner Dec 8, 2026 ruling) is a second reviewed change:  both
+BotFleet and Muster monitor and control both Local VMs and Remote / Cloud
+VMs.  `ControlAPI.swift` is therefore allowed to call the loopback-only
+`/api/system/control/vms/` and `/api/system/control/remote-vms/` routes
+(wired through `FleetAdmin` into `VirtualMachinesView`, carrying no
+credentials).  Nothing else in this test is relaxed:  the VM providers,
+the offline VM helpers, the persistence policy, the multi-host store,
+poweroff/poweron, and credentials in `ControlAPI.swift` stay removed.
 
 Muster still stops its own child processes when they overrun a deadline,
 with `Darwin.kill` on a pid it started;  that is not what this checks.
@@ -49,6 +55,7 @@ FORBIDDEN_SWIFT = (
     r"\bpoweron\b",
     # The server control calls that were removed with the VM providers.
     r"/api/system/control/vms/",
+    r"/api/system/control/remote-vms/",
     r"\bsetPersistOnExit\b",
 )
 
@@ -81,6 +88,11 @@ class NoUnwiredControlPathTests(unittest.TestCase):
                 # own processes, under its own guards.  Every other pattern
                 # binds it too.
                 if pattern == r'"/bin/kill"' and path.name == "ProcessMonitor.swift":
+                    continue
+                # BF-2527 (Dec 8 owner ruling):  ControlAPI.swift may call the
+                # loopback-only BotFleet VM lifecycle routes, wired through
+                # FleetAdmin into VirtualMachinesView, with zero credentials.
+                if pattern in (r"/api/system/control/vms/", r"/api/system/control/remote-vms/") and path.name == "ControlAPI.swift":
                     continue
                 self.assertIsNone(re.search(pattern, code), "%s matches %s" % (path.name, pattern))
 
