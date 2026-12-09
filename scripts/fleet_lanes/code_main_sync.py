@@ -40,8 +40,8 @@ import sys
 sys.dont_write_bytecode = True
 
 import argparse
-import fcntl
 import errno
+import fcntl
 import json
 import math
 import os
