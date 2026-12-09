@@ -80,9 +80,7 @@ _KEY_LINE = re.compile(r"^\s*([A-Za-z0-9_.-]+)\s*[:=]\s*(.*?)\s*$")
 # The parsed inventories, keyed by path, size and mtime.  The endpoint is resolved on
 # every request of the route check, so the file is parsed once and reused until it
 # changes on disk.
-_INVENTORY_CACHE: dict[
-    tuple[str, int, int], tuple[dict[str, list[str]], dict[str, list[str]]]
-] = {}
+_INVENTORY_CACHE: dict[tuple[str, int, int], tuple[dict[str, list[str]], dict[str, list[str]]]] = {}
 _BACKTICKED = re.compile(r"`([^`]+)`")
 _IPV4 = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
 # A label that names the mesh host, and nothing else: "Tailscale IP", "Mesh
@@ -497,9 +495,7 @@ def resolve_mesh_host(
 
     # The environment names a loopback address or nothing usable: the inventory answers.
     inventory_env = {
-        key: value
-        for key, value in environ.items()
-        if key not in (ENV_QDRANT_URL, ENV_TEI_URL)
+        key: value for key, value in environ.items() if key not in (ENV_QDRANT_URL, ENV_TEI_URL)
     }
     try:
         from_inventory = resolve_endpoint(
@@ -547,7 +543,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             mesh_host_only = True
             index += 1
             continue
-        sys.stderr.write("usage: deploy_endpoint.py [--inventory PATH] [--host] [--mesh-host] [--json]\n")
+        sys.stderr.write(
+            "usage: deploy_endpoint.py [--inventory PATH] [--host] [--mesh-host] [--json]\n"
+        )
         return 2
 
     try:
