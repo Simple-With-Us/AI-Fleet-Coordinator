@@ -24,15 +24,17 @@ MAX_INGEST_HOURS="${MAX_INGEST_HOURS:-30}"
 # container whose image is the Qdrant service is found.  Nothing is guessed: when neither
 # source carries it, the caller gets a named error instead of a wrong container.
 qdrant_container() {
+  # CONTAINER_NAME is set in the caller's shell, so the endpoint resolver below sees the
+  # same container this function found.
   if [ -n "$CONTAINER" ]; then
-    printf '%s' "$CONTAINER"
+    CONTAINER_NAME="$CONTAINER"
     return 0
   fi
   local found
   found="$(docker ps --format '{{.Names}} {{.Image}}' 2>/dev/null | grep -i qdrant | head -1 | cut -d' ' -f1)" || found=""
   if [ -n "$found" ]; then
     CONTAINER="$found"
-    printf '%s' "$CONTAINER"
+    CONTAINER_NAME="$found"
     return 0
   fi
   echo "fleet-qdrant-health: the Qdrant container is not available: set QDRANT_CONTAINER in the environment, or run this on the host that runs the Qdrant service" >&2
@@ -91,7 +93,7 @@ for coll in socratic-trade fleet-agents; do
   fi
 done
 
-CONTAINER_NAME="$(qdrant_container)" || {
+qdrant_container || {
   echo "FAIL qdrant_container unresolved"
   exit 1
 }

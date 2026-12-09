@@ -273,28 +273,43 @@ def _mesh_ipv4(host: str) -> str:
     return _resolve_ipv4(host)
 
 
+# One lookup at a time per host, and its answer kept: a lookup that never comes back
+# cannot pile up threads, and a repeated check re-uses the answer.
+_RESOLVE_LOCK = threading.Lock()
+_RESOLVE_THREADS: dict[str, threading.Thread] = {}
+_RESOLVE_RESULTS: dict[str, list[str]] = {}
+
+
 def _resolve_ipv4(host: str, timeout: float = RESOLVE_TIMEOUT) -> str:
     """Resolve a name to an IPv4 address without holding up the caller for long.
 
     The system resolver is asked in a thread, so a slow or hung lookup cannot stall a
     recall request: the check simply has no subject and stays at the unknown it already
-    reports.  The thread is a daemon, so a lookup that is still running never keeps the
-    process alive.
+    reports.  One lookup runs per host at a time, so repeated checks cannot pile up
+    threads either, and the thread is a daemon, so a lookup that is still running never
+    keeps the process alive.
     """
-    found: list[str] = []
-
-    def worker() -> None:
-        try:
-            infos = socket.getaddrinfo(host, None, socket.AF_INET)
-        except (OSError, UnicodeError):
-            return
-        if infos:
-            found.append(str(infos[0][4][0]))
-
-    thread = threading.Thread(target=worker, daemon=True)
-    thread.start()
+    with _RESOLVE_LOCK:
+        thread = _RESOLVE_THREADS.get(host)
+        if thread is None or not thread.is_alive():
+            thread = threading.Thread(target=_resolve_worker, args=(host,), daemon=True)
+            _RESOLVE_THREADS[host] = thread
+            thread.start()
     thread.join(timeout)
-    return found[0] if found else ""
+    with _RESOLVE_LOCK:
+        found = _RESOLVE_RESULTS.get(host)
+    return found[0] if found and found[0] else ""
+
+
+def _resolve_worker(host: str) -> None:
+    """Ask the system resolver for an IPv4 address and keep the answer."""
+    try:
+        infos = socket.getaddrinfo(host, None, socket.AF_INET)
+    except (OSError, UnicodeError):
+        infos = []
+    answer = [str(infos[0][4][0])] if infos else []
+    with _RESOLVE_LOCK:
+        _RESOLVE_RESULTS[host] = answer
 
 
 def _resolved_mesh_host() -> str:
