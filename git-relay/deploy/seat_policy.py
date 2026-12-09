@@ -1447,39 +1447,75 @@ def install(args, unit: Unit) -> int:
     seats = render(load(args.policy))
     validate_with(unit.relay, seats)
     _ = unit.health  # refuse now, before anything is written, if health cannot be checked
-    lines, index, current = _read_config(unit.config)
-    report = diff(current, seats)
+    credential_path, credential = _seat_policy_source(unit)
+    if credential:
+        # The systemd credential input:  the policy lives in one root-only backing
+        # file, and static-token seats are live-only by design (the shared policy
+        # file can never carry them).  They are preserved verbatim;  a seat the
+        # file also renders is an authority conflict, never a guess.
+        refusal = _credential_backing_refusal(credential_path)
+        if refusal is not None:
+            print(f"refusing:  {refusal}")
+            return 2
+        with open(credential_path, encoding="utf-8") as fh:
+            current = json.load(fh)
+        static_rows = {slug: row for slug, row in current.items() if "token" in row}
+        clash = sorted(slug for slug in static_rows if slug in seats)
+        if clash:
+            print(
+                "refusing:  static-token seats must stay live-only, but the policy "
+                f"file also renders them: {', '.join(clash)}"
+            )
+            return 2
+        final = {**seats, **static_rows}
+    else:
+        lines, index, current = _read_config(unit.config)
+        final = seats
+    report = diff(current, final)
     print("\n".join(report))
-    print(f"policy digest {digest(seats)}")
+    print(f"policy digest {digest(final)}")
     if any(line.startswith("removed") for line in report) and not args.allow_remove:
         print("refusing:  the file drops running seats (pass --allow-remove to mean it)")
         return 2
-    if current == seats:
+    if current == final:
         print("the running policy already equals the file;  nothing to do")
         return 0
     if not args.apply:
-        print(f"dry run;  install it with --apply --expect {digest(seats)}")
+        print(f"dry run;  install it with --apply --expect {digest(final)}")
         return 0
-    if args.expect != digest(seats):
+    if args.expect != digest(final):
         print("refusing:  --expect does not match this policy's digest;  run the dry run again")
         return 2
-    with open(unit.config, encoding="utf-8") as fh:
-        before = fh.read()
     stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
-    backup = f"{unit.config}.backup-seat-policy-{stamp}"
-    _write_atomic(backup, before)
-    lines[index] = f"{SEATS_VAR}={compact(seats)}"
-    _write_atomic(unit.config, "\n".join(lines) + "\n")
+    if credential:
+        st = os.stat(credential_path)
+        with open(credential_path, encoding="utf-8") as fh:
+            before = fh.read()
+        backup = f"{credential_path}.backup-seat-policy-{stamp}"
+        _write_atomic(backup, before)
+        _write_atomic_as(credential_path, compact(final) + "\n", st)
+    else:
+        with open(unit.config, encoding="utf-8") as fh:
+            before = fh.read()
+        backup = f"{unit.config}.backup-seat-policy-{stamp}"
+        _write_atomic(backup, before)
+        lines[index] = f"{SEATS_VAR}={compact(final)}"
+        _write_atomic(unit.config, "\n".join(lines) + "\n")
     try:
-        restart = subprocess.run(["systemctl", "restart", unit.name], check=False)
+        restart = subprocess.run(["systemctl", "restart", unit.name], check=False, timeout=120)
         if restart.returncode == 0 and _healthy(unit.health, unit.name, args.wait):
-            print(f"installed {len(seats)} seats;  {unit.name} is healthy;  backup {backup}")
+            print(f"installed {len(final)} seats;  {unit.name} is healthy;  backup {backup}")
             return 0
         print(f"{unit.name} did not come back healthy (restart exit {restart.returncode})")
     except BaseException:
         print("interrupted before the relay was confirmed healthy")
-        _restore(unit, args.wait, before, backup)
+        if credential:
+            _restore_file(unit, args.wait, before, credential_path, backup, st)
+        else:
+            _restore(unit, args.wait, before, backup)
         raise
+    if credential:
+        return _restore_file(unit, args.wait, before, credential_path, backup, st)
     return _restore(unit, args.wait, before, backup)
 
 
