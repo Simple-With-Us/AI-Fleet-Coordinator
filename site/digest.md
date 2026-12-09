@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-09 06:57 CST · timezone America/Chicago_
+_Generated 2026-12-09 07:08 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-09
 
-*39 PRs merged · 20 issues opened · 273 issues closed*
+*40 PRs merged · 20 issues opened · 273 issues closed*
 
 ### Merged PRs
 
@@ -27,6 +27,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [#2948](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2948): AFC-957: Keeper Sweeps Finish Within Their Own Deadline Instead of Being Killed at 120 s _(by jaywedgeworth22)_
 - **AFC** `Claude` [#2949](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2949): AFC-972: own-seat sibling wakes hold on every router platform (tests) _(by jaywedgeworth22)_
 - **AFC** `Claude` [#2951](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2951): AFC-971: expire stale message-pending alerts and name the seat that has no bot _(by jaywedgeworth22)_
+- **AFC** [#2953](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2953): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** [#2382](https://github.com/Simple-With-Us/BotFleet/pull/2382): [ROB] Fix Screenshot Paste Into The Composer Via The Native Clipboard _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2383](https://github.com/Simple-With-Us/BotFleet/pull/2383): BF-2769: Archive a conversation from the Mac window _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2384](https://github.com/Simple-With-Us/BotFleet/pull/2384): BF-2769: Leave the bot a comment on a file, and attach a source file _(by jaywedgeworth22)_
