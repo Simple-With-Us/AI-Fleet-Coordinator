@@ -412,11 +412,11 @@ class FleetWideMeshRowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             body = (
                 "| Tailscale IP | %s |" % PLACEHOLDER_HOST
-                + chr(10)
+                + "\n"
                 + "| Tailscale IP | %s |" % SECOND_HOST
-                + chr(10)
+                + "\n"
                 + "The recall backend answers on %s:6333." % PLACEHOLDER_HOST
-                + chr(10)
+                + "\n"
             )
             path = write(tmpdir, "inventory.md", body)
             endpoint = deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[path])
@@ -428,9 +428,9 @@ class FleetWideMeshRowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             body = (
                 "| Tailscale IP | %s |" % PLACEHOLDER_HOST
-                + chr(10)
+                + "\n"
                 + "| Tailscale IP | %s |" % SECOND_HOST
-                + chr(10)
+                + "\n"
             )
             path = write(tmpdir, "inventory.md", body)
             with self.assertRaises(deploy_endpoint.DeployEndpointError) as caught:
@@ -441,9 +441,9 @@ class FleetWideMeshRowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             body = (
                 "recall_host = %s" % PLACEHOLDER_HOST
-                + chr(10)
+                + "\n"
                 + "| Tailscale IP | %s |" % SECOND_HOST
-                + chr(10)
+                + "\n"
             )
             path = write(tmpdir, "inventory.md", body)
             endpoint = deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[path])
@@ -453,11 +453,11 @@ class FleetWideMeshRowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             body = (
                 "The Coolify UI answers on %s:8000." % PLACEHOLDER_HOST
-                + chr(10)
+                + "\n"
                 + "The public recall api answers on %s:8080." % PLACEHOLDER_HOST
-                + chr(10)
+                + "\n"
                 + "| Tailscale IP | %s |" % SECOND_HOST
-                + chr(10)
+                + "\n"
             )
             path = write(tmpdir, "inventory.md", body)
             endpoint = deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[path])
@@ -465,7 +465,7 @@ class FleetWideMeshRowTests(unittest.TestCase):
 
     def test_a_host_at_another_port_alone_names_the_missing_value(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            body = "The Coolify UI answers on %s:8000." % PLACEHOLDER_HOST + chr(10)
+            body = "The Coolify UI answers on %s:8000." % PLACEHOLDER_HOST + "\n"
             path = write(tmpdir, "inventory.md", body)
             with self.assertRaises(deploy_endpoint.DeployEndpointError) as caught:
                 deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[path])
