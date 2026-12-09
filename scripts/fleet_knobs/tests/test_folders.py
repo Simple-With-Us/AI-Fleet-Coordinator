@@ -297,7 +297,8 @@ class ScopedTokenTests(KnobTestCase):
             self.assertEqual(knobs.get(ROUTER_KEY), KEY)
             root = knobs.resolve("LANE_SWEEP_MODE")
         self.assertEqual((root.source, root.stale), ("default", True))
-        self.assertEqual(knobs.folder_status("/")["fetch_reason"], "scoped-read-failed")
+        # A token scoped to another folder is a refusal, not an outage (AFC-957).
+        self.assertEqual(knobs.folder_status("/")["fetch_reason"], "scoped-read-failed-refused")
         asked = [p for p in api.requests if p.startswith("/api/v3/")]
         self.assertTrue(asked)
         self.assertTrue(all("secretPath=%2Fwake-router" in p for p in asked), asked)
@@ -307,7 +308,7 @@ class ScopedTokenTests(KnobTestCase):
             self.run_on(api)
             knob = knobs.resolve("WAKE_ROUTER_MAX_ATTEMPTS")
         self.assertEqual((knob.source, knob.stale), ("default", True))
-        self.assertEqual(knobs.folder_status(ROUTER)["fetch_reason"], "scoped-read-failed")
+        self.assertEqual(knobs.folder_status(ROUTER)["fetch_reason"], "scoped-read-failed-refused")
 
 
 class SetterTests(KnobTestCase):

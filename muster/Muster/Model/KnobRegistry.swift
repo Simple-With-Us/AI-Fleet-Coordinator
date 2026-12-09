@@ -437,6 +437,10 @@ struct KnobRegistry {
             return "Infisical did not answer within 8 seconds"
         case "scoped-read-failed":
             return "the read was refused or failed"
+        case "scoped-read-failed-unavailable":
+            return "Infisical could not be reached, or answered too late"
+        case "scoped-read-failed-refused":
+            return "Infisical refused the read"
         case "environment-refused":
             return "the environment names an Infisical environment other than prod"
         case "empty":
