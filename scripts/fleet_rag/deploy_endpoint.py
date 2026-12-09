@@ -242,8 +242,7 @@ def _load_json_inventory(
             raise DeployEndpointInventoryError("inventory %s has a non-text key" % path)
         if isinstance(value, bool) or not isinstance(value, _SCALAR):
             raise DeployEndpointInventoryError(
-                "inventory %s holds a %s for %s; a host is text"
-                % (path, type(value).__name__, key)
+                "inventory %s holds a %s for %s; a host is text" % (path, type(value).__name__, key)
             )
         cleaned = _clean(value)
         if cleaned:
@@ -441,9 +440,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             host_only = True
             index += 1
             continue
-        sys.stderr.write(
-            "usage: deploy_endpoint.py [--inventory PATH] [--host] [--json]\n"
-        )
+        sys.stderr.write("usage: deploy_endpoint.py [--inventory PATH] [--host] [--json]\n")
         return 2
 
     try:
