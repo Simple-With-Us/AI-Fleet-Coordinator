@@ -2355,11 +2355,12 @@ class Daemon:
         target: A.RoutineTarget,
     ) -> str:
         """Mark a wake whose trigger is the seat's own post with the sending chat's pair, the body's
-        `sender_letter` (AFC-949), and return "";  or return why it must not be sent.  Only such a
+        `sender_letter` (AFC-949), bind the pair it tags in the body's `letter` (AFC-972), and
+        return "";  or return why it must not be sent.  Only such a
         wake carries the field, and the wake router reads the sender from nowhere else, so an own
         post sent without it would be routed like a peer's post and could wake the chat that wrote
         it.  The pair is read again here from the very body that is sent, with the same rules the
-        route used (router.own_cross_chat_sender), so a trigger read back from Zulip, a catch-up
+        route used (router.own_cross_chat_tag), so a trigger read back from Zulip, a catch-up
         and a scrub that changed in between are all held to them.  A trigger that is not the seat's
         own post is left alone."""
         me = runner.me

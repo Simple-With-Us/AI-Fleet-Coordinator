@@ -1882,6 +1882,20 @@ class GrokZulipNameOwnSeat(Base):
         self.assertIsNone(pick.target)
         self.assertEqual((pick.reason, pick.retry), (WR.OWN_SEAT_LETTER_UNBOUND, False))
 
+    def test_an_unbound_wake_ends_on_its_first_try_and_wakes_nobody(self) -> None:
+        # Through accept, the worker and the receipt:  no retry is scheduled, and the receipt is
+        # final at once (`held`, like an ambiguous letter, which the listener reads as undelivered).
+        router = self.router()
+        router.accept(self.wake(self.HEADER + self.TAG))
+        self.drain(router)
+        receipt = self.done()
+        self.assertEqual(
+            (receipt["status"], receipt["reason"], receipt["delivered"]),
+            ("held", WR.OWN_SEAT_LETTER_UNBOUND, False),
+        )
+        self.assertEqual(self.delivered, [])
+        self.assertFalse(self.pending().exists())
+
     def test_a_peers_full_name_tag_picks_the_tagged_chat(self) -> None:
         pick = self.router().pick(self.wake("[JET] " + self.TAG, sender_letter=""))
         self.assertEqual((pick.target.session_id, pick.picked), (self.CD, "letter"))

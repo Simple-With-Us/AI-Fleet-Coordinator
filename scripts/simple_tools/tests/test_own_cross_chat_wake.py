@@ -456,8 +456,9 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         own_id, peer_id = (first_id, second_id) if own_first else (second_id, first_id)
         self.assertEqual(sorted(b["trigger_ids"] for b in bodies), sorted([[own_id], [peer_id]]))
         by_trigger = {b["trigger_ids"][0]: b for b in bodies}
-        self.assertEqual(by_trigger[own_id].get("sender_letter"), "XY")
+        self.assertEqual((by_trigger[own_id].get("sender_letter"), by_trigger[own_id].get("letter")), ("XY", "XX"))
         self.assertNotIn("sender_letter", by_trigger[peer_id])
+        self.assertNotIn("letter", by_trigger[peer_id], "only a marked wake is bound")
         live = [sender(), sibling(), tagged()]
         self.assertEqual(self.outcome(by_trigger[own_id], live)[0], [XX])
         self.assertEqual(self.outcome(by_trigger[peer_id], live)[0], [ZZ])
@@ -528,8 +529,9 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         self.assertEqual(sorted(bodies), sorted([mine, peer]))
         self.assertEqual(bodies[mine]["trigger_ids"], [mine])
         self.assertEqual(bodies[peer]["trigger_ids"], [peer])
-        self.assertEqual(bodies[mine].get("sender_letter"), "XY")
+        self.assertEqual((bodies[mine].get("sender_letter"), bodies[mine].get("letter")), ("XY", "XX"))
         self.assertNotIn("sender_letter", bodies[peer])
+        self.assertNotIn("letter", bodies[peer], "only a marked wake is bound")
         live = [sender(), sibling(), tagged()]
         self.assertEqual(self.outcome(bodies[mine], live)[0], [XX])
         self.assertEqual(self.outcome(bodies[peer], live)[0], [ZZ])
@@ -627,7 +629,7 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         self.catch_up_round(daemon)
         self.assertTrue(self.routine.wait_for(1, timeout=10))
         first = self.routine.received[0].json()
-        self.assertEqual((first["trigger_ids"], first.get("sender_letter")), ([mine], "XY"))
+        self.assertEqual((first["trigger_ids"], first.get("sender_letter"), first.get("letter")), ([mine], "XY", "XX"))
         self.assertEqual(self.outcome(first, [sender(), sibling()])[0], [], "XX is closed:  nobody")
         self.assertEqual(self.no_primary(daemon), {peer: None, mine: "own_cross_chat_sent"})
         # The router's dead receipt is read on its own schedule;  it surfaces nothing.
@@ -644,6 +646,7 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         second = self.routine.received[1].json()
         self.assertEqual(second["trigger_ids"], [peer])
         self.assertNotIn("sender_letter", second)
+        self.assertNotIn("letter", second)
         self.answer(second["wake_id"], self.receipt(second["wake_id"]))
         self.pass_at(daemon, 31)
         self.assertNotIn(peer, self.no_primary(daemon), "the peer's ask surfaced")
