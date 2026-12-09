@@ -163,14 +163,14 @@ class PrivateRouteBypassesTailscaleTests(unittest.TestCase):
     def test_utun_interface_is_not_a_bypass(self):
         self.assertFalse(
             public_fallback.private_route_bypasses_tailscale(
-                "http://100.69.77.26:6333", run=self._route_run("utun4")
+                "http://100.100.100.100:6333", run=self._route_run("utun4")
             )
         )
 
     def test_en0_interface_is_a_bypass(self):
         self.assertTrue(
             public_fallback.private_route_bypasses_tailscale(
-                "http://100.69.77.26:6333", run=self._route_run("en0")
+                "http://100.100.100.100:6333", run=self._route_run("en0")
             )
         )
 
@@ -179,7 +179,7 @@ class PrivateRouteBypassesTailscaleTests(unittest.TestCase):
             raise OSError("no such file")
 
         self.assertFalse(
-            public_fallback.private_route_bypasses_tailscale("http://100.69.77.26:6333", run=boom)
+            public_fallback.private_route_bypasses_tailscale("http://100.100.100.100:6333", run=boom)
         )
 
     def test_route_timeout_is_not_a_bypass(self):
@@ -187,7 +187,7 @@ class PrivateRouteBypassesTailscaleTests(unittest.TestCase):
             raise subprocess.TimeoutExpired(cmd="route", timeout=timeout)
 
         self.assertFalse(
-            public_fallback.private_route_bypasses_tailscale("http://100.69.77.26:6333", run=boom)
+            public_fallback.private_route_bypasses_tailscale("http://100.100.100.100:6333", run=boom)
         )
 
     def test_unparseable_output_is_not_a_bypass(self):
@@ -195,7 +195,7 @@ class PrivateRouteBypassesTailscaleTests(unittest.TestCase):
             stdout="garbage\n", stderr=""
         )
         self.assertFalse(
-            public_fallback.private_route_bypasses_tailscale("http://100.69.77.26:6333", run=run)
+            public_fallback.private_route_bypasses_tailscale("http://100.100.100.100:6333", run=run)
         )
 
     def test_non_darwin_is_never_a_bypass_even_with_en0(self):
@@ -203,7 +203,7 @@ class PrivateRouteBypassesTailscaleTests(unittest.TestCase):
         with mock.patch.object(public_fallback.sys, "platform", "linux"):
             self.assertFalse(
                 public_fallback.private_route_bypasses_tailscale(
-                    "http://100.69.77.26:6333", run=self._route_run("en0")
+                    "http://100.100.100.100:6333", run=self._route_run("en0")
                 )
             )
         self.darwin.start()  # tearDown() stops it again
@@ -220,7 +220,7 @@ class PrivateRouteBypassesTailscaleTests(unittest.TestCase):
         )
 
     def test_defaults_to_qdrant_url_env_then_the_resolved_endpoint(self):
-        os.environ["QDRANT_URL"] = "http://100.69.77.26:6333"
+        os.environ["QDRANT_URL"] = "http://100.100.100.100:6333"
         self.assertTrue(
             public_fallback.private_route_bypasses_tailscale(run=self._route_run("en0"))
         )
@@ -228,7 +228,7 @@ class PrivateRouteBypassesTailscaleTests(unittest.TestCase):
         # The endpoint now comes from the operator environment or the deployment
         # inventory, so the test injects it instead of reading the machine.
         with mock.patch.object(
-            public_fallback, "_resolved_mesh_host", return_value="100.69.77.26"
+            public_fallback, "_resolved_mesh_host", return_value="100.100.100.100"
         ):
             self.assertTrue(
                 public_fallback.private_route_bypasses_tailscale(run=self._route_run("en0"))
@@ -284,7 +284,7 @@ class IsConnectionErrorTests(unittest.TestCase):
     def test_reaching_message_is_a_connection_error(self):
         self.assertTrue(
             public_fallback.is_connection_error(
-                FleetRagError("RemoteDisconnected reaching 100.69.77.26:8081")
+                FleetRagError("RemoteDisconnected reaching 100.100.100.100:8081")
             )
         )
 
@@ -991,7 +991,7 @@ class CallWithFallbackTests(unittest.TestCase):
 
     def test_connection_error_falls_back(self):
         local = mock.Mock(
-            side_effect=FleetRagError("RemoteDisconnected reaching 100.69.77.26:8081")
+            side_effect=FleetRagError("RemoteDisconnected reaching 100.100.100.100:8081")
         )
         with mock.patch.object(public_fallback, "call_public", return_value={"points": 9}) as pub:
             res = public_fallback.call_with_fallback(
@@ -1011,7 +1011,7 @@ class CallWithFallbackTests(unittest.TestCase):
 
     def test_actionable_message_when_public_also_fails(self):
         local = mock.Mock(
-            side_effect=FleetRagError("RemoteDisconnected reaching 100.69.77.26:8081")
+            side_effect=FleetRagError("RemoteDisconnected reaching 100.100.100.100:8081")
         )
         pub_err = FleetRagError(
             "public fallback (https://recall.jays.services/recall/stats) "
@@ -1044,7 +1044,7 @@ class CallWithFallbackTests(unittest.TestCase):
 
     def test_recall_contribute_drops_force_on_fallback(self):
         local = mock.Mock(
-            side_effect=FleetRagError("ConnectionRefusedError reaching 100.69.77.26:8081")
+            side_effect=FleetRagError("ConnectionRefusedError reaching 100.100.100.100:8081")
         )
         captured = {}
 
@@ -1064,7 +1064,7 @@ class CallWithFallbackTests(unittest.TestCase):
         """per_doc / rerank / prefer_lessons now have a public route and must reach it; a
         None-valued optional (since_days) and any genuinely unknown key are still dropped."""
         local = mock.Mock(
-            side_effect=FleetRagError("ConnectionRefusedError reaching 100.69.77.26:8081")
+            side_effect=FleetRagError("ConnectionRefusedError reaching 100.100.100.100:8081")
         )
         captured = {}
 

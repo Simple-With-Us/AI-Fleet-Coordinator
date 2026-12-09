@@ -14,9 +14,9 @@ services, bound to the Tailscale mesh only.  Neither is reachable from the publ
 
 | Service | Coolify UUID | Endpoint (mesh only) | Caps | Auth |
 |---|---|---|---|---|
-| `qdrant-st` | `ookh0qmlgrbxlwbbe6lolx6g` | `http://100.69.77.26:6333` | 4 CPU / 12 GiB | `api-key` header (write key, or the read-only key for reads) |
-| `tei-bge-m3` | `cday9viyj6mwlfr8egnoknoa` | `http://100.69.77.26:8081` | 6 CPU / 10 GiB | `Authorization: Bearer` |
-| `tei-reranker` | `xltcpxtquhyrjbc5em6dio8j` | `http://100.69.77.26:8082` | 4 CPU / 8 GiB | `Authorization: Bearer` (`TEI_RERANK_API_KEY`) |
+| `qdrant-st` | private inventory, not committed here | private inventory, not committed here | 4 CPU / 12 GiB | `api-key` header (write key, or the read-only key for reads) |
+| `tei-bge-m3` | private inventory, not committed here | private inventory, not committed here | 6 CPU / 10 GiB | `Authorization: Bearer` |
+| `tei-reranker` | private inventory, not committed here | private inventory, not committed here | 4 CPU / 8 GiB | `Authorization: Bearer` (`TEI_RERANK_API_KEY`) |
 | `recall-api` | see the rollout doc | `https://recall.jays.services` (public, Cloudflare Access + bearer `RECALL_API_TOKEN`) | 1 CPU / 1 GiB | bearer on every route but `/health` |
 
 `tei-bge-m3` is Hugging Face `text-embeddings-inference:cpu-1.8` serving `BAAI/bge-m3`
@@ -282,7 +282,7 @@ surfaces now route every call through `public_fallback.call_with_fallback`, whic
    up", never as "down" -- **except** on macOS, where that "unknown" result gets one more,
    independent check: `private_route_bypasses_tailscale()` asks the OS routing table
    (`/sbin/route -n get <qdrant-host>`, ~2s timeout) whether the configured `QDRANT_URL` host
-   (or the documented default, `100.69.77.26`) is even reachable through a Tailscale (`utun`)
+   (or the configured endpoint, when one is set) is even reachable through a Tailscale (`utun`)
    interface.  It only ever adds a "blocked" verdict on top of "assume up" -- a route failure,
    a non-CGNAT host (an operator's `Run your own` deployment), or a non-Darwin platform all
    still fall through to "assume up" unchanged.  `direct_path_blocked(status_text)` is the one
@@ -392,7 +392,9 @@ and `recall_retract` (`seat` is required for mutations on the hop; a remote call
 JSON as the MCP arguments.  The Hetzner service is a stdlib-only Python process
 (`scripts/fleet-recall-service/server.py`) that imports `fleet_rag.recall_api` unchanged and
 reads its configuration from the environment only (`QDRANT_*`, `TEI_*`, `RECALL_API_TOKEN`);
-it reaches Qdrant and TEI over the host's Tailscale address (`100.69.77.26`, verified reachable
+it reaches Qdrant and TEI over the host's Tailscale address, which is private deployment
+inventory and is not committed here: the service loads `QDRANT_URL` and `TEI_URL` from
+Infisical at startup, and every other consumer resolves them at run time (verified reachable
 from a container on the `coolify` network 2026-09-02).  Deploy steps, the Coolify / DNS /
 Access checklist, and client snippets for Claude Code Cloud, Cursor, and Codex are in
 `scripts/fleet-recall-service/README.md`.
