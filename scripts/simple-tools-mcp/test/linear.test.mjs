@@ -170,21 +170,26 @@ test("the first call mints with the one scope string and caches the token;  the 
   assert.equal(fake.issued.length, 1);
 });
 
-test("a cached token minted under 24 hours ago is not re-minted after a 401:  the call fails instead", async () => {
+test("a cached token minted under 24 hours ago that Linear refuses is re-minted exactly once and the retry succeeds", async () => {
   const { tools, fake, gate, clock } = harness();
   ok(await tools.call("linear_whoami", {}), "linear_whoami");
   await ageCachedToken(gate, clock, 1);
   fake.unauthorized = 1;
-  // board:727-733:  one mint per app per day, so a refusal inside that day is
-  // answered by failing the call rather than spending the day's mint.
-  const error = toolError(await tools.call("linear_whoami", {}), "not_authorized");
-  assert.match(error.message, /under 24 hours ago/);
-  assert.match(error.message, /one mint per app per day/);
-  // Nothing new left this server:  the retry asked token() again, which refused
-  // before it ever sent the request.
-  assert.equal(fake.mints().length, 1);
-  assert.equal(fake.calls().length, 2); // the priming call and the refused one
-  assert.equal(fake.mints()[0].raw.includes("client_id=lin_fake_client_id"), true);
+  // A 401 for the exact cached token means Linear revoked it (a different-scope
+  // mint or a secret rotation), and a revoked token never works again:  the
+  // retry spends the one recovery mint for this credential fingerprint instead
+  // of parking every Linear verb until the row ages past a day.
+  const info = ok(await tools.call("linear_whoami", {}), "linear_whoami");
+  assert.equal(info.seat, "GROK-WEB");
+  // Exactly one extra mint, and the retry carries the new token.
+  assert.equal(fake.mints().length, 2);
+  assert.equal(fake.calls().length, 3); // the priming call, the refusal, the retry
+  const [refused, retried] = fake.calls().slice(-2);
+  assert.equal(refused.headers.Authorization, `Bearer ${fake.issued[0]}`);
+  assert.equal(retried.headers.Authorization, `Bearer ${fake.issued[1]}`);
+  const cached = await gate.linearTokenGet();
+  assert.equal(cached.mint_count, 2);
+  assert.ok(cached.refusal_remint_at > 0, "the recovery mint is stamped on the cached row");
 });
 
 test("a 401 on a token minted more than 24 hours ago re-mints exactly once and the retry succeeds", async () => {
@@ -203,15 +208,21 @@ test("a 401 on a token minted more than 24 hours ago re-mints exactly once and t
   assert.equal((await gate.linearTokenGet()).mint_count, 2);
 });
 
-test("Linear answering 401 to a fresh token ends the call:  one mint, no mint loop", async () => {
+test("Linear answering 401 to every token ends the call after one recovery mint:  no mint loop", async () => {
   const { tools, fake } = harness();
   fake.unauthorized = 99;
   const error = toolError(await tools.call("linear_whoami", {}), "not_authorized");
-  assert.match(error.message, /under 24 hours ago/);
-  // The retry asks token() again with the token that just failed, which is
-  // cached under 24 hours, so it refuses rather than spending a second mint.
-  assert.equal(fake.mints().length, 1);
-  assert.equal(fake.calls().length, 1);
+  assert.match(error.message, /app credentials \(HTTP 401\)/);
+  // The first token's refusal spends the one recovery mint;  the replacement is
+  // refused too, the caller's single retry is spent, and the call ends.
+  assert.equal(fake.mints().length, 2);
+  assert.equal(fake.calls().length, 2);
+  // A later call refuses at token() -  the recovery mint for these credentials
+  // is spent for the day -  so no third mint ever leaves this server.
+  const later = toolError(await tools.call("linear_whoami", {}), "not_authorized");
+  assert.match(later.message, /already spent its one recovery mint/);
+  assert.equal(fake.mints().length, 2);
+  assert.equal(fake.calls().length, 3); // one more refused call, still no new mint
 });
 
 // ---------------------------------------------------------------- the swapped-credentials check
