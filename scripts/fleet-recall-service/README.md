@@ -106,7 +106,7 @@ Logs go to stdout as `time method path status`; no bodies, headers, query string
 
 ## Backend Endpoints
 
-`QDRANT_URL` and `TEI_URL` point at the Qdrant and TEI services of the box.  Their mesh address is private deployment inventory, so this repository does not carry it: the compose file refuses to start without both variables, and every other consumer resolves them at run time.
+`QDRANT_URL` and `TEI_URL` point at the Qdrant and TEI services of the box.  Their mesh address is private deployment inventory, so this repository does not carry it: Infisical owns both values (see `INFISICAL.md` at the repo root) and the service loads them from there at startup, while every other consumer resolves them at run time.  With neither source carrying them the service logs `settings MISSING: QDRANT_URL` and its tools answer with a named error, never with a wrong address.
 
 One reader resolves them, `scripts/fleet_rag/deploy_endpoint.py`, from the operator environment first (`RECALL_QDRANT_URL` and `RECALL_TEI_URL`) and from the local deployment inventory second (`RECALL_DEPLOY_INVENTORY`, else the operator's own inventory file).  When neither source carries the value, it raises a named error that names the value it could not find, so a missing endpoint is never a wrong default.
 

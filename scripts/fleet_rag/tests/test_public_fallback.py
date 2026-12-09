@@ -219,15 +219,25 @@ class PrivateRouteBypassesTailscaleTests(unittest.TestCase):
             public_fallback.private_route_bypasses_tailscale("http://8.8.8.8:6333", run=run)
         )
 
-    def test_defaults_to_qdrant_url_env_then_documented_default(self):
+    def test_defaults_to_qdrant_url_env_then_the_resolved_endpoint(self):
         os.environ["QDRANT_URL"] = "http://100.69.77.26:6333"
         self.assertTrue(
             public_fallback.private_route_bypasses_tailscale(run=self._route_run("en0"))
         )
         os.environ.pop("QDRANT_URL")
-        self.assertTrue(
-            public_fallback.private_route_bypasses_tailscale(run=self._route_run("en0"))
-        )
+        # The endpoint now comes from the operator environment or the deployment
+        # inventory, so the test injects it instead of reading the machine.
+        with mock.patch.object(
+            public_fallback, "_resolved_mesh_host", return_value="100.69.77.26"
+        ):
+            self.assertTrue(
+                public_fallback.private_route_bypasses_tailscale(run=self._route_run("en0"))
+            )
+
+    def test_an_unresolvable_endpoint_is_never_a_bypass(self):
+        run = mock.Mock(side_effect=AssertionError("must not shell out without an endpoint"))
+        with mock.patch.object(public_fallback, "_resolved_mesh_host", return_value=""):
+            self.assertFalse(public_fallback.private_route_bypasses_tailscale(run=run))
 
     def test_unresolvable_host_is_never_a_bypass(self):
         run = mock.Mock(side_effect=AssertionError("must not shell out for a hostname"))

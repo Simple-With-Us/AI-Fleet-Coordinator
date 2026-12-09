@@ -2075,14 +2075,8 @@ class PrivateInventoryTests(unittest.TestCase):
         "scripts/simple_tools/tests/test_wake_alerter.py": "AFC-505: a fixture that names the address it alerts on",
         "scripts/fleet_config/tests/test_compliance.py": "AFC-400: a fixture for the internal address shape the rule looks for",
         "scripts/simple_tools/wake_alerter.py": "AFC-505: a live script that reads the address it alerts on",
-        "scripts/fleet-recall-service/.env.example": "AFC-505: the service example names the address it points at",
-        "scripts/fleet-recall-service/README.md": "AFC-505: the service readme names the address it points at",
-        "scripts/fleet-recall-service/compose.example.yaml": "AFC-505: the service example names the address it points at",
-        "scripts/fleet_rag/public_fallback.py": "AFC-505: a live fallback that reaches the service by address",
+        "scripts/fleet_rag/public_fallback.py": "AFC-966: the fallback names Tailscale's published mesh range, not a host",
         "scripts/fleet_rag/tests/test_public_fallback.py": "AFC-505: a fixture for the fallback above",
-        "scripts/hetzner/fleet-qdrant-health.sh": "AFC-505: a live health script that reaches the box by address",
-        "scripts/hetzner/fleet-qdrant-snapshot.sh": "AFC-505: a live snapshot script that reaches the box by address",
-        "scripts/recall-tunnel": "AFC-505: a live tunnel that reaches the box by address",
     }
 
     # The files that still carry a private host on purpose, for the same

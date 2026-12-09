@@ -69,14 +69,16 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RESOLVER="$SCRIPT_DIR/fleet_rag/deploy_endpoint.py"
 PYTHON="${PYTHON:-python3}"
 
-# The mesh host the forwards target, resolved at run time.  Fails with a named error when
-# neither the operator environment nor the local deployment inventory carries it.
+# The mesh host the forwards target, resolved at run time.  The resolver skips a loopback
+# address, because an environment that points at this tunnel names the tunnel and not the box
+# behind it.  Fails with a named error when neither the operator environment nor the local
+# deployment inventory carries the host.
 mesh_host() {
   if [ ! -f "$RESOLVER" ]; then
     echo "recall-tunnel: the endpoint resolver is missing: $RESOLVER" >&2
     return 1
   fi
-  "$PYTHON" "$RESOLVER" --host
+  "$PYTHON" "$RESOLVER" --mesh-host
 }
 
 usage() {

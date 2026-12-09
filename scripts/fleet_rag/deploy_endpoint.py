@@ -33,6 +33,7 @@ operator then hands to a client, a compose file or a tunnel.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
@@ -75,6 +76,13 @@ QDRANT_URL_KEYS = ("recall_qdrant_url", "qdrant_url")
 TEI_URL_KEYS = ("recall_tei_url", "tei_url")
 
 _KEY_LINE = re.compile(r"^\s*([A-Za-z0-9_.-]+)\s*[:=]\s*(.*?)\s*$")
+
+# The parsed inventories, keyed by path, size and mtime.  The endpoint is resolved on
+# every request of the route check, so the file is parsed once and reused until it
+# changes on disk.
+_INVENTORY_CACHE: dict[
+    tuple[str, int, int], tuple[dict[str, list[str]], dict[str, list[str]]]
+] = {}
 _BACKTICKED = re.compile(r"`([^`]+)`")
 _IPV4 = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
 # A label that names the mesh host, and nothing else: "Tailscale IP", "Mesh
@@ -203,7 +211,32 @@ def load_inventory(path: Path) -> tuple[dict[str, list[str]], dict[str, list[str
     object; anything else is read as "key = value" lines and labelled rows,
     because the operator keeps this inventory in whichever shape suits the
     host.
+
+    The parse is cached per file and per size and mtime, so a caller that resolves
+    the endpoint on every request does not re-read and re-scan the file each time.
     """
+    key = _inventory_cache_key(path)
+    if key is not None:
+        cached = _INVENTORY_CACHE.get(key)
+        if cached is not None:
+            return cached
+    values, labelled = _read_inventory(Path(path))
+    if key is not None:
+        _INVENTORY_CACHE[key] = (values, labelled)
+    return values, labelled
+
+
+def _inventory_cache_key(path: Path) -> tuple[str, int, int] | None:
+    """The cache key for one inventory file, or None when it cannot be stat'ed."""
+    try:
+        info = Path(path).stat()
+    except OSError:
+        return None
+    return (str(path), info.st_mtime_ns, info.st_size)
+
+
+def _read_inventory(path: Path) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Parse one inventory file into its key/value pairs and labelled row candidates."""
     text = Path(path).read_text(encoding="utf-8")
     stripped = text.strip()
     if stripped.startswith("{"):
@@ -253,20 +286,23 @@ def _load_json_inventory(
 def inventory_paths(env: Mapping[str, str], explicit: Sequence[Path] | None = None) -> list[Path]:
     """The inventory files to read, in order of preference.
 
-    Without an explicit path the operator environment names one file, and
-    otherwise only the first default file that exists is read: a later default
-    never holds up a target the earlier one already carries.
+    Without an explicit path the operator environment names one file.  Otherwise every
+    default file that exists is read, in order, because the operator keeps the mesh host
+    in one of them while another may carry only the ids of a different service.  Two
+    files that disagree are ambiguity rather than a choice, and the reader refuses to
+    pick one.
     """
     if explicit is not None:
         return [Path(path).expanduser() for path in explicit]
     from_env = _clean(env.get(ENV_INVENTORY, ""))
     if from_env:
         return [Path(from_env).expanduser()]
+    paths: list[Path] = []
     for path in DEFAULT_INVENTORY_PATHS:
         candidate = Path(path).expanduser()
         if candidate.exists():
-            return [candidate]
-    return []
+            paths.append(candidate)
+    return paths
 
 
 def load_inventories(paths: Sequence[Path]) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
@@ -329,10 +365,11 @@ def resolve_endpoint(
 ) -> DeployEndpoint:
     """Resolve the mesh host and the two service URLs behind it.
 
-    The operator environment wins over the inventory.  Within one source every
-    candidate has to agree: two candidates for a value, or two service URLs
-    naming different hosts, are ambiguity, and DeployEndpointError names the
-    value it is about.  When neither source carries the host,
+    The operator environment answers the values it carries, and the inventory answers
+    the rest.  Ambiguity is a problem inside the source that answers, so a crowded or
+    stale inventory never aborts a resolution the environment already settled.  Two
+    service URLs that name different hosts are always a contradiction, because both
+    services run on the same host.  When neither source carries the host,
     DeployEndpointError names the missing value.
     """
     environ: Mapping[str, str] = os.environ if env is None else env
@@ -354,17 +391,6 @@ def resolve_endpoint(
     inv_tei = _distinct(_candidates_for(TEI_VALUE, TEI_URL_KEYS, values, labelled))
     inv_host = _distinct(_candidates_for(HOST_VALUE, HOST_KEYS, values, labelled))
 
-    for value, found in (
-        (QDRANT_VALUE, inv_qdrant),
-        (TEI_VALUE, inv_tei),
-        (HOST_VALUE, inv_host),
-    ):
-        if len(found) > 1:
-            raise DeployEndpointError(
-                value,
-                "the deployment inventory holds %d candidates for it" % len(found),
-            )
-
     env_hosts = _distinct([_host_of(env_qdrant), _host_of(env_tei)])
     if len(env_hosts) > 1:
         raise DeployEndpointError(
@@ -372,10 +398,29 @@ def resolve_endpoint(
             "%s and %s name different hosts" % (ENV_QDRANT_URL, ENV_TEI_URL),
         )
 
+    # The environment answers a value when it carries it, and the inventory answers the
+    # rest.  Ambiguity is a problem inside the source that answers, so a crowded or stale
+    # inventory never aborts a resolution the environment already settled.
+    if not env_qdrant and len(inv_qdrant) > 1:
+        raise DeployEndpointError(
+            QDRANT_VALUE,
+            "the deployment inventory holds %d candidates for it" % len(inv_qdrant),
+        )
+    if not env_tei and len(inv_tei) > 1:
+        raise DeployEndpointError(
+            TEI_VALUE,
+            "the deployment inventory holds %d candidates for it" % len(inv_tei),
+        )
+    if not env_hosts and not env_qdrant and not env_tei and len(inv_host) > 1:
+        raise DeployEndpointError(
+            HOST_VALUE,
+            "the deployment inventory holds %d candidates for it" % len(inv_host),
+        )
+
     inv_hosts = _distinct(
-        [_host_of(inv_qdrant[0]) if inv_qdrant else ""]
-        + [_host_of(inv_tei[0]) if inv_tei else ""]
-        + inv_host
+        [_host_of(inv_qdrant[0]) if (inv_qdrant and not env_qdrant) else ""]
+        + [_host_of(inv_tei[0]) if (inv_tei and not env_tei) else ""]
+        + (inv_host if not env_hosts else [])
     )
     if len(inv_hosts) > 1:
         raise DeployEndpointError(
@@ -415,12 +460,70 @@ def resolve_endpoint(
     return DeployEndpoint(host=host, qdrant_url=qdrant_url, tei_url=tei_url)
 
 
+def _is_loopback(host: str) -> bool:
+    """True when the host is a loopback address or the name of one."""
+    text = _clean(host).lower()
+    if text in ("localhost", "localhost.localdomain"):
+        return True
+    try:
+        return ipaddress.ip_address(text).is_loopback
+    except ValueError:
+        return False
+
+
+def resolve_mesh_host(
+    env: Mapping[str, str] | None = None,
+    inventory_paths_arg: Sequence[Path] | None = None,
+    inventory: Mapping[str, str] | None = None,
+) -> str:
+    """The mesh host of the fleet-recall box.
+
+    The same sources as resolve_endpoint, but a loopback address is not a mesh host: an
+    environment that points at the tunnel's own local ports names the tunnel, not the
+    box behind it.  Such a source is skipped and the deployment inventory is read
+    instead, because the tunnel forwards to the box.
+    """
+    environ: Mapping[str, str] = os.environ if env is None else env
+    try:
+        endpoint = resolve_endpoint(
+            env=environ,
+            inventory_paths_arg=inventory_paths_arg,
+            inventory=inventory,
+        )
+    except DeployEndpointError:
+        endpoint = None
+    if endpoint is not None and not _is_loopback(endpoint.host):
+        return endpoint.host
+
+    # The environment names a loopback address or nothing usable: the inventory answers.
+    inventory_env = {
+        key: value
+        for key, value in environ.items()
+        if key not in (ENV_QDRANT_URL, ENV_TEI_URL)
+    }
+    try:
+        from_inventory = resolve_endpoint(
+            env=inventory_env,
+            inventory_paths_arg=inventory_paths_arg,
+            inventory=inventory,
+        )
+    except DeployEndpointError as exc:
+        raise DeployEndpointError(
+            HOST_VALUE,
+            "neither the operator environment nor the deployment inventory names a mesh host",
+        ) from exc
+    if _is_loopback(from_inventory.host):
+        raise DeployEndpointError(HOST_VALUE, "the deployment inventory names a loopback address")
+    return from_inventory.host
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Print the resolved endpoints for an operator to use."""
     args: list[str] = list(sys.argv[1:] if argv is None else argv)
     explicit: list[Path] | None = None
     as_json = False
     host_only = False
+    mesh_host_only = False
     index = 0
     while index < len(args):
         arg = args[index]
@@ -440,10 +543,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             host_only = True
             index += 1
             continue
-        sys.stderr.write("usage: deploy_endpoint.py [--inventory PATH] [--host] [--json]\n")
+        if arg == "--mesh-host":
+            mesh_host_only = True
+            index += 1
+            continue
+        sys.stderr.write("usage: deploy_endpoint.py [--inventory PATH] [--host] [--mesh-host] [--json]\n")
         return 2
 
     try:
+        if mesh_host_only:
+            print(resolve_mesh_host(inventory_paths_arg=explicit))
+            return 0
         endpoint = resolve_endpoint(inventory_paths_arg=explicit)
     except (DeployEndpointError, DeployEndpointInventoryError) as exc:
         sys.stderr.write("deploy endpoint unresolved: %s\n" % exc)

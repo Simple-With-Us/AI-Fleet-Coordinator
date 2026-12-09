@@ -96,11 +96,10 @@ TAILSCALE_CGNAT = ipaddress.ip_network("100.64.0.0/10")
 # The mesh host of the Qdrant service is private deployment inventory and is not committed
 # here.  It is resolved at run time by fleet_rag.deploy_endpoint, which reads the operator
 # environment (RECALL_QDRANT_URL / RECALL_TEI_URL) or the local deployment inventory and
-# raises a named error naming the missing value when neither carries it.  The route check
-# below falls back to an address inside the mesh range when nothing carries it: the routing
-# table answers the same way for every host in the range, so the check still tells "there is
-# no mesh route" from "the mesh route is there".
-MESH_PROBE_HOST = str(TAILSCALE_CGNAT.network_address + 1)
+# raises a named error naming the missing value when neither carries it.  When the host is
+# unknown the route check below has no subject to ask about, and it reports the unknown
+# instead of guessing an address: a synthetic one would not follow the per-peer routes
+# Tailscale installs, so it would call a reachable endpoint unreachable.
 ROUTE_BIN = "/sbin/route"
 ROUTE_TIMEOUT = 2.0
 
@@ -260,11 +259,14 @@ def _resolved_mesh_host() -> str:
 
 def _qdrant_url_for_route_check() -> str:
     """QDRANT_URL from the environment, else the resolved private host -- only used to pick which
-    host to ask the routing table about, never to make a network call itself."""
+    host to ask the routing table about, never to make a network call itself.  Empty when
+    neither source carries the host, and an empty subject is an unknown, not a bypass."""
     configured = os.environ.get("QDRANT_URL", "").strip()
     if configured:
         return configured
-    host = _resolved_mesh_host() or MESH_PROBE_HOST
+    host = _resolved_mesh_host()
+    if not host:
+        return ""
     port = deploy_endpoint.QDRANT_PORT if deploy_endpoint is not None else 6333
     return "http://%s:%d" % (host, port)
 

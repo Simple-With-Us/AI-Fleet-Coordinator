@@ -45,7 +45,9 @@ box_mesh_host() {
 # endpoints is fleet_rag/deploy_endpoint.py.
 box_qdrant_api() {
   local published host
-  published="$(docker port "$CONTAINER" 6333/tcp 2>/dev/null | head -1)"
+  # The port probe is not fatal: a missing container or a stopped daemon must not stop
+  # the mesh-address fallback below.
+  published="$(docker port "$CONTAINER" 6333/tcp 2>/dev/null | head -1)" || published=""
   case "$published" in
     ""|0.0.0.0:*|"[::]":*|:::*) ;;
     *) printf 'http://%s' "$published"; return 0 ;;

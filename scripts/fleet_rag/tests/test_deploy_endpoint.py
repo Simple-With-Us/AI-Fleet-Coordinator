@@ -19,7 +19,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from fleet_rag import deploy_endpoint
+from fleet_rag import deploy_endpoint, public_fallback
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -50,10 +50,11 @@ HISTORICAL_FILES = (
     "scripts/fleet_rag/tests/test_public_fallback.py",
 )
 
-# Tailscale's mesh range, from Tailscale's own documentation.  A host address inside it is
-# private deployment inventory; the range itself is published and is not a host.
-MESH = ipaddress.ip_network("100.64.0.0/10")
-MESH_RANGE = "100.64.0.0"
+# Tailscale's mesh range, taken from the module that owns it so this file carries no address
+# of its own.  A host address inside the range is private deployment inventory; the range
+# itself is published and is not a host.
+MESH = public_fallback.TAILSCALE_CGNAT
+MESH_RANGE = str(MESH.network_address)
 IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
 
 
