@@ -4,7 +4,8 @@ import unittest
 import infisical_env as loader
 
 TOKEN = "st." + "a" * 32
-PROJECT = loader.FLEET_OPS_PROJECT_ID
+# A synthetic fixture id, not a real project:  no project id is committed.
+PROJECT = "11111111-2222-3333-4444-555555555555"
 
 # Every name relay.py reads from its environment, per seat and relay-wide.
 CONSUMED = {
@@ -186,11 +187,18 @@ class BuildEnvTests(unittest.TestCase):
                     self.env(), opener=fake_opener(meta=meta), sleep=lambda s: None
                 )
 
-    def test_wrong_bound_project_refuses_to_start(self):
+    def test_bound_project_mismatching_token_metadata_refuses_to_start(self):
         env = self.env()
-        env["INFISICAL_PROJECT_ID"] = "00000000-0000-0000-0000-000000000000"
+        env["INFISICAL_PROJECT_ID"] = "22222222-3333-4444-5555-666666666666"
         with self.assertRaises(loader.LoadError):
             loader.build_child_env(env, opener=fake_opener(), sleep=lambda s: None)
+
+    def test_missing_project_id_refuses_to_start_and_names_variable(self):
+        env = self.env()
+        del env["INFISICAL_PROJECT_ID"]
+        with self.assertRaises(loader.LoadError) as raised:
+            loader.build_child_env(env, opener=fake_opener(), sleep=lambda s: None)
+        self.assertIn("INFISICAL_PROJECT_ID", str(raised.exception))
 
     def test_main_refuses_to_start_on_metadata_failure(self):
         calls = []
