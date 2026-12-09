@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-09 01:46 CST · timezone America/Chicago_
+_Generated 2026-12-09 03:31 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-09
 
-*9 PRs merged · 0 issues opened · 1 issues closed*
+*20 PRs merged · 10 issues opened · 7 issues closed*
 
 ### Merged PRs
 
@@ -19,15 +19,45 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#2940](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2940): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#2941](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2941): [ROB] Linear: recover from a revoked app token with one bounded re-mint instead of a 24-hour outage _(by jaywedgeworth22)_
 - **AFC** [#2942](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2942): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **AFC** [#2944](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2944): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
 - **BF** [#2382](https://github.com/Simple-With-Us/BotFleet/pull/2382): [ROB] Fix Screenshot Paste Into The Composer Via The Native Clipboard _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2383](https://github.com/Simple-With-Us/BotFleet/pull/2383): BF-2769: Archive a conversation from the Mac window _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2384](https://github.com/Simple-With-Us/BotFleet/pull/2384): BF-2769: Leave the bot a comment on a file, and attach a source file _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2385](https://github.com/Simple-With-Us/BotFleet/pull/2385): BF-2769: count each imported skill's use _(by jaywedgeworth22)_
 - **C** `MiniMax` [#408](https://github.com/Simple-With-Us/Clutch/pull/408): The ClutchTests bundle is green again _(by jaywedgeworth22)_
 - **C** `MiniMax` [#409](https://github.com/Simple-With-Us/Clutch/pull/409): F6: one host store for every window _(by jaywedgeworth22)_
+- **C** `MiniMax` [#410](https://github.com/Simple-With-Us/Clutch/pull/410): E4: the new thread opens as soon as the sidecar answers _(by jaywedgeworth22)_
+- **C** `MiniMax` [#411](https://github.com/Simple-With-Us/Clutch/pull/411): The catalog records E4 and F6 _(by jaywedgeworth22)_
+- **C** `MiniMax` [#412](https://github.com/Simple-With-Us/Clutch/pull/412): The board commands in AGENTS.md are the ones that work _(by jaywedgeworth22)_
+- **C** `MiniMax` [#413](https://github.com/Simple-With-Us/Clutch/pull/413): E6: the composer says when it is listening and when the mic is denied _(by jaywedgeworth22)_
+- **C** `MiniMax` [#414](https://github.com/Simple-With-Us/Clutch/pull/414): I6: haptic feedback for send, stop and thread select _(by jaywedgeworth22)_
+- **C** `MiniMax` [#415](https://github.com/Simple-With-Us/Clutch/pull/415): The catalog records E6 and I6 _(by jaywedgeworth22)_
 - **ST** [#5578](https://github.com/Simple-With-Us/Socratic-Trade/pull/5578): [ROB] State the actual 23/5 scan hours on the Guardrails surfaces _(by jaywedgeworth22)_
+- **ST** [#5579](https://github.com/Simple-With-Us/Socratic-Trade/pull/5579): [ROB] Label the 23/5 block Strategy run hours, not scan hours _(by jaywedgeworth22)_
+- **CTS** [#433](https://github.com/Simple-With-Us/congress-trading-shared/pull/433): [ROB] Add Service-Token Mode To The Infisical Settings Client _(by jaywedgeworth22)_
 
 ### Issues closed
 
 - **BF** `BotFleet` [BF-2426](https://linear.app/simple-with-us/issue/BF-2426/pasting-a-screenshot-into-the-composer-still-does-nothing): Pasting a screenshot into the composer still does nothing
+- **C** `MiniMax` [C-163](https://linear.app/simple-with-us/issue/C-163/i6-haptics-for-send-stop-permission-arrival-turn-complete-and-thread): I6: haptics for send, stop, permission arrival, turn complete and thread select
+- **C** `MiniMax` [C-165](https://linear.app/simple-with-us/issue/C-165/e6-the-composer-says-when-it-is-listening-and-when-the-mic-is-denied): E6: the composer says when it is listening and when the mic is denied
+- **C** `MiniMax` [C-166](https://linear.app/simple-with-us/issue/C-166/f6-one-host-store-for-every-window): F6: one host store for every window
+- **C** `MiniMax` [C-167](https://linear.app/simple-with-us/issue/C-167/e4-the-new-thread-opens-as-soon-as-the-sidecar-answers): E4: the new thread opens as soon as the sidecar answers
+- **C** `MiniMax` [C-168](https://linear.app/simple-with-us/issue/C-168/the-stale-queue-test-asserts-the-behaviour-pr-392-replaced): The stale queue test asserts the behaviour PR #392 replaced
+- **C** `MiniMax` [C-169](https://linear.app/simple-with-us/issue/C-169/the-board-commands-in-agentsmd-are-the-ones-that-work): The board commands in AGENTS.md are the ones that work
+
+### Issues opened
+
+- **C** `MiniMax` [C-163](https://linear.app/simple-with-us/issue/C-163/i6-haptics-for-send-stop-permission-arrival-turn-complete-and-thread): I6: haptics for send, stop, permission arrival, turn complete and thread select
+- **C** `MiniMax` [C-164](https://linear.app/simple-with-us/issue/C-164/g4-one-error-banner-for-every-failure-surface): G4: one error banner for every failure surface
+- **C** `MiniMax` [C-165](https://linear.app/simple-with-us/issue/C-165/e6-the-composer-says-when-it-is-listening-and-when-the-mic-is-denied): E6: the composer says when it is listening and when the mic is denied
+- **C** `MiniMax` [C-166](https://linear.app/simple-with-us/issue/C-166/f6-one-host-store-for-every-window): F6: one host store for every window
+- **C** `MiniMax` [C-167](https://linear.app/simple-with-us/issue/C-167/e4-the-new-thread-opens-as-soon-as-the-sidecar-answers): E4: the new thread opens as soon as the sidecar answers
+- **C** `MiniMax` [C-168](https://linear.app/simple-with-us/issue/C-168/the-stale-queue-test-asserts-the-behaviour-pr-392-replaced): The stale queue test asserts the behaviour PR #392 replaced
+- **C** `MiniMax` [C-169](https://linear.app/simple-with-us/issue/C-169/the-board-commands-in-agentsmd-are-the-ones-that-work): The board commands in AGENTS.md are the ones that work
+- **C** `Muse Assist` `MiniMax` [C-170](https://linear.app/simple-with-us/issue/C-170/the-muse-location-scan-test-needs-a-timeout-budget-that-survives-a): The — location scan test needs a timeout budget that survives a loaded machine
+- **C** `MiniMax` [C-171](https://linear.app/simple-with-us/issue/C-171/e5-attachments-with-previews): E5: attachments with previews
+- **C** `MiniMax` [C-172](https://linear.app/simple-with-us/issue/C-172/l2-golden-image-tests-for-the-token-layer): L2: golden-image tests for the token layer
 
 ## 2026-12-08
 
