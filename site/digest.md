@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-09 08:28 CST · timezone America/Chicago_
+_Generated 2026-12-09 09:47 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-09
 
-*45 PRs merged · 21 issues opened · 273 issues closed*
+*52 PRs merged · 22 issues opened · 277 issues closed*
 
 ### Merged PRs
 
@@ -30,6 +30,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#2953](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2953): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `Claude` [#2954](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2954): AFC-957: A Git Call the Sweep's Cut Ends Stops the Clone Instead of Failing It _(by jaywedgeworth22)_
 - **AFC** [#2956](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2956): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Claude` [#2957](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2957): AFC-971: a mapped seat with no platform is alerted by a Side-Chats mention _(by jaywedgeworth22)_
+- **AFC** [#2958](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2958): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **BF** [#2382](https://github.com/Simple-With-Us/BotFleet/pull/2382): [ROB] Fix Screenshot Paste Into The Composer Via The Native Clipboard _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2383](https://github.com/Simple-With-Us/BotFleet/pull/2383): BF-2769: Archive a conversation from the Mac window _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2384](https://github.com/Simple-With-Us/BotFleet/pull/2384): BF-2769: Leave the bot a comment on a file, and attach a source file _(by jaywedgeworth22)_
@@ -39,6 +41,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `MiniMax` [#2388](https://github.com/Simple-With-Us/BotFleet/pull/2388): BF-2769: watch a computer's resources from the native Mac window _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2390](https://github.com/Simple-With-Us/BotFleet/pull/2390): BF-2771: add bounded RPC and prompt idle deadlines to AcpProcessRunner _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2391](https://github.com/Simple-With-Us/BotFleet/pull/2391): BF-2559: classify EROFS CLI probe failures, set MINIMAX_DATA_DIR in Linux unit, and update placement verification doc _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2396](https://github.com/Simple-With-Us/BotFleet/pull/2396): BF-2769: manage webhooks from the native Mac window _(by jaywedgeworth22)_
 - **C** `MiniMax` [#408](https://github.com/Simple-With-Us/Clutch/pull/408): The ClutchTests bundle is green again _(by jaywedgeworth22)_
 - **C** `MiniMax` [#409](https://github.com/Simple-With-Us/Clutch/pull/409): F6: one host store for every window _(by jaywedgeworth22)_
 - **C** `MiniMax` [#410](https://github.com/Simple-With-Us/Clutch/pull/410): E4: the new thread opens as soon as the sidecar answers _(by jaywedgeworth22)_
@@ -49,6 +52,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `MiniMax` [#415](https://github.com/Simple-With-Us/Clutch/pull/415): The catalog records E6 and I6 _(by jaywedgeworth22)_
 - **C** `MiniMax` [#417](https://github.com/Simple-With-Us/Clutch/pull/417): E7: every iOS control reaches 44 points _(by jaywedgeworth22)_
 - **C** `MiniMax` `Muse Assist` [#418](https://github.com/Simple-With-Us/Clutch/pull/418): The — log cap test survives a loaded machine _(by jaywedgeworth22)_
+- **C** `MiniMax` [#419](https://github.com/Simple-With-Us/Clutch/pull/419): G4: one error banner for every failure surface _(by jaywedgeworth22)_
+- **C** `MiniMax` [#420](https://github.com/Simple-With-Us/Clutch/pull/420): E8: a failed turn is only sent again when it never reached the host _(by jaywedgeworth22)_
+- **C** `MiniMax` [#421](https://github.com/Simple-With-Us/Clutch/pull/421): E5: attachments with previews, real sizes and Quick Look _(by jaywedgeworth22)_
 - **C** `MiniMax` [#422](https://github.com/Simple-With-Us/Clutch/pull/422): The macOS target compiles again _(by jaywedgeworth22)_
 - **CT** [#3230](https://github.com/Simple-With-Us/Congress.Trade/pull/3230): [ROB] Infisical Service-Token Conversion For Congress.Trade _(by jaywedgeworth22)_
 - **ST** [#5578](https://github.com/Simple-With-Us/Socratic-Trade/pull/5578): [ROB] State the actual 23/5 scan hours on the Guardrails surfaces _(by jaywedgeworth22)_
@@ -58,6 +64,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Claude` [#5582](https://github.com/Simple-With-Us/Socratic-Trade/pull/5582): ST-4733: ops runs count a Red Team rejection once _(by jaywedgeworth22)_
 - **UM** [#2144](https://github.com/Simple-With-Us/Usage-Monitor/pull/2144): [ROB] Run The Runtime Settings Loader On The Infisical Service Token _(by jaywedgeworth22)_
 - **UM** [#2145](https://github.com/Simple-With-Us/Usage-Monitor/pull/2145): [ROB] Bump congress-trading-shared Pin to v2.10.0 _(by jaywedgeworth22)_
+- **UM** [#2147](https://github.com/Simple-With-Us/Usage-Monitor/pull/2147): [ROB] Scope The Jay Old 116 Assertion To The Old Account Block _(by jaywedgeworth22)_
 - **CC** `ChatGPT` `Antigravity` [#601](https://github.com/Simple-With-Us/codecaps/pull/601): CC-252: Keep mobile — quotas within one producer _(by jaywedgeworth22)_
 - **CTS** [#433](https://github.com/Simple-With-Us/congress-trading-shared/pull/433): [ROB] Add Service-Token Mode To The Infisical Settings Client _(by jaywedgeworth22)_
 
@@ -331,8 +338,12 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `MiniMax` [C-167](https://linear.app/simple-with-us/issue/C-167/e4-the-new-thread-opens-as-soon-as-the-sidecar-answers): E4: the new thread opens as soon as the sidecar answers
 - **C** `MiniMax` [C-168](https://linear.app/simple-with-us/issue/C-168/the-stale-queue-test-asserts-the-behaviour-pr-392-replaced): The stale queue test asserts the behaviour PR #392 replaced
 - **C** `MiniMax` [C-169](https://linear.app/simple-with-us/issue/C-169/the-board-commands-in-agentsmd-are-the-ones-that-work): The board commands in AGENTS.md are the ones that work
+- **C** `Muse Assist` `MiniMax` [C-170](https://linear.app/simple-with-us/issue/C-170/the-muse-location-scan-test-needs-a-timeout-budget-that-survives-a): The — location scan test needs a timeout budget that survives a loaded machine _(Duplicate)_
+- **C** `MiniMax` [C-171](https://linear.app/simple-with-us/issue/C-171/e5-attachments-with-previews): E5: attachments with previews
 - **C** `MiniMax` [C-173](https://linear.app/simple-with-us/issue/C-173/e7-44-point-tap-targets-everywhere): E7: 44 point tap targets everywhere
+- **C** `MiniMax` [C-174](https://linear.app/simple-with-us/issue/C-174/g4-one-error-banner-for-every-failure-surface): G4: one error banner for every failure surface
 - **C** `Muse Assist` `MiniMax` [C-175](https://linear.app/simple-with-us/issue/C-175/the-muse-session-log-cap-test-times-out-under-load): The — session log cap test times out under load
+- **C** `MiniMax` [C-176](https://linear.app/simple-with-us/issue/C-176/e8-a-failed-turn-is-only-sent-again-when-it-never-reached-the-host): E8: a failed turn is only sent again when it never reached the host
 - **C** `MiniMax` [C-177](https://linear.app/simple-with-us/issue/C-177/the-macos-app-target-does-not-compile-on-main-a-macos-only-block-in): The macOS app target does not compile on main: a macOS-only block in HostStore.swift
 - **ST** `Claude` `DeepSeek` [ST-4732](https://linear.app/simple-with-us/issue/ST-4732/claude-deepseek-through-openrouter-ignored-reasoning-off-green-replies): through OpenRouter ignored reasoning off; Green replies came back empty
 - **ST** `Claude` [ST-4733](https://linear.app/simple-with-us/issue/ST-4733/claude-ops-runs-counted-every-red-team-rejection-twice): Ops runs counted every Red Team rejection twice
@@ -359,6 +370,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `Muse Assist` `MiniMax` [C-175](https://linear.app/simple-with-us/issue/C-175/the-muse-session-log-cap-test-times-out-under-load): The — session log cap test times out under load
 - **C** `MiniMax` [C-176](https://linear.app/simple-with-us/issue/C-176/e8-a-failed-turn-is-only-sent-again-when-it-never-reached-the-host): E8: a failed turn is only sent again when it never reached the host
 - **C** `MiniMax` [C-177](https://linear.app/simple-with-us/issue/C-177/the-macos-app-target-does-not-compile-on-main-a-macos-only-block-in): The macOS app target does not compile on main: a macOS-only block in HostStore.swift
+- **C** `MiniMax` [C-178](https://linear.app/simple-with-us/issue/C-178/e8-a-thread-check-with-no-history-must-not-adjudicate-the-turn): E8: a thread check with no history must not adjudicate the turn
 - **HH** `Claude` [HH-275](https://linear.app/simple-with-us/issue/HH-275/hog-hunter-raises-no-flag-when-swap-fills-and-the-whole-cpu-is-busy-so): Hog Hunter Raises No Flag When Swap Fills and the Whole CPU Is Busy, So a Load Average Near 900 Showed Only a P2 Memory Warning
 
 ## 2026-12-08
@@ -22246,7 +22258,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-09-17
 
-*51 PRs merged · 59 issues opened · 42 issues closed*
+*50 PRs merged · 59 issues opened · 42 issues closed*
 
 ### Merged PRs
 
@@ -22265,7 +22277,6 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#244](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/244): Include HogHunter in digest and calendar workflow repo lists _(by jaywedgeworth22)_
 - **AFC** `Codex` [#245](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/245): fix : skip invalid config.toml in fleet-recall installer _(by jaywedgeworth22)_
 - **AFC** `DeepSeek` [#246](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/246): fix : stop Load failed by refusing .sh self-exec _(by jaywedgeworth22)_
-- **AFC** [#247](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/247): Show HogHunter on the activity digest legend _(by jaywedgeworth22)_
 - **AFC** [#247](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/247): Show HogHunter on the activity digest legend _(by jaywedgeworth22)_
 - **AFC** [#248](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/248): Fix launchd gdrive File Provider mirror and BotFleet crash loop _(by jaywedgeworth22)_
 - **AFC** [#249](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/249): fix(fleet): squash-safe landed check, mac-collab reclaim tests, token staleness _(by jaywedgeworth22)_
