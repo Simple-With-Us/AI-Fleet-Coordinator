@@ -162,7 +162,11 @@ final class PanelSnapshotTests: XCTestCase {
     /// standalone panel could hide the fact that the real window clips the trailing columns.
     func test_operator_seeded_table_light_and_dark() throws {
         OperatorPanelStore.testingShared = Self.seededOperatorStore()
-        defer { OperatorPanelStore.testingShared = nil }
+        OperatorRouterHealthStore.testingShared = Self.seededRouterHealthStore()
+        defer {
+            OperatorPanelStore.testingShared = nil
+            OperatorRouterHealthStore.testingShared = nil
+        }
 
         let width = MusterWindowLayout.minWidth - MusterWindowLayout.sidebarMaxWidth - 4
         let size = CGSize(width: width, height: 1440)
@@ -497,11 +501,183 @@ final class PanelSnapshotTests: XCTestCase {
                     registeredAt: "2026-11-30T19:53:08Z", lastSeenAt: "2026-12-01T00:36:41Z",
                     issues: ["AFC-694"]),
             ])
-        let wakes = OperatorWakesDocument(windowHours: 24)
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions = [.withInternetDateTime]
+        let refNow = Date()
+        let statusUpdated = fmt.string(from: refNow.addingTimeInterval(-10))
+        let generatedAt = fmt.string(from: refNow.addingTimeInterval(-15))
+        let lastEventAt = fmt.string(from: refNow.addingTimeInterval(-20))
+        let ranAt = fmt.string(from: refNow.addingTimeInterval(-300))
+        let nextAt = fmt.string(from: refNow.addingTimeInterval(600))
+        let linearSince = fmt.string(from: refNow.addingTimeInterval(-3600))
+        let linearTick = fmt.string(from: refNow.addingTimeInterval(-90))
+        let wake1At = fmt.string(from: refNow.addingTimeInterval(-240))
+        let wake1ReceiptAt = fmt.string(from: refNow.addingTimeInterval(-237))
+        let wake2At = fmt.string(from: refNow.addingTimeInterval(-540))
+
+        let statusJSON = #"""
+        {
+          "schema": 1,
+          "instance": "server",
+          "generated_at": "\#(generatedAt)",
+          "status_updated": "\#(statusUpdated)",
+          "listener": { "status": "ok", "paused": false, "last_event_at": "\#(lastEventAt)" },
+          "registry_sweep": {
+            "ran_at": "\#(ranAt)",
+            "ok": true,
+            "checked": 12,
+            "retired": 1,
+            "held": 0,
+            "feeds": [
+              { "name": "cursor", "ok": true, "agents": 6 },
+              { "name": "claude", "ok": true, "agents": 6 }
+            ]
+          },
+          "registry_sweep_schedule": {
+            "interval_minutes": 15,
+            "stale_after_minutes": 30,
+            "next_at": "\#(nextAt)"
+          },
+          "linear_comments": {
+            "state": "running",
+            "since": "\#(linearSince)",
+            "last_tick": "\#(linearTick)",
+            "created": 10,
+            "updated": 4,
+            "errors": 0
+          },
+          "seats": [
+            {
+              "seat": "ECHO",
+              "session_count": 2,
+              "wake": "wake-router",
+              "routine": { "ready": true },
+              "wake_outcomes_24h": { "delivered": 12, "undelivered": 0, "unknown": 0, "awaiting": 0 }
+            },
+            {
+              "seat": "JET",
+              "session_count": 1,
+              "wake": "none",
+              "routine": { "ready": false, "why": "not-routed" },
+              "wake_outcomes_24h": { "delivered": 0, "undelivered": 1, "unknown": 0, "awaiting": 0 }
+            },
+            {
+              "seat": "WISE",
+              "session_count": 2,
+              "wake": "wake-router",
+              "routine": { "ready": true },
+              "wake_outcomes_24h": { "delivered": 10, "undelivered": 0, "unknown": 0, "awaiting": 0 }
+            }
+          ]
+        }
+        """#
+        let statusPlan = OpsPlanOutcome(
+            command: "fleet-ops-ctl",
+            arguments: ["server", "eavesdropper-status", "server", "--plan", "--json"],
+            stdout: statusJSON,
+            stderr: "")
+        let statusReading = ServerEavesdropperReading(outcome: .planned(statusPlan))
+        let wakesJSON = #"""
+        {
+          "schema": 1,
+          "instance": "server",
+          "window_hours": 24,
+          "total": 2,
+          "seats": [
+            {
+              "seat": "ECHO",
+              "wakes": [
+                {
+                  "wake_id": "wk-101",
+                  "state": "delivered",
+                  "at": "\#(wake1At)",
+                  "reason": "zulip mention",
+                  "delivered": true,
+                  "receipt_status": "delivered",
+                  "receipt_at": "\#(wake1ReceiptAt)"
+                }
+              ]
+            },
+            {
+              "seat": "JET",
+              "wakes": [
+                {
+                  "wake_id": "wk-102",
+                  "state": "sent",
+                  "at": "\#(wake2At)",
+                  "reason": "channel reply",
+                  "delivered": false,
+                  "receipt_status": "undelivered"
+                }
+              ]
+            }
+          ]
+        }
+        """#
+        let wakes: OperatorWakesDocument
+        do {
+            wakes = try JSONDecoder().decode(OperatorWakesDocument.self, from: Data(wakesJSON.utf8))
+        } catch {
+            XCTFail("Failed to decode seeded wakes fixture: \(error)")
+            wakes = OperatorWakesDocument(windowHours: 24)
+        }
         return OperatorPanelStore(
-            statusRead: { .notRead("The seeded sample panel does not read the eavesdropper.") },
+            statusRead: { statusReading },
             sessionsRead: { .read(sessions) },
             wakesRead: { .read(wakes) })
+    }
+
+    static func seededRouterHealthStore() -> OperatorRouterHealthStore {
+        let routerJSON = #"""
+        {
+          "schema": 1,
+          "instance": "server",
+          "healthy": true,
+          "truncated": false,
+          "seats": [
+            {
+              "seat": "ECHO",
+              "installed": true,
+              "healthy": true,
+              "delivery": true,
+              "registry_configured": true,
+              "mac_route": "configured",
+              "reason": "ready"
+            },
+            {
+              "seat": "WISE",
+              "installed": true,
+              "healthy": true,
+              "delivery": true,
+              "registry_configured": true,
+              "mac_route": "configured",
+              "reason": "ready"
+            },
+            {
+              "seat": "JET",
+              "installed": false,
+              "healthy": false,
+              "delivery": false,
+              "registry_configured": true,
+              "mac_route": "no-ssh-destination",
+              "reason": "no_mac_route"
+            }
+          ]
+        }
+        """#
+        let doc: OperatorRouterHealthDocument?
+        do {
+            doc = try JSONDecoder().decode(OperatorRouterHealthDocument.self, from: Data(routerJSON.utf8))
+        } catch {
+            XCTFail("Failed to decode seeded router health fixture: \(error)")
+            doc = nil
+        }
+        return OperatorRouterHealthStore(read: {
+            if let doc {
+                return .read(doc)
+            }
+            return .unavailable("The seeded router health fixture failed to decode.")
+        })
     }
 
     // MARK: Rendering
@@ -517,7 +693,11 @@ final class PanelSnapshotTests: XCTestCase {
         // Title column and the Seat and Repo filters have rows;  every other destination is
         // unchanged.  The PNGs it writes are sample data, never the live fleet.
         OperatorPanelStore.testingShared = destination == .operator ? Self.seededOperatorStore() : nil
-        defer { OperatorPanelStore.testingShared = nil }
+        OperatorRouterHealthStore.testingShared = destination == .operator ? Self.seededRouterHealthStore() : nil
+        defer {
+            OperatorPanelStore.testingShared = nil
+            OperatorRouterHealthStore.testingShared = nil
+        }
 
         let root = FleetOverviewView()
             .environmentObject(stores.store)

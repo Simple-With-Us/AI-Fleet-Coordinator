@@ -186,6 +186,9 @@ struct FleetOverviewView: View {
         if let badge = PlaceHealthWords.badge(menu.server.health) {
             counts[.serverStatus] = PanelAttention(badge: badge, words: PlaceHealthWords.sentence(menu.server.health))
         }
+        if let agentAttention = SidebarBadges.macAgents(watch.macServices, now: watch.now) {
+            counts[.macAgents] = agentAttention
+        }
         return counts
     }
 

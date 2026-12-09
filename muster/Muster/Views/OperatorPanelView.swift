@@ -23,7 +23,7 @@ struct OperatorPanelView: View {
     var openControls: () -> Void = {}
 
     @ObservedObject private var store = OperatorPanelStore.active
-    @ObservedObject private var routerStore = OperatorRouterHealthStore.shared
+    @ObservedObject private var routerStore = OperatorRouterHealthStore.active
     @State private var seatFilter: OperatorSeatFilter = .all
     @State private var seatSearch: String = ""
     @State private var selectedSeats: Set<String> = []
@@ -69,7 +69,7 @@ struct OperatorPanelView: View {
     /// Settings section's.  A read in progress is joined, never started twice.
     static func readEverything(_ store: OperatorPanelStore) async {
         async let panel: Void = store.refresh()
-        async let router: Void = OperatorRouterHealthStore.shared.refresh()
+        async let router: Void = OperatorRouterHealthStore.active.refresh()
         async let settings: Void = ServerListenerSettingsStore.shared.refresh()
         _ = await (panel, router, settings)
     }
@@ -112,9 +112,13 @@ struct OperatorPanelView: View {
                 OperatorCardView(card: OperatorPanelPresentation.eavesdropper(store.status, now: now))
                 OperatorCardView(card: OperatorPanelPresentation.routerCard(
                     health: routerStore.reading, wakes: store.wakes, status: store.status, now: now))
-                OperatorCardView(card: OperatorPanelPresentation.registry(sessions: store.sessions, status: store.status, now: now))
             }
-            // One height for the three cards, whatever each says.
+            // One height for the pair, whatever each says.
+            .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 12) {
+                OperatorCardView(card: OperatorPanelPresentation.registry(sessions: store.sessions, status: store.status, now: now))
+                OperatorCardView(card: OperatorPanelPresentation.linearComments(store.status, now: now))
+            }
             .fixedSize(horizontal: false, vertical: true)
             let warnings = OperatorPanelPresentation.registryWarnings(sessions: store.sessions, status: store.status, now: now)
             if !warnings.isEmpty {
@@ -130,7 +134,7 @@ struct OperatorPanelView: View {
                     }
                 }
             }
-            OperatorRouterSeatsSection(reading: routerStore.reading)
+            OperatorRouterSeatsSection(reading: routerStore.reading, status: store.status, now: now)
             OperatorPauseSection(status: store.status?.currentStatus(now: now))
             seatsAndChats(now: now)
             recentWakes(now: now)
@@ -421,7 +425,7 @@ struct OperatorPanelView: View {
         let isCollapsed = collapsedWakeSeats.contains(group.id)
         var badges = [MusterBadgeSpec(text: "\(group.rows.count)", color: .secondary)]
         if group.problemCount > 0 {
-            badges.append(MusterBadgeSpec(text: "\(group.problemCount) stopped", color: .orange))
+            badges.append(MusterBadgeSpec(text: "\(group.problemCount) attention", color: .orange))
         }
         return VStack(alignment: .leading, spacing: 6) {
             MusterGroupHeaderButton(
@@ -580,7 +584,7 @@ private struct OperatorSeatHeader: View {
 private struct OperatorSeatRowView: View {
     let row: OperatorSeatRow
     @ObservedObject private var controller = OpsController.shared
-    @ObservedObject private var router = OperatorRouterHealthStore.shared
+    @ObservedObject private var router = OperatorRouterHealthStore.active
 
     /// The chat a Test Wake button would address:  a live chat the registry names exactly, of a
     /// seat the router says it serves.  Nil hides the button.

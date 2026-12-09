@@ -157,7 +157,7 @@ struct OverviewView: View {
     private func hostCards(_ counts: OverviewCounts) -> some View {
         let mac = placeCard(menu.macCard) {
             hostShortcut(.services, status: attention[.services])
-            hostShortcut(.macAgents, status: agentAttention)
+            hostShortcut(.macAgents, status: attention[.macAgents])
             hostShortcut(.complianceGrid, status: attention[.complianceGrid], filter: seatFilter(counts))
             if menu.server.fetchStopped {
                 hostShortcut(.serverStatus, title: "Server Report Collection")
@@ -165,6 +165,8 @@ struct OverviewView: View {
         }
         let server = placeCard(menu.serverCard, lineLimit: 3) {
             hostShortcut(.serverStatus)
+            hostShortcut(.operator)
+            hostShortcut(.serverUpdates)
         }
         let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .topLeading), count: 2)
         return LazyVGrid(columns: columns, spacing: 12) {
@@ -227,20 +229,6 @@ struct OverviewView: View {
         .accessibilityLabel(title ?? destination.title)
         .accessibilityValue(status?.words ?? "")
         .help(status?.words ?? "")
-    }
-
-    private var agentAttention: PanelAttention? {
-        guard let reading = watch.macServices?.aged(at: watch.now), reading.isCurrent, reading.problem == nil else {
-            return PanelAttention(badge: "?", words: "The Mac's background agent report is unavailable or out of date.")
-        }
-        let count = reading.agents.filter { $0.state == .drift }.count
-        let incomplete = reading.unreadCount > 0 || reading.agents.isEmpty
-        guard count > 0 else {
-            return incomplete ? PanelAttention(badge: "?", words: "Background agent status is incomplete.") : nil
-        }
-        let words = count == 1 ? "1 agent needs attention" : "\(count) agents need attention"
-        return PanelAttention(badge: incomplete ? "\(count)+" : "\(count)",
-                              words: incomplete ? "\(words), and some could not be read." : "\(words).")
     }
 
     private func seatFilter(_ counts: OverviewCounts) -> GridStateFilter? {

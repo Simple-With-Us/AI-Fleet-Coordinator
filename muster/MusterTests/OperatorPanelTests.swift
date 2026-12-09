@@ -922,6 +922,95 @@ final class OperatorPanelStoreTests: XCTestCase {
         await store.refresh()
         XCTAssertEqual(store.refreshesStarted, 2)
     }
+
+    func test_sweep_late_threshold_uses_schedule_interval_and_warns_on_missed_pass_and_feed_failure() throws {
+        let now = FleetTime.parse("2026-11-17T18:00:00Z")!
+        let scheduleJSON = """
+        {"interval_minutes": 15, "stale_after_minutes": 30, "next_at": "2026-11-17T17:50:00Z"}
+        """
+        let schedule = try JSONDecoder().decode(ServerRegistrySweepScheduleFields.self, from: Data(scheduleJSON.utf8))
+        XCTAssertEqual(OperatorPanelPresentation.sweepLateThreshold(schedule: nil), OperatorPanelPresentation.sweepLate)
+        XCTAssertEqual(OperatorPanelPresentation.sweepLateThreshold(schedule: schedule), 1800)
+
+        let json = """
+        {
+          "schema": 1,
+          "instance": "server",
+          "generated_at": "2026-11-17T17:59:50Z",
+          "status_updated": "2026-11-17T17:59:50Z",
+          "listener": { "status": "ok", "paused": false },
+          "registry_sweep": {
+            "ran_at": "2026-11-17T17:20:00Z",
+            "ok": false,
+            "reason": "platform_feed_failed",
+            "feeds": [{ "name": "codex", "ok": false, "error": "stale_cursor" }]
+          },
+          "registry_sweep_schedule": {
+            "interval_minutes": 15,
+            "stale_after_minutes": 30,
+            "next_at": "2026-11-17T17:50:00Z"
+          },
+          "linear_comments": {
+            "state": "stopped",
+            "errors": 2,
+            "last_error": "http_502"
+          },
+          "seats": []
+        }
+        """
+        let reading = ServerEavesdropperReading(outcome: .planned(OpsPlanOutcome(
+            command: "fleet-ops-ctl", arguments: ["server", "eavesdropper-status", "server", "--plan", "--json"],
+            stdout: json, stderr: "")))
+        let warnings = OperatorPanelPresentation.registryWarnings(sessions: nil, status: reading, now: now)
+        XCTAssertTrue(warnings.contains(where: { $0.contains("codex") }))
+        XCTAssertTrue(warnings.contains(where: { $0.contains("past due") || $0.contains("schedule") || $0.contains("late") }))
+
+        let linearCard = OperatorPanelPresentation.linearComments(reading, now: now)
+        XCTAssertEqual(linearCard.title, "Linear mirror")
+        XCTAssertEqual(linearCard.tone, .bad)
+    }
+
+    func test_wake_state_cell_surfaces_delivery_receipt_and_attention_filter() throws {
+        let now = FleetTime.parse("2026-11-17T18:00:00Z")!
+        let wakesJSON = """
+        {
+          "schema": 1,
+          "instance": "server",
+          "window_hours": 24,
+          "total": 2,
+          "seats": [
+            {
+              "seat": "CLAUDE",
+              "wakes": [
+                {
+                  "wake_id": "w1",
+                  "state": "delivered",
+                  "at": "2026-11-17T17:58:00Z",
+                  "reason": "mention",
+                  "delivered": true,
+                  "receipt_status": "delivered",
+                  "receipt_at": "2026-11-17T17:58:02Z"
+                },
+                {
+                  "wake_id": "w2",
+                  "state": "sent",
+                  "at": "2026-11-17T17:55:00Z",
+                  "reason": "mention",
+                  "delivered": false,
+                  "receipt_status": "undelivered"
+                }
+              ]
+            }
+          ]
+        }
+        """
+        let doc = try JSONDecoder().decode(OperatorWakesDocument.self, from: Data(wakesJSON.utf8))
+        let table = OperatorPanelPresentation.wakesTable(.read(doc), now: now)
+        XCTAssertEqual(OperatorWakeFilter.problems.label, "Attention")
+        let attentionRows = table.rows.filter { OperatorWakeFilter.problems.includes($0) }
+        XCTAssertEqual(attentionRows.count, 1)
+        XCTAssertEqual(attentionRows.first?.state.tone, .bad)
+    }
 }
 
 /// Holds a read until the test opens the gate.
