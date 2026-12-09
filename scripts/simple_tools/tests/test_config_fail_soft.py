@@ -74,14 +74,17 @@ class FailSoftConfig(unittest.TestCase):
             self.assertFalse(cfg.own_cross_chat_wakes, "a malformed value falls back to the off default")
             self.assertIn("daemon.own_cross_chat_wakes must be true or false", cfg.errors)
 
-    def test_the_shipped_server_config_leaves_own_cross_chat_wakes_off(self) -> None:
-        # The key is turned on by hand on the live volume, after the wake router that picks by the
-        # letter alone is deployed;  the sample that seeds a fresh volume never turns it on.
+    def test_the_shipped_server_config_turns_own_cross_chat_wakes_on(self) -> None:
+        # Since Wed, Dec 9, 2026 the one wake router runs main, which reads `sender_letter` and
+        # picks by the letter alone, and the live volume has the key on.  The sample that seeds a
+        # fresh volume turns it on too, so losing the volume never turns the feature off unseen.
+        # A listener paired with a router older than AFC-949 must turn it off (listener doc, 5).
         from pathlib import Path
 
         sample = Path(C.__file__).parent / "server" / "listener.toml"
         cfg = C.from_dict(tomllib.loads(sample.read_text(encoding="utf-8")))
-        self.assertFalse(cfg.own_cross_chat_wakes)
+        self.assertTrue(cfg.own_cross_chat_wakes)
+        self.assertEqual(cfg.errors, [])
 
 
     def assertDowngraded(self, cfg: C.Config) -> C.SeatConfig:

@@ -42,6 +42,7 @@ instance = "server"
 owner_user_id = 0                 # pinned by `simple-chat daemon init`, never derived at runtime
 eligible_user_ids = []            # optional extra pins:  every fleet bot is eligible at runtime (owner 2026-10-09)
 wake_all_senders = false          # true: a tag from any sender but the seat itself and the owner account on a non-human client wakes the seat (incoming-webhook integrations are still dropped by route(), they are not bot or human senders)
+own_cross_chat_wakes = true       # one chat's lettered tag of a sibling chat of the same seat wakes it (AFC-949);  on in the live volume since Dec 9, 2026, after the wake router moved to main
 owner_clients = ["website", "ZulipMobile", "ZulipFlutter", "ZulipElectron", "ZulipDesktop"]
 stale_after_minutes = 120
 coalesce_seconds = 20
