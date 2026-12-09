@@ -1069,7 +1069,9 @@ def letter_address_of(payload: Mapping[str, Any], mention: str) -> tuple[str, in
     # mention item in form 2's list reads those or the seat tag.  One alternation, so the order of
     # the text still decides which pair comes first.
     loud = "(?:" + "|".join(re.escape(n) for n in dict.fromkeys((mention, zulip_name)) if n) + ")"
-    mentioned = "(?:" + "|".join(known_names + ([re.escape(zulip_name)] if zulip_name else [])) + ")"
+    mentioned = (
+        "(?:" + "|".join(known_names + ([re.escape(zulip_name)] if zulip_name else [])) + ")"
+    )
     again = r"(?:%s[ \t]+)?" % names
     plain_known = [
         re.escape(name)
