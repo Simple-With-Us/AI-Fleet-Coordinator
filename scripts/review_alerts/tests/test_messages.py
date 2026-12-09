@@ -2,9 +2,10 @@
 
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from review_alerts import events, messages, wakes
+from review_alerts import events, messages, service, wakes
 from review_alerts.tests import test_review_alerts as fixtures
 
 
@@ -316,9 +317,10 @@ class MessageDelivery(unittest.TestCase):
             (dict(streams=[dict(stream, is_archived=True)]), "stream-not-subscribed"),
             (dict(streams=[stream, stream]), "stream-ambiguous"),
             (dict(streams=[dict(stream, subscribers=None)]), "subscribers-unavailable"),
-            (dict(streams=[dict(stream, subscribers=[999])]), "bot-not-subscribed"),
-            (dict(bots=[]), "bot-not-found"),
-            (dict(bots=[bot, bot]), "bot-ambiguous"),
+            # The bot checks name the origin seat that was looked up (fixture seat CLAUDE).
+            (dict(streams=[dict(stream, subscribers=[999])]), "bot-not-subscribed:CLAUDE"),
+            (dict(bots=[]), "bot-not-found:CLAUDE"),
+            (dict(bots=[bot, bot]), "bot-ambiguous:CLAUDE"),
         ]
         for changes, expected in cases:
             with self.subTest(changes=changes):
@@ -453,7 +455,85 @@ class MessageDelivery(unittest.TestCase):
     def test_a_cycle_with_nothing_pending_still_reports_the_counter(self):
         with tempfile.TemporaryDirectory() as d:
             svc, router = self.runner(d, mock.Mock(return_value=321))
-            self.assertEqual(svc.cycle()["message_pending"], 0)
+            counts = svc.cycle()
+            self.assertEqual(counts["message_pending"], 0)
+            self.assertEqual(counts["message_expired"], 0)
+
+    def test_the_origin_seat_is_named_when_no_bot_matches_it(self):
+        """A raw relay slug used as a seat looks like any other missing bot unless the seat is
+        in the reason (AFC-971)."""
+        origin, client, resolve = self.destination_fixture(bots=[])
+        origin = dict(origin, seat="SWU-MINIMAX")
+        with self.assertRaises(messages.MessageDestinationUnresolved) as caught:
+            messages.OperatorMessages(mock.Mock(), resolve).post(
+                {"_review_origin": origin}, {}, ""
+            )
+        self.assertEqual(caught.exception.code, "bot-not-found:SWU-MINIMAX")
+        long_origin = dict(origin, seat="X" * 60)
+        origin, client, resolve = self.destination_fixture(bots=[])
+        with self.assertRaises(messages.MessageDestinationUnresolved) as caught:
+            messages.OperatorMessages(mock.Mock(), resolve).post(
+                {"_review_origin": long_origin}, {}, ""
+            )
+        self.assertEqual(caught.exception.code, "bot-not-found:" + "X" * 40)
+
+    def _pending_service(self, directory):
+        poster = mock.Mock(side_effect=messages.MessageDestinationUnresolved("bot-not-found:ZZ"))
+        svc, router = self.runner(directory, poster)
+        svc.cycle()
+        (pending,) = svc.store.pending()
+        self.assertEqual(pending["status"], "message-pending")
+        return svc, router, poster, pending
+
+    def test_a_message_pending_for_over_a_day_expires_and_is_never_posted(self):
+        """AFC-971:  322 events had waited up to ten days.  Once the cause is fixed they must
+        not all post at once into every agent chat."""
+        with tempfile.TemporaryDirectory() as d:
+            svc, router, poster, pending = self._pending_service(d)
+            posted_before = poster.call_count
+            real_clock = svc.clock
+            svc.clock = lambda: real_clock() + service.MESSAGE_PENDING_MAX_AGE_S + 60
+            poster.side_effect = None
+            poster.return_value = 321  # the destination now resolves:  still must not post
+            counts = svc.cycle()
+            self.assertEqual(counts["message_expired"], 1)
+            self.assertGreaterEqual(counts["held"], 1)
+            self.assertEqual(poster.call_count, posted_before)
+            self.assertEqual(router.submitted, [])
+            row = svc.store.get(
+                pending["repo"], pending["number"], pending["kind"], pending["event_id"]
+            )
+            self.assertEqual(row["status"], "held")
+            self.assertEqual(row["reason"], "message-pending-expired")
+            self.assertEqual(svc.store.pending(), [])
+            held = svc.status_snapshot()["held"]
+            self.assertEqual([h["reason"] for h in held], ["message-pending-expired"])
+            # Nothing more happens on later cycles.
+            counts = svc.cycle()
+            self.assertEqual(counts["message_expired"], 0)
+            self.assertEqual(poster.call_count, posted_before)
+            self.assertEqual(router.submitted, [])
+
+    def test_a_message_pending_under_a_day_is_still_retried(self):
+        with tempfile.TemporaryDirectory() as d:
+            svc, router, poster, pending = self._pending_service(d)
+            real_clock = svc.clock
+            svc.clock = lambda: real_clock() + service.MESSAGE_PENDING_MAX_AGE_S - 3600
+            poster.side_effect = None
+            poster.return_value = 321
+            counts = svc.cycle()
+            self.assertEqual(counts["message_expired"], 0)
+            self.assertEqual(router.submitted[0]["message_id"], 321)
+
+    def test_an_expired_row_whose_pr_left_the_census_is_closed_too(self):
+        with tempfile.TemporaryDirectory() as d:
+            svc, router, poster, pending = self._pending_service(d)
+            Path(svc.owners_path).write_text("", encoding="utf-8")
+            real_clock = svc.clock
+            svc.clock = lambda: real_clock() + service.MESSAGE_PENDING_MAX_AGE_S + 60
+            counts = svc.cycle()
+            self.assertEqual(counts["message_expired"], 1)
+            self.assertEqual(svc.store.pending(), [])
 
     def test_only_independently_bound_origin_reaches_destination_resolver(self):
         with tempfile.TemporaryDirectory() as d:
