@@ -510,8 +510,18 @@ def resolve_mesh_host(
         return endpoint.host
 
     # The environment names a loopback address or nothing usable: the inventory answers.
+    # The URLs leave the environment for this read, so a loopback one does not answer the
+    # inventory read either: the inventory is what the mesh host comes from.
     inventory_env = {
-        key: value for key, value in environ.items() if key not in (ENV_QDRANT_URL, ENV_TEI_URL)
+        key: value
+        for key, value in environ.items()
+        if key
+        not in (
+            ENV_QDRANT_URL,
+            ENV_TEI_URL,
+            ENV_QDRANT_URL_FALLBACK,
+            ENV_TEI_URL_FALLBACK,
+        )
     }
     try:
         from_inventory = resolve_endpoint(

@@ -76,6 +76,34 @@ PYTHON="${PYTHON:-python3}"
 # deployment inventory carries the host.
 # Resolve the forward target once per process and keep it in TUNNEL_TARGET, so a retry
 # loop and the supervisor's polls do not read the deployment inventory again every time.
+# A resolver that hangs must not block `up` or the supervisor.  The wrapper gives a timeout
+# its own status (124) and a missing interpreter another (127), and it passes the resolver's
+# own status through.
+resolve_mesh_host() {
+  "$PYTHON" - "$RESOLVER" "${RECALL_TUNNEL_RESOLVE_TIMEOUT:-30}" <<'PY'
+import subprocess
+import sys
+
+path, timeout = sys.argv[1], float(sys.argv[2])
+try:
+    proc = subprocess.run(
+        [sys.executable, path, "--mesh-host"],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+except subprocess.TimeoutExpired:
+    sys.stderr.write("recall-tunnel: the endpoint resolver timed out after %gs\n" % timeout)
+    raise SystemExit(124)
+except OSError as exc:
+    sys.stderr.write("recall-tunnel: the endpoint resolver could not run: %s\n" % exc)
+    raise SystemExit(127)
+sys.stdout.write(proc.stdout)
+sys.stderr.write(proc.stderr)
+raise SystemExit(proc.returncode)
+PY
+}
+
 resolve_target() {
   if [ -n "$TUNNEL_TARGET" ]; then
     return 0
@@ -84,8 +112,23 @@ resolve_target() {
     echo "recall-tunnel: the endpoint resolver is missing: $RESOLVER" >&2
     return 1
   fi
-  local host
-  host="$("$PYTHON" "$RESOLVER" --mesh-host)" || return 1
+  local host status=0
+  host="$(resolve_mesh_host)" || status=$?
+  case "$status" in
+    0) ;;
+    124)
+      echo "recall-tunnel: the endpoint resolver timed out" >&2
+      return 1
+      ;;
+    127)
+      echo "recall-tunnel: the endpoint resolver could not run" >&2
+      return 1
+      ;;
+    *)
+      echo "recall-tunnel: the endpoint is not available (the resolver exited $status)" >&2
+      return 1
+      ;;
+  esac
   TUNNEL_TARGET="$host"
   return 0
 }

@@ -9,7 +9,7 @@
 #      for the ingest routine; if Oracle stops running it, this row pages.
 set -uo pipefail
 
-CONTAINER="${QDRANT_CONTAINER:-qdrant-ookh0qmlgrbxlwbbe6lolx6g}"
+CONTAINER="${QDRANT_CONTAINER:-}"
 # The Qdrant endpoint is private deployment inventory and is not committed here: it is
 # resolved on this box at run time (QDRANT_API, else the published container port, else this
 # box's own mesh address), and a missing value is a named failure, never a wrong default.
@@ -17,6 +17,27 @@ API="${QDRANT_API:-}"
 ROOT="${QDRANT_BACKUP_ROOT:-/data/backups/qdrant}"
 MAX_SNAPSHOT_HOURS="${MAX_SNAPSHOT_HOURS:-36}"
 MAX_INGEST_HOURS="${MAX_INGEST_HOURS:-30}"
+
+
+# The Qdrant container's name is private deployment inventory and is not committed here.
+# It is resolved on this box at run time: QDRANT_CONTAINER wins, else the running
+# container whose image is the Qdrant service is found.  Nothing is guessed: when neither
+# source carries it, the caller gets a named error instead of a wrong container.
+qdrant_container() {
+  if [ -n "$CONTAINER" ]; then
+    printf '%s' "$CONTAINER"
+    return 0
+  fi
+  local found
+  found="$(docker ps --format '{{.Names}} {{.Image}}' 2>/dev/null | grep -i qdrant | head -1 | cut -d' ' -f1)" || found=""
+  if [ -n "$found" ]; then
+    CONTAINER="$found"
+    printf '%s' "$CONTAINER"
+    return 0
+  fi
+  echo "fleet-qdrant-health: the Qdrant container is not available: set QDRANT_CONTAINER in the environment, or run this on the host that runs the Qdrant service" >&2
+  return 1
+}
 
 # This box's own mesh address, read from Tailscale; empty when Tailscale is not installed.
 box_mesh_host() {
@@ -70,7 +91,11 @@ for coll in socratic-trade fleet-agents; do
   fi
 done
 
-KEY="$(docker inspect "$CONTAINER" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
+CONTAINER_NAME="$(qdrant_container)" || {
+  echo "FAIL qdrant_container unresolved"
+  exit 1
+}
+KEY="$(docker inspect "$CONTAINER_NAME" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
        | sed -n 's/^QDRANT__SERVICE__API_KEY=//p' | head -1)"
 if [ -z "$KEY" ]; then
   echo "FAIL qdrant_ingest_sentinel no_api_key"

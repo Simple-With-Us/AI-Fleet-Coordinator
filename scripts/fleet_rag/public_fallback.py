@@ -67,6 +67,7 @@ import os
 import re
 import socket
 import subprocess
+import threading
 import sys
 import urllib.parse
 from collections.abc import Callable
@@ -250,6 +251,8 @@ def tailscale_believed_down(status_text: str | None) -> bool:
 # Tailscale's own name for a host on the tailnet.  A mesh host is often written as a
 # MagicDNS name, and the routing table answers about an address and not about a name.
 MAGICDNS_SUFFIX = ".ts.net"
+# How long a name resolution may hold up the route check, in seconds.
+RESOLVE_TIMEOUT = 2.0
 
 
 def _mesh_ipv4(host: str) -> str:
@@ -267,11 +270,31 @@ def _mesh_ipv4(host: str) -> str:
         pass
     if not host.lower().endswith(MAGICDNS_SUFFIX):
         return ""
-    try:
-        infos = socket.getaddrinfo(host, None, socket.AF_INET)
-    except (OSError, UnicodeError):
-        return ""
-    return str(infos[0][4][0]) if infos else ""
+    return _resolve_ipv4(host)
+
+
+def _resolve_ipv4(host: str, timeout: float = RESOLVE_TIMEOUT) -> str:
+    """Resolve a name to an IPv4 address without holding up the caller for long.
+
+    The system resolver is asked in a thread, so a slow or hung lookup cannot stall a
+    recall request: the check simply has no subject and stays at the unknown it already
+    reports.  The thread is a daemon, so a lookup that is still running never keeps the
+    process alive.
+    """
+    found: list[str] = []
+
+    def worker() -> None:
+        try:
+            infos = socket.getaddrinfo(host, None, socket.AF_INET)
+        except (OSError, UnicodeError):
+            return
+        if infos:
+            found.append(str(infos[0][4][0]))
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    thread.join(timeout)
+    return found[0] if found else ""
 
 
 def _resolved_mesh_host() -> str:

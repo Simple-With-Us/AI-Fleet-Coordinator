@@ -11,7 +11,7 @@
 # is only a rename when both sides share a filesystem; see qdrant_move_snapshot (OPS-1154).
 set -euo pipefail
 
-CONTAINER="${QDRANT_CONTAINER:-qdrant-ookh0qmlgrbxlwbbe6lolx6g}"
+CONTAINER="${QDRANT_CONTAINER:-}"
 VOLUME="${QDRANT_VOLUME:-/var/lib/docker/volumes/ookh0qmlgrbxlwbbe6lolx6g_qdrant-storage/_data}"
 # The Qdrant endpoint is private deployment inventory and is not committed here: it is
 # resolved on this box at run time (QDRANT_API, else the published container port, else this
@@ -26,6 +26,27 @@ declare -A DEST=(
   ["fleet-agents"]="b2:jays-fleet-shared-eu/hetzner/qdrant/fleet-agents"
 )
 
+
+
+# The Qdrant container's name is private deployment inventory and is not committed here.
+# It is resolved on this box at run time: QDRANT_CONTAINER wins, else the running
+# container whose image is the Qdrant service is found.  Nothing is guessed: when neither
+# source carries it, the caller gets a named error instead of a wrong container.
+qdrant_container() {
+  if [ -n "$CONTAINER" ]; then
+    printf '%s' "$CONTAINER"
+    return 0
+  fi
+  local found
+  found="$(docker ps --format '{{.Names}} {{.Image}}' 2>/dev/null | grep -i qdrant | head -1 | cut -d' ' -f1)" || found=""
+  if [ -n "$found" ]; then
+    CONTAINER="$found"
+    printf '%s' "$CONTAINER"
+    return 0
+  fi
+  echo "fleet-qdrant-snapshot: the Qdrant container is not available: set QDRANT_CONTAINER in the environment, or run this on the host that runs the Qdrant service" >&2
+  return 1
+}
 
 # This box's own mesh address, read from Tailscale; empty when Tailscale is not installed.
 box_mesh_host() {
@@ -110,7 +131,11 @@ LOG="$LOGDIR/qdrant-${STAMP}.log"
 exec > >(tee -a "$LOG") 2>&1
 echo "[qdrant-snapshot] start $(qdrant_ct_label "$STAMP")"
 
-KEY="$(docker inspect "$CONTAINER" --format '{{range .Config.Env}}{{println .}}{{end}}' \
+CONTAINER_NAME="$(qdrant_container)" || {
+  echo "[qdrant-snapshot] FAIL the Qdrant container is not available"
+  exit 1
+}
+KEY="$(docker inspect "$CONTAINER_NAME" --format '{{range .Config.Env}}{{println .}}{{end}}' \
        | sed -n 's/^QDRANT__SERVICE__API_KEY=//p' | head -1)"
 if [ -z "$KEY" ]; then
   echo "[qdrant-snapshot] FAIL cannot read API key from container env"
