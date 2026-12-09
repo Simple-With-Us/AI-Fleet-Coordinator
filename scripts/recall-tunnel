@@ -16,10 +16,15 @@
 #                         RECALL_HTTP_RETRIES / RECALL_HTTP_BACKOFF_MAX -- nothing else on
 #                         stdout, so `eval "$(recall-tunnel env)"` is safe
 #
-# The tunnel forwards:
-#   127.0.0.1:16333 -> 100.69.77.26:6333   (Qdrant)
-#   127.0.0.1:18081 -> 100.69.77.26:8081   (TEI embed)
-#   127.0.0.1:18082 -> 100.69.77.26:8082   (TEI rerank)
+# The tunnel forwards the three fleet-recall service ports of the box to this Mac:
+#   127.0.0.1:16333 -> <qdrant host>:6333   (Qdrant)
+#   127.0.0.1:18081 -> <tei host>:8081      (TEI embed)
+#   127.0.0.1:18082 -> <tei host>:8082      (TEI rerank)
+#
+# The mesh host those forwards target is private deployment inventory, so it is not
+# committed here: it is resolved at run time by fleet_rag/deploy_endpoint.py, which reads
+# the operator environment (RECALL_QDRANT_URL / RECALL_TEI_URL) or the local deployment
+# inventory, and fails with a named error when neither carries it.
 #
 # `up` retries the SSH connect: on this network a transparent TCP proxy makes a dead port
 # "succeed" fast while ping RTT runs 330-680ms, and about half of fresh SSH attempts fail
@@ -57,9 +62,83 @@ SUP_PID_FILE="${SOCK}.supervisor.pid"
 SUP_STOP_FILE="${SOCK}.supervisor.stop"
 SUP_LOG="${SOCK}.supervisor.log"
 SUP_LOCK_DIR="${SUP_PID_FILE}.lock"   # mkdir-based lock serializing start_supervisor()
+TUNNEL_TARGET=""                  # the resolved mesh host, kept for the life of the process
+
+# The endpoint reader is the one fleet_rag.deploy_endpoint module: it sits in scripts/fleet_rag/
+# in the repo and in fleet_rag/ next to this script in an install.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RESOLVER="$SCRIPT_DIR/fleet_rag/deploy_endpoint.py"
+PYTHON="${PYTHON:-python3}"
+
+# The mesh host the forwards target, resolved at run time.  The resolver skips a loopback
+# address, because an environment that points at this tunnel names the tunnel and not the box
+# behind it.  Fails with a named error when neither the operator environment nor the local
+# deployment inventory carries the host.
+# Resolve the forward target once per process and keep it in TUNNEL_TARGET, so a retry
+# loop and the supervisor's polls do not read the deployment inventory again every time.
+# A resolver that hangs must not block `up` or the supervisor.  The wrapper gives a timeout
+# its own status (124) and a missing interpreter another (127), and it passes the resolver's
+# own status through.
+resolve_mesh_host() {
+  "$PYTHON" - "$RESOLVER" "${RECALL_TUNNEL_RESOLVE_TIMEOUT:-30}" <<'PY'
+import subprocess
+import sys
+
+path, timeout = sys.argv[1], float(sys.argv[2])
+try:
+    proc = subprocess.run(
+        [sys.executable, path, "--mesh-host"],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+except subprocess.TimeoutExpired:
+    sys.stderr.write("recall-tunnel: the endpoint resolver timed out after %gs\n" % timeout)
+    raise SystemExit(124)
+except OSError as exc:
+    sys.stderr.write("recall-tunnel: the endpoint resolver could not run: %s\n" % exc)
+    raise SystemExit(127)
+sys.stdout.write(proc.stdout)
+sys.stderr.write(proc.stderr)
+raise SystemExit(proc.returncode)
+PY
+}
+
+resolve_target() {
+  if [ -n "$TUNNEL_TARGET" ]; then
+    return 0
+  fi
+  if [ ! -f "$RESOLVER" ]; then
+    echo "recall-tunnel: the endpoint resolver is missing: $RESOLVER" >&2
+    return 1
+  fi
+  local host status=0
+  host="$(resolve_mesh_host)" || status=$?
+  case "$status" in
+    0) ;;
+    124)
+      echo "recall-tunnel: the endpoint resolver timed out" >&2
+      return 1
+      ;;
+    127)
+      echo "recall-tunnel: the endpoint resolver could not run" >&2
+      return 1
+      ;;
+    *)
+      echo "recall-tunnel: the endpoint is not available (the resolver exited $status)" >&2
+      return 1
+      ;;
+  esac
+  TUNNEL_TARGET="$host"
+  return 0
+}
 
 usage() {
-  sed -n '2,38p' "$0"
+  # The header comment runs from line 2 to the line before the first code line, so the
+  # printed help stays right however long the header grows.
+  local end
+  end="$(grep -n '^set -euo pipefail$' "$0" | head -1 | cut -d: -f1)"
+  sed -n "2,$((end - 1))p" "$0"
 }
 
 master_alive() {
@@ -87,11 +166,13 @@ open_tunnel() {
   if master_alive; then
     return 0
   fi
+  resolve_target || return 1
+  local target="$TUNNEL_TARGET"
   local attempts="${RECALL_TUNNEL_ATTEMPTS:-5}" retry_sleep="${RECALL_TUNNEL_RETRY_SLEEP:-60}" attempt
   for ((attempt = 1; attempt <= attempts; attempt++)); do
     if ssh -f -N -M -S "$SOCK" -o ExitOnForwardFailure=yes -o ConnectTimeout=60 \
          -o ServerAliveInterval=15 -o ServerAliveCountMax=8 -o BatchMode=yes \
-         -L 16333:100.69.77.26:6333 -L 18081:100.69.77.26:8081 -L 18082:100.69.77.26:8082 "$HOST" \
+         -L 16333:"$target":6333 -L 18081:"$target":8081 -L 18082:"$target":8082 "$HOST" \
        || master_alive; then
       return 0
     fi

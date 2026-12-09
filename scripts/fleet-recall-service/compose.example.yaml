@@ -18,9 +18,17 @@
 # RECALL_API_TOKEN configuration still refuses startup if absent.  No token value lives here.
 #
 # Network reality check (2026-09-02, from a python:3.12-slim container on the `coolify` network):
-# http://100.69.77.26:6333/healthz -> 200 and http://100.69.77.26:8081/health -> 200.  The docker0
-# gateway (10.0.1.1) and host.docker.internal do NOT reach them, and qdrant / tei live on their own
-# per-service networks, so the host Tailscale address is the working default below.
+# the host's mesh address reached the Qdrant health endpoint and the TEI health endpoint with 200.
+# The docker0 gateway (10.0.1.1) and host.docker.internal do NOT reach them, and qdrant / tei live
+# on their own per-service networks, so the host mesh address is the working target below.
+#
+# QDRANT_URL and TEI_URL are private deployment inventory and are not committed here.  Infisical
+# is their source of truth (INFISICAL.md at the repo root) and the service loads them from there
+# at startup, so the compose file does not require them in the resource environment; set them
+# there only for a deployment that does not read them from Infisical.
+# `python3 scripts/fleet_rag/deploy_endpoint.py` prints the endpoints the operator's own host uses.
+# With neither source carrying them the service logs `settings MISSING: QDRANT_URL` and its tools
+# answer with a named error, never with a wrong address.
 services:
   recall-api:
     image: python:3.15-slim
@@ -60,11 +68,11 @@ services:
       # and the service still starts (contributions then carry "gitleaks-unavailable").
       - GITLEAKS_VERSION=${GITLEAKS_VERSION:-8.30.1}
       - PORT=8080
-      - QDRANT_URL=${QDRANT_URL:-http://100.69.77.26:6333}
+      - QDRANT_URL=${QDRANT_URL:-}
       - QDRANT_API_KEY=${QDRANT_API_KEY}
       - QDRANT_READONLY_API_KEY=${QDRANT_READONLY_API_KEY}
       - QDRANT_FLEET_COLLECTION=${QDRANT_FLEET_COLLECTION:-fleet-agents}
-      - TEI_URL=${TEI_URL:-http://100.69.77.26:8081}
+      - TEI_URL=${TEI_URL:-}
       - TEI_API_KEY=${TEI_API_KEY}
       - TEI_EMBED_MODEL=${TEI_EMBED_MODEL:-BAAI/bge-m3}
       # Optional cross-encoder rerank (Coolify service tei-reranker).  Without these the

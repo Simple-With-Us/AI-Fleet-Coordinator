@@ -80,11 +80,11 @@ Configuration is **Infisical-first** (see `INFISICAL.md` at the repo root): when
 | `INFISICAL_WRITE_TOKEN` | no | separate write-capable service token for admin settings updates |
 | `RECALL_ADMIN_TOKEN` | for admin routes | bearer for `GET`/`POST` `/admin/settings` and `POST` `/admin/reload-settings`; the admin surface answers 403 until it is set |
 | `RECALL_OWNER_TOKEN` | for OWNER recall mutations | distinct bearer proving the owner identity for `recall_correct` / `recall_retract`; those calls answer 403 until it is set |
-| `QDRANT_URL` | yes | `http://100.69.77.26:6333` from a container on the box (see *Network*) |
+| `QDRANT_URL` | yes | the Qdrant endpoint of the box, reached from a container on the box (see *Network*); private deployment inventory, so it is set from the operator environment or the local deployment inventory and is never committed here |
 | `QDRANT_API_KEY` | yes | write key, used only by the three mutation tools |
 | `QDRANT_READONLY_API_KEY` | no | used for every read when present |
 | `QDRANT_FLEET_COLLECTION` | yes | `fleet-agents` |
-| `TEI_URL` | yes | `http://100.69.77.26:8081` |
+| `TEI_URL` | yes | the TEI endpoint of the box; private deployment inventory, set the same way as `QDRANT_URL` |
 | `TEI_API_KEY` | yes | |
 | `TEI_EMBED_MODEL` | no | informational |
 | `PORT` / `HOST` | no | default `8080` / `0.0.0.0` |
@@ -103,6 +103,18 @@ Configuration is **Infisical-first** (see `INFISICAL.md` at the repo root): when
 | `RECALL_GITLEAKS_SKIP` | no | `1` skips the gitleaks step entirely |
 
 Logs go to stdout as `time method path status`; no bodies, headers, query strings, or tokens.
+
+## Backend Endpoints
+
+`QDRANT_URL` and `TEI_URL` point at the Qdrant and TEI services of the box.  Their mesh address is private deployment inventory, so this repository does not carry it: Infisical owns both values (see `INFISICAL.md` at the repo root) and the service loads them from there at startup, while every other consumer resolves them at run time.  With neither source carrying them the service logs `settings MISSING: QDRANT_URL` and its tools answer with a named error, never with a wrong address.
+
+One reader resolves them, `scripts/fleet_rag/deploy_endpoint.py`, from the operator environment first (`RECALL_QDRANT_URL` and `RECALL_TEI_URL`) and from the local deployment inventory second (`RECALL_DEPLOY_INVENTORY`, else the operator's own inventory file).  When neither source carries the value, it raises a named error that names the value it could not find, so a missing endpoint is never a wrong default.
+
+```bash
+python3 scripts/fleet_rag/deploy_endpoint.py
+```
+
+The Mac-side consumers use the same reader: `scripts/fleet_rag/public_fallback.py` resolves the host it asks the routing table about, and `scripts/recall-tunnel` resolves the host its local forwards target.  The two box scripts under `scripts/hetzner/` resolve the endpoint on the box itself, from `QDRANT_API`, else the published container port, else the box's own mesh address.
 
 ## Files
 
@@ -124,6 +136,10 @@ Logs go to stdout as `time method path status`; no bodies, headers, query string
 - `deploy_target.py` — resolves the Coolify project id and the server id from the operator
   environment or the local deployment inventory, and fails with a named error naming the
   missing value; prints them with `python3 scripts/fleet-recall-service/deploy_target.py`
+- `../fleet_rag/deploy_endpoint.py` — resolves the Qdrant and TEI endpoints from the operator
+  environment (`RECALL_QDRANT_URL`, `RECALL_TEI_URL`) or the local deployment inventory, and
+  fails with a named error naming the missing value; prints them with
+  `python3 scripts/fleet_rag/deploy_endpoint.py`
 - `Dockerfile` — COPY-based image for anyone who prefers a build (`docker build -f
   scripts/fleet-recall-service/Dockerfile scripts`), a `RUN` step that installs gitleaks via the
   same bootstrap code (build args `GITLEAKS_VERSION`, `RECALL_GITLEAKS_REQUIRED=1`), non-root
@@ -151,15 +167,13 @@ From a `python:3.12-slim` container on the `coolify` docker network:
 
 | Target | Result |
 |---|---|
-| `http://100.69.77.26:6333/healthz` (host Tailscale address, Qdrant) | **200** |
-| `http://100.69.77.26:8081/health` (host Tailscale address, TEI) | **200** |
+| the host mesh address on port 6333 (`/healthz`, Qdrant) | **200** |
+| the host mesh address on port 8081 (`/health`, TEI) | **200** |
 | `http://10.0.1.1:6333/healthz` (docker0 gateway) | connection refused |
 | `http://host.docker.internal:6333/healthz` | no such host |
 | `qdrant` / `tei` container DNS names | not on the `coolify` network (each Coolify service has its own network `ookh0qml…` / `cday9viy…`) |
 
-So the compose file defaults `QDRANT_URL` and `TEI_URL` to the Tailscale address, the same
-values every Mac client already uses.  If the host ever loses Tailscale, the fallback is to
-attach `recall-api` to the two service networks and use the `qdrant` / `tei` aliases.
+So the compose file takes `QDRANT_URL` and `TEI_URL` from the operator environment, which carries the same endpoints every Mac client already uses.  If the host ever loses Tailscale, the fallback is to attach `recall-api` to the two service networks and use the `qdrant` / `tei` aliases.
 
 ## Deploy on Coolify (orchestrator applies; nothing here is automated)
 

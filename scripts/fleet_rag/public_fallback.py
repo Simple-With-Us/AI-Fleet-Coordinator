@@ -65,13 +65,20 @@ from __future__ import annotations
 import ipaddress
 import os
 import re
+import socket
 import subprocess
+import threading
 import sys
 import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
 from . import __version__, core, recall_api
+
+try:
+    from . import deploy_endpoint
+except ImportError:  # a stale install that predates the endpoint reader
+    deploy_endpoint = None
 from .core import FleetRagError
 from .credential_gate import require_safe_fields
 
@@ -88,9 +95,13 @@ LOCAL_MUTATION_ENV = "FLEET_RECALL_LOCAL_MUTATIONS"
 # non-"utun" interface is positive evidence the private hop is gone, not silence to read as
 # "assume up".
 TAILSCALE_CGNAT = ipaddress.ip_network("100.64.0.0/10")
-# The private Qdrant host documented in docs/RAG-FLEET-INFRA.md, used only as a fallback when
-# QDRANT_URL is not set in the environment (e.g. before recall_api.load_config() has run).
-DEFAULT_QDRANT_URL = "http://100.69.77.26:6333"
+# The mesh host of the Qdrant service is private deployment inventory and is not committed
+# here.  It is resolved at run time by fleet_rag.deploy_endpoint, which reads the operator
+# environment (RECALL_QDRANT_URL / RECALL_TEI_URL) or the local deployment inventory and
+# raises a named error naming the missing value when neither carries it.  When the host is
+# unknown the route check below has no subject to ask about, and it reports the unknown
+# instead of guessing an address: a synthetic one would not follow the per-peer routes
+# Tailscale installs, so it would call a reachable endpoint unreachable.
 ROUTE_BIN = "/sbin/route"
 ROUTE_TIMEOUT = 2.0
 
@@ -237,10 +248,93 @@ def tailscale_believed_down(status_text: str | None) -> bool:
     return False
 
 
+# Tailscale's own name for a host on the tailnet.  A mesh host is often written as a
+# MagicDNS name, and the routing table answers about an address and not about a name.
+MAGICDNS_SUFFIX = ".ts.net"
+# How long a name resolution may hold up the route check, in seconds.
+RESOLVE_TIMEOUT = 2.0
+
+
+def _mesh_ipv4(host: str) -> str:
+    """The IPv4 address of a host, when it has one.
+
+    A literal is returned as it is.  A MagicDNS name is resolved through the system
+    resolver, because the routing table answers about an address.  The lookup resolves a
+    name and never calls the service; a name that does not resolve leaves the check with
+    no subject, which is the unknown the caller already treats as "assume up".
+    """
+    try:
+        ipaddress.ip_address(host)
+        return host
+    except ValueError:
+        pass
+    if not host.lower().endswith(MAGICDNS_SUFFIX):
+        return ""
+    return _resolve_ipv4(host)
+
+
+# One lookup at a time per host, and its answer kept: a lookup that never comes back
+# cannot pile up threads, and a repeated check re-uses the answer.
+_RESOLVE_LOCK = threading.Lock()
+_RESOLVE_THREADS: dict[str, threading.Thread] = {}
+_RESOLVE_RESULTS: dict[str, list[str]] = {}
+
+
+def _resolve_ipv4(host: str, timeout: float = RESOLVE_TIMEOUT) -> str:
+    """Resolve a name to an IPv4 address without holding up the caller for long.
+
+    The system resolver is asked in a thread, so a slow or hung lookup cannot stall a
+    recall request: the check simply has no subject and stays at the unknown it already
+    reports.  One lookup runs per host at a time, so repeated checks cannot pile up
+    threads either, and the thread is a daemon, so a lookup that is still running never
+    keeps the process alive.
+    """
+    with _RESOLVE_LOCK:
+        thread = _RESOLVE_THREADS.get(host)
+        if thread is None or not thread.is_alive():
+            thread = threading.Thread(target=_resolve_worker, args=(host,), daemon=True)
+            _RESOLVE_THREADS[host] = thread
+            thread.start()
+    thread.join(timeout)
+    with _RESOLVE_LOCK:
+        found = _RESOLVE_RESULTS.get(host)
+    return found[0] if found and found[0] else ""
+
+
+def _resolve_worker(host: str) -> None:
+    """Ask the system resolver for an IPv4 address and keep the answer."""
+    try:
+        infos = socket.getaddrinfo(host, None, socket.AF_INET)
+    except (OSError, UnicodeError):
+        infos = []
+    answer = [str(infos[0][4][0])] if infos else []
+    with _RESOLVE_LOCK:
+        _RESOLVE_RESULTS[host] = answer
+
+
+def _resolved_mesh_host() -> str:
+    """The private Qdrant host, resolved from the operator environment or the local deployment
+    inventory.  Empty when neither source carries it, or when the reader is not installed."""
+    if deploy_endpoint is None:
+        return ""
+    try:
+        return deploy_endpoint.resolve_endpoint().host
+    except (deploy_endpoint.DeployEndpointError, deploy_endpoint.DeployEndpointInventoryError):
+        return ""
+
+
 def _qdrant_url_for_route_check() -> str:
-    """QDRANT_URL from the environment, or the documented default private host -- only used to
-    pick which host to ask the routing table about, never to make a network call itself."""
-    return os.environ.get("QDRANT_URL", "").strip() or DEFAULT_QDRANT_URL
+    """QDRANT_URL from the environment, else the resolved private host -- only used to pick which
+    host to ask the routing table about, never to make a network call itself.  Empty when
+    neither source carries the host, and an empty subject is an unknown, not a bypass."""
+    configured = os.environ.get("QDRANT_URL", "").strip()
+    if configured:
+        return configured
+    host = _resolved_mesh_host()
+    if not host:
+        return ""
+    port = deploy_endpoint.QDRANT_PORT if deploy_endpoint is not None else 6333
+    return "http://%s:%d" % (host, port)
 
 
 def private_route_bypasses_tailscale(
@@ -261,16 +355,16 @@ def private_route_bypasses_tailscale(
     Returns True only when ALL of:
       - `sys.platform == "darwin"` (this signal is macOS-specific; every other platform, CI
         included, returns False unconditionally -- unchanged behavior there)
-      - the configured (or documented-default) `QDRANT_URL` host is an IPv4 literal inside
+      - the configured or resolved `QDRANT_URL` host is an IPv4 literal inside
         Tailscale's CGNAT range (`TAILSCALE_CGNAT`, 100.64.0.0/10) -- an operator's `Run your
         own` deployment on a normal host is never treated as Tailscale-routed
       - `route -n get <ip>` (via `run`, injectable, defaults to `subprocess.run`) completes
         within `ROUTE_TIMEOUT` and its output parses an `interface:` line
       - that interface does NOT start with `"utun"` (Tailscale's interface family on macOS)
 
-    Everything else -- a non-Darwin platform, a non-CGNAT/non-IP host, a `route` call that
-    fails, times out, or produces unparseable output, or an interface that DOES start with
-    `"utun"` -- returns False.  This helper only ever adds a fast "blocked" verdict on top of
+    Everything else -- a non-Darwin platform, a non-CGNAT/non-IP host, a name that does not
+    resolve to an address, a `route` call that fails, times out, or produces unparseable
+    output, or an interface that DOES start with `"utun"` -- returns False.  This helper only ever adds a fast "blocked" verdict on top of
     today's "unknown = assume up" default; it never claims the private path IS reachable, so it
     can only make a hang shorter, never mask a real outage as healthy.
     """
@@ -279,8 +373,11 @@ def private_route_bypasses_tailscale(
     host = urllib.parse.urlparse(url or _qdrant_url_for_route_check()).hostname
     if not host:
         return False
+    literal = _mesh_ipv4(host)
+    if not literal:
+        return False
     try:
-        addr = ipaddress.ip_address(host)
+        addr = ipaddress.ip_address(literal)
     except ValueError:
         return False
     if addr.version != 4 or addr not in TAILSCALE_CGNAT:

@@ -851,7 +851,9 @@ class NightlyJobTests(unittest.TestCase):
         self.assertIn("02:30:00 America/Chicago", timer)
         self.assertIn("Persistent=true", timer)
         self.assertIn("FLEET_RAG_NIGHTLY=0", example)
-        self.assertIn("FLEET_RAG_QDRANT_SNAPSHOT_VOLUME=/var/lib/docker/volumes/", example)
+        # The volume path carries the resource id of the deployment, so the example leaves
+        # the value empty and the operator fills it in before enabling the job.
+        self.assertIn("\nFLEET_RAG_QDRANT_SNAPSHOT_VOLUME=\n", example)
         self.assertNotIn(".secrets/", example)
         self.assertIn("# FLEET_RECALL_INFISICAL_TOKEN_FILE=", example)
         self.assertNotIn("systemctl enable", example)
