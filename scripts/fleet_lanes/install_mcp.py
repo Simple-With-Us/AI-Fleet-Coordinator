@@ -28,7 +28,12 @@ tool already holds, on a throwaway home):
     fx        ~/.fx/mcp.json                     mcp.<name> = {type: local, command: [argv...], enabled}
     clutch    ~/.clutch/dsh/cordis.patch.yml     a marked `- insert:` block that mounts @deepseek-ai/dsh-mcp-client
               (simple-chat only: Clutch already carries fleet-recall as a native agent preset, and a second copy
-              would double it)
+              would double it).  The block's command is the managed env wrapper
+              ~/.local/bin/simple-chat-mcp-env (written owner-only, 0700, deleted by `remove`):  it exports
+              INFISICAL_TOKEN from ~/.secrets/infisical-zulip-ro.token when that file exists and the variable is
+              unset, then execs simple-chat.  simple-tools verifies the token's own grant (name zulip-ro,
+              read-only, exactly /zulip) against the provider before honoring it, and the value is never written
+              into the patch.
 
 Rules for a config this tool does not own:
   - the tool's home folder must already exist (~/.copilot, ~/.kimi-code, ...), or the target is
@@ -213,6 +218,29 @@ CLUTCH_KEY = "clutch"
 CLUTCH_SEAT = "CLUTCH"
 CLUTCH_DIR = ".clutch/dsh"
 CLUTCH_PATCH = ".clutch/dsh/cordis.patch.yml"
+
+# The clutch simple-chat MCP runs through a tiny env wrapper the tool also manages:  the MCP reads
+# Fleet-OPS /zulip under the host's zulip-ro scoped service token;  the login-keychain item is the primary
+# store, and when it yields nothing fleet_infisical.consumer_binding accepts an INFISICAL_TOKEN binding only
+# after verifying the token's own grant with the provider.  The wrapper exports that binding from an
+# owner-only token file so the value never sits in the patch or any process launcher's config.
+CLUTCH_MCP_WRAPPER = ".local/bin/simple-chat-mcp-env"
+ZULIP_RO_TOKEN_FILE = ".secrets/infisical-zulip-ro.token"
+CLUTCH_MCP_WRAPPER_BODY = """#!/bin/bash
+# Written and maintained by fleet_lanes.install_mcp; hand edits are overwritten.
+# simple-chat's MCP reads Fleet-OPS /zulip under this host's zulip-ro scoped
+# service token.  The login-keychain item is the primary store; when it yields
+# nothing, fleet_infisical.consumer_binding accepts this INFISICAL_TOKEN as a
+# second source only after the provider confirms the token's own grant (name
+# zulip-ro, read-only, exactly the /zulip folder, this project).  The value
+# lives only in the owner-only file below, never in this script.
+token_file="$HOME/.secrets/infisical-zulip-ro.token"
+if [[ -z "${INFISICAL_TOKEN:-}" && -r "$token_file" ]]; then
+  INFISICAL_TOKEN="$(tr -d '[:space:]' < "$token_file")"
+  export INFISICAL_TOKEN
+fi
+exec "$HOME/.local/bin/simple-chat" "$@"
+"""
 CLUTCH_BLOCK = "mcp-simple-chat"
 MCP_CLIENT_PLUGIN = "@deepseek-ai/dsh-mcp-client"
 TARGET_KEYS = tuple(t.key for t in JSON_TARGETS) + (CLUTCH_KEY,)
@@ -399,10 +427,48 @@ class TargetPlan:
     existed: bool = False
     delete: bool = False
     notes: List[str] = field(default_factory=list)
+    new_file_mode: int = 0o600          # mode when the file is created (mode is the existing file's otherwise)
+    engine_check: bool = False          # clutch patch only: prove the new text with the dsh engine before writing
 
     @property
     def will_write(self) -> bool:
         return self.state == "ok" and (self.new_text is not None or self.delete)
+
+
+def clutch_simple_chat_argv(home: str) -> List[str]:
+    """The clutch simple-chat stdio command:  the managed env wrapper, then the usual mcp args."""
+    return [os.path.join(home, *CLUTCH_MCP_WRAPPER.split("/")), "mcp", "--default-seat", CLUTCH_SEAT]
+
+
+def plan_clutch_wrapper(home: str, action: str) -> TargetPlan:
+    """The clutch env wrapper as its own plan:  written owner-only and executable on add, deleted on remove.
+
+    A wrapper whose text or mode no longer matches what the tool writes is planned as a rewrite, so `apply`
+    repairs a hand edit and `verify` reports it.
+    """
+    path = os.path.join(home, *CLUTCH_MCP_WRAPPER.split("/"))
+    plan = TargetPlan(CLUTCH_KEY, "Clutch simple-chat env wrapper", path, "ok")
+    text, raw, mode, existed, problem = _read_config(path)
+    plan.old_raw, plan.mode, plan.existed = raw, 0o700, existed
+    plan.new_file_mode = 0o700
+    if problem:
+        plan.state = "unreadable"
+        plan.notes.append("%s: %s" % (path, problem))
+        return plan
+    if action == "add":
+        if existed and text == CLUTCH_MCP_WRAPPER_BODY and (mode & 0o777) == 0o700:
+            plan.outcomes.append(Outcome(CLUTCH_KEY, "simple-chat-mcp-env", "unchanged"))
+        else:
+            detail = "owner-only env wrapper" if not existed else "rewritten to what the tool writes"
+            plan.outcomes.append(Outcome(CLUTCH_KEY, "simple-chat-mcp-env", "added", detail))
+            plan.new_text = CLUTCH_MCP_WRAPPER_BODY
+    else:
+        if existed:
+            plan.outcomes.append(Outcome(CLUTCH_KEY, "simple-chat-mcp-env", "removed"))
+            plan.delete = True
+        else:
+            plan.outcomes.append(Outcome(CLUTCH_KEY, "simple-chat-mcp-env", "absent"))
+    return plan
 
 
 def wanted_servers(key: str, with_simple_chat: bool) -> List[str]:
@@ -460,9 +526,10 @@ def plan_target(key: str, home: str, action: str, with_simple_chat: bool,
         plan.notes.append("%s: %s" % (path, problem))
         return plan
     if key == CLUTCH_KEY:
-        argv = server_argv(SIMPLE_CHAT, home, CLUTCH_SEAT, env)
+        argv = clutch_simple_chat_argv(home)
         outcome, new, delete = edit_clutch_patch(text, argv, action)
         plan.outcomes, plan.new_text, plan.delete = [outcome], new, delete
+        plan.engine_check = True
         return plan
     t = JSON_BY_KEY[key]
     pairs = [(n, server_argv(n, home, t.seat, env)) for n in names]
@@ -543,7 +610,7 @@ def write_plan(plan: TargetPlan, stamp: Optional[str] = None) -> Optional[str]:
             fh.write(plan.new_text.encode("utf-8"))
             fh.flush()
             os.fsync(fh.fileno())
-        os.chmod(tmp, plan.mode if plan.existed else 0o600)
+        os.chmod(tmp, plan.mode if plan.existed else plan.new_file_mode)
         os.replace(tmp, path)
     except BaseException:
         try:
@@ -715,6 +782,16 @@ def verify_target(key: str, home: str, with_simple_chat: bool, *, probe: bool = 
             checks.append(Check(key, o.server, "FAIL", "not registered yet (apply would add it)"))
         else:
             checks.append(Check(key, o.server, "FAIL", "%s: %s" % (o.status, o.detail)))
+    if key == CLUTCH_KEY and with_simple_chat:
+        wplan = plan_clutch_wrapper(home, "add")
+        if wplan.state != "ok":
+            checks.append(Check(key, "simple-chat-mcp-env", "FAIL", "; ".join(wplan.notes)))
+        else:
+            for o in wplan.outcomes:
+                if o.status == "unchanged":
+                    checks.append(Check(key, o.server, "PASS", "the env wrapper is installed, owner-only and executable"))
+                else:
+                    checks.append(Check(key, o.server, "FAIL", "not installed as written (apply would %s)" % o.detail))
     return checks
 
 
@@ -814,53 +891,56 @@ def main(argv: Optional[Sequence[str]] = None, out: Optional[TextIO] = None, err
     failed = False
     changed = 0
     for key in targets:
-        plan = plan_target(key, home, action, wa, env)
-        print("== %s  (%s)" % (key, plan.label), file=out)
-        print("   file: %s" % plan.path, file=out)
-        if plan.state != "ok":
-            print("   %s" % plan.state.upper(), file=out)
+        plans = [plan_target(key, home, action, wa, env)]
+        if key == CLUTCH_KEY and wa and plans[0].state == "ok":
+            plans.append(plan_clutch_wrapper(home, action))
+        for plan in plans:
+            print("== %s  (%s)" % (key, plan.label), file=out)
+            print("   file: %s" % plan.path, file=out)
+            if plan.state != "ok":
+                print("   %s" % plan.state.upper(), file=out)
+                for n in plan.notes:
+                    print("   %s" % n, file=out)
+                print(file=out)
+                continue
+            for o in plan.outcomes:
+                verb = o.status
+                if dry and o.status in ("added", "removed"):
+                    verb = "would-" + o.status.replace("added", "add").replace("removed", "remove")
+                print("   %-12s %s%s" % (o.server, verb, ("  (%s)" % o.detail) if o.detail else ""), file=out)
+                for w in o.warnings:
+                    print("   WARNING: %s" % w, file=out)
             for n in plan.notes:
-                print("   %s" % n, file=out)
+                print("   note: %s" % n, file=out)
+            if plan.will_write and not dry and plan.engine_check and ns.command == "apply" and not plan.delete \
+                    and not getattr(ns, "no_dsh_check", False):
+                binary = getattr(ns, "dsh", None) or DC.find_dsh(home)
+                if binary is None:
+                    failed = True
+                    print("   REFUSED: the pinned dsh was not found at ~/apps/clutch-runtime/node_modules/.bin/dsh (pass --dsh PATH, "
+                          "or --no-dsh-check to write the patch unproven)", file=out)
+                    print(file=out)
+                    continue
+                ok, detail = DC.check_patch(binary, plan.new_text or "", os.path.join(home, ".clutch", "dsh", "profiles"),
+                                            (MCP_CLIENT_PLUGIN,))
+                if not ok:
+                    failed = True
+                    print("   REFUSED: the Clutch check does not accept the new patch: %s" % detail, file=out)
+                    print(file=out)
+                    continue
+                print("   engine check: %s" % detail, file=out)
+            if plan.will_write and not dry:
+                try:
+                    backup = write_plan(plan)
+                    changed += 1
+                    verb = "removed" if plan.delete else "wrote"
+                    print("   %s %s%s" % (verb, plan.path, ("; backup " + backup) if backup else "; new file, no backup"), file=out)
+                except OSError as exc:
+                    failed = True
+                    print("   FAILED: %s" % exc, file=out)
+            elif plan.will_write:
+                print("   (plan only: nothing written)", file=out)
             print(file=out)
-            continue
-        for o in plan.outcomes:
-            verb = o.status
-            if dry and o.status in ("added", "removed"):
-                verb = "would-" + o.status.replace("added", "add").replace("removed", "remove")
-            print("   %-12s %s%s" % (o.server, verb, ("  (%s)" % o.detail) if o.detail else ""), file=out)
-            for w in o.warnings:
-                print("   WARNING: %s" % w, file=out)
-        for n in plan.notes:
-            print("   note: %s" % n, file=out)
-        if plan.will_write and not dry and key == CLUTCH_KEY and ns.command == "apply" and not plan.delete \
-                and not getattr(ns, "no_dsh_check", False):
-            binary = getattr(ns, "dsh", None) or DC.find_dsh(home)
-            if binary is None:
-                failed = True
-                print("   REFUSED: the pinned dsh was not found at ~/apps/clutch-runtime/node_modules/.bin/dsh (pass --dsh PATH, "
-                      "or --no-dsh-check to write the patch unproven)", file=out)
-                print(file=out)
-                continue
-            ok, detail = DC.check_patch(binary, plan.new_text or "", os.path.join(home, ".clutch", "dsh", "profiles"),
-                                        (MCP_CLIENT_PLUGIN,))
-            if not ok:
-                failed = True
-                print("   REFUSED: the Clutch check does not accept the new patch: %s" % detail, file=out)
-                print(file=out)
-                continue
-            print("   engine check: %s" % detail, file=out)
-        if plan.will_write and not dry:
-            try:
-                backup = write_plan(plan)
-                changed += 1
-                verb = "removed" if plan.delete else "wrote"
-                print("   %s %s%s" % (verb, plan.path, ("; backup " + backup) if backup else "; new file, no backup"), file=out)
-            except OSError as exc:
-                failed = True
-                print("   FAILED: %s" % exc, file=out)
-        elif plan.will_write:
-            print("   (plan only: nothing written)", file=out)
-        print(file=out)
     if ns.command != "plan":
         print("Summary: %d file%s %s." % (changed, "" if changed == 1 else "s", "would change" if dry else "changed"),
               file=out)
