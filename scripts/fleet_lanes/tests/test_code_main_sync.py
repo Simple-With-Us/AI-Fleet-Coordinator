@@ -928,6 +928,18 @@ class ProblemRecord(SyncCase):
         self.assertIn("agent-config: pending marker removal failed", out.getvalue())
         self.assertFalse(S.reconcile_pending(blocker / "state"))
 
+    def test_a_linked_state_folder_is_refused_and_nothing_is_written_through_it(self) -> None:
+        elsewhere = self.home / "elsewhere"
+        elsewhere.mkdir()
+        (self.home / "state").symlink_to(elsewhere, target_is_directory=True)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            S.write_problems_state(self.home / "state", [("X", "dirty (1 path)")], [])
+            S.mark_reconcile_pending(self.home / "state")
+        self.assertIn("problems: state write failed (OSError)", out.getvalue())
+        self.assertIn("agent-config: pending marker write failed (OSError)", out.getvalue())
+        self.assertEqual(list(elsewhere.iterdir()), [])
+
     def test_saved_problems_that_cannot_be_read_carry_nothing(self) -> None:
         state = self.home / "state"
         state.mkdir()

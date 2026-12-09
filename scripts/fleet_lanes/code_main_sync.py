@@ -41,6 +41,7 @@ sys.dont_write_bytecode = True
 
 import argparse
 import fcntl
+import errno
 import json
 import math
 import os
@@ -668,15 +669,32 @@ def write_sync_stamp(env: Mapping[str, str], exit_code: int, now: float | None =
         log(f"stamp: state write failed ({type(exc).__name__})")
 
 
+def _private_state_dir(state_dir: Path) -> None:
+    """Create the keeper's state folder for this user only, and refuse a link in its place.  Raises OSError."""
+    if state_dir.is_symlink():
+        raise OSError(errno.ELOOP, "state folder is a symbolic link")
+    state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if state_dir.is_symlink() or not state_dir.is_dir():
+        raise OSError(errno.ENOTDIR, "state folder is not a plain folder")
+
+
 def _write_private_json(path: Path, payload: object) -> None:
-    """Replace `path` with `payload` in one step, readable by this user only.  Raises OSError."""
+    """Replace `path` with `payload` in one step, readable by this user only.  The contents and the
+    rename are synced before it returns, so a crash cannot lose the record.  Raises OSError."""
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(payload, handle, sort_keys=True)
             handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(tmp, path)
+        dir_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -701,7 +719,7 @@ def write_problems_state(state_dir: Path, problems: list[tuple[str, str]], unvis
         "problems": [{"clone": name, "reason": reason} for name, reason in sorted(problems)],
     }
     try:
-        state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _private_state_dir(state_dir)
         _write_private_json(state_dir / PROBLEMS_STATE, payload)
     except OSError as exc:
         log(f"problems: state write failed ({type(exc).__name__})")
@@ -741,7 +759,7 @@ def reconcile_pending(state_dir: Path) -> bool:
 
 def mark_reconcile_pending(state_dir: Path, now: float | None = None) -> None:
     try:
-        state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _private_state_dir(state_dir)
         _write_private_json(state_dir / RECONCILE_PENDING, {"since": time.time() if now is None else now})
     except OSError as exc:  # the reconcile still runs this sweep;  only the retry is lost
         log(f"agent-config: pending marker write failed ({type(exc).__name__})")
