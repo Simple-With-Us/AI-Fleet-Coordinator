@@ -873,6 +873,19 @@ class SweepDeadline(SyncCase):
         self.assertIn("1 clone(s) not started: Zed", out)
         self.assertEqual(code, 1, out)
 
+    def test_a_git_call_the_cut_ends_stops_the_clone_instead_of_failing_it(self) -> None:
+        def slow(*_args, **kwargs):
+            raise subprocess.TimeoutExpired("git", kwargs["timeout"])
+
+        with mock.patch.object(S, "_git_deadline", self.clock.now), mock.patch.object(S.subprocess, "run", slow):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), self.assertRaises(S.SweepOutOfTime):
+                S.git_full(self.repo, "status")
+            self.assertIn("stop Example: the sweep budget ran out during git status", out.getvalue())
+        with mock.patch.object(S.subprocess, "run", slow):
+            # Outside a sweep, or under a timeout the cut did not shorten, a slow git is still a failure.
+            self.assertEqual(S.git_full(self.repo, "status"), (124, "", "timed out"))
+
     def test_outside_a_sweep_a_write_is_never_stopped(self) -> None:
         self.assertIsNone(S._git_deadline)
         S.ensure_time_for_write(self.repo, "fast-forward")
