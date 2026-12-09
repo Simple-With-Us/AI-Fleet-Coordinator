@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-09 00:42 CST · timezone America/Chicago_
+_Generated 2026-12-09 01:46 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,13 +11,18 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-09
 
-*4 PRs merged · 0 issues opened · 1 issues closed*
+*9 PRs merged · 0 issues opened · 1 issues closed*
 
 ### Merged PRs
 
+- **AFC** `MiniMax` [#2939](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2939): AFC-966: keep the private host address and the Coolify identifiers out of the records _(by jaywedgeworth22)_
 - **AFC** [#2940](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2940): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#2941](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2941): [ROB] Linear: recover from a revoked app token with one bounded re-mint instead of a 24-hour outage _(by jaywedgeworth22)_
+- **AFC** [#2942](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2942): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
 - **BF** [#2382](https://github.com/Simple-With-Us/BotFleet/pull/2382): [ROB] Fix Screenshot Paste Into The Composer Via The Native Clipboard _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2383](https://github.com/Simple-With-Us/BotFleet/pull/2383): BF-2769: Archive a conversation from the Mac window _(by jaywedgeworth22)_
+- **C** `MiniMax` [#408](https://github.com/Simple-With-Us/Clutch/pull/408): The ClutchTests bundle is green again _(by jaywedgeworth22)_
+- **C** `MiniMax` [#409](https://github.com/Simple-With-Us/Clutch/pull/409): F6: one host store for every window _(by jaywedgeworth22)_
 - **ST** [#5578](https://github.com/Simple-With-Us/Socratic-Trade/pull/5578): [ROB] State the actual 23/5 scan hours on the Guardrails surfaces _(by jaywedgeworth22)_
 
 ### Issues closed
