@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-09 10:45 CST · timezone America/Chicago_
+_Generated 2026-12-09 15:48 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-09
 
-*55 PRs merged · 22 issues opened · 277 issues closed*
+*65 PRs merged · 26 issues opened · 280 issues closed*
 
 ### Merged PRs
 
@@ -27,12 +27,14 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [#2948](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2948): AFC-957: Keeper Sweeps Finish Within Their Own Deadline Instead of Being Killed at 120 s _(by jaywedgeworth22)_
 - **AFC** `Claude` [#2949](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2949): AFC-972: own-seat sibling wakes hold on every router platform (tests) _(by jaywedgeworth22)_
 - **AFC** `Claude` [#2951](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2951): AFC-971: expire stale message-pending alerts and name the seat that has no bot _(by jaywedgeworth22)_
+- **AFC** `Antigravity` [#2952](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2952): Operator observability and fleet unit/agent UX polish _(by jaywedgeworth22)_
 - **AFC** [#2953](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2953): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `Claude` [#2954](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2954): AFC-957: A Git Call the Sweep's Cut Ends Stops the Clone Instead of Failing It _(by jaywedgeworth22)_
 - **AFC** [#2956](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2956): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `Claude` [#2957](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2957): AFC-971: a mapped seat with no platform is alerted by a Side-Chats mention _(by jaywedgeworth22)_
 - **AFC** [#2958](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2958): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **AFC** [#2959](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2959): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#2960](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2960): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** [#2382](https://github.com/Simple-With-Us/BotFleet/pull/2382): [ROB] Fix Screenshot Paste Into The Composer Via The Native Clipboard _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2383](https://github.com/Simple-With-Us/BotFleet/pull/2383): BF-2769: Archive a conversation from the Mac window _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2384](https://github.com/Simple-With-Us/BotFleet/pull/2384): BF-2769: Leave the bot a comment on a file, and attach a source file _(by jaywedgeworth22)_
@@ -42,8 +44,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `MiniMax` [#2388](https://github.com/Simple-With-Us/BotFleet/pull/2388): BF-2769: watch a computer's resources from the native Mac window _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2390](https://github.com/Simple-With-Us/BotFleet/pull/2390): BF-2771: add bounded RPC and prompt idle deadlines to AcpProcessRunner _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2391](https://github.com/Simple-With-Us/BotFleet/pull/2391): BF-2559: classify EROFS CLI probe failures, set MINIMAX_DATA_DIR in Linux unit, and update placement verification doc _(by jaywedgeworth22)_
+- **BF** `Antigravity` [#2395](https://github.com/Simple-With-Us/BotFleet/pull/2395): BF-2559 / BF-2652: enable direct iOS-to-server pairing and routing without going through the Mac _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2396](https://github.com/Simple-With-Us/BotFleet/pull/2396): BF-2769: manage webhooks from the native Mac window _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2397](https://github.com/Simple-With-Us/BotFleet/pull/2397): BF-2769: keep a side thread's file comments _(by jaywedgeworth22)_
+- **BF** [#2398](https://github.com/Simple-With-Us/BotFleet/pull/2398): [ROB] BF-2716: gated main-merge trigger for the native Mac release _(by jaywedgeworth22)_
+- **BF** [#2399](https://github.com/Simple-With-Us/BotFleet/pull/2399): [ROB] BF-2716: cover the full Mac composition input set in both native release matchers _(by jaywedgeworth22)_
 - **C** `MiniMax` [#408](https://github.com/Simple-With-Us/Clutch/pull/408): The ClutchTests bundle is green again _(by jaywedgeworth22)_
 - **C** `MiniMax` [#409](https://github.com/Simple-With-Us/Clutch/pull/409): F6: one host store for every window _(by jaywedgeworth22)_
 - **C** `MiniMax` [#410](https://github.com/Simple-With-Us/Clutch/pull/410): E4: the new thread opens as soon as the sidecar answers _(by jaywedgeworth22)_
@@ -58,7 +63,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `MiniMax` [#420](https://github.com/Simple-With-Us/Clutch/pull/420): E8: a failed turn is only sent again when it never reached the host _(by jaywedgeworth22)_
 - **C** `MiniMax` [#421](https://github.com/Simple-With-Us/Clutch/pull/421): E5: attachments with previews, real sizes and Quick Look _(by jaywedgeworth22)_
 - **C** `MiniMax` [#422](https://github.com/Simple-With-Us/Clutch/pull/422): The macOS target compiles again _(by jaywedgeworth22)_
+- **C** `MiniMax` [#423](https://github.com/Simple-With-Us/Clutch/pull/423): E8: a check with no history says nothing _(by jaywedgeworth22)_
 - **CT** [#3230](https://github.com/Simple-With-Us/Congress.Trade/pull/3230): [ROB] Infisical Service-Token Conversion For Congress.Trade _(by jaywedgeworth22)_
+- **HH** `Claude` [#465](https://github.com/Simple-With-Us/HogHunter/pull/465): HH-276: Retarget the Maintain LaunchAgent to Another Checkout Safely _(by jaywedgeworth22)_
 - **ST** [#5578](https://github.com/Simple-With-Us/Socratic-Trade/pull/5578): [ROB] State the actual 23/5 scan hours on the Guardrails surfaces _(by jaywedgeworth22)_
 - **ST** [#5579](https://github.com/Simple-With-Us/Socratic-Trade/pull/5579): [ROB] Label the 23/5 block Strategy run hours, not scan hours _(by jaywedgeworth22)_
 - **ST** [#5580](https://github.com/Simple-With-Us/Socratic-Trade/pull/5580): [ROB] Prove And Document The Infisical Service-Token Boot Path _(by jaywedgeworth22)_
@@ -68,13 +75,17 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** [#2145](https://github.com/Simple-With-Us/Usage-Monitor/pull/2145): [ROB] Bump congress-trading-shared Pin to v2.10.0 _(by jaywedgeworth22)_
 - **UM** `ChatGPT` [#2146](https://github.com/Simple-With-Us/Usage-Monitor/pull/2146): CC-252: Pin the Linux quota source identity in the rollout _(by jaywedgeworth22)_
 - **UM** [#2147](https://github.com/Simple-With-Us/Usage-Monitor/pull/2147): [ROB] Scope The Jay Old 116 Assertion To The Old Account Block _(by jaywedgeworth22)_
+- **CC** `ChatGPT` `Antigravity` [#599](https://github.com/Simple-With-Us/codecaps/pull/599): CC-241: Use the dedicated Mac — quota read _(by jaywedgeworth22)_
+- **CC** `ChatGPT` `Antigravity` [#600](https://github.com/Simple-With-Us/codecaps/pull/600): CC-252: Keep Linux — quota in All Sources _(by jaywedgeworth22)_
 - **CC** `ChatGPT` `Antigravity` [#601](https://github.com/Simple-With-Us/codecaps/pull/601): CC-252: Keep mobile — quotas within one producer _(by jaywedgeworth22)_
+- **CC** `ChatGPT` [#602](https://github.com/Simple-With-Us/codecaps/pull/602): CC-254: Connect sparse quota history on Mac and iPhone _(by jaywedgeworth22)_
 - **CTS** [#433](https://github.com/Simple-With-Us/congress-trading-shared/pull/433): [ROB] Add Service-Token Mode To The Infisical Settings Client _(by jaywedgeworth22)_
 
 ### Issues closed
 
 - **AFC** `Claude` [AFC-949](https://linear.app/simple-with-us/issue/AFC-949/a-chats-tag-of-another-chat-of-the-same-seat-never-wakes-it-claude-xy): A chat's tag of another chat of the same seat never wakes it ( XY tagging @ XX is dropped as own)
 - **AFC** `Claude` [AFC-957](https://linear.app/simple-with-us/issue/AFC-957/mac-code-main-keeper-a-stray-agent-skill-file-stalled-three-code): Mac code-main-keeper: a stray agent skill file stalled three Code checkouts for days, and its sweeps now time out
+- **AFC** `Antigravity` [AFC-969](https://linear.app/simple-with-us/issue/AFC-969/muster-operator-observability-afc-833afc-835-display-halves-and-fleet): Muster: Operator observability (AFC-833/AFC-835 display halves) and fleet unit/agent UX polish
 - **BF** [BF-40](https://linear.app/simple-with-us/issue/BF-40/top-to-bottom-full-stack-audit-web-native-backend): Top-to-bottom full-stack audit (web, native, backend)
 - **BF** `Antigravity` `Gemini` `Kimi` `Grok` [BF-161](https://linear.app/simple-with-us/issue/BF-161/2026-09-02-ag-completed-brand-logo-crop-refinement-antigravity-gemini): 2026-09-02 — COMPLETED — Brand logo crop refinement, — mark, — picker filtering, unhide EngineProbe bot (branch -logo
 - **BF** `Claude` [BF-211](https://linear.app/simple-with-us/issue/BF-211/2026-09-03-claude-inprogress-sidebar-overhaul-room-terminology-incl): 2026-09-03 — INPROGRESS - Sidebar overhaul: room terminology (incl. custom), Title Case settings + Team Map, renameable task threads nested under ch
@@ -348,8 +359,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `Muse Assist` `MiniMax` [C-175](https://linear.app/simple-with-us/issue/C-175/the-muse-session-log-cap-test-times-out-under-load): The — session log cap test times out under load
 - **C** `MiniMax` [C-176](https://linear.app/simple-with-us/issue/C-176/e8-a-failed-turn-is-only-sent-again-when-it-never-reached-the-host): E8: a failed turn is only sent again when it never reached the host
 - **C** `MiniMax` [C-177](https://linear.app/simple-with-us/issue/C-177/the-macos-app-target-does-not-compile-on-main-a-macos-only-block-in): The macOS app target does not compile on main: a macOS-only block in HostStore.swift
+- **C** `MiniMax` [C-178](https://linear.app/simple-with-us/issue/C-178/e8-a-thread-check-with-no-history-must-not-adjudicate-the-turn): E8: a thread check with no history must not adjudicate the turn
 - **ST** `Claude` `DeepSeek` [ST-4732](https://linear.app/simple-with-us/issue/ST-4732/claude-deepseek-through-openrouter-ignored-reasoning-off-green-replies): through OpenRouter ignored reasoning off; Green replies came back empty
 - **ST** `Claude` [ST-4733](https://linear.app/simple-with-us/issue/ST-4733/claude-ops-runs-counted-every-red-team-rejection-twice): Ops runs counted every Red Team rejection twice
+- **CC** `ChatGPT` [CC-254](https://linear.app/simple-with-us/issue/CC-254/show-usage-history-lines-for-sparse-and-server-collected-quotas-on-mac): Show usage history lines for sparse and server-collected quotas on Mac and iPhone
 
 ### Issues opened
 
@@ -375,6 +388,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `MiniMax` [C-177](https://linear.app/simple-with-us/issue/C-177/the-macos-app-target-does-not-compile-on-main-a-macos-only-block-in): The macOS app target does not compile on main: a macOS-only block in HostStore.swift
 - **C** `MiniMax` [C-178](https://linear.app/simple-with-us/issue/C-178/e8-a-thread-check-with-no-history-must-not-adjudicate-the-turn): E8: a thread check with no history must not adjudicate the turn
 - **HH** `Claude` [HH-275](https://linear.app/simple-with-us/issue/HH-275/hog-hunter-raises-no-flag-when-swap-fills-and-the-whole-cpu-is-busy-so): Hog Hunter Raises No Flag When Swap Fills and the Whole CPU Is Busy, So a Load Average Near 900 Showed Only a P2 Memory Warning
+- **HH** `Claude` [HH-276](https://linear.app/simple-with-us/issue/HH-276/run-the-mac-maintain-launchagent-from-a-managed-checkout-on-main-not): Run the Mac Maintain LaunchAgent From a Managed Checkout on Main, Not ~/Code/HogHunter
+- **CC** `ChatGPT` [CC-254](https://linear.app/simple-with-us/issue/CC-254/show-usage-history-lines-for-sparse-and-server-collected-quotas-on-mac): Show usage history lines for sparse and server-collected quotas on Mac and iPhone
+- **CC** `ChatGPT` [CC-255](https://linear.app/simple-with-us/issue/CC-255/polish-and-customize-mac-and-iphone-widgets-and-explain-source-gaps): Polish and customize Mac and iPhone widgets, and explain source gaps
+- **CC** `Muse Assist` `ChatGPT` [CC-256](https://linear.app/simple-with-us/issue/CC-256/carry-verified-muse-assist-freshness-into-the-mac-widget-snapshot): Carry verified — freshness into the Mac widget snapshot
 
 ## 2026-12-08
 
