@@ -127,6 +127,45 @@ class MentionOnlySeat(unittest.TestCase):
             poster.assert_called_once()
             self.assertEqual(svc.router.submitted, [])
 
+    def test_mapped_seat_with_no_platform_falls_back_to_mention(self):
+        """AFC-971:  a seat that is mapped in RA_SEAT_MAP_JSON but has no entry in
+        RA_PLATFORM_MAP_JSON has no registry platform to bind in.  Its alert is a Side-Chats
+        mention of its bot, not a silent binding hold, and the fallback is counted."""
+        from review_alerts.operator_pr_origin import Held
+
+        poster = mock.Mock(return_value=904)
+        with tempfile.TemporaryDirectory() as directory:
+            svc = self.service(
+                directory,
+                fixtures.claimed_owner(),
+                fixtures.FakeRead(reviews=[fixtures.kody_review(50)]),
+                poster,
+            )
+            svc.origin_binder = mock.Mock(side_effect=Held("platform-not-configured"))
+            first = svc.cycle()
+            self.assertEqual(first["mention_fallback"], 1)
+            self.assertEqual(svc.binding_holds, {})
+            svc.gh = fixtures.FakeRead(reviews=[fixtures.kody_review(50), fixtures.kody_review(51)])
+            second = svc.cycle()
+            self.assertEqual(second["mention_fallback"], 1)
+            poster.assert_called_once()
+            origin = poster.call_args.args[0]["_review_origin"]
+            self.assertEqual(origin["seat"], "CLAUDE")  # the mapped tag, never the raw slug
+            self.assertEqual(origin["platform"], "instinct")
+            self.assertEqual(svc.router.submitted, [])
+            self.assertEqual(svc.store.held(), [])
+
+    def test_mention_only_by_design_is_not_counted_as_a_fallback(self):
+        poster = mock.Mock(return_value=905)
+        with tempfile.TemporaryDirectory() as directory:
+            svc = self.service(
+                directory,
+                wise_owner(ts="2026-11-21T02:00:00Z"),
+                fixtures.FakeRead(reviews=[fixtures.kody_review(50)]),
+                poster,
+            )
+            self.assertEqual(svc.cycle()["mention_fallback"], 0)
+
     def test_transient_binder_hold_still_holds_and_does_not_mention(self):
         from review_alerts.operator_pr_origin import Held
 
@@ -139,7 +178,9 @@ class MentionOnlySeat(unittest.TestCase):
                 poster,
             )
             svc.origin_binder = mock.Mock(side_effect=Held("registry-unavailable"))
-            self.assertEqual(svc.cycle()["held"], 1)
+            counts = svc.cycle()
+            self.assertEqual(counts["held"], 1)
+            self.assertEqual(counts["mention_fallback"], 0)
             poster.assert_not_called()
 
     def test_other_seats_still_need_native_origin(self):
