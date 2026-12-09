@@ -385,6 +385,52 @@ class MessageDelivery(unittest.TestCase):
             )
         self.assertEqual(caught.exception.code, "event-kind-unmapped")
 
+    def test_a_code_that_is_not_a_fixed_token_is_replaced_before_it_is_kept(self):
+        """Kody on #2946:  a resolver must not be able to put its own text into the ledger."""
+        for bad in (
+            "password hunter2",
+            "https://example.invalid/?key=SECRET",
+            "/home/someone/.config/token",
+            "Upper-case-first",
+            "has space:Cls",
+            "a:b c",
+            "a:" + "x" * 41,
+            "a:b:c:d:e:f",
+            "x" * 200,
+            "",
+            5,
+            b"bytes",
+        ):
+            with self.subTest(bad=bad):
+                exc = messages.MessageDestinationUnresolved(bad)
+                if bad == "":
+                    # An empty code is the same as no code:  the old, unnamed reason.
+                    self.assertIsNone(exc.code)
+                    continue
+                self.assertEqual(exc.code, messages.CODE_INVALID)
+                self.assertEqual(str(exc), messages.CODE_INVALID)
+        for good in (
+            "bot-not-found",
+            "read-failed:OSError",
+            "read-failed:Refused:403",
+            "read-failed:Slow:operator_building:timeout",
+        ):
+            with self.subTest(good=good):
+                self.assertEqual(messages.MessageDestinationUnresolved(good).code, good)
+
+    def test_a_resolver_cannot_put_its_own_text_into_the_ledger_or_status(self):
+        with tempfile.TemporaryDirectory() as d:
+            poster = mock.Mock(
+                side_effect=messages.MessageDestinationUnresolved("token hunter2 for the realm")
+            )
+            svc, router = self.runner(d, poster)
+            svc.cycle()
+            (pending,) = svc.store.pending()
+            self.assertEqual(
+                pending["reason"], "operator-message-destination-unresolved:code-invalid"
+            )
+            self.assertNotIn("hunter2", str(svc.status_snapshot()))
+
     def test_pending_reason_is_recorded_counted_and_visible_in_status(self):
         with tempfile.TemporaryDirectory() as d:
             poster = mock.Mock(side_effect=messages.MessageDestinationUnresolved("bot-not-found"))

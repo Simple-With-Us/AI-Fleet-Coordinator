@@ -10,20 +10,30 @@ class MessageRetryable(Exception):
     """The Operator refused before posting anything; retry is safe."""
 
 
+_CLASS_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}")
+_FIXED_TOKEN = re.compile(r"[a-z][a-z0-9_-]{0,31}")
+# The only shape a code may have:  one lower-case word, then up to four `:`-joined parts (an
+# exception class, an HTTP status, a fixed token, a timeout marker).  No space, slash, dot or
+# quote can appear, so a code can never carry a URL, a path or a credential fragment.
+_CODE_SHAPE = re.compile(r"[a-z][a-z0-9-]{0,31}(?::[A-Za-z0-9_-]{1,40}){0,4}")
+CODE_INVALID = "code-invalid"
+
+
 class MessageDestinationUnresolved(MessageRetryable):
     """Current metadata cannot establish the approved stream and owning bot.
 
-    `code` names WHICH check failed (AFC-971).  It is always a short fixed token built
-    here, never exception text, so the ledger, the status file and the log can carry it
-    without private context.  A bare exception (no code) keeps the old, unnamed reason."""
+    `code` names WHICH check failed (AFC-971).  It is checked here, not trusted:  anything
+    that is not a short fixed token of the shape above becomes `code-invalid`, so a resolver
+    can never put its own text into the ledger, the status file or the log.  A bare
+    exception (no code) keeps the old, unnamed reason."""
 
     def __init__(self, code=None):
+        if code and not (
+            isinstance(code, str) and len(code) <= 120 and _CODE_SHAPE.fullmatch(code)
+        ):
+            code = CODE_INVALID
         super().__init__(code or "")
         self.code = code or None
-
-
-_CLASS_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}")
-_FIXED_TOKEN = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 
 
 def read_failure_code(exc) -> str:
