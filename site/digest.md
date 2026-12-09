@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-08 20:06 CST · timezone America/Chicago_
+_Generated 2026-12-08 21:20 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-08
 
-*78 PRs merged · 22 issues opened · 22 issues closed*
+*93 PRs merged · 24 issues opened · 25 issues closed*
 
 ### Merged PRs
 
@@ -34,8 +34,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#2928](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2928): [DUET] AFC-968: the fleet doctor reports the Mac's app updaters _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2929](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2929): seat policy: grant wf_pr_edit + collaborator/team reads to every agent seat _(by jaywedgeworth22)_
 - **AFC** [#2930](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2930): chore: net.dealdex 0.1.0 _(by jaywedgeworth22)_
+- **AFC** `ChatGPT` [#2931](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2931): Refresh AI-Fleet-Coordinator’s GitHub overview _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2933](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2933): review-alerts: fold case on receipt repo check (fixes Held:receipt-invalid outage) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2934](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2934): seat_policy install(): accept systemd credential input, preserve static-token seats _(by jaywedgeworth22)_
 - **AFC** [#2935](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2935): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **AFC** [#2937](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2937): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2321](https://github.com/Simple-With-Us/BotFleet/pull/2321): BF-2746 Restore Native Mac Bot History And Turns On Paired iPhones _(by jaywedgeworth22)_
 - **BF** `Codex` [#2338](https://github.com/Simple-With-Us/BotFleet/pull/2338): BF-2746 Mirror Mac Foreground Activity and Stop the Exact Paired Turn _(by jaywedgeworth22)_
 - **BF** `Codex` [#2343](https://github.com/Simple-With-Us/BotFleet/pull/2343): BF-2745 Recover Native Mac Worker Job Output and Approved-Job Evidence _(by jaywedgeworth22)_
@@ -49,8 +52,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `MiniMax` [#2369](https://github.com/Simple-With-Us/BotFleet/pull/2369): BF-2769: Give The Sidebar's Sections One Shared Order _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2370](https://github.com/Simple-With-Us/BotFleet/pull/2370): BF-2769: Let The Native Mac App Carry Files And Play A Reply _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2371](https://github.com/Simple-With-Us/BotFleet/pull/2371): BF-2769: Record The Ports That Landed _(by jaywedgeworth22)_
+- **BF** `Sentry` [#2372](https://github.com/Simple-With-Us/BotFleet/pull/2372): [ROB] Pin — cli to v3 in the ship script _(by jaywedgeworth22)_
 - **BF** [#2373](https://github.com/Simple-With-Us/BotFleet/pull/2373): BF-2770: Add The Chat Text Size Setting To The Native Mac App _(by jaywedgeworth22)_
 - **BF** `ChatGPT` [#2374](https://github.com/Simple-With-Us/BotFleet/pull/2374): Refresh BotFleet’s GitHub overview _(by jaywedgeworth22)_
+- **BF** [#2375](https://github.com/Simple-With-Us/BotFleet/pull/2375): BF-2770: Save A Rendered Diagram As An SVG File _(by jaywedgeworth22)_
 - **BF** [#2376](https://github.com/Simple-With-Us/BotFleet/pull/2376): [ROB] Derive MacSshBody From macSshBodySchema With z.infer _(by jaywedgeworth22)_
 - **C** `MiniMax` [#379](https://github.com/Simple-With-Us/Clutch/pull/379): G7: delete the dead dock-app AppKit _(by jaywedgeworth22)_
 - **C** `MiniMax` [#380](https://github.com/Simple-With-Us/Clutch/pull/380): I5: prove no status is colour alone and lock it with a test _(by jaywedgeworth22)_
@@ -63,21 +68,31 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `MiniMax` [#387](https://github.com/Simple-With-Us/Clutch/pull/387): I7: plain buttons show a focus ring _(by jaywedgeworth22)_
 - **C** `MiniMax` [#388](https://github.com/Simple-With-Us/Clutch/pull/388): C-144: the host tells a running phone what the engines are doing _(by jaywedgeworth22)_
 - **C** `MiniMax` [#389](https://github.com/Simple-With-Us/Clutch/pull/389): F5 and F8: the Mac rail refreshes on activation and host health re-probes _(by jaywedgeworth22)_
+- **C** `ChatGPT` [#390](https://github.com/Simple-With-Us/Clutch/pull/390): Refresh Clutch’s GitHub overview and screenshots _(by jaywedgeworth22)_
 - **C** `MiniMax` [#391](https://github.com/Simple-With-Us/Clutch/pull/391): F1, F2 and F4: the phone gains thread management, a remembered engine and unread dots _(by jaywedgeworth22)_
 - **C** [#392](https://github.com/Simple-With-Us/Clutch/pull/392): [ROB] Land the remaining #385 fixes: queued-failure bubble and FailedTurn stop reason _(by jaywedgeworth22)_
 - **C** [#393](https://github.com/Simple-With-Us/Clutch/pull/393): [ROB] Keep the unconfirmed-submission warning for queued failures _(by jaywedgeworth22)_
+- **C** `MiniMax` [#394](https://github.com/Simple-With-Us/Clutch/pull/394): Mark the landed catalog entries _(by jaywedgeworth22)_
+- **C** `MiniMax` [#395](https://github.com/Simple-With-Us/Clutch/pull/395): A retry the host will not take keeps its words _(by jaywedgeworth22)_
+- **C** `MiniMax` [#397](https://github.com/Simple-With-Us/Clutch/pull/397): J4: the dead components are gone _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3222](https://github.com/Simple-With-Us/Congress.Trade/pull/3222): docs: list docs2md as a candidate document-reading provider _(by jaywedgeworth22)_
 - **CT** `Sentry` [#3223](https://github.com/Simple-With-Us/Congress.Trade/pull/3223): [ROB] Pin — cli to v3 in the ship script _(by jaywedgeworth22)_
 - **CT** `ChatGPT` [#3224](https://github.com/Simple-With-Us/Congress.Trade/pull/3224): Refresh Congress.Trade’s GitHub overview _(by jaywedgeworth22)_
 - **CL** `Sentry` [#370](https://github.com/Simple-With-Us/ContactLogo/pull/370): [ROB] Pin — cli to v3 in the ship scripts and Mac release workflow _(by jaywedgeworth22)_
+- **CL** `ChatGPT` [#371](https://github.com/Simple-With-Us/ContactLogo/pull/371): Refresh ContactLogo’s GitHub overview _(by jaywedgeworth22)_
 - **DD** `Sentry` [#625](https://github.com/Simple-With-Us/DealDex/pull/625): [ROB] Pin — cli to v3 in the ship script _(by jaywedgeworth22)_
 - **DD** `ChatGPT` [#626](https://github.com/Simple-With-Us/DealDex/pull/626): Refresh DealDex’s GitHub overview _(by jaywedgeworth22)_
 - **FL** `Sentry` [#245](https://github.com/Simple-With-Us/FleetLink/pull/245): [ROB] Pin — cli to v3 in the ship script _(by jaywedgeworth22)_
 - **FL** `ChatGPT` [#246](https://github.com/Simple-With-Us/FleetLink/pull/246): Refresh FleetLink’s GitHub overview _(by jaywedgeworth22)_
 - **HH** `Sentry` [#459](https://github.com/Simple-With-Us/HogHunter/pull/459): [ROB] Pin — cli to v3 in the ship script and Mac release workflow _(by jaywedgeworth22)_
+- **HH** `ChatGPT` [#460](https://github.com/Simple-With-Us/HogHunter/pull/460): Refresh HogHunter’s GitHub overview _(by jaywedgeworth22)_
+- **HH** `Claude` [#461](https://github.com/Simple-With-Us/HogHunter/pull/461): HH-272, HH-273: Settings Window Edits Write Through, and a Refresh Keeps a Newer Save _(by jaywedgeworth22)_
+- **HH** `Claude` [#462](https://github.com/Simple-With-Us/HogHunter/pull/462): HH-269: Python Suites Run Under the Mac's Python 3.9, and Two Process-Group Tests Stop Racing _(by jaywedgeworth22)_
 - **SWU** `ChatGPT` [#124](https://github.com/Simple-With-Us/Simple-With-Us/pull/124): [SWU] Refresh app descriptions and screenshots _(by jaywedgeworth22)_
+- **SWU** `ChatGPT` [#125](https://github.com/Simple-With-Us/Simple-With-Us/pull/125): Show a verified CodeCaps iPhone screenshot _(by jaywedgeworth22)_
 - **ST** [#5574](https://github.com/Simple-With-Us/Socratic-Trade/pull/5574): [ROB] Move Socratic Trade to the 23/5 Trading Schedule _(by jaywedgeworth22)_
 - **ST** `Sentry` [#5575](https://github.com/Simple-With-Us/Socratic-Trade/pull/5575): [ROB] Pin — cli to v3 in the ship script _(by jaywedgeworth22)_
+- **ST** `ChatGPT` [#5576](https://github.com/Simple-With-Us/Socratic-Trade/pull/5576): Refresh Socratic-Trade’s GitHub overview _(by jaywedgeworth22)_
 - **ST** `Claude` [#5577](https://github.com/Simple-With-Us/Socratic-Trade/pull/5577): ST-4712: record that production accepts OPS_READ_TOKEN _(by jaywedgeworth22)_
 - **UM** `Muse Code` [#2136](https://github.com/Simple-With-Us/Usage-Monitor/pull/2136): [ROB] Emit the Untouched 5h Window When — Reports No Usage _(by jaywedgeworth22)_
 - **UM** `Muse Assist` [#2137](https://github.com/Simple-With-Us/Usage-Monitor/pull/2137): [ROB] Confirm Unchanged — Windows So They Stay Fresh Without Re-Posting _(by jaywedgeworth22)_
@@ -113,6 +128,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Antigravity` [BF-2768](https://linear.app/simple-with-us/issue/BF-2768/fix-local-vm-startup-and-linux-perms-compact-model-info-strip-vm): Fix Local VM startup & Linux perms, compact model info strip, VM controls & Mac SSH
 - **C** `MiniMax` [C-144](https://linear.app/simple-with-us/issue/C-144/clutch-pass-3-slice-5-the-host-push-relay-keeps-the-live-activity-true): Pass 3 slice 5: the host push relay keeps the Live Activity true while the app sleeps
 - **C** `MiniMax` [C-145](https://linear.app/simple-with-us/issue/C-145/zcode-acp-launcher-test-assumes-zcode-acp-server-is-absent-from-the): zcode-acp launcher test assumes zcode-acp-server is absent from the host
+- **HH** `Claude` [HH-269](https://linear.app/simple-with-us/issue/HH-269/python-suites-fail-under-the-macs-system-python-39-and-one-process): Python Suites Fail Under the Mac's System Python 3.9, and One Process-Group Test Is Timing-Flaky
+- **HH** `Claude` [HH-272](https://linear.app/simple-with-us/issue/HH-272/settings-window-edits-of-the-refresh-interval-and-alert-thresholds): Settings Window Edits of the Refresh Interval and Alert Thresholds Never Reach Infisical and Revert at the Next Refresh
+- **HH** `Claude` [HH-273](https://linear.app/simple-with-us/issue/HH-273/an-infisical-refresh-that-overlaps-a-save-puts-the-older-value-back-in): An Infisical Refresh That Overlaps a Save Puts the Older Value Back in the Cache, the Store and config.json
 - **SWU** `ChatGPT` [SWU-24](https://linear.app/simple-with-us/issue/SWU-24/refresh-simple-with-us-app-descriptions-and-outdated-screenshots): Refresh Simple With Us app descriptions and outdated screenshots
 - **UM** `MiniMax` `Codex` [UM-1692](https://linear.app/simple-with-us/issue/UM-1692/mm-give-the-macs-codex-collector-a-per-consumer-scoped-grant-and-an): Give the Mac's — collector a per-consumer scoped grant and an injector profile, so it stops depending on the shared automation identity
 - **CC** `Codex` [CC-237](https://linear.app/simple-with-us/issue/CC-237/unify-shared-pool-speed-indicators-and-compact-iphone-quota-meters): Unify Shared-Pool Speed Indicators And Compact iPhone Quota Meters
@@ -134,6 +152,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `MiniMax` [BF-2770](https://linear.app/simple-with-us/issue/BF-2770/bf-2769-port-the-upstream-slices-no-lane-holds): BF-2769: Port The Upstream Slices No Lane Holds
 - **BF** `MiniMax` [BF-2771](https://linear.app/simple-with-us/issue/BF-2771/the-acp-driver-has-no-deadline-so-an-engine-that-never-answers-stalls): The ACP Driver Has No Deadline, So An Engine That Never Answers Stalls A Suite Instead Of Failing It
 - **C** `ChatGPT` [C-161](https://linear.app/simple-with-us/issue/C-161/diagnose-iphone-pairing-with-the-mac-clutch-host): Diagnose iPhone pairing with the Mac Clutch host
+- **C** `MiniMax` [C-162](https://linear.app/simple-with-us/issue/C-162/i4-voiceover-names-the-speaker-in-a-bubble-and-the-status-in-the-host): I4: VoiceOver names the speaker in a bubble and the status in the host picker
 - **HH** `Claude` [HH-273](https://linear.app/simple-with-us/issue/HH-273/an-infisical-refresh-that-overlaps-a-save-puts-the-older-value-back-in): An Infisical Refresh That Overlaps a Save Puts the Older Value Back in the Cache, the Store and config.json
 - **HH** `Claude` [HH-274](https://linear.app/simple-with-us/issue/HH-274/the-maintain-store-leaves-partial-runjson-temp-files-behind-when-a): The Maintain Store Leaves partial-run.json Temp Files Behind When a Tick Is Killed Mid-Write
 - **SWU** `ChatGPT` [SWU-24](https://linear.app/simple-with-us/issue/SWU-24/refresh-simple-with-us-app-descriptions-and-outdated-screenshots): Refresh Simple With Us app descriptions and outdated screenshots
@@ -143,6 +162,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Claude` [ST-4735](https://linear.app/simple-with-us/issue/ST-4735/claude-run-summary-evaluated-n-proposals-leaves-out-proposals-the-red): Run summary "Evaluated N proposal(s)" leaves out proposals the Red Team rejected
 - **CC** `Muse Assist` `ChatGPT` [CC-250](https://linear.app/simple-with-us/issue/CC-250/match-iphone-quota-app-and-widget-rows-align-muse-assist-extra): Match iPhone quota app and widget rows, align — Extra
 - **CC** `ChatGPT` [CC-251](https://linear.app/simple-with-us/issue/CC-251/restore-provider-marks-in-mac-glance-and-pip): Restore provider marks in Mac Glance and PiP
+- **CC** `Antigravity` `ChatGPT` [CC-252](https://linear.app/simple-with-us/issue/CC-252/enable-a-safe-hetzner-antigravity-quota-collector): Enable a safe Hetzner — quota collector
 
 ## 2026-12-07
 
