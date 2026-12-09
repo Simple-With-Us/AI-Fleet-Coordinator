@@ -62,6 +62,38 @@ class KeeperEntrypoint(unittest.TestCase):
         self.assertEqual(self.receipt(), {"args": ["--dry-run"], "root": self.env["FLEET_CODE_ROOT"],
                                          "relay": self.env["FLEET_SYNC_RELAY_URL"], "label": "installed"})
 
+    def test_the_entrypoint_names_the_log_it_appends_to_for_the_loop_to_rotate(self) -> None:
+        """AFC-957:  the long-lived loop learns its own log's path from the entrypoint."""
+        path = self.shared()
+        path.write_text("import os\nprint(os.environ.get('CODE_MAIN_KEEPER_LOG'))\n", encoding="utf-8")
+        self.log.parent.mkdir(parents=True)
+        self.log.write_text("previous log entry\n", encoding="utf-8")
+        self.assertEqual(self.keeper("--loop").returncode, 0)
+        self.assertEqual(self.log.read_text(encoding="utf-8"), f"previous log entry\n{self.log}\n")
+
+    def test_the_real_rotation_empties_the_log_the_entrypoint_appends_to(self) -> None:
+        """AFC-957:  the entrypoint's `>>` and export pass the rotation's own checks with its default descriptor."""
+        real = Path(__file__).resolve().parents[1] / "code_main_sync.py"
+        path = self.shared()
+        path.write_text(
+            "import importlib.util, os\n"
+            f"spec = importlib.util.spec_from_file_location('afc957_real_sync', {str(real)!r})\n"
+            "module = importlib.util.module_from_spec(spec)\n"
+            "spec.loader.exec_module(module)\n"
+            "print('rotated' if module.rotate_keeper_log(os.environ, limit=1024) else 'kept', flush=True)\n",
+            encoding="utf-8")
+        old = "old line\n" * 300
+        self.log.parent.mkdir(parents=True)
+        self.log.write_text(old, encoding="utf-8")
+        result = self.keeper("--loop")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        backup = self.log.with_name(self.log.name + ".1")
+        self.assertEqual(backup.read_text(encoding="utf-8"), old)
+        lines = self.log.read_bytes().decode("utf-8").splitlines()
+        self.assertEqual(len(lines), 2, lines)
+        self.assertTrue(lines[0].endswith(f"log: rotated code-main-keeper.log at {len(old)} bytes to code-main-keeper.log.1"))
+        self.assertEqual(lines[1], "rotated", "the next line lands at the start of the emptied log")
+
     def test_shared_failure_propagates_to_the_existing_scheduler(self) -> None:
         self.shared()
         self.assertEqual(self.keeper("--fail").returncode, 7)

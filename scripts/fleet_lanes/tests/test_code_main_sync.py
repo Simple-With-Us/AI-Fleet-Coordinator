@@ -738,3 +738,337 @@ class ReconcileCommand(unittest.TestCase):
         self.assertTrue(ok)
         self.assertIn("nothing to reconcile", detail)
         runner.assert_not_called()
+
+
+class FakeClock:
+    """The sweep's clock, moved by hand, so a deadline is tested without waiting (AFC-957)."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class SweepDeadline(SyncCase):
+    """AFC-957:  a slow sweep ends itself with its summary, problem record and stamp instead of being killed."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.clock = FakeClock()
+        patcher = mock.patch.object(S, "_clock", self.clock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.second = self.code / "Zed"
+        run(["clone", "-q", str(self.upstream), str(self.second)], self.home)
+        run(["reset", "-q", "--hard", "HEAD~1"], self.second)
+        self.stamp = self.home / "state" / "code-main-sync.json"
+        self.vars[S.ENV_CODE_SYNC_STATE] = str(self.stamp)
+        self.problems_file = self.home / "state" / S.PROBLEMS_STATE
+
+    def slow(self, seconds: float):
+        real = S.process_repo
+
+        def slow(repo, *args, **kwargs):
+            real(repo, *args, **kwargs)
+            self.clock.now += seconds
+        return mock.patch.object(S, "process_repo", slow)
+
+    def test_a_spent_budget_stops_new_clones_but_still_reports(self) -> None:
+        (self.home / "state").mkdir()
+        self.problems_file.write_text(json.dumps({"problems": [{"clone": "Zed", "reason": "dirty (1 path)"},
+                                                               {"clone": "Gone", "reason": "dirty (2 paths)"}]}))
+        zed_before = run(["rev-parse", "HEAD"], self.second)
+        with self.slow(S.SWEEP_BUDGET_S - S.TIMEOUT + 1), mock.patch.object(S, "alert_problems") as alert:
+            code, out = self.sync()
+        self.assertEqual(code, 1, "a clone the sweep never reached may have needed to move")
+        self.assertEqual(self.head(), self.origin())
+        self.assertEqual(run(["rev-parse", "HEAD"], self.second), zed_before, "no clone starts after the budget")
+        self.assertIn("deadline: the sweep budget is spent;  1 clone(s) not started: Zed", out)
+        self.assertIn("summary: updated=1 current=0 would_update=0 skipped=0 failed=0 unvisited=1\n", out)
+        record = json.loads(self.problems_file.read_text(encoding="utf-8"))
+        self.assertEqual((record["complete"], record["unvisited"]), (False, ["Zed"]))
+        self.assertEqual(record["problems"], [{"clone": "Zed", "reason": "dirty (1 path)"}],
+                         "an unreached clone keeps its saved problem, and only an unreached one does")
+        self.assertEqual(alert.call_args.args[0], [("Zed", "dirty (1 path)")], "a short sweep never shrinks the alert set")
+        self.assertEqual(json.loads(self.stamp.read_text(encoding="utf-8"))["exit"], 1)
+
+    def test_a_complete_sweep_keeps_its_summary_line_unchanged(self) -> None:
+        code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertIn("summary: updated=2 current=0 would_update=0 skipped=0 failed=0\n", out)
+        self.assertNotIn("unvisited", out)
+        self.assertNotIn("deadline:", out)
+        record = json.loads(self.problems_file.read_text(encoding="utf-8"))
+        self.assertEqual((record["complete"], record["unvisited"], record["problems"]), (True, [], []))
+
+    def test_the_loops_deadline_shortens_the_budget(self) -> None:
+        (self.code / "Docs").mkdir()  # a plain folder is never synced, so it is never counted as not reached
+        self.vars[S.ENV_SWEEP_DEADLINE] = f"{time.time() + S.TIMEOUT - 30:.0f}"
+        before = self.head()
+        code, out = self.sync()
+        self.assertEqual(code, 1)
+        self.assertEqual(self.head(), before)
+        self.assertIn("2 clone(s) not started: Example, Zed", out)
+        self.assertIn("unvisited=2", out)
+        self.assertEqual(json.loads(self.stamp.read_text(encoding="utf-8"))["ok"], False)
+
+    def test_an_unusable_loop_deadline_is_ignored(self) -> None:
+        for raw in ("soon", "nan", "inf", f"{time.time() + 10 * S.SWEEP_KILL_S:.0f}"):
+            with self.subTest(raw=raw):
+                self.vars[S.ENV_SWEEP_DEADLINE] = raw
+                code, out = self.sync()
+                self.assertEqual(code, 0, out)
+                self.assertIn("deadline: the loop's deadline is unusable", out)
+                self.assertNotIn("unvisited", out)
+
+    def timed_git(self, seconds: float, calls: list):
+        """Make every git call of the sync seem to take `seconds`, and note each call's cut timeout and its limit."""
+        real_run = subprocess.run
+
+        def timed(args, *rest, **kwargs):
+            if args and args[0] == S.GIT:
+                self.assertIsNotNone(S._git_deadline, "every git call of a sweep is cut")
+                limit = S._git_deadline + S.GIT_GRACE_S - self.clock.now
+                calls.append((tuple(args[3:5]), kwargs["timeout"], limit))
+                self.clock.now += seconds
+            return real_run(args, *rest, **kwargs)
+        return mock.patch.object(S.subprocess, "run", timed)
+
+    def test_a_clone_in_flight_stops_before_its_write_once_the_cut_is_near(self) -> None:
+        """A clone makes a dozen git calls, each allowed TIMEOUT:  each is cut, and the write never starts late."""
+        self.assertEqual(S._git_timeout(S.TIMEOUT), S.TIMEOUT, "outside a sweep nothing is cut")
+        self.vars[S.ENV_SWEEP_DEADLINE] = f"{time.time() + S.TIMEOUT + 30:.0f}"
+        before = self.head()
+        calls: list = []
+        with self.timed_git(50, calls):
+            code, out = self.sync()
+        self.assertEqual(code, 1, out)
+        self.assertEqual(calls[0][1], S.TIMEOUT)
+        for _args, timeout, limit in calls:
+            self.assertLessEqual(timeout, max(1.0, limit), calls)
+        self.assertEqual(calls[-1][1], 1.0, "past the grace every read gets one second")
+        self.assertNotIn(("merge", "--ff-only"), [args for args, _, _ in calls], "the fast-forward never started")
+        self.assertIn("stop Example: too little of the sweep budget is left to fast-forward", out)
+        self.assertEqual(self.head(), before)
+        self.assertFalse(self.lock.exists())
+        self.assertEqual(run(["status", "--porcelain"], self.repo), "")
+        self.assertIn("2 clone(s) not finished or not started: Example, Zed", out)
+        self.assertIn("summary: updated=0 current=0 would_update=0 skipped=0 failed=0 unvisited=2\n", out)
+        record = json.loads(self.problems_file.read_text(encoding="utf-8"))
+        self.assertEqual((record["complete"], record["unvisited"]), (False, ["Example", "Zed"]))
+        self.assertIsNone(S._git_deadline, "the cut ends with the sweep")
+        self.assertEqual(S._git_timeout(S.TIMEOUT), S.TIMEOUT)
+
+    def test_a_write_that_starts_gets_at_least_the_write_minimum(self) -> None:
+        self.vars[S.ENV_SWEEP_DEADLINE] = f"{time.time() + S.TIMEOUT + 30:.0f}"
+        calls: list = []
+        with self.timed_git(5, calls):
+            code, out = self.sync()
+        self.assertIn("updated Example", out)
+        merges = [timeout for args, timeout, _ in calls if args == ("merge", "--ff-only")]
+        self.assertEqual(len(merges), 1, calls)
+        self.assertGreaterEqual(merges[0], S.WRITE_MIN_S)
+        self.assertEqual(self.head(), self.origin())
+        self.assertIn("1 clone(s) not started: Zed", out)
+        self.assertEqual(code, 1, out)
+
+    def test_outside_a_sweep_a_write_is_never_stopped(self) -> None:
+        self.assertIsNone(S._git_deadline)
+        S.ensure_time_for_write(self.repo, "fast-forward")
+
+    def test_a_dry_run_writes_no_record(self) -> None:
+        with self.slow(S.SWEEP_BUDGET_S):
+            code, out = self.sync("--dry-run")
+        self.assertEqual(code, 1)
+        self.assertIn("unvisited=1", out)
+        self.assertFalse(self.problems_file.exists())
+        self.assertFalse(self.stamp.exists())
+
+
+class ProblemRecord(SyncCase):
+    """AFC-957:  the problem clones are recorded for the doctor and Muster even with no Zulip route."""
+
+    def test_a_dirty_clone_names_its_first_untracked_paths_and_never_their_contents(self) -> None:
+        for name in ("d.txt", "c.txt", "b.txt", "a.txt"):
+            (self.repo / name).write_text("private-sentinel content\n", encoding="utf-8")
+        code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        reason = "dirty (4 paths, 4 untracked: `a.txt`, `b.txt`, `c.txt` and 1 more)"
+        self.assertIn(f"skip Example: working tree is {reason}", out)
+        self.assertIn("alert: Zulip is not configured", out)
+        path = self.home / "state" / S.PROBLEMS_STATE
+        record = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(record["schema"], 1)
+        self.assertEqual((record["complete"], record["unvisited"]), (True, []))
+        self.assertEqual(record["problems"], [{"clone": "Example", "reason": reason}])
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertNotIn("private-sentinel", out + path.read_text(encoding="utf-8"))
+        self.assertEqual([p.name for p in path.parent.iterdir() if p.name.endswith(".tmp")], [])
+
+    def test_a_tracked_change_alone_names_no_path(self) -> None:
+        tracked = self.repo / "tracked.txt"
+        tracked.write_text("one\n", encoding="utf-8")
+        run(["add", "tracked.txt"], self.repo)
+        code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertIn("skip Example: working tree is dirty (1 path)\n", out)
+
+    def test_an_unwritable_state_folder_never_fails_the_record(self) -> None:
+        # Under a regular file, so the folder cannot be made by any user, root included.
+        blocker = self.home / "not-a-folder"
+        blocker.write_text("", encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            S.write_problems_state(blocker / "state", [("X", "dirty (1 path)")], [])
+            S.mark_reconcile_pending(blocker / "state")
+            S.clear_reconcile_pending(blocker / "state")
+        self.assertIn("problems: state write failed (NotADirectoryError)", out.getvalue())
+        self.assertIn("agent-config: pending marker write failed", out.getvalue())
+        self.assertIn("agent-config: pending marker removal failed", out.getvalue())
+        self.assertFalse(S.reconcile_pending(blocker / "state"))
+
+    def test_saved_problems_that_cannot_be_read_carry_nothing(self) -> None:
+        state = self.home / "state"
+        state.mkdir()
+        for raw in ("{", "null", "[1]", '{"problems": "x"}', '{"problems": [1, {"clone": ["Zed"]}, {"clone": "Zed"}]}'):
+            (state / S.PROBLEMS_STATE).write_text(raw, encoding="utf-8")
+            self.assertEqual(S.carried_problems(state, ["Zed"]), [], raw)
+        self.assertEqual(S.carried_problems(state, []), [])
+
+
+class DirtyReason(unittest.TestCase):
+    def test_paths_are_cleaned_cut_and_set_in_code(self) -> None:
+        long = "x" * 300
+        status = "\n".join(["M tracked.txt", "?? a`b\x07c.txt", "?? @**all**.md", f"?? {long}", "?? more.txt"])
+        reason = S._dirty_reason(status)
+        self.assertEqual(reason, "dirty (5 paths, 4 untracked: `abc.txt`, `@**all**.md`, `" + "x" * 117 + "...` and 1 more)")
+        self.assertEqual(S._dirty_reason("M one.txt"), "dirty (1 path)")
+        self.assertEqual(S._dirty_reason("?? only.txt"), "dirty (1 path, 1 untracked: `only.txt`)")
+
+
+class ReconcileRetry(SyncCase):
+    """AFC-957:  a reconcile a stopped or failed sweep left owed is retried, even when the checkout is current."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.marker = self.home / "state" / S.RECONCILE_PENDING
+        self.afc = self.code / S.AGENT_CONFIG_CLONE
+        run(["clone", "-q", str(self.upstream), str(self.afc)], self.home)
+        run(["commit", "-q", "--allow-empty", "-m", "three"], self.seed)
+        run(["push", "-q", "origin", "HEAD:main"], self.seed)
+
+    def reconcile(self, **kwargs):
+        return mock.patch.object(S, "reconcile_agent_config", **kwargs)
+
+    def test_a_sweep_killed_during_the_reconcile_reconciles_on_the_next_sweep(self) -> None:
+        with self.reconcile(side_effect=SystemExit(143)), self.assertRaises(SystemExit):
+            self.sync()
+        self.assertTrue(self.marker.is_file())
+        with self.reconcile(return_value=(True, "no managed drift")) as reconcile:
+            code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertIn("current AI-Fleet-Coordinator", out)
+        self.assertIn("agent-config: retrying a reconcile an earlier sweep did not finish", out)
+        self.assertEqual(reconcile.call_count, 1)
+        self.assertFalse(self.marker.exists())
+        with self.reconcile(return_value=(True, "no managed drift")) as reconcile:
+            code, out = self.sync()
+        self.assertEqual((code, reconcile.call_count), (0, 0), "a reconcile that succeeded is not repeated")
+
+    def test_the_marker_is_written_before_the_checkout_moves(self) -> None:
+        real = S.process_repo
+
+        def killed(repo, *args, **kwargs):
+            if repo.name == S.AGENT_CONFIG_CLONE:
+                self.assertTrue(self.marker.is_file(), "the marker must exist before the clone is touched")
+                real(repo, *args, **kwargs)
+                raise SystemExit(143)
+            return real(repo, *args, **kwargs)
+
+        with mock.patch.object(S, "process_repo", killed), self.assertRaises(SystemExit):
+            self.sync()
+        with self.reconcile(return_value=(True, "applied hooks:x")) as reconcile:
+            code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertIn("current AI-Fleet-Coordinator", out)
+        self.assertEqual(reconcile.call_count, 1)
+        self.assertFalse(self.marker.exists())
+
+    def test_a_failed_reconcile_stays_owed_and_reported_until_it_succeeds(self) -> None:
+        with self.reconcile(return_value=(False, "managed config still drifts (1 drift)")):
+            code, out = self.sync()
+        self.assertEqual(code, 1)
+        self.assertTrue(self.marker.is_file())
+        with self.reconcile(return_value=(False, "managed config still drifts (1 drift)")) as reconcile:
+            code, out = self.sync()
+        self.assertEqual((code, reconcile.call_count), (1, 1))
+        record = json.loads((self.home / "state" / S.PROBLEMS_STATE).read_text(encoding="utf-8"))
+        self.assertIn(S.AGENT_CONFIG_CLONE, [row["clone"] for row in record["problems"]])
+        with self.reconcile(return_value=(True, "no managed drift")) as reconcile:
+            code, out = self.sync()
+        self.assertEqual((code, reconcile.call_count), (0, 1))
+        self.assertFalse(self.marker.exists())
+
+    def test_a_checkout_that_stays_put_leaves_no_marker(self) -> None:
+        with self.reconcile(return_value=(True, "no managed drift")):
+            self.sync()
+            code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        self.assertFalse(self.marker.exists())
+
+    def test_a_dirty_checkout_never_runs_an_owed_reconcile(self) -> None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            S.mark_reconcile_pending(self.home / "state")
+        (self.afc / "stray.txt").write_text("mine\n", encoding="utf-8")
+        with self.reconcile(return_value=(True, "no managed drift")) as reconcile:
+            code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        reconcile.assert_not_called()
+        self.assertTrue(self.marker.is_file(), "the reconcile stays owed until the checkout is clean")
+
+    def test_a_dry_run_neither_writes_nor_acts_on_the_marker(self) -> None:
+        with self.reconcile(return_value=(True, "no managed drift")) as reconcile:
+            self.sync("--dry-run")
+            self.assertFalse(self.marker.exists())
+            with contextlib.redirect_stdout(io.StringIO()):
+                S.mark_reconcile_pending(self.home / "state")
+            run(["fetch", "-q", "origin"], self.afc)
+            run(["merge", "-q", "--ff-only", "origin/main"], self.afc)
+            code, out = self.sync("--dry-run")
+        self.assertEqual(code, 0, out)
+        reconcile.assert_not_called()
+        self.assertTrue(self.marker.is_file())
+
+    def test_a_reconcile_without_time_left_is_deferred_and_stays_owed(self) -> None:
+        clock = FakeClock()
+        real = S.process_repo
+
+        def slow(repo, *args, **kwargs):
+            real(repo, *args, **kwargs)
+            if repo.name == S.AGENT_CONFIG_CLONE:
+                clock.now += S.SWEEP_BUDGET_S - S.RECONCILE_TIMEOUT_S + 1
+
+        with mock.patch.object(S, "_clock", clock), mock.patch.object(S, "process_repo", slow), \
+                self.reconcile(return_value=(True, "no managed drift")) as reconcile:
+            code, out = self.sync()
+        self.assertEqual(code, 1, out)
+        reconcile.assert_not_called()
+        self.assertIn("updated AI-Fleet-Coordinator", out)
+        self.assertIn("agent-config: deferred", out)
+        self.assertIn("1 clone(s) not started: Example", out, "the time an owed reconcile needs is held back from clones")
+        self.assertTrue(self.marker.is_file())
+        with self.reconcile(return_value=(True, "no managed drift")) as reconcile:
+            code, out = self.sync()
+        self.assertEqual((code, reconcile.call_count), (0, 1), out)
+        self.assertFalse(self.marker.exists())
+
+    def test_an_owed_reconcile_for_a_checkout_that_is_gone_is_dropped(self) -> None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            S.mark_reconcile_pending(self.home / "state")
+        shutil.rmtree(self.afc)
+        with self.reconcile(return_value=(True, "no managed drift")) as reconcile:
+            code, out = self.sync()
+        self.assertEqual(code, 0, out)
+        reconcile.assert_not_called()
+        self.assertFalse(self.marker.exists())

@@ -97,6 +97,57 @@ class FetchNamedTests(KnobTestCase):
         self.assertNotIn("sentinel", str(ctx.exception))
         self.assertEqual(len(self.helper.calls), 1)
 
+    def test_helper_failure_keeps_only_its_closed_failure_kind(self):
+        """AFC-957:  unavailable and refused need different fixes, so the kind survives;  nothing else does."""
+        from os import environ
+
+        environ[source.ENV_KNOBS_TOKEN] = TOKEN
+
+        class KindError(Exception):
+            def __init__(self, kind):
+                super().__init__("provider body includes secret-like sentinel")
+                self.failure_kind = kind
+
+        cases = (
+            ("unavailable", "scoped-read-failed-unavailable"),
+            ("refused", "scoped-read-failed-refused"),
+            ("sentinel", "scoped-read-failed"),
+            (None, "scoped-read-failed"),
+            (["unavailable"], "scoped-read-failed"),
+        )
+        for kind, reason in cases:
+            with self.subTest(kind=kind):
+                self.helper.error = KindError(kind)
+                with self.assertRaises(source.FetchFailed) as ctx:
+                    source.fetch_named(("A",), project_id=PROJECT, path="/zulip")
+                self.assertEqual(ctx.exception.reason, reason)
+                self.assertNotIn("sentinel", str(ctx.exception))
+        reader = source._load_helper()
+        # The helper's own error words, kept apart from the kind keyword so a
+        # secret scanner does not read "<word>, kind=<value>" as a key.
+        unavailable, refused = "unavailable", "refused"
+        verification_failed = "token-verification-failed"
+        expired = "token-expired-or-invalid"
+        for error, reason in (
+            (
+                reader.SecretsError("bounded-read-timeout", failure_kind=unavailable),
+                "scoped-read-failed-unavailable",
+            ),
+            (
+                reader.SecretsError(verification_failed, failure_kind=refused),
+                "scoped-read-failed-refused",
+            ),
+            (
+                reader.SecretsError(expired, failure_kind=refused),
+                expired,
+            ),
+        ):
+            with self.subTest(error=error.message):
+                self.helper.error = error
+                with self.assertRaises(source.FetchFailed) as ctx:
+                    source.fetch_named(("A",), project_id=PROJECT, path="/zulip")
+                self.assertEqual(ctx.exception.reason, reason)
+
     def test_unresolved_bare_reference_fails_closed_but_embedded_reference_is_data(self):
         from os import environ
 
