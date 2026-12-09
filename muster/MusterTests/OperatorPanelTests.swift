@@ -925,7 +925,10 @@ final class OperatorPanelStoreTests: XCTestCase {
 
     func test_sweep_late_threshold_uses_schedule_interval_and_warns_on_missed_pass_and_feed_failure() throws {
         let now = FleetTime.parse("2026-11-17T18:00:00Z")!
-        let schedule = ServerRegistrySweepScheduleFields(enabled: true, intervalSeconds: 900, nextAtText: "2026-11-17T17:50:00Z", mode: "interval")
+        let scheduleJSON = """
+        {"interval_minutes": 15, "stale_after_minutes": 30, "next_at": "2026-11-17T17:50:00Z"}
+        """
+        let schedule = try JSONDecoder().decode(ServerRegistrySweepScheduleFields.self, from: Data(scheduleJSON.utf8))
         XCTAssertEqual(OperatorPanelPresentation.sweepLateThreshold(schedule: nil), OperatorPanelPresentation.sweepLate)
         XCTAssertEqual(OperatorPanelPresentation.sweepLateThreshold(schedule: schedule), 1800)
 
@@ -934,24 +937,22 @@ final class OperatorPanelStoreTests: XCTestCase {
           "schema": 1,
           "instance": "server",
           "generated_at": "2026-11-17T17:59:50Z",
+          "status_updated": "2026-11-17T17:59:50Z",
           "listener": { "status": "ok", "paused": false },
           "registry_sweep": {
-            "last_finished_at": "2026-11-17T17:20:00Z",
+            "ran_at": "2026-11-17T17:20:00Z",
             "ok": false,
             "reason": "platform_feed_failed",
-            "feeds": [{ "platform": "codex", "ok": false, "reason": "stale_cursor" }]
+            "feeds": [{ "name": "codex", "ok": false, "error": "stale_cursor" }]
           },
           "registry_sweep_schedule": {
-            "enabled": true,
-            "interval_seconds": 900,
-            "next_at": "2026-11-17T17:50:00Z",
-            "mode": "interval"
+            "interval_minutes": 15,
+            "stale_after_minutes": 30,
+            "next_at": "2026-11-17T17:50:00Z"
           },
           "linear_comments": {
-            "enabled": true,
-            "mode": "webhook",
-            "delivered": 3,
-            "failed": 2,
+            "state": "stopped",
+            "errors": 2,
             "last_error": "http_502"
           },
           "seats": []
@@ -966,7 +967,7 @@ final class OperatorPanelStoreTests: XCTestCase {
 
         let linearCard = OperatorPanelPresentation.linearComments(reading, now: now)
         XCTAssertEqual(linearCard.title, "Linear mirror")
-        XCTAssertEqual(linearCard.tone, .warning)
+        XCTAssertEqual(linearCard.tone, .bad)
     }
 
     func test_wake_state_cell_surfaces_delivery_receipt_and_attention_filter() throws {
@@ -1008,7 +1009,7 @@ final class OperatorPanelStoreTests: XCTestCase {
         XCTAssertEqual(OperatorWakeFilter.problems.label, "Attention")
         let attentionRows = table.rows.filter { OperatorWakeFilter.problems.includes($0) }
         XCTAssertEqual(attentionRows.count, 1)
-        XCTAssertEqual(attentionRows.first?.state.tone, .warning)
+        XCTAssertEqual(attentionRows.first?.state.tone, .bad)
     }
 }
 

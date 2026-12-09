@@ -365,7 +365,7 @@ final class OperatorTestWakeRowTests: XCTestCase {
               "healthy": true,
               "delivery": true,
               "registry_configured": true,
-              "mac_route": "tailscale",
+              "mac_route": "configured",
               "reason": "ready"
             }
           ]
@@ -376,12 +376,13 @@ final class OperatorTestWakeRowTests: XCTestCase {
           "schema": 1,
           "instance": "server",
           "generated_at": "\(at(10))",
+          "status_updated": "\(at(10))",
           "listener": { "status": "ok", "paused": false },
           "seats": [
             {
               "seat": "CLAUDE",
               "session_count": 1,
-              "wake_outcomes_24h": { "delivered": 8, "undelivered": 1, "failed": 0, "unknown": 0 }
+              "wake_outcomes_24h": { "delivered": 8, "undelivered": 1, "unknown": 0, "awaiting": 0 }
             }
           ]
         }
@@ -392,8 +393,8 @@ final class OperatorTestWakeRowTests: XCTestCase {
             stdout: statusJSON, stderr: "")))
         let lines = OperatorPanelPresentation.routerSeatLines(doc, status: statusReading, now: now)
         XCTAssertEqual(lines.count, 1)
-        XCTAssertEqual(lines[0].macRoute.text, "tailscale")
-        XCTAssertEqual(lines[0].outcomes24h.text, "8 delivered, 1 undelivered")
-        XCTAssertEqual(lines[0].outcomes24h.tone, .warning)
+        XCTAssertEqual(lines[0].macRoute.text, "Configured")
+        XCTAssertEqual(lines[0].outcomes24h.text, "8 ok \u{00B7} 1 fail")
+        XCTAssertEqual(lines[0].outcomes24h.tone, .bad)
     }
 }

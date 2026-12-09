@@ -388,15 +388,14 @@ final class MacServicesCollectorTests: XCTestCase {
         }
     }
 
-    func test_agent_filter_search_matches_friendly_title_label_and_status() {
-        let agents = [
-            MacAgent(label: "com.jay.fleet-mac-services", installed: true, loaded: true, running: true,
-                     lastExitStatus: 0, plistInRepo: true, state: .ok, statusText: "running",
-                     role: nil, stopConsequence: nil),
-            MacAgent(label: "com.jay.hoghunter-watchdog", installed: true, loaded: false, running: false,
-                     lastExitStatus: 1, plistInRepo: true, state: .drift, statusText: "stopped",
-                     role: nil, stopConsequence: nil),
+    func test_agent_filter_search_matches_friendly_title_label_and_status() throws {
+        let json = """
+        [
+          {"label":"com.jay.fleet-mac-services","plistInRepo":true,"installed":true,"loaded":true,"pid":42,"lastExitStatus":0,"controllable":true},
+          {"label":"com.jay.hoghunter-watchdog","plistInRepo":true,"installed":true,"loaded":false,"lastExitStatus":1,"controllable":true}
         ]
+        """
+        let agents = try JSONDecoder().decode([MacAgent].self, from: Data(json.utf8))
         XCTAssertEqual(MacAgentFilter.all.rows(in: agents, search: "HogHunter Watchdog").map(\.label),
                        ["com.jay.hoghunter-watchdog"])
         XCTAssertEqual(MacAgentFilter.all.rows(in: agents, search: "fleet-mac-services").map(\.label),

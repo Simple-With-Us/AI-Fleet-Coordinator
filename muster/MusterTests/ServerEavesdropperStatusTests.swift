@@ -975,56 +975,50 @@ final class ServerEavesdropperStoreTests: XCTestCase {
           "schema": 1,
           "instance": "server",
           "generated_at": "2026-11-08T20:00:00Z",
+          "status_updated": "2026-11-08T20:00:00Z",
           "listener": { "status": "ok", "paused": false },
           "registry_sweep": {
-            "last_finished_at": "2026-11-08T19:50:00Z",
+            "ran_at": "2026-11-08T19:50:00Z",
             "ok": false,
             "reason": "platform_feed_failed",
             "feeds": [
-              { "platform": "cursor", "ok": false, "reason": "timeout" },
-              { "platform": "claude", "ok": true, "checked": 4 }
+              { "name": "cursor", "ok": false, "error": "timeout" },
+              { "name": "claude", "ok": true, "agents": 4 }
             ]
           },
           "registry_sweep_schedule": {
-            "enabled": true,
-            "interval_seconds": 900,
-            "next_at": "2026-11-08T20:05:00Z",
-            "mode": "interval"
+            "interval_minutes": 15,
+            "stale_after_minutes": 30,
+            "next_at": "2026-11-08T20:05:00Z"
           },
           "linear_comments": {
-            "enabled": true,
-            "mode": "webhook",
-            "last_ok_at": "2026-11-08T19:59:00Z",
-            "delivered": 5,
-            "failed": 1,
+            "state": "stopped",
+            "last_tick": "2026-11-08T19:59:00Z",
+            "created": 5,
+            "updated": 1,
+            "errors": 1,
             "last_error": "rate_limited"
-          },
-          "wake_outcomes_24h": {
-            "delivered": 9,
-            "undelivered": 2,
-            "failed": 1,
-            "unknown": 0
           },
           "seats": [
             {
               "seat": "CLAUDE",
               "session_count": 1,
-              "wake_outcomes_24h": { "delivered": 9, "undelivered": 2, "failed": 1, "unknown": 0 }
+              "wake_outcomes_24h": { "delivered": 9, "undelivered": 2, "unknown": 1, "awaiting": 0 }
             }
           ]
         }
         """
-        guard case .reading(let doc) = ServerEavesdropperReading(outcome: outcome(planned(json))) else {
-            return XCTFail("expected reading")
+        guard case .read(let doc) = ServerEavesdropperReading(outcome: outcome(planned(json))) else {
+            return XCTFail("expected read")
         }
-        XCTAssertEqual(doc.registrySweepSchedule?.enabled, true)
-        XCTAssertEqual(doc.registrySweepSchedule?.intervalSeconds, 900)
-        XCTAssertEqual(doc.registrySweepSchedule?.mode, "interval")
-        XCTAssertEqual(doc.registrySweep?.failingFeeds.map(\.platform), ["cursor"])
-        XCTAssertEqual(doc.linearComments?.failed, 1)
+        XCTAssertEqual(doc.registrySweepSchedule?.intervalMinutes, 15)
+        XCTAssertEqual(doc.registrySweepSchedule?.staleAfterMinutes, 30)
+        XCTAssertEqual(doc.registrySweep?.failingFeeds.map(\.name), ["cursor"])
+        XCTAssertEqual(doc.linearComments?.errors, 1)
         XCTAssertEqual(doc.linearComments?.lastError, "rate_limited")
-        XCTAssertEqual(doc.wakeOutcomesSummary?.totals.delivered, 9)
-        XCTAssertEqual(doc.wakeOutcomesSummary?.totals.failed, 1)
-        XCTAssertEqual(doc.seats.first?.wakeOutcomes?.compactLabel, "9 delivered, 2 undelivered, 1 failed")
+        XCTAssertEqual(doc.wakeOutcomesSummary?.delivered, 9)
+        XCTAssertEqual(doc.wakeOutcomesSummary?.undelivered, 2)
+        XCTAssertEqual(doc.wakeOutcomesSummary?.unknown, 1)
+        XCTAssertEqual(doc.seats.first?.wakeOutcomes?.compactLabel, "9 delivered, 2 undelivered, 1 unknown")
     }
 }

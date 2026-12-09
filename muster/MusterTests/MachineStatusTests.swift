@@ -932,7 +932,7 @@ final class MachineStatusTests: XCTestCase {
 
     func test_ops_names_cover_server_units_and_mac_agents() {
         XCTAssertEqual(OpsNames.menuUnitTitle("code-main-sync.timer"), "Code Main Sync")
-        XCTAssertEqual(OpsNames.menuUnitTitle("docker.service"), "Docker Engine")
+        XCTAssertEqual(OpsNames.menuUnitTitle("docker.service"), "Docker")
         XCTAssertEqual(OpsNames.menuUnitTitle("tailscaled.service"), "Tailscale")
         XCTAssertEqual(OpsNames.menuUnitTitle("codex-tmux-boot.service"), "Codex Tmux Boot")
         XCTAssertEqual(OpsNames.menuAgentTitle("com.jay.fleet-mac-services"), "Fleet Mac Services")

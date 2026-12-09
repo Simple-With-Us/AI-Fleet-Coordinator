@@ -722,23 +722,24 @@ final class MusterNavigationTests: XCTestCase {
     }
 
     func test_sidebar_mac_agents_attention_badge_handles_missing_drift_and_clean() {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let now = FleetTime.parse("2026-11-04T20:45:30Z")!
         XCTAssertEqual(SidebarBadges.macAgents(nil, now: now)?.badge, "?")
 
-        let clean = MacServicesReading(
-            generatedAt: now, readAt: now, staleAfter: 900,
-            agents: [MacAgent(label: "com.jay.fleet-mac-services", installed: true, loaded: true, running: true,
-                              lastExitStatus: 0, plistInRepo: true, state: .ok, statusText: "running",
-                              role: nil, stopConsequence: nil)],
-            unreadCount: 0, problem: nil)
+        let cleanJSON = """
+        {"schemaVersion":1,"tool":"fleet-mac-services","generatedAt":"2026-11-04T20:45:00Z","host":"mac",
+         "agents":[{"label":"com.example.clean-agent","plistInRepo":true,"installed":true,"loaded":true,"pid":101,"lastExitStatus":0,"controllable":true}]}
+        """
+        let clean = MacServicesReportReader.parse(Data(cleanJSON.utf8), path: "/tmp/mac-services.json", now: now)
         XCTAssertNil(SidebarBadges.macAgents(clean, now: now))
 
-        let drifted = MacServicesReading(
-            generatedAt: now, readAt: now, staleAfter: 900,
-            agents: [MacAgent(label: "com.jay.a", installed: true, loaded: true, running: false,
-                              lastExitStatus: 1, plistInRepo: true, state: .drift, statusText: "failed",
-                              role: nil, stopConsequence: nil)],
-            unreadCount: 1, problem: nil)
+        let driftedJSON = """
+        {"schemaVersion":1,"tool":"fleet-mac-services","generatedAt":"2026-11-04T20:45:00Z","host":"mac",
+         "agents":[
+           {"label":"com.example.drifted-agent","plistInRepo":true,"installed":true,"loaded":false,"lastExitStatus":1,"controllable":true},
+           {"label":"com.example.unread-agent","plistInRepo":true,"installed":true,"loaded":false,"error":"timeout","controllable":true}
+         ]}
+        """
+        let drifted = MacServicesReportReader.parse(Data(driftedJSON.utf8), path: "/tmp/mac-services.json", now: now)
         XCTAssertEqual(SidebarBadges.macAgents(drifted, now: now)?.badge, "1+")
     }
 }

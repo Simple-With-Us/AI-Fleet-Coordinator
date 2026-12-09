@@ -606,8 +606,10 @@ extension OperatorPanelPresentation {
             if !unhealthy.isEmpty {
                 lines.append("Not healthy: \(unhealthy.map(\.seat).joined(separator: ", ")).")
             }
+            let outcomes = status?.currentStatus(now: now)?.wakeOutcomesSummary
+            let hasOutcomeProblems = (outcomes?.undelivered ?? 0) > 0 || (outcomes?.unknown ?? 0) > 0
             let tone: OperatorTone
-            if document.healthy == false || !unhealthy.isEmpty || !deliveryOff.isEmpty || base.tone == .warning {
+            if document.healthy == false || !unhealthy.isEmpty || !deliveryOff.isEmpty || hasOutcomeProblems {
                 tone = .warning
             } else if document.healthy == true {
                 tone = .good
