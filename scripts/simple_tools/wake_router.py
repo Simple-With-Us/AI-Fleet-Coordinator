@@ -1039,7 +1039,11 @@ def letter_address_of(payload: Mapping[str, Any], mention: str) -> tuple[str, in
     In 2 to 4, and where the name is said again, it is the platform's mention name or its seat
     tag, except that 3 and 4 leave out a seat tag of two capitals (ZC, MC), which is itself
     pair-shaped ("ZC PR is merged" names no chat);  the mention in 1 and the name in 5 are the
-    mention name alone.  3 to 5 do not read code
+    mention name alone.  A real mention, in 1 and as a mention item in 2's list, may also be
+    the bot's Zulip full name where it differs from the mention name (`ZULIP_NAMES`:  GROK's bot
+    is "Grok  (Build)", so `@**Grok  (Build)** AA` names AA), and only that exact name:
+    "Grok  (Web/iOS)" is another seat's bot.  The plain forms never take it.  3 to 5 do not read
+    code
     (`uncoded`).  Within a form the first pair wins.  The seat's own tag is not a pair, though
     a post often opens with it under the mention ("ZC, can you").  A silent mention (@_**Name**)
     in the body addresses nobody by itself;  the name said again after one that opens the body is the plain form of 4
@@ -1060,6 +1064,12 @@ def letter_address_of(payload: Mapping[str, Any], mention: str) -> tuple[str, in
     if not known_names:
         return "", None
     names = "(?:" + "|".join(known_names) + ")"
+    zulip_name = ZULIP_NAMES.get(mention, "")
+    # The names a real mention may carry:  form 1 reads the mention name or the Zulip name, and a
+    # mention item in form 2's list reads those or the seat tag.  One alternation, so the order of
+    # the text still decides which pair comes first.
+    loud = "(?:" + "|".join(re.escape(n) for n in dict.fromkeys((mention, zulip_name)) if n) + ")"
+    mentioned = "(?:" + "|".join(known_names + ([re.escape(zulip_name)] if zulip_name else [])) + ")"
     again = r"(?:%s[ \t]+)?" % names
     plain_known = [
         re.escape(name)
@@ -1076,11 +1086,11 @@ def letter_address_of(payload: Mapping[str, Any], mention: str) -> tuple[str, in
                 return pair, int(gen) if gen else None
         return "", None
 
-    mention_re = r"@\*\*%s(?:\|\d+)?\*\*\s*%s%s" % (re.escape(mention), again, address)
+    mention_re = r"@\*\*%s(?:\|\d+)?\*\*\s*%s%s" % (loud, again, address)
     got = first(re.findall(mention_re, text))
     if got[0]:
         return got
-    got = first(header_addresses(excerpt, names))
+    got = first(header_addresses(excerpt, names, mentioned))
     if got[0]:
         return got
     at_form = NOT_A_TAIL + r"@(?ai:%s)[ \t]+%s%s" % (plain, again, address) if plain else ""
@@ -1121,9 +1131,11 @@ def header_letters(excerpt: str, names: str) -> list[str]:
     return [found.group(1) for found in map(item.fullmatch, listed.split(",")) if found]
 
 
-def header_addresses(excerpt: str, names: str) -> list[tuple[str, str]]:
+def header_addresses(excerpt: str, names: str, mentioned: str = "") -> list[tuple[str, str]]:
     """The pairs a leading post header's recipient list gives one of these names, and the
-    generations it names, in the list's order.
+    generations it names, in the list's order.  `mentioned`, when given, is the names a mention
+    item may carry instead (`letter_address_of` adds the bot's Zulip full name there);  the plain
+    items keep `names`.
 
     The list is the text after the header's arrow (`→`, or `->` as some write it), split on
     commas.  An item counts when it is exactly the name and the pair:  `Name AA` or `@Name
@@ -1141,9 +1153,10 @@ def header_addresses(excerpt: str, names: str) -> list[tuple[str, str]]:
         return []
     listed = addressing.partition("\n")[0] or sender.partition("->")[2]
     name = "(?ai:%s)" % names
+    mention = "(?ai:%s)" % (mentioned or names)
     item = re.compile(
         r"[ \t\u200a]*(?:@_?\*\*%s(?:\|\d+)?\*\*|@?%s)[ \t]+([A-Z]{2})(?:\.([1-9][0-9]*))?(?:\.[A-Z])?[ \t\u200a]*"
-        % (name, name)
+        % (mention, name)
     )
     return [
         (found.group(1), found.group(2) or "")
@@ -1366,11 +1379,10 @@ SENDER_LETTER_RE = re.compile(r"[A-Z]{2}")
 
 #: Each routed seat's mention name, as its platform module hands it to this router
 #: (`Platform.mention`, the module's `MENTION`):  the name `letter_address_of` reads a wake's
-#: address with.  The listener reads an own-seat tag's address with the same name
-#: (router.own_cross_chat_sender, AFC-949), never with the bot's Zulip full name, which can differ
-#: ("Grok  (Build)" for GROK), so the letter it checks is the letter this router picks by.  A seat
-#: not listed has no name here, and its own posts never wake a sibling.  test_router holds this
-#: table equal to every module of the platform table (wake_service.BUILDERS).
+#: address with.  The listener reads an own-seat tag's address through the same function with the
+#: same name (router.own_cross_chat_sender, AFC-949), so the letter it checks is the letter this
+#: router picks by.  A seat not listed has no name here, and its own posts never wake a sibling.
+#: test_router holds this table equal to every module of the platform table (wake_service.BUILDERS).
 MENTION_NAMES: dict[str, str] = {
     "AG": "Antigravity",
     "CLAUDE": "Claude",
@@ -1380,6 +1392,17 @@ MENTION_NAMES: dict[str, str] = {
     "MM": "MiniMax",
     "OPENCODE": "OpenCode",
     "ZC": "ZCode",
+}
+
+#: A mention name whose bot has a different Zulip full name, and that full name, exactly as the
+#: realm has it (read Wed, Dec 9, 2026:  GROK's bot is "Grok", two spaces, "(Build)", user 1212597).
+#: A real mention of the full name (`@**Grok  (Build)** CD`) is what a person or a seat writes to
+#: tag a Grok chat, so `letter_address_of` reads it as the address too, in its real-mention forms
+#: only (AFC-972).  Exact name only:  "Grok  (Web/iOS)" is GROK-WEB's bot, another seat.  Every
+#: other routed bot's full name is its mention name.  test_router holds this table equal to each
+#: platform module's `ZULIP_NAME` (its `MENTION` when it has none).
+ZULIP_NAMES: dict[str, str] = {
+    "Grok": "Grok  (Build)",
 }
 
 

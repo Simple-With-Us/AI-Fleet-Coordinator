@@ -974,8 +974,9 @@ def own_cross_chat_sender(
       marker);
     - the address:  `letter_address_of`, the router's address read, with the mention name the
       router reads it with (`WR.MENTION_NAMES`, its platform's `Platform.mention`, which is not
-      always the bot's Zulip full name), gives a pair other than the sender's;  a seat with no
-      such name never wakes;
+      always the bot's Zulip full name;  the same function also reads a real mention of the full
+      name where `WR.ZULIP_NAMES` lists it, as for GROK), gives a pair other than the sender's;  a
+      seat with no such name never wakes;
     - that pair is also tagged by a real mention (the bot's full name) that is outside code and
       quotes under both readings of them:  the listener's (`outside_code`) and the router's
       (`unquoted`, then `uncoded`, which also takes an indented fence or a double-backtick span as

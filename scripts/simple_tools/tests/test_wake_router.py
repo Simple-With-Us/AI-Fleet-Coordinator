@@ -32,6 +32,7 @@ from unittest import mock
 
 from fleet_knobs import knobs
 from simple_tools import claude_wake as CW
+from simple_tools import grok_wake
 from simple_tools import platform_letter as PL
 from simple_tools import wake_router as WR
 from simple_tools import wake_service as SVC
@@ -1787,6 +1788,83 @@ class OwnSeatSenderLetter(Base):
         self.assertEqual((receipt["status"], receipt["reason"]), ("dead", WR.OWN_SEAT_LETTER_NOT_LIVE))
         self.assertEqual((receipt["delivered"], self.delivered), (False, []))
         self.assertFalse(self.pending().exists())
+
+
+class GrokZulipNameOwnSeat(Base):
+    """AFC-972:  GROK's bot is "Grok  (Build)" in the realm, and its platform's mention name is
+    "Grok".  A real mention of the full name now addresses a Grok chat:  a sibling tag picks the
+    tagged chat by its letter, never the sending chat or a more recent one, and waits rather than
+    falling back when the tagged chat is gone.  GROK-WEB's bot, "Grok  (Web/iOS)", addresses no
+    Grok chat."""
+
+    AB = "aaaaaaaa-0000-4000-8000-0000000000ab"
+    CD = "cccccccc-0000-4000-8000-0000000000cd"
+    EF = "eeeeeeee-0000-4000-8000-0000000000ef"
+    HAIR = " "
+    HEADER = "[GROK:" + HAIR * 3 + "AB.1.S" + HAIR * 2 + "\U0001F4C1" + HAIR + "AFC]\n"
+    TAG = "@**Grok  (Build)** CD please look"
+
+    def setUp(self) -> None:
+        super().setUp()
+        # AB sends and is the newest;  EF is newer than CD and holds the topic's words.
+        self.registry.rows = [
+            row(self.AB, "AB", "Grok review", seat="GROK", assigned_at=NEWEST),
+            row(self.CD, "CD", "Other work", seat="GROK", assigned_at=OLDER),
+            row(self.EF, "EF", "Grok review too", seat="GROK", assigned_at=NEWER),
+        ]
+
+    def router(self, deliver=None, consult=None, route_runner=None, **config) -> WR.Router:
+        platform = WR.Platform(
+            seat="GROK",
+            platform=grok_wake.PLATFORM,
+            mention=grok_wake.MENTION,
+            target_re=grok_wake.SESSION_RE,
+            deliver=deliver or self.fake_deliver,
+        )
+        return WR.Router(
+            platform,
+            self.router_env(),
+            self.config(**config),
+            self.state,
+            self.key_source,
+            consult=consult,
+            clock=self.clock,
+            route_runner=route_runner,
+        )
+
+    def wake(self, excerpt: str, *, sender_letter: str = "AB", **over) -> WR.Wake:
+        payload = {"wake_id": "w-1", "seat": "GROK", "message_id": 500, "excerpt": excerpt, **over}
+        if sender_letter:
+            payload["sender_letter"] = sender_letter
+        return WR.wake_from_payload(payload, grok_wake.MENTION)
+
+    def test_a_sibling_tag_with_the_full_name_picks_the_tagged_chat(self) -> None:
+        wake = self.wake(self.HEADER + self.TAG, topic="Grok review")
+        self.assertEqual((wake.letter, wake.sender_letter), ("CD", "AB"))
+        pick = self.router().pick(wake)
+        self.assertEqual((pick.target.session_id, pick.picked), (self.CD, "letter"))
+
+    def test_a_gone_tagged_chat_never_falls_back(self) -> None:
+        self.registry.rows = [r for r in self.registry.rows if r["letter"] != "CD"]
+        for topic in ("Grok review", "something else"):
+            with self.subTest(topic=topic):
+                pick = self.router().pick(self.wake(self.HEADER + self.TAG, topic=topic))
+                self.assertIsNone(pick.target)
+                self.assertEqual((pick.reason, pick.retry), (WR.OWN_SEAT_LETTER_NOT_LIVE, True))
+
+    def test_the_sending_chat_is_never_picked_by_its_own_letter(self) -> None:
+        # The listener never marks a chat's tag of itself;  were one marked, it still waits.
+        pick = self.router().pick(self.wake(self.HEADER + "@**Grok  (Build)** AB please look"))
+        self.assertIsNone(pick.target)
+        self.assertEqual(pick.reason, WR.OWN_SEAT_LETTER_NOT_LIVE)
+
+    def test_a_peers_full_name_tag_picks_the_tagged_chat(self) -> None:
+        pick = self.router().pick(self.wake("[JET] " + self.TAG, sender_letter=""))
+        self.assertEqual((pick.target.session_id, pick.picked), (self.CD, "letter"))
+
+    def test_the_other_grok_bots_mention_names_no_grok_chat(self) -> None:
+        wake = self.wake("[JET] @**Grok  (Web/iOS)** CD please look", sender_letter="")
+        self.assertEqual(wake.letter, "")
 
 
 class ExcerptTrust(Base):

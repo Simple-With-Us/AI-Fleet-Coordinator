@@ -1196,15 +1196,49 @@ class OwnCrossChatTests(unittest.TestCase):
         return marked, WR.wake_from_payload(body, grok_wake.MENTION).letter
 
     def test_grok_reads_the_address_with_its_routers_mention_name(self) -> None:
-        # Second review, finding 1:  the listener read the address with the bot's full name,
-        # "Grok  (Build)", and GROK's router with its platform's mention name, "Grok".  The listener
-        # marked a tag the router read as no address (so it woke nobody), or as another pair named
-        # in plain text (EF, not the CD the post tags).  It now reads with the router's name, so
-        # it marks a post only when the router reads the pair the post visibly tags.
+        # Second review, finding 1 (AFC-949):  the listener read the address with the bot's full
+        # name, "Grok  (Build)", and GROK's router with its platform's mention name, "Grok", so the
+        # listener marked tags the router read as no address, or as another pair named in plain text.
+        # Both now read through the one function, `letter_address_of`, and since AFC-972 it also
+        # reads a real mention of the bot's Zulip full name (WR.ZULIP_NAMES).  The real tag is the
+        # address, and a plain pair named later never takes its place.
         tagged = GROK_HEADER + " @**%s** CD please look" % GROK_FULL
-        self.assertEqual(self.grok(tagged), ("", ""))
-        self.assertEqual(self.grok(tagged + "\nGrok EF, can you check too"), ("", "EF"))
+        self.assertEqual(self.grok(tagged), ("AB", "CD"))
+        self.assertEqual(self.grok(tagged + "\nGrok EF, can you check too"), ("AB", "CD"))
         self.assertEqual(self.grok(tagged + "\nGrok CD, can you check too"), ("AB", "CD"))
+        with_id = GROK_HEADER + " @**%s|1212597** CD please look" % GROK_FULL
+        self.assertEqual(self.grok(with_id), ("AB", "CD"))
+        # The text's order decides between the full name and the mention name.
+        both = GROK_HEADER + " @**Grok** EF first, then @**%s** CD" % GROK_FULL
+        self.assertEqual(self.grok(both)[1], "EF")
+
+    def test_grok_full_name_tags_still_fail_closed(self) -> None:
+        # The sending chat tagging itself, a tag only in code or in a quote, and the other Grok bot
+        # (GROK-WEB, "Grok  (Web/iOS)") never mark a post.
+        self.assertEqual(self.grok(GROK_HEADER + " @**%s** AB please look" % GROK_FULL)[0], "")
+        coded = GROK_HEADER + " @**%s** see `@**%s** CD` for the form" % (GROK_FULL, GROK_FULL)
+        self.assertEqual(self.grok(coded)[0], "")
+        quoted = GROK_HEADER + " @**%s** see:\n> @**%s** CD please look\n" % (GROK_FULL, GROK_FULL)
+        self.assertEqual(self.grok(quoted), ("", ""))
+        web = GROK_HEADER + " @**%s** and @**Grok  (Web/iOS)** CD please look" % GROK_FULL
+        self.assertEqual(self.grok(web), ("", ""))
+
+    def test_a_peers_real_grok_tag_names_the_chat(self) -> None:
+        # AFC-972:  before it, a peer's real `@**Grok  (Build)** CD` gave GROK's router no letter at
+        # all, so the wake went by topic or recency, not to CD.  The header's mention item reads it
+        # too.  GROK-WEB's bot is not GROK's.
+        def letter(content: str) -> str:
+            excerpt = A.routine_excerpt(content, nonce="0123456789abcdef", message_id=500)[0]
+            body = {"wake_id": "w-1", "seat": "GROK", "message_id": 500, "excerpt": excerpt}
+            return WR.wake_from_payload(body, grok_wake.MENTION).letter
+
+        self.assertEqual(letter("[JET] @**%s** CD please look" % GROK_FULL), "CD")
+        self.assertEqual(letter("[JET → @**%s** CD] please look" % GROK_FULL), "CD")
+        self.assertEqual(letter("[JET → @_**%s** CD] please look" % GROK_FULL), "CD")
+        self.assertEqual(letter("[JET] @**Grok  (Web/iOS)** CD please look"), "")
+        self.assertEqual(letter("[JET → @**Grok  (Web/iOS)** CD] please look"), "")
+        # The plain forms never take the full name.
+        self.assertEqual(letter("[JET] Grok  (Build) CD, please look"), "")
 
     def test_every_routed_seat_reads_the_address_as_its_router_does(self) -> None:
         # The listener reads an own-seat tag's address with WR.MENTION_NAMES[seat];  each seat's
@@ -1216,6 +1250,12 @@ class OwnCrossChatTests(unittest.TestCase):
             with self.subTest(seat=seat):
                 module = importlib.import_module(builder.module)
                 self.assertEqual((module.SEAT, WR.MENTION_NAMES[seat]), (seat, module.MENTION))
+                # The bot's Zulip full name, where it differs, is the module's ZULIP_NAME and the
+                # router's ZULIP_NAMES entry alike (AFC-972).
+                self.assertEqual(
+                    WR.ZULIP_NAMES.get(module.MENTION, module.MENTION),
+                    getattr(module, "ZULIP_NAME", module.MENTION),
+                )
                 me = R.SeatIdentity(seat, 77, module.MENTION, "bot@zulip.test")
                 content = "[%s: XY.1.S \U0001F4C1ST] @**%s** XX please look" % (seat, module.MENTION)
                 excerpt = A.routine_excerpt(content, nonce="0123456789abcdef", message_id=500)[0]
@@ -1224,6 +1264,8 @@ class OwnCrossChatTests(unittest.TestCase):
                 listener = WR.letter_address_of(body, WR.MENTION_NAMES[seat])[0]
                 wake = WR.wake_from_payload(dict(body, sender_letter="XY"), module.MENTION)
                 self.assertEqual((listener, wake.letter, wake.sender_letter), ("XX", "XX", "XY"))
+        # Every full name is a routed seat's, keyed by that seat's mention name.
+        self.assertLessEqual(set(WR.ZULIP_NAMES), set(WR.MENTION_NAMES.values()))
         # A seat the router has no platform for never marks a post.
         stranger = R.SeatIdentity("NOPE", 78, "Nope", "nope-bot@zulip.test")
         content = "[NOPE: XY.1.S \U0001F4C1ST] @**Nope** XX please look"
