@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-09 09:47 CST · timezone America/Chicago_
+_Generated 2026-12-09 10:45 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-09
 
-*52 PRs merged · 22 issues opened · 277 issues closed*
+*55 PRs merged · 22 issues opened · 277 issues closed*
 
 ### Merged PRs
 
@@ -32,6 +32,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#2956](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2956): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `Claude` [#2957](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2957): AFC-971: a mapped seat with no platform is alerted by a Side-Chats mention _(by jaywedgeworth22)_
 - **AFC** [#2958](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2958): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **AFC** [#2959](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2959): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** [#2382](https://github.com/Simple-With-Us/BotFleet/pull/2382): [ROB] Fix Screenshot Paste Into The Composer Via The Native Clipboard _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2383](https://github.com/Simple-With-Us/BotFleet/pull/2383): BF-2769: Archive a conversation from the Mac window _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2384](https://github.com/Simple-With-Us/BotFleet/pull/2384): BF-2769: Leave the bot a comment on a file, and attach a source file _(by jaywedgeworth22)_
@@ -42,6 +43,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Antigravity` [#2390](https://github.com/Simple-With-Us/BotFleet/pull/2390): BF-2771: add bounded RPC and prompt idle deadlines to AcpProcessRunner _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2391](https://github.com/Simple-With-Us/BotFleet/pull/2391): BF-2559: classify EROFS CLI probe failures, set MINIMAX_DATA_DIR in Linux unit, and update placement verification doc _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2396](https://github.com/Simple-With-Us/BotFleet/pull/2396): BF-2769: manage webhooks from the native Mac window _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2397](https://github.com/Simple-With-Us/BotFleet/pull/2397): BF-2769: keep a side thread's file comments _(by jaywedgeworth22)_
 - **C** `MiniMax` [#408](https://github.com/Simple-With-Us/Clutch/pull/408): The ClutchTests bundle is green again _(by jaywedgeworth22)_
 - **C** `MiniMax` [#409](https://github.com/Simple-With-Us/Clutch/pull/409): F6: one host store for every window _(by jaywedgeworth22)_
 - **C** `MiniMax` [#410](https://github.com/Simple-With-Us/Clutch/pull/410): E4: the new thread opens as soon as the sidecar answers _(by jaywedgeworth22)_
@@ -64,6 +66,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Claude` [#5582](https://github.com/Simple-With-Us/Socratic-Trade/pull/5582): ST-4733: ops runs count a Red Team rejection once _(by jaywedgeworth22)_
 - **UM** [#2144](https://github.com/Simple-With-Us/Usage-Monitor/pull/2144): [ROB] Run The Runtime Settings Loader On The Infisical Service Token _(by jaywedgeworth22)_
 - **UM** [#2145](https://github.com/Simple-With-Us/Usage-Monitor/pull/2145): [ROB] Bump congress-trading-shared Pin to v2.10.0 _(by jaywedgeworth22)_
+- **UM** `ChatGPT` [#2146](https://github.com/Simple-With-Us/Usage-Monitor/pull/2146): CC-252: Pin the Linux quota source identity in the rollout _(by jaywedgeworth22)_
 - **UM** [#2147](https://github.com/Simple-With-Us/Usage-Monitor/pull/2147): [ROB] Scope The Jay Old 116 Assertion To The Old Account Block _(by jaywedgeworth22)_
 - **CC** `ChatGPT` `Antigravity` [#601](https://github.com/Simple-With-Us/codecaps/pull/601): CC-252: Keep mobile — quotas within one producer _(by jaywedgeworth22)_
 - **CTS** [#433](https://github.com/Simple-With-Us/congress-trading-shared/pull/433): [ROB] Add Service-Token Mode To The Infisical Settings Client _(by jaywedgeworth22)_
