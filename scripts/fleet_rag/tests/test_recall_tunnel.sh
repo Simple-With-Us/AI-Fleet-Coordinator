@@ -6,6 +6,11 @@
 #   cd scripts && bash fleet_rag/tests/test_recall_tunnel.sh
 set -euo pipefail
 
+# The tunnel resolves its forward target at run time from the operator environment or the
+# deployment inventory.  This test has neither, so it points the resolver at a documentation
+# range address: the test exercises the retry loop, not the resolution.
+export RECALL_QDRANT_URL="http://203.0.113.7:6333"
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(cd "$HERE/../.." && pwd)"
 TUNNEL="$SCRIPTS/recall-tunnel"

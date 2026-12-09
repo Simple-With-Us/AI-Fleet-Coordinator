@@ -65,6 +65,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import re
+import socket
 import subprocess
 import sys
 import urllib.parse
@@ -246,6 +247,33 @@ def tailscale_believed_down(status_text: str | None) -> bool:
     return False
 
 
+# Tailscale's own name for a host on the tailnet.  A mesh host is often written as a
+# MagicDNS name, and the routing table answers about an address and not about a name.
+MAGICDNS_SUFFIX = ".ts.net"
+
+
+def _mesh_ipv4(host: str) -> str:
+    """The IPv4 address of a host, when it has one.
+
+    A literal is returned as it is.  A MagicDNS name is resolved through the system
+    resolver, because the routing table answers about an address.  The lookup resolves a
+    name and never calls the service; a name that does not resolve leaves the check with
+    no subject, which is the unknown the caller already treats as "assume up".
+    """
+    try:
+        ipaddress.ip_address(host)
+        return host
+    except ValueError:
+        pass
+    if not host.lower().endswith(MAGICDNS_SUFFIX):
+        return ""
+    try:
+        infos = socket.getaddrinfo(host, None, socket.AF_INET)
+    except (OSError, UnicodeError):
+        return ""
+    return str(infos[0][4][0]) if infos else ""
+
+
 def _resolved_mesh_host() -> str:
     """The private Qdrant host, resolved from the operator environment or the local deployment
     inventory.  Empty when neither source carries it, or when the reader is not installed."""
@@ -296,9 +324,9 @@ def private_route_bypasses_tailscale(
         within `ROUTE_TIMEOUT` and its output parses an `interface:` line
       - that interface does NOT start with `"utun"` (Tailscale's interface family on macOS)
 
-    Everything else -- a non-Darwin platform, a non-CGNAT/non-IP host, a `route` call that
-    fails, times out, or produces unparseable output, or an interface that DOES start with
-    `"utun"` -- returns False.  This helper only ever adds a fast "blocked" verdict on top of
+    Everything else -- a non-Darwin platform, a non-CGNAT/non-IP host, a name that does not
+    resolve to an address, a `route` call that fails, times out, or produces unparseable
+    output, or an interface that DOES start with `"utun"` -- returns False.  This helper only ever adds a fast "blocked" verdict on top of
     today's "unknown = assume up" default; it never claims the private path IS reachable, so it
     can only make a hang shorter, never mask a real outage as healthy.
     """
@@ -307,8 +335,11 @@ def private_route_bypasses_tailscale(
     host = urllib.parse.urlparse(url or _qdrant_url_for_route_check()).hostname
     if not host:
         return False
+    literal = _mesh_ipv4(host)
+    if not literal:
+        return False
     try:
-        addr = ipaddress.ip_address(host)
+        addr = ipaddress.ip_address(literal)
     except ValueError:
         return False
     if addr.version != 4 or addr not in TAILSCALE_CGNAT:

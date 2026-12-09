@@ -9,8 +9,9 @@ carries it.
 
 Sources, in order:
 
-1. The operator environment: RECALL_QDRANT_URL and RECALL_TEI_URL.
-2. The local deployment inventory: RECALL_DEPLOY_INVENTORY, else the first of
+1. The operator environment: RECALL_QDRANT_URL and RECALL_TEI_URL, and then the
+   fleet-wide QDRANT_URL and TEI_URL that the rest of the tooling reads.
+2. The local deployment inventory: RECALL_DEPLOY_INVENTORY, else every one of
    DEFAULT_INVENTORY_PATHS that exists.  A JSON object, a "key = value" file and
    a labelled inventory row are all read, because the operator keeps this
    inventory in whichever shape suits the host.
@@ -45,6 +46,11 @@ from pathlib import Path
 
 ENV_QDRANT_URL = "RECALL_QDRANT_URL"
 ENV_TEI_URL = "RECALL_TEI_URL"
+# The fleet-wide names the rest of the tooling uses: core.py reads them, the runbook
+# documents them and the tunnel's own env output writes them.  They are read second, so a
+# Mac configured the way the runbook describes is seen by this reader too.
+ENV_QDRANT_URL_FALLBACK = "QDRANT_URL"
+ENV_TEI_URL_FALLBACK = "TEI_URL"
 ENV_INVENTORY = "RECALL_DEPLOY_INVENTORY"
 
 # The operator's own inventory on that Mac: first a file they keep for this
@@ -66,8 +72,8 @@ QDRANT_PORT = 6333
 TEI_PORT = 8081
 
 ENV_FOR_VALUE = {
-    QDRANT_VALUE: ENV_QDRANT_URL,
-    TEI_VALUE: ENV_TEI_URL,
+    QDRANT_VALUE: "%s or %s" % (ENV_QDRANT_URL, ENV_QDRANT_URL_FALLBACK),
+    TEI_VALUE: "%s or %s" % (ENV_TEI_URL, ENV_TEI_URL_FALLBACK),
     HOST_VALUE: "%s or %s" % (ENV_QDRANT_URL, ENV_TEI_URL),
 }
 
@@ -105,6 +111,7 @@ class DeployEndpointError(RuntimeError):
 
     def __init__(self, value: str, detail: str = "") -> None:
         self.value = value
+        self.detail = detail
         message = (
             "%s is not available: set %s in the operator environment, "
             "or record it in the deployment inventory" % (value, ENV_FOR_VALUE[value])
@@ -139,6 +146,11 @@ def _clean(raw: object) -> str:
     if len(text) >= 2 and text[0] == text[-1] and text[0] in ('"', "'"):
         text = text[1:-1].strip()
     return text
+
+
+def _env_url(env: Mapping[str, str], primary: str, fallback: str) -> str:
+    """The URL one source names: the explicit name first, the fleet-wide name second."""
+    return _clean(env.get(primary, "")) or _clean(env.get(fallback, ""))
 
 
 def _host_of(url: str) -> str:
@@ -316,6 +328,10 @@ def load_inventories(paths: Sequence[Path]) -> tuple[dict[str, list[str]], dict[
             raise DeployEndpointInventoryError(
                 "inventory %s is not readable JSON: %s" % (path, exc)
             )
+        except UnicodeDecodeError as exc:
+            raise DeployEndpointInventoryError(
+                "inventory %s is not readable text: %s" % (path, exc)
+            )
         except OSError as exc:
             raise DeployEndpointInventoryError("inventory %s is not readable: %s" % (path, exc))
         for key, found in file_values.items():
@@ -382,8 +398,8 @@ def resolve_endpoint(
                 values.setdefault(str(key).strip().lower(), []).append(cleaned)
         labelled = {}
 
-    env_qdrant = _clean(environ.get(ENV_QDRANT_URL, ""))
-    env_tei = _clean(environ.get(ENV_TEI_URL, ""))
+    env_qdrant = _env_url(environ, ENV_QDRANT_URL, ENV_QDRANT_URL_FALLBACK)
+    env_tei = _env_url(environ, ENV_TEI_URL, ENV_TEI_URL_FALLBACK)
 
     inv_qdrant = _distinct(_candidates_for(QDRANT_VALUE, QDRANT_URL_KEYS, values, labelled))
     inv_tei = _distinct(_candidates_for(TEI_VALUE, TEI_URL_KEYS, values, labelled))
@@ -506,7 +522,8 @@ def resolve_mesh_host(
     except DeployEndpointError as exc:
         raise DeployEndpointError(
             HOST_VALUE,
-            "neither the operator environment nor the deployment inventory names a mesh host",
+            "neither the operator environment nor the deployment inventory names a mesh host"
+            + (" (%s)" % exc.detail if exc.detail else ""),
         ) from exc
     if _is_loopback(from_inventory.host):
         raise DeployEndpointError(HOST_VALUE, "the deployment inventory names a loopback address")

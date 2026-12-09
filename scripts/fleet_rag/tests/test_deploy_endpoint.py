@@ -217,6 +217,107 @@ class InventoryTests(unittest.TestCase):
             self.assertEqual(paths, [path])
 
 
+class FleetWideEnvironmentTests(unittest.TestCase):
+    """The names the rest of the tooling uses are read too."""
+
+    def test_the_fleet_wide_names_resolve_the_endpoint(self):
+        endpoint = deploy_endpoint.resolve_endpoint(
+            env={
+                deploy_endpoint.ENV_QDRANT_URL_FALLBACK: PLACEHOLDER_QDRANT_URL,
+                deploy_endpoint.ENV_TEI_URL_FALLBACK: PLACEHOLDER_TEI_URL,
+            },
+            inventory_paths_arg=[],
+        )
+        self.assertEqual(endpoint.host, PLACEHOLDER_HOST)
+        self.assertEqual(endpoint.qdrant_url, PLACEHOLDER_QDRANT_URL)
+        self.assertEqual(endpoint.tei_url, PLACEHOLDER_TEI_URL)
+
+    def test_the_explicit_name_wins_over_the_fleet_wide_one(self):
+        endpoint = deploy_endpoint.resolve_endpoint(
+            env={
+                deploy_endpoint.ENV_QDRANT_URL: PLACEHOLDER_QDRANT_URL,
+                deploy_endpoint.ENV_QDRANT_URL_FALLBACK: "http://%s:6333" % SECOND_HOST,
+            },
+            inventory_paths_arg=[],
+        )
+        self.assertEqual(endpoint.host, PLACEHOLDER_HOST)
+
+
+class AmbiguityTests(unittest.TestCase):
+    """Ambiguity is a problem inside the source that answers a value."""
+
+    def test_a_crowded_inventory_does_not_abort_a_settled_environment(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = write(
+                tmpdir,
+                "inventory.txt",
+                "recall_qdrant_url = http://%s:6333\nqdrant_url = http://198.51.100.10:6333\n" % SECOND_HOST,
+            )
+            endpoint = deploy_endpoint.resolve_endpoint(
+                env={
+                    deploy_endpoint.ENV_QDRANT_URL: PLACEHOLDER_QDRANT_URL,
+                    deploy_endpoint.ENV_TEI_URL: PLACEHOLDER_TEI_URL,
+                },
+                inventory_paths_arg=[path],
+            )
+            self.assertEqual(endpoint.host, PLACEHOLDER_HOST)
+
+    def test_two_inventories_are_merged(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            first = write(tmpdir, "one.txt", "recall_qdrant_url = http://%s:6333\n" % SECOND_HOST)
+            second = write(tmpdir, "two.txt", "tei_url = http://%s:8081\n" % SECOND_HOST)
+            endpoint = deploy_endpoint.resolve_endpoint(
+                env={},
+                inventory_paths_arg=[first, second],
+            )
+            self.assertEqual(endpoint.host, SECOND_HOST)
+            self.assertEqual(endpoint.qdrant_url, "http://%s:6333" % SECOND_HOST)
+            self.assertEqual(endpoint.tei_url, "http://%s:8081" % SECOND_HOST)
+
+    def test_two_inventories_that_disagree_are_refused(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            first = write(tmpdir, "one.txt", "recall_host = %s\n" % SECOND_HOST)
+            second = write(tmpdir, "two.txt", "recall_host = 198.51.100.10\n")
+            with self.assertRaises(deploy_endpoint.DeployEndpointError) as caught:
+                deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[first, second])
+            self.assertEqual(caught.exception.value, deploy_endpoint.HOST_VALUE)
+
+    def test_an_inventory_that_is_not_text_is_an_inventory_error(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "inventory.txt"
+            path.write_bytes(b"\xff\xfe\x00broken\x80")
+            with self.assertRaises(deploy_endpoint.DeployEndpointInventoryError):
+                deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[path])
+
+
+class MeshHostTests(unittest.TestCase):
+    """The mesh host skips a loopback address."""
+
+    def test_a_loopback_environment_is_skipped_for_the_inventory(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = write(tmpdir, "inventory.txt", "recall_host = %s\n" % SECOND_HOST)
+            host = deploy_endpoint.resolve_mesh_host(
+                env={deploy_endpoint.ENV_QDRANT_URL: "http://127.0.0.1:16333"},
+                inventory_paths_arg=[path],
+            )
+            self.assertEqual(host, SECOND_HOST)
+
+    def test_the_mesh_host_comes_from_the_environment_when_it_is_not_loopback(self):
+        host = deploy_endpoint.resolve_mesh_host(
+            env={deploy_endpoint.ENV_QDRANT_URL: PLACEHOLDER_QDRANT_URL},
+            inventory_paths_arg=[],
+        )
+        self.assertEqual(host, PLACEHOLDER_HOST)
+
+    def test_a_loopback_everywhere_names_the_missing_value(self):
+        with self.assertRaises(deploy_endpoint.DeployEndpointError) as caught:
+            deploy_endpoint.resolve_mesh_host(
+                env={deploy_endpoint.ENV_QDRANT_URL: "http://127.0.0.1:16333"},
+                inventory_paths_arg=[],
+            )
+        self.assertEqual(caught.exception.value, deploy_endpoint.HOST_VALUE)
+
+
 class CommandLineTests(unittest.TestCase):
     """The helper prints what an operator needs, and refuses with a named error."""
 

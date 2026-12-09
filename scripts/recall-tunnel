@@ -62,6 +62,7 @@ SUP_PID_FILE="${SOCK}.supervisor.pid"
 SUP_STOP_FILE="${SOCK}.supervisor.stop"
 SUP_LOG="${SOCK}.supervisor.log"
 SUP_LOCK_DIR="${SUP_PID_FILE}.lock"   # mkdir-based lock serializing start_supervisor()
+TUNNEL_TARGET=""                  # the resolved mesh host, kept for the life of the process
 
 # The endpoint reader is the one fleet_rag.deploy_endpoint module: it sits in scripts/fleet_rag/
 # in the repo and in fleet_rag/ next to this script in an install.
@@ -73,12 +74,20 @@ PYTHON="${PYTHON:-python3}"
 # address, because an environment that points at this tunnel names the tunnel and not the box
 # behind it.  Fails with a named error when neither the operator environment nor the local
 # deployment inventory carries the host.
-mesh_host() {
+# Resolve the forward target once per process and keep it in TUNNEL_TARGET, so a retry
+# loop and the supervisor's polls do not read the deployment inventory again every time.
+resolve_target() {
+  if [ -n "$TUNNEL_TARGET" ]; then
+    return 0
+  fi
   if [ ! -f "$RESOLVER" ]; then
     echo "recall-tunnel: the endpoint resolver is missing: $RESOLVER" >&2
     return 1
   fi
-  "$PYTHON" "$RESOLVER" --mesh-host
+  local host
+  host="$("$PYTHON" "$RESOLVER" --mesh-host)" || return 1
+  TUNNEL_TARGET="$host"
+  return 0
 }
 
 usage() {
@@ -114,8 +123,8 @@ open_tunnel() {
   if master_alive; then
     return 0
   fi
-  local target
-  target="$(mesh_host)" || return 1
+  resolve_target || return 1
+  local target="$TUNNEL_TARGET"
   local attempts="${RECALL_TUNNEL_ATTEMPTS:-5}" retry_sleep="${RECALL_TUNNEL_RETRY_SLEEP:-60}" attempt
   for ((attempt = 1; attempt <= attempts; attempt++)); do
     if ssh -f -N -M -S "$SOCK" -o ExitOnForwardFailure=yes -o ConnectTimeout=60 \
