@@ -465,9 +465,7 @@ class MessageDelivery(unittest.TestCase):
         origin, client, resolve = self.destination_fixture(bots=[])
         origin = dict(origin, seat="SWU-MINIMAX")
         with self.assertRaises(messages.MessageDestinationUnresolved) as caught:
-            messages.OperatorMessages(mock.Mock(), resolve).post(
-                {"_review_origin": origin}, {}, ""
-            )
+            messages.OperatorMessages(mock.Mock(), resolve).post({"_review_origin": origin}, {}, "")
         self.assertEqual(caught.exception.code, "bot-not-found:SWU-MINIMAX")
         long_origin = dict(origin, seat="X" * 60)
         origin, client, resolve = self.destination_fixture(bots=[])
