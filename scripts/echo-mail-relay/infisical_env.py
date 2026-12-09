@@ -60,10 +60,6 @@ from datetime import UTC, datetime
 API_DEFAULT = "https://app.infisical.com/api"
 TOKEN = "INFISICAL_TOKEN"
 PROJECT_ID_NAME = "INFISICAL_PROJECT_ID"
-#: The one project this relay reads:  Fleet-OPS (the env-sync registry's
-#: project map, automation/vm/env-sync/apps.json).  A bound project id that
-#: names any other project refuses to start.
-FLEET_OPS_PROJECT_ID = "8dae6d03-8f12-48b2-adf3-e5c1b881c8c5"
 ENVIRONMENT = "prod"
 SECRET_PATH = "/"
 SEATS = ("ECHO", "WISE", "MA")
@@ -308,14 +304,19 @@ def fetch_secrets(env: Mapping[str, str], token: str, *, project_id: str, **kw) 
 
 
 def project_id_for(env: Mapping[str, str]) -> str:
-    """The Fleet-OPS project id:  the bound INFISICAL_PROJECT_ID if set (it must name Fleet-OPS)."""
+    """The project id from runtime configuration:  INFISICAL_PROJECT_ID, bound in
+    Coolify for the Fleet-OPS project, is required when INFISICAL_TOKEN is set.
+
+    No project id is committed in source.  A missing or malformed binding
+    refuses to start, naming the variable."""
     bound = (env.get(PROJECT_ID_NAME) or "").strip()
-    if bound and bound != FLEET_OPS_PROJECT_ID:
+    if not bound:
         raise LoadError(
-            "service-token metadata (%s): %s does not name the Fleet-OPS project"
-            % (TOKEN, PROJECT_ID_NAME)
+            "service-token: %s is required when %s is set" % (PROJECT_ID_NAME, TOKEN)
         )
-    return bound or FLEET_OPS_PROJECT_ID
+    if not PROJECT_ID_RE.fullmatch(bound):
+        raise LoadError("service-token: %s is invalid" % PROJECT_ID_NAME)
+    return bound
 
 
 def build_child_env(env: Mapping[str, str], **kw) -> dict[str, str]:
