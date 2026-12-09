@@ -249,7 +249,7 @@ def verify_service_token(env: Mapping[str, str], token: str, *, project_id: str,
         raise LoadError(stage + ": read-only permission did not match")
     expires_at = metadata.get("expiresAt")
     if expires_at is None:
-        return
+        raise LoadError(stage + ": expiry is missing")
     if not isinstance(expires_at, str):
         raise LoadError(stage + ": expiry is invalid")
     try:
