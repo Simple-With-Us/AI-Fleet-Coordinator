@@ -522,6 +522,7 @@ export async function linearTokenGet(store) {
     expires_at: Number(cached.expires_at) || 0,
     mint_count: Number(cached.mint_count) || 0,
     cred_fp: String(cached.cred_fp ?? ""),
+    refusal_remint_at: Number(cached.refusal_remint_at) || 0,
   };
 }
 
@@ -532,6 +533,7 @@ export async function linearTokenSet(store, entry) {
     expires_at: Number(entry?.expires_at) || 0,
     mint_count: Number(entry?.mint_count) || 0,
     cred_fp: String(entry?.cred_fp ?? ""),
+    refusal_remint_at: Number(entry?.refusal_remint_at) || 0,
   };
   await store.put("linear_token", row);
   return { ...row };
