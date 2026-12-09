@@ -67,6 +67,10 @@ class HomeCase(unittest.TestCase):
     def simple_tools(self) -> str:
         return os.path.join(self.home, ".local", "bin", "simple-chat")
 
+    @property
+    def simple_tools_wrapper(self) -> str:
+        return os.path.join(self.home, ".local", "bin", "simple-chat-mcp-env")
+
 
 TOOL_DIRS = {"opencode": ".config/opencode", "kimi": ".kimi-code", "copilot": ".copilot", "muse": ".config/muse",
              "minimax": ".minimax", "fx": ".fx", "clutch": ".clutch/dsh", "zcode": ".zcode/cli"}
@@ -455,7 +459,7 @@ class ClutchTests(HomeCase):
         self.assertIn("# fleet:begin mcp-simple-chat (managed by fleet_lanes.install_mcp)\n- insert:\n", text)
         self.assertIn("      name: '@deepseek-ai/dsh-mcp-client'\n", text)
         self.assertIn('        serverName: simple-chat\n        transport: stdio\n', text)
-        self.assertIn('        command: "%s"\n' % self.simple_tools, text)
+        self.assertIn('        command: "%s"\n' % self.simple_tools_wrapper, text)
         self.assertIn('          - "mcp"\n          - "--default-seat"\n          - "CLUTCH"\n', text)
         self.assertIn("        failOnStartupError: false\n# fleet:end mcp-simple-chat\n", text)
         self.assertNotIn("env:", text, "no env, so no pinned seat")
@@ -465,6 +469,53 @@ class ClutchTests(HomeCase):
         self.assertIn("unchanged", out)
         self.assertEqual(self.read(self.patch()), before)
         self.assertEqual(self.backups(".clutch/dsh"), [])
+
+    def test_apply_writes_the_env_wrapper_and_remove_deletes_it(self) -> None:
+        self.mkdir(".clutch/dsh")
+        code, out, _ = self.run_cli("apply", "clutch", "--with-simple-chat", "--no-dsh-check")
+        self.assertEqual(code, M.EXIT_OK, out)
+        wrapper = self.simple_tools_wrapper
+        self.assertTrue(os.path.exists(wrapper))
+        self.assertEqual(os.stat(wrapper).st_mode & 0o777, 0o700)
+        body = self.read(".local/bin/simple-chat-mcp-env")
+        self.assertTrue(body.startswith("#!/bin/bash\n"), body)
+        self.assertIn(".secrets/infisical-zulip-ro.token", body)
+        self.assertIn("export INFISICAL_TOKEN", body)
+        self.assertIn('exec "$HOME/.local/bin/simple-chat" "$@"', body)
+        text = self.read(self.patch())
+        self.assertIn('        command: "%s"\n' % wrapper, text)
+        self.assertNotIn("env:", text, "no env in the patch: the value lives only in the owner-only file")
+        code, out, _ = self.run_cli("verify", "clutch", "--with-simple-chat")
+        self.assertEqual(code, M.EXIT_OK, out)
+        self.assertIn("simple-chat-mcp-env", out)
+        self.assertIn("PASS", out)
+        code, out, _ = self.run_cli("apply", "clutch", "--with-simple-chat", "--no-dsh-check")
+        self.assertEqual(code, M.EXIT_OK, out)
+        self.assertEqual(self.backups(".local/bin"), [], "a second apply changes nothing")
+        code, out, _ = self.run_cli("remove", "clutch", "--with-simple-chat")
+        self.assertEqual(code, M.EXIT_OK, out)
+        self.assertFalse(os.path.exists(wrapper))
+
+    def test_a_missing_wrapper_is_a_verify_fail_and_a_stale_one_is_rewritten(self) -> None:
+        self.mkdir(".clutch/dsh")
+        self.run_cli("apply", "clutch", "--with-simple-chat", "--no-dsh-check")
+        os.unlink(self.simple_tools_wrapper)
+        code, out, _ = self.run_cli("verify", "clutch", "--with-simple-chat")
+        self.assertEqual(code, M.EXIT_FAILED, out)
+        self.assertIn("simple-chat-mcp-env", out)
+        self.write(".local/bin/simple-chat-mcp-env", "#!/bin/bash\necho stale\n", mode=0o600)
+        code, out, _ = self.run_cli("apply", "clutch", "--with-simple-chat", "--no-dsh-check")
+        self.assertEqual(code, M.EXIT_OK, out)
+        self.assertEqual(os.stat(self.simple_tools_wrapper).st_mode & 0o777, 0o700)
+        self.assertEqual(self.read(".local/bin/simple-chat-mcp-env"), M.CLUTCH_MCP_WRAPPER_BODY)
+
+    def test_remove_without_the_flag_leaves_the_wrapper_alone(self) -> None:
+        self.mkdir(".clutch/dsh")
+        self.run_cli("apply", "clutch", "--with-simple-chat", "--no-dsh-check")
+        self.assertTrue(os.path.exists(self.simple_tools_wrapper))
+        code, out, _ = self.run_cli("remove", "clutch")
+        self.assertEqual(code, M.EXIT_OK, out)
+        self.assertTrue(os.path.exists(self.simple_tools_wrapper))
 
     def test_the_owners_patch_entries_survive_and_are_backed_up(self) -> None:
         mine = "# my layer\n- id: typert-gateway\n  config:\n    websocketHeartbeatIntervalMs: 15000\n"
