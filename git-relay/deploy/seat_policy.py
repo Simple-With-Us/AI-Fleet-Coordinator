@@ -1502,7 +1502,7 @@ def install(args, unit: Unit) -> int:
         lines[index] = f"{SEATS_VAR}={compact(final)}"
         _write_atomic(unit.config, "\n".join(lines) + "\n")
     try:
-        restart = subprocess.run(["systemctl", "restart", unit.name], check=False)
+        restart = subprocess.run(["systemctl", "restart", unit.name], check=False, timeout=120)
         if restart.returncode == 0 and _healthy(unit.health, unit.name, args.wait):
             print(f"installed {len(final)} seats;  {unit.name} is healthy;  backup {backup}")
             return 0
