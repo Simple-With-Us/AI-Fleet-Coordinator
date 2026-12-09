@@ -1211,12 +1211,21 @@ export class LinearClient {
    * The seat's token, from the Durable Object's cache.  Mirrors board's Auth.get:
    * a cached token is reused while it has more than an hour left, and Linear
    * allows one mint per app per 24 hours, so a token minted under a day ago is
-   * never replaced -  not even after a 401.  Jay forces a mint by rotating the
-   * app's credentials in Infisical, which changes the fingerprint and
-   * invalidates the cached row.
+   * not replaced on schedule -  the day-28 early mint below is the only planned
+   * replacement.  Jay forces a mint by rotating the app's credentials in
+   * Infisical, which changes the fingerprint and invalidates the cached row.
    *
-   * `failed` is the token that just came back 401:  it is re-minted only when
-   * the cache no longer holds it, which is the same rule as the CLI.
+   * `failed` is the token that just came back 401.  Linear revokes app tokens
+   * early when a mint for the same app carries a different scope set or the app
+   * secret rotates, and a revoked token never works again, so refusing to
+   * re-mint parks every Linear verb until the cached row ages past a day
+   * (2026-12-06 and 2026-12-08 both went down this way).  A token Linear has
+   * demonstrably refused therefore spends the one recovery mint allowed per
+   * credential fingerprint per 24 hours, stamped on the new cache row as
+   * refusal_remint_at;  a second refusal inside that window refuses, which is
+   * what keeps a mint loop impossible.  If the recovery mint itself fails, its
+   * own error surfaces -  that is how a dead credential pair is told from a
+   * revoked token.
    */
   async token(failed = null) {
     const cached = (await this.gate.linearTokenGet()) ?? null;
@@ -1244,15 +1253,24 @@ export class LinearClient {
     const fingerprint = await this.#fingerprint();
     const same = cached?.cred_fp === fingerprint;
     if (same && cached?.minted_at && now - Number(cached.minted_at) < 86_400) {
+      const refused = Boolean(cached.access_token && cached.access_token === failed);
+      const lastRecovery = Number(cached.refusal_remint_at ?? 0);
+      if (refused && !(lastRecovery && now - lastRecovery < 86_400)) {
+        // Linear refused this exact token during this call, so it is revoked
+        // and no wait revives it:  spend the one recovery mint for this
+        // credential fingerprint.  A mint failure here is Linear's real answer
+        // about the credential pair, so it surfaces as-is.
+        return this.#mintAndStore(cached, now, fingerprint, { refusalRemint: true });
+      }
       await this.#noteMint({ ok: false, kind: "mint" });
-      const why = cached.access_token && cached.access_token === failed ? `Linear refused the cached ${this.seatLabel()} token` : `the cached ${this.seatLabel()} token is unusable`;
-      throw new LinearError("mint", { message: `${why}, and it was minted under 24 hours ago.  Linear allows one mint per app per day, so this server does not mint again.  Jay rotates the app's credentials in Infisical to force one.` });
+      const why = refused ? `Linear refused the cached ${this.seatLabel()} token, and this server already spent its one recovery mint for these credentials in the last 24 hours` : `the cached ${this.seatLabel()} token is unusable, and it was minted under 24 hours ago.  Linear allows one mint per app per day, so this server does not mint again`;
+      throw new LinearError("mint", { message: `${why}.  The unblock is regenerating the app's secret in Linear and writing the new value into Infisical, which changes the fingerprint and forces a mint.` });
     }
     return this.#mintAndStore(cached, now, fingerprint);
   }
 
   /** Mint under the seat's lock and cache the result.  Early mints step aside for a mint in flight (null). */
-  async #mintAndStore(cached, now, fingerprint, { early = false } = {}) {
+  async #mintAndStore(cached, now, fingerprint, { early = false, refusalRemint = false } = {}) {
     // One mint at a time per seat:  the Durable Object's input gate makes this
     // atomic, so a second request finds the cache filled and skips the mint.
     const begun = await this.gate.idemBegin({ key: "linear-mint", ttlMs: 120_000, fields: { kind: "linear-mint" } });
@@ -1279,6 +1297,11 @@ export class LinearClient {
       mint_count: Number(cached?.mint_count ?? 0) + 1,
       cred_fp: fingerprint,
     };
+    // The recovery-mint stamp rides the row while the fingerprint is unchanged,
+    // so the one-per-day recovery budget survives ordinary re-mints;  a
+    // credential rotation (a new fingerprint) resets it.
+    if (refusalRemint) entry.refusal_remint_at = now;
+    else if (cached?.cred_fp === fingerprint && cached?.refusal_remint_at) entry.refusal_remint_at = cached.refusal_remint_at;
     // The cache is written BEFORE the mint lock is dropped.  The other order
     // leaves a window in which a second request sees an empty cache, takes the
     // lock, and mints again - which is the one thing the 24-hour cap forbids.
