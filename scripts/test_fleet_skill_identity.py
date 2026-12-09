@@ -2074,7 +2074,7 @@ class PrivateInventoryTests(unittest.TestCase):
         "scripts/fleet_config/tests/test_compliance.py": "AFC-400: a fixture for the internal address shape the rule looks for",
         "scripts/simple_tools/wake_alerter.py": "AFC-505: a live script that reads the address it alerts on",
         "scripts/fleet_rag/public_fallback.py": "AFC-966: the fallback names Tailscale's published mesh range, not a host",
-        "scripts/fleet_rag/tests/test_public_fallback.py": "AFC-505: a fixture for the fallback above; it names a CGNAT-shaped host, not a live one",
+        "scripts/fleet_rag/tests/test_public_fallback.py": "AFC-505: a fixture for the fallback above; it names Tailscale reserved Quad100 address, which Tailscale never hands out from an IP pool and which carries no fleet inventory",
     }
 
     # The files that still carry a private host on purpose, for the same

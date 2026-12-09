@@ -133,6 +133,9 @@ class TailscaleBelievedDownTests(unittest.TestCase):
 
 
 class PrivateRouteBypassesTailscaleTests(unittest.TestCase):
+    # The route check only asks the routing table about the host, so the fixture
+    # names Tailscale reserved Quad100 address: Tailscale never hands that
+    # address out from an IP pool, and no connection to it is ever made.
     """private_route_bypasses_tailscale(): the macOS-only corroborating signal used when
     tailscale_status_text() itself returns None.  Every test injects `run` (or patches
     sys.platform) so no real subprocess is ever spawned."""
