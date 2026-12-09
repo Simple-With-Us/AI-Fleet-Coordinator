@@ -12,9 +12,9 @@ Sources, in order:
 1. The operator environment: RECALL_QDRANT_URL and RECALL_TEI_URL, and then the
    fleet-wide QDRANT_URL and TEI_URL that the rest of the tooling reads.
 2. The local deployment inventory: RECALL_DEPLOY_INVENTORY, else every one of
-   DEFAULT_INVENTORY_PATHS that exists.  A JSON object, a "key = value" file and
-   a labelled inventory row are all read, because the operator keeps this
-   inventory in whichever shape suits the host.
+   DEFAULT_INVENTORY_PATHS that exists.  A JSON object, a "key = value" file, a
+   labelled inventory row and a host at a recall service port are all read,
+   because the operator keeps this inventory in whichever shape suits the host.
 
 Accepted key spellings in the inventory:
 
@@ -22,16 +22,27 @@ Accepted key spellings in the inventory:
   urls:   recall_qdrant_url, qdrant_url, recall_tei_url, tei_url
 
 A labelled row counts only when its own label cell names the mesh host, so an
-unrelated row never stands in for it, and only when the row can be attributed
-to this service: a file whose explicit host or URL keys name a host keeps only
-the labelled candidates that agree with it, and a file that names several
-labelled hosts with no explicit key to tie one of them to this service (a
-fleet-wide map) contributes no labelled candidate at all, because no one row
-of it can be told apart as this box's row.  Every candidate for a value has to
-agree: a second spelling of the key, a second inventory file, or a labelled row
-that disagrees is ambiguity, and the helper raises DeployEndpointError naming
-that value rather than picking one.  The two service URLs have to name the same
-host, because both services run on it.
+unrelated row never stands in for it.
+
+The inventory evidence comes in three tiers, strongest first:
+
+  1. Explicit recall-scoped spellings: a host key, or the host a service URL key
+     names.  These name the recall host by definition.
+  2. Hosts that serve the recall services: a host the inventory writes at the
+     Qdrant port or the TEI port.  Only those two ports count.
+  3. Labelled mesh rows: the host out of a "| Tailscale IP | ... |" row.
+
+The answer host comes from the strongest tier that carries one.  Two candidates
+of the same tier that disagree are an honest ambiguity, and the helper raises
+DeployEndpointError naming that value rather than picking one.
+
+A fleet-wide inventory holds a labelled row for every host it knows, so a row
+only stands for the box when it agrees with the recall-scoped evidence of the
+same inventory: a row about another host is dropped instead of making the box
+ambiguous.  When the inventory carries no recall-scoped evidence at all, the
+labelled rows stand on their own and several disagreeing rows are still an
+honest ambiguity.  The two service URLs have to name the same host, because both
+services run on it.
 
 Nothing here talks to the network: the helper only resolves the endpoints an
 operator then hands to a client, a compose file or a tunnel.
@@ -76,6 +87,11 @@ HOST_VALUE = "recall_host"
 QDRANT_PORT = 6333
 TEI_PORT = 8081
 
+# The published ports of the two recall services.  A host the inventory puts at one
+# of them serves the recall backend, which is what tells the box apart from the
+# other mesh rows a fleet-wide inventory holds.
+SERVICE_PORTS = (QDRANT_PORT, TEI_PORT)
+
 ENV_FOR_VALUE = {
     QDRANT_VALUE: "%s or %s" % (ENV_QDRANT_URL, ENV_QDRANT_URL_FALLBACK),
     TEI_VALUE: "%s or %s" % (ENV_TEI_URL, ENV_TEI_URL_FALLBACK),
@@ -91,7 +107,10 @@ _KEY_LINE = re.compile(r"^\s*([A-Za-z0-9_.-]+)\s*[:=]\s*(.*?)\s*$")
 # The parsed inventories, keyed by path, size and mtime.  The endpoint is resolved on
 # every request of the route check, so the file is parsed once and reused until it
 # changes on disk.
-_INVENTORY_CACHE: dict[tuple[str, int, int], tuple[dict[str, list[str]], dict[str, list[str]]]] = {}
+_INVENTORY_CACHE: dict[
+    tuple[str, int, int],
+    tuple[dict[str, list[str]], list[list[str]], list[str]],
+] = {}
 _BACKTICKED = re.compile(r"`([^`]+)`")
 _IPV4 = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
 # A label that names the mesh host, and nothing else: "Tailscale IP", "Mesh
@@ -101,6 +120,12 @@ _LABELLED = re.compile(
     re.IGNORECASE,
 )
 _HOSTISH = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
+
+# A host at one of the recall service ports, in an address or in a name.
+_SERVICE_ENDPOINT = re.compile(
+    r"\b((?:[0-9]{1,3}\.){3}[0-9]{1,3}|[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z0-9.-]*):(%s)\b"
+    % "|".join(str(port) for port in SERVICE_PORTS)
+)
 
 # A JSON value is only usable as a host when it is a scalar.  A bool is a
 # scalar in Python but never a host, so it is refused too.
@@ -192,72 +217,86 @@ def _normalize_url(value: str, default_port: int) -> str:
     return "%s://%s:%d%s" % (scheme, literal, port, parsed.path or "")
 
 
-def _labelled_row_hosts(line: str) -> list[str]:
-    """Read the mesh host out of one labelled inventory row.
+def _labelled_row_names(line: str) -> list[str]:
+    """Every name one labelled inventory row carries for its host.
 
-    Only a row whose own label cell names the mesh host counts, so an app row
-    or a device row never stands in for it.  The value cell is read for an
-    address literal first and for a host name second, because the value cell
-    usually carries both.
+    Only a row whose own label cell names the mesh host counts, so an app row or a
+    device row never stands in for it.  A row names its box in more than one way: an
+    address literal, a MagicDNS name, a node name.  They are all names of the same
+    box, so the row agrees with the recall-scoped evidence of the inventory when any
+    one of them matches.
     """
-    hosts: list[str] = []
     cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
     if len(cells) < 2:
-        return hosts
+        return []
     if not _LABELLED.search(cells[0]):
-        return hosts
-    value = cells[1]
-    literal = _IPV4.search(value)
+        return []
+    names: list[str] = []
+    literal = _IPV4.search(cells[1])
     if literal:
-        return [literal.group(1)]
-    for token in _BACKTICKED.findall(value):
+        names.append(literal.group(1))
+    for token in _BACKTICKED.findall(cells[1]):
         candidate = _clean(token)
-        if candidate and _HOSTISH.match(candidate):
-            hosts.append(candidate)
+        if candidate and _HOSTISH.match(candidate) and candidate not in names:
+            names.append(candidate)
+    return names
+
+
+def _retained_row_hosts(rows: Sequence[Sequence[str]], scoped: Sequence[str]) -> list[str]:
+    """The hosts the labelled mesh rows of an inventory name, one per row.
+
+    A row is retained only when it agrees with the recall-scoped evidence of the
+    inventory it lives in: a fleet-wide inventory holds a row for every host it
+    knows, and a row about another host is dropped instead of making the box
+    ambiguous.  With no recall-scoped evidence at all the rows stand on their own.
+
+    The host a row states is its address literal when it carries one, and the
+    first of its names otherwise: they are all names of the same box.
+    """
+    known = {name.lower() for name in scoped}
+    hosts: list[str] = []
+    for names in rows:
+        if known and not any(name.lower() in known for name in names):
+            continue
+        host = ""
+        for name in names:
+            if _IPV4.fullmatch(name):
+                host = name
+                break
+        if not host and names:
+            host = names[0]
+        if host and host not in hosts:
+            hosts.append(host)
     return hosts
 
 
-def _attributed_labelled_hosts(
-    values: Mapping[str, list[str]], labelled_hosts: Sequence[str]
-) -> list[str]:
-    """The labelled row hosts of one file that can be attributed to this service.
+def _service_endpoint_hosts(text: str) -> list[str]:
+    """The hosts a text puts at one of the recall service ports.
 
-    A labelled row names a mesh host but not whose host it is, so a row is a
-    candidate for the recall host only when the file ties it to this service.
-    When the file carries explicit host or URL keys, only the labelled hosts
-    that agree with the hosts those keys name are kept.  When it carries none,
-    the rows are kept only when they name a single distinct host: a file that
-    names several labelled hosts and nothing to tie one of them to this
-    service is a fleet-wide map, and no one row of it can be told apart as
-    this box's row, so it contributes no labelled candidate instead of a
-    false ambiguity between other boxes' hosts.
+    A fleet-wide inventory holds a mesh row for every host it knows.  The host the
+    inventory names at the Qdrant or the TEI port is the one that serves the recall
+    backend, so it is what tells the box apart from the other rows.  Only the two
+    recall service ports count: the Coolify UI port, the reranker port and the
+    public recall-api port serve something else.
     """
-    distinct = _distinct(list(labelled_hosts))
-    if not distinct:
-        return []
-    explicit: list[str] = []
-    for key in HOST_KEYS:
-        explicit.extend(values.get(key, []))
-    for key in QDRANT_URL_KEYS + TEI_URL_KEYS:
-        for value in values.get(key, []):
-            explicit.append(_host_of(value))
-    explicit_hosts = _distinct(explicit)
-    if explicit_hosts:
-        return [host for host in distinct if host in explicit_hosts]
-    if len(distinct) == 1:
-        return distinct
-    return []
+    hosts: list[str] = []
+    for match in _SERVICE_ENDPOINT.finditer(text):
+        host = _clean(match.group(1))
+        if host and host not in hosts:
+            hosts.append(host)
+    return hosts
 
 
-def load_inventory(path: Path) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+def load_inventory(path: Path) -> tuple[dict[str, list[str]], list[list[str]], list[str]]:
     """Read one deployment inventory file.
 
-    Returns the explicit key/value pairs and, separately, every labelled row
-    candidate, each as the list of values found for it, so the caller can
-    refuse to guess between candidates.  A JSON object is read as a JSON
-    object; anything else is read as "key = value" lines and labelled rows,
-    because the operator keeps this inventory in whichever shape suits the
-    host.
+    Returns the explicit key/value pairs, the labelled mesh rows (each as the list
+    of names its row carries for its host) and the hosts the file puts at a recall
+    service port.  The three are kept apart because they are three tiers of
+    evidence, and the caller weighs them in that order.  A JSON object is read as a
+    JSON object; anything else is read as "key = value" lines, labelled rows and
+    service endpoints, because the operator keeps this inventory in whichever shape
+    suits the host.
 
     The parse is cached per file and per size and mtime, so a caller that resolves
     the endpoint on every request does not re-read and re-scan the file each time.
@@ -267,10 +306,10 @@ def load_inventory(path: Path) -> tuple[dict[str, list[str]], dict[str, list[str
         cached = _INVENTORY_CACHE.get(key)
         if cached is not None:
             return cached
-    values, labelled = _read_inventory(Path(path))
+    values, rows, service = _read_inventory(Path(path))
     if key is not None:
-        _INVENTORY_CACHE[key] = (values, labelled)
-    return values, labelled
+        _INVENTORY_CACHE[key] = (values, rows, service)
+    return values, rows, service
 
 
 def _inventory_cache_key(path: Path) -> tuple[str, int, int] | None:
@@ -282,15 +321,17 @@ def _inventory_cache_key(path: Path) -> tuple[str, int, int] | None:
     return (str(path), info.st_mtime_ns, info.st_size)
 
 
-def _read_inventory(path: Path) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
-    """Parse one inventory file into its key/value pairs and labelled row candidates."""
+def _read_inventory(path: Path) -> tuple[dict[str, list[str]], list[list[str]], list[str]]:
+    """Parse one inventory file into its key/value pairs, its labelled mesh rows and
+    the hosts it puts at a recall service port."""
     text = Path(path).read_text(encoding="utf-8")
     stripped = text.strip()
     if stripped.startswith("{"):
         return _load_json_inventory(path, stripped)
 
     values: dict[str, list[str]] = {}
-    labelled_hosts: list[str] = []
+    rows: list[list[str]] = []
+    service: list[str] = []
     for line in text.splitlines():
         candidate = line.strip()
         if not candidate or candidate.startswith("#"):
@@ -300,22 +341,30 @@ def _read_inventory(path: Path) -> tuple[dict[str, list[str]], dict[str, list[st
             value = _clean(match.group(2))
             if value:
                 values.setdefault(match.group(1).lower(), []).append(value)
-        labelled_hosts.extend(_labelled_row_hosts(candidate))
-    return values, {HOST_VALUE: _attributed_labelled_hosts(values, labelled_hosts)}
+        names = _labelled_row_names(candidate)
+        if names:
+            rows.append(names)
+        for host in _service_endpoint_hosts(candidate):
+            if host not in service:
+                service.append(host)
+    return values, rows, service
 
 
 def _load_json_inventory(
     path: Path, stripped: str
-) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+) -> tuple[dict[str, list[str]], list[list[str]], list[str]]:
     """Read a JSON inventory, refusing a shape that cannot hold a host.
 
     A nested object, an array or a boolean is not a host, so the inventory is
-    refused at the boundary instead of being turned into text.
+    refused at the boundary instead of being turned into text.  A JSON inventory
+    holds no labelled rows, but a string value can name a host at a recall service
+    port, so those are read from it as well.
     """
     data = json.loads(stripped)
     if not isinstance(data, dict):
         raise DeployEndpointInventoryError("inventory %s is not a JSON object" % path)
     values: dict[str, list[str]] = {}
+    service: list[str] = []
     for key, value in data.items():
         if not isinstance(key, str):
             raise DeployEndpointInventoryError("inventory %s has a non-text key" % path)
@@ -326,7 +375,10 @@ def _load_json_inventory(
         cleaned = _clean(value)
         if cleaned:
             values.setdefault(key.strip().lower(), []).append(cleaned)
-    return values, {}
+            for host in _service_endpoint_hosts(cleaned):
+                if host not in service:
+                    service.append(host)
+    return values, [], service
 
 
 def inventory_paths(env: Mapping[str, str], explicit: Sequence[Path] | None = None) -> list[Path]:
@@ -351,13 +403,14 @@ def inventory_paths(env: Mapping[str, str], explicit: Sequence[Path] | None = No
     return paths
 
 
-def load_inventories(paths: Sequence[Path]) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
-    """Merge the readable inventory files into values and candidates."""
+def load_inventories(paths: Sequence[Path]) -> tuple[dict[str, list[str]], list[list[str]], list[str]]:
+    """Merge the readable inventory files into values, labelled rows and service hosts."""
     values: dict[str, list[str]] = {}
-    labelled: dict[str, list[str]] = {}
+    rows: list[list[str]] = []
+    service: list[str] = []
     for path in paths:
         try:
-            file_values, file_labelled = load_inventory(path)
+            file_values, file_rows, file_service = load_inventory(path)
         except FileNotFoundError:
             continue
         except json.JSONDecodeError as exc:
@@ -372,31 +425,65 @@ def load_inventories(paths: Sequence[Path]) -> tuple[dict[str, list[str]], dict[
             raise DeployEndpointInventoryError("inventory %s is not readable: %s" % (path, exc))
         for key, found in file_values.items():
             values.setdefault(key, []).extend(found)
-        for key, found in file_labelled.items():
-            labelled.setdefault(key, []).extend(found)
-    return values, labelled
+        rows.extend(file_rows)
+        for host in file_service:
+            if host not in service:
+                service.append(host)
+    return values, rows, service
 
 
-def _candidates_for(
-    value: str,
-    keys: Sequence[str],
-    values: Mapping[str, list[str]],
-    labelled: Mapping[str, list[str]],
-) -> list[str]:
-    """Every distinct candidate the inventory holds for one value.
-
-    The key spellings and the labelled rows are pooled, because each of them
-    states the same value and a disagreement between them is ambiguity.
-    """
-    distinct: list[str] = []
+def _values_for(keys: Sequence[str], values: Mapping[str, list[str]]) -> list[str]:
+    """Every distinct value the inventory holds under one of these key spellings."""
+    found: list[str] = []
     for key in keys:
-        for candidate in values.get(key, []):
-            if candidate and candidate not in distinct:
-                distinct.append(candidate)
-    for candidate in labelled.get(value, []):
-        if candidate and candidate not in distinct:
-            distinct.append(candidate)
-    return distinct
+        for value in values.get(key, []):
+            if value and value not in found:
+                found.append(value)
+    return found
+
+
+def _inventory_host(
+    spellings: Sequence[str],
+    url_hosts: Sequence[str],
+    rows: Sequence[Sequence[str]],
+    service: Sequence[str],
+) -> str:
+    """The host the deployment inventory names, from the strongest tier it carries.
+
+    The tiers are the explicit recall-scoped spellings, the hosts the inventory puts
+    at a recall service port, and the labelled mesh rows.  The strongest tier that
+    carries a host answers.  Two candidates of the same tier that disagree are an
+    honest ambiguity.
+
+    A labelled row is retained only when it agrees with the recall-scoped evidence
+    of the inventory it lives in: a fleet-wide inventory holds a row for every host
+    it knows, and a row about another host is dropped instead of making the box
+    ambiguous.  With no recall-scoped evidence at all the rows stand on their own.
+    """
+    tier1 = _distinct(list(spellings) + [host for host in url_hosts if host])
+    tier2 = _distinct(service)
+    tier3 = _retained_row_hosts(rows, tier1 + tier2)
+
+    if tier1:
+        if len(tier1) > 1:
+            raise DeployEndpointError(
+                HOST_VALUE,
+                "the deployment inventory holds %d different hosts for it" % len(tier1),
+            )
+        return tier1[0]
+    if tier2:
+        if len(tier2) > 1:
+            raise DeployEndpointError(
+                HOST_VALUE,
+                "the deployment inventory holds %d different hosts for it" % len(tier2),
+            )
+        return tier2[0]
+    if len(tier3) > 1:
+        raise DeployEndpointError(
+            HOST_VALUE,
+            "the deployment inventory holds %d labelled mesh rows that name different hosts" % len(tier3),
+        )
+    return tier3[0] if tier3 else ""
 
 
 def _distinct(items: Sequence[str]) -> list[str]:
@@ -421,25 +508,32 @@ def resolve_endpoint(
     service URLs that name different hosts are always a contradiction, because both
     services run on the same host.  When neither source carries the host,
     DeployEndpointError names the missing value.
+
+    Inside the inventory the host comes from the strongest tier of evidence the
+    inventory carries: the explicit recall-scoped spellings, then the hosts the
+    inventory puts at a recall service port, then the labelled mesh rows.
     """
     environ: Mapping[str, str] = os.environ if env is None else env
 
     if inventory is None:
-        values, labelled = load_inventories(inventory_paths(environ, inventory_paths_arg))
+        values, rows, service = load_inventories(inventory_paths(environ, inventory_paths_arg))
     else:
         values = {}
+        service = []
         for key, value in inventory.items():
             cleaned = _clean(value)
             if cleaned:
                 values.setdefault(str(key).strip().lower(), []).append(cleaned)
-        labelled = {}
+                for host in _service_endpoint_hosts(cleaned):
+                    if host not in service:
+                        service.append(host)
+        rows = []
 
     env_qdrant = _env_url(environ, ENV_QDRANT_URL, ENV_QDRANT_URL_FALLBACK)
     env_tei = _env_url(environ, ENV_TEI_URL, ENV_TEI_URL_FALLBACK)
 
-    inv_qdrant = _distinct(_candidates_for(QDRANT_VALUE, QDRANT_URL_KEYS, values, labelled))
-    inv_tei = _distinct(_candidates_for(TEI_VALUE, TEI_URL_KEYS, values, labelled))
-    inv_host = _distinct(_candidates_for(HOST_VALUE, HOST_KEYS, values, labelled))
+    inv_qdrant = _distinct(_values_for(QDRANT_URL_KEYS, values))
+    inv_tei = _distinct(_values_for(TEI_URL_KEYS, values))
 
     env_hosts = _distinct([_host_of(env_qdrant), _host_of(env_tei)])
     if len(env_hosts) > 1:
@@ -461,24 +555,20 @@ def resolve_endpoint(
             TEI_VALUE,
             "the deployment inventory holds %d candidates for it" % len(inv_tei),
         )
-    if not env_hosts and not env_qdrant and not env_tei and len(inv_host) > 1:
-        raise DeployEndpointError(
-            HOST_VALUE,
-            "the deployment inventory holds %d candidates for it" % len(inv_host),
-        )
 
-    inv_hosts = _distinct(
-        [_host_of(inv_qdrant[0]) if (inv_qdrant and not env_qdrant) else ""]
-        + [_host_of(inv_tei[0]) if (inv_tei and not env_tei) else ""]
-        + (inv_host if not env_hosts else [])
-    )
-    if len(inv_hosts) > 1:
-        raise DeployEndpointError(
-            HOST_VALUE,
-            "the deployment inventory holds %d different hosts for it" % len(inv_hosts),
-        )
-
-    host = env_hosts[0] if env_hosts else (inv_hosts[0] if inv_hosts else "")
+    if env_hosts:
+        host = env_hosts[0]
+    else:
+        # The inventory answers the host, from the strongest tier it carries: the host
+        # a recall-scoped key or URL names, then a host at a recall service port, then a
+        # labelled mesh row that agrees with the recall-scoped evidence of the inventory.
+        url_hosts = []
+        if inv_qdrant and not env_qdrant:
+            url_hosts.append(_host_of(inv_qdrant[0]))
+        if inv_tei and not env_tei:
+            url_hosts.append(_host_of(inv_tei[0]))
+        spellings = [_host_of(spelling) or spelling for spelling in _values_for(HOST_KEYS, values)]
+        host = _inventory_host(spellings, url_hosts, rows, service)
 
     qdrant_url = _normalize_url(env_qdrant, QDRANT_PORT) if env_qdrant else ""
     tei_url = _normalize_url(env_tei, TEI_PORT) if env_tei else ""

@@ -405,5 +405,71 @@ class NoCommittedMeshAddressTests(unittest.TestCase):
             self.assertTrue(mesh_hosts(path.read_text(encoding="utf-8")), relative)
 
 
+class FleetWideMeshRowTests(unittest.TestCase):
+    """A fleet-wide inventory holds a labelled row for every host it knows."""
+
+    def test_a_service_port_host_beats_two_labelled_rows(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            body = (
+                "| Tailscale IP | %s |" % PLACEHOLDER_HOST
+                + chr(10)
+                + "| Tailscale IP | %s |" % SECOND_HOST
+                + chr(10)
+                + "The recall backend answers on %s:6333." % PLACEHOLDER_HOST
+                + chr(10)
+            )
+            path = write(tmpdir, "inventory.md", body)
+            endpoint = deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[path])
+            self.assertEqual(endpoint.host, PLACEHOLDER_HOST)
+            self.assertEqual(endpoint.qdrant_url, "http://%s:6333" % PLACEHOLDER_HOST)
+            self.assertEqual(endpoint.tei_url, "http://%s:8081" % PLACEHOLDER_HOST)
+
+    def test_two_labelled_rows_without_recall_evidence_are_refused(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            body = (
+                "| Tailscale IP | %s |" % PLACEHOLDER_HOST
+                + chr(10)
+                + "| Tailscale IP | %s |" % SECOND_HOST
+                + chr(10)
+            )
+            path = write(tmpdir, "inventory.md", body)
+            with self.assertRaises(deploy_endpoint.DeployEndpointError) as caught:
+                deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[path])
+            self.assertEqual(caught.exception.value, deploy_endpoint.HOST_VALUE)
+
+    def test_a_labelled_row_that_disagrees_with_the_host_key_is_dropped(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            body = (
+                "recall_host = %s" % PLACEHOLDER_HOST
+                + chr(10)
+                + "| Tailscale IP | %s |" % SECOND_HOST
+                + chr(10)
+            )
+            path = write(tmpdir, "inventory.md", body)
+            endpoint = deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[path])
+            self.assertEqual(endpoint.host, PLACEHOLDER_HOST)
+
+    def test_a_host_at_another_port_is_not_a_recall_service_host(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            body = (
+                "The Coolify UI answers on %s:8000." % PLACEHOLDER_HOST
+                + chr(10)
+                + "The public recall api answers on %s:8080." % PLACEHOLDER_HOST
+                + chr(10)
+                + "| Tailscale IP | %s |" % SECOND_HOST
+                + chr(10)
+            )
+            path = write(tmpdir, "inventory.md", body)
+            endpoint = deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[path])
+            self.assertEqual(endpoint.host, SECOND_HOST)
+
+    def test_a_host_at_another_port_alone_names_the_missing_value(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            body = "The Coolify UI answers on %s:8000." % PLACEHOLDER_HOST + chr(10)
+            path = write(tmpdir, "inventory.md", body)
+            with self.assertRaises(deploy_endpoint.DeployEndpointError) as caught:
+                deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[path])
+            self.assertEqual(caught.exception.value, deploy_endpoint.HOST_VALUE)
+
 if __name__ == "__main__":
     unittest.main()
