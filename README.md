@@ -13,9 +13,9 @@ This repository also contains **[Muster](muster/README.md)**, the native macOS a
 
 ## Screenshots
 
-<img src="docs/muster-apps-and-work.webp" width="760" alt="Muster Apps and Work panel showing a sample review, claim, and task lane">
+<img src="docs/muster-apps-and-work.webp" width="760" alt="Muster Apps and Work panel showing a sample review, claim, and Mac task lane">
 
-Muster groups reviews, claims, and task lanes in Apps & Work. Shown with sample data.  [Capture source](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/actions/runs/48159685193/artifacts/16216738145).
+Muster’s Apps & Work view with a sample review, claim, and Mac task lane. The lane list shown here covers the Mac only.  [Capture source](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/actions/runs/48159685193/artifacts/16216738145).
 
 ## What Lives Here
 
