@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-08 17:36 CST · timezone America/Chicago_
+_Generated 2026-12-08 18:07 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,13 +11,15 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-08
 
-*56 PRs merged · 22 issues opened · 19 issues closed*
+*64 PRs merged · 22 issues opened · 21 issues closed*
 
 ### Merged PRs
 
 - **AFC** [#2907](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2907): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **AFC** [#2911](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2911): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#2912](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2912): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **AFC** [#2913](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2913): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Antigravity` [#2914](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2914): AFC-961: Add BotFleet server VM monitoring and controls to Muster _(by jaywedgeworth22)_
 - **AFC** `MiniMax` [#2915](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2915): AFC-951: test that the launcher's output is bounded _(by jaywedgeworth22)_
 - **AFC** `MiniMax` [#2916](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2916): AFC-962: find the Clutch engine under the apps folder the host keeps _(by jaywedgeworth22)_
 - **AFC** `MiniMax` [#2919](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2919): AFC-952: a clone whose upstream is gone must not be skipped for good _(by jaywedgeworth22)_
@@ -29,6 +31,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `MiniMax` [#2925](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2925): OPS-1173: refuse a Linear document body shorter than the live body _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2926](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2926): review-alerts: name the hold reason in the cycle error log _(by jaywedgeworth22)_
 - **AFC** [#2927](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2927): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#2928](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2928): [DUET] AFC-968: the fleet doctor reports the Mac's app updaters _(by jaywedgeworth22)_
 - **AFC** [#2930](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2930): chore: net.dealdex 0.1.0 _(by jaywedgeworth22)_
 - **BF** `Codex` [#2321](https://github.com/Simple-With-Us/BotFleet/pull/2321): BF-2746 Restore Native Mac Bot History And Turns On Paired iPhones _(by jaywedgeworth22)_
 - **BF** `Codex` [#2338](https://github.com/Simple-With-Us/BotFleet/pull/2338): BF-2746 Mirror Mac Foreground Activity and Stop the Exact Paired Turn _(by jaywedgeworth22)_
@@ -46,15 +49,18 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `MiniMax` [#381](https://github.com/Simple-With-Us/Clutch/pull/381): I5: mark the catalog entry landed _(by jaywedgeworth22)_
 - **C** `MiniMax` [#382](https://github.com/Simple-With-Us/Clutch/pull/382): G7: name the native app's WebKit use correctly in the updater comment _(by jaywedgeworth22)_
 - **C** `MiniMax` [#383](https://github.com/Simple-With-Us/Clutch/pull/383): C3: make the silent no-ops visible _(by jaywedgeworth22)_
+- **C** `Sentry` [#384](https://github.com/Simple-With-Us/Clutch/pull/384): [ROB] Pin — cli to v3 in the ship script _(by jaywedgeworth22)_
 - **C** `MiniMax` [#385](https://github.com/Simple-With-Us/Clutch/pull/385): E2 and E8: return-to-send tells the truth and messages gain actions _(by jaywedgeworth22)_
 - **C** `MiniMax` [#386](https://github.com/Simple-With-Us/Clutch/pull/386): I2: host status draws the tuned tokens, not raw colours _(by jaywedgeworth22)_
 - **C** `MiniMax` [#387](https://github.com/Simple-With-Us/Clutch/pull/387): I7: plain buttons show a focus ring _(by jaywedgeworth22)_
 - **C** `MiniMax` [#388](https://github.com/Simple-With-Us/Clutch/pull/388): C-144: the host tells a running phone what the engines are doing _(by jaywedgeworth22)_
 - **C** `MiniMax` [#389](https://github.com/Simple-With-Us/Clutch/pull/389): F5 and F8: the Mac rail refreshes on activation and host health re-probes _(by jaywedgeworth22)_
 - **C** [#392](https://github.com/Simple-With-Us/Clutch/pull/392): [ROB] Land the remaining #385 fixes: queued-failure bubble and FailedTurn stop reason _(by jaywedgeworth22)_
+- **C** [#393](https://github.com/Simple-With-Us/Clutch/pull/393): [ROB] Keep the unconfirmed-submission warning for queued failures _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3222](https://github.com/Simple-With-Us/Congress.Trade/pull/3222): docs: list docs2md as a candidate document-reading provider _(by jaywedgeworth22)_
 - **CT** `Sentry` [#3223](https://github.com/Simple-With-Us/Congress.Trade/pull/3223): [ROB] Pin — cli to v3 in the ship script _(by jaywedgeworth22)_
 - **CT** `ChatGPT` [#3224](https://github.com/Simple-With-Us/Congress.Trade/pull/3224): Refresh Congress.Trade’s GitHub overview _(by jaywedgeworth22)_
+- **CL** `Sentry` [#370](https://github.com/Simple-With-Us/ContactLogo/pull/370): [ROB] Pin — cli to v3 in the ship scripts and Mac release workflow _(by jaywedgeworth22)_
 - **DD** `Sentry` [#625](https://github.com/Simple-With-Us/DealDex/pull/625): [ROB] Pin — cli to v3 in the ship script _(by jaywedgeworth22)_
 - **DD** `ChatGPT` [#626](https://github.com/Simple-With-Us/DealDex/pull/626): Refresh DealDex’s GitHub overview _(by jaywedgeworth22)_
 - **FL** `Sentry` [#245](https://github.com/Simple-With-Us/FleetLink/pull/245): [ROB] Pin — cli to v3 in the ship script _(by jaywedgeworth22)_
@@ -65,11 +71,13 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `MiniMax` `Codex` [#2138](https://github.com/Simple-With-Us/Usage-Monitor/pull/2138): UM-1692: let the — collector use its own hub bearer _(by jaywedgeworth22)_
 - **UM** `MiniMax` `Codex` [#2139](https://github.com/Simple-With-Us/Usage-Monitor/pull/2139): UM-1692: give the — collector its own injector profile _(by jaywedgeworth22)_
 - **UM** `Sentry` [#2140](https://github.com/Simple-With-Us/Usage-Monitor/pull/2140): [ROB] Pin — cli to v3 in the ship script and Mac release workflow _(by jaywedgeworth22)_
+- **UM** `ChatGPT` [#2141](https://github.com/Simple-With-Us/Usage-Monitor/pull/2141): Refresh Usage-Monitor’s GitHub overview _(by jaywedgeworth22)_
 - **CC** `Sentry` [#590](https://github.com/Simple-With-Us/codecaps/pull/590): [ROB] Surface the — cli logs in the iOS ship job log _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#591](https://github.com/Simple-With-Us/codecaps/pull/591): CC-250: Align iPhone app and widget quota rows _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#592](https://github.com/Simple-With-Us/codecaps/pull/592): CC-251: Retain visible Mac provider marks _(by jaywedgeworth22)_
 - **CC** `ChatGPT` `Muse Assist` [#593](https://github.com/Simple-With-Us/codecaps/pull/593): CC-237: honor confirmed — readings on iPhone _(by jaywedgeworth22)_
 - **CC** `Sentry` [#594](https://github.com/Simple-With-Us/codecaps/pull/594): [ROB] Pin — cli to v3 in the iOS ship script _(by jaywedgeworth22)_
+- **CC** [#595](https://github.com/Simple-With-Us/codecaps/pull/595): [ROB] Suppress the notification permission prompt in App Store screenshots _(by jaywedgeworth22)_
 - **CC** [#596](https://github.com/Simple-With-Us/codecaps/pull/596): [ROB] Reconcile the source-scan tests with the confirmedAt freshness helper _(by jaywedgeworth22)_
 
 ### Issues closed
@@ -85,7 +93,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `MiniMax` [AFC-924](https://linear.app/simple-with-us/issue/AFC-924/the-operator-must-issue-a-live-pair-with-a-new-generation-when-every): The Operator must issue a live pair with a new generation when every pair is live, instead of refusing the chat
 - **AFC** `MiniMax` [AFC-950](https://linear.app/simple-with-us/issue/AFC-950/mm-the-macs-runtime-updater-refuses-to-advance-after-a-squash-merge-so): The Mac's runtime updater refuses to advance after a squash merge, so the runtime stays on a pre-squash commit
 - **AFC** `MiniMax` [AFC-952](https://linear.app/simple-with-us/issue/AFC-952/mm-code-main-sync-skips-a-checkout-whose-main-tracks-a-deleted-remote): code-main-sync skips a checkout whose main tracks a deleted remote branch, so the doctor's own remedy cannot clear the failure
+- **AFC** `Antigravity` [AFC-961](https://linear.app/simple-with-us/issue/AFC-961/add-server-botfleet-local-vm-monitoring-and-startstoprestart-controls): Add server BotFleet Local VM monitoring and start/stop/restart controls to Muster
 - **AFC** `MiniMax` [AFC-962](https://linear.app/simple-with-us/issue/AFC-962/mm-the-clutch-block-cannot-find-the-engine-on-a-host-that-keeps-its): The Clutch block cannot find the engine on a host that keeps its trees on a volume, so the doctor's clutch hook check drifts forever
+- **AFC** [AFC-968](https://linear.app/simple-with-us/issue/AFC-968/the-fleet-doctor-never-looks-at-the-macs-app-updaters-so-a-paused-or): The fleet doctor never looks at the Mac's app updaters, so a paused or skipping updater reads as all clear
 - **C** `MiniMax` [C-144](https://linear.app/simple-with-us/issue/C-144/clutch-pass-3-slice-5-the-host-push-relay-keeps-the-live-activity-true): Pass 3 slice 5: the host push relay keeps the Live Activity true while the app sleeps
 - **C** `MiniMax` [C-145](https://linear.app/simple-with-us/issue/C-145/zcode-acp-launcher-test-assumes-zcode-acp-server-is-absent-from-the): zcode-acp launcher test assumes zcode-acp-server is absent from the host
 - **SWU** `ChatGPT` [SWU-24](https://linear.app/simple-with-us/issue/SWU-24/refresh-simple-with-us-app-descriptions-and-outdated-screenshots): Refresh Simple With Us app descriptions and outdated screenshots
