@@ -199,6 +199,43 @@ class InventoryTests(unittest.TestCase):
                 deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[path])
             self.assertEqual(caught.exception.value, deploy_endpoint.HOST_VALUE)
 
+    def test_a_fleet_wide_map_of_labelled_rows_is_not_a_candidate(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = write(
+                tmpdir,
+                "attack-map.md",
+                "| Tailscale IP | `%s` |\n| Tailscale IP | `198.51.100.10` |\n" % SECOND_HOST,
+            )
+            with self.assertRaises(deploy_endpoint.DeployEndpointError) as caught:
+                deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[path])
+            self.assertEqual(caught.exception.value, deploy_endpoint.HOST_VALUE)
+            self.assertNotIn("candidates", str(caught.exception))
+
+    def test_a_fleet_wide_map_does_not_block_the_recall_box_row_elsewhere(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            attack_map = write(
+                tmpdir,
+                "attack-map.md",
+                "| Tailscale IP | `%s` |\n| Tailscale IP | `198.51.100.10` |\n" % SECOND_HOST,
+            )
+            dedicated = write(tmpdir, "inventory.txt", "recall_host = %s\n" % SECOND_HOST)
+            endpoint = deploy_endpoint.resolve_endpoint(
+                env={}, inventory_paths_arg=[attack_map, dedicated]
+            )
+            self.assertEqual(endpoint.host, SECOND_HOST)
+
+    def test_labelled_rows_that_agree_with_an_explicit_key_are_kept(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = write(
+                tmpdir,
+                "inventory.md",
+                "recall_host = %s\n"
+                "| Tailscale IP | `%s` |\n| Tailscale IP | `198.51.100.10` |\n"
+                % (SECOND_HOST, SECOND_HOST),
+            )
+            endpoint = deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[path])
+            self.assertEqual(endpoint.host, SECOND_HOST)
+
     def test_two_candidates_for_one_value_are_refused(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             path = write(
