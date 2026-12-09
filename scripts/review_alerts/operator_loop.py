@@ -99,13 +99,19 @@ class ProtectedReceipts:
                 for row in rows:
                     if (
                         not isinstance(row, dict)
-                        or row.get("repo") != repo
+                        or not isinstance(row.get("repo"), str)
+                        or row["repo"].casefold() != repo.casefold()
                         or type(row.get("number")) is not int
                         or row.get("confirmed") is not True
                         or row.get("source") != "open_pr"
                     ):
                         raise Held("receipt-invalid")
-                    out.append(row)
+                    # Repo spelling follows the configured casing:  GitHub
+                    # repository names fold case and the protected store's
+                    # own index does too, so a case-variant receipt spelling
+                    # (e.g. "Simple-With-Us/clutch") is the same repo, never
+                    # a reason to hold the whole census.
+                    out.append(dict(row, repo=repo))
         except Exception:
             # A failed read never leaves an earlier complete standing for
             # the scan it happened in.

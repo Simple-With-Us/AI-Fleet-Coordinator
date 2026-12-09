@@ -62,6 +62,22 @@ class Wiring(unittest.TestCase):
         with self.assertRaises(Exception):
             provider.rows()
 
+    def test_case_variant_receipt_repo_spelling_accepted_and_normalized(self):
+        # The protected store folds case (as does GitHub), so a receipt row
+        # whose repo spelling differs only by case is the same repo:  accept
+        # it, and hand downstream the configured casing so membership checks
+        # against the configured repos keep working.
+        read = mock.Mock()
+        read._read_full.return_value = {
+            "body": [dict(claimed_owner(), source="open_pr", repo=REPO.lower())],
+            "coverage": "complete",
+        }
+        provider = operator_loop.ProtectedReceipts(read, {REPO})
+        rows = provider.rows()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["repo"], REPO)
+        self.assertEqual(provider.lookup(REPO, 7)["repo"], REPO)
+
     def test_partial_coverage_survives_into_cycle_status_without_stopping_alerts(self):
         # A partial census still dispatches for its confirmed owners, but the
         # partial word reaches the cycle counts and the status snapshot:
