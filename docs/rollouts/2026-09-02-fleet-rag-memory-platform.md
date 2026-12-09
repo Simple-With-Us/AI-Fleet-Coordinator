@@ -16,7 +16,7 @@ on the Mac being awake.
 | Piece | Where | Status |
 |---|---|---|
 | Result grouping (one hit per document, adaptive window), lesson-boost prefetch, cross-encoder rerank hook | `scripts/fleet_rag/core.py`, `recall_api.py` | landed |
-| Reranker service `tei-reranker` (MiniLM cross-encoder, 0.5 s / 30 candidates) | Coolify `xltcpxtquhyrjbc5em6dio8j`, mesh `100.69.77.26:8082`; keys in Infisical shared/prod | live |
+| Reranker service `tei-reranker` (MiniLM cross-encoder, 0.5 s / 30 candidates) | Coolify uuid and mesh endpoint are private deployment inventory, not committed here; the mesh endpoint is private deployment inventory, not committed here; keys in Infisical shared/prod | live |
 | Mirror dedupe at the source (live copy over repo mirror, skill copies, effort-log mirrors, case-variant checkouts) + `--prune` | `scripts/fleet_rag/sources.py`, `ingest.py` | landed; one-off prune run removed ~1,850 mirrored chunks |
 | Golden set 30 → 75 questions, per-source eval, `--compare` | `scripts/fleet_rag/golden.jsonl`, `eval.py` | landed |
 | Contribute near-duplicate guard (cosine ≥ 0.92, `--force`) | `scripts/fleet_rag/contribute_guard.py`, `recall`, `fleet-recall-mcp.py` | landed |

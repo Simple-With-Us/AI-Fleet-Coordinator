@@ -249,7 +249,7 @@ Two independent infrastructure problems, neither caused by this experiment, toge
 part of this measurement except BM25-alone.  Both are described precisely below because the next
 attempt only needs one of them to clear.
 
-**1. Hetzner box (`100.69.77.26`): inference endpoints down, lightweight endpoints up.**  SSH to
+**1. Hetzner box (the mesh endpoint is private deployment inventory, not committed here): inference endpoints down, lightweight endpoints up.**  SSH to
 the box timed out during the banner exchange throughout this session.  `recall.jays.services/health`
 answered 200 quickly, and a `recall stats` call (which only issues `q.info()` / `q.count()` /
 `embedder_healthy()` / `rerank_healthy()` — collection metadata and `/health` pings, never a real

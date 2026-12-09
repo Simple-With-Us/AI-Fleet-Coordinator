@@ -2067,16 +2067,14 @@ class PrivateInventoryTests(unittest.TestCase):
     # accidents.
     ADDRESS_ALLOWLIST = {
         "docs/EFFORT-LOG.md": "history: a record of what was done, never rewritten",
+        "docs/RAG-FLEET-INFRA.md": "AFC-966: the row names Tailscale's published mesh range, not a live address",
         "docs/operator-listener-hosting.md": "AFC-505: the hosting table names a live address",
-        "docs/RAG-FLEET-INFRA.md": "AFC-505: the service endpoint table names a live address",
-        "docs/reviews/2026-09-14-fleet-rag-bm25-reranker-ab.md": "history: a review record",
         "docs/rollouts/2026-09-01-dsh-tailscale-shellular-thinking.md": "history: a rollout record",
-        "docs/rollouts/2026-09-02-fleet-rag-memory-platform.md": "history: a rollout record",
         "scripts/simple_tools/tests/test_wake_alerter.py": "AFC-505: a fixture that names the address it alerts on",
         "scripts/fleet_config/tests/test_compliance.py": "AFC-400: a fixture for the internal address shape the rule looks for",
         "scripts/simple_tools/wake_alerter.py": "AFC-505: a live script that reads the address it alerts on",
         "scripts/fleet_rag/public_fallback.py": "AFC-966: the fallback names Tailscale's published mesh range, not a host",
-        "scripts/fleet_rag/tests/test_public_fallback.py": "AFC-505: a fixture for the fallback above",
+        "scripts/fleet_rag/tests/test_public_fallback.py": "AFC-505: a fixture for the fallback above; it names Tailscale reserved Quad100 address, which Tailscale never hands out from an IP pool and which carries no fleet inventory",
     }
 
     # The files that still carry a private host on purpose, for the same

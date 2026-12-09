@@ -41,12 +41,20 @@ LIVE_CODE_FILES = (
     "scripts/hetzner/fleet-qdrant-snapshot.sh",
 )
 
-# The historical records: they describe what a past check actually observed and keep their text.
-HISTORICAL_FILES = (
+# The historical records that describe what a past check actually observed.  They keep every
+# date, seat, board id and measurement, and they name where the endpoint comes from instead
+# of carrying the address itself: the address is private deployment inventory and this
+# repository is public.
+DOCUMENTED_RECORDS = (
     "docs/RAG-FLEET-INFRA.md",
     "docs/rollouts/2026-09-02-fleet-rag-memory-platform.md",
     "docs/reviews/2026-09-14-fleet-rag-bm25-reranker-ab.md",
     "docs/EFFORT-LOG.md",
+)
+
+# The fallback fixture: the route check only acts on a host inside Tailscale's published mesh
+# range, so the fixture keeps a host in that shape.  It is not a live address.
+HISTORICAL_FILES = (
     "scripts/fleet_rag/tests/test_public_fallback.py",
 )
 
@@ -383,7 +391,7 @@ class CommandLineTests(unittest.TestCase):
 
 
 class NoCommittedMeshAddressTests(unittest.TestCase):
-    """The live code resolves the endpoint; the historical records keep what they observed."""
+    """The live code resolves the endpoint, and the records name it instead of carrying it."""
 
     def test_the_live_code_files_carry_no_mesh_address(self):
         offenders = []
@@ -403,6 +411,15 @@ class NoCommittedMeshAddressTests(unittest.TestCase):
             path = REPO_ROOT / relative
             self.assertTrue(path.is_file(), relative)
             self.assertTrue(mesh_hosts(path.read_text(encoding="utf-8")), relative)
+
+    def test_the_documented_records_carry_no_mesh_address(self):
+        offenders = []
+        for relative in DOCUMENTED_RECORDS:
+            path = REPO_ROOT / relative
+            self.assertTrue(path.is_file(), relative)
+            for literal in mesh_hosts(path.read_text(encoding="utf-8")):
+                offenders.append("%s: %s" % (relative, literal))
+        self.assertEqual(offenders, [])
 
 
 class FleetWideMeshRowTests(unittest.TestCase):
