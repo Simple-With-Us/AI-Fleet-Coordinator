@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-09 07:08 CST · timezone America/Chicago_
+_Generated 2026-12-09 08:28 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-09
 
-*40 PRs merged · 20 issues opened · 273 issues closed*
+*45 PRs merged · 21 issues opened · 273 issues closed*
 
 ### Merged PRs
 
@@ -28,12 +28,16 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [#2949](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2949): AFC-972: own-seat sibling wakes hold on every router platform (tests) _(by jaywedgeworth22)_
 - **AFC** `Claude` [#2951](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2951): AFC-971: expire stale message-pending alerts and name the seat that has no bot _(by jaywedgeworth22)_
 - **AFC** [#2953](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2953): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Claude` [#2954](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2954): AFC-957: A Git Call the Sweep's Cut Ends Stops the Clone Instead of Failing It _(by jaywedgeworth22)_
+- **AFC** [#2956](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2956): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** [#2382](https://github.com/Simple-With-Us/BotFleet/pull/2382): [ROB] Fix Screenshot Paste Into The Composer Via The Native Clipboard _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2383](https://github.com/Simple-With-Us/BotFleet/pull/2383): BF-2769: Archive a conversation from the Mac window _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2384](https://github.com/Simple-With-Us/BotFleet/pull/2384): BF-2769: Leave the bot a comment on a file, and attach a source file _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2385](https://github.com/Simple-With-Us/BotFleet/pull/2385): BF-2769: count each imported skill's use _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2386](https://github.com/Simple-With-Us/BotFleet/pull/2386): BF-2769: create and edit a routine in the native Mac window _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2387](https://github.com/Simple-With-Us/BotFleet/pull/2387): BF-2769: steer, edit or take back a queued message on the Mac _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2388](https://github.com/Simple-With-Us/BotFleet/pull/2388): BF-2769: watch a computer's resources from the native Mac window _(by jaywedgeworth22)_
+- **BF** `Antigravity` [#2390](https://github.com/Simple-With-Us/BotFleet/pull/2390): BF-2771: add bounded RPC and prompt idle deadlines to AcpProcessRunner _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2391](https://github.com/Simple-With-Us/BotFleet/pull/2391): BF-2559: classify EROFS CLI probe failures, set MINIMAX_DATA_DIR in Linux unit, and update placement verification doc _(by jaywedgeworth22)_
 - **C** `MiniMax` [#408](https://github.com/Simple-With-Us/Clutch/pull/408): The ClutchTests bundle is green again _(by jaywedgeworth22)_
 - **C** `MiniMax` [#409](https://github.com/Simple-With-Us/Clutch/pull/409): F6: one host store for every window _(by jaywedgeworth22)_
@@ -54,6 +58,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Claude` [#5582](https://github.com/Simple-With-Us/Socratic-Trade/pull/5582): ST-4733: ops runs count a Red Team rejection once _(by jaywedgeworth22)_
 - **UM** [#2144](https://github.com/Simple-With-Us/Usage-Monitor/pull/2144): [ROB] Run The Runtime Settings Loader On The Infisical Service Token _(by jaywedgeworth22)_
 - **UM** [#2145](https://github.com/Simple-With-Us/Usage-Monitor/pull/2145): [ROB] Bump congress-trading-shared Pin to v2.10.0 _(by jaywedgeworth22)_
+- **CC** `ChatGPT` `Antigravity` [#601](https://github.com/Simple-With-Us/codecaps/pull/601): CC-252: Keep mobile — quotas within one producer _(by jaywedgeworth22)_
 - **CTS** [#433](https://github.com/Simple-With-Us/congress-trading-shared/pull/433): [ROB] Add Service-Token Mode To The Infisical Settings Client _(by jaywedgeworth22)_
 
 ### Issues closed
@@ -336,6 +341,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 - **AFC** `Claude` [AFC-971](https://linear.app/simple-with-us/issue/AFC-971/review-alerts-every-alert-since-dec-3-is-stuck-at-message-pending): Review alerts: every alert since Dec 3 is stuck at message-pending (operator-message-destination-unresolved), and the status file does not say why
 - **AFC** `Grok` `Claude` [AFC-972](https://linear.app/simple-with-us/issue/AFC-972/own-seat-tags-follow-up-groks-real-zulip-mention-per-platform-delivery): Own-seat tags follow-up: 's real Zulip mention, per-platform delivery tests, OpenCode sibling-only proposal
+- **AFC** `Claude` [AFC-973](https://linear.app/simple-with-us/issue/AFC-973/operator-deploy-a-review-alerts-only-merge-does-not-redeploy-the): Operator deploy: a review_alerts-only merge does not redeploy the Operator, so every fix needs a manual redeploy
 - **BF** `Instinct` [BF-2772](https://linear.app/simple-with-us/issue/BF-2772/wire-all-12-bf-seats-for-wakes-and-alerts-all-wake-inbox-today): Wire all 12 BF seats for wakes and alerts (all wake = inbox today)
 - **BF** `Instinct` [BF-2773](https://linear.app/simple-with-us/issue/BF-2773/wire-all-12-bf-seats-for-wakes-and-alerts-all-wake-inbox-today): Wire all 12 BF seats for wakes and alerts (all wake = inbox today)
 - **C** `MiniMax` [C-163](https://linear.app/simple-with-us/issue/C-163/i6-haptics-for-send-stop-permission-arrival-turn-complete-and-thread): I6: haptics for send, stop, permission arrival, turn complete and thread select
@@ -22240,7 +22246,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-09-17
 
-*50 PRs merged · 59 issues opened · 42 issues closed*
+*51 PRs merged · 59 issues opened · 42 issues closed*
 
 ### Merged PRs
 
@@ -22259,6 +22265,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#244](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/244): Include HogHunter in digest and calendar workflow repo lists _(by jaywedgeworth22)_
 - **AFC** `Codex` [#245](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/245): fix : skip invalid config.toml in fleet-recall installer _(by jaywedgeworth22)_
 - **AFC** `DeepSeek` [#246](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/246): fix : stop Load failed by refusing .sh self-exec _(by jaywedgeworth22)_
+- **AFC** [#247](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/247): Show HogHunter on the activity digest legend _(by jaywedgeworth22)_
 - **AFC** [#247](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/247): Show HogHunter on the activity digest legend _(by jaywedgeworth22)_
 - **AFC** [#248](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/248): Fix launchd gdrive File Provider mirror and BotFleet crash loop _(by jaywedgeworth22)_
 - **AFC** [#249](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/249): fix(fleet): squash-safe landed check, mac-collab reclaim tests, token staleness _(by jaywedgeworth22)_
