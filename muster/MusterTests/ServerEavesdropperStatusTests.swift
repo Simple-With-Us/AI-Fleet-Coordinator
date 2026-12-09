@@ -968,4 +968,63 @@ final class ServerEavesdropperStoreTests: XCTestCase {
         XCTAssertEqual(store.readsStarted, 2)
         XCTAssertEqual(store.readAt, clock)
     }
+
+    func test_decodes_registry_sweep_schedule_feeds_linear_comments_and_wake_outcomes() throws {
+        let json = """
+        {
+          "schema": 1,
+          "instance": "server",
+          "generated_at": "2026-11-08T20:00:00Z",
+          "listener": { "status": "ok", "paused": false },
+          "registry_sweep": {
+            "last_finished_at": "2026-11-08T19:50:00Z",
+            "ok": false,
+            "reason": "platform_feed_failed",
+            "feeds": [
+              { "platform": "cursor", "ok": false, "reason": "timeout" },
+              { "platform": "claude", "ok": true, "checked": 4 }
+            ]
+          },
+          "registry_sweep_schedule": {
+            "enabled": true,
+            "interval_seconds": 900,
+            "next_at": "2026-11-08T20:05:00Z",
+            "mode": "interval"
+          },
+          "linear_comments": {
+            "enabled": true,
+            "mode": "webhook",
+            "last_ok_at": "2026-11-08T19:59:00Z",
+            "delivered": 5,
+            "failed": 1,
+            "last_error": "rate_limited"
+          },
+          "wake_outcomes_24h": {
+            "delivered": 9,
+            "undelivered": 2,
+            "failed": 1,
+            "unknown": 0
+          },
+          "seats": [
+            {
+              "seat": "CLAUDE",
+              "session_count": 1,
+              "wake_outcomes_24h": { "delivered": 9, "undelivered": 2, "failed": 1, "unknown": 0 }
+            }
+          ]
+        }
+        """
+        guard case .reading(let doc) = ServerEavesdropperReading(outcome: outcome(planned(json))) else {
+            return XCTFail("expected reading")
+        }
+        XCTAssertEqual(doc.registrySweepSchedule?.enabled, true)
+        XCTAssertEqual(doc.registrySweepSchedule?.intervalSeconds, 900)
+        XCTAssertEqual(doc.registrySweepSchedule?.mode, "interval")
+        XCTAssertEqual(doc.registrySweep?.failingFeeds.map(\.platform), ["cursor"])
+        XCTAssertEqual(doc.linearComments?.failed, 1)
+        XCTAssertEqual(doc.linearComments?.lastError, "rate_limited")
+        XCTAssertEqual(doc.wakeOutcomesSummary?.totals.delivered, 9)
+        XCTAssertEqual(doc.wakeOutcomesSummary?.totals.failed, 1)
+        XCTAssertEqual(doc.seats.first?.wakeOutcomes?.compactLabel, "9 delivered, 2 undelivered, 1 failed")
+    }
 }

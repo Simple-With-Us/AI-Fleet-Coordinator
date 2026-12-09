@@ -387,4 +387,23 @@ final class MacServicesCollectorTests: XCTestCase {
             XCTAssertNotNil(failed.problem)
         }
     }
+
+    func test_agent_filter_search_matches_friendly_title_label_and_status() {
+        let agents = [
+            MacAgent(label: "com.jay.fleet-mac-services", installed: true, loaded: true, running: true,
+                     lastExitStatus: 0, plistInRepo: true, state: .ok, statusText: "running",
+                     role: nil, stopConsequence: nil),
+            MacAgent(label: "com.jay.hoghunter-watchdog", installed: true, loaded: false, running: false,
+                     lastExitStatus: 1, plistInRepo: true, state: .drift, statusText: "stopped",
+                     role: nil, stopConsequence: nil),
+        ]
+        XCTAssertEqual(MacAgentFilter.all.rows(in: agents, search: "HogHunter Watchdog").map(\.label),
+                       ["com.jay.hoghunter-watchdog"])
+        XCTAssertEqual(MacAgentFilter.all.rows(in: agents, search: "fleet-mac-services").map(\.label),
+                       ["com.jay.fleet-mac-services"])
+        XCTAssertEqual(MacAgentFilter.all.rows(in: agents, search: "stopped").map(\.label),
+                       ["com.jay.hoghunter-watchdog"])
+        XCTAssertEqual(MacAgentFilter.review.rows(in: agents, search: "").map(\.label),
+                       ["com.jay.hoghunter-watchdog"])
+    }
 }

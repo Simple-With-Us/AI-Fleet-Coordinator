@@ -929,4 +929,14 @@ final class MachineStatusTests: XCTestCase {
         XCTAssertTrue(monitor.driftCells.isEmpty)
         XCTAssertTrue(monitor.unprovenCells.isEmpty)
     }
+
+    func test_ops_names_cover_server_units_and_mac_agents() {
+        XCTAssertEqual(OpsNames.menuUnitTitle("code-main-sync.timer"), "Code Main Sync")
+        XCTAssertEqual(OpsNames.menuUnitTitle("docker.service"), "Docker Engine")
+        XCTAssertEqual(OpsNames.menuUnitTitle("tailscaled.service"), "Tailscale")
+        XCTAssertEqual(OpsNames.menuUnitTitle("codex-tmux-boot.service"), "Codex Tmux Boot")
+        XCTAssertEqual(OpsNames.menuAgentTitle("com.jay.fleet-mac-services"), "Fleet Mac Services")
+        XCTAssertEqual(OpsNames.menuAgentTitle("com.jay.hoghunter-watchdog"), "HogHunter Watchdog")
+        XCTAssertEqual(OpsNames.menuAgentTitle("com.jay.wake-router"), "Wake Router")
+    }
 }

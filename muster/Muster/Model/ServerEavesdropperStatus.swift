@@ -173,6 +173,10 @@ struct ReducedEavesdropperStatus: Decodable, Equatable {
     let disabled: [String]
     /// The registry's last stale sweep on the server, or nil from an older helper.
     let registrySweep: ServerRegistrySweepFields?
+    /// The registry sweeper's interval and next due time (`AFC-833`), or nil from an older helper.
+    let registrySweepSchedule: ServerRegistrySweepScheduleFields?
+    /// The Zulip -> Linear living comments mirror's health (`AFC-833`), or nil from an older helper.
+    let linearComments: ServerLinearCommentsFields?
 
     enum CodingKeys: String, CodingKey {
         case schema, instance, pause, seats, skipped, disabled
@@ -181,6 +185,8 @@ struct ReducedEavesdropperStatus: Decodable, Equatable {
         case operatorVoice = "operator_voice"
         case pauseFileError = "pause_file_error"
         case registrySweep = "registry_sweep"
+        case registrySweepSchedule = "registry_sweep_schedule"
+        case linearComments = "linear_comments"
     }
 }
 
@@ -199,6 +205,8 @@ extension ReducedEavesdropperStatus {
         disabled = container.lenientList(String.self, .disabled)
             .compactMap { EavesdropperStatusText.plain($0, limit: 32) }
         registrySweep = container.optionalField(ServerRegistrySweepFields.self, .registrySweep)
+        registrySweepSchedule = container.optionalField(ServerRegistrySweepScheduleFields.self, .registrySweepSchedule)
+        linearComments = container.optionalField(ServerLinearCommentsFields.self, .linearComments)
     }
 
     /// True when this is the version this app reads.
@@ -276,6 +284,45 @@ extension ReducedEavesdropperStatus {
     var operatorVoiceReading: ServerOperatorVoice {
         operatorVoice?.reading ?? .notReported
     }
+
+    /// 24-hour router delivery outcomes summed across every seat that reported them (`AFC-835`),
+    /// or nil when no seat carried a `wake_outcomes_24h` reading.
+    var wakeOutcomesSummary: ServerWakeOutcomesTotals? {
+        guard !seats.isEmpty else { return nil }
+        let reported = seats.compactMap { seat -> ServerWakeOutcomesFields? in
+            guard let outcomes = seat.wakeOutcomes, outcomes.isReported else { return nil }
+            return outcomes
+        }
+        guard !reported.isEmpty else { return nil }
+        var delivered = 0
+        var undelivered = 0
+        var unknown = 0
+        var awaiting = 0
+        var incomplete = reported.count < seats.count
+        for outcomes in reported {
+            if let value = outcomes.delivered { delivered += value } else { incomplete = true }
+            if let value = outcomes.undelivered { undelivered += value } else { incomplete = true }
+            if let value = outcomes.unknown { unknown += value } else { incomplete = true }
+            if let value = outcomes.awaiting { awaiting += value } else { incomplete = true }
+        }
+        return ServerWakeOutcomesTotals(
+            delivered: delivered,
+            undelivered: undelivered,
+            unknown: unknown,
+            awaiting: awaiting,
+            incomplete: incomplete
+        )
+    }
+}
+
+/// Cross-seat 24-hour wake outcome counts summed from `seats[].wake_outcomes_24h`.
+struct ServerWakeOutcomesTotals: Equatable {
+    let delivered: Int
+    let undelivered: Int
+    let unknown: Int
+    let awaiting: Int
+    /// True when at least one seat omitted or left a bucket null, making sums a floor.
+    let incomplete: Bool
 }
 
 // MARK: - The Operator's voice and the global pause
@@ -364,6 +411,67 @@ extension ServerEavesdropperPause {
 
 // MARK: - The registry's stale sweep
 
+/// One platform feed entry inside `registry_sweep.feeds`.
+struct ServerRegistrySweepFeed: Decodable, Equatable {
+    let name: String
+    let ok: Bool?
+    let credentialConfigured: Bool?
+    let complete: Bool?
+    let error: String?
+    let agents: Int?
+    let stale: Int?
+    let invalid: Int?
+    let errors: Int?
+    let refused: Int?
+    let cleanupProtected: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case name, ok, complete, error, agents, stale, invalid, errors, refused
+        case credentialConfigured = "credential_configured"
+        case cleanupProtected = "cleanup_protected"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        guard let decodedName = container.optionalText(.name, limit: 32) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .name, in: container, debugDescription: "A feed with no name is left out."
+            )
+        }
+        name = decodedName
+        ok = container.optionalField(Bool.self, .ok)
+        credentialConfigured = container.optionalField(Bool.self, .credentialConfigured)
+        complete = container.optionalField(Bool.self, .complete)
+        error = container.optionalText(.error, limit: 48)
+        agents = container.optionalCount(.agents)
+        stale = container.optionalCount(.stale)
+        invalid = container.optionalCount(.invalid)
+        errors = container.optionalCount(.errors)
+        refused = container.optionalCount(.refused)
+        cleanupProtected = container.optionalField(Bool.self, .cleanupProtected)
+    }
+
+    var isProblem: Bool { ok == false }
+
+    var errorText: String? {
+        switch error {
+        case "native_key_missing"?: return "missing native key"
+        case "registry_unavailable"?: return "registry unavailable"
+        case "provider_error"?: return "provider error"
+        case let other?: return other.replacingOccurrences(of: "_", with: " ")
+        case nil: return nil
+        }
+    }
+
+    var summaryText: String {
+        var details: [String] = []
+        if let errorText { details.append(errorText) }
+        if cleanupProtected == true { details.append("stale cleanup protected") }
+        guard !details.isEmpty else { return name }
+        return "\(name) (\(details.joined(separator: ", ")))"
+    }
+}
+
 /// The document's `registry_sweep` block (AFC-721):  the server's one stale sweeper's last pass,
 /// as counts.  The reducer never sends the letters, record ids or machines of the chats a pass
 /// closed or held back, and nothing here asks for them.  The Mac, and a server before its first
@@ -375,7 +483,7 @@ struct ServerRegistrySweepFields: Decodable, Equatable {
     /// How many chats the pass closed.
     let ended: Int?
     /// The reducer's code for why the pass was not clean (`sweep_share_exceeded`,
-    /// `registry_unavailable`, `registry_error`), or nil.
+    /// `platform_feed_failed`, `registry_unavailable`, `registry_error`), or nil.
     let error: String?
     /// How long a chat must be quiet before the sweep closes it, in minutes.
     let staleAfterMinutes: Int?
@@ -383,14 +491,18 @@ struct ServerRegistrySweepFields: Decodable, Equatable {
     let refused: Int?
     /// The platforms of those groups, each once.
     let refusedPlatforms: [String]
+    /// Per-platform feed health reported by the sweeper.
+    let feeds: [ServerRegistrySweepFeed]
 
     /// The most platforms the reducer sends (`MAX_SWEEP_PLATFORMS`).
     static let maxPlatforms = 16
+    /// The most platform feeds the reducer sends (`MAX_SWEEP_FEEDS`).
+    static let maxFeeds = 16
     /// The row's name.
     static let title = "Stale Chat Sweep"
 
     enum CodingKeys: String, CodingKey {
-        case ok, ended, error, refused
+        case ok, ended, error, refused, feeds
         case ranAtText = "ran_at"
         case staleAfterMinutes = "stale_after_minutes"
         case refusedPlatforms = "refused_platforms"
@@ -411,7 +523,14 @@ extension ServerRegistrySweepFields {
                 .compactMap { EavesdropperStatusText.plain($0, limit: 24) }
                 .prefix(Self.maxPlatforms)
         )
+        feeds = Array(
+            container.lenientList(ServerRegistrySweepFeed.self, .feeds)
+                .prefix(Self.maxFeeds)
+        )
     }
+
+    /// Feeds whose last sweep read was not `ok`.
+    var failingFeeds: [ServerRegistrySweepFeed] { feeds.filter(\.isProblem) }
 
     /// When the pass ran, or nil.
     var ranAt: Date? { ranAtText.flatMap(FleetTime.parse) }
@@ -464,6 +583,12 @@ extension ServerRegistrySweepFields {
             parts.append("The session registry was not there, so it closed nothing.")
         case "registry_error"?:
             parts.append("It could not read or write the session registry, so it closed nothing.")
+        case "platform_feed_failed"?:
+            if !failingFeeds.isEmpty {
+                parts.append("A platform feed failed: \(failingFeeds.map(\.summaryText).joined(separator: ", ")).")
+            } else {
+                parts.append("A platform feed failed, so the sweep did not finish cleanly.")
+            }
         case nil, "sweep_share_exceeded"?:
             if ok == false, error == nil {
                 parts.append("It did not finish cleanly, and the server did not say why.")
@@ -497,6 +622,117 @@ extension ServerRegistrySweepFields {
     }
 }
 
+/// The document's `registry_sweep_schedule` block (`AFC-833`):  the registry sweeper's interval
+/// and next scheduled pass on the server.
+struct ServerRegistrySweepScheduleFields: Decodable, Equatable {
+    let intervalMinutes: Int?
+    let staleAfterMinutes: Int?
+    let nextAtText: String?
+
+    enum CodingKeys: String, CodingKey {
+        case intervalMinutes = "interval_minutes"
+        case staleAfterMinutes = "stale_after_minutes"
+        case nextAtText = "next_at"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        intervalMinutes = container.optionalCount(.intervalMinutes).flatMap { $0 > 0 ? $0 : nil }
+        staleAfterMinutes = container.optionalCount(.staleAfterMinutes).flatMap { $0 > 0 ? $0 : nil }
+        nextAtText = container.optionalText(.nextAtText, limit: 40)
+    }
+
+    var nextAt: Date? { nextAtText.flatMap(FleetTime.parse) }
+
+    var isReported: Bool {
+        intervalMinutes != nil || staleAfterMinutes != nil || nextAtText != nil
+    }
+}
+
+/// The document's `linear_comments` block (`AFC-833`):  the server Eavesdropper's Zulip-to-Linear
+/// living-comments health.
+struct ServerLinearCommentsFields: Decodable, Equatable {
+    let state: String?
+    let sinceText: String?
+    let lastTickText: String?
+    let errors: Int?
+    let lastError: String?
+    let created: Int?
+    let updated: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case state, since, errors, created, updated
+        case lastTick = "last_tick"
+        case lastError = "last_error"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        state = container.optionalText(.state, limit: 32)
+        sinceText = container.optionalText(.since, limit: 40)
+        lastTickText = container.optionalText(.lastTick, limit: 40)
+        errors = container.optionalCount(.errors)
+        lastError = container.optionalText(.lastError, limit: 48)
+        created = container.optionalCount(.created)
+        updated = container.optionalCount(.updated)
+    }
+
+    var since: Date? { sinceText.flatMap(FleetTime.parse) }
+    var lastTick: Date? { lastTickText.flatMap(FleetTime.parse) }
+
+    var isReported: Bool {
+        state != nil || sinceText != nil || lastTickText != nil
+            || errors != nil || lastError != nil || created != nil || updated != nil
+    }
+}
+
+/// One seat's `wake_outcomes_24h` block (`AFC-835`):  delivered, undelivered, unknown and awaiting
+/// wake counts for the last 24 hours.
+struct ServerWakeOutcomesFields: Decodable, Equatable {
+    let delivered: Int?
+    let undelivered: Int?
+    let unknown: Int?
+    let awaiting: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case delivered, undelivered, unknown, awaiting
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        delivered = container.optionalCount(.delivered)
+        undelivered = container.optionalCount(.undelivered)
+        unknown = container.optionalCount(.unknown)
+        awaiting = container.optionalCount(.awaiting)
+    }
+
+    var isReported: Bool {
+        delivered != nil || undelivered != nil || unknown != nil || awaiting != nil
+    }
+
+    var hasProblems: Bool {
+        (undelivered ?? 0) > 0 || (unknown ?? 0) > 0
+    }
+
+    var totalKnown: Int {
+        (delivered ?? 0) + (undelivered ?? 0) + (unknown ?? 0) + (awaiting ?? 0)
+    }
+
+    /// Plain-English breakdown of reported 24h wake outcomes, or nil when all fields are null.
+    var compactLabel: String? {
+        guard isReported else { return nil }
+        var parts: [String] = []
+        if let delivered, delivered > 0 { parts.append("\(delivered) delivered") }
+        if let undelivered, undelivered > 0 { parts.append("\(undelivered) undelivered") }
+        if let unknown, unknown > 0 { parts.append("\(unknown) unknown") }
+        if let awaiting, awaiting > 0 { parts.append("\(awaiting) awaiting") }
+        if parts.isEmpty {
+            return "0 wakes"
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
 // MARK: - One seat
 
 /// One seat of the server's eavesdropper, field by field, with each fact as a reading that
@@ -513,6 +749,7 @@ struct ServerSeatFacts: Decodable, Equatable {
     let wake: String?
     let paused: Bool?
     let wakesLastDay: Int?
+    let wakeOutcomes: ServerWakeOutcomesFields?
     let heldBack: Int?
     let jobs: Int?
     let lastEventText: String?
@@ -531,6 +768,7 @@ struct ServerSeatFacts: Decodable, Equatable {
         case seat, bot, connected, running, wake, paused, jobs, quota, letters, routine
         case sessions = "leases"
         case wakesLastDay = "wakes_24h"
+        case wakeOutcomes = "wake_outcomes_24h"
         case heldBack = "held_back"
         case lastEventText = "last_event"
     }
@@ -551,6 +789,7 @@ extension ServerSeatFacts {
         wake = container.optionalText(.wake, limit: 24)
         paused = container.optionalField(Bool.self, .paused)
         wakesLastDay = container.optionalCount(.wakesLastDay)
+        wakeOutcomes = container.optionalField(ServerWakeOutcomesFields.self, .wakeOutcomes)
         heldBack = container.optionalCount(.heldBack)
         jobs = container.optionalCount(.jobs)
         lastEventText = container.optionalText(.lastEventText, limit: 40)

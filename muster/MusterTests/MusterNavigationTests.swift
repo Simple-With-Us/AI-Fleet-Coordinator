@@ -720,4 +720,25 @@ final class MusterNavigationTests: XCTestCase {
             trusted: true, commonCheckedAt: common)
         XCTAssertEqual(counts.stale, 1)
     }
+
+    func test_sidebar_mac_agents_attention_badge_handles_missing_drift_and_clean() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(SidebarBadges.macAgents(nil, now: now)?.badge, "?")
+
+        let clean = MacServicesReading(
+            generatedAt: now, readAt: now, staleAfter: 900,
+            agents: [MacAgent(label: "com.jay.fleet-mac-services", installed: true, loaded: true, running: true,
+                              lastExitStatus: 0, plistInRepo: true, state: .ok, statusText: "running",
+                              role: nil, stopConsequence: nil)],
+            unreadCount: 0, problem: nil)
+        XCTAssertNil(SidebarBadges.macAgents(clean, now: now))
+
+        let drifted = MacServicesReading(
+            generatedAt: now, readAt: now, staleAfter: 900,
+            agents: [MacAgent(label: "com.jay.a", installed: true, loaded: true, running: false,
+                              lastExitStatus: 1, plistInRepo: true, state: .drift, statusText: "failed",
+                              role: nil, stopConsequence: nil)],
+            unreadCount: 1, problem: nil)
+        XCTAssertEqual(SidebarBadges.macAgents(drifted, now: now)?.badge, "1+")
+    }
 }

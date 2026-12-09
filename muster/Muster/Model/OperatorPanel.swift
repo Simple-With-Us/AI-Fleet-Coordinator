@@ -529,12 +529,17 @@ struct OperatorWake: Decodable, Equatable {
     let dm: Bool?
     let owner: Bool?
     let catchUp: Bool?
+    let delivered: Bool?
+    let receiptStatus: String?
+    let receiptAtText: String?
 
     enum CodingKeys: String, CodingKey {
-        case state, reason, dm, owner
+        case state, reason, dm, owner, delivered
         case wakeID = "wake_id"
         case atText = "at"
         case catchUp = "catch_up"
+        case receiptStatus = "receipt_status"
+        case receiptAtText = "receipt_at"
     }
 
     init(from decoder: Decoder) throws {
@@ -546,10 +551,14 @@ struct OperatorWake: Decodable, Equatable {
         dm = container.optionalField(Bool.self, .dm)
         owner = container.optionalField(Bool.self, .owner)
         catchUp = container.optionalField(Bool.self, .catchUp)
+        delivered = container.optionalField(Bool.self, .delivered)
+        receiptStatus = container.optionalText(.receiptStatus, limit: 40)
+        receiptAtText = container.optionalText(.receiptAtText, limit: 40)
     }
 
     init(wakeID: String? = nil, state: String? = nil, at: String? = nil, reason: String? = nil,
-         dm: Bool? = nil, owner: Bool? = nil, catchUp: Bool? = nil) {
+         dm: Bool? = nil, owner: Bool? = nil, catchUp: Bool? = nil,
+         delivered: Bool? = nil, receiptStatus: String? = nil, receiptAt: String? = nil) {
         self.wakeID = wakeID
         self.state = state
         self.atText = at
@@ -557,9 +566,13 @@ struct OperatorWake: Decodable, Equatable {
         self.dm = dm
         self.owner = owner
         self.catchUp = catchUp
+        self.delivered = delivered
+        self.receiptStatus = receiptStatus
+        self.receiptAtText = receiptAt
     }
 
     var at: Date? { atText.flatMap(FleetTime.parse) }
+    var receiptAt: Date? { receiptAtText.flatMap(FleetTime.parse) }
 }
 
 private struct OperatorWakesEnvelope: Decodable {
@@ -832,7 +845,7 @@ enum OperatorWakeFilter: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .all: return "All"
-        case .problems: return "Stopped"
+        case .problems: return "Attention"
         case .ownerOrDM: return "Owner / DM"
         }
     }
@@ -848,7 +861,7 @@ struct OperatorWakeLine: Equatable, Identifiable {
     var isOwnerOrDM: Bool = false
 
     var isProblem: Bool {
-        state.tone == .warning
+        state.tone == .warning || state.tone == .bad
     }
 }
 
@@ -889,10 +902,16 @@ enum OperatorPanelPresentation {
     static let seatRowLimit = 30
     /// How many wakes the list shows.
     static let wakeRowLimit = 15
-    /// How long after its last pass the registry's stale sweep is called late.  The sweep runs
-    /// every fifteen minutes by default, and the document does not carry the interval, so a pass
-    /// more than an hour old (four default intervals) is late.
+    /// Fallback threshold when the status carries no `registry_sweep_schedule` interval:
+    /// four 15-minute intervals = one hour.
     static let sweepLate: TimeInterval = 3600
+
+    /// Threshold past which the registry sweep is considered late:  four scheduled intervals when
+    /// `registry_sweep_schedule.interval_minutes` is reported, else the 1-hour fallback.
+    static func sweepLateThreshold(schedule: ServerRegistrySweepScheduleFields?) -> TimeInterval {
+        guard let interval = schedule?.intervalMinutes, interval > 0 else { return sweepLate }
+        return TimeInterval(interval * 4 * 60)
+    }
 
     /// Why a read has no document, in one line:  the cause the read itself gave, so a section never
     /// hides what failed behind the banner (which says what to do about it).
@@ -1027,7 +1046,121 @@ enum OperatorPanelPresentation {
         } else {
             lines.append("The number of wakes in the last 24 hours is not reported.")
         }
+        if let outcomes = status?.currentStatus(now: now)?.wakeOutcomesSummary {
+            var parts: [String] = []
+            if outcomes.delivered > 0 { parts.append("\(outcomes.delivered) delivered") }
+            if outcomes.undelivered > 0 { parts.append("\(outcomes.undelivered) undelivered") }
+            if outcomes.unknown > 0 { parts.append("\(outcomes.unknown) unknown") }
+            if outcomes.awaiting > 0 { parts.append("\(outcomes.awaiting) awaiting") }
+            let summary = parts.isEmpty ? "0 delivered" : parts.joined(separator: ", ")
+            let prefix = outcomes.incomplete ? "At least 24h outcomes" : "24h outcomes"
+            lines.append("\(prefix): \(summary).")
+            if (outcomes.undelivered > 0 || outcomes.unknown > 0), tone == .good {
+                tone = .warning
+            }
+        }
         return OperatorStatusCard(title: title, state: state, tone: tone, lines: lines)
+    }
+
+    // MARK: The Linear mirror
+
+    /// Zulip-to-Linear living-comments mirror health (`linear_comments`, AFC-833).
+    static func linearComments(_ reading: ServerEavesdropperReading?, now: Date) -> OperatorStatusCard {
+        let title = "Linear mirror"
+        guard let reading else {
+            return OperatorStatusCard(title: title, state: "Reading\u{2026}", tone: .neutral, lines: [])
+        }
+        switch reading {
+        case .notRead(let why):
+            return OperatorStatusCard(title: title, state: "Not reporting", tone: .bad, lines: [why])
+        case .unavailable(let reason):
+            return OperatorStatusCard(title: title, state: "Not reporting", tone: .bad, lines: [reason.cause])
+        case .notThisAppsVersion(let why):
+            return OperatorStatusCard(title: title, state: "Not reporting", tone: .bad, lines: [why])
+        case .read(let status):
+            if let why = status.notCurrentReason(now: now) {
+                return OperatorStatusCard(title: title, state: "Not reporting", tone: .bad, lines: [why])
+            }
+            guard let mirror = status.linearComments, mirror.isReported else {
+                return OperatorStatusCard(
+                    title: title,
+                    state: "Not reported",
+                    tone: .neutral,
+                    lines: ["The server did not report Zulip-to-Linear mirror health."]
+                )
+            }
+            let hasErrors = (mirror.errors ?? 0) > 0 || mirror.lastError != nil
+            let state: String
+            var tone: OperatorTone
+            var lines: [String] = []
+            switch mirror.state {
+            case "running":
+                state = "Running"
+                tone = hasErrors ? .warning : .good
+            case "off":
+                state = "Off"
+                tone = .neutral
+                lines.append("Zulip-to-Linear living comments are turned off.")
+            case "stopped":
+                state = "Stopped"
+                tone = .warning
+                if let since = mirror.since {
+                    lines.append("Stopped since \(EavesdropperStatusText.time(since, now: now)).")
+                } else {
+                    lines.append("Zulip-to-Linear living comments are stopped.")
+                }
+            case "module_missing", "token_file_unusable", "no_service_token",
+                 "credential_refused", "ledger_refused", "build_error", "unconfigured":
+                state = "Not ready"
+                tone = .bad
+                lines.append(linearMirrorCause(mirror.state))
+            case "other":
+                state = "Not known"
+                tone = .warning
+                lines.append("The server reported a mirror state this app does not recognize.")
+            case nil:
+                state = "Not known"
+                tone = .warning
+                lines.append("The mirror's state was not reported.")
+            default:
+                state = OperatorPanelText.humanized(mirror.state ?? "")
+                tone = .warning
+            }
+            if let lastTick = mirror.lastTick {
+                lines.append("Last tick \(OperatorPanelText.relative(lastTick, now: now)).")
+            }
+            if mirror.created != nil || mirror.updated != nil {
+                lines.append("\(EavesdropperStatusText.count(mirror.created)) created, \(EavesdropperStatusText.count(mirror.updated)) updated.")
+            }
+            if hasErrors {
+                let errCount = mirror.errors.map { OperatorPanelText.counted($0, "error", "errors") } ?? "Error reported"
+                let lastCode = mirror.lastError.map { " (last: \(OperatorPanelText.humanized($0).lowercased()))" } ?? ""
+                lines.append("\(errCount)\(lastCode).")
+                if tone == .good { tone = .warning }
+            }
+            return OperatorStatusCard(title: title, state: state, tone: tone, lines: lines)
+        }
+    }
+
+    private static func linearMirrorCause(_ code: String?) -> String {
+        switch code {
+        case "module_missing":
+            return "The mirror module is missing from the Eavesdropper image."
+        case "token_file_unusable":
+            return "The mirror's Infisical token file could not be read."
+        case "no_service_token":
+            return "The mirror has no scoped Infisical service token configured."
+        case "credential_refused":
+            return "Infisical refused the mirror's service token."
+        case "ledger_refused":
+            return "Linear refused the mirror's credential or request."
+        case "build_error":
+            return "The mirror client could not be built on the server."
+        case "unconfigured":
+            return "The mirror is missing required settings on the server."
+        default:
+            return "The mirror is not ready on the server."
+        }
     }
 
     // MARK: The letter registry
@@ -1041,16 +1174,40 @@ enum OperatorPanelPresentation {
         now: Date
     ) -> [String] {
         var warnings: [String] = []
-        if let sweep = status?.currentStatus(now: now)?.registrySweep, sweep.isReported {
+        let current = status?.currentStatus(now: now)
+        let schedule = current?.registrySweepSchedule
+        if let sweep = current?.registrySweep, sweep.isReported {
             if sweep.isProblem {
-                warnings.append("The registry's last stale chat sweep did not finish cleanly (\(sweep.label)).")
+                if sweep.error == "platform_feed_failed", !sweep.failingFeeds.isEmpty {
+                    let details = sweep.failingFeeds.map(\.summaryText).joined(separator: ", ")
+                    warnings.append("The registry's last stale chat sweep hit a platform feed error: \(details).")
+                } else {
+                    warnings.append("The registry's last stale chat sweep did not finish cleanly (\(sweep.label)).")
+                }
+            } else if !sweep.failingFeeds.isEmpty {
+                let details = sweep.failingFeeds.map(\.summaryText).joined(separator: ", ")
+                warnings.append("Platform feed error during sweep: \(details).")
             }
+            var flaggedLate = false
             if let ranAt = sweep.ranAt {
-                if now.timeIntervalSince(ranAt) > sweepLate {
-                    warnings.append("The registry's stale chat sweep last ran at \(EavesdropperStatusText.time(ranAt, now: now)), more than an hour ago.")
+                let threshold = sweepLateThreshold(schedule: schedule)
+                if now.timeIntervalSince(ranAt) > threshold {
+                    flaggedLate = true
+                    if let interval = schedule?.intervalMinutes, interval > 0 {
+                        let cadence = ServerRegistrySweepFields.quietText(interval) ?? "\(interval) minutes"
+                        warnings.append("The registry's stale chat sweep last ran at \(EavesdropperStatusText.time(ranAt, now: now)), past its \(cadence) schedule.")
+                    } else {
+                        warnings.append("The registry's stale chat sweep last ran at \(EavesdropperStatusText.time(ranAt, now: now)), more than an hour ago.")
+                    }
                 }
             } else {
                 warnings.append("The registry does not say when its stale chat sweep last ran.")
+            }
+            if !flaggedLate, let nextAt = schedule?.nextAt {
+                let grace = TimeInterval(max(schedule?.intervalMinutes ?? 15, 5) * 60)
+                if now.timeIntervalSince(nextAt) > grace {
+                    warnings.append("The registry's stale chat sweep missed its scheduled \(EavesdropperStatusText.time(nextAt, now: now)) pass.")
+                }
             }
             if (sweep.refused ?? 0) > 0 || !sweep.refusedPlatforms.isEmpty {
                 let who = sweep.refusedPlatforms.isEmpty ? "" : " (\(sweep.refusedPlatforms.joined(separator: ", ")))"
@@ -1118,6 +1275,22 @@ enum OperatorPanelPresentation {
             lines.append(caveats.isEmpty ? counted : "At least \(counted).")
         }
         lines.append(contentsOf: caveats)
+        if let schedule = status?.currentStatus(now: now)?.registrySweepSchedule, schedule.isReported {
+            let intervalText = schedule.intervalMinutes.map {
+                "Sweep every \(ServerRegistrySweepFields.quietText($0) ?? "\($0) minutes")"
+            }
+            let nextText = schedule.nextAt.map { EavesdropperStatusText.time($0, now: now) }
+            switch (intervalText, nextText) {
+            case let (every?, next?):
+                lines.append("\(every), next at \(next).")
+            case let (every?, nil):
+                lines.append("\(every).")
+            case let (nil, next?):
+                lines.append("Next sweep at \(next).")
+            case (nil, nil):
+                break
+            }
+        }
         let tone: OperatorTone
         if document.activeCount == nil {
             tone = .neutral
@@ -1340,19 +1513,62 @@ enum OperatorPanelPresentation {
 
     // MARK: Recent wakes
 
-    static func wakeStateCell(_ state: String?) -> OperatorCell {
+    static func wakeStateCell(
+        _ state: String?,
+        delivered: Bool? = nil,
+        receiptStatus: String? = nil
+    ) -> OperatorCell {
+        let receiptNote = receiptStatus.map { "  Router receipt: \($0)." } ?? ""
         guard let state else {
-            return OperatorCell(text: OperatorPanelText.none, tone: .neutral, help: "The record did not say what became of this wake.")
+            if delivered == true {
+                return OperatorCell(text: "Delivered", tone: .good, help: "The router reported this wake delivered.\(receiptNote)")
+            }
+            if delivered == false {
+                return OperatorCell(text: "Undelivered", tone: .bad, help: "The router reported this wake undelivered.\(receiptNote)")
+            }
+            return OperatorCell(text: OperatorPanelText.none, tone: .warning, help: "The record did not say what became of this wake, so its outcome is unknown.\(receiptNote)")
         }
         // The words a wake that stopped before it ran can end in (`reduce_operator_wakes`).
         let stopped: Set<String> = ["skipped", "dropped", "held_back", "surfaced", "expired", "evicted"]
-        let tone: OperatorTone = stopped.contains(state) ? .warning : .neutral
-        return OperatorCell(text: OperatorPanelText.humanized(state), tone: tone, help: "The wake record's own word is \(state).")
+        let tone: OperatorTone
+        let label: String
+        switch state {
+        case "undelivered", "failed":
+            label = OperatorPanelText.humanized(state)
+            tone = .bad
+        case "unknown":
+            label = "Unknown"
+            tone = .warning
+        case "delivered":
+            if delivered == false {
+                label = "Undelivered"
+                tone = .bad
+            } else {
+                label = "Delivered"
+                tone = .good
+            }
+        case let stoppedState where stopped.contains(stoppedState):
+            label = OperatorPanelText.humanized(stoppedState)
+            tone = .warning
+        default:
+            label = OperatorPanelText.humanized(state)
+            if delivered == true {
+                tone = .good
+            } else if delivered == false {
+                tone = .bad
+            } else {
+                tone = .neutral
+            }
+        }
+        return OperatorCell(text: label, tone: tone, help: "The wake record's own word is \(state).\(receiptNote)")
     }
 
     private static func wakeReasonText(_ wake: OperatorWake) -> String {
         var parts: [String] = []
         if let reason = wake.reason { parts.append(OperatorPanelText.humanized(reason)) }
+        if let receipt = wake.receiptStatus, receipt != wake.state {
+            parts.append("Receipt: \(OperatorPanelText.humanized(receipt))")
+        }
         if wake.owner == true { parts.append("Owner") }
         if wake.dm == true { parts.append("DM") }
         if wake.catchUp == true { parts.append("Catch-up") }
@@ -1402,11 +1618,15 @@ enum OperatorPanelPresentation {
             matchingItems = ordered
         } else {
             matchingItems = ordered.filter { item in
-                let stateCell = wakeStateCell(item.wake.state)
+                let stateCell = wakeStateCell(
+                    item.wake.state,
+                    delivered: item.wake.delivered,
+                    receiptStatus: item.wake.receiptStatus
+                )
                 let isOwnerOrDM = (item.wake.owner == true) || (item.wake.dm == true)
                 switch filter {
                 case .all: break
-                case .problems: guard stateCell.tone == .warning else { return false }
+                case .problems: guard stateCell.tone == .warning || stateCell.tone == .bad else { return false }
                 case .ownerOrDM: guard isOwnerOrDM else { return false }
                 }
                 guard !needle.isEmpty else { return true }
@@ -1425,7 +1645,11 @@ enum OperatorPanelPresentation {
                 id: "\(item.order)|\(item.seat)|\(item.wake.wakeID ?? "-")",
                 time: item.wake.at.map { FleetTime.when($0, now: now) } ?? OperatorPanelText.none,
                 seat: item.seat,
-                state: wakeStateCell(item.wake.state),
+                state: wakeStateCell(
+                    item.wake.state,
+                    delivered: item.wake.delivered,
+                    receiptStatus: item.wake.receiptStatus
+                ),
                 reason: wakeReasonText(item.wake),
                 isOwnerOrDM: isOwnerOrDM
             )

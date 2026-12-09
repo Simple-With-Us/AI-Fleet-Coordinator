@@ -70,6 +70,13 @@ extension OpsNames {
         case "fleet-rag-nightly.timer": return "Fleet RAG Nightly"
         case "usage-monitor-replica-status.timer": return "Usage Monitor Replica Status"
         case "ct-deploy-guard.timer": return "Congress.Trade Deploy Guard"
+        case "code-main-sync.timer": return "Code Main Sync"
+        case "fleet-tools-doctor.timer": return "Fleet Tools Doctor"
+        case "fleet-housekeep.timer": return "Fleet Housekeep"
+        case "box-disk-hygiene.timer": return "Box Disk Hygiene"
+        case "docker.service": return "Docker"
+        case "tailscaled.service": return "Tailscale"
+        case "codex-tmux-boot.service": return "Codex Tmux Boot"
         default: return unitTitle(unit)
         }
     }
@@ -85,6 +92,27 @@ extension OpsNames {
         case "com.jays.mac-server-watchdog": return "Mac Server Watchdog"
         case "com.jays.subscription-quota-collector": return "Subscription Quota Collector"
         case "com.jay.fleet-mac-services": return "Mac Services Report"
+        case "com.jay.botfleet-server": return "BotFleet Server"
+        case "com.jay.fleet-api-health": return "API Health"
+        case "com.jay.fleet-bearer-status": return "Bearer Status"
+        case "com.jay.fleet-gdrive-backup": return "Google Drive Backup"
+        case "com.jay.fleet-rag-mirror": return "Fleet RAG Mirror"
+        case "com.jay.fleet-work-backup": return "Work Backup"
+        case "com.jay.fleet-worker-health": return "Worker Health"
+        case "com.jay.github-outbox-bridge": return "GitHub Outbox Bridge"
+        case "com.jay.grok-idle-unload": return "Grok Idle Unload"
+        case "com.jay.ios-testflight-freshness": return "iOS TestFlight Freshness"
+        case "com.jay.mac-cleanup": return "Mac Cleanup"
+        case "com.jay.mac-facts-publish": return "Mac Facts Publish"
+        case "com.jay.mac-process-watch": return "Mac Process Watch"
+        case "com.jay.mac-resource-watch": return "Mac Resource Watch"
+        case "com.jay.mac-seat-watch": return "Mac Seat Watch"
+        case "com.jay.needs-owner-notify": return "Needs-Owner Notify"
+        case "com.jay.operator-notes-runner": return "Operator Notes Runner"
+        case "com.jay.operator-wake-alerter": return "Operator Wake Alerter"
+        case "com.jay.sim-idle-reaper": return "Simulator Idle Reaper"
+        case "com.jay.simple-tools-runtime-sync": return "Fleet Tools Sync"
+        case "com.jays.weekly-fleet-mode-digest": return "Weekly Fleet Mode Digest"
         default: return agentTitle(label)
         }
     }

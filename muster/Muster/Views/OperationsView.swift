@@ -35,6 +35,7 @@ struct OperationsView: View {
     /// The agents shown:  the newest good reading of the saved file or of a live collection.
     @State private var agents = MacAgentsShown()
     @State private var agentFilter: MacAgentFilter = .all
+    @State private var agentSearch = ""
     /// When the saved file was last read,  and when the Mac last woke.
     @State private var readAt: Date?
     @State private var wokeAt: Date?
@@ -286,7 +287,8 @@ struct OperationsView: View {
     }
 
     func currentAgentRows(_ agents: [MacAgent], allowlist: OpsAllowlist? = nil) -> some View {
-        let rows = agentFilter.rows(in: agents)
+        let rows = agentFilter.rows(in: agents, search: agentSearch)
+        let trimmedSearch = agentSearch.trimmingCharacters(in: .whitespacesAndNewlines)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
                 Picker("Show", selection: $agentFilter) {
@@ -296,15 +298,31 @@ struct OperationsView: View {
                 }
                 .pickerStyle(.menu)
                 .fixedSize()
-                Text(agentFilter == .all ? "\(rows.count) agents" : "\(rows.count) of \(agents.count) agents")
+                MusterSearchField(prompt: "Filter agents\u{2026}", text: $agentSearch)
+                    .frame(maxWidth: 260)
+                Text((agentFilter == .all && trimmedSearch.isEmpty) ? "\(rows.count) agents" : "\(rows.count) of \(agents.count) agents")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .padding(.bottom, 4)
             if rows.isEmpty {
-                Text(agentFilter == .review ? "No agents need review." : "No uninstalled agents in this report.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                if !trimmedSearch.isEmpty {
+                    HStack(spacing: 8) {
+                        Text("No agents match \"\(trimmedSearch)\".")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Button("Reset Filters") {
+                            agentFilter = .all
+                            agentSearch = ""
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                } else {
+                    Text(agentFilter == .review ? "No agents need review." : "No uninstalled agents in this report.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             } else {
                 let showsActions = allowlist != nil
                 GridRowHeader(labels: showsActions ? ["Agent", "Installed", "State", "Actions"] : ["Agent", "Installed", "State"])
@@ -316,15 +334,32 @@ struct OperationsView: View {
     }
 
     private func agentRow(_ agent: MacAgent, actions: MacAgentActions?) -> some View {
-        HStack(spacing: 12) {
+        let friendly = OpsNames.menuAgentTitle(agent.label)
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(agent.label)
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                if friendly != agent.label {
+                    Text(friendly)
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(agent.label)
+                    Text(agent.label)
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                } else {
+                    Text(agent.label)
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
                 Text(agent.plistInRepo ? "plist in the repository" : "named by the allowlist")
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
+            }
+            .contextMenu {
+                Button("Copy Agent Label") { MusterClipboard.copy(agent.label) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(agent.isObserved ? (agent.installed ? "yes" : "no") : "—")
