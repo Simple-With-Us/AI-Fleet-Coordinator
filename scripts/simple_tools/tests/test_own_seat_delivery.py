@@ -260,8 +260,8 @@ class OwnSeatDeliveryTests(TWR.Base):
     # 3. Wire:  the Mac route.
 
     def mac_request(self, seat: str) -> tuple[str, WR.Delivery, FakeSsh]:
-        """What this platform's own `Platform.deliver` sends over ssh for a chat on the Mac, with the
-        ssh runner faked:  the one stdin text sent to the Mac, the delivery, and the runner."""
+        """What this platform's own `Platform.deliver` sends to a chat on the Mac through the faked
+        remote runner:  the one stdin text sent to the Mac, the delivery, and the runner."""
         module = module_of(seat)
         builder = SVC.BUILDERS[seat]
         config = {
