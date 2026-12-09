@@ -180,6 +180,7 @@ class BuildEnvTests(unittest.TestCase):
             metadata(permissions=["read", "write"]),
             metadata(permissions=["write"]),
             metadata(expiresAt="2000-01-01T00:00:00.000Z"),
+            metadata(expiresAt=None),
         ]
         for meta in bad_metas:
             with self.subTest(meta=meta), self.assertRaises(loader.LoadError):
