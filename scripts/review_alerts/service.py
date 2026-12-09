@@ -79,7 +79,14 @@ MENTION_ONLY_PLATFORM = "instinct"
 
 
 #: Binder holds that mean this PR can never get a native wake (permanent, not transient).
-MENTION_FALLBACK_HOLDS = frozenset({"no-native-origin", "unknown-authenticated-seat"})
+#: `platform-not-configured` is the config form of the same fact (AFC-971):  a seat that is
+#: mapped in RA_SEAT_MAP_JSON but has no entry in RA_PLATFORM_MAP_JSON has no registry platform
+#: to bind in, so its alert is a Side-Chats mention of its bot, not a silent binding hold.
+#: The fallback is counted (`mention_fallback` in the cycle line), so a native seat left out of
+#: the platform map by mistake shows up as a count instead of vanishing.
+MENTION_FALLBACK_HOLDS = frozenset(
+    {"no-native-origin", "unknown-authenticated-seat", "platform-not-configured"}
+)
 
 
 def is_mention_only(owner, seat_map=None) -> bool:
@@ -606,6 +613,10 @@ class AlertService:
             # Pending messages closed this cycle because they were older than
             # MESSAGE_PENDING_MAX_AGE_S (also counted in `held`).
             "message_expired": 0,
+            # PRs that could not bind a native origin for a permanent reason and were alerted by
+            # a Side-Chats mention instead (MENTION_FALLBACK_HOLDS).  Seats that are mention-only
+            # by design are not counted here.
+            "mention_fallback": 0,
         }
         if self.gate_seat:
             self.router.check_require_pr_support(self.gate_seat, probe_id=str(int(self.clock())))
@@ -642,6 +653,7 @@ class AlertService:
                         self.origins_this_cycle[(repo, number)] = mention_origin(row, self.seat_map)
                         self.bound_this_cycle.add((repo, number))
                         self.mention_this_cycle.add((repo, number))
+                        counts["mention_fallback"] += 1
                     else:
                         if len(self.binding_holds) < 1000:
                             self.binding_holds[repo + "#" + str(number)] = hold_label(exc)
