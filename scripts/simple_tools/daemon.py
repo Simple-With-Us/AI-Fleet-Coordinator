@@ -2376,12 +2376,17 @@ class Daemon:
             or not C.routes_to_router(runner.cfg.routine)
         ):
             return "own-cross-chat-unrouted"
-        sender = R.own_cross_chat_sender(
+        tag = R.own_cross_chat_tag(
             str(body.get("excerpt") or ""), str(row.get("content") or ""), me, body=body
         )
-        if not sender:
+        if tag is None:
             return "own-cross-chat-unmarked"
+        sender, address, generation = tag
+        # The pair validated here is bound in the body (AFC-972):  every router reads `letter` before
+        # any text, and one with AFC-972 reads a marked wake's letter from nowhere else, so a router
+        # whose own read of the text differs can never pick a sibling this check did not pass.
         body["sender_letter"] = sender
+        body["letter"] = address if generation is None else "%s.%d" % (address, generation)
         return ""
 
     def fleet_bot_names(self, runner: SeatRunner) -> dict[str, str]:
@@ -5641,6 +5646,7 @@ class Daemon:
         except Exception as exc:  # noqa: BLE001 - a fault here fails this wake closed, never the worker
             refused = "own-cross-chat-error"
             body.pop("sender_letter", None)
+            body.pop("letter", None)
             self.log.write(
                 "wake-own-cross-chat-error",
                 seat=runner.seat,

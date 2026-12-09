@@ -112,6 +112,8 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         body = self.routine.received[0].json()
         self.assertEqual((body["message_id"], body["trigger_ids"]), (mid, [mid]))
         self.assertEqual(body.get("sender_letter"), "XY", "the listener marks the sending chat")
+        self.assertRegex(str(body.get("letter") or ""), r"^[A-Z]{2}(\.[1-9][0-9]*)?$", "and binds the pair it tagged")
+        self.assertNotEqual(str(body.get("letter"))[:2], "XY")
         return body
 
     def two_posts(
@@ -686,7 +688,7 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         self.clock.advance(5)  # the own-seat tag's wake is due first
         peer = self.fake.add_message("Codex", "simple-tools", "t2", MENTION)
         self.pump_until(daemon, lambda: len(self.inbox()) >= 2)
-        with mock.patch.object(R, "own_cross_chat_sender", side_effect=RuntimeError("boom")):
+        with mock.patch.object(R, "own_cross_chat_tag", side_effect=RuntimeError("boom")):
             self.run_wakes(daemon)
         self.assertTrue(self.routine.wait_for(1, timeout=10), "the next wake still ran")
         self.assertEqual([r.json()["trigger_ids"] for r in self.routine.received], [[peer]])

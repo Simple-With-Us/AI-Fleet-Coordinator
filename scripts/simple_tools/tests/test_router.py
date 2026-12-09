@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import unittest
+from unittest import mock
 
 from simple_tools import adapters as A
 from simple_tools import config as C
@@ -1381,4 +1382,112 @@ class OwnCrossChatTests(unittest.TestCase):
         self.assertFalse(with_flag[0].own_cross_chat)
         self.assertEqual(with_flag[1].describe(), without[1].describe())
         self.assertEqual(with_flag[0].labels(), without[0].labels())
+
+
+class OwnSeatMixedVersions(unittest.TestCase):
+    """AFC-972:  a listener and a wake router of different versions never send one chat's tag of a
+    sibling to a pair the listener did not validate.  The listener and the router are released
+    separately, so both mixes happen:  a new listener with an old router, and an old listener with a
+    new router, including after either side is rolled back.
+
+    The old code is modelled by the new code with `WR.ZULIP_NAMES` emptied, the one way its address
+    read differs:  an old listener validates with the mention name alone and sends no `letter`;  an
+    old router reads the body's `letter` first, then the text with the mention name alone, and has no
+    rule of its own for a marked wake's letter."""
+
+    POSTS = {
+        "full CD": GROK_HEADER + " @**%s** CD please look" % GROK_FULL,
+        "full CD, short EF": GROK_HEADER + " @**%s** CD please look\n@**Grok** EF too" % GROK_FULL,
+        "full CD, plain EF": GROK_HEADER + " @**%s** CD please look\nGrok EF, can you check too" % GROK_FULL,
+        "short EF, full CD": GROK_HEADER + " @**Grok** EF first\n@**%s** CD please look" % GROK_FULL,
+        "full EF, short CD, full CD": GROK_HEADER
+        + " @**%s** EF\n@**Grok** CD\n@**%s** CD please" % (GROK_FULL, GROK_FULL),
+        "full CD.2": GROK_HEADER + " @**%s** CD.2 please look" % GROK_FULL,
+    }
+
+    def body(self, content: str) -> tuple[str, dict]:
+        excerpt = A.routine_excerpt(content, nonce="0123456789abcdef", message_id=500)[0]
+        return excerpt, {"wake_id": "w-1", "seat": "GROK", "message_id": 500, "excerpt": excerpt}
+
+    def new_listener(self, content: str) -> tuple[str, dict]:
+        """The pair the listener validated ("" for none) and the body it sends, as the daemon writes
+        it (daemon._mark_own_cross_chat)."""
+        excerpt, body = self.body(content)
+        tag = R.own_cross_chat_tag(excerpt, content, GROK_ME, body=body)
+        if tag is None:
+            return "", body
+        sender, address, generation = tag
+        body["sender_letter"] = sender
+        body["letter"] = address if generation is None else "%s.%d" % (address, generation)
+        return address, body
+
+    def old_listener(self, content: str) -> tuple[str, dict]:
+        excerpt, body = self.body(content)
+        with mock.patch.dict(WR.ZULIP_NAMES, clear=True):
+            tag = R.own_cross_chat_tag(excerpt, content, GROK_ME, body=body)
+        if tag is None:
+            return "", body
+        body["sender_letter"] = tag[0]
+        return tag[1], body
+
+    @staticmethod
+    def old_router(body: dict) -> str:
+        with mock.patch.dict(WR.ZULIP_NAMES, clear=True):
+            return WR.letter_address_of(body, grok_wake.MENTION)[0]
+
+    @staticmethod
+    def new_router(body: dict) -> str:
+        return WR.wake_from_payload(body, grok_wake.MENTION).letter
+
+    def test_the_router_picks_the_validated_pair_or_nobody_in_every_mix(self) -> None:
+        for name, content in self.POSTS.items():
+            for lname, listener in (("new", self.new_listener), ("old", self.old_listener)):
+                validated, body = listener(content)
+                if not validated:
+                    continue  # nothing is marked, so the post is dropped as `own`
+                for rname, router in (("new", self.new_router), ("old", self.old_router)):
+                    with self.subTest(post=name, listener=lname, router=rname):
+                        self.assertIn(router(body), (validated, ""))
+
+    def test_each_mix_reads_as_expected(self) -> None:
+        cases = {
+            # post:  (new listener's pair, old listener's pair, new router after the old listener)
+            "full CD": ("CD", "", None),
+            "full CD, short EF": ("CD", "", None),
+            "full CD, plain EF": ("CD", "", None),
+            "short EF, full CD": ("", "", None),
+            "full EF, short CD, full CD": ("EF", "CD", ""),
+            "full CD.2": ("CD", "", None),
+        }
+        for name, (new_pair, old_pair, after_old) in cases.items():
+            with self.subTest(post=name):
+                content = self.POSTS[name]
+                validated, body = self.new_listener(content)
+                self.assertEqual(validated, new_pair)
+                if new_pair:
+                    # Bound:  both routers take exactly the validated pair.
+                    self.assertEqual((self.old_router(body), self.new_router(body)), (new_pair, new_pair))
+                validated, body = self.old_listener(content)
+                self.assertEqual(validated, old_pair)
+                if old_pair:
+                    self.assertEqual(self.old_router(body), old_pair)
+                    self.assertEqual(self.new_router(body), after_old)
+
+    def test_a_named_generation_is_bound_with_its_pair(self) -> None:
+        _, body = self.new_listener(self.POSTS["full CD.2"])
+        self.assertEqual(body["letter"], "CD.2")
+        wake = WR.wake_from_payload(body, grok_wake.MENTION)
+        self.assertEqual((wake.letter, wake.generation, wake.sender_letter), ("CD", 2, "AB"))
+
+    def test_an_old_listeners_claude_sibling_tag_still_reads_the_same_on_a_new_router(self) -> None:
+        # CLAUDE's Zulip name is its mention name:  the versions read alike, nothing is paused.
+        me = R.SeatIdentity("CLAUDE", 10, "Claude", "claude-bot@zulip.test")
+        content = "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude** XX please look\n@**Claude** XZ later"
+        excerpt = A.routine_excerpt(content, nonce="0123456789abcdef", message_id=500)[0]
+        body = {"wake_id": "w-1", "seat": "CLAUDE", "message_id": 500, "excerpt": excerpt}
+        with mock.patch.dict(WR.ZULIP_NAMES, clear=True):
+            tag = R.own_cross_chat_tag(excerpt, content, me, body=body)
+        self.assertEqual(tag, ("XY", "XX", None))
+        body["sender_letter"] = "XY"
+        self.assertEqual(WR.wake_from_payload(body, "Claude").letter, "XX")
 

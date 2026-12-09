@@ -375,6 +375,11 @@ AMBIGUOUS_LETTER = "letter-ambiguous"
 # holds the pair it named.  Such a wake goes by its letter alone, so it waits for the pair, within
 # the wake's bounded attempts, and never falls through to a chat nobody tagged.
 OWN_SEAT_LETTER_NOT_LIVE = "own-seat-letter-not-live"
+# Such a wake with no pair the listener can be shown to have validated (AFC-972):  no `letter` field
+# and a post this router reads differently from a listener older than AFC-972 (`wake_from_payload`),
+# or the sending chat's own pair.  It wakes nobody, at once and with no retry:  waiting would not
+# bind it.
+OWN_SEAT_LETTER_UNBOUND = "own-seat-letter-unbound"
 # The registry has no address or no key on this host:  a deployment fault, and not an outage.
 # It is answered `failed`, so the retry is counted and the wake ends with the code that says so,
 # and the note names the variable that is missing.
@@ -1014,7 +1019,25 @@ def letter_of(payload: Mapping[str, Any], mention: str) -> str:
     return letter_address_of(payload, mention)[0]
 
 
-def letter_address_of(payload: Mapping[str, Any], mention: str) -> tuple[str, int | None]:
+def explicit_letter_of(payload: Mapping[str, Any]) -> tuple[str, int | None]:
+    """The pair and generation the body's own `letter` field names ("AA", or "AA.4"), or ("", None).
+    A separate positive `generation` field wins over one written beside the pair.  The listener
+    writes this field for a reply (the chat the post answers) and for one chat's tag of a sibling
+    (AFC-972:  the pair it validated), and every router reads it before any text."""
+    explicit = str(payload.get("letter") or "").strip()
+    found = re.fullmatch(r"([A-Z]{1,2})(?:\.([1-9][0-9]*))?", explicit)
+    if not found:
+        return "", None
+    generation = int(found.group(2)) if found.group(2) else None
+    separate = payload.get("generation")
+    if type(separate) is int and separate > 0:
+        generation = separate
+    return found.group(1), generation
+
+
+def letter_address_of(
+    payload: Mapping[str, Any], mention: str, *, zulip_names: bool = True
+) -> tuple[str, int | None]:
     """The pair the sender addressed and the generation it named, or ("", None).
 
     A pair is exactly two capitals:  a main chat's doubled pair (AA) or a child thread's pair (DE).
@@ -1042,21 +1065,17 @@ def letter_address_of(payload: Mapping[str, Any], mention: str) -> tuple[str, in
     mention name alone.  A real mention, in 1 and as a mention item in 2's list, may also be
     the bot's Zulip full name where it differs from the mention name (`ZULIP_NAMES`:  GROK's bot
     is "Grok  (Build)", so `@**Grok  (Build)** AA` names AA), and only that exact name:
-    "Grok  (Web/iOS)" is another seat's bot.  The plain forms never take it.  3 to 5 do not read
+    "Grok  (Web/iOS)" is another seat's bot.  The plain forms never take it, and `zulip_names=False`
+    reads as a router older than AFC-972 did, with the mention name alone.  3 to 5 do not read
     code
     (`uncoded`).  Within a form the first pair wins.  The seat's own tag is not a pair, though
     a post often opens with it under the mention ("ZC, can you").  A silent mention (@_**Name**)
     in the body addresses nobody by itself;  the name said again after one that opens the body is the plain form of 4
     ("@_**Name** Name AA").  A generation that is malformed, or a zero, is not a generation:  it
     is ignored, and the address stays the plain pair."""
-    explicit = str(payload.get("letter") or "").strip()
-    found_explicit = re.fullmatch(r"([A-Z]{1,2})(?:\.([1-9][0-9]*))?", explicit)
-    if found_explicit:
-        generation = int(found_explicit.group(2)) if found_explicit.group(2) else None
-        separate = payload.get("generation")
-        if type(separate) is int and separate > 0:
-            generation = separate
-        return found_explicit.group(1), generation
+    explicit = explicit_letter_of(payload)
+    if explicit[0]:
+        return explicit
     excerpt = str(payload.get("excerpt") or "")
     text = unquoted(trusted_text(excerpt))
     seat = str(payload.get("seat") or "")
@@ -1064,7 +1083,7 @@ def letter_address_of(payload: Mapping[str, Any], mention: str) -> tuple[str, in
     if not known_names:
         return "", None
     names = "(?:" + "|".join(known_names) + ")"
-    zulip_name = ZULIP_NAMES.get(mention, "")
+    zulip_name = ZULIP_NAMES.get(mention, "") if zulip_names else ""
     # The names a real mention may carry:  form 1 reads the mention name or the Zulip name, and a
     # mention item in form 2's list reads those or the seat tag.  One alternation, so the order of
     # the text still decides which pair comes first.
@@ -1450,7 +1469,23 @@ def wake_from_payload(payload: Mapping[str, Any], mention: str) -> Wake:
     seat = str(payload.get("seat") or "")
     sender_part, addressing = split_excerpt(excerpt)
     addressing = _drop_own_seat_quotes(addressing, _sender_seat(sender_part))
-    letter, generation = letter_address_of(payload, mention)
+    sender_letter = payload_sender_letter(payload)
+    if sender_letter:
+        # One chat's tag of a sibling (AFC-949) goes only to the pair the listener validated (AFC-972):
+        # a listener and a router of different versions may read a post's text differently, and the
+        # router must not pick a sibling the listener never checked.  A listener with AFC-972 writes
+        # that pair as the body's `letter`.  One older than AFC-972 writes none:  it validated the pair
+        # the mention name alone reads, so that pair is taken only when this router's own read agrees
+        # with it, as it always does for a seat whose bot's Zulip name is its mention name.  When the
+        # two reads differ the post is ambiguous between versions, the wake has no letter, and
+        # `Router.pick` refuses it.
+        letter, generation = explicit_letter_of(payload)
+        if not letter:
+            legacy = letter_address_of(payload, mention, zulip_names=False)
+            if legacy == letter_address_of(payload, mention):
+                letter, generation = legacy
+    else:
+        letter, generation = letter_address_of(payload, mention)
     return Wake(
         wake_id=str(payload.get("wake_id") or ""),
         seat=seat,
@@ -1465,7 +1500,7 @@ def wake_from_payload(payload: Mapping[str, Any], mention: str) -> Wake:
         issue_ids=tuple(dict.fromkeys(ISSUE_RE.findall(trusted_text(excerpt))))[:MAX_WAKE_ISSUES],
         session_fragments=fragments_in(unquoted(addressing)),
         sender_fragment=next(iter(fragments_in(sender_part)), ""),
-        sender_letter=payload_sender_letter(payload),
+        sender_letter=sender_letter,
         linked_by="reply" if payload.get("linked_by") == "reply" else "",
         required_session=str(payload.get("require_session") or ""),
         require_letter=str(payload.get("require_letter") or ""),
@@ -2120,13 +2155,18 @@ class Router:
         chat whose title best shares the topic's words;  the optional decider;  recency.  A tie goes
         to the most recent of the tied, and no step picks the sender's own chat.  A wake the
         listener marked as one chat of the seat tagging another (`sender_letter`) goes by its letter
-        alone and waits rather than fall through (`OWN_SEAT_LETTER_NOT_LIVE`).  A registry that
+        alone and waits rather than fall through (`OWN_SEAT_LETTER_NOT_LIVE`);  one whose body binds
+        no other pair (`OWN_SEAT_LETTER_UNBOUND`) wakes nobody.  A registry that
         cannot be read asks for a retry:  it is not "no live chat".  No live chat asks for one too,
         because a chat may register in time.  A chat whose row names another seat is never picked;
         the pick only records that the addressed letter is on one (`letter_other_seat`) and how
         many the history held (`other_seat_scan`)."""
         letter_live = False
         letter_other_seat = ""
+        if wake.sender_letter and (not wake.letter or wake.letter == wake.sender_letter):
+            # AFC-972:  `wake_from_payload` leaves a marked wake's letter empty unless the listener
+            # bound it in the body or both versions' reads of the post agree.
+            return Pick(reason=OWN_SEAT_LETTER_UNBOUND)
 
         def chosen(
             target: Target, picked: str, reason: str, among: Any = (), issue: str = ""
@@ -2189,9 +2229,9 @@ class Router:
             # (`@**Claude** CI is green`, a chat since closed) and a holder that cannot take the
             # wake never fall through to an issue, a topic or recency, which would wake a sibling
             # nobody tagged.  Like a named generation it waits, bounded, for the pair to be held,
-            # and each try asks the letter step alone again.  A marked wake with no letter, or one
-            # that also names an exact session, has no letter step to take, so it waits the same
-            # way and wakes nobody.
+            # and each try asks the letter step alone again.  A marked wake with no letter never
+            # gets here (`OWN_SEAT_LETTER_UNBOUND`, above);  one that also names an exact session
+            # has no letter step to take, so it waits the same way and wakes nobody.
             return Pick(
                 reason=OWN_SEAT_LETTER_NOT_LIVE,
                 retry=True,

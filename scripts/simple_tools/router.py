@@ -960,8 +960,21 @@ def _own_cross_chat(c: Classes, me: SeatIdentity, ctx: Context, content: str) ->
 def own_cross_chat_sender(
     excerpt: str, content: str, me: SeatIdentity, *, body: Mapping[str, Any] | None = None
 ) -> str:
-    """The sending chat's pair when this own post, as the wake router will read it, is one chat of
-    the seat tagging another, else "" (AFC-949).  `excerpt` is the wake's excerpt, with or without
+    """The sending chat's pair when this own post is one chat of the seat tagging another, else ""
+    (AFC-949):  `own_cross_chat_tag`'s sender."""
+    tag = own_cross_chat_tag(excerpt, content, me, body=body)
+    return tag[0] if tag else ""
+
+
+def own_cross_chat_tag(
+    excerpt: str, content: str, me: SeatIdentity, *, body: Mapping[str, Any] | None = None
+) -> tuple[str, str, int | None] | None:
+    """The sending chat's pair, the pair it tags and the generation it names, when this own post, as
+    the wake router will read it, is one chat of the seat tagging another, else None (AFC-949).  The
+    daemon writes the first as the wake's `sender_letter` and the second (with the generation) as its
+    `letter`, so the router picks the very pair validated here and never one it reads from the text
+    itself (AFC-972:  a listener and a router of different versions may read a post differently).
+    `excerpt` is the wake's excerpt, with or without
     its marker lines (the router reads it through `trusted_text` too);  `content` is the post as
     Zulip has it;  `body`, when given, is the whole wake body that carries `excerpt`, read for the
     address exactly as the router reads it.  The listener calls it when it routes the post and again
@@ -984,32 +997,32 @@ def own_cross_chat_sender(
     - the sending chat's own pair is not named by any mention anywhere, code, quotes and silent
       mentions included.
 
-    Every rule fails closed:  "" leaves the post dropped as `own`."""
+    Every rule fails closed:  None leaves the post dropped as `own`."""
     text = WR.trusted_text(str(excerpt or "")).lstrip()
     sender_part, _addressing = WR.split_excerpt(text)
     sender = WR.header_sender_letter(sender_part, me.seat)
     if not sender:
-        return ""
+        return None
     intro = parse_leading_compact_intro(text)
     if intro is None or intro["seat"] != me.seat or intro["marker"]:
-        return ""
+        return None
     thread = _PAIR_THREAD_RE.fullmatch(intro["thread"])
     if thread is None or thread.group(1) != sender:
-        return ""
+        return None
     mention = WR.MENTION_NAMES.get(me.seat, "")
     if not mention:
-        return ""
+        return None
     payload = body if body is not None else {"excerpt": text, "seat": me.seat}
-    address, _generation = WR.letter_address_of(payload, mention)
+    address, generation = WR.letter_address_of(payload, mention)
     if not address or address == sender:
-        return ""
+        return None
     if address not in _lettered_mentions(outside_code(content), me):
-        return ""
+        return None
     if address not in _lettered_mentions(WR.uncoded(WR.unquoted(text)), me):
-        return ""
+        return None
     if sender in _lettered_mentions(content, me, silent=True):
-        return ""
-    return sender
+        return None
+    return sender, address, generation
 
 
 def _reply_target(

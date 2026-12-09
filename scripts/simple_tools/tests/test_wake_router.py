@@ -1663,13 +1663,14 @@ class OwnSeatSenderLetter(Base):
         self.assertEqual((pick.reason, pick.retry, pick.letter_live), (WR.OWN_SEAT_LETTER_NOT_LIVE, True, True))
 
     def test_a_marked_wake_with_no_letter_wakes_nobody(self) -> None:
-        # The listener never marks a post that addresses no letter;  the router holds the line too.
+        # The listener never marks a post that addresses no letter;  the router holds the line too,
+        # and at once (AFC-972):  waiting would not give it a letter.
         self.registry.rows.append(row(self.ZZ, "ZZ", "Something else", assigned_at=OLDER))
         wake = self.from_excerpt(self.PLAIN + "@**Claude** please look")
         self.assertEqual((wake.letter, wake.sender_letter), ("", "XY"))
         pick = self.router().pick(wake)
         self.assertIsNone(pick.target)
-        self.assertEqual((pick.reason, pick.retry), (WR.OWN_SEAT_LETTER_NOT_LIVE, True))
+        self.assertEqual((pick.reason, pick.retry), (WR.OWN_SEAT_LETTER_UNBOUND, False))
 
     def test_an_unmarked_post_with_the_seats_header_is_picked_as_on_main(self) -> None:
         # A peer's post (or any post the listener did not mark) that opens with the woken seat's own
@@ -1707,11 +1708,12 @@ class OwnSeatSenderLetter(Base):
 
     def test_the_senders_own_letter_is_never_picked_by_letter(self) -> None:
         # The listener never sends this (XY tagging XY stays dropped as `own`);  the router holds the line
-        # too, and does not wake XX, which this wake did not tag.
+        # too, at once and before asking the registry (AFC-972), and does not wake XX, which this wake
+        # did not tag.
         self.registry.letters = {"XY": row(self.XY, "XY", "Wake router review")}
         pick = self.pick(self.HEADER + "please pick this up", letter="XY")
         self.assertIsNone(pick.target)
-        self.assertEqual((pick.reason, pick.retry, pick.letter_live), (WR.OWN_SEAT_LETTER_NOT_LIVE, True, True))
+        self.assertEqual((pick.reason, pick.retry, pick.letter_live), (WR.OWN_SEAT_LETTER_UNBOUND, False, False))
 
     def test_a_named_generation_of_a_gone_chat_waits_rather_than_fall_through(self) -> None:
         self.registry.rows = [row(self.XY, "XY", "Wake router review", assigned_at=NEWEST)]
@@ -1832,14 +1834,18 @@ class GrokZulipNameOwnSeat(Base):
             route_runner=route_runner,
         )
 
-    def wake(self, excerpt: str, *, sender_letter: str = "AB", **over) -> WR.Wake:
+    def wake(self, excerpt: str, *, sender_letter: str = "AB", letter: str = "", **over) -> WR.Wake:
+        """The wake the router builds;  a marked one carries the pair the listener bound (`letter`,
+        AFC-972) when the test names one."""
         payload = {"wake_id": "w-1", "seat": "GROK", "message_id": 500, "excerpt": excerpt, **over}
         if sender_letter:
             payload["sender_letter"] = sender_letter
+        if letter:
+            payload["letter"] = letter
         return WR.wake_from_payload(payload, grok_wake.MENTION)
 
     def test_a_sibling_tag_with_the_full_name_picks_the_tagged_chat(self) -> None:
-        wake = self.wake(self.HEADER + self.TAG, topic="Grok review")
+        wake = self.wake(self.HEADER + self.TAG, letter="CD", topic="Grok review")
         self.assertEqual((wake.letter, wake.sender_letter), ("CD", "AB"))
         pick = self.router().pick(wake)
         self.assertEqual((pick.target.session_id, pick.picked), (self.CD, "letter"))
@@ -1848,15 +1854,33 @@ class GrokZulipNameOwnSeat(Base):
         self.registry.rows = [r for r in self.registry.rows if r["letter"] != "CD"]
         for topic in ("Grok review", "something else"):
             with self.subTest(topic=topic):
-                pick = self.router().pick(self.wake(self.HEADER + self.TAG, topic=topic))
+                pick = self.router().pick(self.wake(self.HEADER + self.TAG, letter="CD", topic=topic))
                 self.assertIsNone(pick.target)
                 self.assertEqual((pick.reason, pick.retry), (WR.OWN_SEAT_LETTER_NOT_LIVE, True))
 
     def test_the_sending_chat_is_never_picked_by_its_own_letter(self) -> None:
-        # The listener never marks a chat's tag of itself;  were one marked, it still waits.
-        pick = self.router().pick(self.wake(self.HEADER + "@**Grok  (Build)** AB please look"))
+        # The listener never marks a chat's tag of itself;  were one bound, it is refused at once.
+        wake = self.wake(self.HEADER + "@**Grok  (Build)** AB please look", letter="AB")
+        pick = self.router().pick(wake)
         self.assertIsNone(pick.target)
-        self.assertEqual(pick.reason, WR.OWN_SEAT_LETTER_NOT_LIVE)
+        self.assertEqual((pick.reason, pick.retry), (WR.OWN_SEAT_LETTER_UNBOUND, False))
+
+    def test_a_marked_wake_goes_to_the_bound_pair_not_the_text(self) -> None:
+        # The listener validated CD and bound it;  the text's own first address (EF, by the full
+        # name) is never read for a marked wake.
+        wake = self.wake(self.HEADER + "@**Grok  (Build)** EF\n" + self.TAG, letter="CD")
+        self.assertEqual(wake.letter, "CD")
+        pick = self.router().pick(wake)
+        self.assertEqual(pick.target.session_id, self.CD)
+
+    def test_an_unbound_full_name_tag_from_an_older_listener_is_refused(self) -> None:
+        # A listener older than AFC-972 sends no `letter`, and it reads with "Grok" alone, so it
+        # never validated a full-name tag:  the two versions' reads differ, and nobody is woken.
+        wake = self.wake(self.HEADER + self.TAG)
+        self.assertEqual((wake.letter, wake.sender_letter), ("", "AB"))
+        pick = self.router().pick(wake)
+        self.assertIsNone(pick.target)
+        self.assertEqual((pick.reason, pick.retry), (WR.OWN_SEAT_LETTER_UNBOUND, False))
 
     def test_a_peers_full_name_tag_picks_the_tagged_chat(self) -> None:
         pick = self.router().pick(self.wake("[JET] " + self.TAG, sender_letter=""))
@@ -1865,6 +1889,19 @@ class GrokZulipNameOwnSeat(Base):
     def test_the_other_grok_bots_mention_names_no_grok_chat(self) -> None:
         wake = self.wake("[JET] @**Grok  (Web/iOS)** CD please look", sender_letter="")
         self.assertEqual(wake.letter, "")
+
+    def test_an_unbound_claude_sibling_tag_from_an_older_listener_still_wakes(self) -> None:
+        # CLAUDE's bot's Zulip name is its mention name, so both versions read every post alike:
+        # a sibling tag from a listener older than AFC-972 is taken as before, never paused.
+        payload = {
+            "wake_id": "w-2",
+            "seat": "CLAUDE",
+            "message_id": 501,
+            "excerpt": "[CLAUDE: XY.1.S \U0001F4C1AFC] @**Claude** XX please look",
+            "sender_letter": "XY",
+        }
+        wake = WR.wake_from_payload(payload, "Claude")
+        self.assertEqual((wake.letter, wake.sender_letter), ("XX", "XY"))
 
 
 class ExcerptTrust(Base):
