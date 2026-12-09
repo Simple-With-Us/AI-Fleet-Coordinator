@@ -966,7 +966,9 @@ def own_cross_chat_sender(
     return tag[0] if tag else ""
 
 
-def own_cross_chat_not_woken(content: str, me: SeatIdentity, sender: str, address: str) -> list[str]:
+def own_cross_chat_not_woken(
+    content: str, me: SeatIdentity, sender: str, address: str
+) -> list[str]:
     """The other sibling pairs this own post tags with a real lettered mention outside code and
     quotes, besides the sending chat and the pair its wake goes to (AFC-972, asked by Echo).  A post
     makes one wake, for its first address (AFC-949), so these chats are not woken;  the daemon
