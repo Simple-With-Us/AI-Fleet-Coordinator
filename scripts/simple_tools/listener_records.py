@@ -493,7 +493,19 @@ def wake_item(view: Mapping[str, Any]) -> dict[str, Any]:
         item.update(W.outcome_fields(view))
     elif view.get("state") == "done" and view.get("receipt_awaited") is True:
         item["receipt_awaited"] = True
+    not_woken = own_tags_not_woken(view)
+    if not_woken:
+        item["own_tags_not_woken"] = not_woken
     return item
+
+
+def own_tags_not_woken(view: Mapping[str, Any]) -> list[str]:
+    """The sibling pairs one chat's tag also named but did not wake (AFC-972):  a post makes one
+    wake, for its first address.  Only two-capital pairs are read back."""
+    pairs = view.get("own_tags_not_woken")
+    if not isinstance(pairs, list):
+        return []
+    return [p for p in pairs if isinstance(p, str) and re.fullmatch(r"[A-Z]{2}", p)]
 
 
 def wakes_view(
@@ -527,13 +539,19 @@ def wakes_view(
     # the listener read receipts is not counted, though a start may read it (wakes.outcome_counts).
     outcomes = W.outcome_counts(rows)
     outcomes["awaiting"] = W.outcome_counts(views.values())["awaiting"]
-    return {
+    result = {
         "seat": seat,
         "total": len(rows),
         "by_state": dict(sorted(by_state.items())),
         "outcomes": outcomes,
         "items": [wake_item(v) for v in (rows[-limit:] if limit else [])],
     }
+    # One chat's tags of two or more siblings in one post (AFC-972):  the wakes in this window that
+    # woke one sibling and named another they did not wake.  Present only when there are some.
+    several = sum(1 for v in rows if own_tags_not_woken(v))
+    if several:
+        result["own_tags_not_woken"] = several
+    return result
 
 
 def held_back_view(

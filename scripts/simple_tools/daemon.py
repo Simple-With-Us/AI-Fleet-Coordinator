@@ -2347,6 +2347,39 @@ class Daemon:
         )
         return excerpt.split("\n", 1)[-1].rsplit("\n", 1)[0]
 
+    def _own_tags_not_woken(
+        self, runner: Any, pending: W.Pending, row: Mapping[str, Any], body: Mapping[str, Any]
+    ) -> list[str]:
+        """The sibling pairs a marked own-seat tag also names but does not wake (AFC-972, Echo):  a
+        post makes one wake, for the pair bound in `letter`, so a second sibling it tags is written
+        to the log (`wake-own-cross-chat-not-woken`) and kept on the wake's `started` row
+        (`own_tags_not_woken`), which the wakes view counts.  Reading it never stops the wake:  a
+        fault here is logged and leaves the list empty."""
+        sender = str(body.get("sender_letter") or "")
+        if not sender or runner.me is None:
+            return []
+        try:
+            not_woken = R.own_cross_chat_not_woken(
+                str(row.get("content") or ""), runner.me, sender, str(body.get("letter") or "")[:2]
+            )
+        except Exception as exc:  # noqa: BLE001 - a note, never a reason to stop the wake
+            self.log.write(
+                "wake-own-cross-chat-note-error",
+                seat=runner.seat,
+                wake_id=pending.wake_id,
+                error=self.scrub(type(exc).__name__),
+            )
+            return []
+        if not_woken:
+            self.log.write(
+                "wake-own-cross-chat-not-woken",
+                seat=runner.seat,
+                wake_id=pending.wake_id,
+                woken=str(body.get("letter") or ""),
+                not_woken=not_woken,
+            )
+        return not_woken
+
     def _mark_own_cross_chat(
         self,
         runner: SeatRunner,
@@ -5667,6 +5700,7 @@ class Daemon:
             if pending.catch_up and pending.trigger_ids:
                 HELD.mark_no_primary(runner.paths, pending.trigger_ids[-1], refused)
             return
+        not_woken = self._own_tags_not_woken(runner, pending, row, body)
         if target.payload == "zulip-webhook":
             held, listed, lost = (
                 None,
@@ -5713,6 +5747,7 @@ class Daemon:
                 message_id=row["id"],
                 dm=body["dm"],
                 held_back=held_count,
+                **({"own_tags_not_woken": not_woken} if not_woken else {}),
             )
         )
         result = self.routine_runner.deliver(target, data, idempotency_key=pending.wake_id)

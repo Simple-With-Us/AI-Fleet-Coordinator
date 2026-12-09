@@ -966,6 +966,16 @@ def own_cross_chat_sender(
     return tag[0] if tag else ""
 
 
+def own_cross_chat_not_woken(content: str, me: SeatIdentity, sender: str, address: str) -> list[str]:
+    """The other sibling pairs this own post tags with a real lettered mention outside code and
+    quotes, besides the sending chat and the pair its wake goes to (AFC-972, asked by Echo).  A post
+    makes one wake, for its first address (AFC-949), so these chats are not woken;  the daemon
+    records them on the wake's ledger row and in its log, so a two-sibling tag is never dropped
+    unseen."""
+    tagged = _lettered_mentions(outside_code(content), me)
+    return sorted({pair for pair in tagged if pair not in (sender, address)})
+
+
 def own_cross_chat_tag(
     excerpt: str, content: str, me: SeatIdentity, *, body: Mapping[str, Any] | None = None
 ) -> tuple[str, str, int | None] | None:

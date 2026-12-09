@@ -34,6 +34,7 @@ from unittest import mock
 from simple_tools import claude_wake as CW
 from simple_tools import config as C
 from simple_tools import heldback as HELD
+from simple_tools import listener_records as LR
 from simple_tools import live as L
 from simple_tools import router as R
 from simple_tools import wake_router as WR
@@ -220,6 +221,33 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         self.assertEqual(delivered, [], "a chat nobody tagged was woken")
         self.assertEqual((receipt["status"], receipt["reason"]), ("dead", WR.OWN_SEAT_LETTER_NOT_LIVE))
         self.assertIs(receipt["delivered"], False)
+
+    def test_a_post_that_tags_two_siblings_wakes_the_first_and_records_the_second(self) -> None:
+        # AFC-972 (Echo):  one post makes one wake, for its first address (AFC-949).  XZ, the
+        # second sibling it tags, is not woken, and that is never silent:  the log, the wake's
+        # `started` row and the wakes view all name it.
+        xz = "dddddddd-0000-4000-8000-000000000007"
+        body = self.routed(XY_HEADER + "\n@**Claude** XX please look\n@**Claude** XZ you too")
+        self.assertEqual((body["sender_letter"], body["letter"]), ("XY", "XX"))
+        live = [sender(), sibling(), tagged(), row(xz, "XZ", "Other work too", assigned_at=OLDER)]
+        delivered, receipt = self.outcome(body, live)
+        self.assertEqual(delivered, [XX], "XX alone is woken, and XZ is not")
+        self.assertEqual((receipt["status"], receipt["picked"]), ("delivered", "letter"))
+        (event,) = self.log_events("wake-own-cross-chat-not-woken")
+        self.assertEqual((event["woken"], event["not_woken"]), ("XX", ["XZ"]))
+        (started,) = [r for r in self.ledger() if r["state"] == "started"]
+        self.assertEqual(started["own_tags_not_woken"], ["XZ"])
+        view = LR.wakes_view(self.root, "CLAUDE", now=self.clock.time())
+        self.assertEqual(view["own_tags_not_woken"], 1)
+        self.assertEqual(view["items"][-1]["own_tags_not_woken"], ["XZ"])
+
+    def test_a_one_sibling_tag_records_no_unwoken_sibling(self) -> None:
+        self.routed(XY_TO_XX + BODY)
+        self.assertEqual(self.log_events("wake-own-cross-chat-not-woken"), [])
+        self.assertTrue(all("own_tags_not_woken" not in r for r in self.ledger()))
+        view = LR.wakes_view(self.root, "CLAUDE", now=self.clock.time())
+        self.assertNotIn("own_tags_not_woken", view)
+        self.assertTrue(all("own_tags_not_woken" not in i for i in view["items"]))
 
     def assert_no_chat_holds_the_pair(self, text: str, pair: str) -> None:
         body = self.routed(XY_HEADER + "\n" + text)
