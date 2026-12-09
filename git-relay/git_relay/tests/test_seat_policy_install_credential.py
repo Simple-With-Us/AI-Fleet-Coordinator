@@ -137,9 +137,7 @@ class InstallCredential(unittest.TestCase):
             redirect_stdout(StringIO()) as out,
         ):
             run.return_value = SimpleNamespace(returncode=0)
-            rc = sp.install(
-                self._args(apply=True, expect=sp.digest(final)), self.unit
-            )
+            rc = sp.install(self._args(apply=True, expect=sp.digest(final)), self.unit)
         self.assertEqual(rc, 0, out.getvalue())
         self.assertEqual(json.loads(self.backing.read_text()), final)
         self.assertEqual(json.loads(self.backing.read_text())["swu-operator"], STATIC_ROW)
