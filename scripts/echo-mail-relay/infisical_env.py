@@ -114,9 +114,9 @@ PASSTHROUGH_NAMES = frozenset(
 
 #: The names relay.py consumes:  every target of the mapping plus every
 #: passthrough name.
-CONSUMED_NAMES = frozenset(NAME_MAP.values()) | frozenset(
-    FALLBACK_NAME_MAP.values()
-) | PASSTHROUGH_NAMES
+CONSUMED_NAMES = (
+    frozenset(NAME_MAP.values()) | frozenset(FALLBACK_NAME_MAP.values()) | PASSTHROUGH_NAMES
+)
 
 
 class LoadError(Exception):

@@ -1,7 +1,5 @@
-import io
 import json
 import unittest
-import urllib.error
 
 import infisical_env as loader
 
@@ -141,16 +139,12 @@ class MappingTests(unittest.TestCase):
         self.assertNotIn("UNRELATED_NAME", loader.map_secrets(STORED))
 
     def test_target_form_and_plain_ma_key_also_load(self):
-        loaded = loader.map_secrets(
-            {"ZULIP_ECHO_EMAIL": "direct", "MA_ZULIP_API_KEY": "plain"}
-        )
+        loaded = loader.map_secrets({"ZULIP_ECHO_EMAIL": "direct", "MA_ZULIP_API_KEY": "plain"})
         self.assertEqual(loaded["ZULIP_ECHO_EMAIL"], "direct")
         self.assertEqual(loaded["MA_ZULIP_API_KEY"], "plain")
 
     def test_renamed_source_wins_over_target_form(self):
-        loaded = loader.map_secrets(
-            {"ECHO_ZULIP_EMAIL": "renamed", "ZULIP_ECHO_EMAIL": "direct"}
-        )
+        loaded = loader.map_secrets({"ECHO_ZULIP_EMAIL": "renamed", "ZULIP_ECHO_EMAIL": "direct"})
         self.assertEqual(loaded["ZULIP_ECHO_EMAIL"], "renamed")
 
 
@@ -164,9 +158,7 @@ class BuildEnvTests(unittest.TestCase):
         }
 
     def test_bootstrap_credential_stripped_and_values_loaded(self):
-        child = loader.build_child_env(
-            self.env(), opener=fake_opener(), sleep=lambda s: None
-        )
+        child = loader.build_child_env(self.env(), opener=fake_opener(), sleep=lambda s: None)
         self.assertNotIn("INFISICAL_TOKEN", child)
         self.assertNotIn("INFISICAL_PROJECT_ID", child)
         self.assertEqual(child["ZULIP_ECHO_EMAIL"], "v-echo-email")
@@ -189,11 +181,10 @@ class BuildEnvTests(unittest.TestCase):
             metadata(expiresAt="2000-01-01T00:00:00.000Z"),
         ]
         for meta in bad_metas:
-            with self.subTest(meta=meta):
-                with self.assertRaises(loader.LoadError):
-                    loader.build_child_env(
-                        self.env(), opener=fake_opener(meta=meta), sleep=lambda s: None
-                    )
+            with self.subTest(meta=meta), self.assertRaises(loader.LoadError):
+                loader.build_child_env(
+                    self.env(), opener=fake_opener(meta=meta), sleep=lambda s: None
+                )
 
     def test_wrong_bound_project_refuses_to_start(self):
         env = self.env()
@@ -206,7 +197,9 @@ class BuildEnvTests(unittest.TestCase):
         original = loader.build_child_env
 
         def refusing(env, **kw):
-            raise loader.LoadError("service-token metadata (INFISICAL_TOKEN): folder scope did not match")
+            raise loader.LoadError(
+                "service-token metadata (INFISICAL_TOKEN): folder scope did not match"
+            )
 
         loader.build_child_env = refusing
         try:
@@ -215,6 +208,7 @@ class BuildEnvTests(unittest.TestCase):
             loader.build_child_env = original
         self.assertEqual(rc, 1)
         self.assertEqual(calls, [])
+
 
 class PassthroughTests(unittest.TestCase):
     def test_token_absent_execs_relay_with_environment_untouched(self):
