@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-08 22:10 CST · timezone America/Chicago_
+_Generated 2026-12-09 00:42 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -9,9 +9,24 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
 
+## 2026-12-09
+
+*4 PRs merged · 0 issues opened · 1 issues closed*
+
+### Merged PRs
+
+- **AFC** [#2940](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2940): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **BF** [#2382](https://github.com/Simple-With-Us/BotFleet/pull/2382): [ROB] Fix Screenshot Paste Into The Composer Via The Native Clipboard _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2383](https://github.com/Simple-With-Us/BotFleet/pull/2383): BF-2769: Archive a conversation from the Mac window _(by jaywedgeworth22)_
+- **ST** [#5578](https://github.com/Simple-With-Us/Socratic-Trade/pull/5578): [ROB] State the actual 23/5 scan hours on the Guardrails surfaces _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **BF** `BotFleet` [BF-2426](https://linear.app/simple-with-us/issue/BF-2426/pasting-a-screenshot-into-the-composer-still-does-nothing): Pasting a screenshot into the composer still does nothing
+
 ## 2026-12-08
 
-*102 PRs merged · 32 issues opened · 28 issues closed*
+*119 PRs merged · 32 issues opened · 32 issues closed*
 
 ### Merged PRs
 
@@ -35,6 +50,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Instinct` [#2929](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2929): seat policy: grant wf_pr_edit + collaborator/team reads to every agent seat _(by jaywedgeworth22)_
 - **AFC** [#2930](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2930): chore: net.dealdex 0.1.0 _(by jaywedgeworth22)_
 - **AFC** `ChatGPT` [#2931](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2931): Refresh AI-Fleet-Coordinator’s GitHub overview _(by jaywedgeworth22)_
+- **AFC** `MiniMax` [#2932](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2932): AFC-966: resolve the fleet-recall endpoint at run time _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2933](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2933): review-alerts: fold case on receipt repo check (fixes Held:receipt-invalid outage) _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#2934](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2934): seat_policy install(): accept systemd credential input, preserve static-token seats _(by jaywedgeworth22)_
 - **AFC** [#2935](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2935): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
@@ -58,7 +74,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `ChatGPT` [#2374](https://github.com/Simple-With-Us/BotFleet/pull/2374): Refresh BotFleet’s GitHub overview _(by jaywedgeworth22)_
 - **BF** [#2375](https://github.com/Simple-With-Us/BotFleet/pull/2375): BF-2770: Save A Rendered Diagram As An SVG File _(by jaywedgeworth22)_
 - **BF** [#2376](https://github.com/Simple-With-Us/BotFleet/pull/2376): [ROB] Derive MacSshBody From macSshBodySchema With z.infer _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2377](https://github.com/Simple-With-Us/BotFleet/pull/2377): BF-2769: Let The Mac Window Use The Shared Groups _(by jaywedgeworth22)_
 - **BF** [#2378](https://github.com/Simple-With-Us/BotFleet/pull/2378): [ROB] BF-1411: Stop re-inlining the full system prompt on resumed native sessions _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2379](https://github.com/Simple-With-Us/BotFleet/pull/2379): BF-2769: Ask A Side Question Beside A Chat On The Mac _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2380](https://github.com/Simple-With-Us/BotFleet/pull/2380): BF-2769: Put One Conversation Away Without Stopping It _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2381](https://github.com/Simple-With-Us/BotFleet/pull/2381): BF-2769: Record The Mac Side-Question Drawer In The Upstream Ledger _(by jaywedgeworth22)_
 - **C** `MiniMax` [#379](https://github.com/Simple-With-Us/Clutch/pull/379): G7: delete the dead dock-app AppKit _(by jaywedgeworth22)_
 - **C** `MiniMax` [#380](https://github.com/Simple-With-Us/Clutch/pull/380): I5: prove no status is colour alone and lock it with a test _(by jaywedgeworth22)_
 - **C** `MiniMax` [#381](https://github.com/Simple-With-Us/Clutch/pull/381): I5: mark the catalog entry landed _(by jaywedgeworth22)_
@@ -79,12 +99,21 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `MiniMax` [#396](https://github.com/Simple-With-Us/Clutch/pull/396): K4: the screenshot pipeline asserts what it captures _(by jaywedgeworth22)_
 - **C** `MiniMax` [#397](https://github.com/Simple-With-Us/Clutch/pull/397): J4: the dead components are gone _(by jaywedgeworth22)_
 - **C** [#398](https://github.com/Simple-With-Us/Clutch/pull/398): [ROB] Give the copy and retry buttons their focus ring _(by jaywedgeworth22)_
+- **C** `MiniMax` [#399](https://github.com/Simple-With-Us/Clutch/pull/399): The message copy and retry buttons carry the focus ring _(by jaywedgeworth22)_
+- **C** `MiniMax` [#400](https://github.com/Simple-With-Us/Clutch/pull/400): C4: the gate degrades in place _(by jaywedgeworth22)_
+- **C** `MiniMax` [#401](https://github.com/Simple-With-Us/Clutch/pull/401): G6: the window opens at a size and comes back the way it was left _(by jaywedgeworth22)_
 - **C** `MiniMax` [#402](https://github.com/Simple-With-Us/Clutch/pull/402): D12: the transcript keeps a readable line width on iPad _(by jaywedgeworth22)_
 - **C** `MiniMax` [#403](https://github.com/Simple-With-Us/Clutch/pull/403): I4: VoiceOver names the speaker in a bubble and the status in the host picker _(by jaywedgeworth22)_
 - **C** `MiniMax` [#404](https://github.com/Simple-With-Us/Clutch/pull/404): A7: the tab, the thread and the draft come back after a relaunch _(by jaywedgeworth22)_
+- **C** `MiniMax` [#405](https://github.com/Simple-With-Us/Clutch/pull/405): Internal work does not wait for the owner _(by jaywedgeworth22)_
+- **C** `MiniMax` [#406](https://github.com/Simple-With-Us/Clutch/pull/406): Main does not compile: the home selection setter is mutating _(by jaywedgeworth22)_
+- **C** `MiniMax` [#407](https://github.com/Simple-With-Us/Clutch/pull/407): The catalogue records what landed _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3222](https://github.com/Simple-With-Us/Congress.Trade/pull/3222): docs: list docs2md as a candidate document-reading provider _(by jaywedgeworth22)_
 - **CT** `Sentry` [#3223](https://github.com/Simple-With-Us/Congress.Trade/pull/3223): [ROB] Pin — cli to v3 in the ship script _(by jaywedgeworth22)_
 - **CT** `ChatGPT` [#3224](https://github.com/Simple-With-Us/Congress.Trade/pull/3224): Refresh Congress.Trade’s GitHub overview _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3225](https://github.com/Simple-With-Us/Congress.Trade/pull/3225): Never close a zero-row transaction report or an outside-feed lead as verified_empty _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3226](https://github.com/Simple-With-Us/Congress.Trade/pull/3226): Stop 278-T blank-field/Over $50M row merge; let backlog republish suppress alerts _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3227](https://github.com/Simple-With-Us/Congress.Trade/pull/3227): Store Over $1,000,000 as an open-ended bracket instead of inventing a $5M ceiling _(by jaywedgeworth22)_
 - **CL** `Sentry` [#370](https://github.com/Simple-With-Us/ContactLogo/pull/370): [ROB] Pin — cli to v3 in the ship scripts and Mac release workflow _(by jaywedgeworth22)_
 - **CL** `ChatGPT` [#371](https://github.com/Simple-With-Us/ContactLogo/pull/371): Refresh ContactLogo’s GitHub overview _(by jaywedgeworth22)_
 - **DD** `Sentry` [#625](https://github.com/Simple-With-Us/DealDex/pull/625): [ROB] Pin — cli to v3 in the ship script _(by jaywedgeworth22)_
@@ -109,6 +138,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `MiniMax` `Codex` [#2139](https://github.com/Simple-With-Us/Usage-Monitor/pull/2139): UM-1692: give the — collector its own injector profile _(by jaywedgeworth22)_
 - **UM** `Sentry` [#2140](https://github.com/Simple-With-Us/Usage-Monitor/pull/2140): [ROB] Pin — cli to v3 in the ship script and Mac release workflow _(by jaywedgeworth22)_
 - **UM** `ChatGPT` [#2141](https://github.com/Simple-With-Us/Usage-Monitor/pull/2141): Refresh Usage-Monitor’s GitHub overview _(by jaywedgeworth22)_
+- **UM** `ChatGPT` `Antigravity` [#2142](https://github.com/Simple-With-Us/Usage-Monitor/pull/2142): CC-252: Add opt-in grouped — quotas for Linux _(by jaywedgeworth22)_
+- **UM** [#2143](https://github.com/Simple-With-Us/Usage-Monitor/pull/2143): [ROB] UM-1136: Read the umkeys passphrase from Infisical, retire the secrets file _(by jaywedgeworth22)_
 - **CC** `Sentry` [#590](https://github.com/Simple-With-Us/codecaps/pull/590): [ROB] Surface the — cli logs in the iOS ship job log _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#591](https://github.com/Simple-With-Us/codecaps/pull/591): CC-250: Align iPhone app and widget quota rows _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#592](https://github.com/Simple-With-Us/codecaps/pull/592): CC-251: Retain visible Mac provider marks _(by jaywedgeworth22)_
@@ -117,6 +148,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CC** [#595](https://github.com/Simple-With-Us/codecaps/pull/595): [ROB] Suppress the notification permission prompt in App Store screenshots _(by jaywedgeworth22)_
 - **CC** [#596](https://github.com/Simple-With-Us/codecaps/pull/596): [ROB] Reconcile the source-scan tests with the confirmedAt freshness helper _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#597](https://github.com/Simple-With-Us/codecaps/pull/597): Refresh CodeCaps’s GitHub overview _(by jaywedgeworth22)_
+- **CC** `ChatGPT` `Antigravity` [#598](https://github.com/Simple-With-Us/codecaps/pull/598): CC-253: Reject impossible 5h — fallback resets _(by jaywedgeworth22)_
 
 ### Issues closed
 
@@ -133,6 +165,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `MiniMax` [AFC-952](https://linear.app/simple-with-us/issue/AFC-952/mm-code-main-sync-skips-a-checkout-whose-main-tracks-a-deleted-remote): code-main-sync skips a checkout whose main tracks a deleted remote branch, so the doctor's own remedy cannot clear the failure
 - **AFC** `Antigravity` [AFC-961](https://linear.app/simple-with-us/issue/AFC-961/add-server-botfleet-local-vm-monitoring-and-startstoprestart-controls): Add server BotFleet Local VM monitoring and start/stop/restart controls to Muster
 - **AFC** `MiniMax` [AFC-962](https://linear.app/simple-with-us/issue/AFC-962/mm-the-clutch-block-cannot-find-the-engine-on-a-host-that-keeps-its): The Clutch block cannot find the engine on a host that keeps its trees on a volume, so the doctor's clutch hook check drifts forever
+- **AFC** `MiniMax` [AFC-966](https://linear.app/simple-with-us/issue/AFC-966/private-host-addresses-are-committed-in-eleven-files-including-the): Private host addresses are committed in eleven files, including the fleet-recall deploy example
 - **AFC** [AFC-968](https://linear.app/simple-with-us/issue/AFC-968/the-fleet-doctor-never-looks-at-the-macs-app-updaters-so-a-paused-or): The fleet doctor never looks at the Mac's app updaters, so a paused or skipping updater reads as all clear
 - **BF** `Claude` `Codex` `Grok` [BF-1411](https://linear.app/simple-with-us/issue/BF-1411/bfclaude-every-resumed-native-session-re-inlines-the-full-system): Every resumed native session re-inlines the full system prompt each turn
 - **BF** `MiniMax` [BF-2635](https://linear.app/simple-with-us/issue/BF-2635/package-the-optional-native-headless-host-with-verified-identity): Package The Optional Native Headless Host With Verified Identity _(Canceled)_
@@ -144,10 +177,13 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HH** `Claude` [HH-273](https://linear.app/simple-with-us/issue/HH-273/an-infisical-refresh-that-overlaps-a-save-puts-the-older-value-back-in): An Infisical Refresh That Overlaps a Save Puts the Older Value Back in the Cache, the Store and config.json
 - **HH** `Claude` [HH-274](https://linear.app/simple-with-us/issue/HH-274/the-maintain-store-leaves-partial-runjson-temp-files-behind-when-a): The Maintain Store Leaves partial-run.json Temp Files Behind When a Tick Is Killed Mid-Write
 - **SWU** `ChatGPT` [SWU-24](https://linear.app/simple-with-us/issue/SWU-24/refresh-simple-with-us-app-descriptions-and-outdated-screenshots): Refresh Simple With Us app descriptions and outdated screenshots
+- **UM** [UM-1136](https://linear.app/simple-with-us/issue/UM-1136/usage-monitorowner-secretsumkeys-pass-chmod-600-before-a-real-airdrop): [OWNER] ~/.secrets/umkeys-pass (chmod 600) before a real AirDrop key bundle
 - **UM** `MiniMax` `Codex` [UM-1692](https://linear.app/simple-with-us/issue/UM-1692/mm-give-the-macs-codex-collector-a-per-consumer-scoped-grant-and-an): Give the Mac's — collector a per-consumer scoped grant and an injector profile, so it stops depending on the shared automation identity
 - **CC** `Codex` [CC-237](https://linear.app/simple-with-us/issue/CC-237/unify-shared-pool-speed-indicators-and-compact-iphone-quota-meters): Unify Shared-Pool Speed Indicators And Compact iPhone Quota Meters
 - **CC** `Muse Assist` `ChatGPT` [CC-250](https://linear.app/simple-with-us/issue/CC-250/match-iphone-quota-app-and-widget-rows-align-muse-assist-extra): Match iPhone quota app and widget rows, align — Extra
 - **CC** `ChatGPT` [CC-251](https://linear.app/simple-with-us/issue/CC-251/restore-provider-marks-in-mac-glance-and-pip): Restore provider marks in Mac Glance and PiP
+- **CC** `Antigravity` `ChatGPT` [CC-252](https://linear.app/simple-with-us/issue/CC-252/enable-a-safe-hetzner-antigravity-quota-collector): Enable a safe Hetzner — quota collector
+- **CC** `Antigravity` `ChatGPT` [CC-253](https://linear.app/simple-with-us/issue/CC-253/reject-impossible-5-hour-antigravity-fallback-resets): Reject impossible 5-hour — fallback resets
 
 ### Issues opened
 
@@ -31455,163 +31491,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `Grok` [UM-1012](https://linear.app/simple-with-us/issue/UM-1012/2026-08-11-grok-effort-hygiene-closeout-closed-21-stale-merged-github): 2026-08-11 — : effort hygiene closeout — closed 21 stale merged GitHub effort issues (#1086–#979 set); In Progress pruned to Invalid Binary + #953; Compl
 - **UM** `Grok` [UM-1013](https://linear.app/simple-with-us/issue/UM-1013/fleetgrok-chat-closeout-2026-08-11-completeddeployed): [FLEET] Chat closeout 2026-08-11 — COMPLETED/DEPLOYED
 - **UM** [UM-1014](https://linear.app/simple-with-us/issue/UM-1014/uptime-usage-monitor-production-is-stale-vs-main): [Uptime] Usage Monitor production is stale vs main
-
-## 2026-08-10
-
-*85 PRs merged · 52 issues opened · 10 issues closed*
-
-### Merged PRs
-
-- **AFC** [#17](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/17): style(digest): legend 2-col table layout + Created spacing _(by jaywedgeworth22)_
-- **CT** [#1620](https://github.com/Simple-With-Us/Congress.Trade/pull/1620): fix(review-queue): drop PTR form-chrome OCR flood _(by jaywedgeworth22)_
-- **CT** [#1621](https://github.com/Simple-With-Us/Congress.Trade/pull/1621): docs(effort): review-queue form-chrome closeout _(by jaywedgeworth22)_
-- **CT** [#1622](https://github.com/Simple-With-Us/Congress.Trade/pull/1622): docs(effort): 5-year/3-branch reconciliation COMPLETE — verified vs official sources _(by jaywedgeworth22)_
-- **CT** [#1627](https://github.com/Simple-With-Us/Congress.Trade/pull/1627): feat(openrouter): unify app classifier tags for usage visualization _(by jaywedgeworth22)_
-- **CT** [#1629](https://github.com/Simple-With-Us/Congress.Trade/pull/1629): feat(openrouter): purpose tags + CT workspace classifier runbook _(by jaywedgeworth22)_
-- **CT** [#1631](https://github.com/Simple-With-Us/Congress.Trade/pull/1631): fix(ui): spell out buys/sells, repair Trends card layout, stored review docs _(by jaywedgeworth22)_
-- **CT** [#1632](https://github.com/Simple-With-Us/Congress.Trade/pull/1632): feat(ui): ordinal districts + thousand-separated counts (display-only) _(by jaywedgeworth22)_
-- **CT** [#1635](https://github.com/Simple-With-Us/Congress.Trade/pull/1635): fix(prices): unthrottle peer price refresh + fix freshness watchdog blind spot _(by jaywedgeworth22)_
-- **CT** [#1637](https://github.com/Simple-With-Us/Congress.Trade/pull/1637): feat(ui): site-heading OG cards + archive unused brand assets _(by jaywedgeworth22)_
-- **CT** [#1638](https://github.com/Simple-With-Us/Congress.Trade/pull/1638): ops: scheduled box disk hygiene + health-recover label-only match _(by jaywedgeworth22)_
-- **CT** [#1640](https://github.com/Simple-With-Us/Congress.Trade/pull/1640): Member identity cleanup: campaign-sign display names, bioguide dedupe, executive titles _(by jaywedgeworth22)_
-- **CT** [#1641](https://github.com/Simple-With-Us/Congress.Trade/pull/1641): feat(health): loud per-chamber polling + latency-probe liveness with Pushover alarms _(by jaywedgeworth22)_
-- **CT** `Claude` [#1644](https://github.com/Simple-With-Us/Congress.Trade/pull/1644): Scoped public health endpoints for UptimeRobot polling + latency monitors _(by jaywedgeworth22)_
-- **CT** [#1645](https://github.com/Simple-With-Us/Congress.Trade/pull/1645): docs(effort): loud-liveness lane closeout — #1641/#1644 deployed, monitors live _(by jaywedgeworth22)_
-- **CT** [#1647](https://github.com/Simple-With-Us/Congress.Trade/pull/1647): chore(deps): bump hono from 4.13.0 to 4.13.1 in /app in the cloudflare group _(by dependabot[bot])_
-- **CT** [#1648](https://github.com/Simple-With-Us/Congress.Trade/pull/1648): chore(deps): bump @google/genai from 2.15.0 to 2.16.0 in /app _(by dependabot[bot])_
-- **CT** [#1649](https://github.com/Simple-With-Us/Congress.Trade/pull/1649): chore(deps): bump @aws-sdk/client-s3 from 3.1102.0 to 3.1105.0 in /app _(by dependabot[bot])_
-- **CT** [#1650](https://github.com/Simple-With-Us/Congress.Trade/pull/1650): fix(vision): stop local-vision spin loop (attempt cap + honest park) _(by jaywedgeworth22)_
-- **CT** [#1652](https://github.com/Simple-With-Us/Congress.Trade/pull/1652): docs(effort): vision-worker spin-loop #1650 closeout _(by jaywedgeworth22)_
-- **CT** [#1654](https://github.com/Simple-With-Us/Congress.Trade/pull/1654): fix(ingestion): vision/scan workers always use stored R2 copy _(by jaywedgeworth22)_
-- **CT** [#1656](https://github.com/Simple-With-Us/Congress.Trade/pull/1656): docs(effort): stored-copy-only #1654 closeout _(by jaywedgeworth22)_
-- **CT** [#1658](https://github.com/Simple-With-Us/Congress.Trade/pull/1658): docs(effort): UI lane closeout — #1631 deployed + disk-full incident (re-landed) _(by jaywedgeworth22)_
-- **CT** [#1660](https://github.com/Simple-With-Us/Congress.Trade/pull/1660): fix(identity): resolver v2 — diminutive/nickname bridging for the remaining duplicate clusters _(by jaywedgeworth22)_
-- **CT** `Cursor` [#1661](https://github.com/Simple-With-Us/Congress.Trade/pull/1661): fix(ui,analytics): trade-details grid, delivery — labels, honest performance metric + competitor attribution repair _(by jaywedgeworth22)_
-- **CT** [#1663](https://github.com/Simple-With-Us/Congress.Trade/pull/1663): fix(scan-cpu-worker): copy form_chrome.py into image _(by jaywedgeworth22)_
-- **CT** [#1664](https://github.com/Simple-With-Us/Congress.Trade/pull/1664): fix(ops): stop proxy-reattach network churn; make watchdog able to recover and page _(by jaywedgeworth22)_
-- **CT** [#1665](https://github.com/Simple-With-Us/Congress.Trade/pull/1665): fix(ios): Apple Sign In enable path + ST-style Google button, trim Settings _(by jaywedgeworth22)_
-- **CT** [#1668](https://github.com/Simple-With-Us/Congress.Trade/pull/1668): docs(effort): closeout #1665 Apple Sign In + Settings polish _(by jaywedgeworth22)_
-- **CT** [#1669](https://github.com/Simple-With-Us/Congress.Trade/pull/1669): fix(ui): trades chrome — export menu, auth group, match count, dual pager, whole-row open _(by jaywedgeworth22)_
-- **CT** [#1670](https://github.com/Simple-With-Us/Congress.Trade/pull/1670): docs(effort): closeout — congress.trade 6h45m outage + iOS 1.0 submission state _(by jaywedgeworth22)_
-- **CT** `Grok` [#1672](https://github.com/Simple-With-Us/Congress.Trade/pull/1672): docs(effort): close out web UX trades chrome #1669 _(by jaywedgeworth22)_
-- **CT** [#1675](https://github.com/Simple-With-Us/Congress.Trade/pull/1675): docs(effort): full session closeout — names, dedupe, committees, exec titles, performance metric, competitor repair _(by jaywedgeworth22)_
-- **CT** [#1678](https://github.com/Simple-With-Us/Congress.Trade/pull/1678): fix(latency): server-first probes with Mac scout fallback + R2 raw upload _(by jaywedgeworth22)_
-- **CT** `Grok` [#1679](https://github.com/Simple-With-Us/Congress.Trade/pull/1679): docs: review-queue drain lessons + no-OpenRouter autonomy backlog _(by jaywedgeworth22)_
-- **CT** [#1681](https://github.com/Simple-With-Us/Congress.Trade/pull/1681): fix(scout): throttle latency posts + skip senate wall raw loops _(by jaywedgeworth22)_
-- **CT** [#1682](https://github.com/Simple-With-Us/Congress.Trade/pull/1682): fix(ui): review table 7-row scroll + admin token verify _(by jaywedgeworth22)_
-- **CT** [#1683](https://github.com/Simple-With-Us/Congress.Trade/pull/1683): fix(ui/admin): review/history docs open stored copy, never government _(by jaywedgeworth22)_
-- **CT** [#1684](https://github.com/Simple-With-Us/Congress.Trade/pull/1684): fix(admin): stale ADMIN_TOKEN no longer blocks allowlisted session _(by jaywedgeworth22)_
-- **CT** [#1689](https://github.com/Simple-With-Us/Congress.Trade/pull/1689): docs: close out admin auth stale-bearer fallthrough (#1684) _(by jaywedgeworth22)_
-- **CT** [#1691](https://github.com/Simple-With-Us/Congress.Trade/pull/1691): feat(og): rebuild social share cards — white field, quiet label, product graphic _(by jaywedgeworth22)_
-- **CT** [#1692](https://github.com/Simple-With-Us/Congress.Trade/pull/1692): fix(ui): default theme is light (owner ruling) _(by jaywedgeworth22)_
-- **CT** [#1693](https://github.com/Simple-With-Us/Congress.Trade/pull/1693): docs: two spaces between sentences — all contexts _(by jaywedgeworth22)_
-- **CT** [#1694](https://github.com/Simple-With-Us/Congress.Trade/pull/1694): feat(og): politician share cards carry the seat (D-CA-17) _(by jaywedgeworth22)_
-- **CT** [#1695](https://github.com/Simple-With-Us/Congress.Trade/pull/1695): fix(og): executive filers show their position, not a blank seat _(by jaywedgeworth22)_
-- **CT** [#1696](https://github.com/Simple-With-Us/Congress.Trade/pull/1696): fix(ui): By Asset Type matches Market Cap flow-row layout _(by jaywedgeworth22)_
-- **CT** [#1697](https://github.com/Simple-With-Us/Congress.Trade/pull/1697): fix(ios): dark brand lockup was missing letters; rebuild from pristine eagle _(by jaywedgeworth22)_
-- **ST** `Grok` [#2597](https://github.com/Simple-With-Us/Socratic-Trade/pull/2597): ci+docs: always auto-merge non-draft PRs; Apple Notes close-out _(by jaywedgeworth22)_
-- **ST** `Codex` [#2603](https://github.com/Simple-With-Us/Socratic-Trade/pull/2603): chore: standardize — Cloud coordination setup _(by jaywedgeworth22)_
-- **ST** [#2606](https://github.com/Simple-With-Us/Socratic-Trade/pull/2606): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2608](https://github.com/Simple-With-Us/Socratic-Trade/pull/2608): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2610](https://github.com/Simple-With-Us/Socratic-Trade/pull/2610): build(deps): bump next from 16.2.12 to 16.3.0 in the next-react group _(by dependabot[bot])_
-- **ST** [#2611](https://github.com/Simple-With-Us/Socratic-Trade/pull/2611): build(deps): bump the observability group with 2 updates _(by dependabot[bot])_
-- **ST** [#2612](https://github.com/Simple-With-Us/Socratic-Trade/pull/2612): build(deps): bump react-virtuoso from 4.18.10 to 4.18.11 _(by dependabot[bot])_
-- **ST** [#2613](https://github.com/Simple-With-Us/Socratic-Trade/pull/2613): build(deps): bump lucide-react from 1.24.0 to 1.29.0 _(by dependabot[bot])_
-- **ST** [#2614](https://github.com/Simple-With-Us/Socratic-Trade/pull/2614): build(deps-dev): bump eslint-config-next from 16.2.12 to 16.3.0 _(by dependabot[bot])_
-- **ST** [#2615](https://github.com/Simple-With-Us/Socratic-Trade/pull/2615): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2616](https://github.com/Simple-With-Us/Socratic-Trade/pull/2616): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2617](https://github.com/Simple-With-Us/Socratic-Trade/pull/2617): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2618](https://github.com/Simple-With-Us/Socratic-Trade/pull/2618): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2619](https://github.com/Simple-With-Us/Socratic-Trade/pull/2619): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2620](https://github.com/Simple-With-Us/Socratic-Trade/pull/2620): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2621](https://github.com/Simple-With-Us/Socratic-Trade/pull/2621): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2622](https://github.com/Simple-With-Us/Socratic-Trade/pull/2622): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2623](https://github.com/Simple-With-Us/Socratic-Trade/pull/2623): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2624](https://github.com/Simple-With-Us/Socratic-Trade/pull/2624): fix(ios): replace invalid SF Symbol bell.badge.plus with bell.badge _(by jaywedgeworth22)_
-- **ST** [#2625](https://github.com/Simple-With-Us/Socratic-Trade/pull/2625): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2626](https://github.com/Simple-With-Us/Socratic-Trade/pull/2626): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2627](https://github.com/Simple-With-Us/Socratic-Trade/pull/2627): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2628](https://github.com/Simple-With-Us/Socratic-Trade/pull/2628): fix(ui): default light theme + two-space copy rule _(by jaywedgeworth22)_
-- **ST** [#2629](https://github.com/Simple-With-Us/Socratic-Trade/pull/2629): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2631](https://github.com/Simple-With-Us/Socratic-Trade/pull/2631): fix(ios): two spaces between sentences in all user-facing copy _(by jaywedgeworth22)_
-- **UM** [#1066](https://github.com/Simple-With-Us/Usage-Monitor/pull/1066): feat(openrouter): public credit + per-key limit probe for UptimeRobot _(by jaywedgeworth22)_
-- **UM** [#1068](https://github.com/Simple-With-Us/Usage-Monitor/pull/1068): chore(deps): bump the npm-minor-and-patch group with 5 updates _(by dependabot[bot])_
-- **UM** [#1069](https://github.com/Simple-With-Us/Usage-Monitor/pull/1069): chore(deps): bump @jaywedgeworth22/congress-trading-shared from v2.4.0 to v2.5.1 _(by dependabot[bot])_
-- **UM** [#1072](https://github.com/Simple-With-Us/Usage-Monitor/pull/1072): fix(backup): Coolify B2 replica heartbeat for /api/ready _(by jaywedgeworth22)_
-- **UM** [#1073](https://github.com/Simple-With-Us/Usage-Monitor/pull/1073): feat(ios/asc): App Store listing, screenshots, public privacy/support _(by jaywedgeworth22)_
-- **UM** [#1074](https://github.com/Simple-With-Us/Usage-Monitor/pull/1074): docs(effort): close ASC store listing + screenshots lane _(by jaywedgeworth22)_
-- **UM** [#1075](https://github.com/Simple-With-Us/Usage-Monitor/pull/1075): feat(ios): Client Monitor backup layers + Hetzner host usage _(by jaywedgeworth22)_
-- **UM** [#1076](https://github.com/Simple-With-Us/Usage-Monitor/pull/1076): docs(effort): close Client Monitor backup/host metrics lane (#1075) _(by jaywedgeworth22)_
-- **UM** [#1077](https://github.com/Simple-With-Us/Usage-Monitor/pull/1077): feat(ops): full ST health + Coolify fleet on Operations _(by jaywedgeworth22)_
-- **UM** [#1078](https://github.com/Simple-With-Us/Usage-Monitor/pull/1078): fix(ui): default theme is light (owner ruling) _(by jaywedgeworth22)_
-- **UM** [#1079](https://github.com/Simple-With-Us/Usage-Monitor/pull/1079): docs: two spaces between sentences in all contexts (ASC) _(by jaywedgeworth22)_
-- **UM** [#1080](https://github.com/Simple-With-Us/Usage-Monitor/pull/1080): feat(ops): fleet backup status per app and location (UM/ST/CT) _(by jaywedgeworth22)_
-- **UM** [#1081](https://github.com/Simple-With-Us/Usage-Monitor/pull/1081): feat(ops): host risk indicators and poll history for prevention _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **CT** `Claude` [CT-1023](https://linear.app/simple-with-us/issue/CT-1023/2026-08-09-930pm-ct-monet-in-progress-pipeline-draining): 2026-08-09 9:30pm CT — IN PROGRESS (pipeline draining)
-- **CT** `Grok` `Claude` [CT-1040](https://linear.app/simple-with-us/issue/CT-1040/2026-08-10-203am-ct-grok-deployed-box-disk-hygiene-health-recover): 2026-08-10 2:03am CT — DEPLOYED — Box disk hygiene + health-recover hardening ( handoff)
-- **CT** `Grok` [CT-1044](https://linear.app/simple-with-us/issue/CT-1044/2026-08-10-340am-ct-grok-in-progress-vision-worker-spin-loop-defect): 2026-08-10 ~3:40am CT — IN PROGRESS — Vision-worker spin-loop defect
-- **CT** `Grok` [CT-1047](https://linear.app/simple-with-us/issue/CT-1047/2026-08-10-405am-ct-grok-in-progress-stored-copy-only-visionscan): 2026-08-10 ~4:05am CT — IN PROGRESS — Stored-copy-only vision/scan
-- **CT** `Claude` [CT-1051](https://linear.app/simple-with-us/issue/CT-1051/2026-08-10-claude-in-pr-identity-resolver-v2-diminutivenickname): 2026-08-10 — IN PR — Identity resolver v2: diminutive/nickname
-- **CT** `Grok` [CT-1052](https://linear.app/simple-with-us/issue/CT-1052/2026-08-10-112am-ct-grok-completeddeploying-openrouter-app-classifier): 2026-08-10 1:12am CT — COMPLETED/DEPLOYING — OpenRouter app classifier attribution (#1627)
-- **CT** `Claude` [CT-1054](https://linear.app/simple-with-us/issue/CT-1054/2026-08-10-claude-merged-1660-identity-resolver-v2): 2026-08-10 — MERGED (#1660) — Identity resolver v2
-- **CT** `Grok` [CT-1061](https://linear.app/simple-with-us/issue/CT-1061/2026-08-10-734pm-ct-grok-in-progress-admin-auth-stale-bearer-falls): 2026-08-10 7:34PM CT — IN PROGRESS — Admin auth: stale bearer falls
-- **ST** `Claude` [ST-2248](https://linear.app/simple-with-us/issue/ST-2248/socratictrademonet-critical-bug-fix-2026-08-10-1015am-ct): CRITICAL BUG FIX 2026-08-10 ~10:15am CT: SECFILINGRAGMAXPERRUN=0 pause was silently ignored ALL NIGHT — code fixed + regression-tested
-- **ST** `Claude` [ST-2250](https://linear.app/simple-with-us/issue/ST-2250/socratictrademonet-escalated-2026-08-10-927am-ct-was-stopping-point): ESCALATED 2026-08-10 ~9:27am CT (was: stopping point ~6:15am): outage RECURRED from NON-ingest activity - 6 real fixes shipped tonigh
-
-### Issues opened
-
-- **CT** `Grok` [CT-1025](https://linear.app/simple-with-us/issue/CT-1025/2026-08-10-1250am-ct-grok-completed-codeops-review-queue-form-chrome): 2026-08-10 12:50am CT — COMPLETED (code+ops) — Review-queue form-chrome flood fix + pure-letterhead drain
-- **CT** `Grok` [CT-1026](https://linear.app/simple-with-us/issue/CT-1026/2026-08-10-1250am-ct-grok-completed-codeops-review-queue-form-chrome): 2026-08-10 12:50am CT — COMPLETED (code+ops) — Review-queue form-chrome
-- **CT** `Grok` [CT-1027](https://linear.app/simple-with-us/issue/CT-1027/2026-08-10-1243am-ct-grok-in-progress-review-queue-manual-assist-form): 2026-08-10 12:43am CT — IN PROGRESS — Review-queue manual assist + form-chrome flood fix
-- **CT** `Grok` [CT-1028](https://linear.app/simple-with-us/issue/CT-1028/2026-08-10-1243am-ct-grok-in-progress-review-queue-manual-assist): 2026-08-10 12:43am CT — IN PROGRESS — Review-queue manual assist +
-- **CT** `Claude` [CT-1029](https://linear.app/simple-with-us/issue/CT-1029/2026-08-10-1255am-ct-monet-completed-5-year3-branch-reconciliation): 2026-08-10 12:55am CT — COMPLETED — 5-year/3-branch reconciliation
-- **CT** `Claude` [CT-1030](https://linear.app/simple-with-us/issue/CT-1030/2026-08-09-930pm-ct-monet-superseded-by-the-1255am-completion-row): 2026-08-09 9:30pm CT — superseded by the 12:55am completion row above
-- **CT** `Grok` [CT-1031](https://linear.app/simple-with-us/issue/CT-1031/2026-08-10-108am-ct-grok-in-progress-openrouter-app-classifier): 2026-08-10 1:08am CT — IN PROGRESS — OpenRouter app classifier
-- **CT** `Grok` [CT-1032](https://linear.app/simple-with-us/issue/CT-1032/2026-08-10-132am-ct-grok-in-pr-openrouter-purpose-tags-workspace): 2026-08-10 1:32am CT — IN PR — OpenRouter purpose tags + workspace classifier runbook
-- **CT** `Grok` [CT-1033](https://linear.app/simple-with-us/issue/CT-1033/2026-08-10-132am-ct-grok-in-pr-openrouter-purpose-tags-workspace): 2026-08-10 1:32am CT — IN PR — OpenRouter purpose tags + workspace
-- **CT** `Grok` [CT-1034](https://linear.app/simple-with-us/issue/CT-1034/2026-08-10-137am-ct-grok-in-pr-district-ordinals-1ˢᵗ2ⁿᵈ-count-thousand): 2026-08-10 1:37am CT — IN PR — District ordinals (1ˢᵗ/2ⁿᵈ/…) + count thousand separators (22,293) display-only
-- **CT** `Grok` [CT-1035](https://linear.app/simple-with-us/issue/CT-1035/2026-08-10-137am-ct-grok-in-pr-district-ordinals-1ˢᵗ2ⁿᵈ-count): 2026-08-10 1:37am CT — IN PR — District ordinals (1ˢᵗ/2ⁿᵈ/…) + count
-- **CT** `Claude` [CT-1036](https://linear.app/simple-with-us/issue/CT-1036/2026-08-10-claude-in-pr-price-staleness-root-cause-fix): 2026-08-10 — IN PR — Price staleness root-cause fix
-- **CT** `Grok` [CT-1037](https://linear.app/simple-with-us/issue/CT-1037/2026-08-10-157am-ct-grok-in-pr-og-lockup-cards-brand-asset-archive): 2026-08-10 1:57am CT — IN PR — OG lockup cards + brand asset archive
-- **CT** `Grok` [CT-1038](https://linear.app/simple-with-us/issue/CT-1038/2026-08-10-157am-ct-grok-in-pr-og-lockup-cards-brand-asset-archive): 2026-08-10 1:57am CT — IN PR — OG lockup cards + brand asset archive
-- **CT** `Claude` [CT-1039](https://linear.app/simple-with-us/issue/CT-1039/2026-08-10-claude-in-pr-member-identity-cleanup-campaign-sign-names): 2026-08-10 — IN PR — Member identity cleanup: campaign-sign names
-- **CT** `Grok` `Claude` [CT-1040](https://linear.app/simple-with-us/issue/CT-1040/2026-08-10-203am-ct-grok-deployed-box-disk-hygiene-health-recover): 2026-08-10 2:03am CT — DEPLOYED — Box disk hygiene + health-recover hardening ( handoff)
-- **CT** `Grok` [CT-1041](https://linear.app/simple-with-us/issue/CT-1041/2026-08-10-203am-ct-grok-deployed-box-disk-hygiene-health-recover): 2026-08-10 2:03am CT — DEPLOYED — Box disk hygiene + health-recover
-- **CT** `Claude` [CT-1042](https://linear.app/simple-with-us/issue/CT-1042/2026-08-10-250am-ct-monet-deployed-loud-liveness-lane-complete-per): 2026-08-10 2:50am CT — DEPLOYED — Loud liveness lane complete: per-chamber polling + latency-probe health checks (#1641), Pushover alarms, scoped mon
-- **CT** `Claude` [CT-1043](https://linear.app/simple-with-us/issue/CT-1043/2026-08-10-250am-ct-monet-deployed-loud-liveness-lane-complete): 2026-08-10 2:50am CT — DEPLOYED — Loud liveness lane complete
-- **CT** `Grok` [CT-1044](https://linear.app/simple-with-us/issue/CT-1044/2026-08-10-340am-ct-grok-in-progress-vision-worker-spin-loop-defect): 2026-08-10 ~3:40am CT — IN PROGRESS — Vision-worker spin-loop defect
-- **CT** `Grok` [CT-1045](https://linear.app/simple-with-us/issue/CT-1045/2026-08-10-350am-ct-grok-completeddeployed-vision-worker-spin-loop): 2026-08-10 ~3:50am CT — COMPLETED/DEPLOYED — Vision-worker spin-loop defect fixed (#1650 86214122)
-- **CT** `Grok` [CT-1046](https://linear.app/simple-with-us/issue/CT-1046/2026-08-10-350am-ct-grok-completeddeployed-vision-worker-spin-loop): 2026-08-10 ~3:50am CT — COMPLETED/DEPLOYED — Vision-worker spin-loop
-- **CT** `Grok` [CT-1047](https://linear.app/simple-with-us/issue/CT-1047/2026-08-10-405am-ct-grok-in-progress-stored-copy-only-visionscan): 2026-08-10 ~4:05am CT — IN PROGRESS — Stored-copy-only vision/scan
-- **CT** `Grok` [CT-1048](https://linear.app/simple-with-us/issue/CT-1048/2026-08-10-415am-ct-grok-completeddeployed-stored-copy-only-visionscan): 2026-08-10 ~4:15am CT — COMPLETED/DEPLOYED — Stored-copy-only vision/scan (#1654 5e507ac8)
-- **CT** `Grok` [CT-1049](https://linear.app/simple-with-us/issue/CT-1049/2026-08-10-415am-ct-grok-completeddeployed-stored-copy-only): 2026-08-10 ~4:15am CT — COMPLETED/DEPLOYED — Stored-copy-only
-- **CT** `Claude` [CT-1050](https://linear.app/simple-with-us/issue/CT-1050/2026-08-10-145am-ct-monet-deployed-owner-ui-feedback-lane-buyssells): 2026-08-10 1:45am CT — DEPLOYED — Owner UI feedback lane: buys/sells
-- **CT** `Claude` [CT-1051](https://linear.app/simple-with-us/issue/CT-1051/2026-08-10-claude-in-pr-identity-resolver-v2-diminutivenickname): 2026-08-10 — IN PR — Identity resolver v2: diminutive/nickname
-- **CT** `Grok` [CT-1052](https://linear.app/simple-with-us/issue/CT-1052/2026-08-10-112am-ct-grok-completeddeploying-openrouter-app-classifier): 2026-08-10 1:12am CT — COMPLETED/DEPLOYING — OpenRouter app classifier attribution (#1627)
-- **CT** `Claude` `Cursor` [CT-1053](https://linear.app/simple-with-us/issue/CT-1053/2026-08-10-claude-in-pr-trade-details-grid-delivery-cursor-labels): 2026-08-10 — IN PR — Trade-details grid, delivery — labels
-- **CT** `Claude` [CT-1054](https://linear.app/simple-with-us/issue/CT-1054/2026-08-10-claude-merged-1660-identity-resolver-v2): 2026-08-10 — MERGED (#1660) — Identity resolver v2
-- **CT** `Grok` [CT-1055](https://linear.app/simple-with-us/issue/CT-1055/2026-08-10-afternoon-ct-grok-completedmerged-1665-ios-auth-settings): 2026-08-10 ~afternoon CT — COMPLETED/MERGED (#1665) — iOS auth Settings polish + enable Sign in with Apple
-- **CT** `Grok` [CT-1056](https://linear.app/simple-with-us/issue/CT-1056/2026-08-10-afternoon-ct-grok-completedmerged-1665-ios-auth-settings): 2026-08-10 ~afternoon CT — COMPLETED/MERGED (#1665) — iOS auth Settings
-- **CT** `Grok` [CT-1057](https://linear.app/simple-with-us/issue/CT-1057/2026-08-10-grok-in-pr-web-ux-trades-chrome-full-ui-expert-review): 2026-08-10 — IN PR — Web UX trades chrome + full UI expert review
-- **CT** `Grok` [CT-1058](https://linear.app/simple-with-us/issue/CT-1058/2026-08-10-afternoon-ct-grok-in-progresslanding-ios-auth-settings): 2026-08-10 ~afternoon CT — IN PROGRESS/LANDING — iOS auth Settings
-- **CT** `Claude` [CT-1059](https://linear.app/simple-with-us/issue/CT-1059/2026-08-10-claude-completeddeployed-full-member-identity): 2026-08-10 — COMPLETED/DEPLOYED — Full member-identity +
-- **CT** `Claude` [CT-1060](https://linear.app/simple-with-us/issue/CT-1060/2026-08-10-claude-completeddeployed-identity-resolver-v2): 2026-08-10 — COMPLETED/DEPLOYED — Identity resolver v2
-- **CT** `Grok` [CT-1061](https://linear.app/simple-with-us/issue/CT-1061/2026-08-10-734pm-ct-grok-in-progress-admin-auth-stale-bearer-falls): 2026-08-10 7:34PM CT — IN PROGRESS — Admin auth: stale bearer falls
-- **CT** `Claude` [CT-1062](https://linear.app/simple-with-us/issue/CT-1062/2026-08-10-115pm-ct-claude-completeddeployed-congresstrade-6h45m): 2026-08-10 1:15pm CT — COMPLETED/DEPLOYED — congress.trade 6h45m
-- **CT** `Claude` [CT-1063](https://linear.app/simple-with-us/issue/CT-1063/2026-08-10-115pm-ct-claude-in-progress-owner-blocked-ios-app-store-10): 2026-08-10 1:15pm CT — IN PROGRESS (owner-blocked) — iOS App Store 1.0
-- **CT** `Grok` [CT-1064](https://linear.app/simple-with-us/issue/CT-1064/2026-08-10-grok-in-progress-latency-scout-handoff-server-first-probes): 2026-08-10 — IN PROGRESS — Latency scout handoff: server-first probes;
-- **CT** `Grok` [CT-1065](https://linear.app/simple-with-us/issue/CT-1065/2026-08-10-741pm-ct-grok-completeddeployed-1684-admin-auth-stale): 2026-08-10 7:41PM CT — COMPLETED/DEPLOYED (#1684) — Admin auth: stale bearer falls through to session
-- **CT** `Grok` [CT-1066](https://linear.app/simple-with-us/issue/CT-1066/2026-08-10-741pm-ct-grok-completeddeployed-1684-admin-auth-stale): 2026-08-10 7:41PM CT — COMPLETED/DEPLOYED (#1684) — Admin auth: stale
-- **ST** `Grok` [ST-2244](https://linear.app/simple-with-us/issue/ST-2244/socratictradegrok-unstick-open-prs-mainprod-2597-always-auto-merge): Unstick open PRs → main/prod (#2597 always-auto-merge; #2603 already merged) — IN PROGRESS 2026-08-10 ~2:00am CT
-- **ST** `Grok` [ST-2245](https://linear.app/simple-with-us/issue/ST-2245/socratictradegrok-unstick-open-prs-mainprod-2597-always-auto-merge): Unstick open PRs → main/prod (#2597 always-auto-merge;
-- **ST** `Claude` [ST-2246](https://linear.app/simple-with-us/issue/ST-2246/socratictrademonet-new-finding-litestream-compaction-contention-caused): NEW FINDING: litestream compaction contention caused a site stall INDEPENDENT of SEC ingest — 2026-08-10 ~4:40am CT (docs-only, no co
-- **ST** `Grok` [ST-2247](https://linear.app/simple-with-us/issue/ST-2247/socratictradegrok-ios-invalid-sf-symbol-bellbadgeplus-in-progress-2026): iOS invalid SF Symbol bell.badge.plus — IN PROGRESS 2026-08-10 (branch grok/ios-bell-badge-symbol)
-- **ST** `Claude` [ST-2248](https://linear.app/simple-with-us/issue/ST-2248/socratictrademonet-critical-bug-fix-2026-08-10-1015am-ct): CRITICAL BUG FIX 2026-08-10 ~10:15am CT: SECFILINGRAGMAXPERRUN=0 pause was silently ignored ALL NIGHT — code fixed + regression-tested
-- **ST** `Claude` [ST-2249](https://linear.app/simple-with-us/issue/ST-2249/socratictrademonet-openrouter-classifiers-beta-taxonomy-alignment-in): OpenRouter Classifiers-beta taxonomy alignment — IN PROGRESS 2026-08-10 ~1:55am CT (branch monet/sec-worker-edgar-403)
-- **ST** `Claude` [ST-2250](https://linear.app/simple-with-us/issue/ST-2250/socratictrademonet-escalated-2026-08-10-927am-ct-was-stopping-point): ESCALATED 2026-08-10 ~9:27am CT (was: stopping point ~6:15am): outage RECURRED from NON-ingest activity - 6 real fixes shipped tonigh
-- **ST** `Grok` [ST-2251](https://linear.app/simple-with-us/issue/ST-2251/socratictradegrok-default-light-theme-fleet-ruling-in-progress-2026-08): Default light theme (fleet ruling) — IN PROGRESS 2026-08-10 (branch grok/default-light-theme)
-- **ST** `Grok` [ST-2252](https://linear.app/simple-with-us/issue/ST-2252/socratictradegrok-default-light-theme-fleet-ruling-in-progress): Default light theme (fleet ruling) — IN PROGRESS
-- **UM** `Grok` [UM-1001](https://linear.app/simple-with-us/issue/UM-1001/usage-monitorgrok-openrouter-credit-probe-endpoint-dedicated): OpenRouter credit probe endpoint + dedicated UptimeRobot
