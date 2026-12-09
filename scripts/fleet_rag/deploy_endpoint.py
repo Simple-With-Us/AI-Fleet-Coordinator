@@ -22,7 +22,12 @@ Accepted key spellings in the inventory:
   urls:   recall_qdrant_url, qdrant_url, recall_tei_url, tei_url
 
 A labelled row counts only when its own label cell names the mesh host, so an
-unrelated row never stands in for it.  Every candidate for a value has to
+unrelated row never stands in for it, and only when the row can be attributed
+to this service: a file whose explicit host or URL keys name a host keeps only
+the labelled candidates that agree with it, and a file that names several
+labelled hosts with no explicit key to tie one of them to this service (a
+fleet-wide map) contributes no labelled candidate at all, because no one row
+of it can be told apart as this box's row.  Every candidate for a value has to
 agree: a second spelling of the key, a second inventory file, or a labelled row
 that disagrees is ambiguity, and the helper raises DeployEndpointError naming
 that value rather than picking one.  The two service URLs have to name the same
@@ -55,8 +60,8 @@ ENV_INVENTORY = "RECALL_DEPLOY_INVENTORY"
 
 # The operator's own inventory on that Mac: first a file they keep for this
 # service, then the private fleet inventory that carries the mesh host rows.
-# Only the first one that exists is read, so a later file never holds up a
-# target the earlier one already carries.
+# Every one that exists is read (see inventory_paths), and two files that
+# disagree are ambiguity rather than a choice.
 DEFAULT_INVENTORY_PATHS = (
     "~/apps/recall-deploy-inventory.json",
     "~/Code/Fleet-OPS/ATTACK-MAP.md",
@@ -212,6 +217,38 @@ def _labelled_row_hosts(line: str) -> list[str]:
     return hosts
 
 
+def _attributed_labelled_hosts(
+    values: Mapping[str, list[str]], labelled_hosts: Sequence[str]
+) -> list[str]:
+    """The labelled row hosts of one file that can be attributed to this service.
+
+    A labelled row names a mesh host but not whose host it is, so a row is a
+    candidate for the recall host only when the file ties it to this service.
+    When the file carries explicit host or URL keys, only the labelled hosts
+    that agree with the hosts those keys name are kept.  When it carries none,
+    the rows are kept only when they name a single distinct host: a file that
+    names several labelled hosts and nothing to tie one of them to this
+    service is a fleet-wide map, and no one row of it can be told apart as
+    this box's row, so it contributes no labelled candidate instead of a
+    false ambiguity between other boxes' hosts.
+    """
+    distinct = _distinct(list(labelled_hosts))
+    if not distinct:
+        return []
+    explicit: list[str] = []
+    for key in HOST_KEYS:
+        explicit.extend(values.get(key, []))
+    for key in QDRANT_URL_KEYS + TEI_URL_KEYS:
+        for value in values.get(key, []):
+            explicit.append(_host_of(value))
+    explicit_hosts = _distinct(explicit)
+    if explicit_hosts:
+        return [host for host in distinct if host in explicit_hosts]
+    if len(distinct) == 1:
+        return distinct
+    return []
+
+
 def load_inventory(path: Path) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     """Read one deployment inventory file.
 
@@ -253,7 +290,7 @@ def _read_inventory(path: Path) -> tuple[dict[str, list[str]], dict[str, list[st
         return _load_json_inventory(path, stripped)
 
     values: dict[str, list[str]] = {}
-    labelled: dict[str, list[str]] = {}
+    labelled_hosts: list[str] = []
     for line in text.splitlines():
         candidate = line.strip()
         if not candidate or candidate.startswith("#"):
@@ -263,9 +300,8 @@ def _read_inventory(path: Path) -> tuple[dict[str, list[str]], dict[str, list[st
             value = _clean(match.group(2))
             if value:
                 values.setdefault(match.group(1).lower(), []).append(value)
-        for host in _labelled_row_hosts(candidate):
-            labelled.setdefault(HOST_VALUE, []).append(host)
-    return values, labelled
+        labelled_hosts.extend(_labelled_row_hosts(candidate))
+    return values, {HOST_VALUE: _attributed_labelled_hosts(values, labelled_hosts)}
 
 
 def _load_json_inventory(
