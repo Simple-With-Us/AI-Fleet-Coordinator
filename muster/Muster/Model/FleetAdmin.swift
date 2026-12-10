@@ -385,9 +385,13 @@ final class FleetAdmin: ObservableObject {
             botfleetLocalVms = status.localVms
             botfleetRemoteVms = status.remoteVms ?? []
         case .noAnswer:
+            // A missed answer is not proof the server is gone:  this read waits only
+            // `statusTimeout` (3s) while the status route is documented as slow under
+            // load, so a slow server would otherwise lose both VM groups and their
+            // controls.  The VM lists are left as they stand here;  only
+            // `refreshBotFleetVms` clears them, and only on a confirmed unavailable
+            // or foreign service answer.
             blockingWorkSummary = nil
-            botfleetLocalVms = []
-            botfleetRemoteVms = []
         case .calledOff: break
         }
         self.states = snapshot.states
