@@ -11,13 +11,16 @@ import SwiftUI
 /// fault.  A report past forty-five minutes reads as unknown too:  its rows are old
 /// evidence,  not current health.
 ///
-/// The panel never runs the collector,  never pulls a report and never controls a VM:
-/// telemetry is read-only by the owner's call,  so there are no buttons that act.
+/// The panel never runs the collector or pulls fleet VM telemetry reports:
+/// doctor-pulled VM telemetry stays read-only, while BotFleet Server's managed
+/// Local and Remote / Cloud VMs are monitored and controlled through the
+/// loopback control API and server OpsControl (BF-2527, Dec 8 owner ruling).
 ///
 /// The copies are read again every minute and when the Mac wakes,  and each card works its
 /// age and verdict out again every thirty seconds,  so a card left open goes stale when its
 /// report does instead of keeping the answer it had when the panel opened.
 struct VirtualMachinesView: View {
+    @EnvironmentObject private var admin: FleetAdmin
     @EnvironmentObject private var watch: PlaceWatch
     @EnvironmentObject private var router: ServiceActionRouter
     @ObservedObject private var controller = OpsController.shared
@@ -27,6 +30,7 @@ struct VirtualMachinesView: View {
     @State private var readAt: Date?
     /// When the Mac last woke,  so a read from before the sleep is not shown as current.
     @State private var wokeAt: Date?
+    @State private var pendingStopTarget: (isRemote: Bool, title: String)?
 
     var body: some View {
         ScrollView {
@@ -34,6 +38,28 @@ struct VirtualMachinesView: View {
                 header
                 if let serverVm = watch.status?.botfleetVm {
                     serverBotFleetVmCard(serverVm)
+                }
+                if !admin.botfleetLocalVms.isEmpty {
+                    botfleetControlVmGroup(
+                        title: "BotFleet Local VM",
+                        vms: admin.botfleetLocalVms,
+                        isRemote: false
+                    )
+                }
+                if !admin.botfleetRemoteVms.isEmpty {
+                    botfleetControlVmGroup(
+                        title: "BotFleet Remote / Cloud VM",
+                        vms: admin.botfleetRemoteVms,
+                        isRemote: true
+                    )
+                }
+                if let message = admin.vmControlMessage {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if let error = admin.vmControlError {
+                    problemBox(error)
                 }
                 if loading && fleet == nil {
                     Text("Reading the VMs' reports\u{2026}")
@@ -63,6 +89,38 @@ struct VirtualMachinesView: View {
         .rereadsOnTickAndWake(onWake: { wokeAt = Date() }) {
             await load()
         }
+        .confirmationDialog(
+            "Stop \(pendingStopTarget?.title ?? "VMs")?",
+            isPresented: Binding(
+                get: { pendingStopTarget != nil },
+                set: { if !$0 { pendingStopTarget = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Stop", role: .destructive) {
+                guard let target = pendingStopTarget else { return }
+                pendingStopTarget = nil
+                Task {
+                    if target.isRemote {
+                        await admin.stopRemoteVMs()
+                    } else {
+                        await admin.stopLocalVMs()
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                pendingStopTarget = nil
+            }
+        } message: {
+            Text(vmStopConfirmationMessage)
+        }
+    }
+
+    private var vmStopConfirmationMessage: String {
+        if let blocking = admin.blockingWorkSummary, !blocking.isEmpty {
+            return "Active work in flight: \(blocking).\u{00A0} Stopping will terminate running sessions on the VM."
+        }
+        return "Any running bot sessions on this VM will stop.\u{00A0} Continue?"
     }
 
     private func serverBotFleetVmCard(_ vm: BotFleetVmStatus) -> some View {
@@ -104,6 +162,101 @@ struct VirtualMachinesView: View {
         }
         .padding(12)
         .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func botfleetControlVmGroup(title: String, vms: [LocalVM], isRemote: Bool) -> some View {
+        let shared = vms.first { $0.key == "shared" } ?? vms.first
+        let anyRunning = vms.contains(where: \.running)
+        let canStart = shared?.canStart == true
+        let canRestart = shared?.canRestart == true
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Text(title)
+                    .font(.headline)
+                Spacer(minLength: 0)
+                if admin.vmControlBusy {
+                    ProgressView().controlSize(.small)
+                }
+                Button("Start") {
+                    Task {
+                        if isRemote {
+                            await admin.startSharedRemoteVM()
+                        } else {
+                            await admin.startSharedLocalVM()
+                        }
+                    }
+                }
+                .disabled(!canStart || admin.vmControlBusy)
+                Button("Restart") {
+                    Task {
+                        if isRemote {
+                            await admin.restartSharedRemoteVM()
+                        } else {
+                            await admin.restartSharedLocalVM()
+                        }
+                    }
+                }
+                .disabled(!canRestart || admin.vmControlBusy)
+                Button("Stop…", role: .destructive) {
+                    pendingStopTarget = (isRemote: isRemote, title: title)
+                }
+                .disabled(!anyRunning || admin.vmControlBusy)
+            }
+            ForEach(vms) { vm in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 10) {
+                        Text(vm.name)
+                            .font(.subheadline.weight(.semibold))
+                        if let host = vm.host, !host.isEmpty {
+                            Text(host)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                        if let container = vm.containerName, !container.isEmpty {
+                            Text(container)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        FleetToolsStateBadge(state: controlVmCellState(vm), width: 92)
+                    }
+                    HStack(spacing: 12) {
+                        Text(vm.state ?? (vm.running ? "running" : "stopped"))
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        if let runtime = vm.runtime, !runtime.isEmpty {
+                            Text("runtime \(runtime)")
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                        if let desktopReady = vm.desktopReady {
+                            Text(desktopReady ? "desktop ready" : "desktop not ready")
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    if let problem = vm.problem, !problem.isEmpty {
+                        problemBox(problem)
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func controlVmCellState(_ vm: LocalVM) -> CellState {
+        if vm.running {
+            return (vm.ready == false) ? .drift : .passed
+        }
+        switch vm.state {
+        case "stopped", "created":
+            return .drift
+        case "missing", "not_configured":
+            return .missing
+        default:
+            return vm.problem == nil ? .unknown : .missing
+        }
     }
 
     // MARK: The header
@@ -478,5 +631,6 @@ struct VirtualMachinesView: View {
             }.value
             readAt = started
         } while ReadStamp.wokeDuringRead(started: started, wokeAt: wokeAt)
+        await admin.refreshBotFleetVms()
     }
 }

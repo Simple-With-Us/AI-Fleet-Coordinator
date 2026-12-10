@@ -224,6 +224,68 @@ final class ControlTests: XCTestCase {
         catch { XCTAssertEqual(error as? ControlAPIError, .invalidResponse) }
     }
 
+    func testStatusDecodesLocalAndRemoteVmsWithMetadata() async throws {
+        MockURLProtocol.failure = nil
+        MockURLProtocol.handler = { request in
+            if request.url!.path == "/api/health" { return (200, Data(#"{"app":"botfleet","pid":42,"ready":true}"#.utf8)) }
+            return (200, Data(#"{"activeBotCount":1,"persistOnExit":true,"localVms":[{"key":"shared","name":"Local VM","running":true,"state":"running","ready":true,"desktopReady":true,"containerName":"botfleet-local","runtime":"docker"}],"remoteVms":[{"key":"shared","name":"Remote VM (vps-eu)","running":false,"state":"stopped","ready":false,"desktopReady":false,"problem":"Start the Remote VM","containerName":"botfleet-vps","runtime":"docker","host":"vps-eu"}]}"#.utf8))
+        }
+        let status = try await ControlAPI(session: mockSession()).status()
+        XCTAssertEqual(status.localVms.count, 1)
+        XCTAssertEqual(status.localVms.first?.containerName, "botfleet-local")
+        XCTAssertEqual(status.localVms.first?.runtime, "docker")
+        XCTAssertEqual(status.localVms.first?.canStop, true)
+        XCTAssertEqual(status.remoteVms?.count, 1)
+        XCTAssertEqual(status.remoteVms?.first?.host, "vps-eu")
+        XCTAssertEqual(status.remoteVms?.first?.canStart, true)
+        XCTAssertEqual(status.remoteVms?.first?.canRestart, true)
+        XCTAssertEqual(status.remoteVms?.first?.canStop, false)
+    }
+
+    func testLocalAndRemoteVmLifecycleRoutesUseLoopbackWithoutCredentials() async throws {
+        MockURLProtocol.failure = nil
+        MockURLProtocol.handler = { request in
+            if request.url!.path == "/api/health" { return (200, Data(#"{"app":"botfleet","pid":42,"ready":true}"#.utf8)) }
+            return (200, Data(#"{"ok":true}"#.utf8))
+        }
+        let api = ControlAPI(session: mockSession())
+        try await api.startSharedLocalVM()
+        try await api.restartSharedLocalVM()
+        try await api.stopLocalVMs()
+        try await api.startSharedRemoteVM()
+        try await api.restartSharedRemoteVM()
+        try await api.stopRemoteVMs()
+
+        let postPaths = MockURLProtocol.requests
+            .filter { $0.httpMethod == "POST" }
+            .compactMap { $0.url?.path }
+        XCTAssertEqual(postPaths, [
+            "/api/system/control/vms/start",
+            "/api/system/control/vms/restart",
+            "/api/system/control/vms/stop",
+            "/api/system/control/remote-vms/start",
+            "/api/system/control/remote-vms/restart",
+            "/api/system/control/remote-vms/stop",
+        ])
+        for request in MockURLProtocol.requests {
+            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+            XCTAssertNil(request.value(forHTTPHeaderField: "x-botfleet-gate-token"))
+            XCTAssertEqual(request.url?.host, "127.0.0.1")
+            XCTAssertEqual(request.url?.scheme, "http")
+        }
+    }
+
+    func testRemoteHostRefusesVmLifecycleCallsBeforeSending() async {
+        MockURLProtocol.failure = nil
+        MockURLProtocol.handler = { _ in (200, Data(#"{"ok":true}"#.utf8)) }
+        let api = ControlAPI(session: mockSession(), baseURL: URL(string: "https://server.example.test:8799")!)
+        do { try await api.startSharedLocalVM(); XCTFail("Expected refusal") }
+        catch { XCTAssertEqual(error as? ControlAPIError, .invalidResponse) }
+        do { try await api.startSharedRemoteVM(); XCTFail("Expected refusal") }
+        catch { XCTAssertEqual(error as? ControlAPIError, .invalidResponse) }
+        XCTAssertTrue(MockURLProtocol.requests.isEmpty)
+    }
+
     func testStartupPolicyRequiresSupportedWrapperAndDoesNotStartWhenToggling() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }

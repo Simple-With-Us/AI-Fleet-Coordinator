@@ -73,10 +73,13 @@ private enum ServerProcessChange {
 
 /// What the server's own status said on one read.
 private enum ServerStatusRead {
-    /// It answered,  with the work in flight or nil when there is none.
-    case answered(String?)
+    /// It answered with its control status snapshot.
+    case answered(ControlStatus)
     /// It did not answer.
     case noAnswer
+    /// It failed with this control error.  `.unavailable` and `.foreignService`
+    /// confirm the server is gone or is not the server;  the rest are transient.
+    case failed(ControlAPIError)
     /// The read was called off,  which says nothing about the server.
     case calledOff
 }
@@ -118,6 +121,16 @@ final class FleetAdmin: ObservableObject {
     @Published private(set) var services: FleetServices?
     /// The service an action is running against,  so the menu can say that it is busy.
     @Published private(set) var busyServiceID: String?
+    /// The Local VMs reported by this Mac's BotFleet Server control route.
+    @Published private(set) var botfleetLocalVms: [LocalVM] = []
+    /// The Remote / Cloud VMs reported by this Mac's BotFleet Server control route.
+    @Published private(set) var botfleetRemoteVms: [LocalVM] = []
+    /// True while a Local or Remote VM lifecycle call is in flight.
+    @Published private(set) var vmControlBusy = false
+    /// Outcome note from the most recent VM lifecycle action.
+    @Published private(set) var vmControlMessage: String?
+    /// Error note from the most recent failed VM lifecycle action.
+    @Published private(set) var vmControlError: String?
     /// The last refusal,  in the owner's words.
     @Published private(set) var problem: String? {
         didSet { problemIsNotKnown = false }
@@ -178,6 +191,8 @@ final class FleetAdmin: ObservableObject {
     private let ownerStopStore: OwnerStopStoring?
     /// Which read may write the states.
     private let sequencer = FleetSnapshotSequencer()
+    /// Separate generation counter for VM status refreshes so they never invalidate `readFleet`.
+    private let vmSequencer = FleetSnapshotSequencer()
     /// Whether the server's own API answered.
     private var apiAvailable = false
     /// How many reads are in flight,  so an older read ending does not say none is.
@@ -340,11 +355,15 @@ final class FleetAdmin: ObservableObject {
             reading = readsInFlight > 0
         }
         let generation = sequencer.begin()
+        // The VM lists are shared with `refreshBotFleetVms`:  remember the VM
+        // generation as this read starts, so a VM refresh or action that begins
+        // while this read is in flight keeps ownership of them.
+        let vmGenerationAtReadStart = vmSequencer.currentGeneration()
         let statusRead = await readServerAPI()
         let apiAvailable: Bool
         switch statusRead {
         case .answered: apiAvailable = true
-        case .noAnswer: apiAvailable = false
+        case .noAnswer, .failed: apiAvailable = false
         case .calledOff: apiAvailable = self.apiAvailable
         }
         let control = self.control
@@ -368,8 +387,28 @@ final class FleetAdmin: ObservableObject {
         guard sequencer.isCurrent(generation) else { return }
         self.apiAvailable = apiAvailable
         switch statusRead {
-        case .answered(let work): blockingWorkSummary = work
-        case .noAnswer: blockingWorkSummary = nil
+        case .answered(let status):
+            blockingWorkSummary = status.blockingWorkSummary
+            // Only write the VM lists if no VM refresh or action began after
+            // this read started;  a fresher VM read owns them now.
+            if vmSequencer.isCurrent(vmGenerationAtReadStart) {
+                botfleetLocalVms = status.localVms
+                botfleetRemoteVms = status.remoteVms ?? []
+            }
+        case .failed(let error) where error == .unavailable || error == .foreignService:
+            // The server is confirmed gone, or what answers is not the server:
+            // the VM groups and their controls go with it, as in
+            // `refreshBotFleetVms`.
+            blockingWorkSummary = nil
+            botfleetLocalVms = []
+            botfleetRemoteVms = []
+        case .noAnswer, .failed:
+            // A missed or transiently failed answer is not proof the server is
+            // gone:  this read waits only `statusTimeout` (3s) while the status
+            // route is documented as slow under load, so a slow server would
+            // otherwise lose both VM groups and their controls.  The VM lists
+            // are left as they stand here.
+            blockingWorkSummary = nil
         case .calledOff: break
         }
         self.states = snapshot.states
@@ -383,13 +422,97 @@ final class FleetAdmin: ObservableObject {
     private func readServerAPI() async -> ServerStatusRead {
         do {
             let status = try await api.status(timeout: Self.statusTimeout)
-            return .answered(status.blockingWorkSummary)
+            return .answered(status)
         } catch is CancellationError {
             // A read that was called off says nothing about the server, so the
             // last answer stands.
             return .calledOff
+        } catch let error as ControlAPIError {
+            // The kind matters:  `.unavailable` and `.foreignService` confirm
+            // the server is gone, while the rest are transient.
+            return .failed(error)
         } catch {
             return .noAnswer
+        }
+    }
+
+    /// Refreshes BotFleet's managed Local and Remote / Cloud VM snapshots on demand.
+    func refreshBotFleetVms() async {
+        let generation = vmSequencer.begin()
+        do {
+            let status = try await api.status(timeout: ControlAPI.statusTimeout)
+            guard vmSequencer.isCurrent(generation) else { return }
+            blockingWorkSummary = status.blockingWorkSummary
+            botfleetLocalVms = status.localVms
+            botfleetRemoteVms = status.remoteVms ?? []
+            vmControlError = nil
+        } catch is CancellationError {
+            return
+        } catch let apiError as ControlAPIError where apiError == .unavailable || apiError == .foreignService {
+            guard vmSequencer.isCurrent(generation) else { return }
+            botfleetLocalVms = []
+            botfleetRemoteVms = []
+            vmControlError = apiError.localizedDescription
+        } catch {
+            guard vmSequencer.isCurrent(generation) else { return }
+            // Keep the last known VM lists on transient failures so controls remain visible for retry.
+            vmControlError = error.localizedDescription
+        }
+    }
+
+    func startSharedLocalVM() async {
+        await runVMAction(successMessage: "Started the Local VM.") {
+            try await self.api.startSharedLocalVM()
+        }
+    }
+
+    func restartSharedLocalVM() async {
+        await runVMAction(successMessage: "Restarted the Local VM.") {
+            try await self.api.restartSharedLocalVM()
+        }
+    }
+
+    func stopLocalVMs() async {
+        await runVMAction(successMessage: "Stopped the Local VMs.") {
+            try await self.api.stopLocalVMs()
+        }
+    }
+
+    func startSharedRemoteVM() async {
+        await runVMAction(successMessage: "Started the Remote / Cloud VM.") {
+            try await self.api.startSharedRemoteVM()
+        }
+    }
+
+    func restartSharedRemoteVM() async {
+        await runVMAction(successMessage: "Restarted the Remote / Cloud VM.") {
+            try await self.api.restartSharedRemoteVM()
+        }
+    }
+
+    func stopRemoteVMs() async {
+        await runVMAction(successMessage: "Stopped the Remote / Cloud VMs.") {
+            try await self.api.stopRemoteVMs()
+        }
+    }
+
+    private func runVMAction(successMessage: String, operation: @escaping () async throws -> Void) async {
+        guard !vmControlBusy else { return }
+        vmControlBusy = true
+        vmControlError = nil
+        vmControlMessage = nil
+        defer { vmControlBusy = false }
+        var actionError: String?
+        do {
+            try await operation()
+            vmControlMessage = successMessage
+        } catch {
+            actionError = error.localizedDescription
+            vmControlError = actionError
+        }
+        await refreshBotFleetVms()
+        if let actionError {
+            vmControlError = actionError
         }
     }
 
@@ -701,11 +824,12 @@ final class FleetAdmin: ObservableObject {
                                           startupPolicySupported: startupPolicySupported)
         guard serviceID == FleetServiceRegistry.server.id else { return body }
         switch await readServerAPI() {
-        case .answered(.some(let work)):
-            return "\(body)\n\nChecked just now:  \(work) in flight."
-        case .answered(.none):
+        case .answered(let status):
+            if let work = status.blockingWorkSummary {
+                return "\(body)\n\nChecked just now:  \(work) in flight."
+            }
             return "\(body)\n\nChecked just now:  nothing is in flight."
-        case .noAnswer, .calledOff:
+        case .noAnswer, .calledOff, .failed:
             return "\(body)\n\nCould not check what is in flight."
         }
     }
@@ -717,7 +841,8 @@ final class FleetAdmin: ObservableObject {
     /// a server that does not answer is one a restart is there to repair.
     func restartWarning(for serviceID: String) async -> String? {
         guard serviceID == FleetServiceRegistry.server.id else { return nil }
-        guard case .answered(.some(let work)) = await readServerAPI() else { return nil }
+        guard case .answered(let status) = await readServerAPI(),
+              let work = status.blockingWorkSummary else { return nil }
         return FleetServices.restartBody(work: work)
     }
 
