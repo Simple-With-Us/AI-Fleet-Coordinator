@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-10 05:53 CST · timezone America/Chicago_
+_Generated 2026-12-10 07:30 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,17 +11,31 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-10
 
-*7 PRs merged · 15 issues opened · 0 issues closed*
+*10 PRs merged · 15 issues opened · 8 issues closed*
 
 ### Merged PRs
 
 - **AFC** `Antigravity` [#2965](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2965): Fix Muster test compile errors and wake/status fixtures _(by jaywedgeworth22)_
 - **AFC** [#2967](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2967): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Antigravity` [#2968](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2968): Apps & Work: show Server lanes alongside Mac lanes _(by jaywedgeworth22)_
+- **AFC** [#2969](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2969): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2392](https://github.com/Simple-With-Us/BotFleet/pull/2392): BF-2444 / BF-2726: make Steer the default for busy sends across Server, Web, Mac, and iOS; unlock iOS viewed-thread composer _(by jaywedgeworth22)_
+- **BF** [#2406](https://github.com/Simple-With-Us/BotFleet/pull/2406): [ROB] Thread View Facts and Model Control, Composer Return Setting, Bot List Order (BF-2774 to BF-2780) _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3229](https://github.com/Simple-With-Us/Congress.Trade/pull/3229): House scan grid reader: detect and correct 90/180/270 page rotation before OCR _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3232](https://github.com/Simple-With-Us/Congress.Trade/pull/3232): Retention sweep keeps filings with trades or manual publishes; filer-set admin route _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3233](https://github.com/Simple-With-Us/Congress.Trade/pull/3233): Scan-reader stall alert: real last-activity signal and stuck doc ids _(by jaywedgeworth22)_
 - **ST** `Claude` `Gemini` [#5583](https://github.com/Simple-With-Us/Socratic-Trade/pull/5583): ST-4711: estimate — 4 Carbon at its Standard tier and drop the lower-cost claim _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **AFC** `Antigravity` [AFC-979](https://linear.app/simple-with-us/issue/AFC-979/muster-apps-and-work-show-server-lanes-alongside-mac-lanes): Muster Apps & Work: show Server lanes alongside Mac lanes
+- **BF** `Muse Assist` [BF-2774](https://linear.app/simple-with-us/issue/BF-2774/thread-view-model-and-details-layout-use-the-dead-space-compact-stats): Thread view model and details layout: use the dead space, compact stats, no expandable details
+- **BF** `Muse Assist` [BF-2775](https://linear.app/simple-with-us/issue/BF-2775/change-the-model-from-where-the-model-is-shown-in-the-thread-view): Change the model from where the model is shown in the thread view
+- **BF** `Muse Assist` [BF-2776](https://linear.app/simple-with-us/issue/BF-2776/settings-option-for-enter-to-send-in-the-composer): Settings option for Enter-to-send in the composer
+- **BF** `Muse Assist` [BF-2777](https://linear.app/simple-with-us/issue/BF-2777/settings-copy-allow-ios-remote-desktop-launch-and-cant-connect-to): Settings copy: 'Allow iOS Remote Desktop Launch' and 'can't connect to server' are unclear
+- **BF** `Muse Assist` [BF-2778](https://linear.app/simple-with-us/issue/BF-2778/settings-mac-resources-panel-says-cant-load-while-fleet-server): Settings: Mac resources panel says 'can't load' while Fleet server resources load fine
+- **BF** `Muse Assist` [BF-2779](https://linear.app/simple-with-us/issue/BF-2779/settings-option-for-bot-list-order-manual-drag-or-most-recent-message): Settings option for bot list order: manual drag, or most recent message
+- **BF** `Muse Assist` [BF-2780](https://linear.app/simple-with-us/issue/BF-2780/channelsgroups-list-is-drag-reorderable-into-any-order): Channels/groups list is drag-reorderable into any order
 
 ### Issues opened
 
