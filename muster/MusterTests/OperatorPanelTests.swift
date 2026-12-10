@@ -1007,11 +1007,12 @@ final class OperatorPanelStoreTests: XCTestCase {
         }
         """
         let doc = try JSONDecoder().decode(OperatorWakesDocument.self, from: Data(wakesJSON.utf8))
-        let table = OperatorPanelPresentation.wakesTable(.read(doc), now: now)
+        let allTable = OperatorPanelPresentation.wakesTable(doc, now: now)
+        XCTAssertEqual(allTable.rows.count, 2)
         XCTAssertEqual(OperatorWakeFilter.problems.label, "Attention")
-        let attentionRows = table.rows.filter { OperatorWakeFilter.problems.includes($0) }
-        XCTAssertEqual(attentionRows.count, 1)
-        XCTAssertEqual(attentionRows.first?.state.tone, .bad)
+        let attentionTable = OperatorPanelPresentation.wakesTable(doc, now: now, filter: .problems)
+        XCTAssertEqual(attentionTable.rows.count, 1)
+        XCTAssertEqual(attentionTable.rows.first?.state.tone, .bad)
     }
 }
 
