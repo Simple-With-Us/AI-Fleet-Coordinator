@@ -283,6 +283,9 @@ MAX_REMOTE_BYTES = 2 * 1024 * 1024
 SERVER_STATUS_RELATIVE = ".local/state/fleet-tools/server-status.json"  # under HOME, both hosts
 SERVER_STATUS_TOOL = "fleet-server-status"
 MAX_SERVER_STATUS_BYTES = 512 * 1024
+SERVER_LANES_RELATIVE = ".local/state/fleet-tools/server-lanes.json"  # under HOME, both hosts
+SERVER_LANES_TOOL = "fleet-server-lanes"
+MAX_SERVER_LANES_BYTES = 512 * 1024
 # The optional VM pull (AFC-597):  each configured VM answers a forced-command key with
 # `fleet-vm-status.py --json`, and the report lands beside the server's, one file per label.
 VM_HOSTS_RELATIVE = ".config/fleet-tools/vm-hosts.json"  # under HOME
@@ -3658,6 +3661,43 @@ def keep_server_status(server: dict | None, path: Path | None = None) -> bool:
     return True
 
 
+def server_lanes_valid(lanes) -> bool:
+    """A server lanes report the Mac may keep:  a JSON object from fleet-server-lanes,
+    within size, depth and node bounds.  Anything else is dropped, never written."""
+    if not isinstance(lanes, dict) or lanes.get("tool") != SERVER_LANES_TOOL:
+        return False
+    if lanes.get("schemaVersion") != 1:
+        return False
+    if not json_within_limits(lanes, max_nodes=MAX_REMOTE_NODES // 2):
+        return False
+    try:
+        size = len(json.dumps(lanes, indent=2).encode("utf-8"))
+    except (TypeError, ValueError, RecursionError):
+        return False
+    return size <= MAX_SERVER_LANES_BYTES
+
+
+def read_server_lanes(path: Path | None = None) -> dict | None:
+    """The server lanes report on this host, or None when absent, too big or invalid."""
+    lanes = read_json_file(path or (HOME / SERVER_LANES_RELATIVE), MAX_SERVER_LANES_BYTES)
+    return lanes if server_lanes_valid(lanes) else None
+
+
+def keep_server_lanes(server: dict | None, path: Path | None = None) -> bool:
+    """Take `serverLanes` out of the server's half and write it, when valid, 0600 and
+    atomically to ~/.local/state/fleet-tools/server-lanes.json."""
+    if not isinstance(server, dict) or "serverLanes" not in server:
+        return False
+    lanes = server.pop("serverLanes")
+    if not server.get("reachable") or not server_lanes_valid(lanes):
+        return False
+    try:
+        write_report(path or (HOME / SERVER_LANES_RELATIVE), lanes)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
 def vm_status_valid(status) -> bool:
     """A VM status the Mac may keep:  a JSON object from fleet-vm-status at the schema
     version this doctor reads, within the depth and node bounds.  Anything else is
@@ -4214,8 +4254,10 @@ def run(
         # report, and only the Mac, writing a report file, keeps a copy.
         if host == "mac" and report_path:
             keep_server_status(server)
+            keep_server_lanes(server)
         else:
             server.pop("serverStatus", None)
+            server.pop("serverLanes", None)
     elif host == "mac" and args.write:
         server = unreachable_server(f"{NO_ROUTE} (no --remote given)")
     vms = pull_vms(runner=runner) if args.vms else []
@@ -4240,6 +4282,9 @@ def run(
             status = read_server_status()
             if status is not None:
                 doc["serverStatus"] = status
+            lanes = read_server_lanes()
+            if lanes is not None:
+                doc["serverLanes"] = lanes
             if scan:
                 doc["appProcesses"] = scan.scan_host("server", runner=runner, home=HOME)
         print(json.dumps(doc, indent=2))

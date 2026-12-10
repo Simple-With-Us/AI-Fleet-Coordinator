@@ -321,9 +321,36 @@ struct FleetView: View {
             : "Not known:  \(section.reason)"
         return Section {
             if !collapsed.contains(.lanes) {
+                HStack(spacing: 8) {
+                    Text("Host")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Picker("Host", selection: $filter.host) {
+                        ForEach(FleetHostFilter.allCases) { choice in
+                            Text(choice.rawValue).tag(choice)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    Spacer()
+                }
+                if case .unavailable(let why) = envelope.serverLanesStatus {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                        Text("Server lanes unavailable: \(why)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 emptyRow(FleetSectionEmpty.state(
                     total: section.items.count, shown: rows.count, isKnown: section.isKnown,
-                    reason: section.reason, noneText: "No lanes \(envelope.host?.inProse ?? "on this machine")."
+                    reason: section.reason,
+                    noneText: filter.host == .server
+                        ? "No lanes on the server."
+                        : "No lanes \(envelope.host?.inProse ?? "on this machine")."
                 ))
                 ForEach(FleetLaneGroup.groups(rows)) { group in
                     laneGroupRow(group)
@@ -564,6 +591,9 @@ struct FleetView: View {
     private func laneRow(_ lane: FleetViewEnvelope.Lane, host: FleetHost?) -> some View {
         HStack(spacing: 10) {
             seatBadge(lane.seat)
+            if let host {
+                hostBadge(host)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(lane.lane).font(.body.weight(.medium))
                 Text(lane.branchText).font(.caption).foregroundStyle(.secondary)
@@ -594,6 +624,17 @@ struct FleetView: View {
                 Button("Copy Branch") { copy(lane.branch) }
             }
         }
+    }
+
+    private func hostBadge(_ host: FleetHost) -> some View {
+        let tint: Color = host == .server ? .purple : .blue
+        return Text(FleetWords.machine(host))
+            .font(.system(size: 10, weight: .medium))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(tint.opacity(0.12), in: Capsule())
+            .foregroundStyle(tint)
+            .accessibilityLabel("Host \(FleetWords.machine(host))")
     }
 
     // MARK: Pieces

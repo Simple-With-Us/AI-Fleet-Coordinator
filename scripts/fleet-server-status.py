@@ -2977,6 +2977,17 @@ def main(argv=None, run_command=run, proc=Path("/proc")):
         return 0
 
     write_report(output, document)
+    try:
+        import fleet_server_lanes
+
+        lanes_output = Path(args.home) / fleet_server_lanes.REPORT_RELATIVE
+        lanes_doc = fleet_server_lanes.collect_server_lanes(
+            home=Path(args.home),
+            code_root=args.code_root,
+        )
+        fleet_server_lanes.write_report(lanes_output, lanes_doc)
+    except Exception as exc:
+        print("fleet-server-lanes warning: %s" % exc, file=sys.stderr)
     print(
         "wrote %s  (%d resources, %d processes, %d of %d config files)"
         % (
