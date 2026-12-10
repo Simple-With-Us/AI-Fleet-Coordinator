@@ -38,6 +38,10 @@ REQUIRE_ISSUE_RE = re.compile(
 )
 MAX_BODY = 64 * 1024
 TIMEOUT = 15
+#: A review alert with no Zulip message (AFC-976):  the alert's kind (the router's
+#: REVIEW_ALERT_KINDS decides which are known) and the PR head it was seen at.
+ALERT_KIND_RE = re.compile(r"^[a-z][a-z_]{1,39}$")
+HEAD_RE = re.compile(r"^[0-9a-f]{40}$")
 
 # Reasons the router answers when a required-session wake cannot pick its
 # chat.  Any other pick reason for such a wake means the router does not
@@ -138,9 +142,19 @@ class WakeClient:
         *,
         message_id: int = 0,
         source_event=None,
+        alert_kind: str = "",
+        alert_head: str = "",
+        alert_older_head: bool = False,
     ) -> dict:
-        """One alert wake for exactly the claimed origin session.  The excerpt
-        deliberately carries no session-shaped token:  fragment picking stays
+        """One alert wake for exactly the claimed origin session.
+
+        With `message_id` 0 the wake has no Zulip message (AFC-976):  `alert_kind` (and
+        `alert_head` when known, and `alert_older_head` when the alert was seen at an older
+        head than the pull request's current one) let the router build the chat's prompt
+        itself, so the chat reads the pull request through its relay tools instead of a
+        Zulip post.
+
+        The excerpt deliberately carries no session-shaped token:  fragment picking stays
         out of this path.  Session id, letter AND generation are all required
         (the host router auth overlay rejects the reserved ra- namespace
         without a positive generation), and require_pr pins the wake to the
@@ -158,6 +172,16 @@ class WakeClient:
             raise WakeError("require_pr is not a repo#number shape")
         if type(message_id) is not int or not 0 <= message_id <= 2**63 - 1:
             raise WakeError("bad message_id")
+        if alert_kind and not ALERT_KIND_RE.fullmatch(alert_kind):
+            raise WakeError("bad alert_kind")
+        if alert_head and not HEAD_RE.fullmatch(alert_head):
+            raise WakeError("bad alert_head")
+        if type(alert_older_head) is not bool or (alert_older_head and not alert_kind):
+            raise WakeError("bad alert_older_head")
+        if message_id == 0 and not alert_kind:
+            # Nothing to point the chat at:  neither a Zulip message nor an alert the router
+            # can describe.  The router refuses this too;  fail here first.
+            raise WakeError("a wake without a message needs alert_kind")
         payload = {
             "contract": CONTRACT,
             "message_id": message_id,
@@ -174,6 +198,12 @@ class WakeClient:
             "sender_full_name": "review-alerts",
             "dm": False,
         }
+        if alert_kind:
+            payload["alert_kind"] = alert_kind
+            if alert_head:
+                payload["alert_head"] = alert_head
+            if alert_older_head:
+                payload["alert_older_head"] = True
         if source_event is not None:
             payload["source_event"] = source_event
         status, answer = self._call("POST", "/wake/%s" % seat, payload)

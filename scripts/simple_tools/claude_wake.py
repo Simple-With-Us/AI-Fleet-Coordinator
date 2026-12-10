@@ -218,6 +218,8 @@ TARGET_FIELDS = frozenset(WR.Target.__dataclass_fields__)
 #: anything is sent, and an older receiver refuses a wake key it does not know.  `sender_letter`
 #: keeps the sending chat out of the pick (AFC-949).
 ROUTER_ONLY_FIELDS = ("sender_letter",)
+#: Wake fields `_envelope` sends only when set:  the review-alert fields (AFC-976).
+WIRE_IF_SET_FIELDS = WR.ALERT_WAKE_FIELDS
 BYPASS_NOTE = "receiver-bypasses-prompts-inbound-default-may-hold"
 
 DEFAULTS: dict[str, Any] = {
@@ -378,6 +380,10 @@ def exclude_non_interactive(
 
 
 def wake_text(wake: WR.Wake) -> str:
+    # A review alert with no Zulip message (AFC-976):  the router's own text, no Zulip pointer.
+    direct = WR.direct_text(wake)
+    if direct:
+        return "[CLAUDE wake] " + direct
     fields = {
         "sender": wake.sender,
         "channel": wake.channel,
@@ -642,6 +648,11 @@ def _envelope(platform: str, target: WR.Target, wake: WR.Wake) -> dict[str, Any]
     # no contract, so leave it out. Never hide a nonempty constraint from one.
     if wire_wake.get("require_issue") == "":
         wire_wake.pop("require_issue", None)
+    # The same for the review-alert fields (AFC-976):  empty on every wake but a review alert
+    # with no Zulip message, so an older receiver never sees them on an ordinary wake.
+    for name in WIRE_IF_SET_FIELDS:
+        if not wire_wake.get(name):
+            wire_wake.pop(name, None)
     for name in ROUTER_ONLY_FIELDS:
         wire_wake.pop(name, None)
     return {
@@ -945,6 +956,9 @@ def _wake_from(data: Mapping[str, Any]) -> WR.Wake:
         reason=_short(data.get("reason")),
         # It goes into the prompt outside the data fence, so only the router's own sentences.
         link_note=note if WR.link_note_ok(note := data.get("link_note")) else "",
+        # A review alert with no Zulip message (AFC-976):  kept only when the wire says the
+        # review service's own scope sent it, and validated again on this side.
+        **WR.wire_alert_fields(data),
     )
 
 

@@ -605,6 +605,10 @@ def _run_child(
 
 def wake_text(wake: WR.Wake) -> str:
     """Format the wake prompt without quoting the Zulip message body."""
+    # A review alert with no Zulip message (AFC-976):  the router's own text, no Zulip pointer.
+    direct = WR.direct_text(wake)
+    if direct:
+        return "[OpenCode wake] " + direct
     fields = {
         "channel": wake.channel,
         "dm": wake.dm,
@@ -1147,6 +1151,9 @@ def _wake_from(data: Mapping[str, Any]) -> WR.Wake:
         # are allowed there.
         link_note=link_note if WR.link_note_ok(link_note) else "",
         linked_by=_text(data, "linked_by"),
+        # A review alert with no Zulip message (AFC-976):  kept only when the wire says the
+        # review service's own scope sent it, and validated again on this side.
+        **WR.wire_alert_fields(data),
     )
 
 

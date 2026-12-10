@@ -906,6 +906,10 @@ def _run_child(
 
 def wake_text(wake: WR.Wake) -> str:
     """Format the wake prompt without quoting the Zulip message body."""
+    # A review alert with no Zulip message (AFC-976):  the router's own text, no Zulip pointer.
+    direct = WR.direct_text(wake)
+    if direct:
+        return "[MiniMax wake] " + direct
     fields = {
         "channel": wake.channel,
         "dm": wake.dm,
@@ -1058,6 +1062,12 @@ def _carries_both(content: str, wake: WR.Wake) -> bool:
     substring would turn an unrelated turn into evidence of a delivery."""
     wake_id = str(wake.wake_id or "")
     message_id = str(wake.message_id or "")
+    if wake_id and WR.direct_text(wake):
+        # A review alert with no Zulip message (AFC-976):  its second identity is the pull
+        # request the router's text names, in place of a message id.
+        return _has_token(content, wake_id, "[0-9A-Za-z-]") and _has_token(
+            content, wake.require_pr, "[0-9A-Za-z#/._-]"
+        )
     if not wake_id or not message_id:
         return False
     if not _has_token(content, wake_id, "[0-9A-Za-z-]"):
@@ -1444,6 +1454,9 @@ def _wake_from(data: Mapping[str, Any]) -> WR.Wake:
         # sentences are allowed there.
         link_note=link_note if WR.link_note_ok(link_note) else "",
         linked_by=_text(data, "linked_by"),
+        # A review alert with no Zulip message (AFC-976):  kept only when the wire says the
+        # review service's own scope sent it, and validated again on this side.
+        **WR.wire_alert_fields(data),
     )
 
 

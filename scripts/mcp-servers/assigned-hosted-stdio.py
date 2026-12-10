@@ -15,53 +15,205 @@ import urllib.error
 import urllib.request
 
 
-def native_origin_claims(env, identity, meta=None):
-    """Same-seat claims from runtime-owned per-call context and a private local note.
+#: Where each lettered platform's runtime says which chat is calling (AFC-976).  One row per
+#: identity, data only:  (registry platform, source mechanism, source detail).  The mechanisms:
+#:   "meta-thread-id"         per-call `_meta` threadId (and x-codex-turn-metadata.thread_id);
+#:   "meta-native-origin-v1"  per-call `_meta` com.simplewithus/native-origin/1 (the platform field
+#:                            must be the row's platform);
+#:   "parent-session-record"  the live session record the agent runtime keeps for the process that
+#:                            started this transport:  detail is (folder under HOME, session-id
+#:                            pattern).  The record of the nearest ancestor (the parent itself on a
+#:                            host with no /proc) must be a whole, owned <pid>.json whose `pid` is
+#:                            that ancestor and, where /proc exists, whose `procStart` is that
+#:                            process's start time, so a reused pid never counts.  The record is
+#:                            read on every call, so it names the chat the process holds NOW:  the
+#:                            same join claude_wake uses to find the chat a wake goes to.
+#: A claim never comes from tool arguments:  Adapter.call drops every caller-sent origin_* first.
+#: The trust is same-seat attestation, no more:  a forged argument, a forged environment
+#: variable or a stale startup id never counts, but any process running as this OS user can
+#: write that user's session records, so the claim says which chat of this seat called, not
+#: that no code running as the seat could have lied.  The registry binding and the protected
+#: creation receipt stay the checks that authorize an alert.
+ORIGIN_SOURCES = {
+    "CODEX": ("codex", "meta-thread-id", None),
+    "MM": ("minimax", "meta-native-origin-v1", None),
+    "CLAUDE": (
+        "claude",
+        "parent-session-record",
+        (".claude/sessions", r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"),
+    ),
+}
 
-    No startup-session fallback, registry call, signing key or post-open mutation.
-    Operator independently binds the protected relay receipt before effects.
-    """
+#: Where a process's start time is read (field 22 of /proc/<pid>/stat), and how far up the process
+#: tree the session record is looked for.  Module values so tests can point them at a fixture.
+PROC_ROOT = "/proc"
+RECORD_MAX_HOPS = 4
+RECORD_MAX_BYTES = 1024 * 1024
+_getppid = os.getppid
+
+
+def _meta_thread_id_session(meta):
     if not isinstance(meta, dict):
+        return None
+    candidates = []
+    if "threadId" in meta:
+        candidates.append(meta["threadId"])
+    turn = meta.get("x-codex-turn-metadata")
+    if isinstance(turn, dict) and "thread_id" in turn:
+        candidates.append(turn["thread_id"])
+    if not candidates or any(not isinstance(x, str) for x in candidates):
+        return None
+    sid = candidates[0]
+    if any(x != sid for x in candidates):
+        return None
+    if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", sid):
+        return None
+    return sid
+
+
+def _meta_native_origin_session(meta, platform):
+    if not isinstance(meta, dict):
+        return None
+    context = meta.get("com.simplewithus/native-origin/1")
+    if (
+        not isinstance(context, dict)
+        or set(context) != {"version", "platform", "session_id", "turn_id", "tool_call_id"}
+        or type(context.get("version")) is not int
+        or context["version"] != 1
+        or context.get("platform") != platform
+        or not isinstance(context.get("session_id"), str)
+        or not re.fullmatch(r"mvs_[0-9a-f]{32}", context["session_id"])
+        or any(
+            not isinstance(context.get(name), str)
+            or not context[name].strip()
+            or len(context[name]) > 256
+            for name in ("turn_id", "tool_call_id")
+        )
+        or "threadId" in meta
+        or "x-codex-turn-metadata" in meta
+    ):
+        return None
+    return context["session_id"]
+
+
+def _proc_stat_fields(pid):
+    """The fields after the command name in /proc/<pid>/stat (index 1 is the parent pid, index 19
+    the start time), or None on a host with no /proc or for a process that is gone."""
+    try:
+        with open("%s/%d/stat" % (PROC_ROOT, pid), encoding="utf-8", errors="replace") as fh:
+            fields = fh.read().rsplit(")", 1)[1].split()
+    except (OSError, IndexError):
+        return None
+    return fields if len(fields) > 19 else None
+
+
+def _session_record(home, folder, pid):
+    """The runtime's own live record for process `pid`, or None.  Only `<pid>.json` is opened,
+    through owned, not group- or world-writable folders without following a link."""
+    fd = None
+    try:
+        fd = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        for part in folder.split("/"):
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = child
+            info = os.fstat(fd)
+            if info.st_uid != os.geteuid() or info.st_mode & 0o022:
+                return None
+        record_fd = os.open(
+            "%d.json" % pid, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd
+        )
+        try:
+            info = os.fstat(record_fd)
+            # The runtime writes its records 0664 inside its own 0700 folder:  the folder checks
+            # above are what keep other users out, so the file's own mode is not checked.
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid():
+                return None
+            raw = os.read(record_fd, RECORD_MAX_BYTES + 1)
+        finally:
+            os.close(record_fd)
+        if len(raw) > RECORD_MAX_BYTES:
+            return None
+        data = json.loads(raw)
+    except (OSError, ValueError, TypeError, RecursionError):
+        return None
+    finally:
+        if fd is not None:
+            os.close(fd)
+    if not isinstance(data, dict) or data.get("pid") != pid:
+        return None
+    fields = _proc_stat_fields(pid)
+    if fields is not None and str(data.get("procStart")) != fields[19]:
+        return None  # a record left by an earlier process that had this pid
+    return data
+
+
+def _parent_record_session(env, detail, meta):
+    """The session id in the live record of the nearest ancestor that has one (AFC-976).
+
+    Starting at this transport's parent, each process's record is tried;  where /proc exists the
+    walk goes up at most RECORD_MAX_HOPS parents, and on a host without it (the Mac) only the
+    parent itself counts.  Same-seat attestation:  a process of the same user could plant a
+    record, as it could plant the letter note, but a tool argument or an environment value the
+    model sets never can.  A transport started by a chat's own shell finds that chat's record, so
+    it can only ever claim the chat it runs in."""
+    folder, pattern = detail
+    # Another platform's per-call context on this call means the call is not this runtime's:
+    # never mix the two sources.
+    if isinstance(meta, dict) and any(key in meta for key in KNOWN_META_KEYS):
+        return None
+    home = env.get("HOME", "")
+    if not os.path.isabs(home):
+        return None
+    pid = _getppid()
+    for _ in range(RECORD_MAX_HOPS):
+        if type(pid) is not int or pid <= 1:
+            return None
+        record = _session_record(home, folder, pid)
+        if record is not None:
+            sid = record.get("sessionId")
+            return sid if isinstance(sid, str) and re.fullmatch(pattern, sid) else None
+        fields = _proc_stat_fields(pid)
+        if fields is None:
+            return None  # no /proc:  only the parent itself may hold the record
+        try:
+            pid = int(fields[1])
+        except ValueError:
+            return None
+    return None
+
+
+def native_origin_claims(env, identity, meta=None):
+    """Same-seat claims from runtime-owned context and a private local note.
+
+    The runtime-owned context is the identity's ORIGIN_SOURCES row:  per-call `_meta` for CODEX
+    and MM, or the live session record of the agent process this transport runs under (CLAUDE).
+    Never a tool argument and never an environment value:  no startup-session fallback, so a
+    session id fixed when the transport started is never used.  No registry call, signing key or
+    post-open mutation.  Operator independently binds the protected relay receipt before effects.
+    """
+    row = ORIGIN_SOURCES.get(identity)
+    if row is None:
         return {}
-    if identity == "CODEX":
-        platform = "codex"
-        candidates = []
-        if "threadId" in meta:
-            candidates.append(meta["threadId"])
-        turn = meta.get("x-codex-turn-metadata")
-        if isinstance(turn, dict) and "thread_id" in turn:
-            candidates.append(turn["thread_id"])
-        if not candidates or any(not isinstance(x, str) for x in candidates):
-            return {}
-        sid = candidates[0]
-        if any(x != sid for x in candidates):
-            return {}
-        if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", sid):
-            return {}
-    elif identity == "MM":
-        platform = "minimax"
-        context = meta.get("com.simplewithus/native-origin/1")
-        if (
-            not isinstance(context, dict)
-            or set(context) != {"version", "platform", "session_id", "turn_id", "tool_call_id"}
-            or type(context.get("version")) is not int
-            or context["version"] != 1
-            or context.get("platform") != platform
-            or not isinstance(context.get("session_id"), str)
-            or not re.fullmatch(r"mvs_[0-9a-f]{32}", context["session_id"])
-            or any(
-                not isinstance(context.get(name), str)
-                or not context[name].strip()
-                or len(context[name]) > 256
-                for name in ("turn_id", "tool_call_id")
-            )
-            or "threadId" in meta
-            or "x-codex-turn-metadata" in meta
-        ):
-            return {}
-        sid = context["session_id"]
+    platform, kind, detail = row
+    if kind == "meta-thread-id":
+        sid = _meta_thread_id_session(meta)
+    elif kind == "meta-native-origin-v1":
+        sid = _meta_native_origin_session(meta, platform)
+    elif kind == "parent-session-record":
+        sid = _parent_record_session(env, detail, meta)
     else:
+        sid = None
+    if not sid:
         return {}
+    return _note_claims(env, identity, platform, sid, live_end=kind == "parent-session-record")
+
+
+def _note_claims(env, identity, platform, sid, live_end=False):
+    """The letter and generation the private letter note of this exact chat holds.
+
+    With `live_end` (a record-read source) a note whose chat ended at or after its last start or
+    touch is refused:  the process still names a chat the hooks saw end, so the record is stale."""
     home = env.get("HOME", "")
     if not os.path.isabs(home):
         return {}
@@ -100,6 +252,16 @@ def native_origin_claims(env, identity, meta=None):
             or note["generation"] < 1
         ):
             return {}
+        ended = note.get("ended")
+        if live_end and ended is not None:
+            at = ended.get("at") if isinstance(ended, dict) else None
+            touched = note.get("touched_at", 0)
+            if (
+                type(at) not in (int, float)
+                or type(touched) not in (int, float)
+                or at >= touched
+            ):
+                return {}
         return {
             "origin_session_claim": sid,
             "origin_letter_claim": note["label"],

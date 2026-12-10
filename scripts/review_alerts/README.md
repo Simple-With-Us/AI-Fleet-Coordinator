@@ -1,0 +1,30 @@
+# Review Alerts
+
+The review-alert service watches the pull requests a chat opened and wakes that chat when a review, a finding, a check or a merge block needs it.  It runs inside the Operator listener on the server (`operator_loop.py`).
+
+## RA_ZULIP_FALLBACK (AFC-976)
+
+Owner ruling, December 10, 2026:  review alerts wake the exact chat that opened the pull request the way a mention wake does, with no Zulip post.  `RA_ZULIP_FALLBACK` (Infisical, read through the RA config loader) picks the route:
+
+- On (the default, and any of `1`, `true`, `on`, `yes`):  the Side-Chats post first, then the wake that points at it.
+- Off (`0`, `false`, `off`, `no`):  no post.  The wake carries `message_id` 0 with the alert's kind and head, and the router writes the chat's prompt (`docs/protocols/zulip-wake-routing.md`).
+- Anything else refuses to start the service (`review-service-zulip-fallback-invalid`).
+
+The route is decided at every dispatch, redispatch and redrive, so turning the switch changes rows already in flight:  an unposted `message-pending` row goes direct once it is off, and a redriven direct row posts once it is back on.  With it off:
+
+- A pull request whose origin cannot bind for a permanent reason (`MENTION_FALLBACK_HOLDS`) is held in the ledger with reason `zulip-fallback-off:<reason>` instead of a Side-Chats mention.
+- A seat that is mention-only by design (no chat to wake) and the issue lane keep their posts.
+- Each direct row records the chat it was sent to (`target_seat`, `target_session`, `target_letter`, `target_generation`), so a wrong binding can be audited without a Zulip copy.
+- A held direct row can be recovered with `RA_RECOVER_HELD`, with `message_id` 0 in its selector;  message 0 is refused for a row that was not direct.
+- A direct wake whose delivery outcome is unknown ends as status `unknown`, reason `transport-unproven`, as any wake does.  It is not retried, and there is no Zulip copy to fall back to.
+
+## Deploy Order
+
+Turn the switch off only after every step below is live:
+
+1. The adapter checkout the CLAUDE chats run (`assigned-hosted-stdio`), then reconnect each chat's MCP server, so new pull requests carry origin claims.
+2. The server router (`wake_router.py`), so it accepts message-0 alerts and writes their text.
+3. Every receiver that takes wakes from the router, Mac receivers included.  An older receiver refuses a wake that carries the alert fields, and that alert then holds.
+4. Then set `RA_ZULIP_FALLBACK` to `off` in Infisical and restart the Operator listener, which reads it when the service starts.
+
+To roll back, set the switch on first.  The router stores an ordinary wake without the alert fields, so an older router still loads its queue;  drain any direct alerts still queued before rolling the router back.
