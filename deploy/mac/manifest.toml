@@ -55,7 +55,7 @@ reason = "Mac seat claim poller for needs-mac issues; routing, not fleet job sha
 [[excluded.launch_agent]]
 label = "com.jay.operator-linear-token-refresh"
 category = "operator"
-reason = "Operator Linear cache token refresh (run.py); template only, not installed until one verified Operator refresh, then it replaces com.jaywedgeworth.linear-cache-refresh."
+reason = "Operator Linear cache refresh is installed separately. The tracked plist is a dry-run template; keep it outside desired-state reconciliation until the managed config preserves the working apply job."
 
 [[excluded.note]]
 category = "eavesdropper"
