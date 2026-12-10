@@ -411,16 +411,25 @@ final class FleetAdmin: ObservableObject {
 
     /// Refreshes BotFleet's managed Local and Remote / Cloud VM snapshots on demand.
     func refreshBotFleetVms() async {
+        let generation = sequencer.begin()
         do {
             let status = try await api.status(timeout: ControlAPI.statusTimeout)
+            guard sequencer.isCurrent(generation) else { return }
             blockingWorkSummary = status.blockingWorkSummary
             botfleetLocalVms = status.localVms
             botfleetRemoteVms = status.remoteVms ?? []
+            vmControlError = nil
         } catch is CancellationError {
             return
-        } catch {
+        } catch let apiError as ControlAPIError where apiError == .unavailable || apiError == .foreignService {
+            guard sequencer.isCurrent(generation) else { return }
             botfleetLocalVms = []
             botfleetRemoteVms = []
+            vmControlError = apiError.localizedDescription
+        } catch {
+            guard sequencer.isCurrent(generation) else { return }
+            // Keep the last known VM lists on transient failures so controls remain visible for retry.
+            vmControlError = error.localizedDescription
         }
     }
 
