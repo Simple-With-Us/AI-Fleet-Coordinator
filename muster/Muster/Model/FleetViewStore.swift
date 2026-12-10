@@ -28,6 +28,8 @@ final class FleetViewStore: ObservableObject {
         var loadView: @Sendable () async throws -> FleetViewEnvelope
         /// Reads the doctor's tools report.
         var readTools: @Sendable () -> FleetToolsReading
+        /// Reads the Mac's copied server-lanes report (`~/.local/state/fleet-tools/server-lanes.json`).
+        var readServerLanes: @Sendable () -> ServerLanesReading
         /// Builds the registry rows from `fleet-apps.json` at a checkout,  the run's answer
         /// and the tools report.
         var readRegistry: @Sendable (URL, FleetViewEnvelope?, FleetToolsReading) -> FleetRegistrySummary
@@ -41,6 +43,9 @@ final class FleetViewStore: ObservableObject {
             readTools: @escaping @Sendable () -> FleetToolsReading = {
                 FleetToolsReportReader.readDefault()
             },
+            readServerLanes: @escaping @Sendable () -> ServerLanesReading = {
+                ServerLanesReportReader.readDefault()
+            },
             readRegistry: @escaping @Sendable (URL, FleetViewEnvelope?, FleetToolsReading) -> FleetRegistrySummary = {
                 FleetRegistryReader.read(repoRoot: $0, viewOutput: $1, toolsReading: $2)
             },
@@ -48,6 +53,7 @@ final class FleetViewStore: ObservableObject {
         ) {
             self.loadView = loadView
             self.readTools = readTools
+            self.readServerLanes = readServerLanes
             self.readRegistry = readRegistry
             self.locateRoot = locateRoot
         }
@@ -179,14 +185,14 @@ final class FleetViewStore: ObservableObject {
     /// its answer.
     private func read(root: URL?, generation: Int) async {
         let readTools = loader.readTools
+        let readServerLanes = loader.readServerLanes
         let readRegistry = loader.readRegistry
         let loadView = loader.loadView
         // The slow read (fleet-view:  GitHub, Linear and git) starts first, and the local tools
-        // report is read while it runs, so the page waits for the slow read only (session AA,
-        // with PR 1481).  `async let` keeps it a child of this read, so it is cancelled with it.
+        // and server-lanes reports are read while it runs, so the page waits for the slow read only.
         async let pendingView = loadView()
-        let tools = await Task.detached(priority: .userInitiated) {
-            readTools()
+        let (tools, serverLanes) = await Task.detached(priority: .userInitiated) {
+            (readTools(), readServerLanes())
         }.value
         if generation == latestGeneration, envelope == nil, let root {
             let listing = await Task.detached(priority: .userInitiated) {
@@ -195,7 +201,7 @@ final class FleetViewStore: ObservableObject {
             if generation == latestGeneration { registrySummary = listing }
         }
         do {
-            let loaded = try await pendingView
+            let loaded = (try await pendingView).merging(serverLanes: serverLanes)
             let summary: FleetRegistrySummary
             if let root {
                 summary = await Task.detached(priority: .userInitiated) {
