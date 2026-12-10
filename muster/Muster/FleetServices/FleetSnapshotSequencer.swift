@@ -26,6 +26,19 @@ public final class FleetSnapshotSequencer: @unchecked Sendable {
         return generation
     }
 
+    /// The newest read's number, without starting a new read.
+    ///
+    /// A reader that shares state with another read path (the fleet read and
+    /// the VM refresh both write the VM lists) takes this number when it
+    /// starts and checks `isCurrent` before writing the shared state:  if the
+    /// other path began a fresher read in the meantime, this reader's shared
+    /// writes are dropped instead of overwriting the fresher ones.
+    public func currentGeneration() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return generation
+    }
+
     /// True when the read with this number is still the newest one.
     public func isCurrent(_ number: Int) -> Bool {
         lock.lock()
