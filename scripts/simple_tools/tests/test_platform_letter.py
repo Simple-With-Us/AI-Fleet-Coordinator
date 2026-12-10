@@ -31,6 +31,11 @@ from simple_tools import platform_letter as PL
 from simple_tools import registry_api
 from simple_tools.tests.registry_fake import FakeRegistry
 
+
+def lead(label: str, generation: int = 1, location: str = 'server') -> str:
+    """The prefix a lettered title carries (AFC-974):  the pair, the generation and the host code."""
+    return PL.label_prefix(label, generation, location)
+
 SCRIPTS = Path(__file__).resolve().parents[2]
 ENTRY = SCRIPTS / "platform-letter"
 PAIR = r"^[A-Z]{2}$"
@@ -183,10 +188,10 @@ class TitleTests(unittest.TestCase):
         self.assertEqual(PL.bare("CC:", ("CC",)), "")
 
     def test_compose(self) -> None:
-        self.assertEqual(PL.compose("CC", "Fix  Login\n"), "CC: Fix Login")
-        self.assertEqual(PL.compose("CC", ""), "CC: New Chat")
-        self.assertEqual(PL.compose("AA", "Fix Login", generation=4), "AA.4: Fix Login")
-        self.assertEqual(PL.compose("AA", "", generation=4), "AA.4: New Chat")
+        self.assertEqual(PL.compose("CC", "Fix  Login\n", location="server"), "CC.1.S: Fix Login")
+        self.assertEqual(PL.compose("CC", "", location="mac"), "CC.1.M: New Chat")
+        self.assertEqual(PL.compose("AA", "Fix Login", generation=4, location="cloud"), "AA.4.C: Fix Login")
+        self.assertEqual(PL.compose("AA", "", generation=4), "AA.4: New Chat")  # no host is ever guessed
         self.assertEqual(PL.bare("AA.4: Fix Login", ("AA",)), "Fix Login")
         self.assertEqual(PL.bare("AA.4:" , ("AA",)), "")
         self.assertEqual(PL.bare("AA.0: Fix Login", ("AA",)), "AA.0: Fix Login")
@@ -750,14 +755,14 @@ class HookTests(Base):
         out = self.start("s-0001")
         label = self.label("s-0001")
         self.assertRegex(label, PAIR)
-        self.assertEqual(out["sessionTitle"], "%s: New Chat" % label)
+        self.assertEqual(out["sessionTitle"], "%sNew Chat" % lead(label))
         self.assertIn("Codex %s" % label, out["additionalContext"])
         self.assertIn('"@**Codex** %s"' % label, out["additionalContext"])
         out = self.prompt("s-0001", "help get all PR issues addressed from review findings.",
-                          session_title="%s: New Chat" % label)
-        self.assertEqual(out["sessionTitle"], "%s: Help Get All PR Issues Addressed" % label)
+                          session_title="%sNew Chat" % lead(label))
+        self.assertEqual(out["sessionTitle"], "%sHelp Get All PR Issues Addressed" % lead(label))
         self.assertEqual(self.lookup("s-0001")["title"], "Help Get All PR Issues Addressed")
-        self.assertIsNone(self.prompt("s-0001", "next", session_title="%s: Help Get All PR Issues Addressed" % label))
+        self.assertIsNone(self.prompt("s-0001", "next", session_title="%sHelp Get All PR Issues Addressed" % lead(label)))
 
     def test_the_note_is_private_and_where_the_claude_notes_are(self) -> None:
         self.start("s-0001")
@@ -769,7 +774,7 @@ class HookTests(Base):
     def test_mac_registers_through_the_api_like_every_host(self) -> None:
         out = self.hook({"hook_event_name": "SessionStart", "session_id": "m-0001", "source": "startup"},
                         env=self.env(), platform="darwin")
-        self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}: New Chat$")
+        self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}\.1\.M: New Chat$")
         self.assertRegex(self.lookup("m-0001", "mac")["label"], PAIR)
         self.assertTrue(self.fake.requests)  # the one assigner answered, over its API
 
@@ -782,13 +787,13 @@ class HookTests(Base):
 
     def test_a_named_chat_keeps_its_words(self) -> None:
         out = self.start("s-0001", source="resume", session_title="Fleet PR Sweep")
-        self.assertEqual(out["sessionTitle"], "%s: Fleet PR Sweep" % self.label("s-0001"))
+        self.assertEqual(out["sessionTitle"], "%sFleet PR Sweep" % lead(self.label("s-0001")))
         self.assertIsNone(self.prompt("s-0001", "anything", session_title=out["sessionTitle"]))
 
     def test_a_resumed_chat_is_titled_from_its_own_store(self) -> None:
         spec = make_spec(stored_title=lambda payload, env: "rotate the infisical tokens " + secret_word())
         out = self.hook({"hook_event_name": "SessionStart", "session_id": "s-0001", "source": "resume"}, spec=spec)
-        self.assertEqual(out["sessionTitle"], "%s: rotate the infisical tokens" % self.label("s-0001"))
+        self.assertEqual(out["sessionTitle"], "%srotate the infisical tokens" % lead(self.label("s-0001")))
         # A fresh start asks the store for nothing.
         out = self.hook({"hook_event_name": "SessionStart", "session_id": "s-0002", "source": "startup"}, spec=spec)
         self.assertTrue(out["sessionTitle"].endswith(": New Chat"))
@@ -798,14 +803,14 @@ class HookTests(Base):
         out = self.hook({"hook_event_name": "SessionStart", "session_id": "s-0001", "source": "resume",
                          "session_title": "PR: Review"}, transport=ssh)
         label = self.label("s-0001")
-        self.assertEqual(out["sessionTitle"], "%s: PR: Review" % label)
+        self.assertEqual(out["sessionTitle"], "%sPR: Review" % lead(label))
         self.assertEqual(self.lookup("s-0001")["title"], "PR: Review")
         self.assertEqual(ssh.ops(), ["register", "title"])  # the first guess was wrong, so one more hop fixes it
 
     def test_a_chats_own_letter_comes_off_its_title(self) -> None:
         self.start("s-0001")
         label = self.label("s-0001")
-        out = self.start("s-0001", source="resume", session_title="%s: Fleet Sweep" % label)
+        out = self.start("s-0001", source="resume", session_title="%sFleet Sweep" % lead(label))
         self.assertNotIn("sessionTitle", out or {})  # already right
         self.assertEqual(self.lookup("s-0001")["title"], "Fleet Sweep")
 
@@ -823,7 +828,7 @@ class HookTests(Base):
         self.assertEqual(self.note("s-0001")["ended"]["reason"], "clear")
         self.start("s-0002")  # takes the letter /clear freed
         self.assertEqual(self.label("s-0002"), old)
-        out = self.start("s-0001", source="resume", session_title="%s: Old Name" % old)
+        out = self.start("s-0001", source="resume", session_title="%sOld Name" % lead(old))
         if not REOPEN_KEEPS_SPACE:
             self.assertEqual(self.note("s-0001")["state"], "failed")  # no single letter for a pair chat
             self.assertIn("pair letter", out["additionalContext"])
@@ -832,7 +837,7 @@ class HookTests(Base):
         self.assertNotEqual(new, old)
         generation = self.lookup("s-0001")["generation"]
         self.assertEqual(generation, 2)
-        self.assertEqual(out["sessionTitle"], "%s.%d: Old Name" % (new, generation))
+        self.assertEqual(out["sessionTitle"], "%sOld Name" % lead(new, generation))
         self.assertIn("earlier letter %s went to another chat" % old, out["additionalContext"])
         self.assertIn("  ", out["additionalContext"])  # rendered copy takes U+00A0 sentence gaps
 
@@ -865,7 +870,7 @@ class HookTests(Base):
         self.assertNotIn("sessionTitle", out)  # a clear start does not apply a hook title
         self.assertFalse(self.note("s-0001")["titled"])
         out = self.prompt("s-0001", "write the tests", session_title="ZZ: Previous Chat")
-        self.assertEqual(out["sessionTitle"], "%s: Write the Tests" % label)
+        self.assertEqual(out["sessionTitle"], "%sWrite the Tests" % lead(label))
 
     # Two doubled pairs, and a second chat that held BB, so a freed pair can go to another chat:  a main chat takes the
     # free doubled pair issued the fewest times (owner, Nov 11 2026), so a freed AA is reissued only once BB caught up.
@@ -874,7 +879,7 @@ class HookTests(Base):
         self.start("s-0001")
         old = self.label("s-0001")
         self.start("s-0009")  # BB
-        self.prompt("s-0001", "first task", session_title="%s: New Chat" % old)
+        self.prompt("s-0001", "first task", session_title="%sNew Chat" % lead(old))
         reg = OR.SessionRegistry(self.db)
         try:
             reg.close(self.lookup("s-0009")["record_id"], source="test")
@@ -885,7 +890,7 @@ class HookTests(Base):
         self.assertEqual(self.label("s-0002"), old)
         later = time.time() + PL.TOUCH_SECONDS + 5
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "more",
-                         "session_title": "%s: First Task" % old}, now=later)
+                         "session_title": "%sFirst Task" % lead(old)}, now=later)
         if not REOPEN_KEEPS_SPACE:
             self.assertEqual(self.note("s-0001")["state"], "failed")  # no single letter for a pair chat
             self.assertEqual(out["sessionTitle"], "First Task")  # and the dead letter comes off its title
@@ -895,25 +900,25 @@ class HookTests(Base):
         # The pair was issued before:  this chat holds its next generation, and the title says so.
         generation = self.lookup("s-0001")["generation"]
         self.assertEqual(generation, 2)
-        self.assertEqual(out["sessionTitle"], "%s.%d: First Task" % (new, generation))
+        self.assertEqual(out["sessionTitle"], "%sFirst Task" % lead(new, generation))
         self.assertEqual(self.lookup("s-0001")["label"], new)
 
     def test_a_placeholder_is_never_taken_for_a_title(self) -> None:
         self.start("s-0001")
         label = self.label("s-0001")
-        out = self.start("s-0001", source="resume", session_title="%s: New Chat" % label)
+        out = self.start("s-0001", source="resume", session_title="%sNew Chat" % lead(label))
         self.assertNotIn("sessionTitle", out)
         self.assertFalse(self.note("s-0001")["titled"])
-        out = self.prompt("s-0001", "fix the build", session_title="%s: New Chat" % label)
-        self.assertEqual(out["sessionTitle"], "%s: Fix the Build" % label)
+        out = self.prompt("s-0001", "fix the build", session_title="%sNew Chat" % lead(label))
+        self.assertEqual(out["sessionTitle"], "%sFix the Build" % lead(label))
 
     def test_a_bare_slash_command_waits_for_the_next_prompt(self) -> None:
         self.start("s-0001")
         label = self.label("s-0001")
-        self.assertIsNone(self.prompt("s-0001", "/review", session_title="%s: New Chat" % label))
+        self.assertIsNone(self.prompt("s-0001", "/review", session_title="%sNew Chat" % lead(label)))
         self.assertFalse(self.note("s-0001")["titled"])
-        out = self.prompt("s-0001", "fix the login bug", session_title="%s: New Chat" % label)
-        self.assertEqual(out["sessionTitle"], "%s: Fix the Login Bug" % label)
+        out = self.prompt("s-0001", "fix the login bug", session_title="%sNew Chat" % lead(label))
+        self.assertEqual(out["sessionTitle"], "%sFix the Login Bug" % lead(label))
 
     def test_a_prompt_with_a_secret_names_nothing_and_leaks_nothing(self) -> None:
         token = secret_word()
@@ -921,8 +926,8 @@ class HookTests(Base):
         self.hook({"hook_event_name": "SessionStart", "session_id": "s-0001", "source": "startup"}, transport=ssh)
         label = self.label("s-0001")
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001",
-                         "prompt": "rotate %s today" % token, "session_title": "%s: New Chat" % label}, transport=ssh)
-        self.assertEqual(out["sessionTitle"], "%s: Rotate Today" % label)
+                         "prompt": "rotate %s today" % token, "session_title": "%sNew Chat" % lead(label)}, transport=ssh)
+        self.assertEqual(out["sessionTitle"], "%sRotate Today" % lead(label))
         self.assertEqual(self.lookup("s-0001")["title"], "Rotate Today")
         with open(os.path.join(self.state, "CODEX", "letters", "s-0001.json")) as fh:
             self.assertNotIn(token, fh.read())
@@ -932,9 +937,9 @@ class HookTests(Base):
         ssh = Calls(self)
         self.hook({"hook_event_name": "SessionStart", "session_id": "s-0001", "source": "startup"}, transport=ssh)
         label = self.label("s-0001")
-        title = "%s: Fix the Build" % label
+        title = "%sFix the Build" % lead(label)
         self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "fix the build",
-                   "session_title": "%s: New Chat" % label}, transport=ssh)
+                   "session_title": "%sNew Chat" % lead(label)}, transport=ssh)
         self.assertEqual(ssh.ops(), ["register", "title"])
         for i in range(5):
             self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "more %d" % i,
@@ -950,15 +955,15 @@ class HookTests(Base):
     def test_a_renamed_chat_keeps_its_letter_and_the_operator_follows(self) -> None:
         self.start("s-0001")
         label = self.label("s-0001")
-        self.prompt("s-0001", "fix the build", session_title="%s: New Chat" % label)
+        self.prompt("s-0001", "fix the build", session_title="%sNew Chat" % lead(label))
         # The owner renames it and drops the letter: the letter goes back, and the Operator has the new words.
         out = self.prompt("s-0001", "next", session_title="Better Name")
-        self.assertEqual(out["sessionTitle"], "%s: Better Name" % label)
+        self.assertEqual(out["sessionTitle"], "%sBetter Name" % lead(label))
         self.assertEqual(self.lookup("s-0001")["title"], "Better Name")
         # The owner renames it and keeps the letter: only the Operator needs to hear.
         ssh = Calls(self)
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "x",
-                         "session_title": "%s: Other Words" % label}, transport=ssh)
+                         "session_title": "%sOther Words" % lead(label)}, transport=ssh)
         self.assertIsNone(out)
         self.assertEqual(self.lookup("s-0001")["title"], "Other Words")
         self.assertEqual(ssh.ops(), ["title"])
@@ -986,7 +991,7 @@ class HookTests(Base):
     def titled_chat(self) -> str:
         self.start("s-0001")
         label = self.label("s-0001")
-        self.prompt("s-0001", "fix the build", session_title="%s: New Chat" % label)
+        self.prompt("s-0001", "fix the build", session_title="%sNew Chat" % lead(label))
         return label
 
     def test_a_letter_the_registry_moved_retitles_the_chat_on_its_next_touch(self) -> None:
@@ -995,24 +1000,24 @@ class HookTests(Base):
         ssh = Calls(self)
         later = time.time() + PL.TOUCH_SECONDS + 5
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "more",
-                         "session_title": "%s: Fix the Build" % old}, transport=ssh, now=later)
+                         "session_title": "%sFix the Build" % lead(old)}, transport=ssh, now=later)
         self.assertEqual(ssh.ops(), ["touch"])
-        self.assertEqual(out["sessionTitle"], "QX: Fix the Build")
+        self.assertEqual(out["sessionTitle"], "QX.1.S: Fix the Build")
         self.assertIn("letter changed from %s to QX" % old, out["additionalContext"])
         self.assertIn('"@**Codex** QX"', out["additionalContext"])
         note = self.note("s-0001")
-        self.assertEqual((note["label"], note["placeholder"]), ("QX", "QX: New Chat"))
+        self.assertEqual((note["label"], note["placeholder"]), ("QX", "QX.1.S: New Chat"))
         self.assertIn(old, note["labels"])  # a title that still shows the old letter is read as this chat's
         # The next prompt has nothing to change, whether the platform shows the new title or still the old one.
         self.assertIsNone(self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "x",
-                                     "session_title": "QX: Fix the Build"}, transport=ssh, now=later + 60))
+                                     "session_title": "QX.1.S: Fix the Build"}, transport=ssh, now=later + 60))
         self.assertEqual(ssh.ops(), ["touch"])
 
     def test_a_title_answer_with_a_new_letter_retitles_the_chat(self) -> None:
         old = self.titled_chat()
         self.move_letter("s-0001", "QX")
-        out = self.prompt("s-0001", "next", session_title="%s: Better Name" % old)  # a rename: a title call
-        self.assertEqual(out["sessionTitle"], "QX: Better Name")
+        out = self.prompt("s-0001", "next", session_title="%sBetter Name" % lead(old))  # a rename: a title call
+        self.assertEqual(out["sessionTitle"], "QX.1.S: Better Name")
         self.assertIn("letter changed from %s to QX" % old, out["additionalContext"])
         self.assertEqual(self.lookup("s-0001")["title"], "Better Name")
         self.assertEqual(self.label("s-0001"), "QX")
@@ -1022,7 +1027,7 @@ class HookTests(Base):
         before = self.note("s-0001")
         later = time.time() + PL.TOUCH_SECONDS + 5
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "more",
-                         "session_title": "%s: Fix the Build" % label}, now=later)
+                         "session_title": "%sFix the Build" % lead(label)}, now=later)
         self.assertIsNone(out)
         after = self.note("s-0001")
         self.assertEqual((after["label"], after["generation"]), (before["label"], before["generation"]))
@@ -1032,7 +1037,7 @@ class HookTests(Base):
         self.move_letter("s-0001", generation=2)
         later = time.time() + PL.TOUCH_SECONDS + 5
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "more",
-                         "session_title": "%s: Fix the Build" % label}, now=later)
+                         "session_title": "%sFix the Build" % lead(label)}, now=later)
         self.assertIsNone(out)  # no title and nothing said
         note = self.note("s-0001")
         self.assertEqual((note["label"], note["generation"]), (label, 2))
@@ -1052,7 +1057,7 @@ class HookTests(Base):
         ssh = OldRegistry(self)
         later = time.time() + PL.TOUCH_SECONDS + 5
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "more",
-                         "session_title": "%s: Fix the Build" % label}, transport=ssh, now=later)
+                         "session_title": "%sFix the Build" % lead(label)}, transport=ssh, now=later)
         self.assertEqual(ssh.ops(), ["touch"])
         self.assertIsNone(out)
         self.assertEqual(self.label("s-0001"), label)
@@ -1122,12 +1127,12 @@ class HookTests(Base):
         ssh = Calls(self)
         body = rename("Fresh Name", start + 60, ssh)
         self.assertEqual(ssh.ops(), [])
-        self.assertEqual(body["title"], "%s: Fresh Name" % old)
+        self.assertEqual(body["title"], "%sFresh Name" % lead(old))
         # Once a touch is due, the rename makes it and takes the letter the registry holds now.
         forget_seen()
         body = rename("Fresh Name", start + PL.TOUCH_SECONDS + 5, ssh)
         self.assertEqual(ssh.ops(), ["touch"])
-        self.assertEqual((body["label"], body["title"]), ("QX", "QX: Fresh Name"))
+        self.assertEqual((body["label"], body["title"]), ("QX", "QX.1.S: Fresh Name"))
         self.assertIn("letter changed from %s to QX" % old, body["context"])
 
     def test_the_api_touch_answer_passes_the_letter_on_and_an_old_one_names_none(self) -> None:
@@ -1146,7 +1151,7 @@ class HookTests(Base):
         PL.hook(spec, self.server_env(), io.StringIO(json.dumps(
             {"event": "session.renamed", "session_id": "s-0001", "title": "Fresh Name"})), out, transport=Calls(self))
         body = json.loads(out.getvalue())["platform_letter"]
-        self.assertEqual((body["label"], body["title"]), ("QX", "QX: Fresh Name"))
+        self.assertEqual((body["label"], body["title"]), ("QX", "QX.1.S: Fresh Name"))
         self.assertIn("letter changed from %s to QX" % old, body["context"])
 
     # ---- AFC-694:  the Linear issues a turn touched go to the registry ----
@@ -1168,7 +1173,7 @@ class HookTests(Base):
     def turn(self, ssh, text: str = "go", **extra) -> dict | None:
         label = self.label("s-0001")
         return self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": text,
-                          "session_title": "%s: Fix the Build" % label, **extra}, transport=ssh)
+                          "session_title": "%sFix the Build" % lead(label), **extra}, transport=ssh)
 
     def test_a_turn_records_the_issues_its_transcript_names_and_sends_only_a_change(self) -> None:
         self.titled_chat()
@@ -1245,17 +1250,17 @@ class HookTests(Base):
         ssh = OldMac(self)
         start = time.time()
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "go",
-                         "session_title": "%s: Fix the Build" % label, "transcript_path": path},
+                         "session_title": "%sFix the Build" % lead(label), "transcript_path": path},
                         transport=ssh, now=start)
         self.assertIsNone(out)  # the prompt is untouched
         note = self.note("s-0001")
         self.assertEqual([i["id"] for i in note["issues"]], ["AFC-694"])
         self.assertNotIn("issues_sent", note)
         self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "go",
-                   "session_title": "%s: Fix the Build" % label, "transcript_path": path}, transport=ssh, now=start + 60)
+                   "session_title": "%sFix the Build" % lead(label), "transcript_path": path}, transport=ssh, now=start + 60)
         self.assertEqual(ssh.ops(), ["issues"])  # not again inside the wait
         self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "go",
-                   "session_title": "%s: Fix the Build" % label, "transcript_path": path},
+                   "session_title": "%sFix the Build" % lead(label), "transcript_path": path},
                   transport=Calls(self), now=start + PL.RETRY_SECONDS + 5)
         self.assertEqual(self.issues_held(), ["AFC-694"])
 
@@ -1699,7 +1704,7 @@ class HookTests(Base):
         PL.hook(spec, self.server_env(), io.StringIO(json.dumps(
             {"event": "session.renamed", "session_id": "s-0001", "title": "Fresh Name"})), out, transport=Calls(self))
         body = json.loads(out.getvalue())["platform_letter"]
-        self.assertEqual((body["event"], body["label"], body["title"]), ("rename", label, "%s: Fresh Name" % label))
+        self.assertEqual((body["event"], body["label"], body["title"]), ("rename", label, "%sFresh Name" % lead(label)))
         self.assertEqual(self.lookup("s-0001")["title"], "Fresh Name")
 
     def test_a_malformed_answer_is_refused(self) -> None:
@@ -1752,7 +1757,7 @@ class HookTests(Base):
         later = time.time() + PL.RETRY_SECONDS + 5
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "next",
                          "session_title": "??: Fix the Build"}, now=later)
-        self.assertEqual(out["sessionTitle"], "%s: Fix the Build" % self.label("s-0001"))
+        self.assertEqual(out["sessionTitle"], "%sFix the Build" % lead(self.label("s-0001")))
         self.assertIn("Operator session letter", out["additionalContext"])  # the letter is news to the model
         self.assertEqual(self.lookup("s-0001")["title"], "Fix the Build")
 
@@ -1867,7 +1872,7 @@ class HookTests(Base):
 
         env = self.server_env(AGENT_LAUNCHER="botfleet", AGENT_LAUNCH_SEAT="bf-builder", BOTFLEET_SESSION_ID="bf-0001")
         out = self.hook({"hook_event_name": "SessionStart", "source": "startup"}, spec=bot, env=env, transport=answer)
-        self.assertEqual(out["sessionTitle"], "AA: New Chat")
+        self.assertEqual(out["sessionTitle"], "AA.1.S: New Chat")
         self.assertEqual(seen[0][seen[0].index("--platform") + 1], "botfleet")
         self.assertEqual(seen[0][seen[0].index("--seat") + 1], "BF-BUILDER")
         self.assertTrue(os.path.exists(os.path.join(self.state, "BF-BUILDER", "letters", "bf-0001.json")))
@@ -1900,7 +1905,7 @@ class HookTests(Base):
             env = self.env(AGENT_LAUNCHER="botfleet", AGENT_LAUNCH_SEAT=seat, BOTFLEET_SESSION_ID="bf-000%d" % index)
             out = self.hook({"hook_event_name": "SessionStart", "source": "startup"}, spec=bot, env=env,
                             platform="darwin")
-            self.assertEqual(out["sessionTitle"], "%s: New Chat" % ("AA", "BB")[index])
+            self.assertEqual(out["sessionTitle"], "%sNew Chat" % lead(("AA", "BB")[index], location="mac"))
             self.assertEqual(self.lookup("bf-000%d" % index, "mac", "botfleet")["seat"], seat.upper())
 
     def test_a_platform_that_runs_only_on_the_mac_takes_no_server_letter(self) -> None:
@@ -1932,7 +1937,7 @@ class HookTests(Base):
 
         out = self.hook({"hook_event_name": "SessionStart", "session_id": "c-0001", "kind": "subagent",
                          "parent_id": "p-0001"}, spec=spec, transport=answer)
-        self.assertEqual(out["sessionTitle"], "CD: New Chat")
+        self.assertEqual(out["sessionTitle"], "CD.1.S: New Chat")
         self.assertIn("--parent-session-id=p-0001", seen[0])
         self.assertIn("--platform", seen[0])
         self.assertEqual(seen[0][seen[0].index("--platform") + 1], "codex")
@@ -1976,10 +1981,10 @@ class HookTests(Base):
         out = self.hook({"hook_event_name": "SessionStart", "session_id": "s-0001", "source": "startup"}, spec=spec)
         label = self.label("s-0001")
         self.assertNotIn("sessionTitle", out)  # the writer did it, so the output has no title
-        self.assertEqual(seen, [("start", "%s: New Chat" % label, "New Chat", "", "s-0001")])
+        self.assertEqual(seen, [("start", "%sNew Chat" % lead(label), "New Chat", "", "s-0001")])
         self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "fix the build",
-                   "session_title": "%s: New Chat" % label}, spec=spec)
-        self.assertEqual(seen[-1][:3], ("prompt", "%s: Fix the Build" % label, "Fix the Build"))
+                   "session_title": "%sNew Chat" % lead(label)}, spec=spec)
+        self.assertEqual(seen[-1][:3], ("prompt", "%sFix the Build" % lead(label), "Fix the Build"))
         self.assertFalse(self.note("s-0001")["pending"])
 
     def test_a_failing_title_writer_is_retried_and_never_blocks(self) -> None:
@@ -2008,7 +2013,7 @@ class HookTests(Base):
         self.assertTrue(self.note("s-0001")["pending"])  # the writer raised: still pending, still exit 0
         prompt(t0 + 2 * step)
         self.assertFalse(self.note("s-0001")["pending"])
-        self.assertEqual(self.note("s-0001")["shown"], "%s: New Chat" % label)
+        self.assertEqual(self.note("s-0001")["shown"], "%sNew Chat" % lead(label))
         self.assertEqual(reasons, ["start", "retry", "retry"])
 
     def test_a_failing_title_writer_is_not_asked_again_on_every_prompt(self) -> None:
@@ -2073,9 +2078,9 @@ class HookTests(Base):
         self.hook({"hook_event_name": "SessionStart", "session_id": "s-0001", "source": "startup"}, transport=ssh)
         label = self.label("s-0001")
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001",
-                         "prompt": "api" + "_key: " + value + " fix login", "session_title": "%s: New Chat" % label},
+                         "prompt": "api" + "_key: " + value + " fix login", "session_title": "%sNew Chat" % lead(label)},
                         transport=ssh)
-        self.assertEqual(out["sessionTitle"], "%s: Api Key Fix Login" % label)
+        self.assertEqual(out["sessionTitle"], "%sApi Key Fix Login" % lead(label))
         self.assertEqual(self.lookup("s-0001")["title"], "Api Key Fix Login")
         with open(os.path.join(self.state, "CODEX", "letters", "s-0001.json")) as fh:
             self.assertNotIn(value, fh.read())
@@ -2103,30 +2108,30 @@ class HookTests(Base):
         source = self.label("s-0001")
         ssh = Calls(self)
         payload = {"hook_event_name": "SessionStart", "session_id": "s-0002", "source": "fork",
-                   "session_title": "%s: Fix Login" % source}
+                   "session_title": "%sFix Login" % lead(source)}
         out = self.hook(payload, transport=ssh)
         label = self.label("s-0002")
         self.assertNotEqual(label, source)
-        self.assertEqual(out["sessionTitle"], "%s: Fix Login" % label)  # one letter, the fork's own
+        self.assertEqual(out["sessionTitle"], "%sFix Login" % lead(label))  # one letter, the fork's own
         self.assertEqual(self.note("s-0002")["title"], "Fix Login")
         self.assertEqual(self.lookup("s-0002")["title"], "Fix Login")  # the Operator has the words, not the prefix
         self.assertEqual(ssh.ops(), ["register"])
         # A fork of the fork: still one prefix, each time.
         again = self.hook(dict(payload, session_id="s-0003", session_title=out["sessionTitle"]))
-        self.assertEqual(again["sessionTitle"], "%s: Fix Login" % self.label("s-0003"))
+        self.assertEqual(again["sessionTitle"], "%sFix Login" % lead(self.label("s-0003")))
         # A platform that has not applied the hook's title shows the inherited one on the next prompt: no rename.
-        self.assertIsNone(self.prompt("s-0002", "go on", session_title="%s: Fix Login" % source))
+        self.assertIsNone(self.prompt("s-0002", "go on", session_title="%sFix Login" % lead(source)))
         self.assertEqual(self.lookup("s-0002")["title"], "Fix Login")
 
     def test_a_fork_of_an_untitled_chat_is_titled_from_its_own_first_prompt(self) -> None:
         self.start("s-0001")
         source = self.label("s-0001")
         out = self.hook({"hook_event_name": "SessionStart", "session_id": "s-0002", "source": "fork",
-                         "session_title": "%s: New Chat" % source})
+                         "session_title": "%sNew Chat" % lead(source)})
         label = self.label("s-0002")
-        self.assertEqual(out["sessionTitle"], "%s: New Chat" % label)
-        out = self.prompt("s-0002", "write the tests", session_title="%s: New Chat" % source)
-        self.assertEqual(out["sessionTitle"], "%s: Write the Tests" % label)
+        self.assertEqual(out["sessionTitle"], "%sNew Chat" % lead(label))
+        out = self.prompt("s-0002", "write the tests", session_title="%sNew Chat" % lead(source))
+        self.assertEqual(out["sessionTitle"], "%sWrite the Tests" % lead(label))
 
     def test_a_cleared_chat_still_showing_the_old_name_is_not_renamed_by_a_bare_command(self) -> None:
         self.start("s-0001", source="clear", session_title="ZZ: Previous Chat")
@@ -2142,13 +2147,13 @@ class HookTests(Base):
         t0 = time.time()
         self.hook({"hook_event_name": "SessionStart", "session_id": "s-0001", "source": "startup"}, transport=ssh, now=t0)
         label = self.label("s-0001")
-        title = "%s: Fix the Login Page" % label
+        title = "%sFix the Login Page" % lead(label)
 
         def prompt(text: str, shown: str, now: float) -> dict | None:
             return self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": text,
                               "session_title": shown}, transport=ssh, now=now)
 
-        out = prompt("fix the login page", "%s: New Chat" % label, t0 + 1)
+        out = prompt("fix the login page", "%sNew Chat" % lead(label), t0 + 1)
         self.assertEqual(out["sessionTitle"], title)  # the chat is titled at once
         self.assertEqual(self.lookup("s-0001")["title"], "")  # but the Mac did not answer
         self.assertEqual(self.note("s-0001")["unsent"], "Fix the Login Page")
@@ -2166,7 +2171,7 @@ class HookTests(Base):
         ssh = FlakyCalls(self, ops=("touch",))
         t0 = time.time()
         self.hook({"hook_event_name": "SessionStart", "session_id": "s-0001", "source": "startup"}, transport=ssh, now=t0)
-        title = "%s: Fix the Build" % self.label("s-0001")
+        title = "%sFix the Build" % lead(self.label("s-0001"))
         self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "fix the build",
                    "session_title": title}, transport=ssh, now=t0)
 
@@ -2186,7 +2191,7 @@ class HookTests(Base):
     def test_a_registry_restored_from_an_older_copy_registers_the_chat_again(self) -> None:
         self.start("s-0001")
         old = self.label("s-0001")
-        self.prompt("s-0001", "fix the build", session_title="%s: New Chat" % old)
+        self.prompt("s-0001", "fix the build", session_title="%sNew Chat" % lead(old))
         for suffix in ("", "-wal", "-shm", "-journal"):  # the Mac's registry file is replaced by an older copy
             if os.path.exists(self.db + suffix):
                 os.remove(self.db + suffix)
@@ -2195,10 +2200,10 @@ class HookTests(Base):
         self.assertEqual(self.label("s-0002"), old)
         later = time.time() + PL.TOUCH_SECONDS + 5
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "more",
-                         "session_title": "%s: Fix the Build" % old}, now=later)
+                         "session_title": "%sFix the Build" % lead(old)}, now=later)
         new = self.label("s-0001")
         self.assertNotEqual(new, old)  # two live chats never share a letter
-        self.assertEqual(out["sessionTitle"], "%s: Fix the Build" % new)
+        self.assertEqual(out["sessionTitle"], "%sFix the Build" % lead(new))
         self.assertIn('"@**Codex** %s"' % new, out["additionalContext"])  # and the model is told the new one
         self.assertEqual((self.lookup("s-0001")["label"], self.lookup("s-0001")["title"]), (new, "Fix the Build"))
         self.assertEqual(self.lookup("s-0002")["label"], old)
@@ -2210,9 +2215,9 @@ class HookTests(Base):
             if os.path.exists(self.db + suffix):
                 os.remove(self.db + suffix)
         OR.SessionRegistry(self.db).close_db()
-        out = self.prompt("s-0001", "fix the build", session_title="%s: New Chat" % old)  # the title op finds nothing
+        out = self.prompt("s-0001", "fix the build", session_title="%sNew Chat" % lead(old))  # the title op finds nothing
         label = self.label("s-0001")
-        self.assertEqual(out["sessionTitle"], "%s: Fix the Build" % label)
+        self.assertEqual(out["sessionTitle"], "%sFix the Build" % lead(label))
         self.assertEqual(self.lookup("s-0001")["title"], "Fix the Build")
         self.assertNotIn("unsent", self.note("s-0001"))
 
@@ -2240,7 +2245,7 @@ class HookTests(Base):
             out = self.hook({"hook_event_name": "SessionStart", "session_id": sid, "source": "resume",
                              "session_title": bad}, runner=strict)
             label = self.label(sid)
-            self.assertEqual(out["sessionTitle"], "%s: Fix Login" % label)
+            self.assertEqual(out["sessionTitle"], "%sFix Login" % lead(label))
             self.assertEqual(self.lookup(sid)["title"], "Fix Login")
             for i in range(3):  # the prompts after it work, and the registry is touched in time
                 self.hook({"hook_event_name": "UserPromptSubmit", "session_id": sid, "prompt": "more %d" % i,
@@ -2254,12 +2259,12 @@ class HookTests(Base):
         ssh = Calls(self)
         out = self.hook({"hook_event_name": "SessionStart", "session_id": "s-0001", "source": "startup"}, transport=ssh)
         label = self.lookup("s-0001")["label"]  # the registration was made...
-        self.assertEqual(out["sessionTitle"], "%s: New Chat" % label)  # ...and the chat was told and titled
+        self.assertEqual(out["sessionTitle"], "%sNew Chat" % lead(label))  # ...and the chat was told and titled
         self.assertIn('"@**Codex** %s"' % label, out["additionalContext"])
         # With no note to go on, the next prompt registers again, which only resumes the chat.
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "fix the build",
-                         "session_title": "%s: New Chat" % label}, transport=ssh)
-        self.assertEqual(out["sessionTitle"], "%s: Fix the Build" % label)
+                         "session_title": "%sNew Chat" % lead(label)}, transport=ssh)
+        self.assertEqual(out["sessionTitle"], "%sFix the Build" % lead(label))
         self.assertEqual(self.lookup("s-0001")["label"], label)
         self.assertFalse(PL.Chat(self.spec, self.server_env(), "server", "s-0001", transport=ssh, now=0.0).write({}))
 
@@ -2286,9 +2291,9 @@ class HookTests(Base):
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "fix the build"},
                         now=t0 + PL.RETRY_SECONDS + 5)
         label = self.label("s-0001")
-        self.assertEqual(out["sessionTitle"], "%s: Fix the Build" % label)
+        self.assertEqual(out["sessionTitle"], "%sFix the Build" % lead(label))
         self.assertIn('"@**Codex** %s"' % label, out["additionalContext"])  # the model learns its letter
-        self.assertIn('starts with "%s: "' % label, out["additionalContext"])
+        self.assertIn('starts with "%s"' % lead(label), out["additionalContext"])
         # A platform that names its chats through a writer has no title in the output: the letter is still said.
         spec = make_spec(title_writer=lambda request: True, title_in_output=False)
         self.hook({"hook_event_name": "SessionStart", "session_id": "s-0002", "source": "startup"}, spec=spec,
@@ -2345,11 +2350,11 @@ class HookTests(Base):
         label = self.label("p-0001")
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "p-0001", "prompt": "fix the build"},
                         spec=spec)
-        self.assertEqual(out["sessionTitle"], "%s: Fix the Build" % label)
+        self.assertEqual(out["sessionTitle"], "%sFix the Build" % lead(label))
         self.assertIn('"@**Codex** %s"' % label, out["additionalContext"])
         self.assertNotIn("announce", self.note("p-0001"))
         self.assertIsNone(self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "p-0001", "prompt": "more",
-                                     "session_title": "%s: Fix the Build" % label}, spec=spec))
+                                     "session_title": "%sFix the Build" % lead(label)}, spec=spec))
 
     def test_a_parent_that_is_registered_costs_no_hop_and_a_failed_one_is_tried_again(self) -> None:
         spec = self.parent_spec()
@@ -2434,7 +2439,7 @@ class HookTests(Base):
             )
         self.assertEqual(code, 0)
         label = self.label("s-0001")
-        self.assertEqual(json.loads(out.getvalue())["hookSpecificOutput"]["sessionTitle"], "%s: New Chat" % label)
+        self.assertEqual(json.loads(out.getvalue())["hookSpecificOutput"]["sessionTitle"], "%sNew Chat" % lead(label))
         self.assertEqual(self.lookup("s-0001", platform="faux")["label"], label)
 
     # ---- No letter:  "??: <Title>", asking again, and `simple-chat letter request` (owner, Nov 11, 2026) ----
@@ -2450,7 +2455,7 @@ class HookTests(Base):
             out = self.hook(dict(start, session_id="s-0002"))
             # Every pair is live:  this chat takes the next generation of the one pair, and the
             # chat that holds the first generation keeps it.
-            self.assertEqual(out["sessionTitle"], "AA.2: New Chat")
+            self.assertEqual(out["sessionTitle"], "AA.2.S: New Chat")
             self.assertEqual((self.note("s-0001")["generation"], self.note("s-0002")["generation"]),
                              (1, 2))
         with self.subTest("not configured"):
@@ -2478,7 +2483,7 @@ class HookTests(Base):
 
     def test_the_mark_is_never_doubled(self) -> None:
         down = Calls(self, fail=TimeoutError("down"))
-        for n, current in enumerate(("??: Fix Login", "??: ??: Fix Login", "AB: Fix Login", "Fix Login")):
+        for n, current in enumerate(("??: Fix Login", "??: ??: Fix Login", "AB.1.S: Fix Login", "Fix Login")):
             with self.subTest(current=current):
                 sid = "s-%04d" % (n + 1)
                 out = self.hook({"hook_event_name": "SessionStart", "session_id": sid, "source": "resume",
@@ -2536,15 +2541,15 @@ class HookTests(Base):
         self.assertTrue(out["additionalContext"].endswith("renamed.  " + line[0]), out["additionalContext"])
         request = asked[0]
         self.assertEqual((request.label, request.title, request.reason, request.session_id),
-                         (label, "%s: New Chat" % label, "start", "s-0001"))
+                         (label, "%sNew Chat" % lead(label), "start", "s-0001"))
         self.assertIn(label, request.held)
         prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "fix login",
-                  "session_title": "%s: New Chat" % label}
+                  "session_title": "%sNew Chat" % lead(label)}
         first = self.hook(prompt, spec=spec, now=t0 + 1)
-        self.assertEqual(first["sessionTitle"], "%s: Fix Login" % label)
+        self.assertEqual(first["sessionTitle"], "%sFix Login" % lead(label))
         self.assertNotIn("additionalContext", first)  # asked at the start:  not again on its first prompt
-        self.assertEqual((asked[-1].title, asked[-1].reason), ("%s: Fix Login" % label, "prompt"))
-        steady = dict(prompt, session_title="%s: Fix Login" % label)
+        self.assertEqual((asked[-1].title, asked[-1].reason), ("%sFix Login" % lead(label), "prompt"))
+        steady = dict(prompt, session_title="%sFix Login" % lead(label))
         self.assertIsNone(self.hook(steady, spec=spec, now=t0 + 2))
         later = self.hook(steady, spec=spec, now=t0 + PL.RETRY_SECONDS + 1)
         self.assertEqual(later, {"hookEventName": "UserPromptSubmit", "additionalContext": line[0]})
@@ -2594,7 +2599,7 @@ class HookTests(Base):
                 out = self.hook({"hook_event_name": "SessionStart", "session_id": sid, "source": "startup"},
                                 spec=make_spec(title_advice=advise))
                 self.assertTrue(out["additionalContext"].endswith("renamed."), out["additionalContext"])
-                self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}: New Chat$")
+                self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}\.1\.S: New Chat$")
                 self.assertNotIn("title_fix_for", self.note(sid))
 
     def test_a_chat_another_seat_holds_is_asked_nothing(self) -> None:
@@ -2619,7 +2624,7 @@ class HookTests(Base):
             self.start("s-0002")  # AA, generation 2
             self.assertEqual(self.note("s-0002")["generation"], 2)
             out = self.prompt("s-0002", "next", session_title="Better Name")
-        self.assertEqual(out["sessionTitle"], "AA.2: Better Name")
+        self.assertEqual(out["sessionTitle"], "AA.2.S: Better Name")
         self.assertEqual(self.lookup("s-0002")["title"], "Better Name")
 
     def test_a_retry_titles_the_chat_under_the_generation_it_took(self) -> None:
@@ -2635,7 +2640,7 @@ class HookTests(Base):
         self.assertEqual(code, 0)
         self.assertEqual(line, "letter AA: Codex chat s-0002\n")
         self.assertEqual(self.note("s-0002")["generation"], 2)
-        self.assertEqual(self.note("s-0002")["want"], "AA.2: New Chat")
+        self.assertEqual(self.note("s-0002")["want"], "AA.2.S: New Chat")
 
     def test_a_chat_that_finds_every_pair_live_takes_the_next_generation_of_one(self) -> None:
         """Every pair is live:  the chat takes the next generation of the one pair instead of
@@ -2649,8 +2654,8 @@ class HookTests(Base):
             self.end("s-0001", "logout")  # the owner archives a chat:  its generation is free
             later = time.time() + PL.RETRY_SECONDS + 5
             out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0002", "prompt": "fix login",
-                             "session_title": "AA.2: New Chat"}, now=later)
-        self.assertEqual(out["sessionTitle"], "AA.2: Fix Login")
+                             "session_title": "AA.2.S: New Chat"}, now=later)
+        self.assertEqual(out["sessionTitle"], "AA.2.S: Fix Login")
         self.assertEqual((self.note("s-0002")["state"], self.label("s-0002")), ("open", "AA"))
         self.assertEqual(self.note("s-0002")["generation"], 2)
 
@@ -2667,7 +2672,7 @@ class HookTests(Base):
         later = time.time() + PL.RETRY_SECONDS + 5
         self.assertIsNone(self.hook({"hook_event_name": "Stop", "session_id": "s-0001"}, spec=spec, now=later))
         label = self.label("s-0001")
-        self.assertEqual(written[-1], "%s: Fix Login" % label)
+        self.assertEqual(written[-1], "%sFix Login" % lead(label))
         self.assertTrue(self.note("s-0001")["titled"])
         self.assertEqual(self.lookup("s-0001")["label"], label)
 
@@ -2683,7 +2688,7 @@ class HookTests(Base):
         label = self.label("s-0001")
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "next",
                          "session_title": "??: Fix Login"}, spec=spec, now=later + 1)
-        self.assertEqual(out["sessionTitle"], "%s: Fix Login" % label)
+        self.assertEqual(out["sessionTitle"], "%sFix Login" % lead(label))
         self.assertIn("Operator session letter", out["additionalContext"])
 
     def test_a_turn_end_retries_a_pending_title_once_then_respects_backoff(self) -> None:
@@ -2700,9 +2705,9 @@ class HookTests(Base):
         self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "fix login"},
                   spec=spec, now=t0 + 2)
         label = self.label("s-0001")
-        want = "%s: Fix Login" % label
+        want = "%sFix Login" % lead(label)
         self.assertTrue(self.note("s-0001")["pending"])
-        self.assertEqual(attempts, [("start", "%s: New Chat" % label), ("prompt", want)])
+        self.assertEqual(attempts, [("start", "%sNew Chat" % lead(label)), ("prompt", want)])
         # First Stop retries once immediately even inside RETRY_SECONDS, then backs off on repeat failure.
         self.hook({"hook_event_name": "Stop", "session_id": "s-0001"}, spec=spec, now=t0 + 20)
         self.assertEqual(len(attempts), 3)
@@ -2742,8 +2747,8 @@ class HookTests(Base):
             note = self.note("s-0002")
             self.assertEqual((note["state"], note["label"], note["titled"]), ("open", "AA", False))
             out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0002", "prompt": "fix login",
-                             "session_title": "AA.2: New Chat"})
-            self.assertEqual(out["sessionTitle"], "AA.2: Fix Login")  # the next prompt titles it under its generation
+                             "session_title": "AA.2.S: New Chat"})
+            self.assertEqual(out["sessionTitle"], "AA.2.S: Fix Login")  # the next prompt titles it under its generation
             code, line = self.request("--session-id", "s-0002")  # a lettered chat:  the assigner confirms it
             self.assertEqual((code, line), (0, "letter AA: Codex chat s-0002\n"))
 
@@ -3167,8 +3172,8 @@ class RestoreLetterTests(Base):
 
     def test_a_title_that_carries_its_letter_is_not_lost(self) -> None:
         note = {"state": "open", "label": "AA"}
-        self.assertFalse(PL.letter_lost(note, "AA: Fix login"))
-        self.assertFalse(PL.letter_lost(note, "AA:"))
+        self.assertFalse(PL.letter_lost(note, "AA.1.S: Fix login"))
+        self.assertFalse(PL.letter_lost(note, "AA.1.S:"))
         self.assertTrue(PL.letter_lost(note, "Fix login"))
         self.assertTrue(PL.letter_lost(note, ""))
         self.assertFalse(PL.letter_lost(note, "??: Fix login"))
@@ -3185,7 +3190,7 @@ class RestoreLetterTests(Base):
         self.assertEqual(done["repaired"], ["s-0300"])
         # A restored letter is not a replay:  no start was replayed, so the chat is not a replay either.
         self.assertEqual(done["asked"], [])
-        self.assertEqual(self.written[-1].title, label + ": Fix login")
+        self.assertEqual(self.written[-1].title, lead(label) + "Fix login")
         # The chat keeps the letter it holds:  no second registration,  so a letter the registry has
         # since retired is never handed out again.
         self.assertEqual(self.note("s-0300")["label"], label)
@@ -3249,7 +3254,7 @@ class RestoreLetterTests(Base):
         done = self.repair("s-0303", calls)
         self.assertEqual(done["asked"], [])
         self.assertEqual(done["repaired"], [])
-        self.assertEqual(self.written[-1].title, label + ": Fix login")
+        self.assertEqual(self.written[-1].title, lead(label) + "Fix login")
         # The chat keeps the letter it holds, and the note keeps the pending stamp.
         self.assertEqual(self.note("s-0303")["label"], label)
         self.assertTrue(self.note("s-0303").get("pending"))
@@ -3261,14 +3266,14 @@ class RestoreLetterTests(Base):
         label = self.note("s-0307")["label"]
         note = self.note("s-0307")
         note["pending"] = True
-        note["want"] = label + ": Fix login"
+        note["want"] = lead(label) + "Fix login"
         note["retry_at"] = "not a number"
         self.write_note("s-0307", note)
         self.titles["s-0307"] = "Fix login"
         calls = Calls(self)
         done = self.repair("s-0307", calls)
         self.assertEqual(done["repaired"], ["s-0307"])
-        self.assertEqual(self.written[-1].title, label + ": Fix login")
+        self.assertEqual(self.written[-1].title, lead(label) + "Fix login")
 
     def test_a_retry_stamp_written_as_a_string_still_waits_out_its_backoff(self) -> None:
         # A stamp that holds a time holds a time, whichever way it was written:  a retry stamp in a
@@ -3277,7 +3282,7 @@ class RestoreLetterTests(Base):
         label = self.note("s-0308")["label"]
         note = self.note("s-0308")
         note["pending"] = True
-        note["want"] = label + ": Fix login"
+        note["want"] = lead(label) + "Fix login"
         note["retry_at"] = "4000"
         self.write_note("s-0308", note)
         self.titles["s-0308"] = "Fix login"
@@ -3290,17 +3295,17 @@ class RestoreLetterTests(Base):
 
     def test_a_stored_title_that_carries_the_letter_is_not_prefixed_twice(self) -> None:
         # A stored title that already carries the letter is the chat's own words, so the letter goes back
-        # once:  "AA: Fix login" and never "AA: AA: Fix login".
+        # once:  "AA.1.S: Fix login" and never "AA.1.S: AA: Fix login".
         self.start("s-0306")
         label = self.note("s-0306")["label"]
         note = self.note("s-0306")
-        note["title"] = label + ": Fix login"
+        note["title"] = lead(label) + "Fix login"
         self.write_note("s-0306", note)
         self.titles["s-0306"] = "Fix login"
         calls = Calls(self)
         done = self.repair("s-0306", calls)
         self.assertEqual(done["repaired"], ["s-0306"])
-        self.assertEqual(self.written[-1].title, label + ": Fix login")
+        self.assertEqual(self.written[-1].title, lead(label) + "Fix login")
 
     def test_a_name_in_another_script_is_not_adopted(self) -> None:
         # Every title this fleet writes is English, so a name the app put there in another script is never
@@ -3314,7 +3319,7 @@ class RestoreLetterTests(Base):
         calls = Calls(self)
         done = self.repair("s-0304", calls)
         self.assertEqual(done["repaired"], ["s-0304"])
-        self.assertEqual(self.written[-1].title, label + ": Fix login")
+        self.assertEqual(self.written[-1].title, lead(label) + "Fix login")
 
     def test_the_placeholder_is_not_a_topic_of_its_own(self) -> None:
         # A chat with no descriptive name yet carries the placeholder, and the letter goes over the words
@@ -3328,7 +3333,7 @@ class RestoreLetterTests(Base):
         calls = Calls(self)
         done = self.repair("s-0305", calls)
         self.assertEqual(done["repaired"], ["s-0305"])
-        self.assertEqual(self.written[-1].title, label + ": Fix login")
+        self.assertEqual(self.written[-1].title, lead(label) + "Fix login")
 
 
 class GoneReportTests(Base):
@@ -3433,7 +3438,7 @@ class GoneReportTests(Base):
         self.assertEqual(self.asked[-1], frozenset({"s-0001", "s-0002", "s-0003"}))
         self.assertEqual([self.row_state(sid) for sid in ("s-0001", "s-0002", "s-0003", "s-0004")],
                          ["closed", "closed", "active", "active"])
-        self.assertEqual(out["sessionTitle"], "%s: New Chat" % self.note("s-0004")["label"])
+        self.assertEqual(out["sessionTitle"], "%sNew Chat" % PL.note_prefix(self.note("s-0004")))
         for sid in ("s-0001", "s-0002"):
             note = self.note(sid)
             self.assertEqual((note["state"], note["gone_at"], note["touched_at"]),
@@ -3537,7 +3542,7 @@ class GoneReportTests(Base):
         with self.reports() as sent:
             out = self.start("s-0005", self.t0 + self.window + 1)  # 3 of the host's 5 live rows:  over the share
         self.assertEqual(sent[0]["native_session_ids"], ["s-0001", "s-0002", "s-0003"])
-        self.assertEqual(out["sessionTitle"], "%s: New Chat" % self.note("s-0005")["label"])
+        self.assertEqual(out["sessionTitle"], "%sNew Chat" % PL.note_prefix(self.note("s-0005")))
         for sid in sorted(self.gone):
             self.assertEqual(self.row_state(sid), "active", sid)
             self.assertEqual(self.note(sid), before[sid], sid)
@@ -3558,7 +3563,7 @@ class GoneReportTests(Base):
         out = self.start("s-0002", self.t0 + 10, transport=calls)
         self.assertEqual(calls.ops(), ["report-gone", "register"])
         self.assertEqual(self.row_state("s-0001"), "closed")
-        self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}: New Chat$")
+        self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}\.1\.M: New Chat$")
 
     def test_retirement_removes_the_generation_qualified_prefix(self) -> None:
         chat = PL.Chat(self.spec, self.env(), "mac", "s-retire", now=self.t0, transport=Calls(self), seat="CODEX")
@@ -3592,7 +3597,7 @@ class GoneReportTests(Base):
             return calls(argv)
 
         out = self.start("s-0002", self.t0 + self.window + 1, transport=broken)
-        self.assertEqual(out["sessionTitle"], "%s: New Chat" % self.note("s-0002")["label"])
+        self.assertEqual(out["sessionTitle"], "%sNew Chat" % PL.note_prefix(self.note("s-0002")))
         self.assertIn('"@**Faux** %s"' % self.note("s-0002")["label"], out["additionalContext"])
         self.assertEqual(self.row_state("s-0001"), "active")
         self.assertNotIn("gone_at", self.note("s-0001"))
@@ -3614,7 +3619,7 @@ class GoneReportTests(Base):
                 self.start("a-%04d" % n, self.t0 + n * (self.window + 10), spec=spec)
                 with self.reports() as sent:
                     out = self.start("b-%04d" % n, self.t0 + n * (self.window + 10) + self.window + 5, spec=spec)
-                self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}: New Chat$")
+                self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}\.1\.M: New Chat$")
                 self.assertEqual(sent, [])
         # The assigner is unreachable:  the chat is a "??" chat, and the report is one more failed call.
         self.gone = {"a-0000"}
@@ -3684,7 +3689,7 @@ class GoneReportTests(Base):
         note = self.note("s-0001")
         self.assertEqual((self.row_state("s-0001"), note["state"]), ("active", "open"))
         self.assertNotIn("gone_at", note)
-        self.assertEqual(out["sessionTitle"], "%s: Fix Login" % note["label"])
+        self.assertEqual(out["sessionTitle"], "%sFix Login" % PL.note_prefix(note))
         self.assertIn('"@**Faux** %s"' % note["label"], out["additionalContext"])  # told how it is addressed now
 
     # ---- `platform-letter gone`:  what would be reported, and `--apply` to report it now ----
@@ -3991,7 +3996,7 @@ class GoneElsewhereTests(Base):
         self.assertEqual([self.row_state(sid, "server") for sid in ("r-0001", "r-0002", "r-0003")],
                          ["closed", "active", "active"])
         self.assertIsNone(self.lookup("r-9999", "server", platform="faux"))  # an id nobody holds open costs nothing
-        self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}: New Chat$")
+        self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}\.1\.M: New Chat$")
         # Each location has its own stamp, and the other location's keeps what was reported.
         self.assertEqual(self.stamp("mac"), {"at": self.t0 + self.window + 1})
         self.assertEqual(self.stamp("server"), {"at": self.t0 + self.window + 1, "sent": ["r-0001", "r-9999"]})
@@ -4097,7 +4102,7 @@ class GoneElsewhereTests(Base):
                                           gone_elsewhere=mock.Mock(side_effect=answer))
                 with self.reports() as sent:
                     out = self.start("a-%04d" % n, self.t0 + n * (self.window + 5))
-                self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}: New Chat$")
+                self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}\.1\.M: New Chat$")
                 self.assertEqual(sent, [])
         # A report that fails changes nothing, records nothing as sent, and is tried again after the window.
         self.spec = PL.SPECS["faux"]
@@ -4111,7 +4116,7 @@ class GoneElsewhereTests(Base):
 
         at = self.t0 + 5 * self.window
         out = self.start("m-0001", at, transport=broken)
-        self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}: New Chat$")
+        self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}\.1\.M: New Chat$")
         self.assertEqual((self.row_state("r-0001", "server"), self.stamp()), ("active", {"at": at, "sent": []}))
         with self.reports() as sent:
             self.start("m-0002", at + 30)
@@ -4222,7 +4227,7 @@ class RetiredNoteTests(Base):
             {"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "go",
              "session_title": "QP: Fix Login"})), out, platform="darwin",
             transport=lambda argv: {"ok": True, "record_id": "rec-1"})
-        self.assertEqual(json.loads(out.getvalue())["hookSpecificOutput"]["sessionTitle"], "QR.2: Fix Login")
+        self.assertEqual(json.loads(out.getvalue())["hookSpecificOutput"]["sessionTitle"], "QR.2.M: Fix Login")
 
     def test_an_old_note_becomes_a_gone_report_candidate(self) -> None:
         gone: set[str] = set()
@@ -4575,7 +4580,7 @@ class RetiredClientTests(Base):
                            stdout=out, stderr=err, program="simple-chat")
             self.assertEqual(code, 0)
             label = self.lookup("s-0001", platform="claude")["label"]
-            self.assertEqual(json.loads(out.getvalue())["hookSpecificOutput"]["sessionTitle"], "%s: New Chat" % label)
+            self.assertEqual(json.loads(out.getvalue())["hookSpecificOutput"]["sessionTitle"], "%sNew Chat" % lead(label))
             # Its own off switch still turns it off.
             out = io.StringIO()
             code = PL.main(["hook"], env=self.env(CLAUDE_LETTER="0", CLAUDE_LETTER_LOCATION="server"),
@@ -4748,7 +4753,7 @@ class RetiredClientTests(Base):
         note = chat.read()
         self.assertEqual(note, {
             "session_id": "s-0001", "platform": "codex", "state": "open", "label": "QQ", "labels": ["QQ"],
-            "location": "mac", "title": "Fix the build", "titled": True, "placeholder": "QQ: New Chat",
+            "location": "mac", "title": "Fix the build", "titled": True, "placeholder": "QQ.1.M: New Chat",
             "touched_at": 0, "updated_at": 12.5})
         with open(chat.path, encoding="utf-8") as fh:
             self.assertEqual(json.load(fh), note)  # saved, so the record is asked once
@@ -4787,7 +4792,7 @@ class RetiredClientTests(Base):
         with open(os.path.join(self.state, "CODEX", "letters", "s-0001.json")) as fh:
             note = json.load(fh)
         self.assertEqual((note["state"], note["label"], note["platform"]), ("open", label, "faux"))
-        self.assertEqual(written, ["%s: Fix the build" % label])  # the letter is back on its title
+        self.assertEqual(written, ["%sFix the build" % lead(label, location="mac")])  # the letter is back on its title
         # Without the retired client's record the same turn end does nothing:  the chat never started here.
         bare = make_spec(platform="faux", source="faux-hook", display="Faux",
                          events={**PL.DEFAULT_EVENTS, "Stop": "turn"})
@@ -5634,6 +5639,91 @@ class HostWrapperTests(Base):
         self.assertNotIn(key, context)
 
 
+class TitleIdentityTest(unittest.TestCase):
+    """AFC-974:  a chat's title always carries its whole identity, `LL.G.H: Title`, for every generation (1 included)
+    and every host (M Mac, S Server, C Cloud);  the older forms ("AA: ", "AA.4: ") still read as the letter, are
+    replaced and never nested, and a chat with no letter stays "??: Title"."""
+
+    def test_generation_one_is_written(self) -> None:
+        self.assertEqual(PL.compose("AA", "Fix Login", location="mac"), "AA.1.M: Fix Login")
+        self.assertEqual(PL.compose("AA", "Fix Login", generation=1, location="server"), "AA.1.S: Fix Login")
+        self.assertEqual(PL.label_prefix("AA"), "AA.1: ")
+
+    def test_every_host_code(self) -> None:
+        for location, host in (("mac", "M"), ("server", "S"), ("cloud", "C")):
+            with self.subTest(location=location):
+                self.assertEqual(PL.compose("PP", "Words", generation=2, location=location), "PP.2.%s: Words" % host)
+                note = {"state": "open", "label": "CC", "generation": 3, "location": location}
+                self.assertEqual(PL.compose_note(note, "CC", ""), "CC.3.%s: New Chat" % host)
+                self.assertEqual(PL.note_prefix(note), "CC.3.%s: " % host)
+
+    def test_an_unknown_host_is_never_guessed(self) -> None:
+        self.assertEqual(PL.compose("PP", "Words", generation=2), "PP.2: Words")
+        self.assertEqual(PL.compose("PP", "Words", generation=2, location="moon"), "PP.2: Words")
+        self.assertEqual(PL.compose_note({"label": "PP", "generation": 2}, "PP", "Words"), "PP.2: Words")
+        # A generation that is not a positive whole number is generation 1, never a bare pair.
+        for bad in (None, 0, -1, True, "2"):
+            with self.subTest(generation=bad):
+                self.assertEqual(PL.label_prefix("PP", bad, "server"), "PP.1.S: ")
+
+    def test_old_forms_are_replaced_without_nesting(self) -> None:
+        note = {"state": "open", "label": "AA", "generation": 4, "location": "server"}
+        for old in ("AA: X", "AA.4: X", "AA.1: X", "AA.4.S: X", "AA.2.M: X"):
+            with self.subTest(old=old):
+                words = PL.bare(old, ("AA",))
+                self.assertEqual(words, "X")
+                once = PL.compose_note(note, "AA", words)
+                self.assertEqual(once, "AA.4.S: X")
+                self.assertEqual(PL.compose_note(note, "AA", PL.bare(once, ("AA",))), once)  # idempotent
+        # A bare letter in any form is no words at all.
+        for empty in ("AA:", "AA.4:", "AA.4.S:"):
+            with self.subTest(empty=empty):
+                self.assertEqual(PL.bare(empty, ("AA",)), "")
+                self.assertEqual(PL.bare(empty), "")
+        # An owner's acronym is still kept whole when the chat's letters are known.
+        self.assertEqual(PL.bare("AA.4.S: PR: Review", ("AA",)), "PR: Review")
+        self.assertEqual(PL.bare("PR: Review", ("AA",)), "PR: Review")
+        self.assertEqual(PL.bare("AA.0.S: X", ("AA",)), "AA.0.S: X")  # generation 0 is no letter form
+
+    def test_no_letter_is_unchanged(self) -> None:
+        self.assertEqual(PL.label_prefix(PL.UNLETTERED, 3, "server"), "??: ")
+        self.assertEqual(PL.compose_note({"label": "??", "generation": 2, "location": "server"}, "??", "Fix"), "??: Fix")
+        self.assertEqual(PL.note_prefix({"label": "", "location": "mac"}), "??: ")
+
+    def test_every_form_carries_the_letter(self) -> None:
+        note = {"state": "open", "label": "AA", "generation": 2, "location": "server"}
+        for title in ("AA: Fix", "AA.2: Fix", "AA.2.S: Fix", "AA.7.M: Fix", "AA:", "AA.2.S:"):
+            with self.subTest(title=title):
+                self.assertFalse(PL.letter_lost(note, title))
+                self.assertTrue(PL.carries_letter(title, ("AA",)))
+        for title in ("Fix", "AB.2.S: Fix", "AAA: Fix", "AA.2.X: Fix", "AA.0: Fix"):
+            with self.subTest(title=title):
+                self.assertTrue(PL.letter_lost(note, title))
+                self.assertFalse(PL.carries_letter(title, ("AA",)))
+        self.assertEqual(PL.title_prefix("PP.2.S: Fix"), "PP.2.S: ")
+        self.assertEqual(PL.title_prefix("PP: Fix"), "PP: ")
+        self.assertEqual(PL.title_prefix("??: Fix"), "??: ")
+        self.assertEqual(PL.title_prefix("Fix"), "")
+
+    def test_context_names_the_whole_prefix(self) -> None:
+        spec = make_spec(platform="codex", seat="CODEX", display="Codex")
+        note = {"state": "open", "label": "PP", "generation": 2, "location": "server"}
+        text = PL.reminder(spec, note)
+        self.assertIn('its title starts with "PP.2.S: "', text)
+        self.assertNotIn('starts with "PP: "', text)
+        with tempfile.TemporaryDirectory() as root:
+            env = {"HOME": root}
+            with mock.patch.object(PL.L, "state_root", return_value=root):
+                path = PL.note_path(env, "CURSOR", "sid-1")
+                os.makedirs(os.path.dirname(path))
+                with open(path, "w", encoding="utf-8") as fh:
+                    json.dump(note, fh)
+                text = PL.untitled_context(
+                    {"context": "Operator session letter: x", "label": "PP"}, env, "CURSOR", "sid-1", "Cursor", "Cursor"
+                )
+        self.assertIn('should start with "PP.2.S: "', text)
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -5697,19 +5787,20 @@ class EnglishTitleTests(HookTests):
         self.assertEqual(PL.lettered_topic("AFC-564"), "AFC-564")
 
     def test_a_name_in_another_language_is_never_adopted_as_the_topic(self) -> None:
-        note = {"label": "SS", "title": "Fix Relay Truncation", "shown": "SS: Fix Relay Truncation"}
-        self.assertEqual(PL._renamed(note, self.FOREIGN), ("", "SS: Fix Relay Truncation"))
+        note = {"label": "SS", "generation": 1, "location": "server", "title": "Fix Relay Truncation",
+                "shown": "SS.1.S: Fix Relay Truncation"}
+        self.assertEqual(PL._renamed(note, self.FOREIGN), ("", "SS.1.S: Fix Relay Truncation"))
         # A chat with no words of its own keeps its letter over the placeholder, and waits to be named, in
         # English, rather than take the foreign name.
-        waiting = {"label": "SS", "title": "", "shown": "SS: New Chat"}
-        self.assertEqual(PL._renamed(waiting, self.FOREIGN), ("", "SS: New Chat"))
+        waiting = {"label": "SS", "generation": 1, "location": "server", "title": "", "shown": "SS.1.S: New Chat"}
+        self.assertEqual(PL._renamed(waiting, self.FOREIGN), ("", "SS.1.S: New Chat"))
 
     def test_a_chat_that_started_in_another_language_carries_no_such_topic(self) -> None:
         spec = self.titled_spec()
         out = self.start_foreign(spec)
         label = self.label("s-0001")
         self.assertNotIn(self.FOREIGN, out["sessionTitle"])
-        self.assertEqual(out["sessionTitle"], "%s: New Chat" % label)
+        self.assertEqual(out["sessionTitle"], "%sNew Chat" % lead(label))
         self.assertEqual(self.note("s-0001").get("title") or "", "")
         # The registry carries no foreign title either:  it is the sheet the owner reads.
         self.assertEqual(self.lookup("s-0001").get("title") or "", "")
@@ -5728,7 +5819,7 @@ class EnglishTitleTests(HookTests):
         )
         label = self.label("s-0001")
         self.assertNotIn(self.FOREIGN, out["sessionTitle"])
-        self.assertEqual(out["sessionTitle"], "%s: New Chat" % label)
+        self.assertEqual(out["sessionTitle"], "%sNew Chat" % lead(label))
         self.assertEqual(self.note("s-0001").get("title") or "", "")
         # An English prompt names the chat, under the same letter.
         out = self.hook(
@@ -5740,7 +5831,7 @@ class EnglishTitleTests(HookTests):
             },
             spec=spec,
         )
-        self.assertEqual(out["sessionTitle"], "%s: Fix the Zulip Relay Truncation" % label)
+        self.assertEqual(out["sessionTitle"], "%sFix the Zulip Relay Truncation" % lead(label))
 
     def test_a_chat_with_no_letter_keeps_its_own_name_in_its_own_script(self) -> None:
         # The client stays script-neutral for a chat that holds no letter:  the words are the owner's own.
@@ -5981,10 +6072,10 @@ class EnglishRegistryTests(HookTests):
                 "hook_event_name": "UserPromptSubmit",
                 "session_id": "s-0001",
                 "prompt": "fix the zulip relay truncation",
-                "session_title": "%s: New Chat" % label,
+                "session_title": "%sNew Chat" % lead(label),
             }
         )
-        self.assertEqual(out["sessionTitle"], "%s: Fix the Zulip Relay Truncation" % label)
+        self.assertEqual(out["sessionTitle"], "%sFix the Zulip Relay Truncation" % lead(label))
 
 
 class ReconcileHookFileTests(Base):

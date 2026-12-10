@@ -26,6 +26,11 @@ from simple_tools import platform_letter as PL
 from simple_tools import platform_letter_opencode as OC
 from simple_tools.tests import test_platform_letter as T
 
+
+def lead(label: str, generation: int = 1, location: str = 'server') -> str:
+    """The prefix a lettered title carries (AFC-974):  the pair, the generation and the host code."""
+    return PL.label_prefix(label, generation, location)
+
 SCRIPTS = Path(__file__).resolve().parents[2]
 PLUGIN = SCRIPTS / "simple_tools" / OC.PLUGIN_DIRNAME
 ENTRY = SCRIPTS / "platform-letter"
@@ -58,7 +63,7 @@ class SpecTests(unittest.TestCase):
         ):
             with self.subTest(name=name):
                 self.assertEqual(OC.opencode_title({"title": name}), "")
-        for name in ("Fix Login", "AB: Fix Login", "New session for billing", "Child session notes"):
+        for name in ("Fix Login", "AB.1.S: Fix Login", "New session for billing", "Child session notes"):
             with self.subTest(name=name):
                 self.assertEqual(OC.opencode_title({"title": name}), name)
         self.assertEqual(OC.opencode_title({}), "")
@@ -78,7 +83,7 @@ class SpecTests(unittest.TestCase):
                 self.assertFalse(PL.in_scope(OC.SPEC, {}, {"session_id": SID, "title": title}))
                 # A sub-thread of one is as silent as the chat itself.
                 self.assertFalse(PL.in_scope(OC.SPEC, {}, {"session_id": SID, "title": title, "parent_session_id": "ses_p"}))
-        for title in ("Fix Login", "The [no-letter] mark", "AB: [no-letter] x", "", None):
+        for title in ("Fix Login", "The [no-letter] mark", "AB.1.S: [no-letter] x", "", None):
             with self.subTest(title=title):
                 self.assertEqual(OC.SPEC.kind({"session_id": SID, "title": title}, {}), "chat")
         self.assertTrue(PL.in_scope(OC.SPEC, {}, {"session_id": SID, "title": "Fix Login"}))
@@ -130,7 +135,7 @@ class UnletteredTests(unittest.TestCase):
         )
         rows = (
             (self.SID_PLAIN, None, "Mac iOS apps UI UX improvement", None, now),
-            (self.SID_LETTERED, None, "BB: already lettered", None, now),
+            (self.SID_LETTERED, None, "BB.1.S: already lettered", None, now),
             (self.SID_CHILD, self.SID_LETTERED, "Competitive benchmark", None, now),
             (self.SID_MARKED, None, "[no-letter] a sweep worker", None, now),
             (self.SID_ARCHIVED, None, "an archived chat", now, now),
@@ -246,7 +251,7 @@ class UnletteredTests(unittest.TestCase):
             platform="opencode",
             session_id=self.SID_PLAIN,
             label="CC",
-            title="CC: Mac iOS apps UI UX improvement",
+            title="CC.1.S: Mac iOS apps UI UX improvement",
             words="Mac iOS apps UI UX improvement",
             current="Mac iOS apps UI UX improvement",
             reason="start",
@@ -260,7 +265,7 @@ class UnletteredTests(unittest.TestCase):
         self.assertIn("session.update", argv)
         self.assertIn("sessionID=" + self.SID_PLAIN, argv)
         # The body is one attached token, so the child can never read it as a flag.
-        self.assertIn("--data=" + json.dumps({"title": "CC: Mac iOS apps UI UX improvement"}), argv)
+        self.assertIn("--data=" + json.dumps({"title": "CC.1.S: Mac iOS apps UI UX improvement"}), argv)
         self.assertNotIn("-d", argv)
 
     def test_a_rename_with_no_words_writes_nothing(self) -> None:
@@ -268,7 +273,7 @@ class UnletteredTests(unittest.TestCase):
             platform="opencode",
             session_id=self.SID_PLAIN,
             label="CC",
-            title="CC: New Chat",
+            title="CC.1.S: New Chat",
             words="",
             current="",
             reason="start",
@@ -331,7 +336,7 @@ class HookTests(HookBase):
         out = self.start()
         label = out["label"]
         self.assertRegex(label, PAIR)
-        self.assertEqual((out["event"], out["platform"], out["title"]), ("start", "opencode", "%s: New Chat" % label))
+        self.assertEqual((out["event"], out["platform"], out["title"]), ("start", "opencode", "%sNew Chat" % lead(label)))
         self.assertIn("OpenCode %s" % label, out["context"])
         row = self.row()
         self.assertEqual((row["label"], row["seat"], row["state"]), (label, "OPENCODE", "active"))
@@ -341,9 +346,9 @@ class HookTests(HookBase):
     def test_the_first_prompt_names_the_chat_and_a_later_one_costs_no_hop(self) -> None:
         label = self.start()["label"]
         ssh = T.Calls(self)
-        out = self.fire({"event": "prompt", "session_id": SID, "title": "%s: New Chat" % label,
+        out = self.fire({"event": "prompt", "session_id": SID, "title": "%sNew Chat" % lead(label),
                          "prompt": "fix the login page for the billing app"}, runner=ssh)
-        self.assertEqual(out["title"], "%s: Fix the Login Page for the Billing" % label)
+        self.assertEqual(out["title"], "%sFix the Login Page for the Billing" % lead(label))
         self.assertEqual(ssh.ops(), ["title"])
         self.assertEqual(self.row()["title"], "Fix the Login Page for the Billing")
         again = self.fire({"event": "prompt", "session_id": SID, "title": out["title"], "prompt": "and the logout"}, runner=ssh)
@@ -352,21 +357,21 @@ class HookTests(HookBase):
 
     def test_a_chat_that_already_has_a_name_keeps_its_words_under_the_letter(self) -> None:
         out = self.start(title="Billing Audit")
-        self.assertEqual(out["title"], "%s: Billing Audit" % out["label"])
+        self.assertEqual(out["title"], "%sBilling Audit" % lead(out["label"]))
         self.assertEqual(self.row()["title"], "Billing Audit")
 
     def test_opencodes_default_title_is_not_a_name(self) -> None:
         out = self.start(title="New session - 2026-10-29T12:34:56.789Z")
-        self.assertEqual(out["title"], "%s: New Chat" % out["label"])
+        self.assertEqual(out["title"], "%sNew Chat" % lead(out["label"]))
         self.assertEqual(self.row()["title"] or "", "")
 
     def test_a_rename_that_dropped_the_letter_gets_it_back_and_the_operator_the_words(self) -> None:
         label = self.start()["label"]
         out = self.fire({"event": "rename", "session_id": SID, "title": "Billing Audit"})
-        self.assertEqual((out["event"], out["title"]), ("rename", "%s: Billing Audit" % label))
+        self.assertEqual((out["event"], out["title"]), ("rename", "%sBilling Audit" % lead(label)))
         self.assertEqual(self.row()["title"], "Billing Audit")
         # The plugin sends the title it wrote back as a rename too (the echo); nothing is said twice.
-        self.assertIsNone(self.fire({"event": "rename", "session_id": SID, "title": "%s: Billing Audit" % label}))
+        self.assertIsNone(self.fire({"event": "rename", "session_id": SID, "title": "%sBilling Audit" % lead(label)}))
 
     def test_archive_closes_the_registration_and_unarchive_registers_the_chat_again(self) -> None:
         label = self.start()["label"]
@@ -784,9 +789,9 @@ class NodeTests(HookBase):
         self.assertEqual(
             writes,
             [
-                ["ses_e2e_0001", "%s: New Chat" % label],
-                ["ses_e2e_0001", "%s: Fix the Login Page" % label],
-                ["ses_e2e_0001", "%s: Billing Audit" % label],
+                ["ses_e2e_0001", "%sNew Chat" % lead(label, location="mac")],
+                ["ses_e2e_0001", "%sFix the Login Page" % lead(label, location="mac")],
+                ["ses_e2e_0001", "%sBilling Audit" % lead(label, location="mac")],
             ],
         )
         self.assertEqual(self.lookup("ses_e2e_0001", location="mac", platform="opencode")["state"], "closed")

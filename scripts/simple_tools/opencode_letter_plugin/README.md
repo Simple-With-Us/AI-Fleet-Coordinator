@@ -1,6 +1,6 @@
 # OpenCode Session Letters
 
-Every OpenCode chat, on the Mac (OpenCode.app and its CLI) and on the server, takes an Operator session letter, a pair from AA to ZZ, and is titled `XX: Title` (AFC-564, owner request Oct 29, 2026).  A chat another chat started (OpenCode's `task` tool makes one, with a `parentID`) takes the pair right after its parent's: parent CC, child CD, then CE.  A main chat takes the doubled pairs in order, oldest first (AA, BB, CC).  The Operator's registry decides; this plugin only asks.
+Every OpenCode chat, on the Mac (OpenCode.app and its CLI) and on the server, takes an Operator session letter, a pair from AA to ZZ, and is titled `XX.G.H: Title`, its pair, generation and host code (`PP.2.S: Title`, AFC-974;  AFC-564, owner request Oct 29, 2026).  A chat another chat started (OpenCode's `task` tool makes one, with a `parentID`) takes the pair right after its parent's: parent CC, child CD, then CE.  A main chat takes the doubled pairs in order, oldest first (AA, BB, CC).  The Operator's registry decides; this plugin only asks.
 
 ## The Parts
 
@@ -11,7 +11,7 @@ Every OpenCode chat, on the Mac (OpenCode.app and its CLI) and on the server, ta
 
 ## What It Does
 
-- A new chat (`session.created`) waits a moment (1.5 seconds) for its first prompt, or for a title the client gives it, and is then registered and titled `XX: New Chat`.  Its first prompt names it (`XX: Fix Login Page`).  A prompt that comes during the wait registers and names the chat in one step, with one hook call and no placeholder.
+- A new chat (`session.created`) waits a moment (1.5 seconds) for its first prompt, or for a title the client gives it, and is then registered and titled `XX.G.H: New Chat`.  Its first prompt names it (`XX.G.H: Fix Login Page`).  A prompt that comes during the wait registers and names the chat in one step, with one hook call and no placeholder.
 - OpenCode names a chat itself from its first prompt, with a model.  The plugin never writes over a name it did not give: it reads the chat's title before it writes, and a name that arrived meanwhile is kept, with the letter put in front (`AA: Mutex definition in one sentence`).
 - A rename someone makes (the title drops the letter, or changes) puts the letter back, and sends the new words to the Operator.
 - A fork (`session.forked`) is a main chat of its own, not a child of the chat it was copied from.  OpenCode copies the other chat's title, letter included (`AA: Fix Login (fork #1)`); the plugin starts it as a fork, which keeps the words and drops the other chat's letter (`AB: Fix Login (fork #1)`).

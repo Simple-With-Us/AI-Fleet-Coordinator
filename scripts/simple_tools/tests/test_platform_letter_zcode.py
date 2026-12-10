@@ -1,4 +1,4 @@
-"""The ZCode adapter of `platform-letter` (OPS-1048): Operator session letters and "XX: Title" names for ZCode
+"""The ZCode adapter of `platform-letter` (OPS-1048): Operator session letters and "XX.1.M: Title" names for ZCode
 chats on the server and the Mac.  ZCode's own store is a temporary SQLite file shaped like the real
 `~/.zcode/cli/db/db.sqlite` (`session`), the registry is a temporary one in the double (pair) letter space, and the
 hook config is a temporary `~/.zcode/cli/config.json` that already carries another tool's hooks.  No test depends
@@ -23,6 +23,11 @@ from simple_tools import operator_registry as OR
 from simple_tools import platform_letter as PL
 from simple_tools import platform_letter_zcode as Z
 from simple_tools.tests.registry_fake import FakeRegistry
+
+
+def lead(label: str, generation: int = 1, location: str = 'mac') -> str:
+    """The prefix a lettered title carries (AFC-974):  the pair, the generation and the host code."""
+    return PL.label_prefix(label, generation, location)
 
 PAIR = r"^[A-Z]{2}$"
 
@@ -247,7 +252,7 @@ class ChildEnrollment(Base):
         self.assertEqual(kid["label"][0], mom["label"][0])  # the child sits in the parent's row
         self.assertNotEqual(kid["label"], mom["label"])
         rows = dict((r[0], (r[1], r[2])) for r in self.rows())
-        self.assertEqual(rows[child], ("%s: Find the wake path" % kid["label"], "custom"))
+        self.assertEqual(rows[child], ("%sFind the wake path" % lead(kid["label"]), "custom"))
 
     def test_a_selection_side_chat_is_enrolled_and_titled_like_a_child(self) -> None:
         parent, side = sess(78), sess(79)
@@ -262,7 +267,7 @@ class ChildEnrollment(Base):
         self.assertTrue(kid)
         self.assertEqual(kid["label"][0], mom["label"][0])  # the side chat sits in the parent's row
         rows = dict((r[0], (r[1], r[2])) for r in self.rows())
-        self.assertEqual(rows[side], ("%s: Selection side chat" % kid["label"], "custom"))
+        self.assertEqual(rows[side], ("%sSelection side chat" % lead(kid["label"]), "custom"))
 
     def test_a_letterless_parent_enrolls_nothing(self) -> None:
         parent, child = sess(72), sess(73)
@@ -614,7 +619,7 @@ class TitleWriter(Base):
             platform=Z.PLATFORM,
             session_id=sid,
             label="AA",
-            title="AA: Words the prompt gave",
+            title="AA.1.M: Words the prompt gave",
             words="Words the prompt gave",
             current="Words the prompt gave",
             reason="start",
@@ -623,7 +628,7 @@ class TitleWriter(Base):
         )
         self.assertTrue(Z.zcode_rename(request))
         rows = dict((r[0], (r[1], r[2])) for r in self.rows())
-        self.assertEqual(rows[sid], ("AA: Words the prompt gave", "custom"))
+        self.assertEqual(rows[sid], ("AA.1.M: Words the prompt gave", "custom"))
 
     def test_a_titled_chat_records_its_thread_link(self) -> None:
         self.assigner.uninstall()  # a real listener on loopback answers this one
@@ -659,7 +664,7 @@ class TitleWriter(Base):
             platform=Z.PLATFORM,
             session_id=sess(26),
             label="AA",
-            title="AA: Words",
+            title="AA.1.M: Words",
             words="Words",
             current="Words",
             reason="start",
@@ -685,7 +690,7 @@ class TitleWriter(Base):
             platform=Z.PLATFORM,
             session_id=sid,
             label="AA",
-            title="AA: Words",
+            title="AA.1.M: Words",
             words="Words",
             current="Words",
             reason="start",
@@ -694,13 +699,13 @@ class TitleWriter(Base):
         )
         self.assertTrue(Z.zcode_rename(request))
         rows = dict((r[0], (r[1], r[2])) for r in self.rows())
-        self.assertEqual(rows[sid], ("AA: Words", "custom"))
+        self.assertEqual(rows[sid], ("AA.1.M: Words", "custom"))
 
     def test_a_hook_written_custom_yields_to_a_later_letter(self) -> None:
         # The hook writes custom titles now; without the note check, its own earlier write
         # would look like a person's rename and block a reissued letter forever (Kody).
         sid = sess(24)
-        self.add_session(sid, title="AA: Words", title_source="custom")
+        self.add_session(sid, title="AA.1.M: Words", title_source="custom")
         note = {
             "label": "AA",
             "title": "Words",
@@ -713,18 +718,18 @@ class TitleWriter(Base):
             platform=Z.PLATFORM,
             session_id=sid,
             label="BB",
-            title="BB: Words",
+            title="BB.1.M: Words",
             words="Words",
-            current="AA: Words",
+            current="AA.1.M: Words",
             reason="rename",
             data={},
             env=self.env(),
-            shown="AA: Words",
+            shown="AA.1.M: Words",
             held=("BB", "AA"),
         )
         self.assertTrue(Z.zcode_rename(request))
         rows = dict((r[0], (r[1], r[2])) for r in self.rows())
-        self.assertEqual(rows[sid], ("BB: Words", "custom"))
+        self.assertEqual(rows[sid], ("BB.1.M: Words", "custom"))
 
     def test_a_persons_custom_still_blocks_without_note_proof(self) -> None:
         sid = sess(25)
@@ -734,7 +739,7 @@ class TitleWriter(Base):
             platform=Z.PLATFORM,
             session_id=sid,
             label="AA",
-            title="AA: Jay named this",
+            title="AA.1.M: Jay named this",
             words="Jay named this",
             current="Jay named this",
             reason="start",
@@ -752,7 +757,7 @@ class TitleWriter(Base):
             platform=Z.PLATFORM,
             session_id=sid,
             label="AA",
-            title="AA: Jay renamed this",
+            title="AA.1.M: Jay renamed this",
             words="Jay renamed this",
             current="Jay renamed this",
             reason="start",
@@ -765,21 +770,21 @@ class TitleWriter(Base):
 
     def test_rename_writes_over_custom_when_the_letter_is_already_there(self) -> None:
         sid = sess(22)
-        self.add_session(sid, title="AA: Jay kept the letter", title_source="custom")
+        self.add_session(sid, title="AA.1.M: Jay kept the letter", title_source="custom")
         request = PL.TitleRequest(
             platform=Z.PLATFORM,
             session_id=sid,
             label="AA",
-            title="AA: Jay kept the letter",
+            title="AA.1.M: Jay kept the letter",
             words="Jay kept the letter",
-            current="AA: Jay kept the letter",
+            current="AA.1.M: Jay kept the letter",
             reason="rename",
             data={},
             env=self.env(),
         )
         self.assertTrue(Z.zcode_rename(request))
         rows = dict((r[0], (r[1], r[2])) for r in self.rows())
-        self.assertEqual(rows[sid], ("AA: Jay kept the letter", "custom"))
+        self.assertEqual(rows[sid], ("AA.1.M: Jay kept the letter", "custom"))
 
 
 class Install(Base):
@@ -889,7 +894,7 @@ class NoLetterTitles(Base):
         self.run_hook({"session_id": sid, "hook_event_name": "UserPromptSubmit", "prompt": "fix the login bug"},
                       now=t0 + PL.RETRY_SECONDS + 1)
         label = OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", sid)["label"]
-        self.assertEqual(self.title(sid), ("%s: Fix the Login Bug" % label, "custom"))
+        self.assertEqual(self.title(sid), ("%sFix the Login Bug" % lead(label), "custom"))
 
     def test_a_turn_end_asks_again_and_letters_the_chat(self) -> None:
         sid, t0 = sess(61), time.time()
@@ -899,20 +904,20 @@ class NoLetterTitles(Base):
         self.assertEqual(self.title(sid), ("??: Mutex semantics", "custom"))
         self.run_hook({"session_id": sid, "hook_event_name": "Stop"}, now=t0 + PL.RETRY_SECONDS + 1)
         label = OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", sid)["label"]
-        self.assertEqual(self.title(sid), ("%s: Mutex semantics" % label, "custom"))
+        self.assertEqual(self.title(sid), ("%sMutex semantics" % lead(label), "custom"))
 
     def test_a_lettered_chat_keeps_its_letter_through_one_failed_resume(self) -> None:
         sid, t0 = sess(62), time.time()
         self.add_session(sid, title="Fix the login bug")
         self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"}, now=t0)
         label = OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", sid)["label"]
-        self.assertEqual(self.title(sid)[0], "%s: Fix the login bug" % label)
+        self.assertEqual(self.title(sid)[0], "%sFix the login bug" % lead(label))
         _, out = self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "resume"},
                                env=self.down(), now=t0 + 60)
-        self.assertEqual(self.title(sid)[0], "%s: Fix the login bug" % label)
+        self.assertEqual(self.title(sid)[0], "%sFix the login bug" % lead(label))
         self.assertIn("Operator session letter: ZCode %s" % label, out)
         self.run_hook({"session_id": sid, "hook_event_name": "UserPromptSubmit", "prompt": "more"}, now=t0 + 120)
-        self.assertEqual(self.title(sid)[0], "%s: Fix the login bug" % label)
+        self.assertEqual(self.title(sid)[0], "%sFix the login bug" % lead(label))
 
     def test_a_turn_end_puts_the_letter_back_on_a_title_the_app_regenerated(self) -> None:
         sid, t0 = sess(63), time.time()
@@ -925,12 +930,12 @@ class NoLetterTitles(Base):
                          (sid,))
         conn.close()
         self.run_hook({"session_id": sid, "hook_event_name": "Stop"}, now=t0 + 60)
-        self.assertEqual(self.title(sid), ("%s: Merge Draft PRs" % label, "custom"))
+        self.assertEqual(self.title(sid), ("%sMerge Draft PRs" % lead(label), "custom"))
 
     def test_a_persons_name_is_never_overwritten(self) -> None:
         sid = sess(64)
         self.add_session(sid, title="Jay named this", title_source="custom")
-        request = PL.TitleRequest(platform=Z.PLATFORM, session_id=sid, label="CC", title="CC: Jay named this",
+        request = PL.TitleRequest(platform=Z.PLATFORM, session_id=sid, label="CC", title="CC.1.M: Jay named this",
                                   words="Jay named this", current="Jay named this", reason="prompt", data={},
                                   env=self.env(), shown="??: New Chat", held=("CC",))
         self.assertTrue(Z.zcode_rename(request))

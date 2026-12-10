@@ -433,6 +433,12 @@ class ChooseNameTests(unittest.TestCase):
         self.assertEqual(MR.plan_name("AA", "AA: Fix", [], [], "", ""), ("AA: Fix", False))
         self.assertEqual(MR.plan_name("AA", "AA: Fix", [], [], "   ", "custom"), ("AA: Fix", False))  # spaces are no words
         self.assertEqual(MR.plan_name("AA", "AA: Fix", [], [], "aa: mine", "custom"), (None, False))
+        # AFC-974:  the lead is the whole identity the hook wants, and a hand name with the letter in an older
+        # form takes it in place of the old one, never nested in front of it.
+        self.assertEqual(MR.plan_name("AA", "AA.4.S: Fix", [], [], "my own name", "custom"), ("AA.4.S: my own name", True))
+        self.assertEqual(MR.plan_name("AA", "AA.4.S: Fix", [], [], "AA: my own name", "custom"), ("AA.4.S: my own name", True))
+        self.assertEqual(MR.plan_name("AA", "AA.4.S: Fix", [], [], "aa.4.s: mine", "custom"), (None, False))
+        self.assertEqual(MR.plan_name("AA", "AA.4.S: Fix", [], [], "AB: theirs", "custom"), ("AA.4.S: AB: theirs", True))
 
     def test_a_name_is_filed_in_one_list_and_the_newest_is_last(self) -> None:
         self.assertEqual(MR.remember(["aa: a"], [], "aa: b", False), (["aa: a", "aa: b"], []))
@@ -1137,10 +1143,10 @@ class HookFlowTests(Tree):
         for flag, value in (("--platform", "muse"), ("--seat", "MC"), ("--source", "muse-letter-hook"), ("--location", "server")):
             self.assertEqual(register[register.index(flag) + 1], value)
         self.assertNotIn("--parent-session-id", " ".join(register))
-        self.assertEqual(self.spool()["name"], "AA: New Chat")
+        self.assertEqual(self.spool()["name"], "AA.1.S: New Chat")
         self.assertEqual(len(self.started), 1)
         self.prompt("fix the login page redirect please")
-        self.assertEqual(self.spool()["name"], "AA: Fix the Login Page Redirect Please")
+        self.assertEqual(self.spool()["name"], "AA.1.S: Fix the Login Page Redirect Please")
         self.assertEqual(self.transport.ops(), ["register", "title"])
         self.assertEqual(len(self.started), 1)  # the helper that waits for the chat is the one that applies it
         self.prompt("and another thing")
@@ -1209,7 +1215,7 @@ class HookFlowTests(Tree):
     def test_a_resumed_chat_keeps_its_letter_and_its_title(self) -> None:
         self.start()
         self.prompt("fix the login page")
-        MR.write_record(PLM.spool_path(self.env(), SID), dict(self.spool(), state="done", worker_pid=0, applied=["aa: fix the login page"]))
+        MR.write_record(PLM.spool_path(self.env(), SID), dict(self.spool(), state="done", worker_pid=0, applied=["aa.1.s: fix the login page"]))
         self.started.clear()
         out = self.start(source="resume")
         self.assertIn("Muse Code AA", out["additionalContext"])
@@ -1227,7 +1233,7 @@ class HookFlowTests(Tree):
         self.assertIn("--parent-session-id=" + SID, register)
         self.assertIn("--title=Fix the Login Page", register)
         self.assertIn("Muse Code AB", out["additionalContext"])
-        self.assertEqual(self.spool(CHILD_SID)["name"], "AB: Fix the Login Page")
+        self.assertEqual(self.spool(CHILD_SID)["name"], "AB.1.S: Fix the Login Page")
         self.assertEqual(self.note(CHILD_SID)["parent"], SID)
 
     def test_the_end_of_a_known_chat_is_noted_even_when_muse_is_already_gone(self) -> None:
@@ -1269,7 +1275,7 @@ class RegistryTests(Tree):
         self.assertNotEqual(parent["label"], child["label"])
         self.assertEqual(parent["title"], "Fix the Login Page")
         want = MR.read_record(PLM.spool_path(env, CHILD_SID))["name"]
-        self.assertEqual(want, "%s: Fix the Login Page" % child["label"])
+        self.assertEqual(want, "%s.1.M: Fix the Login Page" % child["label"])
 
 
 class InstallTests(unittest.TestCase):

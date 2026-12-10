@@ -27,6 +27,11 @@ from simple_tools import platform_letter_minimax as PM
 from simple_tools import registry_api
 from simple_tools.tests.test_platform_letter_one_table import Base
 
+
+def lead(label: str, generation: int = 1, location: str = 'mac') -> str:
+    """The prefix a lettered title carries (AFC-974):  the pair, the generation and the host code."""
+    return PL.label_prefix(label, generation, location)
+
 #: The runtime's own table, with the columns this row reads:  the archive flag, the hook's own title and the
 #: timestamps the repair scan reads.
 DDL = (
@@ -145,10 +150,11 @@ class ReconcileTests(Base):
             note = json.load(fh)
         note["label"] = letter
         note["labels"] = [letter]
-        note["shown"] = "%s: %s" % (letter, title or "Fix Billing")
+        # The hook writes the chat's whole identity (AFC-974).
+        note["shown"] = PL.note_prefix(note, letter) + (title or "Fix Billing")
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(note, fh, sort_keys=True)
-        self.name(sid, "%s: %s" % (letter, title or "Fix Billing"))
+        self.name(sid, note["shown"])
 
     def sweep(self) -> dict:
         """The assigner's own stale sweep:  it closes the rows that are old and replaced."""
@@ -208,7 +214,7 @@ class ReconcileTests(Base):
         old_label = self.note("m-0001")["label"]
         new_label = self.note("m-0002")["label"]
         self.assertNotEqual(old_label, new_label)
-        self.assertEqual(self.title_of("m-0001"), "%s: Fix Login" % old_label)
+        self.assertEqual(self.title_of("m-0001"), "%sFix Login" % lead(old_label))
 
         # The assigner's own sweep closes the old row,  and the chat never enters the gone path.
         self.age("m-0001", self.old)
@@ -230,7 +236,7 @@ class ReconcileTests(Base):
 
         done = self.reconcile()
         self.assertEqual(done["retired"], [])
-        self.assertEqual(self.title_of("m-0003"), "%s: Fix Login" % label)
+        self.assertEqual(self.title_of("m-0003"), "%sFix Login" % lead(label))
         self.assertTrue(PL.lettered(self.note("m-0003")))
 
     def test_a_title_a_person_chose_is_left_alone(self) -> None:
@@ -258,14 +264,14 @@ class ReconcileTests(Base):
         self.start("m-0007", at=self.old)
         self.issue_letter("m-0007", first)
         self.show_letter("m-0007", first)
-        self.assertEqual(self.title_of("m-0005"), "%s: Fix Login" % first)
-        self.assertEqual(self.title_of("m-0007"), "%s: Fix Billing" % first)
+        self.assertEqual(self.title_of("m-0005"), "%sFix Login" % lead(first))
+        self.assertEqual(self.title_of("m-0007"), "%sFix Billing" % lead(first))
 
         done = self.reconcile()
         self.assertIn("m-0005", done["retired"])
         self.assertNotIn("m-0007", done["retired"])
         self.assertEqual(self.title_of("m-0005"), "Fix Login")
-        self.assertEqual(self.title_of("m-0007"), "%s: Fix Billing" % first)
+        self.assertEqual(self.title_of("m-0007"), "%sFix Billing" % lead(first))
         self.assertTrue(PL.lettered(self.note("m-0007")))
 
     def test_a_letter_under_another_seat_is_still_a_letter_this_chat_does_not_hold(self) -> None:
@@ -286,11 +292,11 @@ class ReconcileTests(Base):
         first = self.note("m-0013")["label"]
         self.issue_letter("m-0013", "BB")
         self.assertEqual(self.note("m-0013")["label"], first)  # the note is behind
-        self.assertEqual(self.title_of("m-0013"), "%s: Fix Login" % first)
+        self.assertEqual(self.title_of("m-0013"), "%sFix Login" % lead(first))
 
         done = self.reconcile()
         self.assertEqual(done["retired"], [])
-        self.assertEqual(self.title_of("m-0013"), "%s: Fix Login" % first)
+        self.assertEqual(self.title_of("m-0013"), "%sFix Login" % lead(first))
         self.assertTrue(PL.lettered(self.note("m-0013")))
 
     def test_a_chat_start_never_runs_the_pass_itself(self) -> None:
@@ -350,7 +356,7 @@ class ReconcileTests(Base):
         note.update(state="closed", label="", labels=[label], title_pending=True)
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(note, fh, sort_keys=True)
-        self.assertEqual(self.title_of("m-0019"), "%s: Fix Login" % label)
+        self.assertEqual(self.title_of("m-0019"), "%sFix Login" % lead(label))
 
         done = self.reconcile()
         self.assertEqual(self.title_of("m-0019"), "Fix Login")
@@ -387,7 +393,7 @@ class ReconcileTests(Base):
         self.add("m-0020", title="Fix Login")
         self.start("m-0020", at=self.old)
         label = self.note("m-0020")["label"]
-        self.assertEqual(self.title_of("m-0020"), "%s: Fix Login" % label)
+        self.assertEqual(self.title_of("m-0020"), "%sFix Login" % lead(label))
         self.forget_letters("m-0020")
 
         done = self.reconcile()
@@ -411,7 +417,7 @@ class ReconcileTests(Base):
         with mock.patch.object(PL, "_reconcile_answer", return_value=answer):
             done = self.reconcile()
         self.assertEqual(done["retired"], [])
-        self.assertEqual(self.title_of("m-0021"), "%s: Fix Login" % label)
+        self.assertEqual(self.title_of("m-0021"), "%sFix Login" % lead(label))
         self.assertTrue(PL.lettered(self.note("m-0021")))
 
     def test_a_chat_behind_the_live_holders_is_still_reached(self) -> None:
@@ -494,7 +500,7 @@ class ReconcileTests(Base):
 
         done = PL.reconcile_letters(PM.SPEC, env, PM.SEAT, "mac", now=self.now, force=True)
         self.assertEqual(done["retired"], [])
-        self.assertEqual(self.title_of("m-0008"), "%s: Fix Login" % label)
+        self.assertEqual(self.title_of("m-0008"), "%sFix Login" % lead(label))
         self.assertTrue(PL.lettered(self.note("m-0008")))
 
     def test_a_chat_that_ran_after_the_scan_is_left_alone(self) -> None:
@@ -540,7 +546,7 @@ class ReconcileTests(Base):
         self.assertNotIn("skipped", first)
         again = PL.reconcile_letters(PM.SPEC, self.env(), PM.SEAT, "mac", now=self.now + 60.0)
         self.assertEqual(again.get("skipped"), "not due")
-        self.assertEqual(self.title_of("m-0012"), "%s: Fix Login" % label)
+        self.assertEqual(self.title_of("m-0012"), "%sFix Login" % lead(label))
 
     def test_a_platform_that_writes_no_title_is_skipped(self) -> None:
         spec = PL.PlatformSpec(

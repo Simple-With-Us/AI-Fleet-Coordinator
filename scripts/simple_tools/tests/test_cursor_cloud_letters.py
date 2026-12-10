@@ -19,6 +19,11 @@ from simple_tools import operator_registry as OR
 from simple_tools import platform_letter as PL
 from simple_tools.tests.registry_fake import FakeRegistry
 
+
+def lead(label: str, generation: int = 1, location: str = 'cloud') -> str:
+    """The prefix a lettered title carries (AFC-974):  the pair, the generation and the host code."""
+    return PL.label_prefix(label, generation, location)
+
 A1 = "bc-11111111-aaaa-4bbb-8ccc-000000000001"
 A2 = "bc-22222222-aaaa-4bbb-8ccc-000000000002"
 
@@ -96,7 +101,7 @@ class SweepTests(unittest.TestCase):
         self.assertRegex(l1, r"^[A-Z]{2}$")
         self.assertNotEqual(l1, l2)
         self.assertEqual([sid for sid, _ in self.steer.calls], [A1, A2])
-        self.assertIn('"%s: GB-Director: tidy the board"' % l1, self.steer.calls[0][1])
+        self.assertIn('"%sGB-Director: tidy the board"' % lead(l1), self.steer.calls[0][1])
         self.assertIn("Then stop.", self.steer.calls[0][1])
         self.assertIn("\u00a0 ", self.steer.calls[0][1])
         self.assertEqual(self.dm.calls, [])
@@ -108,7 +113,7 @@ class SweepTests(unittest.TestCase):
         self.run_sweep()
         l1 = self.label(A1)
         self.dm.calls.clear()
-        self.agents[0] = agent(A1, "%s: GB-Director: tidy the board" % l1)
+        self.agents[0] = agent(A1, "%sGB-Director: tidy the board" % lead(l1))
         CCL.write_state(self.env, {})  # even with nothing remembered
         self.steer.calls.clear()
         self.run_sweep()
@@ -239,13 +244,13 @@ class SweepTests(unittest.TestCase):
         split = ("AK" + "IA", "ABCDEFGHIJKLMNOP")
         for current in ("rotate %s today" % key, key, "%s%s" % split, "fix the login page %s" % split[0] + split[1]):
             wanted = CCL.wanted_title("AB", current)
-            self.assertEqual(wanted, PL.compose("AB", ""), current[:8])
+            self.assertEqual(wanted, PL.compose("AB", "", location="cloud"), current[:8])
             self.assertFalse(any(part in wanted for part in (key, split[1], "rotate", "login")))
             prompt = CCL.rename_prompt(wanted, False)
             self.assertFalse(PL.secretscan.scan(prompt))
             self.assertFalse(any(part in prompt for part in (key, split[1])))
         # A title with no secret in it is as before.
-        self.assertEqual(CCL.wanted_title("AB", "fix the login page"), "AB: fix the login page")
+        self.assertEqual(CCL.wanted_title("AB", "fix the login page"), "AB.1.C: fix the login page")
         # End to end:  an agent whose title carries a key is steered with the letter and no text of its title.
         self.steer = Steer("sent")
         self.agents = [agent(A1, "rotate %s today" % key)]
@@ -770,24 +775,24 @@ class TransportTests(unittest.TestCase):
 
 class TitleTests(unittest.TestCase):
     def test_the_letter_stays_in_front_and_an_old_letter_comes_off(self) -> None:
-        self.assertEqual(CCL.wanted_title("CD", "AB: GB-Director: tidy"), "CD: GB-Director: tidy")
-        self.assertEqual(CCL.wanted_title("AA", ""), "AA: New Chat")
+        self.assertEqual(CCL.wanted_title("CD", "AB.1.C: GB-Director: tidy"), "CD.1.C: GB-Director: tidy")
+        self.assertEqual(CCL.wanted_title("AA", ""), "AA.1.C: New Chat")
         long = CCL.wanted_title("AA", "x" * 300)
         self.assertLessEqual(len(long), CCL.TITLE_LIMIT)
-        self.assertTrue(long.startswith("AA: "))
+        self.assertTrue(long.startswith("AA.1.C: "))
 
     def test_an_idle_steer_stops_and_a_busy_one_continues(self) -> None:
-        idle = CCL.rename_prompt("AA: tidy", busy=False)
-        busy = CCL.rename_prompt('AA: say "hi"', busy=True)
+        idle = CCL.rename_prompt("AA.1.C: tidy", busy=False)
+        busy = CCL.rename_prompt('AA.1.C: say "hi"', busy=True)
         self.assertIn("Then stop.", idle)
         self.assertIn("continue the work already in progress", busy)
-        self.assertIn("\"AA: say 'hi'\"", busy)
+        self.assertIn("\"AA.1.C: say 'hi'\"", busy)
         self.assertNotIn('say "hi"', busy)
         self.assertIn("\u00a0 ", idle)
 
     def test_bot_of(self) -> None:
         self.assertEqual(CCL.bot_of("GB-Director: tidy the board"), ("GB-Director", "tidy the board"))
-        self.assertEqual(CCL.bot_of("AB: GB-Fixer: hotfix"), ("GB-Fixer", "hotfix"))
+        self.assertEqual(CCL.bot_of("AB.1.C: GB-Fixer: hotfix"), ("GB-Fixer", "hotfix"))
         self.assertEqual(CCL.bot_of("BF-Plumber: tunnels"), ("", ""))
         self.assertEqual(CCL.bot_of("GB-Director"), ("", ""))
         self.assertEqual(CCL.bot_of("fix GB-Director: x"), ("", ""))

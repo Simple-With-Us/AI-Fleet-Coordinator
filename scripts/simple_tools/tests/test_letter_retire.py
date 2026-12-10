@@ -21,6 +21,11 @@ from simple_tools import platform_letter as PL
 from simple_tools import platform_letter_minimax as PM
 from simple_tools.tests.test_platform_letter_one_table import Base
 
+
+def lead(label: str, generation: int = 1, location: str = 'mac') -> str:
+    """The prefix a lettered title carries (AFC-974):  the pair, the generation and the host code."""
+    return PL.label_prefix(label, generation, location)
+
 #: The runtime's own table, with the columns this row reads:  the archive flag, the hook's own title and the
 #: timestamps the repair scan reads.
 DDL = (
@@ -126,7 +131,7 @@ class RetireTests(Base):
         self.add("m-0002", title="Fix Login")
         self.start("m-0002")
         label = self.note("m-0002")["label"]
-        self.assertEqual(self.title_of("m-0002"), "%s: Fix Login" % label)
+        self.assertEqual(self.title_of("m-0002"), "%sFix Login" % lead(label))
 
         self.archive("m-0002")
         self.report()
@@ -147,11 +152,11 @@ class RetireTests(Base):
         self.add("m-0004", title="Fix Login")
         self.start("m-0004")
         label = self.note("m-0004")["label"]
-        self.name("m-0004", "%s: My Own Name" % label)  # a person named the chat, with a letter in it
+        self.name("m-0004", "%sMy Own Name" % lead(label))  # a person named the chat, with a letter in it
 
         self.archive("m-0004")
         self.report()
-        self.assertEqual(self.title_of("m-0004"), "%s: My Own Name" % label)  # their words stay
+        self.assertEqual(self.title_of("m-0004"), "%sMy Own Name" % lead(label))  # their words stay
         self.assertFalse(PL.lettered(self.note("m-0004")))  # the letter is released all the same
 
     def test_an_archived_chat_is_retired_without_waiting_for_the_quiet_floor(self) -> None:
@@ -160,7 +165,7 @@ class RetireTests(Base):
         self.add("m-0005", title="Fix Login")
         self.start("m-0005", at=self.now - 300)
         label = self.note("m-0005")["label"]
-        self.assertEqual(self.title_of("m-0005"), "%s: Fix Login" % label)
+        self.assertEqual(self.title_of("m-0005"), "%sFix Login" % lead(label))
 
         self.archive("m-0005")
         done = self.report()
@@ -179,7 +184,7 @@ class RetireTests(Base):
         note = self.note("m-0006")
         self.assertTrue(PL.lettered(note))
         self.assertEqual(note["label"], label)
-        self.assertEqual(self.title_of("m-0006"), "%s: Fix Login" % label)
+        self.assertEqual(self.title_of("m-0006"), "%sFix Login" % lead(label))
 
     def test_a_retired_chat_is_not_offered_to_the_repair_pass(self) -> None:
         # The pass replays the start of a chat that shows no letter, and a replay would register the chat again:
@@ -208,7 +213,7 @@ class RetireTests(Base):
         note = self.note("m-0008")
         self.assertTrue(PL.lettered(note))
         self.assertNotIn("gone_at", note)
-        self.assertEqual(self.title_of("m-0008"), "%s: Fix Login" % note["label"])
+        self.assertEqual(self.title_of("m-0008"), "%sFix Login" % lead(note["label"]))
         self.assertIn('"@**MiniMax** %s"' % note["label"], out)
 
 
@@ -250,7 +255,7 @@ class RetireTests(Base):
         note = self.note("m-0010")
         self.assertFalse(PL.lettered(note))  # the letter is released
         self.assertTrue(note.get("title_pending"))  # and the title still has to lose it
-        self.assertEqual(self.title_of("m-0010"), "%s: Fix Login" % label)  # the stale prefix is still there
+        self.assertEqual(self.title_of("m-0010"), "%sFix Login" % lead(label))  # the stale prefix is still there
 
         # The chat is here again:  the pending write is tried, and a compact start registers nothing.
         self.run_hook(
@@ -360,7 +365,7 @@ class RetireTests(Base):
             os.chmod(self.store, 0o644)
         note = self.note("m-0018")
         self.assertTrue(note.get("title_pending"))  # the title still has to lose the letter
-        self.assertEqual(self.title_of("m-0018"), "%s: Fix Login" % label)  # and the stale prefix is still there
+        self.assertEqual(self.title_of("m-0018"), "%sFix Login" % lead(label))  # and the stale prefix is still there
 
         done = self.report()  # the next sweep of the host, with no chat of its own
         self.assertIn("m-0018", done["retired"])
@@ -410,7 +415,7 @@ class RetireTests(Base):
         )
         note = self.note("m-0020")
         self.assertTrue(PL.lettered(note))  # the chat asked again and holds a letter once more
-        self.assertEqual(self.title_of("m-0020"), "%s: Fix Login" % note["label"])
+        self.assertEqual(self.title_of("m-0020"), "%sFix Login" % lead(note["label"]))
 
 
     def test_the_retire_batch_of_a_sweep_is_bounded(self) -> None:
@@ -457,7 +462,7 @@ class RetireTests(Base):
             note = json.load(fh)
         owed = note["label"]
         note.update(state="closed", label="", gone_at=self.now, title_pending=True,
-                    labels=[owed], shown="%s: Fix Signup" % owed)
+                    labels=[owed], shown="%sFix Signup" % lead(owed))
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(note, fh)
 

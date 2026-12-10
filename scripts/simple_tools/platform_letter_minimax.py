@@ -763,6 +763,10 @@ UNLETTERED_MARK = PL.UNLETTERED + ": %"
 #: space.  A GLOB pattern is case sensitive, so a lower-case word is never taken for a letter.
 LETTER_GLOB_ONE = "[A-Z]: *"
 LETTER_GLOB_TWO = "[A-Z][A-Z]: *"
+#: The whole identity a title carries since AFC-974 (``AA.2.S: ``), and the older ``AA.4: ``:  the letter,
+#: a dot and a generation, then anything up to the colon.
+LETTER_GLOB_ONE_GEN = "[A-Z].[1-9]*: *"
+LETTER_GLOB_TWO_GEN = "[A-Z][A-Z].[1-9]*: *"
 
 
 def _note_sids(env: Mapping[str, str]) -> tuple[dict[str, str], set[str]]:
@@ -861,6 +865,8 @@ def _unlettered_children(conn: sqlite3.Connection, now: float, skipped: set[str]
         " AND title IS NOT NULL AND title != ''"
         " AND title NOT LIKE ?"
         " AND title NOT GLOB ?"
+        " AND title NOT GLOB ?"
+        " AND title NOT GLOB ?"
         " AND title NOT GLOB ?" + clause + " ORDER BY updated_at_ms DESC LIMIT ?"
     ) % ", ".join(names)
     rows = conn.execute(
@@ -872,6 +878,8 @@ def _unlettered_children(conn: sqlite3.Connection, now: float, skipped: set[str]
             UNLETTERED_MARK,
             LETTER_GLOB_ONE,
             LETTER_GLOB_TWO,
+            LETTER_GLOB_ONE_GEN,
+            LETTER_GLOB_TWO_GEN,
             *params,
             UNLETTERED_BATCH,
         ],
@@ -1028,7 +1036,8 @@ def _unlettered_noteless_chats(env: Mapping[str, str], deadline: float) -> list[
             " AND (archived IS NULL OR archived = 0)"
             " AND (created_at_ms IS NULL"
             " OR (created_at_ms >= ? AND created_at_ms <= ?))"
-            " AND (title IS NULL OR (title NOT LIKE ? AND title NOT GLOB ? AND title NOT GLOB ?))"
+            " AND (title IS NULL OR (title NOT LIKE ? AND title NOT GLOB ? AND title NOT GLOB ?"
+            " AND title NOT GLOB ? AND title NOT GLOB ?))"
             " ORDER BY created_at_ms IS NULL DESC, created_at_ms DESC"
             " LIMIT ?"
         ) % ", ".join(names)
@@ -1041,6 +1050,8 @@ def _unlettered_noteless_chats(env: Mapping[str, str], deadline: float) -> list[
                 UNLETTERED_MARK,
                 LETTER_GLOB_ONE,
                 LETTER_GLOB_TWO,
+                LETTER_GLOB_ONE_GEN,
+                LETTER_GLOB_TWO_GEN,
                 UNLETTERED_READ,
             ),
         ).fetchall()

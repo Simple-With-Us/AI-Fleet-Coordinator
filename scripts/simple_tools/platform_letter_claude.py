@@ -783,11 +783,14 @@ def _own_words(line: str, labels: Iterable[str]) -> str:
     return line
 
 
-def _rename_line(known: tuple[str, str], label: str, labels: Iterable[str]) -> str:
+def _rename_line(
+    known: tuple[str, str], label: str, labels: Iterable[str], prefix: str = ""
+) -> str:
     """The line that has the model put the letter on a title an agent gave the chat, or "" when the app's title
     needs nothing:  it is not an agent's, it carries the letter already, it reads as a secret, or it has no words."""
     source, named = known
-    prefix = "%s: " % label
+    # The whole identity the hook's title carries ("PP.2.S: ", AFC-974), or the pair alone for a caller that has none.
+    prefix = prefix or PL.label_prefix(label)
     line = PL.tidy(named)
     if source != AGENT_TITLE or not line or line.startswith(prefix):
         return ""
@@ -842,7 +845,11 @@ def claude_title_advice(request: PL.TitleRequest) -> str:
         )
     except Exception:  # noqa: BLE001 - the app's private file;  a surprise must never stop a chat's hook
         known = None
-    fix = _rename_line(known, label, request.held) if known is not None else ""
+    # The whole identity the hook wants (AFC-974):  the request's own prefix, else the one its wanted title carries.
+    prefix = request.prefix or (
+        PL.title_prefix(request.title) if PL.carries_letter(request.title, (label,)) else PL.label_prefix(label)
+    )
+    fix = _rename_line(known, label, request.held, prefix) if known is not None else ""
     if fix:
         return fix
     source = PL.from_payload("source")(request.data, request.env)
@@ -852,8 +859,8 @@ def claude_title_advice(request: PL.TitleRequest) -> str:
         return (
             "Another chat started this one, and the app shows the title that chat gave it over the one this hook "
             'sets.  As your first step, unprompted, call %s with session_id "self" (load it with ToolSearch if it '
-            'is deferred).  If the title does not start with "%s: ", call %s with session_id "self" and the title '
-            '"%s: <that title>".' % (READ_TOOL, label, RENAME_TOOL, label)
+            'is deferred).  If the title does not start with "%s", call %s with session_id "self" and the title '
+            '"%s<that title>".' % (READ_TOOL, prefix, RENAME_TOOL, prefix)
         )
     if (
         source not in ("", "startup")
@@ -865,9 +872,9 @@ def claude_title_advice(request: PL.TitleRequest) -> str:
         "This hook cannot see the title the app shows for this chat, and it was not told that another chat "
         "started it (a slow Mac hides that), so the app may show a title another chat gave it, without this "
         'chat\'s letter.  As your first step, unprompted, call %s with session_id "self" (load it with '
-        'ToolSearch if it is deferred).  If the title does not start with "%s: " and is not "%s", call %s with '
-        'session_id "self" and the title "%s: <that title>".'
-        % (READ_TOOL, label, PL.PLACEHOLDER, RENAME_TOOL, label)
+        'ToolSearch if it is deferred).  If the title does not start with "%s" and is not "%s", call %s with '
+        'session_id "self" and the title "%s<that title>".'
+        % (READ_TOOL, prefix, PL.PLACEHOLDER, RENAME_TOOL, prefix)
     )
 
 

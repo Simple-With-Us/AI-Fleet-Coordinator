@@ -1,4 +1,4 @@
-"""The Codex adapter of `platform-letter` (AFC-564): Operator session letters and "XX: Title" names for the Codex CLI and
+"""The Codex adapter of `platform-letter` (AFC-564): Operator session letters and "XX.1.M: Title" names for the Codex CLI and
 Codex Desktop.  Codex's own store is a temporary SQLite file shaped like `state_<n>.sqlite`; the app-server is a fake
 (a thread that speaks the JSON-RPC protocol over pipes, in both framings) or a stand-in that updates that store; the
 registry is a temporary one in the double (pair) letter space, which main's registry has.  No test depends on which pair
@@ -26,6 +26,11 @@ from simple_tools import operator_registry as OR
 from simple_tools import platform_letter as PL
 from simple_tools import platform_letter_codex as C
 from simple_tools.tests.registry_fake import FakeRegistry
+
+
+def lead(label: str, generation: int = 1, location: str = 'mac') -> str:
+    """The prefix a lettered title carries (AFC-974):  the pair, the generation and the host code."""
+    return PL.label_prefix(label, generation, location)
 
 PAIR = r"^[A-Z]{2}$"
 HAS_PARENT = PL._accepts(OR.register_session, "parent_session_id")
@@ -393,11 +398,11 @@ class StoreTests(Base):
 
     def test_a_row_is_read_whole(self) -> None:
         sid = self.add(1, source="cli", originator="codex-tui", title="Fix it", first_user_message="fix the login",
-                       name="  AA:  Fix   Login\n")
+                       name="  AA.1.M:  Fix   Login\n")
         row = C.thread_row(self.env(), sid)
         self.assertEqual((row.id, row.source, row.originator, row.thread_source), (sid, "cli", "codex-tui", "user"))
         self.assertEqual((row.title, row.first_message), ("Fix it", "fix the login"))
-        self.assertEqual(row.name, "AA: Fix Login")  # one line
+        self.assertEqual(row.name, "AA.1.M: Fix Login")  # one line
         self.assertEqual(row.parent, "")
 
     def test_a_missing_row_or_store_is_none(self) -> None:
@@ -586,8 +591,8 @@ class AccessorTests(Base):
         self.assertEqual(C.codex_current_title(prompt(tid(9)), self.env()), "")
         sub = {"hook_event_name": "SubagentStart", "session_id": chat, "agent_id": child}
         self.assertEqual(C.codex_current_title(sub, self.env()), "Pong")
-        self.set_name(child, "AB: Pong Review")
-        self.assertEqual(C.codex_current_title(sub, self.env()), "AB: Pong Review")
+        self.set_name(child, "AB.1.M: Pong Review")
+        self.assertEqual(C.codex_current_title(sub, self.env()), "AB.1.M: Pong Review")
 
     def test_a_subagent_event_that_names_no_thread_does_not_wait_for_a_row(self) -> None:
         # A malformed SubagentStart used to spend the 1.5 s row wait on a thread that cannot appear.
@@ -778,48 +783,48 @@ class RenameTests(Base):
     def test_the_daemon_route_names_the_thread(self) -> None:
         self.with_daemon()
         sid = self.add(1)
-        self.assertTrue(self.rename(sid, "AA: Fix Login"))
-        self.assertEqual(self.stored_name(sid), "AA: Fix Login")
+        self.assertTrue(self.rename(sid, "AA.1.M: Fix Login"))
+        self.assertEqual(self.stored_name(sid), "AA.1.M: Fix Login")
         self.assertEqual([a[-1] for a in self.argvs], ["proxy"])
 
     def test_without_a_daemon_a_server_of_our_own_does_it(self) -> None:
         sid = self.add(1)
-        self.assertTrue(self.rename(sid, "AA: Fix Login"))
-        self.assertEqual(self.stored_name(sid), "AA: Fix Login")
+        self.assertTrue(self.rename(sid, "AA.1.M: Fix Login"))
+        self.assertEqual(self.stored_name(sid), "AA.1.M: Fix Login")
         self.assertEqual([a[-1] for a in self.argvs], ["app-server"])
 
     def test_a_daemon_that_fails_falls_back_to_a_server_of_our_own(self) -> None:
         self.with_daemon()
         self.daemon_ok = False
         sid = self.add(1)
-        self.assertTrue(self.rename(sid, "AA: Fix Login"))
-        self.assertEqual(self.stored_name(sid), "AA: Fix Login")
+        self.assertTrue(self.rename(sid, "AA.1.M: Fix Login"))
+        self.assertEqual(self.stored_name(sid), "AA.1.M: Fix Login")
         self.assertEqual([a[-1] for a in self.argvs], ["proxy", "app-server"])
 
     def test_a_name_that_never_reaches_the_store_is_not_a_success(self) -> None:
         self.handler = standard  # accepts the request, writes nothing
         sid = self.add(1)
-        self.assertFalse(self.rename(sid, "AA: Fix Login"))
+        self.assertFalse(self.rename(sid, "AA.1.M: Fix Login"))
 
     def test_nothing_to_name_or_nothing_to_ask(self) -> None:
         sid = self.add(1)
-        self.assertFalse(self.rename("", "AA: X"))
+        self.assertFalse(self.rename("", "AA.1.M: X"))
         self.assertFalse(self.rename(sid, "  \n "))
         self.assertEqual(self.argvs, [])
         env = self.env(CODEX_LETTER_BIN="/nonexistent/codex")
-        self.assertFalse(C.rename_thread(sid, "AA: X", env, popen=self.popen))
+        self.assertFalse(C.rename_thread(sid, "AA.1.M: X", env, popen=self.popen))
 
     def test_a_program_that_cannot_start_is_a_failure_not_a_crash(self) -> None:
         def broken(argv, **kw):
             raise OSError("exec format error")
 
         sid = self.add(1)
-        self.assertFalse(C.rename_thread(sid, "AA: X", self.env(CODEX_LETTER_BIN=self.binary), popen=broken))
+        self.assertFalse(C.rename_thread(sid, "AA.1.M: X", self.env(CODEX_LETTER_BIN=self.binary), popen=broken))
 
     def test_the_name_is_one_line_with_no_control_characters(self) -> None:
         sid = self.add(1)
-        self.assertTrue(self.rename(sid, "AA:  Fix\n\x00Login \ud83d"))
-        self.assertEqual(self.stored_name(sid), "AA: Fix Login")
+        self.assertTrue(self.rename(sid, "AA.1.M:  Fix\n\x00Login \ud83d"))
+        self.assertEqual(self.stored_name(sid), "AA.1.M: Fix Login")
 
     def test_the_whole_rename_stays_inside_its_budget(self) -> None:
         self.with_daemon()
@@ -827,19 +832,19 @@ class RenameTests(Base):
         sid = self.add(1)
         started = time.monotonic()
         with mock.patch.object(C, "RPC_SECONDS", 1.0), mock.patch.object(C, "DAEMON_SECONDS", 0.4):
-            self.assertFalse(self.rename(sid, "AA: X"))
+            self.assertFalse(self.rename(sid, "AA.1.M: X"))
         self.assertLess(time.monotonic() - started, 3.0)
 
     def test_the_spec_writer_renames_the_requests_own_thread(self) -> None:
         chat, child = self.add(1), self.add(2)
         request = PL.TitleRequest(
-            platform="codex", session_id=child, label="AB", title="AB: Pong", words="Pong", current="",
+            platform="codex", session_id=child, label="AB", title="AB.1.M: Pong", words="Pong", current="",
             reason="start", data={"session_id": chat, "agent_id": child},
             env=self.env(CODEX_LETTER_BIN=self.binary),
         )
         with mock.patch.object(C, "open_rpc", side_effect=lambda env, dl, *, daemon, popen=None: FakeApp(self, [])):
             self.assertTrue(C.codex_rename(request))
-        self.assertEqual((self.stored_name(child), self.stored_name(chat)), ("AB: Pong", None))
+        self.assertEqual((self.stored_name(child), self.stored_name(chat)), ("AB.1.M: Pong", None))
 
     def test_shared_parent_registry_capability_never_enters_child_env_or_rpc_payload(self) -> None:
         sid = self.add(3)
@@ -861,7 +866,7 @@ class RenameTests(Base):
         with mock.patch.object(C, "open_rpc", side_effect=lambda child, budget, *, daemon, popen=None:
                                open_rpc(child, budget, daemon=daemon, popen=capture_popen)):
             chat = PL.Chat(C.SPEC, env, "server", sid, now=1.0)
-            self.assertTrue(PL._write_title(chat, {"label": "AA"}, "AA: Words", "", {}, "start"))
+            self.assertTrue(PL._write_title(chat, {"label": "AA"}, "AA.1.M: Words", "", {}, "start"))
         self.assertTrue(child_envs)
         for child in child_envs:
             self.assertEqual(child["AGENT_LAUNCHER"], "platform-launcher")
@@ -873,7 +878,7 @@ class RenameTests(Base):
             self.assertNotIn(env[name], wire)
         self.assertNotIn("record_thread_link", wire)
         self.assertEqual(env, original)
-        self.assertEqual(self.stored_name(sid), "AA: Words")
+        self.assertEqual(self.stored_name(sid), "AA.1.M: Words")
 
 
 # --------------------------------------------------------------------------------------------
@@ -890,11 +895,11 @@ class ChatTests(HookBase):
         self.assertEqual(out["hookEventName"], "SessionStart")
         self.assertIn("Codex %s" % label, out["additionalContext"])
         self.assertIn('"@**Codex** %s"' % label, out["additionalContext"])
-        self.assertEqual(self.stored_name(sid), "%s: New Chat" % label)
+        self.assertEqual(self.stored_name(sid), "%sNew Chat" % lead(label))
         self.assertEqual(self.lookup(sid)["label"], label)
         self.assertEqual(self.lookup(sid)["seat"], "CODEX")
         self.prompt(sid, "help get all PR issues addressed from review findings.")
-        self.assertEqual(self.stored_name(sid), "%s: Help Get All PR Issues Addressed" % label)
+        self.assertEqual(self.stored_name(sid), "%sHelp Get All PR Issues Addressed" % lead(label))
         self.assertEqual(self.lookup(sid)["title"], "Help Get All PR Issues Addressed")
         calls = len(self.renames)
         self.assertIsNone(self.prompt(sid, "and another thing"))
@@ -909,13 +914,13 @@ class ChatTests(HookBase):
     def test_a_chat_someone_named_keeps_their_words_under_the_letter(self) -> None:
         sid = self.add(1, name="Fleet PR Sweep")
         self.start(sid, source="resume")
-        self.assertEqual(self.stored_name(sid), "%s: Fleet PR Sweep" % self.note(sid)["label"])
+        self.assertEqual(self.stored_name(sid), "%sFleet PR Sweep" % PL.note_prefix(self.note(sid)))
         self.assertEqual(self.lookup(sid)["title"], "Fleet PR Sweep")
 
     def test_a_resumed_chat_that_was_never_named_is_titled_from_its_first_message(self) -> None:
         sid = self.add(1, first_user_message="rotate the infisical tokens " + secret_word())
         self.start(sid, source="resume")
-        self.assertEqual(self.stored_name(sid), "%s: Rotate the Infisical Tokens" % self.note(sid)["label"])
+        self.assertEqual(self.stored_name(sid), "%sRotate the Infisical Tokens" % PL.note_prefix(self.note(sid)))
         self.assertNotIn("ghp_", self.stored_name(sid))
 
     def test_a_name_that_dropped_the_letter_gets_it_back(self) -> None:
@@ -925,7 +930,7 @@ class ChatTests(HookBase):
         label = self.note(sid)["label"]
         self.set_name(sid, "My Own Words")
         self.prompt(sid, "go on")
-        self.assertEqual(self.stored_name(sid), "%s: My Own Words" % label)
+        self.assertEqual(self.stored_name(sid), "%sMy Own Words" % lead(label))
         self.assertEqual(self.lookup(sid)["title"], "My Own Words")
 
     def test_a_rename_that_keeps_the_letter_is_left_alone_and_sent_to_the_operator(self) -> None:
@@ -934,16 +939,16 @@ class ChatTests(HookBase):
         self.prompt(sid, "first words here")
         label = self.note(sid)["label"]
         calls = len(self.renames)
-        self.set_name(sid, "%s: Renamed By Hand" % label)
+        self.set_name(sid, "%sRenamed By Hand" % lead(label))
         self.prompt(sid, "go on")
         self.assertEqual(len(self.renames), calls)
         self.assertEqual(self.lookup(sid)["title"], "Renamed By Hand")
 
     def test_a_fork_keeps_the_words_and_drops_the_other_chats_letter(self) -> None:
-        sid = self.add(1, name="ZZ: Original Words")
+        sid = self.add(1, name="ZZ.1.M: Original Words")
         self.start(sid, source="fork")
         label = self.note(sid)["label"]
-        self.assertEqual(self.stored_name(sid), "%s: Original Words" % label)
+        self.assertEqual(self.stored_name(sid), "%sOriginal Words" % lead(label))
 
     def test_a_compact_only_reminds(self) -> None:
         sid = self.add(1)
@@ -980,7 +985,7 @@ class ChatTests(HookBase):
         out = io.StringIO()
         PL.hook(C.SPEC, self.env(), io.StringIO(json.dumps({"hook_event_name": "UserPromptSubmit", "session_id": sid,
                 "prompt": "even more"})), out, platform="darwin", now=later)
-        self.assertEqual(self.stored_name(sid), "%s: Words for the Title" % note["label"])
+        self.assertEqual(self.stored_name(sid), "%sWords for the Title" % lead(note["label"]))
         self.assertFalse(self.note(sid)["pending"])
 
     def test_the_server_registers_through_its_transport_and_names_the_chat(self) -> None:
@@ -996,7 +1001,7 @@ class ChatTests(HookBase):
         out = self.start(sid, platform="linux", transport=to_the_mac, location_flag="server")
         self.assertEqual(calls, ["register"])
         self.assertRegex(self.lookup(sid, "server")["label"], PAIR)
-        self.assertEqual(self.stored_name(sid), "%s: New Chat" % self.note(sid)["label"])
+        self.assertEqual(self.stored_name(sid), "%sNew Chat" % PL.note_prefix(self.note(sid)))
         self.assertIn("server", out["additionalContext"])
 
     def test_a_host_that_is_not_named_takes_no_letter(self) -> None:
@@ -1091,8 +1096,8 @@ class SubagentTests(HookBase):
         label, parent_label = self.note(child)["label"], self.note(parent)["label"]
         self.assertRegex(label, PAIR)
         self.assertNotEqual(label, parent_label)
-        self.assertEqual(self.stored_name(child), "%s: Pong" % label)
-        self.assertEqual(self.stored_name(parent), "%s: Spawn a Helper" % parent_label)  # the parent's name is untouched
+        self.assertEqual(self.stored_name(child), "%sPong" % lead(label))
+        self.assertEqual(self.stored_name(parent), "%sSpawn a Helper" % lead(parent_label))  # the parent's name is untouched
         self.assertEqual(self.renames[-1][1]["threadId"], child)
         self.assertIn("Codex %s" % label, out["additionalContext"])
         self.assertEqual(self.lookup(child)["title"], "Pong")
@@ -1144,8 +1149,8 @@ class SubagentTests(HookBase):
         again = self.add_child(3, parent, path="/root/second")
         self.sub_start(parent, again)
         self.assertNotEqual(self.note(again)["label"], label)
-        self.assertEqual(self.stored_name(child), "%s: Pong" % label)
-        self.assertEqual(self.stored_name(again), "%s: Second" % self.note(again)["label"])
+        self.assertEqual(self.stored_name(child), "%sPong" % lead(label))
+        self.assertEqual(self.stored_name(again), "%sSecond" % PL.note_prefix(self.note(again)))
 
     def test_a_follow_up_turn_of_a_subagent_does_not_free_its_pair(self) -> None:
         # The capture of a real run: SubagentStart once, SubagentStop after each of the two turns, the same agent_id.
@@ -1160,8 +1165,8 @@ class SubagentTests(HookBase):
         self.sub_start(parent, b)
         self.assertNotEqual(self.note(b)["label"], label)
         self.assertEqual(self.lookup(a)["state"], "active")
-        self.assertEqual(self.stored_name(a), "%s: Task One" % label)
-        self.assertEqual(self.stored_name(b), "%s: Task Two" % self.note(b)["label"])
+        self.assertEqual(self.stored_name(a), "%sTask One" % lead(label))
+        self.assertEqual(self.stored_name(b), "%sTask Two" % PL.note_prefix(self.note(b)))
 
     def test_siblings_that_finish_one_before_the_next_starts_take_one_pair_each(self) -> None:
         # The owner's rule: parent CC, child CD, then CE.  Finished sub-agents keep their title, so their pair is theirs.
@@ -1200,7 +1205,7 @@ class SubagentTests(HookBase):
         child = self.add_child(2, parent)  # it started before the hook was installed: no SubagentStart was seen
         self.assertIsNone(self.sub_stop(parent, child))
         self.assertRegex(self.note(child)["label"], PAIR)  # the stop registered it
-        self.assertEqual(self.stored_name(child), "%s: Pong" % self.note(child)["label"])
+        self.assertEqual(self.stored_name(child), "%sPong" % PL.note_prefix(self.note(child)))
         self.assertEqual(self.note(child)["parent"], parent)
         out = self.sub_start(parent, self.add_child(3, parent))
         self.assertIn("additionalContext", out)  # a start still tells the sub-agent its letter
@@ -1219,7 +1224,7 @@ class SubagentTests(HookBase):
         label = self.note(child)["label"]
         self.assertRegex(label, PAIR)
         self.assertEqual((self.note(child)["state"], self.lookup(child)["state"]), ("open", "active"))
-        self.assertEqual(self.stored_name(child), "%s: Pong" % label)
+        self.assertEqual(self.stored_name(child), "%sPong" % lead(label))
 
     def test_a_subagent_title_that_failed_is_tried_again_at_a_stop(self) -> None:
         parent = self.chat()
@@ -1231,7 +1236,7 @@ class SubagentTests(HookBase):
         self.assertIsNone(self.stored_name(child))
         self.rpc_error = None
         self.assertIsNone(self.sub_stop(parent, child, now=t0 + PL.RETRY_SECONDS + 5))
-        self.assertEqual(self.stored_name(child), "%s: Pong" % self.note(child)["label"])
+        self.assertEqual(self.stored_name(child), "%sPong" % PL.note_prefix(self.note(child)))
         self.assertFalse(self.note(child)["pending"])
 
     def test_a_stop_sends_a_touch_only_when_the_registration_is_half_an_hour_quiet(self) -> None:
@@ -1253,7 +1258,7 @@ class SubagentTests(HookBase):
         label = self.note(child)["label"]
         self.set_name(child, "Pong, Renamed By Hand")
         self.sub_stop(parent, child)
-        self.assertEqual(self.stored_name(child), "%s: Pong, Renamed By Hand" % label)
+        self.assertEqual(self.stored_name(child), "%sPong, Renamed By Hand" % lead(label))
         self.assertEqual(self.lookup(child)["title"], "Pong, Renamed By Hand")
 
     def test_a_parent_that_holds_no_registration_is_registered_before_its_subagent(self) -> None:
@@ -1273,7 +1278,7 @@ class SubagentTests(HookBase):
         self.assertEqual(self.lookup(parent)["state"], "active")
         # The parent is named and told its letter by its own next prompt.
         out = self.prompt(parent, "fix the build", now=t0 + 10)
-        self.assertEqual(self.stored_name(parent), "%s: Fix the Build" % p)
+        self.assertEqual(self.stored_name(parent), "%sFix the Build" % lead(p))
         self.assertIn('"@**Codex** %s"' % p, out["additionalContext"])
 
     def test_a_parent_the_hook_never_saw_is_registered_before_its_subagent(self) -> None:
@@ -1284,7 +1289,7 @@ class SubagentTests(HookBase):
         self.assertEqual(seen.calls, ["register", "register"])
         self.assertLess(self.note(parent)["label"], self.note(child)["label"])
         self.prompt(parent, "go on")
-        self.assertEqual(self.stored_name(parent), "%s: Fleet PR Sweep" % self.note(parent)["label"])
+        self.assertEqual(self.stored_name(parent), "%sFleet PR Sweep" % PL.note_prefix(self.note(parent)))
 
     def test_a_parent_that_is_registered_costs_its_subagent_no_extra_hop(self) -> None:
         parent = self.chat()
@@ -1322,14 +1327,14 @@ class SubagentTests(HookBase):
         parent = self.chat()
         self.later(0.3, self.add_child, 2, parent)
         self.sub_start(parent, tid(2))
-        self.assertEqual(self.stored_name(tid(2)), "%s: Pong" % self.note(tid(2))["label"])
+        self.assertEqual(self.stored_name(tid(2)), "%sPong" % PL.note_prefix(self.note(tid(2))))
 
     def test_a_resumed_subagent_thread_is_a_sub_thread_of_its_parent(self) -> None:
         parent = self.chat()
         child = self.add_child(2, parent, name="Pong Review")
         self.start(child, source="resume")
         self.assertEqual(self.note(child)["parent"], parent)
-        self.assertEqual(self.stored_name(child), "%s: Pong Review" % self.note(child)["label"])
+        self.assertEqual(self.stored_name(child), "%sPong Review" % PL.note_prefix(self.note(child)))
 
     def test_events_inside_a_subagents_turn_take_no_letter(self) -> None:
         parent = self.chat()
@@ -1810,7 +1815,7 @@ class UnletteredSessionsTests(Base):
 
     def test_names_only_unlettered_chats_in_the_window(self) -> None:
         self.insert(1, "??: Fixture-Repo PR 1", 3600)
-        self.insert(2, "DD: Done", 3600)
+        self.insert(2, "DD.1.M: Done", 3600)
         self.insert(3, "??: Brand New", 60)
         self.insert(4, "??: Ancient", 30 * 86400)
         self.insert(5, "??: Also Due", 7200)

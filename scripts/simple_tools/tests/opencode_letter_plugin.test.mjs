@@ -537,6 +537,33 @@ test("a chat that has a letter and no name yet is not held to the half hour, so 
   assert.equal(h.calls.length, 3);
 });
 
+test("a title with the whole identity (AFC-974) counts as named, and its placeholder does not", async () => {
+  let named = false;
+  const h = harness({
+    sessions: { s1: { id: "s1" } },
+    answers: {
+      start: { label: "PP", title: "PP.2.S: New Chat" },
+      prompt: () => (named ? { label: "PP", title: "PP.2.S: Fix the Login Page" } : { label: "PP", title: "PP.2.S: New Chat" }),
+    },
+  });
+  h.emit("session.created", { sessionID: "s1", parentID: "" }, 0);
+  await idle(h.letters);
+  const say = (words) =>
+    h.emit("session.inbox.enqueued", { sessionID: "s1", item: { type: "user", payload: { text: words } } });
+  say("😀");
+  await idle(h.letters);
+  assert.deepEqual(ids(h.calls), ["start:s1", "prompt:s1"]); // "PP.2.S: New Chat" is the placeholder
+  h.advance(60 * 1000);
+  named = true;
+  say("please fix the login page");
+  await idle(h.letters);
+  assert.deepEqual(h.writes.at(-1), ["s1", "PP.2.S: Fix the Login Page"]);
+  const before = h.calls.length;
+  say("ship it"); // named now under its whole identity:  a steady-state prompt costs nothing
+  await idle(h.letters);
+  assert.equal(h.calls.length, before);
+});
+
 test("a chat with a letter and a placeholder title is not named yet either", async () => {
   const h = harness({ sessions: { s1: { id: "s1" } }, answers: { start: { label: "AA", title: "AA: New Chat" }, prompt: { label: "AA", title: "AA: New Chat" } } });
   h.emit("session.created", { sessionID: "s1", parentID: "" }, 0);

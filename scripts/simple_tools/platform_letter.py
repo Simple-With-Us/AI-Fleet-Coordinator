@@ -1,4 +1,4 @@
-"""`platform-letter` (also `simple-chat letter`):  an Operator session letter, and the title "<letter>: <Title>", for
+"""`platform-letter` (also `simple-chat letter`):  an Operator session letter, and the title "<LL.G.H>: <Title>", for
 every interactive chat on every platform (owner request, Oct 29, 2026;  one client for all of them, Nov 11, 2026).
 
     platform-letter hook --platform P       the hook a platform runs: start, prompt, rename, turn and end events
@@ -43,9 +43,11 @@ The letters.  Every chat takes a pair (AA to ZZ).  The allocation is the assig
 (parent CC, child CD, the next CE).  This module only asks.
 
 What the hook does.
-- A start event registers the chat, or resumes its registration, and titles it: "<letter>: <Title>" when the chat
-  already has a title (or a stored one the adapter finds), else "<letter>: New Chat" until its first prompt.  A
-  `compact` start only reminds the model of the letter.
+- A start event registers the chat, or resumes its registration, and titles it: "<LL.G.H>: <Title>" when the chat
+  already has a title (or a stored one the adapter finds), else "<LL.G.H>: New Chat" until its first prompt.  A
+  `compact` start only reminds the model of the letter.  The prefix is the chat's whole identity, the one its PR
+  titles and post headers carry:  the pair, the generation (1 included) and the host (M Mac, S Server, C Cloud),
+  so a generation-2 server chat is "PP.2.S: Fix Login" (AFC-974).
 - A prompt event titles a chat that is still on the placeholder from its first prompt, asks again for a missing
   letter (at most every ten minutes), puts the letter back on a chat whose name dropped it and sends the new words to
   the Operator, and marks the chat seen at most every half hour.  Steady-state prompts cost no call.
@@ -136,6 +138,9 @@ LOCATIONS = ("mac", "server")
 # The locations the registry side takes:  a hook runs on the Mac or the server, and a chat no hook runs in (a Cursor
 # Cloud agent, which the shared Operator feed registers from the Cursor API) is in the cloud.
 REGISTRY_LOCATIONS = LOCATIONS + ("cloud",)
+#: The host code a title carries for each location (AFC-974):  the same M, S and C the PR-title
+#: identity and the post header carry, so a chat's title reads "PP.2.S: Fix Login".
+HOST_CODES = {"mac": "M", "server": "S", "cloud": "C"}
 PLATFORM_RE = re.compile(r"[a-z][a-z0-9-]{1,31}")
 LABEL_RE = re.compile(r"[A-Z]{1,2}")
 
@@ -261,7 +266,10 @@ KINDS = ("chat", "headless", "subagent")
 OUTPUT_STYLES = ("hook", "text", "json")
 _HOOK_NAMES = {"start": "SessionStart", "prompt": "UserPromptSubmit", "rename": "SessionRename"}
 
-LETTER_PREFIX = re.compile(r"^[A-Z]{1,2}(?:\.[1-9][0-9]*)?: ")
+#: A letter at the head of a title, in every form a title has carried:  "AA: " (generation one, before AFC-974),
+#: "AA.4: " (a later generation, before AFC-974) and "AA.4.S: " (the whole identity, every title since).
+LETTER_FORM = r"(?:\.[1-9][0-9]*(?:\.[MSC])?)?"
+LETTER_PREFIX = re.compile(r"^[A-Z]{1,2}%s: " % LETTER_FORM)
 #: The no-letter mark at the head of a title, as many times as a platform stacked it.
 UNLETTERED_PREFIX = re.compile(r"^(?:\?\?: ?)+")
 # A word starts with a letter or digit of any script (accents, Cyrillic, CJK) and goes on with letters, digits and the
@@ -417,6 +425,9 @@ class TitleRequest:
     env: Mapping[str, str]
     shown: str = ""
     held: tuple[str, ...] = ()
+    #: The whole prefix `title` carries ("PP.2.S: ", or "??: "), so an adapter that wraps a person's words or tells
+    #: the model a title never rebuilds it from the bare letter (AFC-974).
+    prefix: str = ""
     # Parent-only registry capability; no credential mapping is part of the request.
     record_thread_link: Callable[[str], dict[str, Any]] | None = field(
         default=None, repr=False, compare=False
@@ -817,38 +828,82 @@ def bare(title: object, labels: tuple[str, ...] | list[str] = ()) -> str:
     held = [label for label in labels if label]
     if held:
         for label in held:
-            qualified = re.match(r"^%s(?:\.[1-9][0-9]*)?:" % re.escape(label), line)
+            qualified = re.match(r"^%s%s:" % (re.escape(label), LETTER_FORM), line)
             if qualified:
                 if line == qualified.group(0):
                     return ""  # the name was cleared down to the letter alone
                 if line.startswith(qualified.group(0) + " "):
                     return line[len(qualified.group(0)) + 1 :]
         return line
-    if re.fullmatch(r"[A-Z]{1,2}:", line):
+    if re.fullmatch(r"[A-Z]{1,2}%s:" % LETTER_FORM, line):
         return ""
     return LETTER_PREFIX.sub("", line, count=1) if LETTER_PREFIX.match(line) else line
 
 
-def label_prefix(label: str, generation: int | None = None) -> str:
-    """The title prefix a letter carries:  the pair, the generation when it is above one, a colon
-    and a space.  Generation one keeps the plain pair, so its titles do not change."""
-    shown = label
-    if isinstance(generation, int) and not isinstance(generation, bool) and generation > 1:
-        shown = "%s.%d" % (label, generation)
+def host_code(location: object) -> str:
+    """The host code of a location ("mac" M, "server" S, "cloud" C), or "" for one this fleet does not name."""
+    return HOST_CODES.get(str(location or "").strip().lower(), "")
+
+
+def label_prefix(label: str, generation: int | None = None, location: object = None) -> str:
+    """The title prefix a letter carries, the chat's whole identity (AFC-974):  the pair, the
+    generation (1 when none is known, since every first generation is 1) and the host code, joined by periods, then
+    a colon and a space:  "PP.2.S: ".  It is the token the chat's PR titles and post headers carry, without their
+    hair spaces.  A location this fleet does not name adds no host code rather than a guessed one ("PP.2: ").  The
+    no-letter mark carries neither:  a chat with no letter is "??: "."""
+    if label == UNLETTERED:
+        return UNLETTERED + ": "
+    gen = generation if isinstance(generation, int) and not isinstance(generation, bool) and generation >= 1 else 1
+    shown = "%s.%d" % (label, gen)
+    host = host_code(location)
+    if host:
+        shown += "." + host
     return shown + ": "
 
 
-def compose(label: str, words: object, *, generation: int | None = None) -> str:
-    """The title a chat carries, with later generations visible but generation one compatible."""
-    return "%s%s" % (label_prefix(label, generation), one_line(words) or PLACEHOLDER)
+def compose(
+    label: str, words: object, *, generation: int | None = None, location: object = None
+) -> str:
+    """The title a chat carries:  its whole identity prefix (`label_prefix`), then its words."""
+    return "%s%s" % (label_prefix(label, generation, location), one_line(words) or PLACEHOLDER)
+
+
+def note_prefix(note: Mapping[str, Any], label: str | None = None) -> str:
+    """The title prefix for the label a note holds (or `label`), with the generation and the location that note
+    holds.  The unlettered mark carries neither:  a chat with no letter has none to show."""
+    label = str(note.get("label") or "") if label is None else label
+    if label == UNLETTERED or not label:
+        return UNLETTERED + ": "
+    generation = note.get("generation")
+    return label_prefix(
+        label, generation if type(generation) is int else None, note.get("location")
+    )
 
 
 def compose_note(note: Mapping[str, Any], label: str, words: object) -> str:
-    """The title for the label a note holds, carrying the generation that note holds.
+    """The title for the label a note holds, carrying the generation and the host that note holds."""
+    return "%s%s" % (note_prefix(note, label), one_line(words) or PLACEHOLDER)
 
-    The unlettered mark carries no generation:  a chat with no letter has none to show."""
-    generation = note.get("generation") if label != UNLETTERED else None
-    return compose(label, words, generation=generation if type(generation) is int else None)
+
+def title_prefix(title: object) -> str:
+    """The letter prefix at the head of a title, in any form it has carried ("AA: ", "AA.4: ", "AA.4.S: "), or the
+    no-letter mark ("??: "), or "" when the title carries neither."""
+    line = one_line(title)
+    match = LETTER_PREFIX.match(line)
+    if match:
+        return match.group(0)
+    return UNLETTERED + ": " if line.startswith(UNLETTERED + ": ") else ""
+
+
+def carries_letter(title: object, labels: tuple[str, ...] | list[str] | set[str]) -> bool:
+    """The title starts with one of `labels`, in any form a title has carried:  the pair alone ("AA: "), with its
+    generation ("AA.4: ") or with its whole identity ("AA.4.S: "), or the bare letter and its colon ("AA:")."""
+    line = one_line(title)
+    for label in labels:
+        if label and LABEL_RE.fullmatch(label):
+            if re.match(r"^%s%s:(?: |$)" % (re.escape(label), LETTER_FORM), line):
+                return True
+    return False
 
 
 def title_case(words: list[str]) -> str:
@@ -1955,8 +2010,8 @@ def reminder(spec: PlatformSpec, note: Mapping[str, Any]) -> str:
     # Rendered copy: a sentence gap is U+00A0 plus a space, and a colon or semicolon takes one space.
     return (
         'Operator session letter: %s, on the %s.  This chat is addressed as "@**%s** %s", and its title '
-        'starts with "%s: " in English; keep that prefix if the chat is renamed.'
-        % (ref, note.get("location"), spec.display, label, label)
+        'starts with "%s" in English; keep that prefix if the chat is renamed.'
+        % (ref, note.get("location"), spec.display, label, note_prefix(note, label))
     )
 
 
@@ -1990,7 +2045,7 @@ def untitled_context(
     return (
         '%sOperator session letter: %s, on the %s.  This chat is addressed as "@**%s** %s".  %s gives a '
         "hook no way to set a chat's title, so the title does not carry the letter; a name the owner gives this chat "
-        'should start with "%s: ".' % (head, ref, where, display, label, product, label)
+        'should start with "%s".' % (head, ref, where, display, label, product, note_prefix(note, label))
     )
 
 
@@ -2098,7 +2153,9 @@ def letter_lost(note: Mapping[str, Any], current: object) -> bool:
     line = one_line(current)
     if UNLETTERED_PREFIX.match(line):
         return False
-    return not (line == label + ":" or line.startswith(label + ": "))
+    # Every form a title has carried counts ("AA: ", "AA.4: ", "AA.4.S: "):  a title in an older form still carries
+    # the letter, and the chat's own next prompt brings it to the whole identity (`_renamed`).
+    return not carries_letter(line, (label,))
 
 
 def no_letter(spec: PlatformSpec, note: Mapping[str, Any]) -> str:
@@ -2168,7 +2225,7 @@ def advice(
     label = str(note.get("label") or "") if lettered(note) else ""
     mark = label or UNLETTERED
     want = str(note.get("want") or "")
-    prefix = label_prefix(label, note.get("generation")) if label else UNLETTERED + ": "
+    prefix = note_prefix(note, label) if label else UNLETTERED + ": "
     title = (
         want if want.startswith(prefix) else compose_note(note, mark, str(note.get("title") or ""))
     )
@@ -2185,6 +2242,7 @@ def advice(
         record_thread_link=_thread_link_recorder(chat),
         shown=str(note.get("shown") or ""),
         held=held(note),
+        prefix=title_prefix(title),
     )
     try:
         text = advise(request)
@@ -2297,8 +2355,8 @@ def follow_letter(note: dict[str, Any], answer: Mapping[str, Any]) -> str:
     The registry can change a live chat's letter in place (a relabel, or a restore that moves records between
     letters), and the touch and title answers are where the hook hears of it.  A different letter is the caller's
     cue to retitle the chat and tell the model.  The same letter under another generation is folded into the note
-    silently, because the title carries no generation and a chat registered by hand can differ from its note by
-    generation alone.  An answer with no letter (an error, a retired letter, or a registry from before the touch
+    without a word to the model (a chat registered by hand can differ from its note by generation alone);  the title
+    carries the generation (AFC-974), so the chat's next prompt puts the new one on it (`_renamed`).  An answer with no letter (an error, a retired letter, or a registry from before the touch
     named one) changes nothing.  The letter is followed as given: the registry is the allocator, and a restore can
     hand a chat a letter another chat's note still holds, so nothing here second-guesses it."""
     if "error" in answer or answer.get("retired") or note.get("state") != "open":
@@ -3140,6 +3198,7 @@ def _write_title(
         record_thread_link=_thread_link_recorder(chat),
         shown=str(note.get("shown") or ""),
         held=held(note),
+        prefix=title_prefix(title),
     )
     try:
         return bool(writer(request))
@@ -3492,7 +3551,16 @@ def _first_lettered_title(note: Mapping[str, Any], current: str, prompt: object)
 
 def _renamed(note: Mapping[str, Any], current: str) -> tuple[str, str]:
     """(words, title) for a chat someone renamed since the hook last set its title.  `words` is what the Operator
-    does not have yet, or ""; `title` is the whole title to show when the new name dropped the letter, or ""."""
+    does not have yet, or ""; `title` is the whole title to show when the new name dropped the letter, or "".
+
+    The hook's own title in an older form ("AA: Words" or "AA.4: Words", from before AFC-974, or one whose
+    generation the registry has since moved) is not a rename:  it comes back as the same words under the chat's
+    whole identity, once, and the words stay as they are."""
+    if current and current == note.get("shown") and note.get("label"):
+        label = str(note["label"])
+        if carries_letter(current, held(note)) and not current.startswith(note_prefix(note, label)):
+            words = bare(current, held(note))
+            return "", compose_note(note, label, "" if words == PLACEHOLDER else words)
     if not current or current in (note.get("shown"), note.get("seen")) or not note.get("label"):
         return "", ""
     label = str(note["label"])
@@ -3507,7 +3575,7 @@ def _renamed(note: Mapping[str, Any], current: str) -> tuple[str, str]:
         # English, by the seat that reads it.
         known = lettered_topic(note.get("title") or "")
         return ("", compose_note(note, label, known))
-    expected_prefix = label_prefix(label, note.get("generation"))
+    expected_prefix = note_prefix(note, label)
     show = "" if current.startswith(expected_prefix) else compose_note(note, label, topic)
     return (topic if topic != note.get("title") else ""), show
 
@@ -4929,7 +4997,7 @@ def _retire(chat: Chat, note: dict[str, Any], now: float) -> dict[str, Any]:
         # finds the live label already cleared, and the history is what is left.
         stripped = bare(source, held_labels)
         own_prefix = (
-            re.match(r"^%s(?:\.[1-9][0-9]*)?: " % re.escape(label), source) if label else None
+            re.match(r"^%s%s: " % (re.escape(label), LETTER_FORM), source) if label else None
         )
         if stripped != source and (not label or own_prefix is not None):
             words = stripped
