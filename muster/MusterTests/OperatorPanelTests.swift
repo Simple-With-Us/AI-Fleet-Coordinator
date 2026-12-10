@@ -958,9 +958,8 @@ final class OperatorPanelStoreTests: XCTestCase {
           "seats": []
         }
         """
-        let reading = ServerEavesdropperReading(outcome: .planned(OpsPlanOutcome(
-            command: "fleet-ops-ctl", arguments: ["server", "eavesdropper-status", "server", "--plan", "--json"],
-            stdout: json, stderr: "")))
+        let statusDoc = try JSONDecoder().decode(ReducedEavesdropperStatus.self, from: Data(json.utf8))
+        let reading = ServerEavesdropperReading.reading(of: statusDoc)
         let warnings = OperatorPanelPresentation.registryWarnings(sessions: nil, status: reading, now: now)
         XCTAssertTrue(warnings.contains(where: { $0.contains("codex") }))
         XCTAssertTrue(warnings.contains(where: { $0.contains("past due") || $0.contains("schedule") || $0.contains("late") }))
@@ -977,29 +976,32 @@ final class OperatorPanelStoreTests: XCTestCase {
           "schema": 1,
           "instance": "server",
           "window_hours": 24,
-          "total": 2,
+          "totals": { "recent": 2 },
           "seats": [
             {
               "seat": "CLAUDE",
-              "wakes": [
-                {
-                  "wake_id": "w1",
-                  "state": "delivered",
-                  "at": "2026-11-17T17:58:00Z",
-                  "reason": "mention",
-                  "delivered": true,
-                  "receipt_status": "delivered",
-                  "receipt_at": "2026-11-17T17:58:02Z"
-                },
-                {
-                  "wake_id": "w2",
-                  "state": "sent",
-                  "at": "2026-11-17T17:55:00Z",
-                  "reason": "mention",
-                  "delivered": false,
-                  "receipt_status": "undelivered"
-                }
-              ]
+              "recent": {
+                "total": 2,
+                "rows": [
+                  {
+                    "wake_id": "w1",
+                    "state": "delivered",
+                    "at": "2026-11-17T17:58:00Z",
+                    "reason": "mention",
+                    "delivered": true,
+                    "receipt_status": "delivered",
+                    "receipt_at": "2026-11-17T17:58:02Z"
+                  },
+                  {
+                    "wake_id": "w2",
+                    "state": "sent",
+                    "at": "2026-11-17T17:55:00Z",
+                    "reason": "mention",
+                    "delivered": false,
+                    "receipt_status": "undelivered"
+                  }
+                ]
+              }
             }
           ]
         }

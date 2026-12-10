@@ -571,45 +571,53 @@ final class PanelSnapshotTests: XCTestCase {
           ]
         }
         """#
-        let statusPlan = OpsPlanOutcome(
-            command: "fleet-ops-ctl",
-            arguments: ["server", "eavesdropper-status", "server", "--plan", "--json"],
-            stdout: statusJSON,
-            stderr: "")
-        let statusReading = ServerEavesdropperReading(outcome: .planned(statusPlan))
+        let statusReading: ServerEavesdropperReading
+        do {
+            let statusDoc = try JSONDecoder().decode(ReducedEavesdropperStatus.self, from: Data(statusJSON.utf8))
+            statusReading = .reading(statusDoc)
+        } catch {
+            XCTFail("Failed to decode seeded status fixture: \(error)")
+            statusReading = .notRead("The seeded status fixture failed to decode.")
+        }
         let wakesJSON = #"""
         {
           "schema": 1,
           "instance": "server",
           "window_hours": 24,
-          "total": 2,
+          "totals": { "recent": 2 },
           "seats": [
             {
               "seat": "ECHO",
-              "wakes": [
-                {
-                  "wake_id": "wk-101",
-                  "state": "delivered",
-                  "at": "\#(wake1At)",
-                  "reason": "zulip mention",
-                  "delivered": true,
-                  "receipt_status": "delivered",
-                  "receipt_at": "\#(wake1ReceiptAt)"
-                }
-              ]
+              "recent": {
+                "total": 1,
+                "rows": [
+                  {
+                    "wake_id": "wk-101",
+                    "state": "delivered",
+                    "at": "\#(wake1At)",
+                    "reason": "zulip mention",
+                    "delivered": true,
+                    "receipt_status": "delivered",
+                    "receipt_at": "\#(wake1ReceiptAt)"
+                  }
+                ]
+              }
             },
             {
               "seat": "JET",
-              "wakes": [
-                {
-                  "wake_id": "wk-102",
-                  "state": "sent",
-                  "at": "\#(wake2At)",
-                  "reason": "channel reply",
-                  "delivered": false,
-                  "receipt_status": "undelivered"
-                }
-              ]
+              "recent": {
+                "total": 1,
+                "rows": [
+                  {
+                    "wake_id": "wk-102",
+                    "state": "sent",
+                    "at": "\#(wake2At)",
+                    "reason": "channel reply",
+                    "delivered": false,
+                    "receipt_status": "undelivered"
+                  }
+                ]
+              }
             }
           ]
         }
