@@ -574,7 +574,7 @@ final class PanelSnapshotTests: XCTestCase {
         let statusReading: ServerEavesdropperReading
         do {
             let statusDoc = try JSONDecoder().decode(ReducedEavesdropperStatus.self, from: Data(statusJSON.utf8))
-            statusReading = .reading(statusDoc)
+            statusReading = .read(statusDoc)
         } catch {
             XCTFail("Failed to decode seeded status fixture: \(error)")
             statusReading = .notRead("The seeded status fixture failed to decode.")
