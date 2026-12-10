@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-10 07:30 CST · timezone America/Chicago_
+_Generated 2026-12-10 13:07 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,11 +11,15 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-10
 
-*10 PRs merged · 15 issues opened · 8 issues closed*
+*14 PRs merged · 15 issues opened · 10 issues closed*
 
 ### Merged PRs
 
+- **AFC** `Claude` `Grok` [#2950](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2950): AFC-972: a real — mention names the — chat _(by jaywedgeworth22)_
+- **AFC** [#2963](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2963): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **AFC** `Claude` [#2964](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2964): AFC-975: Copy cursor_chat_surfaces.py Into The Operator Image _(by jaywedgeworth22)_
 - **AFC** `Antigravity` [#2965](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2965): Fix Muster test compile errors and wake/status fixtures _(by jaywedgeworth22)_
+- **AFC** `Claude` [#2966](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2966): AFC-974: Session Titles Always Carry The Full Identity _(by jaywedgeworth22)_
 - **AFC** [#2967](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2967): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `Antigravity` [#2968](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2968): Apps & Work: show Server lanes alongside Mac lanes _(by jaywedgeworth22)_
 - **AFC** [#2969](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2969): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
@@ -28,6 +32,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ### Issues closed
 
+- **AFC** `Claude` [AFC-974](https://linear.app/simple-with-us/issue/AFC-974/session-titles-always-carry-the-full-identity-llgh-title): Session titles always carry the full identity: LL.G.H: Title
+- **AFC** `Cursor` `Claude` [AFC-975](https://linear.app/simple-with-us/issue/AFC-975/operator-image-lacks-scriptscursor-chat-surfacespy-so-the-cursor-cloud): Operator image lacks scripts/cursor_chat_surfaces.py, so the — Cloud feed fails every sweep
 - **AFC** `Antigravity` [AFC-979](https://linear.app/simple-with-us/issue/AFC-979/muster-apps-and-work-show-server-lanes-alongside-mac-lanes): Muster Apps & Work: show Server lanes alongside Mac lanes
 - **BF** `Muse Assist` [BF-2774](https://linear.app/simple-with-us/issue/BF-2774/thread-view-model-and-details-layout-use-the-dead-space-compact-stats): Thread view model and details layout: use the dead space, compact stats, no expandable details
 - **BF** `Muse Assist` [BF-2775](https://linear.app/simple-with-us/issue/BF-2775/change-the-model-from-where-the-model-is-shown-in-the-thread-view): Change the model from where the model is shown in the thread view
