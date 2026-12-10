@@ -853,7 +853,11 @@ def label_prefix(label: str, generation: int | None = None, location: object = N
     no-letter mark carries neither:  a chat with no letter is "??: "."""
     if label == UNLETTERED:
         return UNLETTERED + ": "
-    gen = generation if isinstance(generation, int) and not isinstance(generation, bool) and generation >= 1 else 1
+    gen = (
+        generation
+        if isinstance(generation, int) and not isinstance(generation, bool) and generation >= 1
+        else 1
+    )
     shown = "%s.%d" % (label, gen)
     host = host_code(location)
     if host:
@@ -1139,6 +1143,8 @@ def registry_call_timeout(spec: PlatformSpec) -> int:
     if not budget or budget <= 0:
         return _API_TIMEOUT
     return max(API_TIMEOUT_FLOOR, min(API_TIMEOUT_CAP, budget // REGISTER_CALLS))
+
+
 #: The calls one ancestor's best-effort registration makes are the calls any registration makes
 #: (REGISTER_CALLS):  its register, the reopen that may follow it when the registry says that
 #: ancestor is closed, and the title update that carries the lettered title.  An ancestor that was
@@ -2045,7 +2051,8 @@ def untitled_context(
     return (
         '%sOperator session letter: %s, on the %s.  This chat is addressed as "@**%s** %s".  %s gives a '
         "hook no way to set a chat's title, so the title does not carry the letter; a name the owner gives this chat "
-        'should start with "%s".' % (head, ref, where, display, label, product, note_prefix(note, label))
+        'should start with "%s".'
+        % (head, ref, where, display, label, product, note_prefix(note, label))
     )
 
 

@@ -661,7 +661,9 @@ def message_for(body: Mapping[str, Any], env: Mapping[str, str], sid: str) -> st
         " (gen %d)" % gen if isinstance(gen, int) and gen > 1 else "",
     )
     # The whole identity the hook's title carries (AFC-974):  the note's location, else the one the line names.
-    located = note if note.get("location") else dict(note, location="server" if where == "server" else "")
+    located = (
+        note if note.get("location") else dict(note, location="server" if where == "server" else "")
+    )
     # Rendered copy: a sentence gap is U+00A0 plus a space.
     return (
         '%sOperator session letter: %s, on the %s.  This chat is addressed as "@**%s** %s", and its title '

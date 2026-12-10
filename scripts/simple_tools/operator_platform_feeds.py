@@ -499,7 +499,9 @@ def sweep(
                 return
             outcome = steer(
                 sid,
-                rename_prompt(wanted_title(label, current, generation), agent.get("state") == "busy"),
+                rename_prompt(
+                    wanted_title(label, current, generation), agent.get("state") == "busy"
+                ),
             )
             row["steer"] = outcome
             # A sent steer is done for this pass, and so is one whose outcome is unknown: it may have reached the

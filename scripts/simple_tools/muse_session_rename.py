@@ -675,7 +675,9 @@ def plan_name(
         words = " ".join((LETTER_PREFIX.sub("", cur, count=1) if around else cur).split())
         # The lead is the one the hook's own title carries ("AA.4.S: ", AFC-974), else the pair alone.
         found = LETTER_PREFIX.match(wanted)
-        lead = found.group(0) if found and _pair_of(found.group(0)) == label.lower() else label + ": "
+        lead = (
+            found.group(0) if found and _pair_of(found.group(0)) == label.lower() else label + ": "
+        )
         if words:
             if label and not low.startswith(lead.lower()):
                 # A name that carries this letter in an older form ("AA: Fix") takes the whole lead in its place, so

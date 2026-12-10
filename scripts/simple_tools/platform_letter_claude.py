@@ -847,7 +847,9 @@ def claude_title_advice(request: PL.TitleRequest) -> str:
         known = None
     # The whole identity the hook wants (AFC-974):  the request's own prefix, else the one its wanted title carries.
     prefix = request.prefix or (
-        PL.title_prefix(request.title) if PL.carries_letter(request.title, (label,)) else PL.label_prefix(label)
+        PL.title_prefix(request.title)
+        if PL.carries_letter(request.title, (label,))
+        else PL.label_prefix(label)
     )
     fix = _rename_line(known, label, request.held, prefix) if known is not None else ""
     if fix:

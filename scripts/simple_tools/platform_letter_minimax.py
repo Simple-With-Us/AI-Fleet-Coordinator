@@ -373,7 +373,10 @@ def absent_sessions(env: Mapping[str, str], session_ids: Iterable[str]) -> set[s
                 # a long list must not cost a query per chunk of it.  Only the ids the store has been asked
                 # about count:  an id it has not been asked about is not known to be absent,  and naming it
                 # would free the letter of a chat the store holds.
-                if len([sid for sid in scanned[:queried] if sid not in known]) >= ABSENT_PROBE_LIMIT:
+                if (
+                    len([sid for sid in scanned[:queried] if sid not in known])
+                    >= ABSENT_PROBE_LIMIT
+                ):
                     break
         finally:
             conn.close()
