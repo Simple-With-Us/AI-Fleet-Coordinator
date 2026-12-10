@@ -104,19 +104,9 @@ def collect_server_lanes(
     try:
         index = _load_seat_index(reg_path)
     except (OSError, ValueError) as exc:
-        return {
-            "schemaVersion": SCHEMA_VERSION,
-            "tool": TOOL,
-            "host": HOST,
-            "generatedAt": generated_at,
-            "truncated": False,
-            "totalLanes": 0,
-            "lanes": {
-                "state": "UNKNOWN",
-                "reason": "fleet-apps.json unreadable: %s" % exc,
-                "items": [],
-            },
-        }
+        raise ValueError(
+            "fleet-apps.json is required and must be readable and valid (%s): %s" % (reg_path, exc)
+        ) from exc
 
     section = collectors.collect_lanes(
         root,
@@ -249,11 +239,15 @@ def parse_args(argv=None):
 def main(argv=None) -> int:
     args = parse_args(argv)
     output = args.output or (args.home / REPORT_RELATIVE)
-    document = collect_server_lanes(
-        lanes_root=args.lanes_root,
-        registry_path=args.registry,
-        home=args.home,
-    )
+    try:
+        document = collect_server_lanes(
+            lanes_root=args.lanes_root,
+            registry_path=args.registry,
+            home=args.home,
+        )
+    except (OSError, ValueError) as exc:
+        print("fleet-server-lanes error: %s" % exc, file=sys.stderr)
+        return 1
     if args.dry_run:
         json.dump(document, sys.stdout, indent=2)
         sys.stdout.write("\n")

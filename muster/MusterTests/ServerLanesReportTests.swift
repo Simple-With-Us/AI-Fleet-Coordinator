@@ -143,15 +143,17 @@ final class ServerLanesReportTests: XCTestCase {
             readRegistry: { _, view, _ in
                 FleetRegistrySummary(
                     apps: [FleetAppStatus(
-                        acronym: "AFC", title: "AI Fleet Coordinator", repo: "AI-Fleet-Coordinator",
-                        kind: "infra", url: nil,
+                        acronym: "AFC", repo: "AI-Fleet-Coordinator", title: "AI Fleet Coordinator",
+                        kind: "infra", codeDir: nil, hasCodeCheckout: false,
                         lanes: WorkCount(observed: view?.sections.lanes.items.count ?? 0, complete: true),
                         dirtyLanes: 0,
+                        unreadableLanes: 0,
                         pullRequests: WorkCount(observed: 0, complete: true),
-                        failingPRs: 0,
+                        actionPullRequests: 0,
                         claims: WorkCount(observed: 0, complete: true),
                         expiredClaims: 0,
-                        state: .clear, hasActivity: false
+                        state: .inProgress,
+                        reasons: []
                     )],
                     codingApps: [],
                     toolsNote: nil

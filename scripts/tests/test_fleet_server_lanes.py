@@ -96,17 +96,16 @@ class ServerLanesCollectorTests(unittest.TestCase):
             self.assertEqual(item["seat"], "AG")
             self.assertEqual(item["repo"], "AI-Fleet-Coordinator")
 
-    def test_missing_lanes_root_is_unknown_and_missing_registry_is_unknown(self):
+    def test_missing_lanes_root_is_unknown_and_missing_registry_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             now = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
-            missing_reg = fsl.collect_server_lanes(
-                lanes_root=root / "lanes",
-                registry_path=root / "missing.json",
-                now=now,
-            )
-            self.assertEqual(missing_reg["lanes"]["state"], "UNKNOWN")
-            self.assertEqual(missing_reg["lanes"]["items"], [])
+            with self.assertRaises(ValueError):
+                fsl.collect_server_lanes(
+                    lanes_root=root / "lanes",
+                    registry_path=root / "missing.json",
+                    now=now,
+                )
 
             reg = root / "fleet-apps.json"
             self._write_registry(reg)
