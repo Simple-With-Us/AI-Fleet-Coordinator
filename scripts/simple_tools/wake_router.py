@@ -253,7 +253,9 @@ hosted Worker's settled outcome (adapters.routine_answer), which this is not.
 
 No message body is stored, logged or forwarded.  The excerpt is read for an addressed letter, issue
 ids and session-id fragments, and then dropped:  only those validated tokens are kept.
-Zulip-authored names pass the secret scanner before they are kept.
+Zulip-authored names pass the secret scanner before they are kept.  A review alert with no Zulip
+message (`message_id` 0, AFC-976) carries no body either:  its prompt is the router's own fixed
+template filled with validated tokens only (`direct_text`).
 
 Python 3.11+, standard library only.
 """
@@ -527,6 +529,50 @@ TURN_TEXT = (
 )
 TURN_LINE = "- wake id {wake_id}:  message_id {message_id}.  {note}"
 
+# A review alert with no Zulip message (AFC-976, owner ruling Dec 10, 2026:  review alerts never
+# post to Zulip;  they reach the exact chat that opened the pull request the way mention wakes
+# do).  The review service sends `message_id` 0 with the alert's kind and head, and the router
+# builds the prompt itself (`direct_text`) from those validated fields and the validated
+# `require_pr`:  no Zulip text and no producer-written sentence reaches the chat.  Every last
+# mile sends this text instead of its own Zulip pointer when `direct_text` answers one.
+REVIEW_ALERT_KINDS = {
+    "findings_added": "new review findings",
+    "review_submitted": "a new review",
+    "review_completed": "a completed review",
+    "changes_requested": "changes requested",
+    "ci_failed": "a CI failure",
+    "check_failure": "a failing check",
+    "merge_blocked": "a blocked merge",
+    "merge_conflict": "a merge conflict",
+    "pr_comment_added": "a new comment",
+    "pr_comment_edited": "an edited comment",
+}
+#: What the chat is asked to do for each kind (a kind not listed gets REVIEW_ALERT_ACTION).
+REVIEW_ALERT_ACTION = "Fix or answer each finding, then check again for new ones."
+REVIEW_ALERT_ACTIONS = {
+    "ci_failed": "Read the failing run's log, fix the cause, then check again.",
+    "check_failure": "Read the failing check's log, fix the cause, then check again.",
+    "merge_blocked": (
+        "Find what blocks the merge (checks, reviews or open threads), clear it, then check"
+        " again."
+    ),
+    "merge_conflict": "Update the branch from its base, resolve the conflict, then check again.",
+    "pr_comment_added": "Read the comment and answer it or act on it.",
+    "pr_comment_edited": "Read the edited comment and answer it or act on it.",
+}
+HEAD_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+REVIEW_ALERT_TEXT = (
+    "[review alert] Your pull request {pr} has {what}{head}{older} (wake id {wake_id}).  "
+    "This alert is not in Zulip.  Read the pull request with your fleet relay tools "
+    "before you act:  gr_wf_review_threads, gr_wf_pr_comments_page and gr_wf_checks for "
+    "{repo} pull {number}.  {action}  "
+    "{link}"
+)
+#: The wake fields a review alert with no Zulip message adds (AFC-976).  `_envelope` sends each
+#: one only when it is set, and `stored_wake` keeps each one only when it is set, so an older
+#: receiver or an older router after a rollback never meets a field it does not know.
+ALERT_WAKE_FIELDS = ("alert_kind", "alert_head", "alert_older_head")
+
 # The settings a router reads and what each one is if nothing sets it.  Their values come from
 # Infisical through wake_settings;  fleet_knobs/registry.py holds the same defaults, and a test keeps
 # the two equal.
@@ -603,6 +649,14 @@ class Wake:
     require_generation: int = 0
     require_pr: str = ""
     source_event: dict | None = None  # authenticated review producer only
+    # A review alert with no Zulip message (AFC-976):  the alert's kind and head, validated
+    # (`review_alert_fields`) and set only for the review service's credential scope.  They are
+    # what `direct_text` builds the chat's prompt from;  empty on every other wake, and then
+    # `_envelope` leaves them off the wire.
+    alert_kind: str = ""
+    alert_head: str = ""
+    # True when the alert was seen at a head older than the pull request's current one.
+    alert_older_head: bool = False
 
 
 #: Same bound as the producer's persistence contract:  a larger findings
@@ -756,6 +810,98 @@ def source_event(value, wake):
     if "observation" in proof:
         proof["observation"] = copy.deepcopy(proof["observation"])
     return proof
+
+
+def review_alert_fields(data: object) -> dict[str, Any]:
+    """The validated alert fields of a wake body or a wire wake (AFC-976):  `require_pr`,
+    `alert_kind`, `alert_head` and `alert_older_head`, each only when it has its exact shape (a
+    pull request, a kind in REVIEW_ALERT_KINDS, a lowercase 40-hex head, the boolean True).  {}
+    unless the pull request and the kind are both valid.  A head that is not a head is dropped,
+    never guessed.  It does not check who sent them:  the router calls it only for the review
+    service's own credential scope, and a receiver calls `wire_alert_fields`."""
+    if not isinstance(data, Mapping):
+        return {}
+    pr, kind, head = data.get("require_pr"), data.get("alert_kind"), data.get("alert_head")
+    if not (isinstance(pr, str) and REQUIRE_PR_RE.fullmatch(pr)):
+        return {}
+    if not (isinstance(kind, str) and kind in REVIEW_ALERT_KINDS):
+        return {}
+    out: dict[str, Any] = {"require_pr": pr, "alert_kind": kind}
+    if isinstance(head, str) and HEAD_SHA_RE.fullmatch(head):
+        out["alert_head"] = head
+    if data.get("alert_older_head") is True:
+        out["alert_older_head"] = True
+    return out
+
+
+def wire_alert_fields(data: object) -> dict[str, Any]:
+    """What a last mile keeps of a wire wake's review-alert fields (AFC-976), as Wake keywords:
+    the credential scope and the validated alert fields, only when the wire wake says the review
+    service's own scope sent it.  {} for every other wake, so no other sender's wake can carry
+    an alert the receiver would turn into a prompt.  The one rule every receiver uses."""
+    if not isinstance(data, Mapping) or data.get("credential_scope") != REVIEW_ALERT_SCOPE:
+        return {}
+    fields_ = review_alert_fields(data)
+    if not fields_:
+        return {}
+    return {"credential_scope": REVIEW_ALERT_SCOPE, **fields_}
+
+
+def stored_wake(wake: Wake) -> dict[str, Any]:
+    """A wake as the queue keeps it:  `asdict`, without the review-alert fields that are not set
+    (ALERT_WAKE_FIELDS), so an older router reading the queue after a rollback can still load
+    every ordinary wake."""
+    kept = asdict(wake)
+    for name in ALERT_WAKE_FIELDS:
+        if not kept.get(name):
+            kept.pop(name, None)
+    return kept
+
+
+def direct_text(wake: Wake) -> str:
+    """The prompt of a review alert that has no Zulip message, or "" for any other wake.
+
+    It answers only for a wake the review service's own credential scope sent, whose
+    `message_id` is 0, whose id is in that service's reserved `ra-` namespace and whose pull
+    request and kind are valid:  then every part of the text is a fixed sentence or a validated
+    token (the pull request, a kind's fixed words and action, a hex head, the wake id), and the
+    link is built here from the pull request.  Each last mile sends this text in place of its
+    Zulip pointer, so the chat reads the pull request itself."""
+    if (
+        wake.credential_scope != REVIEW_ALERT_SCOPE
+        or type(wake.message_id) is not int
+        or wake.message_id != 0
+        or not isinstance(wake.wake_id, str)
+        or not wake.wake_id.startswith("ra-")
+        or not WAKE_ID_RE.fullmatch(wake.wake_id)
+    ):
+        return ""
+    fields_ = review_alert_fields(
+        {
+            "require_pr": wake.require_pr,
+            "alert_kind": wake.alert_kind,
+            "alert_head": wake.alert_head,
+            "alert_older_head": wake.alert_older_head,
+        }
+    )
+    if not fields_:
+        return ""
+    repo, _, number = fields_["require_pr"].partition("#")
+    head = fields_.get("alert_head", "")
+    kind = fields_["alert_kind"]
+    return REVIEW_ALERT_TEXT.format(
+        pr=fields_["require_pr"],
+        what=REVIEW_ALERT_KINDS[kind],
+        head=" at head %s" % head if head else "",
+        older=", an older head than the pull request's current one"
+        if fields_.get("alert_older_head")
+        else "",
+        wake_id=wake.wake_id,
+        repo=repo,
+        number=number,
+        action=REVIEW_ALERT_ACTIONS.get(kind, REVIEW_ALERT_ACTION),
+        link="https://github.com/%s/pull/%s" % (repo, number),
+    )
 
 
 def workspace_root(configured: object) -> str:
@@ -1689,7 +1835,8 @@ def command_platform(
             "wake_id": wake.wake_id,
             "message_id": str(wake.message_id),
             "link_note": note,
-            "wake_text": COMMAND_TEXT.format(
+            "wake_text": direct_text(wake)
+            or COMMAND_TEXT.format(
                 wake_id=wake.wake_id, note=note + "  " if note else "", message_id=wake.message_id
             ),
         }
@@ -2428,7 +2575,7 @@ class Router:
                     return 403, {"error": "wake scope mismatch"}
                 return 202, self._accepted(held)
             entry = {
-                "wake": asdict(wake),
+                "wake": stored_wake(wake),
                 "receipt_id": secrets.token_hex(8),
                 "accepted_at": self.clock(),
                 "next_at": 0.0,
@@ -2559,7 +2706,7 @@ class Router:
             # Decided on the files as they were found, before any of them is changed below.
             released = {wake_id for wake_id, e in found.items() if self._ride_released(e, found)}
             for wake_id, entry in found.items():
-                entry["wake"] = asdict(Wake(**entry["wake"]))
+                entry["wake"] = stored_wake(Wake(**entry["wake"]))
                 entry["replayed"] = True
                 entry["next_at"] = 0.0
                 if wake_id in released:
@@ -4381,11 +4528,25 @@ def make_handler(target: Router | Seats) -> type[BaseHTTPRequestHandler]:
                 return
             wake = wake_from_payload(payload, router.platform.mention)
             if scope == REVIEW_ALERT_SCOPE:
+                # Only the review service's own scope may name an alert kind and head.
+                alert = review_alert_fields(payload) if require_pr else {}
                 wake = replace(
                     wake,
                     credential_scope=REVIEW_ALERT_SCOPE,
                     source_event=source_event(payload.get("source_event"), wake),
+                    alert_kind=alert.get("alert_kind", ""),
+                    alert_head=alert.get("alert_head", ""),
+                    alert_older_head=alert.get("alert_older_head", False),
                 )
+                if (
+                    payload.get("test") is not True
+                    and wake.message_id == 0
+                    and not direct_text(wake)
+                ):
+                    # No Zulip message and nothing to build the prompt from:  a chat would be
+                    # told to read message 0.  Refused before anything is kept (AFC-976).
+                    self._answer(400, {"error": "review alert without a message needs alert_kind"})
+                    return
             if payload.get("test") is True:
                 self._answer(200, router.test_answer(wake))
                 return

@@ -93,17 +93,21 @@ class ProbeShapeTests(Base):
         submitted = self.client.submit("CLAUDE", "ra-real1", SID_A, "AB", 1,
                                        "Simple-With-Us/HogHunter#7",
                                        "HogHunter#7: review ready",
-                                       "https://example/pr/7")
+                                       "https://example/pr/7",
+                                       # AFC-976:  a wake with no Zulip message names its alert.
+                                       alert_kind="review_completed")
         self.assertIn("wake_id", submitted)
         self.assertEqual(self.router._entries["ra-real1"]["wake"]["credential_scope"],
                          "review-alerts")
+        self.assertEqual(self.router._entries["ra-real1"]["wake"]["alert_kind"], "review_completed")
 
     def test_routine_key_cannot_use_reserved_namespace(self):
         routine = self.wakes.WakeClient("http://127.0.0.1:%d" % self.server.server_address[1],
                                         lambda: ROUTINE_KEY)
         with self.assertRaises(self.wakes.WakeError):
+            # A message wake, so the client sends it and the router itself refuses the key.
             routine.submit("CLAUDE", "ra-nope1", SID_A, "AB", 1,
-                           "Simple-With-Us/HogHunter#7", "t", "")
+                           "Simple-With-Us/HogHunter#7", "t", "", message_id=5)
 
 
 class ScopeRequiresPrTests(Base):
