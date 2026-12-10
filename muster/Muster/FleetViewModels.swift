@@ -13,6 +13,13 @@ import Foundation
 /// will not decode costs that row, not the page:  the row reads UNKNOWN, or is
 /// dropped and its section stops reading as known (CONTRACT-SKEW-15).
 struct FleetViewEnvelope: Decodable {
+    /// How the page's optional server-lanes supplement fared.
+    enum ServerLanesStatus: Equatable {
+        case notRead
+        case current(generatedAt: Date, truncated: Bool, totalLanes: Int?)
+        case unavailable(String)
+    }
+
     let schemaVersion: Int
     /// The command that answered.  Older collectors do not say;  any other tool is refused.
     let tool: String?
@@ -31,6 +38,7 @@ struct FleetViewEnvelope: Decodable {
     let requestCounts: RequestCounts
     let sections: Sections
     let notes: [String]
+    var serverLanesStatus: ServerLanesStatus = .notRead
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, tool, command, generatedAt, host, claimExpiryHours, durationSeconds
@@ -69,6 +77,123 @@ struct FleetViewEnvelope: Decodable {
         requestCounts = try container.decode(RequestCounts.self, forKey: .requestCounts)
         sections = try container.decode(Sections.self, forKey: .sections)
         notes = (try? container.decodeIfPresent([String].self, forKey: .notes)) ?? []
+    }
+
+    private init(
+        schemaVersion: Int,
+        tool: String?,
+        command: String?,
+        generatedAt: String,
+        host: FleetHost?,
+        claimExpiryHours: Int?,
+        durationSeconds: Double?,
+        summary: Summary,
+        requestCounts: RequestCounts,
+        sections: Sections,
+        notes: [String],
+        serverLanesStatus: ServerLanesStatus
+    ) {
+        self.schemaVersion = schemaVersion
+        self.tool = tool
+        self.command = command
+        self.generatedAt = generatedAt
+        self.host = host
+        self.claimExpiryHours = claimExpiryHours
+        self.durationSeconds = durationSeconds
+        self.summary = summary
+        self.requestCounts = requestCounts
+        self.sections = sections
+        self.notes = notes
+        self.serverLanesStatus = serverLanesStatus
+    }
+
+    /// Merge the Mac's copied server-lanes report into this `fleet-view` envelope.
+    /// Mac lanes and their readability are always preserved even when server lanes are unavailable.
+    func merging(serverLanes reading: ServerLanesReading) -> FleetViewEnvelope {
+        switch reading {
+        case .current(let doc, let serverGeneratedAt):
+            let localHost = host ?? .mac
+            let macItems = sections.lanes.items.map { $0.host == nil ? $0.withHost(localHost) : $0 }
+            let serverItems = doc.lanes.items.map { $0.withHost(.server) }
+            let combinedItems = macItems + serverItems
+            let bothKnown = sections.lanes.isKnown && doc.lanes.isKnown
+            let mergedState = bothKnown ? "OK" : "UNKNOWN"
+            let mergedReason: String
+            if bothKnown {
+                mergedReason = "\(sections.lanes.reason); server: \(doc.lanes.reason)"
+            } else {
+                var reasons: [String] = []
+                if !sections.lanes.isKnown { reasons.append("Mac: \(sections.lanes.reason)") }
+                if !doc.lanes.isKnown { reasons.append("Server: \(doc.lanes.reason)") }
+                mergedReason = reasons.joined(separator: "; ")
+            }
+            let mergedLanesSection = Section<Lane>(
+                state: mergedState,
+                reason: mergedReason,
+                items: combinedItems,
+                unread: sections.lanes.unread,
+                droppedItems: sections.lanes.droppedItems + doc.lanes.droppedItems
+            )
+            let mergedSummary = Summary(
+                lanes: combinedItems.count,
+                pullRequests: summary.pullRequests,
+                claims: summary.claims,
+                overallVerdict: summary.overallVerdict
+            )
+            let mergedSections = Sections(
+                lanes: mergedLanesSection,
+                pullRequests: sections.pullRequests,
+                claims: sections.claims
+            )
+            return FleetViewEnvelope(
+                schemaVersion: schemaVersion,
+                tool: tool,
+                command: command,
+                generatedAt: generatedAt,
+                host: host,
+                claimExpiryHours: claimExpiryHours,
+                durationSeconds: durationSeconds,
+                summary: mergedSummary,
+                requestCounts: requestCounts,
+                sections: mergedSections,
+                notes: notes,
+                serverLanesStatus: .current(
+                    generatedAt: serverGeneratedAt,
+                    truncated: doc.truncated == true,
+                    totalLanes: doc.totalLanes
+                )
+            )
+        case .stale(_, _, let problem):
+            return FleetViewEnvelope(
+                schemaVersion: schemaVersion,
+                tool: tool,
+                command: command,
+                generatedAt: generatedAt,
+                host: host,
+                claimExpiryHours: claimExpiryHours,
+                durationSeconds: durationSeconds,
+                summary: summary,
+                requestCounts: requestCounts,
+                sections: sections,
+                notes: notes,
+                serverLanesStatus: .unavailable(problem)
+            )
+        case .unavailable(let reason):
+            return FleetViewEnvelope(
+                schemaVersion: schemaVersion,
+                tool: tool,
+                command: command,
+                generatedAt: generatedAt,
+                host: host,
+                claimExpiryHours: claimExpiryHours,
+                durationSeconds: durationSeconds,
+                summary: summary,
+                requestCounts: requestCounts,
+                sections: sections,
+                notes: notes,
+                serverLanesStatus: .unavailable(reason)
+            )
+        }
     }
 
     struct Summary: Decodable {
@@ -166,8 +291,38 @@ struct FleetViewEnvelope: Decodable {
         let path: String?
         let layout: String
 
-        var id: String { "\(repo)/\(lane)" }
+        var id: String { "\(host?.rawValue ?? "local")/\(repo)/\(lane)" }
         var isReadable: Bool { state == "OK" }
+
+        func withHost(_ newHost: FleetHost) -> Lane {
+            Lane(
+                repo: repo, lane: lane, seat: seat, branch: branch,
+                dirtyFiles: dirtyFiles, ageSeconds: ageSeconds, state: state,
+                host: newHost, detached: detached, head: head,
+                lastCommitSeconds: lastCommitSeconds, path: path, layout: layout
+            )
+        }
+
+        private init(
+            repo: String, lane: String, seat: String, branch: String,
+            dirtyFiles: Int, ageSeconds: Int, state: String,
+            host: FleetHost?, detached: Bool, head: String,
+            lastCommitSeconds: Int, path: String?, layout: String
+        ) {
+            self.repo = repo
+            self.lane = lane
+            self.seat = seat
+            self.branch = branch
+            self.dirtyFiles = dirtyFiles
+            self.ageSeconds = ageSeconds
+            self.state = state
+            self.host = host
+            self.detached = detached
+            self.head = head
+            self.lastCommitSeconds = lastCommitSeconds
+            self.path = path
+            self.layout = layout
+        }
 
         private enum CodingKeys: String, CodingKey {
             case repo, lane, seat, branch, dirtyFiles, ageSeconds, state
@@ -474,17 +629,33 @@ struct FleetAttentionItem: Identifiable, Equatable {
 extension FleetViewEnvelope {
     /// The machine the lanes are on, as a heading names it.
     var lanesHeading: String {
-        guard let host else { return "Lanes, Machine Not Named" }
-        return "Lanes \(host.onTitle)"
+        switch serverLanesStatus {
+        case .current, .unavailable:
+            return "Lanes Across The Fleet"
+        case .notRead:
+            guard let host else { return "Lanes, Machine Not Named" }
+            return "Lanes \(host.onTitle)"
+        }
     }
 
-    /// Lanes are read on one machine only, and the page says which one it is not showing.
+    /// Lanes are read on one machine only, or both when the server's report is merged.
     var lanesCaption: String {
-        guard let host else {
-            return "The collector did not name the machine these lanes are on."
+        switch serverLanesStatus {
+        case .current(_, let truncated, let totalLanes):
+            if truncated, let totalLanes {
+                return "Read from the Mac's lanes folder and the server's lanes report (showing newest server lanes of \(totalLanes))."
+            }
+            return "Read from the Mac's lanes folder and the server's lanes report."
+        case .unavailable(let why):
+            let place = host?.inProse ?? "on this machine"
+            return "Read from the lanes folder \(place).\u{00A0} Server lanes unavailable: \(why)"
+        case .notRead:
+            guard let host else {
+                return "The collector did not name the machine these lanes are on."
+            }
+            let other: FleetHost = host == .mac ? .server : .mac
+            return "Read from the lanes folder \(host.inProse).\u{00A0} Lanes \(other.inProse) are not shown here."
         }
-        let other: FleetHost = host == .mac ? .server : .mac
-        return "Read from the lanes folder \(host.inProse).\u{00A0} Lanes \(other.inProse) are not shown here."
     }
 
     /// What needs someone, worst first:  pull requests that need action, expired claims, then
@@ -550,17 +721,29 @@ extension FleetViewEnvelope {
                 text: "\(FleetWords.count(unreadableLanes, "lane")) \(place) could not be read by git.", url: nil
             ))
         }
+        if case .unavailable(let why) = serverLanesStatus {
+            items.append(FleetAttentionItem(
+                id: "unread:serverLanes", kind: .notRead,
+                text: "Server lanes were not read:  \(why)", url: nil
+            ))
+        }
         return items
     }
 
     /// Where this page's data came from, in the owner's words (every panel says so).
     var sourceText: String {
         let place = host?.inProse ?? "on a machine the collector did not name"
-        var parts = [
-            "Lanes from the lanes folder \(place).",
+        var parts: [String]
+        switch serverLanesStatus {
+        case .current:
+            parts = ["Lanes from the Mac's lanes folder and the server's copied report."]
+        case .unavailable, .notRead:
+            parts = ["Lanes from the lanes folder \(place)."]
+        }
+        parts.append(contentsOf: [
             "Pull requests from GitHub (\(FleetWords.count(requestCounts.github, "request")) this run).",
             "Claims from Linear (\(FleetWords.count(requestCounts.linear, "request")) this run).",
-        ]
+        ])
         if let durationSeconds {
             parts.append("The run took \(FleetWords.count(Int(durationSeconds.rounded()), "second")).")
         }
@@ -629,10 +812,17 @@ struct FleetLaneGroup: Identifiable, Equatable {
     var id: String { repo }
     var unreadable: Int { lanes.filter { !$0.isReadable }.count }
     var changed: Int { lanes.filter { $0.dirtyFiles > 0 }.count }
+    var macCount: Int { lanes.filter { $0.host == .mac }.count }
+    var serverCount: Int { lanes.filter { $0.host == .server }.count }
 
     /// One line for the group's row.
     var summaryText: String {
         var parts = [FleetWords.count(lanes.count, "lane")]
+        if macCount > 0 && serverCount > 0 {
+            parts.append("\(macCount) Mac, \(serverCount) Server")
+        } else if serverCount > 0 {
+            parts.append("\(serverCount) Server")
+        }
         if changed > 0 { parts.append("\(changed) with uncommitted changes") }
         if unreadable > 0 { parts.append("\(unreadable) could not be read") }
         return parts.joined(separator: " · ")

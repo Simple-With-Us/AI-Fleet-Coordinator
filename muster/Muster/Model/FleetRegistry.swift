@@ -353,14 +353,31 @@ enum FleetAppKindFilter: String, CaseIterable, Identifiable {
     }
 }
 
+enum FleetHostFilter: String, CaseIterable, Identifiable, Equatable {
+    case all = "All"
+    case mac = "Mac"
+    case server = "Server"
+
+    var id: String { rawValue }
+
+    func includes(_ host: FleetHost?) -> Bool {
+        switch self {
+        case .all: return true
+        case .mac: return host == nil || host == .mac
+        case .server: return host == .server
+        }
+    }
+}
+
 struct FleetViewFilter: Equatable {
     var kind: FleetAppKindFilter = .all
+    var host: FleetHostFilter = .all
     var query: String = ""
     var attentionOnly = false
 
     private var needle: String { query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
 
-    var isActive: Bool { kind != .all || !needle.isEmpty || attentionOnly }
+    var isActive: Bool { kind != .all || host != .all || !needle.isEmpty || attentionOnly }
 
     func countText(matched: Int, loaded: Int, complete: Bool) -> String {
         guard isActive else { return WorkCount(observed: loaded, complete: complete).text }
@@ -396,6 +413,7 @@ struct FleetViewFilter: Equatable {
 
     func includes(_ lane: FleetViewEnvelope.Lane, app: FleetAppStatus?) -> Bool {
         guard kind.includes(kind: app?.kind) else { return false }
+        guard host.includes(lane.host) else { return false }
         if attentionOnly, lane.isReadable { return false }
         return matches([lane.seat, lane.repo, lane.lane, lane.branch] + appFields(app))
     }

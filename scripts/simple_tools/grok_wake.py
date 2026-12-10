@@ -41,6 +41,9 @@ from . import wake_router as WR
 SEAT = "GROK"
 PLATFORM = "grok-leader"
 MENTION = "Grok"
+# The bot's Zulip full name, which differs from MENTION:  the router also reads a real mention of
+# it (`@**Grok  (Build)** CD`) as the address (wake_router.ZULIP_NAMES, AFC-972).
+ZULIP_NAME = "Grok  (Build)"
 # The same pattern wake_service.UUID_SESSION uses.  A live Grok TUI session id is a UUID.
 SESSION_RE = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 LETTER_RE = re.compile(r"[A-Z]{1,2}")

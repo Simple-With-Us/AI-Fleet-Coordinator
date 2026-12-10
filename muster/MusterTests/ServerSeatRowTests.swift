@@ -370,14 +370,11 @@ final class ServerSeatRowTests: XCTestCase {
 
     func test_seat_tooltip_includes_24h_wake_outcomes_when_reported() throws {
         let withOutcomes = rowDocumentText.replacingOccurrences(
-            of: #""seat":"CLAUDE","wake":"wake-router","session_count":2"#,
-            with: #""seat":"CLAUDE","wake":"wake-router","session_count":2,"wake_outcomes_24h":{"delivered":7,"undelivered":1,"failed":0,"unknown":0}"#
+            of: #""jobs":1,"#,
+            with: #""jobs":1,"wake_outcomes_24h":{"delivered":7,"undelivered":1,"unknown":0,"awaiting":0},"#
         )
-        let reading = ServerEavesdropperReading.reading(of: try rowDocument(withOutcomes))
-        let pres = ServerSeatRowPresentation.make(
-            seat: "CLAUDE", reading: reading, readAt: try rowDate("2026-11-08T20:00:30Z"),
-            now: try rowDate("2026-11-08T20:01:00Z")
-        )
-        XCTAssertTrue(pres.help.contains("Wake outcomes (24h): 7 delivered, 1 undelivered."))
+        XCTAssertNotEqual(withOutcomes, rowDocumentText, "the fixture did not take the outcomes")
+        let row = try presentation("CLAUDE", at: "2026-11-08T20:01:00Z", document: withOutcomes)
+        XCTAssertTrue(row.help.contains("Wake outcomes (24h): 7 delivered, 1 undelivered."), row.help)
     }
 }
