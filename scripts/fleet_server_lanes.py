@@ -34,7 +34,7 @@ from fleet_view import collectors
 
 TOOL = "fleet-server-lanes"
 SCHEMA_VERSION = 1
-HOST = "server"
+LANE_ORIGIN = "server"
 MAX_LANES = 1000
 MAX_REPORT_BYTES = 512 * 1024
 REPORT_RELATIVE = ".local/state/fleet-tools/server-lanes.json"
@@ -75,7 +75,7 @@ def _sanitize_item(raw) -> dict:
         item = asdict(raw)
     else:
         item = dict(raw)
-    item["host"] = HOST
+    item["host"] = LANE_ORIGIN
     item["path"] = None
     return item
 
@@ -113,7 +113,7 @@ def collect_server_lanes(
         index,
         runner or collectors.make_runner(),
         current,
-        host=HOST,
+        host=LANE_ORIGIN,
     )
     items = [_sanitize_item(item) for item in section.items]
     total_lanes = len(items)
@@ -127,7 +127,7 @@ def collect_server_lanes(
     doc = {
         "schemaVersion": SCHEMA_VERSION,
         "tool": TOOL,
-        "host": HOST,
+        "host": LANE_ORIGIN,
         "generatedAt": generated_at,
         "truncated": truncated,
         "totalLanes": total_lanes,
