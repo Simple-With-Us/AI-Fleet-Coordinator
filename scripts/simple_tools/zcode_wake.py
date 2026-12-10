@@ -179,6 +179,11 @@ NEVER_RAN: frozenset[str] = frozenset(
         WR.RELEASED,
     }
 )
+#: AFC-977:  this platform's own codes about the host, its install or the request, never about
+#: the chat (wake_service, HOST_CODES).
+HOST_CODES: frozenset[str] = frozenset(
+    {"zcode-not-found", "request-too-large", "request-too-complex", "secret-field"}
+)
 
 WAKE_TEXT = (
     "[ZC wake] You were tagged in Zulip (wake id {wake_id}).\u00a0 {note}Read the message in "

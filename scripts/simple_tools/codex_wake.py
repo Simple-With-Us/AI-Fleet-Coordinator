@@ -59,6 +59,26 @@ NEVER_RAN = frozenset(
         "unknown-host",
     }
 )
+#: AFC-977:  the refusals above that say the picked chat can never take a wake (a thread
+#: that is not an interactive chat, or one archived), so the router picks another chat at
+#: once for an unaddressed wake (wake_service, TARGET_INELIGIBLE).
+TARGET_INELIGIBLE = frozenset({"not-interactive-chat", "archived"})
+#: AFC-977:  this platform's own codes about the host's owner and profile or the request, never
+#: about the chat (wake_service, HOST_CODES).
+HOST_CODES = frozenset(
+    {
+        "no-pinned-owner",
+        "owner-mismatch",
+        "owner-unreadable",
+        "profile-mismatch",
+        "profile-unpinned",
+        "profile-unreadable",
+        "invalid-message-id",
+        "invalid-routing-metadata",
+        "invalid-wake-id",
+        "request-too-complex",
+    }
+)
 #: The receipt's route name per host kind:  the Mac's chats live in the Codex Desktop app,
 #: and every other host's live chats live in the app-server daemon.
 ROUTE_DESKTOP = "codex-desktop"

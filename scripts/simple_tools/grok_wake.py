@@ -49,6 +49,9 @@ SESSION_RE = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 LETTER_RE = re.compile(r"[A-Z]{1,2}")
 TURN_CODE_RE = re.compile(r"[a-z0-9-]{1,40}")
 NOT_IDLE = frozenset({"working", "needs-input"})
+#: AFC-977:  the `busy` codes `_turn_code` builds for a TUI in a turn that is not idle:  the chat
+#: holds a turn or a prompt right now, so the wait pauses the wake's age (wake_service, OCCUPIED).
+OCCUPIED = frozenset("turn-" + state for state in NOT_IDLE)
 # Why a chat the registry holds open cannot be prompted (module docstring, What "live" means).
 NOT_ATTACHED = "tui-not-attached"
 NOT_LISTED = "chat-not-listed"

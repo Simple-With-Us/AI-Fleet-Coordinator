@@ -328,6 +328,14 @@ def _config(settings: object = None) -> dict[str, Any]:
 NEVER_RAN = frozenset(
     {"bad-session-id", "no-such-session", "subagent-session", "session-cwd-gone", "unknown-host"}
 )
+#: AFC-977:  the refusals above that say the picked chat can never take a wake (a sub-agent's
+#: session, or one that lost its workspace), so the router picks another chat at once for an
+#: unaddressed wake (wake_service, TARGET_INELIGIBLE).  `no-such-session` is left out:  a chat
+#: that just started may have no session folder yet, the way MiniMax's `session-not-found` reads.
+TARGET_INELIGIBLE = frozenset({"session-cwd-gone", "subagent-session"})
+#: AFC-977:  this platform's own codes about the host or its install, never about the chat
+#: (wake_service, HOST_CODES).
+HOST_CODES = frozenset({"muse-not-found"})
 
 
 def _holder(session_dir: str | None) -> bool | None:
