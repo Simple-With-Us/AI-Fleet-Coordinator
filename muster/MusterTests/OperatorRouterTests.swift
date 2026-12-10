@@ -388,9 +388,8 @@ final class OperatorTestWakeRowTests: XCTestCase {
         }
         """
         let doc = try JSONDecoder().decode(OperatorRouterHealthDocument.self, from: Data(routerJSON.utf8))
-        let statusReading = ServerEavesdropperReading(outcome: .planned(OpsPlanOutcome(
-            command: "fleet-ops-ctl", arguments: ["server", "eavesdropper-status", "server", "--plan", "--json"],
-            stdout: statusJSON, stderr: "")))
+        let statusDoc = try JSONDecoder().decode(ReducedEavesdropperStatus.self, from: Data(statusJSON.utf8))
+        let statusReading = ServerEavesdropperReading.reading(of: statusDoc)
         let lines = OperatorPanelPresentation.routerSeatLines(doc, status: statusReading, now: now)
         XCTAssertEqual(lines.count, 1)
         XCTAssertEqual(lines[0].macRoute.text, "Configured")
