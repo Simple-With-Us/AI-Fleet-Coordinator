@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-09 17:12 CST · timezone America/Chicago_
+_Generated 2026-12-09 19:00 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-09
 
-*68 PRs merged · 27 issues opened · 282 issues closed*
+*71 PRs merged · 27 issues opened · 284 issues closed*
 
 ### Merged PRs
 
@@ -36,6 +36,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#2959](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2959): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#2960](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2960): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#2961](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2961): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **AFC** [#2962](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2962): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **BF** [#2382](https://github.com/Simple-With-Us/BotFleet/pull/2382): [ROB] Fix Screenshot Paste Into The Composer Via The Native Clipboard _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2383](https://github.com/Simple-With-Us/BotFleet/pull/2383): BF-2769: Archive a conversation from the Mac window _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2384](https://github.com/Simple-With-Us/BotFleet/pull/2384): BF-2769: Leave the bot a comment on a file, and attach a source file _(by jaywedgeworth22)_
@@ -81,7 +82,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CC** `ChatGPT` `Antigravity` [#600](https://github.com/Simple-With-Us/codecaps/pull/600): CC-252: Keep Linux — quota in All Sources _(by jaywedgeworth22)_
 - **CC** `ChatGPT` `Antigravity` [#601](https://github.com/Simple-With-Us/codecaps/pull/601): CC-252: Keep mobile — quotas within one producer _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#602](https://github.com/Simple-With-Us/codecaps/pull/602): CC-254: Connect sparse quota history on Mac and iPhone _(by jaywedgeworth22)_
+- **CC** `ChatGPT` [#603](https://github.com/Simple-With-Us/codecaps/pull/603): CC-255: Align and customize CodeCaps widgets _(by jaywedgeworth22)_
 - **CC** `ChatGPT` `Muse Assist` [#604](https://github.com/Simple-With-Us/codecaps/pull/604): CC-256: Preserve — confirmation in the Mac widget _(by jaywedgeworth22)_
+- **CC** `ChatGPT` [#605](https://github.com/Simple-With-Us/codecaps/pull/605): CC-257: Align iPhone quota rows and add a logo-only view _(by jaywedgeworth22)_
 - **CTS** [#433](https://github.com/Simple-With-Us/congress-trading-shared/pull/433): [ROB] Add Service-Token Mode To The Infisical Settings Client _(by jaywedgeworth22)_
 
 ### Issues closed
@@ -367,7 +370,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Claude` `DeepSeek` [ST-4732](https://linear.app/simple-with-us/issue/ST-4732/claude-deepseek-through-openrouter-ignored-reasoning-off-green-replies): through OpenRouter ignored reasoning off; Green replies came back empty
 - **ST** `Claude` [ST-4733](https://linear.app/simple-with-us/issue/ST-4733/claude-ops-runs-counted-every-red-team-rejection-twice): Ops runs counted every Red Team rejection twice
 - **CC** `ChatGPT` [CC-254](https://linear.app/simple-with-us/issue/CC-254/show-usage-history-lines-for-sparse-and-server-collected-quotas-on-mac): Show usage history lines for sparse and server-collected quotas on Mac and iPhone
+- **CC** `ChatGPT` [CC-255](https://linear.app/simple-with-us/issue/CC-255/polish-and-customize-mac-and-iphone-widgets-and-explain-source-gaps): Polish and customize Mac and iPhone widgets, and explain source gaps
 - **CC** `Muse Assist` `ChatGPT` [CC-256](https://linear.app/simple-with-us/issue/CC-256/carry-verified-muse-assist-freshness-into-the-mac-widget-snapshot): Carry verified — freshness into the Mac widget snapshot
+- **CC** `ChatGPT` [CC-257](https://linear.app/simple-with-us/issue/CC-257/align-codecaps-iphone-quota-rows-and-add-a-logo-only-app-view): Align CodeCaps iPhone quota rows and add a logo-only app view
 
 ### Issues opened
 
