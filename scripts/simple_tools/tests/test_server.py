@@ -2283,6 +2283,31 @@ class ContainerTests(unittest.TestCase):
         ):
             self.assertIn(keep, ignore)
 
+    def test_the_image_copies_every_scripts_file_the_package_loads_by_path(self) -> None:
+        # AFC-975:  cursor_chat_transport loads scripts/cursor_chat_surfaces.py by path at import; the image
+        # had no copy, so the Cursor feed raised FileNotFoundError on every sweep.  Scan the package's
+        # non-test sources for `parents[1] / "<name>.py"` loads and require each file to be COPY'd and to
+        # pass the build-context filter.
+        copies = set()
+        for line in (SERVER_DIR / "Dockerfile").read_text().splitlines():
+            parts = line.split()
+            if parts[:1] == ["COPY"] and parts[-1].startswith("/app/scripts/"):
+                copies.update(parts[1:-1])
+        ignore = (SERVER_DIR / "Dockerfile.dockerignore").read_text().splitlines()
+        loads = re.compile(r"""parents\[1\]\s*/\s*["']([A-Za-z0-9_.-]+\.py)["']""")
+        found = {}
+        for path in sorted((REPO / "scripts" / "simple_tools").rglob("*.py")):
+            rel = path.relative_to(REPO / "scripts" / "simple_tools")
+            if rel.parts[0] in ("tests", "native_candidate") or rel.name.startswith("test_"):
+                continue
+            for name in loads.findall(path.read_text(encoding="utf-8")):
+                found["scripts/" + name] = str(rel)
+        self.assertIn("scripts/cursor_chat_surfaces.py", found, "the scan must see the Cursor loader")
+        for source, loader in found.items():
+            self.assertTrue((REPO / source).is_file(), f"{loader} loads {source}, which does not exist")
+            self.assertIn(source, copies, f"{loader} loads {source} by path but the image does not COPY it")
+            self.assertIn("!" + source, ignore, f"Dockerfile.dockerignore drops {source} from the build context")
+
     def test_the_container_paths_resolve_like_the_image(self) -> None:
         # The image keeps the repo layout under /app:  the default partition path is the copy it carries.
         self.assertEqual(
