@@ -50,8 +50,8 @@ class Wiring(unittest.TestCase):
     """The knob reaches the Operator's service through the RA config loader."""
 
     def start(self, directory, **knob):
-        from pathlib import Path
         import threading
+        from pathlib import Path
 
         from review_alerts import operator_loop
 
@@ -96,8 +96,9 @@ class Wiring(unittest.TestCase):
     def test_a_bad_value_holds_before_the_service_is_built(self):
         from review_alerts.operator_pr_origin import Held
 
-        with tempfile.TemporaryDirectory() as directory, self.assertRaisesRegex(
-            Held, "review-service-zulip-fallback-invalid"
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            self.assertRaisesRegex(Held, "review-service-zulip-fallback-invalid"),
         ):
             self.start(directory, RA_ZULIP_FALLBACK="sometimes")
 
@@ -155,7 +156,9 @@ class Delivery(unittest.TestCase):
             router.receipts[row["wake_id"]] = {"delivered": True}
             svc.cycle()
             row = svc.store.get(fx.REPO, 7, "review_submitted", "51")
-            self.assertEqual((row["status"], row["reason"]), ("held", "legacy-wake-without-message"))
+            self.assertEqual(
+                (row["status"], row["reason"]), ("held", "legacy-wake-without-message")
+            )
 
     def test_a_lost_direct_submit_is_resubmitted_with_its_alert(self):
         with tempfile.TemporaryDirectory() as directory:

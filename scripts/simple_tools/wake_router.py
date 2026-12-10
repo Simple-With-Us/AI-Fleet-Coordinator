@@ -553,8 +553,7 @@ REVIEW_ALERT_ACTIONS = {
     "ci_failed": "Read the failing run's log, fix the cause, then check again.",
     "check_failure": "Read the failing check's log, fix the cause, then check again.",
     "merge_blocked": (
-        "Find what blocks the merge (checks, reviews or open threads), clear it, then check"
-        " again."
+        "Find what blocks the merge (checks, reviews or open threads), clear it, then check again."
     ),
     "merge_conflict": "Update the branch from its base, resolve the conflict, then check again.",
     "pr_comment_added": "Read the comment and answer it or act on it.",

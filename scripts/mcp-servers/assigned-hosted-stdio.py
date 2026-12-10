@@ -14,7 +14,6 @@ import time
 import urllib.error
 import urllib.request
 
-
 #: Where each lettered platform's runtime says which chat is calling (AFC-976).  One row per
 #: identity, data only:  (registry platform, source mechanism, source detail).  The mechanisms:
 #:   "meta-thread-id"         per-call `_meta` threadId (and x-codex-turn-metadata.thread_id);
@@ -120,9 +119,7 @@ def _session_record(home, folder, pid):
             info = os.fstat(fd)
             if info.st_uid != os.geteuid() or info.st_mode & 0o022:
                 return None
-        record_fd = os.open(
-            "%d.json" % pid, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd
-        )
+        record_fd = os.open("%d.json" % pid, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
         try:
             info = os.fstat(record_fd)
             # The runtime writes its records 0664 inside its own 0700 folder:  the folder checks
@@ -256,11 +253,7 @@ def _note_claims(env, identity, platform, sid, live_end=False):
         if live_end and ended is not None:
             at = ended.get("at") if isinstance(ended, dict) else None
             touched = note.get("touched_at", 0)
-            if (
-                type(at) not in (int, float)
-                or type(touched) not in (int, float)
-                or at >= touched
-            ):
+            if type(at) not in (int, float) or type(touched) not in (int, float) or at >= touched:
                 return {}
         return {
             "origin_session_claim": sid,
