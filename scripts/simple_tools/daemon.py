@@ -2347,6 +2347,39 @@ class Daemon:
         )
         return excerpt.split("\n", 1)[-1].rsplit("\n", 1)[0]
 
+    def _own_tags_not_woken(
+        self, runner: Any, pending: W.Pending, row: Mapping[str, Any], body: Mapping[str, Any]
+    ) -> list[str]:
+        """The sibling pairs a marked own-seat tag also names but does not wake (AFC-972, Echo):  a
+        post makes one wake, for the pair bound in `letter`, so a second sibling it tags is written
+        to the log (`wake-own-cross-chat-not-woken`) and kept on the wake's `started` row
+        (`own_tags_not_woken`), which the wakes view counts.  Reading it never stops the wake:  a
+        fault here is logged and leaves the list empty."""
+        sender = str(body.get("sender_letter") or "")
+        if not sender or runner.me is None:
+            return []
+        try:
+            not_woken = R.own_cross_chat_not_woken(
+                str(row.get("content") or ""), runner.me, sender, str(body.get("letter") or "")[:2]
+            )
+        except Exception as exc:  # noqa: BLE001 - a note, never a reason to stop the wake
+            self.log.write(
+                "wake-own-cross-chat-note-error",
+                seat=runner.seat,
+                wake_id=pending.wake_id,
+                error=self.scrub(type(exc).__name__),
+            )
+            return []
+        if not_woken:
+            self.log.write(
+                "wake-own-cross-chat-not-woken",
+                seat=runner.seat,
+                wake_id=pending.wake_id,
+                woken=str(body.get("letter") or ""),
+                not_woken=not_woken,
+            )
+        return not_woken
+
     def _mark_own_cross_chat(
         self,
         runner: SeatRunner,
@@ -2355,11 +2388,12 @@ class Daemon:
         target: A.RoutineTarget,
     ) -> str:
         """Mark a wake whose trigger is the seat's own post with the sending chat's pair, the body's
-        `sender_letter` (AFC-949), and return "";  or return why it must not be sent.  Only such a
+        `sender_letter` (AFC-949), bind the pair it tags in the body's `letter` (AFC-972), and
+        return "";  or return why it must not be sent.  Only such a
         wake carries the field, and the wake router reads the sender from nowhere else, so an own
         post sent without it would be routed like a peer's post and could wake the chat that wrote
         it.  The pair is read again here from the very body that is sent, with the same rules the
-        route used (router.own_cross_chat_sender), so a trigger read back from Zulip, a catch-up
+        route used (router.own_cross_chat_tag), so a trigger read back from Zulip, a catch-up
         and a scrub that changed in between are all held to them.  A trigger that is not the seat's
         own post is left alone."""
         me = runner.me
@@ -2376,12 +2410,17 @@ class Daemon:
             or not C.routes_to_router(runner.cfg.routine)
         ):
             return "own-cross-chat-unrouted"
-        sender = R.own_cross_chat_sender(
+        tag = R.own_cross_chat_tag(
             str(body.get("excerpt") or ""), str(row.get("content") or ""), me, body=body
         )
-        if not sender:
+        if tag is None:
             return "own-cross-chat-unmarked"
+        sender, address, generation = tag
+        # The pair validated here is bound in the body (AFC-972):  every router reads `letter` before
+        # any text, and one with AFC-972 reads a marked wake's letter from nowhere else, so a router
+        # whose own read of the text differs can never pick a sibling this check did not pass.
         body["sender_letter"] = sender
+        body["letter"] = address if generation is None else "%s.%d" % (address, generation)
         return ""
 
     def fleet_bot_names(self, runner: SeatRunner) -> dict[str, str]:
@@ -5641,6 +5680,7 @@ class Daemon:
         except Exception as exc:  # noqa: BLE001 - a fault here fails this wake closed, never the worker
             refused = "own-cross-chat-error"
             body.pop("sender_letter", None)
+            body.pop("letter", None)
             self.log.write(
                 "wake-own-cross-chat-error",
                 seat=runner.seat,
@@ -5660,6 +5700,7 @@ class Daemon:
             if pending.catch_up and pending.trigger_ids:
                 HELD.mark_no_primary(runner.paths, pending.trigger_ids[-1], refused)
             return
+        not_woken = self._own_tags_not_woken(runner, pending, row, body)
         if target.payload == "zulip-webhook":
             held, listed, lost = (
                 None,
@@ -5706,6 +5747,7 @@ class Daemon:
                 message_id=row["id"],
                 dm=body["dm"],
                 held_back=held_count,
+                **({"own_tags_not_woken": not_woken} if not_woken else {}),
             )
         )
         result = self.routine_runner.deliver(target, data, idempotency_key=pending.wake_id)

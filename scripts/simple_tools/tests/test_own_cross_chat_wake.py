@@ -34,6 +34,7 @@ from unittest import mock
 from simple_tools import claude_wake as CW
 from simple_tools import config as C
 from simple_tools import heldback as HELD
+from simple_tools import listener_records as LR
 from simple_tools import live as L
 from simple_tools import router as R
 from simple_tools import wake_router as WR
@@ -112,6 +113,8 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         body = self.routine.received[0].json()
         self.assertEqual((body["message_id"], body["trigger_ids"]), (mid, [mid]))
         self.assertEqual(body.get("sender_letter"), "XY", "the listener marks the sending chat")
+        self.assertRegex(str(body.get("letter") or ""), r"^[A-Z]{2}(\.[1-9][0-9]*)?$", "and binds the pair it tagged")
+        self.assertNotEqual(str(body.get("letter"))[:2], "XY")
         return body
 
     def two_posts(
@@ -218,6 +221,33 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         self.assertEqual(delivered, [], "a chat nobody tagged was woken")
         self.assertEqual((receipt["status"], receipt["reason"]), ("dead", WR.OWN_SEAT_LETTER_NOT_LIVE))
         self.assertIs(receipt["delivered"], False)
+
+    def test_a_post_that_tags_two_siblings_wakes_the_first_and_records_the_second(self) -> None:
+        # AFC-972 (Echo):  one post makes one wake, for its first address (AFC-949).  XZ, the
+        # second sibling it tags, is not woken, and that is never silent:  the log, the wake's
+        # `started` row and the wakes view all name it.
+        xz = "dddddddd-0000-4000-8000-000000000007"
+        body = self.routed(XY_HEADER + "\n@**Claude** XX please look\n@**Claude** XZ you too")
+        self.assertEqual((body["sender_letter"], body["letter"]), ("XY", "XX"))
+        live = [sender(), sibling(), tagged(), row(xz, "XZ", "Other work too", assigned_at=OLDER)]
+        delivered, receipt = self.outcome(body, live)
+        self.assertEqual(delivered, [XX], "XX alone is woken, and XZ is not")
+        self.assertEqual((receipt["status"], receipt["picked"]), ("delivered", "letter"))
+        (event,) = self.log_events("wake-own-cross-chat-not-woken")
+        self.assertEqual((event["woken"], event["not_woken"]), ("XX", ["XZ"]))
+        (started,) = [r for r in self.ledger() if r["state"] == "started"]
+        self.assertEqual(started["own_tags_not_woken"], ["XZ"])
+        view = LR.wakes_view(self.root, "CLAUDE", now=self.clock.time())
+        self.assertEqual(view["own_tags_not_woken"], 1)
+        self.assertEqual(view["items"][-1]["own_tags_not_woken"], ["XZ"])
+
+    def test_a_one_sibling_tag_records_no_unwoken_sibling(self) -> None:
+        self.routed(XY_TO_XX + BODY)
+        self.assertEqual(self.log_events("wake-own-cross-chat-not-woken"), [])
+        self.assertTrue(all("own_tags_not_woken" not in r for r in self.ledger()))
+        view = LR.wakes_view(self.root, "CLAUDE", now=self.clock.time())
+        self.assertNotIn("own_tags_not_woken", view)
+        self.assertTrue(all("own_tags_not_woken" not in i for i in view["items"]))
 
     def assert_no_chat_holds_the_pair(self, text: str, pair: str) -> None:
         body = self.routed(XY_HEADER + "\n" + text)
@@ -454,8 +484,9 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         own_id, peer_id = (first_id, second_id) if own_first else (second_id, first_id)
         self.assertEqual(sorted(b["trigger_ids"] for b in bodies), sorted([[own_id], [peer_id]]))
         by_trigger = {b["trigger_ids"][0]: b for b in bodies}
-        self.assertEqual(by_trigger[own_id].get("sender_letter"), "XY")
+        self.assertEqual((by_trigger[own_id].get("sender_letter"), by_trigger[own_id].get("letter")), ("XY", "XX"))
         self.assertNotIn("sender_letter", by_trigger[peer_id])
+        self.assertNotIn("letter", by_trigger[peer_id], "only a marked wake is bound")
         live = [sender(), sibling(), tagged()]
         self.assertEqual(self.outcome(by_trigger[own_id], live)[0], [XX])
         self.assertEqual(self.outcome(by_trigger[peer_id], live)[0], [ZZ])
@@ -526,8 +557,9 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         self.assertEqual(sorted(bodies), sorted([mine, peer]))
         self.assertEqual(bodies[mine]["trigger_ids"], [mine])
         self.assertEqual(bodies[peer]["trigger_ids"], [peer])
-        self.assertEqual(bodies[mine].get("sender_letter"), "XY")
+        self.assertEqual((bodies[mine].get("sender_letter"), bodies[mine].get("letter")), ("XY", "XX"))
         self.assertNotIn("sender_letter", bodies[peer])
+        self.assertNotIn("letter", bodies[peer], "only a marked wake is bound")
         live = [sender(), sibling(), tagged()]
         self.assertEqual(self.outcome(bodies[mine], live)[0], [XX])
         self.assertEqual(self.outcome(bodies[peer], live)[0], [ZZ])
@@ -625,7 +657,7 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         self.catch_up_round(daemon)
         self.assertTrue(self.routine.wait_for(1, timeout=10))
         first = self.routine.received[0].json()
-        self.assertEqual((first["trigger_ids"], first.get("sender_letter")), ([mine], "XY"))
+        self.assertEqual((first["trigger_ids"], first.get("sender_letter"), first.get("letter")), ([mine], "XY", "XX"))
         self.assertEqual(self.outcome(first, [sender(), sibling()])[0], [], "XX is closed:  nobody")
         self.assertEqual(self.no_primary(daemon), {peer: None, mine: "own_cross_chat_sent"})
         # The router's dead receipt is read on its own schedule;  it surfaces nothing.
@@ -642,6 +674,7 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         second = self.routine.received[1].json()
         self.assertEqual(second["trigger_ids"], [peer])
         self.assertNotIn("sender_letter", second)
+        self.assertNotIn("letter", second)
         self.answer(second["wake_id"], self.receipt(second["wake_id"]))
         self.pass_at(daemon, 31)
         self.assertNotIn(peer, self.no_primary(daemon), "the peer's ask surfaced")
@@ -686,7 +719,7 @@ class OwnCrossChatWakeTests(ReceiptHarness):
         self.clock.advance(5)  # the own-seat tag's wake is due first
         peer = self.fake.add_message("Codex", "simple-tools", "t2", MENTION)
         self.pump_until(daemon, lambda: len(self.inbox()) >= 2)
-        with mock.patch.object(R, "own_cross_chat_sender", side_effect=RuntimeError("boom")):
+        with mock.patch.object(R, "own_cross_chat_tag", side_effect=RuntimeError("boom")):
             self.run_wakes(daemon)
         self.assertTrue(self.routine.wait_for(1, timeout=10), "the next wake still ran")
         self.assertEqual([r.json()["trigger_ids"] for r in self.routine.received], [[peer]])

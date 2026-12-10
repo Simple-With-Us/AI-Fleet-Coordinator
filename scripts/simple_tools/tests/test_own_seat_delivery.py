@@ -98,7 +98,8 @@ def header(seat: str) -> str:
 
 
 def wake_for(seat: str, **over: Any) -> WR.Wake:
-    """The wake the router builds from the body the listener POSTs for XY's tag of XX."""
+    """The wake the router builds from the body the listener POSTs for XY's tag of XX:  the
+    sending chat's pair and the pair the listener validated, bound in `letter` (AFC-972)."""
     module = module_of(seat)
     payload = {
         "wake_id": "w-own-" + seat.lower(),
@@ -110,6 +111,7 @@ def wake_for(seat: str, **over: Any) -> WR.Wake:
         "zulip_link": "https://zulip.example/#narrow/near/645874199",
         "excerpt": header(seat) + "Forward for ST-4692, please pick this up.",
         "sender_letter": SENDER,
+        "letter": TARGET,
         **over,
     }
     return WR.wake_from_payload(payload, module.MENTION)
