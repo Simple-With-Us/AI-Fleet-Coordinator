@@ -1,14 +1,14 @@
 """Antigravity (the `agy` CLI, Antigravity.app and the Antigravity IDE; seat AG, on the Mac and on the server) on
 `platform-letter` (AFC-564 / AFC-665, owner request Oct 29, 2026; updated Nov 8, 2026): an Operator session letter on
-every interactive Antigravity conversation, with automatic `XX: Title` conversation renaming.  The library
+every interactive Antigravity conversation, with automatic `XX.G.H: Title` conversation renaming.  The library
 (`platform_letter`) does the registering, the note and the retries; this file is what is Antigravity's own.
 
-How `XX: Title` renaming works (`antigravity_rename`).  Antigravity's `AnnotationsManager` persists user-defined
-conversation titles in `<product root>/annotations/<conversation_id>.pbtxt` (`title:"XX: Words"`) and syncs them with
+How `XX.G.H: Title` renaming works (`antigravity_rename`).  Antigravity's `AnnotationsManager` persists user-defined
+conversation titles in `<product root>/annotations/<conversation_id>.pbtxt` (`title:"XX.G.H: Words"`) and syncs them with
 `<product root>/conversation_summaries.db`.  Updating `conversation_summaries.db` alone does not last across turns because
 `AnnotationsManager` overwrites the summary row from its annotation state; writing both `<product root>/annotations/<id>.pbtxt`
 (preserving any other fields such as `last_user_view_time`) and `<product root>/conversation_summaries.db` (`title` and
-`preview`, returning True only when a summary row actually matched) keeps the `"XX: Words"` prefix across turns on both
+`preview`, returning True only when a summary row actually matched) keeps the `"XX.G.H: Words"` prefix across turns on both
 the server and the Mac.  When a brand-new conversation's `SessionStart` or first `PreInvocation` runs before Antigravity
 inserts the summary row, the `.pbtxt` file is written immediately while the database update stays pending until `Stop`
 (`turn`), which also re-stamps the letter if Antigravity's async auto-titler overwrote the title during the turn.  Because
@@ -282,7 +282,7 @@ def antigravity_chat_payload(sid: str) -> Mapping[str, Any]:
 def stored_title(payload: Mapping[str, Any], env: Mapping[str, str] | None = None) -> str:
     """The conversation's title as agy shows it in `/resume` (its own, or the one it generated), "" when unknown.
 
-    When the primary title carries an Operator letter prefix (`XX: `), verifies that every targeted store that knows
+    When the primary title carries an Operator letter prefix (`XX.G.H: `), verifies that every targeted store that knows
     `cid` agrees on the title, so partial multi-store write failures continue retrying until all stores converge.  The
     database is opened read only and never written: a hook runs inside a CLI that owns it."""
     cid = _text(payload.get("conversationId")) or _text(payload.get("session_id"))
@@ -478,7 +478,7 @@ def _write_annotation_title(root: str, cid: str, title: str) -> bool:
 
 
 def antigravity_rename(request: PL.TitleRequest) -> bool:
-    """Put the lettered title (`XX: Words`) on the conversation in `<root>/annotations/<cid>.pbtxt` and
+    """Put the lettered title (`XX.G.H: Words`) on the conversation in `<root>/annotations/<cid>.pbtxt` and
     `<root>/conversation_summaries.db` so Antigravity's `AnnotationsManager` and `/resume` picker keep it.
 
     Targets the conversation's own product root (`artifactDirectoryPath`) plus any other product root that already
@@ -660,11 +660,15 @@ def message_for(body: Mapping[str, Any], env: Mapping[str, str], sid: str) -> st
         label,
         " (gen %d)" % gen if isinstance(gen, int) and gen > 1 else "",
     )
+    # The whole identity the hook's title carries (AFC-974):  the note's location, else the one the line names.
+    located = (
+        note if note.get("location") else dict(note, location="server" if where == "server" else "")
+    )
     # Rendered copy: a sentence gap is U+00A0 plus a space.
     return (
         '%sOperator session letter: %s, on the %s.  This chat is addressed as "@**%s** %s", and its title '
-        'starts with "%s: "; keep that prefix if the chat is renamed.'
-        % (head, ref, where, DISPLAY, label, label)
+        'starts with "%s"; keep that prefix if the chat is renamed.'
+        % (head, ref, where, DISPLAY, label, PL.note_prefix(located, label))
     )
 
 

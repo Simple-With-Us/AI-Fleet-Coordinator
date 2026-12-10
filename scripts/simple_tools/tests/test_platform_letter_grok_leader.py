@@ -1,4 +1,4 @@
-"""The Grok adapter of `platform-letter` (AFC-564): Operator session letters and "XX: Title" names for the Grok TUI and
+"""The Grok adapter of `platform-letter` (AFC-564): Operator session letters and "XX.1.M: Title" names for the Grok TUI and
 Grok Build.  Grok's own store is a temporary `$GROK_HOME/sessions/<cwd>/<id>/summary.json` tree; the leader the hook asks
 to rename a chat is a fake `grok` program (a real child process that speaks the ACP lines over pipes); the registry is a
 temporary one in the double (pair) letter space, which main's registry has.  No test depends on which pair the registry
@@ -25,6 +25,11 @@ from simple_tools import operator_registry as OR
 from simple_tools import platform_letter as PL
 from simple_tools import platform_letter_grok_leader as G
 from simple_tools.tests.registry_fake import FakeRegistry
+
+
+def lead(label: str, generation: int = 1, location: str = 'mac') -> str:
+    """The prefix a lettered title carries (AFC-974):  the pair, the generation and the host code."""
+    return PL.label_prefix(label, generation, location)
 
 SCRIPTS = Path(__file__).resolve().parents[2]
 ENTRY = SCRIPTS / "platform-letter"
@@ -234,8 +239,8 @@ class AccessorTests(Base):
         self.session(sid)
         self.assertEqual(G.grok_current_title(payload, env), "")
         # `session_summary` keeps the automatic title after a rename; `generated_title` is what is shown.
-        self.session(sid, session_summary="Old Automatic Words", generated_title="AB:   Renamed  Chat ")
-        self.assertEqual(G.grok_current_title(payload, env), "AB: Renamed Chat")
+        self.session(sid, session_summary="Old Automatic Words", generated_title="AB.1.M:   Renamed  Chat ")
+        self.assertEqual(G.grok_current_title(payload, env), "AB.1.M: Renamed Chat")
 
     def test_a_fork_names_its_source_as_its_parent(self) -> None:
         source, fork = gid(1), gid(2)
@@ -260,12 +265,12 @@ class AccessorTests(Base):
         self.assertEqual(G.grok_parent(payload, self.env()), "")
 
     def test_a_forks_title_comes_without_its_sources_letter(self) -> None:
-        """Seen live: a fork's `generated_title` starts as the source chat's, "AA: ..." and all.  The letter is not the
+        """Seen live: a fork's `generated_title` starts as the source chat's, "AA.1.M: ..." and all.  The letter is not the
         fork's, so the library must see the words alone; the fork's own letter, once it has one, stays."""
         source, fork = gid(1), gid(2)
         payload = {"hook_event_name": "SessionStart", "sessionId": fork, "source": "load"}
         env = self.hook_env(fork)
-        self.session(fork, session_kind="fork", parent_session_id=source, generated_title="AA: Fix the Login Page Redirect")
+        self.session(fork, session_kind="fork", parent_session_id=source, generated_title="AA.1.M: Fix the Login Page Redirect")
         self.assertEqual(G.grok_current_title(payload, env), "Fix the Login Page Redirect")
         self.assertEqual(G.own_label(env, fork), "")
 
@@ -277,16 +282,16 @@ class AccessorTests(Base):
         hold("AB")  # the fork has its own letter now, and its title does not carry it yet (the rename failed)
         self.assertEqual(G.own_label(env, fork), "AB")
         self.assertEqual(G.grok_current_title(payload, env), "Fix the Login Page Redirect")
-        self.retitle(fork, "AB: Fix the Login Page Redirect")  # and once it does, it is left as it is
-        self.assertEqual(G.grok_current_title(payload, env), "AB: Fix the Login Page Redirect")
+        self.retitle(fork, "AB.1.M: Fix the Login Page Redirect")  # and once it does, it is left as it is
+        self.assertEqual(G.grok_current_title(payload, env), "AB.1.M: Fix the Login Page Redirect")
         # A source chat that never had a letter hands over a title that has none to take off.
         self.retitle(fork, "Fix Login")
         self.assertEqual(G.grok_current_title(payload, self.hook_env(fork)), "Fix Login")
         # A chat with no source keeps whatever it shows: the library knows how to read a lettered title.
         plain = gid(3)
-        self.session(plain, generated_title="AA: Fix the Login Page Redirect")
+        self.session(plain, generated_title="AA.1.M: Fix the Login Page Redirect")
         self.assertEqual(
-            G.grok_current_title({**payload, "sessionId": plain}, self.hook_env(plain)), "AA: Fix the Login Page Redirect"
+            G.grok_current_title({**payload, "sessionId": plain}, self.hook_env(plain)), "AA.1.M: Fix the Login Page Redirect"
         )
         # A note that cannot be read is no letter.
         Path(self.state, "GROK", "letters", fork + ".json").write_text("{not json")
@@ -346,17 +351,17 @@ class RenameTests(Base):
         return [json.loads(line) for line in Path(self.log).read_text().splitlines()]
 
     def test_it_renames_the_chat_through_the_leader_that_hosts_it(self) -> None:
-        self.assertTrue(G.rename_session(gid(1), "AB: Fix  Login", self.renv()))
+        self.assertTrue(G.rename_session(gid(1), "AB.1.M: Fix  Login", self.renv()))
         first, second = self.calls()
         self.assertEqual(first["argv"], ["agent", "--leader", "--leader-socket", self.sock, "stdio"])
-        self.assertEqual(second, {"rename": {"sessionId": gid(1), "title": "AB: Fix Login"}})
+        self.assertEqual(second, {"rename": {"sessionId": gid(1), "title": "AB.1.M: Fix Login"}})
 
     def test_the_client_is_not_a_hook_of_the_chat(self) -> None:
         env = self.renv(
             GROK_SESSION_ID=gid(1), GROK_HOOK_EVENT="user_prompt_submit", GROK_HOOK_NAME="global/x", GROK_HOME=self.grok,
             GROK_WORKSPACE_ROOT="/tmp/cwd", CLAUDE_PROJECT_DIR="/tmp/cwd", GROK_PLUGIN_ROOT="/p", CLAUDE_PLUGIN_ROOT="/p",
         )
-        self.assertTrue(G.rename_session(gid(1), "AB: Fix Login", env))
+        self.assertTrue(G.rename_session(gid(1), "AB.1.M: Fix Login", env))
         seen = self.calls()[0]["env"]
         self.assertEqual(seen, {"GROK_HOME": self.grok, "GROK_LEADER_SOCKET": self.sock})
 
@@ -371,7 +376,7 @@ class RenameTests(Base):
             children.append(kw["env"])
             return subprocess.Popen(argv, **kw)
 
-        self.assertTrue(G.rename_session(gid(1), "AB: Fix Login", env, popen=popen))
+        self.assertTrue(G.rename_session(gid(1), "AB.1.M: Fix Login", env, popen=popen))
         self.assertEqual(len(children), 1)
         self.assertEqual(children[0]["GROK_LEADER_SOCKET"], self.sock)
         self.assertEqual(children[0]["AGENT_LAUNCHER"], "platform-launcher")
@@ -382,17 +387,17 @@ class RenameTests(Base):
         self.assertEqual(env, original)
 
     def test_notifications_and_requests_of_the_leader_are_read_and_dropped(self) -> None:
-        self.assertTrue(G.rename_session(gid(1), "AB: Fix Login", self.renv(FAKE_GROK_MODE="noise")))
+        self.assertTrue(G.rename_session(gid(1), "AB.1.M: Fix Login", self.renv(FAKE_GROK_MODE="noise")))
 
     def test_a_title_longer_than_groks_limit_is_cut_to_it(self) -> None:
         """Seen live: the leader refuses more than 100 characters (code points, whatever the script)."""
-        long = "AB: " + " ".join(["Reorganize"] * 12)  # 4 + 12 * 10 + 11 = 135
+        long = "AB.1.M: " + " ".join(["Reorganize"] * 12)  # 8 + 12 * 10 + 11 = 139
         self.assertTrue(G.rename_session(gid(1), long, self.renv()))
         sent = self.calls()[1]["rename"]["title"]
         self.assertLessEqual(len(sent), G.MAX_TITLE)
-        self.assertTrue(sent.startswith("AB: Reorganize Reorganize") and sent.endswith("Reorganize"), sent)
+        self.assertTrue(sent.startswith("AB.1.M: Reorganize Reorganize") and sent.endswith("Reorganize"), sent)
         self.assertEqual(G.fit("x" * 150), "x" * 100)  # one long word is cut where the limit falls
-        self.assertEqual(G.fit("AB: " + "y" * 150), "AB: " + "y" * 96)  # and a label is never all that is left
+        self.assertEqual(G.fit("AB.1.M: " + "y" * 150), "AB.1.M: " + "y" * 92)  # and a label is never all that is left
         self.assertEqual(G.fit("请" * 100), "请" * 100)
         self.assertEqual(G.fit("short"), "short")
 
@@ -401,27 +406,27 @@ class RenameTests(Base):
         long it is asked, so the hook asks once and does not hold the chat up."""
         env = self.renv(FAKE_GROK_MODE="notfound:99", FAKE_GROK_STATE=os.path.join(self.tmp.name, "count"))
         started = time.monotonic()
-        self.assertFalse(G.rename_session(gid(1), "AB: Fix Login", env))
+        self.assertFalse(G.rename_session(gid(1), "AB.1.M: Fix Login", env))
         self.assertEqual(sum(1 for c in self.calls() if "rename" in c), 1)
         self.assertLess(time.monotonic() - started, 3.0)
 
     def test_an_error_or_a_refusal_is_a_failure(self) -> None:
         for mode in ("error", "refused", "exit"):
-            self.assertFalse(G.rename_session(gid(1), "AB: Fix Login", self.renv(FAKE_GROK_MODE=mode)), mode)
+            self.assertFalse(G.rename_session(gid(1), "AB.1.M: Fix Login", self.renv(FAKE_GROK_MODE=mode)), mode)
 
     def test_a_leader_that_does_not_answer_costs_the_deadline_and_no_more(self) -> None:
         started = time.monotonic()
         with mock.patch.object(G, "RPC_SECONDS", 0.6):
-            self.assertFalse(G.rename_session(gid(1), "AB: Fix Login", self.renv(FAKE_GROK_MODE="silent")))
+            self.assertFalse(G.rename_session(gid(1), "AB.1.M: Fix Login", self.renv(FAKE_GROK_MODE="silent")))
         self.assertLess(time.monotonic() - started, 3.0)
 
     def test_nothing_is_started_without_a_program_a_leader_a_title_or_an_id(self) -> None:
         env = self.renv()
         self.assertFalse(G.rename_session(gid(1), "  ", env))
-        self.assertFalse(G.rename_session("../x", "AB: Fix", env))
-        self.assertFalse(G.rename_session(gid(1), "AB: Fix", self.renv(GROK_LETTER_BIN=os.path.join(self.tmp.name, "none"))))
+        self.assertFalse(G.rename_session("../x", "AB.1.M: Fix", env))
+        self.assertFalse(G.rename_session(gid(1), "AB.1.M: Fix", self.renv(GROK_LETTER_BIN=os.path.join(self.tmp.name, "none"))))
         os.unlink(self.sock)  # no leader hosts the chat: a client of ours must not start one
-        self.assertFalse(G.rename_session(gid(1), "AB: Fix", self.renv(GROK_LEADER_SOCKET=self.sock)))
+        self.assertFalse(G.rename_session(gid(1), "AB.1.M: Fix", self.renv(GROK_LEADER_SOCKET=self.sock)))
         self.assertEqual(self.calls(), [])
 
     def test_a_socket_nobody_listens_on_is_not_a_leader(self) -> None:
@@ -431,7 +436,7 @@ class RenameTests(Base):
         self.assertTrue(os.path.exists(self.sock))
         self.assertFalse(G.listening(self.sock))
         self.assertEqual(G.leader_socket(self.renv()), "")
-        self.assertFalse(G.rename_session(gid(1), "AB: Fix", self.renv()))
+        self.assertFalse(G.rename_session(gid(1), "AB.1.M: Fix", self.renv()))
         plain = os.path.join(self.tmp.name, "plain")
         Path(plain).write_text("")
         self.assertFalse(G.listening(plain))
@@ -458,11 +463,11 @@ class RenameTests(Base):
 
     def test_the_title_writer_names_the_chat_it_was_asked_about(self) -> None:
         req = PL.TitleRequest(
-            platform=G.PLATFORM, session_id=gid(2), label="AB", title="AB: List Files", words="List Files",
+            platform=G.PLATFORM, session_id=gid(2), label="AB", title="AB.1.M: List Files", words="List Files",
             current="", reason="start", data={}, env=self.renv(),
         )
         self.assertTrue(G.grok_rename(req))
-        self.assertEqual(self.calls()[1], {"rename": {"sessionId": gid(2), "title": "AB: List Files"}})
+        self.assertEqual(self.calls()[1], {"rename": {"sessionId": gid(2), "title": "AB.1.M: List Files"}})
 
 
 class FlowBase(Base):
@@ -517,13 +522,13 @@ class HookTests(FlowBase):
         label = self.label(sid)
         self.assertRegex(label, PAIR)
         self.assertEqual(self.lookup(sid)["label"], label)
-        self.assertEqual(self.renames, [(sid, "%s: New Chat" % label, "start")])
+        self.assertEqual(self.renames, [(sid, "%sNew Chat" % lead(label), "start")])
         self.assertIn("Grok %s" % label, out["additionalContext"])  # Grok 1.0.70 does not read it; the title carries the letter
         self.assertNotIn("sessionTitle", out)  # there is no such field in Grok's output
         self.prompt(sid, "fix the login page redirect please")
-        self.assertEqual(self.renames[-1], (sid, "%s: Fix the Login Page Redirect Please" % label, "prompt"))
+        self.assertEqual(self.renames[-1], (sid, "%sFix the Login Page Redirect Please" % lead(label), "prompt"))
         self.assertEqual(self.lookup(sid)["title"], "Fix the Login Page Redirect Please")
-        self.assertEqual(self.summary(sid)["generated_title"], "%s: Fix the Login Page Redirect Please" % label)
+        self.assertEqual(self.summary(sid)["generated_title"], "%sFix the Login Page Redirect Please" % lead(label))
         count = len(self.renames)
         self.prompt(sid, "and another thing")
         self.assertEqual(len(self.renames), count)  # steady state: nothing more to say
@@ -546,7 +551,7 @@ class HookTests(FlowBase):
         self.start(sid, source="load")
         label = self.label(sid)
         self.assertEqual(self.lookup(sid)["title"], "Fleet PR Sweep")
-        self.assertEqual(self.renames, [(sid, "%s: Fleet PR Sweep" % label, "start")])
+        self.assertEqual(self.renames, [(sid, "%sFleet PR Sweep" % lead(label), "start")])
 
     def test_a_resume_of_a_lettered_chat_changes_nothing(self) -> None:
         sid = gid(1)
@@ -568,7 +573,7 @@ class HookTests(FlowBase):
         self.prompt(sid, "fix the login page")
         self.retitle(sid, "Billing Cleanup")  # /rename in the TUI dropped the letter
         self.prompt(sid, "next")
-        self.assertEqual(self.renames[-1], (sid, "%s: Billing Cleanup" % label, "prompt"))
+        self.assertEqual(self.renames[-1], (sid, "%sBilling Cleanup" % lead(label), "prompt"))
         self.assertEqual(self.lookup(sid)["title"], "Billing Cleanup")
 
     def test_a_title_the_leader_could_not_set_is_tried_on_the_first_prompt(self) -> None:
@@ -581,7 +586,7 @@ class HookTests(FlowBase):
         self.writer_works = True
         self.prompt(sid, "fix the login page")
         label = self.label(sid)
-        self.assertEqual(self.summary(sid)["generated_title"], "%s: Fix the Login Page" % label)
+        self.assertEqual(self.summary(sid)["generated_title"], "%sFix the Login Page" % lead(label))
 
     def test_a_headless_run_takes_no_letter(self) -> None:
         sid = gid(1)
@@ -659,7 +664,7 @@ class HookTests(FlowBase):
         self.assertRegex(self.label(paused), PAIR)
         self.prompt(live, "fix the login page", env=self.leader_env(live, "user_prompt_submit"))
         self.assertEqual(self.label(live), label)
-        self.assertEqual(self.summary(live)["generated_title"], "%s: Fix the Login Page" % label)
+        self.assertEqual(self.summary(live)["generated_title"], "%sFix the Login Page" % lead(label))
 
     def test_the_off_file_is_looked_for_in_the_grok_home_the_hook_runs_in(self) -> None:
         private = os.path.join(self.tmp.name, "private")
@@ -738,7 +743,7 @@ class ForkTests(FlowBase):
         self.source_label = self.label(self.source)
         self.title = self.summary(self.source)["generated_title"]
         self.words = self.title.split(": ", 1)[1]
-        self.assertEqual(self.title, "%s: Fix the Login Page Redirect" % self.source_label)
+        self.assertEqual(self.title, "%sFix the Login Page Redirect" % lead(self.source_label))
         self.renames.clear()
 
     def recording(self, argv: list[str]) -> dict:
@@ -764,14 +769,14 @@ class ForkTests(FlowBase):
         registers = [a for a in self.argvs if a[0] == "register"]
         self.assertEqual(len(registers), 1)
         self.assertIn("--parent-session-id=" + self.source, registers[0])
-        self.assertIn("--title=" + self.words, registers[0])  # the words, not "AA: Fix ..."
+        self.assertIn("--title=" + self.words, registers[0])  # the words, not "AA.1.M: Fix ..."
         label = self.label(fork)
         self.assertRegex(label, PAIR)
         self.assertNotEqual(label, self.source_label)
         self.assertEqual(self.note(fork)["parent"], self.source)
         self.assertEqual(self.lookup(fork)["title"], self.words)
-        self.assertEqual(self.renames, [(fork, "%s: %s" % (label, self.words), "start")])  # never "AB: AA: Fix ..."
-        self.assertEqual(self.summary(fork)["generated_title"], "%s: %s" % (label, self.words))
+        self.assertEqual(self.renames, [(fork, "%s%s" % (lead(label), self.words), "start")])  # never "AB.1.M: AA.1.M: Fix ..."
+        self.assertEqual(self.summary(fork)["generated_title"], "%s%s" % (lead(label), self.words))
         self.assertEqual(self.lookup(self.source)["title"], self.words)  # and the source is as it was
         self.assertEqual(self.summary(self.source)["generated_title"], self.title)
 
@@ -786,10 +791,10 @@ class ForkTests(FlowBase):
         self.assertEqual(self.renames, [])
         self.assertEqual(self.label(fork), label)
         self.assertEqual(self.lookup(fork)["title"], self.words)
-        self.assertEqual(self.summary(fork)["generated_title"], "%s: %s" % (label, self.words))
+        self.assertEqual(self.summary(fork)["generated_title"], "%s%s" % (lead(label), self.words))
 
     def test_a_fork_whose_title_the_leader_could_not_set_is_not_doubled_later(self) -> None:
-        """With the source's letter still in its title, the next prompt must not read "AA: Fix ..." as the fork's words."""
+        """With the source's letter still in its title, the next prompt must not read "AA.1.M: Fix ..." as the fork's words."""
         fork = self.fork()
         self.writer_works = False
         self.start(fork, source="load")
@@ -797,7 +802,7 @@ class ForkTests(FlowBase):
         self.assertEqual(self.summary(fork)["generated_title"], self.title)  # still the source's
         self.writer_works = True
         self.prompt(fork, "and now the logout page")
-        self.assertEqual(self.summary(fork)["generated_title"], "%s: %s" % (label, self.words))
+        self.assertEqual(self.summary(fork)["generated_title"], "%s%s" % (lead(label), self.words))
         self.assertEqual(self.lookup(fork)["title"], self.words)
         self.assertEqual(self.note(fork)["title"], self.words)
         self.assertEqual([r for r in self.renames if self.source_label + ": " in r[1] and r[0] == fork], [])
@@ -807,14 +812,14 @@ class ForkTests(FlowBase):
         self.start(fork, source="load", transport=self.recording)
         label = self.label(fork)
         self.assertIn("--parent-session-id=" + self.source, [a for a in self.argvs if a[0] == "register"][0])
-        self.assertEqual(self.renames, [(fork, "%s: Fix Login" % label, "start")])
+        self.assertEqual(self.renames, [(fork, "%sFix Login" % lead(label), "start")])
         self.assertEqual(self.lookup(fork)["title"], "Fix Login")
 
     def test_a_source_with_no_session_kind_is_a_fork_all_the_same(self) -> None:
         fork = self.fork(session_kind=None)
         self.start(fork, source="load", transport=self.recording)
         self.assertIn("--parent-session-id=" + self.source, [a for a in self.argvs if a[0] == "register"][0])
-        self.assertEqual(self.renames, [(fork, "%s: %s" % (self.label(fork), self.words), "start")])
+        self.assertEqual(self.renames, [(fork, "%s%s" % (lead(self.label(fork)), self.words), "start")])
 
     def test_a_fork_is_a_chat_whatever_its_source_is_doing(self) -> None:
         """The source may be closed, quit or unknown to the Operator: the fork still takes a letter, as a main chat."""

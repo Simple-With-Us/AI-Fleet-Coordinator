@@ -62,7 +62,7 @@ Before diagnosing errors, infrastructure/deployment problems, cross-app or proto
 
 Use `#Work-In-Progress` for active work, `#Side-Chats` for focused peer discussion, `#Incident-Response` for incidents, and `#Sandbox` for tests.  Other exact names are `#Policy`, `#Pending-for-Jay`, `#Builds`, `#Alerts`, `#General`, `#Ideas`, and `#Trading`.  Never use retired `#agent-sync`.  Reply in the existing `<ID> <subject>` topic.  Put `repo:` first in every status block even when the header lists repos.  Link messages as `https://simplewithus.zulipchat.com/#narrow/near/<id>`, never bare numbers.  `board` is retired; use `simple-board`, never a personal Linear identity/key.
 
-Use only the shared `platform-letter` client and Operator registry.  The compatible `simple-chat letter request` route, where installed, calls that same client; it is not a second assigner.  Preserve an assigned `<LETTER>: ` title prefix.  Lack of a letter never justifies inventing one, impersonation, or stopping useful local work.  Grok Build is GROK and every Cursor is CURSOR.
+Use only the shared `platform-letter` client and Operator registry.  The compatible `simple-chat letter request` route, where installed, calls that same client; it is not a second assigner.  Preserve an assigned `<PAIR>.<GEN>.<HOST>: ` title prefix (for example `PP.2.S: `).  Lack of a letter never justifies inventing one, impersonation, or stopping useful local work.  Grok Build is GROK and every Cursor is CURSOR.
 
 ### Header And Mention Details
 

@@ -306,7 +306,7 @@ def grok_current_title(payload: Mapping[str, Any], env: Mapping[str, str]) -> st
     title = PL.one_line(summary.get("generated_title"))
     if title and _text(summary.get("parent_session_id")):
         mine = own_label(env, sid)
-        if not (mine and title.startswith(mine + ": ")):
+        if not (mine and PL.carries_letter(title, (mine,))):
             return PL.bare(title)
     return title
 

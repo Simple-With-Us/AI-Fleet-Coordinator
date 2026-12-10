@@ -557,7 +557,8 @@ def hook_owned(request: Any, current: str) -> bool:
     ):
         return True
     letters = {str(getattr(request, "label", "") or ""), *getattr(request, "held", ())}
-    return any(label and current.startswith(label + ":") for label in letters)
+    # Any form the hook has written ("AA: ", "AA.4: ", "AA.4.S: ", AFC-974) is the hook's own.
+    return PL.carries_letter(current, tuple(letters))
 
 
 SPEC = PL.PlatformSpec(

@@ -41,6 +41,7 @@ The letter rules the owner fixed the same day:
 - The generation number is per pair per seat (CC.3 is the third CC for that seat).
 - A pair still live is skipped and issued when freed.  If all 26 are live, the letter is refused and the chat carries on.
 - A child thread takes the parent's first letter, and the second letter advances and wraps (children of DD: DE, DF, DG; children of XX: XY, XZ, XA, XB).
+- A chat's title is its whole identity, then its words:  `<PAIR>.<GEN>.<HOST>: Title`, for example `PP.2.S: Fix Login`, `AA.1.M: Title` or `CC.3.C: Title`.  The generation (1 included) and the host code (`M` Mac, `S` Server, `C` Cloud) are always written, and the title carries no hair spaces (AFC-974).
 - A chat with no letter titles itself "??: Title", retries later by itself, and can ask with one command.
 
 Source: Jay, November 11, 2026: "there is one operator that has one tool/process for all platforms and only last mile wake delivery can be unique if necessary"; "Single router and single letter assigner for all platforms"; "the router is supposed to be for every platform"; he rejected per-seat routers outright; on finding a Claude letter client, a MiniMax letter client and a shared client: "it drives me insane when seats act like they are special"; and "I thought we had discussed this numerous times and I have said the same thing for weeks now so its frustrating".

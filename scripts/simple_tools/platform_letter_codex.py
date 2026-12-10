@@ -1,5 +1,5 @@
 """Codex (the CLI and Codex Desktop) on `platform-letter` (AFC-564, owner request Oct 29, 2026): an Operator session
-letter, and the title "XX: Title", on every interactive Codex thread, on the Mac and on the server.  The library
+letter, and the title "XX.G.H: Title", on every interactive Codex thread, on the Mac and on the server.  The library
 (`platform_letter`) does the registering, the note, the retries and the title flow; this file is what is Codex's own.
 
 What Codex gives a hook (read from the schemas the Codex binary embeds, and from live runs of codex-cli 0.163.0).
@@ -693,7 +693,7 @@ def codex_unlettered_sessions(env: Mapping[str, str]) -> list[str] | None:
 
 
 def codex_rename(req: PL.TitleRequest) -> bool:
-    """The spec's title writer: put "XX: Words" on the thread (a sub-thread's own id, not its parent's)."""
+    """The spec's title writer: put "XX.G.H: Words" on the thread (a sub-thread's own id, not its parent's)."""
     return rename_thread(req.session_id, req.title, req.env)
 
 

@@ -19,6 +19,11 @@ from simple_tools import platform_letter_minimax as PM
 from simple_tools.tests.registry_fake import FakeRegistry
 from simple_tools.tests.test_platform_letter import Calls, FlakyCalls, make_spec
 
+
+def lead(label: str, generation: int = 1, location: str = 'mac') -> str:
+    """The prefix a lettered title carries (AFC-974):  the pair, the generation and the host code."""
+    return PL.label_prefix(label, generation, location)
+
 PAIR = r"^[A-Z]{2}$"
 
 
@@ -95,7 +100,7 @@ class ClaudeRow(Base):
                                                    "source": "startup"}, env=self.claude_env()))
         label = self.note("CLAUDE", "c-0001")["label"]
         self.assertRegex(label, PAIR)
-        self.assertEqual(out["sessionTitle"], "%s: New Chat" % label)
+        self.assertEqual(out["sessionTitle"], "%sNew Chat" % lead(label))
         self.assertIn('"@**Claude** %s"' % label, out["additionalContext"])
 
     def test_a_chat_with_no_letter_is_titled_with_the_mark(self) -> None:
@@ -197,7 +202,7 @@ class MiniMaxRepairRow(Base):
         self.assertIn("m-0101", self.scan())
 
     def test_a_chat_that_carries_its_letter_is_not_named(self) -> None:
-        self.add("m-0102", "AA: Lettered work")
+        self.add("m-0102", "AA.1.M: Lettered work")
         self.assertNotIn("m-0102", self.scan())
 
     def test_a_chat_on_the_no_letter_mark_is_not_named(self) -> None:
@@ -209,7 +214,7 @@ class MiniMaxRepairRow(Base):
 
     def test_a_chat_that_carries_its_letter_is_not_named_again(self) -> None:
         # The letter is on the chat, so there is nothing for the pass to do for it.
-        self.add("m-0105", "AA: Work", kind="task", parent="m-0100")
+        self.add("m-0105", "AA.1.M: Work", kind="task", parent="m-0100")
         self.assertNotIn("m-0105", self.scan())
 
     def test_a_self_parented_row_is_not_named(self) -> None:
@@ -223,7 +228,7 @@ class MiniMaxRepairRow(Base):
     def test_a_lettered_chat_whose_title_carries_its_letter_is_not_named(self) -> None:
         # The letter is on the chat, so there is nothing for the pass to do for it:  naming it would
         # spend a slot of the scan on a chat the pass will not touch, and starve a real candidate.
-        self.add("m-0109", "AA: Child work", kind="task", parent="m-0100")
+        self.add("m-0109", "AA.1.M: Child work", kind="task", parent="m-0100")
         self.write_note("m-0109", {"state": "open", "label": "AA", "platform": "minimax", "location": "mac"})
         self.assertNotIn("m-0109", self.scan())
 
@@ -237,7 +242,7 @@ class MiniMaxRepairRow(Base):
     def test_a_lettered_chat_renamed_with_another_letter_is_named(self) -> None:
         # The chat holds one letter and the title carries another:  the title lost the letter this chat
         # holds, so the scan names it, and the letter goes back where it was.
-        self.add("m-0117", "BB: Child work", kind="task", parent="m-0100")
+        self.add("m-0117", "BB.1.M: Child work", kind="task", parent="m-0100")
         self.write_note("m-0117", {"state": "open", "label": "AA", "platform": "minimax", "location": "mac"})
         self.assertIn("m-0117", self.scan())
 
@@ -248,7 +253,7 @@ class MiniMaxRepairRow(Base):
         self.write_note("m-0109", {"state": "open", "label": "AA", "platform": "minimax", "location": "mac"})
         out = self.repair()
         self.assertEqual(out["repaired"], ["m-0109"])
-        self.assertEqual(self.title_of("m-0109"), "AA: Child work")
+        self.assertEqual(self.title_of("m-0109"), "AA.1.M: Child work")
         self.assertEqual(self.note_for("m-0109")["label"], "AA")
         # And a second pass finds nothing:  the title carries the letter now.
         self.assertNotIn("m-0109", self.scan())
@@ -269,7 +274,7 @@ class MiniMaxRepairRow(Base):
                                    "location": "mac", "title": "Child work"})
         out = self.repair()
         self.assertEqual(out["repaired"], ["m-0116"])
-        self.assertEqual(self.title_of("m-0116"), "AA: Child work")
+        self.assertEqual(self.title_of("m-0116"), "AA.1.M: Child work")
         self.assertEqual(self.note_for("m-0116")["label"], "AA")
 
     def test_a_chat_whose_note_is_closed_is_not_named(self) -> None:
@@ -311,7 +316,7 @@ class MiniMaxRepairRow(Base):
         self.assertNotIn(" m-0112 ", found)
 
     def test_a_lettered_chat_whose_title_carries_its_letter_is_not_named_whatever_the_padding(self) -> None:
-        self.add(" m-0112 ", "AA: Child work", kind="task", parent="m-0100")
+        self.add(" m-0112 ", "AA.1.M: Child work", kind="task", parent="m-0100")
         self.write_note("m-0112", {"state": "open", "label": "AA", "platform": "minimax", "location": "mac"})
         self.assertNotIn("m-0112", self.scan())
 
@@ -390,7 +395,7 @@ class MiniMaxRepairRow(Base):
         self.assertIn("m-0201", done.get("asked") or [])
         child = self.note_for("m-0201")
         self.assertRegex(child["label"], PAIR)
-        self.assertEqual(self.title_of("m-0201"), "%s: Child work" % child["label"])
+        self.assertEqual(self.title_of("m-0201"), "%sChild work" % lead(child["label"]))
 
     def test_a_chat_is_never_its_own_parent(self) -> None:
         # A row that says the chat is its own parent is a row the store has not finished writing.  A
@@ -456,7 +461,7 @@ class MiniMaxRow(Base):
         self.run_hook(PM.SPEC, {"hook_event_name": "UserPromptSubmit", "session_id": "m-0001",
                                 "prompt": "Coordinate P-BF-6 completion via Zulip"})
         title = self.title("m-0001")
-        self.assertTrue(title.startswith(label + ": "), title)
+        self.assertTrue(title.startswith(lead(label)), title)
         self.assertNotIn("New Chat", title)
         self.assertIn("P-BF-6", title)
 
@@ -473,7 +478,7 @@ class MiniMaxRow(Base):
         child = self.note("MM", "m-0201")
         self.assertRegex(child["label"], PAIR)
         self.assertNotEqual(child["label"], parent["label"])
-        self.assertEqual(self.title("m-0201"), "%s: Child work" % child["label"])
+        self.assertEqual(self.title("m-0201"), "%sChild work" % lead(child["label"]))
 
     def test_a_subagent_with_no_name_yet_is_left_to_the_runtime(self) -> None:
         # The same rule as a chat:  a subagent with no descriptive name yet keeps the name MiniMax Code gives it,
@@ -488,7 +493,7 @@ class MiniMaxRow(Base):
         self.set_title("m-0201", "Child work")
         self.run_hook(PM.SPEC, {"hook_event_name": "SubagentStop", "session_id": "m-0200",
                                 "childSessionId": "m-0201"})
-        self.assertEqual(self.title("m-0201"), "%s: Child work" % child["label"])
+        self.assertEqual(self.title("m-0201"), "%sChild work" % lead(child["label"]))
 
     def test_a_subagent_event_carries_the_childs_own_session_id(self) -> None:
         # The real runtime's shape:  MiniMax Code builds the user hook payload with `session_id: event.sessionId`,
@@ -504,7 +509,7 @@ class MiniMaxRow(Base):
         self.assertRegex(child["label"], PAIR)
         self.assertNotEqual(child["label"], parent["label"])
         self.assertEqual(child["parent"], "m-0200")
-        self.assertEqual(self.title("m-0201"), "%s: Child work" % child["label"])
+        self.assertEqual(self.title("m-0201"), "%sChild work" % lead(child["label"]))
 
     def test_the_agent_id_is_not_taken_for_the_childs_session_id(self) -> None:
         # `agent_id` is the AGENT's id, the seat's worker name, and not a session id:  the child is the
@@ -759,7 +764,7 @@ class MiniMaxRow(Base):
         self.add("m-0001", "Memory sync")
         out = self.run_hook(PM.SPEC, {"hook_event_name": "SessionStart", "session_id": "m-0001", "source": "startup"})
         label = self.note("MM", "m-0001")["label"]
-        self.assertEqual(self.title("m-0001"), "%s: Memory sync" % label)
+        self.assertEqual(self.title("m-0001"), "%sMemory sync" % lead(label))
         self.assertTrue(out.startswith("Operator session letter: MiniMax %s" % label), out)
 
     def test_a_turn_end_puts_the_letter_back_on_a_regenerated_title(self) -> None:
@@ -771,7 +776,7 @@ class MiniMaxRow(Base):
         self.assertEqual(self.title("m-0001"), "")
         self.set_title("m-0001", "Fix the wake path")
         self.assertEqual(self.run_hook(PM.SPEC, {"hook_event_name": "Stop", "session_id": "m-0001"}, now=t0 + 5), "")
-        self.assertEqual(self.title("m-0001"), "%s: Fix the wake path" % label)
+        self.assertEqual(self.title("m-0001"), "%sFix the wake path" % lead(label))
         self.assertEqual(self.fake.lookup("minimax", "mac", "default", "m-0001")["title"], "Fix the wake path")
 
     def test_no_letter_is_the_mark_and_a_turn_end_asks_again(self) -> None:
@@ -784,7 +789,7 @@ class MiniMaxRow(Base):
         self.assertEqual(self.title("m-0001"), "??: Memory sync")
         self.run_hook(PM.SPEC, {"hook_event_name": "Stop", "session_id": "m-0001"}, now=t0 + PL.RETRY_SECONDS + 1)
         label = self.note("MM", "m-0001")["label"]
-        self.assertEqual(self.title("m-0001"), "%s: Memory sync" % label)
+        self.assertEqual(self.title("m-0001"), "%sMemory sync" % lead(label))
 
     def test_the_installer_replaces_the_retired_minimax_hooks_in_place(self) -> None:
         path = os.path.join(self.home, ".minimax", "hooks.json")
@@ -1030,7 +1035,7 @@ class UnletteredSessionsTests(MiniMaxRow):
         self.assertEqual(out["repaired"], ["m-0012"])
         note = self.note(PM.SEAT, "m-0012")
         self.assertEqual(len(note["label"]), 2, note)
-        self.assertTrue(self.title("m-0012").startswith(note["label"] + ": "), self.title("m-0012"))
+        self.assertTrue(self.title("m-0012").startswith(lead(note["label"])), self.title("m-0012"))
         # And a second pass finds nothing:  the chat is lettered now.
         self.assertEqual(PM.minimax_unlettered_sessions(self.env()), [])
 
@@ -1203,7 +1208,7 @@ class MiniMaxRetiredClient(Base):
         note = self.note("MM", "m-0001")
         self.assertEqual((note["state"], note["label"], note["platform"], note["location"]),
                          ("open", label, "minimax", "mac"))
-        self.assertEqual(self.title("m-0001"), "%s: Memory sync" % label)
+        self.assertEqual(self.title("m-0001"), "%sMemory sync" % lead(label))
         # It was not registered a second time:  the registration is the one the retired client made.
         self.assertFalse([path for method, path in self.fake.requests[before:] if path.endswith("/register")])
         self.assertEqual(self.fake.lookup("minimax", "mac", PL.SCOPE, "m-0001")["label"], label)
@@ -1310,7 +1315,7 @@ class SharedBehaviour(Base):
                    "session_title": "Fix the Login Bug"}, now=t0)
         label = self.note("CODEX", "s-0001")["label"]
         out = self.hook({"hook_event_name": "SessionStart", "session_id": "s-0001", "source": "resume",
-                         "session_title": "%s: Fix the Login Bug" % label}, now=t0 + 60,
+                         "session_title": "%sFix the Login Bug" % lead(label, location="server")}, now=t0 + 60,
                         transport=FlakyCalls(self, ("register",)))
         self.assertNotIn("sessionTitle", out)  # the title already carries the letter:  nothing to change
         self.assertIn("Operator session letter: Codex %s" % label, out["additionalContext"])
@@ -1343,7 +1348,7 @@ class SharedBehaviour(Base):
         out = self.hook({"hook_event_name": "UserPromptSubmit", "session_id": "s-0003", "prompt": "/review",
                          "session_title": "??: New Chat"}, now=t0 + PL.RETRY_SECONDS + 1)
         label = self.note("CODEX", "s-0003")["label"]
-        self.assertEqual(out["sessionTitle"], "%s: New Chat" % label)
+        self.assertEqual(out["sessionTitle"], "%sNew Chat" % lead(label, location="server"))
 
     def test_the_retry_stamp_is_written_before_the_call(self) -> None:
         t0 = time.time()
@@ -1501,20 +1506,20 @@ class MiniMaxTitleSource(Base):
         # The write also remembers the title the hook put there, so the hook's own title is told apart from a name
         # a person gave even when the note lost it.
         self.add("m-0100")
-        self.assertTrue(PM.minimax_rename(self.request("m-0100", "YY: Work")))
+        self.assertTrue(PM.minimax_rename(self.request("m-0100", "YY.1.M: Work")))
         title, extra = self.row("m-0100")
-        self.assertEqual(title, "YY: Work")
+        self.assertEqual(title, "YY.1.M: Work")
         self.assertEqual(json.loads(extra)["titleSource"], "manual")
-        self.assertEqual(json.loads(extra)["hookTitle"], "YY: Work")
+        self.assertEqual(json.loads(extra)["hookTitle"], "YY.1.M: Work")
 
     def test_a_title_a_person_chose_is_left_alone(self) -> None:
         # The runtime marks a name a person set as "manual" too, so a manual title that is not the hook's own is
         # the person's words, and the hook never overwrites them.  The hook also says it did not write it:  a
         # writer that returns True has put the title on the chat, and this one did not.
-        self.add("m-0101", "YY: My Own Name", {"titleSource": "manual", "effectiveModel": "m-1"})
-        self.assertFalse(PM.minimax_rename(self.request("m-0101", "YY: Coordinate Work", shown="YY: Coordinate Work")))
+        self.add("m-0101", "YY.1.M: My Own Name", {"titleSource": "manual", "effectiveModel": "m-1"})
+        self.assertFalse(PM.minimax_rename(self.request("m-0101", "YY.1.M: Coordinate Work", shown="YY.1.M: Coordinate Work")))
         title, extra = self.row("m-0101")
-        self.assertEqual(title, "YY: My Own Name")
+        self.assertEqual(title, "YY.1.M: My Own Name")
         self.assertEqual(json.loads(extra)["effectiveModel"], "m-1")
 
     def test_a_placeholder_title_is_never_written(self) -> None:
@@ -1522,31 +1527,31 @@ class MiniMaxTitleSource(Base):
         # "New Chat" on the thread, because the runtime then puts its own name over it and the letter goes with
         # it:  the letter goes on at the chat's first prompt instead.
         self.add("m-0102")
-        self.assertFalse(PM.minimax_rename(self.request("m-0102", "YY: New Chat")))
+        self.assertFalse(PM.minimax_rename(self.request("m-0102", "YY.1.M: New Chat")))
         title, extra = self.row("m-0102")
         self.assertEqual(title, "")
 
     def test_a_title_the_hook_cannot_claim_is_left_alone(self) -> None:
         # A person named the chat and the runtime marked it as a person's:  the hook has no record of a title of
         # its own on that row, so it does not write over the name, and it says it did not write it.
-        self.add("m-0105", "YY: P-BF-6 Work", {"titleSource": "manual"})
-        self.assertFalse(PM.minimax_rename(self.request("m-0105", "YY: Coordinate Work")))
+        self.add("m-0105", "YY.1.M: P-BF-6 Work", {"titleSource": "manual"})
+        self.assertFalse(PM.minimax_rename(self.request("m-0105", "YY.1.M: Coordinate Work")))
         title, extra = self.row("m-0105")
-        self.assertEqual(title, "YY: P-BF-6 Work")
+        self.assertEqual(title, "YY.1.M: P-BF-6 Work")
 
     def test_the_hook_writes_its_own_title_again_when_the_note_lost_it(self) -> None:
         # The note that holds the hook's own last title can be lost, and the hook's own title is remembered in
         # the row itself:  a row the hook wrote is written again, and is not taken for a name a person gave.
-        self.add("m-0103", "YY: Work", {"titleSource": "manual", "hookTitle": "YY: Work"})
-        self.assertTrue(PM.minimax_rename(self.request("m-0103", "YY: Work")))
+        self.add("m-0103", "YY.1.M: Work", {"titleSource": "manual", "hookTitle": "YY.1.M: Work"})
+        self.assertTrue(PM.minimax_rename(self.request("m-0103", "YY.1.M: Work")))
         title, extra = self.row("m-0103")
-        self.assertEqual(title, "YY: Work")
-        self.assertEqual(json.loads(extra)["hookTitle"], "YY: Work")
+        self.assertEqual(title, "YY.1.M: Work")
+        self.assertEqual(json.loads(extra)["hookTitle"], "YY.1.M: Work")
 
     def test_the_letter_goes_on_the_name_the_runtime_gave_the_chat(self) -> None:
         # MiniMax Code names a chat itself:  the letter goes on that name, under the letter.
         self.add("m-0104", "Coordinate P-BF-6")
-        self.assertTrue(PM.minimax_rename(self.request("m-0104", "YY: Coordinate P-BF-6", reason="prompt")))
+        self.assertTrue(PM.minimax_rename(self.request("m-0104", "YY.1.M: Coordinate P-BF-6", reason="prompt")))
         title, extra = self.row("m-0104")
-        self.assertEqual(title, "YY: Coordinate P-BF-6")
+        self.assertEqual(title, "YY.1.M: Coordinate P-BF-6")
         self.assertEqual(json.loads(extra)["titleSource"], "manual")

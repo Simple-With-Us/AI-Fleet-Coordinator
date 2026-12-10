@@ -427,7 +427,17 @@ def sync_main(
         reported = _text(answer.get("title")) or words
         if reported == PL.PLACEHOLDER:
             reported = ""
-        title = PL.compose(label, PL.bare(reported, (label, previous, *held))) if label else ""
+        generation = answer.get("generation")
+        title = (
+            PL.compose(
+                label,
+                PL.bare(reported, (label, previous, *held)),
+                generation=generation if type(generation) is int else 1,
+                location=args.location,
+            )
+            if label
+            else ""
+        )
         renamed = _write_session_title(env, sid, title) if title else False
         if title and not renamed:
             rename_failed.append(sid)

@@ -28,6 +28,11 @@ from simple_tools import registry_api
 from simple_tools.tests.test_platform_letter import Calls
 from simple_tools.tests.test_platform_letter_one_table import Base as TableBase
 
+
+def lead(label: str, generation: int = 1, location: str = 'mac') -> str:
+    """The prefix a lettered title carries (AFC-974):  the pair, the generation and the host code."""
+    return PL.label_prefix(label, generation, location)
+
 SCRIPTS = Path(__file__).resolve().parents[2]
 PARENT_APP = "local_11111111-1111-4111-8111-111111111111"
 PARENT_CLI = "33333333-3333-4333-8333-333333333333"
@@ -518,8 +523,8 @@ class SubThreadTests(HookBase):
         parent = self.begin("p-0001", host=self.PARENT)
         child = self.begin("c-0001", host=self.CHILD)
         self.assert_placed_after(self.label("c-0001"), self.label("p-0001"))
-        self.assertEqual(parent["sessionTitle"], "%s: New Chat" % self.label("p-0001"))
-        self.assertEqual(child["sessionTitle"], "%s: New Chat" % self.label("c-0001"))
+        self.assertEqual(parent["sessionTitle"], "%sNew Chat" % lead(self.label("p-0001")))
+        self.assertEqual(child["sessionTitle"], "%sNew Chat" % lead(self.label("c-0001")))
         self.assertEqual(self.note("CLAUDE", "c-0001")["parent"], "p-0001")
 
     def test_a_chat_with_no_app_id_in_its_environment_is_still_placed_by_its_session_uuid(self) -> None:
@@ -571,7 +576,7 @@ class SubThreadTests(HookBase):
         self.assert_placed_after(self.label("c-0001"), self.label("p-0001"))
         self.assertEqual(self.row("p-0001")["label"], self.label("p-0001"))
         # Nothing of the parent reaches the child's hook answer:  the title and the reminder are the child's own.
-        self.assertEqual(child["sessionTitle"], "%s: New Chat" % self.label("c-0001"))
+        self.assertEqual(child["sessionTitle"], "%sNew Chat" % lead(self.label("c-0001")))
         self.assertIn('"@**Claude** %s"' % self.label("c-0001"), child["additionalContext"])
         self.assertNotIn(self.label("p-0001") + ":", child["additionalContext"])
         self.assertNotIn("Parent Title", json.dumps(child))
@@ -581,7 +586,7 @@ class SubThreadTests(HookBase):
         note = self.note("CLAUDE", "p-0001")
         self.assertEqual((note["state"], note.get("announce"), note.get("titled")), ("open", True, False))
         told = self.ask("p-0001", "review the parser", host=self.PARENT)
-        self.assertEqual(told["sessionTitle"], "%s: Review the Parser" % self.label("p-0001"))
+        self.assertEqual(told["sessionTitle"], "%sReview the Parser" % lead(self.label("p-0001")))
         self.assertIn('"@**Claude** %s"' % self.label("p-0001"), told["additionalContext"])
 
     def test_a_parent_the_app_runs_on_another_host_is_never_registered_from_here(self) -> None:
@@ -642,7 +647,7 @@ class TitleAdviceTests(HookBase):
         child = self.begin("c-0001", host=self.CHILD)
         label = self.label("c-0001")
         context = child["additionalContext"]
-        self.assertIn('title "%s: iPhone parity"' % label, context)
+        self.assertIn('title "%siPhone parity"' % lead(label), context)
         self.assertIn("mcp__ccd_session_mgmt__set_session_title", context)
         self.assertIn('session_id "self"', context)
         self.assertIn("Claude %s" % label, context)  # the letter's own reminder is still there
@@ -663,7 +668,7 @@ class TitleAdviceTests(HookBase):
         self.assertIn("set_session_title", later.get("additionalContext", ""))
         self.assertNotIn("sessionTitle", later)
         self.assertEqual(self.ask("c-0001", host=self.CHILD, now=t0 + PL.RETRY_SECONDS + 2), {})
-        self.app_record(self.CHILD, "c-0001", title="%s: Task" % self.label("c-0001"), source="tool")
+        self.app_record(self.CHILD, "c-0001", title="%sTask" % lead(self.label("c-0001")), source="tool")
         done = self.ask("c-0001", host=self.CHILD, now=t0 + 3 * PL.RETRY_SECONDS)
         self.assertNotIn("set_session_title", done.get("additionalContext", ""))
 
@@ -699,7 +704,7 @@ class TitleAdviceTests(HookBase):
         out = self.begin("c-0001", host=self.CHILD)
         asked = out["additionalContext"].split('title "', 1)[1].split('"', 1)[0]
         self.assertTrue(asked.endswith(" word"), asked[-12:])
-        self.assertLessEqual(len(asked), len("AA: ") + PC.AGENT_TITLE_CHARS)
+        self.assertLessEqual(len(asked), len("AA.1.M: ") + PC.AGENT_TITLE_CHARS)
 
     def test_an_agent_title_of_new_chat_is_not_a_title(self) -> None:
         self.app_record(self.CHILD, "c-0001", title=PL.PLACEHOLDER, source="tool")
@@ -709,21 +714,21 @@ class TitleAdviceTests(HookBase):
     def test_an_earlier_letter_does_not_stack_and_a_parents_acronym_stays(self) -> None:
         self.app_record(self.CHILD, "c-0001", title="PR: Review", source="tool")
         out = self.begin("c-0001", host=self.CHILD)
-        self.assertIn('title "%s: PR: Review"' % self.label("c-0001"), out["additionalContext"])
+        self.assertIn('title "%sPR: Review"' % lead(self.label("c-0001")), out["additionalContext"])
 
         def advice(title: str, label: str, held: tuple[str, ...]) -> str:
             self.app_record(self.CHILD, "c-0001", title=title, source="tool")
             return PC.claude_title_advice(PL.TitleRequest(
-                platform="claude", session_id="c-0001", label=label, title="%s: Review" % label, words="Review",
+                platform="claude", session_id="c-0001", label=label, title="%sReview" % lead(label), words="Review",
                 current="", reason="prompt", data={}, env=self.claude_env(self.CHILD), held=held,
             ))
 
-        self.assertIn('title "QR: Review"', advice("QQ: Review", "QR", ("QR", "QQ")))
-        self.assertIn('title "QR: Review"', advice("QQ: QP: Review", "QR", ("QR", "QQ", "QP")))
-        self.assertIn('title "QR: Review"', advice("??: Review", "QR", ("QR",)))
-        self.assertIn('title "QR: PR: Review"', advice("PR: Review", "QR", ("QR", "QQ")))
-        self.assertEqual(advice("QR: Review", "QR", ("QR", "QQ")), "")  # the letter is on it already
-        self.assertEqual(advice("QQ: Review", "", ()), "")  # a chat with no letter is asked nothing
+        self.assertIn('title "QR.1.M: Review"', advice("QQ.1.M: Review", "QR", ("QR", "QQ")))
+        self.assertIn('title "QR.1.M: Review"', advice("QQ.1.M: QP: Review", "QR", ("QR", "QQ", "QP")))
+        self.assertIn('title "QR.1.M: Review"', advice("??: Review", "QR", ("QR",)))
+        self.assertIn('title "QR.1.M: PR: Review"', advice("PR: Review", "QR", ("QR", "QQ")))
+        self.assertEqual(advice("QR.1.M: Review", "QR", ("QR", "QQ")), "")  # the letter is on it already
+        self.assertEqual(advice("QQ.1.M: Review", "", ()), "")  # a chat with no letter is asked nothing
 
     def test_a_chat_with_no_letter_is_asked_nothing_and_not_retitled_on_every_prompt(self) -> None:
         # The app shows the title another session gave the chat, and the assigner is down.
@@ -741,8 +746,8 @@ class TitleAdviceTests(HookBase):
         # The letter that comes later goes on the title, and the model is told to put it on the app's.
         later = self.answer(prompt, host=self.CHILD, now=t0 + PL.RETRY_SECONDS + 1)
         label = self.label("c-0001")
-        self.assertEqual(later["sessionTitle"], "%s: Task" % label)
-        self.assertIn('title "%s: Task"' % label, later["additionalContext"])
+        self.assertEqual(later["sessionTitle"], "%sTask" % lead(label))
+        self.assertIn('title "%sTask"' % lead(label), later["additionalContext"])
         self.assertIn('"@**Claude** %s"' % label, later["additionalContext"])
 
     def test_a_chat_the_app_just_started_is_told_to_put_its_letter_on_the_apps_title(self) -> None:
@@ -753,20 +758,20 @@ class TitleAdviceTests(HookBase):
         label = self.label("c-0001")
         self.assertIn("mcp__ccd_session_mgmt__get_session", child["additionalContext"])
         self.assertIn("mcp__ccd_session_mgmt__set_session_title", child["additionalContext"])
-        self.assertIn('"%s: <that title>"' % label, child["additionalContext"])
+        self.assertIn('"%s<that title>"' % lead(label), child["additionalContext"])
         self.assertIn("renamed." + GAP + "Another chat started this one", child["additionalContext"])
         self.assertNotIn("set_session_title", parent["additionalContext"])
         # Its first prompt, once the record is its own, names the exact title.
         self.app_record(self.CHILD, "c-0001", started_by=self.PARENT, title="Port The Parser", source="tool")
         first = self.ask("c-0001", host=self.CHILD)
-        self.assertIn('title "%s: Port The Parser"' % label, first["additionalContext"])
+        self.assertIn('title "%sPort The Parser"' % lead(label), first["additionalContext"])
 
     def test_a_chat_the_app_started_with_a_record_of_its_own_is_told_too(self) -> None:
         self.app_record(self.PARENT, "p-0001")
         self.app_record(self.CHILD, "c-0001", started_by=self.PARENT)  # its own record, no title in it yet
         self.begin("p-0001", host=self.PARENT)
         child = self.begin("c-0001", host=self.CHILD)
-        self.assertIn('"%s: <that title>"' % self.label("c-0001"), child["additionalContext"])
+        self.assertIn('"%s<that title>"' % lead(self.label("c-0001")), child["additionalContext"])
 
     def test_a_resumed_chat_the_app_started_is_not_told_again(self) -> None:
         self.app_record(self.PARENT, "p-0001")
@@ -775,7 +780,7 @@ class TitleAdviceTests(HookBase):
         self.begin("c-0001", host=self.CHILD)
         label = self.label("c-0001")
         again = self.answer({"hook_event_name": "SessionStart", "session_id": "c-0001", "source": "resume",
-                             "session_title": "%s: Fix It" % label}, host=self.CHILD,
+                             "session_title": "%sFix It" % lead(label)}, host=self.CHILD,
                             now=time.time() + 2 * PL.RETRY_SECONDS)
         self.assertIn("Claude %s" % label, again["additionalContext"])
         self.assertNotIn("set_session_title", again["additionalContext"])
@@ -1013,7 +1018,7 @@ class GoneChatsTests(HookBase):
         self.assertEqual(sent, [{"platform": "claude", "verified_host": "mac", "profile_scope": "default",
                                  "native_session_ids": ["c-0001"]}])
         self.assertEqual((self.row_state("c-0001"), self.row_state("c-0002")), ("closed", "active"))
-        self.assertEqual(out["sessionTitle"], "%s: New Chat" % self.label("c-0003"))
+        self.assertEqual(out["sessionTitle"], "%sNew Chat" % lead(self.label("c-0003")))
         # The letter is free:  the registry no longer resolves it to any live chat.
         self.assertFalse(registry_api.call(self.env(), "resolve", {"platform": "claude", "letter": label})["found"])
         # Unarchived and resumed, the chat checks with the Operator again and holds a letter once more.
@@ -1044,7 +1049,7 @@ class GoneChatsTests(HookBase):
         with mock.patch.object(PC, "archive_states", side_effect=RuntimeError("the app changed its file")), \
                 self.reports() as sent:
             out = self.begin("s-0002", now=self.due)
-        self.assertEqual(out["sessionTitle"], "%s: New Chat" % self.label("s-0002"))
+        self.assertEqual(out["sessionTitle"], "%sNew Chat" % lead(self.label("s-0002")))
         self.assertEqual(sent, [])
         self.assertEqual(self.row_state("s-0001"), "active")
 
@@ -1171,7 +1176,7 @@ class GoneElsewhereTests(HookBase):
                          ["closed", "active", "active"])
         self.assertIsNone(self.row("r-0001"))  # nothing was made up under this Mac's location
         self.assertFalse(registry_api.call(self.env(), "resolve", {"platform": "claude", "letter": letter})["found"])
-        self.assertEqual(out["sessionTitle"], "%s: New Chat" % self.label("m-0003"))
+        self.assertEqual(out["sessionTitle"], "%sNew Chat" % lead(self.label("m-0003")))
         self.assertNotIn("Secret Title", json.dumps(sent))
         # The server chat, alive after all, hears of it on its next touch and registers again.
         env = dict(self.claude_env(), HOME=self.server_home,
@@ -1252,7 +1257,7 @@ class GoneElsewhereTests(HookBase):
             self.record("local_aaaaaaaa-000%d" % n, "r-000%d" % n)
         with self.reports() as sent:
             out = self.begin("m-0001", now=self.t0)  # 3 of the server's 4 live rows:  over the share
-            self.assertEqual(out["sessionTitle"], "%s: New Chat" % self.label("m-0001"))
+            self.assertEqual(out["sessionTitle"], "%sNew Chat" % lead(self.label("m-0001")))
             self.assertEqual(sent[-1]["native_session_ids"], ["r-0001", "r-0002", "r-0003"])
             self.assertEqual([self.row_state("r-000%d" % n, "server") for n in (1, 2, 3)], ["active"] * 3)
             self.begin("m-0002", now=self.due)
@@ -1500,7 +1505,7 @@ class ParentFromMacTests(HookBase):
         self.assertEqual((label[0], label != parent), (parent[0], True))
         self.assertEqual(self.server_note("c-0001")["parent"], "p-0001")
         # A chat another chat started is told to put its letter on the app's title, on the server too.
-        self.assertIn('"%s: <that title>"' % label, child["additionalContext"])
+        self.assertIn('"%s<that title>"' % lead(label, location="server"), child["additionalContext"])
         # One ssh call for the parent's own start (nobody started it) and one for the child's.
         self.assertEqual(len(self.calls), 2)
 
@@ -1618,7 +1623,7 @@ class ParentFromMacTests(HookBase):
                 self.assertIn("it was not told that another chat started it", context)
                 self.assertIn("mcp__ccd_session_mgmt__get_session", context)
                 self.assertIn("mcp__ccd_session_mgmt__set_session_title", context)
-                self.assertIn('"%s: <that title>"' % label, context)
+                self.assertIn('"%s<that title>"' % lead(label, location="server"), context)
                 self.assertIn('is not "%s"' % PL.PLACEHOLDER, context)
                 self.assertNotIn("Another chat started this one", context)
         # Not a resume (its start was told), a /clear or a fork (each may carry a title a person gave, which the
@@ -1648,7 +1653,7 @@ class ParentFromMacTests(HookBase):
                                env=self.server_env(dest=""))
         self.assertEqual(self.calls, [])
         label = self.row("c-0001", "server")["label"]
-        self.assertEqual((label[0], out["sessionTitle"]), (label[1], "%s: New Chat" % label))
+        self.assertEqual((label[0], out["sessionTitle"]), (label[1], "%sNew Chat" % lead(label, location="server")))
 
     def test_install_on_the_server_carries_the_destination(self) -> None:
         out = io.StringIO()
@@ -1741,12 +1746,12 @@ class RetiredHookCommandTests(HookBase):
         row = self.row("s-0001", location)
         self.assertEqual((row["state"], row["seat"]), ("active", "CLAUDE"))
         label = row["label"]
-        self.assertEqual(start["sessionTitle"], "%s: New Chat" % label)
+        self.assertEqual(start["sessionTitle"], "%sNew Chat" % lead(label, location=location))
         self.assertIn('"@**Claude** %s"' % label, start["additionalContext"])
         code, prompt, err = self.installed_hook(
             {"hook_event_name": "UserPromptSubmit", "session_id": "s-0001", "prompt": "fix the build",
-             "session_title": "%s: New Chat" % label}, **extra)
-        self.assertEqual((code, err, prompt["sessionTitle"]), (0, "", "%s: Fix the Build" % label))
+             "session_title": "%sNew Chat" % lead(label, location=location)}, **extra)
+        self.assertEqual((code, err, prompt["sessionTitle"]), (0, "", "%sFix the Build" % lead(label, location=location)))
         self.assertEqual(self.row("s-0001", location)["title"], "Fix the Build")
         code, stop, err = self.installed_hook({"hook_event_name": "Stop", "session_id": "s-0001"}, **extra)
         self.assertEqual((code, stop, err), (0, {}, ""))  # a turn end prints nothing and blocks nothing
@@ -1776,7 +1781,7 @@ class RetiredHookCommandTests(HookBase):
         self.assertEqual((code, err), (0, ""))
         row = self.row("s-0003", "server")
         self.assertEqual((row["state"], row["seat"]), ("active", "CLAUDE"))
-        self.assertEqual(start["sessionTitle"], "%s: New Chat" % row["label"])
+        self.assertEqual(start["sessionTitle"], "%sNew Chat" % lead(row["label"], location="server"))
         self.assertEqual(self.note("CLAUDE", "s-0003")["state"], "open")
         self.assertFalse(os.path.exists(os.path.join(self.state, "ZC", "letters", "s-0003.json")))
 
@@ -1820,15 +1825,15 @@ class StoredTitleTests(HookBase):
             sid = "s-%s" % source
             out = self.answer({"hook_event_name": "SessionStart", "session_id": sid, "source": source,
                                "transcript_path": path})
-            self.assertEqual(out["sessionTitle"], "%s: Rotate the Infisical Tokens" % self.label(sid))
+            self.assertEqual(out["sessionTitle"], "%sRotate the Infisical Tokens" % lead(self.label(sid)))
             self.assertEqual(self.row(sid)["title"], "Rotate the Infisical Tokens")
         # A chat that has a title keeps it, and a new chat is not titled from a transcript.
         out = self.answer({"hook_event_name": "SessionStart", "session_id": "s-0002", "source": "resume",
                            "transcript_path": path, "session_title": "Named Already"})
-        self.assertEqual(out["sessionTitle"], "%s: Named Already" % self.label("s-0002"))
+        self.assertEqual(out["sessionTitle"], "%sNamed Already" % lead(self.label("s-0002")))
         out = self.answer({"hook_event_name": "SessionStart", "session_id": "s-0003", "source": "startup",
                            "transcript_path": path})
-        self.assertEqual(out["sessionTitle"], "%s: New Chat" % self.label("s-0003"))
+        self.assertEqual(out["sessionTitle"], "%sNew Chat" % lead(self.label("s-0003")))
 
     def test_a_resumed_chats_first_prompt_is_scanned_too(self) -> None:
         body = "A1b2C3d4" * 5

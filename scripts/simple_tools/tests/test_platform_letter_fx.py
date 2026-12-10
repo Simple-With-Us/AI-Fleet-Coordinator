@@ -24,6 +24,11 @@ from simple_tools import platform_letter as PL
 from simple_tools import platform_letter_fx as FX
 from simple_tools.tests.registry_fake import FakeRegistry
 
+
+def lead(label: str, generation: int = 1, location: str = 'mac') -> str:
+    """The prefix a lettered title carries (AFC-974):  the pair, the generation and the host code."""
+    return PL.label_prefix(label, generation, location)
+
 PAIR = r"^[A-Z]{2}$"
 
 
@@ -120,7 +125,7 @@ class FxTests(Base):
         self.add_session(sid, title="Fx work")
         answer = self.sync("--apply")
         label = self.lookup(sid)["label"]
-        self.assertEqual(self.store_title(sid), "%s: Fx work" % label)
+        self.assertEqual(self.store_title(sid), "%sFx work" % lead(label))
         self.assertTrue(answer["registered"][0]["renamed"])
         # The registry holds the words under the letter, never the letter itself.
         self.assertEqual(self.lookup(sid)["title"], "Fx work")
@@ -131,7 +136,7 @@ class FxTests(Base):
         self.sync("--apply")
         label = self.lookup(sid)["label"]
         again = self.sync("--apply")
-        self.assertEqual(self.store_title(sid), "%s: Fx work" % label)
+        self.assertEqual(self.store_title(sid), "%sFx work" % lead(label))
         self.assertEqual(self.lookup(sid)["title"], "Fx work")
         self.assertEqual(again["registered"][0]["outcome"], "resumed")
 
@@ -162,7 +167,7 @@ class FxTests(Base):
         self.add_session(sid, title="New Chat")
         self.sync("--apply")
         label = self.lookup(sid)["label"]
-        self.assertEqual(self.store_title(sid), "%s: New Chat" % label)
+        self.assertEqual(self.store_title(sid), "%sNew Chat" % lead(label))
         self.assertEqual(self.lookup(sid)["title"], "")
 
     def test_a_stale_session_is_closed_by_the_next_sync(self) -> None:

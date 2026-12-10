@@ -16,6 +16,11 @@ from simple_tools import platform_letter as PL
 from simple_tools import platform_letter_cursor as PC
 from simple_tools.tests.registry_fake import FakeRegistry
 
+
+def lead(label: str, generation: int = 1, location: str = 'mac') -> str:
+    """The prefix a lettered title carries (AFC-974):  the pair, the generation and the host code."""
+    return PL.label_prefix(label, generation, location)
+
 CID = "7f3a1c52-0b8e-4d7a-9a51-2c4e6f0b9d11"
 
 GUARD_HOOKS = {
@@ -138,7 +143,7 @@ class TitleTests(Base):
         self.hook(payload("sessionStart"))
         label = self.lookup()["label"]
         doc = self.read_store()
-        self.assertEqual(doc["title"], "%s: Fix the failing login test" % label)
+        self.assertEqual(doc["title"], "%sFix the failing login test" % lead(label))
         self.assertEqual(doc["cwd"], "/x/lanes/r")  # every other field is kept
 
     def test_a_chat_whose_store_appears_after_start_is_titled_at_its_prompt(self) -> None:
@@ -147,7 +152,7 @@ class TitleTests(Base):
         self.assertFalse(os.path.exists(self.store()))
         self.write_store("New work")
         self.hook(payload("beforeSubmitPrompt"))
-        self.assertEqual(self.read_store()["title"], "%s: New work" % label)
+        self.assertEqual(self.read_store()["title"], "%sNew work" % lead(label))
 
     def test_a_title_the_app_replaced_gets_its_letter_back(self) -> None:
         self.write_store("First words")
@@ -155,21 +160,21 @@ class TitleTests(Base):
         label = self.lookup()["label"]
         self.write_store("App generated title")
         self.hook(payload("beforeSubmitPrompt"))
-        self.assertEqual(self.read_store()["title"], "%s: App generated title" % label)
+        self.assertEqual(self.read_store()["title"], "%sApp generated title" % lead(label))
 
     def test_a_store_title_that_already_carries_the_letter_is_kept(self) -> None:
         self.write_store("Placeholder")
         self.hook(payload("sessionStart"))
         label = self.lookup()["label"]
-        self.write_store("%s: Already set" % label)
+        self.write_store("%sAlready set" % lead(label))
         self.hook(payload("beforeSubmitPrompt"))
-        self.assertEqual(self.read_store()["title"], "%s: Already set" % label)
+        self.assertEqual(self.read_store()["title"], "%sAlready set" % lead(label))
 
     def test_a_failed_write_leaves_no_staging_file(self) -> None:
         self.write_store("First words")
         before = set(os.listdir(os.path.dirname(self.store())))
         request = PL.TitleRequest(
-            platform="cursor", session_id=CID, label="AB", title="AB: Words", words="Words",
+            platform="cursor", session_id=CID, label="AB", title="AB.1.M: Words", words="Words",
             current="First words", reason="start", data={}, env=self.env(),
             record_thread_link=lambda link: {}, shown="", held=[],
         )

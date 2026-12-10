@@ -26,6 +26,11 @@ from simple_tools import platform_letter as PL
 from simple_tools import platform_letter_antigravity as PA
 from simple_tools.tests.registry_fake import FakeRegistry
 
+
+def lead(label: str, generation: int = 1, location: str = 'mac') -> str:
+    """The prefix a lettered title carries (AFC-974):  the pair, the generation and the host code."""
+    return PL.label_prefix(label, generation, location)
+
 REAL_AGY_ARGUMENTS = PA.agy_arguments  # the tests below replace it on the module; this keeps the real one
 SCRIPTS = Path(__file__).resolve().parents[2]
 ENTRY = SCRIPTS / "platform-letter"
@@ -339,7 +344,7 @@ class HookTests(Base):
         text = self.said(answer)
         self.assertIn("Operator session letter: Antigravity %s, on the Mac." % label, text)
         self.assertIn('"@**Antigravity** %s"' % label, text)
-        self.assertIn('title starts with "%s: "' % label, text)
+        self.assertIn('title starts with "%s"' % lead(label), text)
         record = self.lookup()
         self.assertEqual((record["label"], record["seat"]), (label, "AG"))
         self.assertEqual(self.note()["state"], "open")
@@ -381,7 +386,7 @@ class HookTests(Base):
         start, pre = self.payloads(root)
         self.hook(start)
         label = self.note()["label"]
-        self.set_title(root, CID, "%s: Own Words" % label)
+        self.set_title(root, CID, "%sOwn Words" % lead(label))
         self.assertEqual(self.hook(pre), {})
         self.assertEqual(self.lookup()["title"], "Own Words")  # the letter comes off what the Operator keeps
 
@@ -396,7 +401,7 @@ class HookTests(Base):
         start, pre = self.payloads(root)
         self.hook(start)
         label = self.note()["label"]
-        expected = "%s: Audio Check Probe" % label
+        expected = "%sAudio Check Probe" % lead(label)
         self.assertEqual(PA.stored_title(start, env=self.env()), expected)
         self.assertEqual(self.summary_row(root), (expected, expected))
         self.assertFalse(self.note()["pending"])
@@ -415,11 +420,11 @@ class HookTests(Base):
         self.hook(start, now=t0)
         label = self.note()["label"]
         ann_file = os.path.join(root, "annotations", "%s.pbtxt" % CID)
-        self.assertEqual(Path(ann_file).read_text(encoding="utf-8"), 'title:"%s: New Chat"' % label)
+        self.assertEqual(Path(ann_file).read_text(encoding="utf-8"), 'title:"%sNew Chat"' % lead(label))
         self.assertTrue(self.note()["pending"])
 
         self.assertEqual(self.hook(pre, now=t0 + 2), {})
-        expected = "%s: Fix the Failing Login Test for AFC-564" % label
+        expected = "%sFix the Failing Login Test for AFC-564" % lead(label)
         self.assertEqual(Path(ann_file).read_text(encoding="utf-8"), 'title:"%s"' % expected)
         self.assertTrue(self.note()["pending"])
         self.assertEqual(self.note()["want"], expected)
@@ -443,7 +448,7 @@ class HookTests(Base):
         self.set_title(root, CID, "Fixing Login Test")
         self.calls.clear()
         self.assertEqual(self.hook(self.stop_for(root), now=t0 + 25), {})
-        expected = "%s: Fixing Login Test" % label
+        expected = "%sFixing Login Test" % lead(label)
         self.assertEqual(self.summary_row(root), (expected, expected))
         ann_text = Path(root, "annotations", "%s.pbtxt" % CID).read_text(encoding="utf-8")
         self.assertIn('title:"%s"' % expected, ann_text)
@@ -478,7 +483,7 @@ class HookTests(Base):
         self.assertEqual(self.summary_row(root), ("??: Audio Check Probe", "??: Audio Check Probe"))
         self.assertEqual(self.hook(self.stop_for(root), now=t0 + PL.RETRY_SECONDS + 5), {})
         label = self.note()["label"]
-        expected = "%s: Audio Check Probe" % label
+        expected = "%sAudio Check Probe" % lead(label)
         self.assertEqual(self.summary_row(root), (expected, expected))
         ann_text = Path(root, "annotations", "%s.pbtxt" % CID).read_text(encoding="utf-8")
         self.assertIn('title:"%s"' % expected, ann_text)
@@ -496,7 +501,7 @@ class HookTests(Base):
         start, _ = self.payloads(ag_root)
         self.hook(start)
         label = self.note()["label"]
-        expected = "%s: App Chat" % label
+        expected = "%sApp Chat" % lead(label)
         self.assertEqual(self.summary_row(ag_root), (expected, expected))
         self.assertTrue(os.path.isfile(os.path.join(ag_root, "annotations", "%s.pbtxt" % CID)))
         self.assertFalse(os.path.exists(os.path.join(cli_root, "annotations", "%s.pbtxt" % CID)))
@@ -506,7 +511,7 @@ class HookTests(Base):
             platform=PA.PLATFORM,
             session_id=CID,
             label=label,
-            title="%s: Repaired Title" % label,
+            title="%sRepaired Title" % lead(label),
             words="Repaired Title",
             current=expected,
             reason="repair",
@@ -514,7 +519,7 @@ class HookTests(Base):
             env=self.env(),
         )
         self.assertTrue(PA.antigravity_rename(req))
-        self.assertEqual(self.summary_row(ag_root), ("%s: Repaired Title" % label, "%s: Repaired Title" % label))
+        self.assertEqual(self.summary_row(ag_root), ("%sRepaired Title" % lead(label), "%sRepaired Title" % lead(label)))
         self.assertFalse(os.path.exists(os.path.join(cli_root, "annotations", "%s.pbtxt" % CID)))
 
     def test_rename_updates_secondary_root_when_both_stores_know_the_conversation(self) -> None:
@@ -531,7 +536,7 @@ class HookTests(Base):
         start, _ = self.payloads(ag_root)
         self.hook(start)
         label = self.note()["label"]
-        expected = "%s: Shared Chat" % label
+        expected = "%sShared Chat" % lead(label)
         self.assertEqual(self.summary_row(ag_root), (expected, expected))
         self.assertEqual(self.summary_row(cli_root), (expected, expected))
         self.assertIn(expected, Path(cli_root, "annotations", "%s.pbtxt" % CID).read_text(encoding="utf-8"))
@@ -556,7 +561,7 @@ class HookTests(Base):
             platform=PA.PLATFORM,
             session_id=CID,
             label="AA",
-            title="AA: Direct Chat",
+            title="AA.1.M: Direct Chat",
             words="Direct Chat",
             current="Direct Chat",
             reason="start",
@@ -564,7 +569,7 @@ class HookTests(Base):
             env=self.env(),
         )
         self.assertFalse(PA.antigravity_rename(req))
-        self.assertEqual(self.summary_row(ag_root), ("AA: Direct Chat", "AA: Direct Chat"))
+        self.assertEqual(self.summary_row(ag_root), ("AA.1.M: Direct Chat", "AA.1.M: Direct Chat"))
         self.assertIsNone(self.summary_row(cli_root))
 
         # Reset secondary annotation and summary for the end-to-end hook lifecycle test.
@@ -574,7 +579,7 @@ class HookTests(Base):
         t0 = time.time()
         self.hook(start, now=t0)
         label = self.note()["label"]
-        expected = "%s: Direct Chat" % label
+        expected = "%sDirect Chat" % lead(label)
         self.assertTrue(self.note()["pending"])
         self.assertEqual(self.summary_row(ag_root), (expected, expected))
 
@@ -599,7 +604,7 @@ class HookTests(Base):
             platform=PA.PLATFORM,
             session_id=CID,
             label="AA",
-            title="AA: Minimal",
+            title="AA.1.M: Minimal",
             words="Minimal",
             current="Minimal",
             reason="start",
@@ -610,7 +615,7 @@ class HookTests(Base):
         conn = sqlite3.connect(db)
         self.assertEqual(
             conn.execute("SELECT title FROM conversation_summaries WHERE conversation_id = ?", (CID,)).fetchone()[0],
-            "AA: Minimal",
+            "AA.1.M: Minimal",
         )
         conn.close()
 
@@ -625,9 +630,9 @@ class HookTests(Base):
             return real_connect(*args, **kwargs)
 
         with mock.patch.object(PA.sqlite3, "connect", side_effect=flaky_connect):
-            self.assertFalse(PA._update_summary_title(db, CID, "AA: Unlocked"))
+            self.assertFalse(PA._update_summary_title(db, CID, "AA.1.M: Unlocked"))
         self.assertEqual(calls["n"], 1)
-        self.assertTrue(PA._update_summary_title(db, CID, "AA: Unlocked"))
+        self.assertTrue(PA._update_summary_title(db, CID, "AA.1.M: Unlocked"))
 
         # IDE root with no conversation_summaries.db succeeds via `.pbtxt`.
         ide_root = os.path.join(self.home, ".gemini", "antigravity-ide")
@@ -636,7 +641,7 @@ class HookTests(Base):
             platform=PA.PLATFORM,
             session_id=CID,
             label="AA",
-            title="AA: IDE Chat",
+            title="AA.1.M: IDE Chat",
             words="IDE Chat",
             current="",
             reason="start",
@@ -646,23 +651,23 @@ class HookTests(Base):
         self.assertTrue(PA.antigravity_rename(ide_req))
         self.assertEqual(
             Path(ide_root, "annotations", "%s.pbtxt" % CID).read_text(encoding="utf-8"),
-            'title:"AA: IDE Chat"',
+            'title:"AA.1.M: IDE Chat"',
         )
 
     def test_write_annotation_title_replaces_delimited_and_preserves_subtitles(self) -> None:
         root = os.path.join(self.home, ".gemini", "antigravity")
         ann_file = os.path.join(root, "annotations", "%s.pbtxt" % CID)
         for original, expected in (
-            ('title:"Old Title"', 'title:"AA: New Title"'),
-            ('title: "Old Title"', 'title:"AA: New Title"'),
-            ('{title:"Old Title"}', '{title:"AA: New Title"}'),
-            ('[title:"Old Title"]', '[title:"AA: New Title"]'),
-            ('meta:{title:"Old Title"} subtitle:"Keep"', 'meta:{title:"AA: New Title"} subtitle:"Keep"'),
-            ('subtitle:"Keep" title:"Old Title"', 'subtitle:"Keep" title:"AA: New Title"'),
+            ('title:"Old Title"', 'title:"AA.1.M: New Title"'),
+            ('title: "Old Title"', 'title:"AA.1.M: New Title"'),
+            ('{title:"Old Title"}', '{title:"AA.1.M: New Title"}'),
+            ('[title:"Old Title"]', '[title:"AA.1.M: New Title"]'),
+            ('meta:{title:"Old Title"} subtitle:"Keep"', 'meta:{title:"AA.1.M: New Title"} subtitle:"Keep"'),
+            ('subtitle:"Keep" title:"Old Title"', 'subtitle:"Keep" title:"AA.1.M: New Title"'),
         ):
             os.makedirs(os.path.dirname(ann_file), exist_ok=True)
             Path(ann_file).write_text(original, encoding="utf-8")
-            self.assertTrue(PA._write_annotation_title(root, CID, "AA: New Title"))
+            self.assertTrue(PA._write_annotation_title(root, CID, "AA.1.M: New Title"))
             self.assertEqual(Path(ann_file).read_text(encoding="utf-8"), expected)
 
     def test_direct_root_rejects_symlinks_and_paths_outside_home_gemini(self) -> None:

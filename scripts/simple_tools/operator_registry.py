@@ -410,9 +410,10 @@ def registry_title(label: str, title: str) -> str:
     text = (title or "").strip()
     if not label or not text:
         return text
-    prefix = f"{label}:"
-    if text.startswith(prefix):
-        return text[len(prefix) :].lstrip()
+    # The prefix in every form a chat's title carries:  "AA:", "AA.4:" and the whole identity "AA.4.S:" (AFC-974).
+    match = re.match(r"%s(?:\.[1-9][0-9]*(?:\.[MSC])?)?:" % re.escape(label), text)
+    if match:
+        return text[match.end() :].lstrip()
     return text
 
 

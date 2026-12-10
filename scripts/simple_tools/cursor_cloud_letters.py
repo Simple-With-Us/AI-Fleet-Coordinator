@@ -70,7 +70,9 @@ DM_TIMEOUT = 30
 # that cannot have a pair again yet.  A row with one of these is refused, not an error.
 REFUSAL_CODES = frozenset({"labels_exhausted", "space_lost"})
 # "GB-Director: words", with or without a letter in front:  the bot's name, then its words.
-BOT_TITLE = re.compile(r"^(?:[A-Z]{1,2}: )?(GB-[A-Za-z][A-Za-z0-9]{0,31})\s*:\s*(\S.*)$")
+BOT_TITLE = re.compile(
+    r"^(?:[A-Z]{1,2}%s: )?(GB-[A-Za-z][A-Za-z0-9]{0,31})\s*:\s*(\S.*)$" % PL.LETTER_FORM
+)
 # The marks Zulip reads as markup, a mention, a stream link or an emoji, kept out of a title quoted in a DM.
 MARKUP = re.compile(r"[`*_~@#\[\]<>|$:!\\]")
 # A Cloud agent's link, as the Cursor API gives it.
@@ -276,17 +278,17 @@ def plain(text: object) -> str:
 def wanted_title(label: str, current: object, generation: int = 1) -> str:
     """The title the chat should carry: its letter, then its words, cut to what rename-chat accepts.
 
-    A chat on a later generation of its pair carries that generation in its title, so the prefix
-    the title is cut at is the one it shows."""
+    The title carries the chat's whole identity ("AA.4.C: ", AFC-974), so the prefix the title is
+    cut at is the one it shows."""
     words = PL.bare(current)
     # The title goes into an instruction to the agent and on to the app:  a title that reads as a secret (as a line or in
     # any one word) contributes nothing, so the chat is titled with its letter and the placeholder and no text of it.
     if PL.secretscan.scan(words) or any(PL.secretscan.scan(word) for word in words.split(" ")):
         words = ""
-    title = PL.compose(label, words, generation=generation)
+    title = PL.compose(label, words, generation=generation, location=LOCATION)
     if len(title) <= TITLE_LIMIT:
         return title
-    prefix = PL.label_prefix(label, generation)
+    prefix = PL.label_prefix(label, generation, LOCATION)
     return prefix + title[len(prefix) : TITLE_LIMIT].rstrip()
 
 
@@ -607,7 +609,7 @@ def sweep(
         row["label"] = label
         told = state.get(sid) if isinstance(state.get(sid), dict) else {}
         current = PL.one_line(agent.get("title"))
-        if current.startswith(PL.label_prefix(label, generation)):
+        if current.startswith(PL.label_prefix(label, generation, LOCATION)):
             row["title"] = "set"
             return
         just_steered = False

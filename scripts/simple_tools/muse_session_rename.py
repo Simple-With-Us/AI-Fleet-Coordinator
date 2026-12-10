@@ -83,8 +83,8 @@ MODEL_RE = re.compile(
     r"[0-9A-Za-z][0-9A-Za-z._:/@+-]{0,127}"
 )  # a recorded model id this helper will pass to `--model`
 LETTER_PREFIX = re.compile(
-    r"[A-Za-z]{1,2}: "
-)  # the letter this helper put in front of a name it wrapped
+    r"[A-Za-z]{1,2}(?:\.[1-9][0-9]*(?:\.[A-Za-z])?)?: "
+)  # the letter this helper put in front of a name it wrapped:  "AA: ", "AA.4: " or "AA.4.S: " (AFC-974)
 CTL_KERN, KERN_PROCARGS2 = (
     1,
     49,
@@ -653,6 +653,11 @@ def default_host(rec: Mapping[str, Any], base: Mapping[str, str] | None = None) 
     return MspHost([*argv, *inert], env, cwd)
 
 
+def _pair_of(prefix: str) -> str:
+    """The pair of a letter prefix ("AA.4.S: " is "aa"), lower case."""
+    return prefix.split(":")[0].split(".")[0].strip().lower()
+
+
 def plan_name(
     label: str, want: str, applied: list[str], wrapped: list[str], current: str, origin: str
 ) -> tuple[str | None, bool]:
@@ -668,9 +673,19 @@ def plan_name(
     around = low in {w.lower() for w in wrapped}
     if cur and origin == "custom" and (around or low not in {a.lower() for a in applied}):
         words = " ".join((LETTER_PREFIX.sub("", cur, count=1) if around else cur).split())
+        # The lead is the one the hook's own title carries ("AA.4.S: ", AFC-974), else the pair alone.
+        found = LETTER_PREFIX.match(wanted)
+        lead = (
+            found.group(0) if found and _pair_of(found.group(0)) == label.lower() else label + ": "
+        )
         if words:
-            if label and not low.startswith(label.lower() + ": "):
-                return label + ": " + words, True
+            if label and not low.startswith(lead.lower()):
+                # A name that carries this letter in an older form ("AA: Fix") takes the whole lead in its place, so
+                # the letter is never doubled ("AA.4.S: AA: Fix").
+                mine = LETTER_PREFIX.match(words)
+                if mine and _pair_of(mine.group(0)) == label.lower():
+                    words = words[mine.end() :].strip()
+                return lead + words, True
             return None, False
     return (None if low == wanted.lower() else wanted), False
 

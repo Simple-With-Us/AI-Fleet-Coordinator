@@ -268,6 +268,14 @@ class RegistryTest(unittest.TestCase):
     def test_display_title_format(self):
         self.assertEqual(R.display_title("H", "Thread Title"), "H: Thread Title")
 
+    def test_registry_title_strips_every_letter_form(self):
+        # AFC-974:  a chat's title carries its whole identity ("PP.2.S: "), and the older forms still arrive.
+        for title in ("PP: Fix", "PP.2: Fix", "PP.2.S: Fix", "PP.1.M: Fix", "PP.3.C:Fix"):
+            with self.subTest(title=title):
+                self.assertEqual(R.registry_title("PP", title), "Fix")
+        self.assertEqual(R.registry_title("PP", "PR: Fix"), "PR: Fix")
+        self.assertEqual(R.registry_title("PP", "PP.0: Fix"), "PP.0: Fix")
+
     # ---- two letter spaces:  a conversation takes one letter, a subthread two ----
 
     def test_a_subthread_takes_a_double_letter(self):
