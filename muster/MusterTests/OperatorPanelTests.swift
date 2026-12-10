@@ -926,11 +926,11 @@ final class OperatorPanelStoreTests: XCTestCase {
     func test_sweep_late_threshold_uses_schedule_interval_and_warns_on_missed_pass_and_feed_failure() throws {
         let now = FleetTime.parse("2026-11-17T18:00:00Z")!
         let scheduleJSON = """
-        {"interval_minutes": 15, "stale_after_minutes": 30, "next_at": "2026-11-17T17:50:00Z"}
+        {"interval_minutes": 5, "stale_after_minutes": 30, "next_at": "2026-11-17T17:50:00Z"}
         """
         let schedule = try JSONDecoder().decode(ServerRegistrySweepScheduleFields.self, from: Data(scheduleJSON.utf8))
         XCTAssertEqual(OperatorPanelPresentation.sweepLateThreshold(schedule: nil), OperatorPanelPresentation.sweepLate)
-        XCTAssertEqual(OperatorPanelPresentation.sweepLateThreshold(schedule: schedule), 1800)
+        XCTAssertEqual(OperatorPanelPresentation.sweepLateThreshold(schedule: schedule), 1200)
 
         let json = """
         {
@@ -940,15 +940,15 @@ final class OperatorPanelStoreTests: XCTestCase {
           "status_updated": "2026-11-17T17:59:50Z",
           "listener": { "status": "ok", "paused": false },
           "registry_sweep": {
-            "ran_at": "2026-11-17T17:20:00Z",
+            "ran_at": "2026-11-17T16:40:00Z",
             "ok": false,
-            "reason": "platform_feed_failed",
+            "error": "platform_feed_failed",
             "feeds": [{ "name": "codex", "ok": false, "error": "stale_cursor" }]
           },
           "registry_sweep_schedule": {
             "interval_minutes": 15,
             "stale_after_minutes": 30,
-            "next_at": "2026-11-17T17:50:00Z"
+            "next_at": "2026-11-17T17:40:00Z"
           },
           "linear_comments": {
             "state": "stopped",
@@ -961,12 +961,12 @@ final class OperatorPanelStoreTests: XCTestCase {
         let statusDoc = try JSONDecoder().decode(ReducedEavesdropperStatus.self, from: Data(json.utf8))
         let reading = ServerEavesdropperReading.reading(of: statusDoc)
         let warnings = OperatorPanelPresentation.registryWarnings(sessions: nil, status: reading, now: now)
-        XCTAssertTrue(warnings.contains(where: { $0.contains("codex") }))
-        XCTAssertTrue(warnings.contains(where: { $0.contains("past due") || $0.contains("schedule") || $0.contains("late") }))
+        XCTAssertTrue(warnings.contains(where: { $0.contains("codex") }), "\(warnings)")
+        XCTAssertTrue(warnings.contains(where: { $0.contains("schedule") }), "\(warnings)")
 
         let linearCard = OperatorPanelPresentation.linearComments(reading, now: now)
         XCTAssertEqual(linearCard.title, "Linear mirror")
-        XCTAssertEqual(linearCard.tone, .bad)
+        XCTAssertEqual(linearCard.tone, .warning)
     }
 
     func test_wake_state_cell_surfaces_delivery_receipt_and_attention_filter() throws {

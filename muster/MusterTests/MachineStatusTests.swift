@@ -935,8 +935,8 @@ final class MachineStatusTests: XCTestCase {
         XCTAssertEqual(OpsNames.menuUnitTitle("docker.service"), "Docker")
         XCTAssertEqual(OpsNames.menuUnitTitle("tailscaled.service"), "Tailscale")
         XCTAssertEqual(OpsNames.menuUnitTitle("codex-tmux-boot.service"), "Codex Tmux Boot")
-        XCTAssertEqual(OpsNames.menuAgentTitle("com.jay.fleet-mac-services"), "Fleet Mac Services")
-        XCTAssertEqual(OpsNames.menuAgentTitle("com.jay.hoghunter-watchdog"), "HogHunter Watchdog")
-        XCTAssertEqual(OpsNames.menuAgentTitle("com.jay.wake-router"), "Wake Router")
+        XCTAssertEqual(OpsNames.menuAgentTitle("com.jay.fleet-mac-services"), "Mac Services Report")
+        XCTAssertEqual(OpsNames.menuAgentTitle("com.jay.operator-wake-alerter"), "Operator Wake Alerter")
+        XCTAssertEqual(OpsNames.menuAgentTitle("com.jay.simple-tools-runtime-sync"), "Fleet Tools Sync")
     }
 }
