@@ -44,6 +44,8 @@ COPY scripts/fleet-ops-eavesdropper-settings.json /app/scripts/
 COPY scripts/fleet_infisical.py /app/scripts/
 # The Operator's Linear project webhook (AFC-565) runs these two with the listener.
 COPY scripts/linear_project_linkifiers.py scripts/zulip_linkifiers.py /app/scripts/
+# The Cursor Cloud chat transport (simple_tools/cursor_chat_transport.py) loads this helper by path at import (AFC-975).
+COPY scripts/cursor_chat_surfaces.py /app/scripts/
 # The seat partition, read by the daemon at start (it refuses a seat of the Mac instance).
 COPY docs/protocols/simple-tools-partition.toml /app/docs/protocols/simple-tools-partition.toml
 # The seat registry, read by identity.strict_seat and seat_app (no secrets in it:  tags, bot emails, app names).
