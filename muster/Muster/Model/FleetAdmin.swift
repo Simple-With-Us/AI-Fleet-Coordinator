@@ -188,6 +188,8 @@ final class FleetAdmin: ObservableObject {
     private let ownerStopStore: OwnerStopStoring?
     /// Which read may write the states.
     private let sequencer = FleetSnapshotSequencer()
+    /// Separate generation counter for VM status refreshes so they never invalidate `readFleet`.
+    private let vmSequencer = FleetSnapshotSequencer()
     /// Whether the server's own API answered.
     private var apiAvailable = false
     /// How many reads are in flight,  so an older read ending does not say none is.
@@ -411,10 +413,10 @@ final class FleetAdmin: ObservableObject {
 
     /// Refreshes BotFleet's managed Local and Remote / Cloud VM snapshots on demand.
     func refreshBotFleetVms() async {
-        let generation = sequencer.begin()
+        let generation = vmSequencer.begin()
         do {
             let status = try await api.status(timeout: ControlAPI.statusTimeout)
-            guard sequencer.isCurrent(generation) else { return }
+            guard vmSequencer.isCurrent(generation) else { return }
             blockingWorkSummary = status.blockingWorkSummary
             botfleetLocalVms = status.localVms
             botfleetRemoteVms = status.remoteVms ?? []
@@ -422,12 +424,12 @@ final class FleetAdmin: ObservableObject {
         } catch is CancellationError {
             return
         } catch let apiError as ControlAPIError where apiError == .unavailable || apiError == .foreignService {
-            guard sequencer.isCurrent(generation) else { return }
+            guard vmSequencer.isCurrent(generation) else { return }
             botfleetLocalVms = []
             botfleetRemoteVms = []
             vmControlError = apiError.localizedDescription
         } catch {
-            guard sequencer.isCurrent(generation) else { return }
+            guard vmSequencer.isCurrent(generation) else { return }
             // Keep the last known VM lists on transient failures so controls remain visible for retry.
             vmControlError = error.localizedDescription
         }
@@ -475,13 +477,18 @@ final class FleetAdmin: ObservableObject {
         vmControlError = nil
         vmControlMessage = nil
         defer { vmControlBusy = false }
+        var actionError: String?
         do {
             try await operation()
             vmControlMessage = successMessage
         } catch {
-            vmControlError = error.localizedDescription
+            actionError = error.localizedDescription
+            vmControlError = actionError
         }
         await refreshBotFleetVms()
+        if let actionError {
+            vmControlError = actionError
+        }
     }
 
     /// Publishes the last read.
