@@ -177,6 +177,8 @@ def collect_server_lanes(
 
 def write_report(path: Path, document: dict) -> None:
     """Atomically write ``document`` with mode 0600, refusing symlinks."""
+    if path.parent.is_symlink():
+        raise OSError("the report's folder is a symlink;  refusing to write")
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
         folder = os.open(str(path.parent), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)

@@ -740,9 +740,10 @@ extension FleetViewEnvelope {
         case .unavailable, .notRead:
             parts = ["Lanes from the lanes folder \(place)."]
         }
+        parts.append(contentsOf: [
             "Pull requests from GitHub (\(FleetWords.count(requestCounts.github, "request")) this run).",
             "Claims from Linear (\(FleetWords.count(requestCounts.linear, "request")) this run).",
-        ]
+        ])
         if let durationSeconds {
             parts.append("The run took \(FleetWords.count(Int(durationSeconds.rounded()), "second")).")
         }
