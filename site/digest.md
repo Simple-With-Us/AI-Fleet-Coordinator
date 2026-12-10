@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-09 19:00 CST · timezone America/Chicago_
+_Generated 2026-12-09 22:19 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-09
 
-*71 PRs merged · 27 issues opened · 284 issues closed*
+*72 PRs merged · 27 issues opened · 285 issues closed*
 
 ### Merged PRs
 
@@ -69,6 +69,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** [#3230](https://github.com/Simple-With-Us/Congress.Trade/pull/3230): [ROB] Infisical Service-Token Conversion For Congress.Trade _(by jaywedgeworth22)_
 - **HH** `Claude` [#465](https://github.com/Simple-With-Us/HogHunter/pull/465): HH-276: Retarget the Maintain LaunchAgent to Another Checkout Safely _(by jaywedgeworth22)_
 - **HH** `ChatGPT` [#466](https://github.com/Simple-With-Us/HogHunter/pull/466): HH-276: Keep the managed Maintain scheduler on reviewed main _(by jaywedgeworth22)_
+- **HH** `Claude` [#467](https://github.com/Simple-With-Us/HogHunter/pull/467): HH-276: Name Fleet-OPS as the Owner of the Maintain Plist _(by jaywedgeworth22)_
 - **ST** [#5578](https://github.com/Simple-With-Us/Socratic-Trade/pull/5578): [ROB] State the actual 23/5 scan hours on the Guardrails surfaces _(by jaywedgeworth22)_
 - **ST** [#5579](https://github.com/Simple-With-Us/Socratic-Trade/pull/5579): [ROB] Label the 23/5 block Strategy run hours, not scan hours _(by jaywedgeworth22)_
 - **ST** [#5580](https://github.com/Simple-With-Us/Socratic-Trade/pull/5580): [ROB] Prove And Document The Infisical Service-Token Boot Path _(by jaywedgeworth22)_
@@ -369,6 +370,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HH** `Claude` [HH-276](https://linear.app/simple-with-us/issue/HH-276/run-the-mac-maintain-launchagent-from-a-managed-checkout-on-main-not): Run the Mac Maintain LaunchAgent From a Managed Checkout on Main, Not ~/Code/HogHunter
 - **ST** `Claude` `DeepSeek` [ST-4732](https://linear.app/simple-with-us/issue/ST-4732/claude-deepseek-through-openrouter-ignored-reasoning-off-green-replies): through OpenRouter ignored reasoning off; Green replies came back empty
 - **ST** `Claude` [ST-4733](https://linear.app/simple-with-us/issue/ST-4733/claude-ops-runs-counted-every-red-team-rejection-twice): Ops runs counted every Red Team rejection twice
+- **UM** `Kimi` `MiniMax` [UM-1696](https://linear.app/simple-with-us/issue/UM-1696/the-macs-zcode-and-kimi-collectors-exit-1-on-every-pass-because-their): The Mac's ZCode and — collectors exit 1 on every pass because their plists ask the injector for a mode it does not support
 - **CC** `ChatGPT` [CC-254](https://linear.app/simple-with-us/issue/CC-254/show-usage-history-lines-for-sparse-and-server-collected-quotas-on-mac): Show usage history lines for sparse and server-collected quotas on Mac and iPhone
 - **CC** `ChatGPT` [CC-255](https://linear.app/simple-with-us/issue/CC-255/polish-and-customize-mac-and-iphone-widgets-and-explain-source-gaps): Polish and customize Mac and iPhone widgets, and explain source gaps
 - **CC** `Muse Assist` `ChatGPT` [CC-256](https://linear.app/simple-with-us/issue/CC-256/carry-verified-muse-assist-freshness-into-the-mac-widget-snapshot): Carry verified — freshness into the Mac widget snapshot
