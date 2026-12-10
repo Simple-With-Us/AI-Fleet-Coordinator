@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-09 22:19 CST · timezone America/Chicago_
+_Generated 2026-12-10 05:53 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -9,9 +9,41 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
 
+## 2026-12-10
+
+*7 PRs merged · 15 issues opened · 0 issues closed*
+
+### Merged PRs
+
+- **AFC** `Antigravity` [#2965](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2965): Fix Muster test compile errors and wake/status fixtures _(by jaywedgeworth22)_
+- **AFC** [#2967](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2967): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **BF** `Antigravity` [#2392](https://github.com/Simple-With-Us/BotFleet/pull/2392): BF-2444 / BF-2726: make Steer the default for busy sends across Server, Web, Mac, and iOS; unlock iOS viewed-thread composer _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3229](https://github.com/Simple-With-Us/Congress.Trade/pull/3229): House scan grid reader: detect and correct 90/180/270 page rotation before OCR _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3232](https://github.com/Simple-With-Us/Congress.Trade/pull/3232): Retention sweep keeps filings with trades or manual publishes; filer-set admin route _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3233](https://github.com/Simple-With-Us/Congress.Trade/pull/3233): Scan-reader stall alert: real last-activity signal and stuck doc ids _(by jaywedgeworth22)_
+- **ST** `Claude` `Gemini` [#5583](https://github.com/Simple-With-Us/Socratic-Trade/pull/5583): ST-4711: estimate — 4 Carbon at its Standard tier and drop the lower-cost claim _(by jaywedgeworth22)_
+
+### Issues opened
+
+- **AFC** `Claude` [AFC-974](https://linear.app/simple-with-us/issue/AFC-974/session-titles-always-carry-the-full-identity-llgh-title): Session titles always carry the full identity: LL.G.H: Title
+- **AFC** `Cursor` `Claude` [AFC-975](https://linear.app/simple-with-us/issue/AFC-975/operator-image-lacks-scriptscursor-chat-surfacespy-so-the-cursor-cloud): Operator image lacks scripts/cursor_chat_surfaces.py, so the — Cloud feed fails every sweep
+- **AFC** `Claude` [AFC-976](https://linear.app/simple-with-us/issue/AFC-976/review-alerts-wake-the-owning-thread-directly-with-no-zulip-post): Review alerts wake the owning thread directly, with no Zulip post
+- **AFC** `Claude` [AFC-977](https://linear.app/simple-with-us/issue/AFC-977/wake-router-bounded-busy-waits-and-re-pick-on-permanent-per-chat): Wake router: bounded busy waits and re-pick on permanent per-chat refusals
+- **AFC** `Claude` [AFC-978](https://linear.app/simple-with-us/issue/AFC-978/fleet-skills-and-instruction-files-bring-current-with-policy-merge): skills and instruction files: bring current with policy, merge duplicates, retire dead seat packs
+- **AFC** `Antigravity` [AFC-979](https://linear.app/simple-with-us/issue/AFC-979/muster-apps-and-work-show-server-lanes-alongside-mac-lanes): Muster Apps & Work: show Server lanes alongside Mac lanes
+- **BF** [BF-2774](https://linear.app/simple-with-us/issue/BF-2774/thread-view-model-and-details-layout-use-the-dead-space-compact-stats): Thread view model and details layout: use the dead space, compact stats, no expandable details
+- **BF** [BF-2775](https://linear.app/simple-with-us/issue/BF-2775/change-the-model-from-where-the-model-is-shown-in-the-thread-view): Change the model from where the model is shown in the thread view
+- **BF** [BF-2776](https://linear.app/simple-with-us/issue/BF-2776/settings-option-for-enter-to-send-in-the-composer): Settings option for Enter-to-send in the composer
+- **BF** [BF-2777](https://linear.app/simple-with-us/issue/BF-2777/settings-copy-allow-ios-remote-desktop-launch-and-cant-connect-to): Settings copy: 'Allow iOS Remote Desktop Launch' and 'can't connect to server' are unclear
+- **BF** [BF-2778](https://linear.app/simple-with-us/issue/BF-2778/settings-mac-resources-panel-says-cant-load-while-fleet-server): Settings: Mac resources panel says 'can't load' while Fleet server resources load fine
+- **BF** [BF-2779](https://linear.app/simple-with-us/issue/BF-2779/settings-option-for-bot-list-order-manual-drag-or-most-recent-message): Settings option for bot list order: manual drag, or most recent message
+- **BF** [BF-2780](https://linear.app/simple-with-us/issue/BF-2780/channelsgroups-list-is-drag-reorderable-into-any-order): Channels/groups list is drag-reorderable into any order
+- **BF** [BF-2781](https://linear.app/simple-with-us/issue/BF-2781/clients-disagree-on-pairing-and-thread-state-mac-says-no-phones-paired): Clients disagree on pairing and thread state: Mac says no phones paired, iPhone says connected
+- **BF** [BF-2782](https://linear.app/simple-with-us/issue/BF-2782/turn-hangs-in-answering-state-sent-message-takes-10-15-seconds-to): Turn hangs in 'answering' state; sent message takes 10-15 seconds to appear
+
 ## 2026-12-09
 
-*72 PRs merged · 27 issues opened · 285 issues closed*
+*74 PRs merged · 30 issues opened · 285 issues closed*
 
 ### Merged PRs
 
@@ -66,7 +98,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `MiniMax` [#421](https://github.com/Simple-With-Us/Clutch/pull/421): E5: attachments with previews, real sizes and Quick Look _(by jaywedgeworth22)_
 - **C** `MiniMax` [#422](https://github.com/Simple-With-Us/Clutch/pull/422): The macOS target compiles again _(by jaywedgeworth22)_
 - **C** `MiniMax` [#423](https://github.com/Simple-With-Us/Clutch/pull/423): E8: a check with no history says nothing _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3228](https://github.com/Simple-With-Us/Congress.Trade/pull/3228): Admin restore of a purged filing row from its official source PDF _(by jaywedgeworth22)_
 - **CT** [#3230](https://github.com/Simple-With-Us/Congress.Trade/pull/3230): [ROB] Infisical Service-Token Conversion For Congress.Trade _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3231](https://github.com/Simple-With-Us/Congress.Trade/pull/3231): Deterministic drain must not auto-publish an item an admin reopened or unpublished _(by jaywedgeworth22)_
 - **HH** `Claude` [#465](https://github.com/Simple-With-Us/HogHunter/pull/465): HH-276: Retarget the Maintain LaunchAgent to Another Checkout Safely _(by jaywedgeworth22)_
 - **HH** `ChatGPT` [#466](https://github.com/Simple-With-Us/HogHunter/pull/466): HH-276: Keep the managed Maintain scheduler on reviewed main _(by jaywedgeworth22)_
 - **HH** `Claude` [#467](https://github.com/Simple-With-Us/HogHunter/pull/467): HH-276: Name Fleet-OPS as the Owner of the Maintain Plist _(by jaywedgeworth22)_
@@ -405,6 +439,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CC** `ChatGPT` [CC-255](https://linear.app/simple-with-us/issue/CC-255/polish-and-customize-mac-and-iphone-widgets-and-explain-source-gaps): Polish and customize Mac and iPhone widgets, and explain source gaps
 - **CC** `Muse Assist` `ChatGPT` [CC-256](https://linear.app/simple-with-us/issue/CC-256/carry-verified-muse-assist-freshness-into-the-mac-widget-snapshot): Carry verified — freshness into the Mac widget snapshot
 - **CC** `ChatGPT` [CC-257](https://linear.app/simple-with-us/issue/CC-257/align-codecaps-iphone-quota-rows-and-add-a-logo-only-app-view): Align CodeCaps iPhone quota rows and add a logo-only app view
+- **CC** `ChatGPT` [CC-258](https://linear.app/simple-with-us/issue/CC-258/pair-codecaps-on-iphone-with-a-mac-qr-code-or-short-code): Pair CodeCaps on iPhone with a Mac QR code or short code
+- **CC** `ChatGPT` [CC-259](https://linear.app/simple-with-us/issue/CC-259/sync-quota-history-between-the-mac-and-iphone): Sync quota history between the Mac and iPhone
+- **CTS** `Claude` [CTS-332](https://linear.app/simple-with-us/issue/CTS-332/check-pin-red-on-every-socratic-trade-pr-um-pins-congress-trading): check-pin red on every Socratic-Trade PR: UM pins congress-trading-shared v2.10.0, ST and CT v2.9.0
 
 ## 2026-12-08
 
@@ -31726,150 +31763,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `Grok` [UM-1048](https://linear.app/simple-with-us/issue/UM-1048/usage-monitorgrok-eslint-9-eslint-config-next-1630-flat-config-in-pr): ESLint 9 + eslint-config-next 16.3.0 flat-config — IN PR
 - **CTS** `Grok` [CTS-284](https://linear.app/simple-with-us/issue/CTS-284/2026-08-12-grok-landed-open-pr-queue): 2026-08-12 — : landed open PR queue
 - **CTS** `Claude` [CTS-285](https://linear.app/simple-with-us/issue/CTS-285/congress-trading-sharedclaude-effort-sync-transport-level-retry-in-pr): Effort-sync transport-level retry — IN PR
-
-## 2026-08-11
-
-*89 PRs merged · 34 issues opened · 11 issues closed*
-
-### Merged PRs
-
-- **AFC** [#18](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/18): docs(fleet): Apple Notes pin/unpin shortcut instructions & universal fleet processes _(by jaywedgeworth22)_
-- **CT** [#1698](https://github.com/Simple-With-Us/Congress.Trade/pull/1698): fix(latency): handoff after 3 successive server errors (not 6h silence) _(by jaywedgeworth22)_
-- **CT** [#1700](https://github.com/Simple-With-Us/Congress.Trade/pull/1700): fix(ops): scout env crash, rapidapi handoff exclude, senate-relay pm2 _(by jaywedgeworth22)_
-- **CT** [#1701](https://github.com/Simple-With-Us/Congress.Trade/pull/1701): docs(effort): latency/scout chat closeout _(by jaywedgeworth22)_
-- **CT** [#1702](https://github.com/Simple-With-Us/Congress.Trade/pull/1702): chore(deps-dev): bump eslint from 10.8.0 to 10.8.1 in /app _(by dependabot[bot])_
-- **CT** [#1703](https://github.com/Simple-With-Us/Congress.Trade/pull/1703): chore(deps): bump @aws-sdk/client-s3 from 3.1105.0 to 3.1106.0 in /app _(by dependabot[bot])_
-- **CT** [#1704](https://github.com/Simple-With-Us/Congress.Trade/pull/1704): chore(deps-dev): bump @types/node from 26.1.2 to 26.2.0 in /app _(by dependabot[bot])_
-- **CT** [#1705](https://github.com/Simple-With-Us/Congress.Trade/pull/1705): fix(ui): directory chrome — wide toggle, no H-scroll, hide Type _(by jaywedgeworth22)_
-- **CT** [#1706](https://github.com/Simple-With-Us/Congress.Trade/pull/1706): feat(enrichment+extraction): committees/photos/prices + review autonomy P0 _(by jaywedgeworth22)_
-- **CT** [#1707](https://github.com/Simple-With-Us/Congress.Trade/pull/1707): fix(ops): serialize + coalesce + rate-limit Coolify deploys; cover scan-cpu-worker in CI _(by jaywedgeworth22)_
-- **CT** [#1708](https://github.com/Simple-With-Us/Congress.Trade/pull/1708): fix(ci,ops): repair scan-cpu-worker job deps; preserve force-rebuild when coalescing _(by jaywedgeworth22)_
-- **CT** [#1710](https://github.com/Simple-With-Us/Congress.Trade/pull/1710): fix(ios): export compliance + production APS for App Store resubmit _(by jaywedgeworth22)_
-- **CT** [#1711](https://github.com/Simple-With-Us/Congress.Trade/pull/1711): fix(ios): enable Mac Designed for iPad/iPhone execution and update effort log _(by jaywedgeworth22)_
-- **CT** [#1712](https://github.com/Simple-With-Us/Congress.Trade/pull/1712): fix(autonomy+ios): A2/A5 drains + Mac TestFlight launch _(by jaywedgeworth22)_
-- **CT** [#1713](https://github.com/Simple-With-Us/Congress.Trade/pull/1713): feat(extraction): garbage_ratio review-queue triage + securities_ref wiring _(by jaywedgeworth22)_
-- **CT** [#1714](https://github.com/Simple-With-Us/Congress.Trade/pull/1714): fix(ios): enforce stable Xcode in the repo ship wrapper, never Xcode-beta _(by jaywedgeworth22)_
-- **CT** [#1715](https://github.com/Simple-With-Us/Congress.Trade/pull/1715): docs(effort): outage closeout — alert-storm mechanism, stable Xcode, token rotation _(by jaywedgeworth22)_
-- **CT** [#1722](https://github.com/Simple-With-Us/Congress.Trade/pull/1722): docs(effort): correct "rotated" -> "re-synced" for the Infisical Coolify token _(by jaywedgeworth22)_
-- **CT** [#1723](https://github.com/Simple-With-Us/Congress.Trade/pull/1723): docs(ux): commit the UX findings and defect record lost to a machine crash _(by jaywedgeworth22)_
-- **CT** [#1724](https://github.com/Simple-With-Us/Congress.Trade/pull/1724): feat(health): add Mac health endpoints, cross-monitoring self-healing watchdog, and spend optimization _(by jaywedgeworth22)_
-- **CT** [#1725](https://github.com/Simple-With-Us/Congress.Trade/pull/1725): fix(retention): stop the daily sweep destroying archived filings _(by jaywedgeworth22)_
-- **CT** [#1727](https://github.com/Simple-With-Us/Congress.Trade/pull/1727): fix(ios): survive a stale SwiftData trade cache instead of trapping on first paint _(by jaywedgeworth22)_
-- **CT** [#1728](https://github.com/Simple-With-Us/Congress.Trade/pull/1728): docs(extraction): LlamaParse tier decision + live pipeline wiring _(by jaywedgeworth22)_
-- **CT** [#1729](https://github.com/Simple-With-Us/Congress.Trade/pull/1729): fix(web): directory columns, mobile KPI overflow, false performance gate, count scope _(by jaywedgeworth22)_
-- **CT** [#1730](https://github.com/Simple-With-Us/Congress.Trade/pull/1730): docs(agents): document the Cloudflare token trap; add fleet token + edge cache rule _(by jaywedgeworth22)_
-- **CT** [#1731](https://github.com/Simple-With-Us/Congress.Trade/pull/1731): fix(ios): honest detail sheets — Top Performers stat, ticker-less rows, ledger geometry _(by jaywedgeworth22)_
-- **CT** [#1732](https://github.com/Simple-With-Us/Congress.Trade/pull/1732): docs(agents): retire legacy Cloudflare credentials; fleet token is the only one _(by jaywedgeworth22)_
-- **CT** [#1733](https://github.com/Simple-With-Us/Congress.Trade/pull/1733): feat(admin): LLM spend by model + live LlamaParse credit balance panel _(by jaywedgeworth22)_
-- **CT** [#1734](https://github.com/Simple-With-Us/Congress.Trade/pull/1734): chore(ios): rename the Xcode project container to CongressTrade.xcodeproj _(by jaywedgeworth22)_
-- **CT** [#1737](https://github.com/Simple-With-Us/Congress.Trade/pull/1737): docs(effort-log): close out the xcodeproj rename (#1734 landed) _(by jaywedgeworth22)_
-- **CT** [#1738](https://github.com/Simple-With-Us/Congress.Trade/pull/1738): fix(ios): Trends tab paints the numbers the API actually returns _(by jaywedgeworth22)_
-- **CT** [#1739](https://github.com/Simple-With-Us/Congress.Trade/pull/1739): fix(ios): truthful trade count, coalesced refreshes, one control language on Trades; Delivery that admits what it does _(by jaywedgeworth22)_
-- **CT** [#1740](https://github.com/Simple-With-Us/Congress.Trade/pull/1740): fix(backend): one bucket per sector, and disclosure-form scaffolding out of asset names _(by jaywedgeworth22)_
-- **CT** [#1741](https://github.com/Simple-With-Us/Congress.Trade/pull/1741): fix(agreement): stop spending model calls on deterministically-parsed formats _(by jaywedgeworth22)_
-- **CT** [#1742](https://github.com/Simple-With-Us/Congress.Trade/pull/1742): fix(ios): remove build stand-ins that shipped into Components.swift by mistake _(by jaywedgeworth22)_
-- **CT** [#1743](https://github.com/Simple-With-Us/Congress.Trade/pull/1743): fix(ios): merge duplicate sector labels; order market cap by size _(by jaywedgeworth22)_
-- **CT** [#1744](https://github.com/Simple-With-Us/Congress.Trade/pull/1744): docs: mirror delegation-for-context-economy directive _(by jaywedgeworth22)_
-- **CT** [#1745](https://github.com/Simple-With-Us/Congress.Trade/pull/1745): docs(effort-log): close out the iOS Trends sector-merge follow-up _(by jaywedgeworth22)_
-- **CT** [#1746](https://github.com/Simple-With-Us/Congress.Trade/pull/1746): fix(ios): shared ledger row, grey header glyphs, one sign-in stack, and a Settings tab that stops repeating itself _(by jaywedgeworth22)_
-- **CT** [#1748](https://github.com/Simple-With-Us/Congress.Trade/pull/1748): handoff: district in the member leaderboard (no code change — needs builders.ts owner) _(by jaywedgeworth22)_
-- **CT** [#1750](https://github.com/Simple-With-Us/Congress.Trade/pull/1750): feat(ios): Assets directory data layer + self-contained screen _(by jaywedgeworth22)_
-- **CT** [#1751](https://github.com/Simple-With-Us/Congress.Trade/pull/1751): fix(web): drawer close X matches back-button grey, not blue-tinted dim _(by jaywedgeworth22)_
-- **CT** [#1752](https://github.com/Simple-With-Us/Congress.Trade/pull/1752): fix(ui): roll trillion+ market caps up to $X.XXt _(by jaywedgeworth22)_
-- **CT** [#1755](https://github.com/Simple-With-Us/Congress.Trade/pull/1755): feat(client-api): company-drawer analytics on /ticker/:ticker, Trends endpoint verification, and the real $-filter contract _(by jaywedgeworth22)_
-- **CT** [#1758](https://github.com/Simple-With-Us/Congress.Trade/pull/1758): fix(latency): make the provider matcher actually match _(by jaywedgeworth22)_
-- **CT** [#1759](https://github.com/Simple-With-Us/Congress.Trade/pull/1759): feat(photos): our own head-focused member face pack — 47 of 55 missing photos filled _(by jaywedgeworth22)_
-- **CT** [#1760](https://github.com/Simple-With-Us/Congress.Trade/pull/1760): feat(ingestion): measured-yield adaptive probe cadence (proportional allocation of a fixed budget) _(by jaywedgeworth22)_
-- **CT** [#1761](https://github.com/Simple-With-Us/Congress.Trade/pull/1761): fix(ingestion): hash window content in the probe-schedule cache key _(by jaywedgeworth22)_
-- **CT** [#1762](https://github.com/Simple-With-Us/Congress.Trade/pull/1762): fix(classifier): stop sending typed PDFs down the paid vision path _(by jaywedgeworth22)_
-- **CT** [#1763](https://github.com/Simple-With-Us/Congress.Trade/pull/1763): fix(scout): Senate outage — upstream Akamai maintenance, plus the backoff and tunnel defects it exposed _(by jaywedgeworth22)_
-- **CT** `Antigravity` [#1764](https://github.com/Simple-With-Us/Congress.Trade/pull/1764): docs(effort): sync — completed tasks entry _(by jaywedgeworth22)_
-- **CT** [#1766](https://github.com/Simple-With-Us/Congress.Trade/pull/1766): fix(latency): guard the coverage join so a broken numerator cannot publish 0% _(by jaywedgeworth22)_
-- **CT** [#1767](https://github.com/Simple-With-Us/Congress.Trade/pull/1767): fix(client-api): default GET /api/client/v1/feed to newest-first _(by jaywedgeworth22)_
-- **CT** [#1768](https://github.com/Simple-With-Us/Congress.Trade/pull/1768): docs(agents): correct Oracle→Hetzner infra + document live-credential verification _(by jaywedgeworth22)_
-- **CT** [#1769](https://github.com/Simple-With-Us/Congress.Trade/pull/1769): feat(vendor): sync congress-trading-shared to v2.5.2 _(by jaywedgeworth22)_
-- **CT** [#1770](https://github.com/Simple-With-Us/Congress.Trade/pull/1770): feat(spend,admin,latency): $0.25 per-doc cap, 30D admin extraction metrics & latency match boost _(by jaywedgeworth22)_
-- **CT** [#1771](https://github.com/Simple-With-Us/Congress.Trade/pull/1771): feat(spend,dedupe,latency): Infisical spend knob audit, auto-dedupe split filers, 100% latency reconciliation _(by jaywedgeworth22)_
-- **CT** [#1772](https://github.com/Simple-With-Us/Congress.Trade/pull/1772): docs(effort-log): update effort log for PRs #1770 and #1771 _(by jaywedgeworth22)_
-- **ST** [#2632](https://github.com/Simple-With-Us/Socratic-Trade/pull/2632): fix(infra): correct stale Hetzner/Coolify config causing server-metrics panel failure _(by jaywedgeworth22)_
-- **ST** [#2633](https://github.com/Simple-With-Us/Socratic-Trade/pull/2633): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2634](https://github.com/Simple-With-Us/Socratic-Trade/pull/2634): feat(rag): monthly Pinecone write-unit PACE guard + trial throughput audit _(by jaywedgeworth22)_
-- **ST** [#2635](https://github.com/Simple-With-Us/Socratic-Trade/pull/2635): docs(rollout): confirm litestream OOM leak root cause — stuck B2 compaction anchor _(by jaywedgeworth22)_
-- **ST** [#2636](https://github.com/Simple-With-Us/Socratic-Trade/pull/2636): docs(rollout): flag litestream OOM kill cadence is accelerating (51->19min gaps) _(by jaywedgeworth22)_
-- **ST** [#2637](https://github.com/Simple-With-Us/Socratic-Trade/pull/2637): fix(ios): add exponential backoff retry and offline snapshot caching, fix Mac TestFlight Xcode toolchain path, add iPad device family target _(by jaywedgeworth22)_
-- **ST** [#2638](https://github.com/Simple-With-Us/Socratic-Trade/pull/2638): feat(ui): display all timestamps in Central Time; settings copy fixes _(by jaywedgeworth22)_
-- **ST** [#2639](https://github.com/Simple-With-Us/Socratic-Trade/pull/2639): fix(ios): restore version build-variable substitution, apply 1.0.1 regimen _(by jaywedgeworth22)_
-- **ST** [#2640](https://github.com/Simple-With-Us/Socratic-Trade/pull/2640): feat(ios): new app icon - dollar-sign candlesticks, lightened background _(by jaywedgeworth22)_
-- **ST** [#2642](https://github.com/Simple-With-Us/Socratic-Trade/pull/2642): feat(ios): new app icon - dollar-sign candlesticks, lightened background _(by jaywedgeworth22)_
-- **ST** [#2643](https://github.com/Simple-With-Us/Socratic-Trade/pull/2643): feat(console, mobile): Desktop Web & Mobile PWA UX enhancements _(by jaywedgeworth22)_
-- **ST** [#2644](https://github.com/Simple-With-Us/Socratic-Trade/pull/2644): feat(deps): bump congress-trading-shared to v2.5.2 and support B side in coerceCongressTrade _(by jaywedgeworth22)_
-- **ST** [#2645](https://github.com/Simple-With-Us/Socratic-Trade/pull/2645): feat(console, mobile): Desktop Web & Mobile PWA UX enhancements _(by jaywedgeworth22)_
-- **UM** [#1089](https://github.com/Simple-With-Us/Usage-Monitor/pull/1089): docs(effort): close fleet backups + host prevention + Local TF ship _(by jaywedgeworth22)_
-- **UM** [#1091](https://github.com/Simple-With-Us/Usage-Monitor/pull/1091): docs(ios): Invalid Binary investigation (App Groups + beta host) _(by jaywedgeworth22)_
-- **UM** [#1092](https://github.com/Simple-With-Us/Usage-Monitor/pull/1092): fix(ios): UserDefaults required-reason in PrivacyInfo manifests _(by jaywedgeworth22)_
-- **UM** [#1093](https://github.com/Simple-With-Us/Usage-Monitor/pull/1093): fix(ops): prefer Coolify SOURCE_COMMIT over stale GIT_COMMIT_SHA _(by jaywedgeworth22)_
-- **UM** [#1095](https://github.com/Simple-With-Us/Usage-Monitor/pull/1095): fix(ios): lower deployment target to iOS 17.0 + Invalid Binary ASC snapshot _(by jaywedgeworth22)_
-- **UM** [#1096](https://github.com/Simple-With-Us/Usage-Monitor/pull/1096): fix(deploy): bake SOURCE_COMMIT into Coolify image _(by jaywedgeworth22)_
-- **UM** [#1098](https://github.com/Simple-With-Us/Usage-Monitor/pull/1098): fix(ios, probe): Mac TestFlight launch fix, Xcode.app enforcement & OpenRouter onboarding key filter _(by jaywedgeworth22)_
-- **UM** [#1099](https://github.com/Simple-With-Us/Usage-Monitor/pull/1099): feat(platforms): all-platform status section + iOS Platforms tab and web parity _(by jaywedgeworth22)_
-- **UM** [#1101](https://github.com/Simple-With-Us/Usage-Monitor/pull/1101): fix(ios-tests): make the Swift test target compile again _(by jaywedgeworth22)_
-- **UM** [#1102](https://github.com/Simple-With-Us/Usage-Monitor/pull/1102): fix(ios): green the Swift test suite — one real product bug, two vacuous harnesses _(by jaywedgeworth22)_
-- **UM** [#1104](https://github.com/Simple-With-Us/Usage-Monitor/pull/1104): feat(deps): bump congress-trading-shared to v2.5.2 _(by jaywedgeworth22)_
-- **UM** [#1105](https://github.com/Simple-With-Us/Usage-Monitor/pull/1105): fix(safari): set objectVersion to 70 for stable Xcode compatibility _(by jaywedgeworth22)_
-- **UM** [#1106](https://github.com/Simple-With-Us/Usage-Monitor/pull/1106): refactor(ci): rename Oracle deploy observer to match Coolify/Hetzner reality _(by jaywedgeworth22)_
-- **UM** [#1107](https://github.com/Simple-With-Us/Usage-Monitor/pull/1107): fix(ci): superseded deploy observers cancel themselves instead of failing _(by jaywedgeworth22)_
-- **UM** [#1108](https://github.com/Simple-With-Us/Usage-Monitor/pull/1108): feat(scripts): add the value-blind Infisical helper fleet canon expects _(by jaywedgeworth22)_
-- **UM** [#1109](https://github.com/Simple-With-Us/Usage-Monitor/pull/1109): fix(ops): tighten release-drift grace window to 2 hours _(by jaywedgeworth22)_
-- **CTS** [#261](https://github.com/Simple-With-Us/congress-trading-shared/pull/261): chore(deps-dev): bump publint from 0.3.22 to 0.3.23 _(by dependabot[bot])_
-- **CTS** [#263](https://github.com/Simple-With-Us/congress-trading-shared/pull/263): feat(release): 2.5.2 — TxType B/S/E coercion, sub-$1k bracket tier, TransactionsQueryInput export _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **CT** `Grok` [CT-1064](https://linear.app/simple-with-us/issue/CT-1064/2026-08-10-grok-in-progress-latency-scout-handoff-server-first-probes): 2026-08-10 — IN PROGRESS — Latency scout handoff: server-first probes;
-- **ST** `Claude` [ST-2253](https://linear.app/simple-with-us/issue/ST-2253/socratictrademonet-ios-version-regimen-regression-fix-completed-2026): iOS version-regimen regression fix — COMPLETED 2026-08-11 (branch monet/ios-version-regimen-fix)
-- **ST** `Claude` [ST-2254](https://linear.app/simple-with-us/issue/ST-2254/socratictrademonet-litestream-per-tier-backup-status-health-check): Litestream per-tier backup-status health check + admin panel — COMPLETED 2026-08-11 (branch monet/backup-status-panel, committed loca
-- **ST** `Antigravity` [ST-2255](https://linear.app/simple-with-us/issue/ST-2255/socratictradeantigravity-top-to-bottom-system-audit-desktop-web-mobile): Top-to-bottom system audit (Desktop Web, Mobile Web, iOS App, Backend Pipelines, Latency Monitoring, Competitors) + iOS Resilie
-- **ST** `Claude` [ST-2258](https://linear.app/simple-with-us/issue/ST-2258/socratictrademonet-litestream-oom-leak-root-cause-confirmed-not-yet): litestream OOM-leak ROOT CAUSE CONFIRMED (not yet fixed) — 2026-08-11 ~4:30am CT (docs-only, branch monet/litestream-b2-checksum-mism
-- **ST** `Antigravity` [ST-2259](https://linear.app/simple-with-us/issue/ST-2259/socratictradeantigravity-desktop-web-and-mobile-pwa-ux-enhancements): Desktop Web & Mobile PWA UX Enhancements — COMPLETED 2026-08-11 (branch ag/desktop-mobile-ux-enhancements)
-- **UM** [UM-998](https://linear.app/simple-with-us/issue/UM-998/uptime-usage-monitor-production-is-stale-vs-main): [Uptime] Usage Monitor production is stale vs main
-- **UM** `Grok` [UM-1007](https://linear.app/simple-with-us/issue/UM-1007/usage-monitorgrok-ios-client-monitor-backup-layers-hetzner-host-usage): iOS Client Monitor: backup layers + Hetzner host usage
-- **UM** `Grok` [UM-1008](https://linear.app/simple-with-us/issue/UM-1008/grok-asc-store-listing-screenshots-app-store-prep-client-local): ASC store listing + screenshots + App Store prep (Client + Local) — COMPLETED 2026-08-10 2:10pm CT
-- **UM** `Grok` [UM-1012](https://linear.app/simple-with-us/issue/UM-1012/2026-08-11-grok-effort-hygiene-closeout-closed-21-stale-merged-github): 2026-08-11 — : effort hygiene closeout — closed 21 stale merged GitHub effort issues (#1086–#979 set); In Progress pruned to Invalid Binary + #953; Compl
-- **UM** `Grok` [UM-1013](https://linear.app/simple-with-us/issue/UM-1013/fleetgrok-chat-closeout-2026-08-11-completeddeployed): [FLEET] Chat closeout 2026-08-11 — COMPLETED/DEPLOYED
-
-### Issues opened
-
-- **CT** `Claude` [CT-1067](https://linear.app/simple-with-us/issue/CT-1067/2026-08-10-855pm-ct-claude-in-pr-social-share-cards-rebuilt-near-white): 2026-08-10 8:55pm CT — IN PR — Social share cards rebuilt: near-white
-- **CT** `Claude` [CT-1068](https://linear.app/simple-with-us/issue/CT-1068/2026-08-11-105pm-ct-claude-completed-outage-post-mortem-closed-out): 2026-08-11 1:05pm CT — COMPLETED — Outage post-mortem closed out
-- **CT** `Antigravity` [CT-1069](https://linear.app/simple-with-us/issue/CT-1069/2026-08-11-1256pm-ct-antigravity-in-progress-app-review-top-to-bottom): 2026-08-11 ~12:56pm CT — IN PROGRESS — App review top-to-bottom &
-- **CT** `Claude` [CT-1070](https://linear.app/simple-with-us/issue/CT-1070/2026-08-11-1240pm-ct-claude-completedapplied-deploy-pile-up-serialized): 2026-08-11 12:40pm CT — COMPLETED/APPLIED — Deploy pile-up: serialized
-- **CT** `Claude` [CT-1071](https://linear.app/simple-with-us/issue/CT-1071/2026-08-11-claude-in-pr-1713-scanned-pdf-extraction-recovery): 2026-08-11 — IN PR (#1713) — Scanned-PDF extraction recovery
-- **CT** `Grok` [CT-1072](https://linear.app/simple-with-us/issue/CT-1072/2026-08-11-grok-completeddeployed-latencyscout-full-closeout): 2026-08-11 — COMPLETED/DEPLOYED — Latency/scout full closeout (#1678/#1681/#1696/#1698/#1700)
-- **CT** `Grok` [CT-1073](https://linear.app/simple-with-us/issue/CT-1073/2026-08-11-grok-completeddeployed-latencyscout-full-closeout): 2026-08-11 — COMPLETED/DEPLOYED — Latency/scout full closeout
-- **CT** `Grok` [CT-1074](https://linear.app/simple-with-us/issue/CT-1074/2026-08-10-grok-completeddeployed-latency-scout-handoff-1678-1681): 2026-08-10 — COMPLETED/DEPLOYED — Latency scout handoff (#1678 + #1681)
-- **CT** `Grok` [CT-1075](https://linear.app/simple-with-us/issue/CT-1075/2026-08-10-grok-completeddeployed-latency-scout-handoff-1678-1681): 2026-08-10 — COMPLETED/DEPLOYED — Latency scout handoff (#1678 + #1681)
-- **CT** `Claude` [CT-1076](https://linear.app/simple-with-us/issue/CT-1076/2026-08-11-claude-in-pr-admin-panel-llm-spend-by-model-live-llamaparse): 2026-08-11 — IN PR — Admin panel: LLM spend by model + live LlamaParse
-- **CT** `Claude` [CT-1077](https://linear.app/simple-with-us/issue/CT-1077/2026-08-11-105pm-ct-claude-completed-outage-post-mortem-closed-out): 2026-08-11 1:05pm CT — COMPLETED — Outage post-mortem closed out
-- **CT** `Claude` [CT-1078](https://linear.app/simple-with-us/issue/CT-1078/2026-08-11-507pm-ct-claude-in-pr-1750-ios-assets-directory-data): 2026-08-11 5:07pm CT — IN PR (#1750) — iOS Assets directory: data
-- **CT** `Antigravity` [CT-1079](https://linear.app/simple-with-us/issue/CT-1079/2026-08-11-205pm-ct-antigravity-completedmerged-1711-1724-app): 2026-08-11 ~2:05pm CT — COMPLETED/MERGED (#1711, #1724) — App
-- **ST** `Claude` [ST-2253](https://linear.app/simple-with-us/issue/ST-2253/socratictrademonet-ios-version-regimen-regression-fix-completed-2026): iOS version-regimen regression fix — COMPLETED 2026-08-11 (branch monet/ios-version-regimen-fix)
-- **ST** `Claude` [ST-2254](https://linear.app/simple-with-us/issue/ST-2254/socratictrademonet-litestream-per-tier-backup-status-health-check): Litestream per-tier backup-status health check + admin panel — COMPLETED 2026-08-11 (branch monet/backup-status-panel, committed loca
-- **ST** `Antigravity` [ST-2255](https://linear.app/simple-with-us/issue/ST-2255/socratictradeantigravity-top-to-bottom-system-audit-desktop-web-mobile): Top-to-bottom system audit (Desktop Web, Mobile Web, iOS App, Backend Pipelines, Latency Monitoring, Competitors) + iOS Resilie
-- **ST** `Claude` [ST-2256](https://linear.app/simple-with-us/issue/ST-2256/socratictrademonet-server-metrics-panel-repair-canonical-oracle): Server-metrics panel repair + canonical Oracle->Hetzner doc correction — 2026-08-11
-- **ST** `Claude` [ST-2257](https://linear.app/simple-with-us/issue/ST-2257/socratictrademonet-litestream-per-tier-backup-monitor-real-coverage): Litestream per-tier backup monitor: REAL coverage (the 2026-08-11/12 version had NONE in production) — IN PROGRESS 2026-08-12 (branch
-- **ST** `Claude` [ST-2258](https://linear.app/simple-with-us/issue/ST-2258/socratictrademonet-litestream-oom-leak-root-cause-confirmed-not-yet): litestream OOM-leak ROOT CAUSE CONFIRMED (not yet fixed) — 2026-08-11 ~4:30am CT (docs-only, branch monet/litestream-b2-checksum-mism
-- **ST** `Antigravity` [ST-2259](https://linear.app/simple-with-us/issue/ST-2259/socratictradeantigravity-desktop-web-and-mobile-pwa-ux-enhancements): Desktop Web & Mobile PWA UX Enhancements — COMPLETED 2026-08-11 (branch ag/desktop-mobile-ux-enhancements)
-- **ST** `Claude` [ST-2260](https://linear.app/simple-with-us/issue/ST-2260/socratictrademonet-litestream-kill-cadence-accelerating-51-78-49-20-19): litestream kill cadence ACCELERATING (51->78->49->20->19 min gaps) — 2026-08-11 ~9:40am CT (docs-only, branch monet/litestream-kill-c
-- **UM** `Grok` [UM-1002](https://linear.app/simple-with-us/issue/UM-1002/2026-08-10grok-fleet-backup-locations-b2-dumps-litestream-per-umstct): [2026-08-10] Fleet backup locations (B2 dumps + Litestream per UM/ST/CT)
-- **UM** `Grok` [UM-1003](https://linear.app/simple-with-us/issue/UM-1003/usage-monitorgrok-default-light-theme-in-progress-2026-08-10-branch): Default light theme — IN PROGRESS 2026-08-10 (branch
-- **UM** `Grok` [UM-1004](https://linear.app/simple-with-us/issue/UM-1004/usage-monitorgrok-st-oom-coolifyst-ops-visibility-in-progress): ST OOM + Coolify/ST ops visibility — IN PROGRESS
-- **UM** `Grok` [UM-1005](https://linear.app/simple-with-us/issue/UM-1005/grok-asc-store-listing-screenshots-app-store-prep-client-local-in): ASC store listing + screenshots + App Store prep (Client + Local) — IN
-- **UM** `Grok` [UM-1006](https://linear.app/simple-with-us/issue/UM-1006/usage-monitorgrok-coolify-b2-replica-heartbeat-fix-envactiveunverified): Coolify B2 replica heartbeat (fix envactiveunverified)
-- **UM** `Grok` [UM-1007](https://linear.app/simple-with-us/issue/UM-1007/usage-monitorgrok-ios-client-monitor-backup-layers-hetzner-host-usage): iOS Client Monitor: backup layers + Hetzner host usage
-- **UM** `Grok` [UM-1008](https://linear.app/simple-with-us/issue/UM-1008/grok-asc-store-listing-screenshots-app-store-prep-client-local): ASC store listing + screenshots + App Store prep (Client + Local) — COMPLETED 2026-08-10 2:10pm CT
-- **UM** `Grok` [UM-1009](https://linear.app/simple-with-us/issue/UM-1009/grok-asc-store-listing-screenshots-app-store-prep-client-local): ASC store listing + screenshots + App Store prep (Client + Local)
-- **UM** `Claude` [UM-1010](https://linear.app/simple-with-us/issue/UM-1010/2026-08-11monet-ios-swift-test-suite-green-one-real-product-bug-merged): [2026-08-11] iOS Swift test suite green + one real product bug — MERGED PR #1101 (78f13bf7) + #1102 (5597afe9)
-- **UM** `Claude` [UM-1011](https://linear.app/simple-with-us/issue/UM-1011/2026-08-11monet-platforms-tab-all-platform-infra-status-ios-full-web): [2026-08-11] Platforms tab (all-platform infra status) + iOS full web parity — MERGED PR #1099 / squash bdf68941
-- **UM** `Grok` [UM-1012](https://linear.app/simple-with-us/issue/UM-1012/2026-08-11-grok-effort-hygiene-closeout-closed-21-stale-merged-github): 2026-08-11 — : effort hygiene closeout — closed 21 stale merged GitHub effort issues (#1086–#979 set); In Progress pruned to Invalid Binary + #953; Compl
-- **UM** `Grok` [UM-1013](https://linear.app/simple-with-us/issue/UM-1013/fleetgrok-chat-closeout-2026-08-11-completeddeployed): [FLEET] Chat closeout 2026-08-11 — COMPLETED/DEPLOYED
-- **UM** [UM-1014](https://linear.app/simple-with-us/issue/UM-1014/uptime-usage-monitor-production-is-stale-vs-main): [Uptime] Usage Monitor production is stale vs main
