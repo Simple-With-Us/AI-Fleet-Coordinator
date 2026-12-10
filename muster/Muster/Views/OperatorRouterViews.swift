@@ -5,6 +5,8 @@ import SwiftUI
 /// only:  the router's switches are knobs, and their home is Controls.
 struct OperatorRouterSeatsSection: View {
     let reading: OperatorReading<OperatorRouterHealthDocument>?
+    var status: ServerEavesdropperReading? = nil
+    var now: Date = Date()
 
     var body: some View {
         SectionPanel(title: "Wake Router Seats", subtitle: "What the router itself says, seat by seat.") {
@@ -14,15 +16,23 @@ struct OperatorRouterSeatsSection: View {
             case .unreachable(let why)?, .unavailable(let why)?:
                 EmptyNote(text: why)
             case .read(let document)?:
-                let lines = OperatorPanelPresentation.routerSeatLines(document)
+                let lines = OperatorPanelPresentation.routerSeatLines(document, status: status, now: now)
                 if lines.isEmpty {
                     EmptyNote(text: "The router serves no seat.")
                 } else {
-                    VStack(alignment: .leading, spacing: 4) {
+                    let table = VStack(alignment: .leading, spacing: 4) {
                         OperatorRouterSeatHeader()
                         Divider()
                         ForEach(lines) { line in
                             OperatorRouterSeatRowView(line: line)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        ViewThatFits(in: .horizontal) {
+                            table
+                            ScrollView(.horizontal) {
+                                table
+                            }
                         }
                         if document.truncated == true {
                             Text("The router serves more seats than the server lists here.")
@@ -95,6 +105,8 @@ private enum OperatorRouterColumns {
     static let installed: CGFloat = 110
     static let delivery: CGFloat = 90
     static let health: CGFloat = 100
+    static let macRoute: CGFloat = 105
+    static let outcomes: CGFloat = 145
     static let held: CGFloat = 80
     static let reasons: CGFloat = 220
     static let oldest: CGFloat = 90
@@ -132,6 +144,8 @@ private struct OperatorRouterSeatHeader: View {
             operatorRouterHeader("Routine", OperatorRouterColumns.installed)
             operatorRouterHeader("Delivery", OperatorRouterColumns.delivery)
             operatorRouterHeader("Health", OperatorRouterColumns.health)
+            operatorRouterHeader("Mac route", OperatorRouterColumns.macRoute)
+            operatorRouterHeader("24h outcomes", OperatorRouterColumns.outcomes)
             operatorRouterHeader("Router's reason", nil)
         }
     }
@@ -149,6 +163,8 @@ private struct OperatorRouterSeatRowView: View {
             operatorRouterCell(line.installed, width: OperatorRouterColumns.installed)
             operatorRouterCell(line.delivery, width: OperatorRouterColumns.delivery)
             operatorRouterCell(line.health, width: OperatorRouterColumns.health)
+            operatorRouterCell(line.macRoute, width: OperatorRouterColumns.macRoute)
+            operatorRouterCell(line.outcomes24h, width: OperatorRouterColumns.outcomes)
             Text(line.reason)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)

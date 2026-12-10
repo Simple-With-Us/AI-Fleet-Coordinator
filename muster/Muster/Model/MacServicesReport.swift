@@ -254,10 +254,21 @@ enum MacAgentFilter: String, CaseIterable, Identifiable {
     var id: Self { self }
 
     func rows(in agents: [MacAgent]) -> [MacAgent] {
+        rows(in: agents, search: "")
+    }
+
+    func rows(in agents: [MacAgent], search: String) -> [MacAgent] {
+        let filtered: [MacAgent]
         switch self {
-        case .all: return agents.filter(\.needsReview) + agents.filter { !$0.needsReview }
-        case .review: return agents.filter(\.needsReview)
-        case .notInstalled: return agents.filter { $0.isObserved && !$0.installed && !$0.loaded }
+        case .all: filtered = agents.filter(\.needsReview) + agents.filter { !$0.needsReview }
+        case .review: filtered = agents.filter(\.needsReview)
+        case .notInstalled: filtered = agents.filter { $0.isObserved && !$0.installed && !$0.loaded }
+        }
+        let needle = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return filtered }
+        return filtered.filter { agent in
+            [OpsNames.menuAgentTitle(agent.label), agent.label, agent.statusText]
+                .contains { $0.localizedCaseInsensitiveContains(needle) }
         }
     }
 }

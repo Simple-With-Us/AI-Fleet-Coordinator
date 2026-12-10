@@ -79,7 +79,14 @@ MENTION_ONLY_PLATFORM = "instinct"
 
 
 #: Binder holds that mean this PR can never get a native wake (permanent, not transient).
-MENTION_FALLBACK_HOLDS = frozenset({"no-native-origin", "unknown-authenticated-seat"})
+#: `platform-not-configured` is the config form of the same fact (AFC-971):  a seat that is
+#: mapped in RA_SEAT_MAP_JSON but has no entry in RA_PLATFORM_MAP_JSON has no registry platform
+#: to bind in, so its alert is a Side-Chats mention of its bot, not a silent binding hold.
+#: The fallback is counted (`mention_fallback` in the cycle line), so a native seat left out of
+#: the platform map by mistake shows up as a count instead of vanishing.
+MENTION_FALLBACK_HOLDS = frozenset(
+    {"no-native-origin", "unknown-authenticated-seat", "platform-not-configured"}
+)
 
 
 def is_mention_only(owner, seat_map=None) -> bool:
@@ -228,6 +235,13 @@ def _credential_from_file(path: str) -> str:
 #: many seconds unsettled the event is held "receipt-lost" so it surfaces
 #: instead of pending forever.
 RECEIPT_DEADLINE_S = 3600
+#: An alert whose Side-Chats message could not be posted is retried every cycle, but only for
+#: this long after the event was first recorded (the row's `ts`, which a retry does not
+#: refresh).  After that it is held `message-pending-expired` and never posted:  a finding that
+#: was never delivered for a day is stale, and delivering it late would put a burst of old
+#: alerts into every agent chat the moment the cause of the failure (for example a seat that
+#: was missing from the seat map) is fixed.  AFC-971:  322 events had waited up to ten days.
+MESSAGE_PENDING_MAX_AGE_S = 24 * 3600
 #: Upper bound on re-alert epochs for recoverable holds (not-live /
 #: ambiguous):  each epoch mints a fresh wake id only after the prior wake
 #: record is certainly undelivered.
@@ -596,6 +610,13 @@ class AlertService:
             # Events whose Side-Chats message could not be posted this cycle.  They are
             # neither held nor delivered, so without this they were in no counter.
             "message_pending": 0,
+            # Pending messages closed this cycle because they were older than
+            # MESSAGE_PENDING_MAX_AGE_S (also counted in `held`).
+            "message_expired": 0,
+            # PRs that could not bind a native origin for a permanent reason and were alerted by
+            # a Side-Chats mention instead (MENTION_FALLBACK_HOLDS).  Seats that are mention-only
+            # by design are not counted here.
+            "mention_fallback": 0,
         }
         if self.gate_seat:
             self.router.check_require_pr_support(self.gate_seat, probe_id=str(int(self.clock())))
@@ -632,6 +653,7 @@ class AlertService:
                         self.origins_this_cycle[(repo, number)] = mention_origin(row, self.seat_map)
                         self.bound_this_cycle.add((repo, number))
                         self.mention_this_cycle.add((repo, number))
+                        counts["mention_fallback"] += 1
                     else:
                         if len(self.binding_holds) < 1000:
                             self.binding_holds[repo + "#" + str(number)] = hold_label(exc)
@@ -1337,6 +1359,16 @@ class AlertService:
         if row is None or (
             not row.get("wake_id") and row.get("status") not in events.MESSAGE_PENDING
         ):
+            return
+        if (
+            row.get("status") == "message-pending"
+            and now - self._row_epoch_seconds(row) > MESSAGE_PENDING_MAX_AGE_S
+        ):
+            # Checked before the owner lookup so a row whose PR has left the census is
+            # closed too, instead of staying pending for ever.  Counted, never posted.
+            self._finish(row, "held", "message-pending-expired")
+            counts["held"] += 1
+            counts["message_expired"] = counts.get("message_expired", 0) + 1
             return
         owner = self._owner_row(owners, pending["repo"], pending["number"])
         # A recovery attempt's receipt is always read from the seat the

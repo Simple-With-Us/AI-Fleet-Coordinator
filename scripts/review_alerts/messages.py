@@ -101,14 +101,21 @@ def side_chats_destination(client, origin, seat_tag_for, stream_id, topic_for):
         raise MessageDestinationUnresolved(
             "stream-not-subscribed" if not streams else "stream-ambiguous"
         )
+    # The seat tag is public fleet naming, not private context, and the origin check above
+    # already limited it to `[A-Z][A-Z0-9-]*`.  Naming it lets one cycle's ledger show every
+    # seat that has no bot (AFC-971:  a raw relay slug used as a seat looked like any other
+    # missing bot until the seat itself was in the reason).
+    seat = origin["seat"][:40]
     if len(bots) != 1:
-        raise MessageDestinationUnresolved("bot-not-found" if not bots else "bot-ambiguous")
+        raise MessageDestinationUnresolved(
+            ("bot-not-found:" if not bots else "bot-ambiguous:") + seat
+        )
     subscribers = streams[0].get("subscribers")
     bot_id = bots[0]["user_id"]
     if not isinstance(subscribers, list):
         raise MessageDestinationUnresolved("subscribers-unavailable")
     if bot_id not in [uid for uid in subscribers if type(uid) is int]:
-        raise MessageDestinationUnresolved("bot-not-subscribed")
+        raise MessageDestinationUnresolved("bot-not-subscribed:" + seat)
     return {
         "stream_id": stream_id,
         "bot_id": bot_id,

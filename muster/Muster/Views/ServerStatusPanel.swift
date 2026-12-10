@@ -459,10 +459,12 @@ struct ServerStatusPanel: View {
     }
 
     private func servicesSection(_ reading: ServerStatusReading) -> some View {
-        let failed = (reading.failedUnits ?? []).filter { matchesSearch($0.unit, $0.scope, $0.detailText()) }
+        let failed = (reading.failedUnits ?? []).filter {
+            matchesSearch($0.unit, OpsNames.menuUnitTitle($0.unit), $0.scope, $0.detailText())
+        }
         let services = reading.services.filter { service in
             (!problemsOnly || service.state != .passed)
-                && matchesSearch(service.unit, service.scope, service.description)
+                && matchesSearch(service.unit, OpsNames.menuUnitTitle(service.unit), service.scope, service.description)
         }
         return VStack(alignment: .leading, spacing: 8) {
             collapsibleSectionHeader("units", "Fleet Units", reading.servicesState, unitsDetail(reading))
@@ -535,14 +537,23 @@ struct ServerStatusPanel: View {
     }
 
     private func serviceRow(_ service: ServerService) -> some View {
-        HStack(spacing: 8) {
+        let friendly = OpsNames.menuUnitTitle(service.unit)
+        return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
-                    Text(service.unit)
-                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(service.unit)
+                    if friendly != service.unit {
+                        Text(friendly)
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .help(service.unit)
+                    } else {
+                        Text(service.unit)
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(service.unit)
+                    }
                     Text(service.validScope ?? "Scope Unknown")
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
@@ -551,6 +562,13 @@ struct ServerStatusPanel: View {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
                         .background(Color.secondary.opacity(0.12), in: Capsule())
+                }
+                if friendly != service.unit {
+                    Text(service.unit)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
                 if let description = service.description, !description.isEmpty {
                     Text(description)
@@ -587,6 +605,9 @@ struct ServerStatusPanel: View {
             FleetToolsStateBadge(state: service.state, width: 92)
         }
         .padding(.vertical, 2)
+        .contextMenu {
+            Button("Copy Unit Name") { MusterClipboard.copy(service.unit) }
+        }
     }
 
     private func unitActionButton(_ choice: ScopedServerUnitAction, stopConsequence: String? = nil) -> some View {

@@ -350,4 +350,51 @@ final class OperatorTestWakeRowTests: XCTestCase {
         XCTAssertNil(bySeat["CODEX"] ?? nil)
         XCTAssertNil(bySeat["AG"] ?? nil)
     }
+
+    func test_router_seat_lines_include_mac_route_and_24h_outcomes() throws {
+        let routerJSON = """
+        {
+          "schema": 1,
+          "instance": "server",
+          "healthy": true,
+          "truncated": false,
+          "seats": [
+            {
+              "seat": "CLAUDE",
+              "installed": true,
+              "healthy": true,
+              "delivery": true,
+              "registry_configured": true,
+              "mac_route": "configured",
+              "reason": "ready"
+            }
+          ]
+        }
+        """
+        let statusJSON = """
+        {
+          "schema": 1,
+          "instance": "server",
+          "generated_at": "\(at(10))",
+          "status_updated": "\(at(10))",
+          "listener": { "status": "ok", "paused": false },
+          "seats": [
+            {
+              "seat": "CLAUDE",
+              "session_count": 1,
+              "wake_outcomes_24h": { "delivered": 8, "undelivered": 1, "unknown": 0, "awaiting": 0 }
+            }
+          ]
+        }
+        """
+        let doc = try JSONDecoder().decode(OperatorRouterHealthDocument.self, from: Data(routerJSON.utf8))
+        let statusReading = ServerEavesdropperReading(outcome: .planned(OpsPlanOutcome(
+            command: "fleet-ops-ctl", arguments: ["server", "eavesdropper-status", "server", "--plan", "--json"],
+            stdout: statusJSON, stderr: "")))
+        let lines = OperatorPanelPresentation.routerSeatLines(doc, status: statusReading, now: now)
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertEqual(lines[0].macRoute.text, "Configured")
+        XCTAssertEqual(lines[0].outcomes24h.text, "8 ok \u{00B7} 1 fail")
+        XCTAssertEqual(lines[0].outcomes24h.tone, .bad)
+    }
 }

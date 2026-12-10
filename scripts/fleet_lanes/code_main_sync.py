@@ -244,13 +244,19 @@ def ensure_time_for_write(repo: Path, what: str) -> None:
 
 
 def git_full(repo: Path, *args: str, timeout: int = TIMEOUT, extra_env: Mapping[str, str] | None = None) -> tuple[int, str, str]:
+    limit = _git_timeout(timeout)
     try:
         result = subprocess.run([GIT, "-C", str(repo), *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                text=True, errors="replace", timeout=_git_timeout(timeout), check=False,
+                                text=True, errors="replace", timeout=limit, check=False,
                                 # Background reads must not refresh the index; required write locks still apply.
                                 env={**os.environ, **(extra_env or {}), "GIT_OPTIONAL_LOCKS": "0"})
         return result.returncode, result.stdout.strip(), result.stderr
     except subprocess.TimeoutExpired:
+        if limit < timeout:
+            # The sweep's cut ended this call, not git being slow on its own, so the clone is unfinished rather
+            # than failed:  no failure count, alert or problem for it (AFC-957).
+            log(f"stop {repo.name}: the sweep budget ran out during git {args[0] if args else ''}".rstrip())
+            raise SweepOutOfTime() from None
         return 124, "", "timed out"
     except OSError as exc:
         return 127, "", str(exc)

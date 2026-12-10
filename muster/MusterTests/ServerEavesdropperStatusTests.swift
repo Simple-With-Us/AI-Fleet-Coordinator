@@ -968,4 +968,57 @@ final class ServerEavesdropperStoreTests: XCTestCase {
         XCTAssertEqual(store.readsStarted, 2)
         XCTAssertEqual(store.readAt, clock)
     }
+
+    func test_decodes_registry_sweep_schedule_feeds_linear_comments_and_wake_outcomes() throws {
+        let json = """
+        {
+          "schema": 1,
+          "instance": "server",
+          "generated_at": "2026-11-08T20:00:00Z",
+          "status_updated": "2026-11-08T20:00:00Z",
+          "listener": { "status": "ok", "paused": false },
+          "registry_sweep": {
+            "ran_at": "2026-11-08T19:50:00Z",
+            "ok": false,
+            "reason": "platform_feed_failed",
+            "feeds": [
+              { "name": "cursor", "ok": false, "error": "timeout" },
+              { "name": "claude", "ok": true, "agents": 4 }
+            ]
+          },
+          "registry_sweep_schedule": {
+            "interval_minutes": 15,
+            "stale_after_minutes": 30,
+            "next_at": "2026-11-08T20:05:00Z"
+          },
+          "linear_comments": {
+            "state": "stopped",
+            "last_tick": "2026-11-08T19:59:00Z",
+            "created": 5,
+            "updated": 1,
+            "errors": 1,
+            "last_error": "rate_limited"
+          },
+          "seats": [
+            {
+              "seat": "CLAUDE",
+              "session_count": 1,
+              "wake_outcomes_24h": { "delivered": 9, "undelivered": 2, "unknown": 1, "awaiting": 0 }
+            }
+          ]
+        }
+        """
+        guard case .read(let doc) = ServerEavesdropperReading(outcome: outcome(planned(json))) else {
+            return XCTFail("expected read")
+        }
+        XCTAssertEqual(doc.registrySweepSchedule?.intervalMinutes, 15)
+        XCTAssertEqual(doc.registrySweepSchedule?.staleAfterMinutes, 30)
+        XCTAssertEqual(doc.registrySweep?.failingFeeds.map(\.name), ["cursor"])
+        XCTAssertEqual(doc.linearComments?.errors, 1)
+        XCTAssertEqual(doc.linearComments?.lastError, "rate_limited")
+        XCTAssertEqual(doc.wakeOutcomesSummary?.delivered, 9)
+        XCTAssertEqual(doc.wakeOutcomesSummary?.undelivered, 2)
+        XCTAssertEqual(doc.wakeOutcomesSummary?.unknown, 1)
+        XCTAssertEqual(doc.seats.first?.wakeOutcomes?.compactLabel, "9 delivered, 2 undelivered, 1 unknown")
+    }
 }

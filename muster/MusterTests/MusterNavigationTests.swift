@@ -720,4 +720,26 @@ final class MusterNavigationTests: XCTestCase {
             trusted: true, commonCheckedAt: common)
         XCTAssertEqual(counts.stale, 1)
     }
+
+    func test_sidebar_mac_agents_attention_badge_handles_missing_drift_and_clean() {
+        let now = FleetTime.parse("2026-11-04T20:45:30Z")!
+        XCTAssertEqual(SidebarBadges.macAgents(nil, now: now)?.badge, "?")
+
+        let cleanJSON = """
+        {"schemaVersion":1,"tool":"fleet-mac-services","generatedAt":"2026-11-04T20:45:00Z","host":"mac",
+         "agents":[{"label":"com.example.clean-agent","plistInRepo":true,"installed":true,"loaded":true,"pid":101,"lastExitStatus":0,"controllable":true}]}
+        """
+        let clean = MacServicesReportReader.parse(Data(cleanJSON.utf8), path: "/tmp/mac-services.json", now: now)
+        XCTAssertNil(SidebarBadges.macAgents(clean, now: now))
+
+        let driftedJSON = """
+        {"schemaVersion":1,"tool":"fleet-mac-services","generatedAt":"2026-11-04T20:45:00Z","host":"mac",
+         "agents":[
+           {"label":"com.example.drifted-agent","plistInRepo":true,"installed":true,"loaded":false,"lastExitStatus":1,"controllable":true},
+           {"label":"com.example.unread-agent","plistInRepo":true,"installed":true,"loaded":false,"error":"timeout","controllable":true}
+         ]}
+        """
+        let drifted = MacServicesReportReader.parse(Data(driftedJSON.utf8), path: "/tmp/mac-services.json", now: now)
+        XCTAssertEqual(SidebarBadges.macAgents(drifted, now: now)?.badge, "1+")
+    }
 }

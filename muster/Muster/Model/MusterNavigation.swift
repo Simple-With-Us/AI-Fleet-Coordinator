@@ -412,8 +412,8 @@ enum PlaceHealthWords {
 
 // MARK: - The sidebar's badges
 
-/// The compact badge and what it counts, shared by the sidebar and Quick Open.
-struct PanelAttention {
+/// The compact badge and what it counts, shared by the sidebar, Overview, and Quick Open.
+struct PanelAttention: Equatable {
     let badge: String
     let words: String
 }
@@ -459,6 +459,23 @@ enum SidebarBadges {
         let things = count == 1 ? "1 service needs attention" : "\(count) services need attention"
         let ending = unread ? ", and some could not be read." : "."
         return "\(things) (failed, could not be read, or started and given up on)\(ending)"
+    }
+
+    /// The Background Agents row's badge, shared by Overview, the sidebar and Quick Open.
+    static func macAgents(_ reading: MacServicesReading?, now: Date) -> PanelAttention? {
+        guard let current = reading?.aged(at: now), current.isCurrent, current.problem == nil else {
+            return PanelAttention(badge: "?", words: "The Mac's background agent report is unavailable or out of date.")
+        }
+        let count = current.agents.filter { $0.state == .drift }.count
+        let incomplete = current.unreadCount > 0 || current.agents.isEmpty
+        guard count > 0 else {
+            return incomplete ? PanelAttention(badge: "?", words: "Background agent status is incomplete.") : nil
+        }
+        let words = count == 1 ? "1 agent needs attention" : "\(count) agents need attention"
+        return PanelAttention(
+            badge: incomplete ? "\(count)+" : "\(count)",
+            words: incomplete ? "\(words), and some could not be read." : "\(words)."
+        )
     }
 }
 

@@ -298,11 +298,13 @@ struct OperatorRouterSeat: Decodable, Equatable {
     let healthy: Bool?
     let delivery: Bool?
     let registryConfigured: Bool?
+    let macRoute: String?
     let reason: String?
 
     enum CodingKeys: String, CodingKey {
         case seat, installed, healthy, delivery, reason
         case registryConfigured = "registry_configured"
+        case macRoute = "mac_route"
     }
 
     init(from decoder: Decoder) throws {
@@ -316,16 +318,18 @@ struct OperatorRouterSeat: Decodable, Equatable {
         healthy = container.optionalField(Bool.self, .healthy)
         delivery = container.optionalField(Bool.self, .delivery)
         registryConfigured = container.optionalField(Bool.self, .registryConfigured)
+        macRoute = container.optionalText(.macRoute, limit: 24)
         reason = container.optionalText(.reason, limit: 48)
     }
 
     init(seat: String, installed: Bool? = nil, healthy: Bool? = nil, delivery: Bool? = nil,
-         registryConfigured: Bool? = nil, reason: String? = nil) {
+         registryConfigured: Bool? = nil, macRoute: String? = nil, reason: String? = nil) {
         self.seat = seat
         self.installed = installed
         self.healthy = healthy
         self.delivery = delivery
         self.registryConfigured = registryConfigured
+        self.macRoute = macRoute
         self.reason = reason
     }
 }
@@ -390,6 +394,8 @@ struct OperatorRouterHealthReader {
 @MainActor
 final class OperatorRouterHealthStore: ObservableObject {
     static let shared = OperatorRouterHealthStore()
+    static var testingShared: OperatorRouterHealthStore?
+    static var active: OperatorRouterHealthStore { testingShared ?? shared }
 
     typealias Read = @Sendable () async -> OperatorReading<OperatorRouterHealthDocument>
 
@@ -546,6 +552,16 @@ struct OperatorRouterSeatLine: Equatable, Identifiable {
     let installed: OperatorCell
     let delivery: OperatorCell
     let health: OperatorCell
+    var macRoute: OperatorCell = OperatorCell(
+        text: OperatorPanelText.none,
+        tone: .neutral,
+        help: "Whether the router has a Mac SSH route for this seat was not reported."
+    )
+    var outcomes24h: OperatorCell = OperatorCell(
+        text: OperatorPanelText.none,
+        tone: .neutral,
+        help: "24-hour wake outcomes were not reported."
+    )
     let reason: String
 }
 
@@ -590,8 +606,10 @@ extension OperatorPanelPresentation {
             if !unhealthy.isEmpty {
                 lines.append("Not healthy: \(unhealthy.map(\.seat).joined(separator: ", ")).")
             }
+            let outcomes = status?.currentStatus(now: now)?.wakeOutcomesSummary
+            let hasOutcomeProblems = (outcomes?.undelivered ?? 0) > 0 || (outcomes?.unknown ?? 0) > 0
             let tone: OperatorTone
-            if document.healthy == false || !unhealthy.isEmpty || !deliveryOff.isEmpty {
+            if document.healthy == false || !unhealthy.isEmpty || !deliveryOff.isEmpty || hasOutcomeProblems {
                 tone = .warning
             } else if document.healthy == true {
                 tone = .good
@@ -609,8 +627,13 @@ extension OperatorPanelPresentation {
     }
 
     /// One line per seat the router serves, in the router's order.
-    static func routerSeatLines(_ document: OperatorRouterHealthDocument) -> [OperatorRouterSeatLine] {
-        document.seats.map { seat in
+    static func routerSeatLines(
+        _ document: OperatorRouterHealthDocument,
+        status: ServerEavesdropperReading? = nil,
+        now: Date = Date()
+    ) -> [OperatorRouterSeatLine] {
+        let current = status?.currentStatus(now: now)
+        return document.seats.map { seat in
             let installed: OperatorCell
             switch seat.installed {
             case true?: installed = OperatorCell(text: "On the router", tone: .neutral, help: "The router serves this seat.")
@@ -629,8 +652,50 @@ extension OperatorPanelPresentation {
             case false?: health = OperatorCell(text: "Not healthy", tone: .warning, help: "The router says this seat is not healthy.")
             case nil: health = OperatorCell(text: "Not reported", tone: .neutral, help: "The router did not say.")
             }
+            let macRoute: OperatorCell
+            switch seat.macRoute {
+            case "configured"?:
+                macRoute = OperatorCell(text: "Configured", tone: .good, help: "The router has an SSH destination for Mac wakes for this seat.")
+            case "no-ssh-destination"?:
+                macRoute = OperatorCell(text: "No SSH route", tone: .warning, help: "The router has no SSH destination for Mac wakes for this seat.")
+            case let other?:
+                macRoute = OperatorCell(text: OperatorPanelText.humanized(other), tone: .neutral, help: "The router's Mac route token is \(other).")
+            case nil:
+                macRoute = OperatorCell(text: OperatorPanelText.none, tone: .neutral, help: "No Mac SSH route applies or was reported for this seat.")
+            }
+            let outcomes24h: OperatorCell
+            if let outcomes = current?.seat(named: seat.seat)?.wakeOutcomes, let label = outcomes.compactLabel {
+                var shortParts: [String] = []
+                if let d = outcomes.delivered, d > 0 { shortParts.append("\(d) ok") }
+                if let u = outcomes.undelivered, u > 0 { shortParts.append("\(u) fail") }
+                if let k = outcomes.unknown, k > 0 { shortParts.append("\(k) unk") }
+                if let w = outcomes.awaiting, w > 0 { shortParts.append("\(w) wait") }
+                let text = shortParts.isEmpty ? "0" : shortParts.joined(separator: " · ")
+                let outcomeTone: OperatorTone
+                if (outcomes.undelivered ?? 0) > 0 {
+                    outcomeTone = .bad
+                } else if (outcomes.unknown ?? 0) > 0 {
+                    outcomeTone = .warning
+                } else if (outcomes.delivered ?? 0) > 0 {
+                    outcomeTone = .good
+                } else {
+                    outcomeTone = .neutral
+                }
+                outcomes24h = OperatorCell(
+                    text: text,
+                    tone: outcomeTone,
+                    help: "24-hour wake outcomes for \(seat.seat): \(label)."
+                )
+            } else {
+                outcomes24h = OperatorCell(
+                    text: OperatorPanelText.none,
+                    tone: .neutral,
+                    help: "24-hour wake outcomes were not reported in a current Eavesdropper status."
+                )
+            }
             return OperatorRouterSeatLine(
                 seat: seat.seat, installed: installed, delivery: delivery, health: health,
+                macRoute: macRoute, outcomes24h: outcomes24h,
                 reason: seat.reason.map(OperatorPanelText.humanized) ?? OperatorPanelText.none
             )
         }

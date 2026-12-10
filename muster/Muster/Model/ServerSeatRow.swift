@@ -97,6 +97,9 @@ struct ServerSeatRowPresentation: Equatable {
             if let readAt { help += ", read at \(EavesdropperStatusText.whenText(readAt, now: now))" }
             help += "."
             help += gap + "Wakes in the last day: \(facts.wakesLastDayText)."
+            if let outcomes = facts.wakeOutcomes?.compactLabel {
+                help += gap + "Wake outcomes (24h): \(outcomes)."
+            }
             help += gap + "Held back: \(facts.heldBackText)."
             help += gap + "Jobs: \(facts.jobsText)."
             help += gap + "Session letters: \(facts.letterState.label)."
