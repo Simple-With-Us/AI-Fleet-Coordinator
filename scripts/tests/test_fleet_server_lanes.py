@@ -3,20 +3,20 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import importlib.util
 import json
 import os
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from datetime import UTC, datetime
+from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-import fleet_server_lanes as fsl  # noqa: E402
+import fleet_server_lanes as fsl
 
 
 def _load_doctor():
@@ -44,7 +44,7 @@ class FakeRunner:
                 out += self.dirty
             return 0, out
         if "log -1 --format=%ct" in joined:
-            ts = int(datetime(2026, 12, 10, 12, 0, 0, tzinfo=timezone.utc).timestamp()) - int(self.age)
+            ts = int(datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC).timestamp()) - int(self.age)
             return 0, str(ts) + "\n"
         return 1, "unexpected git command"
 
@@ -77,7 +77,7 @@ class ServerLanesCollectorTests(unittest.TestCase):
             lane_dir.mkdir(parents=True)
             (lane_dir / ".git").mkdir()
 
-            now = datetime(2026, 12, 10, 12, 0, 0, tzinfo=timezone.utc)
+            now = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
             doc = fsl.collect_server_lanes(
                 lanes_root=root / "lanes",
                 registry_path=reg,
@@ -99,7 +99,7 @@ class ServerLanesCollectorTests(unittest.TestCase):
     def test_missing_lanes_root_is_unknown_and_missing_registry_is_unknown(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            now = datetime(2026, 12, 10, 12, 0, 0, tzinfo=timezone.utc)
+            now = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
             missing_reg = fsl.collect_server_lanes(
                 lanes_root=root / "lanes",
                 registry_path=root / "missing.json",
@@ -128,7 +128,7 @@ class ServerLanesCollectorTests(unittest.TestCase):
                 lane_dir.mkdir(parents=True)
                 (lane_dir / ".git").mkdir()
 
-            now = datetime(2026, 12, 10, 12, 0, 0, tzinfo=timezone.utc)
+            now = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
             doc = fsl.collect_server_lanes(
                 lanes_root=root / "lanes",
                 registry_path=reg,
@@ -149,9 +149,7 @@ class ServerLanesCollectorTests(unittest.TestCase):
                 max_bytes=900,
             )
             self.assertTrue(small_doc["truncated"])
-            self.assertLessEqual(
-                len(json.dumps(small_doc, indent=2).encode("utf-8")), 900
-            )
+            self.assertLessEqual(len(json.dumps(small_doc, indent=2).encode("utf-8")), 900)
 
     def test_write_report_is_0600_and_refuses_symlink_parent(self):
         with tempfile.TemporaryDirectory() as tmp:

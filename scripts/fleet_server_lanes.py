@@ -17,21 +17,20 @@ Privacy and size bounds:
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, is_dataclass
-from datetime import datetime, timezone
 import errno
 import json
 import os
-from pathlib import Path
 import secrets
 import sys
-from typing import Callable
+from dataclasses import asdict, is_dataclass
+from datetime import UTC, datetime
+from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from fleet_view import collectors  # noqa: E402
+from fleet_view import collectors
 
 TOOL = "fleet-server-lanes"
 SCHEMA_VERSION = 1
@@ -97,7 +96,7 @@ def collect_server_lanes(
     max_bytes: int = MAX_REPORT_BYTES,
 ) -> dict:
     """Collect server task lanes in a privacy-preserving, bounded envelope."""
-    current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    current = (now or datetime.now(UTC)).astimezone(UTC)
     generated_at = current.strftime("%Y-%m-%dT%H:%M:%SZ")
     root = lanes_root or default_lanes_root(home)
     reg_path = registry_path or default_registry_path(code_root)
