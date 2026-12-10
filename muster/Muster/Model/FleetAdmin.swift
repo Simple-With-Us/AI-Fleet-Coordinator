@@ -77,6 +77,9 @@ private enum ServerStatusRead {
     case answered(ControlStatus)
     /// It did not answer.
     case noAnswer
+    /// It failed with this control error.  `.unavailable` and `.foreignService`
+    /// confirm the server is gone or is not the server;  the rest are transient.
+    case failed(ControlAPIError)
     /// The read was called off,  which says nothing about the server.
     case calledOff
 }
@@ -352,11 +355,15 @@ final class FleetAdmin: ObservableObject {
             reading = readsInFlight > 0
         }
         let generation = sequencer.begin()
+        // The VM lists are shared with `refreshBotFleetVms`:  remember the VM
+        // generation as this read starts, so a VM refresh or action that begins
+        // while this read is in flight keeps ownership of them.
+        let vmGenerationAtReadStart = vmSequencer.currentGeneration()
         let statusRead = await readServerAPI()
         let apiAvailable: Bool
         switch statusRead {
         case .answered: apiAvailable = true
-        case .noAnswer: apiAvailable = false
+        case .noAnswer, .failed: apiAvailable = false
         case .calledOff: apiAvailable = self.apiAvailable
         }
         let control = self.control
@@ -382,15 +389,25 @@ final class FleetAdmin: ObservableObject {
         switch statusRead {
         case .answered(let status):
             blockingWorkSummary = status.blockingWorkSummary
-            botfleetLocalVms = status.localVms
-            botfleetRemoteVms = status.remoteVms ?? []
-        case .noAnswer:
-            // A missed answer is not proof the server is gone:  this read waits only
-            // `statusTimeout` (3s) while the status route is documented as slow under
-            // load, so a slow server would otherwise lose both VM groups and their
-            // controls.  The VM lists are left as they stand here;  only
-            // `refreshBotFleetVms` clears them, and only on a confirmed unavailable
-            // or foreign service answer.
+            // Only write the VM lists if no VM refresh or action began after
+            // this read started;  a fresher VM read owns them now.
+            if vmSequencer.isCurrent(vmGenerationAtReadStart) {
+                botfleetLocalVms = status.localVms
+                botfleetRemoteVms = status.remoteVms ?? []
+            }
+        case .failed(let error) where error == .unavailable || error == .foreignService:
+            // The server is confirmed gone, or what answers is not the server:
+            // the VM groups and their controls go with it, as in
+            // `refreshBotFleetVms`.
+            blockingWorkSummary = nil
+            botfleetLocalVms = []
+            botfleetRemoteVms = []
+        case .noAnswer, .failed:
+            // A missed or transiently failed answer is not proof the server is
+            // gone:  this read waits only `statusTimeout` (3s) while the status
+            // route is documented as slow under load, so a slow server would
+            // otherwise lose both VM groups and their controls.  The VM lists
+            // are left as they stand here.
             blockingWorkSummary = nil
         case .calledOff: break
         }
@@ -410,6 +427,10 @@ final class FleetAdmin: ObservableObject {
             // A read that was called off says nothing about the server, so the
             // last answer stands.
             return .calledOff
+        } catch let error as ControlAPIError {
+            // The kind matters:  `.unavailable` and `.foreignService` confirm
+            // the server is gone, while the rest are transient.
+            return .failed(error)
         } catch {
             return .noAnswer
         }
@@ -808,7 +829,7 @@ final class FleetAdmin: ObservableObject {
                 return "\(body)\n\nChecked just now:  \(work) in flight."
             }
             return "\(body)\n\nChecked just now:  nothing is in flight."
-        case .noAnswer, .calledOff:
+        case .noAnswer, .calledOff, .failed:
             return "\(body)\n\nCould not check what is in flight."
         }
     }
