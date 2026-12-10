@@ -232,13 +232,17 @@ class IneligibleRepicks(_RouterBase):
         }
         entry["rejected_targets"] = [binding]
         self.assertTrue(WR._loadable(entry, "w-1"))
+        # A code is checked by its shape only (AFC-977):  a platform's own, or one it has since
+        # dropped, still loads, and the replay never reads a platform's list.
+        entry["rejected_targets"] = [{**binding, "code": "unknown-refusal"}]
+        self.assertTrue(WR._loadable(entry, "w-1"))
 
         for bad in (
             {**binding, "host": ["server"]},
             {**binding, "session_id": "-option"},
             {**binding, "letter": "AAA"},
             {**binding, "generation": True},
-            {**binding, "code": "unknown-refusal"},
+            {**binding, "code": "Not A Code"},
             {**binding, "extra": "field"},
         ):
             with self.subTest(bad=bad):
