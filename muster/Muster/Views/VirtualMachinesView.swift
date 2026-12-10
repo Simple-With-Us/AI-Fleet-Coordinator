@@ -30,6 +30,7 @@ struct VirtualMachinesView: View {
     @State private var readAt: Date?
     /// When the Mac last woke,  so a read from before the sleep is not shown as current.
     @State private var wokeAt: Date?
+    @State private var pendingStopTarget: (isRemote: Bool, title: String)?
 
     var body: some View {
         ScrollView {
@@ -88,6 +89,38 @@ struct VirtualMachinesView: View {
         .rereadsOnTickAndWake(onWake: { wokeAt = Date() }) {
             await load()
         }
+        .confirmationDialog(
+            "Stop \(pendingStopTarget?.title ?? "VMs")?",
+            isPresented: Binding(
+                get: { pendingStopTarget != nil },
+                set: { if !$0 { pendingStopTarget = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Stop", role: .destructive) {
+                guard let target = pendingStopTarget else { return }
+                pendingStopTarget = nil
+                Task {
+                    if target.isRemote {
+                        await admin.stopRemoteVMs()
+                    } else {
+                        await admin.stopLocalVMs()
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                pendingStopTarget = nil
+            }
+        } message: {
+            Text(vmStopConfirmationMessage)
+        }
+    }
+
+    private var vmStopConfirmationMessage: String {
+        if let blocking = admin.blockingWorkSummary, !blocking.isEmpty {
+            return "Active work in flight: \(blocking).\u{00A0} Stopping will terminate running sessions on the VM."
+        }
+        return "Any running bot sessions on this VM will stop.\u{00A0} Continue?"
     }
 
     private func serverBotFleetVmCard(_ vm: BotFleetVmStatus) -> some View {
@@ -133,7 +166,7 @@ struct VirtualMachinesView: View {
 
     private func botfleetControlVmGroup(title: String, vms: [LocalVM], isRemote: Bool) -> some View {
         let shared = vms.first { $0.key == "shared" } ?? vms.first
-        let anyRunning = vms.contains(\.running)
+        let anyRunning = vms.contains(where: \.running)
         let canStart = shared?.canStart == true
         let canRestart = shared?.canRestart == true
         return VStack(alignment: .leading, spacing: 10) {
@@ -164,14 +197,8 @@ struct VirtualMachinesView: View {
                     }
                 }
                 .disabled(!canRestart || admin.vmControlBusy)
-                Button("Stop", role: .destructive) {
-                    Task {
-                        if isRemote {
-                            await admin.stopRemoteVMs()
-                        } else {
-                            await admin.stopLocalVMs()
-                        }
-                    }
+                Button("Stop…", role: .destructive) {
+                    pendingStopTarget = (isRemote: isRemote, title: title)
                 }
                 .disabled(!anyRunning || admin.vmControlBusy)
             }
