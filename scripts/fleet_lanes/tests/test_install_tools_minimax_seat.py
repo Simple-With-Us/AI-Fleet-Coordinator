@@ -15,6 +15,7 @@ from pathlib import Path
 from fleet_lanes.install_tools import (
     PLATFORMS,
     Paths,
+    hook_command_executable,
     minimax_hook_command,
     render_minimax_hooks,
     seat_prefix,
@@ -56,6 +57,28 @@ class MiniMaxSeatCommandTests(unittest.TestCase):
 
     def test_the_prefix_names_a_seat_the_registry_knows(self):
         self.assertIsNotNone(registry().seat_by_name(SEAT))
+
+
+class HookCommandExecutableTests(unittest.TestCase):
+    """The verifier must find the hook past the seat prefix, or it refuses the install."""
+
+    def test_a_prefixed_command_names_the_hook(self):
+        hook = "/apps/lane-tools/minimax-guard-hook"
+        command = '%s %s' % (seat_prefix(SEAT), hook)
+        self.assertEqual(hook_command_executable(command), hook)
+
+    def test_a_plain_command_names_its_executable(self):
+        self.assertEqual(
+            hook_command_executable("/apps/lane-tools/minimax-guard-hook --format claude"),
+            "/apps/lane-tools/minimax-guard-hook",
+        )
+
+    def test_a_command_with_no_executable_names_nothing(self):
+        self.assertEqual(hook_command_executable(""), "")
+
+    def test_an_env_prefix_without_an_assignment_names_the_hook(self):
+        hook = "/apps/lane-tools/minimax-guard-hook"
+        self.assertEqual(hook_command_executable("env %s" % hook), hook)
 
 
 class SeatPrefixExpansionTests(unittest.TestCase):

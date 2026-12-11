@@ -7703,6 +7703,25 @@ def _runnable_by(path: str, uid: int, gids: set[int]) -> str | None:
     return None
 
 
+def hook_command_executable(command: str) -> str:
+    """The executable a hook command runs, past an `env NAME=VALUE` prefix.
+
+    A platform whose runtime cannot hand the seat to the hook process writes the seat into the
+    command itself (install_tools.seat_prefix), so the first word of such a command is `env` and
+    not the hook.  Returns an empty string when the command names no executable.
+    """
+    try:
+        argv = shlex.split(command)
+    except ValueError:
+        return ""
+    if argv and os.path.basename(argv[0]) == "env":
+        rest = argv[1:]
+        while rest and "=" in rest[0] and not rest[0].startswith("-"):
+            rest = rest[1:]
+        argv = rest
+    return argv[0] if argv else ""
+
+
 def hook_home_problem(executable: str, home: str) -> str | None:
     """None when the user who owns `home` can run the hook at `executable`, else why not.
 
@@ -8299,19 +8318,18 @@ def verify_minimax(
         )
         return out
     out.append(Check(t, "hook command", "PASS", cmd))
-    try:
-        argv = shlex.split(cmd)
-    except ValueError:
-        argv = []
+    executable = hook_command_executable(cmd)
     home_problem = (
-        hook_home_problem(argv[0], paths.home) if argv else f"{cmd!r} is not a parseable command"
+        hook_home_problem(executable, paths.home)
+        if executable
+        else f"{cmd!r} is not a parseable command"
     )
     out.append(
         Check(
             t,
             "hook runnable by home owner",
             "FAIL" if home_problem else "PASS",
-            home_problem or f"the owner of {paths.home} can run {argv[0]}",
+            home_problem or f"the owner of {paths.home} can run {executable}",
         )
     )
     out.extend(
