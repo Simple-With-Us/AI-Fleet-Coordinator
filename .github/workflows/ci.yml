@@ -627,6 +627,13 @@ jobs:
       run: |
         python3 scripts/test_grok_idle_unload.py
         python3 scripts/test_mac_process_watch_shellular.py
+        python3 scripts/test_mac_process_watch_orphan.py
+        # AFC-970:  the orphan report must not be written on every pass.  Kody's
+        # finding on PR #2985:  the summary became the log's tail, the hourly
+        # heartbeat dedupe never matched its own line again, and the log grew
+        # one line per pass.  Portable bash, so it belongs here and not only in
+        # the macOS-only Mac scripts job.
+        bash scripts/test-mac-process-watch-orphan-log.sh
     # Simulator idle reaper and the Claude turn-end hook:  fake device.plist files and a
     # temp state dir;  xcrun, simctl and pgrep are patched, so nothing is booted or shut down.
     - name: Simulator idle reaper tests
