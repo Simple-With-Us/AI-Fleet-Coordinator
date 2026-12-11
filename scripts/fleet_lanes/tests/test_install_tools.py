@@ -574,9 +574,9 @@ class PathsTests(unittest.TestCase):
         """The sanctioned server layout keeps `~/apps` a symlink into the volume.
 
         The writer and the checker must then agree about one directory, so the root
-        resolves through its real path.  Without this the writer spells the root
-        `/home/jay/apps` while the mover, which names the volume, spells it
-        `/mnt/fleet-extra/apps`, and no apply can settle the row.  See AFC-985.
+        resolves through its real path.  Without this the writer spells the root as the
+        path under the home while the mover, which names the volume, spells it as the
+        path on the volume, and no apply can settle the row.  See AFC-985.
         """
         with tempfile.TemporaryDirectory() as home:
             with tempfile.TemporaryDirectory() as volume:

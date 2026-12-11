@@ -713,10 +713,10 @@ def _host_apps_root(home: str, env: dict[str, str]) -> str:
 
     The chosen root is resolved through its real path, because the sanctioned server layout
     keeps the home's `apps` as a symlink into the volume.  Without that step the writer here
-    spells the root `/home/jay/apps` while the mover, which names the volume, spells it
-    `/mnt/fleet-extra/apps`, and a writer and a checker then disagree about one directory and
-    no apply can settle the row.  On a host whose `apps` is a real directory, `realpath` is a
-    no-op and nothing changes.  See AFC-985.
+    spells the root as the path under the home while the mover, which names the volume,
+    spells it as the path on the volume, and a writer and a checker then disagree about one
+    directory and no apply can settle the row.  On a host whose `apps` is a real directory,
+    `realpath` is a no-op and nothing changes.  See AFC-985.
     """
     configured = (env.get("FLEET_APPS_ROOT") or "").strip()
     if configured:
