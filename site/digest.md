@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-11 05:05 CST · timezone America/Chicago_
+_Generated 2026-12-11 09:50 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-11
 
-*25 PRs merged · 11 issues opened · 13 issues closed*
+*33 PRs merged · 36 issues opened · 23 issues closed*
 
 ### Merged PRs
 
@@ -22,9 +22,13 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `MiniMax` [#2978](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2978): AFC-987: name the endpoint source in the Coolify deploy step _(by jaywedgeworth22)_
 - **AFC** `MiniMax` [#2979](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2979): Resolve the apps root through its real path _(by jaywedgeworth22)_
 - **AFC** [#2981](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2981): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `MiniMax` [#2982](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2982): AFC-990: Fence A Stale Document Base And Fix The Recall-Tunnel Supervisor's Working Directory _(by jaywedgeworth22)_
+- **AFC** `MiniMax` [#2983](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2983): Port the Linear document shrink fence to the board CLI _(by jaywedgeworth22)_
+- **AFC** [#2984](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2984): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2407](https://github.com/Simple-With-Us/BotFleet/pull/2407): The release scope is the Mac composition scope _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2408](https://github.com/Simple-With-Us/BotFleet/pull/2408): BF-2770: Add A Chat Text Size Setting To The Web And Electron Renderer _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2409](https://github.com/Simple-With-Us/BotFleet/pull/2409): BF-2770: Add The Chat Text Size Setting To The iPhone App _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2410](https://github.com/Simple-With-Us/BotFleet/pull/2410): BF-2783: Honor The System Legibility Weight In The Scaled Chat Text Paths _(by jaywedgeworth22)_
 - **C** `MiniMax` [#424](https://github.com/Simple-With-Us/Clutch/pull/424): Every glyph only control reaches the tap target floor _(by jaywedgeworth22)_
 - **C** `MiniMax` [#425](https://github.com/Simple-With-Us/Clutch/pull/425): The Mac fixture test reads the words of a bubble _(by jaywedgeworth22)_
 - **C** `MiniMax` [#427](https://github.com/Simple-With-Us/Clutch/pull/427): A draft attachment can be opened on the phone _(by jaywedgeworth22)_
@@ -38,17 +42,28 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `MiniMax` [#435](https://github.com/Simple-With-Us/Clutch/pull/435): I1: every fixed font size becomes a type role _(by jaywedgeworth22)_
 - **C** `MiniMax` [#437](https://github.com/Simple-With-Us/Clutch/pull/437): The project usage assertion waits for the number _(by jaywedgeworth22)_
 - **C** `MiniMax` [#438](https://github.com/Simple-With-Us/Clutch/pull/438): A4: the host tab is a status screen _(by jaywedgeworth22)_
+- **C** `MiniMax` [#439](https://github.com/Simple-With-Us/Clutch/pull/439): J8: one empty state and one section header _(by jaywedgeworth22)_
+- **HH** `MiniMax` [#469](https://github.com/Simple-With-Us/HogHunter/pull/469): HH-278: Make The Activity Focus Priority Change Reversible _(by jaywedgeworth22)_
+- **HH** `Muse Code` [#473](https://github.com/Simple-With-Us/HogHunter/pull/473): Sweep seat-staged DerivedData and count sparse files by allocated bytes _(by jaywedgeworth22)_
 - **UM** `MiniMax` [#2153](https://github.com/Simple-With-Us/Usage-Monitor/pull/2153): UM-1693: move the seat-token scan into the read-only aggregate child _(by jaywedgeworth22)_
 - **UM** `MiniMax` `Cursor` [#2154](https://github.com/Simple-With-Us/Usage-Monitor/pull/2154): UM-1694: accept the — Admin response shape the API publishes now _(by jaywedgeworth22)_
+- **UM** `MiniMax` [#2155](https://github.com/Simple-With-Us/Usage-Monitor/pull/2155): Read the Socratic Trade Infisical scope again and name failed mappings _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **AFC** `MiniMax` [AFC-965](https://linear.app/simple-with-us/issue/AFC-965/the-macs-checkout-mover-runs-a-stale-copy-of-code-main-syncpy-so-a-fix): The Mac's checkout mover runs a stale copy of code_main_sync.py, so a fix to it never reaches the Mac
+- **AFC** `MiniMax` [AFC-970](https://linear.app/simple-with-us/issue/AFC-970/the-mac-is-saturated-at-load-463-with-224-runnable-processes-and-its): The Mac is saturated at load 463 with 224 runnable processes, and its collectors cannot spend their delivery budget
 - **AFC** `Claude` [AFC-978](https://linear.app/simple-with-us/issue/AFC-978/fleet-skills-and-instruction-files-bring-current-with-policy-merge): skills and instruction files: bring current with policy, merge duplicates, retire dead seat packs
 - **AFC** `MiniMax` [AFC-985](https://linear.app/simple-with-us/issue/AFC-985/mm-ll10m-afc-fleet-lanesinstall-tools-host-apps-root-must-resolve-the): fleet_lanes.install_tools._host_apps_root must resolve the apps root through its real path, or a writer and a checker can disagree on one directory's spelling
 - **AFC** `MiniMax` [AFC-987](https://linear.app/simple-with-us/issue/AFC-987/the-coolify-deploy-step-tells-the-operator-to-keep-defaults-the): The Coolify deploy step tells the operator to keep defaults the compose file no longer carries
+- **AFC** `MiniMax` [AFC-990](https://linear.app/simple-with-us/issue/AFC-990/mm-xx8m-afc-the-linear-document-write-path-fences-only-a-shorter-body): The Linear document write path fences only a shorter body, and the recall-tunnel supervisor inherits the caller's working directory
+- **AFC** `MiniMax` [AFC-991](https://linear.app/simple-with-us/issue/AFC-991/mm-ss9m-afc-port-the-linear-document-shrink-fence-to-the-board-cli): Port the Linear document shrink fence to the board CLI
+- **AFC** `MiniMax` [AFC-992](https://linear.app/simple-with-us/issue/AFC-992/register-the-missing-fleet-reference-row-for-operator-linear-token): Register the missing Fleet Reference row for operator-linear-token-refresh-ro
+- **BF** `MiniMax` [BF-2783](https://linear.app/simple-with-us/issue/BF-2783/iphone-chat-text-size-honor-the-system-legibility-weight-in-the-scaled): iPhone Chat Text Size: Honor The System Legibility Weight In The Scaled Paths
 - **C** `MiniMax` [C-162](https://linear.app/simple-with-us/issue/C-162/i4-voiceover-names-the-speaker-in-a-bubble-and-the-status-in-the-host): I4: VoiceOver names the speaker in a bubble and the status in the host picker
 - **C** `MiniMax` [C-164](https://linear.app/simple-with-us/issue/C-164/g4-one-error-banner-for-every-failure-surface): G4: one error banner for every failure surface
 - **C** `Muse Assist` `MiniMax` [C-170](https://linear.app/simple-with-us/issue/C-170/the-muse-location-scan-test-needs-a-timeout-budget-that-survives-a): The — location scan test needs a timeout budget that survives a loaded machine
+- **C** `MiniMax` [C-172](https://linear.app/simple-with-us/issue/C-172/l2-golden-image-tests-for-the-token-layer): L2: golden-image tests for the token layer
 - **C** `MiniMax` [C-179](https://linear.app/simple-with-us/issue/C-179/the-glyph-only-controls-from-g4-and-e8-must-reach-the-tap-target-floor): The glyph only controls from G4 and E8 must reach the tap target floor
 - **C** `MiniMax` [C-180](https://linear.app/simple-with-us/issue/C-180/the-mac-fixture-test-cannot-see-the-words-of-a-message-bubble): The Mac fixture test cannot see the words of a message bubble
 - **C** `MiniMax` [C-181](https://linear.app/simple-with-us/issue/C-181/e5-the-phone-opens-an-attachment): E5: the phone opens an attachment
@@ -56,6 +71,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `MiniMax` [C-183](https://linear.app/simple-with-us/issue/C-183/a-check-of-the-thread-only-clears-the-turn-it-can-attribute): A check of the thread only clears the turn it can attribute
 - **UM** `MiniMax` [UM-1693](https://linear.app/simple-with-us/issue/UM-1693/usage-monitors-health-probe-fails-and-the-host-watchdog-restarts-the): Usage Monitor's health probe fails and the host watchdog restarts the app about every 77 minutes
 - **UM** `Cursor` `MiniMax` [UM-1694](https://linear.app/simple-with-us/issue/UM-1694/the-cursor-admin-poller-has-rejected-every-usage-response-since-nov-3): The — Admin poller has rejected every usage response since Nov 3, so — contributes nothing
+- **UM** `MiniMax` [UM-1695](https://linear.app/simple-with-us/issue/UM-1695/infisical-provider-credential-sync-fails-for-25-mappings-on-every-tick): Infisical provider credential sync fails for 25 mappings on every tick, so a rotated key never reaches the app
+- **UM** `MiniMax` `Sentry` [UM-1697](https://linear.app/simple-with-us/issue/UM-1697/the-macs-minimax-sentry-copy-is-16625-events-behind-in-its-durable): The Mac's — copy is 16,625 events behind in its durable outbox
+- **UM** `MiniMax` [UM-1698](https://linear.app/simple-with-us/issue/UM-1698/test-title-probe): test title probe _(Canceled)_
 
 ### Issues opened
 
@@ -63,13 +81,38 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `MiniMax` [AFC-987](https://linear.app/simple-with-us/issue/AFC-987/the-coolify-deploy-step-tells-the-operator-to-keep-defaults-the): The Coolify deploy step tells the operator to keep defaults the compose file no longer carries
 - **AFC** `Antigravity` `MiniMax` [AFC-988](https://linear.app/simple-with-us/issue/AFC-988/owner-rulings-on-wake-routing-one-work-chat-per-topic-an-unmatched): Owner rulings on wake routing: one work chat per topic, an unmatched wake held for review, and the — full: true wording
 - **AFC** `MiniMax` [AFC-989](https://linear.app/simple-with-us/issue/AFC-989/gh-fallback-clutch-branch-push-for-pr-432-the-relay-refuses-a-binary): gh fallback: Clutch branch push for PR #432 (the relay refuses a binary blob)
+- **AFC** `MiniMax` [AFC-990](https://linear.app/simple-with-us/issue/AFC-990/mm-xx8m-afc-the-linear-document-write-path-fences-only-a-shorter-body): The Linear document write path fences only a shorter body, and the recall-tunnel supervisor inherits the caller's working directory
+- **AFC** `MiniMax` [AFC-991](https://linear.app/simple-with-us/issue/AFC-991/mm-ss9m-afc-port-the-linear-document-shrink-fence-to-the-board-cli): Port the Linear document shrink fence to the board CLI
+- **AFC** `MiniMax` [AFC-992](https://linear.app/simple-with-us/issue/AFC-992/register-the-missing-fleet-reference-row-for-operator-linear-token): Register the missing Fleet Reference row for operator-linear-token-refresh-ro
+- **AFC** `MiniMax` [AFC-993](https://linear.app/simple-with-us/issue/AFC-993/replace-machine-identity-paths-simple-with-us): Replace machine-identity paths: Simple-With-Us
+- **AR** `MiniMax` [AR-250](https://linear.app/simple-with-us/issue/AR-250/replace-machine-identity-paths-autorotate): Replace machine-identity paths: Autorotate
+- **BF** `MiniMax` [BF-2783](https://linear.app/simple-with-us/issue/BF-2783/iphone-chat-text-size-honor-the-system-legibility-weight-in-the-scaled): iPhone Chat Text Size: Honor The System Legibility Weight In The Scaled Paths
+- **BF** `MiniMax` [BF-2784](https://linear.app/simple-with-us/issue/BF-2784/keep-unknown-webhook-fields-through-a-load-and-save-round-trip): Keep unknown webhook fields through a load and save round trip
+- **BF** `MiniMax` [BF-2785](https://linear.app/simple-with-us/issue/BF-2785/iphone-chat-text-size-prove-the-three-scaled-surfaces-on-a-hosted): iPhone Chat Text Size: Prove The Three Scaled Surfaces On A Hosted Simulator With Bold Text Off And On
+- **BF** `MiniMax` [BF-2786](https://linear.app/simple-with-us/issue/BF-2786/replace-machine-identity-paths-botfleet): Replace machine-identity paths: BotFleet
 - **C** `MiniMax` [C-179](https://linear.app/simple-with-us/issue/C-179/the-glyph-only-controls-from-g4-and-e8-must-reach-the-tap-target-floor): The glyph only controls from G4 and E8 must reach the tap target floor
 - **C** `MiniMax` [C-180](https://linear.app/simple-with-us/issue/C-180/the-mac-fixture-test-cannot-see-the-words-of-a-message-bubble): The Mac fixture test cannot see the words of a message bubble
 - **C** `MiniMax` [C-181](https://linear.app/simple-with-us/issue/C-181/e5-the-phone-opens-an-attachment): E5: the phone opens an attachment
 - **C** `MiniMax` [C-182](https://linear.app/simple-with-us/issue/C-182/escape-closes-the-projects-sheet-on-the-mac): Escape closes the Projects sheet on the Mac
 - **C** `MiniMax` [C-183](https://linear.app/simple-with-us/issue/C-183/a-check-of-the-thread-only-clears-the-turn-it-can-attribute): A check of the thread only clears the turn it can attribute
 - **C** `MiniMax` [C-184](https://linear.app/simple-with-us/issue/C-184/e5-follow-up-a-pdf-attachment-opens-on-every-page-not-just-the-first): E5 follow-up: a PDF attachment opens on every page, not just the first
+- **C** `MiniMax` [C-185](https://linear.app/simple-with-us/issue/C-185/j5-one-card-one-chip-one-radius): J5: one card, one chip, one radius
+- **C** `MiniMax` [C-186](https://linear.app/simple-with-us/issue/C-186/h4-the-conversation-goes-to-the-phone): H4: the conversation goes to the phone
+- **C** `MiniMax` [C-187](https://linear.app/simple-with-us/issue/C-187/the-infisical-backfill-redirect-case-needs-a-timeout-budget-that): The Infisical backfill redirect case needs a timeout budget that survives a loaded machine
+- **CT** `MiniMax` [CT-2524](https://linear.app/simple-with-us/issue/CT-2524/replace-machine-identity-paths-congresstrade): Replace machine-identity paths: Congress.Trade
+- **CL** `MiniMax` [CL-212](https://linear.app/simple-with-us/issue/CL-212/replace-machine-identity-paths-contactlogo): Replace machine-identity paths: ContactLogo
+- **DD** `MiniMax` [DD-416](https://linear.app/simple-with-us/issue/DD-416/replace-machine-identity-paths-dealdex): Replace machine-identity paths: DealDex
+- **FL** `MiniMax` [FL-93](https://linear.app/simple-with-us/issue/FL-93/replace-machine-identity-paths-fleetlink): Replace machine-identity paths: FleetLink
 - **HH** `MiniMax` [HH-279](https://linear.app/simple-with-us/issue/HH-279/ci-the-ios-build-is-skipped-when-the-unit-test-fails-so-the-screenshot): CI: the iOS build is skipped when the unit test fails, so the screenshot step blames the wrong cause
+- **HH** `MiniMax` [HH-280](https://linear.app/simple-with-us/issue/HH-280/replace-machine-identity-paths-hoghunter): Replace machine-identity paths: HogHunter
+- **PS** `MiniMax` [PS-149](https://linear.app/simple-with-us/issue/PS-149/replace-machine-identity-paths-personal-site): Replace machine-identity paths: Personal-Site
+- **ST** `Instinct` [ST-4736](https://linear.app/simple-with-us/issue/ST-4736/convert-4-mac-devops-scripts-off-the-st-client-machine-identity): Convert 4 Mac dev/ops scripts off the ST_CLIENT machine-identity keychain pair to service tokens
+- **ST** `MiniMax` [ST-4737](https://linear.app/simple-with-us/issue/ST-4737/replace-machine-identity-paths-socratic-trade): Replace machine-identity paths: Socratic-Trade
+- **UM** `MiniMax` [UM-1698](https://linear.app/simple-with-us/issue/UM-1698/test-title-probe): test title probe
+- **UM** `MiniMax` [UM-1699](https://linear.app/simple-with-us/issue/UM-1699/seven-provider-credential-mappings-point-at-secrets-that-exist-in-no): Seven provider credential mappings point at secrets that exist in no scope, and 21 secrets are mapped to nothing
+- **UM** `MiniMax` [UM-1701](https://linear.app/simple-with-us/issue/UM-1701/replace-machine-identity-paths-usage-monitor): Replace machine-identity paths: Usage-Monitor
+- **CC** `MiniMax` [CC-260](https://linear.app/simple-with-us/issue/CC-260/replace-machine-identity-paths-codecaps): Replace machine-identity paths: CodeCaps
+- **CTS** `MiniMax` [CTS-333](https://linear.app/simple-with-us/issue/CTS-333/replace-machine-identity-paths-congress-trading-shared): Replace machine-identity paths: congress-trading-shared
 
 ## 2026-12-10
 
