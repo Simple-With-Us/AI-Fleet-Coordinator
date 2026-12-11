@@ -71,6 +71,7 @@ class Watch(unittest.TestCase):
         self.lsof_file = self.root / "lsof.txt"
         self.launchd_file = self.root / "launchd.txt"
         self.launchd_count = self.root / "launchd.count"
+        self.lsof_args = self.root / "lsof.args"
         self._write_stubs()
 
     # -- stubs --------------------------------------------------------------
@@ -82,7 +83,13 @@ class Watch(unittest.TestCase):
             'cat "${STUB_PS_FILE}"\n'
         )
         lsof = self.bin / "lsof"
-        lsof.write_text('#!/bin/sh\n# Fake cwd table in lsof -Fn form.\ncat "${STUB_LSOF_FILE}"\n')
+        # The stub records its arguments:  the rule must ask for the pids it
+        # cares about, not for every process on the host.
+        lsof.write_text(
+            '#!/bin/sh\n# Fake cwd table in lsof -Fn form.\n'
+            'printf "%s\\n" "$*" >> "${STUB_LSOF_ARGS}" 2>/dev/null || true\n'
+            'cat "${STUB_LSOF_FILE}"\n'
+        )
         launchctl = self.bin / "launchctl"
         launchctl.write_text(
             "#!/bin/sh\n"
@@ -147,6 +154,7 @@ class Watch(unittest.TestCase):
             "ORPHAN_LAUNCHCTL_TIMEOUT": "1",
             "STUB_PS_FILE": str(self.ps_file),
             "STUB_LSOF_FILE": str(self.lsof_file),
+            "STUB_LSOF_ARGS": str(self.lsof_args),
             "STUB_LAUNCHD_FILE": str(self.launchd_file),
             "STUB_LAUNCHD_COUNT": str(self.launchd_count),
             "STUB_LAUNCHD_MODE": launchd_mode,
@@ -499,6 +507,42 @@ class LaunchdInventory(unittest.TestCase):
         out = self.run_hook(now=T0 + 200).stdout
         self.assertIn("orphan confirmed pid=500", out)
         self.assertIn("launchd=ok", self.summary(out))
+
+
+class TargetedWorkingDirectoryRead(unittest.TestCase):
+    """The working-directory read must ask for the pids that can matter.
+
+    A full `lsof -d cwd` over every process on a saturated Mac does not
+    finish inside the rule's budget, and an unreadable inventory reports
+    nothing at all, which is exactly when the report matters most.
+    """
+
+    setUp = Watch.setUp
+    _write_stubs = Watch._write_stubs
+    set_ps = Watch.set_ps
+    set_cwds = Watch.set_cwds
+    set_launchd = Watch.set_launchd
+    run_hook = Watch.run_hook
+    summary = Watch.summary
+
+    def test_the_read_asks_for_the_candidate_pids_and_not_for_every_process(self) -> None:
+        self.set_ps([
+            ps_row(4001, 1, "0.00", "/usr/local/bin/node"),
+            ps_row(4002, 4001, "0.00", "/usr/local/bin/node"),
+            ps_row(5001, 77, "0.00", "/usr/local/bin/node"),
+        ])
+        self.set_cwds({4001: LANE, 4002: LANE + "/child"})
+        self.set_launchd([])
+        out = self.run_hook(flag="--orphan-watch").stdout
+        self.assertIn("orphan summary", out)
+        calls = self.lsof_args.read_text().splitlines()
+        self.assertTrue(calls, "the rule did not read any working directory")
+        for call in calls:
+            self.assertIn("-p", call, "the read was not restricted to a pid list")
+            asked = set(x for x in call.split("-p", 1)[1].split("-d", 1)[0].strip().split(",") if x)
+            self.assertTrue(asked, "the read named no pid")
+            self.assertNotIn("5001", asked, "the read asked for a process that can never be a root")
+            self.assertIn("4001", asked)
 
 
 if __name__ == "__main__":

@@ -43,6 +43,13 @@ The rule runs inside the watch lock, and the lock goes stale at 180 s.  Every e
 
 The rule reads the process tables twice per pass: once to plan and once to decide.  The verdict is made against the tables as they are when the decision is taken, and the launchd inventory is read at both points, so a job that owns a tree at the decision moment is seen.  A tree that was re-parented again between the two reads is live again and is reported as skipped, not as a candidate.
 
+### The working-directory read asks only for the pids that can matter
+
+The rule reads the working directory of the processes that can be an orphan root, which are the ones
+re-parented to pid 1, and at the decision read it asks for the candidates it already has.  A full `lsof -d cwd` over every process on a saturated Mac does not finish inside the rule's budget, and an
+unreadable inventory reports nothing at all, which is exactly when the report matters most.  The read is therefore proportional to the candidate set and not to the size of the host, and a test asserts
+that a process that can never be a root is never asked for.
+
 State file: `~/Library/Logs/mac-process-watch.state.orphan-lanes` (one line per root: the pid, the first observation, the last observation, the CPU the tree had then and the identity hash).  The state file carries the first observation and the identity, never a verdict: every gate is re-read from the live tables on each pass, so a stale pass cannot report a candidate on its own.
 
 Knobs: `MAC_PROCESS_WATCH_ORPHAN_CONFIRM_SEC` (120), `_IDLE_CPU_SEC` (1), `_STATE_MAX_AGE_SEC` (900), `_BUDGET_SEC` (20), `_LANE_ROOTS`, `_EXCLUDE_DIRS`.

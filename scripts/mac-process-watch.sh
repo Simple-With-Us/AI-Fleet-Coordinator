@@ -672,6 +672,23 @@ def parse_lsof(text):
     return out
 
 
+def lsof_cwds(cmd, pids):
+    """(cwds, ok).  Only the pids that can matter are asked for, so the read
+    is proportional to the candidate set and not to every process on the
+    host:  a full `lsof -d cwd` over a saturated Mac does not finish inside
+    the rule's budget, and an unreadable inventory reports nothing at all,
+    which is exactly when the report matters most.  lsof exits non-zero when
+    one of the pids is gone, so the output decides:  a timeout with no
+    output is unreadable, and a partial read is a read."""
+    if not pids:
+        return {}, True
+    text, ok = run_cmd([cmd, "-a", "-p", ",".join(pids), "-d", "cwd", "-Fn"])
+    cwds = parse_lsof(text)
+    if ok or cwds:
+        return cwds, True
+    return cwds, False
+
+
 def read_launchd():
     """(pids, ok).  The inventory is only usable when launchctl exits
     zero and its output parses as the table it prints.  A timeout, a
@@ -746,9 +763,9 @@ def load_state():
 
 # --- the planning read -------------------------------------------------
 ps_text, ps_ok = run_cmd([ps_cmd, "-ax", "-o", "pid=,ppid=,lstart=,time=,comm="])
-lsof_text, lsof_ok = run_cmd([lsof_cmd, "-d", "cwd", "-Fn"])
 procs = parse_ps(ps_text)
-cwds = parse_lsof(lsof_text)
+root_pids = [str(pid) for pid in sorted(procs) if procs[pid]["ppid"] == 1]
+cwds, lsof_ok = lsof_cwds(lsof_cmd, root_pids)
 launchd_pids, launchd_ok = read_launchd()
 children = children_of(procs)
 if not ps_ok:
@@ -848,9 +865,8 @@ except OSError:
 # Everything is re-read here, so the verdict is made against the tables
 # as they are now and not against the planning read.
 d_ps_text, d_ps_ok = run_cmd([ps_cmd, "-ax", "-o", "pid=,ppid=,lstart=,time=,comm="])
-d_lsof_text, d_lsof_ok = run_cmd([lsof_cmd, "-d", "cwd", "-Fn"])
 d_procs = parse_ps(d_ps_text)
-d_cwds = parse_lsof(d_lsof_text)
+d_cwds, d_lsof_ok = lsof_cwds(lsof_cmd, [str(row["pid"]) for row in rows])
 d_launchd_pids, d_launchd_ok = read_launchd()
 
 counts = {"pending": 0, "busy": 0, "confirming": 0,
