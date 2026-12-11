@@ -41,10 +41,11 @@
 #     256 KB (pm2-logrotate is not installed).
 #   - orphaned fleet agent helper tree (re-parented to pid 1, working
 #     directory in a fleet lane, owned by no launchd job, idle across two
-#     passes >=120s apart) -> SIGTERM the tree, SIGKILL after a grace
-#     period.  Never touches a live parent, the live MiniMax Code tree
-#     or anything outside a lane.  (AFC-970: 131 orphaned helper
-#     processes had the Mac at load 463.)
+#     passes >=120s apart) -> REPORTED, never signalled.  This rule is
+#     observational: it reports the population a signalling rule could
+#     act on and it sends no signal at all -- there is no os.kill, no
+#     SIGTERM and no SIGKILL in it, and no flag that turns one on.
+#     (AFC-970: 131 orphaned helper processes had the Mac at load 463.)
 #   - launchd always-on not-loaded -> bootstrap plist (if not disabled).
 #     "Loaded" is probed by the Label the plist declares, and a bootstrap
 #     launchd refuses because that label is already loaded (EIO 5 /
@@ -457,42 +458,57 @@ rotate_shellular_error_log() {
 # reached 131 helper processes (246 with descendants) holding 5.6 GB, and
 # the Mac sat at load 463 (board row AFC-970).
 #
-# A tree is reaped only when ALL of these hold.  Every one of them is
-# re-checked against the live process tables at the moment of the
-# decision; the state file carries the first observation, never a
-# verdict.
+# THIS REVISION IS OBSERVATIONAL.  It reports the population that a
+# signalling rule could act on and it signals nothing: there is no
+# os.kill, no SIGTERM and no SIGKILL anywhere in this rule.  The
+# signalling capability is not behind a flag either; it is not here.
+#
+# A tree is a candidate only when ALL of these hold, and every one of
+# them is re-checked at the decision read, against the live process
+# tables and not against a cached earlier pass:
 #   1. The root is re-parented to pid 1 -- its owning session is gone.
 #      A live parent means the tree is still somebody's child: never
-#      touched.
+#      reported as a candidate.
 #   2. Its working directory is inside a fleet lane directory
 #      (MAC_PROCESS_WATCH_ORPHAN_LANE_ROOTS).  Any lane layout counts
 #      under a lane root; the lane name is never matched.
 #   3. No launchd job owns it.  `launchctl list` reports a PID column;
-#      a PID listed there is never a candidate.
+#      a PID listed there is never a candidate.  An inventory that
+#      cannot be read is NOT an empty inventory: a timeout, a non-zero
+#      exit or output that does not parse leaves every process in the
+#      population unreported as a candidate, and says so.
 #   4. The tree is idle: the CPU it burns between two observations at
 #      least CONFIRM_SEC apart stays under IDLE_CPU_SEC.  The whole tree
 #      is measured, not only the root -- the root of a working tree is
 #      often an idle wrapper whose children do the work, so a root-only
-#      check would kill live work.
+#      check would misjudge live work.
 #   5. It is not protected: the live MiniMax Code tree and the managed
-#      runtime checkout are never touched, and the owner's own
-#      applications never sit in a lane.
+#      runtime checkout are never reported as a candidate, and the
+#      owner's own applications never sit in a lane.
 #
-# SIGTERM goes to the whole tree (deepest child first, the root last);
-# SIGKILL only for whatever survives MAC_PROCESS_WATCH_ORPHAN_GRACE_SEC.
-# One SIGTERM round covers every tree and one shared grace deadline
-# covers every tree, so a pass cannot outlast the watch lock.  A tree
-# that was re-parented again between two passes is live again and is
-# skipped, not killed.
+# IDENTITY.  A pid is not an identity.  The identity of a process is its
+# command together with its start time (`ps -o lstart=`), hashed.  The
+# hash is carried in the streak file through the whole observation
+# window and rechecked at the decision read, so a process that was
+# replaced -- even by one that reuses the pid AND the command line --
+# is never carried forward as the same process.  `ps -o time=` is
+# elapsed CPU time and cannot serve as an identity: two different
+# processes can show the same CPU time.
 #
 # Knobs: MAC_PROCESS_WATCH_ORPHAN_CONFIRM_SEC (120), _IDLE_CPU_SEC (1),
-# _GRACE_SEC (10), _STATE_MAX_AGE_SEC (900), _LANE_ROOTS, _EXCLUDE_DIRS.
-# Test overrides: ORPHAN_NOW, ORPHAN_STATE, ORPHAN_MODE (report | kill),
-# ORPHAN_KILL (real | none), ORPHAN_PS, ORPHAN_LSOF, ORPHAN_LAUNCHCTL.
+# _STATE_MAX_AGE_SEC (900), _LANE_ROOTS, _EXCLUDE_DIRS.
+# Test overrides: ORPHAN_NOW, ORPHAN_STATE, ORPHAN_MODE (report | plan),
+# ORPHAN_PS, ORPHAN_LSOF, ORPHAN_LAUNCHCTL, ORPHAN_LAUNCHCTL_TIMEOUT.
+#
+# The two modes differ only in what is printed.  `report` prints the
+# population (one line per root) and the summary; `plan` prints the same
+# and adds the verdict line of every candidate (confirmed, or skipped
+# with the reason).  Both maintain the observation streak and both do
+# the same two reads.
 orphan_lane_trees() {
   ORPHAN_STATE_DEFAULT="${STATE}.orphan-lanes" LSOF="$LSOF" python3 - <<'PY'
+import hashlib
 import os
-import signal
 import subprocess
 import time
 from pathlib import Path
@@ -503,7 +519,7 @@ env = os.environ
 def num(name, default):
     try:
         v = float(env.get(name, ""))
-        return v if v > 0 else default
+        return v > 0 and v or default
     except ValueError:
         return default
 
@@ -511,11 +527,9 @@ def num(name, default):
 now = float(env.get("ORPHAN_NOW") or time.time())
 confirm = num("MAC_PROCESS_WATCH_ORPHAN_CONFIRM_SEC", 120.0)
 idle_cpu = num("MAC_PROCESS_WATCH_ORPHAN_IDLE_CPU_SEC", 1.0)
-grace = num("MAC_PROCESS_WATCH_ORPHAN_GRACE_SEC", 10.0)
 state_max_age = num("MAC_PROCESS_WATCH_ORPHAN_STATE_MAX_AGE_SEC", 900.0)
-mode = (env.get("ORPHAN_MODE") or "kill").strip()
-# ORPHAN_KILL=none never signals: the test-only dry-run path.
-kill_real = (env.get("ORPHAN_KILL") or "real").strip() != "none"
+launchctl_timeout = num("ORPHAN_LAUNCHCTL_TIMEOUT", 30.0)
+mode = (env.get("ORPHAN_MODE") or "plan").strip()
 state = Path(env.get("ORPHAN_STATE") or env["ORPHAN_STATE_DEFAULT"])
 ps_cmd = env.get("ORPHAN_PS") or "ps"
 lsof_cmd = env.get("ORPHAN_LSOF") or env.get("LSOF") or "/usr/sbin/lsof"
@@ -557,12 +571,16 @@ excludes = roots_of(
     "/Users/jay/apps/clutch-runtime:/Users/jay/apps/lanes/_managed")
 
 
-def run(cmd, timeout=30):
+def run_cmd(cmd, timeout=30):
+    """(stdout, ok).  ok is False on a timeout, a spawn error or a
+    non-zero exit.  An unreadable command is never an empty answer."""
     try:
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
-        return ""
-    return res.stdout or ""
+        return "", False
+    if res.returncode != 0:
+        return res.stdout or "", False
+    return res.stdout or "", True
 
 
 def parse_cpu(text):
@@ -577,10 +595,11 @@ def parse_cpu(text):
 
 
 def parse_ps(text):
+    """pid -> {ppid, cpu, comm, start}.  start is the ps start time."""
     procs = {}
     for line in text.splitlines():
-        parts = line.split(None, 3)
-        if len(parts) < 3:
+        parts = line.split(None, 8)
+        if len(parts) < 8:
             continue
         try:
             pid = int(parts[0])
@@ -589,10 +608,18 @@ def parse_ps(text):
             continue
         procs[pid] = {
             "ppid": ppid,
-            "cpu": parse_cpu(parts[2]),
-            "comm": parts[3].strip() if len(parts) > 3 else "",
+            "start": " ".join(parts[2:7]),
+            "cpu": parse_cpu(parts[7]),
+            "comm": parts[8].strip() if len(parts) > 8 else "",
         }
     return procs
+
+
+def identity_of(info):
+    """The stable identity of one process: its command AND its start
+    time.  A pid is not an identity, and neither is a command alone."""
+    raw = ("%s\x00%s" % (info.get("comm", ""), info.get("start", ""))).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:16]
 
 
 def parse_lsof(text):
@@ -614,13 +641,30 @@ def parse_lsof(text):
     return out
 
 
-def parse_launchd(text):
+def read_launchd():
+    """(pids, ok).  The inventory is only usable when launchctl exits
+    zero and its output parses as the table it prints.  A timeout, a
+    failure or output that does not parse leaves ok False, and ok False
+    means UNKNOWN, never "no launchd job owns it"."""
+    text, ok = run_cmd([launchctl_cmd, "list"], timeout=launchctl_timeout)
+    if not ok:
+        return set(), False
+    lines = text.splitlines()
+    if not lines or not lines[0].startswith("PID"):
+        return set(), False
     pids = set()
-    for line in text.splitlines():
+    for line in lines[1:]:
+        if not line.strip():
+            continue
         parts = line.split()
-        if parts and parts[0].isdigit():
-            pids.add(int(parts[0]))
-    return pids
+        if len(parts) < 3:
+            return set(), False
+        if parts[0] == "-":
+            continue
+        if not parts[0].isdigit():
+            return set(), False
+        pids.add(int(parts[0]))
+    return pids, True
 
 
 def children_of(table):
@@ -653,8 +697,8 @@ def load_state():
     except OSError:
         return saved
     for line in text.splitlines():
-        parts = line.split(None, 4)
-        if len(parts) < 4:
+        parts = line.split()
+        if len(parts) < 5:
             continue
         try:
             pid = int(parts[0])
@@ -662,40 +706,32 @@ def load_state():
                 "first": float(parts[1]),
                 "last": float(parts[2]),
                 "cpu": float(parts[3]),
-                "comm": parts[4].strip() if len(parts) > 4 else "",
+                "identity": parts[4],
             }
         except ValueError:
             continue
     return saved
 
 
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
-
-
-# --- the observation ---------------------------------------------------
-procs = parse_ps(run([ps_cmd, "-ax", "-o", "pid=,ppid=,time=,comm="]))
-cwds = parse_lsof(run([lsof_cmd, "-d", "cwd", "-Fn"]))
-launchd = parse_launchd(run([launchctl_cmd, "list"]))
+# --- the planning read -------------------------------------------------
+ps_text, ps_ok = run_cmd([ps_cmd, "-ax", "-o", "pid=,ppid=,lstart=,time=,comm="])
+lsof_text, lsof_ok = run_cmd([lsof_cmd, "-d", "cwd", "-Fn"])
+procs = parse_ps(ps_text)
+cwds = parse_lsof(lsof_text)
+launchd_pids, launchd_ok = read_launchd()
 children = children_of(procs)
+if not ps_ok:
+    print("orphan inventory unreadable source=ps")
+if not lsof_ok:
+    print("orphan inventory unreadable source=lsof")
 
-# --- the candidate set (gates 1, 2, 3 and 5) -------------------------
-candidates = []
+# --- the population (gate 1, 2 and 5) ----------------------------------
+population = []
 for pid in sorted(procs):
     info = procs[pid]
     if info["ppid"] != 1:
         continue
     if pid in (1, SELF, PARENT):
-        continue
-    if pid in launchd:
         continue
     cwd = cwds.get(str(pid))
     if not cwd:
@@ -704,191 +740,134 @@ for pid in sorted(procs):
         continue
     if under_or_equal(cwd, excludes):
         continue
-    candidates.append((pid, cwd))
+    population.append((pid, cwd))
 
-# --- gate 4: idle across two observations -----------------------------
+# --- gate 4: idle across two observations ------------------------------
 saved = load_state()
 rows = []
-for pid, cwd in candidates:
+for pid, cwd in population:
     members = tree_of(pid, children)
     pids = [p for p, _ in members]
     cpu = tree_cpu(pids, procs)
-    comm = procs[pid]["comm"]
-    old = saved.get(pid)
-    fresh = old is None
-    if old is not None:
-        if now - old["last"] > state_max_age:
-            fresh = True          # the streak went stale
-        elif old["comm"] and comm and old["comm"] != comm:
-            fresh = True          # the pid was reused by another program
-        elif cpu < old["cpu"]:
-            fresh = True          # the pid was reused by a younger process
-    if fresh:
-        first = now
-        base = cpu
+    identity = identity_of(procs[pid])
+    if not launchd_ok:
+        state_name = "launchd-unreadable"
+        first, base, age, delta = now, cpu, 0.0, 0.0
+    elif pid in launchd_pids:
+        state_name = "launchd-owned"
+        first, base, age, delta = now, cpu, 0.0, 0.0
     else:
-        first = old["first"]
-        base = old["cpu"]
-    age = now - first
-    delta = cpu - base
-    if age < confirm:
-        status = "confirming"
-    elif delta >= idle_cpu:
-        status = "busy"          # it is working: restart the window
-        first = now
-        base = cpu
-        age = 0.0
-        delta = 0.0
-    else:
-        status = "candidate"
+        old = saved.get(pid)
+        fresh = old is None
+        if old is not None:
+            if now - old["last"] > state_max_age:
+                fresh = True          # the streak went stale
+            elif old["identity"] != identity:
+                fresh = True          # the process was replaced
+            elif cpu < old["cpu"]:
+                fresh = True          # a younger process took the pid
+        if fresh:
+            first = now
+            base = cpu
+        else:
+            first = old["first"]
+            base = old["cpu"]
+        age = now - first
+        delta = cpu - base
+        if age < confirm:
+            state_name = "confirming"
+        elif delta >= idle_cpu:
+            state_name = "busy"      # it is working: restart the window
+            first = now
+            base = cpu
+            age = 0.0
+            delta = 0.0
+        else:
+            state_name = "pending"
     rows.append({
         "pid": pid,
         "cwd": cwd,
-        "members": members,
         "pids": pids,
         "cpu": cpu,
-        "status": status,
+        "state": state_name,
         "first": first,
         "base": base,
         "age": age,
         "delta": delta,
-        "comm": comm,
+        "identity": identity,
     })
 
-# The state is the first observation of the NEXT pass.  Without it the
-# next pass cannot confirm anything, so a failed write must not reap.
-state_ok = False
-if mode != "report":
-    try:
-        state.parent.mkdir(parents=True, exist_ok=True)
-        tmp = state.with_name(state.name + ".tmp.%d" % SELF)
-        tmp.write_text("".join(
-            "%d %.3f %.3f %.3f %s\n" % (r["pid"], r["first"], now, r["base"], r["comm"])
-            for r in rows), encoding="utf-8")
-        os.replace(tmp, state)
-        state_ok = True
-    except OSError:
-        state_ok = False
+# The streak is the first observation of the NEXT pass.  It carries the
+# identity, so the next pass can tell the same process from a
+# replacement that reuses the pid.
+try:
+    state.parent.mkdir(parents=True, exist_ok=True)
+    tmp = state.with_name(state.name + ".tmp.%d" % SELF)
+    tmp.write_text("".join(
+        "%d %.3f %.3f %.3f %s\n" % (r["pid"], r["first"], now, r["base"], r["identity"])
+        for r in rows if r["state"] in ("confirming", "busy", "pending")),
+        encoding="utf-8")
+    os.replace(tmp, state)
+except OSError:
+    pass
 
-# --- the signal phase: fresh tables at the moment of the decision -----
-# The observation can be a few seconds old by the time the decision is
-# taken, and a descendant can exit while another tree waits out its
-# grace.  So the tables are read again here, the tree is rebuilt from
-# them, and every member is matched against the observation before it is
-# signalled.
-fresh = parse_ps(run([ps_cmd, "-ax", "-o", "pid=,ppid=,time=,comm="]))
-fresh_cwds = parse_lsof(run([lsof_cmd, "-d", "cwd", "-Fn"]))
-fresh_launchd = parse_launchd(run([launchctl_cmd, "list"]))
-fresh_children = children_of(fresh)
+# --- the decision read -------------------------------------------------
+# Everything is re-read here, so the verdict is made against the tables
+# as they are now and not against the planning read.
+d_ps_text, d_ps_ok = run_cmd([ps_cmd, "-ax", "-o", "pid=,ppid=,lstart=,time=,comm="])
+d_lsof_text, d_lsof_ok = run_cmd([lsof_cmd, "-d", "cwd", "-Fn"])
+d_procs = parse_ps(d_ps_text)
+d_cwds = parse_lsof(d_lsof_text)
+d_launchd_pids, d_launchd_ok = read_launchd()
 
-
-def targets_for(root):
-    """(targets, reason) for one confirmed root.
-
-    targets is [(pid, depth)] for the root and every descendant that is
-    still the same process as the observation.  reason is empty when the
-    tree can be signalled.
-    """
-    if root not in fresh or fresh[root]["ppid"] != 1:
-        return None, "gone-or-reparented"
-    if root in fresh_launchd:
-        return None, "launchd-owned"
-    cwd = fresh_cwds.get(str(root))
-    if not cwd:
-        return None, "no-cwd"
-    if not strictly_under(cwd, lane_roots):
-        return None, "not-in-lane"
-    if under_or_equal(cwd, excludes):
-        return None, "protected-dir"
-    seen = procs.get(root)
-    if seen is None:
-        return None, "not-observed"
-    if seen["comm"] and fresh[root]["comm"] and seen["comm"] != fresh[root]["comm"]:
-        return None, "pid-reused"
-    out = []
-    for member, depth in tree_of(root, fresh_children):
-        if member in (1, SELF, PARENT):
-            continue
-        old = procs.get(member)
-        if old is None:
-            continue          # it was not part of the verified tree
-        if old["comm"] and fresh[member]["comm"] and old["comm"] != fresh[member]["comm"]:
-            continue          # the pid was reused by another process
-        out.append((member, depth))
-    if not any(m == root for m, _ in out):
-        return None, "gone-or-reparented"
-    return out, ""
-
-
-counts = {"candidate": 0, "busy": 0, "confirming": 0}
+counts = {"pending": 0, "busy": 0, "confirming": 0,
+          "launchd-owned": 0, "launchd-unreadable": 0}
+confirmed = 0
 skipped = 0
-planned = []
 for row in rows:
-    counts[row["status"]] = counts.get(row["status"], 0) + 1
+    counts[row["state"]] = counts.get(row["state"], 0) + 1
+    print("orphan pid=%d cwd=%s tree=%d treecpu=%.2f state=%s age=%ds delta=%.2f"
+          % (row["pid"], row["cwd"], len(row["pids"]), row["cpu"],
+             row["state"], int(row["age"]), row["delta"]))
     if mode == "report":
-        print("orphan pid=%d cwd=%s tree=%d treecpu=%.2f state=%s age=%ds delta=%.2f"
-              % (row["pid"], row["cwd"], len(row["pids"]), row["cpu"],
-                 row["status"], int(row["age"]), row["delta"]))
         continue
-    if row["status"] != "candidate":
+    if row["state"] != "pending":
         continue
-    if not state_ok:
-        skipped += 1
-        print("orphan skip pid=%d cwd=%s reason=state-not-persisted"
-              % (row["pid"], row["cwd"]))
-        continue
-    targets, reason = targets_for(row["pid"])
-    if targets is None:
-        skipped += 1
-        print("orphan skip pid=%d cwd=%s reason=%s" % (row["pid"], row["cwd"], reason))
-        continue
-    planned.append((row, targets))
-
-# One SIGTERM round for every tree, then ONE shared grace deadline for
-# every tree, then SIGKILL for whatever survived.  A per-tree wait would
-# multiply the grace by the number of trees and could outlast the watch
-# lock (LOCK_STALE_SEC), which would let a second instance steal it.
-signalled = 0
-killed = 0
-for row, targets in planned:
-    for member, _ in sorted(targets, key=lambda m: -m[1]):
-        if kill_real:
-            try:
-                os.kill(member, signal.SIGTERM)
-            except OSError:
-                pass
-        signalled += 1
-if planned and kill_real:
-    deadline = time.monotonic() + grace
-    while time.monotonic() < deadline:
-        if not any(alive(m) for _, targets in planned for m, _ in targets):
-            break
-        time.sleep(0.5)
-    for row, targets in planned:
-        for member, _ in targets:
-            if alive(member):
-                try:
-                    os.kill(member, signal.SIGKILL)
-                    killed += 1
-                except OSError:
-                    pass
-
-reaped = 0
-for row, targets in planned:
-    reaped += 1
-    if kill_real:
-        print("orphan reaped pid=%d cwd=%s tree=%d sigterm=%d sigkill=%d"
-              % (row["pid"], row["cwd"], len(targets), len(targets), killed))
+    pid = row["pid"]
+    reason = ""
+    if not d_launchd_ok:
+        reason = "launchd-unreadable"
+    elif pid in d_launchd_pids:
+        reason = "launchd-owned"
+    elif pid not in d_procs:
+        reason = "gone"
+    elif d_procs[pid]["ppid"] != 1:
+        reason = "reparented"
+    elif identity_of(d_procs[pid]) != row["identity"]:
+        reason = "identity-changed"
     else:
-        print("orphan would-reap pid=%d cwd=%s tree=%d sigterm=%d dryrun=1"
-              % (row["pid"], row["cwd"], len(targets), len(targets)))
+        cwd2 = d_cwds.get(str(pid))
+        if not cwd2:
+            reason = "no-cwd"
+        elif not strictly_under(cwd2, lane_roots) or under_or_equal(cwd2, excludes):
+            reason = "not-in-lane"
+    if reason:
+        skipped += 1
+        print("orphan skipped pid=%d cwd=%s reason=%s" % (pid, row["cwd"], reason))
+    else:
+        confirmed += 1
+        print("orphan confirmed pid=%d cwd=%s tree=%d" % (pid, row["cwd"], len(row["pids"])))
 
-print("orphan summary roots=%d confirmed=%d busy=%d confirming=%d reaped=%d skipped=%d dryrun=%d"
-      % (len(rows), counts.get("candidate", 0), counts.get("busy", 0),
-         counts.get("confirming", 0), reaped, skipped, 0 if kill_real else 1))
+print("orphan summary roots=%d confirmed=%d skipped=%d busy=%d confirming=%d "
+      "launchd-owned=%d launchd-unreadable=%d launchd=%s ps=%s lsof=%s"
+      % (len(rows), confirmed, skipped, counts.get("busy", 0),
+         counts.get("confirming", 0), counts.get("launchd-owned", 0),
+         counts.get("launchd-unreadable", 0),
+         "ok" if launchd_ok and d_launchd_ok else "unreadable",
+         "ok" if ps_ok and d_ps_ok else "unreadable",
+         "ok" if lsof_ok and d_lsof_ok else "unreadable"))
 PY
 }
-
 # Test hooks: no lock, no pgrep, no kill.
 #   bash mac-process-watch.sh --shellular-check    (verdict line + exit code)
 #   bash mac-process-watch.sh --shellular-rotate
@@ -902,14 +881,15 @@ if [ "${1:-}" = "--shellular-rotate" ]; then
 fi
 #!/bin/bash
 # Test hooks: no lock, no pm2, no pgrep.
-#   bash mac-process-watch.sh --orphan-report   (one line per root + summary)
-#   bash mac-process-watch.sh --orphan-reap     (the same, and it reaps)
+#   bash mac-process-watch.sh --orphan-report   (the population, one line per root)
+#   bash mac-process-watch.sh --orphan-plan     (the same, plus the verdict)
+# Both modes are observational: neither sends a signal.
 if [ "${1:-}" = "--orphan-report" ]; then
   ORPHAN_MODE=report orphan_lane_trees
   exit $?
 fi
-if [ "${1:-}" = "--orphan-reap" ]; then
-  ORPHAN_MODE=kill orphan_lane_trees
+if [ "${1:-}" = "--orphan-plan" ]; then
+  ORPHAN_MODE=plan orphan_lane_trees
   exit $?
 fi
 
@@ -1435,14 +1415,10 @@ else
 fi
 
 # --- orphaned fleet agent helper trees (AFC-970) ---
-# Rules and knobs: see orphan_lane_trees above.  MAC_PROCESS_WATCH_RESTART=0
-# keeps this report-only, like every other rule in the watch.
-if [ "$RESTART" = "1" ]; then
-  orphan_mode=kill
-else
-  orphan_mode=report
-fi
-orphan_out="$(ORPHAN_MODE="$orphan_mode" orphan_lane_trees 2>&1)"
+# Observational only: the rule reports the population that a signalling
+# rule could act on and it signals nothing.  Rules and knobs: see
+# orphan_lane_trees above.
+orphan_out="$(ORPHAN_MODE=plan orphan_lane_trees 2>&1)"
 while IFS= read -r orphan_line; do
   [ -n "$orphan_line" ] || continue
   log "$orphan_line"

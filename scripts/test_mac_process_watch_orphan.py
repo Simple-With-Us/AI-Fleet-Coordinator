@@ -1,21 +1,18 @@
 #!/usr/bin/env python3
 """Synthetic tests for the orphaned fleet-agent-tree rule in mac-process-watch.sh.
 
-Feeds a fake process table (ps), a fake working-directory table (lsof) and a
-fake launchd job table through the script's no-lock test hook and asserts
-reap / no-reap.  HOME is a temp dir, the tables are stubs and every path in
-a fixture is synthetic, so no real process table and no real host path is
-read.
+The rule is OBSERVATIONAL: it reports the population that a signalling rule
+could act on and it signals nothing.  These tests feed a fake process table
+(ps), a fake working-directory table (lsof) and a fake launchd job table
+through the script's no-lock test hook and assert what the rule reports.
 
-The synthetic-pid cases run with ORPHAN_KILL=none: the rule computes the
-trees it would signal and reports them, but never calls os.kill, so a
-synthetic pid can never reach a real process on the machine running the
-suite.  The only two cases that signal are the ones that own the process
-they signal.
+Every table is a stub file, every path in a fixture is synthetic, HOME is a
+temp dir and every pid in a fixture is a made-up number, so the suite reads
+no real process table and touches no real host path or process.
 
 Background: board row AFC-970.  Orphaned fleet agent helper trees (their
 owning session exited, so they were re-parented to pid 1) held the Mac at
-load 463 with 131 helper processes.  The rule reaps such a tree only when
+load 463 with 131 helper processes.  The rule reports such a tree only when
 it is re-parented to pid 1, sits in a fleet lane, is owned by no launchd
 job, and has burned no CPU across two observations at least 120s apart.
 
@@ -27,6 +24,7 @@ Runs on macOS and Linux.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -48,6 +46,16 @@ LANE2 = FIXTURE_ROOT + "/TestRepo/other-lane"
 PROTECTED = FIXTURE_ROOT + "/protected/live-app"
 MANAGED = FIXTURE_ROOT + "/_managed/runtime"
 
+# The ps start time the rule hashes into the process identity.  A
+# replacement process gets a different one.
+START_A = "Fri Dec 11 09:00:00 2026"
+START_B = "Fri Dec 11 09:00:07 2026"
+
+
+def ps_row(pid: int, ppid: int, cpu: str, comm: str, start: str = START_A) -> str:
+    """One row of the macOS `ps -ax -o pid=,ppid=,lstart=,time=,comm=` format."""
+    return "%d %d %s %s %s" % (pid, ppid, start, cpu, comm)
+
 
 class Watch(unittest.TestCase):
     def setUp(self) -> None:
@@ -62,36 +70,44 @@ class Watch(unittest.TestCase):
         self.ps_file = self.root / "ps.txt"
         self.lsof_file = self.root / "lsof.txt"
         self.launchd_file = self.root / "launchd.txt"
-        self._spawned: list[int] = []
-        self.addCleanup(self._kill_spawned)
+        self.launchd_count = self.root / "launchd.count"
         self._write_stubs()
-
-    def _kill_spawned(self) -> None:
-        for pid in getattr(self, "_spawned", []):
-            try:
-                os.kill(pid, 9)
-            except OSError:
-                pass
 
     # -- stubs --------------------------------------------------------------
     def _write_stubs(self) -> None:
         ps = self.bin / "ps"
-        ps.write_text(
-            '#!/bin/sh\n# Fake process table: "<pid> <ppid> <cpu> <comm>".\ncat "${STUB_PS_FILE}"\n'
-        )
+        ps.write_text('#!/bin/sh\n# Fake process table.\ncat "${STUB_PS_FILE}"\n')
         lsof = self.bin / "lsof"
         lsof.write_text('#!/bin/sh\n# Fake cwd table in lsof -Fn form.\ncat "${STUB_LSOF_FILE}"\n')
         launchctl = self.bin / "launchctl"
         launchctl.write_text(
-            '#!/bin/sh\nif [ "${1:-}" = "list" ]; then cat "${STUB_LAUNCHD_FILE}"; fi\n'
+            "#!/bin/sh\n"
+            '# Fake launchd inventory.  STUB_LAUNCHD_MODE scripts the answer,\n'
+            "# and the mode may differ between the first read and the second.\n"
+            'if [ "${1:-}" = "list" ]; then\n'
+            '  n=$(cat "${STUB_LAUNCHD_COUNT}" 2>/dev/null || echo 0)\n'
+            '  n=$((n + 1))\n'
+            '  echo "$n" >"${STUB_LAUNCHD_COUNT}"\n'
+            '  case "${STUB_LAUNCHD_MODE}" in\n'
+            "    timeout) exec sleep 5 ;;\n"
+            "    fail) exit 3 ;;\n"
+            '    invalid) echo "this is not a launchctl table" ;;\n'
+            "    timeout-second)\n"
+            '      if [ "$n" -ge 2 ]; then exec sleep 5; fi ;;\n'
+            "    fail-second)\n"
+            '      if [ "$n" -ge 2 ]; then exit 3; fi ;;\n'
+            "    invalid-second)\n"
+            '      if [ "$n" -ge 2 ]; then echo "garbage output"; fi ;;\n'
+            "  esac\n"
+            '  cat "${STUB_LAUNCHD_FILE}"\n'
+            "fi\n"
         )
         for path in (ps, lsof, launchctl):
             path.chmod(0o755)
 
     # -- fixtures -----------------------------------------------------------
-    def set_ps(self, rows: list[tuple[int, int, str, str]]) -> None:
-        """rows: (pid, ppid, cpu-time, comm)."""
-        self.ps_file.write_text("".join("%d %d %s %s\n" % r for r in rows))
+    def set_ps(self, rows: list[str]) -> None:
+        self.ps_file.write_text("".join(row + "\n" for row in rows))
 
     def set_cwds(self, mapping: dict[int, str]) -> None:
         out = []
@@ -107,8 +123,15 @@ class Watch(unittest.TestCase):
 
     # -- the hook -----------------------------------------------------------
     def run_hook(
-        self, flag: str = "--orphan-reap", now: float = T0, kill: str = "none", **env_extra: str
+        self,
+        flag: str = "--orphan-plan",
+        now: float = T0,
+        launchd_mode: str = "ok",
+        keep_call_count: bool = False,
+        **env_extra: str,
     ) -> subprocess.CompletedProcess:
+        if not keep_call_count:
+            self.launchd_count.write_text("0\n")
         env = {
             "PATH": "%s:%s" % (self.bin, os.environ.get("PATH", "/usr/bin:/bin")),
             "HOME": str(self.home),
@@ -117,15 +140,16 @@ class Watch(unittest.TestCase):
             "ORPHAN_PS": str(self.bin / "ps"),
             "ORPHAN_LSOF": str(self.bin / "lsof"),
             "ORPHAN_LAUNCHCTL": str(self.bin / "launchctl"),
-            "ORPHAN_KILL": kill,
+            "ORPHAN_LAUNCHCTL_TIMEOUT": "1",
             "STUB_PS_FILE": str(self.ps_file),
             "STUB_LSOF_FILE": str(self.lsof_file),
             "STUB_LAUNCHD_FILE": str(self.launchd_file),
+            "STUB_LAUNCHD_COUNT": str(self.launchd_count),
+            "STUB_LAUNCHD_MODE": launchd_mode,
             "MAC_PROCESS_WATCH_ORPHAN_LANE_ROOTS": FIXTURE_ROOT,
             "MAC_PROCESS_WATCH_ORPHAN_EXCLUDE_DIRS": (
                 FIXTURE_ROOT + "/protected:" + FIXTURE_ROOT + "/_managed"
             ),
-            "MAC_PROCESS_WATCH_ORPHAN_GRACE_SEC": "1",
         }
         env.update(env_extra)
         return subprocess.run(
@@ -133,12 +157,13 @@ class Watch(unittest.TestCase):
         )
 
     # -- helpers ------------------------------------------------------------
-    def reaped_pids(self, out: str) -> list[int]:
-        pids = []
-        for line in out.splitlines():
-            if line.startswith("orphan reaped pid=") or line.startswith("orphan would-reap pid="):
-                pids.append(int(line.split("pid=")[1].split()[0]))
-        return pids
+    def state_rows(self) -> dict[int, str]:
+        rows = {}
+        for line in self.state.read_text(encoding="utf-8").splitlines():
+            parts = line.split()
+            if len(parts) >= 5:
+                rows[int(parts[0])] = parts[4]
+        return rows
 
     def summary(self, out: str) -> str:
         for line in out.splitlines():
@@ -146,396 +171,287 @@ class Watch(unittest.TestCase):
                 return line
         return ""
 
-    def field(self, summary: str, name: str) -> int:
-        for part in summary.split():
-            if part.startswith(name + "="):
-                return int(part.split("=", 1)[1])
-        raise AssertionError("no %s in %r" % (name, summary))
+    def row_line(self, out: str, pid: int) -> str:
+        for line in out.splitlines():
+            if line.startswith("orphan pid=%d " % pid):
+                return line
+        return ""
 
-    def spawn_detached(self, body: str) -> int:
-        """Start a real process that this test does not own.
+    def field(self, line: str, name: str) -> str:
+        match = re.search(r"\b%s=(\S+)" % re.escape(name), line)
+        return match.group(1) if match else ""
 
-        An intermediate shell stays alive as the target's parent, so when
-        the target dies it is reaped by that shell instead of lingering as
-        a zombie -- which is what a real orphaned helper looks like.
-        """
-        tag = len(self._spawned)
-        script = self.root / ("detached-%d.sh" % tag)
-        script.write_text("#!/bin/sh\n" + body + "\n")
-        script.chmod(0o755)
-        pidfile = self.root / ("detached-%d.pid" % tag)
-        midfile = self.root / ("detached-%d.mid" % tag)
-        intermediate = self.root / ("intermediate-%d.sh" % tag)
-        intermediate.write_text(
-            "#!/bin/sh\n"
-            "echo $$ > %s\n"
-            "%s >/dev/null 2>&1 &\n"
-            "echo $! > %s\n"
-            "wait\n" % (midfile, script, pidfile)
+
+class RuleShape(unittest.TestCase):
+    """The shipped rule must carry no signalling capability at all."""
+
+    def setUp(self) -> None:
+        self.text = SCRIPT.read_text(encoding="utf-8")
+        start = self.text.index("# --- orphaned fleet agent helper trees (AFC-970)")
+        end = self.text.index("# Test hooks: no lock, no pgrep, no kill.")
+        section = self.text[start:end]
+        # Comments describe the rule in prose (they mention the signals
+        # they do NOT send); only the code is scanned.
+        self.code = "\n".join(
+            line for line in section.splitlines() if not line.lstrip().startswith("#")
         )
-        intermediate.chmod(0o755)
-        subprocess.run(
-            ["/bin/sh", "-c", "nohup %s >/dev/null 2>&1 &" % intermediate],
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        for _ in range(100):
-            if pidfile.exists() and midfile.exists():
-                break
-            time.sleep(0.1)
-        pid = int(pidfile.read_text().strip())
-        self._spawned.append(pid)
-        self._spawned.append(int(midfile.read_text().strip()))
-        return pid
 
-    def alive(self, pid: int) -> bool:
-        try:
-            os.kill(pid, 0)
-        except OSError:
-            return False
-        return True
+    def test_no_signalling_call_in_the_rule(self) -> None:
+        for token in ("os.kill", "signal.", "SIGTERM", "SIGKILL", "killpg", "kill("):
+            self.assertNotIn(token, self.code, "the orphan rule must not signal: %s" % token)
 
-    # -- the rule fires -----------------------------------------------------
-    def test_orphan_tree_in_a_lane_is_reaped(self) -> None:
+    def test_no_reap_hook_in_the_rule(self) -> None:
+        self.assertNotIn("--orphan-reap", self.text)
+
+    def test_the_rule_is_reachable_from_the_main_flow(self) -> None:
+        self.assertIn("orphan_lane_trees", self.text)
+
+
+class Population(unittest.TestCase):
+    """What the rule reports and what it leaves alone."""
+
+    setUp = Watch.setUp
+    _write_stubs = Watch._write_stubs
+    set_ps = Watch.set_ps
+    set_cwds = Watch.set_cwds
+    set_launchd = Watch.set_launchd
+    run_hook = Watch.run_hook
+    state_rows = Watch.state_rows
+    summary = Watch.summary
+    row_line = Watch.row_line
+    field = Watch.field
+
+    def test_an_orphaned_lane_root_is_in_the_population(self) -> None:
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
+        self.set_cwds({500: LANE})
+        self.set_launchd([])
+        out = self.run_hook().stdout
+        self.assertEqual(self.field(self.row_line(out, 500), "state"), "confirming")
+        self.assertIn("roots=1", self.summary(out))
+
+    def test_a_root_with_a_live_parent_is_never_a_candidate(self) -> None:
+        self.set_ps([ps_row(500, 42, "0.00", "/usr/local/bin/node")])
+        self.set_cwds({500: LANE})
+        self.set_launchd([])
+        out = self.run_hook().stdout
+        self.assertEqual(self.row_line(out, 500), "")
+        self.assertIn("roots=0", self.summary(out))
+
+    def test_a_root_outside_a_lane_is_never_a_candidate(self) -> None:
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
+        self.set_cwds({500: "/Applications/SomeApp"})
+        self.set_launchd([])
+        out = self.run_hook().stdout
+        self.assertEqual(self.row_line(out, 500), "")
+        self.assertIn("roots=0", self.summary(out))
+
+    def test_a_protected_directory_is_never_a_candidate(self) -> None:
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
+        self.set_cwds({500: PROTECTED, 501: MANAGED})
+        self.set_launchd([])
+        out = self.run_hook().stdout
+        self.assertEqual(self.row_line(out, 500), "")
+        self.assertEqual(self.row_line(out, 501), "")
+        self.assertIn("roots=0", self.summary(out))
+
+    def test_a_launchd_owned_root_is_never_a_candidate(self) -> None:
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
+        self.set_cwds({500: LANE})
+        self.set_launchd([500])
+        out = self.run_hook().stdout
+        self.assertEqual(self.field(self.row_line(out, 500), "state"), "launchd-owned")
+        self.assertNotIn("orphan confirmed", out)
+
+    def test_an_idle_tree_is_confirmed_after_the_window(self) -> None:
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
+        self.set_cwds({500: LANE})
+        self.set_launchd([])
+        first = self.run_hook(now=T0).stdout
+        self.assertEqual(self.field(self.row_line(first, 500), "state"), "confirming")
+        second = self.run_hook(now=T0 + 200).stdout
+        self.assertEqual(self.field(self.row_line(second, 500), "state"), "pending")
+        self.assertIn("orphan confirmed pid=500", second)
+        self.assertIn("confirmed=1", self.summary(second))
+
+    def test_a_working_tree_is_not_confirmed(self) -> None:
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
+        self.set_cwds({500: LANE})
+        self.set_launchd([])
+        self.run_hook(now=T0)
+        self.set_ps([ps_row(500, 1, "42.19", "/usr/local/bin/node")])
+        out = self.run_hook(now=T0 + 200).stdout
+        self.assertEqual(self.field(self.row_line(out, 500), "state"), "busy")
+        self.assertNotIn("orphan confirmed", out)
+
+    def test_the_cpu_of_the_whole_tree_counts(self) -> None:
+        # The root is an idle wrapper; the child does the work.  A
+        # root-only CPU check would call this tree idle.
         self.set_ps(
             [
-                (4001, 1, "0:04.10", "/usr/local/bin/node"),
-                (4002, 4001, "0:01.20", "/usr/local/bin/node"),
-                (4003, 4002, "0:00.30", "/usr/local/bin/node"),
+                ps_row(500, 1, "0.00", "/usr/local/bin/node"),
+                ps_row(501, 500, "0.00", "/usr/local/bin/tsx"),
             ]
         )
-        self.set_cwds({4001: LANE, 4002: LANE, 4003: LANE})
+        self.set_cwds({500: LANE})
         self.set_launchd([])
-
-        first = self.run_hook(now=T0)
-        self.assertEqual(
-            self.reaped_pids(first.stdout), [], "the first pass may only confirm: %r" % first.stdout
-        )
-        self.assertTrue(self.state.exists(), "the first pass must record the window")
-
-        second = self.run_hook(now=T0 + 120)
-        self.assertEqual(
-            self.reaped_pids(second.stdout),
-            [4001],
-            "the orphan tree was not reaped: %r" % second.stdout,
-        )
-        self.assertIn("orphan would-reap pid=4001", second.stdout)
-        self.assertIn("tree=3", second.stdout)
-
-    def test_the_second_lane_root_is_also_reaped(self) -> None:
+        self.run_hook(now=T0)
+        # The child starts working; the root stays idle.
         self.set_ps(
             [
-                (4001, 1, "0:00.00", "/usr/local/bin/node"),
-                (4002, 1, "0:00.00", "/usr/local/bin/node"),
+                ps_row(500, 1, "0.00", "/usr/local/bin/node"),
+                ps_row(501, 500, "42.19", "/usr/local/bin/tsx"),
             ]
         )
-        self.set_cwds({4001: LANE, 4002: LANE2})
-        self.set_launchd([])
+        out = self.run_hook(now=T0 + 200).stdout
+        self.assertEqual(self.field(self.row_line(out, 500), "state"), "busy")
+        self.assertNotIn("orphan confirmed", out)
 
+    def test_a_stale_streak_is_treated_as_a_fresh_observation(self) -> None:
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
+        self.set_cwds({500: LANE})
+        self.set_launchd([])
         self.run_hook(now=T0)
-        second = self.run_hook(now=T0 + 120)
-        self.assertEqual(
-            sorted(self.reaped_pids(second.stdout)),
-            [4001, 4002],
-            "both lane roots must be reaped: %r" % second.stdout,
-        )
+        # The streak is older than the max age, so the old observation
+        # cannot carry over.
+        out = self.run_hook(now=T0 + 5000).stdout
+        self.assertEqual(self.field(self.row_line(out, 500), "state"), "confirming")
+        self.assertNotIn("orphan confirmed", out)
 
-    def test_a_live_parent_is_never_touched(self) -> None:
-        self.set_ps(
-            [
-                (4001, 42, "0:04.10", "/usr/local/bin/node"),
-                (4002, 4001, "0:01.20", "/usr/local/bin/node"),
-            ]
-        )
-        self.set_cwds({4001: LANE, 4002: LANE})
+
+class Identity(unittest.TestCase):
+    """A pid is not an identity: the command AND the start time are."""
+
+    setUp = Watch.setUp
+    _write_stubs = Watch._write_stubs
+    set_ps = Watch.set_ps
+    set_cwds = Watch.set_cwds
+    set_launchd = Watch.set_launchd
+    run_hook = Watch.run_hook
+    state_rows = Watch.state_rows
+    summary = Watch.summary
+    row_line = Watch.row_line
+    field = Watch.field
+
+    def test_a_replacement_with_the_same_pid_and_command_is_a_new_process(self) -> None:
+        # Pass 1 sees one process; pass 2 sees a different process that
+        # reuses the pid AND the command line.  Only the start time
+        # tells them apart.
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node", START_A)])
+        self.set_cwds({500: LANE})
         self.set_launchd([])
-
         self.run_hook(now=T0)
-        second = self.run_hook(now=T0 + 120)
-        self.assertEqual(
-            self.reaped_pids(second.stdout),
-            [],
-            "a tree with a live parent must be left alone: %r" % second.stdout,
-        )
-        self.assertEqual(self.field(self.summary(second.stdout), "roots"), 0)
+        first_identity = self.state_rows()[500]
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node", START_B)])
+        out = self.run_hook(now=T0 + 200).stdout
+        self.assertEqual(self.field(self.row_line(out, 500), "state"), "confirming")
+        self.assertNotIn("orphan confirmed", out)
+        self.assertNotEqual(self.state_rows()[500], first_identity)
 
-    def test_an_idle_process_with_a_live_parent_is_left_alone(self) -> None:
-        self.set_ps([(4001, 42, "0:00.00", "/usr/local/bin/node")])
-        self.set_cwds({4001: LANE})
+    def test_a_replacement_after_the_verdict_point_is_never_carried_forward(self) -> None:
+        # The same replacement, but now the old process had already
+        # reached the point where a signalling rule would have acted.
+        # The replacement must not inherit that verdict, and nothing may
+        # be signalled, because the rule cannot signal at all.
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node", START_A)])
+        self.set_cwds({500: LANE})
         self.set_launchd([])
-
         self.run_hook(now=T0)
-        second = self.run_hook(now=T0 + 300)
-        self.assertEqual(
-            self.reaped_pids(second.stdout),
-            [],
-            "an idle child of a live parent must be left alone: %r" % second.stdout,
-        )
-        self.assertEqual(self.field(self.summary(second.stdout), "roots"), 0)
+        self.run_hook(now=T0 + 200)
+        settled = self.run_hook(now=T0 + 400).stdout
+        self.assertEqual(self.field(self.row_line(settled, 500), "state"), "pending")
+        # The pid is reused by a new process with the same command.
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node", START_B)])
+        out = self.run_hook(now=T0 + 600).stdout
+        self.assertEqual(self.field(self.row_line(out, 500), "state"), "confirming")
+        self.assertNotIn("orphan confirmed", out)
+        self.assertNotIn("orphan skipped", out)
 
-    def test_a_launchd_owned_process_is_never_touched(self) -> None:
-        self.set_ps(
-            [
-                (4001, 1, "0:04.10", "/usr/local/bin/node"),
-                (4002, 4001, "0:01.20", "/usr/local/bin/node"),
-            ]
-        )
-        self.set_cwds({4001: LANE, 4002: LANE})
-        self.set_launchd([4001])
-
+    def test_the_identity_is_the_command_and_the_start_time(self) -> None:
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node", START_A)])
+        self.set_cwds({500: LANE})
+        self.set_launchd([])
         self.run_hook(now=T0)
-        second = self.run_hook(now=T0 + 120)
-        self.assertEqual(
-            self.reaped_pids(second.stdout),
-            [],
-            "a launchd-owned process must be left alone: %r" % second.stdout,
-        )
-        self.assertEqual(self.field(self.summary(second.stdout), "roots"), 0)
+        identity = self.state_rows()[500]
+        self.assertEqual(len(identity), 16)
+        # Same command, different start time: a different identity.
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node", START_B)])
+        self.run_hook(now=T0 + 200)
+        self.assertNotEqual(self.state_rows()[500], identity)
 
-    def test_a_process_outside_a_lane_is_never_touched(self) -> None:
-        self.set_ps([(4001, 1, "0:04.10", "/usr/local/bin/node")])
-        self.set_cwds({4001: "/tmp/not-a-lane"})
+
+class LaunchdInventory(unittest.TestCase):
+    """An unreadable launchd inventory is unknown, never empty."""
+
+    setUp = Watch.setUp
+    _write_stubs = Watch._write_stubs
+    set_ps = Watch.set_ps
+    set_cwds = Watch.set_cwds
+    set_launchd = Watch.set_launchd
+    run_hook = Watch.run_hook
+    state_rows = Watch.state_rows
+    summary = Watch.summary
+    row_line = Watch.row_line
+    field = Watch.field
+
+    def _candidate(self) -> None:
+        """A lane root that has been idle long enough to be a candidate."""
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
+        self.set_cwds({500: LANE})
         self.set_launchd([])
 
+    def _assert_no_candidate(self, out: str) -> None:
+        self.assertNotIn("orphan confirmed", out)
+        self.assertIn("launchd=unreadable", self.summary(out))
+
+    def test_a_timeout_at_the_first_read_reports_no_candidate(self) -> None:
+        self._candidate()
+        out = self.run_hook(launchd_mode="timeout").stdout
+        self.assertEqual(self.field(self.row_line(out, 500), "state"), "launchd-unreadable")
+        self._assert_no_candidate(out)
+
+    def test_a_failure_at_the_first_read_reports_no_candidate(self) -> None:
+        self._candidate()
+        out = self.run_hook(launchd_mode="fail").stdout
+        self.assertEqual(self.field(self.row_line(out, 500), "state"), "launchd-unreadable")
+        self._assert_no_candidate(out)
+
+    def test_invalid_output_at_the_first_read_reports_no_candidate(self) -> None:
+        self._candidate()
+        out = self.run_hook(launchd_mode="invalid").stdout
+        self.assertEqual(self.field(self.row_line(out, 500), "state"), "launchd-unreadable")
+        self._assert_no_candidate(out)
+
+    def test_a_timeout_at_the_second_read_reports_no_candidate(self) -> None:
+        self._candidate()
         self.run_hook(now=T0)
-        second = self.run_hook(now=T0 + 120)
-        self.assertEqual(
-            self.reaped_pids(second.stdout),
-            [],
-            "a process outside a lane must be left alone: %r" % second.stdout,
-        )
-        self.assertEqual(self.field(self.summary(second.stdout), "roots"), 0)
+        out = self.run_hook(now=T0 + 200, launchd_mode="timeout-second").stdout
+        self.assertEqual(self.field(self.row_line(out, 500), "state"), "pending")
+        self.assertIn("orphan skipped pid=500", out)
+        self.assertIn("reason=launchd-unreadable", out)
+        self._assert_no_candidate(out)
 
-    def test_a_protected_directory_is_never_touched(self) -> None:
-        self.set_ps(
-            [
-                (4001, 1, "0:04.10", "/usr/local/bin/node"),
-                (4002, 4001, "0:01.20", "/usr/local/bin/node"),
-            ]
-        )
-        self.set_cwds({4001: PROTECTED, 4002: PROTECTED})
-        self.set_launchd([])
-
+    def test_a_failure_at_the_second_read_reports_no_candidate(self) -> None:
+        self._candidate()
         self.run_hook(now=T0)
-        second = self.run_hook(now=T0 + 120)
-        self.assertEqual(
-            self.reaped_pids(second.stdout),
-            [],
-            "the protected directory must be left alone: %r" % second.stdout,
-        )
-        self.assertEqual(self.field(self.summary(second.stdout), "roots"), 0)
+        out = self.run_hook(now=T0 + 200, launchd_mode="fail-second").stdout
+        self.assertIn("orphan skipped pid=500", out)
+        self.assertIn("reason=launchd-unreadable", out)
+        self._assert_no_candidate(out)
 
-    def test_the_managed_runtime_checkout_is_never_touched(self) -> None:
-        self.set_ps([(4001, 1, "0:04.10", "/usr/bin/python3")])
-        self.set_cwds({4001: MANAGED})
-        self.set_launchd([])
-
+    def test_invalid_output_at_the_second_read_reports_no_candidate(self) -> None:
+        self._candidate()
         self.run_hook(now=T0)
-        second = self.run_hook(now=T0 + 120)
-        self.assertEqual(
-            self.reaped_pids(second.stdout),
-            [],
-            "the managed runtime must be left alone: %r" % second.stdout,
-        )
-        self.assertEqual(self.field(self.summary(second.stdout), "roots"), 0)
+        out = self.run_hook(now=T0 + 200, launchd_mode="invalid-second").stdout
+        self.assertIn("orphan skipped pid=500", out)
+        self.assertIn("reason=launchd-unreadable", out)
+        self._assert_no_candidate(out)
 
-    # -- the rule stays quiet ----------------------------------------------
-    def test_a_working_tree_is_not_reaped(self) -> None:
-        # The root is an idle wrapper; its child is doing the work.  The
-        # rule measures the whole tree, so the tree is busy.
-        self.set_ps(
-            [
-                (4001, 1, "0:00.00", "/usr/local/bin/node"),
-                (4002, 4001, "0:00.00", "/usr/local/bin/node"),
-            ]
-        )
-        self.set_cwds({4001: LANE, 4002: LANE})
-        self.set_launchd([])
-
+    def test_a_readable_inventory_reports_a_candidate(self) -> None:
+        self._candidate()
         self.run_hook(now=T0)
-        self.set_ps(
-            [
-                (4001, 1, "0:00.00", "/usr/local/bin/node"),
-                (4002, 4001, "0:42.00", "/usr/local/bin/node"),
-            ]
-        )
-        second = self.run_hook(now=T0 + 120)
-        self.assertEqual(
-            self.reaped_pids(second.stdout),
-            [],
-            "a working tree must be left alone: %r" % second.stdout,
-        )
-        self.assertEqual(self.field(self.summary(second.stdout), "busy"), 1)
-        self.assertEqual(self.field(self.summary(second.stdout), "confirmed"), 0)
-
-    def test_a_tree_that_moved_cpu_under_the_threshold_is_reaped(self) -> None:
-        self.set_ps(
-            [
-                (4001, 1, "0:00.00", "/usr/local/bin/node"),
-                (4002, 4001, "0:00.00", "/usr/local/bin/node"),
-            ]
-        )
-        self.set_cwds({4001: LANE, 4002: LANE})
-        self.set_launchd([])
-
-        self.run_hook(now=T0)
-        self.set_ps(
-            [
-                (4001, 1, "0:00.00", "/usr/local/bin/node"),
-                (4002, 4001, "0:00.40", "/usr/local/bin/node"),
-            ]
-        )
-        second = self.run_hook(now=T0 + 120)
-        self.assertEqual(
-            self.reaped_pids(second.stdout),
-            [4001],
-            "a tree under the idle threshold must be reaped: %r" % second.stdout,
-        )
-
-    def test_a_second_pass_under_two_minutes_still_waits(self) -> None:
-        self.set_ps([(4001, 1, "0:00.00", "/usr/local/bin/node")])
-        self.set_cwds({4001: LANE})
-        self.set_launchd([])
-
-        self.run_hook(now=T0)
-        second = self.run_hook(now=T0 + 60)
-        self.assertEqual(
-            self.reaped_pids(second.stdout), [], "the window is 120s: %r" % second.stdout
-        )
-        self.assertEqual(self.field(self.summary(second.stdout), "confirming"), 1)
-
-    def test_a_reparented_process_is_skipped(self) -> None:
-        # The pid was re-parented to a live session between the passes.
-        self.set_ps([(4001, 1, "0:00.00", "/usr/local/bin/node")])
-        self.set_cwds({4001: LANE})
-        self.set_launchd([])
-
-        self.run_hook(now=T0)
-        self.set_ps([(4001, 42, "0:00.00", "/usr/local/bin/node")])
-        second = self.run_hook(now=T0 + 120)
-        self.assertEqual(
-            self.reaped_pids(second.stdout),
-            [],
-            "a re-parented process is live again: %r" % second.stdout,
-        )
-        self.assertEqual(self.field(self.summary(second.stdout), "roots"), 0)
-
-    def test_a_reused_pid_is_not_reaped(self) -> None:
-        # The pid was reused by another program: the streak must restart.
-        self.set_ps([(4001, 1, "0:30.00", "/usr/local/bin/node")])
-        self.set_cwds({4001: LANE})
-        self.set_launchd([])
-
-        self.run_hook(now=T0)
-        self.set_ps([(4001, 1, "0:00.00", "/usr/local/bin/other")])
-        second = self.run_hook(now=T0 + 120)
-        self.assertEqual(
-            self.reaped_pids(second.stdout),
-            [],
-            "a reused pid must not be reaped: %r" % second.stdout,
-        )
-        self.assertEqual(self.field(self.summary(second.stdout), "confirming"), 1)
-
-    def test_report_mode_reaps_nothing_and_writes_no_state(self) -> None:
-        self.set_ps([(4001, 1, "0:00.00", "/usr/local/bin/node")])
-        self.set_cwds({4001: LANE})
-        self.set_launchd([])
-
-        self.run_hook(flag="--orphan-report", now=T0)
-        report = self.run_hook(flag="--orphan-report", now=T0 + 300)
-        self.assertEqual(self.reaped_pids(report.stdout), [])
-        self.assertFalse(self.state.exists(), "report mode must not write the state file")
-        self.assertIn("orphan pid=4001", report.stdout)
-        self.assertIn("state=confirming", report.stdout)
-
-    def test_the_dry_run_never_signals(self) -> None:
-        # The synthetic pids are handed to the rule and it reports the
-        # trees it would signal, but nothing is signalled.
-        self.set_ps(
-            [
-                (4001, 1, "0:00.00", "/usr/local/bin/node"),
-                (4002, 4001, "0:00.00", "/usr/local/bin/node"),
-            ]
-        )
-        self.set_cwds({4001: LANE, 4002: LANE})
-        self.set_launchd([])
-
-        self.run_hook(now=T0)
-        second = self.run_hook(now=T0 + 120)
-        self.assertIn("dryrun=1", second.stdout)
-        self.assertIn("orphan would-reap pid=4001", second.stdout)
-        self.assertNotIn("orphan reaped pid=4001", second.stdout)
-
-    # -- the signalling path ------------------------------------------------
-    def test_a_real_tree_is_signalled_and_dies_on_sigterm(self) -> None:
-        pid = self.spawn_detached("sleep 300")
-        time.sleep(0.5)
-        self.assertTrue(self.alive(pid))
-        self.set_ps([(pid, 1, "0:00.00", "/bin/sleep")])
-        self.set_cwds({pid: LANE})
-        self.set_launchd([])
-
-        self.run_hook(now=T0, kill="none")
-        second = self.run_hook(now=T0 + 120, kill="real")
-        self.assertEqual(
-            self.reaped_pids(second.stdout),
-            [pid],
-            "the real process was not reaped: %r" % second.stdout,
-        )
-        self.assertIn("sigterm=1", second.stdout)
-        self.assertIn("sigkill=0", second.stdout)
-        self.assertFalse(self.alive(pid), "the process survived SIGTERM")
-
-    def test_a_process_that_ignores_sigterm_is_sigkilled_after_the_grace(self) -> None:
-        pid = self.spawn_detached("trap '' TERM\nwhile true; do sleep 1; done")
-        time.sleep(0.5)
-        self.assertTrue(self.alive(pid))
-        self.set_ps([(pid, 1, "0:00.00", "/bin/sh")])
-        self.set_cwds({pid: LANE})
-        self.set_launchd([])
-
-        self.run_hook(now=T0, kill="none")
-        second = self.run_hook(now=T0 + 120, kill="real")
-        self.assertEqual(
-            self.reaped_pids(second.stdout),
-            [pid],
-            "the real process was not reaped: %r" % second.stdout,
-        )
-        self.assertIn("sigterm=1", second.stdout)
-        self.assertIn("sigkill=1", second.stdout)
-        deadline = time.time() + 5
-        while time.time() < deadline and self.alive(pid):
-            time.sleep(0.1)
-        self.assertFalse(self.alive(pid), "the process survived SIGKILL")
-
-    def test_one_shared_grace_covers_every_tree(self) -> None:
-        # Two trees that ignore SIGTERM share one grace deadline, so the
-        # pass takes about one grace and not two.
-        first = self.spawn_detached("trap '' TERM\nwhile true; do sleep 1; done")
-        second = self.spawn_detached("trap '' TERM\nwhile true; do sleep 1; done")
-        time.sleep(0.5)
-        self.set_ps([(first, 1, "0:00.00", "/bin/sh"), (second, 1, "0:00.00", "/bin/sh")])
-        self.set_cwds({first: LANE, second: LANE2})
-        self.set_launchd([])
-
-        self.run_hook(now=T0, kill="none")
-        grace = 3
-        started = time.time()
-        second_run = self.run_hook(
-            now=T0 + 120, kill="real", MAC_PROCESS_WATCH_ORPHAN_GRACE_SEC=str(grace)
-        )
-        elapsed = time.time() - started
-        self.assertEqual(
-            sorted(self.reaped_pids(second_run.stdout)),
-            sorted([first, second]),
-            "both trees must be reaped: %r" % second_run.stdout,
-        )
-        self.assertLess(
-            elapsed,
-            grace * 1.5,
-            "the grace must be shared, not per tree (%.1fs for a %ds grace)" % (elapsed, grace),
-        )
+        out = self.run_hook(now=T0 + 200).stdout
+        self.assertIn("orphan confirmed pid=500", out)
+        self.assertIn("launchd=ok", self.summary(out))
 
 
 if __name__ == "__main__":
