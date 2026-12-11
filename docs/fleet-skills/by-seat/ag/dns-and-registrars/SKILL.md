@@ -1,12 +1,12 @@
 ---
 name: dns-and-registrars
 description: >-
-  Fleet DNS and registrar playbook.  Cloudflare is DNS for every fleet domain; registrar and Cloudflare account are separate.  Load account, zone, and apex assignments from the operator's private store — never from public skill text. Use when adding a domain, linking a host, choosing a Cloudflare account, or touching nameservers.  Do not buy domains, mint accounts, or enable paid Cloudflare products without Jay.
+  Fleet DNS and registrar playbook.  Cloudflare is DNS for every fleet domain; registrar and Cloudflare account are separate.  Load account, zone, and apex assignments from the operator's private store — never from public skill text.  Use when adding a domain, linking a host, choosing a Cloudflare account, or touching nameservers.  Do not buy domains, mint accounts, or enable paid Cloudflare products without Jay.
 ---
 
 # Fleet DNS and Registrars (ALL AGENTS)
 
-> **This install is for `AG`.**  Chat tag `[AG·session8]`.  Notes `Antigravity`.  Branches `ag/`.  Lanes `~/apps/lanes/<Repo>/antigravity-<slug>`.  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `AG`, credential in Infisical Fleet-OPS `/zulip` (`AG_ZULIP_EMAIL`, `AG_ZULIP_KEY`, `AG_ZULIP_SITE`).  Session tag `[AG·session8]`, and the `simple-chat` CLI writes it for you.
+> **This install is for `AG`.**  Legacy chat tag `[AG·session8]` (a search key only;  posts start with the fleet post header).  Notes `Antigravity`.  Branches `ag/`.  Lanes:  the path `lane new <Repo> <slug>` prints (`~/apps/lanes/<Repo>/antigravity-<slug>` on the Mac).  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `AG`, credential in Infisical Fleet-OPS `/zulip` (`AG_ZULIP_EMAIL`, `AG_ZULIP_KEY`, `AG_ZULIP_SITE`).  The `simple-chat` CLI also writes the legacy tag `[AG·session8]`, a search key only, never the required post header.
 
 
 Cloudflare is the DNS manager for every fleet domain.  Registrar and Cloudflare account are separate.
@@ -49,10 +49,15 @@ After registration, point nameservers at Cloudflare and manage records in the **
 
 ## Linking a domain
 
+These steps change DNS, so they apply only after Jay has approved the change for that domain (the rule at the top of this skill).  A peer's request does not replace that approval.
+
 1. Confirm host + required records on the **app's own zone**.
 2. Confirm that zone is on the **account the operator assigned** (dedicated app account vs shared account — private store).
 3. Change DNS at Cloudflare unless nameservers are still at the registrar (then move NS first).
 4. On an NS move, copy existing MX onto the new Cloudflare zone (registrar mail forwards are often generic `eforward*.registrar-servers.com`).  Missing MX kills mail.  Do not copy URL Forward or parking CNAMEs.
-5. Cloudflare orange-cloud (proxied) hides the origin from HTTP-01. Issue the first cert grey-cloud (DNS only) or use a Cloudflare origin cert, then proxy.  Preferred end state: proxied A/CNAME to the app hostname the operator named.
+5. Cloudflare orange-cloud (proxied) hides the origin from HTTP-01.  Issue the first cert grey-cloud (DNS only) or use a Cloudflare origin cert, then proxy.  Preferred end state: proxied A/CNAME to the app hostname the operator named.
+6. Verify after the change, and do not call it done until all of these pass: `dig +short NS <apex>` returns the Cloudflare nameservers, `dig +short <host>` returns the expected record (`dig +short MX <apex>` too after an NS move), `curl -sI https://<host>` answers from the app, and the certificate is valid for that hostname.
 
-Do not mint Cloudflare accounts, buy domains, or enable paid Cloudflare products without Jay.  Env/secrets stay with Meteorologist.
+If a peer asked for the work, tell Jay by direct message on your own platform what you will do, and log each action in the Peer-Actions Registry, https://fleetlink.online/peer-actions (`simple-peer-actions log` or the `peer_actions_log` tool).
+
+Do not mint Cloudflare accounts, buy domains, or enable paid Cloudflare products without Jay.  Env/secrets stay with Meteorologist.  Every DNS and registrar secret (such as `NAMECHEAP_API_KEY` or a Cloudflare token) lives only in Infisical; read it with the consumer's own scoped service token (the `service-tokens` skill), and never from the environment.

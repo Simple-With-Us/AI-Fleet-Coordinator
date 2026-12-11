@@ -3,10 +3,15 @@
 
 Canonical source: docs/fleet-skills (Monet / Claude.app pack).
 Home dirs, repo-tracked copies, and docs/fleet-skills/by-seat/<seat>/ get
-rewritten identity.  Skills in NEVER_INSTALL (ios-ship) are omitted, not
-copied as a Monet-voiced leftover.  Retired seats (Monet, Renoir, DSH, Kimi)
-have write_home=False: catalog/by-seat only, never a tool home (no
-~/Desktop/fleet-skills, ~/.deepseek, ~/.kimi, ~/.renoir).  Clutch renders to
+rewritten identity.  Skills in NEVER_INSTALL (ios-ship, plus the skills
+merged into others, such as mac-cleanup and secret-handoff) are omitted, not
+copied as a Monet-voiced leftover, and a full install deletes any copy of
+them it finds.  Retired seats (Monet, Renoir, DSH) get no by-seat pack and
+never a tool home (no ~/Desktop/fleet-skills, ~/.deepseek, ~/.renoir); their
+old by-seat packs were deleted in AFC-978, and this installer does not delete a
+pack it no longer renders, so remove one by hand when a seat retires.  Kimi's
+home follows its SEATS row (write_home=True today, so ~/.kimi-code/skills is written);
+whether Kimi is a live seat is pending an owner decision.  Clutch renders to
 ~/.clutch/dsh/skills, the DSH engine's own skill root (it outranks the shared
 ~/.agents/skills, which no installer here writes).
 The shared ~/.claude/skills home renders as CLAUDE, the only Claude seat.
@@ -259,16 +264,14 @@ def main(argv: list[str] | None = None) -> None:
 
         print("\nUpload packs: docs/fleet-skills/by-seat/<seat>/")
         for seat in catalog_seats():
-            #  A retired seat's catalog copy is still rendered from the canonical pack:  a pack that
-            #  names a channel the realm no longer has is a stale consumer, and the retirement notice
-            #  comes from the renderer (it reads the seat's own retired block), not from a hand edit.
+            #  catalog_seats() leaves out the retired seats (AFC-978):  a seat that takes no work
+            #  gets no upload pack, so no stale copy can sit under a folder nobody reads.
             key = seat.seat_key or seat.tag.lower()
             seat_root = os.path.join(BY_SEAT, key)
             written = _install_skill_set(
                 seat_root, sources, seat, zip_each=True, cleanup=not selected
             )
-            note = "  (retired)" if seat.retired else ""
-            print(f"  {seat.tag:12}  {seat.seat_key}  ({len(written)} skills){note}")
+            print(f"  {seat.tag:12}  {seat.seat_key}  ({len(written)} skills)")
 
     if args.repo_only:
         print("\nHome-dir installs: skipped (--repo-only)")

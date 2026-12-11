@@ -200,8 +200,8 @@ def zulip_identity_sentence(seat: Seat) -> str:
         return ""
     return (
         f"Zulip bot for seat `{seat.tag}`, credential in "
-        f"{zulip_credential_ref(seat)}.\u00a0 Session tag "
-        f"`[{seat.tag}·session8]`, and the `simple-chat` CLI writes it for you."
+        f"{zulip_credential_ref(seat)}.\u00a0 The `simple-chat` CLI also writes the legacy "
+        f"tag `[{seat.tag}·session8]`, a search key only, never the required post header."
     )
 
 
@@ -212,10 +212,14 @@ def _banner(
     if tag == "MONET":
         inherit = "another seat's upload pack"
     if not lanes:
-        lanes = f"Lanes `~/apps/lanes/<Repo>/{suffix}-<slug>`."
+        lanes = (
+            f"Lanes:  the path `lane new <Repo> <slug>` prints "
+            f"(`~/apps/lanes/<Repo>/{suffix}-<slug>` on the Mac)."
+        )
     zulip_part = "\u00a0 " + zulip if zulip else ""
     return (
-        f"> **This install is for `{tag}`.**\u00a0 Chat tag `[{tag}·session8]`.\u00a0 "
+        f"> **This install is for `{tag}`.**\u00a0 Legacy chat tag `[{tag}·session8]` "
+        f"(a search key only;  posts start with the fleet post header).\u00a0 "
         f"Notes `{notes}`.\u00a0 "
         f"Branches `{prefix}/`.\u00a0 {lanes}\u00a0 Do not inherit "
         f"another seat's tag from {inherit}."
@@ -226,8 +230,8 @@ def _banner(
 # Repo acronyms for Simple-With-Us/AI-Fleet-Coordinator (AFC) and Fleet-OPS (OPS):
 # Linear teams, topic ids and links only, never a seat, bot, sender or signature
 # (owner 2026-10-16;  the coordinator is CLAUDE and simple-chat writes the tag).
-# FLEET is a recipient word for the fleet-wide wake in Zulip (`@**all**` in
-# #Work-In-Progress topic `fleet`), not this system's name.
+# Never write FLEET as an acronym or a recipient (Jay, Nov 10, 2026);  the
+# fleet-wide wake is `@**all**` in #Work-In-Progress topic `fleet`.
 COORDINATOR_SELF_ID = "AFC"
 
 
@@ -798,14 +802,12 @@ IDENTITY_SKILL_NAMES = {
     "land-lane",
     "pickup-seat",
     "owner-copy",
-    "secret-handoff",
     "deploy-verify",
     "unstick-pr",
     "codex-triage",
     "fleet-coordination",
     "fleet-infra",
     "dns-and-registrars",
-    "mac-cleanup",
     "housekeeper",
     "sentence-gap",
 }
@@ -815,37 +817,20 @@ IDENTITY_SKILL_NAMES = {
 # DealDex's hosted Actions ship stays — do not disable it.
 # Fleet seats must not be taught a local Mac xcodebuild / TestFlight /
 # ios-ship-now / --force-ship loop.
-NEVER_INSTALL = frozenset({"ios-ship"})
+# `mac-cleanup` was merged into `housekeeper`, and `secret-handoff` into
+# `secret-safety` and `service-tokens` (AFC-978): listing them here makes
+# the next full install delete every rendered and installed copy, which a
+# skill that is simply gone from the pack would leave behind.
+NEVER_INSTALL = frozenset({"ios-ship", "mac-cleanup", "secret-handoff"})
 
 # Optional allowlist of Seat.seat_key values.  A missing key means every
 # seat except NEVER_INSTALL.  Use this when a skill is only meaningful on
 # one harness.  `codex-triage` is not Codex-only — the name is historical;
 # the body is GitHub review-thread triage for every seat that lands PRs.
-# `mac-cleanup` is Mac disk cleanup; omit from cloud Grok Bot.
 SKILL_SEAT_ALLOWLIST: dict[str, frozenset[str]] = {
     # The sweep launcher provisions and retires Mac lanes; MA has no such runtime.
     "pr-sweep": frozenset(
         seat.seat_key or seat.tag.lower() for seat in SEATS.values() if seat.tag != "MA"
-    ),
-    "mac-cleanup": frozenset(
-        {
-            "cursor",
-            "ag",
-            "codex",
-            "grok",
-            "grok-build",
-            "fx",
-            "claude",
-            "monet",
-            "renoir",
-            "deepseek",
-            "clutch",
-            "kimi",
-            "minimax",
-            "muse-code",
-            "claude_shared",
-            "zcode",
-        }
     ),
 }
 
@@ -976,14 +961,6 @@ def _rewrite_reader_voice(text: str, seat: Seat) -> str:
         swaps.extend(
             [
                 (
-                    "Load `~/.claude/skills/secret-safety/SKILL.md` as well when that file exists.",
-                    f"Load `{home}/secret-safety/SKILL.md` as well when that file exists.",
-                ),
-                (
-                    "- `~/.claude/skills/secret-safety/SKILL.md`",
-                    f"- `{home}/secret-safety/SKILL.md`",
-                ),
-                (
                     "Chat replies (Claude/Monet transcript):",
                     "Chat replies (this Markdown transcript):",
                 ),
@@ -1014,14 +991,6 @@ def _rewrite_universal_voice(text: str) -> str:
             #  history is the one that goes in.
             "Co-Authored-By: Claude <noreply@anthropic.com>",
             "Co-Authored-By: <peer's existing trailer>",
-        ),
-        (
-            "Load `~/.claude/skills/secret-safety/SKILL.md` as well when that file exists.",
-            "Load `<YOUR_SKILLS_DIR>/secret-safety/SKILL.md` as well when that file exists.",
-        ),
-        (
-            "- `~/.claude/skills/secret-safety/SKILL.md`",
-            "- `<YOUR_SKILLS_DIR>/secret-safety/SKILL.md`",
         ),
         (
             "Chat replies (Claude/Monet transcript):",
@@ -1073,7 +1042,6 @@ def _specialize_grok_bot(text: str, seat: Seat, skill_name: str) -> str:
         ("# Board CLI on Linear (MONET)", "# Board CLI on Linear (Grok Bot)"),
         ("# Land a feature branch (MONET)", "# Land a feature branch (Grok Bot)"),
         ("# Owner-facing copy (MONET)", "# Owner-facing copy (Grok Bot)"),
-        ("# Secret handoff (MONET)", "# Secret handoff (Grok Bot)"),
         ("# Deploy verification (MONET)", "# Deploy verification (Grok Bot)"),
         ("# iOS agent loop (MONET)", "# iOS agent loop (Grok Bot)"),
         ("# Unstick a blocked PR (MONET)", "# Unstick a blocked PR (Grok Bot)"),
@@ -1461,7 +1429,6 @@ def specialize_from_monet(text: str, seat: Seat, skill_name: str = "") -> str:
         ("# Board CLI on Linear (MONET)", f"# Board CLI on Linear ({seat.tag})"),
         ("# Land a feature branch (MONET)", f"# Land a feature branch ({seat.tag})"),
         ("# Owner-facing copy (MONET)", f"# Owner-facing copy ({seat.tag})"),
-        ("# Secret handoff (MONET)", f"# Secret handoff ({seat.tag})"),
         ("# Deploy verification (MONET)", f"# Deploy verification ({seat.tag})"),
         ("# iOS agent loop (MONET)", f"# iOS agent loop ({seat.tag})"),
         ("# Unstick a blocked PR (MONET)", f"# Unstick a blocked PR ({seat.tag})"),
@@ -1672,7 +1639,6 @@ def specialize_universal(text: str, skill_name: str = "") -> str:
         ("# Board CLI on Linear (MONET)", "# Board CLI on Linear (Universal)"),
         ("# Land a feature branch (MONET)", "# Land a feature branch (Universal)"),
         ("# Owner-facing copy (MONET)", "# Owner-facing copy (Universal)"),
-        ("# Secret handoff (MONET)", "# Secret handoff (Universal)"),
         ("# Deploy verification (MONET)", "# Deploy verification (Universal)"),
         ("# iOS agent loop (MONET)", "# iOS agent loop (Universal)"),
         ("# Unstick a blocked PR (MONET)", "# Unstick a blocked PR (Universal)"),
@@ -1743,8 +1709,12 @@ def catalog_seats() -> list[Seat]:
     """Seats that get a rendered copy under docs/fleet-skills/by-seat/.
 
     `claude_shared` is the `claude` pack's second home, not a seat of its own.
+
+    A retired seat gets no pack (AFC-978).  Its row stays in SEATS, because MONET's
+    block is the canonical pack's identity template and the lane tools still read
+    the retired rows, but no upload pack is rendered for a seat that takes no work.
     """
-    return [s for key, s in SEATS.items() if key != "claude_shared"]
+    return [s for key, s in SEATS.items() if key != "claude_shared" and not s.retired]
 
 
 # Seats with no repo tree of their own, and why.  This is the only hand-maintained

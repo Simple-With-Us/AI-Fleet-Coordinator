@@ -6,16 +6,16 @@ description: >-
 
 # Deploy verification (CURSOR)
 
-> **This install is for `CURSOR`.**  Chat tag `[CURSOR·session8]`.  Notes `Cursor`.  Branches `cursor/`.  Lanes `~/apps/lanes/<Repo>/cursor-<slug>`.  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `CURSOR`, credential in Infisical Fleet-OPS `/zulip` (`CURSOR_ZULIP_EMAIL`, `CURSOR_ZULIP_KEY`, `CURSOR_ZULIP_SITE`).  Session tag `[CURSOR·session8]`, and the `simple-chat` CLI writes it for you.
+> **This install is for `CURSOR`.**  Legacy chat tag `[CURSOR·session8]` (a search key only;  posts start with the fleet post header).  Notes `Cursor`.  Branches `cursor/`.  Lanes:  the path `lane new <Repo> <slug>` prints (`~/apps/lanes/<Repo>/cursor-<slug>` on the Mac).  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `CURSOR`, credential in Infisical Fleet-OPS `/zulip` (`CURSOR_ZULIP_EMAIL`, `CURSOR_ZULIP_KEY`, `CURSOR_ZULIP_SITE`).  The `simple-chat` CLI also writes the legacy tag `[CURSOR·session8]`, a search key only, never the required post header.
 
 > **Runtime fork (Cursor).**  Local Cursor IDE / Auto on this Mac is `[CURSOR]`.  If this session is a **Cursor cloud agent spawned as Grok Bot**, your chat tag is `[GB-<NAME>]` (GB-DIRECTOR, GB-FIXER, GB-DESIGNER, GB-COMPILER, GB-HOUSEKEEPER, GB-PUBLISHER, GB-DEPLOYER, GB-MONITOR, GB-PLUMBER, GB-ORACLE, GB-TRADER, GB-ENGINEER) — not `[GROK-BOT]`, not `[CURSOR]`, and not `[GROK]`.  A DeepSeek *model* inside Cursor is still `[CURSOR]` unless you are the separate DeepSeek Harness seat (`[DSH]`).  Never `[MONET]`.
 
 
-Read `~/apps/COOLIFY.md` before poking the API.  Prefer **public health + `docker ps` on the box** over Coolify UI/API `status` (that field goes stale).
+Read `~/apps/COOLIFY.md` before poking the API (Mac only: the file exists only on the Mac, so on another host ask a Mac seat for the section you need, or record it as not checked).  Prefer **public health + `docker ps` on the box** over Coolify UI/API `status` (that field goes stale).
 
-Operator host (live 2026-08-07+): Hetzner NBG1 **`<PROD_ORIGIN_IP>`** (the host name is in the operator's private inventory on that Mac).  SSH `ssh -i ~/.ssh/hetzner root@<PROD_ORIGIN_IP>`.  Dashboard `https://host.jays.services`.
+Production server (live since 2026-08-07): **`<PROD_ORIGIN_IP>`**.  Its host name and SSH key file are in the operator's private inventory (the `fleet-infra` skill), never in this pack.  SSH `ssh -i <PROD_SSH_KEY> root@<PROD_ORIGIN_IP>`.  Dashboard `https://host.jays.services`.
 
-**Retired — do not use:** `<HETZNER_IP_RETIRED>`, `<ORACLE_IP_RETIRED>`, Oracle Tailscale `<TAILSCALE_IP_RETIRED>`, Coolify UUID `<OLD_ST_COOLIFY_APP_UUID>`, token name `COOLIFY_API_TOKEN` on the command line.
+**Retired — do not use:** `<OLD_PROD_IP_RETIRED>`, `<ORACLE_IP_RETIRED>`, Oracle Tailscale `<TAILSCALE_IP_RETIRED>`, Coolify UUID `<OLD_ST_COOLIFY_APP_UUID>`, token name `COOLIFY_API_TOKEN` on the command line.
 
 ## Token split
 
@@ -24,7 +24,7 @@ Operator host (live 2026-08-07+): Hetzner NBG1 **`<PROD_ORIGIN_IP>`** (the host 
 | `COOLIFY_SERVER_STATS` | Read-only.  App server-stats panels.  Infisical metrics token. |
 | `COOLIFY_AGENTS` | Full deploy/admin.  Agent ops only.  **Never** store this in Infisical as the app's `COOLIFY_API_TOKEN`. |
 
-Load via env, not argv, and the environment carries only what the scoped read returned.  Names and one value come from the consumer's own scoped Infisical service token (the `service-tokens` pack), read from the consumer's own store and authoritative for its folder, through `scripts/fleet_infisical.py`;  the environment is never a source for it, the consumer's own store is the only source, the one bootstrap binding a host keeps to reach Infisical is a reader and not a copy of a value, and a hand-set environment value never replaces the reviewed, scope-limited grant;  there is no shared reader any more, and an operator reading one value by hand uses the read-only Infisical CLI session.  See `secret-handoff`.
+Load via env, not argv, and the environment carries only what the scoped read returned.  Names and one value come from the consumer's own scoped Infisical service token (the `service-tokens` pack), read from the consumer's own store and authoritative for its folder, through `scripts/fleet_infisical.py`;  the environment is never a source for it, the consumer's own store is the only source, the one bootstrap binding a host keeps to reach Infisical is a reader and not a copy of a value, and a hand-set environment value never replaces the reviewed, scope-limited grant;  there is no shared reader any more, and an operator reading one value by hand uses the read-only Infisical CLI session.  See `secret-safety`.
 
 If Infisical still has `COOLIFY_API_TOKEN` for metrics, it must equal `COOLIFY_SERVER_STATS`.
 
@@ -42,7 +42,7 @@ If Infisical still has `COOLIFY_API_TOKEN` for metrics, it must equal `COOLIFY_S
 
 Prefer live `GET /api/v1/applications` (via a helper that reads the token itself, or Coolify MCP) over memorized UUIDs.
 
-The live sanctioned deploy paths are in `docs/protocols/production-deploys.md` (and this table + `~/apps/COOLIFY.md`, top Hetzner section only; the Oracle body below the cut is historical).  Do not look for a deploy-path table inside FLEET-PROTOCOL.md — that file is not in this repository.
+The live sanctioned deploy paths are in `docs/protocols/production-deploys.md` (and this table + `~/apps/COOLIFY.md`, top section for the current server only; the Oracle body below the cut is historical).  `FLEET-PROTOCOL.md` is in this repository as a generated mirror of the Fleet-OPS handbook, but it holds no deploy-path table, so do not look for one there.
 
 Steady state: ST/CT/UM auto-deploy via Coolify webhook; DealDex via Vercel; AFC digest via Pages; CTS via tag.  Announce-then-deploy (~10 min, one deployer) only for a **manual** Coolify/API click.  Do not double-trigger: Coolify cancel is unreliable.
 
@@ -63,15 +63,15 @@ CT: send a browser User-Agent.  A workflow red X on health is often a **false**
 
 ## 2. Coolify API (optional, often 403)
 
-`host.jays.services` has sat behind a Cloudflare allowlist.  A 403 from your laptop is **not** a production outage.
+`host.jays.services` has sat behind a Cloudflare allowlist.  A 403 from your host is **not** a production outage.
 
 Do not interpolate the token into a command you will see.  Prefer Coolify MCP or a wrapper that reads `COOLIFY_AGENTS` itself.  Expect `status: "finished"` only as a hint — then confirm public health and:
 
 ```bash
-ssh -i ~/.ssh/hetzner root@<PROD_ORIGIN_IP> 'docker ps --format "{{.Names}} {{.Status}}"'
+ssh -i <PROD_SSH_KEY> root@<PROD_ORIGIN_IP> 'docker ps --format "{{.Names}} {{.Status}}"'
 ```
 
-**Zombie:** a deploy stuck `in_progress` blocks the queue (`concurrent_builds` serializes).  Post the deployment id in the app's Zulip work topic (the MCP tool `zulip_post`, with `channel` and `topic` = "<ID> <subject>") if you can see it from the box.
+**Zombie:** a deploy stuck `in_progress` blocks the queue (`concurrent_builds` serializes).  Post the deployment id in the app's Zulip work topic (the MCP tool `zulip_post`, with `identity`, `channel` and `topic` = "<ID> <subject>") if you can see it from the box.
 
 **Silent freeze (ST #2545 class):** webhook 200 + healthy `/api/health` on an **old** sha.  Standing watch: ST `.github/workflows/deploy-freshness.yml`.  Do not hand-trigger; inspect the queue.
 
@@ -90,14 +90,14 @@ curl -s https://socratictrade.com/api/health \
 
 Litestream 0.5.12 is the pin after 0.5.14 leaked TCP sockets (2026-07-10).  Do not "upgrade" it casually.
 
-Host scripts (cron): `fleet-sqlite-backup.sh`, `fleet-health-verify.sh`, `fleet-backup-verify-weekly.sh`.  Hetzner server backups are the outer layer — not sufficient alone for trading DB RPO.
+Host scripts (cron): `fleet-sqlite-backup.sh`, `fleet-health-verify.sh`, `fleet-backup-verify-weekly.sh`.  The provider's whole-server backups are the outer layer — not sufficient alone for trading DB RPO.
 
 ## 4. Box checks
 
 ```bash
-ssh -i ~/.ssh/hetzner root@<PROD_ORIGIN_IP>
+ssh -i <PROD_SSH_KEY> root@<PROD_ORIGIN_IP>
 df -h / | grep -E 'Use%|^/dev'
-ps aux | grep -E 'nixpacks|coolify' | grep -v grep
+docker ps --format "{{.Names}} {{.Status}}"
 ```
 
 Disk hygiene timer already prunes above high watermarks.  Sustained pressure or a stuck build is a wedged queue — Coolify container logs, not a second deploy click.
@@ -107,6 +107,8 @@ Do not revert raised `tcp_mem` sysctl just because a deploy succeeded.
 ## 5. iOS apps and TestFlight freshness
 
 Health URLs say nothing about a native app.  After a merge that touches an app's native iOS tree, the deploy is **not verified** until the TestFlight freshness check reports that app current.  A merged PR, a green `ios-build.yml` compile check, and a healthy API do not count.
+
+**Mac only.**  The check calls `~/apps/ios-fleet/asc-api.mjs`, which is installed only on the Mac (the login-keychain binding is the Mac's too), and a copy run from an AFC lane still calls it.  On another host, ask a Mac seat to run it and quote its verdict, or record the verdict as not checked; never call the deploy verified without it.
 
 ```bash
 node ~/apps/ios-fleet/ios_testflight_freshness.mjs --app <key>    # or --repo <Repo>;  --json for the report
@@ -122,9 +124,9 @@ After a ship, you may also run the read-only build-number audit when the change 
 
 **When the check says behind**, look before you change anything:
 
-1. **Ship workflow run.**  The relay tool `gr_wf_runs_page` (`repo` = `Simple-With-Us/<repo>`, `branch` = the merge branch, `status` = `completed`) lists the recent runs, and `gr_wf_run_get` (`repo`, `run_id`) opens one.  A run for the merge SHA that failed: read the failing step (archive, signing, upload, ensure-tf-ready).  No run at all: a merge made by `github-actions[bot]` with `GITHUB_TOKEN` fires no `push` workflows, so only the cron backstop or a `workflow_dispatch` ships it.
-2. **Runner.**  A run stuck queued has no runner.  Read the job's `runs-on`: most ship jobs use hosted `macos-latest`, Clutch and BotFleet use `xcode-27`.  Do not turn on a Mac PR-check runner (banned; see the repository AGENTS.md § CI runners) and do not run a local archive or `ship-testflight.sh` from a seat to catch up.  Re-ship through the repo's workflow.
-3. **Rate gate.**  A skip for the per-app minimum interval or for an unchanged git HEAD exits 0 and looks green, so it is not a failure and not a reason to force anything.  Read the live interval from `DEFAULT_MIN_INTERVAL_SEC` in `~/apps/ios-fleet/ship-testflight.sh`, because the README table has disagreed with the script.  Never set `IOS_TF_MIN_INTERVAL_SEC` as a standing workflow value.  Never force a ship past the gate (FLEET-PROTOCOL.md); a per-run override is for when the owner says so for that run, preferably as a one-off `workflow_dispatch`.
+1. **Ship workflow run.**  The relay tool `gr_wf_runs_page` (`repo` = `Simple-With-Us/<repo>`, `branch` = the merge branch, `status` = `completed`, `identity`) lists the recent runs, and `gr_wf_run_get` (`repo`, `run_id`, `identity`) opens one.  A run for the merge SHA that failed: read the failing step (archive, signing, upload, ensure-tf-ready).  No run at all: a merge made by `github-actions[bot]` with `GITHUB_TOKEN` fires no `push` workflows, so only the cron backstop or a `workflow_dispatch` ships it.
+2. **Runner.**  A run stuck queued has no runner.  Read the job's `runs-on`: most ship jobs use hosted `macos-latest`, Clutch and BotFleet use `xcode-27`.  Do not start, re-enable or configure any local Mac self-hosted runner, for any job, not only PR checks (permanently banned; see the repository AGENTS.md § CI runners), and do not run a local archive or `ship-testflight.sh` from a seat to catch up.  Re-ship through the repo's workflow.
+3. **Rate gate.**  A skip for the per-app minimum interval or for an unchanged git HEAD exits 0 and looks green, so it is not a failure and not a reason to force anything.  Read the live interval from `DEFAULT_MIN_INTERVAL_SEC` in `~/apps/ios-fleet/ship-testflight.sh` (Mac only: on another host ask a Mac seat, or record it as not checked), because the README table has disagreed with the script.  Never set `IOS_TF_MIN_INTERVAL_SEC` as a standing workflow value.  Never force a ship past the gate (AFC `TEMPLATE-AGENTS.md` § App Versioning & TestFlight Build Policy); a per-run override is for when the owner says so for that run, preferably as a one-off `workflow_dispatch`.
 4. **Compile check.**  A red `ios-build.yml` on main usually means the archive fails too.  That is a code fix on main, not a ship fix.
 
 Per-app quirks (read the workflow on main before trusting this list):
@@ -134,22 +136,27 @@ Per-app quirks (read the workflow on main before trusting this list):
 - **Autorotate** was retired from TestFlight on 2026-10-10 and the freshness check does not list it.  Its `testflight.yml` is dispatch-only with a signing-ready attestation; do not attest signing you have not verified.
 - **ContactLogo** `ios-testflight.yml` is the fleet pipeline (CL-204, 2026-10-17): push to `main` on `Apps/ContactLogoiOS/**`, `Sources/ContactLogoKit/**` or `project.yml`, a path-gated twice-hourly catch-up, and `workflow_dispatch`.  It needs no repository variable (`CL_IOS_TESTFLIGHT_ENABLED` and `CL_APPLE_ID` are retired) and takes no required dispatch input.
 
-**Rules that matter** (the repository AGENTS.md working rules and FLEET-PROTOCOL.md § App Versions and Build Timestamps):
+**Rules that matter** (the repository AGENTS.md working rules, AFC `TEMPLATE-AGENTS.md` § App Versioning & TestFlight Build Policy, and FLEET-PROTOCOL.md § App Versions and Build Timestamps):
 
-- What to Test is mandatory on every upload and is published to App Store Connect, never dry-logged.  Use the FLEET-PROTOCOL.md Appendix C template, a real U+00A0 plus a normal space between sentences, and the owner's 12-hour clock with a normal space before uppercase AM or PM and no zone abbreviation.  No seat, agent, or tool names, ever.
+- What to Test is mandatory on every upload and is published to App Store Connect, never dry-logged.  Use the release-notes template in AFC `TEMPLATE-AGENTS.md` § App Versioning & TestFlight Build Policy, a real U+00A0 plus a normal space between sentences, and the owner's 12-hour clock with a normal space before uppercase AM or PM and no zone abbreviation.  No seat, agent, or tool names, ever.
 - The build number is the time the build itself runs in `YYYYMMDDHHmm` Central Time (owner ruling updated November 15, 2026: every build, including rebuilds, takes its own run time), strictly increasing per app, so no build number is ever reused.  The marketing version follows the app's standing version rule (default `0.1.0`, CT `1.1.2`, or the app's current App Store rule), not the commit count.  Commit-count and UTC build stamps are retired.
 - The owner authorized TestFlight uploads.  App Store review submission and public release are not authorized; they stay an owner action.  Do not change external TestFlight groups or testers.
 
 ## 6. After verify
 
-Move the Linear issue to **Deployed** (the MCP tool `linear_status`, with `id` and `status` = `deployed`, plus a `linear_comment` that says how you verified) only when you say how you verified; for an iOS app that includes the freshness verdict from section 5 (`closeout` skill).  Rollback: Coolify previous deployment / Vercel rollback — not Mac pm2, not `trading-publish.sh` (retired).
+Move the Linear issue to **Deployed** (the MCP tool `linear_status`, with `id`, `status` = `deployed`, `identity` and `session`, plus a `linear_comment` with `identity` and `session` that says how you verified) only when you say how you verified; for an iOS app that includes the freshness verdict from section 5 (`closeout` skill).  Rollback: Coolify previous deployment / Vercel rollback — not Mac pm2, not `trading-publish.sh` (retired).
+
+Finish means merged, deployed and verified (repository `AGENTS.md`, Working rule 3).  Merged is not deployed, and deployed is not proven, so report each stage only after you have checked it (Working rule 2).  Watch your own deploy through to a verified result without asking the owner: leave one wait that ends by itself, and never end a turn with a deploy in flight and nothing set to bring you back.
+
+Every time you write for the owner (deploy, log and CI times included) is America/Chicago, 12-hour with a space and uppercase AM or PM, with no zone label and no UTC beside it.  Convert log, CI and API stamps before you write them.
 
 ## Canon
 
-- `~/apps/COOLIFY.md`
-- `~/apps/ios-fleet/README.md` — TestFlight ship, the rate gate, and the freshness script
+- `~/apps/COOLIFY.md` (Mac only)
+- `~/apps/ios-fleet/README.md` (Mac only) — TestFlight ship, the rate gate, and the freshness script
 - `docs/protocols/production-deploys.md` — sanctioned deploy paths and Coolify tokens
-- `~/apps/FLEET-PROTOCOL.md` — App Versions and Build Timestamps (owner copy)
+- `FLEET-PROTOCOL.md` — App Versions and Build Timestamps.  It is built from the Fleet-OPS handbook, which is canonical; mirrors are `/Users/jay/apps/FLEET-PROTOCOL.md` (Mac) and `$FLEET_CODE_ROOT/AI-Fleet-Coordinator/FLEET-PROTOCOL.md` (Linux)
+- Repository `AGENTS.md` — working rules and § CI runners
 - ST `docs/rollouts/2026-08-07-hetzner-fleet-cutover.md`
 - ST `docs/rollouts/2026-07-10-auto-deploy-on.md` (mechanism; UUIDs/IPs in that note may be pre-cutover)
-- Skills: `secret-handoff`, `closeout`, `land-lane`
+- Skills: `secret-safety`, `closeout`, `land-lane`

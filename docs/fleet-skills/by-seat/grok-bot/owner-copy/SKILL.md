@@ -1,6 +1,6 @@
 ---
 name: owner-copy
-description: Fleet human-facing prose — two spaces between sentences (a real U+00A0 plus a space on every surface, except the Claude Code Code tab, the MiniMax Code chat pane and the Z Code chat pane, which take the &nbsp; entity plus a space), Light theme default, Title Case headings, no agent names in App Store/TestFlight notes, 12-hour AM/PM, no timezone abbreviation.  Use when writing UI strings, ASC listing fields, PR/commit/chat/Notes prose, release notes, or any paragraph a human will read.  Also when changing theme defaults or taking screenshots.
+description: Fleet human-facing prose — the sentence gap (a real U+00A0 plus a space on every surface, with one exception, chat replies in the Claude Code Code tab and the MiniMax Code, Z Code and Antigravity chat panes, which take the &nbsp; entity plus a space), Light theme default, Title Case headings, no agent names in App Store/TestFlight notes, 12-hour AM/PM, no timezone abbreviation.  Use when writing UI strings, ASC listing fields, PR/commit/chat/Notes prose, release notes, or any paragraph a human will read.  Also when changing theme defaults or taking screenshots.
 ---
 
 # Owner-facing copy (GB role)
@@ -8,30 +8,16 @@ description: Fleet human-facing prose — two spaces between sentences (a real U
 > **This install is for Grok Bot roles.**  Chat tag is `[GB-<NAME>]` — `[GB-DIRECTOR]`, `[GB-FIXER]`, `[GB-DESIGNER]`, `[GB-COMPILER]` (Compiler), `[GB-HOUSEKEEPER]`, `[GB-PUBLISHER]`, `[GB-DEPLOYER]`, `[GB-MONITOR]`, `[GB-PLUMBER]`, `[GB-ORACLE]`, `[GB-TRADER]`, `[GB-ENGINEER]`.  Notes name is the role in Title Case (`Director`, `Monitor`, …).  Cloud branches are often `cursor/`.  Never `[GROK-BOT]`, `[CURSOR]`, `[GROK]`, or `[MONET]`.
 
 
-Canonical detail: `~/apps/FLEET-UI-COPY.md`.  Policy: `~/apps/FLEET-PROTOCOL.md` § Sentence Gap, timestamps, TestFlight metadata.
+Canonical detail: `FLEET-UI-COPY.md` at the root of the AI-Fleet-Coordinator repo (`~/Code/AI-Fleet-Coordinator/` on the Mac, `$FLEET_CODE_ROOT/AI-Fleet-Coordinator/` on the server).  Policy: the Fleet-OPS handbook, built into `FLEET-PROTOCOL.md` § Writing for the Owner (`/Users/jay/apps/FLEET-PROTOCOL.md` on the Mac, `$FLEET_CODE_ROOT/AI-Fleet-Coordinator/FLEET-PROTOCOL.md` on Linux), and the repo `AGENTS.md`.
 
-## Two spaces between sentences
+## Sentence Gap
 
-Full protocol (always follow, do not weaken): skill `sentence-gap`
-(this pack's `sentence-gap` — Monet portable protocol).
+Full protocol (always follow, do not weaken):  the `sentence-gap` skill.
 
-Binding for every paragraph a human reads — in-app UI, ASC description / promotional text / What’s New / review notes, push, email, help, Apple Notes, Linear issues and comments, **chat replies**, PR titles/bodies, commit messages, Zulip.
-
-Every message to Jay needs the gap, including a one-line progress note and an acknowledgement: getting it right in artifacts while writing plain single spaces in the chat is still a failure (owner ruling 2026-10-20).  **Read the reply back before sending it** and check every `.`, `!` and `?` boundary.
-
-- **Every surface** (owner ruling 2026-10-23):  chat replies in any other pane, Zulip, GitHub PR and issue text and review comments, Linear, commit messages, repo docs, skills, agent instructions and UI copy all take a real U+00A0 plus a normal space after each sentence.  Generate it in the shell rather than typing it.
-- **The one exception:  the Claude Code Code tab, the MiniMax Code chat pane and the Z Code chat pane.**  Those panes normalize a raw U+00A0 away, so a chat reply there uses the `&nbsp;` entity plus a normal space, outside code spans.  The entity is never the form anywhere else.  An Apple Note body takes the same U+00A0 plus a normal space as every other surface:  Notes stores it as an ordinary space and still shows a wide gap.
-- **Never the `&nbsp;` entity anywhere else.**  It shows up as literal text in squash-merge commits, plain-text email and many APIs.
-- **Never two plain ASCII spaces.**  Rendered surfaces collapse them to one.
-- Code, identifiers and machine-readable config never get a U+00A0.  If any other surface strips it, leave the text as it is and report the surface;  do not switch to the entity.
-
-Headings / titles / buttons: **Title Case**.  Body: sentence case.  Values that are not a full sentence: lowercase or sentence case.
-
-Single space stays correct after non-terminal abbreviations (`e.g.`, `v1.2.3`).  Two trailing spaces at the **end** of a Markdown line are a hard break — a different rule.
-
-HTML/JSX/SwiftUI source: Swift `"\u{00A0} "`, JS/TS strings `"\u00A0 "`, JSX text `{'\u00A0'}` plus a space or `&#160;`, HTML markup source `&#160;`, or a shared `SENTENCE_GAP` constant;  never `&nbsp;` in prose.  Do not "fix" `Congress.Trade`, `Socratic.Trade`, URLs, emails, or `U.S.`.
-
-Does not apply: identifiers, log lines, API enums, commit **subjects** that are fragments with no terminator.
+- Between sentences on every surface (chat replies, Zulip, GitHub, Linear, commits, repo docs, skills, Apple Notes, UI copy):  a real U+00A0 plus a normal space after each `.`, `!` and `?`, generated in the shell rather than typed.  Never two plain ASCII spaces, and no gap at the end of a line.
+- The one exception:  chat replies in the Claude Code Code tab, the MiniMax Code chat pane, the Z Code chat pane and the Antigravity chat pane take the `&nbsp;` entity plus a normal space, outside code spans.  The entity is never the form anywhere else.
+- Every message to Jay needs the gap, a one-line progress note included;  read the reply back before sending it.  Code, identifiers, log lines and machine-readable config never get a U+00A0.
+- In source:  Swift `"\u{00A0} "`, JS/TS strings `"\u00A0 "`, JSX text `{'\u00A0'}` plus a space or `&#160;`, HTML markup `&#160;`, or a shared `SENTENCE_GAP` constant.  Do not "fix" `Congress.Trade`, `Socratic.Trade`, URLs, emails, `U.S.`, `e.g.` or `v1.2.3`.
 
 ## Theme Default = Light
 
@@ -49,12 +35,20 @@ First visit / no stored preference = **light**, under the current owner rule.  
 
 ## Headings vs values
 
-- Headings / titles / buttons: **Title Case**.
+- Headings / titles / buttons: **Title Case**.  Body: sentence case.
 - Values / secondary status: sentence case or lowercase (`not reported`, `ask-first`).
 - Congress and Congressional take a capital C.  Brand **Congress.Trade**, **DealDex**, **Socratic.Trade**.
 - Compact money suffixes lowercase (`$99.8k`).  Do not say “Live” on account rows; paper is `Alpaca (paper)`.
 - CT latency: never print `+`/`−` on lead/lag.  Say **earlier** (green) or **later** (red).
 - No All-Assets dropdown on CT web/iOS.
+
+## Names, IDs and Words
+
+- **Platform before letters.**  Name a session by its platform and letters, "Claude PP" or "Codex GG", never a bare "PP".  Write seat names out in full to the owner ("MiniMax", "Antigravity"), not "MM" or "AG".
+- **IDs are links.**  Every Linear issue, Linear project and PR you mention to the owner is a link he can tap;  see `fleet-id-links`.
+- **Never "FLEET".**  It is not an acronym, a sender or a recipient;  the repo acronyms are `AFC` and `OPS`.
+- **"The server".**  Call the fleet's host "the server" in repo text and owner copy, never by the hosting provider's name.
+- **Bots, not personas.**  Grok Bot (`GB-*`) and BotFleet (`BF-*`) seats are bots;  never call them personas.
 
 ## Nothing is truncated without recourse (owner 2026-09-04)
 
@@ -98,6 +92,7 @@ Product UI times are the **viewer's** timezone except market-day accounting (Chi
 
 ## Canon
 
-- `~/apps/FLEET-UI-COPY.md`
-- `~/apps/FLEET-PROTOCOL.md` § Sentence Gap; Theme via FLEET-UI-COPY; TestFlight template
-- Skills: `apple-notes`, `sentence-gap`, `closeout`
+- `FLEET-UI-COPY.md` in the AI-Fleet-Coordinator repo
+- The Fleet-OPS handbook and its built mirror `FLEET-PROTOCOL.md` § Writing for the Owner (Sentence Gap, Timestamps), never hand-edited; Theme via `FLEET-UI-COPY.md`; TestFlight template
+- AI-Fleet-Coordinator `AGENTS.md`
+- Skills: `apple-notes`, `sentence-gap`, `closeout`, `fleet-id-links`

@@ -16,7 +16,6 @@ either gapped or deliberately left alone.
 
 from __future__ import annotations
 
-import hashlib
 import re
 import shutil
 import subprocess
@@ -100,15 +99,15 @@ CHECKER_FILES = ("scripts/test_sentence_gap_converter.py",)
 # pattern.  The one home is the source;  the rest are checked against it.
 #
 # The list is derived from the seat registry rather than named by hand, so a new seat
-# cannot be forgotten.  Catalog packs, including retired seats, remain generated
-# outputs; only active seats receive platform and tool-home installations.
+# cannot be forgotten.  Retired seats get no catalog pack (AFC-978), and only active
+# seats receive platform and tool-home installations.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import fleet_skill_identity as _identity
 
 
 def _active_by_seat_copies() -> tuple[str, ...]:
-    """The by-seat upload packs of the one home, for the seats that are still live.
+    """The by-seat upload packs of the one home (catalog_seats() already leaves out retired seats).
 
     The path is derived the way the installer derives it, `seat_key or tag.lower()`,
     so a seat added without an explicit `seat_key` is found under the name the
@@ -118,26 +117,6 @@ def _active_by_seat_copies() -> tuple[str, ...]:
         "docs/fleet-skills/by-seat/%s/sentence-gap/SKILL.md" % (seat.seat_key or seat.tag.lower())
         for seat in _identity.catalog_seats()
         if not seat.retired
-    )
-
-
-def _retired_by_seat_copies() -> tuple[str, ...]:
-    """The by-seat upload packs of the retired seats.
-
-    A retired seat's catalog pack is rendered from the canonical pack like every
-    other seat's (owner, Oct 22 2026):  the rename guard's skip of the retired
-    seats' catalog copies went away, because a pack that names a channel the
-    realm no longer has is a stale consumer and the skip let it through
-    unnoticed.  The retirement notice comes from the renderer and not from a hand
-    edit, so a retired pack carries it and names the live channel too.
-
-    So a retired pack is a generated output like any other:  the gates below read
-    it and hold it to the one home, the same as every other copy.
-    """
-    return tuple(
-        "docs/fleet-skills/by-seat/%s/sentence-gap/SKILL.md" % (seat.seat_key or seat.tag.lower())
-        for seat in _identity.catalog_seats()
-        if seat.retired
     )
 
 
@@ -158,7 +137,6 @@ RENDERED_COPIES = (
         ".cursor/rules/sentence-gap.mdc",
     )
     + _active_by_seat_copies()
-    + _retired_by_seat_copies()
     + _platform_copies()
 )
 
@@ -585,45 +563,23 @@ class OneSourceOfTruthTests(unittest.TestCase):
 
 
 class RetiredCatalogPackRenderTests(unittest.TestCase):
-    """A retired seat's catalog pack is a current render of the canonical pack.
+    """A retired seat gets no catalog pack, so there is no retired copy to hold current.
 
-    The owner ruled on Oct 22 2026 that the retired seats' catalog copies are
-    rendered from the canonical pack like every other seat's are, so the rename
-    guard's skip of them went away.
-
-    So the pin here is a staleness check and not a freeze.  A render over the
-    checkout must leave every retired pack byte for byte as it was, because the
-    committed pack is already a fresh render of the one home.  A pack left behind
-    by an older one home fails this, and so does a hand edit to one.
+    The Oct 22 2026 change rendered the retired seats' catalog copies so a stale one
+    would be caught.  AFC-978 removes them instead:  a seat that takes no work gets
+    no upload pack.  This pin reads the registry and the disk only;  it no longer runs
+    the renderer over the checkout.
     """
 
-    def test_the_renderer_leaves_the_retired_packs_current(self) -> None:
-        packs = _retired_by_seat_copies()
-        self.assertTrue(packs, "the registry names no retired seat")
-
-        def digests() -> dict:
-            out = {}
-            for rel in packs:
-                path = ROOT / rel
-                self.assertTrue(path.is_file(), "%s is missing" % rel)
-                out[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
-            return out
-
-        before = digests()
-        proc = subprocess.run(
-            [sys.executable, str(ROOT / "scripts" / "install-fleet-skills.py"), "--repo-only"],
-            cwd=str(ROOT),
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=300,
-        )
-        self.assertEqual(proc.returncode, 0, "the renderer failed:  %s" % proc.stderr.strip())
-        self.assertEqual(
-            before,
-            digests(),
-            "a retired seat's pack is not a current render of the canonical pack",
-        )
+    def test_no_retired_seat_has_a_sentence_gap_copy(self) -> None:
+        retired = [seat for seat in _identity.SEATS.values() if seat.retired]
+        self.assertTrue(retired, "the registry names no retired seat")
+        for seat in retired:
+            rel = "docs/fleet-skills/by-seat/%s/sentence-gap/SKILL.md" % (
+                seat.seat_key or seat.tag.lower()
+            )
+            self.assertFalse((ROOT / rel).exists(), "%s must not exist" % rel)
+            self.assertNotIn(rel, RENDERED_COPIES)
 
 
 @unittest.skipUnless(HAVE_PERL and HAVE_BASH, "perl or bash is not on PATH")

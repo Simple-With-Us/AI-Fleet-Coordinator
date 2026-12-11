@@ -365,10 +365,24 @@ class CatalogAndShipBanTests(unittest.TestCase):
         for key, seat in SEATS.items():
             self.assertFalse(skill_allowed_for_seat("ios-ship", seat), key)
 
-    def test_mac_cleanup_omitted_from_grok_bot(self) -> None:
-        self.assertFalse(skill_allowed_for_seat("mac-cleanup", SEATS["grok-bot"]))
-        self.assertTrue(skill_allowed_for_seat("mac-cleanup", SEATS["cursor"]))
+    def test_mac_cleanup_retired_into_housekeeper(self) -> None:
+        """mac-cleanup merged into housekeeper (AFC-978); the installer purges its copies."""
+        self.assertIn("mac-cleanup", NEVER_INSTALL)
+        self.assertNotIn("mac-cleanup", catalog_skill_names(DOCS))
+        self.assertFalse(os.path.isdir(os.path.join(DOCS, "mac-cleanup")))
+        for key, seat in SEATS.items():
+            self.assertFalse(skill_allowed_for_seat("mac-cleanup", seat), key)
+        self.assertIn("Mac Script Reference", _load_skill("housekeeper"))
         self.assertTrue(skill_allowed_for_seat("session-start", SEATS["grok-bot"]))
+
+    def test_secret_handoff_retired_into_secret_safety(self) -> None:
+        """secret-handoff merged into secret-safety (AFC-978); no seat gets it."""
+        self.assertIn("secret-handoff", NEVER_INSTALL)
+        self.assertNotIn("secret-handoff", catalog_skill_names(DOCS))
+        self.assertFalse(os.path.isdir(os.path.join(DOCS, "secret-handoff")))
+        for key, seat in SEATS.items():
+            self.assertFalse(skill_allowed_for_seat("secret-handoff", seat), key)
+        self.assertIn("Fleet credential rules", _load_skill("secret-safety"))
 
     def test_housekeeper_allowed_for_grok_bot(self) -> None:
         self.assertTrue(skill_allowed_for_seat("housekeeper", SEATS["grok-bot"]))
@@ -925,7 +939,7 @@ class ZulipIdentityAndRetirementTests(unittest.TestCase):
         self.assertIn((os.path.expanduser("~/.clutch/dsh/skills"), seat), platform_installs())
         self.assertFalse(seat.retired)
         self.assertIn(seat, catalog_seats())
-        self.assertTrue(skill_allowed_for_seat("mac-cleanup", seat))
+        self.assertTrue(skill_allowed_for_seat("housekeeper", seat))
         out = specialize_from_monet(_session(), seat, skill_name="session-start")
         self.assertIn(_arm("CLUTCH"), out)
         self.assertIn(_ordinary("Clutch", "CLUTCH"), out)
@@ -1156,15 +1170,6 @@ class AgentSeatPinTests(unittest.TestCase):
                 )
 
 
-# Skills whose tracked renders are held at their origin/main text.  The
-# Slack sweep (board 18f61cf4) was told not to touch anything named
-# drive-grok-tui, so its by-seat and platform renders are skipped by the two
-# freshness checks below.  To unfreeze:  delete this constant, run
-# `python3 scripts/install-fleet-skills.py --repo-only`, and commit the five
-# drive-grok-tui renders plus the new by-seat/clutch copy it produces.
-FROZEN_RENDERS = frozenset({"drive-grok-tui"})
-
-
 class CatalogMatchesFreshRenderTests(unittest.TestCase):
     """by-seat/ and skills/ must equal a fresh render, so a second --repo-only is a no-op."""
 
@@ -1176,14 +1181,7 @@ class CatalogMatchesFreshRenderTests(unittest.TestCase):
         for seat in catalog_seats():
             key = seat.seat_key or seat.tag.lower()
             expected_dirs.add(key)
-            if seat.retired:
-                #  A retired seat's catalog copy is history, and the installer no longer
-                #  re-renders it, so it is held at its retirement text rather than
-                #  compared against a fresh render.
-                continue
             for name in catalog_skill_names(DOCS):
-                if name in FROZEN_RENDERS:
-                    continue
                 path = Path(DOCS, "by-seat", key, name, "SKILL.md")
                 if not skill_allowed_for_seat(name, seat):
                     if path.exists():
@@ -1208,63 +1206,32 @@ class CatalogMatchesFreshRenderTests(unittest.TestCase):
 
 
 class RetiredCatalogPackRenderTests(unittest.TestCase):
-    """A retired seat's catalog pack is rendered from the canonical pack, like every
-    other seat's.
+    """A retired seat gets no catalog pack at all (AFC-978).
 
-    The owner ruled on Oct 22 2026 that the rename guard's skip of the retired
-    seats' catalog copies goes away:  the copies are rendered from the canonical
-    pack like every other seat's are, so a stale consumer under one of those
-    folders is caught instead of passing unnoticed.  A retired seat's pack still
-    carries its retirement notice, because that notice comes from the renderer and
-    not from a hand edit.
-
-    So the pin here is a positive one.  A retired pack is a fresh render of the
-    canonical pack for that seat, byte for byte, and it carries the retirement
-    notice the renderer writes.  A pack left behind by hand, and a pack that has
-    drifted from the one home, fail both.
+    The Oct 22 2026 change stopped the rename guard skipping the retired seats'
+    catalog copies, so a stale consumer under one of those folders would be caught.
+    AFC-978 removes the folders instead:  a seat that takes no work gets no upload
+    pack, so no stale copy can sit where nobody reads it.  The seats' rows stay in
+    SEATS (MONET's block is the canonical pack's identity template), so the pin is
+    on the catalog and on the disk:  neither may carry a retired seat's pack.
     """
 
     def _retired_seats(self) -> list:
-        return [seat for seat in catalog_seats() if seat.retired]
+        return [seat for key, seat in SEATS.items() if seat.retired]
 
-    def test_a_retired_pack_is_a_fresh_render_of_the_canonical_pack(self) -> None:
-        seats = self._retired_seats()
-        self.assertTrue(seats, "the registry names no retired seat")
-        for seat in seats:
-            key = seat.seat_key or seat.tag.lower()
-            seat_root = Path(DOCS, "by-seat", key)
-            self.assertTrue(seat_root.is_dir(), "%s is missing" % seat_root)
-            for name in catalog_skill_names(DOCS):
-                if not skill_allowed_for_seat(name, seat):
-                    continue
-                src = Path(DOCS, name, "SKILL.md")
-                if not src.is_file():
-                    continue
-                got_path = seat_root / name / "SKILL.md"
-                self.assertTrue(got_path.is_file(), "%s is missing" % got_path)
-                want = specialize_from_monet(src.read_text(encoding="utf-8"), seat, skill_name=name)
-                self.assertEqual(
-                    got_path.read_text(encoding="utf-8"),
-                    want,
-                    "%s/%s is not a fresh render of the canonical pack" % (key, name),
-                )
+    def test_the_registry_still_names_the_retired_seats(self) -> None:
+        self.assertEqual(
+            {key for key, seat in SEATS.items() if seat.retired}, {"monet", "renoir", "deepseek"}
+        )
 
-    def test_a_retired_pack_carries_its_retirement_notice(self) -> None:
+    def test_the_catalog_renders_no_retired_seat(self) -> None:
+        self.assertFalse([seat for seat in catalog_seats() if seat.retired])
+
+    def test_no_retired_pack_is_on_disk(self) -> None:
         for seat in self._retired_seats():
             key = seat.seat_key or seat.tag.lower()
-            path = Path(DOCS, "by-seat", key, "session-start", "SKILL.md")
-            self.assertTrue(path.is_file(), "%s is missing" % path)
-            text = path.read_text(encoding="utf-8")
-            self.assertIn(
-                seat.tag,
-                text,
-                "%s/session-start does not name the seat it was rendered for" % key,
-            )
-            self.assertIn(
-                "retired",
-                text.lower(),
-                "%s/session-start carries no retirement notice" % key,
-            )
+            seat_root = Path(DOCS, "by-seat", key)
+            self.assertFalse(seat_root.exists(), "%s must not exist" % seat_root)
 
 
 class RepoPlatformCopiesTests(unittest.TestCase):
@@ -1360,7 +1327,7 @@ class RepoPlatformCopiesTests(unittest.TestCase):
         stale: list[str] = []
         for dest, seat in repo_platform_copies(ROOT):
             for name in catalog_skill_names(DOCS):
-                if name in FROZEN_RENDERS or not skill_allowed_for_seat(name, seat):
+                if not skill_allowed_for_seat(name, seat):
                     continue
                 path = Path(dest, name, "SKILL.md")
                 want = specialize_from_monet(_load_skill(name), seat, skill_name=name)
