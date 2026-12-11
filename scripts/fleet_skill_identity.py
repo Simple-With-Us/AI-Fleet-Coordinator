@@ -1536,10 +1536,10 @@ def set_yaml_description(text: str, value: str) -> str:
     return "---\n" + "\n".join(out) + text[end:]
 
 
-# Retired seats whose session-start copy is cut down to a Stop section.  Kimi
-# was already cut on main.  MONET, RENOIR and DSH keep the full body for now,
-# because the peer-screen lane is still editing lines inside it; cutting them
-# is a follow-up once that lands.
+# Retired seats whose session-start copy is cut down to a Stop section.  Kimi is
+# dormant, not retired (owner, Dec 10, 2026), and never gets a Stop-only copy.
+# MONET, RENOIR and DSH keep the full body for now, because the peer-screen lane
+# is still editing lines inside it; cutting them is a follow-up once that lands.
 STOP_ONLY_RETIRED = frozenset()
 
 

@@ -110,7 +110,7 @@ For a quick status, run `bash ~/apps/mac-status.sh` (some Mac shells alias it as
 
 ## Alert Tags
 
-**Who an alert tags (owner, Oct 29 2026, AFC-577).**  A mild resource issue tags both Housekeepers and Jay (`@**BF-Housekeeper|1216054** @**GB-Housekeeper|1215533** @**Jay Wedgeworth|1211974**`), except Datadog's high-CPU alert, which tags no one;  only a filesystem seriously close to full (at least 90% used or under 20 GB free) tags `@all`, and its sender then DMs Jay why.  The tiers and today's senders are in `docs/HOUSEKEEPER.md`, Alert Tiers.
+**Who an alert tags (owner, Oct 29 2026, AFC-577).**  A mild resource issue tags both Housekeepers and Jay (`@**BF-Housekeeper|1216054** @**GB-Housekeeper|1215533** @**Jay Wedgeworth|1211974**`), except Datadog's high-CPU alert, which tags no one;  a filesystem seriously close to full (at least 90% used or under 20 GB free) tags the same three, marked CRITICAL, and never `@all`, because every `@all` needs Jay's explicit approval for that post (owner ruling, December 10, 2026).  The tiers and today's senders are in `docs/HOUSEKEEPER.md`, Alert Tiers.
 
 ## Thresholds That Must Wake This Role (Mac Only)
 
