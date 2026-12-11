@@ -84,7 +84,7 @@ Arm auto-merge with the relay tool `gr_wf_automerge_enable` (`repo`, `number`, `
 
 `autoMergeRequest` must be an object, not `null`.  Not `--admin`.
 
-GitHub goes through the Fleet Tools relay under your own seat, with `identity` on every call: the hosted `gr_*` and `gr_wf_*` tools, GR-MCP (`git-relay mcp`, the same verbs named `wf_*`), or `simple-git`.  Comments, thread replies, resolves, merges and workflow dispatches run as your seat's own GitHub App.  Only `gr_open_pr` runs under the owner's scoped PR-only token, and if it fails, report the failure and hold rather than opening a substitute PR.  A personal `gh` credential is not the fleet's route, and another seat's credential is never borrowed.
+GitHub goes through the Fleet Tools relay under your own seat, with `identity` on every call: the hosted `gr_*` and `gr_wf_*` tools, GR-MCP (`git-relay mcp`, the same verbs named `wf_*`), or `simple-git`.  Comments, thread replies, resolves, merges and workflow dispatches run as your seat's own GitHub App.  Only `gr_open_pr` runs under the owner's scoped PR-only token, and if it fails, report the failure and hold rather than opening a substitute PR.  No seat uses `gh` (owner ruling, December 10, 2026):  when the relay lacks a verb or fails, log the gap in the Fleet GitOPS deficiencies document and hold that step.  Another seat's credential is never borrowed.
 
 ## 4. If It Still Hangs
 
