@@ -779,10 +779,11 @@ address:
     `gr_wf_branch_rules`).
   - An admin merge does **NOT** bypass it (`Required status check "verify" is
     failing`).  Don't waste time on an admin override.
-  - **Merge through the relay with `gr_merge_pr` (squash)** once `verify` is green.
-    No seat uses `gh` (owner ruling, December 10, 2026), and arming auto-merge is a
-    held owner decision:  if the relay refuses a verb you need, log the gap in the
-    Fleet GitOPS deficiencies document and hold that step.
+  - **Merge through the relay** with `gr_merge_pr` (squash) once `verify` is green, or
+    arm auto-merge with `gr_wf_automerge_enable` as the `land-lane` and `unstick-pr`
+    skills describe, so the PR lands the instant `verify` goes green.  No seat uses
+    `gh` (owner ruling, December 10, 2026):  if the relay refuses a verb you need, log
+    the gap in the Fleet GitOPS deficiencies document and hold that step.
   - If `verify` fails on a known flake (e.g. a timing-sensitive test), re-run just the
     failed jobs through the relay (`gr_wf_run_rerun`, or `gr_wf_job_rerun` for one job;
     log and hold if the relay refuses).  The `approval-lock` broker-path
