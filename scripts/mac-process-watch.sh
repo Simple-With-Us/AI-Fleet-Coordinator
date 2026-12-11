@@ -1459,11 +1459,27 @@ fi
 # rule could act on and it signals nothing.  The scheduled path logs the
 # summary and the verdicts; the per-root lines are one `--orphan-report`
 # away.  Rules and knobs: see orphan_lane_trees above.
+# The report is worth the log only when it says something.  A summary with
+# no roots is silence, and an unchanged summary is written at most once an
+# hour.  Otherwise the summary line is the log's tail on every pass, the
+# hourly heartbeat dedupe never sees its own line again, and the log grows
+# one line per pass.
 orphan_out="$(ORPHAN_MODE=watch orphan_lane_trees 2>&1)"
-while IFS= read -r orphan_line; do
-  [ -n "$orphan_line" ] || continue
-  log "$orphan_line"
-done <<<"$orphan_out"
+orphan_summary="$(printf '%s\n' "$orphan_out" | grep -m1 '^orphan summary' || true)"
+orphan_roots="$(printf '%s\n' "$orphan_summary" | sed -n 's/.*roots=\([0-9][0-9]*\).*/\1/p')"
+orphan_hour="${STAMP:0:13}"
+orphan_state="${STATE}.orphan"
+if [ -n "$orphan_roots" ] && [ "$orphan_roots" -gt 0 ] 2>/dev/null; then
+  orphan_last=""
+  [ -f "$orphan_state" ] && orphan_last="$(cat "$orphan_state" 2>/dev/null || true)"
+  if [ "$orphan_last" != "$orphan_summary|$orphan_hour" ]; then
+    while IFS= read -r orphan_line; do
+      [ -n "$orphan_line" ] || continue
+      log "$orphan_line"
+    done <<<"$orphan_out"
+    printf '%s|%s\n' "$orphan_summary" "$orphan_hour" >"$orphan_state"
+  fi
+fi
 
 # --- local HTTP health (pm2 "online" with a dead/orphan port) ---
 # Skip grok-leader (unix socket; this TUI may hold the lock).
