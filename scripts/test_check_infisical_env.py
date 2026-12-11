@@ -7,6 +7,7 @@ Fixtures copy the shapes found in the fleet repos on 2026-10-10 (Clutch's litera
 export, HogHunter's ${..:-dev}, DealDex's ${..:=dev}, CodeCaps's two fallbacks).  Nothing
 here reads a real secret or the network.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -26,7 +27,7 @@ def _load():
     loader = importlib.machinery.SourceFileLoader("check_infisical_env", str(SCRIPT))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     mod = importlib.util.module_from_spec(spec)
-    sys.modules[loader.name] = mod       # @dataclass looks its module up here
+    sys.modules[loader.name] = mod  # @dataclass looks its module up here
     loader.exec_module(mod)
     return mod
 
@@ -41,14 +42,18 @@ def messages(path: str, text: str) -> list[tuple[int, str]]:
 class EnvFileTests(unittest.TestCase):
     def test_cursor_env_dev_and_staging_are_flagged(self):
         for slug in ("dev", "staging"):
-            found = messages(".cursor/infisical.env",
-                             f"INFISICAL_DOMAIN=https://app.infisical.com\nINFISICAL_ENV={slug}\n")
+            found = messages(
+                ".cursor/infisical.env",
+                f"INFISICAL_DOMAIN=https://app.infisical.com\nINFISICAL_ENV={slug}\n",
+            )
             self.assertEqual([line for line, _ in found], [2], slug)
             self.assertIn(repr(slug), found[0][1])
 
     def test_prod_empty_and_comments_pass(self):
-        text = ("INFISICAL_ENV=prod\n# INFISICAL_ENV=dev\nINFISICAL_ENVIRONMENT=\n"
-                "INFISICAL_ENV=\"prod\"  # the only environment\n  PROD_INFISICAL_ENV=PROD\n")
+        text = (
+            "INFISICAL_ENV=prod\n# INFISICAL_ENV=dev\nINFISICAL_ENVIRONMENT=\n"
+            'INFISICAL_ENV="prod"  # the only environment\n  PROD_INFISICAL_ENV=PROD\n'
+        )
         self.assertEqual(messages(".cursor/infisical.env", text), [])
 
     def test_prefixed_name_and_export_and_quotes(self):
@@ -71,8 +76,9 @@ class EnvFileTests(unittest.TestCase):
 
     def test_output_never_echoes_other_values(self):
         canary = "s3cr3t-canary-value-0123456789"
-        found = messages(".cursor/infisical.env",
-                         f"INFISICAL_CLIENT_SECRET={canary}\nINFISICAL_ENV={canary}\n")
+        found = messages(
+            ".cursor/infisical.env", f"INFISICAL_CLIENT_SECRET={canary}\nINFISICAL_ENV={canary}\n"
+        )
         self.assertEqual(len(found), 1)
         self.assertNotIn(canary, found[0][1])
         self.assertIn("non-slug", found[0][1])
@@ -83,23 +89,25 @@ class StartScriptTests(unittest.TestCase):
 
     def test_shapes_seen_in_the_fleet(self):
         cases = {
-            'export INFISICAL_ENV="dev"': 1,                         # Clutch
+            'export INFISICAL_ENV="dev"': 1,  # Clutch
             'export CLUTCH_INFISICAL_ENV="${INFISICAL_ENV:-dev}"': 1,  # Clutch
-            'INFISICAL_ENV_VALUE="${INFISICAL_ENV:-dev}"': 1,        # HogHunter
-            ': "${INFISICAL_ENV:=dev}"': 1,                          # DealDex, Fleet-OPS
-            'INFISICAL_ENVIRONMENT="${INFISICAL_ENV:-dev}" \\': 1,   # CodeCaps
+            'INFISICAL_ENV_VALUE="${INFISICAL_ENV:-dev}"': 1,  # HogHunter
+            ': "${INFISICAL_ENV:=dev}"': 1,  # DealDex, Fleet-OPS
+            'INFISICAL_ENVIRONMENT="${INFISICAL_ENV:-dev}" \\': 1,  # CodeCaps
             'echo "(env=${INFISICAL_ENV:-staging})"': 1,
-            'infisical run --env=dev -- ./go': 1,
-            'infisical export --env staging': 1,
+            "infisical run --env=dev -- ./go": 1,
+            "infisical export --env staging": 1,
         }
         for line, expected in cases.items():
             self.assertEqual(len(messages(self.PATH, line + "\n")), expected, line)
 
     def test_prod_forms_pass(self):
-        text = ('#!/usr/bin/env bash\n: "${INFISICAL_ENV:=prod}"\n'
-                'if [ "${INFISICAL_ENV}" != "prod" ]; then exit 1; fi\n'
-                'infisical run --env=prod -- ./go\ninfisical run --env="$INFISICAL_ENV" -- ./go\n'
-                '# old: ${INFISICAL_ENV:-dev}\n')
+        text = (
+            '#!/usr/bin/env bash\n: "${INFISICAL_ENV:=prod}"\n'
+            'if [ "${INFISICAL_ENV}" != "prod" ]; then exit 1; fi\n'
+            'infisical run --env=prod -- ./go\ninfisical run --env="$INFISICAL_ENV" -- ./go\n'
+            "# old: ${INFISICAL_ENV:-dev}\n"
+        )
         self.assertEqual(messages(self.PATH, text), [])
 
     def test_allow_marker(self):
@@ -112,10 +120,13 @@ class StartScriptTests(unittest.TestCase):
 
 class InfisicalJsonTests(unittest.TestCase):
     def test_prod_missing_and_non_prod(self):
-        self.assertEqual(messages(".infisical.json", '{"workspaceId": "w", "defaultEnvironment": "prod"}'), [])
+        self.assertEqual(
+            messages(".infisical.json", '{"workspaceId": "w", "defaultEnvironment": "prod"}'), []
+        )
         self.assertEqual(messages(".infisical.json", '{"workspaceId": "w"}'), [])
-        found = messages(".infisical.json",
-                         '{\n  "workspaceId": "w",\n  "defaultEnvironment": "dev"\n}\n')
+        found = messages(
+            ".infisical.json", '{\n  "workspaceId": "w",\n  "defaultEnvironment": "dev"\n}\n'
+        )
         self.assertEqual([line for line, _ in found], [3])
         self.assertEqual(len(messages(".infisical.json", '{"defaultEnvironment": ""}')), 1)
 
@@ -124,8 +135,11 @@ class InfisicalJsonTests(unittest.TestCase):
 
 
 def _git(cwd: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(cwd), "-c", "user.email=t@example.invalid", "-c", "user.name=t",
-                    *args], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(cwd), "-c", "user.email=t@example.invalid", "-c", "user.name=t", *args],
+        check=True,
+        capture_output=True,
+    )
 
 
 class ScanTests(unittest.TestCase):
@@ -135,7 +149,9 @@ class ScanTests(unittest.TestCase):
             (root / ".cursor").mkdir()
             (root / ".cursor" / "infisical.env").write_text("INFISICAL_ENV=dev\n")
             (root / "node_modules" / "x").mkdir(parents=True)
-            (root / "node_modules" / "x" / "cursor-cloud-start.sh").write_text(': "${INFISICAL_ENV:=dev}"\n')
+            (root / "node_modules" / "x" / "cursor-cloud-start.sh").write_text(
+                ': "${INFISICAL_ENV:=dev}"\n'
+            )
             found = lint.scan_source(lint.WorkingTree(root))
             self.assertEqual([f.path for f in found], [".cursor/infisical.env"])
 
@@ -148,14 +164,66 @@ class ScanTests(unittest.TestCase):
             script.write_text(': "${INFISICAL_ENV:=dev}"\n')
             _git(repo, "add", "-A")
             _git(repo, "commit", "-q", "-m", "dev default")
-            script.write_text(': "${INFISICAL_ENV:=prod}"\n')          # uncommitted fix
+            script.write_text(': "${INFISICAL_ENV:=prod}"\n')  # uncommitted fix
             self.assertEqual(len(lint.scan_source(lint.GitRef(repo, "main"))), 1)
             self.assertEqual(lint.scan_source(lint.WorkingTree(repo)), [])
+
+    def test_git_tree_reads_the_commit_not_the_working_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            _git(repo, "init", "-q", "-b", "main")
+            (repo / "scripts").mkdir()
+            script = repo / "scripts" / "cursor-cloud-start.sh"
+            script.write_text(': "${INFISICAL_ENV:=dev}"\n')
+            _git(repo, "add", "-A")
+            _git(repo, "commit", "-q", "-m", "dev default")
+            script.write_text(': "${INFISICAL_ENV:=prod}"\n')  # uncommitted fix
+            reader = lint.GitTree(repo, "main")
+            try:
+                self.assertEqual(len(lint.scan_source(reader)), 1)
+            finally:
+                reader.close()
+            self.assertEqual(lint.scan_source(lint.WorkingTree(repo)), [])
+
+    def test_git_tree_raises_when_the_ref_is_missing(self):
+        # A reader that returns nothing would look like a clean repo.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            _git(repo, "init", "-q", "-b", "main")
+            (repo / "a.txt").write_text("x\n")
+            _git(repo, "add", "-A")
+            _git(repo, "commit", "-q", "-m", "one")
+            reader = lint.GitTree(repo, "no-such-ref")
+            try:
+                with self.assertRaises(RuntimeError):
+                    reader.paths()
+            finally:
+                reader.close()
+
+    def test_git_tree_reads_each_file_of_the_commit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            _git(repo, "init", "-q", "-b", "main")
+            (repo / "scripts").mkdir()
+            (repo / "scripts" / "cursor-cloud-start.sh").write_text(': "${INFISICAL_ENV:=dev}"\n')
+            (repo / "scripts" / "other.sh").write_text("echo hi\n")
+            _git(repo, "add", "-A")
+            _git(repo, "commit", "-q", "-m", "two files")
+            reader = lint.GitTree(repo, "main")
+            try:
+                self.assertEqual(
+                    reader.paths(), ["scripts/cursor-cloud-start.sh", "scripts/other.sh"]
+                )
+                self.assertIn("echo hi", reader.read("scripts/other.sh"))
+            finally:
+                reader.close()
 
     def test_main_exit_codes_and_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "svc.env").write_text("INFISICAL_CLIENT_SECRET=hunter2hunter2\nINFISICAL_ENV=staging\n")
+            (root / "svc.env").write_text(
+                "INFISICAL_CLIENT_SECRET=hunter2hunter2\nINFISICAL_ENV=staging\n"
+            )
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 self.assertEqual(lint.main([str(root)]), 1)

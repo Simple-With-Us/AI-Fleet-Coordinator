@@ -311,6 +311,20 @@ def print_report(rep: JsonDict) -> None:
         print("  none")
     for s, repos in rep["misfiled_as_secret"].items():
         print(f"  {s}: {', '.join(repos)}")
+    print()
+    print("== Retired machine identity still stored as a secret ==")
+    if not rep["retired_machine_identity"]:
+        print("  none")
+    for name, secrets in sorted(rep["retired_machine_identity"].items()):
+        print(f"  {name}: {', '.join(secrets)}")
+        print("        delete these;  use a scoped service token")
+    print()
+    print("== No scoped service-token secret ==")
+    if not rep["missing_bootstrap_credential"]:
+        print("  none")
+    for name in sorted(rep["missing_bootstrap_credential"]):
+        print(f"  {name}: (no scoped service token secret)")
+        print("        add one scoped read-only token, bound in that consumer's own store")
 
 
 def main(argv: list[str] | None = None) -> int:

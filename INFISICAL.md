@@ -205,7 +205,7 @@ Each value is never printed, logged or written to a file.
 | Name | Folder | Kind And Consumer |
 | --- | --- | --- |
 | `LINEAR_APP_CLIENT_ID` / `LINEAR_APP_CLIENT_SECRET` | `/fleet-activity` | The MA Linear app OAuth pair; the digest exchanges it for a short-lived read-only token at build time |
-| `INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN` | repository Actions secret | Scoped read-only service token, scope `prod:/fleet-activity`, token id `cb59915f-95cc-4dd6-92a4-bb6621deb5ac`, expires Dec 11, 2027;   the loader uses `scripts/infisical-fetch.mjs` and there is no other route |
+| `INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN` | repository Actions secret | Scoped read-only service token, scope `prod:/fleet-activity`, read-only, expires Dec 11, 2027;   the loader uses `scripts/infisical-fetch.mjs` and there is no other route;   verified Dec 11, 2026:  the token is bound as a repository Actions secret (the repository's Actions secret list shows the name), and the same token reads the two names the loader needs, `LINEAR_APP_CLIENT_ID` and `LINEAR_APP_CLIENT_SECRET`, from `/fleet-activity` through the loader's own endpoint;  the token's own metadata is one project, one environment, one folder and read-only |
 
 ## Linear living comments (the Zulip -> Linear relay, folded into the Operator)
 

@@ -263,51 +263,94 @@ class GitRef:
 
 
 class GitTree:
-    """Files of a repo at a ref, read with one `git archive` per repo.
+    """Files of a repo at a ref, read with one listing and one streaming reader.
 
     `GitRef` runs one `git show` per file, which is thousands of subprocesses for
-    a repo of any size and makes a fleet-wide sweep unusable.  This reads the
-    whole tree in one call and serves the files from memory, so a sweep over
-    every repo costs one subprocess per repo.  The content is identical to what
-    `git show` returns for the same ref.
+    a repo of any size and makes a fleet-wide sweep unusable.  This lists the tree
+    once and reads each blob from one long-lived `git cat-file --batch` process, so
+    a sweep over every repo costs two subprocesses per repo and holds one file at a
+    time instead of the whole tree.  The content is identical to what `git show`
+    returns for the same ref.
+
+    A ref that cannot be read raises, so a caller reports the repo as skipped or
+    errored.  A reader that returned nothing would look like a clean repo.
     """
 
     def __init__(self, repo: Path, ref: str) -> None:
         self.repo, self.ref = repo, ref
-        self._files: dict[str, str] = {}
-        self._loaded = False
+        self._paths: list[str] | None = None
+        self._known: set[str] | None = None
+        self._proc: subprocess.Popen | None = None
 
     def paths(self) -> list[str]:
-        self._load()
-        return sorted(self._files)
+        if self._paths is None:
+            try:
+                out = _git(self.repo, "ls-tree", "-r", "-z", self.ref)
+            except (OSError, subprocess.CalledProcessError) as exc:
+                raise RuntimeError(f"{self.repo.name}: no {self.ref} to read") from exc
+            names = []
+            for entry in out.stdout.split(b"\0"):
+                if not entry:
+                    continue
+                meta, _, name = entry.partition(b"\t")
+                fields = meta.split()
+                if len(fields) < 3 or fields[1] != b"blob":
+                    # A submodule or a symlink is not a file this lint reads.
+                    continue
+                names.append(name.decode("utf-8", "replace"))
+            self._paths = sorted(names)
+            self._known = set(self._paths)
+        return self._paths
 
     def read(self, path: str) -> str | None:
-        self._load()
-        return self._files.get(path)
+        if self._known is not None and path not in self._known:
+            return None
+        proc = self._batch()
+        try:
+            proc.stdin.write(f"{self.ref}:{path}\n".encode())
+            proc.stdin.flush()
+            header = proc.stdout.readline()
+            if not header:
+                raise RuntimeError(f"{self.repo.name}: git cat-file closed while reading {path}")
+            parts = header.split()
+            if len(parts) < 3:
+                # "<input> missing" for an object the ref does not carry.
+                return None
+            size = int(parts[2])
+            if size > MAX_BYTES:
+                proc.stdout.read(size + 1)
+                return None
+            data = proc.stdout.read(size)
+            proc.stdout.read(1)  # the newline that closes the batch record
+        except (OSError, ValueError) as exc:
+            raise RuntimeError(f"{self.repo.name}: cannot read {path}") from exc
+        return data.decode("utf-8", "replace")
 
-    def _load(self) -> None:
-        if self._loaded:
-            return
-        self._loaded = True
-        out = _git(self.repo, "archive", "--format=tar", self.ref, check=False)
-        if out.returncode != 0:
+    def close(self) -> None:
+        """End the batch reader and release its pipes."""
+        proc, self._proc = self._proc, None
+        if proc is None:
             return
         try:
-            import io
-            import tarfile
+            if proc.stdin is not None:
+                proc.stdin.close()
+            if proc.stdout is not None:
+                proc.stdout.close()
+            proc.wait(timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            proc.kill()
 
-            with tarfile.open(fileobj=io.BytesIO(out.stdout), mode="r:") as tar:
-                for member in tar.getmembers():
-                    if not member.isfile() or member.size > MAX_BYTES:
-                        continue
-                    name = member.name
-                    name = name.removeprefix("./")
-                    handle = tar.extractfile(member)
-                    if handle is None:
-                        continue
-                    self._files[name] = handle.read().decode("utf-8", "replace")
-        except (tarfile.TarError, OSError, ValueError):
-            self._files = {}
+    def __del__(self) -> None:
+        self.close()
+
+    def _batch(self) -> subprocess.Popen:
+        if self._proc is None or self._proc.poll() is not None:
+            self._proc = subprocess.Popen(
+                ["git", "-C", str(self.repo), "cat-file", "--batch"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+            )
+        return self._proc
 
 
 def scan_source(source) -> list[Finding]:
@@ -355,14 +398,17 @@ def main(argv: list[str] | None = None) -> int:
         for repo in fleet_repos(code_dir):
             if args.fetch:
                 _git(repo, "fetch", "-q", "origin", check=False)
+            reader = GitTree(repo, args.ref)
             try:
-                findings = scan_source(GitRef(repo, args.ref))
-            except (OSError, subprocess.CalledProcessError):
+                findings = scan_source(reader)
+            except (OSError, RuntimeError, subprocess.CalledProcessError):
                 print(
                     f"check-infisical-env: {repo.name}: no {args.ref} to read, skipped",
                     file=sys.stderr,
                 )
                 continue
+            finally:
+                reader.close()
             scanned += 1
             for f in findings:
                 print(f.render(f"{repo.name}:"))

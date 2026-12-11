@@ -373,14 +373,17 @@ def main(argv: list[str] | None = None) -> int:
         for repo in fleet_repos(code_dir):
             if args.fetch:
                 sibling._git(repo, "fetch", "-q", "origin", check=False)
+            reader = GitTree(repo, args.ref)
             try:
-                findings = scan_source(GitTree(repo, args.ref))
+                findings = scan_source(reader)
             except (OSError, RuntimeError):
                 print(
                     f"check-infisical-machine-identity: {repo.name}: no {args.ref} to read, skipped",
                     file=sys.stderr,
                 )
                 continue
+            finally:
+                reader.close()
             scanned += 1
             for f in findings:
                 print(f.render(f"{repo.name}:"))
