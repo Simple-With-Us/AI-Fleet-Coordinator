@@ -672,21 +672,19 @@ def parse_lsof(text):
     return out
 
 
-def lsof_cwds(cmd, pids):
-    """(cwds, ok).  Only the pids that can matter are asked for, so the read
-    is proportional to the candidate set and not to every process on the
-    host:  a full `lsof -d cwd` over a saturated Mac does not finish inside
-    the rule's budget, and an unreadable inventory reports nothing at all,
-    which is exactly when the report matters most.  lsof exits non-zero when
-    one of the pids is gone, so the output decides:  a timeout with no
-    output is unreadable, and a partial read is a read."""
-    if not pids:
-        return {}, True
-    text, ok = run_cmd([cmd, "-a", "-p", ",".join(pids), "-d", "cwd", "-Fn"])
-    cwds = parse_lsof(text)
-    if ok or cwds:
-        return cwds, True
-    return cwds, False
+def read_cwds(cmd):
+    """(cwds, ok).  The read is the whole one on purpose.  A scoped read
+    (`lsof -a -p <list> -d cwd`) was measured on the Mac on 2026-12-11 and
+    it is lossy there:  the scoped read returned 382 pids and 2 lane
+    working directories where the whole read returned 519 pids and 12 lane
+    working directories, and 10 of those 12 lane roots were missing from
+    the scoped read with no error at all.  lsof also exits non-zero when
+    one of the pids is gone, so a scoped read looks like a partial answer
+    and reads as a complete one.  The whole read takes about a second,
+    the rule's budget bounds it, and a read that does not finish is
+    reported (`lsof=unreadable`) instead of quietly reporting nothing."""
+    text, ok = run_cmd([cmd, "-d", "cwd", "-Fn"])
+    return parse_lsof(text), ok
 
 
 def read_launchd():
@@ -764,8 +762,7 @@ def load_state():
 # --- the planning read -------------------------------------------------
 ps_text, ps_ok = run_cmd([ps_cmd, "-ax", "-o", "pid=,ppid=,lstart=,time=,comm="])
 procs = parse_ps(ps_text)
-root_pids = [str(pid) for pid in sorted(procs) if procs[pid]["ppid"] == 1]
-cwds, lsof_ok = lsof_cwds(lsof_cmd, root_pids)
+cwds, lsof_ok = read_cwds(lsof_cmd)
 launchd_pids, launchd_ok = read_launchd()
 children = children_of(procs)
 if not ps_ok:
@@ -866,7 +863,7 @@ except OSError:
 # as they are now and not against the planning read.
 d_ps_text, d_ps_ok = run_cmd([ps_cmd, "-ax", "-o", "pid=,ppid=,lstart=,time=,comm="])
 d_procs = parse_ps(d_ps_text)
-d_cwds, d_lsof_ok = lsof_cwds(lsof_cmd, [str(row["pid"]) for row in rows])
+d_cwds, d_lsof_ok = read_cwds(lsof_cmd)
 d_launchd_pids, d_launchd_ok = read_launchd()
 
 counts = {"pending": 0, "busy": 0, "confirming": 0,
