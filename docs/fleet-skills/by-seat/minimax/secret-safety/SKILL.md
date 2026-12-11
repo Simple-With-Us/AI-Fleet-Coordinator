@@ -25,8 +25,9 @@ Neither incident was "hunting for secrets" — both credentials had already been
 2. Substitute that value out of ALL output — stdout and stderr both — in the same process that ran the command, before you ever see it.  Save this small script once in your own scratch directory (never in a repository) and run it from an AI-Fleet-Coordinator checkout or lane root.  It is a script file rather than a one-line `python3 -c` with a pipe, so it also runs where a shell guard refuses those (the server lane guard does):
    ```python
    # run-redacted.py
-   # usage: python3 run-redacted.py NAME FOLDER CONSUMER-ro -- some-command --flag ...
+   # usage: python3 run-redacted.py NAME FOLDER CONSUMER-ro [VAR,VAR] -- some-command --flag ...
    # The command reads NAME from its environment; the value is never on its command line.
+   # The child gets only NAME, a short non-secret base and the optional VAR,VAR names.
    import os
    import subprocess
    import sys
@@ -34,16 +35,22 @@ Neither incident was "hunting for secrets" — both credentials had already been
    sys.path.insert(0, "scripts")
    from fleet_infisical import fetch_scoped
 
-   if len(sys.argv) < 6 or sys.argv[4] != "--":
-       sys.exit("usage: run-redacted.py NAME FOLDER ACCOUNT -- COMMAND ...")
-   name, folder, account = sys.argv[1:4]
-   command = sys.argv[5:]
+   BASE = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "TMPDIR", "TZ")
+   args = sys.argv[1:]
+   cut = args.index("--") if "--" in args else -1
+   if cut not in (3, 4) or len(args) <= cut + 1:
+       sys.exit("usage: run-redacted.py NAME FOLDER ACCOUNT [VAR,VAR] -- COMMAND ...")
+   name, folder, account = args[:3]
+   extra = [v for v in args[3].split(",") if v] if cut == 4 else []
+   command = args[cut + 1:]
    value, status = fetch_scoped(name, folder, account)
    if status != "ok":
        sys.exit(account + " scoped read unavailable or refused: " + status)
+   env = {k: os.environ[k] for k in BASE + tuple(extra) if k in os.environ}
+   env[name] = value
    child = subprocess.run(
        command,
-       env={**os.environ, name: value},
+       env=env,
        stdout=subprocess.PIPE,
        stderr=subprocess.STDOUT,
    )
@@ -53,7 +60,7 @@ Neither incident was "hunting for secrets" — both credentials had already been
    sys.stdout.buffer.write(output)
    sys.exit(child.returncode)
    ```
-   Do this even when you don't expect the tool to echo anything back.  Plenty of CLIs — OAuth proxies, verbose installers, debug loggers — print exactly the arguments or headers they were invoked with, and there's usually no way to know in advance which ones will until it's already too late.  The substitution has to be a **literal string replacement, never a regular expression**: a token that contains `/`, `&`, `.`, `*`, `[` or a newline breaks a `sed s///` pattern, so the substitution either corrupts the output or prints the secret in full, which is the leak this skill exists to prevent.  `bytes.replace` is literal by construction, the value never reaches the process table or a file on disk, and the empty-value guard keeps an unset value from shredding the output.  Never write `sed "s/$TOKEN/[REDACTED]/g"`.
+   The child does not inherit the parent's whole environment:  it gets the one fetched value, a short non-secret base (`PATH`, `HOME`, user, locale, terminal, `TMPDIR`, `TZ`) and any non-secret variable names you list in the optional fourth argument (a tool's config path, for example).  Never list a secret's name there, because the environment is never a secret source.  Do this even when you don't expect the tool to echo anything back.  Plenty of CLIs — OAuth proxies, verbose installers, debug loggers — print exactly the arguments or headers they were invoked with, and there's usually no way to know in advance which ones will until it's already too late.  The substitution has to be a **literal string replacement, never a regular expression**: a token that contains `/`, `&`, `.`, `*`, `[` or a newline breaks a `sed s///` pattern, so the substitution either corrupts the output or prints the secret in full, which is the leak this skill exists to prevent.  `bytes.replace` is literal by construction, the value never reaches the process table or a file on disk, and the empty-value guard keeps an unset value from shredding the output.  Never write `sed "s/$TOKEN/[REDACTED]/g"`.
    Merge stderr into stdout (`2>&1`, or `stderr=subprocess.STDOUT` above) only when that merged stream goes straight into the same redaction.  Otherwise send a secret-touching command's stderr to `/dev/null` or a private file, never to something you read.
 3. If a command writes to a *file* rather than stdout/stderr (a downloaded config, a cache dump, a log), apply the same substitution when you read that file back, not just to live command output.
 4. When inspecting an existing config/JSON structure that might hold secrets (not one you're actively invoking), write the masking pass to walk the WHOLE structure recursively — every string field, every array element — not just a named `env` or `secrets` object.  The exact bug that caused incident #1 was a masking function that handled `env` correctly and simply never looked at `args`.
