@@ -35,13 +35,17 @@ The rule does not signal.  There is no `os.kill`, no SIGTERM and no SIGKILL in 
 
 A pid is not an identity.  The identity of a process is its command together with its start time (`ps -o lstart=`), hashed.  The hash is carried in the streak file through the whole observation window and rechecked at the decision read, so a process that was replaced — even by one that reuses the pid AND the command line — is never carried forward as the same process.  `ps -o time=` is elapsed CPU time and cannot serve as an identity, because two different processes can show the same CPU time.
 
+### Budget
+
+The rule runs inside the watch lock, and the lock goes stale at 180 s.  Every external call is therefore bounded by what is left of the rule's total budget (20 s by default), so a pass can never take as long as the stale window and let a second watch instance steal the lock while this one is still running.  A budget that runs out leaves the remaining reads unanswered: the rule says so and reports nothing as a candidate.
+
 ### Two reads
 
 The rule reads the process tables twice per pass: once to plan and once to decide.  The verdict is made against the tables as they are when the decision is taken, and the launchd inventory is read at both points, so a job that owns a tree at the decision moment is seen.  A tree that was re-parented again between the two reads is live again and is reported as skipped, not as a candidate.
 
 State file: `~/Library/Logs/mac-process-watch.state.orphan-lanes` (one line per root: the pid, the first observation, the last observation, the CPU the tree had then and the identity hash).  The state file carries the first observation and the identity, never a verdict: every gate is re-read from the live tables on each pass, so a stale pass cannot report a candidate on its own.
 
-Knobs: `MAC_PROCESS_WATCH_ORPHAN_CONFIRM_SEC` (120), `_IDLE_CPU_SEC` (1), `_STATE_MAX_AGE_SEC` (900), `_LANE_ROOTS`, `_EXCLUDE_DIRS`.
+Knobs: `MAC_PROCESS_WATCH_ORPHAN_CONFIRM_SEC` (120), `_IDLE_CPU_SEC` (1), `_STATE_MAX_AGE_SEC` (900), `_BUDGET_SEC` (20), `_LANE_ROOTS`, `_EXCLUDE_DIRS`.
 
 Test hooks: `bash ~/apps/mac-process-watch.sh --orphan-report` (the population, one line per root plus a summary), `--orphan-plan` (the same, plus the verdict line of every candidate) and `--orphan-watch` (the summary and the verdicts only).
 
@@ -71,14 +75,14 @@ Touched:
 
 ```
 python3 scripts/test_mac_process_watch_orphan.py
-# Ran 25 tests ... OK
+# Ran 26 tests ... OK
 python3 scripts/test_mac_process_watch_shellular.py
 # Ran 39 tests ... OK
 bash scripts/test-mac-process-watch-http.sh
 # OK
 ```
 
-The new suite covers: the rule reports an orphaned lane tree; it does not report a tree with a live parent, a tree outside a lane, a tree in a protected directory, a tree in the managed runtime checkout, a launchd-registered tree, a working tree, a tree whose root is idle but whose children are busy, or a tree whose observation window went stale; an idle tree is reported as a candidate once the window has passed; a process that was replaced by another process with the same pid and the same command line is a new process and never inherits the old verdict; and a launchd inventory that times out, fails or prints output that does not parse reports no candidate at the first read and at the second read; and the three modes print what each of them promises: the population, the population and the verdict, or the summary and the verdict.
+The new suite covers: the rule reports an orphaned lane tree; it does not report a tree with a live parent, a tree outside a lane, a tree in a protected directory, a tree in the managed runtime checkout, a launchd-registered tree, a working tree, a tree whose root is idle but whose children are busy, or a tree whose observation window went stale; an idle tree is reported as a candidate once the window has passed; a process that was replaced by another process with the same pid and the same command line is a new process and never inherits the old verdict; and a launchd inventory that times out, fails or prints output that does not parse reports no candidate at the first read and at the second read; and the three modes print what each of them promises: the population, the population and the verdict, or the summary and the verdict; and a stalled read burns the budget, which leaves the rule reporting nothing rather than running on.
 
 Every fixture in that suite is synthetic: the process table, the working-directory table and the launchd table are stub files, every path in a fixture is a made-up path, and every pid is a made-up number, so the suite reads no real process table and can never report or touch a real process on the machine that runs it.
 

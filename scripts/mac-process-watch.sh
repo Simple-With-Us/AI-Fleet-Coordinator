@@ -495,10 +495,19 @@ rotate_shellular_error_log() {
 # elapsed CPU time and cannot serve as an identity: two different
 # processes can show the same CPU time.
 #
+# BUDGET.  The rule runs inside the watch lock, and the lock goes stale
+# at LOCK_STALE_SEC (180), so a rule that could take as long as the
+# stale window would let a second watch instance steal the lock while
+# this pass is still running.  Every external call is therefore bounded
+# by what is left of the rule's total budget (20 s by default), and a
+# budget that runs out leaves the remaining reads unanswered: the rule
+# says so and reports nothing as a candidate.
+#
 # Knobs: MAC_PROCESS_WATCH_ORPHAN_CONFIRM_SEC (120), _IDLE_CPU_SEC (1),
-# _STATE_MAX_AGE_SEC (900), _LANE_ROOTS, _EXCLUDE_DIRS.
-# Test overrides: ORPHAN_NOW, ORPHAN_STATE, ORPHAN_MODE (report | plan),
-# ORPHAN_PS, ORPHAN_LSOF, ORPHAN_LAUNCHCTL, ORPHAN_LAUNCHCTL_TIMEOUT.
+# _STATE_MAX_AGE_SEC (900), _BUDGET_SEC (20), _LANE_ROOTS, _EXCLUDE_DIRS.
+# Test overrides: ORPHAN_NOW, ORPHAN_STATE, ORPHAN_MODE (report | plan |
+# watch), ORPHAN_PS, ORPHAN_LSOF, ORPHAN_LAUNCHCTL, ORPHAN_LAUNCHCTL_TIMEOUT,
+# ORPHAN_BUDGET_SEC.
 #
 # The modes differ only in what is printed.  `report` prints the
 # population (one line per root) and the summary; `plan` prints the same
@@ -531,6 +540,9 @@ confirm = num("MAC_PROCESS_WATCH_ORPHAN_CONFIRM_SEC", 120.0)
 idle_cpu = num("MAC_PROCESS_WATCH_ORPHAN_IDLE_CPU_SEC", 1.0)
 state_max_age = num("MAC_PROCESS_WATCH_ORPHAN_STATE_MAX_AGE_SEC", 900.0)
 launchctl_timeout = num("ORPHAN_LAUNCHCTL_TIMEOUT", 30.0)
+budget = num("ORPHAN_BUDGET_SEC", num("MAC_PROCESS_WATCH_ORPHAN_BUDGET_SEC", 20.0))
+budget_start = time.time()
+budget_hit = False
 mode = (env.get("ORPHAN_MODE") or "plan").strip()
 if mode not in ("report", "plan", "watch"):
     mode = "plan"
@@ -575,12 +587,27 @@ excludes = roots_of(
     "/Users/jay/apps/clutch-runtime:/Users/jay/apps/lanes/_managed")
 
 
+def budget_left():
+    """Seconds left of the rule's total budget."""
+    return budget - (time.time() - budget_start)
+
+
 def run_cmd(cmd, timeout=30):
     """(stdout, ok).  ok is False on a timeout, a spawn error or a
-    non-zero exit.  An unreadable command is never an empty answer."""
+    non-zero exit.  An unreadable command is never an empty answer.
+    The call is also bounded by what is left of the total budget, so
+    the rule cannot outlast the watch lock's stale window."""
+    global budget_hit
+    left = budget_left()
+    if left <= 0:
+        budget_hit = True
+        return "", False
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        res = subprocess.run(cmd, capture_output=True, text=True,
+                             timeout=min(timeout, left))
     except (OSError, subprocess.TimeoutExpired):
+        if budget_left() <= 0:
+            budget_hit = True
         return "", False
     if res.returncode != 0:
         return res.stdout or "", False
@@ -728,6 +755,8 @@ if not ps_ok:
     print("orphan inventory unreadable source=ps")
 if not lsof_ok:
     print("orphan inventory unreadable source=lsof")
+if budget_hit:
+    print("orphan budget exhausted")
 
 # --- the population (gate 1, 2 and 5) ----------------------------------
 population = []
@@ -864,13 +893,14 @@ for row in rows:
         print("orphan confirmed pid=%d cwd=%s tree=%d" % (pid, row["cwd"], len(row["pids"])))
 
 print("orphan summary roots=%d confirmed=%d skipped=%d busy=%d confirming=%d "
-      "launchd-owned=%d launchd-unreadable=%d launchd=%s ps=%s lsof=%s"
+      "launchd-owned=%d launchd-unreadable=%d launchd=%s ps=%s lsof=%s budget=%s"
       % (len(rows), confirmed, skipped, counts.get("busy", 0),
          counts.get("confirming", 0), counts.get("launchd-owned", 0),
          counts.get("launchd-unreadable", 0),
          "ok" if launchd_ok and d_launchd_ok else "unreadable",
          "ok" if ps_ok and d_ps_ok else "unreadable",
-         "ok" if lsof_ok and d_lsof_ok else "unreadable"))
+         "ok" if lsof_ok and d_lsof_ok else "unreadable",
+         "exhausted" if budget_hit else "ok"))
 PY
 }
 # Test hooks: no lock, no pgrep, no kill.

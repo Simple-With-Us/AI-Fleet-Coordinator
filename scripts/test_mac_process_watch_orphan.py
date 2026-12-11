@@ -76,7 +76,11 @@ class Watch(unittest.TestCase):
     # -- stubs --------------------------------------------------------------
     def _write_stubs(self) -> None:
         ps = self.bin / "ps"
-        ps.write_text('#!/bin/sh\n# Fake process table.\ncat "${STUB_PS_FILE}"\n')
+        ps.write_text(
+            '#!/bin/sh\n# Fake process table.  STUB_PS_MODE=slow makes it stall.\n'
+            'if [ "${STUB_PS_MODE:-}" = "slow" ]; then sleep 3; fi\n'
+            'cat "${STUB_PS_FILE}"\n'
+        )
         lsof = self.bin / "lsof"
         lsof.write_text('#!/bin/sh\n# Fake cwd table in lsof -Fn form.\ncat "${STUB_LSOF_FILE}"\n')
         launchctl = self.bin / "launchctl"
@@ -476,6 +480,18 @@ class LaunchdInventory(unittest.TestCase):
         self.assertIn("orphan skipped pid=500", out)
         self.assertIn("reason=launchd-unreadable", out)
         self._assert_no_candidate(out)
+
+    def test_a_slow_read_cannot_outlast_the_budget(self) -> None:
+        # The watch lock goes stale at 180 s, so the rule bounds itself:
+        # a stalled read burns the budget and the rule then answers
+        # nothing rather than running on.
+        self._candidate()
+        out = self.run_hook(
+            ORPHAN_BUDGET_SEC="1", STUB_PS_MODE="slow"
+        ).stdout
+        self.assertIn("orphan budget exhausted", out)
+        self.assertIn("budget=exhausted", self.summary(out))
+        self.assertNotIn("orphan confirmed", out)
 
     def test_a_readable_inventory_reports_a_candidate(self) -> None:
         self._candidate()
