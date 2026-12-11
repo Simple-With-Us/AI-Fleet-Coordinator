@@ -7674,6 +7674,35 @@ class HeldForReview(Base):
         self.assertEqual((again["next_at"], again["holds"]), (waiting["next_at"], waiting["holds"]))
         self.assertNotIn("assigned_session", again)
 
+    def test_a_binding_that_cannot_be_written_does_not_stand(self) -> None:
+        # A binding is the router's durable record of a topic's chat:  one whose write fails
+        # was never made, so it must not route this process's later wakes, must not release
+        # the wakes the topic holds, and leaves no file for a restart to read either.
+        self.registry.rows = [row(SID_B, "BB", "Other")]
+        router = self.router()
+        router.accept(self.wake("w-1", topic="wake router"))
+        self.drain(router)
+        waiting = self.held(router)
+        self.assertEqual(self.delivered, [])
+
+        # The chat the topic matches appears, but the binding cannot be written.
+        self.registry.rows = [row(SID_A, "AA", "Wake router"), row(SID_B, "BB", "Other")]
+        real = WR.atomic_write
+
+        def fail_topics(path, obj):
+            if path.name == "topics.json":
+                raise OSError
+            real(path, obj)
+
+        with mock.patch.object(WR, "atomic_write", side_effect=fail_topics):
+            router.accept(self.wake("w-2", topic="wake router"))
+            self.drain(router)
+        self.assertEqual(self.delivered, [(SID_A, "w-2")])
+        self.assertFalse((self.state / "topics.json").exists())
+        self.assertEqual(router._topics, {})
+        again = self.held(router)
+        self.assertEqual((again["next_at"], again["holds"]), (waiting["next_at"], waiting["holds"]))
+
 
 if __name__ == "__main__":
     unittest.main()
