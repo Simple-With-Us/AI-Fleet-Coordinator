@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-10 13:07 CST · timezone America/Chicago_
+_Generated 2026-12-10 18:23 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,11 +11,12 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-10
 
-*14 PRs merged · 15 issues opened · 10 issues closed*
+*19 PRs merged · 19 issues opened · 10 issues closed*
 
 ### Merged PRs
 
 - **AFC** `Claude` `Grok` [#2950](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2950): AFC-972: a real — mention names the — chat _(by jaywedgeworth22)_
+- **AFC** `Antigravity` [#2955](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2955): BF-2527: monitor and control BotFleet Local and Remote/Cloud VMs in Muster _(by jaywedgeworth22)_
 - **AFC** [#2963](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2963): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **AFC** `Claude` [#2964](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2964): AFC-975: Copy cursor_chat_surfaces.py Into The Operator Image _(by jaywedgeworth22)_
 - **AFC** `Antigravity` [#2965](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2965): Fix Muster test compile errors and wake/status fixtures _(by jaywedgeworth22)_
@@ -28,7 +29,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** `Grok Bot` [#3229](https://github.com/Simple-With-Us/Congress.Trade/pull/3229): House scan grid reader: detect and correct 90/180/270 page rotation before OCR _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3232](https://github.com/Simple-With-Us/Congress.Trade/pull/3232): Retention sweep keeps filings with trades or manual publishes; filer-set admin route _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3233](https://github.com/Simple-With-Us/Congress.Trade/pull/3233): Scan-reader stall alert: real last-activity signal and stuck doc ids _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3234](https://github.com/Simple-With-Us/Congress.Trade/pull/3234): Peer prices: terminal sweep needs an ST check after the close aged out; price-state list and terminal reset _(by jaywedgeworth22)_
 - **ST** `Claude` `Gemini` [#5583](https://github.com/Simple-With-Us/Socratic-Trade/pull/5583): ST-4711: estimate — 4 Carbon at its Standard tier and drop the lower-cost claim _(by jaywedgeworth22)_
+- **ST** `Muse Assist` [#5584](https://github.com/Simple-With-Us/Socratic-Trade/pull/5584): [ROB] Raise the iOS ship cron monitor threshold to 24 missed check-ins _(by jaywedgeworth22)_
+- **UM** `Muse Assist` `Muse Code` [#2148](https://github.com/Simple-With-Us/Usage-Monitor/pull/2148): [ROB] CC-237: Allowlisted Weekly-Presence Diagnostics for the — Collector _(by jaywedgeworth22)_
+- **CC** `ChatGPT` [#606](https://github.com/Simple-With-Us/codecaps/pull/606): Align iPhone quota captions next to their bars _(by jaywedgeworth22)_
 
 ### Issues closed
 
@@ -51,6 +56,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [AFC-977](https://linear.app/simple-with-us/issue/AFC-977/wake-router-bounded-busy-waits-and-re-pick-on-permanent-per-chat): Wake router: bounded busy waits and re-pick on permanent per-chat refusals
 - **AFC** `Claude` [AFC-978](https://linear.app/simple-with-us/issue/AFC-978/fleet-skills-and-instruction-files-bring-current-with-policy-merge): skills and instruction files: bring current with policy, merge duplicates, retire dead seat packs
 - **AFC** `Antigravity` [AFC-979](https://linear.app/simple-with-us/issue/AFC-979/muster-apps-and-work-show-server-lanes-alongside-mac-lanes): Muster Apps & Work: show Server lanes alongside Mac lanes
+- **AFC** `Instinct` [AFC-980](https://linear.app/simple-with-us/issue/AFC-980/operator-linear-refresh-cutover-legacy-mac-launchd-job-retired): Operator Linear refresh cutover: legacy Mac launchd job retired
+- **AFC** `Instinct` [AFC-981](https://linear.app/simple-with-us/issue/AFC-981/operator-linear-refresh-rag-docs-contradict-verified-cutover-state): Operator Linear refresh + RAG docs contradict verified cutover state
+- **AFC** `Instinct` [AFC-982](https://linear.app/simple-with-us/issue/AFC-982/muster-show-the-mac-operator-linear-cache-health-in-fleet-hosts): Muster: show the Mac Operator Linear cache health in Fleet Hosts
+- **AFC** `Instinct` [AFC-983](https://linear.app/simple-with-us/issue/AFC-983/nightly-linear-ingest-project-same-run-result-and-observed-seat-into): Nightly Linear ingest: project same-run result and observed seat into server status
 - **BF** [BF-2774](https://linear.app/simple-with-us/issue/BF-2774/thread-view-model-and-details-layout-use-the-dead-space-compact-stats): Thread view model and details layout: use the dead space, compact stats, no expandable details
 - **BF** [BF-2775](https://linear.app/simple-with-us/issue/BF-2775/change-the-model-from-where-the-model-is-shown-in-the-thread-view): Change the model from where the model is shown in the thread view
 - **BF** [BF-2776](https://linear.app/simple-with-us/issue/BF-2776/settings-option-for-enter-to-send-in-the-composer): Settings option for Enter-to-send in the composer
