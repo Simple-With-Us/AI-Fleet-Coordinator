@@ -18,6 +18,7 @@
 # It never tags @all:  every @all needs the owner's explicit approval for that post (owner ruling, Dec 10, 2026).
 set -u
 STATE=${GUARDRAIL_STATE:-/root/.fleet-disk-guardrail}
+STATUS_FILE=${GUARDRAIL_STATUS_FILE:-/root/fleet-disk-guardrail-status.json}   # tests point this away from the live file
 mkdir -p "$STATE"
 ZRC=${GUARDRAIL_ZRC:-/root/.zuliprc-operator}
 NOW=$(date +%s)
@@ -113,7 +114,7 @@ done
 case $WORST in 2) INTERVAL=0 ;; 1) INTERVAL=300 ;; *) INTERVAL=900 ;; esac
 LAST=$(cat "$STATE/last-full-check" 2>/dev/null || echo 0)
 if [ -z "${GUARDRAIL_FORCE:-}" ] && [ $((NOW-LAST)) -lt $INTERVAL ]; then
-  printf '{\n  "generated_at": "%s",\n  "root_pct": %s,\n  "root_avail_gb": %s,\n  "tier": %s,\n  "full_check": false\n}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$ROOT_PCT" "$ROOT_AVAIL_GB" "$TIER" > /root/fleet-disk-guardrail-status.json
+  printf '{\n  "generated_at": "%s",\n  "root_pct": %s,\n  "root_avail_gb": %s,\n  "tier": %s,\n  "full_check": false\n}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$ROOT_PCT" "$ROOT_AVAIL_GB" "$TIER" > "$STATUS_FILE"
   exit 0
 fi
 exec 9>"$STATE/check.lock"; flock -n 9 || exit 0   # a slow tick never stacks a second check on top of the first
@@ -159,7 +160,7 @@ for pair in "UM yagelvqux9e8l1kztif7bf2o" "ST d83b1aykr03uwr32yhgzaiay" "CT c11c
   n=$(docker logs --since 15m "$c" 2>&1 | grep -cE "storage cap exceeded|no space left on device" || true); n=${n:-0}
   if [ "$n" -gt 0 ] && cooldown_ok "repl.$name" 21600; then alert "replication errors ($name)" "$name logged $n 'storage cap exceeded / no space left' errors in the last 15 minutes.  Backup replication is blocked." mild; mark_alerted "repl.$name"; fi
 done
-printf '{\n  "generated_at": "%s",\n  "root_pct": %s,\n  "root_avail_gb": %s,\n  "tier": %s,\n  "full_check": true,\n  "stage_um_mb": %s,\n  "stage_st_mb": %s,\n  "stage_ct_mb": %s\n}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$ROOT_PCT" "$ROOT_AVAIL_GB" "$TIER" "${UM_MB:-0}" "${ST_MB:-0}" "${CT_MB:-0}" > /root/fleet-disk-guardrail-status.json
+printf '{\n  "generated_at": "%s",\n  "root_pct": %s,\n  "root_avail_gb": %s,\n  "tier": %s,\n  "full_check": true,\n  "stage_um_mb": %s,\n  "stage_st_mb": %s,\n  "stage_ct_mb": %s\n}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$ROOT_PCT" "$ROOT_AVAIL_GB" "$TIER" "${UM_MB:-0}" "${ST_MB:-0}" "${CT_MB:-0}" > "$STATUS_FILE"
 # The slow set (home, containerd, /opt, /usr, the fleet volume's apps) takes about a minute, so it runs in the background under its own lock, at most once per GROWTH_SLOW_EVERY.
 LAST_SLOW=$(ls -1 "$GROWTH_DIR"/*.slow.tsv 2>/dev/null | sort | tail -1 | sed 's/.*\///;s/\..*//'); LAST_SLOW=${LAST_SLOW:-0}
 if [ $((NOW-LAST_SLOW)) -ge "$GROWTH_SLOW_EVERY" ]; then

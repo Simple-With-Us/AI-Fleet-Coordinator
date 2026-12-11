@@ -50,10 +50,9 @@ request reports, so this catches honest API use but cannot stop someone holding 
 from claiming a human client:  owner priority is a routing hint, never authority for a side
 effect.
 
-The Oct 27 2026 rule (owner):  `@all` is mostly Jay's.  A bot uses it when Jay asks or explicitly
-approves, or on its own judgment in an extremely serious situation (an ongoing targeted attack, a
-fleet-wide outage of about twenty minutes).  A bot that uses it without explicit approval DMs Jay
-why.  A fleet bot's `@all` therefore wakes like the owner's, under peer budgets, the loop guard
+The Dec 10 2026 rule (owner ruling, replacing Oct 27):  every `@all` needs Jay's explicit approval for
+that specific post, every time.  There is no own-judgment exception, and otherwise a bot tags only the
+seats that must act.  A fleet bot's `@all` still wakes like the owner's, under peer budgets, the loop guard
 and the stale rule:  `peer_broadcast` is the class for it, and the daemon treats it like the
 owner's broadcast for the fanout and the inbox copy.  The listener keeps the book:  when a bot's
 `@all` is not explained to Jay within ten minutes, the held-alert seat DMs Jay a reminder

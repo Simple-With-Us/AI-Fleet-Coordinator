@@ -58,11 +58,10 @@ held_alert_seat = "MA"            # IGNORED since Oct 30 2026: the Operator bot 
                                   # names no one with an @-mention, and #alerts is a presence topic, so it never
                                   # wakes a seat.
 peer_broadcast_reminder_minutes = 10   # the peer-broadcast reminder (owner, Oct 27 2026):  how long a fleet bot has to
-                                       # explain its `@all` to Jay before the listener DMs him about it.  A bot
-                                       # uses `@all` when Jay asks or approves, or on its own judgment in an
-                                       # extremely serious situation (an ongoing targeted attack, a fleet-wide
-                                       # outage of about twenty minutes);  a bot that uses it without approval DMs
-                                       # Jay why.  0 is off.  The reminder is the Operator's DM, never a
+                                       # explain its `@all` to Jay before the listener DMs him about it.  Every
+                                       # `@all` needs Jay's explicit approval for that specific post (owner ruling,
+                                       # Dec 10 2026, which withdrew the Oct 27 own-judgment allowance), so an
+                                       # unexplained one is a rule break to catch.  0 is off.  The reminder is the Operator's DM, never a
                                        # post in a channel, and it never carries the message content.
 presence_topics = [["Work-In-Progress", "roll call"], ["Work-In-Progress", "fleet"], ["Builds", "gates"], ["Alerts", "*"]]
 
