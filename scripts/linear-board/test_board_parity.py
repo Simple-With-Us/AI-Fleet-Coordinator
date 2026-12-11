@@ -860,6 +860,25 @@ class DocumentFenceTests(ParityCliTest):
         self.assertIn("document_body_shorter", p.stderr)
         self.assertNotIn("SimpleToolsNamed", self.parity_ops())
 
+    def test_a_scanner_flagged_live_body_is_measured_at_its_own_length(self):
+        """A redaction must not hide a shrinkage:  the read path reports a redacted content_total,
+        but the fence compares the body as Linear stores it, so a long flagged body cannot be
+        replaced by a short one without confirmation."""
+        flagged = "-".join(("sk", "live", "".join("abcdefghij"[i % 10] for i in range(32))))
+        live = "The live body of the shared document.  " + flagged + " and the rest of it."
+        self.mock.documents["doc-1"] = {
+            "content": live,
+            "updatedAt": "2026-12-11T00:00:00.000Z",
+        }
+        p = self.board(*self.update("A shorter replacement body."), code=2)
+        self.assertIn("document_body_shorter", p.stderr)
+        self.assertIn(f"the live body is {len(live)} characters", p.stderr)
+        self.assertNotIn("SimpleToolsNamed", self.parity_ops())
+        # The caller confirms the live length as it is stored, and the write goes ahead.
+        p = self.board(*self.update("A shorter replacement body.", expected_body_length=len(live)))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("SimpleToolsNamed", self.parity_ops())
+
     def test_a_document_create_is_not_fenced(self):
         """A create has no live body to shrink, so it reads nothing and writes."""
         args = (

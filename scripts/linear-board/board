@@ -4784,15 +4784,18 @@ def guard_document_body(L: "Linear", entry: dict, args: dict) -> None:
     doc_id = args.get("id")
     if not isinstance(doc_id, str) or not doc_id:
         die("invalid_argument:  a document update needs a document id.", EXIT_USAGE)
-    known = getattr(L, "last_token", "")
     live = L.call(Q_DOCUMENT_BODY, {"id": doc_id}).get("document") or {}
     if not isinstance(live.get("content"), str):
         die(
             "not_found:  the document has no readable body, so its length cannot be checked.",
             EXIT_USAGE,
         )
-    live_length = len(document_body_text(live["content"], known))
-    body_length = len(document_body_text(body, known))
+    # The fence compares the body as Linear stores it, never the redacted length the read path
+    # reports:  a body the secret scanner flags is still a body of its own length, and measuring the
+    # redaction would let a long flagged body be replaced by a short one without confirmation.  The
+    # CLI sends a document's content as typed, so this is also the length the write will carry.
+    live_length = len(live["content"])
+    body_length = len(body)
     fence = args.get(DOCUMENT_BODY_FENCE)
     if body_length == 0:
         die(
