@@ -5,7 +5,6 @@ import io
 import fcntl
 from pathlib import Path
 import tempfile
-import subprocess
 import sys
 import stat
 import time
@@ -330,12 +329,68 @@ class BindingTests(unittest.TestCase):
         self.assertNotIn(material, str(credential))
         self.assertIn("redacted", repr(credential))
 
-    def test_mac_reads_only_named_account_and_captures_output(self):
-        result = mock.Mock(returncode=0, stdout="st."+"x"*30+"\n")
-        with mock.patch.object(credentials.sys, "platform", "darwin"), mock.patch.object(credentials.subprocess, "run", return_value=result) as run:
-            self.assertIsInstance(credentials._load_token(), credentials._Credential)
-        self.assertEqual(run.call_args.args[0], ["/usr/bin/security", "find-generic-password", "-s", "infisical-service-token", "-a", credentials.NAME, "-w"])
-        self.assertTrue(run.call_args.kwargs["capture_output"])
+    def test_mac_reads_only_its_own_token_file_and_never_the_keychain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            store = home / ".config" / "infisical" / "tokens"
+            store.mkdir(parents=True)
+            for private in (home / ".config", home / ".config" / "infisical", store):
+                private.chmod(0o700)
+            token = store / (credentials.NAME + ".token")
+            token.write_text("st." + "x" * 30 + "\n")
+            token.chmod(0o600)
+            with mock.patch.object(credentials.sys, "platform", "darwin"), \
+                    mock.patch.object(credentials.Path, "home", return_value=home):
+                self.assertIsInstance(credentials._load_token(), credentials._Credential)
+            # The Mac never asks the interactive store for this consumer's token.
+            self.assertFalse(hasattr(credentials, "subprocess"))
+
+    def test_mac_store_failures_carry_closed_reasons_and_no_output(self):
+        material = "st." + "private-sentinel-material"
+        cases = (
+            (None, None, "credential-file-unavailable"),
+            (0o644, material, "credential-file-not-private"),
+            (0o600, "not-a-service-token", "credential-malformed"),
+        )
+        for mode, content, reason in cases:
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp)
+                store = home / ".config" / "infisical" / "tokens"
+                store.mkdir(parents=True)
+                for private in (home / ".config", home / ".config" / "infisical", store):
+                    private.chmod(0o700)
+                store.chmod(0o700)
+                token = store / (credentials.NAME + ".token")
+                if content is not None:
+                    token.write_text(content)
+                    token.chmod(mode)
+                with mock.patch.dict(os.environ, {}, clear=True), \
+                        mock.patch.object(credentials.sys, "platform", "darwin"), \
+                        mock.patch.object(credentials.Path, "home", return_value=home):
+                    with self.assertRaises(credentials.SettingsCredentialUnavailable) as raised:
+                        with credentials.settings_read_binding():
+                            self.fail("a failed read must not bind")
+                    self.assertNotIn(credentials.ENV, os.environ)
+                self.assertEqual(raised.exception.reason, reason)
+                self.assertIsInstance(raised.exception, ValueError)
+                self.assertEqual(str(raised.exception), "settings-credential-unavailable")
+                self.assertIsNone(raised.exception.__cause__)
+                self.assertTrue(raised.exception.__suppress_context__)
+                self.assertNotIn("private-sentinel", repr(raised.exception) + str(raised.exception.args))
+
+    def test_mac_store_directory_that_is_not_private_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            store = home / ".config" / "infisical" / "tokens"
+            store.mkdir(parents=True)
+            for private in (home / ".config", home / ".config" / "infisical", store):
+                private.chmod(0o700)
+            store.chmod(0o755)
+            with mock.patch.object(credentials.sys, "platform", "darwin"), \
+                    mock.patch.object(credentials.Path, "home", return_value=home):
+                with self.assertRaises(credentials.SettingsCredentialUnavailable) as raised:
+                    credentials._load_token()
+            self.assertEqual(raised.exception.reason, "credential-directory-not-private")
 
     def test_authoritative_binding_replaces_existing_env_value(self):
         material = "st."+"fixture-sensitive-material"
@@ -354,29 +409,68 @@ class BindingTests(unittest.TestCase):
                     raise RuntimeError
             self.assertNotIn(credentials.ENV, os.environ)
 
-    def test_mac_keychain_failures_carry_closed_reasons_and_no_output(self):
+    def test_mac_reads_only_its_own_token_file_and_never_the_keychain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            store = home / ".config" / "infisical" / "tokens"
+            store.mkdir(parents=True)
+            for private in (home / ".config", home / ".config" / "infisical", store):
+                private.chmod(0o700)
+            token = store / (credentials.NAME + ".token")
+            token.write_text("st." + "x" * 30 + "\n")
+            token.chmod(0o600)
+            with mock.patch.object(credentials.sys, "platform", "darwin"), \
+                    mock.patch.object(credentials.Path, "home", return_value=home):
+                self.assertIsInstance(credentials._load_token(), credentials._Credential)
+            # The Mac never asks the interactive store for this consumer's token.
+            self.assertFalse(hasattr(credentials, "subprocess"))
+
+    def test_mac_store_failures_carry_closed_reasons_and_no_output(self):
         material = "st." + "private-sentinel-material"
         cases = (
-            (mock.Mock(side_effect=subprocess.TimeoutExpired(["security"], 15, output=material)), "keychain-timeout"),
-            (mock.Mock(side_effect=OSError("private-sentinel")), "keychain-unavailable"),
-            (mock.Mock(return_value=mock.Mock(returncode=44, stdout=material, stderr="private-sentinel")), "keychain-exit-44"),
-            (mock.Mock(return_value=mock.Mock(returncode=-9, stdout="", stderr="")), "keychain-signal-9"),
-            (mock.Mock(return_value=mock.Mock(returncode=0, stdout="private-sentinel", stderr="")), "keychain-value-malformed"),
+            (None, None, "credential-file-unavailable"),
+            (0o644, material, "credential-file-not-private"),
+            (0o600, "not-a-service-token", "credential-malformed"),
         )
-        for run, reason in cases:
-            with self.subTest(reason=reason), mock.patch.dict(os.environ, {}, clear=True), \
-                    mock.patch.object(credentials.sys, "platform", "darwin"), \
-                    mock.patch.object(credentials.subprocess, "run", run):
+        for mode, content, reason in cases:
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp)
+                store = home / ".config" / "infisical" / "tokens"
+                store.mkdir(parents=True)
+                for private in (home / ".config", home / ".config" / "infisical", store):
+                    private.chmod(0o700)
+                store.chmod(0o700)
+                token = store / (credentials.NAME + ".token")
+                if content is not None:
+                    token.write_text(content)
+                    token.chmod(mode)
+                with mock.patch.dict(os.environ, {}, clear=True), \
+                        mock.patch.object(credentials.sys, "platform", "darwin"), \
+                        mock.patch.object(credentials.Path, "home", return_value=home):
+                    with self.assertRaises(credentials.SettingsCredentialUnavailable) as raised:
+                        with credentials.settings_read_binding():
+                            self.fail("a failed read must not bind")
+                    self.assertNotIn(credentials.ENV, os.environ)
+                self.assertEqual(raised.exception.reason, reason)
+                self.assertIsInstance(raised.exception, ValueError)
+                self.assertEqual(str(raised.exception), "settings-credential-unavailable")
+                self.assertIsNone(raised.exception.__cause__)
+                self.assertTrue(raised.exception.__suppress_context__)
+                self.assertNotIn("private-sentinel", repr(raised.exception) + str(raised.exception.args))
+
+    def test_mac_store_directory_that_is_not_private_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            store = home / ".config" / "infisical" / "tokens"
+            store.mkdir(parents=True)
+            for private in (home / ".config", home / ".config" / "infisical", store):
+                private.chmod(0o700)
+            store.chmod(0o755)
+            with mock.patch.object(credentials.sys, "platform", "darwin"), \
+                    mock.patch.object(credentials.Path, "home", return_value=home):
                 with self.assertRaises(credentials.SettingsCredentialUnavailable) as raised:
-                    with credentials.settings_read_binding():
-                        self.fail("a failed read must not bind")
-                self.assertNotIn(credentials.ENV, os.environ)
-            self.assertEqual(raised.exception.reason, reason)
-            self.assertIsInstance(raised.exception, ValueError)
-            self.assertEqual(str(raised.exception), "settings-credential-unavailable")
-            self.assertIsNone(raised.exception.__cause__)
-            self.assertTrue(raised.exception.__suppress_context__)
-            self.assertNotIn("private-sentinel", repr(raised.exception) + str(raised.exception.args))
+                    credentials._load_token()
+            self.assertEqual(raised.exception.reason, "credential-directory-not-private")
 
     def test_linux_failures_carry_closed_reasons(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(credentials.sys, "platform", "linux"):
