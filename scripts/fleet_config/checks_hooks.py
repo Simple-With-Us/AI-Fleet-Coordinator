@@ -37,6 +37,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 from typing import Any, NamedTuple
 
 from .checks import CheckContext, CheckError, build_result, expand_target
@@ -602,17 +603,67 @@ def _hook_id(hook: dict[str, Any], group_name: str | None) -> str:
     return ""
 
 
+# The `env` options that take an operand, so the operand is not read as the
+# executable:  `env -u NAME /hooks/hook` runs the hook, and NAME is not it.
+_ENV_OPTIONS_WITH_OPERAND = ("-u", "--unset", "-C", "--chdir")
+
+
+def _past_env_prefix(command: str) -> list[str]:
+    """The tokens after an `env` prefix, so the executable behind it can be read.
+
+    An assignment (`NAME=VALUE`) is dropped, an option is dropped, and an option
+    that takes an operand is dropped with its operand.  The grammar is in
+    `fleet_lanes.install_tools` (`hook_command_executable`);  the two packages ship
+    as separate copies, so it is repeated here rather than imported, the way
+    `checks_instructions` repeats the marker grammar.
+    """
+    try:
+        argv = shlex.split(command)
+    except ValueError:
+        argv = command.split()
+    if not argv or os.path.basename(argv[0]) != "env":
+        return []
+    rest = argv[1:]
+    while rest:
+        head = rest[0]
+        if head == "--":
+            return rest[1:]
+        if "=" in head and not head.startswith("-"):
+            rest = rest[1:]
+            continue
+        if head in ("-S", "--split-string"):
+            if len(rest) < 2:
+                return []
+            try:
+                rest = shlex.split(rest[1]) + rest[2:]
+            except ValueError:
+                return []
+            continue
+        if head in _ENV_OPTIONS_WITH_OPERAND:
+            rest = rest[2:]
+            continue
+        if head.startswith("-"):
+            rest = rest[1:]
+            continue
+        break
+    return rest
+
+
 def command_id(command: str) -> str:
     """The id a command names, which is the file name of the script it runs.
 
     The first token that names a script wins, so an interpreter in front of a script
     does not hide the script's name:  ``python3 ~/.claude/hooks/secret-guard.py`` is the
-    hook ``secret-guard``.  A command that names no script is the file name of its own
-    first token, which is how the fleet's own hook commands read.
+    hook ``secret-guard``.  An ``env NAME=VALUE`` prefix does not hide it either, and
+    the hook is the first token after the prefix.  A command that names no script is the
+    file name of its own first token, which is how the fleet's own hook commands read.
     """
     tokens = command.split()
     if not tokens:
         return ""
+    past_env = _past_env_prefix(command)
+    if past_env:
+        tokens = past_env
     for token in tokens:
         base = os.path.basename(token.strip("\"'"))
         stem, extension = os.path.splitext(base)

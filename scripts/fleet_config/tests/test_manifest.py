@@ -700,6 +700,48 @@ class SeededManifestTests(unittest.TestCase):
                 checked.add(key)
         self.assertEqual(checked, set(commands))
 
+    def test_a_command_that_carries_the_seat_in_an_env_prefix_names_its_hook(self) -> None:
+        """A hook command that starts with an env prefix still names the hook.
+
+        The MiniMax hook command carries the seat that way, so the id has to come
+        from the token after the prefix, and a value that holds a space must not hide
+        the hook behind it.
+        """
+        from fleet_config.checks_hooks import command_id
+
+        self.assertEqual(
+            command_id('env AGENT_SEAT="MM" /h/apps/lane-tools/minimax-guard-hook'),
+            "minimax-guard-hook",
+        )
+        self.assertEqual(
+            command_id('env FOO="a b" /h/apps/lane-tools/minimax-guard-hook'),
+            "minimax-guard-hook",
+        )
+        self.assertEqual(command_id("python3 /hooks/secret-guard.py"), "secret-guard")
+
+    def test_an_env_option_never_becomes_the_hook_id(self) -> None:
+        """An option, and an option's operand, are not the hook.
+
+        `env -u NAME /hooks/hook` runs the hook, so NAME must not be read as it.
+        """
+        from fleet_config.checks_hooks import command_id
+
+        for prefix in ("env -u FOO", "env --unset FOO", "env --unset=FOO", "env -i", "env --"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(
+                    command_id("%s /h/apps/lane-tools/minimax-guard-hook" % prefix),
+                    "minimax-guard-hook",
+                )
+
+    def test_an_env_split_string_names_the_hook_inside_it(self) -> None:
+        """`env -S` carries the whole command in one operand, so it is split, not dropped."""
+        from fleet_config.checks_hooks import command_id
+
+        self.assertEqual(
+            command_id('env -S "AGENT_SEAT=MM /h/apps/lane-tools/minimax-guard-hook"'),
+            "minimax-guard-hook",
+        )
+
     def test_the_minimax_rule_expects_minimax_guard_hook(self) -> None:
         rules = {rule.id: rule for seat in self.manifest.seats for rule in seat.rules}
         self.assertEqual(rules["mm-hooks-lane-guard"].expected.names, ("minimax-guard-hook",))
