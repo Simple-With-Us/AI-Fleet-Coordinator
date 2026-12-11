@@ -2071,7 +2071,6 @@ def _normalize_provider(provider, *, strict=False):
         raise ValueError() from None
 
 
-
 def _provider_base(env, *, strict=False):
     """The provider base for one call:  the configured value, normalized.
 
