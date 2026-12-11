@@ -45,7 +45,7 @@ jobs:
           if [ -n "${INFISICAL_TOKEN:-}" ]; then
             node scripts/infisical-fetch.mjs
           else
-            echo "::warning::INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN is not set for the fleet-activity loader; Linear issues will be omitted until the scoped read-only service token is provisioned."
+            printf '%s\n' "::warning::INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN is not set for the fleet-activity loader; Linear issues will be omitted until the scoped read-only service token is provisioned."
           fi
 
       - name: Restore site and daily-digest ICS from published branch
