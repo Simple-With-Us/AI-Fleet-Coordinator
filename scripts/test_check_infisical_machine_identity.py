@@ -90,6 +90,21 @@ class UniversalAuthCliTests(unittest.TestCase):
         )
         self.assertEqual([line for line, _ in found], [1])
 
+    def test_split_argument_cli_login_is_flagged(self):
+        # The argv-array form the .mjs and .py callers spawn the CLI with.
+        found = messages(
+            "scripts/infisical-run.mjs",
+            'spawnSync("infisical", ["login", "--method", "universal-auth"]);\n',
+        )
+        self.assertEqual([line for line, _ in found], [1])
+
+    def test_quoted_split_argument_cli_login_is_flagged(self):
+        found = messages(
+            "scripts/infisical-run.mjs",
+            'const args = ["login", "--method", "universal-auth", "--silent"];\n',
+        )
+        self.assertEqual([line for line, _ in found], [1])
+
     def test_plain_login_is_not_flagged(self):
         text = 'spawnSync("infisical", ["login", "--silent", "--plain"]);\n'
         self.assertEqual(messages("scripts/infisical-run.mjs", text), [])
@@ -151,6 +166,21 @@ class CredentialBindingTests(unittest.TestCase):
             "scripts/infisical-bootstrap-env.mjs",
             'const value = execFileSync("security", ["find-generic-password", "-s", '
             '"socratic-trade-bootstrap", "-a", "INFISICAL_ST_CLIENT_ID", "-w"]);\n',
+        )
+        self.assertEqual([line for line, _ in found], [1])
+
+    def test_workflow_secret_reference_is_flagged(self):
+        found = messages(
+            ".github/workflows/fleet-activity-site.yml",
+            "          client-id: ${{ secrets.INFISICAL_UNIVERSAL_AUTH_CLIENT_ID }}\n",
+        )
+        self.assertEqual([line for line, _ in found], [1])
+        self.assertIn("INFISICAL_UNIVERSAL_AUTH_CLIENT_ID", found[0][1])
+
+    def test_workflow_variable_reference_is_flagged(self):
+        found = messages(
+            ".github/workflows/fleet-activity-site.yml",
+            "          client-secret: ${{ vars.INFISICAL_CLIENT_SECRET }}\n",
         )
         self.assertEqual([line for line, _ in found], [1])
 

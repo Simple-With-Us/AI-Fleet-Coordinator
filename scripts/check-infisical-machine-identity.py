@@ -78,14 +78,12 @@ MAX_BYTES = sibling.MAX_BYTES
 
 ALLOW_MARKER = "infisical-machine-identity: allow"
 
-#: Extra directories to skip:  agent worktree trees and editor config trees
-#: carry copies of repo files that are not the repo's own source.
+#: Extra directories to skip.  The agent directories themselves are NOT skipped:
+#: ``.claude/hooks``, ``.codex`` and the rest hold scripts that really run, so a
+#: machine-identity login placed there is a live finding.  What is skipped is the
+#: worktree copies inside them, which carry duplicates of repo files.
 SKIP_DIRS = set(sibling.SKIP_DIRS) | {
-    ".muse",
-    ".claude",
-    ".codex",
-    ".cursor",
-    ".gemini",
+    "worktrees",
     ".worktrees",
     ".claude-worktrees",
 }
@@ -133,25 +131,40 @@ _NAME_ALT = "|".join(re.escape(name) for name in CREDENTIAL_NAMES)
 #: 1.  The universal-auth login endpoint.
 UNIVERSAL_AUTH_ENDPOINT = re.compile(r"/api/v1/auth/universal-auth/login")
 
-#: 2.  The CLI's machine-identity login flag.
-UNIVERSAL_AUTH_FLAG = re.compile(r"--method[=\s]+[\"']?universal-auth\b")
+#: 2.  The CLI's machine-identity login flag.  The value may be attached with
+#: "=", separated by whitespace, or split across argv as "--method", "value",
+#: so every form the CLI accepts is matched.
+UNIVERSAL_AUTH_FLAG = re.compile(r"--method[\"']?\s*(?:=|,|\s+)\s*[\"']?universal-auth\b")
 
 #: 3.  The auth-method literal, next to an auth-method context word.
 MACHINE_IDENTITY_LITERAL = re.compile(r"[\"']machine-identity[\"']")
 AUTH_METHOD_CONTEXT = re.compile(r"authmethod|auth_method|auth-method", re.IGNORECASE)
 
-#: 4.  A machine-identity credential name bound to a value.
-_ENV_PROPERTY = re.compile(
-    rf"\b(?:process\.env|os\.environ|environ|env)\s*(?:\.|\[\s*[\"']|\.get\(\s*[\"'])"
-    rf"\s*(?:{_NAME_ALT})\b"
+#: 4.  A machine-identity credential name bound to a value.  One combined
+#: pattern per rule, so a line costs one search per rule instead of one search
+#: per credential name, and the bound name comes out of the match itself.
+_CREDENTIAL_PATTERNS = (
+    # an environment property read:  process.env.NAME, os.environ["NAME"],
+    # env.get("NAME")
+    re.compile(
+        rf"\b(?:process\.env|os\.environ|environ|env)\s*(?:\.|\[\s*[\"']|\.get\(\s*[\"'])"
+        rf"\s*({_NAME_ALT})\b"
+    ),
+    # an environment getter call:  os.getenv("NAME"), environ.get("NAME")
+    re.compile(
+        rf"\b(?:os\.getenv|os\.environ\.get|environ\.get|env\.get)\(\s*[\"']({_NAME_ALT})[\"']"
+    ),
+    # a shell dereference:  $NAME, ${NAME}
+    re.compile(rf"\$\{{?({_NAME_ALT})\b"),
+    # a shell assignment:  NAME=..., export NAME=...
+    re.compile(rf"^\s*(?:export\s+)?({_NAME_ALT})\s*="),
+    # a mapping key:  "NAME": or NAME:
+    re.compile(rf"(?:^|[\s,({{])[\"']?({_NAME_ALT})[\"']?\s*:"),
+    # a keychain account argument:  -a NAME, --account NAME
+    re.compile(rf"(?:-a|--account)[\"']?\s*,?\s*[\"']?({_NAME_ALT})\b"),
+    # a workflow secret or variable reference:  secrets.NAME, vars.NAME
+    re.compile(rf"\b(?:secrets|vars)\s*\.\s*({_NAME_ALT})\b"),
 )
-_ENV_GETTER = re.compile(
-    rf"\b(?:os\.getenv|os\.environ\.get|environ\.get|env\.get)\(\s*[\"'](?:{_NAME_ALT})[\"']"
-)
-_SHELL_DEREF = re.compile(rf"\$\{{?(?:{_NAME_ALT})\b")
-_SHELL_ASSIGN = re.compile(rf"^\s*(?:export\s+)?(?:{_NAME_ALT})\s*=")
-_MAPPING_KEY = re.compile(rf"(?:^|[\s,({{])[\"']?(?:{_NAME_ALT})[\"']?\s*:")
-_KEYCHAIN_ACCOUNT = re.compile(rf"(?:-a|--account)[\"']?\s*,?\s*[\"']?(?:{_NAME_ALT})\b")
 
 _COMMENT_PREFIXES = ("#", "//", "*", "/*", "--")
 _PY_DOC_STARTS = ('"""', "'''")
@@ -272,41 +285,29 @@ def _scan_lines(path: str, lines: list[str]) -> list[Finding]:
                 )
             )
             continue
-        for name in CREDENTIAL_NAMES:
-            if not _binds_a_credential(line, name):
-                continue
-            findings.append(
-                Finding(
-                    path,
-                    lineno,
-                    f"binds the retired machine-identity credential {name};  "
-                    "use a scoped service token",
+        # Every retired credential name starts with this prefix, so a line
+        # without it cannot bind one.
+        if "INFISICAL_" in line:
+            name = _bound_credential_name(line)
+            if name:
+                findings.append(
+                    Finding(
+                        path,
+                        lineno,
+                        f"binds the retired machine-identity credential {name};  "
+                        "use a scoped service token",
+                    )
                 )
-            )
-            break
     return findings
 
 
-def _binds_a_credential(line: str, name: str) -> bool:
-    """True when this line binds the named credential to a value."""
-    escaped = re.escape(name)
-    if re.search(
-        rf"\b(?:process\.env|os\.environ|environ|env)\s*(?:\.|\[\s*[\"']|\.get\(\s*[\"'])"
-        rf"\s*{escaped}\b",
-        line,
-    ):
-        return True
-    if re.search(
-        rf"\b(?:os\.getenv|os\.environ\.get|environ\.get|env\.get)\(\s*[\"']{escaped}[\"']", line
-    ):
-        return True
-    if re.search(rf"\$\{{?{escaped}\b", line):
-        return True
-    if re.search(rf"^\s*(?:export\s+)?{escaped}\s*=", line):
-        return True
-    if re.search(rf"(?:^|[\s,({{])[\"']?{escaped}[\"']?\s*:", line):
-        return True
-    return bool(re.search(rf"(?:-a|--account)[\"']?\s*,?\s*[\"']?{escaped}\b", line))
+def _bound_credential_name(line: str) -> str | None:
+    """The retired credential this line binds to a value, if any."""
+    for pattern in _CREDENTIAL_PATTERNS:
+        match = pattern.search(line)
+        if match:
+            return match.group(1)
+    return None
 
 
 def scan_text(path: str, text: str) -> list[Finding]:
