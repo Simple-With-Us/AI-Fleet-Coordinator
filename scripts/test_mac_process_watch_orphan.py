@@ -68,20 +68,13 @@ class Watch(unittest.TestCase):
     def _write_stubs(self) -> None:
         ps = self.bin / "ps"
         ps.write_text(
-            "#!/bin/sh\n"
-            "# Fake process table: \"<pid> <ppid> <cpu> <comm>\".\n"
-            "cat \"${STUB_PS_FILE}\"\n"
+            '#!/bin/sh\n# Fake process table: "<pid> <ppid> <cpu> <comm>".\ncat "${STUB_PS_FILE}"\n'
         )
         lsof = self.bin / "lsof"
-        lsof.write_text(
-            "#!/bin/sh\n"
-            "# Fake cwd table in lsof -Fn form.\n"
-            "cat \"${STUB_LSOF_FILE}\"\n"
-        )
+        lsof.write_text('#!/bin/sh\n# Fake cwd table in lsof -Fn form.\ncat "${STUB_LSOF_FILE}"\n')
         launchctl = self.bin / "launchctl"
         launchctl.write_text(
-            "#!/bin/sh\n"
-            "if [ \"${1:-}\" = \"list\" ]; then cat \"${STUB_LAUNCHD_FILE}\"; fi\n"
+            '#!/bin/sh\nif [ "${1:-}" = "list" ]; then cat "${STUB_LAUNCHD_FILE}"; fi\n'
         )
         for path in (ps, lsof, launchctl):
             path.chmod(0o755)
@@ -104,8 +97,9 @@ class Watch(unittest.TestCase):
         self.launchd_file.write_text("\n".join(rows) + "\n")
 
     # -- the hook -----------------------------------------------------------
-    def run_hook(self, flag: str = "--orphan-reap", now: float = T0,
-                 **env_extra: str) -> subprocess.CompletedProcess:
+    def run_hook(
+        self, flag: str = "--orphan-reap", now: float = T0, **env_extra: str
+    ) -> subprocess.CompletedProcess:
         env = {
             "PATH": "%s:%s" % (self.bin, os.environ.get("PATH", "/usr/bin:/bin")),
             "HOME": str(self.home),
@@ -121,8 +115,8 @@ class Watch(unittest.TestCase):
         }
         env.update(env_extra)
         return subprocess.run(
-            ["bash", str(SCRIPT), flag],
-            env=env, capture_output=True, text=True, timeout=120)
+            ["bash", str(SCRIPT), flag], env=env, capture_output=True, text=True, timeout=120
+        )
 
     # -- helpers ------------------------------------------------------------
     def reaped_pids(self, out: str) -> list[int]:
@@ -163,11 +157,15 @@ class Watch(unittest.TestCase):
             "echo $$ > %s\n"
             "%s >/dev/null 2>&1 &\n"
             "echo $! > %s\n"
-            "wait\n" % (midfile, script, pidfile))
+            "wait\n" % (midfile, script, pidfile)
+        )
         intermediate.chmod(0o755)
         subprocess.run(
             ["/bin/sh", "-c", "nohup %s >/dev/null 2>&1 &" % intermediate],
-            capture_output=True, text=True, timeout=30)
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
         for _ in range(100):
             if pidfile.exists() and midfile.exists():
                 break
@@ -186,45 +184,66 @@ class Watch(unittest.TestCase):
 
     # -- the rule fires -----------------------------------------------------
     def test_orphan_tree_in_a_lane_is_reaped(self) -> None:
-        self.set_ps([(4001, 1, "0:04.10", "/usr/local/bin/node"),
-                     (4002, 4001, "0:01.20", "/usr/local/bin/node"),
-                     (4003, 4002, "0:00.30", "/usr/local/bin/node")])
+        self.set_ps(
+            [
+                (4001, 1, "0:04.10", "/usr/local/bin/node"),
+                (4002, 4001, "0:01.20", "/usr/local/bin/node"),
+                (4003, 4002, "0:00.30", "/usr/local/bin/node"),
+            ]
+        )
         self.set_cwds({4001: LANE, 4002: LANE, 4003: LANE})
         self.set_launchd([])
 
         first = self.run_hook(now=T0)
-        self.assertEqual(self.reaped_pids(first.stdout), [],
-                         "the first pass may only confirm: %r" % first.stdout)
+        self.assertEqual(
+            self.reaped_pids(first.stdout), [], "the first pass may only confirm: %r" % first.stdout
+        )
         self.assertTrue(self.state.exists(), "the first pass must record the window")
 
         second = self.run_hook(now=T0 + 120)
-        self.assertEqual(self.reaped_pids(second.stdout), [4001],
-                         "the orphan tree was not reaped: %r" % second.stdout)
+        self.assertEqual(
+            self.reaped_pids(second.stdout),
+            [4001],
+            "the orphan tree was not reaped: %r" % second.stdout,
+        )
         self.assertIn("orphan reaped pid=4001", second.stdout)
         self.assertIn("tree=3", second.stdout)
 
     def test_the_second_lane_root_is_also_reaped(self) -> None:
-        self.set_ps([(4001, 1, "0:00.00", "/usr/local/bin/node"),
-                     (4002, 1, "0:00.00", "/usr/local/bin/node")])
+        self.set_ps(
+            [
+                (4001, 1, "0:00.00", "/usr/local/bin/node"),
+                (4002, 1, "0:00.00", "/usr/local/bin/node"),
+            ]
+        )
         self.set_cwds({4001: LANE, 4002: LANE2})
         self.set_launchd([])
 
         self.run_hook(now=T0)
         second = self.run_hook(now=T0 + 120)
-        self.assertEqual(sorted(self.reaped_pids(second.stdout)), [4001, 4002],
-                         "both lane roots must be reaped: %r" % second.stdout)
+        self.assertEqual(
+            sorted(self.reaped_pids(second.stdout)),
+            [4001, 4002],
+            "both lane roots must be reaped: %r" % second.stdout,
+        )
 
     def test_a_live_parent_is_never_touched(self) -> None:
-        self.set_ps([(4001, 42, "0:04.10", "/usr/local/bin/node"),
-                     (4002, 4001, "0:01.20", "/usr/local/bin/node")])
+        self.set_ps(
+            [
+                (4001, 42, "0:04.10", "/usr/local/bin/node"),
+                (4002, 4001, "0:01.20", "/usr/local/bin/node"),
+            ]
+        )
         self.set_cwds({4001: LANE, 4002: LANE})
         self.set_launchd([])
 
         self.run_hook(now=T0)
         second = self.run_hook(now=T0 + 120)
-        self.assertEqual(self.reaped_pids(second.stdout), [],
-                         "a tree with a live parent must be left alone: %r"
-                         % second.stdout)
+        self.assertEqual(
+            self.reaped_pids(second.stdout),
+            [],
+            "a tree with a live parent must be left alone: %r" % second.stdout,
+        )
         self.assertEqual(self.field(self.summary(second.stdout), "roots"), 0)
 
     def test_an_idle_process_with_a_live_parent_is_left_alone(self) -> None:
@@ -234,22 +253,30 @@ class Watch(unittest.TestCase):
 
         self.run_hook(now=T0)
         second = self.run_hook(now=T0 + 300)
-        self.assertEqual(self.reaped_pids(second.stdout), [],
-                         "an idle child of a live parent must be left alone: %r"
-                         % second.stdout)
+        self.assertEqual(
+            self.reaped_pids(second.stdout),
+            [],
+            "an idle child of a live parent must be left alone: %r" % second.stdout,
+        )
         self.assertEqual(self.field(self.summary(second.stdout), "roots"), 0)
 
     def test_a_launchd_owned_process_is_never_touched(self) -> None:
-        self.set_ps([(4001, 1, "0:04.10", "/usr/local/bin/node"),
-                     (4002, 4001, "0:01.20", "/usr/local/bin/node")])
+        self.set_ps(
+            [
+                (4001, 1, "0:04.10", "/usr/local/bin/node"),
+                (4002, 4001, "0:01.20", "/usr/local/bin/node"),
+            ]
+        )
         self.set_cwds({4001: LANE, 4002: LANE})
         self.set_launchd([4001])
 
         self.run_hook(now=T0)
         second = self.run_hook(now=T0 + 120)
-        self.assertEqual(self.reaped_pids(second.stdout), [],
-                         "a launchd-owned process must be left alone: %r"
-                         % second.stdout)
+        self.assertEqual(
+            self.reaped_pids(second.stdout),
+            [],
+            "a launchd-owned process must be left alone: %r" % second.stdout,
+        )
         self.assertEqual(self.field(self.summary(second.stdout), "roots"), 0)
 
     def test_a_process_outside_a_lane_is_never_touched(self) -> None:
@@ -259,22 +286,30 @@ class Watch(unittest.TestCase):
 
         self.run_hook(now=T0)
         second = self.run_hook(now=T0 + 120)
-        self.assertEqual(self.reaped_pids(second.stdout), [],
-                         "a process outside a lane must be left alone: %r"
-                         % second.stdout)
+        self.assertEqual(
+            self.reaped_pids(second.stdout),
+            [],
+            "a process outside a lane must be left alone: %r" % second.stdout,
+        )
         self.assertEqual(self.field(self.summary(second.stdout), "roots"), 0)
 
     def test_the_live_minimax_code_tree_is_never_touched(self) -> None:
-        self.set_ps([(4001, 1, "0:04.10", "/usr/local/bin/node"),
-                     (4002, 4001, "0:01.20", "/usr/local/bin/node")])
+        self.set_ps(
+            [
+                (4001, 1, "0:04.10", "/usr/local/bin/node"),
+                (4002, 4001, "0:01.20", "/usr/local/bin/node"),
+            ]
+        )
         self.set_cwds({4001: CLUTCH_RUNTIME, 4002: CLUTCH_RUNTIME})
         self.set_launchd([])
 
         self.run_hook(now=T0)
         second = self.run_hook(now=T0 + 120)
-        self.assertEqual(self.reaped_pids(second.stdout), [],
-                         "the live MiniMax Code tree must be left alone: %r"
-                         % second.stdout)
+        self.assertEqual(
+            self.reaped_pids(second.stdout),
+            [],
+            "the live MiniMax Code tree must be left alone: %r" % second.stdout,
+        )
         self.assertEqual(self.field(self.summary(second.stdout), "roots"), 0)
 
     def test_the_managed_runtime_checkout_is_never_touched(self) -> None:
@@ -284,42 +319,65 @@ class Watch(unittest.TestCase):
 
         self.run_hook(now=T0)
         second = self.run_hook(now=T0 + 120)
-        self.assertEqual(self.reaped_pids(second.stdout), [],
-                         "the managed runtime must be left alone: %r"
-                         % second.stdout)
+        self.assertEqual(
+            self.reaped_pids(second.stdout),
+            [],
+            "the managed runtime must be left alone: %r" % second.stdout,
+        )
         self.assertEqual(self.field(self.summary(second.stdout), "roots"), 0)
 
     # -- the rule stays quiet ----------------------------------------------
     def test_a_working_tree_is_not_reaped(self) -> None:
         # The root is an idle wrapper; its child is doing the work.  The
         # rule measures the whole tree, so the tree is busy.
-        self.set_ps([(4001, 1, "0:00.00", "/usr/local/bin/node"),
-                     (4002, 4001, "0:00.00", "/usr/local/bin/node")])
+        self.set_ps(
+            [
+                (4001, 1, "0:00.00", "/usr/local/bin/node"),
+                (4002, 4001, "0:00.00", "/usr/local/bin/node"),
+            ]
+        )
         self.set_cwds({4001: LANE, 4002: LANE})
         self.set_launchd([])
 
         self.run_hook(now=T0)
-        self.set_ps([(4001, 1, "0:00.00", "/usr/local/bin/node"),
-                     (4002, 4001, "0:42.00", "/usr/local/bin/node")])
+        self.set_ps(
+            [
+                (4001, 1, "0:00.00", "/usr/local/bin/node"),
+                (4002, 4001, "0:42.00", "/usr/local/bin/node"),
+            ]
+        )
         second = self.run_hook(now=T0 + 120)
-        self.assertEqual(self.reaped_pids(second.stdout), [],
-                         "a working tree must be left alone: %r" % second.stdout)
+        self.assertEqual(
+            self.reaped_pids(second.stdout),
+            [],
+            "a working tree must be left alone: %r" % second.stdout,
+        )
         self.assertEqual(self.field(self.summary(second.stdout), "busy"), 1)
         self.assertEqual(self.field(self.summary(second.stdout), "confirmed"), 0)
 
     def test_a_tree_that_moved_cpu_under_the_threshold_is_reaped(self) -> None:
-        self.set_ps([(4001, 1, "0:00.00", "/usr/local/bin/node"),
-                     (4002, 4001, "0:00.00", "/usr/local/bin/node")])
+        self.set_ps(
+            [
+                (4001, 1, "0:00.00", "/usr/local/bin/node"),
+                (4002, 4001, "0:00.00", "/usr/local/bin/node"),
+            ]
+        )
         self.set_cwds({4001: LANE, 4002: LANE})
         self.set_launchd([])
 
         self.run_hook(now=T0)
-        self.set_ps([(4001, 1, "0:00.00", "/usr/local/bin/node"),
-                     (4002, 4001, "0:00.40", "/usr/local/bin/node")])
+        self.set_ps(
+            [
+                (4001, 1, "0:00.00", "/usr/local/bin/node"),
+                (4002, 4001, "0:00.40", "/usr/local/bin/node"),
+            ]
+        )
         second = self.run_hook(now=T0 + 120)
-        self.assertEqual(self.reaped_pids(second.stdout), [4001],
-                         "a tree under the idle threshold must be reaped: %r"
-                         % second.stdout)
+        self.assertEqual(
+            self.reaped_pids(second.stdout),
+            [4001],
+            "a tree under the idle threshold must be reaped: %r" % second.stdout,
+        )
 
     def test_a_second_pass_under_two_minutes_still_waits(self) -> None:
         self.set_ps([(4001, 1, "0:00.00", "/usr/local/bin/node")])
@@ -328,8 +386,9 @@ class Watch(unittest.TestCase):
 
         self.run_hook(now=T0)
         second = self.run_hook(now=T0 + 60)
-        self.assertEqual(self.reaped_pids(second.stdout), [],
-                         "the window is 120s: %r" % second.stdout)
+        self.assertEqual(
+            self.reaped_pids(second.stdout), [], "the window is 120s: %r" % second.stdout
+        )
         self.assertEqual(self.field(self.summary(second.stdout), "confirming"), 1)
 
     def test_a_reparented_process_is_skipped(self) -> None:
@@ -341,8 +400,11 @@ class Watch(unittest.TestCase):
         self.run_hook(now=T0)
         self.set_ps([(4001, 42, "0:00.00", "/usr/local/bin/node")])
         second = self.run_hook(now=T0 + 120)
-        self.assertEqual(self.reaped_pids(second.stdout), [],
-                         "a re-parented process is live again: %r" % second.stdout)
+        self.assertEqual(
+            self.reaped_pids(second.stdout),
+            [],
+            "a re-parented process is live again: %r" % second.stdout,
+        )
         self.assertEqual(self.field(self.summary(second.stdout), "roots"), 0)
 
     def test_a_reused_pid_is_not_reaped(self) -> None:
@@ -354,8 +416,11 @@ class Watch(unittest.TestCase):
         self.run_hook(now=T0)
         self.set_ps([(4001, 1, "0:00.00", "/usr/local/bin/other")])
         second = self.run_hook(now=T0 + 120)
-        self.assertEqual(self.reaped_pids(second.stdout), [],
-                         "a reused pid must not be reaped: %r" % second.stdout)
+        self.assertEqual(
+            self.reaped_pids(second.stdout),
+            [],
+            "a reused pid must not be reaped: %r" % second.stdout,
+        )
         self.assertEqual(self.field(self.summary(second.stdout), "confirming"), 1)
 
     def test_report_mode_reaps_nothing_and_writes_no_state(self) -> None:
@@ -366,8 +431,7 @@ class Watch(unittest.TestCase):
         self.run_hook(flag="--orphan-report", now=T0)
         report = self.run_hook(flag="--orphan-report", now=T0 + 300)
         self.assertEqual(self.reaped_pids(report.stdout), [])
-        self.assertFalse(self.state.exists(),
-                         "report mode must not write the state file")
+        self.assertFalse(self.state.exists(), "report mode must not write the state file")
         self.assertIn("orphan pid=4001", report.stdout)
         self.assertIn("state=confirming", report.stdout)
 
@@ -382,8 +446,11 @@ class Watch(unittest.TestCase):
 
         self.run_hook(now=T0)
         second = self.run_hook(now=T0 + 120)
-        self.assertEqual(self.reaped_pids(second.stdout), [pid],
-                         "the real process was not reaped: %r" % second.stdout)
+        self.assertEqual(
+            self.reaped_pids(second.stdout),
+            [pid],
+            "the real process was not reaped: %r" % second.stdout,
+        )
         self.assertIn("sigterm=1", second.stdout)
         self.assertIn("sigkill=0", second.stdout)
         self.assertFalse(self.alive(pid), "the process survived SIGTERM")
@@ -398,8 +465,11 @@ class Watch(unittest.TestCase):
 
         self.run_hook(now=T0)
         second = self.run_hook(now=T0 + 120)
-        self.assertEqual(self.reaped_pids(second.stdout), [pid],
-                         "the real process was not reaped: %r" % second.stdout)
+        self.assertEqual(
+            self.reaped_pids(second.stdout),
+            [pid],
+            "the real process was not reaped: %r" % second.stdout,
+        )
         self.assertIn("sigterm=1", second.stdout)
         self.assertIn("sigkill=1", second.stdout)
         deadline = time.time() + 5
