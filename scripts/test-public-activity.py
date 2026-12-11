@@ -1093,14 +1093,16 @@ class PublicActivityTests(unittest.TestCase):
         ]
         self.assertEqual(len(infisical_steps), 1)
         fetch_step = infisical_steps[0]
-        self.assertIn(
-            "INFISICAL_NAMES: LINEAR_APP_CLIENT_ID LINEAR_APP_CLIENT_SECRET", fetch_step
-        )
-        self.assertIn("node scripts/infisical-universal-fetch.mjs", fetch_step)
+        self.assertIn("INFISICAL_NAMES: LINEAR_APP_CLIENT_ID LINEAR_APP_CLIENT_SECRET", fetch_step)
         self.assertIn("INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN", fetch_step)
         self.assertNotIn("INFISICAL_REQUIRED", fetch_step)
         self.assertNotIn("GH_FALLBACK_LINEAR_API_KEY", fetch_step)
         self.assertNotIn("secrets.LINEAR_API_KEY", wf)
+        # The loader authenticates with a scoped service token only:  no machine
+        # identity, no universal-auth fallback (owner ruling 2026-12-11).
+        self.assertNotIn("infisical-universal-fetch.mjs", wf)
+        self.assertNotIn("INFISICAL_AUTOMATION_CLIENT_ID", wf)
+        self.assertNotIn("INFISICAL_AUTOMATION_CLIENT_SECRET", wf)
 
         digest_steps = [
             step

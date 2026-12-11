@@ -19,7 +19,6 @@ on:
       - "scripts/build-agent-calendar.py"
       - "scripts/ics_utils.py"
       - "scripts/infisical-fetch.mjs"
-      - "scripts/infisical-universal-fetch.mjs"
       - "scripts/public_activity_repos.py"
       - "agent-logos/**"
       - ".github/workflows/fleet-activity-site.yml"
@@ -60,16 +59,11 @@ jobs:
           INFISICAL_SECRET_PATH: /fleet-activity
           INFISICAL_NAMES: LINEAR_APP_CLIENT_ID LINEAR_APP_CLIENT_SECRET
           INFISICAL_TOKEN: ${{ secrets.INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN }}
-          INFISICAL_AUTOMATION_CLIENT_ID: ${{ secrets.INFISICAL_AUTOMATION_CLIENT_ID }}
-          INFISICAL_AUTOMATION_CLIENT_SECRET: ${{ secrets.INFISICAL_AUTOMATION_CLIENT_SECRET }}
         run: |
           if [ -n "${INFISICAL_TOKEN:-}" ]; then
             node scripts/infisical-fetch.mjs
-          elif [ -n "${INFISICAL_AUTOMATION_CLIENT_ID}" ] && [ -n "${INFISICAL_AUTOMATION_CLIENT_SECRET}" ]; then
-            echo "Scoped token INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN is not set; falling back to machine-identity universal auth."
-            node scripts/infisical-universal-fetch.mjs
           else
-            echo "::warning::Neither INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN nor the INFISICAL_AUTOMATION_CLIENT_ID / INFISICAL_AUTOMATION_CLIENT_SECRET pair is set for the fleet-activity loader; Linear issues will be omitted until provisioned."
+            printf '%s\n' "::warning::INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN is not set for the fleet-activity loader; Linear issues will be omitted until the scoped read-only service token is provisioned."
           fi
 
       - name: Build daily digest (MD + HTML + ICS)

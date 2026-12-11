@@ -29,6 +29,7 @@ Usage (from a checkout of the repo to lint; exit 0 clean, 1 findings, 2 usage er
 ``git show``, never from the working trees, which lag main).  Add ``--fetch`` to refresh
 ``origin`` first.  CI runs the default form on this repo.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -42,15 +43,30 @@ from pathlib import Path
 
 PROD = "prod"
 ALLOW_MARKER = "infisical-env: allow"
-SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next",
-             "DerivedData", "Pods", ".build", "vendor"}
-MAX_BYTES = 512 * 1024          # a config file bigger than this is not what this lint is for
+SKIP_DIRS = {
+    ".git",
+    "node_modules",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "dist",
+    "build",
+    ".next",
+    "DerivedData",
+    "Pods",
+    ".build",
+    "vendor",
+}
+MAX_BYTES = 512 * 1024  # a config file bigger than this is not what this lint is for
 
 # NAME=value, optionally "export NAME=value"; NAME ends in INFISICAL_ENV or INFISICAL_ENVIRONMENT.
 ENV_ASSIGN_RE = re.compile(
-    r"""^\s*(?:export\s+)?(?P<name>[A-Za-z0-9_]*INFISICAL_ENV(?:IRONMENT)?)\s*=\s*(?P<value>.*)$""")
+    r"""^\s*(?:export\s+)?(?P<name>[A-Za-z0-9_]*INFISICAL_ENV(?:IRONMENT)?)\s*=\s*(?P<value>.*)$"""
+)
 # ${NAME:-dev}  ${NAME:=staging}  ${NAME-dev}  (any variable: the owner's rule is "no dev fallbacks").
-SHELL_DEFAULT_RE = re.compile(r"""\$\{[A-Za-z_][A-Za-z0-9_]*:?[-=]\s*["']?(?P<slug>dev|staging)["']?\s*\}""")
+SHELL_DEFAULT_RE = re.compile(
+    r"""\$\{[A-Za-z_][A-Za-z0-9_]*:?[-=]\s*["']?(?P<slug>dev|staging)["']?\s*\}"""
+)
 # infisical run --env=dev   infisical export --env dev   --env="staging"
 CLI_ENV_RE = re.compile(r"""--env(?:=|\s+)["']?(?P<slug>[A-Za-z0-9_-]+)["']?""")
 SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]{1,24}$")
@@ -68,12 +84,17 @@ class Finding:
 
 # --------------------------------------------------------------------------- classification
 
+
 def kinds_for(path: str) -> set[str]:
     """Which rule sets apply to a repo-relative path (posix separators)."""
     name = path.rsplit("/", 1)[-1]
     kinds: set[str] = set()
-    if (name == ".env" or name.startswith(".env.") or name.endswith(".env")
-            or name.endswith(".env.example")):
+    if (
+        name == ".env"
+        or name.startswith(".env.")
+        or name.endswith(".env")
+        or name.endswith(".env.example")
+    ):
         kinds.add("env-file")
     if name == "cursor-cloud-start.sh":
         kinds.add("start-script")
@@ -83,6 +104,7 @@ def kinds_for(path: str) -> set[str]:
 
 
 # --------------------------------------------------------------------------- rules
+
 
 def _clean_value(raw: str) -> str:
     """The assigned value without quotes or a trailing ' # comment'."""
@@ -111,19 +133,40 @@ def _scan_lines(path: str, text: str, kinds: set[str]) -> list[Finding]:
             value = _clean_value(m.group("value"))
             # A "$VAR" / "${VAR...}" value is a reference;  the shell-default rule judges it.
             if value and not value.startswith("$") and value.lower() != PROD:
-                findings.append(Finding(path, lineno, (
-                    f"{m.group('name')} is {_show_slug(value)}, but prod is the only Infisical "
-                    "environment;  set it to prod")))
+                findings.append(
+                    Finding(
+                        path,
+                        lineno,
+                        (
+                            f"{m.group('name')} is {_show_slug(value)}, but prod is the only Infisical "
+                            "environment;  set it to prod"
+                        ),
+                    )
+                )
         for d in SHELL_DEFAULT_RE.finditer(line):
-            findings.append(Finding(path, lineno, (
-                f"shell fallback to {d.group('slug')!r}:  prod is the only Infisical "
-                "environment, so the fallback must be prod (or fail when unset)")))
+            findings.append(
+                Finding(
+                    path,
+                    lineno,
+                    (
+                        f"shell fallback to {d.group('slug')!r}:  prod is the only Infisical "
+                        "environment, so the fallback must be prod (or fail when unset)"
+                    ),
+                )
+            )
         if script:
             for c in CLI_ENV_RE.finditer(line):
                 if c.group("slug").lower() != PROD and not c.group("slug").startswith("$"):
-                    findings.append(Finding(path, lineno, (
-                        f"--env {_show_slug(c.group('slug'))}:  prod is the only Infisical "
-                        "environment")))
+                    findings.append(
+                        Finding(
+                            path,
+                            lineno,
+                            (
+                                f"--env {_show_slug(c.group('slug'))}:  prod is the only Infisical "
+                                "environment"
+                            ),
+                        )
+                    )
     return findings
 
 
@@ -131,7 +174,9 @@ def _scan_infisical_json(path: str, text: str) -> list[Finding]:
     try:
         data = json.loads(text)
     except ValueError:
-        return [Finding(path, 1, "cannot parse .infisical.json, so defaultEnvironment is unchecked")]
+        return [
+            Finding(path, 1, "cannot parse .infisical.json, so defaultEnvironment is unchecked")
+        ]
     if not isinstance(data, dict) or "defaultEnvironment" not in data:
         return []
     env = data.get("defaultEnvironment")
@@ -143,8 +188,14 @@ def _scan_infisical_json(path: str, text: str) -> list[Finding]:
         if "defaultEnvironment" in raw:
             line = lineno
             break
-    return [Finding(path, line, f"defaultEnvironment is {shown}, but prod is the only Infisical "
-                                "environment;  set it to \"prod\"")]
+    return [
+        Finding(
+            path,
+            line,
+            f"defaultEnvironment is {shown}, but prod is the only Infisical "
+            'environment;  set it to "prod"',
+        )
+    ]
 
 
 def scan_text(path: str, text: str) -> list[Finding]:
@@ -159,6 +210,7 @@ def scan_text(path: str, text: str) -> list[Finding]:
 
 
 # --------------------------------------------------------------------------- sources
+
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=check)
@@ -210,6 +262,97 @@ class GitRef:
         return got.stdout.decode("utf-8", "replace")
 
 
+class GitTree:
+    """Files of a repo at a ref, read with one listing and one streaming reader.
+
+    `GitRef` runs one `git show` per file, which is thousands of subprocesses for
+    a repo of any size and makes a fleet-wide sweep unusable.  This lists the tree
+    once and reads each blob from one long-lived `git cat-file --batch` process, so
+    a sweep over every repo costs two subprocesses per repo and holds one file at a
+    time instead of the whole tree.  The content is identical to what `git show`
+    returns for the same ref.
+
+    A ref that cannot be read raises, so a caller reports the repo as skipped or
+    errored.  A reader that returned nothing would look like a clean repo.
+    """
+
+    def __init__(self, repo: Path, ref: str) -> None:
+        self.repo, self.ref = repo, ref
+        self._paths: list[str] | None = None
+        self._known: set[str] | None = None
+        self._proc: subprocess.Popen | None = None
+
+    def paths(self) -> list[str]:
+        if self._paths is None:
+            try:
+                out = _git(self.repo, "ls-tree", "-r", "-z", self.ref)
+            except (OSError, subprocess.CalledProcessError) as exc:
+                raise RuntimeError(f"{self.repo.name}: no {self.ref} to read") from exc
+            names = []
+            for entry in out.stdout.split(b"\0"):
+                if not entry:
+                    continue
+                meta, _, name = entry.partition(b"\t")
+                fields = meta.split()
+                if len(fields) < 3 or fields[1] != b"blob":
+                    # A submodule or a symlink is not a file this lint reads.
+                    continue
+                names.append(name.decode("utf-8", "replace"))
+            self._paths = sorted(names)
+            self._known = set(self._paths)
+        return self._paths
+
+    def read(self, path: str) -> str | None:
+        if self._known is not None and path not in self._known:
+            return None
+        proc = self._batch()
+        try:
+            proc.stdin.write(f"{self.ref}:{path}\n".encode())
+            proc.stdin.flush()
+            header = proc.stdout.readline()
+            if not header:
+                raise RuntimeError(f"{self.repo.name}: git cat-file closed while reading {path}")
+            parts = header.split()
+            if len(parts) < 3:
+                # "<input> missing" for an object the ref does not carry.
+                return None
+            size = int(parts[2])
+            if size > MAX_BYTES:
+                proc.stdout.read(size + 1)
+                return None
+            data = proc.stdout.read(size)
+            proc.stdout.read(1)  # the newline that closes the batch record
+        except (OSError, ValueError) as exc:
+            raise RuntimeError(f"{self.repo.name}: cannot read {path}") from exc
+        return data.decode("utf-8", "replace")
+
+    def close(self) -> None:
+        """End the batch reader and release its pipes."""
+        proc, self._proc = self._proc, None
+        if proc is None:
+            return
+        try:
+            if proc.stdin is not None:
+                proc.stdin.close()
+            if proc.stdout is not None:
+                proc.stdout.close()
+            proc.wait(timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            proc.kill()
+
+    def __del__(self) -> None:
+        self.close()
+
+    def _batch(self) -> subprocess.Popen:
+        if self._proc is None or self._proc.poll() is not None:
+            self._proc = subprocess.Popen(
+                ["git", "-C", str(self.repo), "cat-file", "--batch"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+            )
+        return self._proc
+
+
 def scan_source(source) -> list[Finding]:
     findings: list[Finding] = []
     for path in source.paths():
@@ -223,6 +366,7 @@ def scan_source(source) -> list[Finding]:
 
 # --------------------------------------------------------------------------- CLI
 
+
 def fleet_repos(code_dir: Path) -> list[Path]:
     return sorted(p for p in code_dir.iterdir() if (p / ".git").exists())
 
@@ -230,10 +374,15 @@ def fleet_repos(code_dir: Path) -> list[Path]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Flag non-prod Infisical environment selection.")
     ap.add_argument("paths", nargs="*", help="checkouts or folders to lint (default: this repo)")
-    ap.add_argument("--fleet", action="store_true",
-                    help="lint every git repo under --code-dir as it is on --ref")
+    ap.add_argument(
+        "--fleet",
+        action="store_true",
+        help="lint every git repo under --code-dir as it is on --ref",
+    )
     ap.add_argument("--code-dir", default="~/Code", help="where --fleet looks (default ~/Code)")
-    ap.add_argument("--ref", default="origin/main", help="git ref --fleet reads (default origin/main)")
+    ap.add_argument(
+        "--ref", default="origin/main", help="git ref --fleet reads (default origin/main)"
+    )
     ap.add_argument("--fetch", action="store_true", help="with --fleet: git fetch origin first")
     args = ap.parse_args(argv)
 
@@ -249,12 +398,17 @@ def main(argv: list[str] | None = None) -> int:
         for repo in fleet_repos(code_dir):
             if args.fetch:
                 _git(repo, "fetch", "-q", "origin", check=False)
+            reader = GitTree(repo, args.ref)
             try:
-                findings = scan_source(GitRef(repo, args.ref))
-            except (OSError, subprocess.CalledProcessError):
-                print(f"check-infisical-env: {repo.name}: no {args.ref} to read, skipped",
-                      file=sys.stderr)
+                findings = scan_source(reader)
+            except (OSError, RuntimeError, subprocess.CalledProcessError):
+                print(
+                    f"check-infisical-env: {repo.name}: no {args.ref} to read, skipped",
+                    file=sys.stderr,
+                )
                 continue
+            finally:
+                reader.close()
             scanned += 1
             for f in findings:
                 print(f.render(f"{repo.name}:"))
@@ -273,8 +427,11 @@ def main(argv: list[str] | None = None) -> int:
             total += len(findings)
 
     if total:
-        print(f"check-infisical-env: {total} finding(s) in {scanned} repo(s);  prod is the only "
-              "Infisical environment", file=sys.stderr)
+        print(
+            f"check-infisical-env: {total} finding(s) in {scanned} repo(s);  prod is the only "
+            "Infisical environment",
+            file=sys.stderr,
+        )
         return 1
     print(f"check-infisical-env: ok ({scanned} repo(s), prod only)")
     return 0
