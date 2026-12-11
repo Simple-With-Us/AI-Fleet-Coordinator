@@ -81,6 +81,22 @@ class SeatNameScanTest(unittest.TestCase):
             [],
         )
 
+    def test_allowlisted_token_cannot_hide_a_seat_named_resource(self):
+        # The allowlist exempts its own span only:  a per-seat credential in a
+        # comment must not let a seat-named shared resource through.
+        violations = LINT.find_violations(
+            [("docker-compose.yml", "  echo-mail-relay:  # ZULIP_ECHO_EMAIL")]
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn("echo", violations[0][2])
+
+    def test_allowlisted_span_leaves_the_rest_of_the_line_scanned(self):
+        violations = LINT.find_violations(
+            [("config.toml", 'routine = "MA_ROUTINE_URL"  # wise-cache volume')]
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn("wise", violations[0][2])
+
     def test_added_lines_parser(self):
         diff = (
             "+++ b/docker-compose.yml\n"
