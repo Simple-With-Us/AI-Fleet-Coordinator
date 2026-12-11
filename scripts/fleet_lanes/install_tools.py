@@ -3609,6 +3609,7 @@ PLATFORMS: dict[str, Platform] = {
             ".minimax",
             MINIMAX_PLUGIN_REL + "/" + MINIMAX_HOOKS_FILE,
             supported=False,
+            seat="MM",
             kind="bundle",
             in_all=True,
             notes=(
@@ -3620,17 +3621,23 @@ PLATFORMS: dict[str, Platform] = {
                 "The hook is MM-owned minimax-guard-hook (shared shell policy plus file guards), by absolute path into "
                 "the stable dir.  Deny is the Claude shape; MiniMax honours it, and a timeout, a crash or invalid output "
                 "FAILS OPEN.  `verify` probes policy; native dispatch remains a separate proof step.  MiniMax gives a hook only "
-                "a small allowlist of environment variables, so no seat or switch reaches it and none is passed.",
+                "a small allowlist of environment variables and no seat variable is among them, so the seat travels in the "
+                "hook command itself, the way it does for Z Code: MiniMax runs a plugin hook command through /bin/sh, "
+                "which reads the prefix.  A session that declares its own seat keeps it; only a session that declares "
+                "none of them takes MM, the platform's own seat.",
                 "It is part of `all` (the owner runs MiniMax Code), and a missing ~/.minimax makes it a skip.  An existing "
                 "directory that holds anything but our two files, or is a symlink, is refused and left alone.",
-                "No SessionStart seat hook is wired.  MiniMax omits seat variables from hook subprocesses; the adapter never "
-                "assigns MM or overwrites a launcher seat.  Other-seat lane protection requires trusted identity.",
+                "The plugin hook command runs through a shell: a headless MiniMax session ran the prefixed command "
+                "and the guard saw AGENT_SEAT=MM, so that shell expands the prefix.  The shipped MiniMax Code "
+                "hooks reference says commands run through /bin/sh on macOS and Linux, and the local plugin hook "
+                "reference expands ${PLUGIN_ROOT} in a command.",
+                "No SessionStart seat hook is wired.  MiniMax omits seat variables from hook subprocesses, so the command "
+                "prefix carries the platform seat and never overrides a session's own seat.  Another seat's lane is still "
+                "refused, and so is the human integration tree.",
             ),
             unverified=(
                 "That MiniMax Code fires the hook for its shell tool (verify runs the exact command, not MiniMax): the "
                 "live proof is a new MiniMax session asked to run `ps`, which must be refused.",
-                "Whether MiniMax runs the command through a shell (the path is written unquoted when it has no special "
-                "characters, as it does for the other platforms).",
                 "Whether an already-running MiniMax session picks up a newly written plugin: start a new session.",
             ),
         ),
@@ -7624,8 +7631,16 @@ def render_minimax_manifest() -> str:
 
 
 def minimax_hook_command(paths: Paths) -> str:
-    """MM-owned adapter, compatible deny shape, absolute stable path."""
-    return shlex.quote(os.path.join(paths.stable, MINIMAX_HOOK_NAME))
+    """MM-owned adapter, compatible deny shape, absolute stable path, and the seat in the command.
+
+    MiniMax gives a hook subprocess a small allowlist of environment variables and no seat variable is
+    among them, so the seat travels in the command itself, the way it does for Z Code: MiniMax runs a
+    plugin hook command through /bin/sh, and that shell reads the prefix.  The prefix never overrides a
+    session's own seat: a launcher's assignment, then an ambient AGENT_SEAT, then the chat tag, and only
+    a session that declares none of them takes the platform's own seat.
+    """
+    command = shlex.quote(os.path.join(paths.stable, MINIMAX_HOOK_NAME))
+    return f"{seat_prefix(PLATFORMS['minimax'].seat)} {command}"
 
 
 def _login_users() -> list[pwd.struct_passwd]:

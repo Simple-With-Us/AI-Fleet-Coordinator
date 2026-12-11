@@ -1,0 +1,92 @@
+"""MiniMax's seat in the plugin hook command: the command carries the platform seat, the prefix never
+overrides a session's own seat, and a broken prefix fails closed instead of widening the guard.
+
+Covers AFC-994: the MiniMax file tool refused every lane write because the hook subprocess carries no
+seat variable, so the seat now travels in the hook command, the way it does for Z Code."""
+
+import json
+import os
+import shlex
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from fleet_lanes.install_tools import (
+    PLATFORMS,
+    Paths,
+    minimax_hook_command,
+    render_minimax_hooks,
+    seat_prefix,
+)
+
+SEAT = "MM"
+HOOK_NAME = "minimax-guard-hook"
+REGISTRY_FILE = Path(__file__).resolve().parents[2].parent / "fleet-apps.json"
+
+
+def registry():
+    from fleet_lanes import layout
+
+    return layout.load_registry(REGISTRY_FILE)
+
+
+class MiniMaxSeatCommandTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = os.path.join(tmp.name, "home")
+        self.stable = os.path.join(self.home, "stable")
+        os.makedirs(self.stable, exist_ok=True)
+        self.paths = Paths(home=self.home, stable=self.stable)
+
+    def test_the_platform_seats_minimax_as_mm(self):
+        self.assertEqual(PLATFORMS["minimax"].seat, SEAT)
+
+    def test_the_hook_command_carries_the_seat_prefix(self):
+        command = minimax_hook_command(self.paths)
+        self.assertTrue(command.startswith(seat_prefix(SEAT)))
+        self.assertIn(shlex.quote(os.path.join(self.stable, HOOK_NAME)), command)
+
+    def test_the_plugin_hook_document_holds_the_prefixed_command(self):
+        doc = json.loads(render_minimax_hooks(self.paths))
+        command = doc["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        self.assertEqual(command, minimax_hook_command(self.paths))
+        self.assertIn(seat_prefix(SEAT), command)
+
+    def test_the_prefix_names_a_seat_the_registry_knows(self):
+        self.assertIsNotNone(registry().seat_by_name(SEAT))
+
+
+class SeatPrefixExpansionTests(unittest.TestCase):
+    """The prefix is read by a shell: it expands to the platform seat, and a declared seat wins."""
+
+    def expand(self, seat, env):
+        command = "%s /usr/bin/env" % seat_prefix(seat)
+        result = subprocess.run(
+            ["/bin/sh", "-c", command], capture_output=True, text=True, env=env
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_no_declared_seat_takes_the_platform_seat(self):
+        out = self.expand(SEAT, {"PATH": "/usr/bin:/bin"})
+        self.assertIn("AGENT_SEAT=%s" % SEAT, out)
+
+    def test_a_declared_seat_wins(self):
+        for name in ("AGENT_LAUNCH_SEAT", "AGENT_SEAT", "AGENT_TAG"):
+            with self.subTest(name=name):
+                out = self.expand(SEAT, {"PATH": "/usr/bin:/bin", name: "ZC"})
+                self.assertIn("AGENT_SEAT=ZC", out)
+                self.assertNotIn("AGENT_SEAT=%s" % SEAT, out)
+
+    def test_a_seat_the_registry_does_not_know_names_no_seat(self):
+        """A broken prefix cannot widen the guard: an unknown seat leaves the write refused."""
+        from fleet_lanes import file_guard
+
+        seat = file_guard.trusted_seat({"AGENT_SEAT": "${AGENT_SEAT:-MM}"}, registry())
+        self.assertIsNone(seat)
+
+
+if __name__ == "__main__":
+    unittest.main()
