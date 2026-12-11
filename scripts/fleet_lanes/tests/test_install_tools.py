@@ -6435,7 +6435,12 @@ class MinimaxBundleTests(World):
         self.assertEqual(hook["type"], "command")
         self.assertEqual(hook["command"], T.minimax_hook_command(self.paths))
         self.assertTrue(hook["command"].endswith("minimax-guard-hook"))
-        self.assertTrue(os.path.isabs(hook["command"].split()[0]))
+        # The command carries the seat in an env prefix, so the hook path is its last word and
+        # the executable the guard resolves is the hook, not the prefix.
+        self.assertTrue(os.path.isabs(hook["command"].split()[-1]))
+        self.assertEqual(
+            T.hook_command_executable(hook["command"]), hook["command"].split()[-1]
+        )
         self.assertIs(type(hook["timeout"]), int)
         self.assertTrue(1 <= hook["timeout"] <= 10, hook)
         # nothing else is written: no stage directory is left behind, and plugins/ holds only our plugin
