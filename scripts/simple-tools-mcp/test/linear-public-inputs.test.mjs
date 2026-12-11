@@ -108,7 +108,7 @@ const LIVE_BODY = "Fleet deficiency log line.\n".repeat(200);
 const LIVE_STAMP = "2026-12-08T00:00:00.000Z";
 const EDITED_STAMP = "2026-12-08T00:05:00.000Z";
 
-function linearFixture(edited = false) {
+function linearFixture(edited = false, liveBody = LIVE_BODY) {
   const store = S.memoryStore();
   const gate = Object.fromEntries(["reserve", "auditCall", "linearApiBegin", "linearApiSet", "linearApiDrop"]
     .map((name) => [name, (args) => S[name](store, args)]));
@@ -118,7 +118,7 @@ function linearFixture(edited = false) {
     confirmViewer: async () => ({ name: "MM", app: true }),
     async call(query, variables) {
       requests.push({ query, variables });
-      if (query.includes("SimpleToolsDocumentBody")) return { document: { id: variables.id, content: LIVE_BODY, updatedAt: LIVE_STAMP } };
+      if (query.includes("SimpleToolsDocumentBody")) return { document: { id: variables.id, content: liveBody, updatedAt: LIVE_STAMP } };
       if (query.includes("SimpleToolsDocumentStamp")) return { document: { id: variables.id, updatedAt: edited ? EDITED_STAMP : LIVE_STAMP } };
       if (query.includes("documentUpdate")) return { documentUpdate: { success: true, document: { id: variables.id, title: "Log" } } };
       return { success: true };
@@ -190,6 +190,23 @@ test("a document update shorter than the live body is refused and nothing is wri
   await assert.rejects(
     () => callNamedLinear(tools, "linear_update_document", {
       id: "doc-1", input: { content: "short body" }, idempotency_key: "fence-1",
+    }, { tool: "linear_update_document" }),
+    (error) => {
+      assert.ok(error instanceof ToolError);
+      assert.equal(error.code, "document_body_shorter");
+      return true;
+    },
+  );
+  assert.equal(writes(requests), 0, "the refused update reached Linear");
+});
+
+test("a document update is refused when the formatted body is shorter than the live body", async () => {
+  // The body Linear receives is the formatted one, and formatting can shorten
+  // it:  the entity form of the gap is longer than the character it becomes.
+  const { tools, requests } = linearFixture(false, "A body with more actual text.");
+  await assert.rejects(
+    () => callNamedLinear(tools, "linear_update_document", {
+      id: "doc-1", input: { content: "Example.&nbsp; Another sentence." }, idempotency_key: "fence-formatted",
     }, { tool: "linear_update_document" }),
     (error) => {
       assert.ok(error instanceof ToolError);
