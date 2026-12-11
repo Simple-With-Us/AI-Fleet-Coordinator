@@ -1093,9 +1093,7 @@ class PublicActivityTests(unittest.TestCase):
         ]
         self.assertEqual(len(infisical_steps), 1)
         fetch_step = infisical_steps[0]
-        self.assertIn(
-            "INFISICAL_NAMES: LINEAR_APP_CLIENT_ID LINEAR_APP_CLIENT_SECRET", fetch_step
-        )
+        self.assertIn("INFISICAL_NAMES: LINEAR_APP_CLIENT_ID LINEAR_APP_CLIENT_SECRET", fetch_step)
         self.assertIn("INFISICAL_FLEET_ACTIVITY_LINEAR_READ_TOKEN", fetch_step)
         self.assertNotIn("INFISICAL_REQUIRED", fetch_step)
         self.assertNotIn("GH_FALLBACK_LINEAR_API_KEY", fetch_step)

@@ -50,6 +50,7 @@ name of the variable or the shape, because a line can hold a secret.
 
 Exit codes:  0 clean  ·  1 findings  ·  2 usage error.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -80,7 +81,13 @@ ALLOW_MARKER = "infisical-machine-identity: allow"
 #: Extra directories to skip:  agent worktree trees and editor config trees
 #: carry copies of repo files that are not the repo's own source.
 SKIP_DIRS = set(sibling.SKIP_DIRS) | {
-    ".muse", ".claude", ".codex", ".cursor", ".gemini", ".worktrees", ".claude-worktrees",
+    ".muse",
+    ".claude",
+    ".codex",
+    ".cursor",
+    ".gemini",
+    ".worktrees",
+    ".claude-worktrees",
 }
 
 #: Trees that hold archived copies rather than live code.  A violation inside one
@@ -91,8 +98,20 @@ ARCHIVED_DIRS = {"backups", "backup", "_retired", "retired", "archive", "_archiv
 #: Only these file kinds are source.  Markdown, JSON and lock files are prose or
 #: generated, and they name these variables legitimately while documenting the
 #: retirement.
-SOURCE_SUFFIXES = {".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".tsx",
-                   ".swift", ".yml", ".yaml"}
+SOURCE_SUFFIXES = {
+    ".py",
+    ".sh",
+    ".bash",
+    ".zsh",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".tsx",
+    ".swift",
+    ".yml",
+    ".yaml",
+}
 
 #: The retired machine-identity credential names.
 CREDENTIAL_NAMES = (
@@ -124,8 +143,11 @@ AUTH_METHOD_CONTEXT = re.compile(r"authmethod|auth_method|auth-method", re.IGNOR
 #: 4.  A machine-identity credential name bound to a value.
 _ENV_PROPERTY = re.compile(
     rf"\b(?:process\.env|os\.environ|environ|env)\s*(?:\.|\[\s*[\"']|\.get\(\s*[\"'])"
-    rf"\s*(?:{_NAME_ALT})\b")
-_ENV_GETTER = re.compile(rf"\b(?:os\.getenv|os\.environ\.get|environ\.get|env\.get)\(\s*[\"'](?:{_NAME_ALT})[\"']")
+    rf"\s*(?:{_NAME_ALT})\b"
+)
+_ENV_GETTER = re.compile(
+    rf"\b(?:os\.getenv|os\.environ\.get|environ\.get|env\.get)\(\s*[\"'](?:{_NAME_ALT})[\"']"
+)
 _SHELL_DEREF = re.compile(rf"\$\{{?(?:{_NAME_ALT})\b")
 _SHELL_ASSIGN = re.compile(rf"^\s*(?:export\s+)?(?:{_NAME_ALT})\s*=")
 _MAPPING_KEY = re.compile(rf"(?:^|[\s,({{])[\"']?(?:{_NAME_ALT})[\"']?\s*:")
@@ -168,17 +190,28 @@ def _is_test_path(path: str) -> bool:
     """A test file:  its directory or its name says so."""
     parts = path.split("/")
     name = parts[-1]
-    if any(part.lower() in {"test", "tests", "__tests__", "testdata", "fixtures", "spec", "specs"}
-           for part in parts[:-1]):
+    if any(
+        part.lower() in {"test", "tests", "__tests__", "testdata", "fixtures", "spec", "specs"}
+        for part in parts[:-1]
+    ):
         return True
-    return (name.startswith("test_") or name.startswith("test-") or name.startswith("test.")
-            or name.endswith("_test.py") or ".test." in name or ".spec." in name
-            or ".node-test." in name or ".selftest." in name
-            or name.endswith("Tests.swift") or name.endswith("Test.swift")
-            or name.endswith("Spec.swift"))
+    return (
+        name.startswith("test_")
+        or name.startswith("test-")
+        or name.startswith("test.")
+        or name.endswith("_test.py")
+        or ".test." in name
+        or ".spec." in name
+        or ".node-test." in name
+        or ".selftest." in name
+        or name.endswith("Tests.swift")
+        or name.endswith("Test.swift")
+        or name.endswith("Spec.swift")
+    )
 
 
 # --------------------------------------------------------------------------- rules
+
 
 def _strip_docstrings(lines: list[str]) -> list[bool]:
     """Mark the lines that are inside a Python triple-quoted block."""
@@ -216,26 +249,45 @@ def _scan_lines(path: str, lines: list[str]) -> list[Finding]:
         if in_doc[lineno - 1] or _is_comment(line) or ALLOW_MARKER in line:
             continue
         if UNIVERSAL_AUTH_ENDPOINT.search(line):
-            findings.append(Finding(path, lineno,
-                                    "authenticates with a machine identity (universal-auth "
-                                    "login endpoint);  use a scoped service token"))
+            findings.append(
+                Finding(
+                    path,
+                    lineno,
+                    "authenticates with a machine identity (universal-auth "
+                    "login endpoint);  use a scoped service token",
+                )
+            )
             continue
         if UNIVERSAL_AUTH_FLAG.search(line):
-            findings.append(Finding(path, lineno,
-                                    "logs in with a machine identity (universal-auth CLI "
-                                    "method);  use a scoped service token"))
+            findings.append(
+                Finding(
+                    path,
+                    lineno,
+                    "logs in with a machine identity (universal-auth CLI "
+                    "method);  use a scoped service token",
+                )
+            )
             continue
         if MACHINE_IDENTITY_LITERAL.search(line) and AUTH_METHOD_CONTEXT.search(line):
-            findings.append(Finding(path, lineno,
-                                    "offers a machine identity as an auth method;  use a "
-                                    "scoped service token"))
+            findings.append(
+                Finding(
+                    path,
+                    lineno,
+                    "offers a machine identity as an auth method;  use a scoped service token",
+                )
+            )
             continue
         for name in CREDENTIAL_NAMES:
             if not _binds_a_credential(line, name):
                 continue
-            findings.append(Finding(path, lineno,
-                                    f"binds the retired machine-identity credential {name};  "
-                                    "use a scoped service token"))
+            findings.append(
+                Finding(
+                    path,
+                    lineno,
+                    f"binds the retired machine-identity credential {name};  "
+                    "use a scoped service token",
+                )
+            )
             break
     return findings
 
@@ -243,10 +295,15 @@ def _scan_lines(path: str, lines: list[str]) -> list[Finding]:
 def _binds_a_credential(line: str, name: str) -> bool:
     """True when this line binds the named credential to a value."""
     escaped = re.escape(name)
-    if re.search(rf"\b(?:process\.env|os\.environ|environ|env)\s*(?:\.|\[\s*[\"']|\.get\(\s*[\"'])"
-                 rf"\s*{escaped}\b", line):
+    if re.search(
+        rf"\b(?:process\.env|os\.environ|environ|env)\s*(?:\.|\[\s*[\"']|\.get\(\s*[\"'])"
+        rf"\s*{escaped}\b",
+        line,
+    ):
         return True
-    if re.search(rf"\b(?:os\.getenv|os\.environ\.get|environ\.get|env\.get)\(\s*[\"']{escaped}[\"']", line):
+    if re.search(
+        rf"\b(?:os\.getenv|os\.environ\.get|environ\.get|env\.get)\(\s*[\"']{escaped}[\"']", line
+    ):
         return True
     if re.search(rf"\$\{{?{escaped}\b", line):
         return True
@@ -269,6 +326,7 @@ def scan_text(path: str, text: str) -> list[Finding]:
 
 # --------------------------------------------------------------------------- sources
 
+
 def _is_archived(path: str) -> bool:
     """True when the path sits in an archived tree:  a retired or backup copy."""
     parts = path.split("/")[:-1]
@@ -290,14 +348,21 @@ def scan_source(source) -> list[Finding]:
 
 # --------------------------------------------------------------------------- CLI
 
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Fail when a repo authenticates to Infisical with a machine identity.")
+        description="Fail when a repo authenticates to Infisical with a machine identity."
+    )
     ap.add_argument("paths", nargs="*", help="checkouts or folders to lint (default: this repo)")
-    ap.add_argument("--fleet", action="store_true",
-                    help="lint every git repo under --code-dir as it is on --ref")
+    ap.add_argument(
+        "--fleet",
+        action="store_true",
+        help="lint every git repo under --code-dir as it is on --ref",
+    )
     ap.add_argument("--code-dir", default="~/Code", help="where --fleet looks (default ~/Code)")
-    ap.add_argument("--ref", default="origin/main", help="git ref --fleet reads (default origin/main)")
+    ap.add_argument(
+        "--ref", default="origin/main", help="git ref --fleet reads (default origin/main)"
+    )
     ap.add_argument("--fetch", action="store_true", help="with --fleet: git fetch origin first")
     args = ap.parse_args(argv)
 
@@ -308,7 +373,9 @@ def main(argv: list[str] | None = None) -> int:
             ap.error("--fleet takes no PATH arguments")
         code_dir = Path(args.code_dir).expanduser()
         if not code_dir.is_dir():
-            print(f"check-infisical-machine-identity: {code_dir} is not a directory", file=sys.stderr)
+            print(
+                f"check-infisical-machine-identity: {code_dir} is not a directory", file=sys.stderr
+            )
             return 2
         for repo in fleet_repos(code_dir):
             if args.fetch:
@@ -316,8 +383,10 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 findings = scan_source(GitTree(repo, args.ref))
             except (OSError, RuntimeError):
-                print(f"check-infisical-machine-identity: {repo.name}: no {args.ref} to read, skipped",
-                      file=sys.stderr)
+                print(
+                    f"check-infisical-machine-identity: {repo.name}: no {args.ref} to read, skipped",
+                    file=sys.stderr,
+                )
                 continue
             scanned += 1
             for f in findings:
@@ -327,7 +396,9 @@ def main(argv: list[str] | None = None) -> int:
         roots = [Path(p).expanduser() for p in args.paths] or [Path(__file__).resolve().parents[1]]
         for root in roots:
             if not root.is_dir():
-                print(f"check-infisical-machine-identity: {root} is not a directory", file=sys.stderr)
+                print(
+                    f"check-infisical-machine-identity: {root} is not a directory", file=sys.stderr
+                )
                 return 2
             scanned += 1
             prefix = f"{root.name}:" if len(roots) > 1 else ""
@@ -337,8 +408,11 @@ def main(argv: list[str] | None = None) -> int:
             total += len(findings)
 
     if total:
-        print(f"check-infisical-machine-identity: {total} finding(s) in {scanned} repo(s);  "
-              "every secret access uses a scoped service token", file=sys.stderr)
+        print(
+            f"check-infisical-machine-identity: {total} finding(s) in {scanned} repo(s);  "
+            "every secret access uses a scoped service token",
+            file=sys.stderr,
+        )
         return 1
     print(f"check-infisical-machine-identity: ok ({scanned} repo(s), service tokens only)")
     return 0

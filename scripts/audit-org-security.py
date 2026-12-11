@@ -92,9 +92,7 @@ SERVICE_TOKEN_SECRET_RE = re.compile(r"^INFISICAL(_[A-Z0-9]+)*_TOKEN$")
 
 
 def gh_json(path: str) -> tuple[int, Any]:
-    proc = subprocess.run(
-        ["gh", "api", path], capture_output=True, text=True, check=False
-    )
+    proc = subprocess.run(["gh", "api", path], capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         return proc.returncode, proc.stderr
     try:
@@ -129,9 +127,19 @@ def gh_names(path: str, key: str = "name") -> tuple[int, list[str]]:
 
 def list_repos() -> list[JsonDict]:
     proc = subprocess.run(
-        ["gh", "repo", "list", ORG, "--limit", "300", "--json",
-         "name,visibility,isArchived,defaultBranchRef"],
-        capture_output=True, text=True, check=False,
+        [
+            "gh",
+            "repo",
+            "list",
+            ORG,
+            "--limit",
+            "300",
+            "--json",
+            "name,visibility,isArchived,defaultBranchRef",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if proc.returncode != 0:
         raise SystemExit(f"repo list failed: {proc.stderr.strip()}")
@@ -223,24 +231,16 @@ def build_report() -> JsonDict:
     for name, inv in inventory.items():
         for s in inv["secrets"]:
             holders.setdefault(s, []).append(name)
-    duplicated = {
-        s: sorted(rs) for s, rs in holders.items() if len(rs) > 1
-    }
-    duplicated_sorted = dict(
-        sorted(duplicated.items(), key=lambda kv: (-len(kv[1]), kv[0]))
-    )
+    duplicated = {s: sorted(rs) for s, rs in holders.items() if len(rs) > 1}
+    duplicated_sorted = dict(sorted(duplicated.items(), key=lambda kv: (-len(kv[1]), kv[0])))
 
     misfiled = {
-        s: sorted(holders.get(s, []))
-        for s in (NOT_A_CREDENTIAL | IS_IDENTIFIER)
-        if s in holders
+        s: sorted(holders.get(s, [])) for s in (NOT_A_CREDENTIAL | IS_IDENTIFIER) if s in holders
     }
 
     missing_bootstrap = {
-        name: sorted(
-            s for s in inv["secrets"]
-            if SERVICE_TOKEN_SECRET_RE.match(s)
-        ) or ["(no scoped service token secret)"]
+        name: sorted(s for s in inv["secrets"] if SERVICE_TOKEN_SECRET_RE.match(s))
+        or ["(no scoped service token secret)"]
         for name, inv in inventory.items()
     }
     missing_bootstrap = {
@@ -253,13 +253,8 @@ def build_report() -> JsonDict:
     }
     retired_machine_identity = {k: v for k, v in retired_machine_identity.items() if v}
 
-    drifting = {
-        n: p for n, p in protection.items()
-        if p["status"] in {"missing", "drift", "error"}
-    }
-    plan_blocked = {
-        n: p for n, p in protection.items() if p["status"] == "plan-blocked"
-    }
+    drifting = {n: p for n, p in protection.items() if p["status"] in {"missing", "drift", "error"}}
+    plan_blocked = {n: p for n, p in protection.items() if p["status"] == "plan-blocked"}
 
     return {
         "org": ORG,
@@ -286,9 +281,11 @@ def print_report(rep: JsonDict) -> None:
                 line += f"\n                advisory: {p['advisory']}"
             print(line)
         elif p["status"] == "plan-blocked":
-            print(f"  PLAN-LIMIT   {name}  ({p.get('detail','')})")
+            print(f"  PLAN-LIMIT   {name}  ({p.get('detail', '')})")
         else:
-            print(f"  {p['status'].upper():<11} {name}  {p.get('missing_rules') or p.get('detail','')}")
+            print(
+                f"  {p['status'].upper():<11} {name}  {p.get('missing_rules') or p.get('detail', '')}"
+            )
     if rep["plan_blocked"]:
         print()
         print("  (PLAN-LIMIT is expected: private repos on GitHub Free cannot have")
@@ -334,8 +331,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.enforce and rep["drifting"]:
         print()
-        print(f"FAIL: {len(rep['drifting'])} repo(s) drifted from the baseline.",
-              file=sys.stderr)
+        print(f"FAIL: {len(rep['drifting'])} repo(s) drifted from the baseline.", file=sys.stderr)
         for n in sorted(rep["drifting"]):
             print(f"  {n}: {rep['drifting'][n]['status']}", file=sys.stderr)
         return 1
