@@ -2985,7 +2985,7 @@
           "expected": {
             "description": "The fleet-lane-map block in ~/.zcode/AGENTS.md matches the installer template",
             "present": true,
-            "sha256": "ae35c2cbedb7352396948812886157e34fa050ebc02d61ed560226ae77bab453"
+            "sha256": "6047e969ddce875e7f29d0368792ebab36dfac4219fad5770122f5c3ea12ca21"
           },
           "id": "zc-instructions-lane-map",
           "kind": "instructions",

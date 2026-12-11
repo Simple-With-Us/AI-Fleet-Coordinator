@@ -129,6 +129,9 @@ The project ids are infrastructure identifiers and stay out of this public repos
 | `alert-ingress-selftest-ro` | AI Fleet Coordinator | `/zulip` | the alert-ingress selftest | server |
 | `notes-client-ro` | AI Fleet Coordinator | `/` | the notes client | both |
 | `notes-operator-ro` | AI Fleet Coordinator | `/operator` | the notes client, Operator key | both |
+| `zulip-ro` | Fleet-OPS | `/zulip` | the eavesdropper runtime seat-roster and seat-credential reads | server |
+| `wake-ro` | Fleet-OPS | `/wake` | the eavesdropper runtime /wake reads (Operator OpenRouter key) | server |
+| `zulip-operator-ro` | Fleet-OPS | `/zulip_operator` | the eavesdropper runtime Operator credential reads | server |
 | `afc-wake-router-ro` | AI Fleet Coordinator | `/wake-router` | the wake router | server |
 | `scout-runtime-ro` | Fleet-OPS | `/senate-relay` | the Scout runner | Mac |
 | `scout-runtime-global-ro` | Fleet-OPS | `/global-api-keys` | the Scout runner | Mac |

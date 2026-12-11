@@ -14,7 +14,8 @@
 # [root|volume|/mount]` prints the same report by hand.  Source of truth: AI-Fleet-Coordinator scripts/hetzner/fleet-disk-guardrail.sh.
 # Who is tagged (owner, Oct 29 2026, AFC-577; AI-Fleet-Coordinator docs/HOUSEKEEPER.md, Alert Tiers): a mild resource
 # issue (warning tier, Litestream staging, replication errors) tags BF-Housekeeper and GB-Housekeeper (and Jay, as
-# before); the critical tier of any watched filesystem, almost out of space, tags @all and then DMs Jay why, as the @all rule requires.
+# before); the critical tier of any watched filesystem, almost out of space, tags the same three with CRITICAL in the title.
+# It never tags @all:  every @all needs the owner's explicit approval for that post (owner ruling, Dec 10, 2026).
 set -u
 STATE=${GUARDRAIL_STATE:-/root/.fleet-disk-guardrail}
 mkdir -p "$STATE"
@@ -126,31 +127,26 @@ zpost() { # the rest of the arguments are curl --data-urlencode fields
   curl -sS -m 15 -u "$(grep '^email=' $ZRC | cut -d= -f2-):$(grep '^key=' $ZRC | cut -d= -f2-)" \
     "$(grep '^site=' $ZRC | cut -d= -f2-)/api/v1/messages" "$@" >/dev/null 2>&1 || true
 }
-alert() { # $1=title $2=body $3=tier ("mild" or "all")
+alert() { # $1=title $2=body $3=tier ("mild" or "critical"; both tag the Housekeepers and Jay, never @all)
   printf '%s %s :: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" >> "$STATE/alerts.log"
   [ -f "$ZRC" ] || return 0
   local tag="$KEEPERS $JAY"
-  [ "$3" = "all" ] && tag='@**all**'
   zpost --data-urlencode "type=stream" --data-urlencode "to=alerts" --data-urlencode "topic=host-disk-guardrail" \
     --data-urlencode "content=**Host disk guardrail - $1**
 $2
 $tag"
-  [ "$3" = "all" ] || return 0
-  # The @all rule (owner, Oct 27 2026): a bot that uses @all on its own DMs Jay why.
-  zpost --data-urlencode "type=direct" --data-urlencode "to=[1211974]" \
-    --data-urlencode "content=I posted \`@all\` in #alerts > host-disk-guardrail because the server is almost out of disk space:  $2"
 }
 for entry in $EXTRA; do
   IFS=: read -r m t p a <<< "$entry"
   key=$(printf '%s' "$m" | tr -c 'a-zA-Z0-9' '_')
-  if [ "$t" -eq 2 ] && cooldown_ok "crit.$key" 1800; then alert "$m DISK CRITICAL" "$m is ${p}% used with only ${a} GB free.  Writes there fail once it is full.$(growth_text "$m")" all; mark_alerted "crit.$key"; fi
+  if [ "$t" -eq 2 ] && cooldown_ok "crit.$key" 1800; then alert "$m DISK CRITICAL" "$m is ${p}% used with only ${a} GB free.  Writes there fail once it is full.$(growth_text "$m")" critical; mark_alerted "crit.$key"; fi
   if [ "$t" -eq 1 ] && cooldown_ok "warn.$key" 21600; then alert "$m disk at ${p}%" "$m is ${p}% used with ${a} GB free.  Warning threshold is 80%.$(growth_text "$m")" mild; mark_alerted "warn.$key"; fi
 done
 stage_mb() { [ -d "$1" ] && du -sm "$1" 2>/dev/null | cut -f1 || echo 0; }
 UM_MB=$(stage_mb /var/lib/docker/volumes/yagelvqux9e8l1kztif7bf2o-usage-data/_data/.prod.db-litestream)
 ST_MB=$(stage_mb /var/lib/docker/volumes/d83b1aykr03uwr32yhgzaiay-prod-app-data/_data/.app.db-litestream)
 CT_MB=$(stage_mb /data/congress-trade/.db.sqlite-litestream)
-if [ "$TIER" -eq 2 ] && cooldown_ok rootcrit 1800; then alert "ROOT DISK CRITICAL" "Root filesystem is ${ROOT_PCT}% used with only ${ROOT_AVAIL_GB} GB free.  At the Oct 29 growth rate this fills in hours, not days.$(growth_text root)" all; mark_alerted rootcrit; fi
+if [ "$TIER" -eq 2 ] && cooldown_ok rootcrit 1800; then alert "ROOT DISK CRITICAL" "Root filesystem is ${ROOT_PCT}% used with only ${ROOT_AVAIL_GB} GB free.  At the Oct 29 growth rate this fills in hours, not days.$(growth_text root)" critical; mark_alerted rootcrit; fi
 if [ "$TIER" -eq 1 ] && cooldown_ok root80 21600; then alert "root disk at ${ROOT_PCT}%" "Root filesystem is ${ROOT_PCT}% used with ${ROOT_AVAIL_GB} GB free.  Warning threshold is 80%.$(growth_text root)" mild; mark_alerted root80; fi
 for pair in "UM $UM_MB" "ST $ST_MB" "CT $CT_MB"; do
   set -- $pair; name=$1; mb=${2:-0}
