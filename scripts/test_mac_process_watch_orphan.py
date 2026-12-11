@@ -306,6 +306,37 @@ class Population(unittest.TestCase):
         self.assertEqual(self.field(self.row_line(out, 500), "state"), "busy")
         self.assertNotIn("orphan confirmed", out)
 
+    def test_the_report_mode_prints_the_population_and_no_verdict(self) -> None:
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
+        self.set_cwds({500: LANE})
+        self.set_launchd([])
+        self.run_hook(now=T0)
+        out = self.run_hook(now=T0 + 200, flag="--orphan-report").stdout
+        self.assertNotEqual(self.row_line(out, 500), "")
+        self.assertNotIn("orphan confirmed", out)
+        self.assertIn("orphan summary", out)
+
+    def test_the_plan_mode_prints_the_population_and_the_verdict(self) -> None:
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
+        self.set_cwds({500: LANE})
+        self.set_launchd([])
+        self.run_hook(now=T0)
+        out = self.run_hook(now=T0 + 200, flag="--orphan-plan").stdout
+        self.assertNotEqual(self.row_line(out, 500), "")
+        self.assertIn("orphan confirmed pid=500", out)
+
+    def test_the_watch_mode_prints_the_summary_and_the_verdicts_only(self) -> None:
+        # The scheduled path runs every two minutes; it logs the summary
+        # and the verdicts and leaves the per-root lines to the dump.
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
+        self.set_cwds({500: LANE})
+        self.set_launchd([])
+        self.run_hook(now=T0)
+        out = self.run_hook(now=T0 + 200, flag="--orphan-watch").stdout
+        self.assertEqual(self.row_line(out, 500), "")
+        self.assertIn("orphan confirmed pid=500", out)
+        self.assertIn("orphan summary", out)
+
     def test_a_stale_streak_is_treated_as_a_fresh_observation(self) -> None:
         self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
         self.set_cwds({500: LANE})

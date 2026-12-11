@@ -500,11 +500,13 @@ rotate_shellular_error_log() {
 # Test overrides: ORPHAN_NOW, ORPHAN_STATE, ORPHAN_MODE (report | plan),
 # ORPHAN_PS, ORPHAN_LSOF, ORPHAN_LAUNCHCTL, ORPHAN_LAUNCHCTL_TIMEOUT.
 #
-# The two modes differ only in what is printed.  `report` prints the
+# The modes differ only in what is printed.  `report` prints the
 # population (one line per root) and the summary; `plan` prints the same
 # and adds the verdict line of every candidate (confirmed, or skipped
-# with the reason).  Both maintain the observation streak and both do
-# the same two reads.
+# with the reason); `watch` is the scheduled path and prints the summary
+# and the verdicts but not the per-root lines, so a pass every two
+# minutes does not fill the watch log.  All three maintain the
+# observation streak and all three do the same two reads.
 orphan_lane_trees() {
   ORPHAN_STATE_DEFAULT="${STATE}.orphan-lanes" LSOF="$LSOF" python3 - <<'PY'
 import hashlib
@@ -530,6 +532,8 @@ idle_cpu = num("MAC_PROCESS_WATCH_ORPHAN_IDLE_CPU_SEC", 1.0)
 state_max_age = num("MAC_PROCESS_WATCH_ORPHAN_STATE_MAX_AGE_SEC", 900.0)
 launchctl_timeout = num("ORPHAN_LAUNCHCTL_TIMEOUT", 30.0)
 mode = (env.get("ORPHAN_MODE") or "plan").strip()
+if mode not in ("report", "plan", "watch"):
+    mode = "plan"
 state = Path(env.get("ORPHAN_STATE") or env["ORPHAN_STATE_DEFAULT"])
 ps_cmd = env.get("ORPHAN_PS") or "ps"
 lsof_cmd = env.get("ORPHAN_LSOF") or env.get("LSOF") or "/usr/sbin/lsof"
@@ -826,9 +830,10 @@ confirmed = 0
 skipped = 0
 for row in rows:
     counts[row["state"]] = counts.get(row["state"], 0) + 1
-    print("orphan pid=%d cwd=%s tree=%d treecpu=%.2f state=%s age=%ds delta=%.2f"
-          % (row["pid"], row["cwd"], len(row["pids"]), row["cpu"],
-             row["state"], int(row["age"]), row["delta"]))
+    if mode != "watch":
+        print("orphan pid=%d cwd=%s tree=%d treecpu=%.2f state=%s age=%ds delta=%.2f"
+              % (row["pid"], row["cwd"], len(row["pids"]), row["cpu"],
+                 row["state"], int(row["age"]), row["delta"]))
     if mode == "report":
         continue
     if row["state"] != "pending":
@@ -883,13 +888,18 @@ fi
 # Test hooks: no lock, no pm2, no pgrep.
 #   bash mac-process-watch.sh --orphan-report   (the population, one line per root)
 #   bash mac-process-watch.sh --orphan-plan     (the same, plus the verdict)
-# Both modes are observational: neither sends a signal.
+#   bash mac-process-watch.sh --orphan-watch    (the summary and the verdicts only)
+# All three modes are observational: none sends a signal.
 if [ "${1:-}" = "--orphan-report" ]; then
   ORPHAN_MODE=report orphan_lane_trees
   exit $?
 fi
 if [ "${1:-}" = "--orphan-plan" ]; then
   ORPHAN_MODE=plan orphan_lane_trees
+  exit $?
+fi
+if [ "${1:-}" = "--orphan-watch" ]; then
+  ORPHAN_MODE=watch orphan_lane_trees
   exit $?
 fi
 
@@ -1416,9 +1426,10 @@ fi
 
 # --- orphaned fleet agent helper trees (AFC-970) ---
 # Observational only: the rule reports the population that a signalling
-# rule could act on and it signals nothing.  Rules and knobs: see
-# orphan_lane_trees above.
-orphan_out="$(ORPHAN_MODE=plan orphan_lane_trees 2>&1)"
+# rule could act on and it signals nothing.  The scheduled path logs the
+# summary and the verdicts; the per-root lines are one `--orphan-report`
+# away.  Rules and knobs: see orphan_lane_trees above.
+orphan_out="$(ORPHAN_MODE=watch orphan_lane_trees 2>&1)"
 while IFS= read -r orphan_line; do
   [ -n "$orphan_line" ] || continue
   log "$orphan_line"

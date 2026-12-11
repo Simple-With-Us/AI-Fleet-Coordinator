@@ -43,7 +43,9 @@ State file: `~/Library/Logs/mac-process-watch.state.orphan-lanes` (one line per 
 
 Knobs: `MAC_PROCESS_WATCH_ORPHAN_CONFIRM_SEC` (120), `_IDLE_CPU_SEC` (1), `_STATE_MAX_AGE_SEC` (900), `_LANE_ROOTS`, `_EXCLUDE_DIRS`.
 
-Test hooks: `bash ~/apps/mac-process-watch.sh --orphan-report` (the population, one line per root plus a summary) and `--orphan-plan` (the same, plus the verdict line of every candidate).
+Test hooks: `bash ~/apps/mac-process-watch.sh --orphan-report` (the population, one line per root plus a summary), `--orphan-plan` (the same, plus the verdict line of every candidate) and `--orphan-watch` (the summary and the verdicts only).
+
+The scheduled path uses `--orphan-watch`: the pass runs every two minutes, so it logs the summary and the verdicts and leaves the per-root lines to the dump.  The rule computes the same population either way.
 
 Touched:
 
@@ -69,14 +71,14 @@ Touched:
 
 ```
 python3 scripts/test_mac_process_watch_orphan.py
-# Ran 22 tests ... OK
+# Ran 25 tests ... OK
 python3 scripts/test_mac_process_watch_shellular.py
 # Ran 39 tests ... OK
 bash scripts/test-mac-process-watch-http.sh
 # OK
 ```
 
-The new suite covers: the rule reports an orphaned lane tree; it does not report a tree with a live parent, a tree outside a lane, a tree in a protected directory, a tree in the managed runtime checkout, a launchd-registered tree, a working tree, a tree whose root is idle but whose children are busy, or a tree whose observation window went stale; an idle tree is reported as a candidate once the window has passed; a process that was replaced by another process with the same pid and the same command line is a new process and never inherits the old verdict; and a launchd inventory that times out, fails or prints output that does not parse reports no candidate at the first read and at the second read.
+The new suite covers: the rule reports an orphaned lane tree; it does not report a tree with a live parent, a tree outside a lane, a tree in a protected directory, a tree in the managed runtime checkout, a launchd-registered tree, a working tree, a tree whose root is idle but whose children are busy, or a tree whose observation window went stale; an idle tree is reported as a candidate once the window has passed; a process that was replaced by another process with the same pid and the same command line is a new process and never inherits the old verdict; and a launchd inventory that times out, fails or prints output that does not parse reports no candidate at the first read and at the second read; and the three modes print what each of them promises: the population, the population and the verdict, or the summary and the verdict.
 
 Every fixture in that suite is synthetic: the process table, the working-directory table and the launchd table are stub files, every path in a fixture is a made-up path, and every pid is a made-up number, so the suite reads no real process table and can never report or touch a real process on the machine that runs it.
 
