@@ -80,6 +80,15 @@ class HookCommandExecutableTests(unittest.TestCase):
         hook = "/apps/lane-tools/minimax-guard-hook"
         self.assertEqual(hook_command_executable("env %s" % hook), hook)
 
+    def test_an_env_split_string_names_the_hook_inside_it(self):
+        """`env -S` carries the whole command in one operand, so it is split, not dropped."""
+        hook = "/apps/lane-tools/minimax-guard-hook"
+        self.assertEqual(
+            hook_command_executable('env -S "AGENT_SEAT=MM %s"' % hook), hook
+        )
+        self.assertEqual(hook_command_executable("env -S"), "")
+        self.assertEqual(hook_command_executable('env --split-string "AGENT_SEAT=MM %s"' % hook), hook)
+
     def test_an_env_option_never_becomes_the_executable(self):
         """An option, and an option's operand, are not the hook."""
         hook = "/apps/lane-tools/minimax-guard-hook"

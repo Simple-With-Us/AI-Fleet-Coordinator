@@ -733,6 +733,15 @@ class SeededManifestTests(unittest.TestCase):
                     "minimax-guard-hook",
                 )
 
+    def test_an_env_split_string_names_the_hook_inside_it(self) -> None:
+        """`env -S` carries the whole command in one operand, so it is split, not dropped."""
+        from fleet_config.checks_hooks import command_id
+
+        self.assertEqual(
+            command_id('env -S "AGENT_SEAT=MM /h/apps/lane-tools/minimax-guard-hook"'),
+            "minimax-guard-hook",
+        )
+
     def test_the_minimax_rule_expects_minimax_guard_hook(self) -> None:
         rules = {rule.id: rule for seat in self.manifest.seats for rule in seat.rules}
         self.assertEqual(rules["mm-hooks-lane-guard"].expected.names, ("minimax-guard-hook",))

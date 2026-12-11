@@ -7705,7 +7705,7 @@ def _runnable_by(path: str, uid: int, gids: set[int]) -> str | None:
 
 # The `env` options that take an operand, so the operand is not read as the
 # executable:  `env -u NAME /hooks/hook` runs the hook, and NAME is not it.
-_ENV_OPTIONS_WITH_OPERAND = ("-u", "--unset", "-C", "--chdir", "-S", "--split-string")
+_ENV_OPTIONS_WITH_OPERAND = ("-u", "--unset", "-C", "--chdir")
 
 
 def _past_env_prefix(rest: list[str]) -> list[str]:
@@ -7723,6 +7723,14 @@ def _past_env_prefix(rest: list[str]) -> list[str]:
             return rest[1:]
         if "=" in head and not head.startswith("-"):
             rest = rest[1:]
+            continue
+        if head in ("-S", "--split-string"):
+            if len(rest) < 2:
+                return []
+            try:
+                rest = shlex.split(rest[1]) + rest[2:]
+            except ValueError:
+                return []
             continue
         if head in _ENV_OPTIONS_WITH_OPERAND:
             rest = rest[2:]
