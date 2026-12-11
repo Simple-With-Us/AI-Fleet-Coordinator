@@ -7,7 +7,7 @@ final class OperatorLinearReportTests: XCTestCase {
         let object: [String: Any] = [
             "mode": mode, "ran_at": now.timeIntervalSince1970,
             "seats": ["WISE": ["state": state, "days_left": 11] as [String: Any]],
-            "results": ["WISE": result], "rag_ingest_seat": "GB-ORACLE"
+            "results": ["WISE": result], "fixture_ingest_seat": "TEST-SEAT"
         ]
         return try JSONDecoder().decode(OperatorLinearReport.self, from: JSONSerialization.data(withJSONObject: object))
     }
