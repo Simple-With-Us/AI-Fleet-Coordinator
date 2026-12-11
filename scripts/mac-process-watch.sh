@@ -39,6 +39,12 @@
 #     pid (God autorestarts).  A fresh "Connection lost ... Reconnecting"
 #     alone is never enough.  shellular-error.log is copy-truncated past
 #     256 KB (pm2-logrotate is not installed).
+#   - orphaned fleet agent helper tree (re-parented to pid 1, working
+#     directory in a fleet lane, owned by no launchd job, idle across two
+#     passes >=120s apart) -> SIGTERM the tree, SIGKILL after a grace
+#     period.  Never touches a live parent, the live MiniMax Code tree
+#     or anything outside a lane.  (AFC-970: 131 orphaned helper
+#     processes had the Mac at load 463.)
 #   - launchd always-on not-loaded -> bootstrap plist (if not disabled).
 #     "Loaded" is probed by the Label the plist declares, and a bootstrap
 #     launchd refuses because that label is already loaded (EIO 5 /
@@ -444,6 +450,389 @@ rotate_shellular_error_log() {
   fi
 }
 
+# --- orphaned fleet agent helper trees (AFC-970) -----------------------
+# A fleet agent lane can leave its helper tree behind: the session that
+# owned it exits, the tree is re-parented to pid 1, and it keeps running
+# with the lane as its working directory.  On 2026-12-09 that residue
+# reached 131 helper processes (246 with descendants) holding 5.6 GB, and
+# the Mac sat at load 463 (board row AFC-970).
+#
+# A tree is reaped only when ALL of these hold.  Every one of them is
+# re-checked against the live process tables at the moment of the
+# decision; the state file carries the first observation, never a
+# verdict.
+#   1. The root is re-parented to pid 1 -- its owning session is gone.
+#      A live parent means the tree is still somebody's child: never
+#      touched.
+#   2. Its working directory is inside a fleet lane directory
+#      (MAC_PROCESS_WATCH_ORPHAN_LANE_ROOTS).  Any lane layout counts
+#      under a lane root; the lane name is never matched.
+#   3. No launchd job owns it.  `launchctl list` reports a PID column;
+#      a PID listed there is never a candidate.
+#   4. The tree is idle: the CPU it burns between two observations at
+#      least CONFIRM_SEC apart stays under IDLE_CPU_SEC.  The whole tree
+#      is measured, not only the root -- the root of a working tree is
+#      often an idle wrapper whose children do the work, so a root-only
+#      check would kill live work.
+#   5. It is not protected: /Users/jay/apps/clutch-runtime (the live
+#      MiniMax Code tree) and the managed runtime checkout are never
+#      touched, and the owner's own applications never sit in a lane.
+#
+# SIGTERM goes to the whole tree (deepest child first, the root last);
+# SIGKILL only for whatever survives MAC_PROCESS_WATCH_ORPHAN_GRACE_SEC.
+# A tree that was re-parented again between two passes is live again and
+# is skipped, not killed.
+#
+# Knobs: MAC_PROCESS_WATCH_ORPHAN_CONFIRM_SEC (120), _IDLE_CPU_SEC (1),
+# _GRACE_SEC (10), _STATE_MAX_AGE_SEC (900), _LANE_ROOTS, _EXCLUDE_DIRS.
+# Test overrides: ORPHAN_NOW, ORPHAN_STATE, ORPHAN_MODE (report | kill),
+# ORPHAN_PS, ORPHAN_LSOF, ORPHAN_LAUNCHCTL.
+orphan_lane_trees() {
+  ORPHAN_STATE_DEFAULT="${STATE}.orphan-lanes" LSOF="$LSOF" python3 - <<'PY'
+import os
+import signal
+import subprocess
+import time
+from pathlib import Path
+
+env = os.environ
+
+
+def num(name, default):
+    try:
+        v = float(env.get(name, ""))
+        return v if v > 0 else default
+    except ValueError:
+        return default
+
+
+now = float(env.get("ORPHAN_NOW") or time.time())
+confirm = num("MAC_PROCESS_WATCH_ORPHAN_CONFIRM_SEC", 120.0)
+idle_cpu = num("MAC_PROCESS_WATCH_ORPHAN_IDLE_CPU_SEC", 1.0)
+grace = num("MAC_PROCESS_WATCH_ORPHAN_GRACE_SEC", 10.0)
+state_max_age = num("MAC_PROCESS_WATCH_ORPHAN_STATE_MAX_AGE_SEC", 900.0)
+mode = (env.get("ORPHAN_MODE") or "kill").strip()
+state = Path(env.get("ORPHAN_STATE") or env["ORPHAN_STATE_DEFAULT"])
+ps_cmd = env.get("ORPHAN_PS") or "ps"
+lsof_cmd = env.get("ORPHAN_LSOF") or env.get("LSOF") or "/usr/sbin/lsof"
+launchctl_cmd = env.get("ORPHAN_LAUNCHCTL") or "launchctl"
+SELF = os.getpid()
+PARENT = os.getppid()
+
+
+def roots_of(name, default):
+    out = []
+    for part in (env.get(name) or default).split(":"):
+        part = part.strip()
+        if part:
+            out.append(part.rstrip("/") + "/")
+    return tuple(out)
+
+
+def strictly_under(path, roots):
+    """True when path sits strictly below one of the roots."""
+    for r in roots:
+        if path.startswith(r) and path != r[:-1]:
+            return True
+    return False
+
+
+def under_or_equal(path, roots):
+    """True when path is a root itself or sits below one of them."""
+    for r in roots:
+        if path.startswith(r) or path == r[:-1]:
+            return True
+    return False
+
+
+lane_roots = roots_of(
+    "MAC_PROCESS_WATCH_ORPHAN_LANE_ROOTS",
+    "/Volumes/External/Lanes:/Users/jay/apps/lanes")
+excludes = roots_of(
+    "MAC_PROCESS_WATCH_ORPHAN_EXCLUDE_DIRS",
+    "/Users/jay/apps/clutch-runtime:/Users/jay/apps/lanes/_managed")
+
+
+def run(cmd, timeout=30):
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return res.stdout or ""
+
+
+def parse_cpu(text):
+    """macOS ps time: MM:SS.hh (or HH:MM:SS.hh) -> seconds."""
+    total = 0.0
+    for part in text.strip().split(":"):
+        try:
+            total = total * 60.0 + float(part)
+        except ValueError:
+            return 0.0
+    return total
+
+
+def parse_ps(text):
+    procs = {}
+    for line in text.splitlines():
+        parts = line.split(None, 3)
+        if len(parts) < 3:
+            continue
+        try:
+            pid = int(parts[0])
+            ppid = int(parts[1])
+        except ValueError:
+            continue
+        procs[pid] = {
+            "ppid": ppid,
+            "cpu": parse_cpu(parts[2]),
+            "comm": parts[3].strip() if len(parts) > 3 else "",
+        }
+    return procs
+
+
+def parse_lsof(text):
+    """lsof -Fn: p<pid>, f<fd>, n<name>."""
+    out = {}
+    pid = None
+    want = False
+    for line in text.splitlines():
+        if line.startswith("p"):
+            rest = line[1:].split()
+            pid = rest[0] if rest else None
+            want = False
+        elif line.startswith("f"):
+            want = line.strip() == "fcwd"
+        elif line.startswith("n") and pid and want:
+            out.setdefault(pid, line[1:])
+            pid = None
+            want = False
+    return out
+
+
+def parse_launchd(text):
+    pids = set()
+    for line in text.splitlines():
+        parts = line.split()
+        if parts and parts[0].isdigit():
+            pids.add(int(parts[0]))
+    return pids
+
+
+procs = parse_ps(run([ps_cmd, "-ax", "-o", "pid=,ppid=,time=,comm="]))
+cwds = parse_lsof(run([lsof_cmd, "-d", "cwd", "-Fn"]))
+launchd = parse_launchd(run([launchctl_cmd, "list"]))
+
+children = {}
+for pid, info in procs.items():
+    children.setdefault(info["ppid"], []).append(pid)
+
+
+def tree_of(pid):
+    """[(pid, depth)] for the root and every descendant."""
+    out = []
+    stack = [(pid, 0)]
+    while stack:
+        cur, depth = stack.pop()
+        out.append((cur, depth))
+        for kid in children.get(cur, []):
+            stack.append((kid, depth + 1))
+    return out
+
+
+def tree_cpu(pids):
+    return sum(procs[p]["cpu"] for p in pids if p in procs)
+
+
+def load_state():
+    saved = {}
+    try:
+        text = state.read_text(encoding="utf-8")
+    except OSError:
+        return saved
+    for line in text.splitlines():
+        parts = line.split(None, 4)
+        if len(parts) < 4:
+            continue
+        try:
+            pid = int(parts[0])
+            saved[pid] = {
+                "first": float(parts[1]),
+                "last": float(parts[2]),
+                "cpu": float(parts[3]),
+                "comm": parts[4].strip() if len(parts) > 4 else "",
+            }
+        except ValueError:
+            continue
+    return saved
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+# --- the candidate set (gates 1, 2, 3 and 5) -------------------------
+candidates = []
+for pid in sorted(procs):
+    info = procs[pid]
+    if info["ppid"] != 1:
+        continue
+    if pid in (1, SELF, PARENT):
+        continue
+    if pid in launchd:
+        continue
+    cwd = cwds.get(str(pid))
+    if not cwd:
+        continue
+    if not strictly_under(cwd, lane_roots):
+        continue
+    if under_or_equal(cwd, excludes):
+        continue
+    candidates.append((pid, cwd))
+
+# --- gate 4: idle across two observations -----------------------------
+saved = load_state()
+rows = []
+for pid, cwd in candidates:
+    members = tree_of(pid)
+    pids = [p for p, _ in members]
+    cpu = tree_cpu(pids)
+    comm = procs[pid]["comm"]
+    old = saved.get(pid)
+    fresh = old is None
+    if old is not None:
+        if now - old["last"] > state_max_age:
+            fresh = True          # the streak went stale
+        elif old["comm"] and comm and old["comm"] != comm:
+            fresh = True          # the pid was reused by another program
+        elif cpu < old["cpu"]:
+            fresh = True          # the pid was reused by a younger process
+    if fresh:
+        first = now
+        base = cpu
+    else:
+        first = old["first"]
+        base = old["cpu"]
+    age = now - first
+    delta = cpu - base
+    if age < confirm:
+        status = "confirming"
+    elif delta >= idle_cpu:
+        status = "busy"          # it is working: restart the window
+        first = now
+        base = cpu
+        age = 0.0
+        delta = 0.0
+    else:
+        status = "candidate"
+    rows.append({
+        "pid": pid,
+        "cwd": cwd,
+        "members": members,
+        "pids": pids,
+        "cpu": cpu,
+        "status": status,
+        "first": first,
+        "base": base,
+        "age": age,
+        "delta": delta,
+        "comm": comm,
+    })
+
+# The state is the first observation of the NEXT pass.  Without it the
+# next pass cannot confirm anything, so a failed write must not reap.
+state_ok = False
+if mode != "report":
+    try:
+        state.parent.mkdir(parents=True, exist_ok=True)
+        tmp = state.with_name(state.name + ".tmp.%d" % SELF)
+        tmp.write_text("".join(
+            "%d %.3f %.3f %.3f %s\n" % (r["pid"], r["first"], now, r["base"], r["comm"])
+            for r in rows), encoding="utf-8")
+        os.replace(tmp, state)
+        state_ok = True
+    except OSError:
+        state_ok = False
+
+
+def reap(row):
+    """Re-check every gate, then SIGTERM the tree and SIGKILL the rest."""
+    pid = row["pid"]
+    if pid not in procs or procs[pid]["ppid"] != 1:
+        return "gone-or-reparented"
+    if pid in launchd:
+        return "launchd-owned"
+    cwd = cwds.get(str(pid))
+    if not cwd or not strictly_under(cwd, lane_roots):
+        return "not-in-lane"
+    if under_or_equal(cwd, excludes):
+        return "protected-dir"
+    targets = [p for p, _ in sorted(row["members"], key=lambda m: -m[1])]
+    targets = [p for p in targets if p in procs and p not in (1, SELF, PARENT)]
+    signalled = 0
+    for p in targets:
+        try:
+            os.kill(p, signal.SIGTERM)
+            signalled += 1
+        except OSError:
+            pass
+    deadline = time.monotonic() + grace
+    while time.monotonic() < deadline:
+        if not any(alive(p) for p in targets):
+            break
+        time.sleep(0.5)
+    killed = 0
+    for p in targets:
+        if alive(p):
+            try:
+                os.kill(p, signal.SIGKILL)
+                killed += 1
+            except OSError:
+                pass
+    return "reaped:%d:%d" % (signalled, killed)
+
+
+counts = {"candidate": 0, "busy": 0, "confirming": 0}
+reaped = 0
+skipped = 0
+for row in rows:
+    counts[row["status"]] = counts.get(row["status"], 0) + 1
+    if mode == "report":
+        print("orphan pid=%d cwd=%s tree=%d treecpu=%.2f state=%s age=%ds delta=%.2f"
+              % (row["pid"], row["cwd"], len(row["pids"]), row["cpu"],
+                 row["status"], int(row["age"]), row["delta"]))
+        continue
+    if row["status"] != "candidate":
+        continue
+    if not state_ok:
+        skipped += 1
+        print("orphan skip pid=%d cwd=%s reason=state-not-persisted"
+              % (row["pid"], row["cwd"]))
+        continue
+    result = reap(row)
+    if result.startswith("reaped:"):
+        _, signalled, killed = result.split(":")
+        reaped += 1
+        print("orphan reaped pid=%d cwd=%s tree=%d sigterm=%s sigkill=%s"
+              % (row["pid"], row["cwd"], len(row["pids"]), signalled, killed))
+    else:
+        skipped += 1
+        print("orphan skip pid=%d cwd=%s reason=%s" % (row["pid"], row["cwd"], result))
+
+print("orphan summary roots=%d confirmed=%d busy=%d confirming=%d reaped=%d skipped=%d"
+      % (len(rows), counts.get("candidate", 0), counts.get("busy", 0),
+         counts.get("confirming", 0), reaped, skipped))
+PY
+}
+
 # Test hooks: no lock, no pgrep, no kill.
 #   bash mac-process-watch.sh --shellular-check    (verdict line + exit code)
 #   bash mac-process-watch.sh --shellular-rotate
@@ -453,6 +842,18 @@ if [ "${1:-}" = "--shellular-check" ]; then
 fi
 if [ "${1:-}" = "--shellular-rotate" ]; then
   rotate_shellular_error_log
+  exit $?
+fi
+#!/bin/bash
+# Test hooks: no lock, no pm2, no pgrep.
+#   bash mac-process-watch.sh --orphan-report   (one line per root + summary)
+#   bash mac-process-watch.sh --orphan-reap     (the same, and it reaps)
+if [ "${1:-}" = "--orphan-report" ]; then
+  ORPHAN_MODE=report orphan_lane_trees
+  exit $?
+fi
+if [ "${1:-}" = "--orphan-reap" ]; then
+  ORPHAN_MODE=kill orphan_lane_trees
   exit $?
 fi
 
@@ -976,6 +1377,20 @@ else
   # Process gone: nothing to confirm; a stale streak must not carry over.
   rm -f "${STATE}.shellular" 2>/dev/null || true
 fi
+
+# --- orphaned fleet agent helper trees (AFC-970) ---
+# Rules and knobs: see orphan_lane_trees above.  MAC_PROCESS_WATCH_RESTART=0
+# keeps this report-only, like every other rule in the watch.
+if [ "$RESTART" = "1" ]; then
+  orphan_mode=kill
+else
+  orphan_mode=report
+fi
+orphan_out="$(ORPHAN_MODE="$orphan_mode" orphan_lane_trees 2>&1)"
+while IFS= read -r orphan_line; do
+  [ -n "$orphan_line" ] || continue
+  log "$orphan_line"
+done <<<"$orphan_out"
 
 # --- local HTTP health (pm2 "online" with a dead/orphan port) ---
 # Skip grok-leader (unix socket; this TUI may hold the lock).

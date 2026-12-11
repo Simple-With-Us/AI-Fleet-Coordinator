@@ -617,6 +617,7 @@ jobs:
       run: |
         python3 scripts/test_grok_idle_unload.py
         python3 scripts/test_mac_process_watch_shellular.py
+        python3 scripts/test_mac_process_watch_orphan.py
     # Simulator idle reaper and the Claude turn-end hook:  fake device.plist files and a
     # temp state dir;  xcrun, simctl and pgrep are patched, so nothing is booted or shut down.
     - name: Simulator idle reaper tests
