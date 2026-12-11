@@ -719,6 +719,20 @@ class SeededManifestTests(unittest.TestCase):
         )
         self.assertEqual(command_id("python3 /hooks/secret-guard.py"), "secret-guard")
 
+    def test_an_env_option_never_becomes_the_hook_id(self) -> None:
+        """An option, and an option's operand, are not the hook.
+
+        `env -u NAME /hooks/hook` runs the hook, so NAME must not be read as it.
+        """
+        from fleet_config.checks_hooks import command_id
+
+        for prefix in ("env -u FOO", "env --unset FOO", "env --unset=FOO", "env -i", "env --"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(
+                    command_id("%s /h/apps/lane-tools/minimax-guard-hook" % prefix),
+                    "minimax-guard-hook",
+                )
+
     def test_the_minimax_rule_expects_minimax_guard_hook(self) -> None:
         rules = {rule.id: rule for seat in self.manifest.seats for rule in seat.rules}
         self.assertEqual(rules["mm-hooks-lane-guard"].expected.names, ("minimax-guard-hook",))

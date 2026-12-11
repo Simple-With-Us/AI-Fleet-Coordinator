@@ -80,6 +80,13 @@ class HookCommandExecutableTests(unittest.TestCase):
         hook = "/apps/lane-tools/minimax-guard-hook"
         self.assertEqual(hook_command_executable("env %s" % hook), hook)
 
+    def test_an_env_option_never_becomes_the_executable(self):
+        """An option, and an option's operand, are not the hook."""
+        hook = "/apps/lane-tools/minimax-guard-hook"
+        for prefix in ("env -u FOO", "env --unset FOO", "env --unset=FOO", "env -i"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(hook_command_executable("%s %s" % (prefix, hook)), hook)
+
 
 class SeatPrefixExpansionTests(unittest.TestCase):
     """The prefix is read by a shell: it expands to the platform seat, and a declared seat wins."""

@@ -7703,6 +7703,37 @@ def _runnable_by(path: str, uid: int, gids: set[int]) -> str | None:
     return None
 
 
+# The `env` options that take an operand, so the operand is not read as the
+# executable:  `env -u NAME /hooks/hook` runs the hook, and NAME is not it.
+_ENV_OPTIONS_WITH_OPERAND = ("-u", "--unset", "-C", "--chdir", "-S", "--split-string")
+
+
+def _past_env_prefix(rest: list[str]) -> list[str]:
+    """The tokens after an `env` prefix, so the executable behind it can be read.
+
+    An assignment (`NAME=VALUE`) is dropped, an option is dropped, and an option
+    that takes an operand is dropped with its operand.  The grammar is in
+    `fleet_lanes.install_tools` (`hook_command_executable`);  the two packages ship
+    as separate copies, so it is repeated here rather than imported, the way
+    `checks_instructions` repeats the marker grammar.
+    """
+    while rest:
+        head = rest[0]
+        if head == "--":
+            return rest[1:]
+        if "=" in head and not head.startswith("-"):
+            rest = rest[1:]
+            continue
+        if head in _ENV_OPTIONS_WITH_OPERAND:
+            rest = rest[2:]
+            continue
+        if head.startswith("-"):
+            rest = rest[1:]
+            continue
+        break
+    return rest
+
+
 def hook_command_executable(command: str) -> str:
     """The executable a hook command runs, past an `env NAME=VALUE` prefix.
 
@@ -7715,10 +7746,7 @@ def hook_command_executable(command: str) -> str:
     except ValueError:
         return ""
     if argv and os.path.basename(argv[0]) == "env":
-        rest = argv[1:]
-        while rest and "=" in rest[0] and not rest[0].startswith("-"):
-            rest = rest[1:]
-        argv = rest
+        argv = _past_env_prefix(argv[1:])
     return argv[0] if argv else ""
 
 
