@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Seat-name lint: shared infra never carries a seat's name (the modify-all rule).
+
+A pull request must not introduce a NEW seat-named resource in the shared-infra
+file classes: GitHub workflows, docker compose files, Dockerfiles and TOML
+configs.  Only lines added by the pull request are scanned, so grandfathered
+per-seat usage never trips the gate;  the allowlist below covers the per-seat
+patterns that are correct by design (per-seat route credentials, [seat.X]
+config sections, seat:X / claimed:X attribution labels).
+
+Runs on pull_request events only;  on any other event it reports a skip and
+passes.  The diff compares the merge commit with its first parent, the exact
+base GitHub merged against, the same reading the mirror check uses.
+"""
+import os
+import re
+import subprocess
+import sys
+
+# Distinctive names match case-insensitively on word boundaries;  the short or
+# common ones (MA, ROB, MM, AG) must be uppercase to keep prose ("comma",
+# "program") from tripping the gate.
+SEAT_RE = re.compile(
+    r"\b(echo|wise|jet|claude|minimax|muse|grok)\b|\b(MA|ROB|MM|AG)\b",
+    re.IGNORECASE,
+)
+
+# Per-seat patterns that are correct by design.  An added line matching any of
+# these is never a violation.
+ALLOW_RES = [
+    re.compile(pattern)
+    for pattern in [
+        r"ZULIP_(ECHO|WISE|MA|JET)_",              # per-seat Zulip credentials
+        r"(ECHO|WISE|MA|JET)_(ZULIP|LISTENER|WEBHOOK|ROUTINE|SMTP)_",
+        r"(MA|JET|WISE|ECHO)_ROUTINE_(URL|KEY)",   # per-seat routine wiring
+        r"\[seat\.",                                # [seat.ECHO] sections
+        r"\bseat:(ECHO|WISE|MA|JET|CLAUDE|MM|AG)\b",
+        r"\bclaimed:(ECHO|WISE|MA|JET|CLAUDE|MM|AG)\b",
+        r"\.bak\b",                                 # dated backups stay untouched
+    ]
+]
+
+PATHSPECS = [
+    ".github/workflows/*.yml",
+    ".github/workflows/*.yaml",
+    ".github/*.yml",
+    "**/docker-compose*.yml",
+    "**/docker-compose*.yaml",
+    "**/Dockerfile",
+    "**/*.toml",
+]
+
+
+def seat_names_in(line):
+    """Return the seat names an added line introduces, honouring the allowlist."""
+    if any(allow.search(line) for allow in ALLOW_RES):
+        return []
+    return sorted({m.group(0).lower() for m in SEAT_RE.finditer(line)})
+
+
+def find_violations(added_lines):
+    """added_lines: iterable of (path, text) for lines the change adds."""
+    violations = []
+    for path, text in added_lines:
+        names = seat_names_in(text)
+        if names:
+            violations.append((path, text, names))
+    return violations
+
+
+def added_lines_from_diff(diff_text):
+    current_path = None
+    for raw in diff_text.splitlines():
+        if raw.startswith("+++ b/"):
+            current_path = raw[len("+++ b/"):]
+        elif raw.startswith("+") and not raw.startswith("+++"):
+            if current_path is not None:
+                yield current_path, raw[1:]
+
+
+def pr_diff():
+    proc = subprocess.run(
+        ["git", "diff", "--unified=0", "HEAD^1", "HEAD", "--"] + PATHSPECS,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        sys.stderr.write(proc.stderr)
+        sys.exit("seat-name lint: could not diff HEAD^1..HEAD")
+    return proc.stdout
+
+
+def main():
+    if os.environ.get("GITHUB_EVENT_NAME", "pull_request") != "pull_request":
+        print("seat-name lint: not a pull_request event; skipped")
+        return 0
+    violations = find_violations(added_lines_from_diff(pr_diff()))
+    if not violations:
+        print("seat-name lint: no seat-named shared-infra additions")
+        return 0
+    print("seat-name lint: shared infra must not carry a seat's name (modify-all rule):")
+    for path, text, names in violations:
+        print("  %s: +%s  [seats: %s]" % (path, text.strip()[:120], ", ".join(names)))
+    print(
+        "Rename the resource without the seat name, or extend the allowlist in "
+        "scripts/check-seat-names.py when the line is per-seat by design "
+        "(per-seat credentials, [seat.X] sections, seat:X labels)."
+    )
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
