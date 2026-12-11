@@ -311,9 +311,7 @@ def project_id_for(env: Mapping[str, str]) -> str:
     refuses to start, naming the variable."""
     bound = (env.get(PROJECT_ID_NAME) or "").strip()
     if not bound:
-        raise LoadError(
-            "service-token: %s is required when %s is set" % (PROJECT_ID_NAME, TOKEN)
-        )
+        raise LoadError("service-token: %s is required when %s is set" % (PROJECT_ID_NAME, TOKEN))
     if not PROJECT_ID_RE.fullmatch(bound):
         raise LoadError("service-token: %s is invalid" % PROJECT_ID_NAME)
     return bound
