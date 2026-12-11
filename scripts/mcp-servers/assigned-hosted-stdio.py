@@ -26,7 +26,9 @@ import urllib.request
 #:                            that ancestor and, where /proc exists, whose `procStart` is that
 #:                            process's start time, so a reused pid never counts.  The record is
 #:                            read on every call, so it names the chat the process holds NOW:  the
-#:                            same join claude_wake uses to find the chat a wake goes to.
+#:                            same join claude_wake uses to find the chat a wake goes to.  The walk
+#:                            passes only a process with no record file at all:  a record that is
+#:                            there but fails a check stops it, so nothing above it is claimed.
 #: A claim never comes from tool arguments:  Adapter.call drops every caller-sent origin_* first.
 #: The trust is same-seat attestation, no more:  a forged argument, a forged environment
 #: variable or a stale startup id never counts, but any process running as this OS user can
@@ -106,9 +108,15 @@ def _proc_stat_fields(pid):
     return fields if len(fields) > 19 else None
 
 
+#: What _session_record answers when the records folder is sound but process `pid` has no
+#: record file:  the one case in which the walk may go on to that process's parent.
+NO_RECORD = object()
+
+
 def _session_record(home, folder, pid):
-    """The runtime's own live record for process `pid`, or None.  Only `<pid>.json` is opened,
-    through owned, not group- or world-writable folders without following a link."""
+    """The runtime's own live record for process `pid`;  NO_RECORD when it has no record file;
+    None when the folder is unsafe or the record is there but fails a check.  Only `<pid>.json`
+    is opened, through owned, not group- or world-writable folders without following a link."""
     fd = None
     try:
         fd = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -119,7 +127,12 @@ def _session_record(home, folder, pid):
             info = os.fstat(fd)
             if info.st_uid != os.geteuid() or info.st_mode & 0o022:
                 return None
-        record_fd = os.open("%d.json" % pid, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+        try:
+            record_fd = os.open(
+                "%d.json" % pid, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd
+            )
+        except FileNotFoundError:
+            return NO_RECORD
         try:
             info = os.fstat(record_fd)
             # The runtime writes its records 0664 inside its own 0700 folder:  the folder checks
@@ -153,7 +166,9 @@ def _parent_record_session(env, detail, meta):
     parent itself counts.  Same-seat attestation:  a process of the same user could plant a
     record, as it could plant the letter note, but a tool argument or an environment value the
     model sets never can.  A transport started by a chat's own shell finds that chat's record, so
-    it can only ever claim the chat it runs in."""
+    it can only ever claim the chat it runs in.  Only a process with no record file is passed:  a
+    record that is there but invalid (a reused pid, a bad file, an unsafe folder) ends the walk
+    with no claim, so a nested chat whose own record fails never falls through to an outer one."""
     folder, pattern = detail
     # Another platform's per-call context on this call means the call is not this runtime's:
     # never mix the two sources.
@@ -167,7 +182,9 @@ def _parent_record_session(env, detail, meta):
         if type(pid) is not int or pid <= 1:
             return None
         record = _session_record(home, folder, pid)
-        if record is not None:
+        if record is None:
+            return None  # a record is there but is not this process's live one:  stop here
+        if record is not NO_RECORD:
             sid = record.get("sessionId")
             return sid if isinstance(sid, str) and re.fullmatch(pattern, sid) else None
         fields = _proc_stat_fields(pid)

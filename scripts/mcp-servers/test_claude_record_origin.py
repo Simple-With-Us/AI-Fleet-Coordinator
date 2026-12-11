@@ -182,6 +182,25 @@ class ClaudeRecordOrigin(unittest.TestCase):
         path.symlink_to(self.record(CLAUDE_PID + 9, CLAUDE_SID, "777"))
         self.assertEqual(self.claims(), {})
 
+    def test_an_invalid_record_below_the_chat_stops_the_walk(self):
+        # transport -> nested process whose record fails -> Claude:  the walk never falls
+        # through to the outer chat's record.
+        self.parent = SHELL_PID
+        self.process(SHELL_PID, CLAUDE_PID, "900")
+        self.assertEqual(self.claims(), self.WANT)  # no record file:  passed
+        for over in (dict(procStart="901"), dict(pid=SHELL_PID + 1), dict(sessionId=7)):
+            with self.subTest(over=over):
+                self.record(SHELL_PID, over.pop("sessionId", SIBLING_SID), "900", **over)
+                self.assertEqual(self.claims(), {})
+        path = self.sessions / ("%d.json" % SHELL_PID)
+        path.write_text("{not json")
+        self.assertEqual(self.claims(), {})
+        path.unlink()
+        path.symlink_to(self.record(CLAUDE_PID + 9, CLAUDE_SID, "777"))
+        self.assertEqual(self.claims(), {})
+        path.unlink()
+        self.assertEqual(self.claims(), self.WANT)
+
     def test_a_writable_records_folder_holds(self):
         self.sessions.chmod(0o777)
         self.addCleanup(self.sessions.chmod, 0o700)

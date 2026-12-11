@@ -31,7 +31,7 @@ from simple_tools.tests import test_wake_router as TWR
 
 SID_A = TWR.SID_A
 
-PR = "Simple-With-Us/HogHunter#7"
+PR = "Fixture-Org/Fixture-Repo#7"
 HEAD = "0123456789abcdef0123456789abcdef01234567"
 ZC_SID = "sess_9999ffff-1111-2222-3333-444455556666"
 
@@ -42,7 +42,7 @@ def direct_wake(**over) -> WR.Wake:
         seat="CLAUDE",
         message_id=0,
         channel="review-alerts",
-        topic="Simple-With-Us/HogHunter#7: review ready",
+        topic="Fixture-Org/Fixture-Repo#7: review ready",
         required_session=SID_A,
         require_letter="AA",
         require_generation=1,
@@ -61,12 +61,12 @@ class Template(unittest.TestCase):
         # The template's gaps are the fleet's U+00A0-plus-space;  compare on plain spaces.
         self.assertEqual(
             text.replace(" ", " "),
-            "[review alert] Your pull request Simple-With-Us/HogHunter#7 has new review findings"
+            "[review alert] Your pull request Fixture-Org/Fixture-Repo#7 has new review findings"
             " at head %s (wake id ra-0123456789abcdef).  This alert is not in Zulip.  Read the"
             " pull request with your fleet relay tools before you act:  gr_wf_review_threads,"
-            " gr_wf_pr_comments_page and gr_wf_checks for Simple-With-Us/HogHunter pull 7.  Fix"
+            " gr_wf_pr_comments_page and gr_wf_checks for Fixture-Org/Fixture-Repo pull 7.  Fix"
             " or answer each finding, then check again for new ones.  "
-            "https://github.com/Simple-With-Us/HogHunter/pull/7" % HEAD,
+            "https://github.com/Fixture-Org/Fixture-Repo/pull/7" % HEAD,
         )
         # The topic (producer-written) never reaches the prompt.
         self.assertNotIn("review ready", text)
@@ -347,7 +347,7 @@ class RouterIntake(TWR.Http):
                 "AA",
                 "work",
                 generation=1,
-                bound_prs=[{"repo": "Simple-With-Us/HogHunter", "number": 7, "generation": 1}],
+                bound_prs=[{"repo": "Fixture-Org/Fixture-Repo", "number": 7, "generation": 1}],
             )
         ]
         router, port = self.setup_service()
@@ -367,7 +367,7 @@ class RouterIntake(TWR.Http):
                 "AA",
                 "work",
                 generation=1,
-                bound_prs=[{"repo": "Simple-With-Us/HogHunter", "number": 7, "generation": 1}],
+                bound_prs=[{"repo": "Fixture-Org/Fixture-Repo", "number": 7, "generation": 1}],
             )
         ]
         texts = []
@@ -401,7 +401,7 @@ class RouterIntake(TWR.Http):
                 "AA",
                 "work",
                 generation=1,
-                bound_prs=[{"repo": "Simple-With-Us/HogHunter", "number": 7, "generation": 1}],
+                bound_prs=[{"repo": "Fixture-Org/Fixture-Repo", "number": 7, "generation": 1}],
             )
         ]
         router, port = self.setup_service()
