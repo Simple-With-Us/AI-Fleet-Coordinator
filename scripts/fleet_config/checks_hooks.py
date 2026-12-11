@@ -37,6 +37,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 from typing import Any, NamedTuple
 
 from .checks import CheckContext, CheckError, build_result, expand_target
@@ -602,17 +603,48 @@ def _hook_id(hook: dict[str, Any], group_name: str | None) -> str:
     return ""
 
 
+def _past_env_prefix(command: str) -> list[str]:
+    """The tokens after an ``env NAME=VALUE`` prefix, so the hook behind it can be read.
+
+    A runtime that cannot hand the seat to the hook process writes the seat into the
+    command itself, so the command starts with ``env NAME=VALUE`` and the hook is the
+    first token after the prefix.  The grammar is in ``fleet_lanes.install_tools``
+    (``hook_command_executable``);  the two packages ship as separate copies, so it is
+    repeated here rather than imported, the way ``checks_instructions`` repeats the
+    marker grammar.  The command is split the way a shell splits it, so a value that
+    holds a space does not hide the hook behind it.
+    """
+    try:
+        argv = shlex.split(command)
+    except ValueError:
+        argv = command.split()
+    if not argv or os.path.basename(argv[0]) != "env":
+        return []
+    rest = argv[1:]
+    while rest:
+        head = rest[0]
+        if head.startswith("-") or "=" in head:
+            rest = rest[1:]
+            continue
+        break
+    return rest
+
+
 def command_id(command: str) -> str:
     """The id a command names, which is the file name of the script it runs.
 
     The first token that names a script wins, so an interpreter in front of a script
     does not hide the script's name:  ``python3 ~/.claude/hooks/secret-guard.py`` is the
-    hook ``secret-guard``.  A command that names no script is the file name of its own
-    first token, which is how the fleet's own hook commands read.
+    hook ``secret-guard``.  An ``env NAME=VALUE`` prefix does not hide it either, and
+    the hook is the first token after the prefix.  A command that names no script is the
+    file name of its own first token, which is how the fleet's own hook commands read.
     """
     tokens = command.split()
     if not tokens:
         return ""
+    past_env = _past_env_prefix(command)
+    if past_env:
+        tokens = past_env
     for token in tokens:
         base = os.path.basename(token.strip("\"'"))
         stem, extension = os.path.splitext(base)
