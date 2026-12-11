@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from typing import Any
@@ -73,13 +74,21 @@ IS_IDENTIFIER = {
     "INFISICAL_PROJECT_ID",
 }
 
-#: The one credential CI genuinely cannot bootstrap itself: the machine identity
-#: that unlocks the app's own Infisical project.  Candidate for a single org
-#: secret instead of one copy per repo.
-BOOTSTRAP_CREDENTIAL = {
+#: The retired machine-identity credentials.  Every secret access uses a scoped
+#: service token now (owner ruling 2026-12-11), so a repo that still holds one
+#: of these is holding a credential that must never be used.  They are reported
+#: so the owner can delete them, not so a repo can rely on them.
+RETIRED_MACHINE_IDENTITY = {
     "INFISICAL_UNIVERSAL_AUTH_CLIENT_ID",
     "INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET",
+    "INFISICAL_AUTOMATION_CLIENT_ID",
+    "INFISICAL_AUTOMATION_CLIENT_SECRET",
 }
+
+#: The credential CI genuinely cannot bootstrap itself: a scoped read-only
+#: service token for the repo's own Infisical project.  Each repo names its own
+#: token, so this is a shape rather than one name:  an INFISICAL_* token secret.
+SERVICE_TOKEN_SECRET_RE = re.compile(r"^INFISICAL(_[A-Z0-9]+)*_TOKEN$")
 
 
 def gh_json(path: str) -> tuple[int, Any]:
@@ -229,12 +238,20 @@ def build_report() -> JsonDict:
 
     missing_bootstrap = {
         name: sorted(
-            (set(BOOTSTRAP_CREDENTIAL) - set(inv["secrets"]))
-            - set(inv["variables"])
-        )
+            s for s in inv["secrets"]
+            if SERVICE_TOKEN_SECRET_RE.match(s)
+        ) or ["(no scoped service token secret)"]
         for name, inv in inventory.items()
     }
-    missing_bootstrap = {k: v for k, v in missing_bootstrap.items() if v}
+    missing_bootstrap = {
+        k: v for k, v in missing_bootstrap.items() if v == ["(no scoped service token secret)"]
+    }
+
+    retired_machine_identity = {
+        name: sorted(set(RETIRED_MACHINE_IDENTITY) & set(inv["secrets"]))
+        for name, inv in inventory.items()
+    }
+    retired_machine_identity = {k: v for k, v in retired_machine_identity.items() if v}
 
     drifting = {
         n: p for n, p in protection.items()
@@ -252,6 +269,7 @@ def build_report() -> JsonDict:
         "duplicated_secrets": duplicated_sorted,
         "misfiled_as_secret": misfiled,
         "missing_bootstrap_credential": missing_bootstrap,
+        "retired_machine_identity": retired_machine_identity,
         "drifting": drifting,
         "plan_blocked": plan_blocked,
     }
@@ -285,8 +303,8 @@ def print_report(rep: JsonDict) -> None:
             tag.append("NOT A CREDENTIAL -> variable")
         elif s in IS_IDENTIFIER:
             tag.append("identifier -> variable")
-        elif s in BOOTSTRAP_CREDENTIAL:
-            tag.append("bootstrap credential -> one org secret")
+        elif s in RETIRED_MACHINE_IDENTITY:
+            tag.append("retired machine identity -> delete;  use a scoped service token")
         suffix = f"   [{'; '.join(tag)}]" if tag else ""
         print(f"  {len(repos):>2}x  {s}{suffix}")
         print(f"        {', '.join(repos)}")

@@ -210,6 +210,54 @@ class GitRef:
         return got.stdout.decode("utf-8", "replace")
 
 
+class GitTree:
+    """Files of a repo at a ref, read with one `git archive` per repo.
+
+    `GitRef` runs one `git show` per file, which is thousands of subprocesses for
+    a repo of any size and makes a fleet-wide sweep unusable.  This reads the
+    whole tree in one call and serves the files from memory, so a sweep over
+    every repo costs one subprocess per repo.  The content is identical to what
+    `git show` returns for the same ref.
+    """
+
+    def __init__(self, repo: Path, ref: str) -> None:
+        self.repo, self.ref = repo, ref
+        self._files: dict[str, str] = {}
+        self._loaded = False
+
+    def paths(self) -> list[str]:
+        self._load()
+        return sorted(self._files)
+
+    def read(self, path: str) -> str | None:
+        self._load()
+        return self._files.get(path)
+
+    def _load(self) -> None:
+        if self._loaded:
+            return
+        self._loaded = True
+        out = _git(self.repo, "archive", "--format=tar", self.ref, check=False)
+        if out.returncode != 0:
+            return
+        try:
+            import io
+            import tarfile
+            with tarfile.open(fileobj=io.BytesIO(out.stdout), mode="r:") as tar:
+                for member in tar.getmembers():
+                    if not member.isfile() or member.size > MAX_BYTES:
+                        continue
+                    name = member.name
+                    if name.startswith("./"):
+                        name = name[2:]
+                    handle = tar.extractfile(member)
+                    if handle is None:
+                        continue
+                    self._files[name] = handle.read().decode("utf-8", "replace")
+        except (tarfile.TarError, OSError, ValueError):
+            self._files = {}
+
+
 def scan_source(source) -> list[Finding]:
     findings: list[Finding] = []
     for path in source.paths():

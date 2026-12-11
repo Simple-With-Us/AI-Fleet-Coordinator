@@ -785,6 +785,15 @@ jobs:
         python3 scripts/check-infisical-env.py
         python3 scripts/test_check_fleet_ops_project_id.py
         python3 scripts/check-fleet-ops-project-id.py
+    # Every secret access uses a scoped service token (owner ruling 2026-12-11):
+    # no machine identity, no universal auth, no client id and client secret.
+    # The lint fails on the shapes that authenticate with one;  `--fleet` runs it
+    # over every ~/Code repo on origin/main.
+    - name: Infisical machine-identity lint (service tokens only)
+      timeout-minutes: 10
+      run: |
+        python3 scripts/test_check_infisical_machine_identity.py
+        python3 scripts/check-infisical-machine-identity.py
     # fleet-telemetry-relay: transform mappings against recorded payloads,
     # secretscan redaction parity, Coolify env-name inventory, and a stubbed
     # configure-agents.sh (never talks to Infisical or writes under $HOME).
