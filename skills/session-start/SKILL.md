@@ -125,7 +125,7 @@ A new owner message **adds** work unless they explicitly cancel or replace the o
 - **Finish the task.**  Carry the work to merged, deployed and verified, including every review finding and the follow-up after the merge.  Stop only for a decision that is truly the owner's, say it in one sentence, and post it where he will see it.
 - **Watch your own CI.**  Watching your own PR's CI never needs the owner's OK:  leave one wait that ends by itself, then read the reviews, merge unless held, and verify.
 - **Fleet mode.**  Work in fleet mode (the `fleet-mode` skill, `docs/FLEET-MODE.md`):  the most economical model that does each task competently, workers given only what their task needs, and no turn cut short.
-- **Scratch and retire.**  Non-git artifacts that must outlive the session go in `~/apps/scratch/<seat>/<topic>/` (the same `apps` folder on the server volume), not in `/tmp` or a temp checkout;  where you work in lanes, retire the lane with `lane retire <slug>` after its PR merges (`closeout`).
+- **Scratch and retire.**  Non-git artifacts that must outlive the session go in `~/apps/scratch/<seat>/<topic>/` (the same `apps` folder on the server volume), not in `/tmp` or a temp checkout;  where you work in lanes, retire the lane with `lane retire -- <slug>` after its PR merges (`closeout`).
 
 ## 6. Do not
 
