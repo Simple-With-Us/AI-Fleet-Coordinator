@@ -12,6 +12,7 @@ Runs on pull_request events only;  on any other event it reports a skip and
 passes.  The diff compares the merge commit with its first parent, the exact
 base GitHub merged against, the same reading the mirror check uses.
 """
+
 import os
 import re
 import subprocess
@@ -30,13 +31,13 @@ SEAT_RE = re.compile(
 ALLOW_RES = [
     re.compile(pattern)
     for pattern in [
-        r"ZULIP_(ECHO|WISE|MA|JET)_",              # per-seat Zulip credentials
+        r"ZULIP_(ECHO|WISE|MA|JET)_",  # per-seat Zulip credentials
         r"(ECHO|WISE|MA|JET)_(ZULIP|LISTENER|WEBHOOK|ROUTINE|SMTP)_",
-        r"(MA|JET|WISE|ECHO)_ROUTINE_(URL|KEY)",   # per-seat routine wiring
-        r"\[seat\.",                                # [seat.ECHO] sections
+        r"(MA|JET|WISE|ECHO)_ROUTINE_(URL|KEY)",  # per-seat routine wiring
+        r"\[seat\.",  # [seat.ECHO] sections
         r"\bseat:(ECHO|WISE|MA|JET|CLAUDE|MM|AG)\b",
         r"\bclaimed:(ECHO|WISE|MA|JET|CLAUDE|MM|AG)\b",
-        r"\.bak\b",                                 # dated backups stay untouched
+        r"\.bak\b",  # dated backups stay untouched
     ]
 ]
 
@@ -72,7 +73,7 @@ def added_lines_from_diff(diff_text):
     current_path = None
     for raw in diff_text.splitlines():
         if raw.startswith("+++ b/"):
-            current_path = raw[len("+++ b/"):]
+            current_path = raw[len("+++ b/") :]
         elif raw.startswith("+") and not raw.startswith("+++"):
             if current_path is not None:
                 yield current_path, raw[1:]

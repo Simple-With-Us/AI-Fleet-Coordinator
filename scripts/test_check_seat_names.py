@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for scripts/check-seat-names.py (line scanning only;  the git
 plumbing is a thin shell exercised in CI)."""
+
 import importlib.util
 import pathlib
 import unittest
@@ -15,29 +16,21 @@ SPEC.loader.exec_module(LINT)
 
 class SeatNameScanTest(unittest.TestCase):
     def test_new_shared_service_name_is_a_violation(self):
-        violations = LINT.find_violations(
-            [("docker-compose.yml", "  echo-mail-relay:")]
-        )
+        violations = LINT.find_violations([("docker-compose.yml", "  echo-mail-relay:")])
         self.assertEqual(len(violations), 1)
         self.assertIn("echo", violations[0][2])
 
     def test_seat_named_volume_is_a_violation(self):
-        violations = LINT.find_violations(
-            [("docker-compose.yml", "      - wise-cache-data:/data")]
-        )
+        violations = LINT.find_violations([("docker-compose.yml", "      - wise-cache-data:/data")])
         self.assertEqual(len(violations), 1)
 
     def test_uppercase_short_names_only(self):
         # lowercase prose must not trip the short-name list
         self.assertEqual(
-            LINT.find_violations(
-                [("config.toml", '# comma, program and agenda stay prose')]
-            ),
+            LINT.find_violations([("config.toml", "# comma, program and agenda stay prose")]),
             [],
         )
-        violations = LINT.find_violations(
-            [("config.toml", 'default_seat = "MA"')]
-        )
+        violations = LINT.find_violations([("config.toml", 'default_seat = "MA"')])
         self.assertEqual(len(violations), 1)
         self.assertIn("ma", violations[0][2])
 
@@ -51,9 +44,7 @@ class SeatNameScanTest(unittest.TestCase):
 
     def test_per_seat_route_credentials_allowed(self):
         self.assertEqual(
-            LINT.find_violations(
-                [("config.toml", 'ECHO_LISTENER_HMAC_KEY = "env"')]
-            ),
+            LINT.find_violations([("config.toml", 'ECHO_LISTENER_HMAC_KEY = "env"')]),
             [],
         )
 
@@ -72,7 +63,12 @@ class SeatNameScanTest(unittest.TestCase):
     def test_routine_wiring_allowed(self):
         self.assertEqual(
             LINT.find_violations(
-                [("listener.toml", 'routine = { url_env = "MA_ROUTINE_URL", key_env = "MA_ROUTINE_KEY" }')]
+                [
+                    (
+                        "listener.toml",
+                        'routine = { url_env = "MA_ROUTINE_URL", key_env = "MA_ROUTINE_KEY" }',
+                    )
+                ]
             ),
             [],
         )
