@@ -60,7 +60,7 @@ STORED = {
 def metadata(**overrides):
     meta = {
         "id": "token-id",
-        "name": "echo-mail-relay-ro",
+        "name": "wake-mail-relay-ro",
         "workspace": PROJECT,
         "scopes": [{"environment": "prod", "secretPath": "/"}],
         "permissions": ["read"],

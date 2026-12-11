@@ -16,9 +16,9 @@ human posts.  The Eavesdropper's native event listener sees every message.  Seat
 1. The Eavesdropper wakes a seat through its existing `wake = "http"` routine, with `payload =
    "zulip-webhook"` and `auth = "body-token"`.  These two settings do not exist on main until the
    Operator payload PR (#2668) merges; a seat configured with them before that stays capture-only.  The
-   routine POSTs the body Zulip's own outgoing webhook sends to the Echo mail relay at
-   `https://<relay host>/zulip/wise` or `/zulip/echo` (the relay in branch `instinct/echo-mail-relay`,
-   `scripts/echo-mail-relay/relay.py`; this is not the Eavesdropper's own `/zulip/outgoing/<SEAT>`
+   routine POSTs the body Zulip's own outgoing webhook sends to the Wake mail relay at
+   `https://<relay host>/zulip/wise` or `/zulip/echo` (the relay in branch `instinct/wake-mail-relay`,
+   `scripts/wake-mail-relay/relay.py`; this is not the Eavesdropper's own `/zulip/outgoing/<SEAT>`
    receiver, which has no email path):
    `{token, bot_email, trigger, message{id, sender_id, sender_email, sender_full_name, type, stream_id,
    display_recipient, subject, content, timestamp}}`.  `trigger` is `direct_message` for a DM, else

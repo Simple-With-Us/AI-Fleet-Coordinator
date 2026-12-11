@@ -1280,7 +1280,7 @@ def zulip_webhook_body(
     max_content: int | None = None,
 ) -> dict[str, Any]:
     """The body Zulip's own outgoing-webhook bot sends, for a seat whose receiver speaks that shape
-    (the Echo mail relay's /zulip/<seat> route).  The Operator saw the real message, so it forwards the
+    (the Wake mail relay's /zulip/<seat> route).  The Operator saw the real message, so it forwards the
     event Zulip would not (Zulip sends no outgoing webhook for a bot-authored message).  `trigger` is
     `direct_message` for a DM and `mention` for everything else.  Built from the seat-inbox row; the
     token is the seat's webhook service token and goes only in this body."""
