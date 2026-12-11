@@ -1,4 +1,4 @@
-import { assertDocumentBodyLength, assertPublicInputs, DOCUMENT_BODY_FENCE } from "./linear-public-inputs.js";
+import { assertDocumentBodyLength, assertDocumentStamp, assertPublicInputs, DOCUMENT_BODY_FENCE, DOCUMENT_STAMP_FENCE } from "./linear-public-inputs.js";
 import { parse, Kind } from 'graphql';
 import { ToolError, scanSecret } from './contract.js';
 import { apiQuery, apiMutation } from './linear-api.js';
@@ -159,13 +159,15 @@ async function liveDocumentStamp(tools, id) {
 // command keeps its behaviour.
 async function guardDocumentBody(tools, entry, args) {
   const command = entry.variants ? (args.id !== undefined ? entry.variants.update : entry.variants.create) : entry;
-  if (!command.localArgs || !Object.hasOwn(command.localArgs, DOCUMENT_BODY_FENCE)) return;
+  const localArgs = command.localArgs || {};
+  if (!Object.hasOwn(localArgs, DOCUMENT_BODY_FENCE) && !Object.hasOwn(localArgs, DOCUMENT_STAMP_FENCE)) return;
   const body = args.input && typeof args.input === "object" ? args.input.content : undefined;
   if (typeof body !== "string") return;
   if (typeof args.id !== "string" || !args.id) {
     throw new ToolError("invalid_argument", "A document update needs a document id.");
   }
   const live = await liveDocumentBody(tools, args.id);
+  assertDocumentStamp({ liveStamp: live.updatedAt, fence: args[DOCUMENT_STAMP_FENCE] });
   assertDocumentBodyLength({ bodyLength: outgoingBodyLength(tools, body), liveLength: live.length, fence: args[DOCUMENT_BODY_FENCE] });
   // Linear's public documentUpdate takes no version precondition, so the write
   // cannot be made atomic with the read.  The closest guard the public API
