@@ -1576,7 +1576,10 @@ fi
 
 if [ "$down" -eq 0 ]; then
   # Quiet when healthy - one heartbeat line an hour at most.
-  last="$(tail -n 1 "$LOG" 2>/dev/null || true)"
+  # The orphan report is logged before this point, so the dedupe reads the
+  # last line that is NOT an orphan line:  an orphan report must never cost
+  # the watch its hourly heartbeat (Kody, PR #2985).
+  last="$(tail -n 5000 "$LOG" 2>/dev/null | grep -v '  orphan ' | tail -n 1 || true)"
   case "$last" in
     *"OK    all expected jobs online"*)
       last_hour="${last:0:13}"

@@ -57,6 +57,7 @@ run_block() {
 }
 
 lines() { wc -l <"$LOG" | tr -d ' '; }
+lines_of() { wc -l <"$1" | tr -d ' '; }
 
 SUMMARY="orphan summary roots=3 confirmed=1 skipped=2 state=changed"
 
@@ -86,6 +87,43 @@ run_block "orphan summary roots=4 confirmed=2 skipped=2 state=changed" "2026-12-
 # 6. Back to no roots: silence again, and the state file is left alone.
 run_block "orphan summary roots=0 confirmed=0 skipped=0 state=clean" "2026-12-11 12:00:00"
 [ "$(lines)" = "0" ] || fail "no roots wrote $(lines) line(s) to the log"
+
+# --- the heartbeat dedupe must ignore the orphan lines -----------------
+# The orphan report is logged before the heartbeat check, so a plain
+# `tail -n 1` would see an orphan line as the log's last line and the
+# hourly heartbeat would be written on every pass.  The dedupe reads the
+# last line that is not an orphan line.
+HB="${tmp}/heartbeat.sh"
+awk 'f||/^if \[ "\$down" -eq 0 \]; then$/{f=1;print}' "$WATCH" >"$HB"
+if ! grep -q 'all expected jobs online' "$HB"; then
+  echo "FAIL  could not extract the heartbeat block from ${WATCH}" >&2
+  exit 1
+fi
+
+run_heartbeat() {
+  stamp="$1"
+  cat >"${tmp}/hb-run.sh" <<EOS
+down=0
+LOG="${tmp}/hb.log"
+STAMP="$stamp"
+log() { echo "\$STAMP  \$*" >>"\$LOG"; }
+EOS
+  cat "$HB" >>"${tmp}/hb-run.sh"
+  bash "${tmp}/hb-run.sh" >/dev/null 2>&1
+}
+
+# The log holds this hour's heartbeat and then an orphan report.
+printf '%s\n' \
+  "2026-12-11 11:00:00  OK    all expected jobs online" \
+  "2026-12-11 11:30:00  orphan summary roots=3 confirmed=3 skipped=0 busy=0 confirming=0 launchd-owned=0 launchd-unreadable=0 launchd=ok ps=ok lsof=ok budget=ok" \
+  >"${tmp}/hb.log"
+before="$(lines_of "${tmp}/hb.log")"
+run_heartbeat "2026-12-11 11:31:00"
+[ "$(lines_of "${tmp}/hb.log")" = "$before" ] || fail "an orphan line cost the watch its hourly heartbeat"
+
+# A later hour writes a fresh heartbeat even with an orphan line above it.
+run_heartbeat "2026-12-11 12:00:00"
+[ "$(lines_of "${tmp}/hb.log")" = "$((before + 1))" ] || fail "a new hour wrote no heartbeat line"
 
 if [ "$failures" -gt 0 ]; then
   echo "FAIL ${failures} assertion(s)" >&2

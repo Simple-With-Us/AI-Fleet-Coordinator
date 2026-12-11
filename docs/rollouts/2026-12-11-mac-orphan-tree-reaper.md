@@ -51,20 +51,15 @@ Test hooks: `bash ~/apps/mac-process-watch.sh --orphan-report` (the population, 
 
 The scheduled path uses `--orphan-watch`: the pass runs every two minutes, so it logs the summary and the verdicts and leaves the per-root lines to the dump.  The rule computes the same population either way.
 
-### The report is rate limited
+### The report must not cost the watch its hourly heartbeat
 
-The scheduled pass wrote the orphan report on every pass, and the summary line was always the last line of the log.  The hourly heartbeat dedupe reads that last line, so a healthy pass stopped matching its own heartbeat and every pass appended another line.  The report is now written only when it says something, and only when it changed: a summary with no roots is silence, and an unchanged summary is written at most once an hour.  The dedupe sees its own line again, and the log grows by a line an hour instead of a line a pass.  The rule under test is extracted from the script itself, so the test cannot drift from the code it checks, and it fails against the earlier code that wrote every pass.
+The scheduled pass wrote the orphan report on every pass, and the summary line was always the last line of the log.  The hourly heartbeat dedupe reads that last line, so a healthy pass stopped matching its own heartbeat and every pass appended another line.  Two changes fix that, and the finding named both.
 
-Touched:
+The report is now written only when it says something and only when it changed: a summary with no roots is silence, and an unchanged summary is written at most once an hour.  The state file `mac-process-watch.state.orphan` carries the last summary and the hour it was written in.
 
-- Tracked: `scripts/mac-process-watch.sh`
-- Tracked: `scripts/test_mac_process_watch_orphan.py` (new)
-- Tracked: `scripts/test-mac-process-watch-orphan-log.sh` (new, the report's rate limit)
-- Tracked: `scripts/test-mac-process-watch-botfleet.sh`, `scripts/test-mac-process-watch-http.sh` (the stub `launchctl` now answers `list`, and the whole-watch runs point the rule at a lane root that cannot exist, so a test can never report a real process)
-- Tracked: `.github/workflows/ci.yml` (the new test runs in CI)
-- This rollout note
-- Live: `~/apps/mac-process-watch.sh`
-- Live: `~/apps/MAC-LOCAL-PROCESSES.md` (the private inventory row)
+The heartbeat dedupe reads the last line that is not an orphan line, so no orphan report can cost the watch its hourly heartbeat, however much the report says.
+
+`scripts/test-mac-process-watch-orphan-log.sh` covers both halves.  It extracts the logging block from the script itself, so it cannot drift from the code it checks, and it fails against the earlier code that wrote every pass and against the earlier dedupe that read the plain tail.  It runs in CI next to the orphan suite, because a test nothing runs is decoration.
 
 ## Decisions & Trade-offs
 
