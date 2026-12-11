@@ -26,20 +26,25 @@ SEAT_RE = re.compile(
     r"\b(?i:echo|wise|jet|claude|minimax|muse|grok)\b|\b(MA|ROB|MM|AG)\b",
 )
 
-# Per-seat patterns that are correct by design.  An added line matching any of
-# these is never a violation.
+# Per-seat patterns that are correct by design.  Each pattern exempts only
+# its own span:  the span is cut out of the line and the rest of the line is
+# still scanned, so an allowlisted token cannot hide an unrelated seat-named
+# resource on the same line.
 ALLOW_RES = [
     re.compile(pattern)
     for pattern in [
         r"ZULIP_(ECHO|WISE|MA|JET)_",  # per-seat Zulip credentials
         r"(ECHO|WISE|MA|JET)_(ZULIP|LISTENER|WEBHOOK|ROUTINE|SMTP)_",
         r"(MA|JET|WISE|ECHO)_ROUTINE_(URL|KEY)",  # per-seat routine wiring
-        r"\[seat\.",  # [seat.ECHO] sections
+        r"\[seat\.[^\]]*\]",  # [seat.ECHO] sections
         r"\bseat:(ECHO|WISE|MA|JET|CLAUDE|MM|AG)\b",
         r"\bclaimed:(ECHO|WISE|MA|JET|CLAUDE|MM|AG)\b",
-        r"\.bak\b",  # dated backups stay untouched
     ]
 ]
+
+# Dated backups stay untouched:  a backup line is exempt as a whole, because
+# the backup's name legitimately carries the names it was taken from.
+ALLOW_BAK = re.compile(r"\.bak\b")
 
 PATHSPECS = [
     ".github/workflows/*.yml",
@@ -54,9 +59,14 @@ PATHSPECS = [
 
 def seat_names_in(line):
     """Return the seat names an added line introduces, honouring the allowlist."""
-    if any(allow.search(line) for allow in ALLOW_RES):
+    if ALLOW_BAK.search(line):
         return []
-    return sorted({m.group(0).lower() for m in SEAT_RE.finditer(line)})
+    remaining = line
+    for allow in ALLOW_RES:
+        # Cut each allowlisted span out (a space, so the neighbours of the cut
+        # can never fuse into a new token) and scan what is left.
+        remaining = allow.sub(" ", remaining)
+    return sorted({m.group(0).lower() for m in SEAT_RE.finditer(remaining)})
 
 
 def find_violations(added_lines):
