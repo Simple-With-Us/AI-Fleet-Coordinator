@@ -13,6 +13,7 @@ passes.  The diff compares the merge commit with its first parent, the exact
 base GitHub merged against, the same reading the mirror check uses.
 """
 
+import hashlib
 import os
 import re
 import subprocess
@@ -22,8 +23,7 @@ import sys
 # common ones (MA, ROB, MM, AG) must be uppercase to keep prose ("comma",
 # "program") from tripping the gate.
 SEAT_RE = re.compile(
-    r"\b(echo|wise|jet|claude|minimax|muse|grok)\b|\b(MA|ROB|MM|AG)\b",
-    re.IGNORECASE,
+    r"\b(?i:echo|wise|jet|claude|minimax|muse|grok)\b|\b(MA|ROB|MM|AG)\b",
 )
 
 # Per-seat patterns that are correct by design.  An added line matching any of
@@ -80,12 +80,16 @@ def added_lines_from_diff(diff_text):
 
 
 def pr_diff():
-    proc = subprocess.run(
+    try:
+        proc = subprocess.run(
         ["git", "diff", "--unified=0", "HEAD^1", "HEAD", "--"] + PATHSPECS,
         check=False,
         capture_output=True,
         text=True,
+        timeout=30,
     )
+    except subprocess.TimeoutExpired:
+        sys.exit("seat-name lint: git diff timed out after 30s")
     if proc.returncode != 0:
         sys.stderr.write(proc.stderr)
         sys.exit("seat-name lint: could not diff HEAD^1..HEAD")
@@ -102,7 +106,9 @@ def main():
         return 0
     print("seat-name lint: shared infra must not carry a seat's name (modify-all rule):")
     for path, text, names in violations:
-        print("  %s: +%s  [seats: %s]" % (path, text.strip()[:120], ", ".join(names)))
+        digest = hashlib.sha256(text.encode()).hexdigest()[:10]
+        print("  %s  [seats: %s, line sha256-10: %s]" % (path, ", ".join(names), digest))
+    print("  (added-line content withheld so CI logs cannot carry secret values)")
     print(
         "Rename the resource without the seat name, or extend the allowlist in "
         "scripts/check-seat-names.py when the line is per-seat by design "
