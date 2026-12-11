@@ -27,8 +27,10 @@ from fleet_agent_config.reconcile import (
     _default_hooks,
     _default_recall,
     _env_for,
+    check_hooks,
     reconcile,
 )
+from fleet_lanes import install_tools as tools
 
 _SCRIPTS = Path(__file__).resolve().parents[2]
 
@@ -63,6 +65,65 @@ class TempHome(unittest.TestCase):
         ]
         self.assertEqual(len(matches), 1, (surface, name, result.findings))
         return matches[0].status
+
+
+class SymlinkedAppsRootTests(TempHome):
+    """A host whose `~/apps` is a symlink into the volume (AFC-985).
+
+    The sanctioned server layout keeps the home's `apps` folder as a symlink,
+    so one directory had two spellings.  The mover names the volume and the
+    doctor does not, so the writer and the checker disagreed about the hook
+    command and no apply could settle the row.  Both now resolve the root
+    through its real path.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.volume = Path(self._tmp.name) / "volume"
+        self.apps = self.volume / "apps"
+        self.apps.mkdir(parents=True)
+        (self.home / "apps").symlink_to(self.apps)
+        for name in (".claude", ".codex", ".grok", ".gemini", ".cursor", ".zcode"):
+            (self.home / name).mkdir()
+
+    def test_the_mover_and_the_doctor_render_the_same_hook_command(self) -> None:
+        """The writer half names the volume; the doctor half does not."""
+        mover = {"FLEET_APPS_ROOT": str(self.apps)}
+        doctor = {"FLEET_SERVER_VOLUME": str(self.volume)}
+
+        mover_paths = tools.host_paths(str(self.home), env=mover)
+        doctor_paths = tools.host_paths(str(self.home), env=doctor)
+
+        self.assertEqual(mover_paths.apps_dir, doctor_paths.apps_dir)
+        self.assertEqual(
+            tools.fleet_hook_command(mover_paths, "claude"),
+            tools.fleet_hook_command(doctor_paths, "claude"),
+        )
+
+    def test_the_reader_resolves_the_same_root_under_both_environments(self) -> None:
+        """The reader that the doctor uses agrees with the writer."""
+        mover = {"FLEET_APPS_ROOT": str(self.apps)}
+        doctor = {"FLEET_SERVER_VOLUME": str(self.volume)}
+
+        self.assertEqual(
+            tools.host_apps_root(str(self.home), env=mover),
+            tools.host_apps_root(str(self.home), env=doctor),
+        )
+        self.assertEqual(
+            tools.host_apps_root(str(self.home), env=doctor),
+            os.path.realpath(str(self.apps)),
+        )
+
+    def test_the_two_environments_produce_the_same_findings(self) -> None:
+        """The doctor's check and the mover's reconcile agree row for row."""
+        mover = {"FLEET_APPS_ROOT": str(self.apps)}
+        doctor = {"FLEET_SERVER_VOLUME": str(self.volume)}
+
+        mover_rows = [(f.surface, f.name, f.status, f.detail) for f in check_hooks(str(self.home), mover)]
+        doctor_rows = [(f.surface, f.name, f.status, f.detail) for f in check_hooks(str(self.home), doctor)]
+
+        self.assertEqual(mover_rows, doctor_rows)
+        self.assertTrue(mover_rows, "the check produced no rows to compare")
 
 
 class CheckOnlyTests(TempHome):
