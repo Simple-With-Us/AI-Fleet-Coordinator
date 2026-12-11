@@ -22,7 +22,7 @@ error: failed to fetch credentials from keyring because [err=something went wron
 
 `security find-generic-password` answers exit 36 (`errSecInteractionNotAllowed`) in a non-interactive context.
 
-The rule is that a headless job carries its own scoped, read-only Infisical service token and passes it in `INFISICAL_TOKEN`, and the reader it uses is the shared REST client, so the keychain is never touched and the CLI session is never used.  A headless job that cannot get its own token fails closed with a message that names the missing variable and the supported way to provide it; the message must not point a human at the Infisical CLI, because that is the nag this rule exists to stop.
+The rule is that a headless job carries its own scoped, read-only Infisical service token and passes it in `INFISICAL_TOKEN`, and the reader it uses is the shared REST client, so the keychain is never touched and the CLI session is never used.  The approved source is the scoped read: a credential that merely happens to be in the job's environment is a fallback, used only when the scoped read returns nothing, because an unapproved transport copy must never override the approved value.  A headless job that cannot get its own token fails closed with a message that names the missing variable and the supported way to provide it; the message must not point a human at the Infisical CLI, because that is the nag this rule exists to stop.
 
 One tracked example: the Socratic-Trade provider knob sync, `Simple-With-Us/Socratic-Trade` `scripts/sync-provider-knobs.sh` and `scripts/com.jay.provider-knob-sync.plist`.  Its private inventory row lives on the Mac only, with the Mac's own inventory file and the Apple Note.
 
