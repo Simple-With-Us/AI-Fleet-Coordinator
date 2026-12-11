@@ -15,7 +15,7 @@ The same text is in `TEMPLATE-AGENTS.md`, which the other fleet repos copy.
 
 ## Writing, Time, Lanes And Sessions (owner — ALL agents, ALL platforms)
 
-- **Sentence gap.**  Between sentences, write a real U+00A0 plus one normal space on every surface, files and Apple Notes included, never two plain spaces.  The one exception is a chat reply in the Claude Code Code tab, the MiniMax Code pane, the Z Code pane or the Antigravity chat pane, which uses the `&nbsp;` entity plus a space.  Code, IDs, URLs and config take no gap.  The `sentence-gap` skill has the mechanism.
+- **Sentence gap.**  Between sentences, write a real U+00A0 plus one normal space on every surface, files and Apple Notes included, never two plain spaces.  The one exception is a chat reply in the Claude Code Code tab, every MiniMax Code chat pane, the Z Code pane or the Antigravity chat pane, which uses the `&nbsp;` entity plus a space.  Code, IDs, URLs and config take no gap.  The `sentence-gap` skill has the mechanism.
 - **Time.**  Owner-facing times are America/Chicago, 12-hour with `AM` or `PM`, with no zone label and no UTC beside them.  Convert log, CI and API times before writing them.
 - **Title Case** for titles, headings and buttons.
 - **Never "FLEET"** as an acronym or a recipient; write `OPS` (Jay, Zulip #Policy message 639328988, November 10, 2026).

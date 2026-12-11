@@ -1,6 +1,6 @@
 ---
 name: owner-copy
-description: Fleet human-facing prose — the sentence gap (a real U+00A0 plus a space on every surface, with one exception, chat replies in the Claude Code Code tab and the MiniMax Code, Z Code and Antigravity chat panes, which take the &nbsp; entity plus a space), Light theme default, Title Case headings, no agent names in App Store/TestFlight notes, 12-hour AM/PM, no timezone abbreviation.  Use when writing UI strings, ASC listing fields, PR/commit/chat/Notes prose, release notes, or any paragraph a human will read.  Also when changing theme defaults or taking screenshots.
+description: Fleet human-facing prose — the sentence gap (a real U+00A0 plus a space on every surface, with one exception, chat replies in the Claude Code Code tab, every MiniMax Code chat pane, Z Code and Antigravity chat panes, which take the &nbsp; entity plus a space), Light theme default, Title Case headings, no agent names in App Store/TestFlight notes, 12-hour AM/PM, no timezone abbreviation.  Use when writing UI strings, ASC listing fields, PR/commit/chat/Notes prose, release notes, or any paragraph a human will read.  Also when changing theme defaults or taking screenshots.
 ---
 
 # Owner-facing copy (CODEX)
@@ -15,7 +15,7 @@ Canonical detail: `FLEET-UI-COPY.md` at the root of the AI-Fleet-Coordinator rep
 Full protocol (always follow, do not weaken):  the `sentence-gap` skill.
 
 - Between sentences on every surface (chat replies, Zulip, GitHub, Linear, commits, repo docs, skills, Apple Notes, UI copy):  a real U+00A0 plus a normal space after each `.`, `!` and `?`, generated in the shell rather than typed.  Never two plain ASCII spaces, and no gap at the end of a line.
-- The one exception:  chat replies in the Claude Code Code tab, the MiniMax Code chat pane, the Z Code chat pane and the Antigravity chat pane take the `&nbsp;` entity plus a normal space, outside code spans.  The entity is never the form anywhere else.
+- The one exception:  chat replies in the Claude Code Code tab, every MiniMax Code chat pane, the Z Code chat pane and the Antigravity chat pane take the `&nbsp;` entity plus a normal space, outside code spans.  The entity is never the form anywhere else.
 - Every message to Jay needs the gap, a one-line progress note included;  read the reply back before sending it.  Code, identifiers, log lines and machine-readable config never get a U+00A0.
 - In source:  Swift `"\u{00A0} "`, JS/TS strings `"\u00A0 "`, JSX text `{'\u00A0'}` plus a space or `&#160;`, HTML markup `&#160;`, or a shared `SENTENCE_GAP` constant.  Do not "fix" `Congress.Trade`, `Socratic.Trade`, URLs, emails, `U.S.`, `e.g.` or `v1.2.3`.
 

@@ -198,7 +198,7 @@ _ERROR_RETRY_AFTER_RE = re.compile(
 # text message literally, so two ASCII spaces already show as a wide gap there,
 # and the owner asked for exactly that on Oct 19, 2026: "No nbsp here please
 # just 2 spaces".  A real U+00A0 is the mechanism for Markdown panes that
-# collapse spaces (the MiniMax Code pane, GitHub, Zulip), not for Lark.
+# collapse spaces (every MiniMax Code chat pane, GitHub, Zulip), not for Lark.
 SENTENCE_GAP = "  "
 # A Lark plain-text message is rendered literally, so two ASCII spaces already
 # show as a wide gap there, and the owner asked for exactly that on Oct 19,
