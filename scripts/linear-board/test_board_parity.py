@@ -778,7 +778,9 @@ class DocumentFenceTests(ParityCliTest):
     body with a shorter one is refused before the mutation is sent, unless the caller confirms the
     live length with the fence argument."""
 
-    LIVE = "The live body of the shared document.\u00a0 It has two sentences, so its length is fixed."
+    LIVE = (
+        "The live body of the shared document.\u00a0 It has two sentences, so its length is fixed."
+    )
 
     def setUp(self):
         super().setUp()
