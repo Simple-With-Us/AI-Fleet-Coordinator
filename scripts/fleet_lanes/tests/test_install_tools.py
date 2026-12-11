@@ -547,10 +547,13 @@ class PathsTests(unittest.TestCase):
     def test_the_host_apps_root_follows_the_home_when_it_has_one(self) -> None:
         """A host that keeps its apps folder in the home keeps it there."""
         with tempfile.TemporaryDirectory() as home:
-            os.mkdir(os.path.join(home, "apps"))
+            apps = os.path.join(home, "apps")
+            os.mkdir(apps)
             p = T.host_paths(home, env={})
-            self.assertEqual(p.apps_dir, os.path.join(home, "apps"))
-            self.assertEqual(p.stable, os.path.join(home, "apps", "lane-tools"))
+            # The real path, because the resolution follows symlinks and a
+            # temporary directory on macOS sits under /var -> /private/var.
+            self.assertEqual(p.apps_dir, os.path.realpath(apps))
+            self.assertEqual(p.stable, os.path.join(os.path.realpath(apps), "lane-tools"))
 
     def test_the_host_apps_root_falls_back_to_the_volume_the_host_names(self) -> None:
         """A server host keeps the apps folder on a volume and links no ~/apps into the home.
@@ -566,6 +569,39 @@ class PathsTests(unittest.TestCase):
                 p = T.host_paths(home, env={"FLEET_SERVER_VOLUME": volume})
                 self.assertEqual(p.apps_dir, apps)
                 self.assertEqual(p.stable, os.path.join(apps, "lane-tools"))
+
+    def test_a_symlinked_home_apps_root_resolves_to_its_real_path(self) -> None:
+        """The sanctioned server layout keeps `~/apps` a symlink into the volume.
+
+        The writer and the checker must then agree about one directory, so the root
+        resolves through its real path.  Without this the writer spells the root
+        `/home/jay/apps` while the mover, which names the volume, spells it
+        `/mnt/fleet-extra/apps`, and no apply can settle the row.  See AFC-985.
+        """
+        with tempfile.TemporaryDirectory() as home:
+            with tempfile.TemporaryDirectory() as volume:
+                apps = os.path.join(volume, "apps")
+                os.makedirs(apps)
+                os.symlink(apps, os.path.join(home, "apps"))
+
+                # The copy under the home is a symlink, so it is there, and it wins.
+                without_env = T.host_paths(home, env={})
+                self.assertEqual(without_env.apps_dir, os.path.realpath(apps))
+                self.assertEqual(without_env.stable,
+                                 os.path.join(os.path.realpath(apps), "lane-tools"))
+
+                # A configured root naming the same directory resolves to the same path.
+                with_env = T.host_paths(home, env={"FLEET_APPS_ROOT": apps})
+                self.assertEqual(with_env.apps_dir, without_env.apps_dir)
+
+    def test_a_real_home_apps_root_is_unchanged_by_the_resolution(self) -> None:
+        """On the Mac, where `~/apps` is a real directory, the resolution is a no-op."""
+        with tempfile.TemporaryDirectory() as home:
+            apps = os.path.join(home, "apps")
+            os.mkdir(apps)
+            p = T.host_paths(home, env={})
+            # The same directory:  a real folder is not moved by the resolution.
+            self.assertTrue(os.path.samefile(p.apps_dir, apps))
 
     def test_a_host_that_names_no_volume_keeps_the_copy_under_the_home(self) -> None:
         """Without a named volume there is no volume, so the home copy is the only folder."""
