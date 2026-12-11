@@ -2836,27 +2836,38 @@ class Router:
                 "at": self.clock(),
             }
             with self._cond:
-                self._topics.pop(key, None)
-                self._topics[key] = binding
-                # The oldest binding goes first when the table is full, and the age is the one
-                # the binding carries:  the file is written with its keys sorted, so the order
-                # on disk is not the order the topics were bound in.
-                while len(self._topics) > TOPIC_BINDINGS_MAX:
-                    oldest = min(
-                        self._topics,
-                        key=lambda name: float(self._topics[name].get("at") or 0.0),
-                    )
-                    self._topics.pop(oldest, None)
-                try:
-                    atomic_write(self._topic_bindings_file(), dict(self._topics))
-                except OSError as exc:
-                    self._log(
-                        "topic-binding-write-failed-%s" % type(exc).__name__, target.session_id
-                    )
+                current = self._topics.get(key)
+                if current is not existing and isinstance(current, dict):
+                    # Another pick claimed this topic while this one was deciding (the
+                    # liveness read happens outside the lock, so the decision can be
+                    # stale), and the first claim stands:  this pick writes nothing.  The
+                    # claim is taken as it stands, with no liveness read of its own here:
+                    # if that chat is gone, the next wake's claim reads it again and the
+                    # topic binds then.
+                    claimed = True
+                else:
+                    self._topics.pop(key, None)
+                    self._topics[key] = binding
+                    # The oldest binding goes first when the table is full, and the age is the one
+                    # the binding carries:  the file is written with its keys sorted, so the order
+                    # on disk is not the order the topics were bound in.
+                    while len(self._topics) > TOPIC_BINDINGS_MAX:
+                        oldest = min(
+                            self._topics,
+                            key=lambda name: float(self._topics[name].get("at") or 0.0),
+                        )
+                        self._topics.pop(oldest, None)
+                    try:
+                        atomic_write(self._topic_bindings_file(), dict(self._topics))
+                    except OSError as exc:
+                        self._log(
+                            "topic-binding-write-failed-%s" % type(exc).__name__, target.session_id
+                        )
             # Only a binding that was written releases the wakes this topic holds.  A pick that
             # left the first binding standing says nothing new about the topic, so it must not
             # restart the wait of a wake that is still held there.
-            self._release_topic(key)
+            if not claimed:
+                self._release_topic(key)
 
     def _binding_live(self, binding: Mapping[str, Any]) -> bool:
         """Whether the chat a topic is bound to is still there.
