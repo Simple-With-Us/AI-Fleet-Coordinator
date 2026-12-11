@@ -84,7 +84,7 @@ Do not SIGKILL `com.jay.claude-remote-control`.
 Once the PR is merged (or closed on purpose) and nothing is left in the lane, remove it from OUTSIDE the lane, so your own shell does not count as a process using it:
 
 ```bash
-cd ~ && lane retire <slug>    # or the lane's path; --repo <app> if the slug is in two repos
+cd ~ && lane retire -- <slug>    # or the lane's path; if the slug is in two repos: lane retire --repo=<app> -- <slug>
 lane prune                    # a table of all your lanes; add --apply to remove the removable ones
 ```
 
