@@ -4722,6 +4722,121 @@ def build_named_operation(entry: dict, args: dict) -> tuple[str, dict]:
     return doc, variables
 
 
+# ----------------------------------------------------------------- the document body fence (linear-named.js)
+#
+# A document update replaces the whole body, so a body shorter than the live body truncates the
+# document silently.\u00a0 The hosted server reads the live body before the write, compares the body
+# it will send with the live one and refuses an empty body and an unconfirmed shrink with a named
+# error.\u00a0 The same guard runs here, on the direct route, before the mutation is sent.\u00a0 The
+# fence argument is wrapper-local:  it is read here, compared with the live length and never sent
+# on, so it never becomes a GraphQL variable.
+
+DOCUMENT_BODY_FENCE = "expected_body_length"
+
+Q_DOCUMENT_BODY = """query SimpleToolsDocumentBody($id: String!) {
+  document(id: $id) { content updatedAt }
+}"""
+
+Q_DOCUMENT_STAMP = """query SimpleToolsDocumentStamp($id: String!) {
+  document(id: $id) { updatedAt }
+}"""
+
+
+def document_body_text(text: str, known: str) -> str:
+    """The body as this CLI measures it:  the known credential scrubbed out, and a body the secret
+    scanner still flags counted as one redacted block.\u00a0 The read path reports this text's length
+    as content_total and the fence compares the same length, so the number a caller read is the
+    number the fence asks for."""
+    scrubbed = text.replace(known, "[redacted]") if known else text
+    if _remote_scan_arguments(_remote_scanner(), {"content": scrubbed}, "") is not None:
+        return "[redacted secret]"
+    return scrubbed
+
+
+def document_fence_applies(entry: dict, args: dict) -> bool:
+    """True when the selected command is a document update that declares the body fence.\u00a0 The
+    fence rides on the command declaration, so every other command keeps its behaviour, and a
+    document create has no live body to shrink."""
+    variants = entry.get("variants")
+    if variants:
+        if "id" not in args:
+            return False
+        command = variants["update"]
+    else:
+        command = entry
+    if command.get("root") != "documentUpdate":
+        return False
+    props = (entry.get("input_schema") or {}).get("properties") or {}
+    return DOCUMENT_BODY_FENCE in props
+
+
+def guard_document_body(L: "Linear", entry: dict, args: dict) -> None:
+    """The hosted guardDocumentBody:  read the live body and its stamp, compare the body this CLI
+    will send with the live one, and refuse an empty body, an unconfirmed shrink, a fence that does
+    not match and a document that changed in between.\u00a0 The mutation is sent only when the check
+    passes, and the fence argument never reaches Linear."""
+    if not document_fence_applies(entry, args):
+        return
+    body = args.get("input") if isinstance(args.get("input"), dict) else None
+    body = body.get("content") if body is not None else None
+    if not isinstance(body, str):
+        return  # a document update without a body cannot shorten the document
+    doc_id = args.get("id")
+    if not isinstance(doc_id, str) or not doc_id:
+        die("invalid_argument:  a document update needs a document id.", EXIT_USAGE)
+    live = L.call(Q_DOCUMENT_BODY, {"id": doc_id}).get("document") or {}
+    if not isinstance(live.get("content"), str):
+        die(
+            "not_found:  the document has no readable body, so its length cannot be checked.",
+            EXIT_USAGE,
+        )
+    # The fence compares the body as Linear stores it, never the redacted length the read path
+    # reports:  a body the secret scanner flags is still a body of its own length, and measuring the
+    # redaction would let a long flagged body be replaced by a short one without confirmation.  The
+    # CLI sends a document's content as typed, so this is also the length the write will carry.
+    live_length = len(live["content"])
+    body_length = len(body)
+    fence = args.get(DOCUMENT_BODY_FENCE)
+    if body_length == 0:
+        die(
+            "document_body_empty:  a document update cannot write an empty body.\u00a0 Read the "
+            "document and write its body back, or leave content out of the update.",
+            EXIT_USAGE,
+        )
+    if body_length < live_length:
+        if fence is None:
+            die(
+                f"document_body_shorter:  the new body is {body_length} characters and the live body "
+                f"is {live_length} characters, so this update would truncate the document.\u00a0 "
+                f"Read the document for its live length and pass {DOCUMENT_BODY_FENCE}={live_length} "
+                "to confirm the shrink.",
+                EXIT_USAGE,
+            )
+        if not isinstance(fence, int) or isinstance(fence, bool) or fence < 0:
+            die(
+                f"invalid_argument:  {DOCUMENT_BODY_FENCE} must be a non-negative integer.",
+                EXIT_USAGE,
+            )
+        if fence != live_length:
+            die(
+                f"document_body_fence_mismatch:  {DOCUMENT_BODY_FENCE}={fence} does not match the "
+                f"live body length of {live_length} characters.\u00a0 Read the document for its live "
+                f"length and pass {DOCUMENT_BODY_FENCE}={live_length}.",
+                EXIT_USAGE,
+            )
+    # Linear's public documentUpdate takes no version precondition, so the write cannot be made
+    # atomic with the read.\u00a0 The closest guard the public API allows is a cheap stamp re-read
+    # right before the write:  a document edited in between is refused instead of overwritten.
+    stamp = L.call(Q_DOCUMENT_STAMP, {"id": doc_id}).get("document") or {}
+    if stamp.get("updatedAt") != live.get("updatedAt"):
+        die(
+            "document_changed:  the document was edited while this update was being prepared, so the "
+            "body length check ran against stale content.\u00a0 Read the document again and repeat "
+            "the update.",
+            EXIT_USAGE,
+        )
+
+
 def coerce_arg(entry: dict, key: str, raw: str):
     """--arg k=v:  the value read by the argument's declared JSON type, so an id stays a string."""
     props = entry["input_schema"].get("properties") or {}
@@ -5668,8 +5783,7 @@ def slice_document_content(data: dict, args: dict, known: str) -> dict:
         not isinstance(length, int) or isinstance(length, bool) or not 1 <= length <= 1000000
     ):
         die("content_length must be an integer between 1 and 1,000,000.", EXIT_USAGE)
-    scrubbed = doc["content"].replace(known, "[redacted]") if known else doc["content"]
-    full = "[redacted secret]" if _remote_scan_arguments(_remote_scanner(), {"content": scrubbed}, "") is not None else scrubbed
+    full = document_body_text(doc["content"], known)
     slice_at = offset + length if length is not None else None
     doc = {**doc, "content": full[offset:slice_at], "content_total": len(full), "content_offset": offset}
     return {**data, "document": doc}
@@ -5678,6 +5792,7 @@ def slice_document_content(data: dict, args: dict, known: str) -> dict:
 def cmd_run(L: "Linear", auth: "Auth", a, seat: str) -> int:
     entry, prepared = a.entry, a.prepared
     if entry["kind"] == "write":
+        guard_document_body(L, entry, getattr(a, "call_args", {}) or {})
         data, duplicate = run_mutation(L, auth, seat, a, prepared, f"`board run {entry['name']}`")
         output_limited(data, a.max_chars, write=True)
         return print_api_result(a, data, duplicate, "mutation", entry["name"])

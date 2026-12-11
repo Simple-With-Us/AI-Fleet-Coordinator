@@ -311,6 +311,8 @@ class ParityMock(MockLinear):
         self.mcp_result = {
             "content": [{"type": "text", "text": "Cycles group issues into time boxes."}]
         }
+        self.documents: dict = {}  # document id -> {"content": ..., "updatedAt": ...}
+        self.document_edited = False  # the document moves on between the fence's two reads
 
     def handle(self, op, q, v):
         if op == "SimpleToolsLabel":
@@ -357,6 +359,16 @@ class ParityMock(MockLinear):
             }, None
         if op.startswith("Board"):
             return super().handle(op, q, v)
+        if op in ("SimpleToolsDocumentBody", "SimpleToolsDocumentStamp"):
+            # The fence's two reads:  the live body and its stamp, then the stamp alone.
+            self.api_requests.append((op, q, v))
+            doc = self.documents.get(v.get("id")) or {}
+            stamp = doc.get("updatedAt")
+            if op == "SimpleToolsDocumentStamp":
+                if self.document_edited:
+                    stamp = "2026-12-11T00:00:01.000Z"
+                return {"document": {"updatedAt": stamp}}, None
+            return {"document": {"content": doc.get("content", ""), "updatedAt": stamp}}, None
         self.api_requests.append((op, q, v))
         if self.api_data is not None:
             return self.api_data, None
@@ -759,6 +771,127 @@ class RunCliTests(ParityCliTest):
         self.assertIn("refusing to write as CLAUDE", out.stderr)
         self.assertEqual(self.mock.api_requests, [])
         self.board("run", "get_issue", "--arg", "id=OPS-10")  # reads still work
+
+
+class DocumentFenceTests(ParityCliTest):
+    """The runtime shrink fence on the direct route:  a document update that would replace the live
+    body with a shorter one is refused before the mutation is sent, unless the caller confirms the
+    live length with the fence argument."""
+
+    LIVE = (
+        "The live body of the shared document.\u00a0 It has two sentences, so its length is fixed."
+    )
+
+    def setUp(self):
+        super().setUp()
+        self.mock.documents["doc-1"] = {
+            "content": self.LIVE,
+            "updatedAt": "2026-12-11T00:00:00.000Z",
+        }
+
+    def update(self, content, **extra):
+        """The arguments of a document update:  the body the CLI will send, and the fence."""
+        args = {"id": "doc-1", "input": {"content": content}}
+        args.update(extra)
+        return (
+            "run",
+            "linear_update_document",
+            "--args-json",
+            json.dumps(args),
+            "--idempotency-key",
+            "doc-fence-1",
+        )
+
+    def test_a_shorter_body_is_refused_before_the_write(self):
+        """The deficiency that started this:  a shorter body replaced the whole document, so the
+        write is refused and nothing reaches Linear."""
+        p = self.board(*self.update("Short."), code=2)
+        self.assertIn("document_body_shorter", p.stderr)
+        self.assertIn(f"expected_body_length={len(self.LIVE)}", p.stderr)
+        self.assertEqual(self.parity_ops(), ["SimpleToolsDocumentBody"])
+
+    def test_the_confirmed_shrink_is_written(self):
+        """The caller confirms the live length, so the write goes ahead."""
+        p = self.board(*self.update("Short.", expected_body_length=len(self.LIVE)))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(
+            self.parity_ops(),
+            ["SimpleToolsDocumentBody", "SimpleToolsDocumentStamp", "SimpleToolsNamed"],
+        )
+        (op, q, v) = self.mock.api_requests[-1]
+        self.assertEqual(op, "SimpleToolsNamed")
+        self.assertEqual(v["input"]["content"], "Short.")
+        # The fence argument is wrapper-local:  it never becomes a GraphQL variable.
+        self.assertNotIn("expected_body_length", v)
+        self.assertNotIn("expected_body_length", q)
+
+    def test_a_body_as_long_as_the_live_one_is_written(self):
+        p = self.board(*self.update(self.LIVE))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("SimpleToolsNamed", self.parity_ops())
+
+    def test_an_empty_body_is_refused(self):
+        p = self.board(*self.update(""), code=2)
+        self.assertIn("document_body_empty", p.stderr)
+        self.assertNotIn("SimpleToolsNamed", self.parity_ops())
+
+    def test_a_fence_that_does_not_match_the_live_length_is_refused(self):
+        p = self.board(*self.update("Short.", expected_body_length=len(self.LIVE) + 1), code=2)
+        self.assertIn("document_body_fence_mismatch", p.stderr)
+        self.assertNotIn("SimpleToolsNamed", self.parity_ops())
+
+    def test_a_document_changed_between_the_reads_is_refused(self):
+        """The stamp re-read catches an edit made while the update was being prepared."""
+        self.mock.document_edited = True
+        p = self.board(*self.update(self.LIVE), code=2)
+        self.assertIn("document_changed", p.stderr)
+        self.assertNotIn("SimpleToolsNamed", self.parity_ops())
+
+    def test_the_save_update_variant_is_fenced_too(self):
+        args = (
+            "run",
+            "linear_save_document",
+            "--args-json",
+            json.dumps({"id": "doc-1", "input": {"content": "Short."}}),
+            "--idempotency-key",
+            "doc-save-1",
+        )
+        p = self.board(*args, code=2)
+        self.assertIn("document_body_shorter", p.stderr)
+        self.assertNotIn("SimpleToolsNamed", self.parity_ops())
+
+    def test_a_scanner_flagged_live_body_is_measured_at_its_own_length(self):
+        """A redaction must not hide a shrinkage:  the read path reports a redacted content_total,
+        but the fence compares the body as Linear stores it, so a long flagged body cannot be
+        replaced by a short one without confirmation."""
+        flagged = "-".join(("sk", "live", "".join("abcdefghij"[i % 10] for i in range(32))))
+        live = "The live body of the shared document.  " + flagged + " and the rest of it."
+        self.mock.documents["doc-1"] = {
+            "content": live,
+            "updatedAt": "2026-12-11T00:00:00.000Z",
+        }
+        p = self.board(*self.update("A shorter replacement body."), code=2)
+        self.assertIn("document_body_shorter", p.stderr)
+        self.assertIn(f"the live body is {len(live)} characters", p.stderr)
+        self.assertNotIn("SimpleToolsNamed", self.parity_ops())
+        # The caller confirms the live length as it is stored, and the write goes ahead.
+        p = self.board(*self.update("A shorter replacement body.", expected_body_length=len(live)))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("SimpleToolsNamed", self.parity_ops())
+
+    def test_a_document_create_is_not_fenced(self):
+        """A create has no live body to shrink, so it reads nothing and writes."""
+        args = (
+            "run",
+            "linear_save_document",
+            "--args-json",
+            json.dumps({"input": {"content": "Short."}}),
+            "--idempotency-key",
+            "doc-create-1",
+        )
+        p = self.board(*args)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.parity_ops(), ["SimpleToolsNamed"])
 
 
 class ApiCliTests(ParityCliTest):
