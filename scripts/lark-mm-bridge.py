@@ -896,9 +896,7 @@ class MiniMaxSession:
                                     % (method, (message["error"] or {}).get("message", "unknown"))
                                 )
                             return message.get("result")
-                    buffer[:] = [
-                        m for m in buffer if m.get("id") != request_id or "method" in m
-                    ]
+                    buffer[:] = [m for m in buffer if m.get("id") != request_id or "method" in m]
                 time.sleep(0.15)
             raise CommandError("%s timed out after %ss" % (method, timeout))
 
@@ -1336,9 +1334,7 @@ class Bridge:
             # answer in Lark either way.
             log("could not mirror the Lark exchange to Zulip: %s" % exc)
 
-    def _alert_turn_failure(
-        self, message_id, chat_id, session_id, phase, failure_class, elapsed
-    ):
+    def _alert_turn_failure(self, message_id, chat_id, session_id, phase, failure_class, elapsed):
         """Post one alert for a failed turn to Zulip #Alerts (AFC-445).
 
         A failed turn used to exist only in the bridge's error log on the
@@ -1934,9 +1930,7 @@ class Bridge:
                     failure_class=failure_class,
                 )
             )
-            self._alert_turn_failure(
-                message_id, chat_id, session_id, phase, failure_class, elapsed
-            )
+            self._alert_turn_failure(message_id, chat_id, session_id, phase, failure_class, elapsed)
             note = "MM could not answer: %s" % exc
             self._mirror(chat_id, session_id, content, note, failed=True, sender_id=sender_id)
             done = self._send(message_id, note)

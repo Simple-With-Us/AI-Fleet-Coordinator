@@ -468,9 +468,7 @@ class PaneExceptionTests(unittest.TestCase):
                 self.assertIn(
                     "Claude Code", text, "%s does not name the Claude Code Code tab" % rel
                 )
-                self.assertIn(
-                    "MiniMax Code", text, "%s does not name MiniMax Code" % rel
-                )
+                self.assertIn("MiniMax Code", text, "%s does not name MiniMax Code" % rel)
                 self.assertIn("`&nbsp;`", text, "%s does not name the entity" % rel)
                 self.assertIn("Z Code", text, "%s does not name the Z Code chat pane" % rel)
                 self.assertIn("U+00A0", text, "%s does not state the real U+00A0 rule" % rel)
@@ -550,9 +548,7 @@ class MiniMaxPaneWideningTests(unittest.TestCase):
             for number, paragraph in _live_paragraphs(_read(rel)):
                 found = _names_one_minimax_pane(paragraph)
                 if found:
-                    problems.append(
-                        "%s:%d  %r\n    %s" % (rel, number, found, paragraph[:200])
-                    )
+                    problems.append("%s:%d  %r\n    %s" % (rel, number, found, paragraph[:200]))
         self.assertEqual(
             problems,
             [],
