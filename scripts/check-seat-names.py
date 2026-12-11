@@ -82,12 +82,12 @@ def added_lines_from_diff(diff_text):
 def pr_diff():
     try:
         proc = subprocess.run(
-        ["git", "diff", "--unified=0", "HEAD^1", "HEAD", "--"] + PATHSPECS,
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+            ["git", "diff", "--unified=0", "HEAD^1", "HEAD", "--"] + PATHSPECS,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
     except subprocess.TimeoutExpired:
         sys.exit("seat-name lint: git diff timed out after 30s")
     if proc.returncode != 0:
