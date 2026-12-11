@@ -29,8 +29,16 @@ The module names its seat as `SEAT`, which must equal the key.  Its Platform mus
 which include every key of `wake_router.ROUTER_DEFAULTS`;  ROUTER_DEFAULTS when it has none),
 `state_dir(env)` (its state folder;  `<state root>/<seat in lower case>` when it has none) and
 `NEVER_RAN` (a frozenset of its own refusal codes that can only come before anything ran;  the
-router adds them to its own, so a receipt says `delivered: false` for them).  Registering a
-platform is one line here, and nothing else in the router changes.
+router adds them to its own, so a receipt says `delivered: false` for them) and
+`TARGET_INELIGIBLE` (AFC-977:  the subset of its NEVER_RAN that says the picked chat can never
+take a wake, never a host or route code;  an unaddressed wake refused with one is picked again at
+once, and a module that breaks either rule is down as `bad-target-ineligible`), `HOST_CODES` (its
+own codes about the host, its install or the request, which TARGET_INELIGIBLE may not hold),
+`OCCUPIED` (its own `busy` codes that say the chat holds a turn or a prompt right now, which pause
+a wake's age) and `PARKED` (the occupied codes after which the chat's side holds the wake itself;
+a module that breaks a rule for those two is down as `bad-occupied`).  Each is a frozenset, empty
+when the module has none, and each is data:  the rules that use them are the router's.
+Registering a platform is one line here, and nothing else in the router changes.
 
 Which seats.  Every registered seat is served, and delivery stays gated per seat by
 WAKE_ROUTER_DELIVERY_ENABLED and WAKE_ROUTER_DELIVERY_SEATS.  Serving only the seats that knob
@@ -168,6 +176,11 @@ class Prepared:
     defaults: Mapping[str, Any]
     state: Path
     never_ran: frozenset[str]
+    # AFC-977:  the module's TARGET_INELIGIBLE, checked by `_target_ineligible`, and its own
+    # occupied and parked `busy` codes (OCCUPIED, PARKED), checked by `_occupied`.
+    target_ineligible: frozenset[str] = frozenset()
+    occupied: frozenset[str] = frozenset()
+    parked: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -247,6 +260,40 @@ def _never_ran(module: ModuleType) -> frozenset[str]:
     return frozenset(codes)
 
 
+def _codes(module: ModuleType, name: str, down: str) -> frozenset[str]:
+    """One of the module's declared code sets (AFC-977), empty when it declares none:  a set of
+    strings, or SeatDown with `down`."""
+    codes = getattr(module, name, frozenset())
+    if not isinstance(codes, (set, frozenset)) or not all(isinstance(c, str) for c in codes):
+        raise SeatDown(down)
+    return frozenset(codes)
+
+
+def _target_ineligible(module: ModuleType, never_ran: frozenset[str]) -> frozenset[str]:
+    """The module's TARGET_INELIGIBLE (AFC-977):  the refusals that say the picked chat can never
+    take a wake, so an unaddressed one is picked again at once.  Each must be one of its own
+    NEVER_RAN codes, and none may be a host or route code, the shared ones
+    (`wake_router.HOST_ROUTE_CODES`) or the module's own (its HOST_CODES):  a re-pick on one of
+    those would move the wake for a fault that is not the chat's."""
+    codes = _codes(module, "TARGET_INELIGIBLE", "bad-target-ineligible")
+    host = _codes(module, "HOST_CODES", "bad-host-codes")
+    if not codes <= never_ran or codes & (WR.HOST_ROUTE_CODES | host):
+        raise SeatDown("bad-target-ineligible")
+    return codes
+
+
+def _occupied(module: ModuleType) -> tuple[frozenset[str], frozenset[str]]:
+    """The module's own OCCUPIED and PARKED `busy` codes (AFC-977), beside the router's shared
+    ones (`wake_router.OCCUPIED_CODES`, `PARKED_CODES`).  An occupied code pauses a wake's age
+    while the chat holds it;  a parked one says the chat's side now holds the wake itself, so it
+    is never moved.  None may be a router outage code, and each parked code must be occupied."""
+    occupied = _codes(module, "OCCUPIED", "bad-occupied")
+    parked = _codes(module, "PARKED", "bad-occupied")
+    if occupied & WR.OUTAGE_CODES or not parked <= occupied | WR.OCCUPIED_CODES:
+        raise SeatDown("bad-occupied")
+    return occupied, parked
+
+
 def prepare(
     seat: str,
     builder: Builder,
@@ -270,8 +317,18 @@ def prepare(
     make = getattr(module, builder.function, None)
     if not callable(make):
         raise SeatDown("no-builder")
+    never_ran = _never_ran(module)
+    occupied, parked = _occupied(module)
     return Prepared(
-        seat, builder, make, _defaults(module), _state(module, env, seat), _never_ran(module)
+        seat,
+        builder,
+        make,
+        _defaults(module),
+        _state(module, env, seat),
+        never_ran,
+        _target_ineligible(module, never_ran),
+        occupied,
+        parked,
     )
 
 
@@ -308,6 +365,9 @@ def build_seat(
         settings.routine_key,
         consult=None,
         never_ran=ready.never_ran,
+        target_ineligible=ready.target_ineligible,
+        occupied=ready.occupied,
+        parked=ready.parked,
     )
     return router, settings
 

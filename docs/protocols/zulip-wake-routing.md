@@ -199,6 +199,79 @@ message.
   length first and in full only when it needs the rest, so a turn asks it to read at most 8
   messages, each at most twice.  Whatever does not fit waits, untouched, for the next turn.
 
+### Waiting, Ceilings And Re-Picks (AFC-977)
+
+- What pauses the age:  a wake ages toward `WAKE_ROUTER_MAX_AGE_SECONDS` (one day) only while it
+  could have been delivered.  Two kinds of wait pause it, and nothing else does.  An occupied
+  chat is a live turn, a held lock or an open request that will let go:  the router's shared
+  `OCCUPIED_CODES` (`session-busy`, `session-locked`, `chat-live`, `chat-live-parked`) and the
+  platform's own, which its module declares as data in `OCCUPIED` (Grok:  `turn-working`,
+  `turn-needs-input`, built from its `NOT_IDLE`;  OpenCode:  `native-request-pending`).  An outage
+  (`OUTAGE_CODES`:  `registry-unavailable`, `settings-unconfirmed`, `in-flight-mark-failed`) is the
+  router's own dependency being down, which every chat would answer the same.  Every other `busy`
+  or `unreachable` answer (a Codex chat that is `unavailable`, a Grok TUI that is
+  `tui-not-attached`, a store that could not be read, a holder nobody can name, and a Mac that does
+  not answer ssh) still waits and spends no attempt, but the wake ages through it and ends at the
+  age limit.  A pending file from before this change that recorded a pause under such a code is
+  not credited for it.
+- The ceiling:  the time a wake waits on one chat's `busy` answers, every one but an outage, is
+  bounded by `WAKE_ROUTER_BUSY_CEILING_SECONDS` (default six hours, counted across every such
+  answer from that chat).  At the ceiling an addressed wake (a letter, a reply, a session
+  fragment, a required session or a session id) on an occupied chat ends `dead` with the code
+  `busy-ceiling` and `delivered` false;  one on any other busy answer is already ageing, so the
+  ceiling leaves it and it ends at the age limit.  An unaddressed wake excludes that chat for itself (a `rejected_targets`
+  binding with the code `busy-ceiling`) and is picked again at once, at most
+  `WAKE_ROUTER_MAX_ATTEMPTS` times;  when that chat was the only one, it ends `dead` with
+  `busy-ceiling`.  A wake its chat's side still holds (`chat-live-parked`, a Muse Code wake parked
+  for the next prompt, or a platform's own `PARKED`, such as OpenCode's `native-request-pending`)
+  may still run there, so it is never moved, not even when its chat is released:  if it ends, at
+  the ceiling, the age limit or a release, it ends `unknown` with `delivered` null.  An outage has
+  no ceiling and never ages a wake, so it alone can hold a wake without bound.
+- Longest life:  an addressed wake lives at most the ceiling plus the age limit, and an unaddressed
+  one at most the ceiling once for each chat it is picked for plus the age limit, apart from time
+  spent in an outage.
+- Followers:  the waiting wakes queued behind a head for the same chat go with it when it reaches
+  the ceiling, each by its own addressing, and their receipts say `busy-ceiling-head`, since they
+  did not wait the ceiling themselves.  When the chat's answer was not an occupied one, an
+  addressed follower stays and ages out on its own.  A wake queued behind another is also ended when its own
+  age passes the limit, whatever the head is waiting on.
+- The busy wait grows:  `WAKE_ROUTER_BUSY_RETRY_SECONDS` after the first busy answer, doubling
+  with each answer of the same code in a row, up to three minutes, so a chat that lets go gets
+  its wake within three minutes;  a different answer starts the wait over.  An outage keeps its
+  own wait.
+- Replay:  a router whose settings are not confirmed yet replays its pending wakes but neither
+  delivers nor ages them out;  they wait as `settings-unconfirmed` until a read works, so a
+  restart in an Infisical outage never closes a wake by a limit nobody has read.  A wake found in
+  flight still ends `interrupted-during-delivery`.
+- The queue:  `GET /pending/<SEAT>`, with the routine bearer, answers `pending`,
+  `oldest_pending_seconds` (rounded up to five minutes) and `stuck` (how many have waited an hour
+  or more).  The keyless `/health/<SEAT>` does not carry them, since the age of a pending wake
+  says when the seat was woken.
+- Ineligible targets:  each platform module may declare `TARGET_INELIGIBLE`, the subset of its
+  own `NEVER_RAN` that says the picked chat can never take a wake (Codex:  `not-interactive-chat`,
+  `archived`;  Muse Code:  `session-cwd-gone`, `subagent-session`;  Antigravity:
+  `conversation-data-missing`, `conversation-subagent`;  MiniMax:  `session-not-a-chat`,
+  `session-archived`, `session-cwd-gone`), alongside the router's own `session-subagent`.  A
+  code a chat that has just started could also give (MiniMax `session-not-found`, Muse Code
+  `no-such-session`) is left out.  The service refuses a declaration outside the module's
+  `NEVER_RAN` or one that names a host or route code, the router's shared `HOST_ROUTE_CODES` or
+  the module's own `HOST_CODES` (its binary not found, its sign-in, its secret), and that seat is
+  down as `bad-target-ineligible`;  it refuses an `OCCUPIED` that names an outage code, or a
+  `PARKED` that is not occupied, as `bad-occupied`.  An unaddressed wake refused with one of these
+  excludes that binding and is picked again at once, with no backoff, inside the same attempt cap;
+  the router also remembers the binding for an hour (in memory, at most 512), and later
+  unaddressed picks of the seat skip it while another chat is there to pick.  Any other answer
+  from that chat forgets it at once.  An addressed wake goes to the chat it names, and ends `dead`
+  with the platform's code.  A pending wake keeps its own exclusions on disk, and replay loads them
+  by the code's shape, so a code a platform later drops still loads.
+- Rolling back:  a router from before AFC-977 checks a rejected binding's code against
+  `session-subagent` alone, so it leaves a pending wake whose exclusions carry `busy-ceiling`,
+  `busy-ceiling-head` or a platform's ineligible code in `pending/`, unloaded (`pending-unreadable`
+  in its log), until a router from AFC-977 on runs again and loads it.  Nothing is lost, and
+  nothing delivers it in the meantime.  An older router also reads any wait under way as a pause,
+  so a wake it does load that was waiting on an answer that ages stops ageing until that wait
+  ends.
+
 The reference implementation is `scripts/simple_tools/wake_router.py` and its tests;  `scripts/simple_tools/claude_wake.py` is its current registered plugin.  The standalone `scripts/zc-wake-bridge` retired on Nov 21, 2026 (deleted after the router's delivered-and-executed wake proof);  `scripts/ag-wake-bridge` still runs its own picks during Antigravity's cutover, and its link and refusal semantics are not guaranteed to match the shared router's until it migrates.
 
 The decider's OpenRouter model is declared in the live Mac listener's `listener.toml`, in `[decider.consult_backup]` — the one server listener carries no such table today.  It is the only record of the owner's preset for the decider, so it is kept even while Consult sits unarmed and no deployment arms it:
@@ -219,12 +292,16 @@ The values above show the shape;  the live Mac file holds the owner's real reaso
 
 GROK is delivered by `simple_tools/grok_wake.py`:  the router picks a chat from the registry, then the Mac asks `grok-drive list` about that one chat and prompts it only when a Grok TUI has it open and its turn is idle.  The registry and the TUI mean different things by "live".  A registry row stays open until the stale sweeper ends it, and the sweeper ends only a chat that is stale (36 hours) and replaced by a newer chat of the seat, so the last Grok chat the owner used stays open for good.  `grok-drive` says `live` only while `~/.grok/active_sessions.json` lists the chat, which Grok maintains while a tab is open.  A wake to a chat that was quit is therefore refused before any prompt, with one of these codes in the receipt:
 
-- `tui-not-attached`:  the chat exists and no Grok TUI has it open.  Reopen it with `grok --resume <session id>` or start a new Grok chat, which registers and is picked from then on.
+- `tui-not-attached`:  the chat exists and no Grok TUI has it open.  It is a `busy` answer:  the
+  wake waits and is asked again, and since AFC-977 it ages and counts toward the busy ceiling, so
+  an addressed wake ends at the age limit if the chat is never reopened, and an unaddressed one is
+  picked again at the ceiling.  Reopen it with `grok --resume <session id>` or start a new Grok chat, which registers and is picked from then on.
 - `chat-not-listed`:  nothing on the Mac knows the chat (the leader's list and the TUI registry both lack it).
 - `drive-list-unavailable`, `drive-list-timeout`, `drive-list-unreadable`:  the list could not be trusted (retried).
-- `turn-working`, `turn-needs-input`:  the chat is busy (retried).
+- `turn-working`, `turn-needs-input`:  the chat is busy (retried, and an occupied chat under
+  the busy ceiling).
 
-Both refusals are final and `delivered: false`.  A quit chat is never resumed headless, because that would run tools with nobody watching.  The Zulip message stays in the seat's inbox.  Until the Mac and the server both run this change, a refusal can still read `not-live`.  Deploy the server before the Mac.  The server router builds its never-ran set from its own copy of grok_wake, so a Mac that answers with the new codes before the server is updated is recorded as delivered: null rather than false.  The order the other way round is covered, because the old code stays in the set.
+`chat-not-listed` is a final refusal with `delivered: false`.  A quit chat is never resumed headless, because that would run tools with nobody watching.  The Zulip message stays in the seat's inbox.  Until the Mac and the server both run this change, a refusal can still read `not-live`.  Deploy the server before the Mac.  The server router builds its never-ran set from its own copy of grok_wake, so a Mac that answers with the new codes before the server is updated is recorded as delivered: null rather than false.  The order the other way round is covered, because the old code stays in the set.
 
 ## Single-Threaded Platforms (The Grok Bots GB-*, MA, JET, WISE, ECHO)
 

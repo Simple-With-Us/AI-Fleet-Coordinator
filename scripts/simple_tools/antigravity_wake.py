@@ -102,6 +102,13 @@ NEVER_RAN: frozenset[str] = frozenset(
         WR.RELEASED,
     }
 )
+#: AFC-977:  the refusals above that say the picked conversation can never take a wake (its
+#: data is gone, or it is a sub-agent's), so the router picks another chat at once for an
+#: unaddressed wake (wake_service, TARGET_INELIGIBLE).
+TARGET_INELIGIBLE = frozenset({"conversation-data-missing", "conversation-subagent"})
+#: AFC-977:  this platform's own codes about the host, its install or its sign-in, never about
+#: the chat (wake_service, HOST_CODES).
+HOST_CODES = frozenset({"agy-not-found", "resume-signin-required", "resume-signin-interactive"})
 
 WAKE_TEXT = (
     "[AG wake] You were tagged in Zulip (wake id {wake_id}).\u00a0 {note}Read the message in "

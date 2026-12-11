@@ -242,6 +242,17 @@ NEVER_RAN: frozenset[str] = frozenset(
         WR.RELEASED,
     }
 )
+#: AFC-977:  the refusals above that say the picked session can never take a wake (not a
+#: chat, archived, or its workspace gone), so the router picks another chat at once for an
+#: unaddressed wake (wake_service, TARGET_INELIGIBLE).  `session-subagent` is the router's
+#: own already.  `session-not-found` is left out:  a row the store has not written yet for a
+#: chat that just started would read the same.
+TARGET_INELIGIBLE: frozenset[str] = frozenset(
+    {"session-not-a-chat", "session-archived", "session-cwd-gone"}
+)
+#: AFC-977:  this platform's own codes about the host, its install or its secret, never about
+#: the chat (wake_service, HOST_CODES).
+HOST_CODES: frozenset[str] = frozenset({"mcode-not-found", "wake-secret", "state-unavailable"})
 
 WAKE_TEXT = (
     "[MiniMax wake] You were tagged in Zulip (wake id {wake_id}).\u00a0 {note}Read the message in "

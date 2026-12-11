@@ -3379,7 +3379,8 @@ class Retries(Base):
         self.assertEqual(len(self.delivered), 9)
 
     def test_uncertain_after_wait_is_not_replayed_after_restart(self) -> None:
-        self.results = [WR.Delivery("unreachable", code="offline"),
+        # AFC-977:  only an occupied chat or an outage pauses the age.
+        self.results = [WR.Delivery("busy", code="session-busy"),
                         WR.Delivery("unknown", code="lost-ack")]
         router = self.router(max_age_seconds=100)
         router.accept(self.wake())
@@ -3393,7 +3394,8 @@ class Retries(Base):
 
     def test_long_wait_rechecks_owner_generation_before_delivery(self) -> None:
         self.registry.letters = {"AA": row(SID_A, "AA", "Only chat", generation=1)}
-        self.results = [WR.Delivery("busy", code="offline")]
+        # AFC-977:  only an occupied chat (or an outage) pauses the age.
+        self.results = [WR.Delivery("busy", code="session-busy")]
         router = self.router(max_age_seconds=100)
         router.accept(self.wake(letter="AA"))
         self.drain(router)
@@ -3405,13 +3407,15 @@ class Retries(Base):
         self.assertIs(self.done()["delivered"], False)
 
     def test_waiting_survives_age_and_restart_then_delivers_once(self) -> None:
-        self.results = [WR.Delivery("unreachable", "ssh", code="ssh-unreachable")] * 12
-        router = self.router(max_age_seconds=100, max_attempts=2)
+        # AFC-977:  an occupied chat pauses the age (a route outage no longer does), and the
+        # ceiling is set past the test's clock.
+        self.results = [WR.Delivery("busy", "ssh", code="session-busy")] * 12
+        router = self.router(max_age_seconds=100, max_attempts=2, busy_ceiling_seconds=604800)
         router.accept(self.wake())
         self.run_all(router, 6)
         self.assertTrue(self.pending().exists())
         self.assertEqual(router.receipt("w-1")["waiting_for_platform"], True)
-        fresh = self.router(max_age_seconds=100, max_attempts=2)
+        fresh = self.router(max_age_seconds=100, max_attempts=2, busy_ceiling_seconds=604800)
         fresh.replay()
         self.run_all(fresh, 10)
         self.assertEqual(self.done()["status"], "delivered")
@@ -3637,7 +3641,7 @@ class BusySessions(Base):
         router.accept(self.wake())
         for _ in range(12):
             self.drain(router)
-            self.clock.now += 20
+            self.clock.now += WR.BUSY_BACKOFF_MAX_SECONDS  # AFC-977:  the busy wait grows
         self.assertEqual(self.done()["status"], "delivered")
 
     def test_a_different_chat_is_not_held_up(self) -> None:
@@ -3860,6 +3864,29 @@ class Http(Base):
                 self.request(port, "/route-check/CLAUDE", method="GET")[0],
                 self.request(port, "/route-check/CLAUDE", key="wrong", method="GET")[0],
                 self.request(port, "/route-check/ZC", key=self.key, method="GET")[0],
+            ),
+            (401, 401, 404),
+        )
+
+    def test_the_queue_answers_for_the_routine_key_only(self) -> None:
+        # AFC-977:  `GET /pending/<SEAT>` says how many wakes wait and how long, for the routine
+        # bearer;  the keyless health never says it, since it would show when the seat was woken.
+        router = self.router()
+        router.accept(self.wake())
+        port = self.serve(router)
+        status, answer = self.request(port, "/pending/CLAUDE", key=self.key, method="GET")
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            answer, {"seat": "CLAUDE", "pending": 1, "oldest_pending_seconds": 0, "stuck": 0}
+        )
+        status, health = self.request(port, "/health/CLAUDE", method="GET")
+        self.assertEqual(status, 200)
+        self.assertNotIn("pending", health)
+        self.assertEqual(
+            (
+                self.request(port, "/pending/CLAUDE", method="GET")[0],
+                self.request(port, "/pending/CLAUDE", key="wrong", method="GET")[0],
+                self.request(port, "/pending/ZC", key=self.key, method="GET")[0],
             ),
             (401, 401, 404),
         )

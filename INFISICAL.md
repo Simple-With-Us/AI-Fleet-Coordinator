@@ -351,9 +351,10 @@ Until a key is set in Infisical, a job runs on the Default column, which is the 
 | `WAKE_ROUTER_TURN_MAX_WAKES` | W2 | int 1 to 8 | `1` | no | only lower it | in folder `/wake-router`;  most wakes one idle turn may carry for one chat;  1 is off, and unset counts as not set;  only a platform that declares turns uses more;  a turn may run the resume limit once per wake it carries, so it can outlast the shutdown wait |
 | `WAKE_ROUTER_MAX_ATTEMPTS` | W2 | int 1 to 50 | `5` | no | only lower it | in folder `/wake-router`;  failed tries before a wake ends in a dead receipt;  a busy or unreachable chat uses up none |
 | `WAKE_ROUTER_RETRY_BACKOFF` | W2 | str | `30,120,300,900` | no | nothing | in folder `/wake-router`;  seconds to wait after each failed try, in order;  the last repeats |
-| `WAKE_ROUTER_BUSY_RETRY_SECONDS` | W2 | int 1 to 3600 | `30` | no | only raise it | in folder `/wake-router`;  seconds before asking a busy chat again |
+| `WAKE_ROUTER_BUSY_RETRY_SECONDS` | W2 | int 1 to 3600 | `30` | no | only raise it | in folder `/wake-router`;  seconds before first asking a busy chat again;  doubles per same answer, to 180 |
 | `WAKE_ROUTER_UNREACHABLE_RETRY_SECONDS` | W2 | int 1 to 86400 | `300` | no | only raise it | in folder `/wake-router`;  seconds before trying a host that did not answer again |
 | `WAKE_ROUTER_MAX_AGE_SECONDS` | W2 | int 60 to 604800 | `86400` | no | only lower it | in folder `/wake-router`;  how long a wake may wait before it ends in a dead receipt |
+| `WAKE_ROUTER_BUSY_CEILING_SECONDS` | W2 | int 60 to 604800 | `21600` | no | only lower it | in folder `/wake-router`;  how long a wake may wait on one busy chat before it is picked again or ends |
 | `WAKE_ROUTER_SHUTDOWN_WAIT_SECONDS` | W2 | int 1 to 3600 | `1000` | no | nothing | in folder `/wake-router`;  what a SIGTERM waits for running deliveries;  keep it above the resume limit plus 60 and below the service's stop timeout, or a restart closes a delivery as interrupted |
 | `WAKE_ROUTER_RESUME_TIMEOUT_SECONDS` | W2 | int 60 to 3600 | `900` | no | only lower it | in folder `/wake-router`;  how long one headless resume of a chat may run before it is stopped and refused |
 | `WAKE_ROUTER_CONFIRM_SECONDS` | W2 | int 1 to 300 | `20` | no | only lower it | in folder `/wake-router`;  how long a socket delivery watches the chat's transcript for proof it arrived |
