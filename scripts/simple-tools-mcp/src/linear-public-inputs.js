@@ -96,3 +96,31 @@ export function assertDocumentBodyLength({ bodyLength, liveLength, fence = undef
   }
   return true;
 }
+
+
+// The stale-base fence.  A document update replaces the whole body, so a write
+// built from a read that is no longer current silently discards whatever
+// another seat wrote in between:  the length fence cannot see that, because a
+// body that grew is never shorter than the live body.  The caller passes the
+// updatedAt stamp from its read;  a document that moved on is refused instead
+// of overwritten.
+export const DOCUMENT_STAMP_FENCE = "expected_updated_at";
+
+/**
+ * Refuse a document update whose base is stale.  The caller confirms the
+ * updatedAt stamp it read, and the live document is refused when it no longer
+ * carries that stamp.  True when the write may go ahead.
+ */
+export function assertDocumentStamp({ liveStamp, fence = undefined }) {
+  if (fence === undefined || fence === null) return true;
+  if (typeof fence !== "string" || !fence.trim()) {
+    throw new ToolError("invalid_argument", DOCUMENT_STAMP_FENCE + " must be the updatedAt stamp from the read this update is based on.");
+  }
+  if (!liveStamp) {
+    throw new ToolError("not_found", "The document has no updatedAt stamp, so a stale base cannot be ruled out.");
+  }
+  if (fence !== liveStamp) {
+    throw new ToolError("document_base_stale", "document_base_stale:  the document changed after your read (your stamp " + fence + ", live stamp " + liveStamp + "), so this update would overwrite another seat's row.  Read the document again and repeat the update.");
+  }
+  return true;
+}
