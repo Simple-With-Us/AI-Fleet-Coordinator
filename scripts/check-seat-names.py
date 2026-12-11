@@ -89,7 +89,11 @@ def pr_diff():
             timeout=30,
         )
     except subprocess.TimeoutExpired:
-        sys.exit("seat-name lint: git diff timed out after 30s")
+        sys.stderr.write("seat-name lint: git diff timed out after 30s\n")
+        sys.exit(124)
+    except FileNotFoundError:
+        sys.stderr.write("seat-name lint: git executable not found\n")
+        sys.exit(127)
     if proc.returncode != 0:
         sys.stderr.write(proc.stderr)
         sys.exit("seat-name lint: could not diff HEAD^1..HEAD")
