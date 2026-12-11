@@ -1089,7 +1089,8 @@ def build_parser(
         "--fleet",
         action="store_true",
         help="fleet-wide wake:  also add @**all**.  Only in #Work-In-Progress, topic 'fleet'.  It notifies every "
-        "seat and the owner, so use it only when every seat must act.  Zulip refuses it from a bot the "
+        "seat and the owner, so use it only with the owner's explicit approval for that post (owner ruling, "
+        "Dec 10, 2026).  Zulip refuses it from a bot the "
         "realm's can_mention_many_users_group does not include;  then use --to for each bot that "
         "must act",
     )
@@ -3218,6 +3219,7 @@ _REMOTE_CODES = frozenset(
         "document_body_shorter",
         "document_body_empty",
         "document_body_fence_mismatch",
+        "document_base_stale",
         "document_changed",
         "channel_not_allowed",
         "claim_held",

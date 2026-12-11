@@ -5928,6 +5928,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "expected_updated_at": {
+            "description": "Confirm the base this update is built on:  the updatedAt stamp from your read.  The write is refused when the document changed since that read, so another seat's row cannot be overwritten.",
+            "type": "string"
+          },
           "id": {
             "minLength": 1,
             "type": "string"
@@ -11233,6 +11237,10 @@
             "description": "Confirm a shorter body:  the live body length of the document, in characters.  A body shorter than the live body is refused without it.",
             "minimum": 0,
             "type": "integer"
+          },
+          "expected_updated_at": {
+            "description": "Confirm the base this update is built on:  the updatedAt stamp from your read.  The write is refused when the document changed since that read, so another seat's row cannot be overwritten.",
+            "type": "string"
           },
           "id": {
             "minLength": 1,

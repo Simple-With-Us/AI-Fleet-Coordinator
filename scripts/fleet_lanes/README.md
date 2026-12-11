@@ -14,7 +14,7 @@ The sections below cover `lane`, the doctor, then the two installers.  The safet
 
 ## lane
 
-Creates the lane for one task and prints its path, or a read-only checkout of someone else's PR.  Layout v2 (owner 2026-10-09): the folder above a lane is the repo's folder name under `~/Code` exactly as spelled there (`Congress.Trade`, `AI-Fleet-Coordinator`), not the lowercase worktree prefix.  The seat comes only from the `AGENT_SEAT` environment variable, an uppercase registry tag such as `CLAUDE`, `AG`, `MM` or `CLUTCH` (any case is accepted).  If it is unset, unknown, a whole name such as `antigravity`, or a retired seat (`MONET`, `RENOIR`, `HARNESS`, `DSH`, `KIMI`), `lane` refuses; it never infers a seat from a login, a path or a branch.
+Creates the lane for one task and prints its path, or a read-only checkout of someone else's PR.  Layout v2 (owner 2026-10-09): the folder above a lane is the repo's folder name under `~/Code` exactly as spelled there (`Congress.Trade`, `AI-Fleet-Coordinator`), not the lowercase worktree prefix.  The seat comes only from the `AGENT_SEAT` environment variable, an uppercase registry tag such as `CLAUDE`, `AG`, `MM` or `CLUTCH` (any case is accepted).  If it is unset, unknown, a whole name such as `antigravity`, or a retired seat (`MONET`, `RENOIR`, `HARNESS`, `DSH`), `lane` refuses; it never infers a seat from a login, a path or a branch.
 
 ```
 ~/apps/lane new <app> <slug> [--base REF] [--purpose TEXT] [--board ID] [--reuse-branch] [--dry-run] [--json]
