@@ -1215,7 +1215,9 @@ Consult = Callable[[list[Target], Wake], Mapping[str, Any] | None]
 @dataclass(frozen=True)
 class Pick:
     target: Target | None = None
-    picked: str = ""  # letter|reply|session-id|linear-issue|topic-match|topic-bound|assigned|consultant|""
+    picked: str = (
+        ""  # letter|reply|session-id|linear-issue|topic-match|topic-bound|assigned|consultant|""
+    )
     reason: str = ""
     letter_live: bool = False
     retry: bool = False
@@ -2443,8 +2445,7 @@ class Router:
             held = sum(
                 1
                 for entry in self._entries.values()
-                if entry.get("receipt") is None
-                and entry.get("waiting_code") == HELD_FOR_REVIEW
+                if entry.get("receipt") is None and entry.get("waiting_code") == HELD_FOR_REVIEW
             )
         oldest = max(ages, default=0.0)
         step = HEALTH_AGE_ROUNDING
@@ -2494,7 +2495,7 @@ class Router:
         A dry pick (`dry`) is a test wake's answer:  it routes the wake and says what it would
         do, but it writes nothing.  No topic is bound, no held wake is assigned, and nothing is
         reserved or delivered.
-"""
+        """
         letter_live = False
         letter_other_seat = ""
         if wake.sender_letter and (not wake.letter or wake.letter == wake.sender_letter):
