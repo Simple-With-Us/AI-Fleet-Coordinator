@@ -863,6 +863,7 @@ except OSError:
 # as they are now and not against the planning read.
 d_ps_text, d_ps_ok = run_cmd([ps_cmd, "-ax", "-o", "pid=,ppid=,lstart=,time=,comm="])
 d_procs = parse_ps(d_ps_text)
+d_children = children_of(d_procs)
 d_cwds, d_lsof_ok = read_cwds(lsof_cmd)
 d_launchd_pids, d_launchd_ok = read_launchd()
 
@@ -898,6 +899,17 @@ for row in rows:
             reason = "no-cwd"
         elif not strictly_under(cwd2, lane_roots) or under_or_equal(cwd2, excludes):
             reason = "not-in-lane"
+        else:
+            # The tree must still be idle at the decision moment.  A tree that
+            # started working after the planning read is active work and not
+            # an orphan, so the tree is rebuilt from the fresh table and the
+            # CPU it burned since the planning read must stay under the idle
+            # threshold.  Without this the report would call a working tree
+            # idle, because the planning read measured it before the work.
+            d_members = tree_of(pid, d_children)
+            d_cpu = tree_cpu([p for p, _ in d_members], d_procs)
+            if d_cpu - row["cpu"] >= idle_cpu:
+                reason = "became-busy"
     if reason:
         skipped += 1
         print("orphan skipped pid=%d cwd=%s reason=%s" % (pid, row["cwd"], reason))

@@ -47,6 +47,8 @@ The rule reads the process tables twice per pass: once to plan and once to decid
 
 The rule reads the working directory of every process, because a scoped read was tried and measured to be lossy on the Mac.  `lsof -a -p <list> -d cwd` returned 382 pids and 2 lane working directories where the whole read returned 519 pids and 12, and 10 of those 12 lane roots were missing from the scoped read with no error at all.  lsof exits non-zero when one of the pids is gone, so a scoped read looks like a partial answer and reads as a complete one, which is the failure mode this rule is not allowed to have.  The whole read takes about a second even on a loaded Mac, the rule's budget bounds it, and a read that does not finish is reported (`lsof=unreadable`) rather than quietly reporting nothing.
 
+The decision read confirms a tree only if the tree is still idle.  A tree that started working after the planning read is active work and not an orphan, so the decision read rebuilds the tree from the fresh process table and requires the CPU the tree burned since the planning read to stay under the idle threshold; a tree that crossed it is skipped with the reason `became-busy`.
+
 State file: `~/Library/Logs/mac-process-watch.state.orphan-lanes` (one line per root: the pid, the first observation, the last observation, the CPU the tree had then and the identity hash).  The state file carries the first observation and the identity, never a verdict: every gate is re-read from the live tables on each pass, so a stale pass cannot report a candidate on its own.
 
 Knobs: `MAC_PROCESS_WATCH_ORPHAN_CONFIRM_SEC` (120), `_IDLE_CPU_SEC` (1), `_STATE_MAX_AGE_SEC` (900), `_BUDGET_SEC` (20), `_LANE_ROOTS`, `_EXCLUDE_DIRS`.

@@ -68,6 +68,8 @@ class Watch(unittest.TestCase):
         self.bin.mkdir()
         self.state = self.root / "orphan.state"
         self.ps_file = self.root / "ps.txt"
+        self.ps_count = self.root / "ps.count"
+        self.ps_file_2 = self.root / "ps2.txt"
         self.lsof_file = self.root / "lsof.txt"
         self.launchd_file = self.root / "launchd.txt"
         self.launchd_count = self.root / "launchd.count"
@@ -78,8 +80,18 @@ class Watch(unittest.TestCase):
         ps = self.bin / "ps"
         ps.write_text(
             '#!/bin/sh\n# Fake process table.  STUB_PS_MODE=slow makes it stall.\n'
+            '# The rule reads the table twice:  the planning read and the\n'
+            '# decision read.  STUB_PS_FILE_2 answers the second read, so a\n'
+            '# tree can be idle at the planning read and busy at the decision.\n'
             'if [ "${STUB_PS_MODE:-}" = "slow" ]; then sleep 3; fi\n'
-            'cat "${STUB_PS_FILE}"\n'
+            'n=$(cat "${STUB_PS_COUNT}" 2>/dev/null || echo 0)\n'
+            'n=$((n + 1))\n'
+            'echo "$n" >"${STUB_PS_COUNT}"\n'
+            'if [ "$n" -ge 2 ] && [ -n "${STUB_PS_FILE_2:-}" ] && [ -f "${STUB_PS_FILE_2}" ]; then\n'
+            '  cat "${STUB_PS_FILE_2}"\n'
+            'else\n'
+            '  cat "${STUB_PS_FILE}"\n'
+            'fi\n'
         )
         lsof = self.bin / "lsof"
         lsof.write_text('#!/bin/sh\n# Fake cwd table in lsof -Fn form.\ncat "${STUB_LSOF_FILE}"\n')
@@ -113,6 +125,9 @@ class Watch(unittest.TestCase):
     def set_ps(self, rows: list[str]) -> None:
         self.ps_file.write_text("".join(row + "\n" for row in rows))
 
+    def set_ps_second(self, rows: list[str]) -> None:
+        self.ps_file_2.write_text("".join(row + "\n" for row in rows))
+
     def set_cwds(self, mapping: dict[int, str]) -> None:
         out = []
         for pid, cwd in mapping.items():
@@ -136,6 +151,7 @@ class Watch(unittest.TestCase):
     ) -> subprocess.CompletedProcess:
         if not keep_call_count:
             self.launchd_count.write_text("0\n")
+            self.ps_count.write_text("0\n")
         env = {
             "PATH": "%s:%s" % (self.bin, os.environ.get("PATH", "/usr/bin:/bin")),
             "HOME": str(self.home),
@@ -146,6 +162,8 @@ class Watch(unittest.TestCase):
             "ORPHAN_LAUNCHCTL": str(self.bin / "launchctl"),
             "ORPHAN_LAUNCHCTL_TIMEOUT": "1",
             "STUB_PS_FILE": str(self.ps_file),
+            "STUB_PS_FILE_2": str(self.ps_file_2),
+            "STUB_PS_COUNT": str(self.ps_count),
             "STUB_LSOF_FILE": str(self.lsof_file),
             "STUB_LAUNCHD_FILE": str(self.launchd_file),
             "STUB_LAUNCHD_COUNT": str(self.launchd_count),
@@ -217,6 +235,7 @@ class Population(unittest.TestCase):
     setUp = Watch.setUp
     _write_stubs = Watch._write_stubs
     set_ps = Watch.set_ps
+    set_ps_second = Watch.set_ps_second
     set_cwds = Watch.set_cwds
     set_launchd = Watch.set_launchd
     run_hook = Watch.run_hook
@@ -286,6 +305,42 @@ class Population(unittest.TestCase):
         out = self.run_hook(now=T0 + 200).stdout
         self.assertEqual(self.field(self.row_line(out, 500), "state"), "busy")
         self.assertNotIn("orphan confirmed", out)
+
+    def test_a_tree_that_becomes_busy_after_the_planning_read_is_not_confirmed(self) -> None:
+        # The planning read sees an idle tree and the decision read sees it
+        # working.  The report must not call that an orphan.
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
+        self.set_ps_second([ps_row(500, 1, "42.19", "/usr/local/bin/node")])
+        self.set_cwds({500: LANE})
+        self.set_launchd([])
+        self.run_hook(now=T0)
+        out = self.run_hook(now=T0 + 200).stdout
+        self.assertNotIn("orphan confirmed", out)
+        self.assertIn("reason=became-busy", out)
+        self.assertIn("confirmed=0", self.summary(out))
+
+    def test_a_tree_that_becomes_busy_in_a_child_is_not_confirmed(self) -> None:
+        # The same, with the work in the child:  the whole tree's CPU is
+        # what the rule reads, so an idle root does not hide a busy child.
+        self.set_ps(
+            [
+                ps_row(500, 1, "0.00", "/usr/local/bin/node"),
+                ps_row(501, 500, "0.00", "/usr/local/bin/tsx"),
+            ]
+        )
+        self.set_ps_second(
+            [
+                ps_row(500, 1, "0.00", "/usr/local/bin/node"),
+                ps_row(501, 500, "42.19", "/usr/local/bin/tsx"),
+            ]
+        )
+        self.set_cwds({500: LANE})
+        self.set_launchd([])
+        self.run_hook(now=T0)
+        out = self.run_hook(now=T0 + 200).stdout
+        self.assertNotIn("orphan confirmed", out)
+        self.assertIn("reason=became-busy", out)
+        self.assertIn("confirmed=0", self.summary(out))
 
     def test_the_cpu_of_the_whole_tree_counts(self) -> None:
         # The root is an idle wrapper; the child does the work.  A
@@ -359,6 +414,7 @@ class Identity(unittest.TestCase):
     setUp = Watch.setUp
     _write_stubs = Watch._write_stubs
     set_ps = Watch.set_ps
+    set_ps_second = Watch.set_ps_second
     set_cwds = Watch.set_cwds
     set_launchd = Watch.set_launchd
     run_hook = Watch.run_hook
@@ -420,6 +476,7 @@ class LaunchdInventory(unittest.TestCase):
     setUp = Watch.setUp
     _write_stubs = Watch._write_stubs
     set_ps = Watch.set_ps
+    set_ps_second = Watch.set_ps_second
     set_cwds = Watch.set_cwds
     set_launchd = Watch.set_launchd
     run_hook = Watch.run_hook
