@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-11 09:50 CST · timezone America/Chicago_
+_Generated 2026-12-11 10:34 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-11
 
-*33 PRs merged · 36 issues opened · 23 issues closed*
+*35 PRs merged · 40 issues opened · 24 issues closed*
 
 ### Merged PRs
 
@@ -21,6 +21,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `MiniMax` [#2977](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2977): OPS-1173: measure the formatted body in the Linear document fence _(by jaywedgeworth22)_
 - **AFC** `MiniMax` [#2978](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2978): AFC-987: name the endpoint source in the Coolify deploy step _(by jaywedgeworth22)_
 - **AFC** `MiniMax` [#2979](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2979): Resolve the apps root through its real path _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2980](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2980): CI: seat-name lint on shared-infra additions _(by jaywedgeworth22)_
 - **AFC** [#2981](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2981): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `MiniMax` [#2982](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2982): AFC-990: Fence A Stale Document Base And Fix The Recall-Tunnel Supervisor's Working Directory _(by jaywedgeworth22)_
 - **AFC** `MiniMax` [#2983](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2983): Port the Linear document shrink fence to the board CLI _(by jaywedgeworth22)_
@@ -43,6 +44,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `MiniMax` [#437](https://github.com/Simple-With-Us/Clutch/pull/437): The project usage assertion waits for the number _(by jaywedgeworth22)_
 - **C** `MiniMax` [#438](https://github.com/Simple-With-Us/Clutch/pull/438): A4: the host tab is a status screen _(by jaywedgeworth22)_
 - **C** `MiniMax` [#439](https://github.com/Simple-With-Us/Clutch/pull/439): J8: one empty state and one section header _(by jaywedgeworth22)_
+- **C** `MiniMax` [#445](https://github.com/Simple-With-Us/Clutch/pull/445): C-187: the unsafe-URL backfill case gets its own budget _(by jaywedgeworth22)_
 - **HH** `MiniMax` [#469](https://github.com/Simple-With-Us/HogHunter/pull/469): HH-278: Make The Activity Focus Priority Change Reversible _(by jaywedgeworth22)_
 - **HH** `Muse Code` [#473](https://github.com/Simple-With-Us/HogHunter/pull/473): Sweep seat-staged DerivedData and count sparse files by allocated bytes _(by jaywedgeworth22)_
 - **UM** `MiniMax` [#2153](https://github.com/Simple-With-Us/Usage-Monitor/pull/2153): UM-1693: move the seat-token scan into the read-only aggregate child _(by jaywedgeworth22)_
@@ -69,6 +71,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **C** `MiniMax` [C-181](https://linear.app/simple-with-us/issue/C-181/e5-the-phone-opens-an-attachment): E5: the phone opens an attachment
 - **C** `MiniMax` [C-182](https://linear.app/simple-with-us/issue/C-182/escape-closes-the-projects-sheet-on-the-mac): Escape closes the Projects sheet on the Mac
 - **C** `MiniMax` [C-183](https://linear.app/simple-with-us/issue/C-183/a-check-of-the-thread-only-clears-the-turn-it-can-attribute): A check of the thread only clears the turn it can attribute
+- **C** `MiniMax` [C-187](https://linear.app/simple-with-us/issue/C-187/the-infisical-backfill-redirect-case-needs-a-timeout-budget-that): The Infisical backfill redirect case needs a timeout budget that survives a loaded machine
 - **UM** `MiniMax` [UM-1693](https://linear.app/simple-with-us/issue/UM-1693/usage-monitors-health-probe-fails-and-the-host-watchdog-restarts-the): Usage Monitor's health probe fails and the host watchdog restarts the app about every 77 minutes
 - **UM** `Cursor` `MiniMax` [UM-1694](https://linear.app/simple-with-us/issue/UM-1694/the-cursor-admin-poller-has-rejected-every-usage-response-since-nov-3): The — Admin poller has rejected every usage response since Nov 3, so — contributes nothing
 - **UM** `MiniMax` [UM-1695](https://linear.app/simple-with-us/issue/UM-1695/infisical-provider-credential-sync-fails-for-25-mappings-on-every-tick): Infisical provider credential sync fails for 25 mappings on every tick, so a rotated key never reaches the app
@@ -85,6 +88,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `MiniMax` [AFC-991](https://linear.app/simple-with-us/issue/AFC-991/mm-ss9m-afc-port-the-linear-document-shrink-fence-to-the-board-cli): Port the Linear document shrink fence to the board CLI
 - **AFC** `MiniMax` [AFC-992](https://linear.app/simple-with-us/issue/AFC-992/register-the-missing-fleet-reference-row-for-operator-linear-token): Register the missing Fleet Reference row for operator-linear-token-refresh-ro
 - **AFC** `MiniMax` [AFC-993](https://linear.app/simple-with-us/issue/AFC-993/replace-machine-identity-paths-simple-with-us): Replace machine-identity paths: Simple-With-Us
+- **AFC** `MiniMax` [AFC-994](https://linear.app/simple-with-us/issue/AFC-994/minimax-file-tool-refuses-lane-writes-without-a-seat): file tool refuses lane writes without a seat
+- **AFC** `MiniMax` [AFC-995](https://linear.app/simple-with-us/issue/AFC-995/mm-pp9m-afc-sentence-gap-every-minimax-chat-pane-takes-the-nbsp-entity): Sentence gap: every — chat pane takes the nbsp entity
+- **AFC** `Kimi` `Claude` [AFC-996](https://linear.app/simple-with-us/issue/AFC-996/disk-janitor-stop-reaping-kimi-lanes-as-a-retired-seat): Disk Janitor: Stop Reaping — Lanes As A Retired Seat
 - **AR** `MiniMax` [AR-250](https://linear.app/simple-with-us/issue/AR-250/replace-machine-identity-paths-autorotate): Replace machine-identity paths: Autorotate
 - **BF** `MiniMax` [BF-2783](https://linear.app/simple-with-us/issue/BF-2783/iphone-chat-text-size-honor-the-system-legibility-weight-in-the-scaled): iPhone Chat Text Size: Honor The System Legibility Weight In The Scaled Paths
 - **BF** `MiniMax` [BF-2784](https://linear.app/simple-with-us/issue/BF-2784/keep-unknown-webhook-fields-through-a-load-and-save-round-trip): Keep unknown webhook fields through a load and save round trip
@@ -108,6 +114,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **PS** `MiniMax` [PS-149](https://linear.app/simple-with-us/issue/PS-149/replace-machine-identity-paths-personal-site): Replace machine-identity paths: Personal-Site
 - **ST** `Instinct` [ST-4736](https://linear.app/simple-with-us/issue/ST-4736/convert-4-mac-devops-scripts-off-the-st-client-machine-identity): Convert 4 Mac dev/ops scripts off the ST_CLIENT machine-identity keychain pair to service tokens
 - **ST** `MiniMax` [ST-4737](https://linear.app/simple-with-us/issue/ST-4737/replace-machine-identity-paths-socratic-trade): Replace machine-identity paths: Socratic-Trade
+- **ST** `MiniMax` [ST-4738](https://linear.app/simple-with-us/issue/ST-4738/socratictrademm-the-knob-sync-job-read-the-monitor-token-through-the): The knob sync job read the monitor token through the retired fleet-secrets CLI, and its failure message pointed a human at the Infisical CLI
 - **UM** `MiniMax` [UM-1698](https://linear.app/simple-with-us/issue/UM-1698/test-title-probe): test title probe
 - **UM** `MiniMax` [UM-1699](https://linear.app/simple-with-us/issue/UM-1699/seven-provider-credential-mappings-point-at-secrets-that-exist-in-no): Seven provider credential mappings point at secrets that exist in no scope, and 21 secrets are mapped to nothing
 - **UM** `MiniMax` [UM-1701](https://linear.app/simple-with-us/issue/UM-1701/replace-machine-identity-paths-usage-monitor): Replace machine-identity paths: Usage-Monitor
