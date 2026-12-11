@@ -229,7 +229,7 @@ Follow the "Always Commit + Land Finished Work" discipline (`land-lane` has the 
    ```
    On the server, publish the branch through the relay under your own seat:  `gr_wf_branch_create`, then `gr_wf_files_put` through your seat's stdio adapter.
    Open the PR with the relay tool `gr_open_pr` (`identity` = your own seat tag):  `repo`, `base`, `head`, `title`, `body`.  It runs under the owner's PR-only token;  if it fails, report the failure and hold (section 1, item 5).
-   The relay tools `gr_open_pr` and `gr_edit_pr` cover this (section 1, item 5), and a personal `gh` credential is not the fleet's route.
+   The relay tools `gr_open_pr` and `gr_edit_pr` cover this (section 1, item 5), and no seat uses `gh` (owner ruling, December 10, 2026):  when the relay lacks a verb or fails, log the gap in the Fleet GitOPS deficiencies document and hold that step.
    Open every PR ready for review.  A draft needs a compelling, abnormal reason, such as a dependency it must land after, an owner do-not-merge hold, or a superseded PR awaiting closure.  Pending CI, a review not yet given, unresolved threads, conflicts or a test run still to do are never draft reasons, and never readiness criteria (owner, Dec 5, 2026).  A do-not-merge PR is a draft whose description starts with its readiness bullets.
 3. **Review Before Merge:**
    - Kody reviews are requested by hand.  When the PR is ready, post one top-level comment:  line 1 `@kody start-review`, line 2 the compact PR-comment header (optionally with `👀` before it), then the full head SHA and the review context.  Make one request per ready head, and read the PR's comments first so no head gets a duplicate.
