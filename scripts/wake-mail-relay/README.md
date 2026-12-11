@@ -1,4 +1,4 @@
-# ECHO mail relay
+# Wake mail relay
 
 Deployment shell exists. No verified mail receipts yet.
 
@@ -11,9 +11,9 @@ Config: ZULIP_ECHO_EMAIL, ECHO_ZULIP_API_KEY (needed for listener read-by-ID), R
 
 Persistent /data volume required, owned by UID 10001. SQLite WAL/FULL commits before HTTP acknowledgement; ID dedup crosses both transports. Successful SMTP acceptances are capped at one per minute, with the cooldown persisted in SQLite. Stable Message-ID is not SMTP idempotency; ambiguous disconnects can still duplicate. SMTP uses smtp.gmail.com:465 with certificate-checked TLS. No Resend support. Request concurrency is bounded to 16, with 20-second socket timeouts.
 
-Build from repository root with Dockerfile scripts/echo-mail-relay/Dockerfile. Route HTTPS externally to port 8080. No automatic Zulip responses. Keep the 15-minute reader until real end-to-end receipts and restart/catch-up tests pass.
+Build from repository root with Dockerfile scripts/wake-mail-relay/Dockerfile. Route HTTPS externally to port 8080. No automatic Zulip responses. Keep the 15-minute reader until real end-to-end receipts and restart/catch-up tests pass.
 
-Tests: cd scripts/echo-mail-relay && python3 -m unittest -v
+Tests: cd scripts/wake-mail-relay && python3 -m unittest -v
 
 Deployment gates: owner-approved sender and provider key; working hosting access; active ECHO identity validation after any bot replacement; secure route-key provisioning; endpoint smoke tests; recipient email receipt/wake. Code is preparation, not evidence that these passed.
 

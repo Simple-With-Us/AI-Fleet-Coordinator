@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Load echo-mail-relay's variables from Infisical at container start, then exec relay.py.
+"""Load wake-mail-relay's variables from Infisical at container start, then exec relay.py.
 
     infisical_env.py [relay args ...]
 
@@ -120,7 +120,7 @@ class LoadError(Exception):
 
 
 def log(message: str) -> None:
-    print("echo-mail-relay: %s" % message, file=sys.stderr, flush=True)
+    print("wake-mail-relay: %s" % message, file=sys.stderr, flush=True)
 
 
 def map_secrets(secrets: Mapping[str, str]) -> dict[str, str]:

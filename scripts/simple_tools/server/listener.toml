@@ -166,14 +166,14 @@ wake = "inbox"
 [seat.WISE]
 instance = "server"
 creds = "env"                     # ZULIP_WISE_EMAIL, ZULIP_WISE_API_KEY (Wise-zuliprc bot)
-wake = "http"                    # email wake through the Echo mail relay /zulip/wise (docs/protocols/operator-email-wakes.md); needs WISE_WEBHOOK_URL, WISE_WEBHOOK_TOKEN; the identity is the seat's ZULIP_WISE_EMAIL
+wake = "http"                    # email wake through the Wake mail relay /zulip/wise (docs/protocols/operator-email-wakes.md); needs WISE_WEBHOOK_URL, WISE_WEBHOOK_TOKEN; the identity is the seat's ZULIP_WISE_EMAIL
 routine = { payload = "zulip-webhook", auth = "body-token", url_env = "WISE_WEBHOOK_URL", key_env = "WISE_WEBHOOK_TOKEN", bot_email_env = "ZULIP_WISE_EMAIL", method = "POST", timeout_seconds = 15 }
 
 # Echo is Instinct's partner bot and may be retired when the two merge.  Kept minimal on purpose.
 [seat.ECHO]
 instance = "server"
 creds = "env"                     # ZULIP_ECHO_EMAIL, ZULIP_ECHO_API_KEY (instinct-bat-bot@)
-wake = "http"                    # email wake through the Echo mail relay /zulip/echo (docs/protocols/operator-email-wakes.md); needs ECHO_WEBHOOK_URL, ECHO_WEBHOOK_TOKEN; the identity is the seat's ZULIP_ECHO_EMAIL
+wake = "http"                    # email wake through the Wake mail relay /zulip/echo (docs/protocols/operator-email-wakes.md); needs ECHO_WEBHOOK_URL, ECHO_WEBHOOK_TOKEN; the identity is the seat's ZULIP_ECHO_EMAIL
 routine = { payload = "zulip-webhook", auth = "body-token", url_env = "ECHO_WEBHOOK_URL", key_env = "ECHO_WEBHOOK_TOKEN", bot_email_env = "ZULIP_ECHO_EMAIL", method = "POST", timeout_seconds = 15 }
 
 # The Mac CLI seats (owner, Tue, Nov 10:  one listener, on the server;  "All seats at once").  Each holds its queue
