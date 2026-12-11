@@ -2835,6 +2835,7 @@ class Router:
                 "host": target.host,
                 "at": self.clock(),
             }
+            written = False
             with self._cond:
                 current = self._topics.get(key)
                 if current is not existing and isinstance(current, dict):
@@ -2846,6 +2847,7 @@ class Router:
                     # topic binds then.
                     claimed = True
                 else:
+                    before = dict(self._topics)
                     self._topics.pop(key, None)
                     self._topics[key] = binding
                     # The oldest binding goes first when the table is full, and the age is the one
@@ -2859,14 +2861,21 @@ class Router:
                         self._topics.pop(oldest, None)
                     try:
                         atomic_write(self._topic_bindings_file(), dict(self._topics))
+                        written = True
                     except OSError as exc:
+                        # The claim was not written, so it does not stand:  the table goes
+                        # back to what the file holds, because a binding a restart would
+                        # not see must not route this topic's wakes in the meantime, and
+                        # must not release the wakes the topic holds.
+                        self._topics.clear()
+                        self._topics.update(before)
                         self._log(
                             "topic-binding-write-failed-%s" % type(exc).__name__, target.session_id
                         )
             # Only a binding that was written releases the wakes this topic holds.  A pick that
             # left the first binding standing says nothing new about the topic, so it must not
             # restart the wait of a wake that is still held there.
-            if not claimed:
+            if not claimed and written:
                 self._release_topic(key)
 
     def _binding_live(self, binding: Mapping[str, Any]) -> bool:
