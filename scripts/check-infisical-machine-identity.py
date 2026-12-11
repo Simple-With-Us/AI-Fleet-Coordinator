@@ -196,17 +196,12 @@ def _is_test_path(path: str) -> bool:
     ):
         return True
     return (
-        name.startswith("test_")
-        or name.startswith("test-")
-        or name.startswith("test.")
-        or name.endswith("_test.py")
+        name.startswith(("test_", "test-", "test."))
+        or name.endswith(("_test.py", "Tests.swift", "Test.swift", "Spec.swift"))
         or ".test." in name
         or ".spec." in name
         or ".node-test." in name
         or ".selftest." in name
-        or name.endswith("Tests.swift")
-        or name.endswith("Test.swift")
-        or name.endswith("Spec.swift")
     )
 
 
@@ -311,9 +306,7 @@ def _binds_a_credential(line: str, name: str) -> bool:
         return True
     if re.search(rf"(?:^|[\s,({{])[\"']?{escaped}[\"']?\s*:", line):
         return True
-    if re.search(rf"(?:-a|--account)[\"']?\s*,?\s*[\"']?{escaped}\b", line):
-        return True
-    return False
+    return bool(re.search(rf"(?:-a|--account)[\"']?\s*,?\s*[\"']?{escaped}\b", line))
 
 
 def scan_text(path: str, text: str) -> list[Finding]:

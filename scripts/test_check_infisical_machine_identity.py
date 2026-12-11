@@ -265,7 +265,10 @@ class CliTests(unittest.TestCase):
             (root / "scripts").mkdir()
             (root / "scripts" / "ok.py").write_text('token = os.environ["INFISICAL_TOKEN"]\n')
             proc = subprocess.run(
-                [sys.executable, str(SCRIPT), str(root)], capture_output=True, text=True
+                [sys.executable, str(SCRIPT), str(root)],
+                check=False,
+                capture_output=True,
+                text=True,
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
 
