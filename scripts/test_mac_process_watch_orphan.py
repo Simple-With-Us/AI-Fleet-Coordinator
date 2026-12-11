@@ -342,6 +342,22 @@ class Population(unittest.TestCase):
         self.assertIn("reason=became-busy", out)
         self.assertIn("confirmed=0", self.summary(out))
 
+    def test_a_tree_that_stays_idle_between_the_reads_is_confirmed(self) -> None:
+        # The tree burned CPU across the confirmation interval and a little
+        # more between the two reads.  Each interval is under the idle
+        # threshold, so the decision must not read the confirmation
+        # interval's CPU as this pass's activity.
+        self.set_ps([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
+        self.set_ps_second([ps_row(500, 1, "0.00", "/usr/local/bin/node")])
+        self.set_cwds({500: LANE})
+        self.set_launchd([])
+        self.run_hook(now=T0)
+        self.set_ps([ps_row(500, 1, "0.90", "/usr/local/bin/node")])
+        self.set_ps_second([ps_row(500, 1, "1.00", "/usr/local/bin/node")])
+        out = self.run_hook(now=T0 + 200).stdout
+        self.assertIn("orphan confirmed pid=500", out)
+        self.assertIn("confirmed=1", self.summary(out))
+
     def test_the_cpu_of_the_whole_tree_counts(self) -> None:
         # The root is an idle wrapper; the child does the work.  A
         # root-only CPU check would call this tree idle.
