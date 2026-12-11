@@ -1880,8 +1880,8 @@ _UNSET = object()
 
 # The doctor's own scoped token per Infisical folder:  one token per folder, so the doctor
 # proves a folder only with a grant that names that folder.  The account is the token's
-# registry name in the host's approved store (the owner's keychain on the Mac, the doctor's
-# own token file on a server).
+# registry name in the host's approved store, which is the doctor's own token file on every
+# host:  a headless run never reads the login keychain.
 DOCTOR_TOKEN_ACCOUNTS = {
     ("fleet-ops", "/zulip"): "fleet-doctor-zulip-ro",
     ("fleet-ops", "/linear"): "fleet-doctor-linear-ro",
@@ -1931,7 +1931,12 @@ def infisical_names(
         status = "no-token"
         read_token = ""
         if account:
-            read_token, status = client.token_from_store(account, scoped, HOME)
+            try:
+                read_token, status = client.token_from_store(account, scoped, HOME)
+            except client.SecretsError:
+                # A store that refuses is a reported reason, never a failed run:  the
+                # doctor reports which credential is missing and keeps going.
+                read_token, status = "", "token-unreadable"
         if read_token:
             try:
                 project_id = client.infisical_project_id(scoped, HOME, project)

@@ -3,8 +3,11 @@
 The core read and write commands consume explicit process bindings: INFISICAL_TOKEN
 is read-only and INFISICAL_WRITE_TOKEN is a separate writer.  The dedicated
 token_from_store API reads a consumer's existing scoped token from its own host
-store.  No Automation identity, CLI login or shared credential fallback runs.
-Values stay in memory.
+store: on every host that store is the consumer's own 0600 file in
+~/.config/infisical/tokens/, so a headless job never needs an interactive store.
+The macOS login keychain is a report-only fallback for an interactive consumer,
+never a dependency.  No Automation identity, CLI login or shared credential
+fallback runs.  Values stay in memory.
 """
 
 from __future__ import annotations
@@ -2068,7 +2071,6 @@ def _normalize_provider(provider, *, strict=False):
         raise ValueError() from None
 
 
-
 def _provider_base(env, *, strict=False):
     """The provider base for one call:  the configured value, normalized.
 
@@ -2778,6 +2780,9 @@ SCOPED_KEYCHAIN_SERVICE = "infisical-service-token"
 TOKEN_STORE_DIR = ".config/infisical/tokens"
 SECURITY_ITEM_NOT_FOUND = 44
 SECURITY_INTERACTION_NOT_ALLOWED = 36
+# The keychain is a report-only fallback, so its read is bounded like the other
+# bounded read:  a recurring job must never wait on an interactive store.
+KEYCHAIN_READ_TIMEOUT = 5
 
 
 def _is_macos() -> bool:
@@ -2795,7 +2800,17 @@ def token_from_store(
     *,
     bounded_keychain: bool = False,
 ) -> tuple[str, str]:
-    """Return one consumer token and a status, without exposing the token on failure."""
+    """Return one consumer token and a status, without exposing the token on failure.
+
+    The consumer's own file store is the authority on every host:  a 0600 token
+    file in `~/.config/infisical/tokens/` is read first, so a headless job never
+    has to reach for an interactive store and never depends on a CLI session.
+
+    On macOS the login keychain is a report-only fallback:  it is an interactive
+    store, a launchd job cannot read it, and a locked or hung keychain is a
+    status, never a raise.  So a keychain failure can never look like a usable
+    token and can never fail a recurring job.
+    """
     env = os.environ if env is None else env
     home = Path.home() if home is None else home
     if not isinstance(account, str) or not re.fullmatch(
@@ -2806,9 +2821,21 @@ def token_from_store(
         if not _is_macos():
             return "", "keychain-unavailable"
         return _bounded_keychain_token(account, home)
-    if _is_macos():
-        return _token_from_keychain(account)
-    return _token_from_file(home, account)
+    token, status = _token_from_file(home, account)
+    if token:
+        return token, status
+    if status == "token-unreadable":
+        # A store that is present but not private is a custody failure:  the
+        # keychain is not a way around it.
+        return "", status
+    if not _is_macos():
+        return "", status
+    # The keychain is report-only:  it never raises, and it never stands in for
+    # a file store that exists but is not private.
+    keychain_token, keychain_status = _token_from_keychain(account)
+    if keychain_token:
+        return keychain_token, keychain_status
+    return "", keychain_status
 
 
 def _bounded_keychain_token(account: str, home: Path) -> tuple[str, str]:
@@ -2866,6 +2893,15 @@ def _bounded_keychain_token(account: str, home: Path) -> tuple[str, str]:
 
 
 def _token_from_keychain(account: str) -> tuple[str, str]:
+    """The macOS login keychain, as a report-only fallback.
+
+    The keychain is an interactive store:  `security find-generic-password`
+    answers `errSecInteractionNotAllowed` (exit 36) from a non-GUI context, so a
+    launchd job can never read it.  This path exists only so an interactive
+    consumer keeps working, and it reports instead of raising:  a locked or hung
+    keychain is a status, never an exception that kills a recurring job and never
+    a value that looks like a usable token.
+    """
     command = [
         SECURITY_BIN,
         "find-generic-password",
@@ -2876,9 +2912,11 @@ def _token_from_keychain(account: str) -> tuple[str, str]:
         "-w",
     ]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        result = subprocess.run(
+            command, capture_output=True, text=True, timeout=KEYCHAIN_READ_TIMEOUT
+        )
     except subprocess.TimeoutExpired:
-        raise SecretsError("keychain-timeout", 124) from None
+        return "", "keychain-timeout"
     except FileNotFoundError:
         return "", "keychain-missing"
     except (OSError, subprocess.SubprocessError):
