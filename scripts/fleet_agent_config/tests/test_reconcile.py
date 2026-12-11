@@ -19,6 +19,7 @@ from pathlib import Path
 from unittest import mock
 
 from fleet_lanes import install_mcp as mcp
+from fleet_lanes import install_tools as tools
 
 from fleet_agent_config.__main__ import main
 from fleet_agent_config.reconcile import (
@@ -30,7 +31,6 @@ from fleet_agent_config.reconcile import (
     check_hooks,
     reconcile,
 )
-from fleet_lanes import install_tools as tools
 
 _SCRIPTS = Path(__file__).resolve().parents[2]
 
@@ -119,8 +119,12 @@ class SymlinkedAppsRootTests(TempHome):
         mover = {"FLEET_APPS_ROOT": str(self.apps)}
         doctor = {"FLEET_SERVER_VOLUME": str(self.volume)}
 
-        mover_rows = [(f.surface, f.name, f.status, f.detail) for f in check_hooks(str(self.home), mover)]
-        doctor_rows = [(f.surface, f.name, f.status, f.detail) for f in check_hooks(str(self.home), doctor)]
+        mover_rows = [
+            (f.surface, f.name, f.status, f.detail) for f in check_hooks(str(self.home), mover)
+        ]
+        doctor_rows = [
+            (f.surface, f.name, f.status, f.detail) for f in check_hooks(str(self.home), doctor)
+        ]
 
         self.assertEqual(mover_rows, doctor_rows)
         self.assertTrue(mover_rows, "the check produced no rows to compare")
