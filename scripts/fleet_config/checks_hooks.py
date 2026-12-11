@@ -608,7 +608,7 @@ def _hook_id(hook: dict[str, Any], group_name: str | None) -> str:
 _ENV_OPTIONS_WITH_OPERAND = ("-u", "--unset", "-C", "--chdir", "-S", "--split-string")
 
 
-def _past_env_prefix(rest: list[str]) -> list[str]:
+def _past_env_prefix(command: str) -> list[str]:
     """The tokens after an `env` prefix, so the executable behind it can be read.
 
     An assignment (`NAME=VALUE`) is dropped, an option is dropped, and an option
@@ -616,34 +616,6 @@ def _past_env_prefix(rest: list[str]) -> list[str]:
     `fleet_lanes.install_tools` (`hook_command_executable`);  the two packages ship
     as separate copies, so it is repeated here rather than imported, the way
     `checks_instructions` repeats the marker grammar.
-    """
-    while rest:
-        head = rest[0]
-        if head == "--":
-            return rest[1:]
-        if "=" in head and not head.startswith("-"):
-            rest = rest[1:]
-            continue
-        if head in _ENV_OPTIONS_WITH_OPERAND:
-            rest = rest[2:]
-            continue
-        if head.startswith("-"):
-            rest = rest[1:]
-            continue
-        break
-    return rest
-
-
-def _past_env_prefix(command: str) -> list[str]:
-    """The tokens after an ``env NAME=VALUE`` prefix, so the hook behind it can be read.
-
-    A runtime that cannot hand the seat to the hook process writes the seat into the
-    command itself, so the command starts with ``env NAME=VALUE`` and the hook is the
-    first token after the prefix.  The grammar is in ``fleet_lanes.install_tools``
-    (``hook_command_executable``);  the two packages ship as separate copies, so it is
-    repeated here rather than imported, the way ``checks_instructions`` repeats the
-    marker grammar.  The command is split the way a shell splits it, so a value that
-    holds a space does not hide the hook behind it.
     """
     try:
         argv = shlex.split(command)
@@ -655,8 +627,7 @@ def _past_env_prefix(command: str) -> list[str]:
     while rest:
         head = rest[0]
         if head == "--":
-            rest = rest[1:]
-            break
+            return rest[1:]
         if "=" in head and not head.startswith("-"):
             rest = rest[1:]
             continue
