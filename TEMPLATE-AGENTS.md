@@ -773,15 +773,19 @@ address:
   workflow named `verify` runs `tsc --noEmit` → `npm test` → `npm run build` on each
   PR, and it **must be green before the PR can merge** — enforced by a repo **ruleset**.
   Notes that bite if you don't know this:
-  - The check is a *ruleset*, not classic branch protection — `gh api
-    repos/.../branches/main/protection` returns **404 "Branch not protected"**, which
-    looks unprotected but is NOT.
-  - `gh pr merge <n> --squash --admin` does **NOT** bypass it (`Required status check
-    "verify" is failing`).  Don't waste time on `--admin`.
-  - **Merge with `gh pr merge <n> --squash --auto`** — auto-merge IS enabled on this
-    repo, so this lands the PR the instant `verify` goes green (no babysitting).
+  - The check is a *ruleset*, not classic branch protection — a classic
+    branch-protection read returns **404 "Branch not protected"**, which looks
+    unprotected but is NOT.  Read the rules through the relay (`gr_wf_rulesets`,
+    `gr_wf_branch_rules`).
+  - An admin merge does **NOT** bypass it (`Required status check "verify" is
+    failing`).  Don't waste time on an admin override.
+  - **Merge through the relay with `gr_merge_pr` (squash)** once `verify` is green.
+    No seat uses `gh` (owner ruling, December 10, 2026), and arming auto-merge is a
+    held owner decision:  if the relay refuses a verb you need, log the gap in the
+    Fleet GitOPS deficiencies document and hold that step.
   - If `verify` fails on a known flake (e.g. a timing-sensitive test), re-run just the
-    failed jobs: `gh run rerun <run-id> --failed`.  The `approval-lock` broker-path
+    failed jobs through the relay (`gr_wf_run_rerun`, or `gr_wf_job_rerun` for one job;
+    log and hold if the relay refuses).  The `approval-lock` broker-path
     tests were a recurring offender — fixed 2026-06-21 with a 20s per-test timeout.
   - Because `verify` runs `npm run build`, a PR that breaks the build cannot merge —
     always run the full tsc/test/build trio locally before pushing.
