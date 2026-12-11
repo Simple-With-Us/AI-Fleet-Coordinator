@@ -925,28 +925,32 @@ class Picking(Base):
         self.assertEqual((pick.reason, pick.candidates), ("topic-tie", ("AA", "BB")))
         self.assertEqual(asked, [])  # a tie is settled by recency, not by the decider
 
-    def test_a_sole_live_chat_is_most_recent(self) -> None:
+    def test_a_sole_live_chat_is_held_not_delivered(self) -> None:
+        # AFC-988:  a wake the rules cannot route is held for a person to assign it, so the
+        # only live chat does not take it by default.
         self.registry.rows = [row(SID_A, "AA", "Nothing shared")]
         pick = self.router().pick(self.wake(topic="other words"))
-        self.assertEqual((pick.target.session_id, pick.picked), (SID_A, "most-recent"))
-        self.assertEqual(pick.reason, "sole-live-chat")
+        self.assertIsNone(pick.target)
+        self.assertEqual((pick.picked, pick.reason, pick.retry), ("", WR.HELD_FOR_REVIEW, True))
 
-    def test_two_live_chats_with_no_match_go_to_the_most_recent(self) -> None:
+    def test_two_live_chats_with_no_match_are_held(self) -> None:
         self.registry.rows = [
             row(SID_A, "AA", "One", assigned_at=OLDER),
             row(SID_B, "BB", "Two", assigned_at=NEWER),
         ]
         pick = self.router().pick(self.wake(topic="other words"))
-        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "most-recent"))
-        self.assertEqual((pick.reason, pick.candidates), ("most-recent", ("AA", "BB")))
+        self.assertIsNone(pick.target)
+        self.assertEqual((pick.picked, pick.reason), ("", WR.HELD_FOR_REVIEW))
+        self.assertEqual(pick.candidates, ("AA", "BB"))
 
-    def test_an_excluded_letter_carries_on_down_the_chain(self) -> None:
+    def test_an_excluded_letter_carries_on_down_the_chain_to_a_hold(self) -> None:
         self.registry.letters = {"AA": row(SID_A, "AA", "One")}
         self.registry.rows = [row(SID_A, "AA", "One"), row(SID_B, "BB", "Two")]
         router = self.router()
         router.platform = replace(router.platform, exclude=lambda targets, host="": {SID_A})
         pick = router.pick(self.wake(letter="AA", topic="other"))
-        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "most-recent"))
+        self.assertIsNone(pick.target)
+        self.assertEqual((pick.picked, pick.reason), ("", WR.HELD_FOR_REVIEW))
         self.assertTrue(pick.letter_live)
 
     def test_a_closed_chat_is_never_picked_by_its_letter(self) -> None:
@@ -995,7 +999,9 @@ class Picking(Base):
         self.registry.letters = {"AA": seatless(SID_A, "AA", "Other")}
         self.registry.rows = [row(SID_B, "BB", "Two")]
         pick = self.router().pick(self.wake(letter="AA"))
-        self.assertEqual((pick.target.session_id, pick.letter_live), (SID_B, False))
+        self.assertIsNone(pick.target)
+        self.assertEqual((pick.picked, pick.reason), ("", WR.HELD_FOR_REVIEW))
+        self.assertFalse(pick.letter_live)
 
     def test_an_excluded_chat_is_never_picked(self) -> None:
         self.registry.rows = [row(SID_A, "AA", "One"), row(SID_B, "BB", "Two")]
@@ -1008,8 +1014,8 @@ class Picking(Base):
             deliver=self.fake_deliver,
             exclude=lambda targets, host="": {SID_A},
         )
-        pick = router.pick(self.wake(topic="other"))
-        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "most-recent"))
+        pick = router.pick(self.wake(topic="one two"))
+        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "topic-match"))
 
     def seam(self, answer) -> WR.Pick:
         self.registry.rows = [
@@ -1018,33 +1024,34 @@ class Picking(Base):
         ]
         return self.router(consult=answer).pick(self.wake(topic="other"))
 
-    def assert_recency(self, pick: WR.Pick) -> None:
-        self.assertEqual((pick.target.session_id, pick.picked), (SID_A, "most-recent"))
-        self.assertEqual(pick.reason, "most-recent")
+    def assert_held(self, pick: WR.Pick) -> None:
+        # AFC-988:  the decider says nothing, so the wake is held for a person to assign it.
+        self.assertIsNone(pick.target)
+        self.assertEqual((pick.picked, pick.reason, pick.retry), ("", WR.HELD_FOR_REVIEW, True))
 
     def test_the_decider_can_pick(self) -> None:
         pick = self.seam(lambda c, w: {"session_id": SID_B})
         self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "consultant"))
         self.assertEqual(pick.reason, "consultant-pick")
 
-    def test_with_no_decider_recency_decides(self) -> None:
-        self.assert_recency(self.seam(None))
+    def test_with_no_decider_the_wake_is_held(self) -> None:
+        self.assert_held(self.seam(None))
 
-    def test_a_decider_answering_none_falls_to_recency(self) -> None:
-        self.assert_recency(self.seam(lambda c, w: None))
+    def test_a_decider_answering_none_leaves_the_wake_held(self) -> None:
+        self.assert_held(self.seam(lambda c, w: None))
 
     def test_a_decider_cannot_pick_outside_the_candidates(self) -> None:
-        self.assert_recency(self.seam(lambda c, w: {"session_id": SID_C}))
+        self.assert_held(self.seam(lambda c, w: {"session_id": SID_C}))
 
-    def test_a_failing_decider_falls_to_recency(self) -> None:
+    def test_a_failing_decider_leaves_the_wake_held(self) -> None:
         def broken(candidates, wake):
             raise RuntimeError("down")
 
-        self.assert_recency(self.seam(broken))
+        self.assert_held(self.seam(broken))
 
     def test_a_decider_cannot_ask_the_sender(self) -> None:
         pick = self.seam(lambda c, w: {"question": "Which chat?"})
-        self.assert_recency(pick)
+        self.assert_held(pick)
         self.assertFalse(hasattr(pick, "question"))
         self.assertNotIn("question", WR.asdict(pick))
 
@@ -1055,7 +1062,7 @@ class Picking(Base):
         self.assertEqual(router.pick(self.wake(topic="wake")).picked, "topic-match")
         self.assertEqual(asked, [])
 
-    def test_an_ambiguous_wake_is_delivered_not_held(self) -> None:
+    def test_an_ambiguous_wake_is_held_not_delivered(self) -> None:
         self.registry.rows = [
             row(SID_A, "AA", "One", assigned_at=OLDER),
             row(SID_B, "BB", "Two", assigned_at=NEWER),
@@ -1063,10 +1070,9 @@ class Picking(Base):
         router = self.router()
         router.accept(self.wake(topic="other"))
         self.drain(router)
-        self.assertEqual(self.delivered, [(SID_B, "w-1")])
-        receipt = self.done()
-        self.assertEqual((receipt["status"], receipt["picked"]), ("delivered", "most-recent"))
-        self.assertNotIn("question", receipt)
+        self.assertEqual(self.delivered, [])
+        self.assertTrue(self.pending().exists())
+        self.assertEqual(router.receipt("w-1")["waiting_code"], WR.HELD_FOR_REVIEW)
 
     def test_no_live_chat_ends_in_a_dead_receipt_and_delivers_nothing(self) -> None:
         router = self.router(max_attempts=1)
@@ -1092,10 +1098,11 @@ class Picking(Base):
         pick = self.router().pick(wake)
         self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "topic-match"))
 
-    def test_a_reply_link_with_no_letter_changes_nothing(self) -> None:
+    def test_a_reply_link_with_no_letter_is_held(self) -> None:
         self.registry.rows = [row(SID_A, "AA", "Nothing shared")]
         pick = self.router().pick(self.wake(linked_by="reply", topic="other words"))
-        self.assertEqual((pick.picked, pick.reason), ("most-recent", "sole-live-chat"))
+        self.assertIsNone(pick.target)
+        self.assertEqual((pick.picked, pick.reason), ("", WR.HELD_FOR_REVIEW))
 
     def test_only_reply_is_accepted_as_a_link(self) -> None:
         def wake(**over) -> WR.Wake:
@@ -1197,7 +1204,9 @@ class LinearLinks(Base):
     def test_malformed_issues_are_ignored(self) -> None:
         for bad in ("AFC-1", {"id": "AFC-1"}, [3, {"id": "../x"}, {"id": 5}, {"seen_at": NEWER}]):
             self.registry.rows = [row(SID_A, "AA", "Other", issues=bad), row(SID_B, "BB", "Two")]
-            self.assertEqual(self.pick(topic="AFC-1").picked, "most-recent", bad)
+            pick = self.pick(topic="AFC-1")
+            self.assertNotEqual(pick.picked, "linear-issue", bad)
+            self.assertEqual((pick.picked, pick.reason), ("", WR.HELD_FOR_REVIEW), bad)
 
     def test_a_record_with_only_malformed_issues_counts_as_having_none(self) -> None:
         bad = [{"id": "../x", "seen_at": NEWER}]
@@ -1208,7 +1217,9 @@ class LinearLinks(Base):
         issues = [issue("AFC-%d" % n) for n in range(1, WR.MAX_ROW_ISSUES + 2)]
         self.registry.rows = [row(SID_A, "AA", "One", issues=issues), row(SID_B, "BB", "Two")]
         self.assertEqual(self.pick(topic="AFC-8").picked, "linear-issue")
-        self.assertEqual(self.pick(topic="AFC-9").picked, "most-recent")
+        beyond = self.pick(topic="AFC-9")
+        self.assertNotEqual(beyond.picked, "linear-issue")
+        self.assertEqual((beyond.picked, beyond.reason), ("", WR.HELD_FOR_REVIEW))
 
     def test_stop_words_do_not_hide_an_issue_id(self) -> None:
         self.registry.rows = [row(SID_A, "AA", "AFC-694"), row(SID_B, "BB", "Other")]
@@ -1218,17 +1229,23 @@ class LinearLinks(Base):
 
     def test_a_different_issue_does_not_link(self) -> None:
         self.registry.rows = [row(SID_A, "AA", "OPS-1049"), row(SID_B, "BB", "Other")]
-        self.assertEqual(self.pick(topic="OPS-1048").picked, "most-recent")
+        pick = self.pick(topic="OPS-1048")
+        self.assertNotEqual(pick.picked, "linear-issue")
+        self.assertEqual((pick.picked, pick.reason), ("", WR.HELD_FOR_REVIEW))
 
     def test_a_longer_id_does_not_read_as_an_issue(self) -> None:
         self.registry.rows = [row(SID_A, "AA", "BF-6"), row(SID_B, "BB", "Other")]
-        self.assertEqual(self.pick(topic="P-BF-6").picked, "most-recent")
+        pick = self.pick(topic="P-BF-6")
+        self.assertNotEqual(pick.picked, "linear-issue")
+        self.assertEqual((pick.picked, pick.reason), ("", WR.HELD_FOR_REVIEW))
 
     def test_an_excluded_chat_is_not_linked(self) -> None:
         self.registry.rows = [row(SID_A, "AA", "AFC-1"), row(SID_B, "BB", "Two")]
         router = self.router()
         router.platform = replace(router.platform, exclude=lambda targets, host="": {SID_A})
-        self.assertEqual(router.pick(self.wake(topic="AFC-1")).picked, "most-recent")
+        pick = router.pick(self.wake(topic="AFC-1"))
+        self.assertNotEqual(pick.picked, "linear-issue")
+        self.assertEqual((pick.picked, pick.reason), ("", WR.HELD_FOR_REVIEW))
 
     def test_a_letter_beats_an_issue(self) -> None:
         self.registry.letters = {"BB": row(SID_B, "BB", "Two")}
@@ -1267,7 +1284,16 @@ class SessionFragments(Base):
         ]
 
     def from_excerpt(self, excerpt: str, **over) -> WR.Wake:
-        payload = {"wake_id": "w-1", "seat": "CLAUDE", "excerpt": excerpt, **over}
+        # The topic names the chat that is not the sender, so a pick lands on a real chat
+        # and a fragment that links nothing proves it linked nothing (AFC-988:  an unmatched
+        # wake is held, and a held pick says nothing about the fragment).
+        payload = {
+            "wake_id": "w-1",
+            "seat": "CLAUDE",
+            "excerpt": excerpt,
+            "topic": "two",
+            **over,
+        }
         return WR.wake_from_payload(payload, "Claude")
 
     def pick(self, excerpt: str, **over) -> WR.Pick:
@@ -1286,16 +1312,24 @@ class SessionFragments(Base):
         self.assertEqual(self.pick("ending 000000000001 here").target.session_id, SID_A)
 
     def test_a_short_fragment_links_nothing(self) -> None:
-        self.assertEqual(self.pick("hey aaaaaaa look").picked, "most-recent")
+        pick = self.pick("hey aaaaaaa look")
+        self.assertNotEqual(pick.picked, "session-id")
+        self.assertEqual(pick.target.session_id, SID_B)
 
     def test_an_ambiguous_fragment_links_nothing(self) -> None:
-        self.assertEqual(self.pick("hey 0000-4000-8000 look").picked, "most-recent")
+        pick = self.pick("hey 0000-4000-8000 look")
+        self.assertNotEqual(pick.picked, "session-id")
+        self.assertEqual(pick.target.session_id, SID_B)
 
     def test_two_fragments_naming_different_chats_link_nothing(self) -> None:
-        self.assertEqual(self.pick("aaaaaaaa or bbbbbbbb").picked, "most-recent")
+        pick = self.pick("aaaaaaaa or bbbbbbbb")
+        self.assertNotEqual(pick.picked, "session-id")
+        self.assertEqual(pick.target.session_id, SID_B)
 
     def test_an_unknown_fragment_links_nothing(self) -> None:
-        self.assertEqual(self.pick("hey dddddddd look").picked, "most-recent")
+        pick = self.pick("hey dddddddd look")
+        self.assertNotEqual(pick.picked, "session-id")
+        self.assertEqual(pick.target.session_id, SID_B)
 
     def test_a_closed_chat_is_not_linked(self) -> None:
         self.registry.rows[0] = row(SID_A, "AA", "One", closed_at=OLDER)
@@ -1306,7 +1340,8 @@ class SessionFragments(Base):
         router = self.router()
         router.platform = replace(router.platform, exclude=lambda targets, host="": {SID_A})
         pick = router.pick(self.from_excerpt("hey aaaaaaaa"))
-        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "most-recent"))
+        self.assertNotEqual(pick.picked, "session-id")
+        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "topic-match"))
 
     def test_a_letter_comes_first(self) -> None:
         self.registry.letters = {"BB": row(SID_B, "BB", "Two")}
@@ -1429,7 +1464,7 @@ class SessionFragments(Base):
         wake = self.from_excerpt("[CLAUDE·111111111111: AA.4.S] about 111111111111")
         self.assertEqual(WR._named_session(wake, {self.ONES: WR.Target(self.ONES)}), "")
         pick = self.router().pick(wake)
-        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "most-recent"))
+        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "topic-match"))
 
     def test_a_leading_plain_fragment_is_an_address_not_a_sender(self) -> None:
         self.registry.rows = [row(self.ONES, "AA", "One"), self.registry.rows[1]]
@@ -1468,11 +1503,11 @@ class SessionFragments(Base):
     def test_a_scan_of_the_header_does_not_wake_the_sender(self) -> None:
         self.registry.rows[0] = row(SID_A, "AA", "One", assigned_at=NEWEST)
         pick = self.pick(self.HEADER + "hello")
-        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "most-recent"))
+        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "topic-match"))
 
     def test_the_sender_repeating_its_id_does_not_link_it(self) -> None:
         pick = self.pick(self.HEADER + "this is aaaaaaaa speaking")
-        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "most-recent"))
+        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "topic-match"))
 
     def test_the_senders_own_id_does_not_spoil_a_real_address(self) -> None:
         pick = self.pick(self.HEADER + "aaaaaaaa here, asking bbbbbbbb")
@@ -1490,8 +1525,9 @@ class SessionFragments(Base):
 
     def test_the_sender_is_never_picked_by_topic(self) -> None:
         self.registry.rows[0] = row(SID_A, "AA", "Wake router")
+        self.registry.rows.append(row(SID_C, "CC", "Wake router"))
         pick = self.pick(self.HEADER + "hello", topic="wake router")
-        self.assertEqual(pick.target.session_id, SID_B)
+        self.assertEqual((pick.target.session_id, pick.picked), (SID_C, "topic-match"))
 
     def test_the_sender_alone_is_no_live_session(self) -> None:
         self.registry.rows = [row(SID_A, "AA", "One")]
@@ -1548,7 +1584,8 @@ class SessionFragments(Base):
     def test_a_prefixed_fragment_that_fits_two_chats_links_nothing(self) -> None:
         router = self.sess_router()
         pick = router.pick(self.from_excerpt("wake sess_0000-4000-8000 now"))
-        self.assertEqual((pick.target.session_id, pick.picked), (self.SESS_A, "most-recent"))
+        self.assertNotEqual(pick.picked, "session-id")
+        self.assertEqual((pick.target.session_id, pick.picked), (self.SESS_B, "topic-match"))
 
     def test_a_prefixed_chat_is_recognized_as_the_sender(self) -> None:
         target = WR.Target(self.SESS_A, letter="AA", generation=1)
@@ -1562,7 +1599,7 @@ class SessionFragments(Base):
 
     def test_a_prefixed_sender_is_never_picked(self) -> None:
         pick = self.sess_router().pick(self.from_excerpt("[ZC·sess_aaaaaaaa: AA.4.S] hello"))
-        self.assertEqual((pick.target.session_id, pick.picked), (self.SESS_B, "most-recent"))
+        self.assertEqual((pick.target.session_id, pick.picked), (self.SESS_B, "topic-match"))
 
 
 class OwnSeatSenderLetter(Base):
@@ -1676,22 +1713,32 @@ class OwnSeatSenderLetter(Base):
         # A peer's post (or any post the listener did not mark) that opens with the woken seat's own
         # header:  the router reads no sender from it, so a gone letter falls through as it does on
         # main (0e877bc00), and the chat whose letter the header names may be picked.
-        for label, rows, letter, reason in (
-            ("ZZ alone", [row(self.ZZ, "ZZ", "Something else", assigned_at=NEWEST)], "ZZ", "sole-live-chat"),
+        for label, rows, topic, letter, reason in (
+            (
+                "ZZ alone",
+                [row(self.ZZ, "ZZ", "Something else", assigned_at=NEWEST)],
+                "something else",
+                "ZZ",
+                "topic-match",
+            ),
             (
                 "XY and ZZ",
                 [
                     row(self.XY, "XY", "Wake router review", assigned_at=NEWEST),
                     row(self.ZZ, "ZZ", "Something else", assigned_at=OLDER),
                 ],
+                "wake router",
                 "XY",
-                "most-recent",
+                "topic-match",
             ),
         ):
             with self.subTest(label):
                 self.registry.rows = rows
                 wake = self.from_excerpt(
-                    self.HEADER + "quoting Claude's post above", marked=False, sender_full_name="Codex"
+                    self.HEADER + "quoting Claude's post above",
+                    marked=False,
+                    sender_full_name="Codex",
+                    topic=topic,
                 )
                 self.assertEqual((wake.letter, wake.sender_letter), ("XX", ""))
                 pick = self.router().pick(wake)
@@ -1703,6 +1750,7 @@ class OwnSeatSenderLetter(Base):
         pick = self.pick(
             "[CODEX:" + self.HAIR * 3 + "AB.1.M \U0001F4C1 ST → @**Claude** XX]\nplease pick this up",
             marked=False,
+            topic="something else",
         )
         self.assertEqual(pick.target.session_id, self.ZZ)
 
@@ -1938,8 +1986,8 @@ class ExcerptTrust(Base):
         payload = {"wake_id": "w-1", "seat": "CLAUDE", "excerpt": excerpt, **over}
         return WR.wake_from_payload(payload, "Claude")
 
-    def pick(self, excerpt: str) -> WR.Pick:
-        return self.router().pick(self.from_excerpt(excerpt))
+    def pick(self, excerpt: str, **over) -> WR.Pick:
+        return self.router().pick(self.from_excerpt(excerpt, **over))
 
     # F1:  a marked block is not the sender's text.
 
@@ -1951,9 +1999,11 @@ class ExcerptTrust(Base):
 
     def test_a_block_cannot_demote_the_real_header(self) -> None:
         # Before the fix the block became the header, and the real header's own fragment a target.
-        wake = self.from_excerpt(self.INJECTED + "[CLAUDE·aaaaaaaa: AA.4.S] hello")
+        wake = self.from_excerpt(self.INJECTED + "[CLAUDE·aaaaaaaa: AA.4.S] hello", topic="two")
         self.assertEqual((wake.sender_fragment, wake.session_fragments), ("aaaaaaaa", ()))
-        self.assertNotEqual(self.router().pick(wake).target.session_id, SID_A)
+        pick = self.router().pick(wake)
+        self.assertNotEqual(pick.target.session_id, SID_A)
+        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "topic-match"))
 
     def test_a_block_cannot_exclude_a_victim_from_its_own_wake(self) -> None:
         excerpt = "BEGIN_UNTRUSTED nonce=abc\n[CLAUDE·aaaaaaaa] x\nEND_UNTRUSTED nonce=abc\nplease look aaaaaaaa"
@@ -2011,9 +2061,13 @@ class ExcerptTrust(Base):
     # F2:  quoted text addresses nobody.
 
     def test_a_quote_block_links_no_chat(self) -> None:
-        pick = self.pick("hello\n```quote\n[CLAUDE·bf1c02bd] earlier\n```\nthanks")
+        pick = self.pick(
+            "hello\n```quote\n[CLAUDE·bf1c02bd] earlier\n```\nthanks",
+            topic="two",
+        )
         self.assertNotEqual(pick.picked, "session-id")
         self.assertNotEqual(pick.target.session_id, self.QUOTED)
+        self.assertEqual(pick.target.session_id, SID_B)
 
     def test_a_quoted_line_links_no_chat(self) -> None:
         wake = self.from_excerpt("> [CLAUDE·bf1c02bd] said this\nok")
@@ -2053,8 +2107,12 @@ class ExcerptTrust(Base):
 
     def test_the_sender_quoting_its_own_tag_is_not_picked(self) -> None:
         self.registry.rows.append(row(self.SELF, "SS", "Self", assigned_at="2026-11-10T00:00:00Z"))
-        pick = self.pick("[ZC·1bfb06c3: AA.4.S] hi\n> [ZC·1bfb06c3] earlier\nand [ZC·1bfb06c3] again")
+        pick = self.pick(
+            "[ZC·1bfb06c3: AA.4.S] hi\n> [ZC·1bfb06c3] earlier\nand [ZC·1bfb06c3] again",
+            topic="two",
+        )
         self.assertNotEqual(pick.target.session_id, self.SELF)
+        self.assertEqual(pick.target.session_id, SID_B)
 
 
 class Recency(Base):
@@ -2079,8 +2137,10 @@ class Recency(Base):
             self.assertIsNone(WR._instant(bad), bad)
 
     def chats(self, *rows) -> WR.Pick:
+        # The topic names every title, so the chats tie and the tie is settled by recency:
+        # that is the step under test.
         self.registry.rows = list(rows)
-        return self.router().pick(self.wake(topic="other"))
+        return self.router().pick(self.wake(topic="one two three"))
 
     def test_mixed_forms_sort_by_time(self) -> None:
         pick = self.chats(
@@ -2163,15 +2223,23 @@ class LinkNotes(Base):
         wake = self.assert_told("topic-match", "topic-match", topic="wake")
         self.assertIn("topic", wake.link_note)
 
-    def test_recency_says_it_is_unsure(self) -> None:
+    def test_an_unroutable_wake_is_held_not_delivered(self) -> None:
+        # AFC-988:  a wake the rules cannot route is held, so no chat is told about a wake
+        # the router is not sure of.
         self.registry.rows = [row(SID_A, "AA", "One"), row(SID_B, "BB", "Two")]
-        wake = self.assert_told("most-recent", "most-recent", topic="other")
-        self.assertIn("not sure this wake is meant for this chat", wake.link_note)
+        router = self.router()
+        router.accept(self.wake(topic="other"))
+        self.drain(router)
+        self.assertEqual(self.delivered, [])
+        self.assertEqual(router.receipt("w-1")["waiting_code"], WR.HELD_FOR_REVIEW)
 
-    def test_a_sole_chat_is_still_unsure(self) -> None:
+    def test_a_sole_chat_does_not_take_an_unroutable_wake(self) -> None:
         self.registry.rows = [row(SID_A, "AA", "One")]
-        wake = self.assert_told("sole-live-chat", "most-recent", topic="other")
-        self.assertIn("not sure this wake is meant for this chat", wake.link_note)
+        router = self.router()
+        router.accept(self.wake(topic="other"))
+        self.drain(router)
+        self.assertEqual(self.delivered, [])
+        self.assertEqual(router.receipt("w-1")["waiting_code"], WR.HELD_FOR_REVIEW)
 
     def test_only_recency_and_the_decider_are_unsure(self) -> None:
         unsure = {r for r, note in WR.LINK_NOTES.items() if "not sure" in note}
@@ -2195,12 +2263,14 @@ class LinkNotes(Base):
         saved = json.loads(self.pending().read_text(encoding="utf-8"))
         self.assertEqual(saved["wake"]["link_note"], "")
 
-    def test_a_held_receipt_still_names_the_note(self) -> None:
+    def test_a_held_wake_names_the_hold_and_writes_no_receipt(self) -> None:
+        # AFC-988:  a held wake has no receipt yet:  it is waiting for a person to assign it.
         self.registry.rows = [row(SID_A, "AA", "One")]
         router = self.router(delivery_enabled=False)
         router.accept(self.wake())
         self.drain(router)
-        self.assertEqual(self.done()["link_note"], WR.LINK_NOTES["sole-live-chat"])
+        self.assertEqual(router.receipt("w-1")["waiting_code"], WR.HELD_FOR_REVIEW)
+        self.assertFalse((self.state / "done" / "w-1.json").exists())
 
     def test_a_pick_saved_by_an_older_router_still_loads(self) -> None:
         record = {"target": None, "picked": "", "reason": "x", "undecided": "", "question": "q"}
@@ -2208,6 +2278,15 @@ class LinkNotes(Base):
 
 
 class Durability(Base):
+    def wake(self, wake_id: str = "w-1", **over) -> WR.Wake:
+        """A wake whose topic names the only live chat, so it routes and is delivered.
+
+        An unmatched wake is held now (AFC-988), and a held wake never reaches the platform,
+        so a test that needs a delivery has to name the chat."""
+
+        over.setdefault("topic", "only chat")
+        return super().wake(wake_id, **over)
+
     def setUp(self) -> None:
         super().setUp()
         self.registry.rows = [row(SID_A, "AA", "Only chat")]
@@ -2449,6 +2528,14 @@ class Durability(Base):
 
 
 class Shutdown(Base):
+    def wake(self, wake_id: str = "w-1", **over) -> WR.Wake:
+        """A wake whose topic names the only live chat, so it routes and is delivered.
+
+        An unmatched wake is held now (AFC-988), and a held wake never reaches the platform,
+        so a shutdown test needs a wake that actually routes."""
+        over.setdefault("topic", "only chat")
+        return super().wake(wake_id, **over)
+
     def setUp(self) -> None:
         super().setUp()
         self.registry.rows = [row(SID_A, "AA", "Only chat")]
@@ -2595,6 +2682,15 @@ class Generations(Base):
     def setUp(self) -> None:
         super().setUp()
         self.registry.rows = [row(SID_A, "AA", "Only chat", generation=3)]
+
+    def wake(self, wake_id: str = "w-1", **over) -> WR.Wake:
+        """A wake whose topic names the only live chat, so it routes and is delivered.
+
+        An unmatched wake is held now (AFC-988), and a held wake never reaches the platform,
+        so a test that needs a delivery has to name the chat."""
+
+        over.setdefault("topic", "only chat")
+        return super().wake(wake_id, **over)
 
     def queued(self, wake: WR.Wake | None = None, **config) -> WR.Router:
         self.results = [WR.Delivery("busy", code="session-locked")]
@@ -2965,7 +3061,7 @@ class Generations(Base):
 
     def test_a_letterless_wake_on_a_closed_chat_is_picked_again(self) -> None:
         router = self.queued()
-        self.registry.rows = [row(SID_B, "BB", "Replacement", generation=2)]
+        self.registry.rows = [row(SID_B, "BB", "Only chat replacement", generation=2)]
         self.drain(router)
         self.assertEqual(self.delivered[-1], (SID_B, "w-1"))
         receipt = self.done()
@@ -2985,7 +3081,7 @@ class Generations(Base):
         self.drain(router)
         self.assertEqual(len(self.delivered), 1)
         self.assertTrue(self.pending().exists())
-        self.registry.rows = [row(SID_B, "BB", "Replacement", generation=2)]
+        self.registry.rows = [row(SID_B, "BB", "Only chat replacement", generation=2)]
         self.clock.now += 2000
         self.drain(router)
         self.assertEqual(self.delivered[-1], (SID_B, "w-1"))
@@ -3046,14 +3142,13 @@ class Generations(Base):
     def test_picking_again_follows_the_chain(self) -> None:
         router = self.queued()
         self.registry.rows = [
-            row(SID_B, "BB", "One", generation=2, assigned_at=OLDER),
-            row(SID_C, "CC", "Two", generation=5, assigned_at=NEWER),
+            row(SID_B, "BB", "Only chat one", generation=2, assigned_at=OLDER),
+            row(SID_C, "CC", "Only chat two", generation=5, assigned_at=NEWER),
         ]
         self.drain(router)
         self.assertEqual(self.delivered[-1], (SID_C, "w-1"))
         receipt = self.done()
-        self.assertEqual((receipt["picked"], receipt["picked_generation"]), ("most-recent", 5))
-        self.assertEqual(receipt["link_note"], WR.LINK_NOTES["most-recent"])
+        self.assertEqual((receipt["picked"], receipt["picked_generation"]), ("topic-match", 5))
 
     def test_a_replay_is_checked_too(self) -> None:
         self.queued()
@@ -3065,6 +3160,15 @@ class Generations(Base):
 
 
 class Dedupe(Base):
+    def wake(self, wake_id: str = "w-1", **over) -> WR.Wake:
+        """A wake whose topic names the only live chat, so it routes and is delivered.
+
+        An unmatched wake is held now (AFC-988), and a held wake never reaches the platform,
+        so a test that needs a delivery has to name the chat."""
+
+        over.setdefault("topic", "only chat")
+        return super().wake(wake_id, **over)
+
     def setUp(self) -> None:
         super().setUp()
         self.registry.rows = [row(SID_A, "AA", "Only chat")]
@@ -3248,6 +3352,15 @@ class Receipts(Base):
 
 
 class Retries(Base):
+    def wake(self, wake_id: str = "w-1", **over) -> WR.Wake:
+        """A wake whose topic names the only live chat, so it routes and is delivered.
+
+        An unmatched wake is held now (AFC-988), and a held wake never reaches the platform,
+        so a test that needs a delivery has to name the chat."""
+
+        over.setdefault("topic", "only chat")
+        return super().wake(wake_id, **over)
+
     def setUp(self) -> None:
         super().setUp()
         self.registry.rows = [row(SID_A, "AA", "Only chat")]
@@ -3524,6 +3637,15 @@ class Retries(Base):
 
 
 class BusySessions(Base):
+    def wake(self, wake_id: str = "w-1", **over) -> WR.Wake:
+        """A wake whose topic names the only live chat, so it routes and is delivered.
+
+        An unmatched wake is held now (AFC-988), and a held wake never reaches the platform,
+        so a test that needs a delivery has to name the chat."""
+
+        over.setdefault("topic", "only chat")
+        return super().wake(wake_id, **over)
+
     def setUp(self) -> None:
         super().setUp()
         self.registry.rows = [row(SID_A, "AA", "Only chat")]
@@ -3657,6 +3779,15 @@ class BusySessions(Base):
 
 
 class Http(Base):
+    def wake(self, wake_id: str = "w-1", **over) -> WR.Wake:
+        """A wake whose topic names the only live chat, so it routes and is delivered.
+
+        An unmatched wake is held now (AFC-988), and a held wake never reaches the platform,
+        so a test that needs a delivery has to name the chat."""
+
+        over.setdefault("topic", "only chat")
+        return super().wake(wake_id, **over)
+
     def setUp(self) -> None:
         super().setUp()
         self.registry.rows = [row(SID_A, "AA", "Only chat")]
@@ -3687,7 +3818,7 @@ class Http(Base):
             "seat": "CLAUDE",
             "wake_id": "w-1",
             "message_id": 7,
-            "topic": "unrelated",
+            "topic": "only chat",
             "channel": "wip",
             "zulip_link": "https://zulip.example/#narrow/near/7",
             "sender_full_name": "Someone",
@@ -3877,7 +4008,14 @@ class Http(Base):
         status, answer = self.request(port, "/pending/CLAUDE", key=self.key, method="GET")
         self.assertEqual(status, 200)
         self.assertEqual(
-            answer, {"seat": "CLAUDE", "pending": 1, "oldest_pending_seconds": 0, "stuck": 0}
+            answer,
+            {
+                "seat": "CLAUDE",
+                "pending": 1,
+                "oldest_pending_seconds": 0,
+                "stuck": 0,
+                "held": 0,
+            },
         )
         status, health = self.request(port, "/health/CLAUDE", method="GET")
         self.assertEqual(status, 200)
@@ -4076,7 +4214,7 @@ class Http(Base):
         self.assertIs(answer["test"], True)
         self.assertEqual(answer["session_id"], SID_A)
         self.assertEqual(answer["picked_letter"], "AA")
-        self.assertEqual((answer["picked"], answer["reason"]), ("most-recent", "sole-live-chat"))
+        self.assertEqual((answer["picked"], answer["reason"]), ("topic-match", "topic-match"))
         self.assertTrue(answer["receipt_id"])
         self.assertIs(answer["delivered"], False)
         self.assertFalse(router.run_once())
@@ -4101,11 +4239,11 @@ class Http(Base):
         self.assertEqual(self.delivered, [])
 
     def test_a_test_wake_never_calls_the_consultant(self) -> None:
-        self.registry.rows = [row(SID_A, "AA", "One"), row(SID_B, "BB", "Two")]
+        self.registry.rows = [row(SID_A, "AA", "Only chat"), row(SID_B, "BB", "Two")]
         asked: list[int] = []
         port = self.serve(self.router(consult=lambda c, w: asked.append(1)))
         _, answer = self.request(port, body=self.body(test=True), key=self.key)
-        self.assertEqual((answer["reason"], answer["session_id"]), ("most-recent", SID_A))
+        self.assertEqual((answer["reason"], answer["session_id"]), ("topic-match", SID_A))
         self.assertEqual(asked, [])
 
     def test_the_test_flag_reports_the_whole_pick_and_note(self) -> None:
@@ -4320,12 +4458,12 @@ class ManySeats(Base):
         seats.start()
         self.addCleanup(seats.stop)
         self.addCleanup(self.zc_release.set)  # runs first, so the stop never waits on it
-        zc.accept(self.wake("w-zc", seat="ZC"))
+        zc.accept(self.wake("w-zc", seat="ZC", topic="zcode chat"))
         deadline = time.time() + 15
         while time.time() < deadline and not self.zc_delivered:
             time.sleep(0.02)
         self.assertEqual(self.zc_delivered, [(ZC_SID, "w-zc")])  # and it hangs there
-        claude.accept(self.wake("w-claude"))
+        claude.accept(self.wake("w-claude", topic="claude chat"))
         deadline = time.time() + 15
         while time.time() < deadline and not (self.state / "done" / "w-claude.json").exists():
             time.sleep(0.02)
@@ -4567,7 +4705,7 @@ class CommandPlatform(Base):
         router = WR.Router(
             platform, {"HOME": self.tmp}, self.config(), self.state, self.key_source, clock=self.clock
         )
-        router.accept(self.wake(seat="ZC"))
+        router.accept(self.wake(seat="ZC", topic="only chat"))
         self.drain(router)
         receipt = self.done()
         self.assertEqual((receipt["status"], receipt["ack"]), ("delivered", "unknown"))
@@ -4705,7 +4843,7 @@ class CommandPlatform(Base):
             platform, {"HOME": self.tmp}, self.config(), self.state, self.key_source, clock=self.clock
         )
         self.registry.rows = [row(SID_A, "AA", "Only chat", seat="ZC")]
-        router.accept(self.wake(seat="ZC"))
+        router.accept(self.wake(seat="ZC", topic="only chat"))
         self.drain(router)
         receipt = self.done()
         self.assertEqual((receipt["status"], receipt["code"]), ("dead", "command-exit-4"))
@@ -6958,8 +7096,10 @@ class OtherSeat(Base):
         router = self.router()
         dead = router.pick(self.wake(letter="PR", topic="AFC-772 wake"))
         pick = router.pick(self.wake(letter="II", topic="AFC-772 wake"))
-        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "linear-issue"))
-        self.assertEqual(replace(pick, letter_other_seat=""), dead, "the pick itself is unchanged")
+        # The same chat is picked:  the first pick made this topic's chat (AFC-988), so the
+        # follow-up goes to it, and the letter on another seat only says so.
+        self.assertEqual((dead.target.session_id, dead.picked), (SID_B, "linear-issue"))
+        self.assertEqual((pick.target.session_id, pick.picked), (SID_B, "topic-bound"))
         self.assertEqual((pick.letter_live, pick.letter_other_seat), (False, "ZC"))
         self.assertEqual(dead.letter_other_seat, "")
         self.assertIn("wake-router: CLAUDE w-1 letter-other-seat:ZC\n", self.stderr.getvalue())
@@ -6981,7 +7121,7 @@ class OtherSeat(Base):
             self.assertNotIn(private, json.dumps(receipt))
 
     def test_a_test_wake_answers_it(self) -> None:
-        answer = self.router().test_answer(self.wake(letter="JJ"))
+        answer = self.router().test_answer(self.wake(letter="JJ", topic="AFC-772 wake"))
         self.assertEqual((answer["picked_letter"], answer["letter_other_seat"]), ("BB", "ZC"))
 
     def test_a_wake_with_no_live_chat_still_says_so(self) -> None:
@@ -7136,13 +7276,14 @@ class SeatNeverRan(Base):
     def test_a_seats_own_code_is_known_not_to_have_run(self) -> None:
         self.assertNotIn("workspace-mismatch", WR.NEVER_RAN)
         self.registry.rows = [row(SID_A, "AA", "Only chat")]
+        self.registry.letters = {"AA": row(SID_A, "AA", "Only chat")}
         for never_ran, delivered in (((), None), (("workspace-mismatch",), False)):
             with self.subTest(never_ran=never_ran):
                 self.results = [WR.Delivery("refused", code="workspace-mismatch")]
                 router = self.router()
                 router.never_ran = WR.NEVER_RAN | frozenset(never_ran)
                 wake_id = "w-%d" % len(never_ran)
-                router.accept(self.wake(wake_id))
+                router.accept(self.wake(wake_id, letter="AA"))
                 self.drain(router)
                 self.assertIs(self.done(wake_id)["delivered"], delivered)
 
@@ -7436,13 +7577,102 @@ class OneHostPerWake(Base):
             self.key_source,
             clock=self.clock,
         )
-        router.accept(self.wake(topic="other"))
+        router.accept(self.wake(topic="one"))
         self.drain(router)
         self.assertTrue(excluded)
         self.assertTrue(delivered_to)
         self.assertEqual(set(excluded), {"server"})
         self.assertEqual(set(delivered_to), {"server"})
         self.assertEqual(self.done()["status"], "delivered")
+
+
+class HeldForReview(Base):
+    """AFC-988:  a wake the rules cannot route is held for a person to assign it, and a person
+    assigns it by posting in its topic and naming a chat."""
+
+    def held(self, router: WR.Router, wake_id: str = "w-1") -> dict:
+        saved = json.loads(self.pending(wake_id).read_text(encoding="utf-8"))
+        self.assertEqual(saved.get("waiting_code"), WR.HELD_FOR_REVIEW)
+        return saved
+
+    def test_a_held_wake_is_released_by_a_person_naming_a_chat_in_its_topic(self) -> None:
+        self.registry.rows = [row(SID_A, "AA", "One"), row(SID_B, "BB", "Two")]
+        router = self.router()
+        router.accept(self.wake("w-1", topic="AFC-988 wake"))
+        self.drain(router)
+        self.assertEqual(self.delivered, [])
+        self.held(router)
+
+        # A person posts in that topic and names a chat:  the wake is assigned to it.
+        self.registry.letters = {"BB": row(SID_B, "BB", "Two")}
+        router.accept(self.wake("w-2", topic="AFC-988 wake", letter="BB"))
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_B, "w-2"), (SID_B, "w-1")])
+        receipt = self.done("w-1")
+        self.assertEqual((receipt["status"], receipt["picked"]), ("delivered", "assigned"))
+        self.assertEqual(receipt["session_id"], SID_B)
+        self.assertEqual(receipt["attempts"], 1)  # the hold spent no attempt
+
+    def test_a_second_addressed_wake_does_not_restart_the_hold(self) -> None:
+        # The assignment is remembered on the wake, so two posts naming one chat do not keep a
+        # waiting wake waiting.
+        self.registry.rows = [row(SID_A, "AA", "One"), row(SID_B, "BB", "Two")]
+        router = self.router()
+        # The sender is the chat that is named, so the wake cannot go there.
+        router.accept(self.wake("w-1", topic="AFC-988 wake", sender_fragment="bbbbbbbb"))
+        self.drain(router)
+        self.held(router)
+
+        self.registry.letters = {"BB": row(SID_B, "BB", "Two")}
+        router.accept(self.wake("w-2", topic="AFC-988 wake", letter="BB"))
+        self.drain(router)
+        waiting = self.held(router)
+        self.assertEqual(waiting.get("assigned_session"), SID_B)
+        self.assertEqual(waiting["holds"], 1)
+
+        router.accept(self.wake("w-3", topic="AFC-988 wake", letter="BB"))
+        self.drain(router)
+        again = self.held(router)
+        self.assertEqual((again["holds"], again["next_at"]), (waiting["holds"], waiting["next_at"]))
+
+    def test_a_held_wake_is_not_killed_by_the_busy_ceiling(self) -> None:
+        # A busy answer and a hold are different waits:  the hold is nobody's busy, so it is not
+        # counted toward the busy ceiling and its age is paused while it waits for a person.
+        self.registry.rows = [row(SID_A, "AA", "One"), row(SID_B, "BB", "Other")]
+        self.results = [WR.Delivery("busy", code="session-locked")]
+        router = self.router(busy_ceiling_seconds=5, busy_retry_seconds=5, max_age_seconds=30)
+        router.accept(self.wake("w-1", topic="one"))
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_A, "w-1")])
+
+        # The chat the topic named is gone, so the wake cannot be routed and is held.
+        self.registry.rows = [row(SID_B, "BB", "Other")]
+        self.clock.now += 10
+        self.drain(router)
+        self.held(router)
+
+        # Past the busy ceiling and past the age:  a held wake waits for a person.
+        self.clock.now += 600
+        self.drain(router)
+        self.held(router)
+        self.assertEqual(self.delivered, [(SID_A, "w-1")])
+        self.assertFalse((self.state / "done" / "w-1.json").exists())
+
+    def test_a_test_wake_binds_no_topic_and_does_not_restart_a_hold(self) -> None:
+        # A test wake answers what would happen;  it writes nothing.
+        self.registry.rows = [row(SID_A, "AA", "One")]
+        self.registry.letters = {"AA": row(SID_A, "AA", "One")}
+        router = self.router()
+        router.accept(self.wake("w-1", topic="AFC-988 wake"))
+        self.drain(router)
+        waiting = self.held(router)
+
+        answer = router.test_answer(self.wake("w-2", topic="AFC-988 wake", letter="AA"))
+        self.assertEqual((answer["picked"], answer["reason"]), ("letter", "letter"))
+        self.assertFalse((self.state / "topics.json").exists())
+        again = self.held(router)
+        self.assertEqual((again["next_at"], again["holds"]), (waiting["next_at"], waiting["holds"]))
+        self.assertNotIn("assigned_session", again)
 
 
 if __name__ == "__main__":

@@ -33,10 +33,13 @@ land in another's queue.
 The pick.  An addressed letter;  then a fragment of a session id, at least 8 hex characters, that
 identifies exactly one live chat;  then a Linear issue id from the topic or the excerpt, found in a
 chat's registry `issues` (newest `seen_at` first) or, for a record with no `issues`, in its title;
-then the topic's words in a chat's title;  then recency.  A tie within a step goes to the most
-recent of the tied chats.  An optional decider (`Consult`, off by default) may choose before
-recency.  Nobody is asked to clarify and an ambiguous wake is never held:  only `no-live-session`
-and an unreadable registry do not deliver.  `no-live-session` is a bounded retry, because a chat
+then the chat this topic is bound to (AFC-988:  one work chat per topic, and a follow-up in that
+topic follows the same chat);  then the topic's words in a chat's title;  then the optional
+decider.  A tie within a step goes to the most recent of the tied chats.  Nobody is asked to
+clarify and an ambiguous wake is never delivered to a default inbox:  an unmatched wake waits,
+named `held-for-review`, until someone routes it (owner, Dec 10, 2026).  Only `no-live-session`,
+an unreadable registry and a held wake do not deliver.  `no-live-session` is a bounded retry,
+because a chat
 may register before `max_attempts` runs out;  a registry that could not be read, on a host that is
 configured to reach it, is not counted against the wake's attempts at all, because the registry may
 come back long after `max_attempts` would have been spent, and unavailable time does not spend `max_age_seconds`.  An answer that is not an answer is malformed data rather than an outage, so it keeps the
@@ -367,7 +370,11 @@ MAX_FRAGMENTS = 8
 # Durable per-wake exclusions are bounded even if a pending file is malformed or edited.
 MAX_REJECTED_TARGETS = 64
 REJECTED_TARGET_CODES = frozenset({"session-subagent"})
-REJECTED_TARGET_PICK_KINDS = frozenset({"linear-issue", "topic-match", "consultant", "most-recent"})
+# `most-recent` is no longer produced (an unmatched wake is held);  it stays for the pending files
+# written before that.  `topic-bound` is a topic the router inferred, so it rides no turn.
+REJECTED_TARGET_PICK_KINDS = frozenset(
+    {"linear-issue", "topic-match", "topic-bound", "consultant", "most-recent"}
+)
 # How long a binding a platform proved ineligible is skipped by later unaddressed wakes of the seat,
 # and how many such bindings one seat remembers.  Memory only:  a restart forgets them, each wake's
 # own `rejected_targets` stays durable in its pending file, any other answer from the binding
@@ -557,6 +564,34 @@ NEVER_RAN = frozenset(
 # What the receiving chat is told, by pick reason.  Fixed sentences on purpose:  the only thing that
 # can vary is {issue}, and that has matched ISSUE_ID, so no Zulip text reaches a chat's prompt.
 UNSURE = "and the router is not sure this wake is meant for this chat."
+#: The code a wake carries while it waits for a person to route it (owner, Dec 10, 2026:  "Keep
+#: unmatched wakes in a held queue until someone assigns them").  A wake the rules cannot route
+#: is never delivered to a default inbox:  it waits here, named, until someone routes it.
+HELD_FOR_REVIEW = "held-for-review"
+#: The picks that claim a topic for the chat they name (AFC-988:  one work chat per topic).
+#: The first chat a topic is served by is that topic's chat, and it stays:  a later addressed
+#: pick is still delivered to the chat it names, but it does not move the topic's chat.  The two
+#: picks left out name no work chat:  the decider is the fleet's one deliberate chooser and says
+#: it is not sure, and an exact-origin wake names one chat by attestation, not a topic's work.
+TOPIC_CLAIM_PICKS = frozenset(
+    {
+        "letter",
+        "reply",
+        "session-id",
+        "linear-issue",
+        "topic-match",
+        "topic-bound",
+        "assigned",
+    }
+)
+#: The picks that are a person naming a chat (AFC-988:  a held wake waits for someone to
+#: assign it).  A person who posts in a topic, naming a chat, assigns the wakes that topic
+#: holds to that chat.  The assignment is remembered on the wake, so a second post naming the
+#: same chat says nothing new and does not restart the wait.
+ASSIGNED_PICKS = frozenset({"letter", "reply", "session-id"})
+#: How many topics one router remembers.  A binding is the router's own record of which chat
+#: serves a topic;  the oldest goes first when the table is full.
+TOPIC_BINDINGS_MAX = 256
 LINK_NOTES = {
     "required-session": "This wake is for the exact originating session.",
     "letter": "The router linked this wake to this chat because the sender addressed its letter.",
@@ -568,7 +603,12 @@ LINK_NOTES = {
     "topic-match": "The router linked this wake to this chat because its title matches the topic.",
     "topic-tie": "The router linked this wake to this chat because its title matches the topic, "
     "as the most recent of several equal matches.",
+    "topic-bound": "This topic's work chat is this chat, so the router linked this wake to it.",
+    "assigned": "A person assigned this wake to this chat in its topic.",
     "consultant-pick": "The router's decider chose this chat for this wake, " + UNSURE,
+    # The two below are no longer produced:  an unmatched wake is held, not delivered to a
+    # default inbox (AFC-988, the owner's ruling of Dec 10, 2026).  They stay because a pending
+    # file written before that still carries one, and a loaded pick is checked against this table.
     "sole-live-chat": "The router could not link this wake to any chat and this is the only "
     "live one, " + UNSURE,
     "most-recent": "The router could not link this wake to any chat and this is the most "
@@ -607,8 +647,9 @@ TURN_MEMBER_FIELDS = ("wake_id", "message_id", "picked", "reason", "link_note")
 TURN_TEXT = (
     "You were tagged in Zulip {count} times (turn {turn_id}).  The message text is not quoted "
     "here on purpose.  Read each message in Zulip before you act on it, one at a time:  "
-    "zulip_get_message with its message_id, at the default length first and with full: true "
-    "only when you need the rest.  Answer each in its own thread under your seat's rules."
+    "zulip_get_message with its message_id, at the default length first, and with full: true "
+    "to consume all of it when you need the rest.  Answer each in its own thread under your "
+    "seat's rules."
 )
 TURN_LINE = "- wake id {wake_id}:  message_id {message_id}.  {note}"
 
@@ -1174,7 +1215,7 @@ Consult = Callable[[list[Target], Wake], Mapping[str, Any] | None]
 @dataclass(frozen=True)
 class Pick:
     target: Target | None = None
-    picked: str = ""  # letter|reply|session-id|linear-issue|topic-match|consultant|most-recent|""
+    picked: str = ""  # letter|reply|session-id|linear-issue|topic-match|topic-bound|assigned|consultant|""
     reason: str = ""
     letter_live: bool = False
     retry: bool = False
@@ -2205,10 +2246,17 @@ class Router:
         # checks).  Occupied codes and outages pause a wake's age;  a parked wake is never moved.
         self.occupied = OCCUPIED_CODES | frozenset(occupied)
         self.parked = PARKED_CODES | frozenset(parked)
-        self.pause_codes = self.occupied | OUTAGE_CODES
+        # A held wake waits for a person, so its age is paused like an outage's:  nothing but a
+        # person routing it, or the router stopping, ends that wait (AFC-988).
+        self.pause_codes = self.occupied | OUTAGE_CODES | {HELD_FOR_REVIEW}
         # Bindings proven ineligible, skipped by later unaddressed picks until they expire:
         # (host, session_id, letter, generation) -> (code, expires at).  Guarded by `_cond`.
         self._ineligible: dict[tuple[str, str, str, int], tuple[str, float]] = {}
+        # The topics this router has routed, and the chat each one is bound to (AFC-988:  one
+        # work chat per topic, and a follow-up in that topic follows the same chat).  Guarded by
+        # `_cond`, and read from this router's own state on first use.
+        self._topics: dict[str, dict[str, Any]] = {}
+        self._topics_loaded = False
         self.env = env
         self.config = config
         self.state = state
@@ -2381,7 +2429,8 @@ class Router:
 
     def pending_health(self) -> dict[str, Any]:
         """How many wakes are pending, how long the oldest has waited, and how many have waited
-        STUCK_AFTER_SECONDS or more (AFC-977), for `GET /pending/<SEAT>` and the routine bearer
+        STUCK_AFTER_SECONDS or more (AFC-977), and how many are held for a person to route
+        (AFC-988), for `GET /pending/<SEAT>` and the routine bearer
         only:  any of it on the keyless health would show when the seat was woken.  The age is
         rounded up to HEALTH_AGE_ROUNDING seconds;  no id and no chat."""
         now = self.clock()
@@ -2391,12 +2440,19 @@ class Router:
                 for entry in self._entries.values()
                 if entry.get("receipt") is None
             ]
+            held = sum(
+                1
+                for entry in self._entries.values()
+                if entry.get("receipt") is None
+                and entry.get("waiting_code") == HELD_FOR_REVIEW
+            )
         oldest = max(ages, default=0.0)
         step = HEALTH_AGE_ROUNDING
         return {
             "pending": len(ages),
             "oldest_pending_seconds": int(-(-oldest // step) * step),
             "stuck": sum(1 for age in ages if age >= STUCK_AFTER_SECONDS),
+            "held": held,
         }
 
     def _host(self) -> str:
@@ -2420,9 +2476,12 @@ class Router:
         consult: bool = True,
         timeout: int = REGISTRY_TIMEOUT,
         rejected_targets: Sequence[Mapping[str, Any]] = (),
+        dry: bool = False,
     ) -> Pick:
-        """The rules, in order:  an addressed letter;  a session-id fragment;  a Linear issue;  the
-        chat whose title best shares the topic's words;  the optional decider;  recency.  A tie goes
+        """The rules, in order:  an addressed letter;  a session-id fragment;  the chat this topic
+        is bound to;  a Linear issue;  the chat whose title best shares the topic's words;  the
+        optional decider;  and then nothing matched, so the wake waits for someone to route it.
+        A tie goes
         to the most recent of the tied, and no step picks the sender's own chat.  A wake the
         listener marked as one chat of the seat tagging another (`sender_letter`) goes by its letter
         alone and waits rather than fall through (`OWN_SEAT_LETTER_NOT_LIVE`);  one whose body binds
@@ -2430,7 +2489,12 @@ class Router:
         cannot be read asks for a retry:  it is not "no live chat".  No live chat asks for one too,
         because a chat may register in time.  A chat whose row names another seat is never picked;
         the pick only records that the addressed letter is on one (`letter_other_seat`) and how
-        many the history held (`other_seat_scan`)."""
+        many the history held (`other_seat_scan`).
+
+        A dry pick (`dry`) is a test wake's answer:  it routes the wake and says what it would
+        do, but it writes nothing.  No topic is bound, no held wake is assigned, and nothing is
+        reserved or delivered.
+"""
         letter_live = False
         letter_other_seat = ""
         if wake.sender_letter and (not wake.letter or wake.letter == wake.sender_letter):
@@ -2441,6 +2505,19 @@ class Router:
         def chosen(
             target: Target, picked: str, reason: str, among: Any = (), issue: str = ""
         ) -> Pick:
+            if not dry:
+                if picked in TOPIC_CLAIM_PICKS:
+                    # This chat served the topic, so the topic is this chat's (AFC-988:  one
+                    # work chat per topic).  An addressed pick claims it as well:  a person
+                    # naming a chat in a topic is assigning that topic's work to it, which is
+                    # also how a wake the rules could not route is assigned, by a person, in
+                    # that topic.
+                    self._bind_topic(wake.topic, target)
+                if picked in ASSIGNED_PICKS:
+                    # A person named this chat in this topic, so the wakes this topic holds are
+                    # assigned to it (AFC-988):  a held wake waits for someone to assign it,
+                    # and the assignment is remembered on the wake itself.
+                    self._assign_held(_topic_key(wake.topic), target.session_id)
             return Pick(
                 target=target,
                 picked=picked,
@@ -2617,6 +2694,22 @@ class Router:
             if kept:
                 candidates = kept
 
+        # The chat a person assigned this wake to, in its topic (AFC-988):  the assignment is
+        # remembered on the wake, and it comes before the topic's own chat, because a person who
+        # named a chat for a waiting wake is saying where that wake goes.
+        assigned = self._assigned_session(wake)
+        if assigned:
+            fit = next((t for t in candidates if t.session_id == assigned), None)
+            if fit is not None:
+                return chosen(fit, "assigned", "assigned")
+
+        # The topic's own chat, when it is still one of the live candidates (AFC-988:  one work
+        # chat per topic, and a follow-up in that topic follows the same chat).  An exact address
+        # above always wins;  this step is for a wake addressed to a topic rather than to a chat.
+        bound = self._bound_topic_chat(wake.topic, candidates)
+        if bound is not None:
+            return chosen(bound, "topic-bound", "topic-bound")
+
         wanted = list(dict.fromkeys(ISSUE_RE.findall(wake.topic) + list(wake.issue_ids)))
         linked = self._on_issue(candidates, wanted, row_issues, seen)
         if linked is not None:
@@ -2633,12 +2726,235 @@ class Router:
                 return chosen(top[0], "topic-match", "topic-match")
             return chosen(_most_recent(top, seen), "topic-match", "topic-tie", top)
 
-        if len(candidates) == 1:
-            return chosen(candidates[0], "most-recent", "sole-live-chat")
         decided = self._decide(candidates, wake) if consult else None
         if decided is not None:
             return chosen(decided, "consultant", "consultant-pick", candidates)
-        return chosen(_most_recent(candidates, seen), "most-recent", "most-recent", candidates)
+        # The rules could not route this wake, so it is not routed to a default inbox (owner,
+        # Dec 10, 2026:  an unmatched wake waits for someone to assign it).  It waits named, in
+        # the queue, until a person routes it or a topic binding names its chat.
+        return Pick(
+            picked="",
+            reason=HELD_FOR_REVIEW,
+            retry=True,
+            letter_live=letter_live,
+            letter_other_seat=letter_other_seat,
+            candidates=tuple(t.letter for t in candidates),
+        )
+
+    # ---- topic bindings (AFC-988) ------------------------------------------------------
+    #
+    # A topic has one work chat, and a follow-up in that topic follows the same chat.  The
+    # binding is the router's own record:  the topic's key, and the chat it is bound to.  It
+    # lives in this router's own state, like its pending files and its receipts.
+
+    def _topic_bindings_file(self) -> Path:
+        """Where this router keeps the topics it has routed."""
+        return self.state / "topics.json"
+
+    def _load_topic_bindings(self) -> None:
+        """Read the topics this router has routed, once, from its own state.
+
+        A file that cannot be read is no bindings:  the topics bind again on the next wake, and
+        nothing else is lost."""
+        with self._cond:
+            if self._topics_loaded:
+                return
+            self._topics_loaded = True
+            raw: object = None
+            try:
+                with open(self._topic_bindings_file(), encoding="utf-8") as fh:
+                    raw = json.load(fh)
+            except (OSError, ValueError):
+                raw = None
+            if not isinstance(raw, dict):
+                return
+            for key, value in raw.items():
+                if not isinstance(key, str) or not isinstance(value, dict):
+                    continue
+                session = value.get("session_id")
+                if isinstance(session, str) and session:
+                    self._topics[key] = value
+
+    def _bound_topic_chat(self, topic: str, candidates: list[Target]) -> Target | None:
+        """The chat this topic is bound to, when it is still one of the live candidates.
+
+        A chat that is no longer live releases the binding:  the topic binds again on the next
+        wake, to whichever chat the rules pick then."""
+        key = _topic_key(topic)
+        if not key:
+            return None
+        self._load_topic_bindings()
+        with self._cond:
+            binding = self._topics.get(key)
+        if not isinstance(binding, dict):
+            return None
+        session = str(binding.get("session_id") or "")
+        if not session:
+            return None
+        for target in candidates:
+            if target.session_id == session:
+                return target
+        return None
+
+    def _bind_topic(self, topic: str, target: Target) -> None:
+        """Claim this topic for this chat, when the topic has no chat of its own.
+
+        One work chat per topic (AFC-988;  owner, Dec 10, 2026:  "Each topic gets exactly one
+        dedicated work chat; follow-ups reuse the same chat").  The first chat a topic is served
+        by is that topic's chat, and it stays:  a later addressed wake is still delivered to the
+        chat it names, but it does not move the topic's chat.  A chat that is gone releases the
+        topic, which binds again on the next wake.
+
+        A topic that has no chat of its own is claimed by whichever pick served it first, an
+        addressed one included:  a person naming a chat in a topic is assigning that topic's
+        work to it, and that is how a wake the rules could not route is assigned, by a person,
+        in that topic.
+        """
+        key = _topic_key(topic)
+        if not key:
+            return
+        self._load_topic_bindings()
+        with self._cond:
+            existing = self._topics.get(key)
+        claimed = False
+        if isinstance(existing, dict):
+            if str(existing.get("session_id") or "") == target.session_id:
+                # The topic is already this chat's, so nothing changes and the binding keeps
+                # the age it was first given.
+                claimed = True
+            elif self._binding_live(existing):
+                # The topic already has a chat of its own and that chat is still there, so the
+                # topic keeps it:  the first binding stands.
+                claimed = True
+        if not claimed:
+            binding = {
+                "session_id": target.session_id,
+                "letter": target.letter,
+                "generation": target.generation,
+                "host": target.host,
+                "at": self.clock(),
+            }
+            with self._cond:
+                self._topics.pop(key, None)
+                self._topics[key] = binding
+                # The oldest binding goes first when the table is full, and the age is the one
+                # the binding carries:  the file is written with its keys sorted, so the order
+                # on disk is not the order the topics were bound in.
+                while len(self._topics) > TOPIC_BINDINGS_MAX:
+                    oldest = min(
+                        self._topics,
+                        key=lambda name: float(self._topics[name].get("at") or 0.0),
+                    )
+                    self._topics.pop(oldest, None)
+                try:
+                    atomic_write(self._topic_bindings_file(), dict(self._topics))
+                except OSError as exc:
+                    self._log(
+                        "topic-binding-write-failed-%s" % type(exc).__name__, target.session_id
+                    )
+            # Only a binding that was written releases the wakes this topic holds.  A pick that
+            # left the first binding standing says nothing new about the topic, so it must not
+            # restart the wait of a wake that is still held there.
+            self._release_topic(key)
+
+    def _binding_live(self, binding: Mapping[str, Any]) -> bool:
+        """Whether the chat a topic is bound to is still there.
+
+        The registry answers:  the bound chat's own letter and generation are resolved, and the
+        chat that answers is the one the topic is bound to.  A registry that cannot be read
+        leaves the binding alone, so a topic keeps its chat while the router cannot tell, and a
+        letter held by another chat, or by a chat that has closed, releases the topic.
+        """
+        session = str(binding.get("session_id") or "")
+        if not session:
+            return False
+        letter = str(binding.get("letter") or "")
+        if not letter:
+            return True
+        request: dict[str, Any] = {"platform": self.platform.platform, "letter": letter}
+        generation = binding.get("generation")
+        if type(generation) is int:
+            request["generation"] = generation
+        answer = registry_api.call(self.env, "resolve", request, timeout=REGISTRY_TIMEOUT)
+        if not isinstance(answer, Mapping) or "error" in answer:
+            return True
+        if answer.get("ambiguous") is True:
+            return True
+        live = answer.get("found") and not _closed(answer)
+        if not live:
+            return False
+        target = self._valid(answer)
+        if target is None:
+            return False
+        return target.session_id == session
+
+    def _release_topic(self, key: str) -> None:
+        """Let the wakes this topic holds go now that the topic has a chat of its own.
+
+        A wake the rules could not route waits, named `held-for-review`, until someone assigns
+        it.  A topic that has a chat of its own answers for the wakes that wait in it:  they
+        are that topic's work, so they go to the chat that serves it.  This brings those tries
+        forward, so nobody waits out the backoff for a topic that is already routed."""
+        now = self.clock()
+        with self._cond:
+            for entry in self._held_entries(key):
+                entry["next_at"] = now
+                entry["holds"] = 0
+                self._save(entry)
+            self._cond.notify_all()
+
+    def _assign_held(self, key: str, session_id: str) -> None:
+        """Assign the wakes this topic holds to the chat a person named in it.
+
+        A person who posts in a topic, naming a chat, is assigning that topic's work to it,
+        and that is how a wake the rules could not route is assigned, by a person, in that
+        topic (AFC-988).  The assignment is remembered on the wake, so a second post naming
+        the same chat says nothing new and does not restart the wait;  a post naming another
+        chat is a new assignment, and the wake goes to that chat rather than the topic's own.
+        """
+        if not key:
+            return
+        now = self.clock()
+        with self._cond:
+            for entry in self._held_entries(key):
+                if str(entry.get("assigned_session") or "") == session_id:
+                    # The same assignment again:  the wait is not restarted, so two posts
+                    # naming one chat cannot keep a waiting wake waiting.
+                    continue
+                entry["assigned_session"] = session_id
+                entry["next_at"] = now
+                entry["holds"] = 0
+                self._save(entry)
+            self._cond.notify_all()
+
+    def _held_entries(self, key: str) -> list[dict[str, Any]]:
+        """The wakes this topic holds, under the lock.
+
+        A wake is held when the rules could not route it and it is waiting for someone to
+        assign it.  A wake a worker owns right now is not one of them:  that worker saves it
+        when it is done, and a save from here would race it."""
+        held: list[dict[str, Any]] = []
+        for entry in self._entries.values():
+            if entry.get("receipt") is not None or entry.get("running"):
+                continue
+            if entry.get("waiting_code") != HELD_FOR_REVIEW:
+                continue
+            wake = entry.get("wake") or {}
+            if not isinstance(wake, Mapping):
+                continue
+            if _topic_key(str(wake.get("topic") or "")) != key:
+                continue
+            held.append(entry)
+        return held
+
+    def _assigned_session(self, wake: Wake) -> str:
+        """The chat a person assigned this wake to, when they named one in its topic."""
+        with self._cond:
+            entry = self._entries.get(wake.wake_id)
+            if not isinstance(entry, Mapping):
+                return ""
+            session = entry.get("assigned_session")
+        return session if isinstance(session, str) else ""
 
     @staticmethod
     def _on_issue(
@@ -2781,7 +3097,9 @@ class Router:
         """A test wake's answer:  `test`, `wake_id`, `receipt_id`, `picked`, `picked_letter`,
         `picked_generation`, `session_id`, `reason`, `candidates`, `link_note`, `delivered`,
         `letter_other_seat`.  It delivers nothing and reserves nothing."""
-        pick = self.pick(wake, host=self._host(), consult=False, timeout=TEST_REGISTRY_TIMEOUT)
+        pick = self.pick(
+            wake, host=self._host(), consult=False, timeout=TEST_REGISTRY_TIMEOUT, dry=True
+        )
         answer = self._receipt(
             {"wake": asdict(wake), "receipt_id": secrets.token_hex(8), "attempts": 0},
             pick,
@@ -3077,6 +3395,10 @@ class Router:
                 if pick.reason == REGISTRY_UNAVAILABLE:
                     # A registry that cannot be read is an outage, not a failed delivery.
                     self._retry_outage(entry, pick=pick)
+                    return
+                if pick.reason == HELD_FOR_REVIEW:
+                    # An unmatched wake waits for a person, not in a default inbox (AFC-988).
+                    self._hold_for_review(entry, pick=pick)
                     return
                 ceiling = [
                     b["code"]
@@ -3395,6 +3717,32 @@ class Router:
             pick=pick,
             result=result or registry_outage(),
             wait=backoff[min(outages - 1, len(backoff) - 1)],
+        )
+
+    def _hold_for_review(self, entry: dict[str, Any], pick: Pick | None = None) -> None:
+        """Requeue a wake the rules could not route, and wait for someone to route it.
+
+        An unmatched wake is not a failed delivery (owner, Dec 10, 2026:  "Keep unmatched wakes
+        in a held queue until someone assigns them"):  it spends none of the wake's attempts and
+        its age is paused, so it waits in the queue, named `held-for-review`, until a person
+        routes it, a topic binding names its chat, or the router stops.  It is never delivered to
+        a default inbox.
+
+        The delivery it records says "unreachable" because no chat could be reached for it:  no
+        chat was ever picked.  The code is what names the wait, and the wake's own answer carries
+        it, so nothing reports the hold as an unreachable chat.
+        """
+        self._log(HELD_FOR_REVIEW, entry["wake"]["wake_id"])
+        holds = int(entry.get("holds", 0)) + 1
+        entry["holds"] = holds
+        backoff = self.config["retry_backoff"]
+        self._retry(
+            entry,
+            counted=False,
+            code=HELD_FOR_REVIEW,
+            pick=pick,
+            result=Delivery("unreachable", code=HELD_FOR_REVIEW),
+            wait=backoff[min(holds - 1, len(backoff) - 1)],
         )
 
     def _paused(self, entry: Mapping[str, Any]) -> bool:
@@ -4332,6 +4680,15 @@ def _target_binding(target: Target, code: str) -> dict[str, Any]:
         "generation": target.generation,
         "code": code,
     }
+
+
+def _topic_key(topic: str) -> str:
+    """One topic's key:  its text, case-folded, with its spacing collapsed.
+
+    A topic is Zulip-authored, so the key is cleaned text and nothing else:  it names a topic
+    and is never read as anything."""
+    text = " ".join(str(topic or "").split()).casefold()
+    return text[:NAME_CHARS]
 
 
 def _binding_key(target: Target) -> tuple[str, str, str, int]:
