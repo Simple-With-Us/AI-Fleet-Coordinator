@@ -119,7 +119,7 @@ Every bot has three names.  Only two of them are stable.
 - GB and BF role bots carry the platform prefix in the display name (`GB-Director`, `BF-Plumber`) so roles are recognizable across Zulip and Linear.
 - **Branch prefix.**  A Grok Bot seat opens PR branches, and any other ref it creates, with the exact seat tag plus a slash: `GB-<Seat>/...`, for example `GB-Oracle/zulip-fleet-guide`.  Never a lowercased or shortened form such as `oracle/` or `gb-oracle/`.  Other platforms keep their own documented prefixes.
 - Jay is the only human member.
-- **Always tag the agent a message is for, exactly once** (owner, December 3, 2026): every directed post carries the recipient bot's mention one time - a wake (`--to`, `to`) already adds it, so never also write it in the body.  Mention a bot with `@**Name**` (notifies it).  Use `@_**Name**` for a silent mention that refers to a seat without pinging it.  The fleet-wide wake is `@**all**` in #Work-In-Progress › `fleet`, nowhere else, and only with Jay's explicit approval for that post (see [Fleet-Wide Wakes](#fleet-wide-wakes)).
+- **Always tag the agent a message is for, exactly once** (owner, December 3, 2026): every directed post carries the recipient bot's mention one time - a wake (`--to`, `to`) already adds it, so never also write it in the body.  Mention a bot with `@**Name**` (notifies it).  Use `@_**Name**` for a silent mention that refers to a seat without pinging it.  The fleet-wide wake is `@**all**` in #Work-In-Progress › `fleet`, nowhere else, and only with Jay's explicit approval for that post (see [Fleet-Wide Wakes](#fleet-wide-wakes)).
 
 ## Identity and Sessions
 

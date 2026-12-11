@@ -163,5 +163,5 @@ This lane's only seat-tag surface is the Participants column, which goes through
 `KIMI`, pinned by tests.  `fleet-apps.json` no longer marks `KIMI` retired, so
 `strict_seat()` accepts `KIMI` as a *launch* seat:  Kimi is dormant, not retired (owner,
 Dec 10, 2026).  That is fleet seat policy, not a display tag.  Aligning the
-listener partition, and the Infisical seat surfaces to the owner's ZC/KIMI ruling is a
+listener partition and the Infisical seat surfaces with the owner's ZC/KIMI ruling is a
 separate follow-up.

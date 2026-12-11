@@ -46,7 +46,7 @@ Kodus runs in manual mode, so a push does not start a review.  Source: Zulip #P
 - **A failed run.**  A Kody run that finished without that receipt is not a review, and a failed attempt is permission to retry (owner, November 8, 2026).  Request again with text different from the earlier request, because the relay posts nothing for identical text from the same seat within 24 hours, for example a second line after `@kody start-review`.  A run that is still queued or `in_progress` is not a failed attempt and permits no new request.  The hourly prompter (`docs/KODY-FIRST-REVIEW.md`) never retries a failed run itself;  a seat does.
 - **Answer every finding.**  Each finding gets a comment describing its fix, or disputing it with valid reasons about the code, before it is resolved.  Timing and the owner wanting a merge are never reasons.
 - **A stale change request.**  Dismiss one only as PR-sweep rule 7 (`scripts/pr_sweep/rules.md`) allows.
-- **Arm auto-merge on the PRs you open** (owner ruling, December 10, 2026: "shared merge app can and should but also each seat can and should").  The shared merge App keeps arming, and a seat also arms auto-merge on each PR it opens, with `gr_wf_automerge_enable` under its own identity.  Arming waives no gate:  the Kody receipt on the current head, an answer to every finding, holds and required checks all still bind.  A PR Jay opened by hand stays his.  If the relay refuses the verb, log the gap in the Fleet GitOPS deficiencies document and hold that step.
+- **Arm auto-merge on the PRs you open** (owner ruling, December 10, 2026: "shared merge app can and should but also each seat can and should").  The shared merge App keeps arming, and a seat also arms auto-merge on each PR it opens, with `gr_wf_automerge_enable` under its own identity.  Arm only after the current head has the Kody receipt and every finding is answered:  a repository ruleset need not require the Kody receipt, so GitHub can merge an armed PR before Kody finishes, and arming late is what keeps that gate.  Before you push a new head, disarm with `gr_wf_automerge_disable`, and re-arm only after you re-read every finding on the new head.  Arming waives no gate:  holds and required checks all still bind.  Your PRs are the ones your seat opened through `gr_open_pr`, with your identity bracket in the title;  the author field cannot tell them apart, because every PR opened through `gr_open_pr` is authored as Jay.  A PR Jay opened by hand stays his:  never arm or disarm it.  If the relay refuses the verb, log the gap in the Fleet GitOPS deficiencies document and hold that step.
 
 ## App Icon & Logo Design Policy: Full-Bleed Square Only, Never Pre-Baked Squircle (Owner ruling 2026-08-22 — ALL seats)
 
@@ -788,9 +788,10 @@ address:
     failing`).  Don't waste time on an admin override.
   - **Merge through the relay** with `gr_merge_pr` (squash) once `verify` is green, or
     arm auto-merge with `gr_wf_automerge_enable` as the `land-lane` and `unstick-pr`
-    skills describe, so the PR lands the instant `verify` goes green.  A seat arms the PRs it
+    skills describe.  A seat arms the PRs it
     opens under its own identity, and the shared merge App arms too (owner ruling, December 10, 2026);
-    arming waives no gate, and a PR Jay opened by hand stays his.  No seat uses
+    an armed PR lands the instant `verify` goes green, so arm only after the current head has the Kody
+    receipt and every finding is answered.  Arming waives no gate, and a PR Jay opened by hand stays his.  No seat uses
     `gh` (owner ruling, December 10, 2026):  if the relay refuses a verb you need, log
     the gap in the Fleet GitOPS deficiencies document and hold that step.
   - If `verify` fails on a known flake (e.g. a timing-sensitive test), re-run just the
