@@ -202,9 +202,12 @@ def native_origin_claims(env, identity, meta=None):
 
     The runtime-owned context is the identity's ORIGIN_SOURCES row:  per-call `_meta` for CODEX
     and MM, or the live session record of the agent process this transport runs under (CLAUDE).
-    Never a tool argument and never an environment value:  no startup-session fallback, so a
-    session id fixed when the transport started is never used.  No registry call, signing key or
-    post-open mutation.  Operator independently binds the protected relay receipt before effects.
+    Never a tool argument and never a session id from the environment:  no startup-session
+    fallback, so a session id fixed when the transport started is never used.  Only `HOME` is
+    read from the environment, to find the owned, not group- or world-writable folders.  No
+    registry call, signing key or post-open mutation:  liveness is checked where the alert binds,
+    since Operator holds a creation whose claimed session has no open registry row with the same
+    letter and generation (review_alerts/operator_pr_origin.py, origin-not-uniquely-live).
     """
     row = ORIGIN_SOURCES.get(identity)
     if row is None:
@@ -226,8 +229,10 @@ def native_origin_claims(env, identity, meta=None):
 def _note_claims(env, identity, platform, sid, live_end=False):
     """The letter and generation the private letter note of this exact chat holds.
 
-    With `live_end` (a record-read source) a note whose chat ended at or after its last start or
-    touch is refused:  the process still names a chat the hooks saw end, so the record is stale."""
+    With `live_end` (a record-read source) a note whose chat ended (`ended.at`) at or after its
+    last start or touch (`touched_at`, which both stamp) is refused:  the process still names a
+    chat the hooks saw end, so the record is stale.  A note with no ended marker does not prove
+    the chat is live;  the registry binding at alert time does."""
     home = env.get("HOME", "")
     if not os.path.isabs(home):
         return {}

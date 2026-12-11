@@ -384,6 +384,52 @@ class ClaudeCreationBinds(unittest.TestCase):
                 seat_map={"claude": "CLAUDE"},
             )
 
+    def test_a_stale_claude_claim_binds_nothing(self):
+        """A record or note that outlived its chat (a /clear, a resume elsewhere, a note never
+        closed) still names the old session:  the registry row for it is closed or carries a
+        newer generation, so the creation holds instead of binding."""
+        from review_alerts import operator_pr_origin as OPO
+
+        row = {
+            "seat": "claude",
+            "repo": fx.REPO,
+            "number": 7,
+            "corr": "corr-1",
+            "confirmed": True,
+            "source": "open_pr",
+            "origin_session_claim": self.SID,
+            "origin_letter_claim": "PP",
+            "origin_generation_claim": 2,
+        }
+        live = {
+            "native_session_id": self.SID,
+            "seat": "CLAUDE",
+            "state": "open",
+            "generation": 2,
+            "label": "PP",
+            "platform": "claude",
+            "verified_host": "server",
+            "profile_scope": "claude",
+        }
+        stale_rows = (
+            dict(live, closed_at="2026-12-10T00:00:00Z"),
+            dict(live, state="closed"),
+            dict(live, retired_at="2026-12-10T00:00:00Z"),
+            dict(live, generation=3),
+        )
+        for stale in stale_rows:
+            with self.subTest(stale=stale):
+                with self.assertRaises(OPO.Held) as held:
+                    OPO.bind_creation(
+                        fx.REPO,
+                        7,
+                        lookup_creation=lambda repo, number: dict(row),
+                        registry_history=lambda seat, stale=stale: {"items": [stale]},
+                        registry_bind=lambda payload: self.fail("a stale claim must not bind"),
+                        seat_map={"claude": "CLAUDE"},
+                    )
+                self.assertEqual(str(held.exception), "origin-not-uniquely-live")
+
 
 if __name__ == "__main__":
     unittest.main()
