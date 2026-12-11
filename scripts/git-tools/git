@@ -164,6 +164,7 @@ _REMOTE_CODES = frozenset(
         "document_body_shorter",
         "document_body_empty",
         "document_body_fence_mismatch",
+        "document_base_stale",
         "document_changed",
         "channel_not_allowed",
         "claim_held",

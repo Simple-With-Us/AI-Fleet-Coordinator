@@ -82,6 +82,16 @@ jobs:
       run: |
         timeout 60 ruby scripts/check-workflow-duplicate-keys.rb .github/workflows .github/pr-autofix-trusted.yml
         cd scripts && python3 -m unittest test_workflow_duplicate_keys -v
+    # Seat-name lint (the modify-all rule):  shared infra never carries a seat's name, and a
+    # pull request is where a new shared resource name enters.  Only lines added by the pull
+    # request are scanned, over workflows, compose files, Dockerfiles and TOML configs;  per-seat
+    # patterns (per-seat credentials, [seat.X] sections, seat:X labels) are allowlisted in the
+    # checker.  Diff-scoped, so grandfathered usage never trips the gate.
+    - name: Seat-name lint on shared-infra additions
+      timeout-minutes: 5
+      run: |
+        python3 scripts/check-seat-names.py
+        cd scripts && python3 -m unittest test_check_seat_names -v
     # Release-source binding (AFC-653):  a merge storm must not starve the release
     # gate (a main CI run that starts always finishes), and a release must deploy
     # the exact head its triggering CI proved.  Static text assertions, no deps.
