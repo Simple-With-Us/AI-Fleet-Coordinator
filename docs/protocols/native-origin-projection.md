@@ -18,4 +18,16 @@ The Worker lazily reads that same key and `REVIEW_ORIGIN_READ_URL` through its e
 
 The listener and Worker use their own existing scoped readers. No reader token is shared, no grant is widened, and no new transport or registry path is introduced. The daemon logs fixed reasons and variable names, never values. Exact-context PR calls still hold if the projection or its canonical source is unavailable.
 
+## Local adapter origin claims (AFC-976)
+
+The assigned stdio adapter (`scripts/mcp-servers/assigned-hosted-stdio.py`) stamps the three origin claims on `gr_open_pr` itself, from one data table, `ORIGIN_SOURCES`, with one row per lettered identity.  It first drops every `origin_*` argument the caller sent.  The rows name a mechanism, not a seat:
+
+- `meta-thread-id`:  the per-call `_meta` thread id (CODEX).
+- `meta-native-origin-v1`:  the per-call `_meta` `com.simplewithus/native-origin/1` object, whose platform must be the row's platform (MiniMax).
+- `parent-session-record`:  the live session record the agent runtime keeps for the process that started the adapter (CLAUDE:  `~/.claude/sessions/<pid>.json`).  The nearest ancestor within four hops counts (only the direct parent on a host with no `/proc`), and the walk passes only a process that has no record file at all:  a record that is there but fails a check ends the walk with no claim, so a nested chat whose own record fails never falls through to an outer chat.  The record must be a whole, owned file in folders no other user can write, its `pid` must be that process, and where `/proc` exists its `procStart` must equal the process start time, so a reused pid never counts.  It is read on every call, so a chat that `/clear`s or resumes in place claims the chat it holds now.  The adapter never reads a session id from its environment:  a value fixed at startup goes stale, and an agent can set it in a shell it starts.
+
+Every row then needs the chat's private letter note (`~/.simple-tools/<SEAT>/letters/<session>.json`) for the letter and generation.  For the record mechanism a note marked ended at or after its last start holds the claim.  A note with no ended marker is not proof the chat is live:  liveness is enforced where the alert binds, since `scripts/review_alerts/operator_pr_origin.py` holds a creation whose claimed session has no open, unclosed registry row with the same letter and generation (`origin-not-uniquely-live`), so a stale record or a note left open after its chat went away binds nothing.
+
+This is same-seat attestation.  It defeats a forged tool argument, a forged environment value and a stale startup id, but any process running as the seat's OS user can write that user's session records and notes.  The adapter does take `HOME` from its environment to find the record and note folders;  that adds nothing such a process could not already do, because the folders must still be owned by the seat's user and writable by no one else, and the same user can write the real folders directly.  It names which chat of the seat called;  it does not authorize an alert by itself.  The protected first-confirmed creation receipt and the canonical registry binding stay mandatory, as above.
+
 Source tests and isolated transport evidence are not live receipt, binding or alert-delivery qualification. Deployment and live checks remain separate.

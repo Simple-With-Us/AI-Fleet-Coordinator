@@ -161,6 +161,10 @@ def wake_text(target: WR.Target, wake: WR.Wake, *, routing: Mapping[str, str] | 
     routing = routing if routing is not None else cleaned_routing_metadata(wake)
     if routing is None:
         raise ValueError("invalid routing metadata")
+    # A review alert with no Zulip message (AFC-976):  the router's own text, no Zulip pointer.
+    direct = WR.direct_text(wake)
+    if direct:
+        return "[CODEX wake] " + direct
     fields = {
         "wake_id": wake.wake_id,
         "message_id": wake.message_id,
@@ -229,7 +233,8 @@ class CodexDelivery:
 
         if not isinstance(wake.wake_id, str) or not WR.WAKE_ID_RE.fullmatch(wake.wake_id):
             return WR.Delivery("refused", route=self.route, code="invalid-wake-id")
-        if type(wake.message_id) is not int or wake.message_id <= 0:
+        if type(wake.message_id) is not int or (wake.message_id <= 0 and not WR.direct_text(wake)):
+            # Message 0 only for a review alert the router built its own text for (AFC-976).
             return WR.Delivery("refused", route=self.route, code="invalid-message-id")
         routing = cleaned_routing_metadata(wake)
         if routing is None:
@@ -679,7 +684,8 @@ def _request_objects(request: object) -> tuple[WR.Target | None, WR.Wake | None,
     if wake_data.get("seat") != SEAT:
         return None, None, "invalid-seat"
     message_id = wake_data.get("message_id")
-    if type(message_id) is not int or message_id <= 0:
+    # Message 0 only for a review alert with valid alert fields (AFC-976);  rechecked below.
+    if type(message_id) is not int or message_id < 0:
         return None, None, "invalid-message-id"
     wake_id = wake_data.get("wake_id")
     if not isinstance(wake_id, str) or not WR.WAKE_ID_RE.fullmatch(wake_id):
@@ -743,10 +749,18 @@ def _request_objects(request: object) -> tuple[WR.Target | None, WR.Wake | None,
         host=host,
         generation=generation,
     )
+    # The review-alert fields (AFC-976) are kept only in their exact shape, and only when the
+    # wire says the review service's own scope sent them (WR.wire_alert_fields).
+    alert = WR.wire_alert_fields(wake_data)
+    values["alert_kind"] = alert.get("alert_kind", "")
+    values["alert_head"] = alert.get("alert_head", "")
+    values["alert_older_head"] = alert.get("alert_older_head", False)
     try:
         wake = WR.Wake(**values)
     except (TypeError, ValueError):
         return None, None, "invalid-wake"
+    if wake.message_id == 0 and not WR.direct_text(wake):
+        return None, None, "invalid-message-id"
     if cleaned_routing_metadata(wake) is None:
         return None, None, "invalid-routing-metadata"
     return target, wake, ""

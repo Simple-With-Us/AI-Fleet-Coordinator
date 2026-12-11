@@ -182,6 +182,9 @@ REVIEW_ALERT_NAMES: tuple[tuple[str, str, str, str], ...] = (
     ("RA_INTERVAL_S", WAKE_ROUTER_PATH, "RA_INTERVAL_S", r"[0-9]{1,6}"),
     ("RA_RELAY_URL", WAKE_ROUTER_PATH, "RA_RELAY_URL", r"[!-~]{1,256}"),
     ("RA_ROUTER_URL", WAKE_ROUTER_PATH, "RA_ROUTER_URL", r"[!-~]{1,256}"),
+    # AFC-976:  on (the default when absent) keeps the Side-Chats post before each wake;
+    # off sends review alerts straight to the owning chat with no Zulip post.
+    ("RA_ZULIP_FALLBACK", WAKE_ROUTER_PATH, "RA_ZULIP_FALLBACK", r"[A-Za-z0-9]{1,8}"),
 )
 
 

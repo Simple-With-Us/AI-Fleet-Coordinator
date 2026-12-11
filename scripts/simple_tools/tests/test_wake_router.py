@@ -5302,8 +5302,14 @@ class HolderFailsClosed(ClaudeBase):
 
 
 def on_wire(fields: dict) -> dict:
-    """A wake's fields as `_envelope` sends them:  without the fields only the router reads."""
-    return {k: v for k, v in fields.items() if k not in CW.ROUTER_ONLY_FIELDS}
+    """A wake's fields as `_envelope` sends them:  without the fields only the router reads, and
+    without the review-alert fields (AFC-976) when they are empty, so older receivers never see
+    them."""
+    return {
+        k: v
+        for k, v in fields.items()
+        if k not in CW.ROUTER_ONLY_FIELDS and not (k in CW.WIRE_IF_SET_FIELDS and not v)
+    }
 
 
 class RemoteBase(ClaudeBase):
@@ -5384,7 +5390,9 @@ class Remote(RemoteBase):
     def test_empty_issue_contract_keeps_the_old_mac_wire_shape(self) -> None:
         # The newer router adds this field; the installed older Mac allowlist
         # does not know it. Exercise serialization only, never a native wake.
-        old_fields = set(WR.asdict(self.w)) - {"require_issue", *CW.ROUTER_ONLY_FIELDS}
+        old_fields = set(WR.asdict(self.w)) - {
+            "require_issue", *CW.ROUTER_ONLY_FIELDS, *CW.WIRE_IF_SET_FIELDS
+        }
         fields = {**WR.asdict(self.w), "require_issue": ""}
         with mock.patch.object(CW, "asdict", return_value=dict(fields)):
             sent = CW._envelope("zcode", self.target, self.w)

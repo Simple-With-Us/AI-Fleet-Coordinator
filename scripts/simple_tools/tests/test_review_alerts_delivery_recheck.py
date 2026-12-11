@@ -102,7 +102,9 @@ class Base(unittest.TestCase):
 
     def _drive(self) -> dict:
         submitted = self.client.submit("CLAUDE", "ra-recheck1", SID_A, "AB", 1, PR,
-                                       "HogHunter#7: review ready", "https://example/pr/7")
+                                       "HogHunter#7: review ready", "https://example/pr/7",
+                                       # AFC-976:  a wake with no Zulip message names its alert.
+                                       alert_kind="review_completed")
         self.assertIn("wake_id", submitted)
         for _ in range(4):
             if not self.router.run_once():

@@ -360,6 +360,10 @@ def exclude_non_interactive(
 
 def wake_text(wake: WR.Wake) -> str:
     """Format the wake prompt without quoting Zulip message body."""
+    # A review alert with no Zulip message (AFC-976):  the router's own text, no Zulip pointer.
+    direct = WR.direct_text(wake)
+    if direct:
+        return "[AG wake] " + direct
     fields = {
         "channel": wake.channel,
         "dm": wake.dm,
@@ -806,6 +810,9 @@ def _wake_from(data: Mapping[str, Any]) -> WR.Wake:
         picked=_short(data.get("picked")),
         reason=_short(data.get("reason")),
         link_note=note if WR.link_note_ok(note := data.get("link_note")) else "",
+        # A review alert with no Zulip message (AFC-976):  kept only when the wire says the
+        # review service's own scope sent it, and validated again on this side.
+        **WR.wire_alert_fields(data),
     )
 
 

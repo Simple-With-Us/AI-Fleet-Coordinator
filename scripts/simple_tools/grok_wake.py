@@ -96,6 +96,10 @@ Runner = Callable[[list[str], float], tuple[int, str, str]]
 
 def wake_text(wake: WR.Wake) -> str:
     """Metadata only.  The message body has no field here, and none is added."""
+    # A review alert with no Zulip message (AFC-976):  the router's own text, no Zulip pointer.
+    direct = WR.direct_text(wake)
+    if direct:
+        return "[GROK wake] " + direct
     fields = {
         "sender": wake.sender,
         "channel": wake.channel,
@@ -239,6 +243,9 @@ def _wake_from(data: object) -> WR.Wake:
         dm=data.get("dm") is True,
         letter=data.get("letter") if isinstance(data.get("letter"), str) else "",
         link_note=note if WR.link_note_ok(note) else "",
+        # A review alert with no Zulip message (AFC-976):  kept only when the wire says the
+        # review service's own scope sent it, and validated again on this side.
+        **WR.wire_alert_fields(data),
     )
 
 

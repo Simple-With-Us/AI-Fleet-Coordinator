@@ -108,6 +108,41 @@ def mention_origin(owner, seat_map=None) -> dict:
     }
 
 
+def zulip_fallback_from(env) -> bool:
+    """RA_ZULIP_FALLBACK (AFC-976;  owner ruling Dec 10, 2026:  review alerts never post to
+    Zulip, they reach the exact chat that opened the pull request the way a mention wake does).
+
+    On (the default while the direct route is unproven:  unset, empty, 1, true, yes, on) keeps
+    today's route byte for byte:  one Side-Chats post, then the wake names that message.  Off
+    (0, false, no, off) sends the wake with no Zulip post:  `message_id` 0 plus the alert's kind
+    and head, and the router writes the chat's prompt from them.  The switch is removed in the
+    deploy that proves the first direct wake.  Anything else is a configuration refusal."""
+    raw = str(env.get("RA_ZULIP_FALLBACK") or "").strip().lower()
+    if raw in ("", "1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    raise ValueError("RA_ZULIP_FALLBACK must be on or off")
+
+
+#: A head the router accepts on a direct wake:  a full lowercase commit id.
+_HEAD_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def direct_alert_fields(row: dict) -> dict:
+    """The alert fields a direct (no Zulip message) wake carries, or {} for any other row:
+    the row's kind, its head when it is a full commit id, and whether that head is older than
+    the pull request's current one (the Side-Chats topic's "(against an older head)")."""
+    if row.get("delivery") != "direct":
+        return {}
+    head = str(row.get("head") or "")
+    return {
+        "alert_kind": str(row.get("kind") or ""),
+        "alert_head": head if _HEAD_RE.fullmatch(head) else "",
+        "alert_older_head": row.get("head_matches") is False,
+    }
+
+
 def seat_map_from(env) -> dict:
     raw = str(env.get("RA_SEAT_MAP_JSON") or "").strip()
     if not raw:
@@ -481,7 +516,9 @@ def _recovery_selection(env) -> list:
             and 0 <= epoch
             and epoch + 1 < MAX_EPOCHS
             and type(message_id) is int
-            and message_id > 0
+            # 0 names a direct wake (AFC-976);  recover_held accepts it only for a row whose
+            # ledger says delivery "direct".
+            and message_id >= 0
         )
         if not ok:
             raise ValueError("RA_RECOVER_HELD entry is not a valid selector: %r" % (item,))
@@ -529,6 +566,7 @@ class AlertService:
         issue_origin_binder=None,
         issue_probe_target=None,
         pr_comment_alerts=False,
+        zulip_fallback=True,
     ):
         if not repos:
             raise ValueError("an explicit repo allowlist is required (no fleet-wide default)")
@@ -539,9 +577,18 @@ class AlertService:
             raise ValueError("a gate seat is required for the per-cycle capability probe")
         self.cancelled = cancelled or (lambda: False)
         self.message_poster = message_poster
+        # RA_ZULIP_FALLBACK (zulip_fallback_from).  True keeps the Side-Chats post before each
+        # wake;  False wakes the owning chat directly with no Zulip post (AFC-976).  The issue
+        # lane and mention-only seats keep their posts either way:  the router builds direct
+        # prompts for pull requests only, and a mention-only seat has no chat to wake.
+        self.zulip_fallback = bool(zulip_fallback)
         self.binding_holds = {}
         self.bound_this_cycle = set()
         self.mention_this_cycle = set()
+        # PRs in mention_this_cycle only because their origin could not bind for a
+        # permanent reason (MENTION_FALLBACK_HOLDS), with that reason:  with the Zulip
+        # fallback off they are held, never posted (AFC-976).
+        self.fallback_mentions = {}
         self.origins_this_cycle = {}
         self.bound_issues_this_cycle = set()
         self.issue_origins_this_cycle = {}
@@ -614,14 +661,16 @@ class AlertService:
             # MESSAGE_PENDING_MAX_AGE_S (also counted in `held`).
             "message_expired": 0,
             # PRs that could not bind a native origin for a permanent reason and were alerted by
-            # a Side-Chats mention instead (MENTION_FALLBACK_HOLDS).  Seats that are mention-only
-            # by design are not counted here.
+            # a Side-Chats mention instead (MENTION_FALLBACK_HOLDS), or, with RA_ZULIP_FALLBACK
+            # off, held visibly in the ledger with that reason.  Seats that are mention-only by
+            # design are not counted here.
             "mention_fallback": 0,
         }
         if self.gate_seat:
             self.router.check_require_pr_support(self.gate_seat, probe_id=str(int(self.clock())))
         self.bound_this_cycle = set()
         self.mention_this_cycle = set()
+        self.fallback_mentions = {}
         self.origins_this_cycle = {}
         self.bound_issues_this_cycle = set()
         self.issue_origins_this_cycle = {}
@@ -653,6 +702,7 @@ class AlertService:
                         self.origins_this_cycle[(repo, number)] = mention_origin(row, self.seat_map)
                         self.bound_this_cycle.add((repo, number))
                         self.mention_this_cycle.add((repo, number))
+                        self.fallback_mentions[(repo, number)] = str(exc)
                         counts["mention_fallback"] += 1
                     else:
                         if len(self.binding_holds) < 1000:
@@ -1256,7 +1306,23 @@ class AlertService:
         elif not seat:
             base["reason"] = "no-seat-mapping"
         else:
-            if type(base.get("message_id")) is not int or base["message_id"] <= 0:
+            unposted = type(base.get("message_id")) is not int or base["message_id"] <= 0
+            if unposted and not is_issue and not self.zulip_fallback:
+                # AFC-976:  no Side-Chats post.  The wake carries message 0 and the alert's kind
+                # and head;  the router writes the chat's prompt from them.  The route follows
+                # the switch at every (re)dispatch:  a redriven direct row posts once the switch
+                # is back on, and an unposted message-pending row goes direct once it is off.
+                # The chat it was sent to is kept on the row, so a wrong binding can be audited
+                # without a Zulip copy.
+                base.update(
+                    message_id=0,
+                    delivery="direct",
+                    target_seat=seat,
+                    target_session=session,
+                    target_letter=letter,
+                    target_generation=generation,
+                )
+            elif unposted:
                 if self.message_poster is None:
                     base["reason"] = "operator-message-unconfigured"
                     self._ledger_for(base).append(base)
@@ -1297,6 +1363,7 @@ class AlertService:
                         link,
                         message_id=base["message_id"],
                         source_event=source_identity(base),
+                        **direct_alert_fields(base),
                     )
             except wakes.WakeRetryable:
                 # The wake may or may not have landed:  reconcile by receipt
@@ -1312,7 +1379,12 @@ class AlertService:
         self._ledger_for(base).append(base)
 
     def _dispatch_mention(self, owner: dict, event: dict, link: str, counts: dict) -> None:
-        """Mention-only seat:  post the one Side-Chats message, then the event is delivered."""
+        """Mention-only seat:  post the one Side-Chats message, then the event is delivered.
+
+        A pull request here only because its origin could not bind (MENTION_FALLBACK_HOLDS)
+        is held in the ledger with that reason when RA_ZULIP_FALLBACK is off (AFC-976):  the
+        Side-Chats mention is the Zulip fallback the switch turns off.  A seat that is
+        mention-only by design still gets its post:  it has no chat to wake."""
         base = dict(
             event,
             epoch=0,
@@ -1325,6 +1397,12 @@ class AlertService:
         if type(base.get("message_id")) is int and base["message_id"] > 0:
             self._finish(base, "delivered", None)
             counts["delivered"] += 1
+            return
+        fallback = self.fallback_mentions.get((event["repo"], event["number"]))
+        if fallback and not self.zulip_fallback and not is_mention_only(owner, self.seat_map):
+            base["reason"] = "zulip-fallback-off:" + fallback
+            self.store.append(base)
+            counts["held"] += 1
             return
         if self.message_poster is None:
             base["reason"] = "operator-message-unconfigured"
@@ -1391,7 +1469,15 @@ class AlertService:
                 row["number"],
                 subject="issue" if row.get("subject") == "issue" else "pr",
             ):
-                if row["status"] == "message-pending":
+                # With RA_ZULIP_FALLBACK off an unposted pull request row is redispatched, so it
+                # goes direct (or holds as a fallback mention);  the issue lane and a seat that is
+                # mention-only by design keep their post.
+                if row["status"] == "message-pending" and not (
+                    not self.zulip_fallback
+                    and row.get("subject") != "issue"
+                    and owner is not None
+                    and not is_mention_only(owner, self.seat_map)
+                ):
                     self._post_message(owner, row, counts)
                 else:
                     self._dispatch(
@@ -1402,7 +1488,11 @@ class AlertService:
                         epoch=int(row.get("epoch") or 0),
                     )
             return
-        if type(row.get("message_id")) is not int or row["message_id"] <= 0:
+        if (type(row.get("message_id")) is not int or row["message_id"] <= 0) and not (
+            row.get("delivery") == "direct" and row.get("message_id") == 0
+        ):
+            # A direct wake (AFC-976) has message 0 on purpose;  any other row without a
+            # message is a legacy wake whose chat would be pointed at nothing.
             self._finish(row, "held", "legacy-wake-without-message")
             counts["held"] += 1
             return
@@ -2015,7 +2105,8 @@ class AlertService:
                 or epoch + 1 >= MAX_EPOCHS
                 or message_id != expect[6]
                 or type(message_id) is not int
-                or message_id <= 0
+                or message_id < 0
+                or (message_id == 0 and row.get("delivery") != "direct")
             ):
                 # The ledger no longer shows the exact attempt the
                 # selection names:  refuse rather than recover a different
@@ -2105,6 +2196,7 @@ class AlertService:
                 reason=None,
                 recovery=RECOVERY_ATTEMPT,
                 message_id=message_id,
+                delivery=row.get("delivery"),
                 link=row.get("link") or "",
                 target_seat=owner_seat,
                 target_session=session,
@@ -2125,6 +2217,7 @@ class AlertService:
                     topic,
                     row.get("link") or "",
                     message_id=message_id,
+                    **direct_alert_fields(intent),
                 )
             except wakes.WakeRetryable:
                 # Unsettled:  the marked intent row stands;  ordinary
@@ -2287,6 +2380,7 @@ class AlertService:
                     row.get("link") or "",
                     message_id=row["message_id"],
                     source_event=source_identity(row),
+                    **direct_alert_fields(row),
                 )
         except wakes.WakeRetryable:
             return  # still unsettled;  next cycle reconciles
@@ -2462,6 +2556,11 @@ def main(argv=None) -> int:
         )
         return 2
     store = events.EventStore(os.path.join(state_dir, "events.jsonl"))
+    try:
+        zulip_fallback = zulip_fallback_from(env)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     service = AlertService(
         store,
         gh,
@@ -2470,6 +2569,7 @@ def main(argv=None) -> int:
         seat_map_from(env),
         repos=repos,
         gate_seat=selftest_seat,
+        zulip_fallback=zulip_fallback,
     )
     try:
         recovery_selection = _recovery_selection(env)
