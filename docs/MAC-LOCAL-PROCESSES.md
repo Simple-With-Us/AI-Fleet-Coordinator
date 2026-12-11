@@ -10,6 +10,22 @@ Until AFC-429 this page carried a tracked mirror of that private file.  The mir
 - Never delete a row; mark it Retired.
 - Nothing in this repository may republish the inventory's rows, the machine's local paths, or credential file paths.  A public doc that needs to refer to a job names the tracked source in `scripts/` — the plist template, the installer, or the program itself — instead of copying the inventory row.
 
+## Headless Mac jobs and Infisical
+
+A Mac job that runs headless (a launchd job, a background agent, an ssh command) must never depend on the Infisical CLI session.
+
+The Infisical CLI keeps its session token in the owner's login keychain, and the keychain is locked to non-GUI callers.  A headless CLI therefore cannot read its own session, falls back to attempting a sign-in, and leaves the owner with a repeated sign-in prompt that no human asked for.  The symptom is the CLI's own error:
+
+```
+error: failed to fetch credentials from keyring because [err=something went wrong, failed to retrieve value from system keyring [error=exit status 36]]
+```
+
+`security find-generic-password` answers exit 36 (`errSecInteractionNotAllowed`) in a non-interactive context.
+
+The rule is that a headless job carries its own scoped, read-only Infisical service token and passes it in `INFISICAL_TOKEN`, and the reader it uses is the shared REST client, so the keychain is never touched and the CLI session is never used.  A headless job that cannot get its own token fails closed with a message that names the missing variable and the supported way to provide it; the message must not point a human at the Infisical CLI, because that is the nag this rule exists to stop.
+
+One tracked example: the Socratic-Trade provider knob sync, `Simple-With-Us/Socratic-Trade` `scripts/sync-provider-knobs.sh` and `scripts/com.jay.provider-knob-sync.plist`.  Its private inventory row lives on the Mac only, with the Mac's own inventory file and the Apple Note.
+
 ## How to read the inventory
 
 On the owner's Mac, read the private inventory file.  Its Kind column uses three classes: **Always-on** (supposed to stay up across logout and reboot; if it is down, that is a bug unless the row says Disabled), **Scheduled** (launchd or cron fires it; it is not a long-lived daemon), and **On-demand** (an installed helper an agent runs by hand; it must not linger).
