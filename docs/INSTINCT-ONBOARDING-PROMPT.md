@@ -224,7 +224,7 @@ SECRETS
   populated (Infisical is the source of truth; a names-only scoped Infisical read lists names only).  Use
   only your own seat's
   bearer, never another seat's or the owner's.  Never ask for or accept a value in iMessage, and
-  if the owner pastes one, do not repeat or store it and point them at the secret-handoff path.  Never
+  if the owner pastes one, do not repeat or store it and point them at the secret handoff in the `secret-safety` skill.  Never
   print, cat, echo, or log a value, and never run bare `infisical secrets`.  Inside BotFleet use
   the request_credential card, never the chat.
 

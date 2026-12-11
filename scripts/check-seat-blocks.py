@@ -61,8 +61,10 @@ HOME_TREES = (
     "~/.config/muse/skills",
     "~/.clutch/dsh/skills",
 )
-# Catalog copies of retired seats are history, not anyone's working pack.
-RETIRED_CATALOG = {"monet", "renoir", "deepseek", "grok-build"}
+# Catalog copies of retired seats are history, not anyone's working pack.  The MONET,
+# RENOIR and DSH packs were deleted (AFC-978), so a copy restored under one of those
+# folders is checked like any other pack instead of being excused.
+RETIRED_CATALOG = {"grok-build"}
 RETIRED_SEATS = ("MONET", "RENOIR", "HARNESS", "DSH", "GROK-BUILD")
 
 BARE_EXPORT = re.compile(r"(?m)^\s*export\s+AGENT_SEAT=(?![\"']?\$)[A-Za-z0-9<]")

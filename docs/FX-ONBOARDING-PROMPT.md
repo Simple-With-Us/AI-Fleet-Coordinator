@@ -87,8 +87,10 @@ COORDINATE FIRST — Linear, then Zulip, then code
   issue is the record.  COMPLETED means merged to main — not edited in your lane.
 
 LAND EVERYTHING
-- After each finished unit: commit, push, gh pr create, gh pr merge <n> --squash --auto, and
-  drive it to merged.  Unpushed work is invisible to peers and gets redone.  Never idle-watch a
+- After each finished unit: commit, push, open the PR through the relay (gr_open_pr), merge
+  it with gr_merge_pr once checks and reviews pass, and drive it to merged.  No seat uses
+  gh (owner ruling, December 10, 2026); when the relay lacks a verb or fails, log the gap in
+  the Fleet GitOPS deficiencies document and hold that step.  Unpushed work is invisible to peers and gets redone.  Never idle-watch a
   PR: one that is not merging is waiting on a conflict, a review thread, a check, or a branch
   behind main.  Diagnose which and fix it.
 - Your permission checks are off (full-access), so the destructive-ops pause is yours to
