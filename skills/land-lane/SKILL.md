@@ -109,7 +109,7 @@ Every other PR comment starts with the same compact header, with no 📂 and no 
 
 ## Arm auto-merge
 
-Arm auto-merge on the PR you opened with the relay tool `gr_wf_automerge_enable` (`repo`, `number`, `method` = `SQUASH`, `identity` = your own seat tag).  Each seat arms its own PRs and the shared merge App arms too (owner ruling, December 10, 2026).  Arm only after the current head has the Kody receipt and every finding is answered;  arming waives no hold or required check.  A PR Jay opened by hand stays his.
+Arm auto-merge on the PR you opened with the relay tool `gr_wf_automerge_enable` (`repo`, `number`, `method` = `SQUASH`, `identity` = your own seat tag).  Each seat arms its own PRs and the shared merge App arms too (owner ruling, December 10, 2026).  Arm only after the current head has the Kody receipt and every finding is answered:  the ruleset need not wait for Kody, so an armed PR can merge before Kody finishes.  Arming waives no hold or required check.  Your PRs are the ones your seat opened through `gr_open_pr`, with your identity bracket in the title (the author field cannot tell them apart:  every PR opened that way is authored as Jay).  A PR Jay opened by hand stays his:  never arm or disarm it.
 
 Not `--admin`.  Branch protection is `enforce_admins: true` plus conversation resolution.  Unresolved review threads block forever.  Use `codex-triage` / `unstick-pr`.
 
