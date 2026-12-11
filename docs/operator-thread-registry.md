@@ -160,8 +160,8 @@ is in the tree: `thread_registry.py`, `thread_registry_export.mjs`,
 
 This lane's only seat-tag surface is the Participants column, which goes through
 `identity.seat_tag_for` — a `zc-bot@…` sender yields `ZC` and a `kimi-bot@…` sender yields
-`KIMI`, pinned by tests.  `fleet-apps.json` still marks `KIMI` retired (2026-08-21) and
-`strict_seat()` therefore refuses `KIMI` as a *launch* seat;  that is fleet seat policy,
-not a display tag, and this lane does not change it.  Aligning `fleet-apps.json`, the
+`KIMI`, pinned by tests.  `fleet-apps.json` no longer marks `KIMI` retired, so
+`strict_seat()` accepts `KIMI` as a *launch* seat:  Kimi is dormant, not retired (owner,
+Dec 10, 2026).  That is fleet seat policy, not a display tag.  Aligning the
 listener partition, and the Infisical seat surfaces to the owner's ZC/KIMI ruling is a
 separate follow-up.

@@ -7,7 +7,7 @@ Claude, Codex and other CLIs as engines for its own bots, and those engines load
   bare-export     `export AGENT_SEAT=<TAG>`, which overwrites a seat that is already set
   launcher-write  a write to AGENT_LAUNCH_SEAT or AGENT_LAUNCHER (only a launcher writes them)
   no-clause       a session-start skill or rules file with no launcher clause
-  retired-seat    a retired seat (MONET, RENOIR, HARNESS, DSH, KIMI, GROK-BUILD) pinned as the reader's own
+  retired-seat    a retired seat (MONET, RENOIR, HARNESS, DSH, GROK-BUILD) pinned as the reader's own
 
     python3 scripts/check-seat-blocks.py            # the repo's rendered trees (CI runs this)
     python3 scripts/check-seat-blocks.py --home     # also the owner's rules files and skill homes (read-only)

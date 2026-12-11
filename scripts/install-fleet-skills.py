@@ -11,7 +11,7 @@ never a tool home (no ~/Desktop/fleet-skills, ~/.deepseek, ~/.renoir); their
 old by-seat packs were deleted in AFC-978, and this installer does not delete a
 pack it no longer renders, so remove one by hand when a seat retires.  Kimi's
 home follows its SEATS row (write_home=True today, so ~/.kimi-code/skills is written);
-whether Kimi is a live seat is pending an owner decision.  Clutch renders to
+Kimi is dormant, not retired (owner, Dec 10, 2026), so its pack stays current.  Clutch renders to
 ~/.clutch/dsh/skills, the DSH engine's own skill root (it outranks the shared
 ~/.agents/skills, which no installer here writes).
 The shared ~/.claude/skills home renders as CLAUDE, the only Claude seat.

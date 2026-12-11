@@ -46,6 +46,7 @@ Kodus runs in manual mode, so a push does not start a review.  Source: Zulip #P
 - **A failed run.**  A Kody run that finished without that receipt is not a review, and a failed attempt is permission to retry (owner, November 8, 2026).  Request again with text different from the earlier request, because the relay posts nothing for identical text from the same seat within 24 hours, for example a second line after `@kody start-review`.  A run that is still queued or `in_progress` is not a failed attempt and permits no new request.  The hourly prompter (`docs/KODY-FIRST-REVIEW.md`) never retries a failed run itself;  a seat does.
 - **Answer every finding.**  Each finding gets a comment describing its fix, or disputing it with valid reasons about the code, before it is resolved.  Timing and the owner wanting a merge are never reasons.
 - **A stale change request.**  Dismiss one only as PR-sweep rule 7 (`scripts/pr_sweep/rules.md`) allows.
+- **Arm auto-merge on the PRs you open** (owner ruling, December 10, 2026: "shared merge app can and should but also each seat can and should").  The shared merge App keeps arming, and a seat also arms auto-merge on each PR it opens, with `gr_wf_automerge_enable` under its own identity.  Arming waives no gate:  the Kody receipt on the current head, an answer to every finding, holds and required checks all still bind.  A PR Jay opened by hand stays his.  If the relay refuses the verb, log the gap in the Fleet GitOPS deficiencies document and hold that step.
 
 ## App Icon & Logo Design Policy: Full-Bleed Square Only, Never Pre-Baked Squircle (Owner ruling 2026-08-22 — ALL seats)
 
@@ -63,6 +64,10 @@ Source: Jay, iMessages to Instinct, November 29, 2026, 2:28 to 3:05 AM (the bull
 - Do all git work with the hosted gr_wf_* tools, or local simple-git from the Mac terminal.  Never use the gh CLI or personal gh writes, never copy a bearer token, and never use another seat's tools.
 
 Note, not part of the quoted bullets:  which seat a read without `identity` acts as depends on the connection, so pass `identity` on every call.  The last bullet's `gh` rule binds every seat, not only Claude sessions (owner ruling, December 10, 2026):  when the relay has no verb for a step or fails, log the gap in the Fleet GitOPS deficiencies document and hold that step.
+
+## Dormant seats (owner — ALL agents, ALL platforms, 2026-12-10)
+
+Kimi is "a non-active seat that may be restarted sometime anytime and should be operable" (owner ruling, December 10, 2026).  It is dormant, not retired:  keep its skill pack, platform-table rows, rules files and credentials route current whenever shared policy changes, so it works the moment Jay restarts it.  Never cut its pack down to a stop-only copy and never delete it, as the retired Monet, Renoir and DSH packs were.  Its idleness is not a defect to report, but a broken path that would stop a restart is.
 
 ## Mac local processes (binding)
 
@@ -410,7 +415,9 @@ Legacy formatter tags such as `[SEAT·session8]` are not substitutes for this he
   followed by `repo:` in the status block.  A directed post always tags the peer, exactly once (owner, December 3, 2026): the verified mention
   (`@**<Display Name>**`) after `→` inside the bracket, or the `--to`/`to` wake, which adds the mention itself -
   never both, and a plain seat name alone does not notify the peer.  Wake every seat only with `@**all**` in `#Work-In-Progress` › `fleet`
-  (`simple-chat post --topic fleet --fleet`), when every seat must act; it notifies Jay too.
+  (`simple-chat post --topic fleet --fleet`), and only with Jay's explicit approval for that specific post, every time
+  (owner ruling, December 10, 2026: "Yes, every time"; no exception, not even the housekeeper Critical tier).  Otherwise tag
+  only the seats that must act (`--to`).  It notifies Jay too.
   Every seat's bot is a member and the realm's `can_mention_many_users_group` is `role:members`,
   so each can send it.  If Zulip ever refuses it (`STREAM_WILDCARD_MENTION_NOT_ALLOWED`),
   @-mention each bot that must act instead (`--to`), and use `simple-chat dm --owner` for an emergency.
@@ -629,7 +636,7 @@ https://fleetlink.online/zulip/zulip-fleet-guide.md?raw=1).
 | **`PS`** | Personal-Site | `Simple-With-Us/Personal-Site` |
 | **`CTS`** | congress-trading-shared | `Simple-With-Us/congress-trading-shared` |
 | **`SWU`** | Simple With Us website (`https://simplewithus.com`; registered Linear team; lane prefix pending AFC-297) | `Simple-With-Us/Simple-With-Us` |
-| (no acronym) | Fleet-wide wake: every seat must act | Not a repo.  Not the coordinator.  `@**all**` in `#Work-In-Progress` › `fleet`; never a seat tag or a sender.  Never write `FLEET` as an acronym or a recipient (Jay, Nov 10, 2026). |
+| (no acronym) | Fleet-wide wake: every seat must act, and Jay explicitly approved that post (Dec 10, 2026) | Not a repo.  Not the coordinator.  `@**all**` in `#Work-In-Progress` › `fleet`; never a seat tag or a sender.  Never write `FLEET` as an acronym or a recipient (Jay, Nov 10, 2026). |
 
 ## Fleet docs (start here)
 
@@ -781,7 +788,9 @@ address:
     failing`).  Don't waste time on an admin override.
   - **Merge through the relay** with `gr_merge_pr` (squash) once `verify` is green, or
     arm auto-merge with `gr_wf_automerge_enable` as the `land-lane` and `unstick-pr`
-    skills describe, so the PR lands the instant `verify` goes green.  No seat uses
+    skills describe, so the PR lands the instant `verify` goes green.  A seat arms the PRs it
+    opens under its own identity, and the shared merge App arms too (owner ruling, December 10, 2026);
+    arming waives no gate, and a PR Jay opened by hand stays his.  No seat uses
     `gh` (owner ruling, December 10, 2026):  if the relay refuses a verb you need, log
     the gap in the Fleet GitOPS deficiencies document and hold that step.
   - If `verify` fails on a known flake (e.g. a timing-sensitive test), re-run just the
