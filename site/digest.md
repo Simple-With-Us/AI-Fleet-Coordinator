@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-10 18:23 CST · timezone America/Chicago_
+_Generated 2026-12-10 19:17 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-10
 
-*19 PRs merged · 19 issues opened · 10 issues closed*
+*24 PRs merged · 21 issues opened · 12 issues closed*
 
 ### Merged PRs
 
@@ -24,6 +24,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#2967](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2967): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `Antigravity` [#2968](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2968): Apps & Work: show Server lanes alongside Mac lanes _(by jaywedgeworth22)_
 - **AFC** [#2969](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2969): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2972](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2972): AFC-981: Operator Linear refresh and RAG docs match verified cutover _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#2973](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2973): AFC-982: Muster shows the Mac Operator Linear cache health _(by jaywedgeworth22)_
+- **AFC** [#2975](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2975): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2392](https://github.com/Simple-With-Us/BotFleet/pull/2392): BF-2444 / BF-2726: make Steer the default for busy sends across Server, Web, Mac, and iOS; unlock iOS viewed-thread composer _(by jaywedgeworth22)_
 - **BF** [#2406](https://github.com/Simple-With-Us/BotFleet/pull/2406): [ROB] Thread View Facts and Model Control, Composer Return Setting, Bot List Order (BF-2774 to BF-2780) _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3229](https://github.com/Simple-With-Us/Congress.Trade/pull/3229): House scan grid reader: detect and correct 90/180/270 page rotation before OCR _(by jaywedgeworth22)_
@@ -33,6 +36,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Claude` `Gemini` [#5583](https://github.com/Simple-With-Us/Socratic-Trade/pull/5583): ST-4711: estimate — 4 Carbon at its Standard tier and drop the lower-cost claim _(by jaywedgeworth22)_
 - **ST** `Muse Assist` [#5584](https://github.com/Simple-With-Us/Socratic-Trade/pull/5584): [ROB] Raise the iOS ship cron monitor threshold to 24 missed check-ins _(by jaywedgeworth22)_
 - **UM** `Muse Assist` `Muse Code` [#2148](https://github.com/Simple-With-Us/Usage-Monitor/pull/2148): [ROB] CC-237: Allowlisted Weekly-Presence Diagnostics for the — Collector _(by jaywedgeworth22)_
+- **UM** `Muse Assist` [#2149](https://github.com/Simple-With-Us/Usage-Monitor/pull/2149): [ROB] CC-237: Temporary Read-Path Diagnostic for the Missing — Extra Window _(by jaywedgeworth22)_
+- **UM** `Muse Assist` [#2150](https://github.com/Simple-With-Us/Usage-Monitor/pull/2150): [ROB] CC-237: Remove the Temporary Read-Path Diagnostic (Step Named) _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#606](https://github.com/Simple-With-Us/codecaps/pull/606): Align iPhone quota captions next to their bars _(by jaywedgeworth22)_
 
 ### Issues closed
@@ -40,6 +45,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [AFC-974](https://linear.app/simple-with-us/issue/AFC-974/session-titles-always-carry-the-full-identity-llgh-title): Session titles always carry the full identity: LL.G.H: Title
 - **AFC** `Cursor` `Claude` [AFC-975](https://linear.app/simple-with-us/issue/AFC-975/operator-image-lacks-scriptscursor-chat-surfacespy-so-the-cursor-cloud): Operator image lacks scripts/cursor_chat_surfaces.py, so the — Cloud feed fails every sweep
 - **AFC** `Antigravity` [AFC-979](https://linear.app/simple-with-us/issue/AFC-979/muster-apps-and-work-show-server-lanes-alongside-mac-lanes): Muster Apps & Work: show Server lanes alongside Mac lanes
+- **AFC** `Instinct` [AFC-981](https://linear.app/simple-with-us/issue/AFC-981/operator-linear-refresh-rag-docs-contradict-verified-cutover-state): Operator Linear refresh + RAG docs contradict verified cutover state
+- **AFC** `Instinct` [AFC-982](https://linear.app/simple-with-us/issue/AFC-982/muster-show-the-mac-operator-linear-cache-health-in-fleet-hosts): Muster: show the Mac Operator Linear cache health in Fleet Hosts
 - **BF** `Muse Assist` [BF-2774](https://linear.app/simple-with-us/issue/BF-2774/thread-view-model-and-details-layout-use-the-dead-space-compact-stats): Thread view model and details layout: use the dead space, compact stats, no expandable details
 - **BF** `Muse Assist` [BF-2775](https://linear.app/simple-with-us/issue/BF-2775/change-the-model-from-where-the-model-is-shown-in-the-thread-view): Change the model from where the model is shown in the thread view
 - **BF** `Muse Assist` [BF-2776](https://linear.app/simple-with-us/issue/BF-2776/settings-option-for-enter-to-send-in-the-composer): Settings option for Enter-to-send in the composer
@@ -69,6 +76,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** [BF-2780](https://linear.app/simple-with-us/issue/BF-2780/channelsgroups-list-is-drag-reorderable-into-any-order): Channels/groups list is drag-reorderable into any order
 - **BF** [BF-2781](https://linear.app/simple-with-us/issue/BF-2781/clients-disagree-on-pairing-and-thread-state-mac-says-no-phones-paired): Clients disagree on pairing and thread state: Mac says no phones paired, iPhone says connected
 - **BF** [BF-2782](https://linear.app/simple-with-us/issue/BF-2782/turn-hangs-in-answering-state-sent-message-takes-10-15-seconds-to): Turn hangs in 'answering' state; sent message takes 10-15 seconds to appear
+- **FL** `Instinct` [FL-92](https://linear.app/simple-with-us/issue/FL-92/raise-fleetlink-admin-max-file-ceiling-for-farm-transfer): Raise FleetLink admin max-file ceiling for farm transfer
+- **HH** `Claude` [HH-277](https://linear.app/simple-with-us/issue/HH-277/validate-the-packaged-maintain-policy-in-ci-before-it-reaches-the): Validate the Packaged Maintain Policy in CI Before It Reaches the Managed Runtime
 
 ## 2026-12-09
 
