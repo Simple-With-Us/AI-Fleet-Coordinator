@@ -267,6 +267,37 @@ def take_held_doc_ids() -> set[str]:
     return out
 
 
+def _validated_repositories(code_dir):
+    """Discover approved repositories, excluding any whose tracked inventory is
+    unreadable or malformed.
+
+    Returns (usable, excluded).  A discovery failure still raises (fail closed:
+    with no inventory at all there is no safe basis to collect or hold).  An
+    excluded repository's walked files fall through to the unapproved-repository
+    filter in the doc walk, which holds them from prune, so an inventory problem
+    can never turn into a deletion.  Every exclusion is logged and warned so the
+    run is marked incomplete instead of silently partial or wholly failed.
+    """
+    from .docs_library import GitInventoryError, _tracked_tree, discover_repositories
+
+    discovered = discover_repositories(code_dir)
+    usable = []
+    excluded = []
+    for repository in discovered:
+        try:
+            _tracked_tree(repository.root, repository.commit)
+        except GitInventoryError as exc:
+            DOC_SKIPS.append(("inventory-incomplete", str(exc)))
+            warn(
+                f"doc: repository {repository.name} inventory excluded ({exc}); "
+                "its docs held from prune"
+            )
+            excluded.append(repository)
+            continue
+        usable.append(repository)
+    return usable, excluded
+
+
 SOURCES = ("linear", "doc", "skill", "memory", "apple-note", "chat-log")
 # Nightly / `ingest --all`.  chat-log is an infrequent owner-policy scan, not a lesson dump
 # (owner 2026-09-02).  Pass `--source chat-log` explicitly.
@@ -1181,9 +1212,11 @@ def _doc_files(
         ops_repos.append(code_dir / "fleet-ops")
         for repo_dir in _unique_repo_dirs(code_dir):
             files += _collect_repo_docs(repo_dir, root_all_md=False)
-        from .docs_library import discover_repositories
-
-        repositories = discover_repositories(code_dir)
+        repositories, inventory_excluded = _validated_repositories(code_dir)
+        for held_repo in inventory_excluded:
+            # Collect the excluded repo's paths only so the filter below holds
+            # them from prune; their bodies are never read (unapproved filter).
+            files += _collect_repo_docs(held_repo.root, root_all_md=False)
         for discovered in repositories:
             broad = discovered.name.casefold() in ("ai-fleet-coordinator", "fleet-ops")
             files += _collect_repo_docs(discovered.root, root_all_md=broad)
@@ -1218,13 +1251,13 @@ def _doc_files(
                 relative = normalized.relative_to(repository.root).as_posix()
             except ValueError:
                 continue
-            from .docs_library import _tracked_tree, relative_path
+            from .docs_library import GitInventoryError, _tracked_tree, relative_path
 
             try:
                 allowed = relative_path(relative).as_posix() in _tracked_tree(
                     repository.root, repository.commit
                 )
-            except ValueError:
+            except (ValueError, GitInventoryError):
                 allowed = False
             if not allowed:
                 DOC_HELD_IDS.add(doc_id_for_path(path))
@@ -1376,7 +1409,7 @@ def iter_docs(
     from . import docs_library
 
     code_root = _configured_dir(code_dir, "FLEET_CODE_ROOT", CODE_DIR)
-    repositories = docs_library.discover_repositories(code_root) if code_root else []
+    repositories = _validated_repositories(code_root)[0] if code_root else []
     canonical = {}
     documents = []
     for p in files:
@@ -1390,7 +1423,7 @@ def iter_docs(
             repository_match = True
             try:
                 raw = repository.blob(relative)
-            except (OSError, ValueError):
+            except (OSError, ValueError, docs_library.GitInventoryError):
                 raw = None
             if raw is not None:
                 try:

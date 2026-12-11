@@ -346,3 +346,63 @@ class LibraryTests(unittest.TestCase):
         payload=next(iter(qd.points.values()))['payload']
         self.assertEqual(payload['doc_id'],'doc/Clutch/docs/strategy.pdf')
         self.assertEqual(set(payload['also_paths']),set(pdfs[0].extra['source_aliases']))
+
+    def test_malformed_inventory_record_raises_with_safe_diagnostics(self):
+        library._tracked_tree.cache_clear()
+        self.addCleanup(library._tracked_tree.cache_clear)
+        bad = (b'100644 blob ' + b'a' * 40 + b' 12\tREADME.md\0'
+               b'not-enough-fields\0')
+        with mock.patch.object(library, 'git', return_value=bad):
+            with self.assertRaises(library.GitInventoryError) as ctx:
+                library._tracked_tree(self.repo, 'b' * 40)
+        message = str(ctx.exception)
+        self.assertIn('tracked-git-inventory-malformed', message)
+        self.assertIn('Clutch', message)
+        self.assertIn('b' * 12, message)
+        self.assertIn('not-enough-fields', message)
+        self.assertLessEqual(len(message), 400)
+
+    def test_blob_record_without_size_is_malformed_without_contents(self):
+        library._tracked_tree.cache_clear()
+        self.addCleanup(library._tracked_tree.cache_clear)
+        bad = b'100644 blob ' + b'a' * 40 + b' -\tdocs/secret-plans.md\0'
+        with mock.patch.object(library, 'git', return_value=bad):
+            with self.assertRaises(library.GitInventoryError) as ctx:
+                library._tracked_tree(self.repo, 'c' * 40)
+        message = str(ctx.exception)
+        self.assertIn('tracked-git-inventory-malformed', message)
+        self.assertIn('docs/secret-plans.md', message)
+        self.assertNotIn('Ordinary paragraph', message)
+        self.assertLessEqual(len(message), 400)
+
+    def test_sources_excludes_malformed_repo_and_holds_its_docs(self):
+        library._tracked_tree.cache_clear()
+        self.addCleanup(library._tracked_tree.cache_clear)
+        self.addCleanup(sources.DOC_HELD_IDS.clear)
+        self.addCleanup(sources.DOC_SKIPS.clear)
+        real_git = library.git
+
+        def fake_git(root, *args):
+            if 'ls-tree' in args:
+                return b'broken-record-without-any-tab\0'
+            return real_git(root, *args)
+
+        with mock.patch.object(library, 'git', side_effect=fake_git):
+            with mock.patch.object(sources.mirror, 'configured_root', return_value=None):
+                documents = list(sources.iter_docs(
+                    fleet_repo=self.root/'absent', fleet_ops=self.root/'absent-ops',
+                    extra=[], code_dir=self.code, apps_dir=None, grok_home=None))
+        self.assertEqual([], [doc for doc in documents if doc.doc_id.startswith('doc/Clutch/')])
+        self.assertIn('doc/Clutch/docs/current.md', sources.DOC_HELD_IDS)
+        reasons = [reason for reason, _ in sources.DOC_SKIPS]
+        self.assertIn('inventory-incomplete', reasons)
+
+    def test_discovery_failure_still_fails_closed(self):
+        library._tracked_tree.cache_clear()
+        self.addCleanup(library._tracked_tree.cache_clear)
+        with mock.patch.object(library, 'git', return_value=None):
+            with mock.patch.object(sources.mirror, 'configured_root', return_value=None):
+                with self.assertRaises(library.GitInventoryError):
+                    list(sources.iter_docs(
+                        fleet_repo=self.root/'absent', fleet_ops=self.root/'absent-ops',
+                        extra=[], code_dir=self.code, apps_dir=None, grok_home=None))

@@ -139,6 +139,18 @@ def git(root, *args):
     return result.stdout if result.returncode == 0 else None
 
 
+def _record_preview(record, limit=160):
+    """Bounded printable preview of one ls-tree record for diagnostics.
+
+    Records carry git metadata and a path only, never file contents, so this
+    preview is safe to log; non-printable bytes are escaped and the preview is
+    capped so a hostile record cannot flood the report.
+    """
+    text = record.decode("utf-8", "backslashreplace")
+    safe = "".join(ch if ch.isprintable() or ch == "\t" else "?" for ch in text)
+    return safe[:limit]
+
+
 @functools.lru_cache(maxsize=64)
 def _tracked_tree(root, commit):
     listing = git(root, "ls-tree", "-r", "-l", "-z", commit)
@@ -152,14 +164,22 @@ def _tracked_tree(root, commit):
             metadata, name = record.split(b"\t", 1)
             mode, kind, oid, size = metadata.split()
         except ValueError:
-            raise GitInventoryError("tracked-git-inventory-malformed") from None
+            raise GitInventoryError(
+                "tracked-git-inventory-malformed"
+                f" repo={root} commit={str(commit)[:12]}"
+                f" record={_record_preview(record)!r}"
+            ) from None
         relative = name.decode("utf-8")
         if (
             kind == b"blob"
             and mode in (b"100644", b"100755")
             and (not size.isdigit() or not re.fullmatch(rb"[0-9a-f]{40,64}", oid))
         ):
-            raise GitInventoryError("tracked-git-inventory-malformed")
+            raise GitInventoryError(
+                "tracked-git-inventory-malformed"
+                f" repo={root} commit={str(commit)[:12]}"
+                f" record={_record_preview(record)!r}"
+            )
         cap = input_cap(Path(relative).suffix)
         if (
             mode in (b"100644", b"100755")
