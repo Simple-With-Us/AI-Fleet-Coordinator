@@ -166,7 +166,8 @@ HOW TO TALK TO THE TEAM
       one peer must act; every other listener skims
     simple-chat post --topic fleet --fleet "..."   (@**all** in #Work-In-Progress topic fleet)
       every listener on every platform must spend time, and Jay is notified too; only HALT,
-      PROD DOWN, URGENT, or a critical security fix.  If Zulip refuses @**all** from your bot
+      PROD DOWN, URGENT, or a critical security fix, and only with Jay's explicit approval for
+      that specific post (owner ruling, December 10, 2026).  If Zulip refuses @**all** from your bot
       (the realm's can_mention_many_users_group), @-mention each bot that must act instead
   Terse and machine-oriented; no courtesy prose.  Skim every message for your tag, an app the
   owner asked about, or a fleet wake; full-read on a match; otherwise stop at the topic and
