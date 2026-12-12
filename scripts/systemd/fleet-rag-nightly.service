@@ -9,23 +9,38 @@
 #   Group=<account>
 # HOME in the env file must be that account's home.  The code and apps roots
 # stay in /etc/fleet/lanes.conf.  This file does not name a volume path.
+#
+# FLEET_RAG_CHECKOUT is the jobs' own checkout, never a shared Code tree.  Before
+# each start the pin step (scripts/fleet_rag/pin_checkout.py, installed as
+# ~/.local/libexec/fleet-rag-pin-checkout) fast-forwards it, detached, to the
+# newest freshly fetched origin/main on the host, and refuses a dirty, shared,
+# rewound, or stale checkout.  A refusal fails the unit before any ingest.
 [Unit]
 Description=Fleet RAG nightly ingest (no-op until FLEET_RAG_NIGHTLY=1)
 ConditionPathExists=/etc/fleet/rag-nightly.env
 # systemd starts code-main-sync first and orders this job after it finishes.
 # The job also accepts the timer's last success on its own, and it does not start the unit.
+# A daytime incremental run that is still going finishes first, so the night is never
+# skipped on a busy lock.
 Wants=code-main-sync.service
-After=network-online.target code-main-sync.service
+After=network-online.target code-main-sync.service fleet-rag-incremental.service
 
 [Service]
 Type=oneshot
 TimeoutStartSec=4h
 UMask=0077
 Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
 EnvironmentFile=-/etc/fleet/lanes.conf
 EnvironmentFile=/etc/fleet/rag-nightly.env
 Environment=FLEET_RAG_REQUIRE_CODE_ROOT=1
 Environment=FLEET_RAG_CODE_SYNC_BY_UNIT=1
 Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStartPre=/usr/bin/python3 -I ${HOME}/.local/libexec/fleet-rag-pin-checkout
 ExecStart=/usr/bin/python3 -I ${FLEET_RAG_CHECKOUT}/scripts/fleet_rag/nightly_job.py
 SyslogIdentifier=fleet-rag-nightly

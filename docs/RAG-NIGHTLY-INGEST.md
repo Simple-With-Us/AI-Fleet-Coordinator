@@ -34,6 +34,24 @@ Prune uses the guards from AFC-677. Nothing is pruned when any source in the run
 
 The doc diet excludes coverage and framework output, vendored and generated trees, lockfiles, minified files, and binaries, on top of the older `node_modules`, dist, and build skips.  A dry run writes `doc-diet-report.json` beside the state file, mode 0600, with document and chunk counts before and after.  Newly excluded documents stay in the yielded set, so a normal `--prune` does not delete them.  Passing `--prune-excluded`, or setting `FLEET_RAG_PRUNE_EXCLUDED` to 1, releases every held id.  `FLEET_RAG_PRUNE_EXCLUDED_ALLOW` releases an exact doc id, or a prefix that ends in `*`.  That release needs a dry-run stamp whose `rules_hash` matches the current rules.  Force does not lift a missing stamp.  When the gone set includes a released id, the prune also refuses if more than 20% of that source's tracked documents would go.  Exactly 20% is allowed.  `FLEET_RAG_PRUNE_FORCE=1` lifts that cap the same way it lifts the yielded and whole-repo guards.  It does not lift a failed source or the stamp.  Identical chunk bodies are embedded once per doc-source run.  Later paths are stored on `also_paths`.
 
+## Pinned checkout
+
+`FLEET_RAG_CHECKOUT` is the jobs' own checkout (`~/.local/share/fleet-rag/AI-Fleet-Coordinator` on the server), never a shared tree in the Code root.  On 2026-12-11 the job ran from the shared AI-Fleet-Coordinator tree in the Code root while an agent had it on a topic branch, so the night ran that branch's code instead of main.
+
+Each unit's `ExecStartPre` runs the pin step, `scripts/fleet_rag/pin_checkout.py`, installed as `~/.local/libexec/fleet-rag-pin-checkout` (standard library only, no credential).  It fetches `refs/remotes/origin/main` over the local filesystem from host clones that other jobs already keep fresh:  the Code-root clone (code-main-sync) and `~/.local/share/fleet-cli/repo` (fleet-cli-git-update).  A source whose last fetch is older than `FLEET_RAG_PIN_MAX_AGE_H` (30 hours) is ignored, so a shared tree left on a topic branch simply ages out.  The step picks the newest fresh commit and moves the checkout forward to it, detached.  It refuses, and the unit fails before any ingest, when the checkout is inside the Code root, is dirty, would move backwards, when the fresh sources disagree, or when no source is fresh.  The receipt is `~/.local/state/fleet-rag-nightly/pin.json`.
+
+Install or refresh the host copy from a checkout of main:
+
+```bash
+install -m 0755 scripts/fleet_rag/pin_checkout.py ~/.local/libexec/fleet-rag-pin-checkout
+```
+
+## Daytime incremental refresh
+
+`fleet-rag-incremental.timer` starts `fleet-rag-incremental.service` at 06:30, 10:30, 14:30, 18:30, and 22:30 America/Chicago.  It runs the same `nightly_job.py` with `FLEET_RAG_INGEST_MODE=incremental`:  `recall ingest --source linear,doc --no-heartbeat`.  The Linear `updatedAt` cursor and the per-document content hash mean an unchanged issue or file is neither re-chunked nor re-embedded.  The run never prunes, never takes a Qdrant snapshot, never reads the Mac mirror, never attests collection health, and never posts to Zulip.  Its summary is `~/.local/state/fleet-rag-nightly/last-incremental.json`, and a failure shows as a failed unit.  The nightly run stays the only full reconcile and prune.
+
+Both jobs share `nightly.lock`.  The nightly unit is ordered after the incremental unit, so a slow daytime run delays the night instead of skipping it.  After the pin step, `ExecStart` runs a shell check that exits 0 without ingesting until the pinned checkout's `nightly_job.py` knows `FLEET_RAG_INGEST_MODE`, so an older checkout can never run the full pruning set by day.  The check runs after pinning, so a checkout that is missing or behind is still brought to main first.  The account is a host drop-in, the same as the nightly unit.
+
 ## Linear incremental read
 
 The Linear source keeps an `updatedAt` cursor in the ingest state under `_linear_sync`.  A nightly run asks Linear only for issues updated since that cursor, minus a safety overlap.  The overlap defaults to 2 hours (`FLEET_RAG_LINEAR_OVERLAP_HOURS`, from 1 to 168).  The cursor moves only after that source finishes without error.  A dry run, a `--limit` run, a `--since` run that skips an issue, a skipped issue, or a failed read leaves the cursor where it was.
@@ -52,7 +70,7 @@ If `FLEET_RAG_MIRROR` is unset, the job points it at a directory that is not cre
 
 The server source set attests health, and so does `--all`.  Merging this change leaves a Mac `--all --prune` able to update the sentinel.  Apple Notes remain in `--all`.
 
-A successful run is quiet.  Zulip gets a post on the OPS stream, topic `fleet-rag-nightly`, when `ok` is false, a prune guard trips, the mirror is missing or stale, or `code-main-sync` failed or is too old to count for tonight.  The tag is `[GB-ORACLE 📂AFC]`.  The same failure on consecutive nights posts a short “still failing, night N” line instead of repeating the full detail.  A failed alert post does not change the ingest exit.  The summary is `~/.local/state/fleet-rag-nightly/last.json`, mode 0600.  It holds reasons, counts, `alert_fingerprint`, and `alert_streak`.  When a real prune ran, it also records `qdrant_snapshot.name` (and `path` when the snapshot was archived under `qdrant-prune-snapshots/`).  Secret values are withheld.
+A successful run is quiet.  Zulip gets a post on the OPS stream, topic `fleet-rag-nightly`, when `ok` is false, a prune guard trips, the mirror is missing or stale, or `code-main-sync` failed or is too old to count for tonight.  The tag is `[FLEET-RAG-NIGHTLY 📂AFC]` (`FLEET_RAG_ALERT_TAG` overrides it).  The alert credentials must be a purpose-built alert bot, never a seat's own identity.  The same failure on consecutive nights posts a short “still failing, night N” line instead of repeating the full detail.  A failed alert post does not change the ingest exit.  The summary is `~/.local/state/fleet-rag-nightly/last.json`, mode 0600.  It holds reasons, counts, `alert_fingerprint`, and `alert_streak`.  When a real prune ran, it also records `qdrant_snapshot.name` (and `path` when the snapshot was archived under `qdrant-prune-snapshots/`).  Secret values are withheld.
 
 ## Mac job
 
@@ -182,5 +200,5 @@ The last promoted mirror stays on the server.  Ingest keeps pruning skill and m
 ## Checks
 
 ```bash
-cd scripts && python3 -m unittest fleet_rag.tests.test_nightly fleet_rag.tests.test_mirror_logging fleet_rag.tests.test_ingest fleet_rag.tests.test_sources
+cd scripts && python3 -m unittest fleet_rag.tests.test_nightly fleet_rag.tests.test_pin_checkout fleet_rag.tests.test_mirror_logging fleet_rag.tests.test_ingest fleet_rag.tests.test_sources
 ```

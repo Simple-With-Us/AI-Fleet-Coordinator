@@ -1,0 +1,36 @@
+# Fleet RAG daytime incremental ingest.  Linear and doc only, never a prune, never a
+# Qdrant snapshot, never a Zulip post, and no health attestation:  the full nightly run
+# (fleet-rag-nightly.service) stays the only reconcile.  Same env file, account drop-in,
+# lock, and pinned checkout as the nightly job.  The account is a host drop-in:
+#   sudo systemctl edit fleet-rag-incremental.service
+#   [Service]
+#   User=<account>
+#   Group=<account>
+# After pinning, ExecStart exits 0 without ingesting until the pinned checkout's
+# nightly_job.py knows FLEET_RAG_INGEST_MODE, so an older checkout can never run a full
+# prune by day.  The check is not an ExecCondition:  that would run before the pin step.
+[Unit]
+Description=Fleet RAG incremental ingest (linear and doc, no prune)
+ConditionPathExists=/etc/fleet/rag-nightly.env
+Wants=code-main-sync.service
+After=network-online.target code-main-sync.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=90min
+UMask=0077
+Nice=15
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+EnvironmentFile=-/etc/fleet/lanes.conf
+EnvironmentFile=/etc/fleet/rag-nightly.env
+Environment=FLEET_RAG_INGEST_MODE=incremental
+Environment=FLEET_RAG_REQUIRE_CODE_ROOT=1
+Environment=FLEET_RAG_CODE_SYNC_BY_UNIT=1
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStartPre=/usr/bin/python3 -I ${HOME}/.local/libexec/fleet-rag-pin-checkout
+ExecStart=/bin/sh -c 'job="${FLEET_RAG_CHECKOUT}/scripts/fleet_rag/nightly_job.py"; if ! /bin/grep -q FLEET_RAG_INGEST_MODE "$job"; then echo "incremental: skipped, the pinned checkout predates FLEET_RAG_INGEST_MODE"; exit 0; fi; exec /usr/bin/python3 -I "$job"'
+SyslogIdentifier=fleet-rag-incremental
