@@ -53,6 +53,15 @@ from fleet_rag.core import FleetRagError, infisical_api, infisical_project
 # Apple Notes are not in the source list.  Credentials come from scoped service tokens.
 INGEST_ARGV = ["--source", "linear,doc,skill,memory", "--prune", "--no-heartbeat"]
 INGEST_SOURCES = ("linear", "doc", "skill", "memory")
+# FLEET_RAG_INGEST_MODE=incremental (fleet-rag-incremental.timer):  a daytime refresh of the two
+# sources that change during the day.  No prune, no Qdrant snapshot, no mirror sources, no
+# health attestation (ingest attests only the full nightly set), and never a Zulip post:  the
+# unit's exit status is the signal, and the next nightly reconciles anything it missed.
+MODE_ENV = "FLEET_RAG_INGEST_MODE"
+MODES = ("nightly", "incremental")
+INCREMENTAL_ARGV = ["--source", "linear,doc", "--no-heartbeat"]
+INCREMENTAL_SOURCES = ("linear", "doc")
+STAT_KEYS = ("docs_seen", "docs_changed", "docs_pruned", "chunks_new", "chunks_deleted")
 
 RECALL_KEYS = (
     "QDRANT_URL",
@@ -89,7 +98,9 @@ MACHINE_IDENTITY_ENV = (
     "INFISICAL_SHARED_CLIENT_SECRET",
 )
 
-ALERT_TAG = "[GB-ORACLE \U0001f4c1AFC]"
+# A deterministic alert names the job, not a seat:  a seat's own identity posts only what that
+# seat chose to say.  FLEET_RAG_ALERT_TAG overrides it.
+ALERT_TAG = "[FLEET-RAG-NIGHTLY \U0001f4c2AFC]"
 ALERT_STREAM = "OPS"
 ALERT_TOPIC = "fleet-rag-nightly"
 GAP = "\u00a0 "
@@ -99,6 +110,12 @@ class NightlyError(RuntimeError):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+def mode(env: dict) -> str:
+    """The run's mode.  Unset is nightly;  an unknown value is reported, never guessed."""
+    raw = (env.get(MODE_ENV) or "").strip().lower()
+    return raw or "nightly"
 
 
 def enabled(env: dict) -> bool:
@@ -266,7 +283,8 @@ def summary_path(env: dict) -> Path:
     if raw:
         return Path(raw)
     home = Path(env.get("HOME") or str(Path.home()))
-    return home / ".local" / "state" / "fleet-rag-nightly" / "last.json"
+    name = "last-incremental.json" if mode(env) == "incremental" else "last.json"
+    return home / ".local" / "state" / "fleet-rag-nightly" / name
 
 
 def write_summary(path: Path, summary: dict) -> None:
@@ -399,7 +417,7 @@ def zulip_post(site: str, email: str, api_key: str, fields: dict[str, str]) -> N
 
 
 def _should_alert(summary: dict) -> bool:
-    if not summary.get("ran"):
+    if not summary.get("ran") or summary.get("mode") == "incremental":
         return False
     if summary.get("ok") is False:
         return True
@@ -685,12 +703,16 @@ def code_sync(
     return code
 
 
-def run_ingest() -> tuple[int, dict]:
+def ingest_argv(run_mode: str) -> list[str]:
+    return list(INCREMENTAL_ARGV if run_mode == "incremental" else INGEST_ARGV)
+
+
+def run_ingest(argv: list[str] | None = None) -> tuple[int, dict]:
     buf = io.StringIO()
     err = io.StringIO()
     try:
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
-            code = ingest.main(list(INGEST_ARGV))
+            code = ingest.main(list(INGEST_ARGV if argv is None else argv))
     except Exception as exc:  # noqa: BLE001 - the summary records the type only
         return 1, {"ok": False, "errors": [type(exc).__name__], "guard_trips": [], "warnings": []}
     text = buf.getvalue().strip()
@@ -713,8 +735,10 @@ def run_ingest() -> tuple[int, dict]:
     return code, report
 
 
-def _base(enabled_flag: bool) -> dict:
+def _base(enabled_flag: bool, run_mode: str = "nightly") -> dict:
+    sources = INCREMENTAL_SOURCES if run_mode == "incremental" else INGEST_SOURCES
     return {
+        "mode": run_mode,
         "enabled": enabled_flag,
         "ran": False,
         "ok": True,
@@ -723,7 +747,7 @@ def _base(enabled_flag: bool) -> dict:
         "errors": [],
         "warnings": [],
         "guard_trips": [],
-        "sources": list(INGEST_SOURCES),
+        "sources": list(sources),
         "mirror": None,
         "mirror_stale": None,
         "alert": "quiet",
@@ -757,9 +781,15 @@ def execute(
     now: float | None = None,
 ) -> dict:
     """One nightly attempt.  ``env`` is the job's configuration, not os.environ."""
-    summary = _base(enabled(env))
+    run_mode = mode(env)
+    summary = _base(enabled(env), run_mode if run_mode in MODES else "nightly")
     if not summary["enabled"]:
         summary["alert"] = "quiet"
+        return summary
+    if run_mode not in MODES:
+        summary["ran"] = True
+        summary["ok"] = False
+        summary["errors"] = ["mode-invalid:" + _public(run_mode)[:40]]
         return summary
     blocked = machine_identity_name(env)
     if blocked:
@@ -794,7 +824,7 @@ def execute(
             read_file=read_file or read_token_file,
             fetch=fetch or _fetch,
             sync=sync,
-            ingest_runner=ingest_runner or run_ingest,
+            ingest_runner=ingest_runner or (lambda: run_ingest(ingest_argv(run_mode))),
             post=post,
             now=time.time() if now is None else now,
         )
@@ -826,10 +856,14 @@ def _locked(summary, env, *, read_file, fetch, sync, ingest_runner, post, now) -
         state_path = summary_path(env)
         summary["alert"] = send_alert(summary, {**env, **loaded}, post=post, store_path=state_path)
         return summary
+    incremental = summary.get("mode") == "incremental"
     mirror_env = (env.get(mirror.MIRROR_ENV) or "").strip()
     updates = dict(loaded)
     max_age = mirror.max_age_s(env)
-    if not mirror_env:
+    if incremental:
+        # Linear and doc only:  the mirror-backed sources wait for the nightly run.
+        summary["mirror"] = None
+    elif not mirror_env:
         unconfigured = summary_path(env).parent / "mirror-unconfigured"
         updates[mirror.MIRROR_ENV] = str(unconfigured)
         summary["guard_trips"] = [{"source": "mirror", "reason": "unconfigured"}]
@@ -883,6 +917,15 @@ def _locked(summary, env, *, read_file, fetch, sync, ingest_runner, post, now) -
     summary["errors"] = [item for item in errors if item]
     summary["warnings"] = [_public(str(item)) for item in (report.get("warnings") or [])]
     summary["guard_trips"] = trips
+    per_source = report.get("per_source")
+    if isinstance(per_source, dict):
+        summary["per_source"] = {
+            str(name): {key: int(stats.get(key) or 0) for key in STAT_KEYS if isinstance(stats.get(key), (int, float))}
+            for name, stats in per_source.items()
+            if isinstance(stats, dict)
+        }
+    if isinstance(report.get("wall_s"), (int, float)):
+        summary["ingest_wall_s"] = report["wall_s"]
     snap = report.get("qdrant_prune_snapshot")
     if isinstance(snap, dict):
         summary["qdrant_snapshot"] = {
@@ -910,7 +953,7 @@ def main(argv: list[str] | None = None) -> int:
     del argv
     env = dict(os.environ)
     path = summary_path(env)
-    held: dict = {"summary": _base(enabled(env))}
+    held: dict = {"summary": _base(enabled(env), mode(env) if mode(env) in MODES else "nightly")}
 
     def _on_term(signum, frame) -> None:
         del signum, frame
