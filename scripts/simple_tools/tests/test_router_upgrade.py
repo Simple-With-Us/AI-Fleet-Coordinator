@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from simple_tools import wake_pending
 from simple_tools.router_upgrade import (
     UpgradeRefused,
     census,
@@ -111,6 +112,93 @@ class StrictFlags(Custody):
         row["test"] = True
         (self.root / "wakes.jsonl").write_text(json.dumps(row))
         self.assertNotIn("SEATX/log-only", census(self.roots)["receipts"])
+
+
+class NativeSpoolCustody(unittest.TestCase):
+    session = "00000000-0000-4000-8000-000000000001"
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.home = Path(temporary.name)
+        self.spool = Path(wake_pending.state_dir(temporary.name))
+        self.parked = self.spool / "pending" / self.session / "wake-a.json"
+        wake_pending.park(str(self.spool), self.session, "wake-a", "private fixture prompt")
+        wake_pending.mark_consumed(str(self.spool), "wake-past")
+        self.roots = {"MC": str(self.spool)}
+
+    def read(self):
+        return census(self.roots, muse_spool_root=self.spool)
+
+    def test_real_parked_wake_and_empty_session_directory_share_router_state(self):
+        empty = self.parked.parent.with_name("00000000-0000-4000-8000-000000000002")
+        empty.mkdir(mode=0o700)
+        done = self.spool / "done"
+        done.mkdir(mode=0o700)
+        receipt = {"wake_id": "wake-a", "status": "unknown", "delivered": None}
+        (done / "wake-a.json").write_text(json.dumps(receipt))
+        with self.assertRaisesRegex(UpgradeRefused, "non-regular custody record"):
+            census(self.roots)
+        before = self.read()
+        native = before["native_spools"]["MC/parked-wakes"]
+        self.assertIn("pending/" + empty.name, native)
+        self.assertIn("pending/" + self.session + "/wake-a.json", native)
+        self.assertIn("consumed.json", native)
+        self.assertIn("consumed.lock", native)
+        self.assertEqual(before["receipts"], {"MC/wake-a": receipt})
+        self.assertEqual(before["pending"], {})
+        self.assertNotIn("private fixture prompt", json.dumps(before))
+        compare(before, self.read())
+        compare_stopped(before, self.read())
+
+    def test_separate_native_and_router_state_remain_in_custody(self):
+        router = self.home / "router"
+        router.mkdir()
+        self.roots["MC"] = str(router)
+        before = self.read()
+        self.assertIn("consumed.json", before["native_spools"]["MC/parked-wakes"])
+        compare_stopped(before, self.read())
+
+    def test_refuses_changes_to_parked_queue_and_ledger_at_each_boundary(self):
+        edits = {
+            "modified wake": lambda: wake_pending.park(
+                str(self.spool), self.session, "wake-a", "modified"
+            ),
+            "new ledger entry": lambda: wake_pending.mark_consumed(str(self.spool), "wake-b"),
+            "removed ledger": lambda: (self.spool / "consumed.json").unlink(),
+            "removed wake": self.parked.unlink,
+            "removed lock": lambda: (self.spool / "consumed.lock").unlink(),
+            "session removed": lambda: self.parked.parent.rmdir(),
+            "added wake": lambda: wake_pending.park(
+                str(self.spool), self.session, "wake-b", "added"
+            ),
+        }
+        for label, edit in edits.items():
+            with self.subTest(label=label):
+                before = self.read()
+                edit()
+                after = self.read()
+                for check in (compare, compare_stopped):
+                    with self.assertRaisesRegex(UpgradeRefused, "native spool custody changed"):
+                        check(before, after)
+
+    def test_unknown_entries_and_symlinks_refuse_without_consuming(self):
+        unexpected = self.parked.parent / ".tmp-native"
+        unexpected.touch(mode=0o600)
+        with self.assertRaisesRegex(UpgradeRefused, "unknown native spool path"):
+            self.read()
+        self.assertTrue(unexpected.exists())
+        unexpected.unlink()
+        symlink = self.parked.with_name("wake-b.json")
+        symlink.symlink_to(self.parked)
+        with self.assertRaisesRegex(UpgradeRefused, "invalid native spool path"):
+            self.read()
+        self.assertTrue(symlink.is_symlink())
+        self.assertTrue(self.parked.exists())
+        symlink.unlink()
+        self.parked.write_text(json.dumps({"wake_id": "wrong", "text": "prompt"}))
+        with self.assertRaisesRegex(UpgradeRefused, "malformed native spool record"):
+            self.read()
 
 
 class ReadinessAndDurability(unittest.TestCase):
