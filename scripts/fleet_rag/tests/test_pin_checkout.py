@@ -107,6 +107,19 @@ class PinCheckoutTests(unittest.TestCase):
         self.assertEqual(ctx.exception.reason, "no-fresh-source")
         self.assertFalse(self.checkout.exists())
 
+    def test_symlinked_checkout_parent_refuses(self) -> None:
+        real_parent = self.tmp / "real-parent"
+        real_parent.mkdir()
+        link_parent = self.tmp / "link-parent"
+        link_parent.symlink_to(real_parent, target_is_directory=True)
+        env = dict(
+            self.env, FLEET_RAG_CHECKOUT=str(link_parent / "fixture-repo")
+        )
+        with self.assertRaises(pin_checkout.PinError) as ctx:
+            pin_checkout.pin(env)
+        self.assertEqual(ctx.exception.reason, "symlinked-parent")
+        self.assertFalse((real_parent / "fixture-repo").exists())
+
     def test_dirty_checkout_refuses_without_moving(self) -> None:
         pin_checkout.pin(self.env)
         before = self.head()

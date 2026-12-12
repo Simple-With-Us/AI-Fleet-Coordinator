@@ -146,6 +146,8 @@ def pin(env: dict, *, now: float | None = None) -> dict:
         raise PinError("no-fresh-source", json.dumps(rows))
 
     if not (checkout / ".git").exists():
+        if checkout.parent.is_symlink():
+            raise PinError("symlinked-parent", str(checkout.parent))
         checkout.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         subprocess.run(["git", "init", "-q", str(checkout)], check=True, timeout=GIT_TIMEOUT)
         git(checkout, "config", "advice.detachedHead", "false")
