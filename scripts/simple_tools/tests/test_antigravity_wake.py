@@ -1306,14 +1306,14 @@ class TestAntigravityEndingsInTheRouter(TWR.Base):
                 router = self.router()
                 router.never_ran = WR.NEVER_RAN | AGW.NEVER_RAN
                 wake_id = "w-" + code
-                router.accept(self.wake(wake_id))
+                router.accept(self.wake(wake_id, topic="only chat"))
                 self.drain(router)
                 self.assertEqual(len(self.delivered), 1)
                 receipt = self.done(wake_id)
                 self.assertEqual(receipt["status"], "dead")
                 self.assertIs(receipt["delivered"], delivered)
                 self.assertFalse(self.pending(wake_id).exists())
-                router.accept(self.wake(wake_id + "-next"))
+                router.accept(self.wake(wake_id + "-next", topic="only chat"))
                 self.drain(router)
                 self.assertEqual(
                     self.delivered, [(TWR.SID_A, wake_id), (TWR.SID_A, wake_id + "-next")]
@@ -1327,13 +1327,13 @@ class TestAntigravityEndingsInTheRouter(TWR.Base):
         self.results = [WR.Delivery("unknown", "resume", code="resume-timeout")]
         router = self.router()
         router.never_ran = WR.NEVER_RAN | AGW.NEVER_RAN
-        router.accept(self.wake("w-timeout"))
+        router.accept(self.wake("w-timeout", topic="only chat"))
         self.drain(router)
         receipt = self.done("w-timeout")
         self.assertEqual((receipt["status"], receipt["code"]), ("unknown", "resume-timeout"))
         self.assertIsNone(receipt["delivered"])
         self.assertFalse(self.pending("w-timeout").exists())
-        router.accept(self.wake("w-timeout-next"))
+        router.accept(self.wake("w-timeout-next", topic="only chat"))
         self.drain(router)
         self.assertEqual(
             self.delivered, [(TWR.SID_A, "w-timeout"), (TWR.SID_A, "w-timeout-next")]
