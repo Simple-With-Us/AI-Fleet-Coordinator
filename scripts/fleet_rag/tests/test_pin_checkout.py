@@ -32,7 +32,7 @@ class PinCheckoutTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
-        self.origin = self.tmp / "gh" / "Simple-With-Us" / "AI-Fleet-Coordinator.git"
+        self.origin = self.tmp / "gh" / "fixture-org" / "fixture-repo.git"
         self.origin.mkdir(parents=True)
         run(self.origin, "init", "-q", "--bare", "-b", "main")
         self.work = self.tmp / "author"
@@ -40,18 +40,20 @@ class PinCheckoutTests(unittest.TestCase):
         self.commit("one")
         self.code_root = self.tmp / "Code"
         self.code_root.mkdir()
-        self.shared = self.code_root / "AI-Fleet-Coordinator"
+        self.shared = self.code_root / "fixture-repo"
         run(self.tmp, "clone", "-q", str(self.origin), str(self.shared))
         self.cli = self.tmp / "home" / ".local" / "share" / "fleet-cli" / "repo"
         self.cli.parent.mkdir(parents=True)
         run(self.tmp, "clone", "-q", str(self.origin), str(self.cli))
         run(self.shared, "fetch", "-q", "origin")
         run(self.cli, "fetch", "-q", "origin")
-        self.checkout = self.tmp / "home" / ".local" / "share" / "fleet-rag" / "AI-Fleet-Coordinator"
+        self.checkout = self.tmp / "home" / ".local" / "share" / "fleet-rag" / "fixture-repo"
         self.env = {
             "HOME": str(self.tmp / "home"),
             "FLEET_CODE_ROOT": str(self.code_root),
             "FLEET_RAG_CHECKOUT": str(self.checkout),
+            "FLEET_RAG_PIN_SOURCES": str(self.shared) + ":" + str(self.cli),
+            "FLEET_RAG_PIN_REPO": "fixture-org/fixture-repo",
         }
 
     def tearDown(self) -> None:

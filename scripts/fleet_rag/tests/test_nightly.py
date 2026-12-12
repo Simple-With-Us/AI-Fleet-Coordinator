@@ -1229,7 +1229,10 @@ class IncrementalModeTests(unittest.TestCase):
             self.assertNotIn("/mnt/" + "fleet-extra", text)
         self.assertRegex(nightly, r"(?m)^After=.*fleet-rag-incremental\.service")
         self.assertIn(f"Environment={nightly_job.MODE_ENV}=incremental", unit)
-        self.assertIn(f"ExecCondition=/bin/grep -q {nightly_job.MODE_ENV} ", unit)
+        self.assertNotRegex(unit, r"(?m)^ExecCondition=")
+        guard = f"/bin/grep -q {nightly_job.MODE_ENV} "
+        self.assertIn(guard, unit)
+        self.assertLess(unit.index("ExecStartPre="), unit.index(guard))
         self.assertNotIn("--prune", unit)
         self.assertNotIn("[Install]", unit)
         self.assertIn("OnCalendar=*-*-* 06,10,14,18,22:30:00 America/Chicago", timer)
