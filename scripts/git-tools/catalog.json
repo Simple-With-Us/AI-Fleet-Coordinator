@@ -4436,7 +4436,7 @@
   },
   {
    "name": "gr_wf_job_rerun",
-   "description": "Exact run/head/attempt correlated job_rerun metadata or accepted request only; pre-read not atomic, no debug logging, execution needs separate authority. Inactive candidate; runs as your own GitHub App only when the relay enables workflow verbs.",
+    "description": "Request a rerun of a completed job attempt pinned to its run, head and attempt number.  The pre-read is non-atomic.  Debug logging is off, and execution requires separate authority. Inactive candidate; runs as your own GitHub App only when the relay enables workflow verbs.",
    "read": false,
    "input_bytes": 65536,
    "schema": {
@@ -8574,7 +8574,7 @@
   },
   {
    "name": "gr_wf_run_rerun_all",
-   "description": "Exact run/head/attempt correlated run_rerun_all metadata or accepted request only; pre-read not atomic, no debug logging, execution needs separate authority. Inactive candidate; runs as your own GitHub App only when the relay enables workflow verbs.",
+    "description": "Request a rerun of a completed workflow attempt pinned to its run, head and attempt number.  The pre-read is non-atomic.  Debug logging is off, and execution requires separate authority. Inactive candidate; runs as your own GitHub App only when the relay enables workflow verbs.",
    "read": false,
    "input_bytes": 65536,
    "schema": {

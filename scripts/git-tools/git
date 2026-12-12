@@ -578,6 +578,7 @@ _REFUSAL_REASONS = frozenset(
         "bad_request_pr_not_open",
         "bad_request_review_not_pending",
         "bad_request_unsupported_action",
+        "bad_request_workflow_attempt_not_completed",
         "bad_request_workflow_path_permission",
     )
 )
