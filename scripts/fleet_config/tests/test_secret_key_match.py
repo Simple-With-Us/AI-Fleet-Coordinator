@@ -233,6 +233,20 @@ class SecretKeyMatchTests(unittest.TestCase):
 class SeededKeyMatchRuleTests(unittest.TestCase):
     """The seeded rule and the manifest copy of it are the same rule."""
 
+    def test_one_token_account_per_home(self) -> None:
+        # The fleet's one-token-per-consumer contract grants a scoped token
+        # exactly one project and one folder, so the three homes the seeded
+        # rule reads must map to three distinct accounts: no home may ride on
+        # a token granted for another home.
+        accounts = checks_compliance.KEY_MATCH_TOKEN_ACCOUNTS
+        homes = {
+            ("fleet-ops", "/wake"),
+            ("fleet-ops", "/zulip"),
+            ("ai-fleet-coordinator", "/zulip"),
+        }
+        self.assertTrue(homes.issubset(set(accounts)))
+        self.assertEqual(len({accounts[home] for home in homes}), 3)
+
     def test_the_seed_holds_the_rule_in_the_shape_the_check_parses(self) -> None:
         from fleet_config import seed_manifest
 
