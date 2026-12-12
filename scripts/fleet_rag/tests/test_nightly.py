@@ -1137,5 +1137,105 @@ class InstallTests(unittest.TestCase):
                 )
 
 
+class IncrementalModeTests(unittest.TestCase):
+    def _run(self, env: dict, report: dict, code: int = 0):
+        posts: list[dict] = []
+        calls: list[int] = []
+
+        def runner():
+            calls.append(1)
+            return code, report
+
+        summary = nightly_job.execute(
+            env,
+            read_file=nightly_job.read_token_file,
+            fetch=_fetch,
+            sync=lambda: 0,
+            ingest_runner=runner,
+            post=lambda site, email, key, fields: posts.append(fields),
+        )
+        return summary, posts, calls
+
+    def test_incremental_refreshes_linear_and_doc_without_mirror_guard_or_post(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env = _ready(Path(tmp))
+            env[nightly_job.MODE_ENV] = "incremental"
+            report = {
+                "ok": True,
+                "errors": [],
+                "guard_trips": [],
+                "warnings": [],
+                "wall_s": 12.5,
+                "per_source": {"doc": {"docs_seen": 9, "docs_changed": 2, "chunks_new": 5, "note": "x"}},
+            }
+            summary, posts, calls = self._run(env, report)
+        self.assertEqual(calls, [1])
+        self.assertTrue(summary["ok"])
+        self.assertEqual(summary["mode"], "incremental")
+        self.assertEqual(summary["sources"], ["linear", "doc"])
+        self.assertEqual(summary["guard_trips"], [])
+        self.assertIsNone(summary["mirror"])
+        self.assertEqual(summary["per_source"]["doc"], {"docs_seen": 9, "docs_changed": 2, "chunks_new": 5})
+        self.assertEqual(summary["ingest_wall_s"], 12.5)
+        self.assertEqual(posts, [])
+
+    def test_incremental_failure_exits_through_the_unit_and_never_posts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env = _ready(Path(tmp))
+            env[nightly_job.MODE_ENV] = "incremental"
+            summary, posts, _ = self._run(
+                env, {"ok": False, "errors": ["doc: boom"], "guard_trips": [], "warnings": []}, code=1
+            )
+        self.assertFalse(summary["ok"])
+        self.assertEqual(summary["alert"], "quiet")
+        self.assertEqual(posts, [])
+
+    def test_incremental_argv_never_prunes(self) -> None:
+        argv = nightly_job.ingest_argv("incremental")
+        self.assertEqual(argv, ["--source", "linear,doc", "--no-heartbeat"])
+        self.assertNotIn("--prune", argv)
+        self.assertEqual(nightly_job.ingest_argv("nightly"), nightly_job.INGEST_ARGV)
+
+    def test_unknown_mode_refuses_before_any_side_effect(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env = _ready(Path(tmp))
+            env[nightly_job.MODE_ENV] = "full-please"
+
+            def boom(*args, **kwargs):  # noqa: ANN002, ANN003
+                raise AssertionError("invalid mode reached a side effect")
+
+            summary = nightly_job.execute(env, read_file=boom, fetch=boom, sync=boom, ingest_runner=boom, post=boom)
+        self.assertFalse(summary["ok"])
+        self.assertEqual(summary["errors"], ["mode-invalid:full-please"])
+
+    def test_incremental_summary_has_its_own_file(self) -> None:
+        env = {"HOME": "/home/x", nightly_job.MODE_ENV: "incremental"}
+        self.assertEqual(
+            nightly_job.summary_path(env), Path("/home/x/.local/state/fleet-rag-nightly/last-incremental.json")
+        )
+        env.pop(nightly_job.MODE_ENV)
+        self.assertEqual(nightly_job.summary_path(env), Path("/home/x/.local/state/fleet-rag-nightly/last.json"))
+
+    def test_default_alert_tag_names_the_job_not_a_seat(self) -> None:
+        self.assertNotIn("GB-", nightly_job.ALERT_TAG)
+        self.assertIn("FLEET-RAG-NIGHTLY", nightly_job.ALERT_TAG)
+
+    def test_units_pin_a_dedicated_checkout_and_the_incremental_unit_never_prunes(self) -> None:
+        nightly = (REPO / "scripts/systemd/fleet-rag-nightly.service").read_text(encoding="utf-8")
+        unit = (REPO / "scripts/systemd/fleet-rag-incremental.service").read_text(encoding="utf-8")
+        timer = (REPO / "scripts/systemd/fleet-rag-incremental.timer").read_text(encoding="utf-8")
+        for text in (nightly, unit):
+            self.assertIn("ExecStartPre=/usr/bin/python3 -I ${HOME}/.local/libexec/fleet-rag-pin-checkout", text)
+            self.assertNotIn("/mnt/" + "fleet-extra", text)
+        self.assertRegex(nightly, r"(?m)^After=.*fleet-rag-incremental\.service")
+        self.assertIn(f"Environment={nightly_job.MODE_ENV}=incremental", unit)
+        self.assertIn(f"ExecCondition=/bin/grep -q {nightly_job.MODE_ENV} ", unit)
+        self.assertNotIn("--prune", unit)
+        self.assertNotIn("[Install]", unit)
+        self.assertIn("OnCalendar=*-*-* 06,10,14,18,22:30:00 America/Chicago", timer)
+        self.assertNotRegex(timer, r"(?m)^OnCalendar=.*02:30")
+        self.assertIn("Persistent=false", timer)
+
+
 if __name__ == "__main__":
     unittest.main()
