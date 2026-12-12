@@ -2971,15 +2971,25 @@ class WholeRunTests(unittest.TestCase):
             code.mkdir()
             (code / "fleet-apps.json").write_text('{"seats": []}')
             (home / "apps" / "lanes").mkdir(parents=True)
+            # Keep the timer's isolated imports while stubbing host commands.
+            isolated_main = (
+                "import runpy, sys\n"
+                "main = runpy.run_path(sys.argv[1])['main']\n"
+                "raise SystemExit(main(sys.argv[2:], run_command=lambda *args, **kwargs: None))\n"
+            )
             result = subprocess.run(
                 [
                     sys.executable,
                     "-I",
+                    "-c",
+                    isolated_main,
                     str(HERE / "fleet-server-status.py"),
                     "--home",
                     str(home),
                     "--code-root",
                     str(code),
+                    "--control",
+                    str(home / "missing-control.json"),
                     "--cpu-interval",
                     "0",
                 ],
