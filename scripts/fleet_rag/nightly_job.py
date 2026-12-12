@@ -920,7 +920,11 @@ def _locked(summary, env, *, read_file, fetch, sync, ingest_runner, post, now) -
     per_source = report.get("per_source")
     if isinstance(per_source, dict):
         summary["per_source"] = {
-            str(name): {key: int(stats.get(key) or 0) for key in STAT_KEYS if isinstance(stats.get(key), (int, float))}
+            str(name): {
+                key: int(stats.get(key) or 0)
+                for key in STAT_KEYS
+                if isinstance(stats.get(key), (int, float))
+            }
             for name, stats in per_source.items()
             if isinstance(stats, dict)
         }

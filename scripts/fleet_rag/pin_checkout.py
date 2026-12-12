@@ -97,7 +97,9 @@ def source_state(path: Path, now: float, limit_s: float, slug: str) -> dict:
     if code != 0 or not _slug(url).endswith(slug):
         row["reason"] = "not-afc-origin"
         return row
-    code, sha = git(path, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}", check=False)
+    code, sha = git(
+        path, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}", check=False
+    )
     if code != 0 or not sha:
         row["reason"] = "no-origin-main"
         return row
@@ -149,14 +151,23 @@ def pin(env: dict, *, now: float | None = None) -> dict:
         git(checkout, "config", "advice.detachedHead", "false")
         receipt["created"] = True
     else:
-        code, status = git(checkout, "status", "--porcelain", "--untracked-files=normal", check=False)
+        code, status = git(
+            checkout, "status", "--porcelain", "--untracked-files=normal", check=False
+        )
         if code != 0:
             raise PinError("checkout-unreadable", str(checkout))
         if status:
             raise PinError("dirty-checkout", f"{len(status.splitlines())} changed path(s)")
 
     for index, row in enumerate(fresh):
-        git(checkout, "fetch", "-q", "--no-tags", row["path"], f"+refs/remotes/origin/main:refs/pin/src{index}")
+        git(
+            checkout,
+            "fetch",
+            "-q",
+            "--no-tags",
+            row["path"],
+            f"+refs/remotes/origin/main:refs/pin/src{index}",
+        )
     target = fresh[0]["sha"]
     for row in fresh[1:]:
         other = row["sha"]
@@ -170,7 +181,11 @@ def pin(env: dict, *, now: float | None = None) -> dict:
     code, head = git(checkout, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False)
     head = head if code == 0 else ""
     receipt["previous"] = head
-    if head and head != target and git(checkout, "merge-base", "--is-ancestor", head, target, check=False)[0] != 0:
+    if (
+        head
+        and head != target
+        and git(checkout, "merge-base", "--is-ancestor", head, target, check=False)[0] != 0
+    ):
         raise PinError("not-fast-forward", f"{head[:12]} -> {target[:12]}")
     receipt["moved"] = head != target
     if head != target:
@@ -207,7 +222,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         receipt = pin(env)
     except PinError as exc:
-        receipt = {"ok": False, "reason": exc.reason, "detail": exc.detail[:2000], "at": int(time.time())}
+        receipt = {
+            "ok": False,
+            "reason": exc.reason,
+            "detail": exc.detail[:2000],
+            "at": int(time.time()),
+        }
         sys.stderr.write(f"pin: refused ({exc.reason}) {exc.detail[:500]}\n")
         try:
             write_receipt(receipt_path(env), receipt)
@@ -216,7 +236,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     write_receipt(receipt_path(env), receipt)
     moved = receipt.get("moved")
-    print("pin: " + (f"moved {(receipt.get('previous') or 'none')[:12]} -> " if moved else "at ") + receipt["head"][:12])
+    print(
+        "pin: "
+        + (f"moved {(receipt.get('previous') or 'none')[:12]} -> " if moved else "at ")
+        + receipt["head"][:12]
+    )
     return 0
 
 
