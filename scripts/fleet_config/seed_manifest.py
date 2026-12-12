@@ -360,9 +360,10 @@ def _compliance_rules() -> list[dict[str, object]]:
     """The fleet-wide compliance family,  in registry order.
 
     Includes AFC-400's nine starter rules plus AFC-441's ``compliance-cloud-seat-api-observer``
-    rule (ten rules total).  Two of them have a check the engine can run on this Mac today:
-    the secrets hygiene rule (OPS-818,  with Kody rules 37 and 60) and the Apple certificate
-    expiry rule.  The other eight are registry rows that say they are not implemented yet
+    rule and the operator read-key match rule (eleven rules total).  Three of them have a
+    check the engine can run on this Mac today:  the secrets hygiene rule (OPS-818,  with
+    Kody rules 37 and 60),  the Apple certificate expiry rule and the operator read-key
+    match rule.  The other eight are registry rows that say they are not implemented yet
     (the cloud-seat observer awaits AFC-398's runtime),  so the gap is visible without
     pretending.
     """
@@ -488,6 +489,33 @@ def _compliance_rules() -> list[dict[str, object]]:
             "No command checks the connector credentials yet,  so the rule is a registry "
             "row and the check lands when the command does.",
             source="AFC-400 starter rule 8;  the Nylas 401 class",
+        ),
+        _compliance_rule(
+            "compliance-operator-read-key-match",
+            ["fleet"],
+            {
+                "type": "secret_key_match",
+                "target": "fleet-ops:/wake",
+                "detail": "WAKE_HMAC_KEY_MA",
+            },
+            {
+                "description": "The operator listener's read key is held in exactly "
+                "one of its two secret-store homes,  and its value is byte identical "
+                "to the signing key the hosted tools use.",
+                "names": [
+                    "fleet-ops:/zulip:MA_ROUTINE_KEY",
+                    "ai-fleet-coordinator:/zulip:MA_ROUTINE_KEY",
+                ],
+            },
+            "MA",
+            "The hosted tools sign MA's operator inbox reads with the key at "
+            "fleet-ops /wake,  and the listener holds its copy of that key in one of "
+            "two /zulip homes and loads it from neither when both projects hold it.  "
+            "The three entries must stay one key,  or the inbox reads fail first as "
+            "503s and then as signature refusals,  as they did on Dec 10-11,  2026.",
+            ttl_seconds=900,
+            source="Jay directive, 2026-12-12;  the Dec 10-11, 2026 operator "
+            "listener read-key desync",
         ),
         _compliance_rule(
             "compliance-cloud-seat-api-observer",

@@ -213,7 +213,8 @@ enum GridPresentation {
         case secretStore
 
         static func of(checkType: String) -> RuleLocation {
-            checkType == "credential_key_present" ? .secretStore : .macFile
+            checkType == "credential_key_present" || checkType == "secret_key_match"
+                ? .secretStore : .macFile
         }
 
         /// The label at the top of a rule block in the detail panel.

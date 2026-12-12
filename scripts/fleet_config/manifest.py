@@ -98,6 +98,7 @@ CHECK_TYPES_BY_KIND: dict[ConfigKind, tuple[CheckType, ...]] = {
         CheckType.COMMAND,
         CheckType.SECRETS_HYGIENE,
         CheckType.CERTIFICATE_EXPIRY,
+        CheckType.SECRET_KEY_MATCH,
     ),
 }
 
