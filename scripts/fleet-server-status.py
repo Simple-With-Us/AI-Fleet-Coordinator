@@ -2978,7 +2978,12 @@ def main(argv=None, run_command=run, proc=Path("/proc")):
 
     write_report(output, document)
     try:
-        import fleet_server_lanes
+        # The installed timer runs with -I, so load the collector beside this script.
+        spec = importlib.util.spec_from_file_location(
+            "fleet_server_lanes", Path(__file__).resolve().with_name("fleet_server_lanes.py")
+        )
+        fleet_server_lanes = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fleet_server_lanes)
 
         lanes_output = Path(args.home) / fleet_server_lanes.REPORT_RELATIVE
         lanes_doc = fleet_server_lanes.collect_server_lanes(
