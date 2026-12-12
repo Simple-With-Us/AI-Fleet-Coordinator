@@ -209,6 +209,8 @@ def receipt_path(env: dict) -> Path:
 
 
 def write_receipt(path: Path, receipt: dict) -> None:
+    if path.parent.is_symlink():
+        raise ValueError(f"refusing symlink: {path.parent}")
     path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     with open(tmp, "w", encoding="utf-8") as handle:
