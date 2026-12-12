@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import math
 import os
 import re
+import stat
 import time
 import urllib.request
 from pathlib import Path
@@ -27,13 +29,106 @@ def _json(path):
         raise UpgradeRefused("unreadable custody record") from None
 
 
-def census(roots, allow_in_flight=False):
+def _native_path(path, kind, permissions):
+    info = path.lstat()
+    if not kind(info.st_mode) or stat.S_IMODE(info.st_mode) != permissions:
+        raise UpgradeRefused("invalid native spool path")
+    return info
+
+
+def _native_directory(path):
+    info = _native_path(path, stat.S_ISDIR, 0o700)
+    return [info.st_dev, info.st_ino, info.st_uid, info.st_gid]
+
+
+def _native_json(path, limit=None):
+    _native_path(path, stat.S_ISREG, 0o600)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600:
+                raise UpgradeRefused("invalid native spool path")
+            data = stream.read() if limit is None else stream.read(limit + 1)
+        if limit is not None and len(data) > limit:
+            raise UpgradeRefused("oversized native spool record")
+        return json.loads(data), hashlib.sha256(data).hexdigest()
+    except (OSError, ValueError):
+        raise UpgradeRefused("unreadable native spool record") from None
+
+
+def _muse_spool(root, shared):
+    """Inventory the native prompt spool without consuming or saving prompt text."""
+    from simple_tools import muse_wake, wake_pending
+
+    entries = {}
+    sessions = set()
+    if not root.exists() and not root.is_symlink():
+        return entries, sessions
+    entries["."] = _native_directory(root)
+    for path in sorted(root.iterdir()):
+        if path.name == wake_pending.PENDING_DIRNAME:
+            entries["pending"] = _native_directory(path)
+            for session in sorted(path.iterdir()):
+                if shared and not session.is_symlink() and session.is_file():
+                    continue  # The flat router census owns this file.
+                if not muse_wake.SESSION_RE.fullmatch(session.name):
+                    raise UpgradeRefused("unknown native spool path")
+                sessions.add(session.name)
+                entries["pending/" + session.name] = _native_directory(session)
+                for record in sorted(session.iterdir()):
+                    if not record.name.endswith(".json") or not wake_pending._WAKE_ID_RE.fullmatch(
+                        record.stem
+                    ):
+                        raise UpgradeRefused("unknown native spool path")
+                    value, digest = _native_json(record, wake_pending.MAX_FILE_BYTES)
+                    if (
+                        not isinstance(value, dict)
+                        or set(value) != {"wake_id", "text"}
+                        or value["wake_id"] != record.stem
+                        or not isinstance(value["text"], str)
+                        or not value["text"]
+                    ):
+                        raise UpgradeRefused("malformed native spool record")
+                    entries[str(record.relative_to(root))] = digest
+        elif path.name == wake_pending.CONSUMED_FILENAME:
+            value, digest = _native_json(path)
+            if not isinstance(value, dict) or any(
+                not wake_pending._WAKE_ID_RE.fullmatch(key)
+                or type(at) not in (int, float)
+                or (type(at) is float and not math.isfinite(at))
+                for key, at in value.items()
+            ):
+                raise UpgradeRefused("malformed native spool ledger")
+            entries[path.name] = digest
+        elif path.name == "consumed.lock":
+            info = _native_path(path, stat.S_ISREG, 0o600)
+            if info.st_size:
+                raise UpgradeRefused("invalid native spool lock")
+            entries[path.name] = [info.st_dev, info.st_ino, info.st_uid, info.st_gid, info.st_mtime_ns]
+        elif shared and path.name in {"done", "locks"}:
+            _native_directory(path)
+        elif shared and path.name == "wakes.jsonl":
+            _native_path(path, stat.S_ISREG, 0o600)
+        else:
+            raise UpgradeRefused("unknown native spool path")
+    return entries, sessions
+
+
+def census(roots, allow_in_flight=False, *, muse_spool_root=None):
     """Complete raw queue/receipt/log inventory. No replay, pruning or repairs.
 
     A pending record that is already in flight is refused unless the caller is
     taking the stop boundary, where the old service is about to drain it.
     """
-    result = {"pending": {}, "receipts": {}, "logs": {}, "files": {}}
+    result = {"pending": {}, "receipts": {}, "logs": {}, "files": {}, "native_spools": {}}
+    native_sessions = set()
+    shared = False
+    if muse_spool_root is not None:
+        spool = Path(muse_spool_root)
+        shared = spool == Path(roots["MC"])
+        entries, native_sessions = _muse_spool(spool, shared)
+        result["native_spools"]["MC/parked-wakes"] = entries
     for seat, raw in sorted(roots.items()):
         root = Path(raw)
         if root.is_symlink() or not root.is_dir():
@@ -43,6 +138,9 @@ def census(roots, allow_in_flight=False):
             if directory.is_symlink():
                 raise UpgradeRefused("redirected custody directory")
             for path in sorted(directory.iterdir()) if directory.exists() else []:
+                if shared and seat == "MC" and folder == "pending" and path.name in native_sessions:
+                    _native_directory(path)
+                    continue
                 value = _json(path)
                 if not path.name.endswith(".json") or not isinstance(value, dict):
                     raise UpgradeRefused("unknown custody record")
@@ -117,7 +215,13 @@ def uncertainty(records):
     }
 
 
+def compare_native(before, after):
+    if before.get("native_spools", {}) != after.get("native_spools", {}):
+        raise UpgradeRefused("native spool custody changed")
+
+
 def compare(before, after):
+    compare_native(before, after)
     for key, value in before["receipts"].items():
         if after["receipts"].get(key) != value:
             raise UpgradeRefused("settled receipt disappeared or changed")
@@ -147,6 +251,7 @@ def compare_stopped(pre_stop, after):
     stopped census shows and the boundary did not is intake that kept running
     while the upgrade claimed it was stopped.
     """
+    compare_native(pre_stop, after)
     known = set(pre_stop["receipts"]) | set(pre_stop["pending"])
     for key in after["pending"]:
         if key not in pre_stop["pending"]:
@@ -256,6 +361,8 @@ def stopped(host, unit, proc_root):
 
 
 class ControlledUpgrade:
+    muse_spool_root = None
+
     def __init__(self, host, base, unit_dir, proc_root, scripts, interpreter, port):
         self.host, self.base, self.proc_root, self.port = host, base, proc_root, port
         self.router, self.front = "afc-wake-router.service", "afc-wake-tls.service"
@@ -297,7 +404,14 @@ class ControlledUpgrade:
         self.roots = mappings[0]
         if any(not Path(value).is_absolute() for value in self.roots.values()):
             raise UpgradeRefused("relative state location")
-        self.before = census(self.roots)
+        if "MC" in self.roots:
+            from simple_tools import wake_pending
+
+            home = env.get("HOME", "")
+            if not Path(home).is_absolute():
+                raise UpgradeRefused("relative native spool location")
+            self.muse_spool_root = wake_pending.state_dir(home)
+        self.before = self._census()
         health(port)
         env["WAKE_ROUTER_REVIEW_ALERTS_CREDENTIAL_FILE"] = str(
             Path(env["HOME"]) / ".config/review-alerts/wake.key"
@@ -321,8 +435,13 @@ class ControlledUpgrade:
         self.scripts = scripts
         self.unit_dir = unit_dir
         self.env = env
-        compare(self.before, census(self.roots))
+        compare(self.before, self._census())
         self.snapshot = base / ("upgrade-custody-" + str(time.time_ns()))
+
+    def _census(self, *, allow_in_flight=False):
+        return census(
+            self.roots, allow_in_flight=allow_in_flight, muse_spool_root=self.muse_spool_root
+        )
 
     def quiesce(self):
         # Preserve unit/release/state-location custody before any outage.
@@ -342,6 +461,7 @@ class ControlledUpgrade:
                 {
                     "release": self.current,
                     "states": self.roots,
+                    "muse_spool_root": self.muse_spool_root,
                     "baseline": self.before,
                     "old_manifest": self.old_manifest,
                     "candidate_manifest": self.candidate_manifest,
@@ -351,13 +471,14 @@ class ControlledUpgrade:
             0o600,
         )
         self.verify_old()
-        compare(self.before, census(self.roots))
+        compare(self.before, self._census())
         self.stop_attempted = True
         stopped(self.host, self.front, self.proc_root)
         # The stop boundary: intake is closed, and a delivery still in flight drains here.
-        self.pre_stop = census(self.roots, allow_in_flight=True)
+        self.pre_stop = self._census(allow_in_flight=True)
+        compare_native(self.before, self.pre_stop)
         stopped(self.host, self.router, self.proc_root)
-        self.after = census(self.roots)
+        self.after = self._census()
         compare(self.before, self.after)
         compare_stopped(self.pre_stop, self.after)
         after_path = self.snapshot / "stopped-census.json"
@@ -384,7 +505,7 @@ class ControlledUpgrade:
                 failures.append(unit)
         final = None
         try:
-            final = census(self.roots)
+            final = self._census()
             if self.snapshot.exists():
                 durable_write(
                     self.snapshot / "recovery-census.json",
@@ -403,6 +524,7 @@ class ControlledUpgrade:
             failures.append("custody-census")
         if failures:
             raise UpgradeRefused("recovery stop or custody unverified for " + ",".join(failures))
+        compare_native(self.before, final)
         if hasattr(self, "after"):
             compare(self.after, final)
             compare_stopped(self.after, final)
@@ -412,7 +534,7 @@ class ControlledUpgrade:
             )
 
     def promote(self):
-        if self.after != census(self.roots):
+        if self.after != self._census():
             raise UpgradeRefused("stopped custody changed before activation")
         current_scripts = self.base / os.readlink(self.base / "current") / "scripts"
         if tree_manifest(current_scripts) != self.candidate_manifest:
@@ -431,7 +553,7 @@ class ControlledUpgrade:
         answer = wait_health(self.port, True)
         if {k: v for k, v in answer.items() if k != "upgrade_quiesced"} != self.qualified["health"]:
             raise UpgradeRefused("running health differs from qualified candidate readiness")
-        if self.after != census(self.roots):
+        if self.after != self._census():
             raise UpgradeRefused("stopped custody changed before activation")
         code, pid, _ = self.host.systemctl("show", "--property=MainPID", "--value", self.router)
         argv = (
