@@ -19,6 +19,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 
 TOKEN_URL = "https://api.linear.app/oauth/token"
@@ -68,7 +69,7 @@ def default_post(url, data, headers):
         raise LinearTokenError("linear request failed") from None
 
 
-def mint(seat, loader, post=default_post):
+def mint(seat, loader, post=default_post, *, expected_identity=None):
     """Mint a fresh token for one seat's own app.  loader(seat) returns (client_id, secret)."""
     seat = seat_code(seat)
     cid, secret = loader(seat)
@@ -91,15 +92,33 @@ def mint(seat, loader, post=default_post):
         expires_in = int(out["expires_in"])
     except (KeyError, TypeError, ValueError):
         raise LinearTokenError("minted token for " + seat + " has no expiry") from None
-    q = json.dumps({"query": "{viewer{name}}"}).encode()
+    if expected_identity is not None and expires_in <= 0:
+        raise LinearTokenError("minted token expiry unverified")
+    query = "{viewer{name}}"
+    if expected_identity is not None:
+        query = "{viewer{name id app} organization{id}}"
+    q = json.dumps({"query": query}).encode()
     v = post(
         GRAPHQL_URL, q, {"Content-Type": "application/json", "Authorization": "Bearer " + token}
     )
-    name = ((v.get("data") or {}).get("viewer") or {}).get("name")
+    data = (v.get("data") or {}) if isinstance(v, dict) else {}
+    viewer = (data.get("viewer") or {}) if isinstance(data, dict) else {}
+    if expected_identity is not None:
+        workspace = (data.get("organization") or {}) if isinstance(data, dict) else {}
+        if (
+            not isinstance(v, dict)
+            or v.get("errors")
+            or not isinstance(viewer, dict)
+            or not isinstance(workspace, dict)
+            or viewer.get("app") is not True
+            or (viewer.get("id"), workspace.get("id")) != expected_identity
+        ):
+            raise LinearTokenError("app/workspace identity unverified")
+    name = viewer.get("name") if isinstance(viewer, dict) else None
     if not name:
         raise LinearTokenError("minted token for " + seat + " does not identify an app user")
     now = time.time()
-    return {
+    record = {
         "access_token": token,
         "token_type": out.get("token_type", "Bearer"),
         "expires_in": expires_in,
@@ -108,6 +127,9 @@ def mint(seat, loader, post=default_post):
         "expires_at": now + expires_in,
         "viewer": {"name": name},
     }
+    if expected_identity is not None:
+        record["cache_generation"] = uuid.uuid4().hex
+    return record
 
 
 def cache_path(cache_dir, seat):
@@ -127,6 +149,8 @@ def write_cached(cache_dir, seat, record, previous=None):
     os.chmod(d, 0o700)
     merged = dict(previous or {})
     merged.update(record)
+    if "cache_generation" not in record:
+        merged.pop("cache_generation", None)
     merged["mint_count"] = int((previous or {}).get("mint_count", 0)) + 1
     final = cache_path(d, seat)
     tmp = final.with_suffix(".token.new")
@@ -150,16 +174,20 @@ def needs_refresh(record, now=None, margin_days=REFRESH_MARGIN_DAYS):
     return float(record.get("expires_at", 0)) < now + margin_days * 86400
 
 
-def refresh_seat(seat, cache_dir, loader, post=default_post, now=None):
+def refresh_seat(
+    seat, cache_dir, loader, post=default_post, now=None, *, expected_identity=None, receipts=None
+):
     """Return "kept", "refreshed" or "failed:<reason>".  Never returns a value from the token."""
     seat = seat_code(seat)
+    if receipts is not None:
+        receipts.pop(seat, None)
     if seat in SKIP_SEATS:
         return "skipped"
     old = read_cached(cache_dir, seat)
     if not needs_refresh(old, now):
         return "kept"
     try:
-        record = mint(seat, loader, post)
+        record = mint(seat, loader, post, expected_identity=expected_identity)
     except LinearTokenError as e:
         if str(e).startswith(NO_CREDENTIALS):
             return "warning:" + str(e)  # an unregistered seat is reported, not a failed run
@@ -171,11 +199,31 @@ def refresh_seat(seat, cache_dir, loader, post=default_post, now=None):
         write_cached(cache_dir, seat, record, old)
     except OSError:
         return "failed:cache write"
+    if expected_identity is not None and receipts is not None:
+        receipts[seat] = {
+            "state": "verified",
+            "cacheGeneration": record["cache_generation"],
+            "verifiedAt": int(time.time() if now is None else now),
+            "expiresAt": int(record["expires_at"]),
+        }
     return "refreshed"
 
 
-def refresh_all(seats, cache_dir, loader, post=default_post, now=None):
-    return {seat_code(s): refresh_seat(s, cache_dir, loader, post, now) for s in seats}
+def refresh_all(
+    seats, cache_dir, loader, post=default_post, now=None, *, expected=None, receipts=None
+):
+    return {
+        seat_code(s): refresh_seat(
+            s,
+            cache_dir,
+            loader,
+            post,
+            now,
+            expected_identity=(expected or {}).get(seat_code(s)),
+            receipts=receipts,
+        )
+        for s in seats
+    }
 
 
 ALERT_DAYS = 7
