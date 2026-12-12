@@ -103,6 +103,8 @@ The project ids are infrastructure identifiers and stay out of this public repos
 | `fleet-doctor-linear-ro` | Fleet-OPS | `/linear` | the fleet doctor's Linear check | both |
 | `fleet-doctor-fleetlink-ro` | AI Fleet Coordinator | `/fleetlink` | the fleet doctor's FleetLink check | both |
 | `fleet-config-check-ro` | Fleet-OPS | `/zulip` | the compliance checker's Zulip key | Mac |
+| `fleet-config-check-wake-ro` | Fleet-OPS | `/wake` | the compliance checker's operator read-key check (signing copy) | Mac |
+| `fleet-config-check-afc-ro` | AI Fleet Coordinator | `/zulip` | the compliance checker's operator read-key check (listener copy) | Mac |
 | `outbox-bridge-ro` | Fleet-OPS | `/zulip` | the GitHub outbox bridge | Mac |
 | `fleetlink-ro` | AI Fleet Coordinator | `/fleetlink` | the Simple-Tools MCP's FleetLink reader | both |
 | `grok-acp-ro` | Fleet-OPS | `/grok-acp` | the Grok ACP secret | Mac |
