@@ -90,6 +90,141 @@ class FakeClient:
         return self.names
 
 
+class CredentialLifecycleTests(unittest.TestCase):
+    now = 1_800_000_000
+
+    def receipt(self, **changes):
+        return {
+            "activeGrantVerified": True,
+            "bindingStatus": "matched",
+            "checkedAt": self.now,
+            "expiryKind": "finite",
+            "expiresAt": self.now + 90 * 86400,
+            "lastUse": "ok",
+            "lastUseAt": self.now,
+        } | changes
+
+    def test_evidence_requires_active_binding_freshness_and_typed_expiry(self):
+        for row in (
+            None,
+            self.receipt(activeGrantVerified=False),
+            self.receipt(checkedAt=self.now - doctor.LIFECYCLE_MAX_AGE - 1),
+            self.receipt(expiresAt=None),
+            self.receipt(lastUse="unknown"),
+            self.receipt(lastUseAt=self.now - doctor.LIFECYCLE_MAX_AGE - 1),
+            self.receipt(expiryKind="no_expiry", expiresAt=False),
+        ):
+            self.assertEqual(doctor.evaluate_credential_lifecycle(row, self.now)[0], "WARN")
+        self.assertEqual(doctor.evaluate_credential_lifecycle(self.receipt(), self.now)[0], "OK")
+        self.assertEqual(
+            doctor.evaluate_credential_lifecycle(
+                self.receipt(expiryKind="no_expiry", expiresAt=None), self.now
+            )[0],
+            "OK",
+        )
+
+    def test_expiry_and_use_failure_are_distinct_from_early_warning(self):
+        for row in (self.receipt(expiresAt=self.now), self.receipt(lastUse="failed")):
+            status, state, _ = doctor.evaluate_credential_lifecycle(row, self.now)
+            self.assertEqual((status, state), ("FAIL", "stale"))
+        warning = self.receipt(expiresAt=self.now + doctor.LIFECYCLE_WARN_BEFORE)
+        self.assertEqual(
+            doctor.evaluate_credential_lifecycle(warning, self.now)[:2], ("WARN", "stale")
+        )
+
+    def test_missing_binding_and_wrong_scope_are_separate_failures(self):
+        missing = self.receipt(bindingStatus="missing", activeGrantVerified=False)
+        wrong_scope = self.receipt(bindingStatus="wrong_scope")
+        self.assertEqual(
+            doctor.evaluate_credential_lifecycle(missing, self.now),
+            ("FAIL", "stale", "expected binding missing"),
+        )
+        self.assertEqual(
+            doctor.evaluate_credential_lifecycle(wrong_scope, self.now),
+            ("FAIL", "stale", "verified grant scope does not match binding"),
+        )
+
+    def test_lifecycle_findings_never_enter_post_or_recovery_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "post.json"
+            report = doctor.Report()
+            report.add("credential-lifecycle:fleet-share-reader", "FAIL", "expired")
+            runner = mock.Mock(return_value=subprocess.CompletedProcess([], 0, '{"id":5}', ""))
+            with mock.patch.object(doctor, "STATE", state):
+                self.assertFalse(report.failed)
+                self.assertFalse(doctor.post_changes(report, runner))
+                self.assertFalse(state.exists())
+                self.assertFalse(doctor.post_changes(doctor.Report(), runner))
+                runner.assert_not_called()
+                report.add("tool:example", "FAIL", "fixture failure")
+                self.assertTrue(doctor.post_changes(report, runner))
+                self.assertEqual(json.loads(state.read_text())["checks"], ["tool:example"])
+                self.assertNotIn("credential-lifecycle", runner.call_args.args[0][-1])
+                default = doctor.Report()
+                default.add("tool:example", "FAIL", "fixture failure")
+                self.assertFalse(doctor.post_changes(default, runner))
+                self.assertEqual(runner.call_count, 1)
+                self.assertTrue(doctor.post_changes(doctor.Report(), runner))
+                self.assertIn("every check passes again", runner.call_args.args[0][-1])
+
+    def test_unpinned_writer_reports_unknown_without_reading(self):
+        report = doctor.Report()
+        with mock.patch.object(doctor, "read_lifecycle_metadata") as read:
+            doctor.check_credential_lifecycle(report, "mac", Path("/fixture.json"), now=self.now)
+        read.assert_not_called()
+        self.assertEqual(report.rows[0]["state"], "unknown")
+
+    def test_protected_receipt_and_value_free_output(self):
+        with tempfile.TemporaryDirectory(dir=Path.home().resolve()) as directory:
+            root = Path(directory)
+            uid = os.geteuid()
+            folder = root / "protected"
+            folder.mkdir(mode=0o700)
+            path = folder / "credential-lifecycle.json"
+            path.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "hostRole": "mac",
+                        "checks": {
+                            "fleet-share-reader": self.receipt(privateField="never propagate this"),
+                            "unexpected name": self.receipt(),
+                        },
+                    }
+                )
+            )
+            path.chmod(0o600)
+            report = doctor.Report()
+            with mock.patch.dict(doctor.LIFECYCLE_WRITER_UIDS, {"mac": uid, "server": uid}):
+                doctor.check_credential_lifecycle(report, "mac", path, now=self.now)
+                wrong_host = doctor.Report()
+                doctor.check_credential_lifecycle(wrong_host, "server", path, now=self.now)
+            self.assertEqual(
+                [r["check"] for r in report.rows], ["credential-lifecycle:fleet-share-reader"]
+            )
+            self.assertEqual(report.rows[0]["status"], "OK")
+            self.assertNotIn("never propagate this", json.dumps(report.rows))
+            self.assertTrue(all(row["state"] == "unknown" for row in wrong_host.rows))
+            # Both the file and any ancestor may be replaced by a link or made writable.
+            alias = root / "alias"
+            alias.symlink_to(folder, target_is_directory=True)
+            self.assertIsNone(doctor.read_lifecycle_metadata(alias / path.name, uid))
+            link = folder / "link"
+            link.symlink_to(path)
+            self.assertIsNone(doctor.read_lifecycle_metadata(link, uid))
+            folder.chmod(0o770)
+            self.assertIsNone(doctor.read_lifecycle_metadata(path, uid))
+            folder.chmod(0o700)
+            path.chmod(0o644)
+            self.assertIsNone(doctor.read_lifecycle_metadata(path, uid))
+            path.chmod(0o600)
+            self.assertIsNone(doctor.read_lifecycle_metadata(path, uid + 1))
+            path.write_text('{"schemaVersion": 1, "schemaVersion": 1}')
+            self.assertIsNone(doctor.read_lifecycle_metadata(path, uid))
+            path.write_text(" " * (doctor.LIFECYCLE_MAX_BYTES + 1))
+            self.assertIsNone(doctor.read_lifecycle_metadata(path, uid))
+
+
 class CanonicalNamesTests(unittest.TestCase):
     def setUp(self):
         doctor._names_cache.clear()
@@ -2236,6 +2371,24 @@ class ReportAndRunTests(HomeCase):
                 argv, env={}, runner=fake_runner(list(rules)), fetch=lambda u, timeout=8: b"{}"
             )
         return out.getvalue(), code
+
+    def test_opt_in_only_reads_lifecycle_and_does_not_change_verdict(self):
+        def add_failure(report, host, path):
+            report.add("credential-lifecycle:example", "FAIL", "fixture failure")
+
+        with mock.patch.object(
+            doctor, "check_credential_lifecycle", side_effect=add_failure
+        ) as check:
+            default, default_code = self.run_doctor(["--json", "--no-network"])
+            check.assert_not_called()
+            opt_in, opt_in_code = self.run_doctor(
+                ["--json", "--no-network", "--credential-lifecycle"]
+            )
+            check.assert_called_once()
+        self.assertNotIn("credential-lifecycle:example", default)
+        self.assertIn("credential-lifecycle:example", opt_in)
+        self.assertEqual(default_code, opt_in_code)
+        self.assertEqual(json.loads(default)["ok"], json.loads(opt_in)["ok"])
 
     def test_json_keeps_the_original_contract_and_adds_fields(self):
         text, code = self.run_doctor(["--json", "--no-network"])

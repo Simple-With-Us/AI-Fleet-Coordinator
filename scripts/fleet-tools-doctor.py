@@ -366,7 +366,7 @@ STATE_FOR_STATUS = {"OK": "current", "WARN": "unknown", "FAIL": "missing"}
 # Rows a reader leaves out of its verdict:  the seat harness, ~/Code (the human tree) on the Mac, and
 # presence checks (`command:`, `tool-file:`, and `catalog:` on the server), whose `current` means only
 # "present";  each fleet tool's currency, a missing one included, is on its `tool:` row.
-VERDICT_EXCLUDED = ("harness", "human-tree", "presence")
+VERDICT_EXCLUDED = ("harness", "human-tree", "presence", "credential-lifecycle")
 ROW_FIELDS = ("state", "category", "tool", "installed", "expectedRev", "behindCommits", "reason")
 # Owner decision pending (AFC-461):  what "current" means for a vendor CLI.  "latest":  the
 # package manager's latest version is the bar, and a tool behind it is stale with the gap shown.
@@ -725,7 +725,7 @@ class Report:
 
     @property
     def failed(self) -> bool:
-        return any(r["status"] == "FAIL" for r in self.rows)
+        return any(r["status"] == "FAIL" and not is_lifecycle_row(r) for r in self.rows)
 
 
 def git_try(repo: Path, *args: str, runner: Callable = subprocess.run) -> str | None:
@@ -923,6 +923,177 @@ def read_json_file(path: Path, limit: int = 2 * 1024 * 1024) -> dict | None:
     except (OSError, ValueError, RecursionError):
         return None
     return data if isinstance(data, dict) else None
+
+
+# Credential lifecycle reads only a dedicated metadata receipt, never credential files.
+# Scope is explicit while deployment-to-grant receipts are being reconciled.
+LIFECYCLE_TARGETS = {
+    "mac": ("fleet-share-reader",),
+    "server": (
+        "rag-linear-reader",
+        "hosted-recall-reader",
+        "hosted-tools-reader",
+        "hosted-tools-writer",
+        "git-relay-owner-reader",
+        "git-relay-apps-reader",
+        "git-relay-service-reader",
+        "git-relay-tools-reader",
+    ),
+}
+LIFECYCLE_PREFIX = "credential-lifecycle:"
+LIFECYCLE_PATHS = {
+    "mac": Path("/Library/Application Support/Fleet Tools/credential-lifecycle.json"),
+    "server": Path("/var/lib/fleet-tools/credential-lifecycle.json"),
+}
+# No deployed writer has been verified. Enable a host only after independently establishing
+# the producer's identity, reserved UID, and its binding to fresh, value-free grant evidence.
+# Verify the deployed path has no ACL granting modification to other identities.
+# Never derive this pin from a receipt, environment variable, or command-line argument.
+LIFECYCLE_WRITER_UIDS: dict[str, int] = {}
+LIFECYCLE_MAX_BYTES = 16 * 1024
+LIFECYCLE_MAX_AGE = 24 * 60 * 60
+LIFECYCLE_WARN_BEFORE = 30 * 24 * 60 * 60
+
+
+def is_lifecycle_row(row: dict) -> bool:
+    return row["check"].startswith(LIFECYCLE_PREFIX)
+
+
+def unique_receipt_fields(pairs: list) -> dict:
+    fields: dict = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError("duplicate receipt field")
+        fields[key] = value
+    return fields
+
+
+def read_lifecycle_metadata(path: Path, writer_uid: int | None) -> dict | None:
+    """Read an allowlisted writer's bounded receipt through a protected directory chain."""
+    if (
+        type(writer_uid) is not int
+        or writer_uid < 0
+        or not path.is_absolute()
+        or ".." in path.parts
+    ):
+        return None
+    directory = None
+    descriptor = None
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    try:
+        directory = os.open(path.anchor, flags)
+        for component in path.parts[1:-1]:
+            info = os.fstat(directory)
+            if info.st_uid not in (0, writer_uid) or info.st_mode & 0o022:
+                return None
+            child = os.open(component, flags, dir_fd=directory)
+            os.close(directory)
+            directory = child
+        info = os.fstat(directory)
+        if info.st_uid not in (0, writer_uid) or info.st_mode & 0o022:
+            return None
+        descriptor = os.open(
+            path.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory
+        )
+        info = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != writer_uid
+            or info.st_nlink != 1
+            or info.st_mode & 0o027
+            or info.st_size > LIFECYCLE_MAX_BYTES
+        ):
+            return None
+        with os.fdopen(descriptor, "rb") as stream:
+            descriptor = None
+            raw = stream.read(LIFECYCLE_MAX_BYTES + 1)
+        if len(raw) > LIFECYCLE_MAX_BYTES:
+            return None
+        obj = json.loads(raw, object_pairs_hook=unique_receipt_fields)
+        return obj if isinstance(obj, dict) else None
+    except (OSError, ValueError, RecursionError):
+        return None
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        if directory is not None:
+            os.close(directory)
+
+
+def evaluate_credential_lifecycle(row, now: float) -> tuple[str, str, str]:
+    """Return fixed status/state/reason strings. Never copy a receipt field to output."""
+    unknown = ("WARN", "unknown")
+    if not isinstance(row, dict):
+        return (*unknown, "active grant not verified")
+    observed = row.get("checkedAt")
+    if type(observed) is not int or not (0 < observed <= now):
+        return (*unknown, "verification time missing or invalid")
+    if now - observed > LIFECYCLE_MAX_AGE:
+        return (*unknown, "credential evidence is stale")
+    binding = row.get("bindingStatus")
+    if binding == "missing":
+        return ("FAIL", "stale", "expected binding missing")
+    if binding == "wrong_scope":
+        return ("FAIL", "stale", "verified grant scope does not match binding")
+    if binding != "matched":
+        return (*unknown, "binding and scope not verified")
+    if row.get("activeGrantVerified") is not True:
+        return (*unknown, "active grant not verified")
+    classification = row.get("expiryKind")
+    expires = row.get("expiresAt")
+    if classification == "finite":
+        if type(expires) is not int or expires <= 0:
+            return (*unknown, "finite expiry missing or invalid")
+        if expires <= now:
+            return ("FAIL", "stale", "verified grant expired")
+    elif classification != "no_expiry" or "expiresAt" not in row or expires is not None:
+        return (*unknown, "expiry not verified")
+    use = row.get("lastUse")
+    use_at = row.get("lastUseAt")
+    use_is_current = (
+        type(use_at) is int and 0 < use_at <= observed and now - use_at <= LIFECYCLE_MAX_AGE
+    )
+    if use == "failed" and use_is_current:
+        return ("FAIL", "stale", "verified credential use failed")
+    if classification == "finite" and expires - now <= LIFECYCLE_WARN_BEFORE:
+        return ("WARN", "stale", "verified grant expires within 30 days")
+    if use != "ok" or not use_is_current:
+        return (*unknown, "credential use not verified")
+    return (
+        "OK",
+        "current",
+        "verified grant works; "
+        + (
+            "explicitly non-expiring"
+            if classification == "no_expiry"
+            else "expiry outside warning window"
+        ),
+    )
+
+
+def check_credential_lifecycle(report: Report, host: str, path: Path, now=None) -> None:
+    writer_uid = LIFECYCLE_WRITER_UIDS.get(host)
+    document = read_lifecycle_metadata(path, writer_uid) if writer_uid is not None else None
+    rows = None
+    if (
+        document
+        and type(document.get("schemaVersion")) is int
+        and document["schemaVersion"] == 1
+        and document.get("hostRole") == host
+    ):
+        rows = document.get("checks")
+    moment = time.time() if now is None else now
+    for target in LIFECYCLE_TARGETS.get(host, ()):
+        item = rows.get(target) if isinstance(rows, dict) else None
+        status, state, reason = evaluate_credential_lifecycle(item, moment)
+        report.add(
+            f"{LIFECYCLE_PREFIX}{target}",
+            status,
+            reason,
+            state=state,
+            category="credential-lifecycle",
+            reason=reason,
+        )
 
 
 def parse_utc(text) -> float | None:
@@ -4001,7 +4172,8 @@ def post_changes(report: Report, runner: Callable = subprocess.run) -> bool:
     hit a network error may have landed too, so its set is remembered without an id:  the next run
     does not post the same text again, and a later change posts a new message.  A STATE with no
     message id (an older doctor) posts as before."""
-    rows = [r for r in report.rows if r["status"] == "FAIL"]
+    # Lifecycle findings are report-only. They never enter the ordinary alert state.
+    rows = [r for r in report.rows if r["status"] == "FAIL" and not is_lifecycle_row(r)]
     failing = sorted(f"{r['check']}: {r['detail']}" for r in rows)
     checks = sorted(str(r["check"]) for r in rows)
     try:
@@ -4177,6 +4349,11 @@ def run(
         metavar="PATH",
         help="write the combined report (this host plus the server) to PATH, 0600 and atomically;  '-' prints it instead",
     )
+    parser.add_argument(
+        "--credential-lifecycle",
+        action="store_true",
+        help="show report-only credential lifecycle findings from a verified local metadata writer",
+    )
     args = parser.parse_args(argv)
     env = dict(os.environ if env is None else env)
     report = Report()
@@ -4248,6 +4425,8 @@ def run(
     )
     check_notes(report, host, env, runner, network=network)
     check_agent_config(report)
+    if args.credential_lifecycle and host in LIFECYCLE_PATHS:
+        check_credential_lifecycle(report, host, LIFECYCLE_PATHS[host])
     finalize_rows(report, host)
     doc = host_document(report, host, expected, network, updater)
     if args.post:
