@@ -697,7 +697,6 @@ class Relay:
                                 "dispatched": False,
                                 "prior_dispatched": bool(replay.get("dispatched")),
                                 "replayed": True,
-                                "dispatched": False,
                                 "upstream_request_sent": False,
                                 "execution_verified": False,
                             }
