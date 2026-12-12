@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
       - name: Load the relay-only deployment credential
         env:
-          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_FLEET_OPS_PROJECT_ID }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_AFC_PROJECT_ID }}
           INFISICAL_ENVIRONMENT: prod
           INFISICAL_SECRET_PATH: /wake-mail-relay-release
           INFISICAL_NAMES: COOLIFY_WAKE_MAIL_RELAY_DEPLOY_TOKEN
@@ -43,10 +43,18 @@ jobs:
             printf '%s\n' 'Deploy credential is empty or malformed' >&2
             exit 1
           fi
+          response=$(mktemp)
+          trap 'rm -f "$response"' EXIT
           status=$(printf 'header = "Authorization: Bearer %s"\n' "$token" |
             curl --config - --silent --show-error --max-time 20 --request POST \
-              --output /dev/null --write-out '%{http_code}' "$COOLIFY_RESOURCE_URL")
+              --output "$response" --write-out '%{http_code}' "$COOLIFY_RESOURCE_URL")
           case "$status" in
-            2[0-9][0-9]) printf '%s\n' "Coolify accepted the relay deploy request (HTTP $status)." ;;
+            2[0-9][0-9]) ;;
             *) printf '%s\n' "Coolify did not accept the relay deploy request (HTTP $status)." >&2; exit 1 ;;
           esac
+          deployment=$(jq -er --arg resource '54r8zc3vilnrcswqkae2fipx' '
+            .deployments | select(type == "array" and length == 1) | .[0]
+            | select(.resource_uuid == $resource) | .deployment_uuid
+            | select(type == "string" and test("^[A-Za-z0-9-]{8,80}$"))
+            ' "$response")
+          printf 'Coolify queued wake-mail-relay deployment %s.\n' "$deployment"
