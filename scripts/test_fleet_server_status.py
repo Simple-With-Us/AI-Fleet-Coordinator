@@ -16,6 +16,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import types
@@ -2962,6 +2963,38 @@ class StrongerWriteTests(unittest.TestCase):
 
 class WholeRunTests(unittest.TestCase):
     """Whole runs of `main`, each reading the report the one before it wrote."""
+
+    def test_isolated_timer_invocation_writes_the_server_lanes_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            code = home / "Code"
+            code.mkdir()
+            (code / "fleet-apps.json").write_text('{"seats": []}')
+            (home / "apps" / "lanes").mkdir(parents=True)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    str(HERE / "fleet-server-status.py"),
+                    "--home",
+                    str(home),
+                    "--code-root",
+                    str(code),
+                    "--cpu-interval",
+                    "0",
+                ],
+                env={key: value for key, value in os.environ.items() if key != "FLEET_LANES_ROOT"},
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("fleet-server-lanes warning", result.stderr)
+            path = home / ".local" / "state" / "fleet-tools" / "server-lanes.json"
+            report = json.loads(path.read_text())
+            self.assertEqual(report["tool"], "fleet-server-lanes")
+            self.assertEqual(report["host"], "server")
+            self.assertEqual(report["lanes"]["items"], [])
 
     def run_once(self, target, code, control, docker):
         argv = [
