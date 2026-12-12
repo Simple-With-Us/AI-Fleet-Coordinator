@@ -697,6 +697,7 @@ class Relay:
                         replay.update(
                             {
                                 "replayed": True,
+                                "dispatched": False,
                                 "upstream_request_sent": False,
                                 "execution_verified": False,
                             }
