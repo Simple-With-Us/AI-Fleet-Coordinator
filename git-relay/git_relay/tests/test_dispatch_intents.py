@@ -108,6 +108,8 @@ class DispatchIntents(unittest.TestCase):
             status, replay = relay.handle(SEAT_TOKEN, "workflow_dispatch", args)
             self.assertEqual(status, 200)
             self.assertTrue(replay["replayed"])
+            self.assertFalse(replay["dispatched"])
+            self.assertTrue(replay["prior_dispatched"])
             self.assertEqual(relay._dispatch.call_count, 1)
 
     def test_same_intent_retries_cached_new_intent_sends_changed_payload_refused(self):
@@ -126,6 +128,8 @@ class DispatchIntents(unittest.TestCase):
             status, replay = relay.handle(SEAT_TOKEN, "workflow_dispatch", self.args())
             self.assertEqual(status, 200)
             self.assertTrue(replay["replayed"])
+            self.assertFalse(replay["dispatched"])
+            self.assertTrue(replay["prior_dispatched"])
             self.assertFalse(replay["upstream_request_sent"])
             self.assertFalse(replay["execution_verified"])
             self.assertEqual(relay._dispatch.call_count, 1)
