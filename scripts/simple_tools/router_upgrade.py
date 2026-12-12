@@ -105,7 +105,13 @@ def _muse_spool(root, shared):
             info = _native_path(path, stat.S_ISREG, 0o600)
             if info.st_size:
                 raise UpgradeRefused("invalid native spool lock")
-            entries[path.name] = [info.st_dev, info.st_ino, info.st_uid, info.st_gid, info.st_mtime_ns]
+            entries[path.name] = [
+                info.st_dev,
+                info.st_ino,
+                info.st_uid,
+                info.st_gid,
+                info.st_mtime_ns,
+            ]
         elif shared and path.name in {"done", "locks"}:
             _native_directory(path)
         elif shared and path.name == "wakes.jsonl":
