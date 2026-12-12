@@ -40,13 +40,13 @@ jobs:
           set -euo pipefail
           token="$COOLIFY_WAKE_MAIL_RELAY_DEPLOY_TOKEN"
           if [[ ! "$token" =~ ^[[:alnum:]_\|.-]+$ ]]; then
-            echo 'Deploy credential is empty or malformed' >&2
+            printf '%s\n' 'Deploy credential is empty or malformed' >&2
             exit 1
           fi
           status=$(printf 'header = "Authorization: Bearer %s"\n' "$token" |
             curl --config - --silent --show-error --max-time 20 --request POST \
               --output /dev/null --write-out '%{http_code}' "$COOLIFY_RESOURCE_URL")
           case "$status" in
-            2[0-9][0-9]) echo "Coolify accepted the relay deploy request (HTTP $status)." ;;
-            *) echo "Coolify did not accept the relay deploy request (HTTP $status)." >&2; exit 1 ;;
+            2[0-9][0-9]) printf '%s\n' "Coolify accepted the relay deploy request (HTTP $status)." ;;
+            *) printf '%s\n' "Coolify did not accept the relay deploy request (HTTP $status)." >&2; exit 1 ;;
           esac
