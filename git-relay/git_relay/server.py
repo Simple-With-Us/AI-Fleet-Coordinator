@@ -694,8 +694,14 @@ class Relay:
                                 "error": "dispatch intent already bound to a different request",
                                 "retryable": False,
                             }
+                        # AFC-1002: a replay contacts nothing upstream, so it
+                        # must not present the stored `dispatched: True` as a
+                        # new dispatch.  The stored value stays visible under
+                        # `prior_dispatched`; dedupe itself is unchanged.
                         replay.update(
                             {
+                                "dispatched": False,
+                                "prior_dispatched": bool(replay.get("dispatched")),
                                 "replayed": True,
                                 "upstream_request_sent": False,
                                 "execution_verified": False,
