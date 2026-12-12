@@ -1274,7 +1274,7 @@ class RegistryTests(unittest.TestCase):
         implemented = default_registry().implemented()
         expected = tuple(sorted(check.value for check in CheckType))
         self.assertEqual(implemented, expected)
-        self.assertEqual(len(implemented), 12)
+        self.assertEqual(len(implemented), 13)
 
 
 class DocumentReaderTests(TempHome):
