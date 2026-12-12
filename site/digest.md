@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-12 10:13 CST · timezone America/Chicago_
+_Generated 2026-12-12 11:50 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-12
 
-*25 PRs merged · 12 issues opened · 17 issues closed*
+*30 PRs merged · 12 issues opened · 17 issues closed*
 
 ### Merged PRs
 
@@ -24,9 +24,12 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Instinct` [#3004](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3004): Remove duplicate dispatched key in replay response _(by jaywedgeworth22)_
 - **AFC** `Grok Bot` [#3005](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3005): Pin the Fleet RAG job's own checkout and add a daytime incremental refresh _(by jaywedgeworth22)_
 - **AFC** [#3006](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3006): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3008](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3008): Add opt-in Doctor credential lifecycle reporting _(by jaywedgeworth22)_
+- **AFC** [#3009](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3009): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Grok` [#2389](https://github.com/Simple-With-Us/BotFleet/pull/2389): Native One-File TV-Face Player For iOS And BotFleetMac _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2405](https://github.com/Simple-With-Us/BotFleet/pull/2405): feat(reliability): 50ms SSE delta batching, routine durationMinutes hard deadline, and hot-path cfg reuse _(by jaywedgeworth22)_
 - **BF** `Muse Assist` [#2415](https://github.com/Simple-With-Us/BotFleet/pull/2415): [ROB] BF-2092: Accept Sends That Arrive While a Stopped Turn Settles _(by jaywedgeworth22)_
+- **BF** `ChatGPT` `Muse Code` [#2416](https://github.com/Simple-With-Us/BotFleet/pull/2416): Show — artwork on native BotFleet avatars _(by jaywedgeworth22)_
 - **BF** [#2417](https://github.com/Simple-With-Us/BotFleet/pull/2417): Show which BotFleet host owns or manages each VM _(by jaywedgeworth22)_
 - **BF** `Muse Assist` [#2418](https://github.com/Simple-With-Us/BotFleet/pull/2418): Fix BF-2769 Compile Breaks in MacSession and Settings Views _(by jaywedgeworth22)_
 - **C** `MiniMax` [#444](https://github.com/Simple-With-Us/Clutch/pull/444): H4: the conversation goes to the phone _(by jaywedgeworth22)_
@@ -39,6 +42,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HH** `Antigravity` [#464](https://github.com/Simple-With-Us/HogHunter/pull/464): HH-243: Report Root and Fleet volume deltas separately and cache per-dir walk protections _(by jaywedgeworth22)_
 - **HH** `Muse Code` [#472](https://github.com/Simple-With-Us/HogHunter/pull/472): OPS-1180: Slim AGENTS.md Under The Subagent Startup Limit _(by jaywedgeworth22)_
 - **HH** `Instinct` [#476](https://github.com/Simple-With-Us/HogHunter/pull/476): Show Mac and server volumes on the iPhone Overview _(by jaywedgeworth22)_
+- **UM** [#2157](https://github.com/Simple-With-Us/Usage-Monitor/pull/2157): [ROB] Deterministic Custody Checker for the Installed Collector Tree _(by jaywedgeworth22)_
+- **UM** `Instinct` [#2158](https://github.com/Simple-With-Us/Usage-Monitor/pull/2158): Read every raw Git history row in collector preflight _(by jaywedgeworth22)_
 - **CC** `ChatGPT` `Codex` [#607](https://github.com/Simple-With-Us/codecaps/pull/607): CC-248: fix standalone — quota nudges _(by jaywedgeworth22)_
 
 ### Issues closed
