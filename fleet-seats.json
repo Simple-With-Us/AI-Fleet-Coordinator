@@ -238,6 +238,33 @@
     {
       "autofixAllowed": false,
       "check": {
+        "detail": "WAKE_HMAC_KEY_MA",
+        "target": "fleet-ops:/wake",
+        "type": "secret_key_match"
+      },
+      "collector": "mac",
+      "description": "The hosted tools sign MA's operator inbox reads with the key at fleet-ops /wake,  and the listener holds its copy of that key in one of two /zulip homes and loads it from neither when both projects hold it.  The three entries must stay one key,  or the inbox reads fail first as 503s and then as signature refusals,  as they did on Dec 10-11,  2026.",
+      "expected": {
+        "description": "The operator listener's read key is held in exactly one of its two secret-store homes,  and its value is byte identical to the signing key the hosted tools use.",
+        "names": [
+          "fleet-ops:/zulip:MA_ROUTINE_KEY",
+          "ai-fleet-coordinator:/zulip:MA_ROUTINE_KEY"
+        ]
+      },
+      "id": "compliance-operator-read-key-match",
+      "implemented": true,
+      "kind": "compliance",
+      "ownerSeat": "MA",
+      "proofLevel": "L0",
+      "scope": [
+        "fleet"
+      ],
+      "source": "Jay directive, 2026-12-12;  the Dec 10-11, 2026 operator listener read-key desync",
+      "ttlSeconds": 900
+    },
+    {
+      "autofixAllowed": false,
+      "check": {
         "detail": "",
         "target": "fleet-cloud-seat-observer",
         "type": "command"
