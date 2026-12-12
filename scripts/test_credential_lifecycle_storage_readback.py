@@ -70,7 +70,7 @@ class LifecycleReadbackTests(unittest.TestCase):
 
 class LifecycleStoreTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(dir=Path.home().resolve())
         self.addCleanup(self.tmp.cleanup)
         self.folder = Path(self.tmp.name)
 
@@ -128,6 +128,23 @@ class LifecycleStoreTests(unittest.TestCase):
         (self.folder / "dispatch.sqlite3").symlink_to(self.folder / "elsewhere")
         with self.assertRaises(OSError), SqliteStore(self.folder).lock("a"):
             self.fail("symlinked database opened")
+
+    def test_unsafe_ancestor_and_sqlite_sidecar_are_refused(self):
+        nested = self.folder / "nested"
+        nested.mkdir(mode=0o700)
+        self.folder.chmod(0o770)
+        with self.assertRaises(PermissionError), SqliteStore(nested).lock("a"):
+            self.fail("state below a writable ancestor opened")
+        self.folder.chmod(0o700)
+        alias = self.folder / "alias"
+        alias.symlink_to(nested, target_is_directory=True)
+        subdir = nested / "subdir"
+        subdir.mkdir(mode=0o700)
+        with self.assertRaises(PermissionError), SqliteStore(alias / "subdir").lock("a"):
+            self.fail("state below a symlinked ancestor opened")
+        (nested / "dispatch.sqlite3-journal").symlink_to(nested / "elsewhere")
+        with self.assertRaises(PermissionError), SqliteStore(nested).lock("a"):
+            self.fail("an unsafe SQLite sidecar was accepted")
 
 
 if __name__ == "__main__":

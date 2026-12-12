@@ -1,7 +1,8 @@
 """Offline lifecycle state adapter. Construct only in a verified private directory.
 
 Not wired to Doctor or any scheduler. The caller owns directory provenance,
-permissions and ACLs. Keep it on a local filesystem with working flock and
+permissions and ACLs. The caller must also preflight OS ACLs on the full
+path and ensure no concurrent same-owner path changes. Keep it on a local filesystem with working flock and
 SQLite durability guarantees. All instances use the same lock file, which
 must not be removed or replaced while a dispatcher is running.
 """
@@ -28,9 +29,7 @@ class SqliteStore:
     def lock(self, binding):
         if self._connection is not None:
             raise RuntimeError("store instance already locked")
-        info = self.directory.lstat()
-        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
-            raise PermissionError("lifecycle state directory must be private")
+        self._validate_directory()
         lock = os.open(
             self.directory / "dispatch.lock",
             os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_RDWR,
@@ -45,6 +44,11 @@ class SqliteStore:
                 self._validate_file(os.fstat(fd))
             finally:
                 os.close(fd)
+            for suffix in ("-journal", "-wal", "-shm"):
+                try:
+                    self._validate_file(database.with_name(database.name + suffix).lstat())
+                except FileNotFoundError:
+                    pass
             connection = sqlite3.connect(database)
             try:
                 connection.execute("PRAGMA synchronous = FULL")
@@ -62,6 +66,27 @@ class SqliteStore:
                 connection.close()
         finally:
             os.close(lock)
+
+    def _validate_directory(self):
+        directory = self.directory
+        if (
+            not directory.is_absolute()
+            or ".." in directory.parts
+            or directory == Path(directory.anchor)
+        ):
+            raise PermissionError("lifecycle state path must name an absolute private directory")
+        uid = os.geteuid()
+        for parent in reversed(directory.parents):
+            info = parent.lstat()
+            if (
+                not stat.S_ISDIR(info.st_mode)
+                or info.st_uid not in (0, uid)
+                or info.st_mode & 0o022
+            ):
+                raise PermissionError("lifecycle state path has an unsafe parent")
+        info = directory.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or info.st_mode & 0o077:
+            raise PermissionError("lifecycle state directory must be private")
 
     @staticmethod
     def _validate_file(info):
