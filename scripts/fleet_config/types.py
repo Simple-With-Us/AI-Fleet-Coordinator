@@ -154,11 +154,17 @@ class CheckType(str, Enum):
     is an identifier,  never a value,  so the check cannot carry a secret into a result
     even by accident.
 
-    The three compliance check types serve the fleet-wide family.  ``command`` runs one
+    The four compliance check types serve the fleet-wide family.  ``command`` runs one
     allowlisted program and reads its exit code.  ``secrets_hygiene`` looks for a
     credential written as a flat key file and for an internal identifier inside a
     published file.  ``certificate_expiry`` reads the expiry of the Apple signing
-    certificates the fleet uses.  None of them ever prints a secret value.
+    certificates the fleet uses.  ``secret_key_match`` reads two or more secret-store
+    entries that must be one key — a signing entry and the listener copies of it — and
+    reports whether exactly one listener copy exists and equals the signing entry.
+    The values are compared as digests inside the check and are then discarded:  no
+    value and no digest ever reaches a result, a reason or a log, so the check
+    reports presence, counts and equality only.  None of them ever prints a secret
+    value.
     """
 
     MARKED_BLOCK_HASH = "marked_block_hash"
@@ -173,6 +179,7 @@ class CheckType(str, Enum):
     COMMAND = "command"
     SECRETS_HYGIENE = "secrets_hygiene"
     CERTIFICATE_EXPIRY = "certificate_expiry"
+    SECRET_KEY_MATCH = "secret_key_match"
 
 
 class ReasonCode(str, Enum):
