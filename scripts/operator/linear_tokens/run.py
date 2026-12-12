@@ -36,6 +36,10 @@ FOLDER_ENV = "OPERATOR_LINEAR_INFISICAL_PATH"
 CACHE_ENV = "OPERATOR_LINEAR_CACHE_DIR"
 STATUS_ENV = "OPERATOR_LINEAR_STATUS_PATH"
 ACCOUNT_ENV = "OPERATOR_LINEAR_TOKEN_ACCOUNT"
+PILOT_SEAT = "BF-TRADER"
+# Empty by design. Host configuration cannot activate qualified evidence. A separate
+# reviewed source change may pin an independently verified (viewer ID, workspace ID).
+REVIEWED_IDENTITIES = {}
 # The consumer's own scoped, read-only Infisical service token for Fleet-OPS /linear, kept in the
 # host's token store (the Mac's login keychain).  launchd cannot carry it in the plist, so when the
 # environment has no token the run resolves it from the store, the house pattern (infisical-scoped).
@@ -165,10 +169,14 @@ def run(argv=None, env=None, post=R.default_post, fetch=None, now=None):
         return 2
     now = time.time() if now is None else now
     results, code = {}, 0
+    receipts = {}
+    expected = REVIEWED_IDENTITIES if a.apply else {}
     try:
         if a.apply:
             loader = infisical_loader(env, seats, fetch)
-            results = R.refresh_all(seats, cache_dir, loader, post, now)
+            results = R.refresh_all(
+                seats, cache_dir, loader, post, now, expected=expected, receipts=receipts
+            )
         else:
             results = {
                 s: (
@@ -184,6 +192,19 @@ def run(argv=None, env=None, post=R.default_post, fetch=None, now=None):
     report.update(
         {"mode": "apply" if a.apply else "dry-run", "ran_at": int(now), "results": results}
     )
+    if PILOT_SEAT in seats and PILOT_SEAT in expected:
+        receipt = receipts.get(PILOT_SEAT)
+        if receipt is not None:
+            cached = R.read_cached(cache_dir, PILOT_SEAT)
+            if (
+                not isinstance(cached, dict)
+                or cached.get("cache_generation") != receipt["cacheGeneration"]
+            ):
+                receipt = None
+        report["refreshEvidence"] = {
+            "schemaVersion": 1,
+            "seats": {PILOT_SEAT: receipt or {"state": "unknown"}},
+        }
     try:
         write_status(a.status_path, report)
     except OSError:
