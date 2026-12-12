@@ -863,14 +863,17 @@ KEY_MATCH_TIMEOUT_SECONDS = 30
 KEY_MATCH_PROJECTS = frozenset({"fleet-ops", "ai-fleet-coordinator"})
 
 # The checker's own scoped-token account for one secret-store home,  keyed by project
-# and folder.  One account per project:  the token in the checker's own store under
-# that account must be granted read on exactly the folders its homes name,  and the
-# shared client verifies that grant against the exact project and folder on every
-# read,  so a token that does not cover a home fails that home closed.  A home with no
-# registered account is unreadable by construction,  which the check reports as a
+# and folder.  One account per home,  under the fleet's one-token-per-consumer
+# contract (docs/FLEET-SECRETS-RETIREMENT.md):  a scoped token is granted exactly one
+# project and one folder,  so no account here may serve two homes — the existing
+# fleet-config-check-ro token is granted Fleet-OPS /zulip only and must never be
+# widened to cover the /wake home;  the /wake home has its own account.  The shared
+# client verifies the token's grant against the exact project and folder on every
+# read,  so a token that does not cover a home fails that home closed.  A home with
+# no registered account is unreadable by construction,  which the check reports as a
 # failing UNKNOWN naming the home,  never as a pass.
 KEY_MATCH_TOKEN_ACCOUNTS = {
-    ("fleet-ops", "/wake"): "fleet-config-check-ro",
+    ("fleet-ops", "/wake"): "fleet-config-check-wake-ro",
     ("fleet-ops", "/zulip"): "fleet-config-check-ro",
     ("ai-fleet-coordinator", "/zulip"): "fleet-config-check-afc-ro",
 }
