@@ -1,0 +1,60 @@
+name: Deploy wake mail relay
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/wake-mail-relay/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wake-mail-relay-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && vars.AFC_WAKE_MAIL_RELAY_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Load the relay-only deployment credential
+        env:
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_AFC_PROJECT_ID }}
+          INFISICAL_ENVIRONMENT: prod
+          INFISICAL_SECRET_PATH: /wake-mail-relay-release
+          INFISICAL_NAMES: COOLIFY_WAKE_MAIL_RELAY_DEPLOY_TOKEN
+          INFISICAL_REQUIRED: COOLIFY_WAKE_MAIL_RELAY_DEPLOY_TOKEN
+          INFISICAL_TOKEN: ${{ secrets.AFC_WAKE_MAIL_RELAY_RELEASE_INFISICAL_TOKEN }}
+        run: node scripts/infisical-fetch.mjs
+      - name: Queue only the wake-mail-relay application
+        env:
+          COOLIFY_RESOURCE_URL: https://host.jays.services/api/v1/deploy?uuid=54r8zc3vilnrcswqkae2fipx&force=false
+        shell: bash
+        run: |
+          set -euo pipefail
+          token="$COOLIFY_WAKE_MAIL_RELAY_DEPLOY_TOKEN"
+          if [[ ! "$token" =~ ^[[:alnum:]_\|.-]+$ ]]; then
+            printf '%s\n' 'Deploy credential is empty or malformed' >&2
+            exit 1
+          fi
+          response=$(mktemp)
+          trap 'rm -f "$response"' EXIT
+          status=$(printf 'header = "Authorization: Bearer %s"\n' "$token" |
+            curl --config - --silent --show-error --max-time 20 --request POST \
+              --output "$response" --write-out '%{http_code}' "$COOLIFY_RESOURCE_URL")
+          case "$status" in
+            2[0-9][0-9]) ;;
+            *) printf '%s\n' "Coolify did not accept the relay deploy request (HTTP $status)." >&2; exit 1 ;;
+          esac
+          deployment=$(jq -er --arg resource '54r8zc3vilnrcswqkae2fipx' '
+            .deployments | select(type == "array" and length == 1) | .[0]
+            | select(.resource_uuid == $resource) | .deployment_uuid
+            | select(type == "string" and test("^[A-Za-z0-9-]{8,80}$"))
+            ' "$response")
+          printf 'Coolify queued wake-mail-relay deployment %s.\n' "$deployment"
