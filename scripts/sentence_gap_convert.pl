@@ -22,7 +22,7 @@
 #  The mode.  `--entity` makes the gap with the HTML entity `&nbsp;` plus a normal
 #  space, in place of a real U+00A0 plus a space.  The entity is the form only the four
 #  chat panes take, because they normalize a raw U+00A0 away:  the Claude Code Code tab,
-#  the MiniMax Code pane, the Z Code pane and the Antigravity chat pane.  No flag keeps the real U+00A0, which is the form every
+#  every MiniMax Code chat pane, the Z Code pane and the Antigravity chat pane.  No flag keeps the real U+00A0, which is the form every
 #  other surface takes -- a GitHub title, body, comment or review comment, a Zulip post,
 #  a Linear row, a commit message, a repo doc and a skill (owner ruling 2026-10-23,
 #  final:  one mechanism everywhere else, and two plain ASCII spaces are never the

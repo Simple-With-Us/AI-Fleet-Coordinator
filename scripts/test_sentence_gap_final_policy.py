@@ -6,17 +6,22 @@ followed by a normal space, on every surface -- Zulip, GitHub titles, bodies and
 comments, Linear, commit messages, repo docs and Markdown, skills, agent
 instructions, UI copy, and chat replies.
 
-The one exception:  the chat panes of Claude Code (the Code tab), MiniMax Code
-(the MiniMax Code pane) and Z Code (the Z Code pane) normalize a raw U+00A0 away,
-so a chat reply there uses the `&nbsp;` entity plus a normal space, outside code
-spans.  The entity is never the form anywhere else, and two plain ASCII spaces
-are never the rule.
+The one exception:  the chat panes of Claude Code (the Code tab), every MiniMax
+Code chat pane, Z Code (the Z Code pane) and Antigravity (the Antigravity chat
+pane) normalize a raw U+00A0 away, so a chat reply there uses the `&nbsp;` entity
+plus a normal space, outside code spans.  The entity is never the form anywhere else,
+and two plain ASCII spaces are never the rule.
+
+The owner ruling of 2026-12-11 widened the MiniMax entry of that exception from the
+one pane where it was verified to every MiniMax Code chat pane, whichever MiniMax
+client renders the pane.  The exception is still one exception, and the rule still
+counts four surfaces.
 
 The 2026-10-22 GitHub-entity split is superseded:  GitHub takes the real U+00A0
 like every other surface, and no file may tell an agent to write two plain ASCII
 spaces as the rule.
 
-Three checks run here.
+Five checks run here.
 
 1.  No live line prescribes the superseded split:  GitHub text taking the
     `&nbsp;` entity, or two plain ASCII spaces as the rule.  A line that marks
@@ -39,6 +44,10 @@ Three checks run here.
     space into.  That was never checked on screen, and the owner's screenshot of
     the gap sample note (Oct 29, 2026) shows the no-break line as wide as the en
     and em lines, so the exception was withdrawn.
+
+5.  No live rule statement names a single MiniMax pane (owner ruling
+    2026-12-11):  the entity is for every MiniMax Code chat pane, so a file that
+    states the rule names that set and never the one pane it was verified in.
 """
 
 from __future__ import annotations
@@ -154,6 +163,66 @@ PASTED_BLOCK_FILES = ("docs/AGENTS-RECALL-SNIPPET.md",)
 # none of them gives an Apple Note body a character of its own.  One list, so a
 # rule-stating file can never be left out of the Apple Notes gate.
 APPLE_NOTES_FILES = EXCEPTION_FILES
+
+# The owner ruling of 2026-12-11 widened the MiniMax entry of the one exception:
+# the entity is for every MiniMax Code chat pane, not for the one pane where it
+# was first verified.  These are the hand-written files that state the rule, so
+# they are the ones that have to carry the widened wording.
+#
+# The rendered copies of the packs (skills/, the platform trees, the by-seat
+# copies) are not listed:  they are rendered from the packs, and the packs are
+# here.  FLEET-PROTOCOL.md is a Fleet-OPS mirror, so it is not hand-edited here,
+# and the dated rollout records under docs/rollouts/ record what was ruled that
+# day rather than a rule that is prescribed now.
+MINIMAX_PANE_RULE_FILES = (
+    "AGENTS.md",
+    "TEMPLATE-AGENTS.md",
+    "STATUS.md",
+    "FLEET-UI-COPY.md",
+    "docs/AGENTS-RECALL-SNIPPET.md",
+    "docs/BITRIG-CUSTOM-INSTRUCTIONS.md",
+    "docs/HOUSEKEEPER.md",
+    "docs/INSTINCT-ONBOARDING-PROMPT.md",
+    "docs/OPENCODE-ONBOARDING-PROMPT.md",
+    "docs/SENTENCE-GAP-PORTABLE-SKILL.md",
+    "docs/ZULIP-SWITCH-PROMPT.md",
+    "docs/compliance/inventory.md",
+    "docs/fleet-skills/README-add-in-app.md",
+    "docs/fleet-skills/fleet-coordination/SKILL.md",
+    "docs/fleet-skills/land-lane/SKILL.md",
+    "docs/fleet-skills/owner-copy/SKILL.md",
+    "docs/fleet-skills/sentence-gap/SKILL.md",
+    "docs/grok-web/INSTRUCTIONS.md",
+    "docs/grok-web/README.md",
+    "docs/grok-web/skills/grok-web-work-items/SKILL.md",
+    "docs/open-loops/README.md",
+    "docs/protocols/zulip-fleet-guide.md",
+    "scripts/fleet_lanes/rules/fleet-common.md",
+    "scripts/fleet_lanes/rules/seat-identity.zcode.md",
+    "scripts/ios-fleet/sheet-rules.json",
+    "scripts/lark-mm-bridge.py",
+    "scripts/pr_sweep/rules.md",
+    "scripts/sentence_gap_convert.pl",
+    ".cursor/rules/sentence-gap.mdc",
+)
+
+# The shapes that name one MiniMax pane.  The third one is the list form, where
+# MiniMax Code is one item in a list that ends in "chat panes":  it names one
+# pane as surely as "the MiniMax Code pane" does.
+SINGLE_MINIMAX_PANE_PATTERNS = (
+    re.compile(r"the MiniMax Code(?: chat)? pane\b"),
+    re.compile(r"\bMiniMax Code pane\b"),
+    re.compile(r"MiniMax Code(?!\s+(?:chat )?pane)\s*,\s*(?:Claude Code|Z Code|Antigravity)"),
+)
+
+# The shapes that name the set of panes the ruling covers.  A statement that
+# carries one of them states the rule as it stands, so the dated evidence beside
+# it about the pane that was verified that day is allowed to stay.
+WIDENED_MINIMAX_PANE_SHAPES = (
+    "every MiniMax Code chat pane",
+    "any MiniMax Code chat pane",
+    "all MiniMax Code chat panes",
+)
 
 # The stale prescriptions, as they are written.  Each one is a live instruction a
 # reader could follow:  GitHub takes the entity, or two plain ASCII spaces are the
@@ -320,6 +389,51 @@ def _live_lines(text: str) -> tuple[tuple[int, str], ...]:
     return tuple(live)
 
 
+def _live_paragraphs(text: str) -> tuple[tuple[int, str], ...]:
+    """The live paragraphs of a file:  a run of consecutive live lines.
+
+    A blank line ends a paragraph, and so does a line that records a past
+    ruling, so a history block is never read as a prescription.  A phrase that
+    wraps across two lines is one statement, so the lines of a paragraph are
+    joined before the paragraph is scanned.
+    """
+    in_history = False
+    paragraphs: list[tuple[int, str]] = []
+    lines: list[str] = []
+    start = 0
+    for number, line in enumerate(text.splitlines(), start=1):
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            in_history = bool(HISTORY_HEADING_RE.match(stripped))
+        if in_history or _is_history(line) or not stripped:
+            if lines:
+                paragraphs.append((start, " ".join(lines)))
+                lines = []
+            continue
+        if not lines:
+            start = number
+        lines.append(stripped)
+    if lines:
+        paragraphs.append((start, " ".join(lines)))
+    return tuple(paragraphs)
+
+
+def _names_one_minimax_pane(text: str) -> str | None:
+    """The shape that names one MiniMax pane in the text, when there is one.
+
+    A statement that also names the set of panes is allowed:  it states the
+    rule as it stands, and the dated evidence beside it may still name the
+    pane that was verified that day.
+    """
+    if any(shape in text for shape in WIDENED_MINIMAX_PANE_SHAPES):
+        return None
+    for pattern in SINGLE_MINIMAX_PANE_PATTERNS:
+        match = pattern.search(text)
+        if match:
+            return match.group(0)
+    return None
+
+
 class StaleGuidanceTests(unittest.TestCase):
     """No live line may prescribe the superseded 2026-10-22 split."""
 
@@ -354,9 +468,7 @@ class PaneExceptionTests(unittest.TestCase):
                 self.assertIn(
                     "Claude Code", text, "%s does not name the Claude Code Code tab" % rel
                 )
-                self.assertIn(
-                    "MiniMax Code", text, "%s does not name the MiniMax Code chat pane" % rel
-                )
+                self.assertIn("MiniMax Code", text, "%s does not name MiniMax Code" % rel)
                 self.assertIn("`&nbsp;`", text, "%s does not name the entity" % rel)
                 self.assertIn("Z Code", text, "%s does not name the Z Code chat pane" % rel)
                 self.assertIn("U+00A0", text, "%s does not state the real U+00A0 rule" % rel)
@@ -420,6 +532,69 @@ class PaneExceptionTests(unittest.TestCase):
                     "%s has a pasted block that states the gap rule without the pane exception"
                     % rel,
                 )
+
+
+class MiniMaxPaneWideningTests(unittest.TestCase):
+    """No live rule statement names a single MiniMax pane (AFC-995)."""
+
+    def test_no_live_paragraph_names_one_minimax_pane(self) -> None:
+        """No live statement narrows the exception to one MiniMax pane.
+
+        The history blocks are skipped:  they record the earlier rulings, and a
+        dated record about the pane that was verified that day is history.
+        """
+        problems = []
+        for rel in MINIMAX_PANE_RULE_FILES:
+            for number, paragraph in _live_paragraphs(_read(rel)):
+                found = _names_one_minimax_pane(paragraph)
+                if found:
+                    problems.append("%s:%d  %r\n    %s" % (rel, number, found, paragraph[:200]))
+        self.assertEqual(
+            problems,
+            [],
+            "live rule statements that name a single MiniMax pane:\n" + "\n".join(problems),
+        )
+
+    def test_every_rule_stating_file_names_every_minimax_chat_pane(self) -> None:
+        """Every file that states the rule names the set of panes, so the rule
+        reads the same wherever it is stated."""
+        for rel in MINIMAX_PANE_RULE_FILES:
+            with self.subTest(rel=rel):
+                self.assertIn(
+                    "every MiniMax Code chat pane",
+                    _read(rel),
+                    "%s does not name every MiniMax Code chat pane" % rel,
+                )
+
+    def test_the_scan_catches_a_single_pane_statement(self) -> None:
+        """The scan has to catch a real single-pane statement, not only skip one.
+
+        A scan that skips everything passes every file, so it is proved both
+        ways:  a statement that names one MiniMax pane is caught, and the
+        widened statement is not.
+        """
+        self.assertEqual(
+            _names_one_minimax_pane(
+                "The one exception is the Claude Code Code tab and the MiniMax Code "
+                "pane, which take the `&nbsp;` entity."
+            ),
+            "the MiniMax Code pane",
+            "the scan does not catch a statement that names one MiniMax pane",
+        )
+        self.assertIsNotNone(
+            _names_one_minimax_pane(
+                "The one exception is the Claude Code Code tab and the MiniMax Code, "
+                "Z Code and Antigravity chat panes, which take the `&nbsp;` entity."
+            ),
+            "the scan does not catch the list form that names one MiniMax pane",
+        )
+        self.assertIsNone(
+            _names_one_minimax_pane(
+                "The one exception is the Claude Code Code tab and every MiniMax Code "
+                "chat pane, which take the `&nbsp;` entity."
+            ),
+            "the scan reads the widened statement as a single-pane one",
+        )
 
 
 class AppleNotesTakesTheHouseGapTests(unittest.TestCase):

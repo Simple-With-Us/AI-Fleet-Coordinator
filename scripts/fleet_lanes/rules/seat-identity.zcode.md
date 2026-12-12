@@ -92,7 +92,7 @@ Never run `--output json` against secrets or dump credentials with `od`, `xxd`, 
 
 ## Writing And Notes Details
 
-Z Code's own chat uses literal `&nbsp;` plus one ASCII space between sentences; it is one of the four chat panes named in the one exception (Claude Code, MiniMax Code, Z Code and Antigravity).  Files, including these installed rules, use real U+00A0 plus one ASCII space.  Use the shared sentence-gap skill/converter and verify bytes.  Keep gaps out of code, identifiers, URLs, filenames, versions, and machine-readable config; preserve abbreviations such as `e.g.` and `i.e.`.  Rendered HTML product text uses `&#160; ` or its language escape.  Report a surface stripping U+00A0; never extend the entity exception to it.  Header hair spaces remain separate.
+Z Code's own chat uses literal `&nbsp;` plus one ASCII space between sentences; it is one of the four chat panes named in the one exception (Claude Code, every MiniMax Code chat pane, Z Code and Antigravity).  Files, including these installed rules, use real U+00A0 plus one ASCII space.  Use the shared sentence-gap skill/converter and verify bytes.  Keep gaps out of code, identifiers, URLs, filenames, versions, and machine-readable config; preserve abbreviations such as `e.g.` and `i.e.`.  Rendered HTML product text uses `&#160; ` or its language escape.  Report a surface stripping U+00A0; never extend the entity exception to it.  Header hair spaces remain separate.
 
 Light theme is the default.  Human-facing times are America/Chicago, 12-hour AM or PM, no zone label or adjacent UTC, for example `3:15 AM`.  Convert log, API, and CI times before writing them; required machine-readable formats stay machine-readable.  Release notes and App Store/TestFlight copy never name an agent.
 
