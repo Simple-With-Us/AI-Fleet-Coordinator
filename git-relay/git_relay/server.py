@@ -576,13 +576,7 @@ class Relay:
                         _decoded_elsewhere=True,
                         _file_action=True,
                     )
-                elif action in LARGE_TEXT_REQUEST_ACTIONS:
-                    scan_args(
-                        args,
-                        _budget=[MAX_SCAN_NODES, MAX_LARGE_TEXT_REQUEST_BYTES],
-                        _file_action=True,
-                    )
-                elif action in FILE_PATCH_REQUEST_ACTIONS:
+                elif action in LARGE_TEXT_REQUEST_ACTIONS or action in FILE_PATCH_REQUEST_ACTIONS:
                     scan_args(
                         args,
                         _budget=[MAX_SCAN_NODES, MAX_LARGE_TEXT_REQUEST_BYTES],
