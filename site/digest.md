@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-12 01:53 CST · timezone America/Chicago_
+_Generated 2026-12-12 04:11 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,13 +11,49 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-12
 
-*3 PRs merged · 0 issues opened · 0 issues closed*
+*10 PRs merged · 9 issues opened · 14 issues closed*
 
 ### Merged PRs
 
 - **AFC** [#2998](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2998): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Grok` [#2389](https://github.com/Simple-With-Us/BotFleet/pull/2389): Native One-File TV-Face Player For iOS And BotFleetMac _(by jaywedgeworth22)_
+- **BF** `Antigravity` [#2405](https://github.com/Simple-With-Us/BotFleet/pull/2405): feat(reliability): 50ms SSE delta batching, routine durationMinutes hard deadline, and hot-path cfg reuse _(by jaywedgeworth22)_
+- **C** `MiniMax` [#444](https://github.com/Simple-With-Us/Clutch/pull/444): H4: the conversation goes to the phone _(by jaywedgeworth22)_
+- **CL** `Muse Assist` [#372](https://github.com/Simple-With-Us/ContactLogo/pull/372): [ROB] CL-189: Run the iOS Kit Tests in CI With a Real CNContactStore Test _(by jaywedgeworth22)_
+- **DD** `Muse Assist` [#628](https://github.com/Simple-With-Us/DealDex/pull/628): [ROB] DD-366: Bind the Final All-In Quote Against the Cap in Dry-Run Evaluation _(by jaywedgeworth22)_
+- **DD** `Muse Assist` [#629](https://github.com/Simple-With-Us/DealDex/pull/629): [ROB] DD-366: Seed the Shared Reservation Book From Persisted Buyer-Wide Spend _(by jaywedgeworth22)_
+- **HH** `Antigravity` [#464](https://github.com/Simple-With-Us/HogHunter/pull/464): HH-243: Report Root and Fleet volume deltas separately and cache per-dir walk protections _(by jaywedgeworth22)_
 - **HH** `Muse Code` [#472](https://github.com/Simple-With-Us/HogHunter/pull/472): OPS-1180: Slim AGENTS.md Under The Subagent Startup Limit _(by jaywedgeworth22)_
+- **CC** `ChatGPT` `Codex` [#607](https://github.com/Simple-With-Us/codecaps/pull/607): CC-248: fix standalone — quota nudges _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **AR** `Claude` `Muse Assist` [AR-196](https://linear.app/simple-with-us/issue/AR-196/2026-09-16-claude-inprogress-encrypt-target-configjson-at-rest): 2026-09-16 — INPROGRESS - Encrypt target configJson at rest (Infisical clientSecret, webhook auth headers) — invariant-1 plaintext exposure
+- **BF** `Claude` `Muse Assist` [BF-2092](https://linear.app/simple-with-us/issue/BF-2092/port-omb-2318-2268-claude-post-stop-accept-warm-cross-turn-resume-one): Port OMB #2318 + #2268 — post-Stop accept, warm cross-turn resume, one credential per engine session
+- **C** `MiniMax` [C-186](https://linear.app/simple-with-us/issue/C-186/h4-the-conversation-goes-to-the-phone): H4: the conversation goes to the phone
+- **CT** `Muse Assist` [CT-668](https://linear.app/simple-with-us/issue/CT-668/interop-package-api-keys-openapi-cors-rss-unassigned-l): Interop package: API keys + OpenAPI + CORS + RSS (unassigned, L) _(Won't Fix)_
+- **CT** `Grok` `Muse Assist` [CT-1278](https://linear.app/simple-with-us/issue/CT-1278/2026-08-18-grok-in-progress-rawfiles-unauthorized-stalled-new-trades): 2026-08-18 — IN PROGRESS — RAWFILES Unauthorized stalled new trades (branch grok/prod-raw-500-stale-tx)
+- **CT** `Cursor` `Muse Assist` [CT-1916](https://linear.app/simple-with-us/issue/CT-1916/2026-08-19-cursor-in-progress-openrouter-reply-routing-no-halt-latch): 2026-08-19 — IN PROGRESS — OpenRouter reply-routing: no halt latch on garbage/Unauthorized (issue #2009, branch cursor/openrouter-reply-routing-9c3d)
+- **CT** `Cursor` `Muse Assist` [CT-1919](https://linear.app/simple-with-us/issue/CT-1919/2026-08-17-cursor-in-pr-1974-report-only-securityoperations-audit): 2026-08-17 — IN PR #1974 — Report-only security/operations audit (branch cursor/security-ops-audit-3227)
+- **CT** `MiniMax` `Muse Assist` [CT-2323](https://linear.app/simple-with-us/issue/CT-2323/2026-09-22-mm-in-pr-add-grouptradecongress-app-group): 2026-09-22 — IN PR — Add group.trade.congress App Group + webcredentials:congress.trade Associated Domain to Congress.Trade iOS (additive; iOS bundle ID
+- **CL** `Muse Assist` [CL-189](https://linear.app/simple-with-us/issue/CL-189/contactlogo-ships-ios-releases-with-zero-device-level-verification-no): ships iOS releases with zero device-level verification: no real-Contacts test, no working telemetry, and defects that CI cannot see
+- **ST** `Muse Assist` [ST-1991](https://linear.app/simple-with-us/issue/ST-1991/2026-08-02-exit-0-outage-audit-exit-code-hardening-branch-monetexit0): 2026-08-02 — Exit-0 outage audit + exit-code hardening (branch monet/exit0-outage-audit, throwaway worktree)
+- **ST** `Grok` `Cursor` `Muse Assist` [ST-2128](https://linear.app/simple-with-us/issue/ST-2128/p0-security-5-completed-2026-08-05-grok-prior-cursor-p0-1-rate-limit): P0 Security (5) — COMPLETED 2026-08-05 ( + prior ). P0-1 rate-limit
+- **ST** `Muse Assist` [ST-2269](https://linear.app/simple-with-us/issue/ST-2269/2026-08-12-r3-slice-keyless-polymarket-prediction-market-context): 2026-08-12 — r3 slice: keyless Polymarket prediction-market context (social-sentiment lesson, implementable subset — Reddit/X stay out of scope, blocked on owner API keys)
+- **ST** `Muse Assist` [ST-2733](https://linear.app/simple-with-us/issue/ST-2733/2026-08-20-wave-2-claim-admin-honesty-security-half-only-p2): 2026-08-20 — Wave 2 claim - admin-honesty SECURITY HALF only (P2) _(Duplicate)_
+- **ST** `Muse Assist` [ST-2755](https://linear.app/simple-with-us/issue/ST-2755/2026-08-20-admin-honesty-security-half-p2-issue-2943): 2026-08-20 — admin-honesty SECURITY HALF (P2, issue #2943)
+
+### Issues opened
+
+- **AFC** `Codex` [AFC-999](https://linear.app/simple-with-us/issue/AFC-999/keep-muster-server-lanes-fresh-under-the-installed-timer): Keep Muster Server Lanes Fresh Under The Installed Timer
+- **AFC** `Codex` [AFC-1000](https://linear.app/simple-with-us/issue/AFC-1000/verify-fleet-wake-delivery-and-repair-fleet-tools): Verify Fleet Wake Delivery And Repair Fleet Tools
+- **AFC** `Instinct` [AFC-1001](https://linear.app/simple-with-us/issue/AFC-1001/remove-worker-secret-fallback-path-for-wakelistener-keys-code-deploymd): Remove Worker-secret fallback path for wake/listener keys (code + DEPLOY.md) - Infisical-only per owner
+- **AFC** [AFC-1002](https://linear.app/simple-with-us/issue/AFC-1002/gr-workflow-dispatch-replay-reports-dispatchedtrue-without-contacting): gr_workflow_dispatch replay reports dispatched:true without contacting GitHub
+- **AFC** `Instinct` [AFC-1003](https://linear.app/simple-with-us/issue/AFC-1003/doctrine-sweep-audit-migrate-cf-held-worker-secrets-to-infisical-only): Doctrine sweep: audit + migrate CF-held Worker secrets to Infisical-only (per-Worker plan)
+- **AFC** `Codex` [AFC-1004](https://linear.app/simple-with-us/issue/AFC-1004/restore-operator-zulip-to-linear-comment-mirroring): Restore Operator Zulip-to-Linear Comment Mirroring
+- **AFC** `Codex` [AFC-1005](https://linear.app/simple-with-us/issue/AFC-1005/reconcile-muster-mac-compliance-and-worker-health-findings): Reconcile Muster Mac Compliance And Worker Health Findings
+- **C** `Codex` [C-189](https://linear.app/simple-with-us/issue/C-189/patch-vulnerable-cross-spawn-dependency): Patch Vulnerable Cross-Spawn Dependency
+- **UM** `Codex` [UM-1703](https://linear.app/simple-with-us/issue/UM-1703/investigate-usage-monitor-b2-litestream-restore-integrity-failure): Investigate Usage Monitor B2 Litestream Restore Integrity Failure
 
 ## 2026-12-11
 
