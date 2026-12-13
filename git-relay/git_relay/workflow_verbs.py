@@ -1026,9 +1026,7 @@ def _validate_read(action, result):
         "wf_org_installation_audit": {
             "events": lambda v: seq(
                 v,
-                lambda x: fields(
-                    x, {"action": text, "actor": text, "created_at": positive}
-                ),
+                lambda x: fields(x, {"action": text, "actor": text, "created_at": positive}),
                 200,
             ),
             "complete": boolean,
@@ -2402,8 +2400,7 @@ class WorkflowVerbs(
         until = args.get("until")
         for value in (since, until):
             if value is not None and (
-                not isinstance(value, str)
-                or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value)
+                not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value)
             ):
                 raise Refused("audit window dates must be YYYY-MM-DD")
         if since and until:

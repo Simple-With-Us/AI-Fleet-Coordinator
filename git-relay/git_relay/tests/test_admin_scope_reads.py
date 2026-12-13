@@ -284,9 +284,8 @@ class AdminScopeReadTests(unittest.TestCase):
 
     def test_org_installation_audit_refuses_bad_window(self):
         for args in ({"since": "yesterday"}, {"until": "2026-12"}, {"page": 2}):
-            with self.subTest(args=args):
-                with self.assertRaises(Refused):
-                    self.run_action("wf_org_installation_audit", args, [], [], [], [])
+            with self.subTest(args=args), self.assertRaises(Refused):
+                self.run_action("wf_org_installation_audit", args, [], [], [], [])
 
     def test_org_installation_audit_marks_full_page_incomplete(self):
         full = [dict(self.AUDIT_ADDED) for _ in range(50)]
@@ -307,15 +306,12 @@ class AdminScopeReadTests(unittest.TestCase):
             dict(self.AUDIT_CREATED, created_at=-1),
             dict(self.AUDIT_CREATED, org="other-org"),
         ):
-            with self.subTest(bad=bad):
-                with self.assertRaises(RelayGitHubError):
-                    self.run_action("wf_org_installation_audit", {}, [bad], [], [], [])
+            with self.subTest(bad=bad), self.assertRaises(RelayGitHubError):
+                self.run_action("wf_org_installation_audit", {}, [bad], [], [], [])
 
     def test_org_installation_audit_refuses_non_list_reply(self):
         with self.assertRaises(RelayGitHubError):
-            self.run_action(
-                "wf_org_installation_audit", {}, {"total_count": 1}, [], [], []
-            )
+            self.run_action("wf_org_installation_audit", {}, {"total_count": 1}, [], [], [])
 
 
 if __name__ == "__main__":
