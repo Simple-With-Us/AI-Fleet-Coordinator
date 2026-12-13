@@ -38,7 +38,9 @@ GIT_TIMEOUT_SECONDS = 60
 def _git(repo, *args, inp=None):
     out = subprocess.run(
         ["git", "-C", str(repo), *args],
-        input=inp, capture_output=True, check=True,
+        input=inp,
+        capture_output=True,
+        check=True,
         timeout=GIT_TIMEOUT_SECONDS,
     )
     return out.stdout
@@ -48,7 +50,9 @@ def _hash_object(repo, path):
     return (
         subprocess.run(
             ["git", "-C", str(repo), "hash-object", str(path)],
-            capture_output=True, check=True, timeout=GIT_TIMEOUT_SECONDS,
+            capture_output=True,
+            check=True,
+            timeout=GIT_TIMEOUT_SECONDS,
         )
         .stdout.decode()
         .strip()
@@ -193,7 +197,11 @@ def main(argv):
         out["baseline_commit"] = report["baseline_commit"][:12]
     out["rows"] = [
         {
-            k: ([c[:12] for c in v] if k == "commits" else (v[:12] if k in ("commit", "nearest_commit") else v))
+            k: (
+                [c[:12] for c in v]
+                if k == "commits"
+                else (v[:12] if k in ("commit", "nearest_commit") else v)
+            )
             for k, v in r.items()
         }
         for r in report["rows"]
