@@ -375,7 +375,6 @@ class DryRunTests(unittest.TestCase):
         self.assertTrue((dest / f"Some-App-backup-{self.mod.DATE_STR}.zip").is_file())
         self.assertTrue((dest / "BACKUP-NOTES.md").is_file())
 
-
     def seed_keep_48(self) -> Path:
         for i in range(49):
             day = datetime.date(2025, 1, 1) + datetime.timedelta(days=i)
