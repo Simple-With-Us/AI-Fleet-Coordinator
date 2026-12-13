@@ -174,6 +174,8 @@ def _installation_binding(item):
     if len(set(candidates)) != 1:
         raise RelayGitHubError(502, "audit event installation binding conflicting")
     return candidates[0]
+
+
 COMPARE_FILES_CAP = 300  # GitHub returns at most 300 files from the compare endpoint
 # Fixed public refusal for an unverifiable workflow-touch pre-read.  The hosted
 # front maps exactly this fixed string to a caller-visible reason, so keep it
@@ -1047,10 +1049,10 @@ def _validate_read(action, result):
         "wf_org_installation_audit": {
             "events": lambda v: seq(
                 v,
-                lambda x: fields(
-                    x, {"action": text, "actor": text, "created_at": positive}
-                )
-                and ("installation_id" not in x or positive(x["installation_id"])),
+                lambda x: (
+                    fields(x, {"action": text, "actor": text, "created_at": positive})
+                    and ("installation_id" not in x or positive(x["installation_id"]))
+                ),
                 200,
             ),
             "complete": boolean,
@@ -2421,9 +2423,7 @@ class WorkflowVerbs(
         _only(args, ("repo", "since", "until", "installation_id"))
         owner = repo.split("/")[0]
         target = args.get("installation_id")
-        if target is not None and (
-            type(target) is not int or not 0 < target <= 9007199254740991
-        ):
+        if target is not None and (type(target) is not int or not 0 < target <= 9007199254740991):
             raise Refused("installation_id must be a positive integer")
         since = args.get("since")
         until = args.get("until")
@@ -3008,9 +3008,7 @@ class WorkflowVerbs(
         answer is not confirmation.
         """
         try:
-            data = self.client._call(
-                "GET", f"/repos/{repo}", None, bearer=self._issues_bearer()
-            )
+            data = self.client._call("GET", f"/repos/{repo}", None, bearer=self._issues_bearer())
         except RelayGitHubError:
             return False
         return type(data.get("private")) is bool and data["private"]
@@ -3348,7 +3346,9 @@ class WorkflowVerbs(
         limit = _page(args)
         page = _int(args, "page", 1, 1000) if "page" in args else 1
         suffix = "timeline" if timeline else "events"
-        data = self._issues_get(repo, f"/repos/{repo}/issues/{number}/{suffix}?per_page={limit}&page={page}")
+        data = self._issues_get(
+            repo, f"/repos/{repo}/issues/{number}/{suffix}?per_page={limit}&page={page}"
+        )
         if not isinstance(data, list):
             raise RelayGitHubError(502, "issue history page unverifiable")
         # The raw page is GitHub's (comment bodies, commit objects) and is projected down to
