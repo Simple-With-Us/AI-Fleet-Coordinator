@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-13 09:28 CST · timezone America/Chicago_
+_Generated 2026-12-13 16:57 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-13
 
-*3 PRs merged · 0 issues opened · 2 issues closed*
+*3 PRs merged · 4 issues opened · 5 issues closed*
 
 ### Merged PRs
 
@@ -23,6 +23,16 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 - **BF** `MiniMax` [BF-2559](https://linear.app/simple-with-us/issue/BF-2559/native-rewrite-optional-server-first-mode-and-configurable-per-host): Native rewrite: optional server-first mode and configurable per-host headroom (BF-2544 product scope)
 - **BF** `MiniMax` [BF-2647](https://linear.app/simple-with-us/issue/BF-2647/replay-parity-producer-one-hashed-result-per-engine-and-the-inventory): Replay Parity Producer: One Hashed Result Per Engine, And The Inventory Vocabulary
+- **HH** `Claude` [HH-184](https://linear.app/simple-with-us/issue/HH-184/marker-probe-should-walk-the-whole-tree-under-a-time-budget-and-fail): Marker probe should walk the whole tree under a time budget and fail closed on timeout
+- **HH** `Instinct` [HH-210](https://linear.app/simple-with-us/issue/HH-210/ios-show-server-cpu-memory-swap-and-disks-read-only): iOS: show server CPU, memory, swap and disks (read-only)
+- **HH** `Instinct` [HH-211](https://linear.app/simple-with-us/issue/HH-211/ios-server-activity-storage-and-maintenance-parity-read-only-slices): iOS: server activity, storage and maintenance parity (read-only slices)
+
+### Issues opened
+
+- **BF** `Muse Code` [BF-2792](https://linear.app/simple-with-us/issue/BF-2792/show-skill-use-counts-in-native-skill-rows): Show skill use counts in native skill rows
+- **BF** `Muse Code` [BF-2793](https://linear.app/simple-with-us/issue/BF-2793/fix-bypasslocalcomputer-drift-in-swift-companionpatchfields): Fix bypassLocalComputer drift in Swift companionPatchFields
+- **BF** `Muse Code` [BF-2794](https://linear.app/simple-with-us/issue/BF-2794/preserve-placement-job-output-in-node-report-spool): Preserve placement job output in Node report spool
+- **C** `Muse Code` [C-190](https://linear.app/simple-with-us/issue/C-190/complete-remaining-clutch-ui-catalog-items-mc-dd-continuation): Complete remaining Clutch UI catalog items ( DD continuation)
 
 ## 2026-12-12
 
