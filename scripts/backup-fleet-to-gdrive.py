@@ -214,21 +214,21 @@ def dated_backup_folders(gdrive: Path) -> list[tuple[datetime.date, Path]] | Non
         if not gdrive.is_dir():
             print(
                 f"WARN: {gdrive} is not a readable directory, so it cannot be listed "
-                "to prune old backups",
+                "to report archive retention",
                 file=sys.stderr,
             )
             return None
         entries = sorted(gdrive.iterdir(), key=lambda p: p.name)
     except OSError as exc:
         print(
-            f"WARN: could not list {gdrive} to prune old backups: {exc}",
+            f"WARN: could not list {gdrive} to report archive retention: {exc}",
             file=sys.stderr,
         )
         return None
     for entry in entries:
         # The stat that decides whether the entry is a folder is the call
         # the File Provider mount refuses.  Skip the entry and keep going:
-        # the rest of Drive is still worth pruning.
+        # the remaining entries can still be reported.
         try:
             entry_is_dir = entry.is_dir()
         except OSError as exc:
@@ -246,43 +246,21 @@ def dated_backup_folders(gdrive: Path) -> list[tuple[datetime.date, Path]] | Non
     return found
 
 
-def prune_old_backups(gdrive: Path, keep: int, dry_run: bool = False) -> list[Path] | None:
-    """Drop the dated backup folders beyond the newest `keep`.
-
-    The job wrote one folder a day with no retention at all, so the backup
-    set grew without bound: 48 folders of roughly 1.5 GB each by 2026-10-20.
-    Two weeks of daily source backups is plenty of history, and the oldest
-    ones are the ones nobody will ever restore.
-
-    A dry run reports what would go and touches nothing.
-
-    Returns None when the retention could not be applied, and the list of
-    removed folders when it was.  None is not the same thing as an empty
-    list: an empty list is a prune that ran and found nothing to remove,
-    while None is a prune that never ran, and the operator has to be able to
-    tell those apart.
-    """
+def report_archive_retention(gdrive: Path, keep: int) -> list[Path] | None:
+    """Report folders beyond the keep threshold, without deleting any."""
     if keep < 0:
+        print("Retention: report-only threshold disabled; no folders removed")
         return []
     folders = dated_backup_folders(gdrive)
     if folders is None:
         print(RETENTION_SKIPPED, file=sys.stderr)
+        print(RETENTION_SKIPPED)
         return None
-    doomed = folders[: max(0, len(folders) - keep)]
-    removed: list[Path] = []
-    for _day, path in doomed:
-        if dry_run:
-            print(f"would remove {path}")
-            removed.append(path)
-            continue
-        try:
-            shutil.rmtree(path)
-        except OSError as exc:
-            print(f"WARN: could not remove {path}: {exc}", file=sys.stderr)
-            continue
-        print(f"removed {path}")
-        removed.append(path)
-    return removed
+    excess = [path for _day, path in folders[: max(0, len(folders) - keep)]]
+    for path in excess:
+        print(f"Retention: over threshold, left in place: {path}")
+    print(f"Retention: report-only; {len(excess)} folder(s) beyond keep {keep}; no folders removed")
+    return excess
 
 
 def zip_repo(repo_path: Path, zip_out: Path) -> int:
@@ -365,17 +343,17 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=DEFAULT_KEEP,
         metavar="N",
-        help=f"How many daily backup folders to keep (default {DEFAULT_KEEP}; 0 keeps none)",
+        help=f"Daily archive reporting threshold (default {DEFAULT_KEEP}; 0 reports all, negative disables reporting)",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Report what would be backed up and removed, and change nothing",
+        help="Report what would be backed up, and change nothing",
     )
     parser.add_argument(
         "--prune-only",
         action="store_true",
-        help="Apply retention without taking a new backup",
+        help="Report archive retention without taking a new backup or deleting folders",
     )
     return parser.parse_args()
 
@@ -407,15 +385,7 @@ def main() -> int:
     gdrive = find_gdrive()
 
     if args.prune_only:
-        removed = prune_old_backups(gdrive, args.keep, dry_run=args.dry_run)
-        if removed is None:
-            # The retention never ran, so the summary says so instead of
-            # counting a prune that did not happen.  The exit status stays 0:
-            # housekeeping must never take the daily job down.
-            print(RETENTION_SKIPPED)
-            return 0
-        verb = "would remove" if args.dry_run else "removed"
-        print(f"{verb} {len(removed)} backup folder(s), keeping the newest {args.keep}")
+        report_archive_retention(gdrive, args.keep)
         return 0
 
     dest_dir = gdrive / f"Website & App Source Backups - {DATE_STR}"
@@ -484,15 +454,7 @@ def main() -> int:
     else:
         print(f"Backed up {len(backed_up)} repositories to {dest_dir}")
 
-    removed = prune_old_backups(gdrive, args.keep, dry_run=args.dry_run)
-    if removed is None:
-        # The zips are already in Drive, so a retention that could not run is
-        # a warning, not a failure: the summary says the retention was
-        # skipped and the exit status stays 0.
-        print(RETENTION_SKIPPED)
-        return 0
-    verb = "would remove" if args.dry_run else "removed"
-    print(f"Retention: {verb} {len(removed)} old backup folder(s), keeping the newest {args.keep}")
+    report_archive_retention(gdrive, args.keep)
     return 0
 
 

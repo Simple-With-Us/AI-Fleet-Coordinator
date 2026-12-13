@@ -6,8 +6,8 @@ Also the contracts the daily backup job depends on:
   - A subtree that cannot be mirrored is reported, not raised.  The mirror is
     the optional half of the job; the repository zips are the half the owner
     depends on, and they were already safely in Drive before the mirror ran.
-  - Retention drops the dated backup folders beyond the newest N, and a dry
-    run changes nothing.
+  - Retention reports dated backup folders beyond the newest N without
+    deleting them.
   - A Drive that cannot be listed is a skipped retention, not a failed job:
     the exit status stays 0, and the operator is told the retention was
     skipped instead of seeing a healthy looking "removed 0" summary.
@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import datetime
 import importlib.util
 import io
 import tempfile
@@ -156,7 +157,7 @@ class MirrorFailureIsNotFatalTests(unittest.TestCase):
 
 
 class RetentionTests(unittest.TestCase):
-    """The dated backup folders beyond the newest N are dropped."""
+    """The dated backup folders beyond the newest N are reported."""
 
     def setUp(self) -> None:
         self.mod = load_mod(BACKUP_SCRIPT, "backup_fleet_to_gdrive")
@@ -181,13 +182,13 @@ class RetentionTests(unittest.TestCase):
         found = self.mod.dated_backup_folders(self.gdrive)
         self.assertEqual([p.name for _d, p in found], ["Website & App Source Backups - 2026-10-01"])
 
-    def test_the_newest_folders_are_kept_and_the_oldest_go(self) -> None:
+    def test_the_oldest_folders_are_reported_and_all_survive(self) -> None:
         for day in ("2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05"):
             self.make_backup(day)
 
-        removed = self.mod.prune_old_backups(self.gdrive, keep=2)
+        excess = self.mod.report_archive_retention(self.gdrive, keep=2)
         self.assertEqual(
-            [p.name for p in removed],
+            [p.name for p in excess],
             [
                 "Website & App Source Backups - 2026-10-01",
                 "Website & App Source Backups - 2026-10-02",
@@ -195,14 +196,14 @@ class RetentionTests(unittest.TestCase):
             ],
         )
         self.assertTrue((self.gdrive / "Website & App Source Backups - 2026-10-05").is_dir())
-        self.assertFalse((self.gdrive / "Website & App Source Backups - 2026-10-01").exists())
+        self.assertEqual(len(list(self.gdrive.iterdir())), 5)
 
-    def test_a_dry_run_changes_nothing(self) -> None:
+    def test_reporting_changes_nothing(self) -> None:
         for day in ("2026-10-01", "2026-10-02", "2026-10-03"):
             self.make_backup(day)
 
-        removed = self.mod.prune_old_backups(self.gdrive, keep=1, dry_run=True)
-        self.assertEqual(len(removed), 2)
+        excess = self.mod.report_archive_retention(self.gdrive, keep=1)
+        self.assertEqual(len(excess), 2)
         for day in ("2026-10-01", "2026-10-02", "2026-10-03"):
             self.assertTrue((self.gdrive / f"Website & App Source Backups - {day}").is_dir())
 
@@ -212,12 +213,12 @@ class RetentionTests(unittest.TestCase):
         other.mkdir()
         (other / "keep.txt").write_text("keep")
 
-        self.mod.prune_old_backups(self.gdrive, keep=0)
+        self.mod.report_archive_retention(self.gdrive, keep=0)
         self.assertTrue((other / "keep.txt").is_file())
 
-    def test_keeping_more_than_there_is_removes_nothing(self) -> None:
+    def test_keeping_more_than_there_is_reports_no_excess(self) -> None:
         self.make_backup("2026-10-01")
-        self.assertEqual(self.mod.prune_old_backups(self.gdrive, keep=30), [])
+        self.assertEqual(self.mod.report_archive_retention(self.gdrive, keep=30), [])
 
     def test_a_drive_that_cannot_be_listed_does_not_take_the_job_down(self) -> None:
         # The Drive is a File Provider mount, and it refuses some requests:
@@ -234,15 +235,15 @@ class RetentionTests(unittest.TestCase):
         err = io.StringIO()
         with refusing_listing(), contextlib.redirect_stderr(err):
             found = self.mod.dated_backup_folders(self.gdrive)
-            removed = self.mod.prune_old_backups(self.gdrive, keep=0)
+            excess = self.mod.report_archive_retention(self.gdrive, keep=0)
 
         self.assertIsNone(
             found,
             "an unlistable Drive is a refusal, not a Drive with nothing in it",
         )
         self.assertIsNone(
-            removed,
-            "a refused retention is skipped, not a prune that removed nothing",
+            excess,
+            "refused reporting is distinct from no excess folders",
         )
         self.assertTrue(
             (self.gdrive / "Website & App Source Backups - 2026-10-01").is_dir(),
@@ -269,10 +270,10 @@ class RetentionTests(unittest.TestCase):
 
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            listed = self.mod.prune_old_backups(self.gdrive, keep=14)
+            listed = self.mod.report_archive_retention(self.gdrive, keep=14)
 
         self.assertIsNotNone(listed, "a Drive that lists fine is not a refusal")
-        self.assertEqual(listed, [], "a Drive with no dated folders removes nothing")
+        self.assertEqual(listed, [], "a Drive with no dated folders reports no excess")
         self.assertNotIn(
             "skipped",
             err.getvalue(),
@@ -281,7 +282,7 @@ class RetentionTests(unittest.TestCase):
 
         refused_err = io.StringIO()
         with refusing_listing(), contextlib.redirect_stderr(refused_err):
-            refused = self.mod.prune_old_backups(self.gdrive, keep=14)
+            refused = self.mod.report_archive_retention(self.gdrive, keep=14)
 
         self.assertIsNone(refused, "a Drive that cannot be listed is a refusal")
         self.assertIn(
@@ -306,13 +307,14 @@ class RetentionTests(unittest.TestCase):
 
         err = io.StringIO()
         with refusing_entry_stat(oldest.name), contextlib.redirect_stderr(err):
-            removed = self.mod.prune_old_backups(self.gdrive, keep=1)
+            excess = self.mod.report_archive_retention(self.gdrive, keep=1)
 
         self.assertEqual(
-            [p.name for p in removed],
+            [p.name for p in excess],
             [middle.name],
-            "the rest of the prune still happened",
+            "the readable candidate was still reported",
         )
+        self.assertTrue(middle.is_dir(), "the reported folder survives")
         self.assertTrue(
             oldest.is_dir(),
             "the entry that could not be stat-ed is left alone",
@@ -372,6 +374,38 @@ class DryRunTests(unittest.TestCase):
         dest = self.gdrive / f"Website & App Source Backups - {self.mod.DATE_STR}"
         self.assertTrue((dest / f"Some-App-backup-{self.mod.DATE_STR}.zip").is_file())
         self.assertTrue((dest / "BACKUP-NOTES.md").is_file())
+
+
+    def seed_keep_48(self) -> Path:
+        for i in range(49):
+            day = datetime.date(2025, 1, 1) + datetime.timedelta(days=i)
+            archive = self.gdrive / f"{self.mod.BACKUP_FOLDER_PREFIX}{day}"
+            archive.mkdir()
+            (archive / "archive.zip").write_text("preserve this fixture")
+        return self.gdrive / f"{self.mod.BACKUP_FOLDER_PREFIX}2025-01-01" / "archive.zip"
+
+    def test_daily_with_keep_48_reports_without_removing_archives(self) -> None:
+        oldest = self.seed_keep_48()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(self.run_main(keep=48), 0)
+        self.assertIn("2 folder(s) beyond keep 48; no folders removed", out.getvalue())
+        self.assertIn(str(oldest.parent), out.getvalue())
+        self.assertEqual(oldest.read_text(), "preserve this fixture")
+        self.assertEqual(len(list(self.gdrive.iterdir())), 50)
+        dest = self.gdrive / f"{self.mod.BACKUP_FOLDER_PREFIX}{self.mod.DATE_STR}"
+        self.assertTrue((dest / f"Some-App-backup-{self.mod.DATE_STR}.zip").is_file())
+        self.assertTrue((dest / "BACKUP-NOTES.md").is_file())
+
+    def test_prune_only_with_keep_48_reports_without_removing_archives(self) -> None:
+        oldest = self.seed_keep_48()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(self.run_main(keep=48, prune_only=True), 0)
+        self.assertIn("1 folder(s) beyond keep 48; no folders removed", out.getvalue())
+        self.assertIn(str(oldest.parent), out.getvalue())
+        self.assertEqual(oldest.read_text(), "preserve this fixture")
+        self.assertEqual(len(list(self.gdrive.iterdir())), 49)
 
 
 class RefusedDriveRunTests(unittest.TestCase):
