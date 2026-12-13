@@ -2438,6 +2438,8 @@ class WorkflowVerbs(
                 except ValueError:
                     raise Refused("audit window dates must be real calendar dates") from None
         if since and until:
+            if since > until:
+                raise Refused("audit window since must not be later than until")
             window = f" created:{since}..{until}"
         elif since:
             window = f" created:>={since}"

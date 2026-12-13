@@ -291,6 +291,7 @@ class AdminScopeReadTests(unittest.TestCase):
             {"since": "2028-02-30"},
             {"until": "2026-13-01"},
             {"since": "2026-00-10"},
+            {"since": "2026-12-31", "until": "2026-01-01"},
         ):
             with self.subTest(args=args):
                 with self.assertRaises(Refused):
