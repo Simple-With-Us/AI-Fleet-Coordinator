@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-12 19:01 CST · timezone America/Chicago_
+_Generated 2026-12-12 21:20 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-12
 
-*42 PRs merged · 13 issues opened · 17 issues closed*
+*45 PRs merged · 13 issues opened · 17 issues closed*
 
 ### Merged PRs
 
@@ -35,6 +35,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Muse Assist` [#3015](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3015): Operator Read-Key Drift Check in Fleet-Config (secret_key_match) _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#3016](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3016): Inventory GitHub REST and Non-REST Coverage _(by jaywedgeworth22)_
 - **AFC** [#3017](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3017): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3019](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3019): Scoped org audit-log read for App installation events (wf_org_installation_audit) _(by jaywedgeworth22)_
+- **AFC** [#3020](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3020): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
 - **BF** `Grok` [#2389](https://github.com/Simple-With-Us/BotFleet/pull/2389): Native One-File TV-Face Player For iOS And BotFleetMac _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2405](https://github.com/Simple-With-Us/BotFleet/pull/2405): feat(reliability): 50ms SSE delta batching, routine durationMinutes hard deadline, and hot-path cfg reuse _(by jaywedgeworth22)_
 - **BF** `Muse Assist` [#2415](https://github.com/Simple-With-Us/BotFleet/pull/2415): [ROB] BF-2092: Accept Sends That Arrive While a Stopped Turn Settles _(by jaywedgeworth22)_
@@ -54,6 +56,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HH** `Muse Code` [#472](https://github.com/Simple-With-Us/HogHunter/pull/472): OPS-1180: Slim AGENTS.md Under The Subagent Startup Limit _(by jaywedgeworth22)_
 - **HH** `Instinct` [#476](https://github.com/Simple-With-Us/HogHunter/pull/476): Show Mac and server volumes on the iPhone Overview _(by jaywedgeworth22)_
 - **ST** `Muse Assist` [#5588](https://github.com/Simple-With-Us/Socratic-Trade/pull/5588): [ROB] Overnight Liquidity Size Guardrail _(by jaywedgeworth22)_
+- **ST** [#5589](https://github.com/Simple-With-Us/Socratic-Trade/pull/5589): [ROB] Overnight Liquidity Cap: Ship the Owner-Approved 10% Default _(by jaywedgeworth22)_
 - **UM** [#2157](https://github.com/Simple-With-Us/Usage-Monitor/pull/2157): [ROB] Deterministic Custody Checker for the Installed Collector Tree _(by jaywedgeworth22)_
 - **UM** `Instinct` [#2158](https://github.com/Simple-With-Us/Usage-Monitor/pull/2158): Read every raw Git history row in collector preflight _(by jaywedgeworth22)_
 - **CC** `ChatGPT` `Codex` [#607](https://github.com/Simple-With-Us/codecaps/pull/607): CC-248: fix standalone — quota nudges _(by jaywedgeworth22)_
