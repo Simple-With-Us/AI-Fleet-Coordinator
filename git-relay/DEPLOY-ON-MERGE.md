@@ -83,6 +83,38 @@ comment route as a reviewed PR or knowingly drop it, decide the scanner's
 fate against #2875, and re-pin the four old files knowingly. Until the tree
 classifies CLEAN, the runner refuses every release and only reports drift.
 
+## Rollout safety (Wise's #3021 review findings, carried)
+
+1. **Safe restart conditions and bounded recovery.** The runner restarts only
+   when the relay shows no in-flight write verb and no unverified write
+   outcome in its audit log; a deploy attempt gets exactly one automatic
+   rollback (restore the recorded baseline image), and any rollback failure or
+   second failure stops the runner for an operator - it never loops retries
+   against a production service.
+2. **Release qualification before any restart.** The candidate must pass an
+   authenticated own-App repository read built from the exact candidate bytes
+   in a transient unit (the verify-apps custody route), and the runner records
+   evidence that the OLD backend rejects the NEW operation honestly (the
+   unknown-action refusal), so a post-deploy success is attributable to the
+   deploy rather than to the operation having already existed.
+3. **Post-rollback verification.** A rollback is verified, not assumed: the
+   restored tree must hash back to the recorded baseline digest exactly, the
+   service must answer a known authenticated read, and the relay audit log
+   must show no write outcome left unverified by the interrupted attempt.
+4. **Rollout receipt before catalog advertisement.** The Worker catalog and
+   the backend are separate deployments; a new operation is advertised only
+   after a verified backend rollout receipt exists: attested commit, baseline
+   digest, health proof, and the result of one live authorized read-only call
+   (for wf_org_installation_audit today: the honest sanitized 404). The
+   receipt links the two layers so catalog and backend can never silently
+   disagree about what is deployed.
+
+The baseline classifier itself now batches tree reads by blob id (no
+per-file/per-commit subprocess fanout), bounds every git call with a timeout
+(distinct exit code 5), and counts a deployed-missing Python file present in
+the candidate commit as UNEXPLAINED, so a deletion cannot hide inside a
+CLEAN verdict (Kody review on this PR).
+
 ## Shared path
 
 Wise's AFC #3018 (caller-bound installation selection read) backend rollout

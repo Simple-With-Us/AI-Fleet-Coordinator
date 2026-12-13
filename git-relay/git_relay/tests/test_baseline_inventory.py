@@ -80,3 +80,27 @@ class BaselineInventoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeletionAndTimeoutTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name) / "repo"
+        self.deployed = Path(tmp.name) / "deployed"
+        self.repo.mkdir()
+        git(self.repo, "init", "-q", "-b", "main")
+        git(self.repo, "config", "user.email", "t@example.invalid")
+        git(self.repo, "config", "user.name", "t")
+        write(self.repo, "git-relay/git_relay/a.py", "a = 1\n")
+        write(self.repo, "git-relay/git_relay/b.py", "b = 1\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-qm", "c1")
+        git(self.repo, "branch", "-f", "origin/main", "main")
+
+    def test_file_missing_from_deployed_is_unexplained(self):
+        write(self.deployed, "git_relay/a.py", "a = 1\n")
+        report = classify_tree(self.repo, self.deployed)
+        self.assertEqual(report["verdict"], "UNEXPLAINED")
+        row = next(r for r in report["rows"] if r.get("missing_from_deployed"))
+        self.assertEqual(row["path"], "git-relay/git_relay/b.py")
