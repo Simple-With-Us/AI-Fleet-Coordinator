@@ -174,8 +174,6 @@ def _installation_binding(item):
     if len(set(candidates)) != 1:
         raise RelayGitHubError(502, "audit event installation binding conflicting")
     return candidates[0]
-
-
 COMPARE_FILES_CAP = 300  # GitHub returns at most 300 files from the compare endpoint
 # Fixed public refusal for an unverifiable workflow-touch pre-read.  The hosted
 # front maps exactly this fixed string to a caller-visible reason, so keep it
@@ -1049,10 +1047,10 @@ def _validate_read(action, result):
         "wf_org_installation_audit": {
             "events": lambda v: seq(
                 v,
-                lambda x: (
-                    fields(x, {"action": text, "actor": text, "created_at": positive})
-                    and ("installation_id" not in x or positive(x["installation_id"]))
-                ),
+                lambda x: fields(
+                    x, {"action": text, "actor": text, "created_at": positive}
+                )
+                and ("installation_id" not in x or positive(x["installation_id"])),
                 200,
             ),
             "complete": boolean,
@@ -2423,15 +2421,22 @@ class WorkflowVerbs(
         _only(args, ("repo", "since", "until", "installation_id"))
         owner = repo.split("/")[0]
         target = args.get("installation_id")
-        if target is not None and (type(target) is not int or not 0 < target <= 9007199254740991):
+        if target is not None and (
+            type(target) is not int or not 0 < target <= 9007199254740991
+        ):
             raise Refused("installation_id must be a positive integer")
         since = args.get("since")
         until = args.get("until")
         for value in (since, until):
-            if value is not None and (
-                not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value)
-            ):
-                raise Refused("audit window dates must be YYYY-MM-DD")
+            if value is not None:
+                if not isinstance(value, str) or not re.fullmatch(
+                    r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value
+                ):
+                    raise Refused("audit window dates must be YYYY-MM-DD")
+                try:
+                    datetime.strptime(value, "%Y-%m-%d")
+                except ValueError:
+                    raise Refused("audit window dates must be real calendar dates") from None
         if since and until:
             window = f" created:{since}..{until}"
         elif since:

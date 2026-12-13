@@ -283,9 +283,18 @@ class AdminScopeReadTests(unittest.TestCase):
         )
 
     def test_org_installation_audit_refuses_bad_window(self):
-        for args in ({"since": "yesterday"}, {"until": "2026-12"}, {"page": 2}):
-            with self.subTest(args=args), self.assertRaises(Refused):
-                self.run_action("wf_org_installation_audit", args, [], [], [], [])
+        for args in (
+            {"since": "yesterday"},
+            {"until": "2026-12"},
+            {"page": 2},
+            {"since": "2026-02-29"},
+            {"since": "2028-02-30"},
+            {"until": "2026-13-01"},
+            {"since": "2026-00-10"},
+        ):
+            with self.subTest(args=args):
+                with self.assertRaises(Refused):
+                    self.run_action("wf_org_installation_audit", args, [], [], [], [])
 
     def test_org_installation_audit_marks_full_page_incomplete(self):
         full = [dict(self.AUDIT_ADDED) for _ in range(50)]
@@ -306,8 +315,9 @@ class AdminScopeReadTests(unittest.TestCase):
             dict(self.AUDIT_CREATED, created_at=-1),
             dict(self.AUDIT_CREATED, org="other-org"),
         ):
-            with self.subTest(bad=bad), self.assertRaises(RelayGitHubError):
-                self.run_action("wf_org_installation_audit", {}, [bad], [], [], [])
+            with self.subTest(bad=bad):
+                with self.assertRaises(RelayGitHubError):
+                    self.run_action("wf_org_installation_audit", {}, [bad], [], [], [])
 
     AUDIT_BOUND = {
         "action": "integration_installation.repositories_removed",
@@ -342,9 +352,13 @@ class AdminScopeReadTests(unittest.TestCase):
         self.assertNotIn("note", out["events"][0])
 
     def test_org_installation_audit_projects_binding_when_unfiltered(self):
-        out, _ = self.run_action("wf_org_installation_audit", {}, [], [], [], [self.AUDIT_BOUND])
+        out, _ = self.run_action(
+            "wf_org_installation_audit", {}, [], [], [], [self.AUDIT_BOUND]
+        )
         self.assertEqual(out["events"][0]["installation_id"], 183854416)
-        out, _ = self.run_action("wf_org_installation_audit", {}, [], [], [], [self.AUDIT_ADDED])
+        out, _ = self.run_action(
+            "wf_org_installation_audit", {}, [], [], [], [self.AUDIT_ADDED]
+        )
         self.assertNotIn("installation_id", out["events"][0])
 
     def test_org_installation_audit_filtered_read_refuses_unbound_events(self):
@@ -359,25 +373,30 @@ class AdminScopeReadTests(unittest.TestCase):
             )
 
     def test_org_installation_audit_refuses_conflicting_binding(self):
-        bad = dict(self.AUDIT_BOUND, installation_id=1, data={"installation_id": 2})
+        bad = dict(
+            self.AUDIT_BOUND, installation_id=1, data={"installation_id": 2}
+        )
         with self.assertRaises(RelayGitHubError):
             self.run_action("wf_org_installation_audit", {}, [], [], [], [bad])
 
     def test_org_installation_audit_refuses_bad_installation_id(self):
         for bad in (0, -1, "183854416", True):
-            with self.subTest(bad=bad), self.assertRaises(Refused):
-                self.run_action(
-                    "wf_org_installation_audit",
-                    {"installation_id": bad},
-                    [],
-                    [],
-                    [],
-                    [],
-                )
+            with self.subTest(bad=bad):
+                with self.assertRaises(Refused):
+                    self.run_action(
+                        "wf_org_installation_audit",
+                        {"installation_id": bad},
+                        [],
+                        [],
+                        [],
+                        [],
+                    )
 
     def test_org_installation_audit_refuses_non_list_reply(self):
         with self.assertRaises(RelayGitHubError):
-            self.run_action("wf_org_installation_audit", {}, {"total_count": 1}, [], [], [])
+            self.run_action(
+                "wf_org_installation_audit", {}, {"total_count": 1}, [], [], []
+            )
 
 
 if __name__ == "__main__":
