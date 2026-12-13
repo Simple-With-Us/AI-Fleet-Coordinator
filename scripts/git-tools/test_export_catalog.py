@@ -16,6 +16,7 @@ class ExportCatalogTests(unittest.TestCase):
     def test_installation_metadata_and_binary_are_reviewed_reads(self):
         for name in [
             "gr_wf_installation_metadata",
+                "gr_wf_installation_repository_selection",
             "gr_wf_git_blob_binary_get",
             "gr_wf_collaborator_permission",
             "gr_wf_repo_collaborators",
@@ -39,6 +40,7 @@ class ExportCatalogTests(unittest.TestCase):
             {"name": n, "inputSchema": schema}
             for n in [
                 "gr_wf_installation_metadata",
+                "gr_wf_installation_repository_selection",
                 "gr_wf_git_blob_binary_get",
                 "gr_wf_collaborator_permission",
                 "gr_wf_repo_collaborators",
@@ -56,6 +58,7 @@ class ExportCatalogTests(unittest.TestCase):
         rows = {x["name"]: x for x in json.loads(out)["tools"]}
         for name in [
             "gr_wf_installation_metadata",
+                "gr_wf_installation_repository_selection",
             "gr_wf_git_blob_binary_get",
             "gr_wf_collaborator_permission",
             "gr_wf_repo_collaborators",
