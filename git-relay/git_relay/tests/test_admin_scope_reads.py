@@ -51,6 +51,7 @@ class MintCeilingTests(unittest.TestCase):
             "wf_repo_hooks": {"repository_hooks": "read"},
             "wf_deploy_keys": {"administration": "read"},
             "wf_org_installations": {"organization_administration": "read"},
+            "wf_org_installation_audit": {"organization_administration": "read"},
         }
         for action, perms in expected.items():
             self.assertEqual(dict(SPECS[action][0]), perms, action)
@@ -206,6 +207,115 @@ class AdminScopeReadTests(unittest.TestCase):
         page = {"total_count": 9999, "installations": [OTHER_INSTALL] * 50}
         with self.assertRaises(Refused):
             self.run_action("wf_org_installations", {}, *([page] * 10))
+
+    AUDIT_CREATED = {
+        "action": "integration_installation.created",
+        "actor": "jay",
+        "created_at": 1763510000000,
+        "org": "Simple-With-Us",
+        "@timestamp": 1763510000000,
+        "_document_id": "opaque-id",
+    }
+    AUDIT_ADDED = {
+        "action": "integration_installation.repositories_added",
+        "actor": "swu-echo[bot]",
+        "created_at": 1765520000000,
+        "org": "Simple-With-Us",
+    }
+
+    def test_org_installation_audit(self):
+        out, client = self.run_action(
+            "wf_org_installation_audit",
+            {},
+            [self.AUDIT_CREATED],
+            [],
+            [self.AUDIT_ADDED],
+            [],
+        )
+        self.assertEqual(
+            [c[1] for c in client.calls],
+            [
+                "/orgs/Simple-With-Us/audit-log?per_page=50"
+                "&phrase=action%3Aintegration_installation.created",
+                "/orgs/Simple-With-Us/audit-log?per_page=50"
+                "&phrase=action%3Aintegration_installation.destroyed",
+                "/orgs/Simple-With-Us/audit-log?per_page=50"
+                "&phrase=action%3Aintegration_installation.repositories_added",
+                "/orgs/Simple-With-Us/audit-log?per_page=50"
+                "&phrase=action%3Aintegration_installation.repositories_removed",
+            ],
+        )
+        # Projected to the documented envelope only, newest first.
+        self.assertEqual(
+            out["events"],
+            [
+                {
+                    "action": "integration_installation.repositories_added",
+                    "actor": "swu-echo[bot]",
+                    "created_at": 1765520000000,
+                },
+                {
+                    "action": "integration_installation.created",
+                    "actor": "jay",
+                    "created_at": 1763510000000,
+                },
+            ],
+        )
+        self.assertTrue(out["complete"])
+        self.assertEqual(set(out), {"events", "complete"})
+
+    def test_org_installation_audit_window(self):
+        out, client = self.run_action(
+            "wf_org_installation_audit",
+            {"since": "2026-11-01", "until": "2026-12-12"},
+            [],
+            [],
+            [],
+            [],
+        )
+        self.assertEqual(out, {"events": [], "complete": True})
+        self.assertTrue(
+            client.calls[0][1].endswith(
+                "phrase=action%3Aintegration_installation.created"
+                "%20created%3A2026-11-01..2026-12-12"
+            ),
+            client.calls[0][1],
+        )
+
+    def test_org_installation_audit_refuses_bad_window(self):
+        for args in ({"since": "yesterday"}, {"until": "2026-12"}, {"page": 2}):
+            with self.subTest(args=args):
+                with self.assertRaises(Refused):
+                    self.run_action("wf_org_installation_audit", args, [], [], [], [])
+
+    def test_org_installation_audit_marks_full_page_incomplete(self):
+        full = [dict(self.AUDIT_ADDED) for _ in range(50)]
+        out, _ = self.run_action("wf_org_installation_audit", {}, [], [], full, [])
+        self.assertFalse(out["complete"])
+        self.assertEqual(len(out["events"]), 50)
+
+    def test_org_installation_audit_refuses_out_of_scope_event(self):
+        other = dict(self.AUDIT_CREATED, action="repo.destroy")
+        with self.assertRaises(RelayGitHubError):
+            self.run_action("wf_org_installation_audit", {}, [other], [], [], [])
+
+    def test_org_installation_audit_refuses_unverifiable_events(self):
+        for bad in (
+            dict(self.AUDIT_CREATED, actor=None),
+            dict(self.AUDIT_CREATED, actor="bad actor!"),
+            dict(self.AUDIT_CREATED, created_at="1763510000000"),
+            dict(self.AUDIT_CREATED, created_at=-1),
+            dict(self.AUDIT_CREATED, org="other-org"),
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaises(RelayGitHubError):
+                    self.run_action("wf_org_installation_audit", {}, [bad], [], [], [])
+
+    def test_org_installation_audit_refuses_non_list_reply(self):
+        with self.assertRaises(RelayGitHubError):
+            self.run_action(
+                "wf_org_installation_audit", {}, {"total_count": 1}, [], [], []
+            )
 
 
 if __name__ == "__main__":

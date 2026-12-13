@@ -485,6 +485,7 @@ class SeatPolicy:
         "wf_repo_teams",
         "wf_deploy_keys",
         "wf_org_installations",
+        "wf_org_installation_audit",
         "wf_repo_list",
         "wf_pr_search",
         "wf_branch_rules",

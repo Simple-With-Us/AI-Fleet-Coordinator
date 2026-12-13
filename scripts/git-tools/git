@@ -1157,6 +1157,12 @@ _KNOWN_PATTERN_DIGESTS = frozenset(
     # Native origin fields: anchored single character-class bounded repeats,
     # no groups, alternation, nested or unbounded repeats. Matching inspects at
     # most 128 session characters or two letter characters before the end check.
+    # gr_wf_org_installation_audit since/until dates: ^\d{4}-\d{2}-\d{2}$
+    # Reviewed Dec 2026: anchored, no group and no alternation, three fixed
+    # bounded repeats of one character class separated by literals, so an input
+    # splits in exactly one way and the search is linear; matching inspects at
+    # most the 10 characters of a well-formed date before the end check.
+    "dd5bdffc27b11efa3b86584dd09bf3f41dc4fc5d92a378c73f8b215396b99714",
     "92272a122fa106b72738e0c383a0f24f8910f3ed10b681ad9b8b94aacf4b2453",
     "efc12812304abe3625ea263fb272d772c77895029c0a090637d920a0d4b593ea",
     "1fc130b9b77b0a2f4c8a89b518a6da224199d922c5ee33e7fb68a1f5f5f24d40",
