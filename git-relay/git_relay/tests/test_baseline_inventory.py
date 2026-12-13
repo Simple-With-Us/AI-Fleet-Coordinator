@@ -78,8 +78,6 @@ class BaselineInventoryTests(unittest.TestCase):
         self.assertEqual(report["verdict"], "UNEXPLAINED")
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class DeletionAndTimeoutTests(unittest.TestCase):
@@ -104,3 +102,7 @@ class DeletionAndTimeoutTests(unittest.TestCase):
         self.assertEqual(report["verdict"], "UNEXPLAINED")
         row = next(r for r in report["rows"] if r.get("missing_from_deployed"))
         self.assertEqual(row["path"], "git-relay/git_relay/b.py")
+
+
+if __name__ == "__main__":
+    unittest.main()
