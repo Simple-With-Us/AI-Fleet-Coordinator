@@ -11,14 +11,14 @@ import tempfile
 import unittest
 
 try:
-    from .test_workflow_verbs import CEILING, REPO, Client, Minter, Policy
     from .test_git_relay import SEATS_JSON, StubClient
+    from .test_workflow_verbs import CEILING, REPO, Client, Minter, Policy
 except ImportError:
-    from test_workflow_verbs import CEILING, REPO, Client, Minter, Policy
     from test_git_relay import SEATS_JSON, StubClient
+    from test_workflow_verbs import CEILING, REPO, Client, Minter, Policy
 
-from git_relay.github_client import RelayGitHubError
 from git_relay.audit import AuditLog
+from git_relay.github_client import RelayGitHubError
 from git_relay.policy import SeatPolicy
 from git_relay.server import Relay
 from git_relay.workflow_verbs import WorkflowVerbs
@@ -38,7 +38,15 @@ class FailFirstPost(Client):
         self.status = status
         self.failed = False
 
-    def _call(self, method, path, payload=None, bearer=None, expected_status=None, allow_empty_object=False):
+    def _call(
+        self,
+        method,
+        path,
+        payload=None,
+        bearer=None,
+        expected_status=None,
+        allow_empty_object=False,
+    ):
         if method == "POST" and not self.failed:
             self.failed = True
             raise RelayGitHubError(self.status, "upstream refusal")
@@ -51,7 +59,15 @@ class FailFirstGet(Client):
         self.status = status
         self.failed = False
 
-    def _call(self, method, path, payload=None, bearer=None, expected_status=None, allow_empty_object=False):
+    def _call(
+        self,
+        method,
+        path,
+        payload=None,
+        bearer=None,
+        expected_status=None,
+        allow_empty_object=False,
+    ):
         if method == "GET" and not self.failed:
             self.failed = True
             raise RelayGitHubError(self.status, "upstream refusal")
@@ -112,7 +128,15 @@ class VisibilityStub(StubClient):
         self.fail = fail
         self.visibility_calls = []
 
-    def _call(self, method, path, payload=None, bearer=None, expected_status=None, allow_empty_object=False):
+    def _call(
+        self,
+        method,
+        path,
+        payload=None,
+        bearer=None,
+        expected_status=None,
+        allow_empty_object=False,
+    ):
         self.visibility_calls.append((method, path, bearer))
         if self.fail:
             raise RelayGitHubError(500, "unavailable")

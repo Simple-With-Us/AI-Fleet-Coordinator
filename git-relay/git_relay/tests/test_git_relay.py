@@ -336,7 +336,15 @@ class StubClient:
     def __init__(self):
         self.calls = []
 
-    def _call(self, method, path, payload=None, bearer=None, expected_status=None, allow_empty_object=False):
+    def _call(
+        self,
+        method,
+        path,
+        payload=None,
+        bearer=None,
+        expected_status=None,
+        allow_empty_object=False,
+    ):
         # Private-comment visibility pre-read: fixtures are public repos.
         return {"private": False}
 
