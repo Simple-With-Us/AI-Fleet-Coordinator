@@ -1397,3 +1397,14 @@ test('org installation audit read contract',()=>{
  assert.equal(validWfV1Response('wf_org_installation_audit',{events:[event],complete:'yes'},args),false);
  assert.ok(WF_V1_READ_ACTIONS.includes('wf_org_installation_audit'));
 });
+
+test('org installation audit binding contract',()=>{
+ const args={repo,installation_id:183854416};
+ const bound={action:'integration_installation.repositories_removed',actor:'jay',created_at:1765530000000,installation_id:183854416};
+ const unbound={action:'integration_installation.created',actor:'jay',created_at:1763510000000};
+ assert.ok(validWfV1Args('wf_org_installation_audit',args));
+ assert.ok(!validWfV1Args('wf_org_installation_audit',{repo,installation_id:0}));
+ assert.ok(!validWfV1Args('wf_org_installation_audit',{repo,installation_id:'183854416'}));
+ assert.equal(validWfV1Response('wf_org_installation_audit',{events:[bound,unbound],complete:true},args),true);
+ assert.equal(validWfV1Response('wf_org_installation_audit',{events:[{...bound,installation_id:'x'}],complete:true},args),false);
+});

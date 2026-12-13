@@ -153,6 +153,27 @@ _AUDIT_INSTALLATION_ACTIONS = (
     "integration_installation.repositories_added",
     "integration_installation.repositories_removed",
 )
+
+
+def _installation_binding(item):
+    """The exact installation an audit event binds to, or None when the
+    provider supplies no binding.  Top-level and nested `data` fields must
+    agree when both exist; an unverifiable or conflicting binding refuses the
+    read rather than letting an event be attributed to the wrong installation.
+    """
+    candidates = []
+    if "installation_id" in item:
+        candidates.append(item["installation_id"])
+    data = item.get("data")
+    if isinstance(data, dict) and "installation_id" in data:
+        candidates.append(data["installation_id"])
+    if not candidates:
+        return None
+    if any(type(c) is not int or not 0 < c <= 9007199254740991 for c in candidates):
+        raise RelayGitHubError(502, "audit event installation binding unverifiable")
+    if len(set(candidates)) != 1:
+        raise RelayGitHubError(502, "audit event installation binding conflicting")
+    return candidates[0]
 COMPARE_FILES_CAP = 300  # GitHub returns at most 300 files from the compare endpoint
 # Fixed public refusal for an unverifiable workflow-touch pre-read.  The hosted
 # front maps exactly this fixed string to a caller-visible reason, so keep it
@@ -1026,7 +1047,8 @@ def _validate_read(action, result):
         "wf_org_installation_audit": {
             "events": lambda v: seq(
                 v,
-                lambda x: fields(x, {"action": text, "actor": text, "created_at": positive}),
+                lambda x: fields(x, {"action": text, "actor": text, "created_at": positive})
+                and ("installation_id" not in x or positive(x["installation_id"])),
                 200,
             ),
             "complete": boolean,
@@ -2394,8 +2416,13 @@ class WorkflowVerbs(
         return {"installations": installs, "total_count": len(installs)}
 
     def wf_org_installation_audit(self, repo, args):
-        _only(args, ("repo", "since", "until"))
+        _only(args, ("repo", "since", "until", "installation_id"))
         owner = repo.split("/")[0]
+        target = args.get("installation_id")
+        if target is not None and (
+            type(target) is not int or not 0 < target <= 9007199254740991
+        ):
+            raise Refused("installation_id must be a positive integer")
         since = args.get("since")
         until = args.get("until")
         for value in (since, until):
@@ -2436,13 +2463,26 @@ class WorkflowVerbs(
                     or ("org" in item and item["org"] != owner)
                 ):
                     raise RelayGitHubError(502, "organization audit event unverifiable")
-                events.append(
-                    {
-                        "action": item["action"],
-                        "actor": item["actor"],
-                        "created_at": item["created_at"],
-                    }
-                )
+                bound = _installation_binding(item)
+                if target is not None:
+                    if bound is None:
+                        # A filtered read that cannot bind an event to its
+                        # installation must not pretend the absence of matches.
+                        raise RelayGitHubError(
+                            502,
+                            "audit event installation binding unavailable; "
+                            "filtered read unverifiable",
+                        )
+                    if bound != target:
+                        continue
+                event = {
+                    "action": item["action"],
+                    "actor": item["actor"],
+                    "created_at": item["created_at"],
+                }
+                if bound is not None:
+                    event["installation_id"] = bound
+                events.append(event)
         events.sort(key=lambda event: event["created_at"], reverse=True)
         return {"events": events, "complete": complete}
 
