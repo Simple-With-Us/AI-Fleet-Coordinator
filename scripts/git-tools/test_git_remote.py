@@ -46,8 +46,12 @@ class TestInteractiveInfisical(unittest.TestCase):
         self.client.bounded_fetch_project.return_value = {"SIMPLE_TOOLS_BEARER": self.seat_bearer}
         for patch in (
             mock.patch.object(git, "_prompt_terminal_available", return_value=True),
-            mock.patch.object(git.pwd, "getpwuid", return_value=types.SimpleNamespace(pw_dir="/home/fixed")),
-            mock.patch.object(git, "_interactive_binding", return_value="ECHO", wraps=git._interactive_binding),
+            mock.patch.object(
+                git.pwd, "getpwuid", return_value=types.SimpleNamespace(pw_dir="/home/fixed")
+            ),
+            mock.patch.object(
+                git, "_interactive_binding", return_value="ECHO", wraps=git._interactive_binding
+            ),
             mock.patch.object(git, "_scoped_client", return_value=self.client),
         ):
             self.addCleanup(patch.stop)
@@ -55,7 +59,9 @@ class TestInteractiveInfisical(unittest.TestCase):
 
     def test_protected_assignment_refuses_symlink_and_noncanonical_seat(self):
         # Use the shipped protected reader, with a test path under the local temp directory.
-        spec = importlib.util.spec_from_file_location("scope_fixture", IMPL.parent.parent / "fleet_infisical.py")
+        spec = importlib.util.spec_from_file_location(
+            "scope_fixture", IMPL.parent.parent / "fleet_infisical.py"
+        )
         client = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = client
         self.addCleanup(sys.modules.pop, spec.name, None)
@@ -81,31 +87,57 @@ class TestInteractiveInfisical(unittest.TestCase):
 
     def test_fixed_provenance_and_platform_custody(self):
         for platform in ("darwin", "linux"):
-            with self.subTest(platform=platform), mock.patch.object(sys, "platform", platform), mock.patch.dict(
-                os.environ, {"HOME": "/tmp/ambient", "FLEET_SECRETS_API": "https://override.invalid",
-                             "INFISICAL_READ_PATHS": "/other"}, clear=True,
+            with (
+                self.subTest(platform=platform),
+                mock.patch.object(sys, "platform", platform),
+                mock.patch.dict(
+                    os.environ,
+                    {
+                        "HOME": "/tmp/ambient",
+                        "FLEET_SECRETS_API": "https://override.invalid",
+                        "INFISICAL_READ_PATHS": "/other",
+                    },
+                    clear=True,
+                ),
             ):
                 self.assertEqual(git.interactive_infisical_bearer(None), (self.seat_bearer, "ECHO"))
                 self.client.token_from_store.assert_called_with(
-                    "fleet-tools-interactive-echo", {"HOME": "/home/fixed"},
-                    home=Path("/home/fixed"), bounded_keychain=(platform == "darwin"),
+                    "fleet-tools-interactive-echo",
+                    {"HOME": "/home/fixed"},
+                    home=Path("/home/fixed"),
+                    bounded_keychain=(platform == "darwin"),
                 )
                 self.client.bounded_fetch_project.assert_called_with(
-                    "00000000-0000-0000-0000-000000000001", "/fleet-tools-interactive/echo", {},
-                    token="dummy-bootstrap", names=("SIMPLE_TOOLS_BEARER",), timeout=10.0,
-                    strict_records=True, max_output_bytes=4096, require_finite_expiry=True,
+                    "00000000-0000-0000-0000-000000000001",
+                    "/fleet-tools-interactive/echo",
+                    {},
+                    token="dummy-bootstrap",
+                    names=("SIMPLE_TOOLS_BEARER",),
+                    timeout=10.0,
+                    strict_records=True,
+                    max_output_bytes=4096,
+                    require_finite_expiry=True,
                 )
 
     def test_nonterminal_and_wrong_declaration_fail_before_provider(self):
-        with mock.patch.object(git, "_prompt_terminal_available", return_value=False), self.assertRaises(SystemExit):
+        with (
+            mock.patch.object(git, "_prompt_terminal_available", return_value=False),
+            self.assertRaises(SystemExit),
+        ):
             git.interactive_infisical_bearer(None)
         with self.assertRaises(SystemExit):
             git.interactive_infisical_bearer("WISE")
         self.client.token_from_store.assert_not_called()
 
     def test_wrong_secret_and_failure_do_not_print_or_fall_back(self):
-        with mock.patch.object(git, "remote_bearer") as legacy, mock.patch.object(git, "remote_call") as remote:
-            for value, error in (("sbt_wise_" + "x" * 43, None), (None, ValueError("hidden-provider-detail"))):
+        with (
+            mock.patch.object(git, "remote_bearer") as legacy,
+            mock.patch.object(git, "remote_call") as remote,
+        ):
+            for value, error in (
+                ("sbt_wise_" + "x" * 43, None),
+                (None, ValueError("hidden-provider-detail")),
+            ):
                 self.client.bounded_fetch_project.return_value = {"SIMPLE_TOOLS_BEARER": value}
                 self.client.bounded_fetch_project.side_effect = error
                 output = io.StringIO()
@@ -118,9 +150,11 @@ class TestInteractiveInfisical(unittest.TestCase):
 
     def test_inherited_bearer_is_refused_before_provider_and_never_printed(self):
         output = io.StringIO()
-        with mock.patch.dict(os.environ, {"SIMPLE_TOOLS_BEARER": "dummy-inherited-fixture"}), (
-            contextlib.redirect_stderr(output)
-        ), self.assertRaises(SystemExit):
+        with (
+            mock.patch.dict(os.environ, {"SIMPLE_TOOLS_BEARER": "dummy-inherited-fixture"}),
+            contextlib.redirect_stderr(output),
+            self.assertRaises(SystemExit),
+        ):
             git.interactive_infisical_bearer(None)
         self.assertNotIn("dummy-inherited-fixture", output.getvalue())
         self.client.token_from_store.assert_not_called()
@@ -132,9 +166,11 @@ class TestInteractiveInfisical(unittest.TestCase):
         self.client.bounded_fetch_project.assert_not_called()
 
     def test_server_identity_mismatch_stops_after_sole_identity_read(self):
-        with mock.patch.object(git, "remote_call") as remote, mock.patch.object(
-            git, "establish_principal", return_value="WISE"
-        ), self.assertRaises(SystemExit):
+        with (
+            mock.patch.object(git, "remote_call") as remote,
+            mock.patch.object(git, "establish_principal", return_value="WISE"),
+            self.assertRaises(SystemExit),
+        ):
             git.main(["--interactive-infisical", "whoami"])
         self.assertEqual(remote.call_count, 1)
         self.assertEqual(remote.call_args.args[0], git.IDENTITIES_TOOL)

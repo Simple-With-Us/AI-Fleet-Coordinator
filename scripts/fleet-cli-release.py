@@ -779,7 +779,9 @@ for key in ("AGENT_LAUNCH_SEAT", "AGENT_SEAT"):
         if script == "scripts/simple-git":
             # This global option precedes the subcommand; do not run a helper
             # that can load the very local bearer this mode must never use.
-            helper = "if sys.argv[1:2] != ['--interactive-infisical']:\n    import runpy\n    " + call
+            helper = (
+                "if sys.argv[1:2] != ['--interactive-infisical']:\n    import runpy\n    " + call
+            )
         else:
             helper = "import runpy\n" + call
     return (
