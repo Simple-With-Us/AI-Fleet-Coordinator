@@ -342,13 +342,9 @@ class AdminScopeReadTests(unittest.TestCase):
         self.assertNotIn("note", out["events"][0])
 
     def test_org_installation_audit_projects_binding_when_unfiltered(self):
-        out, _ = self.run_action(
-            "wf_org_installation_audit", {}, [], [], [], [self.AUDIT_BOUND]
-        )
+        out, _ = self.run_action("wf_org_installation_audit", {}, [], [], [], [self.AUDIT_BOUND])
         self.assertEqual(out["events"][0]["installation_id"], 183854416)
-        out, _ = self.run_action(
-            "wf_org_installation_audit", {}, [], [], [], [self.AUDIT_ADDED]
-        )
+        out, _ = self.run_action("wf_org_installation_audit", {}, [], [], [], [self.AUDIT_ADDED])
         self.assertNotIn("installation_id", out["events"][0])
 
     def test_org_installation_audit_filtered_read_refuses_unbound_events(self):
@@ -363,24 +359,21 @@ class AdminScopeReadTests(unittest.TestCase):
             )
 
     def test_org_installation_audit_refuses_conflicting_binding(self):
-        bad = dict(
-            self.AUDIT_BOUND, installation_id=1, data={"installation_id": 2}
-        )
+        bad = dict(self.AUDIT_BOUND, installation_id=1, data={"installation_id": 2})
         with self.assertRaises(RelayGitHubError):
             self.run_action("wf_org_installation_audit", {}, [], [], [], [bad])
 
     def test_org_installation_audit_refuses_bad_installation_id(self):
         for bad in (0, -1, "183854416", True):
-            with self.subTest(bad=bad):
-                with self.assertRaises(Refused):
-                    self.run_action(
-                        "wf_org_installation_audit",
-                        {"installation_id": bad},
-                        [],
-                        [],
-                        [],
-                        [],
-                    )
+            with self.subTest(bad=bad), self.assertRaises(Refused):
+                self.run_action(
+                    "wf_org_installation_audit",
+                    {"installation_id": bad},
+                    [],
+                    [],
+                    [],
+                    [],
+                )
 
     def test_org_installation_audit_refuses_non_list_reply(self):
         with self.assertRaises(RelayGitHubError):
