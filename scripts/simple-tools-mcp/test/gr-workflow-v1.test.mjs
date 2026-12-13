@@ -1382,3 +1382,29 @@ test('file content is not scanned: a lockfile, a deno.lock and token-shaped text
   assert.equal(validWfV1Args('wf_git_tree_create',{repo,base_tree:'a'.repeat(40),files:[{path:'package-lock.json',text,mode:'100644'}]}),true);
  }
 });
+
+test('org installation audit read contract',()=>{
+ const args={repo,since:'2026-11-01',until:'2026-12-12'};
+ const event={action:'integration_installation.repositories_added',actor:'swu-echo[bot]',created_at:1765520000000};
+ const r={events:[event],complete:true};
+ assert.ok(validWfV1Args('wf_org_installation_audit',args));
+ assert.ok(validWfV1Args('wf_org_installation_audit',{repo}));
+ assert.ok(!validWfV1Args('wf_org_installation_audit',{repo,since:'yesterday'}));
+ assert.ok(!validWfV1Args('wf_org_installation_audit',{repo,window:'30d'}));
+ assert.equal(validWfV1Response('wf_org_installation_audit',r,args),true);
+ assert.equal(validWfV1Response('wf_org_installation_audit',{...r,extra:1},args),false);
+ assert.equal(validWfV1Response('wf_org_installation_audit',{events:[{...event,created_at:'now'}],complete:true},args),false);
+ assert.equal(validWfV1Response('wf_org_installation_audit',{events:[event],complete:'yes'},args),false);
+ assert.ok(WF_V1_READ_ACTIONS.includes('wf_org_installation_audit'));
+});
+
+test('org installation audit binding contract',()=>{
+ const args={repo,installation_id:183854416};
+ const bound={action:'integration_installation.repositories_removed',actor:'jay',created_at:1765530000000,installation_id:183854416};
+ const unbound={action:'integration_installation.created',actor:'jay',created_at:1763510000000};
+ assert.ok(validWfV1Args('wf_org_installation_audit',args));
+ assert.ok(!validWfV1Args('wf_org_installation_audit',{repo,installation_id:0}));
+ assert.ok(!validWfV1Args('wf_org_installation_audit',{repo,installation_id:'183854416'}));
+ assert.equal(validWfV1Response('wf_org_installation_audit',{events:[bound,unbound],complete:true},args),true);
+ assert.equal(validWfV1Response('wf_org_installation_audit',{events:[{...bound,installation_id:'x'}],complete:true},args),false);
+});

@@ -137,6 +137,7 @@ WF_V1_READ_ACTIONS = [
     "wf_repo_teams",
     "wf_deploy_keys",
     "wf_org_installations",
+    "wf_org_installation_audit",
     "wf_branch_rules",
     "wf_rulesets",
 ]

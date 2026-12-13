@@ -142,6 +142,38 @@ MAX_FILE_B64 = 4 * ((MAX_FILE_RAW + 2) // 3)
 # base64 plus 60-column line wraps and JSON, which still fits under that cap.
 MAX_REF_BLOB_RAW = 700 * 1024
 MAX_PAGE = 50
+
+# Organization audit-log reads are narrowed to GitHub App installation
+# lifecycle events only: the incident-facing question is who changed an
+# installation's repository scope and when, never a general-purpose org
+# audit feed.  Each allowlisted action is queried on its own bounded page.
+_AUDIT_INSTALLATION_ACTIONS = (
+    "integration_installation.created",
+    "integration_installation.destroyed",
+    "integration_installation.repositories_added",
+    "integration_installation.repositories_removed",
+)
+
+
+def _installation_binding(item):
+    """The exact installation an audit event binds to, or None when the
+    provider supplies no binding.  Top-level and nested `data` fields must
+    agree when both exist; an unverifiable or conflicting binding refuses the
+    read rather than letting an event be attributed to the wrong installation.
+    """
+    candidates = []
+    if "installation_id" in item:
+        candidates.append(item["installation_id"])
+    data = item.get("data")
+    if isinstance(data, dict) and "installation_id" in data:
+        candidates.append(data["installation_id"])
+    if not candidates:
+        return None
+    if any(type(c) is not int or not 0 < c <= 9007199254740991 for c in candidates):
+        raise RelayGitHubError(502, "audit event installation binding unverifiable")
+    if len(set(candidates)) != 1:
+        raise RelayGitHubError(502, "audit event installation binding conflicting")
+    return candidates[0]
 COMPARE_FILES_CAP = 300  # GitHub returns at most 300 files from the compare endpoint
 # Fixed public refusal for an unverifiable workflow-touch pre-read.  The hosted
 # front maps exactly this fixed string to a caller-visible reason, so keep it
@@ -390,6 +422,7 @@ SPECS = {
     "wf_repo_teams": ({"administration": "read"}, False),
     "wf_deploy_keys": ({"administration": "read"}, False),
     "wf_org_installations": ({"organization_administration": "read"}, False),
+    "wf_org_installation_audit": ({"organization_administration": "read"}, False),
     "wf_repo_list": ({"metadata": "read"}, False),
     "wf_pr_search": ({"pull_requests": "read"}, False),
     # Rulesets that apply to a branch, and the repository's ruleset list:  both are
@@ -755,6 +788,7 @@ _NEW_READS = frozenset(
         "wf_repo_teams",
         "wf_deploy_keys",
         "wf_org_installations",
+        "wf_org_installation_audit",
         "wf_repo_list",
         "wf_pr_search",
         "wf_branch_rules",
@@ -1009,6 +1043,17 @@ def _validate_read(action, result):
                 lambda x: fields(x, {"id": positive, "app_slug": text, "account": text}),
             ),
             "total_count": nonnegative,
+        },
+        "wf_org_installation_audit": {
+            "events": lambda v: seq(
+                v,
+                lambda x: fields(
+                    x, {"action": text, "actor": text, "created_at": positive}
+                )
+                and ("installation_id" not in x or positive(x["installation_id"])),
+                200,
+            ),
+            "complete": boolean,
         },
         "wf_repo_list": {
             "repositories": lambda v: seq(
@@ -2371,6 +2416,84 @@ class WorkflowVerbs(
         if not exhausted:
             raise Refused("organization installation list too large to filter safely")
         return {"installations": installs, "total_count": len(installs)}
+
+    def wf_org_installation_audit(self, repo, args):
+        _only(args, ("repo", "since", "until", "installation_id"))
+        owner = repo.split("/")[0]
+        target = args.get("installation_id")
+        if target is not None and (
+            type(target) is not int or not 0 < target <= 9007199254740991
+        ):
+            raise Refused("installation_id must be a positive integer")
+        since = args.get("since")
+        until = args.get("until")
+        for value in (since, until):
+            if value is not None:
+                if not isinstance(value, str) or not re.fullmatch(
+                    r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value
+                ):
+                    raise Refused("audit window dates must be YYYY-MM-DD")
+                try:
+                    datetime.strptime(value, "%Y-%m-%d")
+                except ValueError:
+                    raise Refused("audit window dates must be real calendar dates") from None
+        if since and until:
+            if since > until:
+                raise Refused("audit window since must not be later than until")
+            window = f" created:{since}..{until}"
+        elif since:
+            window = f" created:>={since}"
+        elif until:
+            window = f" created:<={until}"
+        else:
+            window = ""
+        events = []
+        complete = True
+        for action in _AUDIT_INSTALLATION_ACTIONS:
+            phrase = f"action:{action}{window}"
+            data = self._get(
+                f"/orgs/{owner}/audit-log?per_page={MAX_PAGE}&phrase={quote(phrase, safe='')}"
+            )
+            if not isinstance(data, list) or len(data) > MAX_PAGE:
+                raise RelayGitHubError(502, "organization audit log unverifiable")
+            if len(data) == MAX_PAGE:
+                # A full page can hide more matching events; the audit log's
+                # Link-header cursor is not exposed by this client, so the
+                # caller must treat a full page as an incomplete window.
+                complete = False
+            for item in data:
+                if (
+                    not isinstance(item, dict)
+                    or item.get("action") not in _AUDIT_INSTALLATION_ACTIONS
+                    or not isinstance(item.get("actor"), str)
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}(?:\[bot\])?", item["actor"])
+                    or type(item.get("created_at")) is not int
+                    or not 0 < item["created_at"] <= 9007199254740991
+                    or ("org" in item and item["org"] != owner)
+                ):
+                    raise RelayGitHubError(502, "organization audit event unverifiable")
+                bound = _installation_binding(item)
+                if target is not None:
+                    if bound is None:
+                        # A filtered read that cannot bind an event to its
+                        # installation must not pretend the absence of matches.
+                        raise RelayGitHubError(
+                            502,
+                            "audit event installation binding unavailable; "
+                            "filtered read unverifiable",
+                        )
+                    if bound != target:
+                        continue
+                event = {
+                    "action": item["action"],
+                    "actor": item["actor"],
+                    "created_at": item["created_at"],
+                }
+                if bound is not None:
+                    event["installation_id"] = bound
+                events.append(event)
+        events.sort(key=lambda event: event["created_at"], reverse=True)
+        return {"events": events, "complete": complete}
 
     def _search_scope(self, owner):
         # Scope an org-wide search to the seat's own allowlist: an Org/* pattern
