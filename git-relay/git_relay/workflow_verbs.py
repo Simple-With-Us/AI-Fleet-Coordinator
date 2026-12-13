@@ -416,6 +416,7 @@ SPECS = {
     "wf_branch_get": ({"contents": "read"}, False),
     "wf_repo_get": ({"metadata": "read"}, False),
     "wf_installation_metadata": ({"metadata": "read"}, False),
+    "wf_installation_repository_selection": ({"metadata": "read"}, False),
     "wf_repo_hooks": ({"repository_hooks": "read"}, False),
     "wf_collaborator_permission": ({"metadata": "read"}, False),
     "wf_repo_collaborators": ({"metadata": "read"}, False),
@@ -5960,6 +5961,12 @@ class WorkflowVerbs(
         # authenticated seat's minter, never this installation-token handle.
         self._get("/installation-metadata-shape-only")
         raise Refused("installation metadata requires authenticated dispatcher")
+
+    def wf_installation_repository_selection(self, repo, args):
+        _only(args, ("repo",))
+        # Runtime dispatch uses the own-App metadata custodian, not this handle.
+        self._get("/installation-selection-shape-only")
+        raise Refused("installation selection requires authenticated dispatcher")
 
     def _repo_settings_bearer(self, repo):
         """Bearer for wf_repo_get that lets GitHub show the merge settings.

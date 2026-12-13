@@ -578,6 +578,13 @@ class AppTokenMinter:
 
     def installation_metadata(self, slug: str, repo: str) -> dict:
         """Own-App accepted installation metadata only. No access token is minted."""
+        return self._installation_metadata(slug, repo, include_selection=False)
+
+    def installation_repository_selection(self, slug: str, repo: str) -> dict:
+        """Read one own-App selection mode without enumerating repositories."""
+        return self._installation_metadata(slug, repo, include_selection=True)
+
+    def _installation_metadata(self, slug: str, repo: str, *, include_selection: bool) -> dict:
         if not re.fullmatch(r"swu-[a-z0-9-]{1,90}", slug) or not re.fullmatch(
             r"(?!.*\.\.)[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repo
         ):
@@ -631,6 +638,16 @@ class AppTokenMinter:
                 )
             ):
                 raise AppTokenError("installation metadata unverifiable")
+            if include_selection:
+                mode = install.get("repository_selection")
+                return {"selection": {
+                    "app_slug": slug,
+                    "installation_id": iid,
+                    "account": {"id": account["id"], "login": account["login"]},
+                    "mode": mode if isinstance(mode, str) and mode in ("all", "selected") else "unavailable",
+                    "repository_visibility": "not_enumerated",
+                    "suspended": suspended is not None,
+                }}
             return {
                 "installation": {
                     "app_slug": slug,
