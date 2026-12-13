@@ -336,6 +336,18 @@ class StubClient:
     def __init__(self):
         self.calls = []
 
+    def _call(
+        self,
+        method,
+        path,
+        payload=None,
+        bearer=None,
+        expected_status=None,
+        allow_empty_object=False,
+    ):
+        # Private-comment visibility pre-read: fixtures are public repos.
+        return {"private": False}
+
     def open_pr(self, repo, base, head, title, body):
         self.calls.append(("open_pr", repo, base, head, title, body))
         return {"number": 1, "url": "https://x/pr/1"}

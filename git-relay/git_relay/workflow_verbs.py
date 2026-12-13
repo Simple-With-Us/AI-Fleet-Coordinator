@@ -174,6 +174,8 @@ def _installation_binding(item):
     if len(set(candidates)) != 1:
         raise RelayGitHubError(502, "audit event installation binding conflicting")
     return candidates[0]
+
+
 COMPARE_FILES_CAP = 300  # GitHub returns at most 300 files from the compare endpoint
 # Fixed public refusal for an unverifiable workflow-touch pre-read.  The hosted
 # front maps exactly this fixed string to a caller-visible reason, so keep it
@@ -1047,10 +1049,10 @@ def _validate_read(action, result):
         "wf_org_installation_audit": {
             "events": lambda v: seq(
                 v,
-                lambda x: fields(
-                    x, {"action": text, "actor": text, "created_at": positive}
-                )
-                and ("installation_id" not in x or positive(x["installation_id"])),
+                lambda x: (
+                    fields(x, {"action": text, "actor": text, "created_at": positive})
+                    and ("installation_id" not in x or positive(x["installation_id"]))
+                ),
                 200,
             ),
             "complete": boolean,
@@ -2421,9 +2423,7 @@ class WorkflowVerbs(
         _only(args, ("repo", "since", "until", "installation_id"))
         owner = repo.split("/")[0]
         target = args.get("installation_id")
-        if target is not None and (
-            type(target) is not int or not 0 < target <= 9007199254740991
-        ):
+        if target is not None and (type(target) is not int or not 0 < target <= 9007199254740991):
             raise Refused("installation_id must be a positive integer")
         since = args.get("since")
         until = args.get("until")
@@ -2795,13 +2795,14 @@ class WorkflowVerbs(
             raise WriteOutcomeUnknown("issue write outcome unverifiable") from exc
         return {"issue": summary}
 
-    def _issue_before_write(self, repo, number):
+    def _issue_before_write(self, repo, number, user_fallback=False):
         # Only this GET is caught.  No upstream write has been attempted here.
         # Existing held UNKNOWN rows are never cleared or reclassified.
         # Transient matches Relay.handle's classification (transport/timeout,
         # 408, 5xx):  any of them must release the key, never hold it unknown.
+        get = (lambda p: self._issues_get(repo, p)) if user_fallback else self._get
         try:
-            data = self._get(f"/repos/{repo}/issues/{number}")
+            data = get(f"/repos/{repo}/issues/{number}")
         except RelayGitHubError as exc:
             if exc.status in (0, 408) or exc.status >= 500:
                 raise PreReadUnavailable("issue pre-read unavailable; no write attempted") from None
@@ -2950,13 +2951,31 @@ class WorkflowVerbs(
         _only(args, ("repo", "number", "body"))
         number = _int(args, "number")
         body = self._issue_text(args, "body")
-        self._issue_before_write(repo, number)
-        result = self.client._call(
-            "POST",
-            f"/repos/{repo}/issues/{number}/comments",
-            {"body": body},
-            bearer=self.bearer,
-        )
+        self._issue_before_write(repo, number, user_fallback=True)
+        try:
+            result = self.client._call(
+                "POST",
+                f"/repos/{repo}/issues/{number}/comments",
+                {"body": body},
+                bearer=self.bearer,
+            )
+        except RelayGitHubError as exc:
+            if exc.status != 403:
+                raise
+            # Owner direction 2026-12-04:  a private-repo 403 posts under the
+            # owner account instead, with the seat's bracketed tag guaranteed
+            # by the same convention titles use (additive, never stripped).
+            # A generic 403 is never enough:  only a verified private
+            # visibility read gates owner-identity use.
+            if not self._private_repo_confirmed(repo):
+                raise
+            body, _tag_added = self.policy.apply_title_tag(self.seat, body)
+            result = self.client._call(
+                "POST",
+                f"/repos/{repo}/issues/{number}/comments",
+                {"body": body},
+                bearer=self._issues_bearer(),
+            )
         if (
             not isinstance(result, dict)
             or isinstance(result.get("id"), bool)
@@ -2964,6 +2983,47 @@ class WorkflowVerbs(
         ):
             raise WriteOutcomeUnknown("issue comment outcome unverifiable")
         return {"comment": {k: result.get(k) for k in ("id", "html_url")}}
+
+    # Owner direction 2026-12-04:  since ~2026-12-02 GitHub refuses App
+    # installation tokens on issues-scoped endpoints for private repositories
+    # only - public repos, every other permission class and the owner user
+    # token all still pass.  Comments on private repos go out under the owner
+    # account, keeping the seat's bracketed tag in the body.  The fallback
+    # fires only on an upstream 403, so a GitHub fix restores the App path
+    # unchanged and any other failure keeps its original classification.
+    # Omitting the bearer sends the owner token the client was built with; an
+    # empty-string bearer there still fails closed.
+    def _issues_bearer(self):
+        """Bearer for the issues fallback:  the classic-scope owner token when
+        provisioned on the client (issues_fallback_token), else None, which
+        sends the client's default owner token."""
+        return getattr(self.client, "issues_fallback_token", None)
+
+    def _private_repo_confirmed(self, repo):
+        """True only on a verified private visibility read.
+
+        Owner-identity fallback must never hinge on a generic 403:  the repo
+        visibility is read with the fallback bearer, and only an explicit
+        private=true confirms it.  A failed read or a public or malformed
+        answer is not confirmation.
+        """
+        try:
+            data = self.client._call("GET", f"/repos/{repo}", None, bearer=self._issues_bearer())
+        except RelayGitHubError:
+            return False
+        return type(data.get("private")) is bool and data["private"]
+
+    def _issues_get(self, repo, path):
+        """Issues-scoped GET, retried once under the owner token on a 403,
+        and only after the repository confirms private visibility."""
+        try:
+            return self._get(path)
+        except RelayGitHubError as exc:
+            if exc.status != 403:
+                raise
+            if not self._private_repo_confirmed(repo):
+                raise
+            return self.client._call("GET", path, None, bearer=self._issues_bearer())
 
     @staticmethod
     def _environment_name(args):
@@ -3286,7 +3346,9 @@ class WorkflowVerbs(
         limit = _page(args)
         page = _int(args, "page", 1, 1000) if "page" in args else 1
         suffix = "timeline" if timeline else "events"
-        data = self._get(f"/repos/{repo}/issues/{number}/{suffix}?per_page={limit}&page={page}")
+        data = self._issues_get(
+            repo, f"/repos/{repo}/issues/{number}/{suffix}?per_page={limit}&page={page}"
+        )
         if not isinstance(data, list):
             raise RelayGitHubError(502, "issue history page unverifiable")
         # The raw page is GitHub's (comment bodies, commit objects) and is projected down to
@@ -5891,7 +5953,7 @@ class WorkflowVerbs(
         )
         number = _int(args, "number")
         per_page = _page(args)
-        data = self._get(f"/repos/{repo}/issues/{number}/comments?per_page={per_page}")
+        data = self._issues_get(repo, f"/repos/{repo}/issues/{number}/comments?per_page={per_page}")
         return {"comments": _arr(data)[:MAX_PAGE], "complete": False}
 
     def wf_commit_get(self, repo, args):
