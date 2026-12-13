@@ -419,8 +419,7 @@ class InfisicalSource:
             raise AppTokenError(f"credential file binding required for {self._path}")
         try:
             systemd = (
-                _systemd_source_name(self._credential_file, self._path, self._environ)
-                is not None
+                _systemd_source_name(self._credential_file, self._path, self._environ) is not None
             )
             fd = (
                 _open_systemd_source(self._credential_file, self._path, self._environ)
@@ -640,14 +639,18 @@ class AppTokenMinter:
                 raise AppTokenError("installation metadata unverifiable")
             if include_selection:
                 mode = install.get("repository_selection")
-                return {"selection": {
-                    "app_slug": slug,
-                    "installation_id": iid,
-                    "account": {"id": account["id"], "login": account["login"]},
-                    "mode": mode if isinstance(mode, str) and mode in ("all", "selected") else "unavailable",
-                    "repository_visibility": "not_enumerated",
-                    "suspended": suspended is not None,
-                }}
+                return {
+                    "selection": {
+                        "app_slug": slug,
+                        "installation_id": iid,
+                        "account": {"id": account["id"], "login": account["login"]},
+                        "mode": mode
+                        if isinstance(mode, str) and mode in ("all", "selected")
+                        else "unavailable",
+                        "repository_visibility": "not_enumerated",
+                        "suspended": suspended is not None,
+                    }
+                }
             return {
                 "installation": {
                     "app_slug": slug,
@@ -832,6 +835,7 @@ class AppTokenMinter:
         granted = data.get("permissions") if isinstance(data, dict) else None
         if not isinstance(token, str) or not token:
             raise AppTokenError("minted-token response was malformed: token missing")
+
         def refuse(why: str):
             # Same audit signal as the strict mint path: a failed revoke of a
             # mis-granted token is carried on the error, reason only.
