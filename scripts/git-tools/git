@@ -3,8 +3,9 @@
 
 Every operation is remote.  The endpoints are the fixed constants below (no environment override) and the
 bearer is the CLI user's OWN credential:  it comes from SIMPLE_TOOLS_BEARER in the environment (automation)
-or one hidden interactive prompt (no echo - never an argument, history, a file or a log line here), and
-there is no direct path, no credential minting and no other credential source.  The server, never this
+or the existing interactive intake. The explicit --interactive-infisical mode instead reads one fixed seat's
+credential directly from Infisical; it never falls back to environment, a bearer file or a prompt. There is
+no direct GitHub path or credential minting.  The server, never this
 client, decides who the bearer is and what it may do.
 
 The tool surface is DISCOVERED at run time:  every list/show/call first performs tools/list on this caller's
@@ -49,6 +50,7 @@ import io
 import importlib.util
 import json
 import os
+import pwd
 from pathlib import Path
 import re
 import shutil
@@ -344,6 +346,75 @@ def _own_seat_file_bearer() -> str:
         return ""
     file_seat = (match[1] or ("gb-" + match[2])).lower()
     return raw if file_seat == stem else ""
+
+
+def _interactive_binding(home: Path, client) -> str:
+    """Read a fixed per-OS-account seat through the shared protected file reader."""
+    raw = client._protected_read(
+        str(home / ".config/fleet-cli/interactive-seat"), 21, private=True
+    )
+    seat = raw.decode("ascii").removesuffix("\n")
+    if not re.fullmatch(r"[A-Z][A-Z0-9-]{1,19}", seat):
+        raise ValueError
+    return seat
+
+
+def _scoped_client():
+    path = Path(__file__).resolve().parent.parent / "fleet_infisical.py"
+    spec = importlib.util.spec_from_file_location("_simple_git_scoped_client", path)
+    if spec is None or spec.loader is None:
+        raise ValueError
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def interactive_infisical_bearer(declared: str | None) -> tuple[str, str]:
+    """Opt-in CLI-only route. The environment cannot choose the seat, grant or endpoint."""
+    if not _prompt_terminal_available():
+        die("interactive Infisical mode requires a controlling terminal", EXIT_NO_CREDS)
+    if env(REMOTE_BEARER_ENV):
+        die("remove the inherited bearer before using interactive Infisical mode", EXIT_NO_CREDS)
+    try:
+        home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+        if not home.is_absolute() or home == Path("/") or ".." in home.parts:
+            raise ValueError
+        client = _scoped_client()
+        seat = _interactive_binding(home, client)
+    except Exception:
+        die("interactive Infisical seat binding unavailable or unsafe", EXIT_NO_CREDS)
+    if declared is not None and declared != seat:
+        die("declared seat conflicts with the installed interactive seat binding", EXIT_AUTH)
+    stem = seat.lower()
+    account = "fleet-tools-interactive-" + stem
+    try:
+        # No ambient project/provider/scope/auth overrides. The project ID is the
+        # established Fleet-OPS metadata file under the same OS account's home.
+        bindings = {"HOME": str(home)}
+        token, status = client.token_from_store(
+            account, bindings, home=home, bounded_keychain=sys.platform == "darwin"
+        )
+        if status != "ok" or not token:
+            raise ValueError
+        raw_project = client._protected_read(str(home / client.PROJECT_FILE), 4096, private=False)
+        lines = raw_project.decode("ascii").strip().splitlines()
+        if len(lines) != 1 or not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", lines[0]):
+            raise ValueError
+        key = "SIMPLE_TOOLS_BEARER"
+        values = client.bounded_fetch_project(
+            lines[0], "/fleet-tools-interactive/" + stem, {}, token=token,
+            names=(key,), timeout=10.0, strict_records=True, max_output_bytes=4096,
+            require_finite_expiry=True,
+        )
+        bearer = values[key]
+    except Exception:
+        # Faults can contain provider/credential details. Never pass them through.
+        die("interactive Infisical credential unavailable or refused", EXIT_NO_CREDS)
+    match = _SEAT_TOKEN.fullmatch(bearer) if isinstance(bearer, str) else None
+    if match is None or (match[1] or ("gb-" + match[2])) != stem:
+        die("interactive Infisical bearer does not match the installed seat", EXIT_AUTH)
+    return bearer, seat
 
 
 def remote_bearer() -> str:
@@ -4079,6 +4150,10 @@ def build_parser() -> argparse.ArgumentParser:
         "with no GitHub token on this machine.  push replays local commits through the relay's tools;  "
         "there is no git push.",
     )
+    p.add_argument(
+        "--interactive-infisical", action="store_true",
+        help="use the installed interactive seat's scoped Infisical credential, with no fallback",
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
     pl = sub.add_parser(
         "list", help="list the git tools the server advertises right now", allow_abbrev=False
@@ -4215,12 +4290,15 @@ def main(argv: list[str] | None = None) -> int:
     # all draw from it, and a request that cannot start inside it is never sent.  A push is many calls.
     overall_deadline = time.monotonic() + (PUSH_DEADLINE_S if a.cmd == "push" else OVERALL_DEADLINE_S)
     args = None
-    bearer = remote_bearer()
+    declared = declared_seat()  # refuse malformed assertions before credential access
+    if a.interactive_infisical:
+        bearer, declared = interactive_infisical_bearer(declared)
+    else:
+        bearer = remote_bearer()
     whoami_out = None
     # Exactly one identities result before ANY discovery, display or target call:  it establishes the
     # actor (the server's own principal - an undeclared caller is never anonymous and never picks the
     # identity) and a declared seat must match it.
-    declared = declared_seat()  # a broken declaration is refused before anything leaves
     whoami_out = remote_call(IDENTITIES_TOOL, {}, False, bearer, overall_deadline)
     server_seat = establish_principal(whoami_out)
     if declared is not None and declared != server_seat:

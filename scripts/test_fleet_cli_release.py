@@ -432,7 +432,8 @@ class ReleaseTests(unittest.TestCase):
         helper = str(self.home / ".config/fleet-cli/seat-remote-defaults.py")
         for name in ("simple-chat", "simple-board", "simple-git", "recall"):
             text = release.wrapper(self.home, "scripts/" + name).decode()
-            line = f"import runpy\nrunpy.run_path({helper!r}, init_globals={{'fleet_command': {name!r}}})\n"
+            indent = "    " if name == "simple-git" else ""
+            line = f"import runpy\n{indent}runpy.run_path({helper!r}, init_globals={{'fleet_command': {name!r}}})\n"
             self.assertIn(line, text, name)
             # the helper runs after the imports and before the release is resolved and the tool is exec'd
             self.assertLess(text.index("from pathlib import Path"), text.index(line), name)
@@ -457,10 +458,11 @@ class ReleaseTests(unittest.TestCase):
         # and recall:  the helper runs first, with the command name, and fails closed.  A seat declared in
         # the generating process's environment changes nothing:  the wrapper text is the same.
         helper = str(self.home / ".config/fleet-cli/seat-remote-defaults.py")
-        line = f"import runpy\nrunpy.run_path({helper!r}, init_globals={{'fleet_command': 'simple-git'}})\n"
+        line = f"import runpy\n    runpy.run_path({helper!r}, init_globals={{'fleet_command': 'simple-git'}})\n"
         with mock.patch.dict(os.environ, {"AGENT_SEAT": "KELVIN"}):
             text = release.wrapper(self.home, "scripts/simple-git").decode()
         self.assertIn(line, text)
+        self.assertIn("if sys.argv[1:2] != ['--interactive-infisical']:\n    " + line, text)
         self.assertLess(text.index("from pathlib import Path"), text.index(line))
         self.assertLess(text.index(line), text.index("release = Path("))
         self.assertEqual(text, release.wrapper(self.home, "scripts/simple-git").decode())
