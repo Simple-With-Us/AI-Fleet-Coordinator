@@ -114,7 +114,17 @@ class MatchPinnedReview(unittest.TestCase):
     def test_actual_registry_and_preserved_admissions(self):
         self.assertEqual(len(relay._REVIEWED_GENERIC_FIXTURES), 5)
         self.assertEqual(len(relay._REVIEWED_PUBLIC_INTEGRITIES), 4)
-        self.assertEqual(len(relay._REVIEWED_GENERIC_MATCHES), 11)
+        self.assertEqual(len(relay._REVIEWED_GENERIC_MATCHES), 12)
+        scope_fixture_key = (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/git-tools/test_git_remote.py",
+            "b55735a5bdbad49ba73675f07e8f236eac7b1e29317159b56019b19429f98d2e",
+        )
+        self.assertEqual(
+            relay._REVIEWED_GENERIC_MATCHES[scope_fixture_key],
+            frozenset({("assigned secret", 5023, 5049, 5030, 5049)}),
+        )
+        self.assertNotIn(scope_fixture_key, relay._REVIEWED_GENERIC_FIXTURES)
         server_key = (
             "Simple-With-Us/AI-Fleet-Coordinator",
             "git-relay/git_relay/server.py",
