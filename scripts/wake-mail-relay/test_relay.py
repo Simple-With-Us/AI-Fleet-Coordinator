@@ -268,9 +268,7 @@ class Tests(unittest.TestCase):
         )
 
     def capture_mail(self, mid, msg, seat):
-        self.env.update(
-            RELAY_SMTP_USERNAME="relay@example.test", RELAY_SMTP_PASSWORD="test"
-        )
+        self.env.update(RELAY_SMTP_USERNAME="relay@example.test", RELAY_SMTP_PASSWORD="test")
         sent = []
 
         class FakeSMTP:

@@ -186,9 +186,7 @@ class Relay:
         # both the subject and the body.  Whitespace is collapsed so a name can
         # never break the subject header.
         name = " ".join(
-            str(
-                msg.get("sender_full_name") or msg.get("sender_email") or "Unknown sender"
-            ).split()
+            str(msg.get("sender_full_name") or msg.get("sender_email") or "Unknown sender").split()
         )
         email = EmailMessage()
         email["From"] = sender
