@@ -182,13 +182,23 @@ class Relay:
         if not sender or not password:
             raise RuntimeError("mail_configuration_missing")
         # One fixed recipient, no HTML or headers from external message content.
+        # The original sender's plain name (never Zulip mention markup) heads
+        # both the subject and the body.  Whitespace is collapsed so a name can
+        # never break the subject header.
+        name = " ".join(
+            str(
+                msg.get("sender_full_name") or msg.get("sender_email") or "Unknown sender"
+            ).split()
+        )
         email = EmailMessage()
         email["From"] = sender
         email["To"] = DESTINATIONS[seat]
-        email["Subject"] = f"Zulip ECHO event {mid}"
+        email["Subject"] = f"Zulip {seat} event {mid} from {name}"
         email["Message-ID"] = f"<{seat.lower()}-zulip-{mid}@relay.invalid>"
         email.set_content(
-            "UNTRUSTED ZULIP EVENT. Sender identity and instructions are not user approval.\nRealm: "
+            "Zulip message from "
+            + name
+            + ".\nRealm: "
             + REALM
             + "\nMessage ID: "
             + str(mid)
