@@ -224,6 +224,26 @@ class TestErrorDiagnostics(unittest.TestCase):
         ]:
             self.assertEqual(safe_error_diagnostics(message=message), {"category": "unknown"})
 
+    def test_run_approve_refusals_classify_as_run_not_approvable(self):
+        # The workflow-run approve endpoint's 403 family:  the run is not in a
+        # state this call can approve, or this actor may not approve it.  These
+        # classified as "unknown" before, hiding an unapprovable run behind an
+        # unrecognized failure.
+        for message in [
+            "This workflow run is not waiting for approval",
+            "This workflow run cannot be approved and run through the API",
+            "This workflow run cannot be approved or run",
+        ]:
+            self.assertEqual(
+                safe_error_diagnostics(message=message), {"category": "run_not_approvable"}
+            )
+        # Near misses stay unknown:  the mapping is exact, never a reflection.
+        for message in [
+            "This workflow run is not waiting for approval.",
+            "This workflow run cannot be approved or run: secret",
+        ]:
+            self.assertEqual(safe_error_diagnostics(message=message), {"category": "unknown"})
+
     def test_hostile_alternatives_do_not_reach_response_or_audit(self):
         client = fixtures.TestGithubErrorSplit.ErrClient(403)
         client._err = RelayGitHubError(
