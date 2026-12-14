@@ -15,7 +15,8 @@ def notification(head, turn_id):
         "[ZC wake turn]  You were tagged in Zulip 1 times (turn " + turn_id + ").  "
         "The message text is not quoted here on purpose.  Read each message in Zulip "
         "before you act on it, one at a time:  zulip_get_message with its message_id, "
-        "at the default length first and with full: true only when you need the rest.  "
+        "at the default length first, and with full: true to consume all of it when you "
+        "need the rest.  "
         "Answer each in its own thread under your seat's rules.\n"
         "- wake id " + head.wake_id + ":  message_id " + str(head.message_id) + "."
     )

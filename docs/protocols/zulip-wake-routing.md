@@ -6,10 +6,10 @@ simply does not exist for single-threaded platforms;  delivery and wake on every
 platform using whatever it needs to do that;  the Operator never DMs anyone, never posts in
 a thread, and never asks a clarifying question (owner, Nov 10: "forget the operator asking
 clarification since overcomplicates for minimal benefit" — there is no clarification step
-and no destination for one, Side-Chats included);  and when the deterministic rules cannot
-decide, the wake still goes to the most recent live chat, whose delivered prompt says how
-the wake was linked and, for recency, that the router is not sure.  Nobody is ever asked to
-clarify and an ambiguous wake is never held.
+and no destination for one, Side-Chats included).  The recency fallback is gone (owner, Dec 10,
+2026:  "Keep unmatched wakes in a held queue until someone assigns them"):  when the
+deterministic rules cannot decide, the wake waits, named `held-for-review`, for someone to
+route it, and it is never delivered to a default inbox.  Nobody is ever asked to clarify.
 ## The Chain
 
     a message tags a seat (any channel;  a direct mention in a presence topic still
@@ -43,21 +43,30 @@ clarify and an ambiguous wake is never held.
               is excluded and never searched — only addressees after the arrow in a
               header are searched as addresses, and quoted or nested untrusted text
               addresses nobody)
-           3. else a Linear issue id from the wake's topic or excerpt, matched against a
+           3. else the chat a person assigned this wake to, when that assignment is
+              live (AFC-988:  a person posts in the topic and names a chat;  the
+              assignment is remembered on the wake, ahead of the topic's own chat)
+           4. else the chat this topic is bound to, when it is still live (AFC-988:  one
+              work chat per topic, and a follow-up in that topic follows the same chat;  the
+              binding is the router's own record, in its own state, and a chat that is gone
+              releases the topic, which binds again on the next wake)
+           5. else a Linear issue id from the wake's topic or excerpt, matched against a
               chat's registry `issues` (newest `seen_at` first;  a record with no
               `issues` falls back to its title)
-           4. else the topic's words in a chat's title
-           5. else recency:  the registry's history ranks live registrations across hosts
-           (a sub-agent session is never picked, and neither is the sending chat, by its
-           header's session fragment or, on a wake one chat of the seat sent to another,
-           by the sending chat's letter, which the listener sends in the wake's
-           `sender_letter` field and the router never reads from the post's text;  such a
-           wake goes by step 1 alone, and when no chat that can take it holds the letter
-           it names it waits and then ends dead (`own-seat-letter-not-live`), never
-           falling through to steps 2-5;
-           a tie within a step goes to the most
-           recent of the tied chats;  the optional decider below may choose before
-           recency is applied)
+           6. else the topic's words in a chat's title
+           7. else the optional decider, which may choose before the wake is held
+           8. else the wake is unmatched:  it waits, named `held-for-review`, for someone
+              to route it (owner, Dec 10, 2026), and it is never delivered to a default inbox.
+              The registry's history ranks the live registrations across hosts, and a
+              sub-agent session is never picked, and neither is the sending chat, by its
+              header's session fragment or, on a wake one chat of the seat sent to another,
+              by the sending chat's letter, which the listener sends in the wake's
+              `sender_letter` field and the router never reads from the post's text;  such a
+              wake goes by step 1 alone, and when no chat that can take it holds the letter
+              it names it waits and then ends dead (`own-seat-letter-not-live`), never
+              falling through to steps 2-8;
+              a tie within a step goes to the most
+              recent of the tied chats)
       -> the picked chat is DELIVERED TO AND WOKEN - on every path, the deterministic one
          included ("why would I want to route things and not deliver them").  Each platform
          uses whatever it needs to wake its chat (for ZCode, a headless resume of the picked
@@ -105,9 +114,10 @@ These never address a chat:  a silent mention in the body (`@_**Claude** AA`, th
   letter_other_seat, picked, picked_letter, picked_generation, session_id, host,
   thread_link, reason, candidates, link_note, delivered, route, ack, code, note,
   attempts, replayed, channel, topic, zulip_link}` — where `picked` is one of
-  letter | reply | session-id | linear-issue | topic-match | consultant |
-  most-recent | "" and `reason` distinguishes the tie and decider cases
-  (linear-issue-tie, topic-tie, consultant-pick, sole-live-chat, most-recent);
+  letter | reply | session-id | linear-issue | topic-match | topic-bound | assigned |
+  consultant | "" and `reason` distinguishes the tie, binding, assignment and
+  decider cases (linear-issue-tie, topic-tie, topic-bound, assigned, consultant-pick,
+  held-for-review);
   `status` covers the dead-receipt outcomes such as `target-released` — the letter
   moved to another chat at that generation before the spawn, nothing has run, the
   wake is not delivered — with `delivered` false on every such row and `attempts`
@@ -125,14 +135,37 @@ These never address a chat:  a silent mention in the body (`@_**Claude** AA`, th
   `unknown`, and classification never activates a retry by itself.
 - Dedupe:  one receipt per wake id, under a lock;  a repeated id answers the record.
 - Delivery reserve (decided for AFC-655, recorded by AFC-836):  the server router keeps the durable reserve and the in-flight mark, and a wake is delivered at most once after that mark.  The Mac last mile holds no cursor and no dedupe state of its own: it delivers what the router hands it and answers with the wake's own receipt, so a retry is answered from the server's record, never re-decided on the Mac.
-- Determinism first:  the rules above, in order.  ONE headless decider for every platform
+- One work chat per topic (AFC-988;  owner, Dec 10, 2026:  "Each topic gets exactly one
+  dedicated work chat; follow-ups reuse the same chat"):  the router keeps the chat each topic
+  is bound to, in its own state, and a follow-up wake in that topic goes to that chat while it
+  is live.  The binding is the seat's own router's:  the server's wake service runs one router
+  per seat, and that router keeps the bindings, so the rule holds for the wakes that router
+  routes.  The FIRST chat that serves a topic is that topic's chat, and it stays:  an addressed
+  pick is still delivered to the chat it names, but it does not move the topic's chat.  A pick the
+  router inferred (a Linear issue, the topic's words) and an addressed one both claim the
+  topic;  the decider does not, because it says it is not sure.  A chat that is gone releases
+  the topic, which binds again on the next wake.
+- An unmatched wake is held (AFC-988;  owner, Dec 10, 2026:  "Keep unmatched wakes in a held
+  queue until someone assigns them"):  when no rule and no decider picks a chat, the wake is
+  never delivered to a default inbox but waits, named `held-for-review`, in the router's own
+  pending queue.  It spends none of the wake's attempts and its age is paused, so it waits
+  until a person routes it, a topic binding names its chat, or the router stops.  The wake's own
+  answer carries the code, and `GET /pending/<SEAT>` counts the held ones under `held`.
+- How a person assigns a held wake (AFC-988):  by posting in that topic and naming a chat.
+  The addressed post is delivered to the chat it names as usual, and the assignment is
+  remembered ON THE WAKE, in its own pending file, so the wake goes to that chat ahead of the
+  topic's own chat.  A topic that gains a chat releases the wakes it holds, because they are
+  that topic's work.  A second post naming the same chat says nothing new:  the wait is not
+  restarted, so two posts cannot keep a waiting wake waiting.  A test wake answers what would
+  happen and writes nothing:  it binds no topic and restarts no wait.
+- Determinism first:  the rules above, in order.
   (the Operator's preset, via OpenRouter - the owner's words:  not "a bunch of different
   headless models on a per platform basis"), optional and off by default, consulted only
-  when the deterministic rules cannot decide and before recency is applied.  It DECIDES -
-  its output is a pick (a session id) and nothing else.  Since the owner's Nov 10 ruling it
-  never asks anything and the Operator never relays a question:  when neither the rules nor
-  the decider can pick, recency does, and the delivered link note says the router is not
-  sure.  It never answers;  the woken chat answers.
+  when the deterministic rules cannot decide and before the wake is held.  It DECIDES -
+  its output is a pick (a session id) and nothing else.  It never asks anything and the
+  Operator never relays a question:  when neither the rules nor the decider can pick, the
+  wake waits for someone to route it (owner, Dec 10, 2026) instead of going to a default
+  inbox.  It never answers;  the woken chat answers.
 - No secrets in the router's answer, none in its logs;  the signing key never leaves it.
 - Review alerts with no Zulip message (AFC-976):  the review service's own credential scope (`REVIEW_ALERT_SCOPE`) may send `message_id` 0 with `alert_kind` (one of `REVIEW_ALERT_KINDS`), `alert_head` (a 40-hex commit, optional) and `alert_older_head` (true when that head is older than the pull request's current one, optional), on a `require_session`/`require_letter`/`require_generation`/`require_pr` wake in the reserved `ra-` id namespace.  Message 0 without a valid kind is refused with 400 before anything is kept, and any other scope's alert fields are ignored.  The router writes the prompt itself (`direct_text`):  fixed sentences, the kind's fixed words and action, the validated head and the wake id, with the link built from the pull request;  the producer's topic never reaches it.  Every last mile sends that text in place of its Zulip pointer.  The alert fields go on the wire and into the queue only when set (`stored_wake`, `WIRE_IF_SET_FIELDS`), so an ordinary wake keeps its old shape, and each receiver keeps them only when the wire's `credential_scope` is the review scope (`wire_alert_fields`).  An older Mac receiver refuses a wake carrying them, so the receivers are updated before the review service sends any (see `scripts/review_alerts/README.md`).
 
@@ -151,8 +184,9 @@ message.
   Code is the only platform that declares turns today.
 - Exact addresses only:  a wake rides only when its pick is a letter, a reply or a session id,
   with the router's own note for it, for the same session, letter, generation and host as the
-  head.  A pick the router is not sure of (`sole-live-chat`, `most-recent`, `consultant-pick`)
-  and any it inferred (a Linear issue, a topic, a tie) is delivered alone, as before, and a turn
+  head.  A pick the router is not sure of (`consultant-pick`) and any it inferred (a Linear
+  issue, a topic, a topic binding, an assignment, a tie) is delivered alone, as before,
+  and a turn
   never makes it certain.  The pick is the router's own, made on the addressing without the
   sender's own quoted tags, so a sender quoting itself never makes a wake ride.
 - Order:  the run is contiguous.  The walk from the head stops at the first wake of that chat
@@ -197,7 +231,8 @@ message.
   text, pointer-only:  ids and the router's own notes, never a topic, a sender or the message).
   Over the ssh route the whole request stays 1 KiB under the Mac's 16 KiB stdin limit, or the
   head goes alone.  The woken chat reads each message with `zulip_get_message`, at the default
-  length first and in full only when it needs the rest, so a turn asks it to read at most 8
+  length first, and with full: true to consume all of it when it needs the rest, so a turn
+  asks it to read at most 8
   messages, each at most twice.  Whatever does not fit waits, untouched, for the next turn.
 
 ### Waiting, Ceilings And Re-Picks (AFC-977)
@@ -245,7 +280,8 @@ message.
   restart in an Infisical outage never closes a wake by a limit nobody has read.  A wake found in
   flight still ends `interrupted-during-delivery`.
 - The queue:  `GET /pending/<SEAT>`, with the routine bearer, answers `pending`,
-  `oldest_pending_seconds` (rounded up to five minutes) and `stuck` (how many have waited an hour
+  `oldest_pending_seconds` (rounded up to five minutes), `stuck` (how many have waited an hour
+  or more) and `held` (how many are waiting for a person to route them).
   or more).  The keyless `/health/<SEAT>` does not carry them, since the age of a pending wake
   says when the seat was woken.
 - Ineligible targets:  each platform module may declare `TARGET_INELIGIBLE`, the subset of its

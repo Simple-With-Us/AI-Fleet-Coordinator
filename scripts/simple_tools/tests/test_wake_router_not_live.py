@@ -16,10 +16,14 @@ class NotLiveNeverRan(Base):
     def test_a_not_live_answer_settles_delivered_false(self) -> None:
         self.assertNotIn("not-live", WR.NEVER_RAN)
         self.registry.rows = [row(SID_A, "AA", "Only chat")]
+        self.registry.letters = {"AA": row(SID_A, "AA", "Only chat")}
         self.results = [WR.Delivery("refused", code="not-live")]
         router = self.router()
         router.never_ran = WR.NEVER_RAN | frozenset(("not-live",))
         wake_id = "w-not-live"
-        router.accept(self.wake(wake_id))
+        # Addressed to the chat, as SeatNeverRan's own-code test addresses its wake:  an
+        # unaddressed wake that matches nothing is held for review under AFC-988 and never
+        # reaches the delivery this test exercises.
+        router.accept(self.wake(wake_id, letter="AA"))
         self.drain(router)
         self.assertIs(self.done(wake_id)["delivered"], False)
