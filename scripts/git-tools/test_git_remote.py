@@ -2690,8 +2690,7 @@ PUBLISH_TOOLS = [
             "type": "object",
             "properties": {
                 "repo": {"type": "string"},
-                "sha": {"type": "string"},
-                "recursive": {"type": "boolean"},
+                "ref": {"type": "string"},
                 "identity": {"type": "string"},
             },
         },
@@ -2711,7 +2710,7 @@ def _ok_result(structured):
     }
 
 
-def _publish_setup(testcase, tree_entries, include_tree_tool=True):
+def _publish_setup(testcase, tree_entries, include_tree_tool=True, truncated=False):
     """A publish rerun whose outcome store already records branch + batch 1 as ok.  Returns (transport, out, err, code)."""
     tmp = tempfile.TemporaryDirectory()
     testcase.addCleanup(tmp.cleanup)
@@ -2732,7 +2731,9 @@ def _publish_setup(testcase, tree_entries, include_tree_tool=True):
         seat="CODEX",
         call_results={
             "gr_wf_branch_get": _ok_result({"branch": {"commit": {"sha": PUBLISH_HEAD}}}),
-            "gr_wf_tree": _ok_result({"tree": tree_entries}),
+            "gr_wf_tree": _ok_result(
+                {"sha": "3" * 40, "truncated": truncated, "entries": tree_entries}
+            ),
             "gr_wf_files_put": _ok_result({"commit": PUBLISH_COMMIT}),
         },
     )
@@ -2777,6 +2778,15 @@ class TestPublishRerunTrustsLiveTree(unittest.TestCase):
 
     def test_ledger_ok_trusted_when_live_tree_unreadable(self):
         transport, out, err, code = _publish_setup(self, tree_entries=[], include_tree_tool=False)
+        self.assertEqual(code, 0, err)
+        puts = [args for name, args in transport.calls if name == "gr_wf_files_put"]
+        self.assertEqual(puts, [], transport.calls)
+        self.assertIn("already committed by an earlier run", out)
+
+    def test_ledger_ok_trusted_when_live_tree_truncated(self):
+        # A truncated tree answer cannot prove the batch's file absent:  the read is
+        # unverified, so the ledger record stands and nothing is recommitted.
+        transport, out, err, code = _publish_setup(self, tree_entries=[], truncated=True)
         self.assertEqual(code, 0, err)
         puts = [args for name, args in transport.calls if name == "gr_wf_files_put"]
         self.assertEqual(puts, [], transport.calls)
