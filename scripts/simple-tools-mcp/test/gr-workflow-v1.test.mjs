@@ -35,8 +35,25 @@ const onlyOf=name=>{
   }
   return null;
 };
-test('names equal the relay SPECS',()=>{
-  const rel=specs.slice().sort();
+// AFC-584 stage 1: this one metadata read lives on the Relay before the
+// hosted catalog exposes it. Remove the exception in the catalog PR after
+// verifying the deployed backend. This is not a general parity exemption.
+const backendOnlySelection='wf_installation_repository_selection';
+test('staged repository-selection read is present on Relay but not advertised or callable through the Worker',async()=>{
+  assert.equal(specs.filter(a=>a===backendOnlySelection).length,1);
+  assert.match(py,/^    "wf_installation_repository_selection": \(\{"metadata": "read"\}, False\),$/m);
+  assert.ok(!WF_V1_ACTIONS.includes(backendOnlySelection));
+  assert.ok(!WF_V1_TOOLS.some(t=>t.name==='gr_'+backendOnlySelection));
+  assert.ok(!HOSTED_READ_TOOLS.has('gr_'+backendOnlySelection));
+  assert.ok(!HOSTED_WRITE_TOOLS.has('gr_'+backendOnlySelection));
+  assert.ok(!validWfV1Args(backendOnlySelection,{repo}));
+  let relayCalls=0;
+  await assert.rejects(harness(async()=>{relayCalls++; throw new Error('unexpected Relay call');})
+    .call('gr_'+backendOnlySelection,{repo}),/unknown tool/);
+  assert.equal(relayCalls,0);
+});
+test('names equal the relay SPECS except the explicitly staged backend read',()=>{
+  const rel=specs.filter(a=>a!==backendOnlySelection).sort();
   assert.deepEqual([...WF_V1_ACTIONS].sort(),rel);
   assert.equal(WF_V1_TOOLS.length,rel.length-1);
   assert.ok(!WF_V1_TOOLS.some(t=>t.name==="gr_wf_pr_create"));
