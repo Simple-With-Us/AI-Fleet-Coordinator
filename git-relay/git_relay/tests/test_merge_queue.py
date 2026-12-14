@@ -68,6 +68,26 @@ class Queue(unittest.TestCase):
                 )
             self.assertEqual(len(c.calls), 3)
 
+    def test_typed_refusal_carries_the_graphql_code_on_the_refusal(self):
+        # The definite-refusal path used to discard the typed GraphQL error the
+        # relay had already recorded, so the caller learned only that GitHub
+        # declined.  The refusal now carries the fixed graphql_* code.
+        for action, kind, code in [
+            ("wf_merge_queue_enqueue", "UNPROCESSABLE", "graphql_unprocessable"),
+            ("wf_merge_queue_enqueue", "FORBIDDEN", "graphql_forbidden"),
+            ("wf_merge_queue_dequeue", "NOT_FOUND", "graphql_not_found"),
+        ]:
+            c = Client(
+                {"node_id": "PR1", "head": {"sha": SHA}, "state": "open"},
+                self._typed(kind),
+                self._readback(None),
+            )
+            with self.assertRaises(Refused) as ctx:
+                self.handle(c, action).run(
+                    action, {"repo": REPO, "number": 1, "expected_sha": SHA}
+                )
+            self.assertEqual(ctx.exception.code, code)
+
     def test_typed_refusal_with_entry_present_is_success(self):
         entry = {
             "id": "MQ1",
