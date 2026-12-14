@@ -1286,13 +1286,26 @@ _HOOK_SECRET_HOSTS = (
 )
 _HOOK_TOKEN_SEGMENT = re.compile(r"[A-Za-z0-9_~.-]{20,}")
 
-# The merge settings wf_repo_get copies from its settings-read response, and nothing else.
+# The merge settings wf_repo_get copies from its settings-read response, and nothing
+# else.  The first tuple is the boolean settings;  the second is the merge-commit
+# title/message formats, which GitHub reports as strings.  Together they are the
+# full merge-settings surface of GET /repos/{repo} (the same fields wf_repo_update
+# can set and wf_repo_settings projects):  a caller reading a repository through
+# wf_repo_get sees how it merges without a second settings call.
 _REPO_MERGE_SETTINGS = (
     "allow_merge_commit",
     "allow_squash_merge",
     "allow_rebase_merge",
     "allow_auto_merge",
     "delete_branch_on_merge",
+    "allow_update_branch",
+    "web_commit_signoff_required",
+)
+_REPO_MERGE_SETTING_ENUMS = (
+    "merge_commit_title",
+    "merge_commit_message",
+    "squash_merge_commit_title",
+    "squash_merge_commit_message",
 )
 
 
@@ -6049,8 +6062,10 @@ class WorkflowVerbs(
     def _repo_settings_bearer(self, repo):
         """Bearer for wf_repo_get that lets GitHub show the merge settings.
 
-        GitHub leaves allow_merge_commit, allow_squash_merge, allow_rebase_merge,
-        allow_auto_merge and delete_branch_on_merge out of GET /repos/{repo} unless the
+        GitHub leaves the merge settings (allow_merge_commit, allow_squash_merge,
+        allow_rebase_merge, allow_auto_merge, delete_branch_on_merge,
+        allow_update_branch, web_commit_signoff_required and the merge-commit
+        title/message formats) out of GET /repos/{repo} unless the
         token can read the repository's settings (Administration read).  The least
         permission for wf_repo_get is metadata:read, so those keys were absent (callers
         saw null).  When the seat's ceiling already holds administration, mint
@@ -6074,7 +6089,7 @@ class WorkflowVerbs(
     def wf_repo_get(self, repo, args):
         _only(args, ("repo",))
         # The repository object always comes from the least-permission (metadata:read)
-        # token.  The settings-read token is used for one more read, and only the five
+        # token.  The settings-read token is used for one more read, and only the
         # merge settings are copied from it:  any other field GitHub shows only to a
         # settings reader (security_and_analysis, a filled temp_clone_token, ...) is
         # discarded with that response.
@@ -6088,6 +6103,9 @@ class WorkflowVerbs(
             if isinstance(wide, dict) and wide.get("id") == data.get("id"):
                 for key in _REPO_MERGE_SETTINGS:
                     if type(wide.get(key)) is bool:
+                        data[key] = wide[key]
+                for key in _REPO_MERGE_SETTING_ENUMS:
+                    if isinstance(wide.get(key), str):
                         data[key] = wide[key]
         # temp_clone_token is a short-lived clone credential;  it never leaves the relay.
         if data.get("temp_clone_token"):
