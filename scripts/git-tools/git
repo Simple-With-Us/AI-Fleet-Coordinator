@@ -2584,16 +2584,21 @@ def _remote_tree_shas(tools: dict, repo: str, head: str, bearer: str, seat: str,
     try:
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            out = _tool_call(tools, "gr_wf_tree", {"repo": repo, "sha": head, "recursive": True}, bearer, seat, deadline)
+            out = _tool_call(tools, "gr_wf_tree", {"repo": repo, "ref": head}, bearer, seat, deadline)
     except SystemExit:
         return None
     structured = out.get("structured") if isinstance(out, dict) else None
-    tree = structured.get("tree") if isinstance(structured, dict) else None
-    if not isinstance(tree, list):
+    if not isinstance(structured, dict):
+        return None
+    # The verb's answer is {sha, truncated, entries}:  entries is capped, and a truncated
+    # answer cannot prove a path absent, so it is unverified (None) - never a reason to
+    # recommit a batch the ledger already records as landed.
+    entries = structured.get("entries")
+    if structured.get("truncated") is not False or not isinstance(entries, list):
         return None
     return {
         item["path"]: item["sha"]
-        for item in tree
+        for item in entries
         if isinstance(item, dict)
         and item.get("type") == "blob"
         and isinstance(item.get("path"), str)
