@@ -117,6 +117,11 @@ def _pack_copies(pack: str) -> tuple[str, ...]:
 # The Cursor rule and the Zulip guide all state the rule, so all of them must
 # name the pane exception.
 EXCEPTION_FILES = (
+    # The Fleet-OPS handbook mirror:  it states the rule to every seat that reads
+    # it, and it was the copy that lagged the 2026-12-11 MiniMax widening because
+    # no gate here covered it (AFC-535).  It is generated, so a failure here is
+    # fixed in the Fleet-OPS handbook and re-mirrored, never edited in place.
+    "FLEET-PROTOCOL.md",
     "docs/SENTENCE-GAP-PORTABLE-SKILL.md",
     "docs/grok-web/INSTRUCTIONS.md",
     "docs/ZULIP-SWITCH-PROMPT.md",
