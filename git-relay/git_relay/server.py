@@ -1228,15 +1228,14 @@ _REAPPLY_STATE_ACTIONS = frozenset(
         "wf_actions_fork_workflows_set",
         "wf_actions_selected_actions_set",
         "wf_actions_workflow_permissions_set",
-        # Creation and contents writes are fenced state setters, not one-shot
-        # events: a branch deleted after a verified create, or a file whose
-        # prior_sha fence matches again, must reach GitHub again instead of
-        # being answered from the stored success (the Dec 12, 2026 ST lane
-        # replay).  The verbs themselves refuse a state that no longer
-        # matches the fence, so re-applying cannot duplicate the effect.
+        # Branch creation is a fenced state setter, not a one-shot event: a
+        # branch deleted after a verified create must reach GitHub again
+        # instead of being answered from the stored success (the Dec 12, 2026
+        # ST lane replay).  The verb is creation-only and refuses an
+        # existing ref, so re-applying cannot duplicate the effect.  Contents
+        # writes stay out: each put is a new commit, and their strict
+        # idempotency is pinned by test_state_reapply and test_workflow_wiring.
         "wf_branch_create",
-        "wf_file_put",
-        "wf_files_put",
         # A queue entry is per-PR state: enqueue after a dequeue (or a
         # dequeue after an enqueue) is a new desired state, and GitHub
         # refuses a duplicate entry, so re-applying is safe (the Dec 9, 2026
