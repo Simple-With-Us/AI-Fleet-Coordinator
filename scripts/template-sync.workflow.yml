@@ -1,0 +1,57 @@
+name: template-sync
+# STAGED COPY: move this file to .github/workflows/template-sync.yml to enable.
+# It is staged here because the MA seat App lacks workflows:write on this repo
+# (relay 403 resource_not_accessible on any commit carrying a workflow file).
+
+# AFC-376 (GitOps G8): scheduled check half of the fleet template sync.
+# Clones every repo enumerated at runtime from fleet-apps.json and runs
+# scripts/template_sync.py --check.  The job fails on VERDICT DRIFT or
+# VERDICT BLOCKED so drift is visible the week it appears.  The apply
+# half (one sync PR per drifted repo, opened through the Fleet Tools
+# git-relay from the script's --plan output) starts only after a check
+# run has completed clean for the whole fleet, per the issue's
+# sequencing rule; it is deliberately not wired here yet.
+#
+# Cloning the private fleet repos needs a token with read access to
+# all of them: set the FLEET_TEMPLATE_SYNC_TOKEN repo secret.  Without
+# it the clones fail, the script reports those repos UNVERIFIED, and
+# the verdict is BLOCKED — never a silent pass.
+
+on:
+  schedule:
+    - cron: "0 10 * * 1" # Mondays 10:00 UTC (04:00/05:00 America/Chicago)
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Clone target repos enumerated from fleet-apps.json
+        env:
+          GH_TOKEN: ${{ secrets.FLEET_TEMPLATE_SYNC_TOKEN }}
+        run: |
+          mkdir -p code
+          # Authenticate through a git config file in the runner temp dir,
+          # never through the clone URL: a token in argv is visible in the
+          # process list.  printf is a shell builtin, so the token never
+          # appears in any process's arguments.
+          export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/template-sync-gitconfig"
+          printf '[http "https://github.com/"]\n\textraheader = Authorization: Bearer %s\n' "$GH_TOKEN" > "$GIT_CONFIG_GLOBAL"
+          owner=$(jq -r .owner src/fleet-apps.json)
+          jq -r '.apps[] | [.repo, (.codeDir // .repo)] | @tsv' src/fleet-apps.json | while IFS=$'\t' read -r repo code_dir; do
+            if [ "$repo" = "AI-Fleet-Coordinator" ]; then continue; fi
+            case "$code_dir" in
+              /*|../*|*/../*|*/..|..) echo "refusing codeDir outside code root: ${code_dir}"; continue ;;
+            esac
+            mkdir -p "code/$(dirname "$code_dir")"
+            git clone --depth 1 "https://github.com/${owner}/${repo}.git" "code/${code_dir}" || \
+              echo "clone failed for ${repo}; template_sync will report it UNVERIFIED"
+          done
+      - name: Run template sync check
+        run: python3 src/scripts/template_sync.py --check --source-root src --code-root code
