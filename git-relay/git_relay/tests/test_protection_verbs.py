@@ -329,6 +329,198 @@ class ProtectionVerbs(unittest.TestCase):
         self.assertEqual(client.calls[1][3], "org-namespace-bearer")
         self.assertEqual(out["ruleset"]["enforcement"], "disabled")
 
+    def test_ruleset_update_partial_rules_only(self):
+        before = ruleset_obj()
+        # The caller edits the existing required_status_checks rule's
+        # contexts and sends exactly that rules list.
+        sent_rules = [
+            row
+            if row["type"] != "required_status_checks"
+            else {
+                "type": "required_status_checks",
+                "parameters": {
+                    "required_status_checks": [
+                        {"context": "test", "integration_id": 123},
+                        {"context": "gitleaks"},
+                        {"context": "kit-ios-tests"},
+                    ],
+                    "strict_required_status_checks_policy": False,
+                    "do_not_enforce_on_create": False,
+                },
+            }
+            for row in before["rules"]
+        ]
+        after = ruleset_obj(rules=sent_rules)
+        c, out = run(
+            "wf_ruleset_update",
+            {"repo": REPO, "ruleset_id": 20961344, "rules": sent_rules},
+            before,
+            {},
+            after,
+        )
+        self.assertEqual(c.calls[1][0:2], ("PUT", f"/repos/{REPO}/rulesets/20961344"))
+        body = c.calls[1][2]
+        # Partial update:  ONLY the sent group is transmitted, so no omitted
+        # group can be read upstream as an instruction to clear it.
+        self.assertEqual(set(body), {"rules"})
+        self.assertEqual(body["rules"], sent_rules)
+        checks = out["ruleset"]["rules"][3]["parameters"]["required_status_checks"]
+        self.assertEqual([row["context"] for row in checks], ["test", "gitleaks", "kit-ios-tests"])
+
+    def test_ruleset_update_no_group_refused(self):
+        with self.assertRaises(Refused):
+            run("wf_ruleset_update", {"repo": REPO, "ruleset_id": 20961344})
+
+    def test_ruleset_update_already_matching_writes_nothing(self):
+        c, out = run(
+            "wf_ruleset_update",
+            {"repo": REPO, "ruleset_id": 20961344, "enforcement": "active"},
+            ruleset_obj(),
+        )
+        self.assertEqual(len(c.calls), 1)
+        self.assertEqual(out["ruleset"]["enforcement"], "active")
+
+    def test_ruleset_update_explicit_empty_rules_clears(self):
+        c, out = run(
+            "wf_ruleset_update",
+            {"repo": REPO, "ruleset_id": 20961344, "rules": []},
+            ruleset_obj(),
+            {},
+            ruleset_obj(rules=[]),
+        )
+        self.assertEqual(c.calls[1][2], {"rules": []})
+        self.assertEqual(out["ruleset"]["rules"], [])
+
+    def test_ruleset_update_default_form_comparison(self):
+        # The caller omits allowed_merge_methods and do_not_enforce_on_create;
+        # the fresh read returns the documented defaults (the full method
+        # list, false) and verification must accept them as equal.
+        sent_rules = [
+            {"type": "deletion"},
+            {
+                "type": "pull_request",
+                "parameters": {"required_approving_review_count": 0},
+            },
+            {
+                "type": "required_status_checks",
+                "parameters": {"required_status_checks": [{"context": "test"}]},
+            },
+        ]
+        after_rules = [
+            {"type": "deletion"},
+            {
+                "type": "pull_request",
+                "parameters": {
+                    "required_approving_review_count": 0,
+                    "allowed_merge_methods": ["merge", "squash", "rebase"],
+                },
+            },
+            {
+                "type": "required_status_checks",
+                "parameters": {
+                    "required_status_checks": [{"context": "test"}],
+                    "strict_required_status_checks_policy": False,
+                    "do_not_enforce_on_create": False,
+                },
+            },
+        ]
+        c, out = run(
+            "wf_ruleset_update",
+            {"repo": REPO, "ruleset_id": 20961344, "rules": sent_rules},
+            ruleset_obj(),
+            {},
+            ruleset_obj(rules=after_rules),
+        )
+        self.assertEqual(c.calls[1][2], {"rules": sent_rules})
+        self.assertEqual(len(out["ruleset"]["rules"]), 3)
+
+    def test_ruleset_update_verification_mismatch_is_unknown(self):
+        with self.assertRaises(RelayGitHubError) as caught:
+            run(
+                "wf_ruleset_update",
+                {"repo": REPO, "ruleset_id": 20961344, "name": "renamed-protection"},
+                ruleset_obj(),
+                {},
+                ruleset_obj(),
+            )
+        self.assertEqual(caught.exception.status, 502)
+
+    def test_ruleset_update_unsent_group_drop_is_unknown(self):
+        # The sent group landed, but the fresh read shows a group the caller
+        # never sent was changed:  not a success.
+        with self.assertRaises(RelayGitHubError) as caught:
+            run(
+                "wf_ruleset_update",
+                {"repo": REPO, "ruleset_id": 20961344, "enforcement": "evaluate"},
+                ruleset_obj(),
+                {},
+                ruleset_obj(enforcement="evaluate", name="someone-elses-rename"),
+            )
+        self.assertEqual(caught.exception.status, 502)
+
+    def test_ruleset_update_unverifiable_parameter_refused_before_write(self):
+        c = Client()
+        with self.assertRaises(Refused):
+            WorkflowVerbs(
+                c, Policy(), "swu-wise", "own", "swu-wise", "wf_ruleset_update", REPO
+            ).run(
+                "wf_ruleset_update",
+                {
+                    "repo": REPO,
+                    "ruleset_id": 20961344,
+                    "rules": [
+                        {
+                            "type": "pull_request",
+                            "parameters": {"require_extra_approval_for_unattributed_changes": True},
+                        }
+                    ],
+                },
+            )
+        self.assertEqual(c.calls, [])
+
+    def test_ruleset_update_unknown_rule_type_refused(self):
+        with self.assertRaises(Refused):
+            run(
+                "wf_ruleset_update",
+                {"repo": REPO, "ruleset_id": 20961344, "rules": [{"type": "not_a_rule"}]},
+            )
+
+    def test_org_ruleset_update(self):
+        c, out = run(
+            "wf_org_ruleset_update",
+            {"repo": REPO, "ruleset_id": 25342652, "enforcement": "evaluate"},
+            org_ruleset_obj(),
+            {},
+            org_ruleset_obj(enforcement="evaluate"),
+        )
+        self.assertEqual(c.calls[1][0:2], ("PUT", "/orgs/Simple-With-Us/rulesets/25342652"))
+        self.assertEqual(c.calls[1][2], {"enforcement": "evaluate"})
+        self.assertEqual(out["ruleset"]["enforcement"], "evaluate")
+
+    def test_org_ruleset_update_mints_through_namespace_route(self):
+        class NamespaceMinter(Minter):
+            def __init__(self):
+                super().__init__()
+                self.namespace_calls = []
+
+            def token_for_namespace(self, slug, owner, kind):
+                self.namespace_calls.append((slug, owner, kind))
+                return "org-namespace-bearer"
+
+        client = Client(org_ruleset_obj(), {}, org_ruleset_obj(enforcement="evaluate"))
+        minter = NamespaceMinter()
+        handle = WorkflowVerbs.for_action(
+            client, Policy(), minter, "swu-wise", "wf_org_ruleset_update", REPO
+        )
+        out = handle.run(
+            "wf_org_ruleset_update",
+            {"repo": REPO, "ruleset_id": 25342652, "enforcement": "evaluate"},
+        )
+        self.assertEqual(minter.namespace_calls, [("swu-wise", "Simple-With-Us", "org")])
+        self.assertEqual(minter.calls[0][2], {"metadata": "read"})
+        self.assertEqual(client.calls[1][3], "org-namespace-bearer")
+        self.assertEqual(out["ruleset"]["enforcement"], "evaluate")
+
     def test_force_update_branch(self):
         new = "b" * 40
         c, out = run(

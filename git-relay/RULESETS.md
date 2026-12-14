@@ -1,4 +1,4 @@
-> Implemented in part (AFC-944, 2026-12-03):  wf_ruleset_get and wf_org_ruleset_get read one ruleset in full, and wf_ruleset_enforcement_set / wf_org_ruleset_enforcement_set set enforcement, fenced on the current value and verified by a fresh read.  Create, full update and delete remain proposals only;  their names are not grants.
+> Implemented in part (AFC-944, 2026-12-03):  wf_ruleset_get and wf_org_ruleset_get read one ruleset in full, and wf_ruleset_enforcement_set / wf_org_ruleset_enforcement_set set enforcement, fenced on the current value and verified by a fresh read.  The partial update followed (2026-12-13):  wf_ruleset_update / wf_org_ruleset_update, per the contract below.  Create and delete remain proposals only;  their names are not grants.
 
 # Repository rulesets GitHub commands
 
@@ -41,14 +41,22 @@ outcome key and allow a repeated mutation.
 Writes.  `wf_ruleset_create` takes the ruleset name, enforcement (disabled,
 active, evaluate), optional target (branch, tag, push), optional bypass
 actors, conditions and rules.
-`wf_ruleset_update` is the upstream partial update:  every group is
+`wf_ruleset_update` is the upstream partial update, implemented 2026-12-13
+with its org sibling `wf_org_ruleset_update`:  every group is
 optional (including name, enforcement and rules, matching the documented
 PUT contract), at least one must be sent, and an omitted group is left
 unchanged upstream - it is never transmitted as an empty value that would
 silently clear existing protections.  Sending an explicit empty rules array
-clears the rules and must verify cleared.  Verification compares only what
-was actually requested.
-After the POST/PUT, a fresh GET in the same run must return the same
+clears the rules and must verify cleared.  Verification compares the sent
+groups in the documented-defaults form, and the unsent groups against the
+pre-read in the same run:  an unsent group that moved is unverifiable, not
+a success, because it means a protection the caller never named was
+dropped or changed.  A sent rule parameter the read projection cannot
+verify is refused before any write.  Through the simple-tools front, rule
+parameters are a closed union of the verifiable keys and parameterless
+rules omit the parameters key;  a pull_request required_reviewers entry
+sits below the front's input depth bound and is not sendable through it.
+After the PUT, a fresh GET in the same run must return the same
 ruleset id and match every sent value exactly - name, enforcement, target,
 bypass actors as a set, conditions, and the full rules list with each
 rule's parameters.  `wf_ruleset_delete` requires the fresh GET to answer
