@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-14 09:52 CST · timezone America/Chicago_
+_Generated 2026-12-14 10:44 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-14
 
-*73 PRs merged · 0 issues opened · 32 issues closed*
+*76 PRs merged · 0 issues opened · 32 issues closed*
 
 ### Merged PRs
 
@@ -30,6 +30,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#3048](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3048): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#3050](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3050): Preserve last-good Mac config mirrors on failure _(by jaywedgeworth22)_
 - **AFC** [#3051](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3051): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Sentry` [#3052](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3052): [ROB] — CI Report listener: run the reporter as a local job _(by jaywedgeworth22)_
+- **AFC** [#3053](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3053): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **BF** [#2421](https://github.com/Simple-With-Us/BotFleet/pull/2421): [ROB] BF-2678: iOS Chat Markdown Task Lists (Retry of #1774) _(by jaywedgeworth22)_
 - **BF** [#2422](https://github.com/Simple-With-Us/BotFleet/pull/2422): Update non-major dependencies _(by renovate[bot])_
 - **CT** [#3239](https://github.com/Simple-With-Us/Congress.Trade/pull/3239): [ROB] CT-1550: Directory count line agrees with the pager _(by jaywedgeworth22)_
@@ -71,6 +73,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **DD** `Muse Assist` `Sentry` [#643](https://github.com/Simple-With-Us/DealDex/pull/643): [ROB] Fix eBay OAuth Start 500 ( DEALDEX-1) _(by jaywedgeworth22)_
 - **FL** `Muse Assist` [#248](https://github.com/Simple-With-Us/FleetLink/pull/248): [ROB] Fix the cross-request promise behind FLEETLINK-6: cache settled values, never promises _(by jaywedgeworth22)_
 - **HH** `Muse Assist` `Sentry` [#477](https://github.com/Simple-With-Us/HogHunter/pull/477): [ROB] Upload HogHunter dSYMs to — in a Loud, Required Workflow Step _(by jaywedgeworth22)_
+- **PS** `Sentry` [#324](https://github.com/Simple-With-Us/Personal-Site/pull/324): [ROB] — CI Report listener: run the reporter as a local job _(by jaywedgeworth22)_
 - **ST** [#5593](https://github.com/Simple-With-Us/Socratic-Trade/pull/5593): Update non-major dependencies _(by renovate[bot])_
 - **ST** [#5594](https://github.com/Simple-With-Us/Socratic-Trade/pull/5594): Update dependency eslint-config-next to v16.5.1 _(by renovate[bot])_
 - **ST** [#5595](https://github.com/Simple-With-Us/Socratic-Trade/pull/5595): Update dependency next to v16.5.1 _(by renovate[bot])_
