@@ -1148,7 +1148,7 @@ def discover_tools(bearer: str, deadline: float | None = None) -> dict:
 
 _PATTERN_CHECK_MAX_S = 5  # per-validation wall-clock cap on ALL pattern work, inside the overall budget
 
-# The exact contract for untrusted patterns:  only these 23 patterns - the reviewed catalog's complete
+# The exact contract for untrusted patterns:  only these 24 patterns - the reviewed catalog's complete
 # set, sha256 of the pattern text - may ever be compiled or searched.  Anything unrecognized fails
 # closed, on every platform.  There is NO heuristic:  widening this set is a reviewed code change, and
 # each member's compile size and match cost are verified facts, not estimates.
@@ -1189,6 +1189,12 @@ _KNOWN_PATTERN_DIGESTS = frozenset(
     "ab10742c40c95e23b40b24a42ff97316a3eaa79654b6afb5f2decd39f1ec47f6",
     "b9c4b86e8e227fb8026d44a0115b4e31e00ec77b831c6c430431d5dc6be67a67",
     "c6a7ec8f6b892580934b579c27e0cdce61bbf2fb611904b5961f7871b455bd4a",
+    # The rules[].type field of gr_wf_ruleset_create, gr_wf_org_ruleset_create, gr_wf_ruleset_update and
+    # gr_wf_org_ruleset_update:  ^[a-z][a-z0-9_]{0,63}$   Reviewed Dec 2026.  Anchored, no group and no
+    # alternation:  one lowercase letter, then a single bounded repeat (at most 63) of one character class,
+    # so an input splits in exactly one way and the search is linear;  matching inspects at most the 64
+    # characters of a well-formed rule type before the end check.
+    "dc9f5774024aebc70fcba0d0d932e1d9ab0ed7b42bcd1f45b1c9604f92618a6f",
     "efcdbef2487e6736c09187488425ab45b044c6e7833c0039c43dd94cd4fe3d2b",
     "f0e2589feb4a3846c8c810fd5a17c9c24747122ddbc23d5865bbb8710038975d",
     "f755b5cc0997d16521245eb191dba503d456297b4e110a6ed421770e81ddd67c"
