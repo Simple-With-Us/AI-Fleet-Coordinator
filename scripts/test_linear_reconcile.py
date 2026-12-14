@@ -36,7 +36,8 @@ class DiffTests(unittest.TestCase):
     def test_missing_state_on_one_team_is_drift(self):
         live = clean_live()
         live["workflowStates"] = [
-            s for s in live["workflowStates"]
+            s
+            for s in live["workflowStates"]
             if not (s["team"]["key"] == DECLARED["teams"][0] and s["name"] == "Done")
         ]
         drift, _report, _unverified = lr.diff(DECLARED, live)
@@ -57,7 +58,13 @@ class DiffTests(unittest.TestCase):
     def test_family_member_outside_fleet_apps_is_drift(self):
         live = clean_live()
         live["issueLabels"].append(
-            {"name": "claimed:NOBODY", "color": "#d97706", "isGroup": False, "team": None, "parent": None}
+            {
+                "name": "claimed:NOBODY",
+                "color": "#d97706",
+                "isGroup": False,
+                "team": None,
+                "parent": None,
+            }
         )
         drift, _report, _unverified = lr.diff(DECLARED, live)
         self.assertTrue(any("claimed:NOBODY" in line for line in drift))
@@ -71,7 +78,13 @@ class DiffTests(unittest.TestCase):
     def test_team_scoped_label_is_report_only(self):
         live = clean_live()
         live["issueLabels"].append(
-            {"name": "cursor-backup", "color": "#6B7280", "isGroup": False, "team": {"key": "AFC"}, "parent": None}
+            {
+                "name": "cursor-backup",
+                "color": "#6B7280",
+                "isGroup": False,
+                "team": {"key": "AFC"},
+                "parent": None,
+            }
         )
         drift, report, _unverified = lr.diff(DECLARED, live)
         self.assertEqual(drift, [])

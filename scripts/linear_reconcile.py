@@ -92,23 +92,28 @@ def graphql(query: str, key: str) -> dict:
         data=json.dumps({"query": query}).encode(),
         headers={"Authorization": key, "Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 - fixed Linear host
+    with urllib.request.urlopen(req, timeout=60) as resp:
         payload = json.loads(resp.read())
     if payload.get("errors"):
-        raise RuntimeError(f"Linear GraphQL errors: {payload['errors'][0].get('message', 'unknown')}")
+        raise RuntimeError(
+            f"Linear GraphQL errors: {payload['errors'][0].get('message', 'unknown')}"
+        )
     return payload["data"]
 
 
 def fetch_live_direct() -> dict:
     key = os.environ.get("LINEAR_API_KEY", "")
     if not key:
-        raise RuntimeError("LINEAR_API_KEY is not set for this process; pass --snapshot FILE or provide the caller's own Linear key")
+        raise RuntimeError(
+            "LINEAR_API_KEY is not set for this process; pass --snapshot FILE or provide the caller's own Linear key"
+        )
     teams = graphql("{ teams(first: 100) { nodes { id key name } } }", key)["teams"]["nodes"]
     states = graphql(
         "{ workflowStates(first: 250) { nodes { name type color position team { key } } } }", key
     )["workflowStates"]["nodes"]
     labels = graphql(
-        "{ issueLabels(first: 250) { nodes { name color isGroup team { key } parent { name } } } }", key
+        "{ issueLabels(first: 250) { nodes { name color isGroup team { key } parent { name } } } }",
+        key,
     )["issueLabels"]["nodes"]
     return {
         "teams": teams,
@@ -134,7 +139,9 @@ def diff(declared: dict, live: dict) -> tuple[list[str], list[str], list[str]]:
     states = section("workflowStates")
     labels = section("issueLabels")
 
-    template = {(s["name"], s["type"], s["color"], s["position"]) for s in declared["workflowStates"]}
+    template = {
+        (s["name"], s["type"], s["color"], s["position"]) for s in declared["workflowStates"]
+    }
     if teams is not None and states is not None:
         live_keys = {t["key"] for t in teams}
         for key in sorted(set(declared["teams"]) - live_keys):
@@ -158,7 +165,9 @@ def diff(declared: dict, live: dict) -> tuple[list[str], list[str], list[str]]:
         flat_live = {}
         for lab in labels:
             if lab.get("team") is not None:
-                report.append(f"team-scoped label (report-only): {lab['name']} on {(lab['team'] or {}).get('key')}")
+                report.append(
+                    f"team-scoped label (report-only): {lab['name']} on {(lab['team'] or {}).get('key')}"
+                )
                 continue
             if lab.get("isGroup") or (lab.get("parent") or {}).get("name"):
                 report.append(f"grouped label (report-only): {lab['name']}")
@@ -166,33 +175,49 @@ def diff(declared: dict, live: dict) -> tuple[list[str], list[str], list[str]]:
             flat_live[lab["name"]] = lab.get("color")
         grouped_live = {}
         for lab in labels:
-            if lab.get("team") is None and ((lab.get("parent") or {}).get("name") or lab.get("isGroup")):
+            if lab.get("team") is None and (
+                (lab.get("parent") or {}).get("name") or lab.get("isGroup")
+            ):
                 grouped_live[lab["name"]] = lab.get("color")
         for group, members in sorted((declared.get("labelGroups") or {}).items()):
             for member in members:
                 if member["name"] not in grouped_live:
-                    report.append(f"grouped label declared in {group} but not live (report-only): {member['name']}")
+                    report.append(
+                        f"grouped label declared in {group} but not live (report-only): {member['name']}"
+                    )
                 elif grouped_live[member["name"]] != member["color"]:
-                    report.append(f"grouped label {member['name']} ({group}): color differs (declared {member['color']}, live {grouped_live[member['name']]}) (report-only)")
+                    report.append(
+                        f"grouped label {member['name']} ({group}): color differs (declared {member['color']}, live {grouped_live[member['name']]}) (report-only)"
+                    )
         declared_flat = {lab["name"]: lab["color"] for lab in declared["flatLabels"]}
         for name, color in sorted(declared_flat.items()):
             if name not in flat_live:
                 drift.append(f"flat label declared but not live: {name}")
             elif flat_live[name] != color:
-                drift.append(f"flat label {name}: color differs (declared {color}, live {flat_live[name]})")
+                drift.append(
+                    f"flat label {name}: color differs (declared {color}, live {flat_live[name]})"
+                )
         families = declared.get("labelFamilies", {})
         for name in sorted(set(flat_live) - set(declared_flat)):
             matched = False
             for prefix, fam in families.items():
                 if name.startswith(prefix):
-                    member = name[len(prefix):]
+                    member = name[len(prefix) :]
                     pool = tags if fam["source"] == "fleet-apps.json seats" else slugs
                     pool = pool | set(fam.get("extraMembers", []))
                     matched = True
-                    if member not in pool and member.upper() not in pool and member not in {p.lower() for p in pool}:
-                        drift.append(f"flat label {name}: {prefix} member {member!r} is not enumerated in {fam['source']}")
+                    if (
+                        member not in pool
+                        and member.upper() not in pool
+                        and member not in {p.lower() for p in pool}
+                    ):
+                        drift.append(
+                            f"flat label {name}: {prefix} member {member!r} is not enumerated in {fam['source']}"
+                        )
                     elif flat_live[name] != fam["color"]:
-                        drift.append(f"flat label {name}: color differs (family declares {fam['color']}, live {flat_live[name]})")
+                        drift.append(
+                            f"flat label {name}: color differs (family declares {fam['color']}, live {flat_live[name]})"
+                        )
                     break
             if not matched:
                 report.append(f"flat label live but not declared (report-only): {name}")
@@ -202,15 +227,30 @@ def diff(declared: dict, live: dict) -> tuple[list[str], list[str], list[str]]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true", help="diff the declaration against live state (default)")
+    mode.add_argument(
+        "--check", action="store_true", help="diff the declaration against live state (default)"
+    )
     mode.add_argument("--plan", action="store_true", help="the same diff, worded as a plan")
-    mode.add_argument("--apply", action="store_true", help="refused: the apply half is gated on a clean check (AFC-381)")
-    parser.add_argument("--snapshot", type=Path, help="read live state from this JSON snapshot instead of the API")
-    parser.add_argument("--declared", type=Path, default=DECLARED, help="declaration file (default: linear-declared.json beside this script)")
+    mode.add_argument(
+        "--apply",
+        action="store_true",
+        help="refused: the apply half is gated on a clean check (AFC-381)",
+    )
+    parser.add_argument(
+        "--snapshot", type=Path, help="read live state from this JSON snapshot instead of the API"
+    )
+    parser.add_argument(
+        "--declared",
+        type=Path,
+        default=DECLARED,
+        help="declaration file (default: linear-declared.json beside this script)",
+    )
     args = parser.parse_args(argv)
 
     if args.apply:
-        print("VERDICT BLOCKED: --apply is not implemented in this tool.  AFC-381 gates the apply half on the check half passing for all teams, and teams / apps / webhooks / integrations stay Jay's.")
+        print(
+            "VERDICT BLOCKED: --apply is not implemented in this tool.  AFC-381 gates the apply half on the check half passing for all teams, and teams / apps / webhooks / integrations stay Jay's."
+        )
         return 2
 
     declared = json.loads(args.declared.read_text())
@@ -229,12 +269,16 @@ def main(argv: list[str] | None = None) -> int:
     for line in unverified:
         print(f"UNVERIFIED {line}")
     if unverified:
-        print(f"VERDICT BLOCKED: {word} incomplete — {len(unverified)} section(s) unverified, {len(drift)} drift line(s), {len(report)} report-only line(s)")
+        print(
+            f"VERDICT BLOCKED: {word} incomplete — {len(unverified)} section(s) unverified, {len(drift)} drift line(s), {len(report)} report-only line(s)"
+        )
         return 2
     if drift:
         print(f"VERDICT DRIFT: {len(drift)} drift line(s), {len(report)} report-only line(s)")
         return 1
-    print(f"VERDICT CLEAN: declaration matches live Linear state ({len(report)} report-only line(s))")
+    print(
+        f"VERDICT CLEAN: declaration matches live Linear state ({len(report)} report-only line(s))"
+    )
     return 0
 
 
