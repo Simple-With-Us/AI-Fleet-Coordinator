@@ -658,10 +658,7 @@ class Relay:
                     prior = self.outcomes.begin(
                         key,
                         reapply_ok=action in _REAPPLY_STATE_ACTIONS
-                        or (
-                            action == "workflow_dispatch"
-                            and not canonical.get("intent_id")
-                        ),
+                        or (action == "workflow_dispatch" and not canonical.get("intent_id")),
                         corr=attempt_corr,
                     )
                     if prior is not None:

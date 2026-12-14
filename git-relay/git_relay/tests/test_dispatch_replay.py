@@ -1,5 +1,4 @@
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -96,9 +95,7 @@ class FencedStateSetterReplay(unittest.TestCase):
     def test_branch_create_reapplies_after_success(self):
         with tempfile.TemporaryDirectory() as tmp:
             relay = wf_relay(tmp)
-            relay._dispatch = Mock(
-                return_value={"ref": "refs/heads/topic/x", "sha": "a" * 40}
-            )
+            relay._dispatch = Mock(return_value={"ref": "refs/heads/topic/x", "sha": "a" * 40})
             args = {"repo": "example/x", "branch": "topic/x", "sha": "a" * 40}
             for _ in range(2):
                 status, _ = relay.handle(WF_TOKEN, "wf_branch_create", args)
@@ -149,8 +146,7 @@ class CompletedCallOutcomeRecordFailure(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertTrue(body["dispatched"])
             audit = [
-                json.loads(line)
-                for line in (Path(tmp) / "audit.jsonl").read_text().splitlines()
+                json.loads(line) for line in (Path(tmp) / "audit.jsonl").read_text().splitlines()
             ]
             self.assertTrue(audit[-1]["detail"]["outcome_record_failed"])
 
