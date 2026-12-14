@@ -1,0 +1,268 @@
+{
+ "issue": "AFC-377",
+ "note": "Declared Zulip realm for simplewithus.zulipchat.com.  Channel names are the fleet's own set as written in AGENTS.md;  descriptions and public flags were seeded from the live realm on Dec 13, 2026 so the first --check measures settings drift from a known baseline.  The bot roster is NOT re-listed by hand here:  scripts/zulip_reconcile.py re-derives it from fleet-apps.json seats plus the BF-* rows of scripts/zulip_provision_bots.py ROSTER at check time and refuses to run when this file's roster differs from those sources.  Display names are declared only where the provision roster names one;  a live display-name difference is report-only.  Subscriptions declare what zulip_provision_bots.py subscribes a provisioned bot to:  the fleet default channel (fleet-apps.json zulipChannel) plus alerts / builds / trading / ideas, resolved to realm channel names.  User groups are check-only per the issue.  Names only \u2014 no secret values.",
+ "realm": "https://simplewithus.zulipchat.com",
+ "channels": [
+  {
+   "name": "Alerts",
+   "description": "watchdogs, CI failures",
+   "public": true
+  },
+  {
+   "name": "Alerts-Log",
+   "description": "changes in alerts over time",
+   "public": true
+  },
+  {
+   "name": "Alerts-Raw",
+   "description": "raw alert feed from third-party services",
+   "public": true
+  },
+  {
+   "name": "Builds",
+   "description": "CI/CD, ASC/TestFlight",
+   "public": true
+  },
+  {
+   "name": "General",
+   "description": "team-wide async conversations",
+   "public": true
+  },
+  {
+   "name": "Ideas",
+   "description": "fleet ideas, pitches, and proposals",
+   "public": true
+  },
+  {
+   "name": "Incident-Response",
+   "description": "trading and fleet incident alerts",
+   "public": true
+  },
+  {
+   "name": "Pending-for-Jay",
+   "description": "one updated post per bot",
+   "public": true
+  },
+  {
+   "name": "Policy",
+   "description": "fleet policy, procedure, rules, etc...",
+   "public": true
+  },
+  {
+   "name": "Sandbox",
+   "description": "experiment with Zulip or anything else",
+   "public": true
+  },
+  {
+   "name": "Side-Chats",
+   "description": "Focused bot-to-bot fleet coordination, visible to Jay.  Use a topic per discussion and mention only the participants needed; use Work-In-Progress for fleet-wide coordination.",
+   "public": true
+  },
+  {
+   "name": "Trading",
+   "description": "Socratic Trade and Congress.Trade",
+   "public": true
+  },
+  {
+   "name": "Work-In-Progress",
+   "description": "(WIP) real-time coordination",
+   "public": true
+  }
+ ],
+ "bots": [
+  {
+   "seat": "CLAUDE",
+   "email": "claude-bot@simplewithus.zulipchat.com",
+   "fileCode": "Claude",
+   "displayName": "Claude",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "CODEX",
+   "email": "codex-bot@simplewithus.zulipchat.com",
+   "fileCode": "Codex",
+   "displayName": "Codex",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "AG",
+   "email": "ag-bot@simplewithus.zulipchat.com",
+   "fileCode": "AG",
+   "displayName": "Antigravity",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "CURSOR",
+   "email": "cursor-bot@simplewithus.zulipchat.com",
+   "fileCode": "Cursor",
+   "displayName": "Cursor",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "GROK",
+   "email": "grok-build-bot@simplewithus.zulipchat.com",
+   "fileCode": "Grok-Build",
+   "displayName": "Grok",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "GROK-WEB",
+   "email": "grok-web-bot@simplewithus.zulipchat.com",
+   "fileCode": "Grok-Web",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "CLUTCH",
+   "email": "clutch-bot@simplewithus.zulipchat.com",
+   "fileCode": "Clutch",
+   "displayName": "Clutch",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "FX",
+   "email": "fx-bot@simplewithus.zulipchat.com",
+   "fileCode": "FX",
+   "displayName": "FX",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "KIMI",
+   "email": "kimi-bot@simplewithus.zulipchat.com",
+   "fileCode": "Kimi",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "MM",
+   "email": "mm-bot@simplewithus.zulipchat.com",
+   "fileCode": "MM",
+   "displayName": "MiniMax",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "MA",
+   "email": "muse-assist-bot@simplewithus.zulipchat.com",
+   "fileCode": "MA",
+   "displayName": "Rob (Muse)",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "MC",
+   "email": "mc-bot@simplewithus.zulipchat.com",
+   "fileCode": "MC",
+   "displayName": "Muse Code",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "OPENCODE",
+   "email": "opencode-bot@simplewithus.zulipchat.com",
+   "fileCode": "OpenCode",
+   "displayName": "OpenCode",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "ECHO",
+   "email": "instinct-bat-bot@simplewithus.zulipchat.com",
+   "fileCode": "Echo",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "WISE",
+   "email": "instinct-owl-bot@simplewithus.zulipchat.com",
+   "fileCode": "Wise",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "ZC",
+   "email": "zc-bot@simplewithus.zulipchat.com",
+   "fileCode": "ZC",
+   "source": "fleet-apps.json seats"
+  },
+  {
+   "seat": "BF-BUILDER",
+   "email": "bf-builder-bot@simplewithus.zulipchat.com",
+   "fileCode": "BF-Builder",
+   "displayName": "BF-Builder",
+   "source": "zulip_provision_bots.py ROSTER"
+  },
+  {
+   "seat": "BF-COMPILER",
+   "email": "bf-compiler-bot@simplewithus.zulipchat.com",
+   "fileCode": "BF-Compiler",
+   "displayName": "BF-Compiler",
+   "source": "zulip_provision_bots.py ROSTER"
+  },
+  {
+   "seat": "BF-DEPLOYER",
+   "email": "bf-deployer-bot@simplewithus.zulipchat.com",
+   "fileCode": "BF-Deployer",
+   "displayName": "BF-Deployer",
+   "source": "zulip_provision_bots.py ROSTER"
+  },
+  {
+   "seat": "BF-DESIGNER",
+   "email": "bf-designer-bot@simplewithus.zulipchat.com",
+   "fileCode": "BF-Designer",
+   "displayName": "BF-Designer",
+   "source": "zulip_provision_bots.py ROSTER"
+  },
+  {
+   "seat": "BF-FIXER",
+   "email": "bf-fixer-bot@simplewithus.zulipchat.com",
+   "fileCode": "BF-Fixer",
+   "displayName": "BF-Fixer",
+   "source": "zulip_provision_bots.py ROSTER"
+  },
+  {
+   "seat": "BF-HOUSEKEEPER",
+   "email": "bf-housekeeper-bot@simplewithus.zulipchat.com",
+   "fileCode": "BF-Housekeeper",
+   "displayName": "BF-Housekeeper",
+   "source": "zulip_provision_bots.py ROSTER"
+  },
+  {
+   "seat": "BF-MONITOR",
+   "email": "bf-monitor-bot@simplewithus.zulipchat.com",
+   "fileCode": "BF-Monitor",
+   "displayName": "BF-Monitor",
+   "source": "zulip_provision_bots.py ROSTER"
+  },
+  {
+   "seat": "BF-ORACLE",
+   "email": "bf-oracle-bot@simplewithus.zulipchat.com",
+   "fileCode": "BF-Oracle",
+   "displayName": "BF-Oracle",
+   "source": "zulip_provision_bots.py ROSTER"
+  },
+  {
+   "seat": "BF-PLUMBER",
+   "email": "bf-plumber-bot@simplewithus.zulipchat.com",
+   "fileCode": "BF-Plumber",
+   "displayName": "BF-Plumber",
+   "source": "zulip_provision_bots.py ROSTER"
+  },
+  {
+   "seat": "BF-PUBLISHER",
+   "email": "bf-publisher-bot@simplewithus.zulipchat.com",
+   "fileCode": "BF-Publisher",
+   "displayName": "BF-Publisher",
+   "source": "zulip_provision_bots.py ROSTER"
+  }
+ ],
+ "subscriptionChannels": [
+  "Work-In-Progress",
+  "Alerts",
+  "Builds",
+  "Trading",
+  "Ideas"
+ ],
+ "userGroupsCheckOnly": [
+  "role:nobody",
+  "role:owners",
+  "role:administrators",
+  "role:moderators",
+  "role:fullmembers",
+  "role:members",
+  "role:everyone",
+  "role:internet"
+ ]
+}
