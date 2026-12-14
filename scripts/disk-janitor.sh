@@ -13,8 +13,11 @@
 # Log:      ~/.claude-disk-janitor/janitor.log
 # Live install: ~/.claude-disk-janitor/janitor.sh (launchd com.jay.disk-janitor).
 # After changing this tracked copy: cp scripts/disk-janitor.sh ~/.claude-disk-janitor/janitor.sh && chmod +x ~/.claude-disk-janitor/janitor.sh
-# 2026-08-22: all fleet Code repos; standing-lane KEEP_RE; retired-KIMI seat /
-# nested / tmp may reap when idle even if unmerged.  Never skip the idle check.
+# 2026-08-22: all fleet Code repos; standing-lane KEEP_RE; nested / tmp may
+# reap when idle even if unmerged.  Never skip the idle check.
+# 2026-12-14 (AFC-996): Kimi is a dormant seat, not a retired one (owner ruling
+# 2026-12-10) — no Kimi fast path; Kimi lanes reap only when merged+idle, like
+# every other seat, and unsuffixed Kimi seat checkouts are standing lanes.
 # Do not substring-match "kimi" (that reaps cursor/kimi-audit-def / ST #3044).
 # 2026-09-13: `cleanmymac clean --force` ran ALL of clean's modules, including
 # `junk` (system junk, which classes ~/Library/Logs user logs as junk with no
@@ -116,28 +119,16 @@ REPOS=(
 # construction (nothing edits it), so the pressure reap below deleted its
 # node_modules and the next harness restart crash-looped on a missing package.
 # Suffixed per-lane trees (trading-grok-litestream-cascade) remain reaped
-# when merged+idle.  Retired-KIMI seat trees reap when idle (not on a "kimi"
-# substring, and never by skipping the idle check).
-KEEP_RE="^(/Users/jay/Code/Socratic.Trade|/Users/jay/Code/Congress.Trade|/Users/jay/Code/Usage-Monitor|/Users/jay/Code/congress-trading-shared|/Users/jay/Code/DealDex|/Users/jay/Code/Personal-Site|/Users/jay/Code/Autorotate|/Users/jay/Code/ContactLogo|/Users/jay/Code/AI-Fleet-Coordinator|/Users/jay/Code/BotFleet|/Users/jay/Code/fleet-ops|/Users/jay/Code/botfleet-site|/Users/jay/apps/[a-z0-9]+-(claude|codex|live|antigravity|cursor|monet|grok|grok-build|deepseek|minimax|mm)|/Users/jay/apps/(grok-acp-runtime|agy-acp-runtime|shellular-runtime|_retired/mac-collab-20261019|seat-mcp|KIMI-SALVAGE-2026-08-22|botfleet-server|clutch-runtime|xcode-health))$"
+# when merged+idle.
+KEEP_RE="^(/Users/jay/Code/Socratic.Trade|/Users/jay/Code/Congress.Trade|/Users/jay/Code/Usage-Monitor|/Users/jay/Code/congress-trading-shared|/Users/jay/Code/DealDex|/Users/jay/Code/Personal-Site|/Users/jay/Code/Autorotate|/Users/jay/Code/ContactLogo|/Users/jay/Code/AI-Fleet-Coordinator|/Users/jay/Code/BotFleet|/Users/jay/Code/fleet-ops|/Users/jay/Code/botfleet-site|/Users/jay/apps/[a-z0-9]+-(claude|codex|live|antigravity|cursor|monet|grok|grok-build|deepseek|minimax|mm|kimi)|/Users/jay/apps/(grok-acp-runtime|agy-acp-runtime|shellular-runtime|_retired/mac-collab-20261019|seat-mcp|KIMI-SALVAGE-2026-08-22|botfleet-server|clutch-runtime|xcode-health))$"
 
-# Retired-KIMI seat, nested agent scratch, or /tmp.  Not a substring:
-# branch cursor/kimi-audit-def (ST #3044, owner-kept) must not match.
-janitor_is_retired_kimi_or_scratch() {
-  local wt="$1" br="${2#refs/heads/}"
-  case "$br" in
-    kimi/*|KIMI/*) return 0 ;;
-  esac
+# Nested agent scratch or /tmp.  Not a substring: branch
+# cursor/kimi-audit-def (ST #3044, owner-kept) must not match, and Kimi
+# branches and lanes never match — Kimi is a dormant seat (AFC-996).
+janitor_is_scratch() {
+  local wt="$1"
   case "$wt" in
     */.claude/worktrees/*|*/.grok/worktrees/*|/private/tmp/*|/tmp/*) return 0 ;;
-  esac
-  local base="${wt##*/}"
-  case "$base" in
-    *-kimi|*-kimi-*)
-      case "$base" in
-        *-claude-*|*-codex-*|*-live-*|*-antigravity-*|*-cursor-*|*-monet-*|*-grok-*|*-grok-build-*|*-deepseek-*|*-minimax-*|*-mm-*)
-          return 1 ;;
-      esac
-      return 0 ;;
   esac
   return 1
 }
@@ -673,9 +664,8 @@ janitor_retire_worktrees() {
       href=$(git -C "$wt" symbolic-ref -q HEAD 2>/dev/null)
       [ -n "$href" ] && [ "$(git -C "$wt" for-each-ref --format='%(upstream:track)' "$href" 2>/dev/null)" = "[gone]" ] && merged=yes
     fi
-    # Retired-KIMI seat / nested scratch / tmp: eligible when idle even if
-    # unmerged.  Seat match only — not substring "kimi".
-    if [ "$merged" = no ] && janitor_is_retired_kimi_or_scratch "$wt" "$br" && janitor_head_reachable "$wt"; then
+    # Nested scratch / tmp: eligible when idle even if unmerged.
+    if [ "$merged" = no ] && janitor_is_scratch "$wt" && janitor_head_reachable "$wt"; then
       merged=yes
     fi
     [ "$lane_gate" = 1 ] && merged=yes                                              # doctor bound to this dir + this HEAD (lanes/ only path to retire)

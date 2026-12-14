@@ -27,15 +27,15 @@ source "$JANITOR"
 
 assert_yes() {
   local wt="$1" br="$2"
-  if ! janitor_is_retired_kimi_or_scratch "$wt" "$br"; then
-    fail "expected scratch/kimi-seat: wt=$wt br=$br"
+  if ! janitor_is_scratch "$wt" "$br"; then
+    fail "expected scratch: wt=$wt br=$br"
   fi
 }
 
 assert_no() {
   local wt="$1" br="$2"
-  if janitor_is_retired_kimi_or_scratch "$wt" "$br"; then
-    fail "expected keep (not kimi-seat/scratch): wt=$wt br=$br"
+  if janitor_is_scratch "$wt" "$br"; then
+    fail "expected keep (not scratch): wt=$wt br=$br"
   fi
 }
 
@@ -57,11 +57,12 @@ if ! grep -q 'botfleet-server' "$JANITOR"; then
   fail "disk-janitor KEEP_RE must mention botfleet-server"
 fi
 
-# Retired KIMI seat (unsuffixed and per-lane).
-assert_yes "/Users/jay/apps/trading-kimi" "kimi/leftover"
-assert_yes "/Users/jay/apps/trading-kimi-onboard" "kimi/autorotate-onboard"
-assert_yes "/Users/jay/apps/dealdex-kimi" "refs/heads/kimi/x"
-assert_yes "/Users/jay/apps/fleet-kimi-halfdone" "KIMI/old"
+# Kimi is a dormant seat, not a retired one (AFC-996, owner ruling
+# 2026-12-10): its branches and lanes never take the unmerged fast path.
+assert_no "/Users/jay/apps/trading-kimi" "kimi/leftover"
+assert_no "/Users/jay/apps/trading-kimi-onboard" "kimi/autorotate-onboard"
+assert_no "/Users/jay/apps/dealdex-kimi" "refs/heads/kimi/x"
+assert_no "/Users/jay/apps/fleet-kimi-halfdone" "KIMI/old"
 
 # Nested agent scratch + tmp (idle check still applies in the janitor body).
 assert_yes "/Users/jay/Code/Socratic.Trade/.claude/worktrees/abc" "agent/foo"
