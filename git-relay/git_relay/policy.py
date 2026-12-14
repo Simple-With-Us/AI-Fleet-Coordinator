@@ -494,6 +494,8 @@ class SeatPolicy:
         "wf_org_ruleset_get",
         "wf_ruleset_enforcement_set",
         "wf_org_ruleset_enforcement_set",
+        "wf_ruleset_create",
+        "wf_org_ruleset_create",
         "wf_ruleset_update",
         "wf_org_ruleset_update",
         "wf_branch_protection_get",

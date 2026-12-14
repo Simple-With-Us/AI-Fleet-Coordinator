@@ -40,6 +40,7 @@ PROTECTION_SPECS = {
     # the call, scoped to the owner org of the repo argument.
     "wf_org_ruleset_get": ({}, False),
     "wf_ruleset_enforcement_set": ({ADMIN: "write"}, True),
+    "wf_ruleset_create": ({ADMIN: "write"}, True),
     "wf_ruleset_update": ({ADMIN: "write"}, True),
     # The org enforcement set declares no mint permissions of its own:  the
     # organization_administration write stays rejected by token_for (the
@@ -48,6 +49,7 @@ PROTECTION_SPECS = {
     # to the owner org of the repo argument, and no other mint can produce
     # that pair.
     "wf_org_ruleset_enforcement_set": ({}, True),
+    "wf_org_ruleset_create": ({}, True),
     # The org update declares no mint permissions of its own, for the same
     # reason as the org enforcement set:  the verb mints the fixed pair
     # through token_for_namespace inside the call, scoped to the owner org.
@@ -887,6 +889,76 @@ class ProtectionVerbsMixin:
         owner = repo.split("/")[0]
         return self._ruleset_enforcement_set(
             f"/orgs/{owner}/rulesets/{ruleset_id}",
+            "Organization",
+            args,
+            bearer=self._org_ruleset_bearer(repo),
+        )
+
+    # -- ruleset create -------------------------------------------------------
+
+    def _ruleset_create(self, path, source_type, args, bearer=None):
+        from . import workflow_verbs as wv
+
+        bearer = bearer or self.bearer
+        if "name" not in args or "enforcement" not in args:
+            raise wv.Refused("ruleset name and enforcement required")
+        groups = [group for group in _RULESET_GROUPS if group in args]
+        try:
+            sent = {group: _project_sent_group(group, args[group]) for group in groups}
+        except RelayGitHubError:
+            raise wv.Refused("invalid ruleset group") from None
+        body = {group: args[group] for group in groups}
+        data = self.client._call("POST", path, body, bearer=bearer)
+        created = data.get("id") if isinstance(data, dict) else None
+        if not _is_int(created, 1, 9007199254740991):
+            raise RelayGitHubError(502, "ruleset create unverifiable")
+        try:
+            view = _ruleset_view(self._ruleset_verify_read(f"{path}/{created}", bearer))
+        except RelayGitHubError:
+            raise RelayGitHubError(502, "ruleset create unverifiable") from None
+        if (
+            view["id"] != created
+            or view["source_type"] != source_type
+            or not all(_group_matches(group, sent[group], view) for group in groups)
+        ):
+            raise RelayGitHubError(502, "ruleset create unverifiable")
+        return {"ruleset": view}
+
+    def wf_ruleset_create(self, repo, args):
+        from . import workflow_verbs as wv
+
+        wv._only(
+            args,
+            (
+                "repo",
+                "name",
+                "enforcement",
+                "target",
+                "bypass_actors",
+                "conditions",
+                "rules",
+            ),
+        )
+        return self._ruleset_create(f"/repos/{repo}/rulesets", "Repository", args)
+
+    def wf_org_ruleset_create(self, repo, args):
+        from . import workflow_verbs as wv
+
+        wv._only(
+            args,
+            (
+                "repo",
+                "name",
+                "enforcement",
+                "target",
+                "bypass_actors",
+                "conditions",
+                "rules",
+            ),
+        )
+        owner = repo.split("/")[0]
+        return self._ruleset_create(
+            f"/orgs/{owner}/rulesets",
             "Organization",
             args,
             bearer=self._org_ruleset_bearer(repo),

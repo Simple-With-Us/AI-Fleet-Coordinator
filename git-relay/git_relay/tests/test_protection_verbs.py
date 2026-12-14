@@ -329,6 +329,63 @@ class ProtectionVerbs(unittest.TestCase):
         self.assertEqual(client.calls[1][3], "org-namespace-bearer")
         self.assertEqual(out["ruleset"]["enforcement"], "disabled")
 
+    def test_ruleset_create(self):
+        created = ruleset_obj(id=777)
+        c, out = run(
+            "wf_ruleset_create",
+            {
+                "repo": REPO,
+                "name": "default-main-protection",
+                "enforcement": "active",
+                "target": "branch",
+                "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+                "rules": created["rules"],
+            },
+            {"id": 777},
+            created,
+        )
+        self.assertEqual(c.calls[0][0:2], ("POST", f"/repos/{REPO}/rulesets"))
+        body = c.calls[0][2]
+        self.assertEqual(set(body), {"name", "enforcement", "target", "conditions", "rules"})
+        self.assertEqual(c.calls[1][0:2], ("GET", f"/repos/{REPO}/rulesets/777"))
+        self.assertEqual(out["ruleset"]["id"], 777)
+
+    def test_ruleset_create_minimal_groups(self):
+        created = ruleset_obj(id=778, rules=[], conditions=None)
+        c, out = run(
+            "wf_ruleset_create",
+            {"repo": REPO, "name": "default-main-protection", "enforcement": "active"},
+            {"id": 778},
+            created,
+        )
+        self.assertEqual(set(c.calls[0][2]), {"name", "enforcement"})
+        self.assertEqual(out["ruleset"]["id"], 778)
+
+    def test_ruleset_create_missing_enforcement_refused(self):
+        with self.assertRaises(Refused):
+            run("wf_ruleset_create", {"repo": REPO, "name": "x"})
+
+    def test_ruleset_create_verification_mismatch_is_unknown(self):
+        with self.assertRaises(RelayGitHubError) as caught:
+            run(
+                "wf_ruleset_create",
+                {"repo": REPO, "name": "default-main-protection", "enforcement": "active"},
+                {"id": 779},
+                ruleset_obj(id=779, enforcement="disabled"),
+            )
+        self.assertEqual(caught.exception.status, 502)
+
+    def test_org_ruleset_create(self):
+        created = org_ruleset_obj(id=780)
+        c, out = run(
+            "wf_org_ruleset_create",
+            {"repo": REPO, "name": "org-default-main-protection", "enforcement": "active"},
+            {"id": 780},
+            created,
+        )
+        self.assertEqual(c.calls[0][0:2], ("POST", "/orgs/Simple-With-Us/rulesets"))
+        self.assertEqual(out["ruleset"]["source_type"], "Organization")
+
     def test_ruleset_update_partial_rules_only(self):
         before = ruleset_obj()
         # The caller edits the existing required_status_checks rule's

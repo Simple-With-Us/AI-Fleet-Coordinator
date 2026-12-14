@@ -59,6 +59,8 @@ export const PROTECTION_SPECS = {
   wf_ruleset_enforcement_set: ['Set one repository ruleset\'s enforcement (disabled, active or evaluate), fenced on expected_enforcement and verified by a fresh read; the ruleset\'s other groups are carried unchanged. Administration write.', obj(['repo', 'ruleset_id', 'enforcement', 'expected_enforcement'], { repo: REPO, ruleset_id: ID, enforcement: ENFORCEMENT, expected_enforcement: ENFORCEMENT })],
   wf_org_ruleset_enforcement_set: ['Set one organization ruleset\'s enforcement (disabled, active or evaluate), fenced on expected_enforcement and verified by a fresh read; the ruleset\'s other groups are carried unchanged. The organization is the owner of the repo argument. The write mints the fixed Organization Administration pair through the namespace mint route, as create_repo does.', obj(['repo', 'ruleset_id', 'enforcement', 'expected_enforcement'], { repo: REPO, ruleset_id: ID, enforcement: ENFORCEMENT, expected_enforcement: ENFORCEMENT })],
   wf_ref_force_update: ['Force-move one branch or tag to a rewritten history: exactly one of branch or tag, the new sha, the expected_sha fence on the ref\'s current target, and rewrite must be true. Unlike wf_branch_update this may move the default branch; GitHub\'s own protections still apply. Expected SHA pre-read is not an atomic ref lock. Contents write.', obj(['repo', 'sha', 'expected_sha', 'rewrite'], { repo: REPO, branch: REF, tag: REF, sha: SHA, expected_sha: SHA, rewrite: { type: 'boolean' } })],
+  wf_ruleset_create: ['Create one repository ruleset: name and enforcement (disabled, active or evaluate) are required; target (branch, tag or push), bypass_actors, conditions and rules are optional and only the sent groups are transmitted. Parameterless rules omit parameters. The created ruleset is verified against a fresh read in documented-defaults form. Administration write.', obj(['repo', 'name', 'enforcement'], { repo: REPO, ...UPDATE_GROUPS })],
+  wf_org_ruleset_create: ['Create one organization ruleset: name and enforcement (disabled, active or evaluate) are required; target (branch, tag or push), bypass_actors, conditions and rules are optional and only the sent groups are transmitted. Parameterless rules omit parameters. The created ruleset is verified against a fresh read in documented-defaults form. The organization is the owner of the repo argument. The write mints the fixed Organization Administration pair through the namespace mint route, as create_repo does.', obj(['repo', 'name', 'enforcement'], { repo: REPO, ...UPDATE_GROUPS })],
   wf_ruleset_update: ['Partially update one repository ruleset: at least one group (name, enforcement, target, bypass_actors, conditions, rules) must be sent; omitted groups are never transmitted, so they cannot silently clear a protection, while an explicit empty rules array clears the rules. Parameterless rules omit parameters. Sent groups are verified against a fresh read in documented-defaults form, and unsent groups must still match the pre-read. Administration write.', obj(['repo', 'ruleset_id'], { repo: REPO, ruleset_id: ID, ...UPDATE_GROUPS })],
   wf_org_ruleset_update: ['Partially update one organization ruleset: at least one group (name, enforcement, target, bypass_actors, conditions, rules) must be sent; omitted groups are never transmitted, so they cannot silently clear a protection, while an explicit empty rules array clears the rules. Parameterless rules omit parameters. Sent groups are verified against a fresh read in documented-defaults form, and unsent groups must still match the pre-read. The organization is the owner of the repo argument. The write mints the fixed Organization Administration pair through the namespace mint route, as create_repo does.', obj(['repo', 'ruleset_id'], { repo: REPO, ruleset_id: ID, ...UPDATE_GROUPS })],
 };
@@ -130,6 +132,8 @@ const SCHEMAS = {
   wf_org_ruleset_enforcement_set: z.object({ ruleset }).strict(),
   wf_ruleset_update: z.object({ ruleset }).strict(),
   wf_org_ruleset_update: z.object({ ruleset }).strict(),
+  wf_ruleset_create: z.object({ ruleset }).strict(),
+  wf_org_ruleset_create: z.object({ ruleset }).strict(),
   wf_ref_force_update: z.object({ ref: s(500), sha: z.string().regex(/^[0-9a-f]{40}$/) }).strict(),
 };
 // Rule parameters are projected per type by the relay; the front bounds their
@@ -147,6 +151,11 @@ export function validProtectionResponse(action, body, args) {
   if (action === 'wf_ref_force_update') {
     const want = args.branch ? `refs/heads/${args.branch}` : `refs/tags/${args.tag}`;
     return body.ref === want && body.sha === args.sha;
+  }
+  if (action === 'wf_ruleset_create' || action === 'wf_org_ruleset_create') {
+    if (body.ruleset.name !== args.name || body.ruleset.enforcement !== args.enforcement) return false;
+    if (args.target !== undefined && body.ruleset.target !== args.target) return false;
+    return true;
   }
   if (body.ruleset.id !== args.ruleset_id) return false;
   if (action.endsWith('_enforcement_set')) return body.ruleset.enforcement === args.enforcement;

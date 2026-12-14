@@ -1,4 +1,4 @@
-> Implemented in part (AFC-944, 2026-12-03):  wf_ruleset_get and wf_org_ruleset_get read one ruleset in full, and wf_ruleset_enforcement_set / wf_org_ruleset_enforcement_set set enforcement, fenced on the current value and verified by a fresh read.  The partial update followed (2026-12-13):  wf_ruleset_update / wf_org_ruleset_update, per the contract below.  Create and delete remain proposals only;  their names are not grants.
+> Implemented in part (AFC-944, 2026-12-03):  wf_ruleset_get and wf_org_ruleset_get read one ruleset in full, and wf_ruleset_enforcement_set / wf_org_ruleset_enforcement_set set enforcement, fenced on the current value and verified by a fresh read.  Create and the partial update followed (2026-12-13):  wf_ruleset_create / wf_org_ruleset_create and wf_ruleset_update / wf_org_ruleset_update, per the contract below.  Delete remains a proposal only;  its name is not a grant.
 
 # Repository rulesets GitHub commands
 
@@ -38,9 +38,11 @@ is UNKNOWN.  A validation fault while projecting a response AFTER a write
 is always UNKNOWN (502) - never a local refusal that would release the
 outcome key and allow a repeated mutation.
 
-Writes.  `wf_ruleset_create` takes the ruleset name, enforcement (disabled,
+Writes.  `wf_ruleset_create` (implemented 2026-12-13, with its org sibling
+`wf_org_ruleset_create`) takes the ruleset name, enforcement (disabled,
 active, evaluate), optional target (branch, tag, push), optional bypass
-actors, conditions and rules.
+actors, conditions and rules;  only the sent groups are transmitted, and
+the created ruleset is verified by a fresh GET on the id the POST returned.
 `wf_ruleset_update` is the upstream partial update, implemented 2026-12-13
 with its org sibling `wf_org_ruleset_update`:  every group is
 optional (including name, enforcement and rules, matching the documented
