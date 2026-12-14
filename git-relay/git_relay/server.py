@@ -1381,13 +1381,15 @@ def _dispatch_workflow(
 
     if self.app_minter is None:
         raise ServerUnavailable("app-token minting is not configured on this relay")
-    if action == "wf_installation_metadata":
+    if action in ("wf_installation_metadata", "wf_installation_repository_selection"):
         app_slug, ceiling = self.policy.app_identity(seat)
         if _perm_within_ceiling({"metadata": "read"}, ceiling):
             raise PolicyDenied("seat permission ceiling insufficient")
         if app_slug != seat:
             raise PolicyDenied("own App required")
         try:
+            if action == "wf_installation_repository_selection":
+                return self.app_minter.installation_repository_selection(app_slug, repo)
             return self.app_minter.installation_metadata(app_slug, repo)
         except InstallationReadError as exc:
             raise RelayGitHubError(
