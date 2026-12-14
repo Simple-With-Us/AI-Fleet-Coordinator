@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-14 05:41 CST · timezone America/Chicago_
+_Generated 2026-12-14 07:25 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-14
 
-*57 PRs merged · 0 issues opened · 23 issues closed*
+*64 PRs merged · 0 issues opened · 30 issues closed*
 
 ### Merged PRs
 
@@ -25,10 +25,12 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#3043](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3043): [ROB] Wake mail relay: name the sender, drop the untrusted banner _(by jaywedgeworth22)_
 - **AFC** `Kimi` [#3044](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3044): [ROB] AFC-996: Stop Reaping — Lanes As A Retired Seat _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#3045](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3045): Wake mail relay: mark sender names and relayed content unverified _(by jaywedgeworth22)_
+- **AFC** [#3046](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3046): chore: net.dealdex 0.1.0 _(by jaywedgeworth22)_
 - **AFC** `Muse Assist` [#3047](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3047): [ROB] Allow square brackets in relay wf path validation _(by jaywedgeworth22)_
 - **AFC** [#3048](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3048): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** [#2421](https://github.com/Simple-With-Us/BotFleet/pull/2421): [ROB] BF-2678: iOS Chat Markdown Task Lists (Retry of #1774) _(by jaywedgeworth22)_
 - **BF** [#2422](https://github.com/Simple-With-Us/BotFleet/pull/2422): Update non-major dependencies _(by renovate[bot])_
+- **CT** [#3239](https://github.com/Simple-With-Us/Congress.Trade/pull/3239): [ROB] CT-1550: Directory count line agrees with the pager _(by jaywedgeworth22)_
 - **CT** `Muse Assist` [#3240](https://github.com/Simple-With-Us/Congress.Trade/pull/3240): [ROB] Suppress st_peer_prices Stall Capture for Exclusion-List Tickers _(by jaywedgeworth22)_
 - **CT** [#3241](https://github.com/Simple-With-Us/Congress.Trade/pull/3241): [ROB] Client API: whitelist /me user, derive bootstrap capabilities from entitlement (CT-1518, CT-1520) _(by jaywedgeworth22)_
 - **CT** [#3242](https://github.com/Simple-With-Us/Congress.Trade/pull/3242): [ROB] Add webcredentials section to the Congress.Trade AASA (CT-2324) _(by jaywedgeworth22)_
@@ -40,9 +42,12 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** [#3249](https://github.com/Simple-With-Us/Congress.Trade/pull/3249): [ROB] iOS: remove unused remote-notification background mode (CT-1522) _(by jaywedgeworth22)_
 - **CT** [#3250](https://github.com/Simple-With-Us/Congress.Trade/pull/3250): [ROB] CT-1531 + CT-1530: Guard the Open-Top Bracket Midpoint; Pin Filing-Lag Twin Dedupe _(by jaywedgeworth22)_
 - **CT** [#3251](https://github.com/Simple-With-Us/Congress.Trade/pull/3251): [ROB] RSS feed: chamber/party context, formatted amounts, trade-drawer links (CT-1536) _(by jaywedgeworth22)_
+- **CT** [#3252](https://github.com/Simple-With-Us/Congress.Trade/pull/3252): [ROB] CT-1527 + CT-1528 + CT-1529 + CT-1530 + CT-1535: Web Checkout Verification, One Premium Definition, Local-Zone Timestamps, Timeliness Tile, Delivery Quota _(by jaywedgeworth22)_
 - **CT** [#3253](https://github.com/Simple-With-Us/Congress.Trade/pull/3253): [ROB] ClientTrade: carry STOCK Act timeliness to iOS, parse stockAct/owner client filters (CT-1519) _(by jaywedgeworth22)_
 - **CT** [#3254](https://github.com/Simple-With-Us/Congress.Trade/pull/3254): [ROB] iOS: feed-only timer polls, immediate foreground refresh, CSV export honours the search term (CT-1540, CT-1541, CT-1542) _(by jaywedgeworth22)_
+- **CT** [#3255](https://github.com/Simple-With-Us/Congress.Trade/pull/3255): [ROB] iOS: Ticker sheet Recent Trades lead with the member and are date-ordered (CT-1545) _(by jaywedgeworth22)_
 - **CT** [#3257](https://github.com/Simple-With-Us/Congress.Trade/pull/3257): [ROB] iOS Entitlement: decode trial-end, renewal and cancels-on dates (CT-1524) _(by jaywedgeworth22)_
+- **CT** [#3258](https://github.com/Simple-With-Us/Congress.Trade/pull/3258): [ROB] Remove dead magic-link auth routes and magic.ts (CT-1539) _(by jaywedgeworth22)_
 - **CT** [#3259](https://github.com/Simple-With-Us/Congress.Trade/pull/3259): [ROB] Docs: drop the 404-content deno-openapi.yml and fix the app README command list (CT-1537) _(by jaywedgeworth22)_
 - **CT** [#3260](https://github.com/Simple-With-Us/Congress.Trade/pull/3260): [ROB] iOS: branded launch screen and mounted EagleSplashView (CT-1543) _(by jaywedgeworth22)_
 - **CT** [#3261](https://github.com/Simple-With-Us/Congress.Trade/pull/3261): [ROB] CT-1525 + CT-1532 + CT-1535: StoreKit Manage-Subscriptions Sheet, Estimate Parity, Delivery Quota on iOS _(by jaywedgeworth22)_
@@ -65,9 +70,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** [#5594](https://github.com/Simple-With-Us/Socratic-Trade/pull/5594): Update dependency eslint-config-next to v16.5.1 _(by renovate[bot])_
 - **ST** [#5595](https://github.com/Simple-With-Us/Socratic-Trade/pull/5595): Update dependency next to v16.5.1 _(by renovate[bot])_
 - **ST** [#5596](https://github.com/Simple-With-Us/Socratic-Trade/pull/5596): Update observability to v11.24.0 _(by renovate[bot])_
+- **ST** [#5597](https://github.com/Simple-With-Us/Socratic-Trade/pull/5597): [ROB] Settings Parity: Overnight Cap Toggle, Set, and Clear on iOS _(by jaywedgeworth22)_
 - **ST** [#5598](https://github.com/Simple-With-Us/Socratic-Trade/pull/5598): [ROB] test(policy): assert the iOS contract fixture instead of rewriting it in place (ST-3900) _(by jaywedgeworth22)_
 - **ST** `Muse Assist` [#5599](https://github.com/Simple-With-Us/Socratic-Trade/pull/5599): [ROB] Raise iOS App Hang Capture Threshold to 5s _(by jaywedgeworth22)_
 - **ST** [#5603](https://github.com/Simple-With-Us/Socratic-Trade/pull/5603): [ROB] ST-4736 Convert predev-check and cloud-setup off the Keychain machine-identity pair _(by jaywedgeworth22)_
+- **ST** [#5604](https://github.com/Simple-With-Us/Socratic-Trade/pull/5604): Update dependency @datadog/browser-rum to v7.20.0 _(by renovate[bot])_
 - **UM** [#2159](https://github.com/Simple-With-Us/Usage-Monitor/pull/2159): Update non-major dependencies _(by renovate[bot])_
 - **UM** `Claude` [#2160](https://github.com/Simple-With-Us/Usage-Monitor/pull/2160): [ROB] Accept flat — OAuth credential records in the quota collector (UM-1705) _(by jaywedgeworth22)_
 - **UM** `Muse Assist` `Sentry` [#2161](https://github.com/Simple-With-Us/Usage-Monitor/pull/2161): [ROB] Record Prisma Codes and Provider HTTP Statuses in Ingest/Scheduler — Signals _(by jaywedgeworth22)_
@@ -84,17 +91,24 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** [CT-1522](https://linear.app/simple-with-us/issue/CT-1522/uibackgroundmodes-remote-notification-declared-but-no-silent-push): UIBackgroundModes remote-notification declared but no silent-push handler exists
 - **CT** [CT-1524](https://linear.app/simple-with-us/issue/CT-1524/no-trial-end-renewal-or-cancels-on-date-is-shown-anywhere-web-or-ios): No trial-end, renewal, or 'cancels on' date is shown anywhere (web or iOS); iOS Entitlement model still drops those fields
 - **CT** [CT-1525](https://linear.app/simple-with-us/issue/CT-1525/ios-manage-on-app-store-opens-safari-instead-of-the-in-app-storekit): iOS 'Manage on App Store' opens Safari instead of the in-app StoreKit manage-subscriptions sheet
+- **CT** [CT-1527](https://linear.app/simple-with-us/issue/CT-1527/youre-in-your-premium-trial-is-active-toast-fires-from-the-url-param): 'You're in! Your premium trial is active' toast fires from the URL param alone; success_url carries no session id and the page does not re-verify entitlement
+- **CT** [CT-1528](https://linear.app/simple-with-us/issue/CT-1528/web-modal-feature-lists-differ-per-entry-point-and-from-ios-three): Web modal feature lists differ per entry point and from iOS — three different Premium definitions
+- **CT** [CT-1529](https://linear.app/simple-with-us/issue/CT-1529/timestamps-are-rendered-in-utc-with-no-timezone-label-seen-jul-30-2026): Timestamps are rendered in UTC with no timezone label ('SEEN Jul 30, 2026 · 3:32pm' is 15:32Z)
 - **CT** [CT-1530](https://linear.app/simple-with-us/issue/CT-1530/disclosure-timeliness-tile-labelled-disclosures-1656-counts-trade-rows): Disclosure Timeliness tile labelled 'Disclosures 1,656' counts trade rows (incl. manual+primary duplicates), and '>45 day lag 1%' is 0.66% rounded up
 - **CT** [CT-1531](https://linear.app/simple-with-us/issue/CT-1531/bracket-floors-are-inconsistent-across-sources-1000-vs-1001-and-mis): Bracket floors are inconsistent across sources (1000 vs 1001) and mis-parsed amounts fall into the open-top 'floor' path
 - **CT** [CT-1532](https://linear.app/simple-with-us/issue/CT-1532/ios-omits-the-estimate-marker-on-est-volume-and-uses-different): iOS omits the estimate marker on Est. Volume and uses different rounding than web; Buys/Sells tiles don't reconcile to Trades
 - **CT** [CT-1533](https://linear.app/simple-with-us/issue/CT-1533/three-different-event-names-for-one-delivery-transactioncreated): Three different event names for one delivery (transaction.created / trade.new / congress.trade) and OpenAPI documents the wrong SSE event
 - **CT** [CT-1534](https://linear.app/simple-with-us/issue/CT-1534/outbox-broadcasts-new-transactions-but-sse-only-listens-for-new): Outbox broadcasts NEW_TRANSACTIONS but SSE only listens for NEW_TRANSACTION — dead code / confusing
+- **CT** [CT-1535](https://linear.app/simple-with-us/issue/CT-1535/only-2-subscriptions-per-account-with-no-quota-shown-until-the-409): Only 2 subscriptions per account with no quota shown until the 409
 - **CT** [CT-1536](https://linear.app/simple-with-us/issue/CT-1536/rss-feed-has-no-per-item-filing-link-context-and-is-sorted-by): RSS feed has no per-item filing link context and is sorted by discovery so backfills dominate 'Recent Trades'
 - **CT** [CT-1537](https://linear.app/simple-with-us/issue/CT-1537/core-docs-and-package-scripts-still-describe-the-retired-cloudflare): Core docs and package scripts still describe the retired Cloudflare Workers/D1/wrangler stack
+- **CT** [CT-1539](https://linear.app/simple-with-us/issue/CT-1539/deadorphaned-code-paths-magic-link-auth-routes-live-behind-a-removed): Dead/orphaned code paths: magic-link auth routes live behind a removed UI, unreachable modules, migration numbering anomalies
 - **CT** [CT-1540](https://linear.app/simple-with-us/issue/CT-1540/signed-in-foreground-poll-fans-out-to-6-requests-every-cycle-bootstrap): Signed-in foreground poll fans out to 6+ requests every cycle (bootstrap, feed, subscriptions, commands, preferences, /auth/me, push sync)
 - **CT** [CT-1541](https://linear.app/simple-with-us/issue/CT-1541/returning-to-the-foreground-does-not-refresh-the-poll-timer-just-re): Returning to the foreground does not refresh; the poll timer just re-arms for another `nextPollAfterSec`, so a phone that was backgrounded for hours shows stale trades for up to 60–300s
 - **CT** [CT-1542](https://linear.app/simple-with-us/issue/CT-1542/csv-export-ignores-the-unified-search-term-the-trades-tab-is-actually): CSV export ignores the unified search term the Trades tab is actually filtered by, yet the sheet claims to export 'the filtered' list
 - **CT** [CT-1543](https://linear.app/simple-with-us/issue/CT-1543/launch-has-no-branded-launch-screen-and-eaglesplashview-is-dead-code): Launch has no branded launch screen and EagleSplashView is dead code
+- **CT** [CT-1545](https://linear.app/simple-with-us/issue/CT-1545/recent-trades-inside-the-ticker-sheet-repeat-the-tickerlogo-on-every): Recent Trades inside the Ticker sheet repeat the ticker+logo on every row and are not date-ordered
+- **CT** [CT-1550](https://linear.app/simple-with-us/issue/CT-1550/directory-shows-381-of-381-shown-directly-above-a-1-of-8-pager): Directory shows '381 of 381 shown' directly above a '1 of 8' pager
 - **CT** `MiniMax` [CT-2324](https://linear.app/simple-with-us/issue/CT-2324/congresstrade-bundle-id-additive-migration-mm-ios-bundle-stays): bundle-ID additive migration : iOS bundle stays trade.congress.ios; add group.trade.congress app group + webcredentials:congress.trade associated domain
 - **ST** `MiniMax` [ST-3900](https://linear.app/simple-with-us/issue/ST-3900/cross-lane-ios-fixture-leak-exitsreleaseappstops-written-into-two): Cross-lane iOS fixture leak: exitsReleaseAppStops written into two — worktrees
 - **ST** `Instinct` [ST-4736](https://linear.app/simple-with-us/issue/ST-4736/convert-4-mac-devops-scripts-off-the-st-client-machine-identity): Convert 4 Mac dev/ops scripts off the ST_CLIENT machine-identity keychain pair to service tokens
