@@ -1,0 +1,9 @@
+# Own-App Repository Selection
+
+`gr_wf_installation_repository_selection` is a read-only source candidate under AFC-584. Provide one canonical `repo` already allowed to the authenticated caller. No seat, App slug, installation ID, token, account name, URL, or other selector is accepted. The server uses the caller's own App, its existing metadata-read ceiling, and its existing installation metadata custodian.
+
+The custodian verifies the App and GitHub owner returned for the supplied repository. It uses only GET requests and does not mint an installation access token, modify settings, list another App, or return raw provider bodies. Upstream `repository_selection` is documented as `all` or `selected` in the [GitHub.com REST schema](https://github.com/github/rest-api-description/) for `GET /repos/{owner}/{repo}/installation`. An omitted, malformed or unknown mode returns `unavailable` on otherwise verified metadata. A refused or unverifiable installation lookup remains an error; it is not converted to `selected` or an empty result. Suspension is reported separately.
+
+The `selection.repository_visibility` field is always `not_enumerated`. The result never includes names, counts or details of repositories accessible only to the installation. Use the existing `wf_repo_list` separately for the caller's filtered visibility, not as proof of GitHub's complete selection. The filtered result can be narrower because of policy, suspension, credentials or resource availability. The two reads are not an atomic snapshot. This candidate does not alter that existing listing path or claim that it can see an installation that does not cover a caller-allowed repository.
+
+No new provider permission or deployment is implied by a source test or review. Changes to repository selection, organization audit events and fleet-wide installation enumeration are out of scope.

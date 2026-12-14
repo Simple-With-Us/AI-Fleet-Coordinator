@@ -529,6 +529,7 @@ class SeatPolicy:
         "wf_branch_get",
         "wf_repo_get",
         "wf_installation_metadata",
+        "wf_installation_repository_selection",
         "wf_labels",
         "wf_workflows",
         "wf_run_get",
