@@ -29,6 +29,8 @@ import errno
 import os
 import shutil
 import sys
+import stat
+import tempfile
 import time
 from pathlib import Path
 
@@ -92,58 +94,61 @@ def resolve_home_source(rel_paths: list[str]) -> Path | None:
 
 
 def copy_one_file(src: Path, dest: Path, retries: int = 5) -> None:
-    """Write via a sibling temp file, then replace.  Retry File Provider deadlocks.
+    """Atomically replace a staged file, without unlinking the prior copy.
 
-    A Google Drive file that has never been opened is a dataless placeholder,
-    and overwriting one in place is refused with EPERM: the File Provider
-    owns the inode and will not let a rename or a plain write land on it.
-    Creating a new file in the same folder works, so the fallback removes the
-    placeholder and writes the file again as a new one.  EPERM is not
-    retried: it is a permission state, not a transient lock, and retrying it
-    only turns one refused write into five.
+    If File Provider refuses the commit, leave the destination as-is. A
+    direct overwrite or delete-then-create is not safe on this mount.
     """
-    tmp = dest.with_name(f".{dest.name}.tmp-mirror")
-    last: OSError | None = None
     for attempt in range(retries):
+        stage = "stage"
+        tmp: Path | None = None
         try:
+            fd, name = tempfile.mkstemp(prefix=".fm-", suffix=".tmp-mirror", dir=dest.parent)
+            tmp = Path(name)
+            os.close(fd)
             shutil.copy2(src, tmp)
-            try:
-                os.replace(tmp, dest)
-                return
-            except OSError as replace_err:
-                if replace_err.errno != errno.EPERM:
-                    raise
-                try:
-                    shutil.copy2(src, dest)
-                except OSError as direct_err:
-                    if direct_err.errno != errno.EPERM:
-                        raise
-                    # The destination is a placeholder.  Take it away and
-                    # write the file again as a new one.
-                    try:
-                        dest.unlink()
-                    except OSError:
-                        pass
-                    shutil.copy2(src, tmp)
-                    os.replace(tmp, dest)
-                    return
+            stage = "replace"
+            os.replace(tmp, dest)
+            return
+        except OSError as exc:
+            if tmp is not None:
                 try:
                     tmp.unlink()
-                except OSError:
+                except FileNotFoundError:
                     pass
-                return
-        except OSError as exc:
-            last = exc
-            try:
-                tmp.unlink()
-            except OSError:
-                pass
+                except OSError as cleanup_err:
+                    raise OSError(
+                        exc.errno,
+                        f"{stage}: {exc.strerror}; staging cleanup failed: "
+                        f"{tmp.name}: [Errno {cleanup_err.errno}] {cleanup_err.strerror}",
+                        dest,
+                    ) from exc
             if exc.errno in (errno.EDEADLK, errno.EAGAIN, errno.EBUSY) and attempt < retries - 1:
                 time.sleep(0.25 * (attempt + 1))
                 continue
-            raise
-    if last is not None:
-        raise last
+            raise OSError(exc.errno, f"{stage}: {exc.strerror}", dest) from exc
+
+
+def inventory_files(root: Path) -> list[Path]:
+    """Enumerate the whole tree or raise, without descending directory symlinks."""
+    def refused(exc: OSError) -> None:
+        raise exc
+
+    files: list[Path] = []
+    for parent, _dirs, names in os.walk(root, onerror=refused, followlinks=False):
+        for name in names:
+            path = Path(parent) / name
+            # Use stat, not is_file(), so permission errors cannot turn into
+            # silently missing files. Dangling links aren't regular files.
+            try:
+                mode = path.stat().st_mode
+            except FileNotFoundError:
+                if path.is_symlink():
+                    continue
+                raise
+            if stat.S_ISREG(mode):
+                files.append(path)
+    return files
 
 
 def copy_mirror(src: Path, dest: Path) -> None:
@@ -155,11 +160,18 @@ def copy_mirror(src: Path, dest: Path) -> None:
     Copy in-process so the backup job does not inherit rsync's open() mode.
     """
     dest.mkdir(parents=True, exist_ok=True)
+    inventories = {}
+    for label, root in (("source", src), ("destination", dest)):
+        try:
+            inventories[label] = inventory_files(root)
+        except OSError as exc:
+            raise RuntimeError(f"{label} enumeration failed; no removals: {exc}") from exc
+
     wanted: set[Path] = set()
     errors: list[str] = []
 
-    for sfile in src.rglob("*"):
-        if not sfile.is_file() or sfile.name == ".DS_Store":
+    for sfile in inventories["source"]:
+        if sfile.name == ".DS_Store":
             continue
         rel = sfile.relative_to(src)
         dfile = dest / rel
@@ -175,10 +187,19 @@ def copy_mirror(src: Path, dest: Path) -> None:
         except OSError as exc:
             errors.append(f"{sfile} -> {dfile}: {exc}")
 
-    for dfile in dest.rglob("*"):
-        if not dfile.is_file():
+    # Do not propagate removals from an incomplete refresh. The prior
+    # destination may be the only recoverable copy until writes succeed.
+    if errors:
+        for line in errors:
+            print(f"mirror error: {line}", file=sys.stderr)
+        raise RuntimeError(f"{len(errors)} file(s) failed to mirror into {dest}; removals skipped")
+
+    for dfile in inventories["destination"]:
+        # Only copy_one_file owns and removes its staging path. Another
+        # invocation may still be writing a .tmp-mirror sibling here.
+        if dfile.name.endswith(".tmp-mirror"):
             continue
-        if dfile.name == ".DS_Store" or dfile.name.endswith(".tmp-mirror"):
+        if dfile.name == ".DS_Store":
             try:
                 dfile.unlink()
             except OSError:
@@ -212,7 +233,11 @@ def mirror_agent_config(gdrive: Path) -> tuple[list[str], list[str]]:
     failed subtree is reported loudly and the rest of the job continues.
     """
     root = gdrive / AGENT_CONFIG_ROOT
-    root.mkdir(parents=True, exist_ok=True)
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(f"mirror failed {AGENT_CONFIG_ROOT}: {exc}", file=sys.stderr)
+        return [], [AGENT_CONFIG_ROOT]
     mirrored: list[str] = []
 
     failures: list[str] = []
@@ -226,7 +251,7 @@ def mirror_agent_config(gdrive: Path) -> tuple[list[str], list[str]]:
         try:
             rsync_mirror(src, dest)
             mirrored.append(dest_rel)
-        except RuntimeError as exc:
+        except (OSError, RuntimeError) as exc:
             print(f"mirror failed {dest_rel}: {exc}", file=sys.stderr)
             failures.append(dest_rel)
 
@@ -254,13 +279,15 @@ def mirror_agent_config(gdrive: Path) -> tuple[list[str], list[str]]:
             "",
         ]
     )
-    staging = Path("/tmp/fleet-agent-config-README.md")
-    staging.write_text(body)
-    if not (readme.is_file() and readme.stat().st_size == staging.stat().st_size):
-        try:
-            copy_one_file(staging, readme)
-        except OSError as exc:
-            print(f"mirror error: {readme}: {exc}", file=sys.stderr)
+    try:
+        if not (readme.is_file() and readme.stat().st_size == len(body.encode("utf-8"))):
+            with tempfile.TemporaryDirectory(prefix="fleet-mirror-readme-") as directory:
+                staging = Path(directory) / "README.md"
+                staging.write_text(body, encoding="utf-8")
+                copy_one_file(staging, readme)
+    except OSError as exc:
+        print(f"mirror error: {readme}: {exc}", file=sys.stderr)
+        failures.append(f"{AGENT_CONFIG_ROOT}/README.md")
     return mirrored, failures
 
 
@@ -278,7 +305,7 @@ def mirror_fleet_skills_catalog(gdrive: Path) -> bool:
     print(f"mirror {docs_fleet_skills} -> {dest}")
     try:
         rsync_mirror(docs_fleet_skills, dest)
-    except RuntimeError as exc:
+    except (OSError, RuntimeError) as exc:
         print(f"mirror failed {FLEET_SKILLS_ROOT}: {exc}", file=sys.stderr)
         return False
     return True
@@ -300,7 +327,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="Exit non-zero when any subtree fails to mirror (the default is to report and carry on)",
+        help="Compatibility flag; partial mirrors now always exit non-zero",
     )
     return parser.parse_args()
 
@@ -313,29 +340,21 @@ def main() -> int:
         return 0
 
     mirrored, failures = mirror_agent_config(gdrive)
-    if not mirror_fleet_skills_catalog(gdrive):
+    catalog_mirrored = mirror_fleet_skills_catalog(gdrive)
+    if not catalog_mirrored:
         failures.append(FLEET_SKILLS_ROOT)
-
-    if not mirrored and docs_fleet_skills_path() is None:
-        print("Nothing mirrored.", file=sys.stderr)
-        return 1
 
     print(
         f"Mirrored {len(mirrored)} agent subtrees to {gdrive / AGENT_CONFIG_ROOT}; "
-        f"refreshed {gdrive / FLEET_SKILLS_ROOT}"
+        f"{FLEET_SKILLS_ROOT}: {'complete' if catalog_mirrored else 'incomplete'}"
     )
 
     if failures:
-        # A File Provider that refuses small writes is not a reason to fail
-        # the whole job.  The repository zips are the part the owner depends
-        # on, and they were already safely in Drive before this ran.  The
-        # failure is reported loudly, and the job carries on.
         print(
             "WARNING: these subtrees did not mirror: " + ", ".join(failures),
             file=sys.stderr,
         )
-        if args.strict:
-            return 1
+        return 1
     return 0
 
 
