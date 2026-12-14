@@ -323,7 +323,11 @@ class Tests(unittest.TestCase):
         self.assertEqual(email["Subject"], "Zulip ECHO event 8 from peer@example.test (unverified)")
         email = self.capture_mail(9, {"id": 9, "content": "hi"}, "WISE")
         self.assertEqual(email["Subject"], "Zulip WISE event 9 from Unknown sender (unverified)")
-        self.assertTrue(email.get_content().startswith("Zulip message from Unknown sender (display name, unverified)."))
+        self.assertTrue(
+            email.get_content().startswith(
+                "Zulip message from Unknown sender (display name, unverified)."
+            )
+        )
 
     def test_mail_sender_name_cannot_break_subject_header(self):
         email = self.capture_mail(
