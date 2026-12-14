@@ -67,9 +67,7 @@ class GraphQLRefused(RelayGitHubError):
 
 # The typed GraphQL error codes a merge-queue mutation can be declined with
 # (the same fixed values _fixed_graph derives from GitHub's error types).
-QUEUE_GRAPHQL_CODES = frozenset(
-    {"graphql_forbidden", "graphql_not_found", "graphql_unprocessable"}
-)
+QUEUE_GRAPHQL_CODES = frozenset({"graphql_forbidden", "graphql_not_found", "graphql_unprocessable"})
 
 
 class QueueRefused(Refused):
