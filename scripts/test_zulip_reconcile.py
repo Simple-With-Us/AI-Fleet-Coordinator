@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Tests for scripts/zulip_reconcile.py (AFC-377).  Run:  python3 -m unittest test_zulip_reconcile -v"""
 
-import copy
 import json
 import unittest
 from pathlib import Path
@@ -18,7 +17,13 @@ def clean_live() -> dict:
             for c in DECLARED["channels"]
         ],
         "users": [
-            {"email": b["email"], "full_name": b.get("displayName") or b["seat"], "is_bot": True, "is_active": True, "role": 400}
+            {
+                "email": b["email"],
+                "full_name": b.get("displayName") or b["seat"],
+                "is_bot": True,
+                "is_active": True,
+                "role": 400,
+            }
             for b in DECLARED["bots"]
         ],
         "user_groups": [{"name": n} for n in DECLARED["userGroupsCheckOnly"]],
@@ -64,7 +69,13 @@ class DiffTests(unittest.TestCase):
     def test_undeclared_bot_is_report_only(self):
         live = clean_live()
         live["users"].append(
-            {"email": "extra-bot@simplewithus.zulipchat.com", "full_name": "Extra", "is_bot": True, "is_active": True, "role": 400}
+            {
+                "email": "extra-bot@simplewithus.zulipchat.com",
+                "full_name": "Extra",
+                "is_bot": True,
+                "is_active": True,
+                "role": 400,
+            }
         )
         drift, report, _unverified = zr.diff(DECLARED, live)
         self.assertEqual(drift, [])

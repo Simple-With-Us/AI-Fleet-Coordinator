@@ -94,7 +94,7 @@ def fetch_live_direct() -> dict:
         req = urllib.request.Request(
             site + "/api/v1" + path, headers={"Authorization": f"Basic {auth}"}
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 - fixed realm host
+        with urllib.request.urlopen(req, timeout=30) as resp:
             return json.loads(resp.read())
 
     streams = get("/streams")["streams"]
@@ -110,11 +110,21 @@ def fetch_live_direct() -> dict:
             ]
     return {
         "channels": [
-            {"name": s["name"], "description": s.get("description", ""), "public": not s.get("invite_only", False)}
+            {
+                "name": s["name"],
+                "description": s.get("description", ""),
+                "public": not s.get("invite_only", False),
+            }
             for s in streams
         ],
         "users": [
-            {"email": u["email"], "full_name": u["full_name"], "is_bot": u["is_bot"], "is_active": u["is_active"], "role": u["role"]}
+            {
+                "email": u["email"],
+                "full_name": u["full_name"],
+                "is_bot": u["is_bot"],
+                "is_active": u["is_active"],
+                "role": u["role"],
+            }
             for u in users
         ],
         "user_groups": [{"name": g["name"]} for g in groups],
@@ -142,8 +152,14 @@ def diff(declared: dict, live: dict) -> tuple[list[str], list[str], list[str]]:
             drift.append(
                 f"channel {want['name']}: description differs (declared {want['description']!r}, live {got.get('description')!r})"
             )
-        if "public" in want and got.get("public") is not None and bool(got["public"]) != bool(want["public"]):
-            drift.append(f"channel {want['name']}: public differs (declared {want['public']}, live {got['public']})")
+        if (
+            "public" in want
+            and got.get("public") is not None
+            and bool(got["public"]) != bool(want["public"])
+        ):
+            drift.append(
+                f"channel {want['name']}: public differs (declared {want['public']}, live {got['public']})"
+            )
     for name in sorted(set(live_channels) - {c["name"] for c in declared["channels"]}):
         report.append(f"channel live but not declared (report-only): {name}")
 
@@ -183,10 +199,14 @@ def diff(declared: dict, live: dict) -> tuple[list[str], list[str], list[str]]:
             sub_set = set(subs)
             for bot in declared["bots"]:
                 if bot["email"] not in sub_set:
-                    drift.append(f"subscription missing: {bot['seat']} <{bot['email']}> is not a member of #{channel}")
+                    drift.append(
+                        f"subscription missing: {bot['seat']} <{bot['email']}> is not a member of #{channel}"
+                    )
 
     if "user_groups" not in live:
-        unverified.append("user groups: live section missing from the snapshot (check-only section)")
+        unverified.append(
+            "user groups: live section missing from the snapshot (check-only section)"
+        )
     else:
         live_groups = {g["name"] for g in live["user_groups"]}
         for name in declared.get("userGroupsCheckOnly", []):
@@ -200,15 +220,30 @@ def diff(declared: dict, live: dict) -> tuple[list[str], list[str], list[str]]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true", help="diff the declaration against live state (default)")
+    mode.add_argument(
+        "--check", action="store_true", help="diff the declaration against live state (default)"
+    )
     mode.add_argument("--plan", action="store_true", help="the same diff, worded as a plan")
-    mode.add_argument("--apply", action="store_true", help="refused: the apply half is gated on a clean check (AFC-377)")
-    parser.add_argument("--snapshot", type=Path, help="read live state from this JSON snapshot instead of the API")
-    parser.add_argument("--declared", type=Path, default=DECLARED, help="declaration file (default: zulip-declared.json beside this script)")
+    mode.add_argument(
+        "--apply",
+        action="store_true",
+        help="refused: the apply half is gated on a clean check (AFC-377)",
+    )
+    parser.add_argument(
+        "--snapshot", type=Path, help="read live state from this JSON snapshot instead of the API"
+    )
+    parser.add_argument(
+        "--declared",
+        type=Path,
+        default=DECLARED,
+        help="declaration file (default: zulip-declared.json beside this script)",
+    )
     args = parser.parse_args(argv)
 
     if args.apply:
-        print("VERDICT BLOCKED: --apply is not implemented in this tool.  AFC-377 gates the apply half on the check half running clean, and bot creation / key rotation stay owner-run (scripts/zulip_provision_bots.py).")
+        print(
+            "VERDICT BLOCKED: --apply is not implemented in this tool.  AFC-377 gates the apply half on the check half running clean, and bot creation / key rotation stay owner-run (scripts/zulip_provision_bots.py)."
+        )
         return 2
 
     declared = json.loads(args.declared.read_text())
@@ -216,7 +251,9 @@ def main(argv: list[str] | None = None) -> int:
     source_roster = {(b["seat"], b["email"]) for b in declared_roster_from_sources()}
     declared_roster = {(b["seat"], b["email"]) for b in declared["bots"]}
     if source_roster != declared_roster:
-        print("VERDICT BLOCKED: the declaration's bot roster no longer matches its sources (fleet-apps.json seats + zulip_provision_bots.py ROSTER).")
+        print(
+            "VERDICT BLOCKED: the declaration's bot roster no longer matches its sources (fleet-apps.json seats + zulip_provision_bots.py ROSTER)."
+        )
         for seat, email in sorted(source_roster - declared_roster):
             print(f"  in sources, not declared: {seat} <{email}>")
         for seat, email in sorted(declared_roster - source_roster):
@@ -238,12 +275,16 @@ def main(argv: list[str] | None = None) -> int:
     for line in unverified:
         print(f"UNVERIFIED {line}")
     if unverified:
-        print(f"VERDICT BLOCKED: {word} incomplete — {len(unverified)} section(s) unverified, {len(drift)} drift line(s), {len(report)} report-only line(s)")
+        print(
+            f"VERDICT BLOCKED: {word} incomplete — {len(unverified)} section(s) unverified, {len(drift)} drift line(s), {len(report)} report-only line(s)"
+        )
         return 2
     if drift:
         print(f"VERDICT DRIFT: {len(drift)} drift line(s), {len(report)} report-only line(s)")
         return 1
-    print(f"VERDICT CLEAN: declaration matches live Zulip state ({len(report)} report-only line(s))")
+    print(
+        f"VERDICT CLEAN: declaration matches live Zulip state ({len(report)} report-only line(s))"
+    )
     return 0
 
 
