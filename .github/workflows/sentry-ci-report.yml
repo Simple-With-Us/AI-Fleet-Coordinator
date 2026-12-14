@@ -147,9 +147,9 @@ jobs:
               sys.exit(1)
           PY
           then
-            echo "observed_workflows is a usable JSON array of workflow names"
+            printf '%s\n' "observed_workflows is a usable JSON array of workflow names"
           else
-            echo "::error::observed_workflows must be a JSON array with at least one non-blank entry;  the reporter cannot detect a renamed workflow without it"
+            printf '%s\n' "::error::observed_workflows must be a JSON array with at least one non-blank entry;  the reporter cannot detect a renamed workflow without it"
             exit 1
           fi
 
@@ -178,7 +178,7 @@ jobs:
           set -euo pipefail
           actual="$(git -C reusable rev-parse HEAD)"
           if [ "$actual" != "$EXPECTED_REF" ]; then
-            echo "::error::checked out commit $actual but the pinned ref is $EXPECTED_REF;  the checkout must match the pin in this file"
+            printf '%s\n' "::error::checked out commit $actual but the pinned ref is $EXPECTED_REF;  the checkout must match the pin in this file"
             exit 1
           fi
 
@@ -195,7 +195,7 @@ jobs:
           set -euo pipefail
           actual_blob="$(git -C reusable rev-parse HEAD:scripts/sentry-ci-report.py)"
           if [ "$actual_blob" != "$EXPECTED_SCRIPT_BLOB" ]; then
-            echo "::error::scripts/sentry-ci-report.py has blob $actual_blob but the reviewed revision is $EXPECTED_SCRIPT_BLOB;  the reporter script revision is not the reviewed one"
+            printf '%s\n' "::error::scripts/sentry-ci-report.py has blob $actual_blob but the reviewed revision is $EXPECTED_SCRIPT_BLOB;  the reporter script revision is not the reviewed one"
             exit 1
           fi
 
