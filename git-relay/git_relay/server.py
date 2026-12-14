@@ -1155,6 +1155,8 @@ _REAPPLY_STATE_ACTIONS = frozenset(
         "wf_repo_update",
         "wf_ruleset_enforcement_set",
         "wf_org_ruleset_enforcement_set",
+        "wf_ruleset_create",
+        "wf_org_ruleset_create",
         "wf_ruleset_update",
         "wf_org_ruleset_update",
         "wf_repo_topics_set",
