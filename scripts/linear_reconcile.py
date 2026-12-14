@@ -101,24 +101,48 @@ def graphql(query: str, key: str) -> dict:
     return payload["data"]
 
 
+def fetch_connection(connection: str, fields: str, key: str) -> list:
+    """Every node of one connection, paginated to exhaustion.  A connection that still
+    claims a next page after 50 pages raises, so the run lands on BLOCKED instead of
+    silently checking a truncated census (Kody finding on PR #3038)."""
+    nodes: list = []
+    after = None
+    for _ in range(50):
+        cursor = f', after: "{after}"' if after else ""
+        query = (
+            "{ "
+            + connection
+            + "(first: 100"
+            + cursor
+            + ") { nodes { "
+            + fields
+            + " } pageInfo { hasNextPage endCursor } } }"
+        )
+        data = graphql(query, key)[connection]
+        nodes.extend(data["nodes"])
+        page_info = data.get("pageInfo") or {}
+        if not page_info.get("hasNextPage"):
+            return nodes
+        after = page_info.get("endCursor")
+        if not after:
+            raise RuntimeError(f"{connection}: hasNextPage without an endCursor")
+    raise RuntimeError(f"{connection}: pagination did not exhaust within 50 pages")
+
+
 def fetch_live_direct() -> dict:
     key = os.environ.get("LINEAR_API_KEY", "")
     if not key:
         raise RuntimeError(
             "LINEAR_API_KEY is not set for this process; pass --snapshot FILE or provide the caller's own Linear key"
         )
-    teams = graphql("{ teams(first: 100) { nodes { id key name } } }", key)["teams"]["nodes"]
-    states = graphql(
-        "{ workflowStates(first: 250) { nodes { name type color position team { key } } } }", key
-    )["workflowStates"]["nodes"]
-    labels = graphql(
-        "{ issueLabels(first: 250) { nodes { name color isGroup team { key } parent { name } } } }",
-        key,
-    )["issueLabels"]["nodes"]
     return {
-        "teams": teams,
-        "workflowStates": states,
-        "issueLabels": labels,
+        "teams": fetch_connection("teams", "id key name", key),
+        "workflowStates": fetch_connection(
+            "workflowStates", "name type color position team { key }", key
+        ),
+        "issueLabels": fetch_connection(
+            "issueLabels", "name color isGroup team { key } parent { name }", key
+        ),
         "completeness": {"teams": True, "workflowStates": True, "issueLabels": True},
     }
 
