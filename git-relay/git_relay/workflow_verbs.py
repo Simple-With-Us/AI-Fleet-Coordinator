@@ -6938,7 +6938,19 @@ class WorkflowVerbs(
     def wf_tree(self, repo, args):
         _only(args, ("repo", "ref"))
         ref = _ref(args, "ref")
-        data = _obj(self._get(f"/repos/{repo}/git/trees/{quote(ref, safe='')}?recursive=1"))
+        # Resolve the caller's ref to the tree SHA it names before the recursive
+        # read.  The relay's client bounds a recursive-tree answer by the larger
+        # tree budget only on the immutable SHA route (github_client.response_limit);
+        # a branch or tag ref takes the generic 1 MiB bound, so a large repo's raw
+        # recursive answer (over 1 MiB for AI-Fleet-Coordinator) was refused as
+        # unreadable and the caller saw the front's generic "unavailable".  The
+        # resolving read is the non-recursive tree object:  small, and its SHA is
+        # the root tree the recursive read then names.
+        resolved = _obj(self._get(f"/repos/{repo}/git/trees/{quote(ref, safe='')}"))
+        tree_sha = resolved.get("sha")
+        if not isinstance(tree_sha, str) or not _SHA.fullmatch(tree_sha):
+            raise RelayGitHubError(502, "tree ref unverifiable")
+        data = _obj(self._get(f"/repos/{repo}/git/trees/{tree_sha}?recursive=1"))
         tree = data.get("tree")
         if tree is not None and not isinstance(tree, list):
             raise RelayGitHubError(502, "unexpected upstream shape")
