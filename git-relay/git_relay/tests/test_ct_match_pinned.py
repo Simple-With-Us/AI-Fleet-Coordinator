@@ -3,13 +3,12 @@
 import hashlib
 import json
 import unittest
+from hashlib import sha256 as _sha256
 from pathlib import Path
 from unittest.mock import patch
 
 from git_relay import patch_secretscan as relay
 from git_relay.reviewed_fixtures import unreviewed_file_secret
-
-from hashlib import sha256 as _sha256
 
 _FX = _sha256(b"ops-1151-fixture-value").hexdigest()[:40]
 
