@@ -46,7 +46,7 @@
     },
     "net.dealdex": {
       "marketingVersion": "0.1.0",
-      "build": "202612081627",
+      "build": "202612140413",
       "appleId": 6804249232,
       "displayName": "DealDex"
     },
@@ -93,7 +93,7 @@
     },
     "app.botfleet.ios": {
       "marketingVersion": "0.1.0",
-      "build": "202612130830",
+      "build": "202612140449",
       "appleId": 6820175685,
       "displayName": "BotFleet"
     },

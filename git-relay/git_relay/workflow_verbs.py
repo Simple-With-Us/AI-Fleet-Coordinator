@@ -152,7 +152,7 @@ _NODE_ID = re.compile(r"[A-Za-z0-9_/=+-]{1,200}")
 
 _SHA = re.compile(r"[0-9a-f]{40}")
 _REF = re.compile(r"[A-Za-z0-9._/-]{1,200}")
-_PATH = re.compile(r"[A-Za-z0-9._/+@~-]{1,1024}")
+_PATH = re.compile(r"[A-Za-z0-9._/+@~\[\]-]{1,1024}")
 _REPO = re.compile(r"[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}")
 MAX_FILE_RAW = 2 * 1024 * 1024
 MAX_FILE_B64 = 4 * ((MAX_FILE_RAW + 2) // 3)
