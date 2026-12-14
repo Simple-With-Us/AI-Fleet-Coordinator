@@ -219,6 +219,29 @@ class LastGoodMirrorTests(unittest.TestCase):
                 self.assertEqual(old_only.read_text(), "last good for a missing source entry")
                 self.assertEqual((self.dest / "item").read_text(), "last good")
 
+    def test_missing_source_root_is_not_an_empty_inventory(self) -> None:
+        self.src.rename(self.root / "gone")
+        with self.assertRaisesRegex(RuntimeError, "source enumeration failed; no removals"):
+            self.mod.copy_mirror(self.src, self.dest)
+        self.assertEqual((self.dest / "item").read_text(), "last good")
+
+    def test_recreated_source_root_after_inventory_suppresses_removal(self) -> None:
+        prior = self.dest / "prior-only"
+        prior.write_text("retain")
+        inventory = self.mod.inventory_files
+
+        def enumerate_tree(root):
+            if root == self.dest:
+                self.src.rename(self.root / "original")
+                self.src.mkdir()
+                (self.src / "item").write_text("new replacement")
+            return inventory(root)
+
+        with mock.patch.object(self.mod, "inventory_files", side_effect=enumerate_tree):
+            with self.assertRaisesRegex(RuntimeError, "source changed before removals"):
+                self.mod.copy_mirror(self.src, self.dest)
+        self.assertEqual(prior.read_text(), "retain")
+
     def test_long_destination_name_does_not_extend_staging_name(self) -> None:
         target = self.dest / ("x" * 240)
         seen = []

@@ -129,6 +129,13 @@ def copy_one_file(src: Path, dest: Path, retries: int = 5) -> None:
             raise OSError(exc.errno, f"{stage}: {exc.strerror}", dest) from exc
 
 
+def directory_identity(root: Path) -> tuple[int, int]:
+    info = root.stat()
+    if not stat.S_ISDIR(info.st_mode):
+        raise NotADirectoryError(errno.ENOTDIR, "Mirror root is not a directory", root)
+    return info.st_dev, info.st_ino
+
+
 def inventory_files(root: Path) -> list[Path]:
     """Enumerate the whole tree or raise, without descending directory symlinks."""
 
@@ -162,9 +169,13 @@ def copy_mirror(src: Path, dest: Path) -> None:
     """
     dest.mkdir(parents=True, exist_ok=True)
     inventories = {}
+    identities = {}
     for label, root in (("source", src), ("destination", dest)):
         try:
+            identities[label] = directory_identity(root)
             inventories[label] = inventory_files(root)
+            if directory_identity(root) != identities[label]:
+                raise OSError(errno.ESTALE, "Mirror root changed while enumerating", root)
         except OSError as exc:
             raise RuntimeError(f"{label} enumeration failed; no removals: {exc}") from exc
 
@@ -194,6 +205,13 @@ def copy_mirror(src: Path, dest: Path) -> None:
         for line in errors:
             print(f"mirror error: {line}", file=sys.stderr)
         raise RuntimeError(f"{len(errors)} file(s) failed to mirror into {dest}; removals skipped")
+
+    for label, root in (("source", src), ("destination", dest)):
+        try:
+            if directory_identity(root) != identities[label]:
+                raise OSError(errno.ESTALE, "Mirror root changed since enumeration", root)
+        except OSError as exc:
+            raise RuntimeError(f"{label} changed before removals; no removals: {exc}") from exc
 
     for dfile in inventories["destination"]:
         # Only copy_one_file owns and removes its staging path. Another
