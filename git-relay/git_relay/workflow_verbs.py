@@ -65,6 +65,27 @@ class GraphQLRefused(RelayGitHubError):
         self.fixed_reason = fixed_reason
 
 
+# The typed GraphQL error codes a merge-queue mutation can be declined with
+# (the same fixed values _fixed_graph derives from GitHub's error types).
+QUEUE_GRAPHQL_CODES = frozenset(
+    {"graphql_forbidden", "graphql_not_found", "graphql_unprocessable"}
+)
+
+
+class QueueRefused(Refused):
+    """A merge-queue refusal carrying GitHub's typed GraphQL error code.
+
+    Only the fixed code rides along, never the provider's message.  The server
+    copies a code from QUEUE_GRAPHQL_CODES into the refusal body as
+    github_code, so the caller learns why GitHub declined the queue change,
+    not only that it did.
+    """
+
+    def __init__(self, message, code=None):
+        super().__init__(message)
+        self.code = code if code in QUEUE_GRAPHQL_CODES else None
+
+
 class WriteOutcomeUnknown(RuntimeError):
     """A write was sent but its result cannot be verified."""
 
@@ -5186,14 +5207,15 @@ class WorkflowVerbs(
             entry = self._queue_readback_after_definite_error(repo, number, exc)
             if entry is not None:
                 return {"entry": {"id": entry["id"], "pull_request_id": node}}
-            raise Refused("GitHub declined the enqueue and the PR is not queued") from None
+            raise QueueRefused(
+                "GitHub declined the enqueue and the PR is not queued",
+                code=getattr(exc, "code", None),
+            ) from None
         return {"entry": self._queue_receipt(result.get("mergeQueueEntry"), node)}
 
     # GraphQL error types GitHub uses for a definite refusal.  The error is kept only when every error in the
     # answer has the same one of these types (see _fixed_graph), never as provider text.
-    _QUEUE_DEFINITE_CODES = frozenset(
-        {"graphql_forbidden", "graphql_not_found", "graphql_unprocessable"}
-    )
+    _QUEUE_DEFINITE_CODES = QUEUE_GRAPHQL_CODES
 
     def _queue_readback_after_definite_error(self, repo, number, exc):
         """The PR's queue entry (or None) read back after a typed GraphQL refusal of a queue mutation.
@@ -5219,10 +5241,11 @@ class WorkflowVerbs(
         except RelayGitHubError as exc:
             entry = self._queue_readback_after_definite_error(repo, number, exc)
             # Either way GitHub declined and the read-back settles it: the PR is still queued, or it was not queued.
-            raise Refused(
+            raise QueueRefused(
                 "GitHub declined the dequeue and the PR is still queued"
                 if entry is not None
-                else "GitHub declined the dequeue and the PR is not queued"
+                else "GitHub declined the dequeue and the PR is not queued",
+                code=getattr(exc, "code", None),
             ) from None
         return {"entry": self._queue_receipt(result.get("mergeQueueEntry"), node)}
 

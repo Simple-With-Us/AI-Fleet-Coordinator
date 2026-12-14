@@ -1658,6 +1658,10 @@ export class HostedTools {
         // Same rule for the scan category:  read as a bounded string here,
         // trusted only when isScanCategory accepts it below.
         scan_category: z.string().max(60).optional(),
+        // A typed provider code on a definite refusal (a merge-queue decline's
+        // GraphQL error type):  read as a bounded string here, trusted only
+        // when it is in GRAPHQL_ERROR_CODES below.
+        github_code: z.string().max(60).optional(),
         github_status: z.unknown().optional(),
       }).safeParse(body);
       if (!refusalShape.success) throw new ToolError("relay_refused", "refused");
@@ -1721,6 +1725,7 @@ export class HostedTools {
       const extra = {
         ...(classified ? { reason: classified.reason, ...(classified.github_status !== undefined ? { github_status: classified.github_status } : {}) } : {}),
         ...(diagnostics ? { github_diagnostics: diagnostics } : {}),
+        ...(GRAPHQL_ERROR_CODES.includes(refusalShape.data.github_code) ? { github_code: refusalShape.data.github_code } : {}),
       };
       const reported = Object.keys(extra).length ? extra : null;
       const flat = refusalError === "workflow_request_refused";
