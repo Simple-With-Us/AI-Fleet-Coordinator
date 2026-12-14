@@ -549,6 +549,7 @@ class Relay:
         # finally block below:  no branch (including an unexpected exception
         # from key_for, the outcome store, or dispatch) can skip it or double it.
         outcome = "ok"
+        outcome_record_failed = False
         detail: dict = {}
         title_prefixed = False
         key_title = None
@@ -647,8 +648,21 @@ class Relay:
                 )
                 try:
                     attempt_corr = uuid.uuid4().hex
+                    # A workflow_dispatch with no intent_id is a new operation
+                    # every time (each call is meant to start a new run), so a
+                    # verified success must not answer the next identical call
+                    # from the store: begin() re-applies it like a state setter
+                    # below, while a pending or unknown row still holds.  With
+                    # an intent_id the caller bound idempotency to that intent
+                    # alone (key_for), and the replay path below still dedupes.
                     prior = self.outcomes.begin(
-                        key, reapply_ok=action in _REAPPLY_STATE_ACTIONS, corr=attempt_corr
+                        key,
+                        reapply_ok=action in _REAPPLY_STATE_ACTIONS
+                        or (
+                            action == "workflow_dispatch"
+                            and not canonical.get("intent_id")
+                        ),
+                        corr=attempt_corr,
                     )
                     if prior is not None:
                         # The audit binds the ORIGINAL attempt's id, not a new one.
@@ -927,7 +941,15 @@ class Relay:
                     }
                 )
             if key is not None:
-                self.outcomes.finish(key, "ok", result)
+                try:
+                    self.outcomes.finish(key, "ok", result)
+                except (OSError, OutcomeStoreError):
+                    # The upstream call already completed, so a failed outcome
+                    # record must not turn its answer into a server error the
+                    # front can only report as outcome_unknown.  The result
+                    # stands, the audit detail below names the lost record, and
+                    # the still-pending row keeps refusing a blind replay.
+                    outcome_record_failed = True
             owner_recorded = None
             if action == "open_pr" and type(result.get("number")) is int:
                 # Bind the returned PR to the authenticated seat in the
@@ -951,6 +973,8 @@ class Relay:
                     detail["title_prefixed"] = True
                 if owner_recorded is not None:
                     detail["owner_recorded"] = owner_recorded
+            if outcome_record_failed:
+                detail = {**detail, "outcome_record_failed": True}
             return 200, result
         except Exception as exc:
             # An unexpected relay failure:  whether GitHub was reached is
@@ -1207,6 +1231,21 @@ _REAPPLY_STATE_ACTIONS = frozenset(
         "wf_actions_fork_workflows_set",
         "wf_actions_selected_actions_set",
         "wf_actions_workflow_permissions_set",
+        # Creation and contents writes are fenced state setters, not one-shot
+        # events: a branch deleted after a verified create, or a file whose
+        # prior_sha fence matches again, must reach GitHub again instead of
+        # being answered from the stored success (the Dec 12, 2026 ST lane
+        # replay).  The verbs themselves refuse a state that no longer
+        # matches the fence, so re-applying cannot duplicate the effect.
+        "wf_branch_create",
+        "wf_file_put",
+        "wf_files_put",
+        # A queue entry is per-PR state: enqueue after a dequeue (or a
+        # dequeue after an enqueue) is a new desired state, and GitHub
+        # refuses a duplicate entry, so re-applying is safe (the Dec 9, 2026
+        # merge-queue replay).
+        "wf_merge_queue_enqueue",
+        "wf_merge_queue_dequeue",
     }
 )
 
