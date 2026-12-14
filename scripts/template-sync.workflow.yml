@@ -37,10 +37,17 @@ jobs:
           GH_TOKEN: ${{ secrets.FLEET_TEMPLATE_SYNC_TOKEN }}
         run: |
           mkdir -p code
+          # Authenticate through a git config file in the runner temp dir,
+          # never through the clone URL: a token in argv is visible in the
+          # process list.  printf is a shell builtin, so the token never
+          # appears in any process's arguments.
+          export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/template-sync-gitconfig"
+          printf '[http "https://github.com/"]\n\textraheader = Authorization: Bearer %s\n' "$GH_TOKEN" > "$GIT_CONFIG_GLOBAL"
           owner=$(jq -r .owner src/fleet-apps.json)
-          jq -r '.apps[].repo' src/fleet-apps.json | while read -r repo; do
+          jq -r '.apps[] | [.repo, (.codeDir // .repo)] | @tsv' src/fleet-apps.json | while IFS=$'\t' read -r repo code_dir; do
             if [ "$repo" = "AI-Fleet-Coordinator" ]; then continue; fi
-            git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${owner}/${repo}.git" "code/${repo}" || \
+            mkdir -p "code/$(dirname "$code_dir")"
+            git clone --depth 1 "https://github.com/${owner}/${repo}.git" "code/${code_dir}" || \
               echo "clone failed for ${repo}; template_sync will report it UNVERIFIED"
           done
       - name: Run template sync check
