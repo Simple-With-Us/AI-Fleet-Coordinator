@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-14 11:10 CST · timezone America/Chicago_
+_Generated 2026-12-14 13:57 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-14
 
-*77 PRs merged · 0 issues opened · 32 issues closed*
+*81 PRs merged · 0 issues opened · 32 issues closed*
 
 ### Merged PRs
 
@@ -33,6 +33,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#3051](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3051): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `Sentry` [#3052](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3052): [ROB] — CI Report listener: run the reporter as a local job _(by jaywedgeworth22)_
 - **AFC** [#3053](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3053): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **AFC** [#3054](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3054): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **BF** [#2421](https://github.com/Simple-With-Us/BotFleet/pull/2421): [ROB] BF-2678: iOS Chat Markdown Task Lists (Retry of #1774) _(by jaywedgeworth22)_
 - **BF** [#2422](https://github.com/Simple-With-Us/BotFleet/pull/2422): Update non-major dependencies _(by renovate[bot])_
 - **CT** [#3239](https://github.com/Simple-With-Us/Congress.Trade/pull/3239): [ROB] CT-1550: Directory count line agrees with the pager _(by jaywedgeworth22)_
@@ -74,6 +75,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **DD** `Muse Assist` `Sentry` [#643](https://github.com/Simple-With-Us/DealDex/pull/643): [ROB] Fix eBay OAuth Start 500 ( DEALDEX-1) _(by jaywedgeworth22)_
 - **FL** `Muse Assist` [#248](https://github.com/Simple-With-Us/FleetLink/pull/248): [ROB] Fix the cross-request promise behind FLEETLINK-6: cache settled values, never promises _(by jaywedgeworth22)_
 - **HH** `Muse Assist` `Sentry` [#477](https://github.com/Simple-With-Us/HogHunter/pull/477): [ROB] Upload HogHunter dSYMs to — in a Loud, Required Workflow Step _(by jaywedgeworth22)_
+- **HH** [#478](https://github.com/Simple-With-Us/HogHunter/pull/478): [ROB] HogHunter iOS ship: run standing-tester sync and readiness before the loud dSYM step _(by jaywedgeworth22)_
 - **PS** `Sentry` [#324](https://github.com/Simple-With-Us/Personal-Site/pull/324): [ROB] — CI Report listener: run the reporter as a local job _(by jaywedgeworth22)_
 - **ST** [#5593](https://github.com/Simple-With-Us/Socratic-Trade/pull/5593): Update non-major dependencies _(by renovate[bot])_
 - **ST** [#5594](https://github.com/Simple-With-Us/Socratic-Trade/pull/5594): Update dependency eslint-config-next to v16.5.1 _(by renovate[bot])_
@@ -91,7 +93,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `Claude` [#2160](https://github.com/Simple-With-Us/Usage-Monitor/pull/2160): [ROB] Accept flat — OAuth credential records in the quota collector (UM-1705) _(by jaywedgeworth22)_
 - **UM** `Muse Assist` `Sentry` [#2161](https://github.com/Simple-With-Us/Usage-Monitor/pull/2161): [ROB] Record Prisma Codes and Provider HTTP Statuses in Ingest/Scheduler — Signals _(by jaywedgeworth22)_
 - **UM** `Muse Assist` [#2162](https://github.com/Simple-With-Us/Usage-Monitor/pull/2162): [ROB] Move the Langfuse Adapter to Metrics API v2 (Legacy Endpoint Removed, 410) _(by jaywedgeworth22)_
+- **UM** [#2163](https://github.com/Simple-With-Us/Usage-Monitor/pull/2163): [ROB] Take the Langfuse Usage Total from the Billable-Units Ledger View _(by jaywedgeworth22)_
 - **CC** [#610](https://github.com/Simple-With-Us/codecaps/pull/610): Update non-major dependencies to v9.36.1 _(by renovate[bot])_
+- **CC** [#611](https://github.com/Simple-With-Us/codecaps/pull/611): [ROB] Post-sync recheck judges TestFlight readiness on the external (Public Beta) path _(by jaywedgeworth22)_
 
 ### Issues closed
 
