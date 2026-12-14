@@ -232,9 +232,7 @@ def main(argv=None):
             continue
         checkout = (code_root.resolve() / target["codeDir"]).resolve()
         if not checkout.is_relative_to(code_root.resolve()):
-            raise SystemExit(
-                f"fleet-apps.json: codeDir for {repo} resolves outside the code root"
-            )
+            raise SystemExit(f"fleet-apps.json: codeDir for {repo} resolves outside the code root")
         if not checkout.is_dir():
             rep(f"REPO {repo} UNVERIFIED no-checkout at {checkout}")
             any_blocked = True
