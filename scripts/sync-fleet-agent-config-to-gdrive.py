@@ -28,8 +28,8 @@ import argparse
 import errno
 import os
 import shutil
-import sys
 import stat
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -131,6 +131,7 @@ def copy_one_file(src: Path, dest: Path, retries: int = 5) -> None:
 
 def inventory_files(root: Path) -> list[Path]:
     """Enumerate the whole tree or raise, without descending directory symlinks."""
+
     def refused(exc: OSError) -> None:
         raise exc
 

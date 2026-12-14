@@ -20,13 +20,13 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 import importlib.util
 import io
-import errno
 import tempfile
 import unittest
-from unittest import mock
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parent / "sync-fleet-agent-config-to-gdrive.py"
 BACKUP_SCRIPT = Path(__file__).resolve().parent / "backup-fleet-to-gdrive.py"
@@ -212,7 +212,9 @@ class LastGoodMirrorTests(unittest.TestCase):
                     return real_scandir(path)
 
                 with mock.patch.object(self.mod.os, "scandir", side_effect=scandir):
-                    with self.assertRaisesRegex(RuntimeError, f"{label} enumeration failed; no removals"):
+                    with self.assertRaisesRegex(
+                        RuntimeError, f"{label} enumeration failed; no removals"
+                    ):
                         self.mod.copy_mirror(self.src, self.dest)
                 self.assertEqual(old_only.read_text(), "last good for a missing source entry")
                 self.assertEqual((self.dest / "item").read_text(), "last good")
@@ -240,10 +242,18 @@ class LastGoodMirrorTests(unittest.TestCase):
                 raise PermissionError(errno.EACCES, "Permission denied")
             return real_unlink(path, *args, **kwargs)
 
-        with mock.patch.object(self.mod.os, "replace", side_effect=PermissionError(errno.EPERM, "Operation not permitted")):
-            with mock.patch.object(Path, "unlink", new=unlink):
-                with self.assertRaisesRegex(OSError, "replace: Operation not permitted; staging cleanup failed"):
-                    self.mod.copy_one_file(self.src / "item", self.dest / "item")
+        with (
+            mock.patch.object(
+                self.mod.os,
+                "replace",
+                side_effect=PermissionError(errno.EPERM, "Operation not permitted"),
+            ),
+            mock.patch.object(Path, "unlink", new=unlink),
+            self.assertRaisesRegex(
+                OSError, "replace: Operation not permitted; staging cleanup failed"
+            ),
+        ):
+            self.mod.copy_one_file(self.src / "item", self.dest / "item")
         self.assertEqual((self.dest / "item").read_text(), "last good")
         self.assertEqual(len(list(self.dest.glob(".fm-*.tmp-mirror"))), 1)
 
@@ -270,13 +280,19 @@ class LastGoodMirrorTests(unittest.TestCase):
         self.assertEqual((self.dest / "item").read_text(), "new replacement")
 
     def test_partial_sync_fails_and_does_not_claim_catalog_was_refreshed(self) -> None:
-        with mock.patch.object(self.mod, "parse_args", return_value=argparse.Namespace(list=False, strict=False)):
-            with mock.patch.object(self.mod, "find_gdrive", return_value=self.dest):
-                with mock.patch.object(self.mod, "mirror_agent_config", return_value=(["ok"], ["cursor/rules"])):
-                    with mock.patch.object(self.mod, "mirror_fleet_skills_catalog", return_value=False):
-                        with contextlib.redirect_stdout(io.StringIO()) as out:
-                            with contextlib.redirect_stderr(io.StringIO()) as err:
-                                self.assertEqual(self.mod.main(), 1)
+        with (
+            mock.patch.object(
+                self.mod, "parse_args", return_value=argparse.Namespace(list=False, strict=False)
+            ),
+            mock.patch.object(self.mod, "find_gdrive", return_value=self.dest),
+            mock.patch.object(
+                self.mod, "mirror_agent_config", return_value=(["ok"], ["cursor/rules"])
+            ),
+            mock.patch.object(self.mod, "mirror_fleet_skills_catalog", return_value=False),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(self.mod.main(), 1)
         self.assertIn("fleet-skills: incomplete", out.getvalue())
         self.assertIn("cursor/rules, fleet-skills", err.getvalue())
 
