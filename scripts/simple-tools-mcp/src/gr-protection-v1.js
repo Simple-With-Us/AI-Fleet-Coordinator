@@ -142,6 +142,45 @@ const boundedParameters = (body) => !body.ruleset || body.ruleset.rules.every((r
   if (rule.parameters === null) return true;
   try { return JSON.stringify(rule.parameters).length <= 65536; } catch { return false; }
 });
+// Sent-group binding for create and update answers:  every group the caller
+// sent must be visible in the returned ruleset, compared in the
+// documented-defaults form.  Rule parameters compare per sent key (the
+// relay's projection returns the full parameter set, so an unsent key is
+// not the front's to judge;  the relay verifies the full list server-side).
+const _actorForm = (a) => JSON.stringify({ actor_id: a.actor_id ?? null, actor_type: a.actor_type, bypass_mode: a.bypass_mode });
+const _actorsMatch = (sent, got) => Array.isArray(got)
+  && sent.map(_actorForm).sort().join('\n') === got.map(_actorForm).sort().join('\n');
+const _conditionsMatch = (sent, got) => Object.entries(sent).every(([key, value]) => {
+  const theirs = got?.[key];
+  if (theirs === null || theirs === undefined) return false;
+  if (key === 'repository_id') return JSON.stringify(theirs.repository_ids) === JSON.stringify(value.repository_ids);
+  if (JSON.stringify(theirs.include) !== JSON.stringify(value.include)) return false;
+  if (JSON.stringify(theirs.exclude) !== JSON.stringify(value.exclude)) return false;
+  if (key === 'repository_name') return (theirs.protected ?? null) === (value.protected ?? null);
+  return true;
+});
+const _paramValueMatch = (type, key, want, got) => {
+  if (type === 'required_status_checks' && key === 'required_status_checks') {
+    return Array.isArray(got) && want.length === got.length && want.every((row, i) =>
+      row.context === got[i].context && (row.integration_id ?? null) === (got[i].integration_id ?? null));
+  }
+  if (type === 'required_status_checks' && (key === 'strict_required_status_checks_policy' || key === 'do_not_enforce_on_create')) return (got ?? false) === want;
+  if (type === 'update' && key === 'update_allows_fetch_and_merge') return (got ?? false) === want;
+  if (key === 'negate') return (got ?? false) === want;
+  return JSON.stringify(got) === JSON.stringify(want);
+};
+const _rulesMatch = (sent, got) => Array.isArray(got) && sent.length === got.length && sent.every((rule, i) => {
+  if (rule.type !== got[i].type) return false;
+  if (rule.parameters === undefined) return got[i].parameters === null;
+  if (got[i].parameters === null || typeof got[i].parameters !== 'object') return false;
+  return Object.entries(rule.parameters).every(([key, want]) => _paramValueMatch(rule.type, key, want, got[i].parameters[key]));
+});
+const _sentGroupsMatch = (args, ruleset) => {
+  if (args.bypass_actors !== undefined && !_actorsMatch(args.bypass_actors, ruleset.bypass_actors)) return false;
+  if (args.conditions !== undefined && !_conditionsMatch(args.conditions, ruleset.conditions)) return false;
+  if (args.rules !== undefined && !_rulesMatch(args.rules, ruleset.rules)) return false;
+  return true;
+};
 export function validProtectionResponse(action, body, args) {
   const schema = SCHEMAS[action];
   if (!schema || !schema.safeParse(body).success) return false;
@@ -155,7 +194,7 @@ export function validProtectionResponse(action, body, args) {
   if (action === 'wf_ruleset_create' || action === 'wf_org_ruleset_create') {
     if (body.ruleset.name !== args.name || body.ruleset.enforcement !== args.enforcement) return false;
     if (args.target !== undefined && body.ruleset.target !== args.target) return false;
-    return true;
+    return _sentGroupsMatch(args, body.ruleset);
   }
   if (body.ruleset.id !== args.ruleset_id) return false;
   if (action.endsWith('_enforcement_set')) return body.ruleset.enforcement === args.enforcement;
@@ -163,6 +202,7 @@ export function validProtectionResponse(action, body, args) {
     if (args.name !== undefined && body.ruleset.name !== args.name) return false;
     if (args.enforcement !== undefined && body.ruleset.enforcement !== args.enforcement) return false;
     if (args.target !== undefined && body.ruleset.target !== args.target) return false;
+    return _sentGroupsMatch(args, body.ruleset);
   }
   return true;
 }
