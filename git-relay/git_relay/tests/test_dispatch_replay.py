@@ -102,7 +102,10 @@ class FencedStateSetterReplay(unittest.TestCase):
                 self.assertEqual(status, 200)
             self.assertEqual(relay._dispatch.call_count, 2)
 
-    def test_file_put_reapplies_after_success(self):
+    def test_file_put_keeps_strict_idempotency(self):
+        # Deliberate, and pinned by test_state_reapply and
+        # test_workflow_wiring: each contents put is a new commit, so a
+        # repeat is answered from the store rather than re-applied.
         with tempfile.TemporaryDirectory() as tmp:
             relay = wf_relay(tmp)
             relay._dispatch = Mock(return_value={"commit": "c" * 40})
@@ -117,7 +120,7 @@ class FencedStateSetterReplay(unittest.TestCase):
             for _ in range(2):
                 status, _ = relay.handle(WF_TOKEN, "wf_file_put", args)
                 self.assertEqual(status, 200)
-            self.assertEqual(relay._dispatch.call_count, 2)
+            self.assertEqual(relay._dispatch.call_count, 1)
 
     def test_merge_queue_enqueue_reapplies_after_success(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -148,7 +151,7 @@ class CompletedCallOutcomeRecordFailure(unittest.TestCase):
             audit = [
                 json.loads(line) for line in (Path(tmp) / "audit.jsonl").read_text().splitlines()
             ]
-            self.assertTrue(audit[-1]["detail"]["outcome_record_failed"])
+            self.assertTrue(audit[-1]["outcome_record_failed"])
 
 
 if __name__ == "__main__":
