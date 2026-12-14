@@ -1145,8 +1145,7 @@ class GitHubClient:
         if comment.isdigit():
             database_id = int(comment)
             data = self._budget_call(
-                deadline,
-                "GET", f"/repos/{repo}/pulls/comments/{database_id}", None, bearer=bearer
+                deadline, "GET", f"/repos/{repo}/pulls/comments/{database_id}", None, bearer=bearer
             )
             url = data.get("pull_request_url") if isinstance(data, dict) else None
             tail = url.rsplit("/", 1)[-1] if isinstance(url, str) else ""
