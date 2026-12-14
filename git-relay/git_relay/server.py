@@ -61,6 +61,14 @@ from .policy_input import seats_json_from_env
 from .pr_owners import PROwnerStore
 from .secret_scan import MAX_SCAN_NODES, find_secret, reject_secrets, scan_args
 
+# Typed provider codes a definite refusal may carry into its body as
+# github_code (today:  a merge-queue decline's GraphQL error type).  Mirrors
+# workflow_verbs.QUEUE_GRAPHQL_CODES;  the front validates against the same
+# closed set before surfacing it.
+_REFUSAL_GITHUB_CODES = frozenset(
+    {"graphql_forbidden", "graphql_not_found", "graphql_unprocessable"}
+)
+
 MAX_REQUEST_BYTES = 64 * 1024
 # Only the binary release-asset upload may exceed MAX_REQUEST_BYTES (base64 of 180 KiB).
 MAX_BINARY_REQUEST_BYTES = 256 * 1024
@@ -766,7 +774,15 @@ class Relay:
                 self._release(key, "refused")
                 outcome = "bad_request"
                 detail = _denied_audit_detail(action, canonical, exc)
-                return 400, {"error": str(exc)}
+                payload = {"error": str(exc)}
+                # A refusal that carries a typed provider code (a merge-queue
+                # decline's GraphQL error type) passes it through as data, from
+                # the same closed set the front validates against.  The code is
+                # a fixed value, never provider prose.
+                code = getattr(exc, "code", None)
+                if code in _REFUSAL_GITHUB_CODES:
+                    payload["github_code"] = detail["github_code"] = code
+                return 400, payload
             except RelayGitHubError as exc:
                 # Audit only allow-listed scalar fields:  an upstream error message
                 # can carry response-body content, so it is never logged.
