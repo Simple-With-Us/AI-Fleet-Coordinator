@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for scripts/template_sync.py (AFC-376).  Stdlib only."""
+
 import json
 import subprocess
 import sys
@@ -13,14 +14,18 @@ SCRIPT = Path(__file__).resolve().parent / "template_sync.py"
 def build_source(root):
     src = root / "src"
     src.mkdir()
-    (src / "fleet-apps.json").write_text(json.dumps({
-        "owner": "Simple-With-Us",
-        "apps": [
-            {"repo": "AI-Fleet-Coordinator", "codeDir": "AI-Fleet-Coordinator"},
-            {"repo": "Repo-A", "codeDir": "Repo-A"},
-            {"repo": "Repo-B", "codeDir": "Repo-B"},
-        ],
-    }))
+    (src / "fleet-apps.json").write_text(
+        json.dumps(
+            {
+                "owner": "Simple-With-Us",
+                "apps": [
+                    {"repo": "AI-Fleet-Coordinator", "codeDir": "AI-Fleet-Coordinator"},
+                    {"repo": "Repo-A", "codeDir": "Repo-A"},
+                    {"repo": "Repo-B", "codeDir": "Repo-B"},
+                ],
+            }
+        )
+    )
     (src / "TEMPLATE-AGENTS.md").write_text("# Template\n\nBody.\n")
     wf = src / "github-workflows-template" / "workflows"
     wf.mkdir(parents=True)
@@ -30,9 +35,18 @@ def build_source(root):
 
 def run(src, code_root, *extra):
     return subprocess.run(
-        [sys.executable, str(SCRIPT), "--source-root", str(src),
-         "--code-root", str(code_root), *extra],
-        capture_output=True, text=True)
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--source-root",
+            str(src),
+            "--code-root",
+            str(code_root),
+            *extra,
+        ],
+        capture_output=True,
+        text=True,
+    )
 
 
 class TemplateSyncTest(unittest.TestCase):
@@ -51,13 +65,21 @@ class TemplateSyncTest(unittest.TestCase):
         repo.mkdir()
         sys.path.insert(0, str(SCRIPT.parent))
         import template_sync
+
         (repo / "AGENTS.md").write_text(template_sync.managed_block("# Template\n\nBody.\n"))
         wf = repo / ".github" / "workflows"
         wf.mkdir(parents=True)
         (wf / "ci.yml").write_text("name: ci\n")
-        (repo / "renovate.json").write_text(json.dumps({"extends": [
-            "config:recommended",
-            "local>Simple-With-Us/AI-Fleet-Coordinator//renovate-presets/fleet"]}))
+        (repo / "renovate.json").write_text(
+            json.dumps(
+                {
+                    "extends": [
+                        "config:recommended",
+                        "local>Simple-With-Us/AI-Fleet-Coordinator//renovate-presets/fleet",
+                    ]
+                }
+            )
+        )
         return repo
 
     def test_clean(self):
@@ -87,7 +109,9 @@ class TemplateSyncTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout)
 
     def test_malformed_fleet_apps_is_a_precise_error(self):
-        (self.src / "fleet-apps.json").write_text(json.dumps({"owner": "Simple-With-Us", "apps": [{"codeDir": "X"}]}))
+        (self.src / "fleet-apps.json").write_text(
+            json.dumps({"owner": "Simple-With-Us", "apps": [{"codeDir": "X"}]})
+        )
         r = run(self.src, self.code, "--check")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("apps[0].repo must be a non-empty string", r.stderr)

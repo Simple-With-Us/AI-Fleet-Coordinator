@@ -52,7 +52,9 @@ import json
 import sys
 from pathlib import Path
 
-BEGIN_MARKER = "<!-- BEGIN FLEET TEMPLATE (managed by scripts/template_sync.py; do not edit inside) -->"
+BEGIN_MARKER = (
+    "<!-- BEGIN FLEET TEMPLATE (managed by scripts/template_sync.py; do not edit inside) -->"
+)
 END_MARKER = "<!-- END FLEET TEMPLATE -->"
 BRANCH = "Muse-Assist/template-sync"
 PR_TITLE = "[ROB] Sync fleet templates from AI-Fleet-Coordinator"
@@ -155,9 +157,16 @@ def check_repo(checkout, source_root, owner, source_repo):
     ref = preset_ref(owner, source_repo)
     if not renovate_path.exists():
         items.append(("renovate-preset", "missing"))
-        fixes["renovate.json"] = json.dumps(
-            {"$schema": "https://docs.renovatebot.com/renovate-schema.json",
-             "extends": ["config:recommended", ref]}, indent=2) + "\n"
+        fixes["renovate.json"] = (
+            json.dumps(
+                {
+                    "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+                    "extends": ["config:recommended", ref],
+                },
+                indent=2,
+            )
+            + "\n"
+        )
     else:
         try:
             cfg = json.loads(renovate_path.read_text())
@@ -178,14 +187,25 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="read-only check (default)")
-    mode.add_argument("--apply", action="store_true", help="rewrite drifted files in local checkouts")
+    mode.add_argument(
+        "--apply", action="store_true", help="rewrite drifted files in local checkouts"
+    )
     mode.add_argument("--plan", action="store_true", help="print a JSON sync-PR plan")
-    ap.add_argument("--source-root", default=str(Path(__file__).resolve().parent.parent),
-                    help="checkout of the source repo (holds fleet-apps.json and the templates)")
-    ap.add_argument("--code-root", default=None,
-                    help="directory holding one checkout per target repo (default: source root's parent)")
-    ap.add_argument("--source-repo", default="AI-Fleet-Coordinator",
-                    help="name of the source repo in fleet-apps.json (exempt from checks)")
+    ap.add_argument(
+        "--source-root",
+        default=str(Path(__file__).resolve().parent.parent),
+        help="checkout of the source repo (holds fleet-apps.json and the templates)",
+    )
+    ap.add_argument(
+        "--code-root",
+        default=None,
+        help="directory holding one checkout per target repo (default: source root's parent)",
+    )
+    ap.add_argument(
+        "--source-repo",
+        default="AI-Fleet-Coordinator",
+        help="name of the source repo in fleet-apps.json (exempt from checks)",
+    )
     ap.add_argument("--only", nargs="*", default=None, help="restrict to these repo names")
     args = ap.parse_args(argv)
 
@@ -227,16 +247,27 @@ def main(argv=None):
                 dest.write_text(content)
                 print(f"APPLIED {repo} {rel}")
         if args.plan:
-            plan.append({
-                "repo": f"{owner}/{repo}",
-                "branch": BRANCH,
-                "title": PR_TITLE,
-                "files": [{"path": rel, "content": content} for rel, content in sorted(fixes.items())],
-            })
+            plan.append(
+                {
+                    "repo": f"{owner}/{repo}",
+                    "branch": BRANCH,
+                    "title": PR_TITLE,
+                    "files": [
+                        {"path": rel, "content": content} for rel, content in sorted(fixes.items())
+                    ],
+                }
+            )
 
     if args.plan:
-        print(json.dumps({"verdict": "BLOCKED" if any_blocked else "DRIFT" if any_drift else "CLEAN",
-                          "sync_prs": plan}, indent=2))
+        print(
+            json.dumps(
+                {
+                    "verdict": "BLOCKED" if any_blocked else "DRIFT" if any_drift else "CLEAN",
+                    "sync_prs": plan,
+                },
+                indent=2,
+            )
+        )
     verdict = "BLOCKED" if any_blocked else "DRIFT" if any_drift else "CLEAN"
     rep(f"VERDICT {verdict}")
     return 2 if any_blocked else 1 if any_drift else 0
