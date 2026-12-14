@@ -8404,7 +8404,15 @@ class WorkflowVerbs(
         return {"blob": {"sha": sha, "size": len(raw)}}
 
     def _wf_git_blob_create_binary(self, repo, args):
-        if set(args) - {"repo", "content_b64"}:
+        # The verb's advertised schema carries allow_large_text alongside
+        # content_b64 (the hosted front offers it for the verb as a whole),
+        # so the binary path accepts and validates it exactly like the text
+        # path does instead of refusing every call that carries it.  The
+        # binary size cap below is separate and unchanged.
+        if set(args) - {"repo", "content_b64", "allow_large_text"}:
+            raise Refused("invalid blob content")
+        large = args.get("allow_large_text")
+        if large is not None and large is not True and large is not False:
             raise Refused("invalid blob content")
         b64 = args.get("content_b64")
         if not isinstance(b64, str) or len(b64) > ((MAX_REF_BLOB_RAW + 2) // 3) * 4 + 16:
