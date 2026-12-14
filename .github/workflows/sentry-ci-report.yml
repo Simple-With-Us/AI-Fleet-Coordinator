@@ -59,6 +59,20 @@ name: Sentry CI Report
 # missing DSN.
 #
 # Gold copy: Usage-Monitor origin/main (PR #1394).  Adapted for AI-Fleet-Coordinator.
+#
+# 2026-12-14 — this listener no longer calls the shared workflow_call
+# reusable.  From early December 2026 every run of the caller form failed
+# on GitHub's side before any job started (zero jobs,  zero duration),
+# while every local-job listener in the fleet (Socratic-Trade,
+# Usage-Monitor, BotFleet, DealDex, Congress.Trade) kept working — so the
+# reporter went silent for this repository:  no CI failure events and no
+# Sentry Crons check-ins (fleet-infra FLEET-INFRA-J0/J1 are the
+# missed-check-in fallout for the Auto-merge monitors).  The job below
+# runs the reusable's own steps locally instead:  same gate,  same pinned
+# commit of AI-Fleet-Coordinator,  same script blob assertion,  same env.
+# The security model is unchanged — the blob SHA is still the boundary —
+# only the workflow_call layer is gone.  The reusable file itself is
+# untouched in AI-Fleet-Coordinator.
 
 on:
   workflow_run:
@@ -90,26 +104,117 @@ concurrency:
 
 jobs:
   report:
+    # Same gate the shared reusable used:  reserve a runner only for the two
+    # phases that can emit a signal (a schedule run opening,  or a completed
+    # run that failed / timed out / failed at startup / was schedule-fired).
+    if: >-
+      (github.event.action == 'requested' && github.event.workflow_run.event == 'schedule') ||
+      (github.event.action == 'completed' && (github.event.workflow_run.conclusion == 'failure' ||
+      github.event.workflow_run.conclusion == 'timed_out' ||
+      github.event.workflow_run.conclusion == 'startup_failure' ||
+      github.event.workflow_run.event == 'schedule'))
     permissions:
       contents: read
       actions: read
-    # The `uses:` ref and the `reusable_ref` input MUST be the same SHA:  the
-    # shared workflow checks its own script out of this repository at
-    # `reusable_ref` and refuses to run when the checked-out commit differs.
-    # The reusable additionally pins the reporter script by BLOB SHA,  and that
-    # blob survives a squash,  a rebase and a merge,  so re-pinning the commit
-    # below to the merge SHA does not invalidate it.
-    #
-    # TODO(OWNER):  this pins the branch commit that carries the reusable,  so
-    # the workflow loads and runs as soon as the branch is pushed.  Re-pin both
-    # values to the merge SHA of .github/workflows/sentry-ci-report-reusable.yml
-    # once that merge exists,  so the reporter runs the merged copy rather
-    # than this branch's copy.
-    uses: Simple-With-Us/AI-Fleet-Coordinator/.github/workflows/sentry-ci-report-reusable.yml@b59d85c173ae8a52acf0cab93643ca6d35d84c3e
-    with:
-      observed_workflows: '["Agent Activity Calendar (manual only)", "Backup fleet GitHub repositories", "Fleet daily digest + calendars", "Auto-merge PRs"]'
-      cron_schedules: '{"Backup fleet GitHub repositories": "0 7 * * *", "Fleet daily digest + calendars": "25 1,7,13,19 * * *", "Auto-merge PRs": "*/15 * * * *"}'
-      reusable_ref: b59d85c173ae8a52acf0cab93643ca6d35d84c3e
-      app: AI-Fleet-Coordinator
-    secrets:
-      SENTRY_FLEET_DSN: ${{ secrets.SENTRY_FLEET_DSN }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require a usable observed_workflows list
+        # The cron-drift guard needs THIS repository's workflow names:  the
+        # reporter script runs from a sparse checkout of
+        # AI-Fleet-Coordinator,  so this repository's workflow files are not
+        # on disk for it to discover.  Without this list a renamed workflow
+        # can never be detected,  so the run fails instead of reporting a
+        # "no drift" it cannot know about.
+        shell: bash
+        env:
+          OBSERVED_WORKFLOWS: '["Agent Activity Calendar (manual only)", "Backup fleet GitHub repositories", "Fleet daily digest + calendars", "Auto-merge PRs"]'
+        run: |
+          set -euo pipefail
+          if python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          raw = os.environ.get("OBSERVED_WORKFLOWS", "").strip()
+          try:
+              parsed = json.loads(raw)
+          except ValueError:
+              sys.exit(1)
+          if not isinstance(parsed, list):
+              sys.exit(1)
+          if not [name for name in parsed if isinstance(name, str) and name.strip()]:
+              sys.exit(1)
+          PY
+          then
+            echo "observed_workflows is a usable JSON array of workflow names"
+          else
+            echo "::error::observed_workflows must be a JSON array with at least one non-blank entry;  the reporter cannot detect a renamed workflow without it"
+            exit 1
+          fi
+
+      - name: Checkout the canonical reporter script
+        # Deliberately NOT this repository's working copy at an arbitrary
+        # ref:  the script is checked out of AI-Fleet-Coordinator at the
+        # pinned commit below,  exactly as the shared reusable did.  The
+        # sparse checkout keeps this repository's own files out of it.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: Simple-With-Us/AI-Fleet-Coordinator
+          ref: b59d85c173ae8a52acf0cab93643ca6d35d84c3e
+          path: reusable
+          persist-credentials: false
+          sparse-checkout: scripts/sentry-ci-report.py
+          sparse-checkout-cone-mode: false
+
+      - name: Assert the checked-out commit matches the pinned ref
+        # CONSISTENCY check between the two pinned values in this file.
+        # It is NOT the security boundary — the repository-owned blob SHA
+        # in the next step is.
+        shell: bash
+        env:
+          EXPECTED_REF: b59d85c173ae8a52acf0cab93643ca6d35d84c3e
+        run: |
+          set -euo pipefail
+          actual="$(git -C reusable rev-parse HEAD)"
+          if [ "$actual" != "$EXPECTED_REF" ]; then
+            echo "::error::checked out commit $actual but the pinned ref is $EXPECTED_REF;  the checkout must match the pin in this file"
+            exit 1
+          fi
+
+      - name: Assert the reporter script is the reviewed revision
+        # THE security boundary,  unchanged from the shared reusable.  The
+        # pinned value is the git BLOB SHA of scripts/sentry-ci-report.py
+        # as reviewed in AI-Fleet-Coordinator:  content-addressed,  so it
+        # survives a squash,  a rebase and a merge,  and this file cannot
+        # substitute a different script without changing this value.
+        shell: bash
+        env:
+          EXPECTED_SCRIPT_BLOB: dbdd998751d61d8c3810c1f72933b54af42e88ec
+        run: |
+          set -euo pipefail
+          actual_blob="$(git -C reusable rev-parse HEAD:scripts/sentry-ci-report.py)"
+          if [ "$actual_blob" != "$EXPECTED_SCRIPT_BLOB" ]; then
+            echo "::error::scripts/sentry-ci-report.py has blob $actual_blob but the reviewed revision is $EXPECTED_SCRIPT_BLOB;  the reporter script revision is not the reviewed one"
+            exit 1
+          fi
+
+      - name: Report failure + cron check-in to Sentry fleet-infra
+        shell: bash
+        env:
+          SENTRY_FLEET_DSN: ${{ secrets.SENTRY_FLEET_DSN }}
+          SENTRY_OBSERVED_WORKFLOWS: '["Agent Activity Calendar (manual only)", "Backup fleet GitHub repositories", "Fleet daily digest + calendars", "Auto-merge PRs"]'
+          SENTRY_CRON_SCHEDULES: '{"Backup fleet GitHub repositories": "0 7 * * *", "Fleet daily digest + calendars": "25 1,7,13,19 * * *", "Auto-merge PRs": "*/15 * * * *"}'
+          SENTRY_APP: AI-Fleet-Coordinator
+          SENTRY_APP_IDENTITY: ""
+          GITHUB_TOKEN: ${{ github.token }}
+          WORKFLOW_RUN_ACTION: ${{ github.event.action }}
+          WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+          WORKFLOW_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          WORKFLOW_EVENT: ${{ github.event.workflow_run.event }}
+          WORKFLOW_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WORKFLOW_ACTOR: ${{ github.event.workflow_run.actor.login }}
+          WORKFLOW_RUN_URL: ${{ github.event.workflow_run.html_url }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 reusable/scripts/sentry-ci-report.py
