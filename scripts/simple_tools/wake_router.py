@@ -370,8 +370,9 @@ MAX_FRAGMENTS = 8
 # Durable per-wake exclusions are bounded even if a pending file is malformed or edited.
 MAX_REJECTED_TARGETS = 64
 REJECTED_TARGET_CODES = frozenset({"session-subagent"})
-# `most-recent` is no longer produced (an unmatched wake is held);  it stays for the pending files
-# written before that.  `topic-bound` is a topic the router inferred, so it rides no turn.
+# `most-recent` is produced only on a repick, when a routed wake's chat proved ineligible and
+# no rule links the wake to a chat that is left (AFC-977);  an unmatched wake is held instead
+# (AFC-988).  `topic-bound` is a topic the router inferred, so it rides no turn.
 REJECTED_TARGET_PICK_KINDS = frozenset(
     {"linear-issue", "topic-match", "topic-bound", "consultant", "most-recent"}
 )
@@ -2730,6 +2731,14 @@ class Router:
         decided = self._decide(candidates, wake) if consult else None
         if decided is not None:
             return chosen(decided, "consultant", "consultant-pick", candidates)
+        if rejected_targets:
+            # A repick is not an unmatched wake:  this wake was routed and attempted, and the
+            # chat that refused it can never take it (AFC-977), so the wake goes to the most
+            # recent of the chats that are left.  The decider is not asked again (the caller
+            # passes `consult` false on a repick), and no rule above linked the wake to a
+            # chat that is left, so recency is what remains.  The hold below is for a wake
+            # the rules never routed, not for the continuation of a delivery.
+            return chosen(_most_recent(candidates, seen), "most-recent", "most-recent", candidates)
         # The rules could not route this wake, so it is not routed to a default inbox (owner,
         # Dec 10, 2026:  an unmatched wake waits for someone to assign it).  It waits named, in
         # the queue, until a person routes it or a topic binding names its chat.
