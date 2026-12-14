@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-14 08:53 CST · timezone America/Chicago_
+_Generated 2026-12-14 09:52 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-14
 
-*72 PRs merged · 0 issues opened · 32 issues closed*
+*73 PRs merged · 0 issues opened · 32 issues closed*
 
 ### Merged PRs
 
@@ -87,6 +87,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `Claude` [#2160](https://github.com/Simple-With-Us/Usage-Monitor/pull/2160): [ROB] Accept flat — OAuth credential records in the quota collector (UM-1705) _(by jaywedgeworth22)_
 - **UM** `Muse Assist` `Sentry` [#2161](https://github.com/Simple-With-Us/Usage-Monitor/pull/2161): [ROB] Record Prisma Codes and Provider HTTP Statuses in Ingest/Scheduler — Signals _(by jaywedgeworth22)_
 - **UM** `Muse Assist` [#2162](https://github.com/Simple-With-Us/Usage-Monitor/pull/2162): [ROB] Move the Langfuse Adapter to Metrics API v2 (Legacy Endpoint Removed, 410) _(by jaywedgeworth22)_
+- **CC** [#610](https://github.com/Simple-With-Us/codecaps/pull/610): Update non-major dependencies to v9.36.1 _(by renovate[bot])_
 
 ### Issues closed
 
