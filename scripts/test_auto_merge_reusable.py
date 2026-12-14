@@ -339,6 +339,14 @@ case "$*" in
       kody_running) printf '%s\n' '{"id":9,"name":"Kody Code Review","app":"kody-ai","app_id":413034,"status":"in_progress","conclusion":"none","started_at":"2026-10-30T11:55:00Z","completed_at":null,"title":"","summary":""}' ;;
       ack_skipped|request_then_ack_only) printf '%s\n' '{"id":9,"name":"Kody Code Review","app":"kody-ai","app_id":413034,"status":"completed","conclusion":"skipped","started_at":"2026-10-30T11:55:00Z","completed_at":"2026-10-30T11:55:03Z","title":"Code Review Skipped","summary":"Manual mode requires @kody start-review."}' ;;
       check_failed) printf '%s\n' '{"id":9,"name":"Kody Code Review","app":"kody-ai","app_id":413034,"status":"completed","conclusion":"failure","started_at":"2026-10-30T11:55:00Z","completed_at":"2026-10-30T12:00:30Z","title":"Code Review Failed","summary":"Review failed."}' ;;
+      risk_receipt*)
+        APP_ID=413034; CONC=success; SUMMARY='Risk rule: `Synthetic matched rule`.'
+        case "$GH_FAKE_MODE" in
+          risk_receipt_bad_summary) SUMMARY='Other output.' ;;
+          risk_receipt_bad_app) APP_ID=999 ;;
+          risk_receipt_neutral) CONC=neutral ;;
+        esac
+        jq -nc --argjson app_id "$APP_ID" --arg c "$CONC" --arg s "$SUMMARY" '{id:124599873261,name:"Kody Code Review",app:"kody-ai",app_id:$app_id,status:"completed",conclusion:$c,started_at:"2026-10-30T11:55:00Z",completed_at:"2026-10-30T12:00:30Z",title:"Kody review passed · Human approval required",summary:$s}' ;;
       neutral_not_receipt) printf '%s\n' '{"id":9,"name":"Kody Code Review","app":"kody-ai","app_id":413034,"status":"completed","conclusion":"neutral","started_at":"2026-10-30T11:55:00Z","completed_at":"2026-10-30T12:00:30Z","title":"Code Review Complete","summary":"Review finished successfully."}' ;;
       forged_name_other_app) printf '%s\n' '{"id":9,"name":"Kody Code Review","app":"some-other-app","app_id":999,"status":"completed","conclusion":"success","started_at":"2026-10-30T11:55:00Z","completed_at":"2026-10-30T12:00:30Z","title":"Code Review Complete","summary":"Review finished successfully."}' ;;
       old_run_started_before_request) printf '%s\n' '{"id":9,"name":"Kody Code Review","app":"kody-ai","app_id":413034,"status":"completed","conclusion":"success","started_at":"2026-10-30T12:59:00Z","completed_at":"2026-10-30T13:05:00Z","title":"Code Review Complete","summary":"Review finished successfully."}' ;;
@@ -413,7 +421,8 @@ case "$*" in
       reviews_api_fails) echo "gh: api down" >&2; exit 1 ;;
       multiline_request|eff_commented_current|kody_success_open_findings|request_after_review|request_before_review|threads_api_fails|threads_next_page|requests_api_fails|ack_skipped|check_failed|request_then_ack_only|fractional_request_order|fractional_request_older)
         printf '%s\n' '[{"id":2,"user":{"id":10,"login":"kody-ai[bot]"},"commit_id":"'$H'","state":"COMMENTED","submitted_at":"2026-10-30T12:00:00Z"}]' ;;
-      old_run_started_before_request|neutral_not_receipt|forged_name_other_app|queued_new_run_old_success)
+      risk_receipt_no_record) printf '%s\n' '[]' ;;
+      risk_receipt*|old_run_started_before_request|neutral_not_receipt|forged_name_other_app|queued_new_run_old_success)
         printf '%s\n' '[{"id":2,"user":{"id":10,"login":"kody-ai[bot]"},"commit_id":"'$H'","state":"COMMENTED","submitted_at":"2026-10-30T12:00:00Z"}]' ;;
       appr_reverse_dismissed)
         printf '%s\n' '[{"id":2,"user":{"login":"kody-ai[bot]"},"commit_id":"'$H'","state":"DISMISSED"}]' '[{"id":1,"user":{"login":"kody-ai[bot]"},"commit_id":"'$H'","state":"APPROVED"}]' ;;
@@ -783,6 +792,14 @@ class ClassifyEffectiveReviewGate(unittest.TestCase):
     def test_a_current_head_review_with_resolved_threads_passes(self):
         self.assertIn("compare API failed", self.run_effective("eff_commented_current"))
 
+    def test_risk_rule_receipt_is_completion_only(self):
+        self.assertIn("compare API failed", self.run_effective("risk_receipt_clean"))
+        self.assertIn("no current-head review record", self.run_effective("risk_receipt_no_record"))
+        self.assertIn("no current-head approval", self.run_effective("risk_receipt_clean", require_approval="true"))
+        for suffix in ("bad_app", "bad_summary", "neutral"):
+            with self.subTest(suffix=suffix):
+                self.assertIn("receipt", self.run_effective(f"risk_receipt_{suffix}"))
+
     def test_a_review_on_an_older_commit_does_not_count(self):
         self.assertIn("no current-head review record", self.run_effective("eff_old_head_review"))
 
@@ -1063,6 +1080,19 @@ case "$*" in
     exit 0
     ;;
   *check-runs/124599873261*)
+    if [[ "$GH_FAKE_MODE" == risk_boundary_* ]]; then
+      SHA="$HEAD_OK"; CONC=success; APP_ID=413034; STARTED="2026-10-30T13:05:00Z"; SUMMARY='Risk rule: `Synthetic matched rule`.'
+      case "$GH_FAKE_MODE" in
+        risk_boundary_bad_summary) SUMMARY='Other output.' ;;
+        risk_boundary_multiline) SUMMARY=$'Risk rule: `Synthetic matched rule`.\nOther output' ;;
+        risk_boundary_bad_app) APP_ID=999 ;;
+        risk_boundary_neutral) CONC=neutral ;;
+        risk_boundary_wrong_head) SHA="3333333333333333333333333333333333333333" ;;
+        risk_boundary_stale) STARTED="2026-10-30T12:59:59Z" ;;
+      esac
+      jq -nc --arg h "$SHA" --arg c "$CONC" --argjson aid "$APP_ID" --arg started "$STARTED" --arg s "$SUMMARY" '{app:{slug:"kody-ai",id:$aid},name:"Kody Code Review",head_sha:$h,status:"completed",conclusion:$c,started_at:$started,completed_at:"2026-10-30T13:10:00Z",output:{title:"Kody review passed · Human approval required",summary:$s}}'
+      exit 0
+    fi
     SHA="$HEAD_OK"; CONC="success"; STARTED="2026-10-30T13:05:00Z"
     case "$GH_FAKE_MODE" in
       receipt_fetch_fails) echo "gh: api down" >&2; exit 1 ;;
@@ -1091,7 +1121,7 @@ case "$*" in
         printf '%s\n' '[{"id":1,"user":{"id":10,"login":"kody-ai[bot]"},"commit_id":"'$HEAD_OK'","state":"APPROVED","submitted_at":"2026-10-30T13:20:00Z"}]' ;;
       record_dismissed)
         printf '%s\n' '[{"id":1,"user":{"id":10,"login":"kody-ai[bot]"},"commit_id":"'$HEAD_OK'","state":"DISMISSED","submitted_at":"2026-10-30T13:40:00Z"}]' ;;
-      commented_record|thread_reopened|threads_next_page|threads_fail)
+      commented_record|risk_boundary_commented|thread_reopened|threads_next_page|threads_fail)
         printf '%s\n' '[{"id":1,"user":{"id":10,"login":"kody-ai[bot]"},"commit_id":"'$HEAD_OK'","state":"COMMENTED","submitted_at":"2026-10-30T13:20:00Z"}]' ;;
       *) printf '%s\n' '[]' ;;
     esac
@@ -1365,6 +1395,14 @@ class ArmBoundaryGuard(unittest.TestCase):
         code, out, _ = run_arm_guard("clean", review_gate="effective")
         self.assertEqual(code, 1, out)
         self.assertIn("dismissed or removed after classification", out)
+
+    def test_risk_rule_receipt_at_boundary_retains_independent_record_gate(self):
+        code, out, _ = run_arm_guard("risk_boundary_commented", review_gate="effective")
+        self.assertEqual(code, 0, out)
+        self.assert_guard_aborts("risk_boundary_no_record", "dismissed or removed", review_gate="effective")
+        for suffix in ("bad_app", "bad_summary", "multiline", "neutral", "wrong_head", "stale"):
+            with self.subTest(suffix=suffix):
+                self.assert_guard_aborts(f"risk_boundary_{suffix}", "no longer validates", review_gate="effective")
 
     def test_a_dismissed_only_record_fails_the_effective_boundary(self) -> None:
         code, out, _ = run_arm_guard("record_dismissed", review_gate="effective")
