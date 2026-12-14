@@ -1148,7 +1148,7 @@ def discover_tools(bearer: str, deadline: float | None = None) -> dict:
 
 _PATTERN_CHECK_MAX_S = 5  # per-validation wall-clock cap on ALL pattern work, inside the overall budget
 
-# The exact contract for untrusted patterns:  only these 24 patterns - the reviewed catalog's complete
+# The exact contract for untrusted patterns:  only these 26 patterns - the reviewed catalog's complete
 # set, sha256 of the pattern text - may ever be compiled or searched.  Anything unrecognized fails
 # closed, on every platform.  There is NO heuristic:  widening this set is a reviewed code change, and
 # each member's compile size and match cost are verified facts, not estimates.
@@ -1197,7 +1197,15 @@ _KNOWN_PATTERN_DIGESTS = frozenset(
     "dc9f5774024aebc70fcba0d0d932e1d9ab0ed7b42bcd1f45b1c9604f92618a6f",
     "efcdbef2487e6736c09187488425ab45b044c6e7833c0039c43dd94cd4fe3d2b",
     "f0e2589feb4a3846c8c810fd5a17c9c24747122ddbc23d5865bbb8710038975d",
-    "f755b5cc0997d16521245eb191dba503d456297b4e110a6ed421770e81ddd67c"
+    "f755b5cc0997d16521245eb191dba503d456297b4e110a6ed421770e81ddd67c",
+    # The path field of the gr_wf_ file verbs (wf_file_get, wf_file_put, wf_file_patch, wf_files_put,
+    # wf_git_tree_create, wf_file_history, wf_file_rename, wf_file_delete, wf_review_inline, wf_commits):
+    # the long-reviewed path pattern above with square brackets added to the final character class, so
+    # bracketed dynamic-route segments ([domain], [slug]) validate.  Reviewed Dec 2026:  the change adds
+    # two literal characters to one character class and nothing else - same anchored shape, same fixed
+    # lookaheads, same single unbounded repeat of one class, so an input still splits in exactly one way
+    # and the search stays linear;  the schema bounds the value at 1024 characters.
+    "3d2f19c09885449d327ad88fd1dacd668b857be41912716357b3c7c046bf88b2"
 )
 )
 
@@ -2403,7 +2411,7 @@ def _git_blob_sha(data: bytes) -> str:
     return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data, usedforsecurity=False).hexdigest()
 
 
-_PUBLISH_PATH = re.compile(r"^(?!/)(?!.*//)(?!.*(?:^|/)[.]{1,2}(?:/|$))(?!.*[/]$)[A-Za-z0-9._/+@~-]{1,1024}$")
+_PUBLISH_PATH = re.compile(r"^(?!/)(?!.*//)(?!.*(?:^|/)[.]{1,2}(?:/|$))(?!.*[/]$)[A-Za-z0-9._/+@~\[\]-]{1,1024}$")
 
 
 def _publish_path_check(path: str) -> None:
