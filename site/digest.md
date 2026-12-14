@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-14 00:08 CST · timezone America/Chicago_
+_Generated 2026-12-14 04:29 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,11 +11,70 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-14
 
-*1 PRs merged · 0 issues opened · 0 issues closed*
+*41 PRs merged · 0 issues opened · 16 issues closed*
 
 ### Merged PRs
 
+- **AFC** [#3036](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3036): [ROB] Add fleet template sync check, schedule and plan mode (AFC-376) _(by jaywedgeworth22)_
+- **AFC** [#3037](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3037): [ROB] AFC-377: Declare The Zulip Realm And Check It (Check Half) _(by jaywedgeworth22)_
+- **AFC** [#3038](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3038): [ROB] AFC-381: Declare Linear Workflow States And Flat Labels And Check Them (Check Half) _(by jaywedgeworth22)_
 - **AFC** [#3039](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3039): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **AFC** [#3040](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3040): Update non-major dependencies _(by renovate[bot])_
+- **AFC** [#3041](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3041): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **AFC** [#3042](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3042): [ROB] Peer requests: own-task coordination carve-out (Dec 14 clarification) _(by jaywedgeworth22)_
+- **AFC** [#3043](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3043): [ROB] Wake mail relay: name the sender, drop the untrusted banner _(by jaywedgeworth22)_
+- **AFC** `Kimi` [#3044](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3044): [ROB] AFC-996: Stop Reaping — Lanes As A Retired Seat _(by jaywedgeworth22)_
+- **CT** `Muse Assist` [#3240](https://github.com/Simple-With-Us/Congress.Trade/pull/3240): [ROB] Suppress st_peer_prices Stall Capture for Exclusion-List Tickers _(by jaywedgeworth22)_
+- **CT** [#3242](https://github.com/Simple-With-Us/Congress.Trade/pull/3242): [ROB] Add webcredentials section to the Congress.Trade AASA (CT-2324) _(by jaywedgeworth22)_
+- **CT** [#3243](https://github.com/Simple-With-Us/Congress.Trade/pull/3243): [ROB] Detail Sheets: Row Geometry, Icon Mapping, Retry, Pushed Done, Summary Labels, Confidence _(by jaywedgeworth22)_
+- **CT** `Muse Assist` [#3244](https://github.com/Simple-With-Us/Congress.Trade/pull/3244): [ROB] Raise iOS App Hang Capture Threshold to 5s _(by jaywedgeworth22)_
+- **CT** [#3245](https://github.com/Simple-With-Us/Congress.Trade/pull/3245): [ROB] CT-1533 + CT-1534: Remove Dead Outbox Broadcast, Document the One Delivery Event in OpenAPI _(by jaywedgeworth22)_
+- **CT** [#3246](https://github.com/Simple-With-Us/Congress.Trade/pull/3246): [ROB] App Review notes: drop stale magic-link sign-in line (CT-1521) _(by jaywedgeworth22)_
+- **CT** [#3248](https://github.com/Simple-With-Us/Congress.Trade/pull/3248): [ROB] Feed: Export Sheet Gating and Prominent Action; TradeCard Politician-Line Variant _(by jaywedgeworth22)_
+- **CT** [#3249](https://github.com/Simple-With-Us/Congress.Trade/pull/3249): [ROB] iOS: remove unused remote-notification background mode (CT-1522) _(by jaywedgeworth22)_
+- **CT** [#3250](https://github.com/Simple-With-Us/Congress.Trade/pull/3250): [ROB] CT-1531 + CT-1530: Guard the Open-Top Bracket Midpoint; Pin Filing-Lag Twin Dedupe _(by jaywedgeworth22)_
+- **CT** [#3251](https://github.com/Simple-With-Us/Congress.Trade/pull/3251): [ROB] RSS feed: chamber/party context, formatted amounts, trade-drawer links (CT-1536) _(by jaywedgeworth22)_
+- **CT** [#3253](https://github.com/Simple-With-Us/Congress.Trade/pull/3253): [ROB] ClientTrade: carry STOCK Act timeliness to iOS, parse stockAct/owner client filters (CT-1519) _(by jaywedgeworth22)_
+- **CT** [#3254](https://github.com/Simple-With-Us/Congress.Trade/pull/3254): [ROB] iOS: feed-only timer polls, immediate foreground refresh, CSV export honours the search term (CT-1540, CT-1541, CT-1542) _(by jaywedgeworth22)_
+- **CT** [#3257](https://github.com/Simple-With-Us/Congress.Trade/pull/3257): [ROB] iOS Entitlement: decode trial-end, renewal and cancels-on dates (CT-1524) _(by jaywedgeworth22)_
+- **CT** [#3259](https://github.com/Simple-With-Us/Congress.Trade/pull/3259): [ROB] Docs: drop the 404-content deno-openapi.yml and fix the app README command list (CT-1537) _(by jaywedgeworth22)_
+- **CL** `Muse Assist` [#375](https://github.com/Simple-With-Us/ContactLogo/pull/375): [ROB] Fix /api/logo 503s: drop sunset Clearbit candidate, reserve 503 for total upstream failure _(by jaywedgeworth22)_
+- **DD** [#631](https://github.com/Simple-With-Us/DealDex/pull/631): [ROB] OPS-136: Add Dependabot for npm, Actions, and Gradle _(by jaywedgeworth22)_
+- **DD** [#632](https://github.com/Simple-With-Us/DealDex/pull/632): build(deps): bump Simple-With-Us/congress-trading-shared/.github/workflows/kody-autofix-reusable.yml from 917a49dfb77e4fce307a985510ab814a6f684ef6 to 1f3576eeae97c36c6da256cef39f22f473b6a4bd _(by dependabot[bot])_
+- **DD** [#633](https://github.com/Simple-With-Us/DealDex/pull/633): build(deps): bump actions/checkout from 4 to 7 _(by dependabot[bot])_
+- **DD** [#634](https://github.com/Simple-With-Us/DealDex/pull/634): build(deps): bump @radix-ui/react-select from 2.4.1 to 2.4.4 _(by dependabot[bot])_
+- **DD** [#635](https://github.com/Simple-With-Us/DealDex/pull/635): build(deps): bump @radix-ui/react-radio-group from 1.5.1 to 1.5.4 _(by dependabot[bot])_
+- **DD** [#636](https://github.com/Simple-With-Us/DealDex/pull/636): build(deps): bump @radix-ui/react-toggle from 1.2.1 to 1.2.4 _(by dependabot[bot])_
+- **DD** [#637](https://github.com/Simple-With-Us/DealDex/pull/637): build(deps): bump sentryVersion from 8.66.0 to 8.68.0 in /apps/android _(by dependabot[bot])_
+- **DD** [#639](https://github.com/Simple-With-Us/DealDex/pull/639): build(deps): bump @tanstack/react-query from 5.104.4 to 5.108.7 _(by dependabot[bot])_
+- **DD** [#640](https://github.com/Simple-With-Us/DealDex/pull/640): build(deps): bump gradle-wrapper from 9.9.3 to 9.9.4 in /apps/android _(by dependabot[bot])_
+- **DD** [#641](https://github.com/Simple-With-Us/DealDex/pull/641): build(deps): bump androidx.compose:compose-bom from 2026.11.01 to 2026.12.00 in /apps/android _(by dependabot[bot])_
+- **DD** `Muse Assist` `Sentry` [#643](https://github.com/Simple-With-Us/DealDex/pull/643): [ROB] Fix eBay OAuth Start 500 ( DEALDEX-1) _(by jaywedgeworth22)_
+- **FL** `Muse Assist` [#248](https://github.com/Simple-With-Us/FleetLink/pull/248): [ROB] Fix the cross-request promise behind FLEETLINK-6: cache settled values, never promises _(by jaywedgeworth22)_
+- **HH** `Muse Assist` `Sentry` [#477](https://github.com/Simple-With-Us/HogHunter/pull/477): [ROB] Upload HogHunter dSYMs to — in a Loud, Required Workflow Step _(by jaywedgeworth22)_
+- **ST** [#5593](https://github.com/Simple-With-Us/Socratic-Trade/pull/5593): Update non-major dependencies _(by renovate[bot])_
+- **ST** [#5594](https://github.com/Simple-With-Us/Socratic-Trade/pull/5594): Update dependency eslint-config-next to v16.5.1 _(by renovate[bot])_
+- **UM** [#2159](https://github.com/Simple-With-Us/Usage-Monitor/pull/2159): Update non-major dependencies _(by renovate[bot])_
+- **UM** `Claude` [#2160](https://github.com/Simple-With-Us/Usage-Monitor/pull/2160): [ROB] Accept flat — OAuth credential records in the quota collector (UM-1705) _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **AFC** `Muse Assist` [AFC-376](https://linear.app/simple-with-us/issue/AFC-376/fleet-gitops-g8-per-repo-templates-propagated-by-sync-pull-requests): GitOps G8: Per-repo templates propagated by sync pull requests
+- **AFC** `Kimi` `Claude` [AFC-996](https://linear.app/simple-with-us/issue/AFC-996/disk-janitor-stop-reaping-kimi-lanes-as-a-retired-seat): Disk Janitor: Stop Reaping — Lanes As A Retired Seat
+- **CT** [CT-1519](https://linear.app/simple-with-us/issue/CT-1519/clienttrade-dto-lacks-stockactstatusdisclosurelagdays-ios-cannot-show): ClientTrade DTO lacks stockActStatus/disclosureLagDays — iOS cannot show the late-filing flag the web shows
+- **CT** [CT-1521](https://linear.app/simple-with-us/issue/CT-1521/app-review-notes-still-describe-email-link-magic-link-sign-in-removed): App Review notes still describe 'Email Link' / magic-link sign-in removed by #2010
+- **CT** [CT-1522](https://linear.app/simple-with-us/issue/CT-1522/uibackgroundmodes-remote-notification-declared-but-no-silent-push): UIBackgroundModes remote-notification declared but no silent-push handler exists
+- **CT** [CT-1524](https://linear.app/simple-with-us/issue/CT-1524/no-trial-end-renewal-or-cancels-on-date-is-shown-anywhere-web-or-ios): No trial-end, renewal, or 'cancels on' date is shown anywhere (web or iOS); iOS Entitlement model still drops those fields
+- **CT** [CT-1530](https://linear.app/simple-with-us/issue/CT-1530/disclosure-timeliness-tile-labelled-disclosures-1656-counts-trade-rows): Disclosure Timeliness tile labelled 'Disclosures 1,656' counts trade rows (incl. manual+primary duplicates), and '>45 day lag 1%' is 0.66% rounded up
+- **CT** [CT-1531](https://linear.app/simple-with-us/issue/CT-1531/bracket-floors-are-inconsistent-across-sources-1000-vs-1001-and-mis): Bracket floors are inconsistent across sources (1000 vs 1001) and mis-parsed amounts fall into the open-top 'floor' path
+- **CT** [CT-1533](https://linear.app/simple-with-us/issue/CT-1533/three-different-event-names-for-one-delivery-transactioncreated): Three different event names for one delivery (transaction.created / trade.new / congress.trade) and OpenAPI documents the wrong SSE event
+- **CT** [CT-1534](https://linear.app/simple-with-us/issue/CT-1534/outbox-broadcasts-new-transactions-but-sse-only-listens-for-new): Outbox broadcasts NEW_TRANSACTIONS but SSE only listens for NEW_TRANSACTION — dead code / confusing
+- **CT** [CT-1536](https://linear.app/simple-with-us/issue/CT-1536/rss-feed-has-no-per-item-filing-link-context-and-is-sorted-by): RSS feed has no per-item filing link context and is sorted by discovery so backfills dominate 'Recent Trades'
+- **CT** [CT-1537](https://linear.app/simple-with-us/issue/CT-1537/core-docs-and-package-scripts-still-describe-the-retired-cloudflare): Core docs and package scripts still describe the retired Cloudflare Workers/D1/wrangler stack
+- **CT** [CT-1540](https://linear.app/simple-with-us/issue/CT-1540/signed-in-foreground-poll-fans-out-to-6-requests-every-cycle-bootstrap): Signed-in foreground poll fans out to 6+ requests every cycle (bootstrap, feed, subscriptions, commands, preferences, /auth/me, push sync)
+- **CT** [CT-1541](https://linear.app/simple-with-us/issue/CT-1541/returning-to-the-foreground-does-not-refresh-the-poll-timer-just-re): Returning to the foreground does not refresh; the poll timer just re-arms for another `nextPollAfterSec`, so a phone that was backgrounded for hours shows stale trades for up to 60–300s
+- **CT** [CT-1542](https://linear.app/simple-with-us/issue/CT-1542/csv-export-ignores-the-unified-search-term-the-trades-tab-is-actually): CSV export ignores the unified search term the Trades tab is actually filtered by, yet the sheet claims to export 'the filtered' list
+- **CT** `MiniMax` [CT-2324](https://linear.app/simple-with-us/issue/CT-2324/congresstrade-bundle-id-additive-migration-mm-ios-bundle-stays): bundle-ID additive migration : iOS bundle stays trade.congress.ios; add group.trade.congress app group + webcredentials:congress.trade associated domain
 
 ## 2026-12-13
 
