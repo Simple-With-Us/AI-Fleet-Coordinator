@@ -314,6 +314,7 @@ const DIAGNOSTIC_CATEGORIES = new Set([
   "rate_limit",
   "bad_credentials",
   "not_found",
+  "run_not_approvable",
   "unknown",
 ]);
 const DIAGNOSTIC_PERMISSIONS = new Set([

@@ -101,6 +101,14 @@ _ERROR_CATEGORIES = {
     "API rate limit exceeded": "rate_limit",
     "Bad credentials": "bad_credentials",
     "Not Found": "not_found",
+    # The workflow-run approve endpoint's own 403 family (Actions service):
+    # the run is not in a state this call can approve, or this actor may not
+    # approve it (GitHub refuses an App's approval of a run it triggered).
+    # Before this mapping these bodies classified as "unknown", so a caller
+    # could not tell an unapprovable run from an unrecognized failure.
+    "This workflow run is not waiting for approval": "run_not_approvable",
+    "This workflow run cannot be approved and run through the API": "run_not_approvable",
+    "This workflow run cannot be approved or run": "run_not_approvable",
 }
 
 
@@ -1137,8 +1145,7 @@ class GitHubClient:
         if comment.isdigit():
             database_id = int(comment)
             data = self._budget_call(
-                deadline,
-                "GET", f"/repos/{repo}/pulls/comments/{database_id}", None, bearer=bearer
+                deadline, "GET", f"/repos/{repo}/pulls/comments/{database_id}", None, bearer=bearer
             )
             url = data.get("pull_request_url") if isinstance(data, dict) else None
             tail = url.rsplit("/", 1)[-1] if isinstance(url, str) else ""
