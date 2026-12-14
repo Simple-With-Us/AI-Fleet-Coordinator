@@ -795,7 +795,10 @@ class ClassifyEffectiveReviewGate(unittest.TestCase):
     def test_risk_rule_receipt_is_completion_only(self):
         self.assertIn("compare API failed", self.run_effective("risk_receipt_clean"))
         self.assertIn("no current-head review record", self.run_effective("risk_receipt_no_record"))
-        self.assertIn("no current-head approval", self.run_effective("risk_receipt_clean", require_approval="true"))
+        self.assertIn(
+            "no current-head approval",
+            self.run_effective("risk_receipt_clean", require_approval="true"),
+        )
         for suffix in ("bad_app", "bad_summary", "neutral"):
             with self.subTest(suffix=suffix):
                 self.assertIn("receipt", self.run_effective(f"risk_receipt_{suffix}"))
@@ -1399,10 +1402,14 @@ class ArmBoundaryGuard(unittest.TestCase):
     def test_risk_rule_receipt_at_boundary_retains_independent_record_gate(self):
         code, out, _ = run_arm_guard("risk_boundary_commented", review_gate="effective")
         self.assertEqual(code, 0, out)
-        self.assert_guard_aborts("risk_boundary_no_record", "dismissed or removed", review_gate="effective")
+        self.assert_guard_aborts(
+            "risk_boundary_no_record", "dismissed or removed", review_gate="effective"
+        )
         for suffix in ("bad_app", "bad_summary", "multiline", "neutral", "wrong_head", "stale"):
             with self.subTest(suffix=suffix):
-                self.assert_guard_aborts(f"risk_boundary_{suffix}", "no longer validates", review_gate="effective")
+                self.assert_guard_aborts(
+                    f"risk_boundary_{suffix}", "no longer validates", review_gate="effective"
+                )
 
     def test_a_dismissed_only_record_fails_the_effective_boundary(self) -> None:
         code, out, _ = run_arm_guard("record_dismissed", review_gate="effective")
