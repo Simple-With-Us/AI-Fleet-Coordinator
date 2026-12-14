@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-14 07:25 CST · timezone America/Chicago_
+_Generated 2026-12-14 08:53 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-14
 
-*64 PRs merged · 0 issues opened · 30 issues closed*
+*72 PRs merged · 0 issues opened · 32 issues closed*
 
 ### Merged PRs
 
@@ -28,6 +28,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#3046](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3046): chore: net.dealdex 0.1.0 _(by jaywedgeworth22)_
 - **AFC** `Muse Assist` [#3047](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3047): [ROB] Allow square brackets in relay wf path validation _(by jaywedgeworth22)_
 - **AFC** [#3048](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3048): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3050](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3050): Preserve last-good Mac config mirrors on failure _(by jaywedgeworth22)_
+- **AFC** [#3051](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3051): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** [#2421](https://github.com/Simple-With-Us/BotFleet/pull/2421): [ROB] BF-2678: iOS Chat Markdown Task Lists (Retry of #1774) _(by jaywedgeworth22)_
 - **BF** [#2422](https://github.com/Simple-With-Us/BotFleet/pull/2422): Update non-major dependencies _(by renovate[bot])_
 - **CT** [#3239](https://github.com/Simple-With-Us/Congress.Trade/pull/3239): [ROB] CT-1550: Directory count line agrees with the pager _(by jaywedgeworth22)_
@@ -53,6 +55,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** [#3261](https://github.com/Simple-With-Us/Congress.Trade/pull/3261): [ROB] CT-1525 + CT-1532 + CT-1535: StoreKit Manage-Subscriptions Sheet, Estimate Parity, Delivery Quota on iOS _(by jaywedgeworth22)_
 - **CL** `Muse Assist` [#375](https://github.com/Simple-With-Us/ContactLogo/pull/375): [ROB] Fix /api/logo 503s: drop sunset Clearbit candidate, reserve 503 for total upstream failure _(by jaywedgeworth22)_
 - **CL** [#377](https://github.com/Simple-With-Us/ContactLogo/pull/377): [ROB] Gate proof (green): comment-only change — must merge through the normal gates _(by jaywedgeworth22)_
+- **CL** `Muse Assist` [#378](https://github.com/Simple-With-Us/ContactLogo/pull/378): [ROB] Commit regenerated logo API bundle (post-#375 publish unblock) _(by jaywedgeworth22)_
 - **DD** [#631](https://github.com/Simple-With-Us/DealDex/pull/631): [ROB] OPS-136: Add Dependabot for npm, Actions, and Gradle _(by jaywedgeworth22)_
 - **DD** [#632](https://github.com/Simple-With-Us/DealDex/pull/632): build(deps): bump Simple-With-Us/congress-trading-shared/.github/workflows/kody-autofix-reusable.yml from 917a49dfb77e4fce307a985510ab814a6f684ef6 to 1f3576eeae97c36c6da256cef39f22f473b6a4bd _(by dependabot[bot])_
 - **DD** [#633](https://github.com/Simple-With-Us/DealDex/pull/633): build(deps): bump actions/checkout from 4 to 7 _(by dependabot[bot])_
@@ -60,9 +63,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **DD** [#635](https://github.com/Simple-With-Us/DealDex/pull/635): build(deps): bump @radix-ui/react-radio-group from 1.5.1 to 1.5.4 _(by dependabot[bot])_
 - **DD** [#636](https://github.com/Simple-With-Us/DealDex/pull/636): build(deps): bump @radix-ui/react-toggle from 1.2.1 to 1.2.4 _(by dependabot[bot])_
 - **DD** [#637](https://github.com/Simple-With-Us/DealDex/pull/637): build(deps): bump sentryVersion from 8.66.0 to 8.68.0 in /apps/android _(by dependabot[bot])_
+- **DD** [#638](https://github.com/Simple-With-Us/DealDex/pull/638): build(deps-dev): bump @playwright/test from 1.64.1 to 1.66.0 _(by dependabot[bot])_
 - **DD** [#639](https://github.com/Simple-With-Us/DealDex/pull/639): build(deps): bump @tanstack/react-query from 5.104.4 to 5.108.7 _(by dependabot[bot])_
 - **DD** [#640](https://github.com/Simple-With-Us/DealDex/pull/640): build(deps): bump gradle-wrapper from 9.9.3 to 9.9.4 in /apps/android _(by dependabot[bot])_
 - **DD** [#641](https://github.com/Simple-With-Us/DealDex/pull/641): build(deps): bump androidx.compose:compose-bom from 2026.11.01 to 2026.12.00 in /apps/android _(by dependabot[bot])_
+- **DD** [#642](https://github.com/Simple-With-Us/DealDex/pull/642): build(deps): bump io.sentry.android.gradle from 6.28.0 to 6.29.0 in /apps/android _(by dependabot[bot])_
 - **DD** `Muse Assist` `Sentry` [#643](https://github.com/Simple-With-Us/DealDex/pull/643): [ROB] Fix eBay OAuth Start 500 ( DEALDEX-1) _(by jaywedgeworth22)_
 - **FL** `Muse Assist` [#248](https://github.com/Simple-With-Us/FleetLink/pull/248): [ROB] Fix the cross-request promise behind FLEETLINK-6: cache settled values, never promises _(by jaywedgeworth22)_
 - **HH** `Muse Assist` `Sentry` [#477](https://github.com/Simple-With-Us/HogHunter/pull/477): [ROB] Upload HogHunter dSYMs to — in a Loud, Required Workflow Step _(by jaywedgeworth22)_
@@ -73,6 +78,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** [#5597](https://github.com/Simple-With-Us/Socratic-Trade/pull/5597): [ROB] Settings Parity: Overnight Cap Toggle, Set, and Clear on iOS _(by jaywedgeworth22)_
 - **ST** [#5598](https://github.com/Simple-With-Us/Socratic-Trade/pull/5598): [ROB] test(policy): assert the iOS contract fixture instead of rewriting it in place (ST-3900) _(by jaywedgeworth22)_
 - **ST** `Muse Assist` [#5599](https://github.com/Simple-With-Us/Socratic-Trade/pull/5599): [ROB] Raise iOS App Hang Capture Threshold to 5s _(by jaywedgeworth22)_
+- **ST** `Muse Assist` `Sentry` [#5600](https://github.com/Simple-With-Us/Socratic-Trade/pull/5600): [ROB] Split — Capture Routing: Page the Paging Class, Record Transients at Warning _(by jaywedgeworth22)_
+- **ST** [#5601](https://github.com/Simple-With-Us/Socratic-Trade/pull/5601): [ROB] ST-4710 Use canonical (own) model ids in per-model performance _(by jaywedgeworth22)_
+- **ST** [#5602](https://github.com/Simple-With-Us/Socratic-Trade/pull/5602): [ROB] ST-4713 Record lastStep on crashed strategy runs _(by jaywedgeworth22)_
 - **ST** [#5603](https://github.com/Simple-With-Us/Socratic-Trade/pull/5603): [ROB] ST-4736 Convert predev-check and cloud-setup off the Keychain machine-identity pair _(by jaywedgeworth22)_
 - **ST** [#5604](https://github.com/Simple-With-Us/Socratic-Trade/pull/5604): Update dependency @datadog/browser-rum to v7.20.0 _(by renovate[bot])_
 - **UM** [#2159](https://github.com/Simple-With-Us/Usage-Monitor/pull/2159): Update non-major dependencies _(by renovate[bot])_
@@ -111,6 +119,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** [CT-1550](https://linear.app/simple-with-us/issue/CT-1550/directory-shows-381-of-381-shown-directly-above-a-1-of-8-pager): Directory shows '381 of 381 shown' directly above a '1 of 8' pager
 - **CT** `MiniMax` [CT-2324](https://linear.app/simple-with-us/issue/CT-2324/congresstrade-bundle-id-additive-migration-mm-ios-bundle-stays): bundle-ID additive migration : iOS bundle stays trade.congress.ios; add group.trade.congress app group + webcredentials:congress.trade associated domain
 - **ST** `MiniMax` [ST-3900](https://linear.app/simple-with-us/issue/ST-3900/cross-lane-ios-fixture-leak-exitsreleaseappstops-written-into-two): Cross-lane iOS fixture leak: exitsReleaseAppStops written into two — worktrees
+- **ST** `Claude` [ST-4710](https://linear.app/simple-with-us/issue/ST-4710/claude-use-canonical-model-ids-in-per-model-performance): Use canonical model ids in per-model performance
+- **ST** `Claude` [ST-4713](https://linear.app/simple-with-us/issue/ST-4713/claude-record-laststep-on-crashed-strategy-runs): Record lastStep on crashed strategy runs
 - **ST** `Instinct` [ST-4736](https://linear.app/simple-with-us/issue/ST-4736/convert-4-mac-devops-scripts-off-the-st-client-machine-identity): Convert 4 Mac dev/ops scripts off the ST_CLIENT machine-identity keychain pair to service tokens
 
 ## 2026-12-13
