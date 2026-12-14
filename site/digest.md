@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-13 16:57 CST · timezone America/Chicago_
+_Generated 2026-12-13 21:28 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,21 +11,74 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-13
 
-*3 PRs merged · 4 issues opened · 5 issues closed*
+*18 PRs merged · 6 issues opened · 43 issues closed*
 
 ### Merged PRs
 
+- **AFC** `MiniMax` [#2993](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/2993): AFC-988: one work chat per topic, an unmatched wake held for review _(by jaywedgeworth22)_
 - **AFC** [#3023](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3023): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3026](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3026): Admit the exact interactive Fleet Tools test match _(by jaywedgeworth22)_
+- **AFC** [#3027](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3027): [ROB] Fix git-relay replay of stored successes for workflow_dispatch and fenced state setters _(by jaywedgeworth22)_
+- **AFC** [#3028](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3028): [ROB] Fleet Tools: wf_tree Resolves Its Ref Before The Recursive Read _(by jaywedgeworth22)_
+- **AFC** [#3029](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3029): [ROB] Fleet Tools: Classify The Workflow-Run Approve 403 As run_not_approvable _(by jaywedgeworth22)_
+- **AFC** [#3030](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3030): [ROB] Fleet Tools: Carry The Typed GraphQL Code On Merge-Queue Refusals _(by jaywedgeworth22)_
+- **AFC** [#3031](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3031): [ROB] wf_repo_get: Project the Full Merge-Settings Surface _(by jaywedgeworth22)_
+- **AFC** [#3032](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3032): [ROB] Ruleset create and partial update verbs for the relay _(by jaywedgeworth22)_
+- **AFC** [#3033](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3033): [ROB] simple-git Publish: Read The Branch Tree Through The Real wf_tree Contract _(by jaywedgeworth22)_
+- **AFC** [#3034](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3034): [ROB] Fix git-relay binary blob_create refusing allow_large_text (Lane A5) _(by jaywedgeworth22)_
+- **AFC** [#3035](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3035): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2393](https://github.com/Simple-With-Us/BotFleet/pull/2393): BF-2468 / BF-2647 / BF-2559: performance fixes, Dec 8 engine renames (9 active CLI replay engines), and placement verifier alignment _(by jaywedgeworth22)_
+- **BF** [#2420](https://github.com/Simple-With-Us/BotFleet/pull/2420): [ROB] BF-2782: Per-Call Deadline for Fleet-Inspection Tool Calls (MCP Lane) _(by jaywedgeworth22)_
+- **DD** [#630](https://github.com/Simple-With-Us/DealDex/pull/630): [ROB] DD-366: Unknown-Outcome Rule and Explicit Buyer Timezone (Phase-2 Criteria 3 and 4) _(by jaywedgeworth22)_
 - **ST** `Muse Assist` [#5592](https://github.com/Simple-With-Us/Socratic-Trade/pull/5592): Overnight Cap Console Labels: Pair-Aware Diff Classification and Blank Display _(by jaywedgeworth22)_
+- **CC** [#608](https://github.com/Simple-With-Us/codecaps/pull/608): [ROB] CodeCaps Freshness Parity: One Freshness Basis on Mac, Widget, and iPhone _(by jaywedgeworth22)_
+- **CC** [#609](https://github.com/Simple-With-Us/codecaps/pull/609): [ROB] CodeCaps Freshness Parity Follow-Up: PiP Help and the Widget Entry Clock (Jet Seq 592) _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **AFC** `Muse Assist` [AFC-371](https://linear.app/simple-with-us/issue/AFC-371/fleet-gitops-g3-one-source-for-homejaysservices-remove-afcs-stale): GitOps G3: One source for home.jays.services; remove AFC's stale Vercel copies
+- **AFC** `Muse Assist` [AFC-373](https://linear.app/simple-with-us/issue/AFC-373/fleet-gitops-g5-workers-deploy-on-merge-admin-panel-first-agent-sync): GitOps G5: Workers deploy on merge: admin panel first, agent-sync-mcp on Jay's call
+- **AFC** `Muse Assist` [AFC-623](https://linear.app/simple-with-us/issue/AFC-623/add-git-fetch-clone-and-file-upload-to-simple-git-and-the-fleet-tools): Add Git Fetch, Clone And File Upload To Simple-Git And The Fleet Tools
+- **AFC** `Muse Assist` [AFC-625](https://linear.app/simple-with-us/issue/AFC-625/git-relay-add-pr-close-verb-wf-pr-close-no-close-capability-on-the): git-relay: add PR close verb (wf_pr_close) - no close capability on the fleet surface
+- **AFC** `Muse Assist` [AFC-795](https://linear.app/simple-with-us/issue/AFC-795/add-repository-about-and-topics-operations-to-fleet-git-tools): Add Repository About And Topics Operations To Fleet Git Tools
+- **AFC** `Antigravity` `MiniMax` [AFC-988](https://linear.app/simple-with-us/issue/AFC-988/owner-rulings-on-wake-routing-one-work-chat-per-topic-an-unmatched): Owner rulings on wake routing: one work chat per topic, an unmatched wake held for review, and the — full: true wording
 - **BF** `MiniMax` [BF-2559](https://linear.app/simple-with-us/issue/BF-2559/native-rewrite-optional-server-first-mode-and-configurable-per-host): Native rewrite: optional server-first mode and configurable per-host headroom (BF-2544 product scope)
 - **BF** `MiniMax` [BF-2647](https://linear.app/simple-with-us/issue/BF-2647/replay-parity-producer-one-hashed-result-per-engine-and-the-inventory): Replay Parity Producer: One Hashed Result Per Engine, And The Inventory Vocabulary
+- **BF** `Muse Assist` [BF-2782](https://linear.app/simple-with-us/issue/BF-2782/turn-hangs-in-answering-state-sent-message-takes-10-15-seconds-to): Turn hangs in 'answering' state; sent message takes 10-15 seconds to appear
+- **CT** `Antigravity` `Codex` `Muse Assist` [CT-187](https://linear.app/simple-with-us/issue/CT-187/post-codex-activation-pwaios-deploy-targets-billing-config-ingestion): Post — Activation: PWA/iOS deploy targets, billing config, ingestion and queue drain — 2026-07-11
+- **CT** `Codex` `Muse Assist` [CT-188](https://linear.app/simple-with-us/issue/CT-188/post-codex-activation-pwaios-deploy-targets-billing-config-ingestion): Post — Activation: PWA/iOS deploy targets, billing config, ingestion and _(Duplicate)_
+- **CT** `Muse Assist` [CT-965](https://linear.app/simple-with-us/issue/CT-965/uptime-alert-congresstrade-health-returned-http-502): Uptime Alert: congress.trade health returned HTTP 502
+- **CT** `Grok` `Muse Assist` [CT-1134](https://linear.app/simple-with-us/issue/CT-1134/2026-08-15-grok-in-pr-1875-apple-3-day-billing-grace-paid-to-paid-only): 2026-08-15 — IN PR #1875 — Apple 3-day billing grace, paid-to-paid only
+- **CT** `Cursor` `Muse Assist` [CT-1161](https://linear.app/simple-with-us/issue/CT-1161/2026-08-17-cursor-in-pr-1981-read-only-purchases-end-to-end-audit): 2026-08-17 — IN PR #1981 — Read-only purchases end-to-end audit (branch cursor/purchases-audit-c503)
+- **CT** `Sentry` `Muse Assist` [CT-1354](https://linear.app/simple-with-us/issue/CT-1354/privacy-policy-omits-apple-sign-in-iap-apns-sentry-openrouterllm): Privacy Policy omits Apple (Sign in, IAP, APNs), , OpenRouter/LLM extraction, Cloudflare Web Analytics and usage telemetry
+- **CT** `Claude` `Muse Assist` [CT-1835](https://linear.app/simple-with-us/issue/CT-1835/2026-08-20-claude-in-pr-2070-qabughunt-01webperf-01-self-host-inter): 2026-08-20 — IN PR #2070 — QABUGHUNT-01/WEBPERF-01 self-host Inter; WEBPERF-02 smaller ticker logos (branch claude/web-font-400)
+- **CT** `Cursor` `Muse Assist` [CT-1918](https://linear.app/simple-with-us/issue/CT-1918/2026-08-17-cursor-in-pr-1977-production-extraction-incident-audit): 2026-08-17 — IN PR #1977 — Production extraction incident audit + safety fixes (branch cursor/prod-incident-audit-f506)
+- **CT** `Kimi` `Muse Assist` [CT-1932](https://linear.app/simple-with-us/issue/CT-1932/2026-08-21-kimi-planned-p0-verify-the-34-secret-history-scrub-rotation): 2026-08-21 — PLANNED — [P0] Verify the 34-secret history scrub + rotation actually completed _(Duplicate)_
+- **CT** `Kimi` `Muse Assist` [CT-1946](https://linear.app/simple-with-us/issue/CT-1946/2026-08-21-kimi-planned-p0-verify-the-34-secret-history-scrub): 2026-08-21 — PLANNED — [P0] Verify the 34-secret history scrub + _(Duplicate)_
+- **CT** `Instinct` `Muse Assist` [CT-2421](https://linear.app/simple-with-us/issue/CT-2421/ctwise-trends-tab-inline-filing-latency-scoreboard-single-transparent): Trends tab: inline filing latency scoreboard; single transparent footer logo (PR #2788)
+- **CT** `Sentry` `Muse Assist` [CT-2454](https://linear.app/simple-with-us/issue/CT-2454/ct-111-2382-ship-caveats-external-status-what-to-test-label-sentry-and): 1.1.1 (2382) ship caveats: external status, What to Test label, — and manifest steps _(Won't Fix)_
+- **CT** `Muse Assist` [CT-2455](https://linear.app/simple-with-us/issue/CT-2455/repair-stale-generated-ios-project-in-dependency-pr2880): Repair stale generated iOS project in dependency PR2880
+- **FL** `Muse Assist` [FL-64](https://linear.app/simple-with-us/issue/FL-64/zone-totals-via-cf-secrets-unified-dashboardanalytics-missing-feature): Zone totals via CF secrets, unified Dashboard+Analytics, missing-feature review
+- **FL** `Muse Assist` [FL-82](https://linear.app/simple-with-us/issue/FL-82/show-posted-date-and-time-on-each-share-and-file): Show posted date and time on each share and file
 - **HH** `Claude` [HH-184](https://linear.app/simple-with-us/issue/HH-184/marker-probe-should-walk-the-whole-tree-under-a-time-budget-and-fail): Marker probe should walk the whole tree under a time budget and fail closed on timeout
 - **HH** `Instinct` [HH-210](https://linear.app/simple-with-us/issue/HH-210/ios-show-server-cpu-memory-swap-and-disks-read-only): iOS: show server CPU, memory, swap and disks (read-only)
 - **HH** `Instinct` [HH-211](https://linear.app/simple-with-us/issue/HH-211/ios-server-activity-storage-and-maintenance-parity-read-only-slices): iOS: server activity, storage and maintenance parity (read-only slices)
+- **SWU** `Instinct` `Muse Assist` [SWU-9](https://linear.app/simple-with-us/issue/SWU-9/swuwise-simplewithuscom-catalog-regen-hoghunter-direct-dmg-link-pr-58): [SWU] SimpleWithUs.com catalog regen: HogHunter direct DMG link (PR #58)
+- **ST** `Claude` `Muse Assist` [ST-1280](https://linear.app/simple-with-us/issue/ST-1280/2026-07-18-ci-required-checks-rerouted-to-self-hosted-coolify-runner): 2026-07-18 CI required checks rerouted to self-hosted Coolify runner — Planned/In Progress
+- **ST** `Claude` `Muse Assist` [ST-1981](https://linear.app/simple-with-us/issue/ST-1981/socratictrademonet-r2-replication-resumed-quantified-gono-go-prod): R2 replication RESUMED (quantified go/no-go) + prod-wedge incident handoff - 2026-08-02 ~13:2xZ
+- **ST** `Claude` `Muse Assist` [ST-2243](https://linear.app/simple-with-us/issue/ST-2243/socratictrademonet-prod-event-loop-stalls-during-backfill): Prod event-loop stalls during backfill: instrumentation + loop yields — IN PROGRESS 2026-08-09 ~11:45pm CT (branch monet/sec-worker-e
+- **ST** `Muse Assist` [ST-2266](https://linear.app/simple-with-us/issue/ST-2266/2026-08-12-hotfix-boot-migrations-crash-looped-rolling-deploys): 2026-08-12 — HOTFIX: boot migrations crash-looped rolling deploys (SQLITEBUSY)
+- **ST** `Muse Assist` [ST-2301](https://linear.app/simple-with-us/issue/ST-2301/2026-08-13-hotfix-adaptive-fts-mirror-batching): 2026-08-13 — HOTFIX: adaptive FTS-mirror batching
+- **ST** `Grok` `Muse Assist` [ST-2462](https://linear.app/simple-with-us/issue/ST-2462/socratictradegrok-live-openrouter-data-cascade-in-progress-2026-08-18): Live OpenRouter + data-cascade — IN PROGRESS 2026-08-18 (same worktree ~/apps/trading — triage)
+- **ST** `Claude` `Muse Assist` [ST-2620](https://linear.app/simple-with-us/issue/ST-2620/2026-08-19-claude-planned-review-coach-coerces-invalid-tool-inputs): 2026-08-19 — PLANNED — [Review] Coach coerces invalid tool inputs instead of rejecting them, and cannot be cancelled mid-call (P1, tranche Now, effo
+- **ST** `Claude` `Muse Assist` [ST-2630](https://linear.app/simple-with-us/issue/ST-2630/2026-08-19-claude-planned-review-identity-resolution-falls-back-to-the): 2026-08-19 — PLANNED — [Review] Identity resolution falls back to the owner instead of failing closed (P1, tranche Now, effort M)
+- **ST** `Claude` `Muse Assist` [ST-2640](https://linear.app/simple-with-us/issue/ST-2640/2026-08-19-claude-planned-review-approve-reports-success-when-nothing): 2026-08-19 — PLANNED — [Review] Approve reports success when nothing was placed, and misfiles retryable broker errors as terminal (P1, tranche Now
+- **ST** `Claude` `Muse Assist` [ST-2642](https://linear.app/simple-with-us/issue/ST-2642/2026-08-19-claude-planned-review-price-alerts-stop-evaluating-silently): 2026-08-19 — PLANNED — [Review] Price alerts stop evaluating silently — no active account, one broker, swallowed errors, no age check (P1, tranche N
+- **ST** `Muse Assist` [ST-2855](https://linear.app/simple-with-us/issue/ST-2855/2026-08-21-p0-every-deploy-failed-for-5h-on-a-top-level-await-prod): 2026-08-21 — P0: every deploy failed for ~5h on a top-level await; prod served STALE code
+- **ST** `Muse Assist` [ST-2966](https://linear.app/simple-with-us/issue/ST-2966/golden-retrieval-harness-has-no-frozen-golden-case-corpus-committed): Golden retrieval harness has no frozen golden-case corpus committed — Recall@8 parity gate cannot run; blocks Qdrant shadow-read _(Duplicate)_
+- **ST** `Muse Assist` [ST-3740](https://linear.app/simple-with-us/issue/ST-3740/bundle-identifier-migration-lane-comsocratictradeios-tests): Bundle-identifier migration lane (com.socratictrade.ios + tests)
+- **ST** `Muse Assist` [ST-4557](https://linear.app/simple-with-us/issue/ST-4557/apns-rejects-iphone-notification-delivery-with-invalidprovidertoken): APNs rejects iPhone notification delivery with InvalidProviderToken 403
+- **CC** `Muse Assist` [CC-203](https://linear.app/simple-with-us/issue/CC-203/regenerate-codecaps-companion-project-for-pr332-sentry931): Regenerate CodeCaps companion project for PR332 Sentry9.31
 
 ### Issues opened
 
@@ -33,6 +86,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Muse Code` [BF-2793](https://linear.app/simple-with-us/issue/BF-2793/fix-bypasslocalcomputer-drift-in-swift-companionpatchfields): Fix bypassLocalComputer drift in Swift companionPatchFields
 - **BF** `Muse Code` [BF-2794](https://linear.app/simple-with-us/issue/BF-2794/preserve-placement-job-output-in-node-report-spool): Preserve placement job output in Node report spool
 - **C** `Muse Code` [C-190](https://linear.app/simple-with-us/issue/C-190/complete-remaining-clutch-ui-catalog-items-mc-dd-continuation): Complete remaining Clutch UI catalog items ( DD continuation)
+- **UM** `Claude` `MiniMax` [UM-1705](https://linear.app/simple-with-us/issue/UM-1705/claude-code-quota-collector-publishes-no-rows-flat-oauth-credential-is): quota collector publishes no rows: flat OAuth credential is stripped by a nested-only schema
+- **CC** `Claude` `MiniMax` [CC-262](https://linear.app/simple-with-us/issue/CC-262/claude-quota-rows-frozen-since-dec-10-the-read-path-accepts-only-a): quota rows frozen since Dec 10: the read path accepts only a nested claudeAiOauth while the renewer accepts both shapes
 
 ## 2026-12-12
 
