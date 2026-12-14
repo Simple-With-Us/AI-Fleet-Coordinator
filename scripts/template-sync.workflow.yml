@@ -46,6 +46,9 @@ jobs:
           owner=$(jq -r .owner src/fleet-apps.json)
           jq -r '.apps[] | [.repo, (.codeDir // .repo)] | @tsv' src/fleet-apps.json | while IFS=$'\t' read -r repo code_dir; do
             if [ "$repo" = "AI-Fleet-Coordinator" ]; then continue; fi
+            case "$code_dir" in
+              /*|../*|*/../*|*/..|..) echo "refusing codeDir outside code root: ${code_dir}"; continue ;;
+            esac
             mkdir -p "code/$(dirname "$code_dir")"
             git clone --depth 1 "https://github.com/${owner}/${repo}.git" "code/${code_dir}" || \
               echo "clone failed for ${repo}; template_sync will report it UNVERIFIED"

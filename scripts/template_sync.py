@@ -85,6 +85,12 @@ def load_targets(source_root):
         code_dir = app.get("codeDir", repo)
         if not isinstance(code_dir, str) or not code_dir.strip():
             raise SystemExit(f"fleet-apps.json: apps[{i}].codeDir must be a non-empty string")
+        code_path = Path(code_dir)
+        if code_path.is_absolute() or ".." in code_path.parts:
+            raise SystemExit(
+                f"fleet-apps.json: apps[{i}].codeDir must be a relative path "
+                "inside the code root (no absolute paths, no '..')"
+            )
         targets.append({"repo": repo, "codeDir": code_dir})
     return owner, targets
 
@@ -224,7 +230,11 @@ def main(argv=None):
         if repo == args.source_repo:
             rep(f"REPO {repo} SOURCE (exempt)")
             continue
-        checkout = code_root / target["codeDir"]
+        checkout = (code_root.resolve() / target["codeDir"]).resolve()
+        if not checkout.is_relative_to(code_root.resolve()):
+            raise SystemExit(
+                f"fleet-apps.json: codeDir for {repo} resolves outside the code root"
+            )
         if not checkout.is_dir():
             rep(f"REPO {repo} UNVERIFIED no-checkout at {checkout}")
             any_blocked = True

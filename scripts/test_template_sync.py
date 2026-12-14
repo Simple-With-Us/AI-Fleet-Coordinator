@@ -116,6 +116,24 @@ class TemplateSyncTest(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("apps[0].repo must be a non-empty string", r.stderr)
 
+    def test_code_dir_outside_code_root_is_a_precise_error(self):
+        for bad in ("../outside", "/abs/path", "Repo-A/../../outside"):
+            (self.src / "fleet-apps.json").write_text(
+                json.dumps(
+                    {
+                        "owner": "Simple-With-Us",
+                        "apps": [{"repo": "Repo-A", "codeDir": bad}],
+                    }
+                )
+            )
+            r = run(self.src, self.code, "--check")
+            self.assertNotEqual(r.returncode, 0, bad)
+            self.assertIn(
+                "apps[0].codeDir must be a relative path inside the code root",
+                r.stderr,
+                bad,
+            )
+
     def test_plan_lists_only_drifted_repos(self):
         repo = self.make_clean_repo("Repo-A")
         self.make_clean_repo("Repo-B")
