@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-13 21:28 CST · timezone America/Chicago_
+_Generated 2026-12-14 00:08 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -8,6 +8,14 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HTML:** https://simple-with-us.github.io/AI-Fleet-Coordinator/
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
+
+## 2026-12-14
+
+*1 PRs merged · 0 issues opened · 0 issues closed*
+
+### Merged PRs
+
+- **AFC** [#3039](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3039): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 
 ## 2026-12-13
 
@@ -31306,136 +31314,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `Grok` [UM-1108](https://linear.app/simple-with-us/issue/UM-1108/2026-08-16-grok-completedmerged-1223-r2-is-weekly-archive-only): 2026-08-16 — COMPLETED/MERGED #1223 — R2 is weekly-archive-only
 - **UM** `Grok` [UM-1109](https://linear.app/simple-with-us/issue/UM-1109/2026-08-16-grok-completed-asc-eula-beta-review-for-client-and-local): 2026-08-16 — COMPLETED — ASC EULA + beta review for Client and Local (branch grok/asc-eula-100)
 - **UM** `Grok` [UM-1110](https://linear.app/simple-with-us/issue/UM-1110/2026-08-16-grok-completed-asc-eula-beta-review-for-client-and-local): 2026-08-16 — COMPLETED — ASC EULA + beta review for Client and Local
-
-## 2026-08-15
-
-*37 PRs merged · 46 issues opened · 37 issues closed*
-
-### Merged PRs
-
-- **AFC** `Grok` [#31](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/31): docs: Mac background-jobs master list (always-on vs on-demand) _(by jaywedgeworth22)_
-- **AFC** [#32](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/32): docs(agents): forbid grepping secrets files for KEY=value lines _(by jaywedgeworth22)_
-- **AFC** [#33](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/33): docs: point fleet instructions at ⭐️ Background Jobs Master List _(by jaywedgeworth22)_
-- **AFC** `Grok` [#34](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/34): docs: refresh Mac process list after always-on restart _(by jaywedgeworth22)_
-- **AFC** `Grok` [#35](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/35): docs: launchd helper inventory (vision/xcode/imessage/pm2) _(by jaywedgeworth22)_
-- **AFC** `Grok` [#36](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/36): docs: Mac process list after launchd diagnose _(by jaywedgeworth22)_
-- **CT** `Grok` [#1876](https://github.com/Simple-With-Us/Congress.Trade/pull/1876): docs: point agents at Mac background-jobs master list _(by jaywedgeworth22)_
-- **CT** [#1877](https://github.com/Simple-With-Us/Congress.Trade/pull/1877): Record submitting iOS 1.0 for App Review _(by jaywedgeworth22)_
-- **CT** [#1878](https://github.com/Simple-With-Us/Congress.Trade/pull/1878): Add PrivacyInfo and a Tahoe GM App Store ship _(by jaywedgeworth22)_
-- **CT** [#1879](https://github.com/Simple-With-Us/Congress.Trade/pull/1879): Record the Tahoe GM App Store resubmit _(by jaywedgeworth22)_
-- **CT** [#1881](https://github.com/Simple-With-Us/Congress.Trade/pull/1881): fix(ios): parse tab footer links and sign latency lead/lag _(by jaywedgeworth22)_
-- **CT** [#1882](https://github.com/Simple-With-Us/Congress.Trade/pull/1882): Keep only the newest weekly R2 archive _(by jaywedgeworth22)_
-- **CT** [#1884](https://github.com/Simple-With-Us/Congress.Trade/pull/1884): fix(ui): Trends order, ticker #/$, Directory pager, Khanna dates _(by jaywedgeworth22)_
-- **DD** `Grok` [#61](https://github.com/Simple-With-Us/DealDex/pull/61): docs: point agents at Mac background-jobs master list _(by jaywedgeworth22)_
-- **DD** [#63](https://github.com/Simple-With-Us/DealDex/pull/63): Record local main fast-forward on the effort board _(by jaywedgeworth22)_
-- **DD** [#65](https://github.com/Simple-With-Us/DealDex/pull/65): share image, shared scan cache, app marks _(by jaywedgeworth22)_
-- **DD** [#67](https://github.com/Simple-With-Us/DealDex/pull/67): Paint the eBay and Mercari filter chips white _(by jaywedgeworth22)_
-- **DD** `Grok` [#71](https://github.com/Simple-With-Us/DealDex/pull/71): Vercel + GitHub for dealdex.online _(by jaywedgeworth22)_
-- **DD** [#74](https://github.com/Simple-With-Us/DealDex/pull/74): docs: point AGENTS at ⭐️ Background Jobs Master List _(by jaywedgeworth22)_
-- **ST** [#2704](https://github.com/Simple-With-Us/Socratic-Trade/pull/2704): iOS full desk: Coach, Scan, Guardrails, Results, Data Sources _(by jaywedgeworth22)_
-- **ST** [#2707](https://github.com/Simple-With-Us/Socratic-Trade/pull/2707): feat(trading): Kalshi macro context, Alpaca short buy-stops, paper options _(by jaywedgeworth22)_
-- **ST** [#2708](https://github.com/Simple-With-Us/Socratic-Trade/pull/2708): feat(apns): accept APNS_P8 and cover protective-halt push _(by jaywedgeworth22)_
-- **ST** `Gemini` `DeepSeek` [#2729](https://github.com/Simple-With-Us/Socratic-Trade/pull/2729): fix(keys): stop boot-reseeding onto Connections _(by jaywedgeworth22)_
-- **ST** `Grok` [#2730](https://github.com/Simple-With-Us/Socratic-Trade/pull/2730): docs: point agents at Mac background-jobs master list _(by jaywedgeworth22)_
-- **ST** [#2732](https://github.com/Simple-With-Us/Socratic-Trade/pull/2732): docs(agents): forbid grepping secrets files for KEY=value lines _(by jaywedgeworth22)_
-- **ST** [#2733](https://github.com/Simple-With-Us/Socratic-Trade/pull/2733): Persist strategy-run id and return 202 before executing _(by jaywedgeworth22)_
-- **ST** [#2734](https://github.com/Simple-With-Us/Socratic-Trade/pull/2734): Add DEBUG launch args for App Store screenshot tabs _(by jaywedgeworth22)_
-- **ST** [#2736](https://github.com/Simple-With-Us/Socratic-Trade/pull/2736): feat(sources): operational 13F, ARK holdings, and Form 4 _(by jaywedgeworth22)_
-- **ST** [#2739](https://github.com/Simple-With-Us/Socratic-Trade/pull/2739): docs: point AGENTS at ⭐️ Background Jobs Master List _(by jaywedgeworth22)_
-- **UM** `Grok` [#1215](https://github.com/Simple-With-Us/Usage-Monitor/pull/1215): docs: two spaces apply to App Store review notes _(by jaywedgeworth22)_
-- **UM** `Grok` [#1218](https://github.com/Simple-With-Us/Usage-Monitor/pull/1218): docs: bind Mac background-jobs master list in AGENTS.md _(by jaywedgeworth22)_
-- **UM** [#1219](https://github.com/Simple-With-Us/Usage-Monitor/pull/1219): Ship App Store binaries from GitHub-hosted Tahoe GM _(by jaywedgeworth22)_
-- **UM** [#1220](https://github.com/Simple-With-Us/Usage-Monitor/pull/1220): Record the Tahoe GM App Store resubmit _(by jaywedgeworth22)_
-- **UM** [#1221](https://github.com/Simple-With-Us/Usage-Monitor/pull/1221): Record weekly R2 running on all three apps _(by jaywedgeworth22)_
-- **UM** [#1223](https://github.com/Simple-With-Us/Usage-Monitor/pull/1223): Treat Cloudflare R2 as weekly archive only _(by jaywedgeworth22)_
-- **UM** [#1224](https://github.com/Simple-With-Us/Usage-Monitor/pull/1224): docs: point AGENTS at ⭐️ Background Jobs Master List _(by jaywedgeworth22)_
-- **CTS** [#269](https://github.com/Simple-With-Us/congress-trading-shared/pull/269): Record local main fast-forward on the effort board _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **CT** `Grok` `Claude` [CT-1126](https://linear.app/simple-with-us/issue/CT-1126/fleetgrok-finish-monet-mac-storage-prune-ct-app-store-leftover): [FLEET] Finish — Mac-storage prune + CT App Store leftover — COMPLETED 2026-08-15
-- **CT** `Grok` [CT-1127](https://linear.app/simple-with-us/issue/CT-1127/2026-08-15-grok-completed-resubmitted-ios-10-from-tahoe-gm): 2026-08-15 — COMPLETED — Resubmitted iOS 1.0 from Tahoe GM
-- **CT** `Grok` [CT-1128](https://linear.app/simple-with-us/issue/CT-1128/2026-08-15-grok-completedmerged-1884-trends-layout-directory-pager): 2026-08-15 — COMPLETED/MERGED #1884 — Trends layout + Directory pager + Khanna recent-trade dates (branch grok/ios-trends-khanna, worktree ~/apps/cong
-- **CT** `Grok` [CT-1129](https://linear.app/simple-with-us/issue/CT-1129/2026-08-15-grok-completed-submitted-ios-10-for-app-review): 2026-08-15 — COMPLETED — Submitted iOS 1.0 for App Review
-- **CT** `Grok` [CT-1130](https://linear.app/simple-with-us/issue/CT-1130/2026-08-15-grok-completedmerged-1881-ios-tab-footer-links-latency): 2026-08-15 — COMPLETED/MERGED #1881 — iOS tab footer links + latency lead/lag signs (branch grok/ios-lead-footer, worktree ~/apps/congress — le
-- **CT** `Grok` `Claude` [CT-1131](https://linear.app/simple-with-us/issue/CT-1131/2026-08-15-grok-completedmerged-1876-point-ct-agentsmd-claudemd-at-mac): 2026-08-15 — COMPLETED/MERGED #1876 — Point CT AGENTS.md / .md at Mac background-jobs master list
-- **CT** `Grok` [CT-1132](https://linear.app/simple-with-us/issue/CT-1132/2026-08-15-grok-completed-weekly-r2-on-stct-prune-leftover-ltx): 2026-08-15 — COMPLETED — Weekly R2 on ST+CT + prune leftover LTX
-- **CT** `Grok` [CT-1133](https://linear.app/simple-with-us/issue/CT-1133/2026-08-15-grok-completed-iap-copy-is-webhooks-sse-csv-premium): 2026-08-15 — COMPLETED — IAP copy is Webhooks + SSE + CSV; Premium available in all 175 territories at Apple-equalized prices
-- **CT** [CT-1135](https://linear.app/simple-with-us/issue/CT-1135/ios-tab-footer-links-latency-leadlag-signs): iOS tab footer links + latency lead/lag signs
-- **CT** [CT-1136](https://linear.app/simple-with-us/issue/CT-1136/trends-layout-directory-pager-khanna-recent-trade-dates): Trends layout, Directory pager, Khanna recent-trade dates
-- **DD** `Grok` [DD-53](https://linear.app/simple-with-us/issue/DD-53/2026-08-15-grok-in-pr-point-dealdex-agentsmd-at-mac-background-jobs): 2026-08-15 — IN PR — Point DealDex AGENTS.md at Mac background-jobs
-- **DD** `Grok` [DD-54](https://linear.app/simple-with-us/issue/DD-54/dealdexgrok-fast-forward-local-main-after-mac-storage-prune-completed): Fast-forward local main after Mac-storage prune — COMPLETED
-- **DD** `Grok` [DD-56](https://linear.app/simple-with-us/issue/DD-56/2026-08-15-grok-build-completed-dealdex-og-shared-scan-cache-app): 2026-08-15 — COMPLETED — DealDex OG + shared scan cache + app
-- **DD** `Grok` [DD-58](https://linear.app/simple-with-us/issue/DD-58/2026-08-15-grok-build-completed-white-filter-row-marks-pr-67): 2026-08-15 — COMPLETED — White filter-row marks (PR #67)
-- **DD** `Grok` [DD-60](https://linear.app/simple-with-us/issue/DD-60/2026-08-16-grok-in-pr-rename-apple-note-pointer-to-background-jobs): 2026-08-16 — IN PR — Rename Apple Note pointer to ⭐️ Background Jobs
-- **ST** `Grok` [ST-2341](https://linear.app/simple-with-us/issue/ST-2341/socratictradegrok-unstick-phantom-conflict-prs-268926912692-completed): Unstick phantom-conflict PRs #2689/#2691/#2692 — COMPLETED 2026-08-15
-- **ST** `Grok` [ST-2342](https://linear.app/simple-with-us/issue/ST-2342/socratictradegrok-point-agentsmd-at-mac-background-jobs-master-list): Point AGENTS.md at Mac background-jobs master list — COMPLETED/MERGED #2730 2026-08-15
-- **ST** `Grok` [ST-2343](https://linear.app/simple-with-us/issue/ST-2343/2026-08-15-grok-completed-weekly-r2-on-stct-prune-leftover-r2-ltx): 2026-08-15 — COMPLETED — Weekly R2 on ST+CT + prune leftover R2 LTX
-- **ST** `Grok` [ST-2344](https://linear.app/simple-with-us/issue/ST-2344/socratictradegrok-ban-grepping-secrets-files-for-keyvalue-lines): Ban grepping secrets files for KEY=value lines — COMPLETED 2026-08-15
-- **ST** `Grok` [ST-2346](https://linear.app/simple-with-us/issue/ST-2346/socratictradegrok-bound-per-document-fts-mirror-durable-resume): Bound per-document FTS mirror + durable resume — DEPLOYED 2026-08-15 #2719 84ce5b70 (issue #2715 closed)
-- **ST** `Grok` [ST-2347](https://linear.app/simple-with-us/issue/ST-2347/socratictradegrok-account-config-title-case-fractional-shares-whole): Account-config Title Case (Fractional Shares, Whole Shares, Regular + Extended) — COMPLETED/DEPLOYED 2026-08-15 #2727 46d1dace (issue
-- **ST** `Grok` [ST-2348](https://linear.app/simple-with-us/issue/ST-2348/fleetgrok-unstick-remaining-st-prs-to-production-completedmerged-2026): [FLEET] Unstick remaining ST PRs to production — COMPLETED/MERGED 2026-08-15
-- **ST** `Grok` `Claude` [ST-2349](https://linear.app/simple-with-us/issue/ST-2349/socratictradegrok-monet-backend-updates-pickup-r4-land-r5-deployed): Backend-updates pickup (r4 land + r5) — DEPLOYED 2026-08-15 #2721 6f500bc7 (live ebc28073 contains it)
-- **ST** `Grok` [ST-2350](https://linear.app/simple-with-us/issue/ST-2350/socratictradegrok-collapse-model-versions-onto-family-identity-for): Collapse model versions onto family identity for results/benchmarks/history — COMPLETED/DEPLOYED 2026-08-15 #2725 d7b48398 (issue #272
-- **ST** `Grok` `Claude` [ST-2351](https://linear.app/simple-with-us/issue/ST-2351/socratictradegrok-claudemonet-r5-residue-advisory-tail-parked-owner): r5 residue (advisory-tail + parked owner decisions) — DEPLOYED 2026-08-15 #2691 d1f36f08 (live matches)
-- **ST** `Grok` [ST-2352](https://linear.app/simple-with-us/issue/ST-2352/socratictradegrok-congress-overlay-test-fixture-aged-out-of-60d-window): Congress overlay test fixture aged out of 60d window — COMPLETED 2026-08-15 (landed via #2705; #2722 closed as dup)
-- **ST** `Grok` `Claude` [ST-2353](https://linear.app/simple-with-us/issue/ST-2353/socratictradegrok-land-claude-r4-leftover-benchmarks-atr-pullback-ops): Land — r4 leftover (benchmarks, ATR pullback, ops panel, data-age) — COMPLETED (merged via #2721 6f500bc7) 2026-08-15
-- **ST** `Grok` `Claude` [ST-2354](https://linear.app/simple-with-us/issue/ST-2354/fleetgrok-finish-monet-mac-storage-prune-keepredo-leftover-work): [FLEET] Finish — Mac-storage prune + keep/redo leftover work — COMPLETED 2026-08-15
-- **ST** `Grok` `Gemini` `DeepSeek` [ST-2356](https://linear.app/simple-with-us/issue/ST-2356/socratictradegrok-stop-boot-reseeding-geminideepseek-user-keys-from): Stop boot-reseeding user keys from Infisical env — COMPLETED/DEPLOYED 2026-08-15 #2729 7957cf53 (live 4bd3bcc0 contain
-- **UM** `Grok` [UM-1034](https://linear.app/simple-with-us/issue/UM-1034/fleetgrok-r2-archive-creds-live-check-partial-2026-08-12): [FLEET] R2 archive creds live-check — PARTIAL 2026-08-12
-- **UM** `Grok` [UM-1035](https://linear.app/simple-with-us/issue/UM-1035/fleetgrok-r2-archive-creds-live-check-partial-2026-08-12-um-first): [FLEET] R2 archive creds live-check — PARTIAL 2026-08-12. UM first weekly
-- **UM** `Grok` `Claude` [UM-1097](https://linear.app/simple-with-us/issue/UM-1097/fleetgrok-finish-monet-mac-storage-prune-across-leftover-um-worktrees): [FLEET] Finish — Mac-storage prune across leftover UM worktrees — COMPLETED 2026-08-15
-- **UM** `Grok` [UM-1098](https://linear.app/simple-with-us/issue/UM-1098/2026-08-15-grok-completedmerged-1216-b8017489-jay-old-r2-leftovers-are): 2026-08-15 — COMPLETED/MERGED #1216 b8017489 — Jay Old R2 leftovers are not live usage (branch grok/r2-old-not-enabled)
-- **UM** `Grok` [UM-1099](https://linear.app/simple-with-us/issue/UM-1099/2026-08-15-grok-completed-resubmitted-clientlocal-from-tahoe-gm): 2026-08-15 — COMPLETED — Resubmitted Client+Local from Tahoe GM
-- **UM** `Grok` [UM-1100](https://linear.app/simple-with-us/issue/UM-1100/2026-08-15-grok-completed-weekly-r2-on-all-3-apps-st-leftover-ltx): 2026-08-15 — COMPLETED — Weekly R2 on all 3 apps + ST leftover LTX prune
-- **UM** `Grok` [UM-1101](https://linear.app/simple-with-us/issue/UM-1101/2026-08-15-grok-completedmerged-1218-point-um-agentsmd-at-mac): 2026-08-15 — COMPLETED/MERGED #1218 — Point UM AGENTS.md at Mac background-jobs master list
-- **CTS** `Grok` [CTS-290](https://linear.app/simple-with-us/issue/CTS-290/congress-trading-sharedgrok-fast-forward-local-main-after-mac-storage): Fast-forward local main after Mac-storage prune — COMPLETED 2026-08-15
-
-### Issues opened
-
-- **CT** `Grok` `Claude` [CT-1126](https://linear.app/simple-with-us/issue/CT-1126/fleetgrok-finish-monet-mac-storage-prune-ct-app-store-leftover): [FLEET] Finish — Mac-storage prune + CT App Store leftover — COMPLETED 2026-08-15
-- **CT** `Grok` [CT-1127](https://linear.app/simple-with-us/issue/CT-1127/2026-08-15-grok-completed-resubmitted-ios-10-from-tahoe-gm): 2026-08-15 — COMPLETED — Resubmitted iOS 1.0 from Tahoe GM
-- **CT** `Grok` [CT-1128](https://linear.app/simple-with-us/issue/CT-1128/2026-08-15-grok-completedmerged-1884-trends-layout-directory-pager): 2026-08-15 — COMPLETED/MERGED #1884 — Trends layout + Directory pager + Khanna recent-trade dates (branch grok/ios-trends-khanna, worktree ~/apps/cong
-- **CT** `Grok` [CT-1129](https://linear.app/simple-with-us/issue/CT-1129/2026-08-15-grok-completed-submitted-ios-10-for-app-review): 2026-08-15 — COMPLETED — Submitted iOS 1.0 for App Review
-- **CT** `Grok` [CT-1130](https://linear.app/simple-with-us/issue/CT-1130/2026-08-15-grok-completedmerged-1881-ios-tab-footer-links-latency): 2026-08-15 — COMPLETED/MERGED #1881 — iOS tab footer links + latency lead/lag signs (branch grok/ios-lead-footer, worktree ~/apps/congress — le
-- **CT** `Grok` `Claude` [CT-1131](https://linear.app/simple-with-us/issue/CT-1131/2026-08-15-grok-completedmerged-1876-point-ct-agentsmd-claudemd-at-mac): 2026-08-15 — COMPLETED/MERGED #1876 — Point CT AGENTS.md / .md at Mac background-jobs master list
-- **CT** `Grok` [CT-1132](https://linear.app/simple-with-us/issue/CT-1132/2026-08-15-grok-completed-weekly-r2-on-stct-prune-leftover-ltx): 2026-08-15 — COMPLETED — Weekly R2 on ST+CT + prune leftover LTX
-- **CT** `Grok` [CT-1133](https://linear.app/simple-with-us/issue/CT-1133/2026-08-15-grok-completed-iap-copy-is-webhooks-sse-csv-premium): 2026-08-15 — COMPLETED — IAP copy is Webhooks + SSE + CSV; Premium available in all 175 territories at Apple-equalized prices
-- **CT** `Grok` [CT-1134](https://linear.app/simple-with-us/issue/CT-1134/2026-08-15-grok-in-pr-1875-apple-3-day-billing-grace-paid-to-paid-only): 2026-08-15 — IN PR #1875 — Apple 3-day billing grace, paid-to-paid only
-- **CT** [CT-1135](https://linear.app/simple-with-us/issue/CT-1135/ios-tab-footer-links-latency-leadlag-signs): iOS tab footer links + latency lead/lag signs
-- **CT** [CT-1136](https://linear.app/simple-with-us/issue/CT-1136/trends-layout-directory-pager-khanna-recent-trade-dates): Trends layout, Directory pager, Khanna recent-trade dates
-- **DD** `Grok` [DD-53](https://linear.app/simple-with-us/issue/DD-53/2026-08-15-grok-in-pr-point-dealdex-agentsmd-at-mac-background-jobs): 2026-08-15 — IN PR — Point DealDex AGENTS.md at Mac background-jobs
-- **DD** `Grok` [DD-54](https://linear.app/simple-with-us/issue/DD-54/dealdexgrok-fast-forward-local-main-after-mac-storage-prune-completed): Fast-forward local main after Mac-storage prune — COMPLETED
-- **DD** `Grok` [DD-55](https://linear.app/simple-with-us/issue/DD-55/2026-08-15-grok-build-in-progress-dealdex-og-shared-scan-cache-app): 2026-08-15 — IN PROGRESS — DealDex OG + shared scan cache + app
-- **DD** `Grok` [DD-56](https://linear.app/simple-with-us/issue/DD-56/2026-08-15-grok-build-completed-dealdex-og-shared-scan-cache-app): 2026-08-15 — COMPLETED — DealDex OG + shared scan cache + app
-- **DD** `Grok` [DD-57](https://linear.app/simple-with-us/issue/DD-57/2026-08-15-grok-build-in-progress-white-filter-row-marks-ebaymercari): 2026-08-15 — IN PROGRESS — White filter-row marks. eBay/Mercari
-- **DD** `Grok` [DD-58](https://linear.app/simple-with-us/issue/DD-58/2026-08-15-grok-build-completed-white-filter-row-marks-pr-67): 2026-08-15 — COMPLETED — White filter-row marks (PR #67)
-- **DD** `Grok` [DD-59](https://linear.app/simple-with-us/issue/DD-59/2026-08-15-grok-build-in-progress-grok-vercel-github-dealdexonline): 2026-08-15 — IN PROGRESS — Vercel + GitHub + dealdex.online
-- **DD** `Grok` [DD-60](https://linear.app/simple-with-us/issue/DD-60/2026-08-16-grok-in-pr-rename-apple-note-pointer-to-background-jobs): 2026-08-16 — IN PR — Rename Apple Note pointer to ⭐️ Background Jobs
-- **ST** [ST-2340](https://linear.app/simple-with-us/issue/ST-2340/website-favicon-cropped-offset-candlestick-st-transparent): Website favicon: cropped offset candlestick ST, transparent
-- **ST** `Grok` [ST-2341](https://linear.app/simple-with-us/issue/ST-2341/socratictradegrok-unstick-phantom-conflict-prs-268926912692-completed): Unstick phantom-conflict PRs #2689/#2691/#2692 — COMPLETED 2026-08-15
-- **ST** `Grok` [ST-2342](https://linear.app/simple-with-us/issue/ST-2342/socratictradegrok-point-agentsmd-at-mac-background-jobs-master-list): Point AGENTS.md at Mac background-jobs master list — COMPLETED/MERGED #2730 2026-08-15
-- **ST** `Grok` [ST-2343](https://linear.app/simple-with-us/issue/ST-2343/2026-08-15-grok-completed-weekly-r2-on-stct-prune-leftover-r2-ltx): 2026-08-15 — COMPLETED — Weekly R2 on ST+CT + prune leftover R2 LTX
-- **ST** `Grok` [ST-2344](https://linear.app/simple-with-us/issue/ST-2344/socratictradegrok-ban-grepping-secrets-files-for-keyvalue-lines): Ban grepping secrets files for KEY=value lines — COMPLETED 2026-08-15
-- **ST** `Grok` [ST-2345](https://linear.app/simple-with-us/issue/ST-2345/fleetgrok-unstick-all-open-prs-so-they-merge-and-auto-deploy-in): [FLEET] Unstick all open PRs so they merge and auto-deploy — IN PROGRESS 2026-08-15 (waiting remaining ST verify)
-- **ST** `Grok` [ST-2346](https://linear.app/simple-with-us/issue/ST-2346/socratictradegrok-bound-per-document-fts-mirror-durable-resume): Bound per-document FTS mirror + durable resume — DEPLOYED 2026-08-15 #2719 84ce5b70 (issue #2715 closed)
-- **ST** `Grok` [ST-2347](https://linear.app/simple-with-us/issue/ST-2347/socratictradegrok-account-config-title-case-fractional-shares-whole): Account-config Title Case (Fractional Shares, Whole Shares, Regular + Extended) — COMPLETED/DEPLOYED 2026-08-15 #2727 46d1dace (issue
-- **ST** `Grok` [ST-2348](https://linear.app/simple-with-us/issue/ST-2348/fleetgrok-unstick-remaining-st-prs-to-production-completedmerged-2026): [FLEET] Unstick remaining ST PRs to production — COMPLETED/MERGED 2026-08-15
-- **ST** `Grok` `Claude` [ST-2349](https://linear.app/simple-with-us/issue/ST-2349/socratictradegrok-monet-backend-updates-pickup-r4-land-r5-deployed): Backend-updates pickup (r4 land + r5) — DEPLOYED 2026-08-15 #2721 6f500bc7 (live ebc28073 contains it)
-- **ST** `Grok` [ST-2350](https://linear.app/simple-with-us/issue/ST-2350/socratictradegrok-collapse-model-versions-onto-family-identity-for): Collapse model versions onto family identity for results/benchmarks/history — COMPLETED/DEPLOYED 2026-08-15 #2725 d7b48398 (issue #272
-- **ST** `Grok` `Claude` [ST-2351](https://linear.app/simple-with-us/issue/ST-2351/socratictradegrok-claudemonet-r5-residue-advisory-tail-parked-owner): r5 residue (advisory-tail + parked owner decisions) — DEPLOYED 2026-08-15 #2691 d1f36f08 (live matches)
-- **ST** `Grok` [ST-2352](https://linear.app/simple-with-us/issue/ST-2352/socratictradegrok-congress-overlay-test-fixture-aged-out-of-60d-window): Congress overlay test fixture aged out of 60d window — COMPLETED 2026-08-15 (landed via #2705; #2722 closed as dup)
-- **ST** `Grok` `Claude` [ST-2353](https://linear.app/simple-with-us/issue/ST-2353/socratictradegrok-land-claude-r4-leftover-benchmarks-atr-pullback-ops): Land — r4 leftover (benchmarks, ATR pullback, ops panel, data-age) — COMPLETED (merged via #2721 6f500bc7) 2026-08-15
-- **ST** `Grok` `Claude` [ST-2354](https://linear.app/simple-with-us/issue/ST-2354/fleetgrok-finish-monet-mac-storage-prune-keepredo-leftover-work): [FLEET] Finish — Mac-storage prune + keep/redo leftover work — COMPLETED 2026-08-15
-- **ST** `Grok` [ST-2355](https://linear.app/simple-with-us/issue/ST-2355/fleetgrok-owner-approved-leftover-land-unstick-prs-in-progress-2026-08): [FLEET] Owner-approved leftover land + unstick PRs — IN PROGRESS 2026-08-15
-- **ST** `Grok` `Gemini` `DeepSeek` [ST-2356](https://linear.app/simple-with-us/issue/ST-2356/socratictradegrok-stop-boot-reseeding-geminideepseek-user-keys-from): Stop boot-reseeding user keys from Infisical env — COMPLETED/DEPLOYED 2026-08-15 #2729 7957cf53 (live 4bd3bcc0 contain
-- **ST** [ST-2357](https://linear.app/simple-with-us/issue/ST-2357/13f-ark-form-4-as-live-idea-sources): 13F + ARK + Form 4 as live idea sources
-- **ST** [ST-2358](https://linear.app/simple-with-us/issue/ST-2358/litestream-l2l3-filingapi-401-roic-universe-transcripts): Litestream L2/L3 + FilingAPI 401 + ROIC universe transcripts
-- **UM** `Grok` `Claude` [UM-1097](https://linear.app/simple-with-us/issue/UM-1097/fleetgrok-finish-monet-mac-storage-prune-across-leftover-um-worktrees): [FLEET] Finish — Mac-storage prune across leftover UM worktrees — COMPLETED 2026-08-15
-- **UM** `Grok` [UM-1098](https://linear.app/simple-with-us/issue/UM-1098/2026-08-15-grok-completedmerged-1216-b8017489-jay-old-r2-leftovers-are): 2026-08-15 — COMPLETED/MERGED #1216 b8017489 — Jay Old R2 leftovers are not live usage (branch grok/r2-old-not-enabled)
-- **UM** `Grok` [UM-1099](https://linear.app/simple-with-us/issue/UM-1099/2026-08-15-grok-completed-resubmitted-clientlocal-from-tahoe-gm): 2026-08-15 — COMPLETED — Resubmitted Client+Local from Tahoe GM
-- **UM** `Grok` [UM-1100](https://linear.app/simple-with-us/issue/UM-1100/2026-08-15-grok-completed-weekly-r2-on-all-3-apps-st-leftover-ltx): 2026-08-15 — COMPLETED — Weekly R2 on all 3 apps + ST leftover LTX prune
-- **UM** `Grok` [UM-1101](https://linear.app/simple-with-us/issue/UM-1101/2026-08-15-grok-completedmerged-1218-point-um-agentsmd-at-mac): 2026-08-15 — COMPLETED/MERGED #1218 — Point UM AGENTS.md at Mac background-jobs master list
-- **UM** `Grok` [UM-1102](https://linear.app/simple-with-us/issue/UM-1102/fleetgrok-r2-archive-creds-live-check-completed-2026-08-15-um-weekly): [FLEET] R2 archive creds live-check — COMPLETED 2026-08-15. UM weekly
-- **CTS** `Grok` [CTS-290](https://linear.app/simple-with-us/issue/CTS-290/congress-trading-sharedgrok-fast-forward-local-main-after-mac-storage): Fast-forward local main after Mac-storage prune — COMPLETED 2026-08-15
-- **CTS** `Grok` [CTS-291](https://linear.app/simple-with-us/issue/CTS-291/congress-trading-sharedgrok-fast-forward-local-main-after-mac-storage): Fast-forward local main after Mac-storage prune
