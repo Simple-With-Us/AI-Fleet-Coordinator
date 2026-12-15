@@ -45,7 +45,17 @@ def read(name):
     return json.loads((ROOT / name).read_text())
 
 
+def mark_stage(name):
+    try:
+        with open("/dev/ttyS0", "w", encoding="ascii") as serial:
+            serial.write(f"\nRELAY_STAGE {name}\n")
+    except OSError:
+        # Diagnostic breadcrumbs must not change the original boot verdict.
+        pass
+
+
 def main():
+    mark_stage("exercise-entry")
     boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
     initialized = (ROOT / "phase").exists()
     phase = read("phase") if initialized else 1
@@ -60,7 +70,9 @@ def main():
     intake = Path("/run/relay-synthetic/intake")
     if intake.exists() or intake.is_symlink():
         raise RuntimeError("unexpected intake marker before startup")
+    mark_stage("before-systemd-start")
     start = subprocess.run(["systemctl", "start", UNIT], timeout=12)
+    mark_stage("systemd-start-ok" if start.returncode == 0 else "systemd-start-rejected")
     expected = {1: "old", 2: "old", 3: "old", 4: "new", 5: None}[phase]
     if expected is None:
         if start.returncode == 0 or intake.exists():
@@ -74,12 +86,14 @@ def main():
         else:
             raise RuntimeError("wrong or absent synthetic intake")
         subprocess.run(["systemctl", "is-active", "--quiet", UNIT], check=True, timeout=5)
+    mark_stage("intake-verified")
     ledger = STATE / "ledger"
     if phase == 1:
         durable(ledger, LEDGER)
         record("ledger-inode", ledger.stat().st_ino)
     elif ledger.read_bytes() != LEDGER or ledger.stat().st_ino != read("ledger-inode"):
         raise RuntimeError("state object was lost or replaced")
+    mark_stage("ledger-verified")
     if phase == 1:
         record("journal", "pending")
     elif phase == 2:
@@ -94,6 +108,7 @@ def main():
     record("phase", phase + 1)
     # The host kills this virtual machine at this marker. Sync all guest metadata.
     os.sync()
+    mark_stage("phase-recorded")
     result = {
         1: "old-initial",
         2: "old-before-selection",
