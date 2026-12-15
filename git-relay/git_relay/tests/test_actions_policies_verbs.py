@@ -85,7 +85,7 @@ class ActionsPoliciesVerbs(unittest.TestCase):
     def test_list_projects_summaries_and_inherited(self):
         own = summary_obj()
         inherited = summary_obj(
-            id=77, name="Org baseline", source_type="Organization", source="Simple-With-Us"
+            id=77, name="Org baseline", source_type="Organization", source="example-org"
         )
         c, out = run(
             "wf_actions_policies",
@@ -247,6 +247,35 @@ class ActionsPoliciesVerbs(unittest.TestCase):
                         "allowed_events": bad_events,
                     },
                 )
+
+    def test_create_dedupes_events_before_the_maximum(self):
+        # More copies of one valid event than the maximum is a valid ask:
+        # duplicates drop first, and the unique set is what is judged.
+        created = policy_obj(
+            rules=[
+                {
+                    "type": "restrict_action_events",
+                    "parameters": {"allowed_events": ["pull_request_target"]},
+                }
+            ]
+        )
+        c, out = run(
+            "wf_actions_policy_create",
+            {
+                "repo": REPO,
+                "name": "Allow pull_request_target for hold-guard",
+                "enforcement": "active",
+                "workflow_path": PATH,
+                "allowed_events": ["pull_request_target"] * 40,
+            },
+            {"id": 4242},
+            created,
+        )
+        self.assertEqual(out["policy"]["id"], 4242)
+        self.assertEqual(
+            c.calls[0][2]["rules"][0]["parameters"]["allowed_events"],
+            ["pull_request_target"],
+        )
 
     def test_create_verification_mismatch_is_unknown(self):
         with self.assertRaises(RelayGitHubError) as caught:
