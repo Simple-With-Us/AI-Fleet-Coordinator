@@ -20,9 +20,14 @@ EXPECT = (
 
 LOG_EDGE_BYTES = 65536
 GUEST_STAGES = (
-    b"seed-bootcmd", b"exercise-entry", b"before-systemd-start",
-    b"systemd-start-ok", b"systemd-start-rejected", b"intake-verified",
-    b"ledger-verified", b"phase-recorded",
+    b"seed-bootcmd",
+    b"exercise-entry",
+    b"before-systemd-start",
+    b"systemd-start-ok",
+    b"systemd-start-rejected",
+    b"intake-verified",
+    b"ledger-verified",
+    b"phase-recorded",
 )
 EVIDENCE_PATTERNS = {
     "firmware-no-boot-device": rb"no bootable device|boot failed",
@@ -63,14 +68,19 @@ def diagnose_boot(phase, serial, stderr, returncode):
     """Retain a fixed-size classification in Actions; never emit guest or host log text."""
     serial_size, serial_parts = log_edges(serial)
     stderr_size, stderr_parts = log_edges(stderr)
-    tags = [tag for tag, pattern in EVIDENCE_PATTERNS.items() if any(
-        re.search(pattern, part, re.IGNORECASE) for part in (
-            stderr_parts if tag == "emulator-launch-error" else serial_parts
+    tags = [
+        tag
+        for tag, pattern in EVIDENCE_PATTERNS.items()
+        if any(
+            re.search(pattern, part, re.IGNORECASE)
+            for part in (stderr_parts if tag == "emulator-launch-error" else serial_parts)
         )
-    )]
-    stages = [tag.decode("ascii") for tag in GUEST_STAGES if any(
-        re.search(rb"(?m)^RELAY_STAGE " + tag + rb"\r?$", part) for part in serial_parts
-    )]
+    ]
+    stages = [
+        tag.decode("ascii")
+        for tag in GUEST_STAGES
+        if any(re.search(rb"(?m)^RELAY_STAGE " + tag + rb"\r?$", part) for part in serial_parts)
+    ]
     return {
         "boot": phase,
         "emulator_returncode_before_cleanup": returncode,
@@ -190,7 +200,9 @@ def boot_guest(work, phase, expected, log, stderr, error_stream):
             time.sleep(1)
         raise TimeoutError(f"no valid synthetic marker on boot {phase}")
     except (RuntimeError, TimeoutError):
-        print(json.dumps(diagnose_boot(phase, log, stderr, child.poll()), sort_keys=True), flush=True)
+        print(
+            json.dumps(diagnose_boot(phase, log, stderr, child.poll()), sort_keys=True), flush=True
+        )
         raise
     finally:
         # Intentional abrupt power-loss simulation. Never restart the GitHub runner.
