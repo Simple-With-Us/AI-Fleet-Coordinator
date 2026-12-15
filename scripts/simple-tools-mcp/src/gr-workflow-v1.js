@@ -34,6 +34,7 @@ const obj = (required, properties) => ({ type: 'object', additionalProperties: f
 
 // action -> [description, schema]. Writes name their head-fence argument.
 const SPECS = {
+ wf_installation_repository_selection:["Read the caller own-App repository selection mode through an allowed repository. No repository list, counts, other-seat selector or token mint. Use policy-filtered wf_repo_list separately; its rows do not prove full upstream selection.",obj(["repo"],{repo:REPO})],
  wf_installation_metadata:["Read authenticated caller own-App accepted installation permission metadata. No token mint or other-seat selector; registration permission is not installation acceptance.",obj(["repo"],{repo:REPO})],
  wf_git_blob_binary_get:['Read exact Git blob as bounded base64 (32000 bytes), verified Git SHA1 and known ASCII credential-pattern scan. No range, larger blob, write or secret-free guarantee.',obj(['repo','sha'],{repo:REPO,sha:SHA})],
  wf_issue_events:['Read bounded issue event metadata only; no actor, content, label details or full history claim. Nullable ID/time/commit means unavailable. PR issue endpoints may return PR events.',obj(['repo','number'],{repo:REPO,number:INT,per_page:PER_PAGE,page:{type:'integer',minimum:1,maximum:1000}})],
@@ -237,7 +238,7 @@ const SPECS = {
 };
 Object.assign(SPECS, SECRET_SPECS, HOOK_SPECS, REPO_ADMIN_SPECS, PROTECTION_SPECS, ACTIONS_SETTINGS_SPECS);
 export const WF_V1_ACTIONS = Object.freeze(Object.keys(SPECS));
-export const WF_V1_READ_ACTIONS = Object.freeze([...SECRET_READ_ACTIONS,...HOOK_READ_ACTIONS,...REPO_ADMIN_READ_ACTIONS,...PROTECTION_READ_ACTIONS,...ACTIONS_SETTINGS_READ_ACTIONS,'wf_installation_metadata','wf_pr_commits_page','wf_pr_review_get','wf_release_latest','wf_release_by_tag','wf_commit_comments_page','wf_commit_comment_get','wf_pr_requested_reviewers','wf_repo_tags','wf_repo_languages','wf_pr_list_page','wf_compare_commits_page','wf_pr_reviews_page','wf_pr_comments_page','wf_check_runs_page','wf_check_run_get','wf_file_history','wf_runs_page','wf_workflows_page','wf_pr_files_page','wf_issue_parent','wf_issue_subissues','wf_issue_blocked_by','wf_issue_blocking','wf_commit_statuses','wf_git_blob_get','wf_git_commit_get','wf_git_tree_get','wf_release_asset_download','wf_job_log','wf_run_logs','wf_artifact_download','wf_milestones','wf_milestone_get','wf_deployments','wf_deployment_get','wf_deployment_statuses','wf_environments','wf_environment_get','wf_release_list','wf_release_get','wf_tag_get','wf_review_thread_comments','wf_review_threads','wf_issue_list','wf_issue_get','wf_pr_get','wf_pr_reviews','wf_pr_comments','wf_issue_comments','wf_commit_get','wf_compare','wf_branch_get','wf_repo_get','wf_labels','wf_workflows','wf_run_get','wf_run_artifacts','wf_release_assets','wf_release_asset_get','wf_pr_list','wf_pr_files','wf_file_get','wf_tree','wf_branches','wf_commits','wf_code_search','wf_runs','wf_run_jobs','wf_checks','wf_merge_queue_entry','wf_job_get','wf_workflow_get','wf_artifact_get','wf_artifacts_page','wf_caches_page','wf_cache_usage','wf_run_attempt_get','wf_run_attempt_jobs','wf_run_pending_deployments','wf_repo_variables','wf_repo_variable_get','wf_issue_events','wf_issue_timeline','wf_git_blob_binary_get','wf_repo_list','wf_pr_search','wf_repo_hooks','wf_collaborator_permission','wf_repo_collaborators','wf_repo_teams','wf_deploy_keys','wf_org_installations','wf_org_installation_audit','wf_branch_rules','wf_rulesets']);
+export const WF_V1_READ_ACTIONS = Object.freeze([...SECRET_READ_ACTIONS,...HOOK_READ_ACTIONS,...REPO_ADMIN_READ_ACTIONS,...PROTECTION_READ_ACTIONS,...ACTIONS_SETTINGS_READ_ACTIONS,'wf_installation_metadata','wf_installation_repository_selection','wf_pr_commits_page','wf_pr_review_get','wf_release_latest','wf_release_by_tag','wf_commit_comments_page','wf_commit_comment_get','wf_pr_requested_reviewers','wf_repo_tags','wf_repo_languages','wf_pr_list_page','wf_compare_commits_page','wf_pr_reviews_page','wf_pr_comments_page','wf_check_runs_page','wf_check_run_get','wf_file_history','wf_runs_page','wf_workflows_page','wf_pr_files_page','wf_issue_parent','wf_issue_subissues','wf_issue_blocked_by','wf_issue_blocking','wf_commit_statuses','wf_git_blob_get','wf_git_commit_get','wf_git_tree_get','wf_release_asset_download','wf_job_log','wf_run_logs','wf_artifact_download','wf_milestones','wf_milestone_get','wf_deployments','wf_deployment_get','wf_deployment_statuses','wf_environments','wf_environment_get','wf_release_list','wf_release_get','wf_tag_get','wf_review_thread_comments','wf_review_threads','wf_issue_list','wf_issue_get','wf_pr_get','wf_pr_reviews','wf_pr_comments','wf_issue_comments','wf_commit_get','wf_compare','wf_branch_get','wf_repo_get','wf_labels','wf_workflows','wf_run_get','wf_run_artifacts','wf_release_assets','wf_release_asset_get','wf_pr_list','wf_pr_files','wf_file_get','wf_tree','wf_branches','wf_commits','wf_code_search','wf_runs','wf_run_jobs','wf_checks','wf_merge_queue_entry','wf_job_get','wf_workflow_get','wf_artifact_get','wf_artifacts_page','wf_caches_page','wf_cache_usage','wf_run_attempt_get','wf_run_attempt_jobs','wf_run_pending_deployments','wf_repo_variables','wf_repo_variable_get','wf_issue_events','wf_issue_timeline','wf_git_blob_binary_get','wf_repo_list','wf_pr_search','wf_repo_hooks','wf_collaborator_permission','wf_repo_collaborators','wf_repo_teams','wf_deploy_keys','wf_org_installations','wf_org_installation_audit','wf_branch_rules','wf_rulesets']);
 // Descriptions explain capability and safe routing, not static permission claims.
 // The live relay seat policy remains the source of truth for action availability.
 // AFC-683 / #2227: wf_pr_create stays retired from the advertised list; fleet PR
@@ -447,6 +448,7 @@ const RESPONSE_KEYS = {
   wf_branch_get:['branch'],
   wf_repo_get:['repository'],
   wf_installation_metadata:['installation'],
+  wf_installation_repository_selection:['selection'],
   wf_labels:['labels','complete'],wf_repo_hooks:['hooks','page','has_more'],wf_repo_teams:['teams','page','has_more'],wf_deploy_keys:['deploy_keys','page','has_more'],wf_org_installations:['installations','total_count'],wf_org_installation_audit:['events','complete'],
   wf_workflows:['workflows'],
   wf_run_get:['run'],
@@ -509,6 +511,7 @@ const reviewObject=objectWith({id:positive,state:z.string().max(100),commit_id:s
 const commentObject=objectWith({id:positive,body:z.string().max(65536)});
 const labelObject=objectWith({id:positive,name:z.string().max(100),color:z.string().regex(/^[0-9a-fA-F]{6}$/)});
 const readResponseSchemas={
+ wf_installation_repository_selection:z.object({selection:z.object({app_slug:z.string().regex(/^swu-[a-z0-9-]{1,90}$/),installation_id:positive.max(Number.MAX_SAFE_INTEGER),account:z.object({id:positive.max(Number.MAX_SAFE_INTEGER),login:z.string().regex(/^[A-Za-z0-9_.-]{1,100}$/)}).strict(),mode:z.enum(["all","selected","unavailable"]),repository_visibility:z.literal("not_enumerated"),suspended:z.boolean()}).strict()}).strict(),
  wf_installation_metadata:z.object({installation:z.object({app_slug:z.string().regex(/^swu-[a-z0-9-]{1,90}$/),installation_id:positive.max(Number.MAX_SAFE_INTEGER),account:z.object({id:positive.max(Number.MAX_SAFE_INTEGER),login:z.string().regex(/^[A-Za-z0-9_.-]{1,100}$/)}).strict(),accepted_permissions:z.record(z.string().regex(/^[a-z][a-z0-9_]{0,99}$/),z.enum(["read","write"])).refine(v=>Object.keys(v).length<=256),suspended:z.boolean()}).strict()}).strict(),
  wf_pr_reviews:z.object({reviews:z.array(reviewObject).max(50),complete:z.boolean()}).strict(),
  wf_pr_comments:z.object({comments:z.array(commentObject).max(50),complete:z.boolean()}).strict(),
@@ -833,6 +836,10 @@ export function validWfV1Response(action, body, args) {
   return !args||(body.page===(args.page??1)&&rows.length<=per&&body.has_more===(rows.length===per)&&(action!=='wf_branch_rules'||body.branch===args.branch));
  }
  if(action==='wf_issue_get')return issueGetReceipt.safeParse(body).success && (!args || body.issue.number===args.number);
+ if(action==='wf_installation_repository_selection'){
+  const parsed=readResponseSchemas[action].safeParse(body);
+  return parsed.success && (!args || (typeof args.repo==='string' && parsed.data.selection.account.login.toLowerCase()===args.repo.split('/')[0].toLowerCase()));
+ }
  if(readResponseSchemas[action])return readResponseSchemas[action].safeParse(body).success;
 
  if(environmentResponses[action])return environmentResponses[action].safeParse(body).success;

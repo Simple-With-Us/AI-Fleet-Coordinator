@@ -113,7 +113,7 @@ DISCOVERY_MAX_CURSOR = 512
 # not name is treated as a WRITE:  uncertainty wording, actor resolution and no-reply rules stay conservative.
 # Keep in lockstep with gr-workflow-v1.js WF_V1_READ_ACTIONS;  the drift-guard test in test_git_remote.py
 # enforces the match (1629 and 1638 shipped read verbs this set did not name).
-WF_V1_READ_ACTIONS = """wf_installation_metadata wf_pr_commits_page wf_pr_review_get wf_release_latest wf_release_by_tag wf_commit_comments_page
+WF_V1_READ_ACTIONS = """wf_installation_metadata wf_installation_repository_selection wf_pr_commits_page wf_pr_review_get wf_release_latest wf_release_by_tag wf_commit_comments_page
 wf_commit_comment_get wf_pr_requested_reviewers wf_repo_tags wf_repo_languages wf_pr_list_page
 wf_compare_commits_page wf_pr_reviews_page wf_pr_comments_page wf_check_runs_page wf_check_run_get
 wf_file_history wf_runs_page wf_workflows_page wf_pr_files_page wf_issue_parent wf_issue_subissues
