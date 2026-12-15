@@ -405,13 +405,15 @@ class ActionsPoliciesVerbsMixin:
             # wider than one workflow.
             raise wv.Refused("workflow_path must name exactly one workflow file")
         events = args.get("allowed_events")
-        if (
-            not isinstance(events, list)
-            or not 1 <= len(events) <= _MAX_EVENTS
-            or any(not isinstance(event, str) or event not in _EVENTS for event in events)
+        if not isinstance(events, list) or any(
+            not isinstance(event, str) or event not in _EVENTS for event in events
         ):
             raise wv.Refused("invalid allowed_events")
+        # Duplicates drop before the maximum applies, so a caller repeating
+        # valid events is judged on the unique set it actually asked for.
         allowed_events = list(dict.fromkeys(events))
+        if not 1 <= len(allowed_events) <= _MAX_EVENTS:
+            raise wv.Refused("invalid allowed_events")
         body = {
             "name": name,
             "enforcement": enforcement,
