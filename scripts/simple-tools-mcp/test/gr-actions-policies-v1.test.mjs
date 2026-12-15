@@ -8,7 +8,7 @@ const policy = (over = {}) => ({
   name: 'Allow pull_request_target for hold-guard',
   target: 'actions',
   source_type: 'Repository',
-  source: 'Simple-With-Us/AI-Fleet-Coordinator',
+  source: 'example-org/example-repo',
   enforcement: 'active',
   node_id: 'RUL_kwDOExample',
   conditions: { workflow_path: { include: [PATH], exclude: [] } },
@@ -17,7 +17,7 @@ const policy = (over = {}) => ({
   updated_at: '2026-12-14T00:00:00Z',
   ...over,
 });
-const createArgs = { repo: 'Simple-With-Us/AI-Fleet-Coordinator', name: 'Allow pull_request_target for hold-guard', enforcement: 'active', workflow_path: PATH, allowed_events: ['pull_request_target', 'workflow_run'] };
+const createArgs = { repo: 'example-org/example-repo', name: 'Allow pull_request_target for hold-guard', enforcement: 'active', workflow_path: PATH, allowed_events: ['pull_request_target', 'workflow_run'] };
 
 test('four verbs, two reads', () => {
   assert.equal(Object.keys(ACTIONS_POLICIES_SPECS).length, 4);
