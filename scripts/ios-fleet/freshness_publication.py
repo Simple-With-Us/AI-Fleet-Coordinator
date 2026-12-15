@@ -9,22 +9,30 @@ a complete pin set, and exclusive ownership of all writers to this tree.
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-from dataclasses import dataclass
 import fcntl
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import stat
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
 
 ENTRY = "ios_testflight_freshness.mjs"
 ADAPTER = "testflight_github_service.mjs"
 # Both the old and the new entrypoint may rely on these installed inputs.
-KEEP = (ADAPTER, "testflight_infisical_key.mjs", "testflight_dispatch_reconcile.mjs",
-        "asc_scoped_creds.mjs", "testflight_asc_service.mjs", "testflight-apps.json",
-        "../service_zulip.py", "../simple_tools/secretscan.py", "../fleet-apps.json")
+KEEP = (
+    ADAPTER,
+    "testflight_infisical_key.mjs",
+    "testflight_dispatch_reconcile.mjs",
+    "asc_scoped_creds.mjs",
+    "testflight_asc_service.mjs",
+    "testflight-apps.json",
+    "../service_zulip.py",
+    "../simple_tools/secretscan.py",
+    "../fleet-apps.json",
+)
 STATE = ".freshness-publication"
 CAP = 1024 * 1024
 
@@ -48,8 +56,13 @@ def read_regular(path: Path):
             raise Refused("noncanonical publication input")
         with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
             s = os.fstat(f.fileno())
-            if (not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid()
-                    or s.st_nlink != 1 or s.st_mode & 0o022 or s.st_size > CAP):
+            if (
+                not stat.S_ISREG(s.st_mode)
+                or s.st_uid != os.getuid()
+                or s.st_nlink != 1
+                or s.st_mode & 0o022
+                or s.st_size > CAP
+            ):
                 raise Refused("unsafe publication input")
             content = f.read(CAP + 1)
             if len(content) > CAP:
@@ -81,9 +94,13 @@ def prepare(commit, before, upstream_hashes, sources) -> Plan:
         for digest, mode in before.values()
     ):
         raise Refused("incomplete installed baseline")
-    if set(sources) != {ENTRY, ADAPTER} or set(upstream_hashes) != set(sources) or any(
-        not data or len(data) > CAP or sha(data) != upstream_hashes[name]
-        for name, data in sources.items()
+    if (
+        set(sources) != {ENTRY, ADAPTER}
+        or set(upstream_hashes) != set(sources)
+        or any(
+            not data or len(data) > CAP or sha(data) != upstream_hashes[name]
+            for name, data in sources.items()
+        )
     ):
         raise Refused("upstream scope or source hash changed")
     module = sources[ADAPTER]
@@ -93,9 +110,17 @@ def prepare(commit, before, upstream_hashes, sources) -> Plan:
     if raw.count(old_import) != 1:
         raise Refused("unexpected entrypoint import shape")
     entry = raw.replace(old_import, f'from "./{sibling}";'.encode(), 1)
-    record = encode({"schema": 1, "source_commit": commit, "before": before,
-                     "upstream": upstream_hashes, "entry_sha256": sha(entry),
-                     "adapter_sha256": sha(module), "sibling": sibling})
+    record = encode(
+        {
+            "schema": 1,
+            "source_commit": commit,
+            "before": before,
+            "upstream": upstream_hashes,
+            "entry_sha256": sha(entry),
+            "adapter_sha256": sha(module),
+            "sibling": sibling,
+        }
+    )
     return Plan(record, entry, module, sibling)
 
 
@@ -109,8 +134,12 @@ def sync_directory(path):
 
 @contextmanager
 def writer(root: Path):
-    if (root.resolve(strict=True) != root or root.stat().st_uid != os.getuid()
-            or not root.is_dir() or root.stat().st_mode & 0o022):
+    if (
+        root.resolve(strict=True) != root
+        or root.stat().st_uid != os.getuid()
+        or not root.is_dir()
+        or root.stat().st_mode & 0o022
+    ):
         raise Refused("unqualified publication directory")
     state = root / STATE
     try:
@@ -121,10 +150,17 @@ def writer(root: Path):
     m = state.lstat()
     if not stat.S_ISDIR(m.st_mode) or m.st_uid != os.getuid() or stat.S_IMODE(m.st_mode) != 0o700:
         raise Refused("unqualified publication state")
-    fd = os.open(state / "writer.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    fd = os.open(
+        state / "writer.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600
+    )
     try:
         m = os.fstat(fd)
-        if not stat.S_ISREG(m.st_mode) or m.st_uid != os.getuid() or m.st_nlink != 1 or m.st_mode & 0o077:
+        if (
+            not stat.S_ISREG(m.st_mode)
+            or m.st_uid != os.getuid()
+            or m.st_nlink != 1
+            or m.st_mode & 0o077
+        ):
             raise Refused("unqualified publication lock")
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -177,9 +213,12 @@ def publication(root: Path, plan: Plan, atomic_write, action: str):
     if action not in ("publish", "recover", "rollback"):
         raise Refused("unknown publication action")
     record = json.loads(plan.record)
-    if (plan.sibling != f'testflight_github_service.{sha(plan.adapter)}.mjs'
-            or record["sibling"] != plan.sibling or record["entry_sha256"] != sha(plan.entry)
-            or record["adapter_sha256"] != sha(plan.adapter)):
+    if (
+        plan.sibling != f"testflight_github_service.{sha(plan.adapter)}.mjs"
+        or record["sibling"] != plan.sibling
+        or record["entry_sha256"] != sha(plan.entry)
+        or record["adapter_sha256"] != sha(plan.adapter)
+    ):
         raise Refused("publication plan bytes changed")
     baseline = record["before"]
     with writer(root) as state:
@@ -226,8 +265,11 @@ def publication(root: Path, plan: Plan, atomic_write, action: str):
         if rolled and final == "baseline":
             report |= {"state": "verified-rollback", "entry_sha256": baseline[ENTRY][0]}
         elif not rolled and final == "candidate":
-            report |= {"state": "verified-files", "entry_sha256": record["entry_sha256"],
-                       "adapter_sha256": record["adapter_sha256"]}
+            report |= {
+                "state": "verified-files",
+                "entry_sha256": record["entry_sha256"],
+                "adapter_sha256": record["adapter_sha256"],
+            }
         elif action == "recover" and final == "baseline":
             return report | {"state": "not-applied"}
         else:

@@ -7,18 +7,18 @@ pair. No provider calls are made. Requires Node and the repo's fleet CLI writer.
 import importlib.util
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 import freshness_publication as pub
 
-
 spec = importlib.util.spec_from_file_location(
-    "fleet_release", Path(__file__).resolve().parents[1] / "fleet-cli-release.py")
+    "fleet_release", Path(__file__).resolve().parents[1] / "fleet-cli-release.py"
+)
 release = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = release
 # The imported receiver normally requires Python 3.11. This test calls only
@@ -27,13 +27,20 @@ try:
     import tomllib
 except ImportError:
     import tomli
+
     sys.modules["tomllib"] = tomli
 spec.loader.exec_module(release)
 
 SOURCE = "029d5f8989c21786a6bb7b98b0a34415d5d518c7"
 EXACT = {
-    pub.ENTRY: ("AFC_EXACT_ENTRY", "bbcccd5b647a49cc23bff647b720c2d13e39b61566e27257c2504904b0b80e63"),
-    pub.ADAPTER: ("AFC_EXACT_ADAPTER", "080c05194b324608d0cb2f54205be1cd07b2c2b2dcba9cab65bd26f92db95f26"),
+    pub.ENTRY: (
+        "AFC_EXACT_ENTRY",
+        "bbcccd5b647a49cc23bff647b720c2d13e39b61566e27257c2504904b0b80e63",
+    ),
+    pub.ADAPTER: (
+        "AFC_EXACT_ADAPTER",
+        "080c05194b324608d0cb2f54205be1cd07b2c2b2dcba9cab65bd26f92db95f26",
+    ),
 }
 
 
@@ -51,7 +58,10 @@ class PublicationTest(unittest.TestCase):
             p.write_bytes(b"// unchanged fixture\n")
         self.old_adapter.write_bytes(b'export const adapter = "old";\n')
         self.before = {name: pub.pin(self.root / name) for name in (pub.ENTRY, *pub.KEEP)}
-        self.sources = {pub.ENTRY: self.synthetic(b"new"), pub.ADAPTER: b'export const adapter = "new";\n'}
+        self.sources = {
+            pub.ENTRY: self.synthetic(b"new"),
+            pub.ADAPTER: b'export const adapter = "new";\n',
+        }
         self.plan = self.make_plan(self.sources)
 
     def enter_dir(self):
@@ -60,15 +70,19 @@ class PublicationTest(unittest.TestCase):
         return Path(t.name).resolve()
 
     def synthetic(self, version):
-        return (b'import { adapter } from "./testflight_github_service.mjs";\n'
-                b'import { createInterface } from "node:readline";\n'
-                b'if (process.argv.includes("--pause")) { console.log("ready"); '
-                b'const io = createInterface({input:process.stdin}); '
-                b'for await (const line of io) { io.close(); break; } }\n'
-                b'console.log("' + version + b':" + adapter);\n')
+        return (
+            b'import { adapter } from "./testflight_github_service.mjs";\n'
+            b'import { createInterface } from "node:readline";\n'
+            b'if (process.argv.includes("--pause")) { console.log("ready"); '
+            b"const io = createInterface({input:process.stdin}); "
+            b"for await (const line of io) { io.close(); break; } }\n"
+            b'console.log("' + version + b':" + adapter);\n'
+        )
 
     def make_plan(self, sources):
-        return pub.prepare(SOURCE, self.before, {k: pub.sha(v) for k, v in sources.items()}, sources)
+        return pub.prepare(
+            SOURCE, self.before, {k: pub.sha(v) for k, v in sources.items()}, sources
+        )
 
     def do(self, action="publish", plan=None, writer=release.atomic_write):
         return pub.publication(self.root, plan or self.plan, writer, action)
@@ -79,12 +93,14 @@ class PublicationTest(unittest.TestCase):
     def kill_around(self, path, after, action="publish"):
         pid = os.fork()
         if not pid:
+
             def interrupted(p, data, mode):
                 if p == path and not after:
                     os._exit(47)
                 release.atomic_write(p, data, mode)
                 if p == path and after:
                     os._exit(47)
+
             try:
                 self.do(action=action, writer=interrupted)
             except BaseException:
@@ -94,8 +110,12 @@ class PublicationTest(unittest.TestCase):
 
     def test_real_node_only_observes_complete_pairs(self):
         self.assertEqual(self.run_entry(), "old:old")
-        with subprocess.Popen(["node", str(self.entry), "--pause"], stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, text=True) as older:
+        with subprocess.Popen(
+            ["node", str(self.entry), "--pause"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        ) as older:
             self.assertEqual(older.stdout.readline().strip(), "ready")
             self.assertEqual(self.do()["state"], "verified-files")
             self.assertEqual(self.run_entry(), "new:new")
@@ -111,7 +131,7 @@ class PublicationTest(unittest.TestCase):
         # Pause actual ESM resolution after Node has read the old entrypoint
         # but before it resolves that entrypoint's unversioned adapter import.
         gate = self.tmp / "esm-gate.mjs"
-        gate.write_text('''import { registerHooks } from "node:module";
+        gate.write_text("""import { registerHooks } from "node:module";
 import fs from "node:fs";
 registerHooks({ resolve(specifier, context, next) {
   if (specifier === "./testflight_github_service.mjs") {
@@ -120,9 +140,13 @@ registerHooks({ resolve(specifier, context, next) {
   }
   return next(specifier, context);
 }});
-''')
-        with subprocess.Popen(["node", "--import", str(gate), str(self.entry)],
-                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as older:
+""")
+        with subprocess.Popen(
+            ["node", "--import", str(gate), str(self.entry)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        ) as older:
             self.assertEqual(older.stdout.readline().strip(), "resolving-old-adapter")
             self.assertEqual(self.do()["state"], "verified-files")
             self.assertEqual(self.run_entry(), "new:new")
@@ -137,7 +161,11 @@ registerHooks({ resolve(specifier, context, next) {
             data = Path(os.environ[key]).read_bytes()
             self.assertEqual(pub.sha(data), digest)
             sources[name] = data
-        for name in ("testflight_infisical_key.mjs", "asc_scoped_creds.mjs", "testflight_dispatch_reconcile.mjs"):
+        for name in (
+            "testflight_infisical_key.mjs",
+            "asc_scoped_creds.mjs",
+            "testflight_dispatch_reconcile.mjs",
+        ):
             shutil.copyfile(Path(os.environ["AFC_EXACT_ADAPTER"]).parent / name, self.root / name)
             self.before[name] = pub.pin(self.root / name)
         plan = self.make_plan(sources)
