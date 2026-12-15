@@ -11,6 +11,7 @@ NoNewPrivileges=yes
 PrivateNetwork=yes
 WorkingDirectory=/opt/relay-synthetic
 StateDirectory=relay-synthetic
+StateDirectoryMode=0700
 LoadCredential=seat-fixture:/opt/relay-synthetic/seat-fixture
 ExecStartPre=/usr/bin/python3 -IB /opt/relay-synthetic/guard.py preflight
 ExecStart=/usr/bin/python3 -IB /opt/relay-synthetic/guard.py intake

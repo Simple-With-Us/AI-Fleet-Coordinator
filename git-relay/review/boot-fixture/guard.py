@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import stat
 import sys
 import time
 from pathlib import Path
@@ -35,6 +36,33 @@ def select(root):
     return result
 
 
+def private_state_fd(path, private_path):
+    """Allow only systemd's own state alias, and verify the opened directory."""
+    entry = path.lstat()
+    if stat.S_ISLNK(entry.st_mode):
+        # DynamicUser may expose StateDirectory through this exact systemd alias.
+        target = os.path.abspath(path.parent / os.readlink(path))
+        if Path(target) != private_path or entry.st_uid != 0:
+            raise RuntimeError("unexpected state directory alias")
+        flags = os.O_RDONLY | os.O_DIRECTORY
+    else:
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(path, flags | os.O_CLOEXEC)
+    try:
+        current = path.lstat()
+        opened = os.fstat(fd)
+        if (entry.st_dev, entry.st_ino, entry.st_ctime_ns) != (
+            current.st_dev, current.st_ino, current.st_ctime_ns
+        ):
+            raise RuntimeError("state directory entry changed")
+        if opened.st_uid != os.geteuid() or stat.S_IMODE(opened.st_mode) != 0o700:
+            raise RuntimeError("state directory is not private to the service user")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def main():
     if os.geteuid() == 0:
         raise RuntimeError("not confined to a DynamicUser")
@@ -51,13 +79,21 @@ def main():
     state = Path(os.environ["STATE_DIRECTORY"])
     if state != Path("/var/lib/relay-synthetic"):
         raise RuntimeError("wrong service state path")
-    chosen = select(ROOT)
-    if sys.argv[1:] == ["preflight"]:
-        return
-    if sys.argv[1:] != ["intake"]:
-        raise ValueError("unknown test mode")
-    # The marker is a non-network substitute for beginning request intake.
-    (state / "intake").write_text(chosen)
+    fd = private_state_fd(state, Path("/var/lib/private/relay-synthetic"))
+    try:
+        chosen = select(ROOT)
+        if sys.argv[1:] == ["preflight"]:
+            return
+        if sys.argv[1:] != ["intake"]:
+            raise ValueError("unknown test mode")
+        # Never follow or overwrite an existing marker, even inside the fixture.
+        marker = os.open(
+            "intake", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd
+        )
+        with os.fdopen(marker, "w", encoding="ascii") as f:
+            f.write(chosen)
+    finally:
+        os.close(fd)
     while True:
         time.sleep(2)
 
