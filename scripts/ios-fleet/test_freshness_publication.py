@@ -7,11 +7,13 @@ pair. No provider calls are made. Requires Node and the repo's fleet CLI writer.
 import importlib.util
 import json
 import os
+import select
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 
 import freshness_publication as pub
@@ -88,7 +90,34 @@ class PublicationTest(unittest.TestCase):
         return pub.publication(self.root, plan or self.plan, writer, action)
 
     def run_entry(self, *args):
-        return subprocess.check_output(["node", str(self.entry), *args], text=True).strip()
+        return subprocess.check_output(
+            ["node", str(self.entry), *args], text=True, timeout=10
+        ).strip()
+
+    @contextmanager
+    def node_child(self, *args):
+        child = subprocess.Popen(
+            ["node", *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+        )
+        try:
+            yield child
+        finally:
+            try:
+                if child.poll() is None:
+                    child.terminate()
+                    try:
+                        child.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+                        child.wait(timeout=5)
+            finally:
+                child.stdin.close()
+                child.stdout.close()
+
+    def expect_ready(self, child, expected):
+        ready, _, _ = select.select([child.stdout], [], [], 10)
+        self.assertTrue(ready, "Node fixture did not announce readiness")
+        self.assertEqual(child.stdout.readline().strip(), expected)
 
     def kill_around(self, path, after, action="publish"):
         pid = os.fork()
@@ -110,13 +139,8 @@ class PublicationTest(unittest.TestCase):
 
     def test_real_node_only_observes_complete_pairs(self):
         self.assertEqual(self.run_entry(), "old:old")
-        with subprocess.Popen(
-            ["node", str(self.entry), "--pause"],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            text=True,
-        ) as older:
-            self.assertEqual(older.stdout.readline().strip(), "ready")
+        with self.node_child(str(self.entry), "--pause") as older:
+            self.expect_ready(older, "ready")
             self.assertEqual(self.do()["state"], "verified-files")
             self.assertEqual(self.run_entry(), "new:new")
             out, _ = older.communicate("continue\n", timeout=10)
@@ -141,17 +165,20 @@ registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 }});
 """)
-        with subprocess.Popen(
-            ["node", "--import", str(gate), str(self.entry)],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            text=True,
-        ) as older:
-            self.assertEqual(older.stdout.readline().strip(), "resolving-old-adapter")
+        with self.node_child("--import", str(gate), str(self.entry)) as older:
+            self.expect_ready(older, "resolving-old-adapter")
             self.assertEqual(self.do()["state"], "verified-files")
             self.assertEqual(self.run_entry(), "new:new")
             out, _ = older.communicate("x", timeout=10)
             self.assertEqual(out.strip(), "old:old")
+
+    def test_interrupted_fixture_reaps_paused_child(self):
+        with self.assertRaises(KeyboardInterrupt):
+            with self.node_child(str(self.entry), "--pause") as older:
+                self.expect_ready(older, "ready")
+                raise KeyboardInterrupt
+        self.assertIsNotNone(older.returncode)
+        self.assertTrue(older.stdin.closed and older.stdout.closed)
 
     def test_exact_source_pair_still_runs_existing_help(self):
         if not all(os.environ.get(key) for key, _ in EXACT.values()):
