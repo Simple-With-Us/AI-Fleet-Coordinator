@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
-import {makeServiceGitHub,APP_ID,INSTALLATION_ID} from './testflight_github_service.mjs';
-import {makeDeps} from './ios_testflight_freshness.mjs';
+import {makeServiceGitHub,serviceGitHubRefusalLabel,APP_ID,INSTALLATION_ID} from './testflight_github_service.mjs';
+import {evaluateApp,makeDeps} from './ios_testflight_freshness.mjs';
 const key=generateKeyPairSync('rsa',{modulusLength:2048}).privateKey;
 function world(change={}) {
  const calls=[];const github=makeServiceGitHub({key:()=>key,fetchImpl:async(url,opts)=>{
@@ -74,3 +74,31 @@ test('new run-scoped adapter resolves anew, not a process-global private key cac
 test('encoded path traversal and separators refuse before any network',async()=>{for(const suffix of ['%2e%2e/Other','a/%2e%2e/%2e%2e/Other','a%2fb','a%5Cb','a%23b','%252e%252e/Other']){const w=world();await assert.rejects(()=>w.github('repos/Simple-With-Us/Example/'+suffix),/dedicated-testflight-service-auth-unavailable/);assert.equal(w.calls.length,0);}});
 test('deadline before alert spawn is definitely unsent and cleans temporary body',async()=>{let t=0,n=0;const d=makeDeps({}, {clock:()=>t,runtimeBudgetMs:100,runCmd:async()=>n++,serviceGitHub:async()=>{}});t=101;await assert.rejects(()=>d.post('fixture alert'),e=>/deadline/.test(e.message)&&e.deliveryUnknown!==true);assert.equal(n,0);});
 test('alert child delivery uncertainty remains protective but preflight is unsent',async()=>{for(const code of [2,3,1]){const d=makeDeps({}, {runCmd:async()=>{const e=Error('fixture refusal');e.code=code;throw e;},serviceGitHub:async()=>{}});await assert.rejects(()=>d.post('fixture alert'),e=>e.deliveryUnknown===(code===1));}});
+
+const readRoute = 'repos/Simple-With-Us/Example/commits/main';
+for (const [label, change, reads] of [
+ ['app-identity-mismatch', {app:{id:1}}, 1],
+ ['installation-identity-mismatch', {install:{account:{login:'fixture'},repository_selection:'all'}}, 2],
+ ['installation-suspended', {install:{suspended_at:'fixture',repository_selection:'all'}}, 2],
+ ['installation-all-repositories', {install:{repository_selection:'all'}}, 2],
+ ['installation-selection-unverified', {install:{repository_selection:'fixture-provider-value'}}, 2],
+]) test(`reports ${label} without additional GitHub traffic`, async () => {
+ const w=world(change);
+ await assert.rejects(() => w.github(readRoute), e =>
+   e.message==='dedicated-testflight-service-auth-unavailable' && serviceGitHubRefusalLabel(e)===label && !e.cause);
+ assert.equal(w.calls.length,reads);
+ assert.ok(w.calls.every(c=>c.method==='GET' && !c.route.includes('access_tokens')));
+});
+test('freshness row reports only finite adapter-owned GitHub labels', async () => {
+ const app={repo:'Example',appleId:'1',platform:'IOS'};
+ const w=world({install:{repository_selection:'all'}});
+ const ctx={registry:{owner:'Simple-With-Us'},asc:async()=>({data:[]}),gh:w.github};
+ const report=await evaluateApp(ctx,'demo',app,new Date());
+ assert.equal(report.status,'error');
+ assert.equal(report.reason,'dedicated-testflight-service-auth-unavailable');
+ assert.equal(report.githubRefusal,'installation-all-repositories');
+ assert.equal(w.calls.length,2);
+ const foreign=Object.assign(new Error('dedicated-testflight-service-auth-unavailable'),{githubRefusal:'installation-all-repositories'});
+ const other=await evaluateApp({...ctx,gh:async()=>{throw foreign}},'demo',app,new Date());
+ assert.equal(Object.hasOwn(other,'githubRefusal'),false);
+});

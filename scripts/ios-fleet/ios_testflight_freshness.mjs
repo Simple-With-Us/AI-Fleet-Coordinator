@@ -62,7 +62,7 @@
  * TestFlight App and Zulip uses simple-chat.
  */
 import { randomUUID } from "node:crypto";
-import { makeServiceGitHub } from "./testflight_github_service.mjs";
+import { makeServiceGitHub, serviceGitHubRefusalLabel } from "./testflight_github_service.mjs";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -1124,6 +1124,8 @@ export async function evaluateApp(ctx, key, app, now) {
   } catch (err) {
     r.status = "error";
     r.reason = String(err.message || err).slice(0, 300);
+    const label = serviceGitHubRefusalLabel(err);
+    if (label) r.githubRefusal = label;
   }
   return r;
 }
