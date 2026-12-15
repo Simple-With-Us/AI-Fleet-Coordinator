@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-15 08:43 CST · timezone America/Chicago_
+_Generated 2026-12-15 15:54 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,14 +11,22 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-15
 
-*7 PRs merged · 1 issues opened · 3 issues closed*
+*15 PRs merged · 1 issues opened · 3 issues closed*
 
 ### Merged PRs
 
 - **AFC** [#3065](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3065): [ROB] AFC-986: Classify the Merge Endpoint 405 Family in Relay Error Diagnostics _(by jaywedgeworth22)_
 - **AFC** [#3068](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3068): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
 - **AFC** [#3069](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3069): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3070](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3070): Report TestFlight GitHub refusal reasons (diagnostics only) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3071](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3071): test(relay): add one-off synthetic boot recovery review _(by jaywedgeworth22)_
+- **AFC** [#3072](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3072): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **BF** `Grok` [#2426](https://github.com/Simple-With-Us/BotFleet/pull/2426): Per-URL TV-Face pack failure identity (BF-2627 follow-up) _(by jaywedgeworth22)_
+- **C** `ChatGPT` [#453](https://github.com/Simple-With-Us/Clutch/pull/453): Use the light-background Clutch logo _(by jaywedgeworth22)_
+- **C** `Instinct` [#454](https://github.com/Simple-With-Us/Clutch/pull/454): Host picker name and chevron in the primary text color _(by jaywedgeworth22)_
+- **C** `Instinct` [#455](https://github.com/Simple-With-Us/Clutch/pull/455): Export existing native picker screenshot for #454 _(by jaywedgeworth22)_
 - **CT** [#3299](https://github.com/Simple-With-Us/Congress.Trade/pull/3299): [ROB] CT-1740/1753/1754: honest delivery latency copy, STOCK Act expansion, sign-in subtitle _(by jaywedgeworth22)_
+- **HH** `Instinct` [#481](https://github.com/Simple-With-Us/HogHunter/pull/481): Record local macOS update timeline markers _(by jaywedgeworth22)_
 - **ST** [#5606](https://github.com/Simple-With-Us/Socratic-Trade/pull/5606): [ROB] iPhone settings parity (server): shared settings definitions and full mobile policy patch _(by jaywedgeworth22)_
 - **ST** [#5607](https://github.com/Simple-With-Us/Socratic-Trade/pull/5607): [ROB] iPhone settings parity (iOS): server-driven settings surface and Table C/D surfaces _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#615](https://github.com/Simple-With-Us/codecaps/pull/615): Label stale quota values in the Mac menu _(by jaywedgeworth22)_
