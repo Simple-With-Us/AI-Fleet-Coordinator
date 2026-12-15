@@ -102,7 +102,12 @@ def invoke(*args, cwd, timeout):
 
 
 def seed_config():
-    names = ("guard.py", "exercise.py", "relay-synthetic.service", "relay-synthetic-exercise.service")
+    names = (
+        "guard.py",
+        "exercise.py",
+        "relay-synthetic.service",
+        "relay-synthetic-exercise.service",
+    )
     fixtures = {name: (HERE / name).read_text(encoding="utf-8") for name in names}
     bundle = base64.b64encode(json.dumps(fixtures, sort_keys=True).encode("utf-8")).decode("ascii")
     bootstrap = (HERE / "bootstrap.py").read_text(encoding="utf-8")

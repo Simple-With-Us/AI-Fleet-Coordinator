@@ -3,11 +3,11 @@
 import base64
 import json
 import os
-from pathlib import Path
 import stat
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 DESTINATIONS = {
     "guard.py": "opt/relay-synthetic/guard.py",
