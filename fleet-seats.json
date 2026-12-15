@@ -797,7 +797,7 @@
           "expected": {
             "description": "The fleet-lane-map block in ~/.clutch/dsh/AGENTS.md matches the installer template",
             "present": true,
-            "sha256": "bc8531f4d464e9a7781545b1a318e7e73f5b17054acca9f3c9277076d3bdc294"
+            "sha256": "550f1487be2a8396d44eb09174135fb17e636fc57d3af8a5a7fc1da3ead1e468"
           },
           "id": "clutch-instructions-lane-map",
           "kind": "instructions",
@@ -2026,7 +2026,7 @@
           "expected": {
             "description": "The fleet-lane-map block in ~/.kimi-code/AGENTS.md matches the installer template",
             "present": true,
-            "sha256": "ebb676a2c3693b5265944098c08b6aa8e8224fe880e98f6390539453ab08194b"
+            "sha256": "cd312a8145dcb9ef65b04eb23a965ed2262c304bace5ea80aadbae0abb2a727f"
           },
           "id": "kimi-instructions-lane-map",
           "kind": "instructions",
@@ -3012,7 +3012,7 @@
           "expected": {
             "description": "The fleet-lane-map block in ~/.zcode/AGENTS.md matches the installer template",
             "present": true,
-            "sha256": "bffe3823980d048248bfc32af3dc692a653f73bd547c25332411145c2259970f"
+            "sha256": "b88109fcb6be8a2c8aba2dfa5ecef05b786895470a44fd813e5bc5ac599b1218"
           },
           "id": "zc-instructions-lane-map",
           "kind": "instructions",
