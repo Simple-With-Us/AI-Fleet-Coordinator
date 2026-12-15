@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-14 13:57 CST · timezone America/Chicago_
+_Generated 2026-12-14 21:05 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-14
 
-*81 PRs merged · 0 issues opened · 32 issues closed*
+*150 PRs merged · 0 issues opened · 79 issues closed*
 
 ### Merged PRs
 
@@ -34,8 +34,21 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Sentry` [#3052](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3052): [ROB] — CI Report listener: run the reporter as a local job _(by jaywedgeworth22)_
 - **AFC** [#3053](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3053): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **AFC** [#3054](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3054): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3055](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3055): Add the caller-bound repository selection read to Relay (AFC-584) _(by jaywedgeworth22)_
+- **AFC** [#3056](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3056): [ROB] AFC-535: Gate the Handbook Mirror in the Sentence-Gap Policy Tests _(by jaywedgeworth22)_
+- **AFC** [#3057](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3057): [ROB] Replace stale jaywedgeworth22 repo references with Simple-With-Us (OPS-734) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3058](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3058): Recognize current authenticated Kody completion receipts _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3059](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3059): Pin AFC auto-merge caller to the reviewed Kody receipt workflow _(by jaywedgeworth22)_
+- **AFC** [#3060](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3060): [ROB] AFC-960: Bump cross-spawn to 7.1.2 in scripts/simple-tools-mcp _(by jaywedgeworth22)_
+- **AFC** [#3061](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3061): [ROB] Blocked-Work Tool-Fix Rule in Working Rules (AGENTS + Template) _(by jaywedgeworth22)_
+- **AFC** `Muse Assist` [#3062](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3062): [ROB] Digest: stop revoking the — Linear app token — mint with the app's own scope string _(by jaywedgeworth22)_
+- **AFC** [#3063](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3063): [ROB] AFC-973: Correct the Watch Paths List and the Auto-Deploy Claim in the Eavesdropper Server Doc _(by jaywedgeworth22)_
 - **BF** [#2421](https://github.com/Simple-With-Us/BotFleet/pull/2421): [ROB] BF-2678: iOS Chat Markdown Task Lists (Retry of #1774) _(by jaywedgeworth22)_
 - **BF** [#2422](https://github.com/Simple-With-Us/BotFleet/pull/2422): Update non-major dependencies _(by renovate[bot])_
+- **C** `Codex` [#449](https://github.com/Simple-With-Us/Clutch/pull/449): Improve Native Pairing And Approval Visibility _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3236](https://github.com/Simple-With-Us/Congress.Trade/pull/3236): Route House paper-scan DocIDs to the scan reader _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3237](https://github.com/Simple-With-Us/Congress.Trade/pull/3237): Stop OCR stall alerts for scans waiting on a decision _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3238](https://github.com/Simple-With-Us/Congress.Trade/pull/3238): Read scanned House PTR grids cell by cell _(by jaywedgeworth22)_
 - **CT** [#3239](https://github.com/Simple-With-Us/Congress.Trade/pull/3239): [ROB] CT-1550: Directory count line agrees with the pager _(by jaywedgeworth22)_
 - **CT** `Muse Assist` [#3240](https://github.com/Simple-With-Us/Congress.Trade/pull/3240): [ROB] Suppress st_peer_prices Stall Capture for Exclusion-List Tickers _(by jaywedgeworth22)_
 - **CT** [#3241](https://github.com/Simple-With-Us/Congress.Trade/pull/3241): [ROB] Client API: whitelist /me user, derive bootstrap capabilities from entitlement (CT-1518, CT-1520) _(by jaywedgeworth22)_
@@ -44,6 +57,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** `Muse Assist` [#3244](https://github.com/Simple-With-Us/Congress.Trade/pull/3244): [ROB] Raise iOS App Hang Capture Threshold to 5s _(by jaywedgeworth22)_
 - **CT** [#3245](https://github.com/Simple-With-Us/Congress.Trade/pull/3245): [ROB] CT-1533 + CT-1534: Remove Dead Outbox Broadcast, Document the One Delivery Event in OpenAPI _(by jaywedgeworth22)_
 - **CT** [#3246](https://github.com/Simple-With-Us/Congress.Trade/pull/3246): [ROB] App Review notes: drop stale magic-link sign-in line (CT-1521) _(by jaywedgeworth22)_
+- **CT** [#3247](https://github.com/Simple-With-Us/Congress.Trade/pull/3247): Update non-major dependencies _(by renovate[bot])_
 - **CT** [#3248](https://github.com/Simple-With-Us/Congress.Trade/pull/3248): [ROB] Feed: Export Sheet Gating and Prominent Action; TradeCard Politician-Line Variant _(by jaywedgeworth22)_
 - **CT** [#3249](https://github.com/Simple-With-Us/Congress.Trade/pull/3249): [ROB] iOS: remove unused remote-notification background mode (CT-1522) _(by jaywedgeworth22)_
 - **CT** [#3250](https://github.com/Simple-With-Us/Congress.Trade/pull/3250): [ROB] CT-1531 + CT-1530: Guard the Open-Top Bracket Midpoint; Pin Filing-Lag Twin Dedupe _(by jaywedgeworth22)_
@@ -57,6 +71,45 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** [#3259](https://github.com/Simple-With-Us/Congress.Trade/pull/3259): [ROB] Docs: drop the 404-content deno-openapi.yml and fix the app README command list (CT-1537) _(by jaywedgeworth22)_
 - **CT** [#3260](https://github.com/Simple-With-Us/Congress.Trade/pull/3260): [ROB] iOS: branded launch screen and mounted EagleSplashView (CT-1543) _(by jaywedgeworth22)_
 - **CT** [#3261](https://github.com/Simple-With-Us/Congress.Trade/pull/3261): [ROB] CT-1525 + CT-1532 + CT-1535: StoreKit Manage-Subscriptions Sheet, Estimate Parity, Delivery Quota on iOS _(by jaywedgeworth22)_
+- **CT** [#3262](https://github.com/Simple-With-Us/Congress.Trade/pull/3262): [ROB] CT-1556: Caption Directory Trade Counts As All Time _(by jaywedgeworth22)_
+- **CT** [#3263](https://github.com/Simple-With-Us/Congress.Trade/pull/3263): [ROB] Replace stale jaywedgeworth22 repo references with Simple-With-Us (OPS-734) _(by jaywedgeworth22)_
+- **CT** [#3264](https://github.com/Simple-With-Us/Congress.Trade/pull/3264): [ROB] CT-1559: Replace Operator Copy In The Company Profile Fallback _(by jaywedgeworth22)_
+- **CT** [#3265](https://github.com/Simple-With-Us/Congress.Trade/pull/3265): [ROB] Add canonical and share meta to the legal pages (CT-1574) _(by jaywedgeworth22)_
+- **CT** [#3266](https://github.com/Simple-With-Us/Congress.Trade/pull/3266): [ROB] CT-1653: Trade Details Performance Copy Names the Real Reason _(by jaywedgeworth22)_
+- **CT** [#3267](https://github.com/Simple-With-Us/Congress.Trade/pull/3267): [ROB] Fix the default meta/OG description copy (CT-1576) _(by jaywedgeworth22)_
+- **CT** [#3268](https://github.com/Simple-With-Us/Congress.Trade/pull/3268): [ROB] CT-1647: Send an Honest iOS User-Agent Instead of a Spoofed Safari String _(by jaywedgeworth22)_
+- **CT** [#3269](https://github.com/Simple-With-Us/Congress.Trade/pull/3269): [ROB] Give the RSS feed a canonical https channel, self link and build date (CT-1573) _(by jaywedgeworth22)_
+- **CT** [#3270](https://github.com/Simple-With-Us/Congress.Trade/pull/3270): [ROB] CT-1654: Committee Conflicts Pill Labels 'P' Purchases as Buy _(by jaywedgeworth22)_
+- **CT** [#3271](https://github.com/Simple-With-Us/Congress.Trade/pull/3271): [ROB] Return 404 for unknown member and ticker analytics (CT-1563) _(by jaywedgeworth22)_
+- **CT** [#3272](https://github.com/Simple-With-Us/Congress.Trade/pull/3272): [ROB] CT-1656: Declare Collected Data Types in PrivacyInfo.xcprivacy _(by jaywedgeworth22)_
+- **CT** [#3273](https://github.com/Simple-With-Us/Congress.Trade/pull/3273): [ROB] Send temperature 0 on OpenRouter extraction requests (CT-1561) _(by jaywedgeworth22)_
+- **CT** [#3274](https://github.com/Simple-With-Us/Congress.Trade/pull/3274): [ROB] Schedule the House reconciler in the daily filer lane (CT-1562) _(by jaywedgeworth22)_
+- **CT** [#3275](https://github.com/Simple-With-Us/Congress.Trade/pull/3275): [ROB] CT-1702: Delivery Tab Icon No Longer Implies Unread Alerts _(by jaywedgeworth22)_
+- **CT** [#3276](https://github.com/Simple-With-Us/Congress.Trade/pull/3276): [ROB] Send noindex for the admin and operator dashboard views (CT-1577) _(by jaywedgeworth22)_
+- **CT** [#3277](https://github.com/Simple-With-Us/Congress.Trade/pull/3277): [ROB] CT-1722: Politician Sheet Uses '—' for Missing Metrics Like the Rest of the App _(by jaywedgeworth22)_
+- **CT** [#3278](https://github.com/Simple-With-Us/Congress.Trade/pull/3278): [ROB] Redirect www.congress.trade to the apex with a 301 (CT-1575) _(by jaywedgeworth22)_
+- **CT** [#3279](https://github.com/Simple-With-Us/Congress.Trade/pull/3279): [ROB] CT-1661: Directory Search Fields Put the Label on the TextField, Hide the Magnifier _(by jaywedgeworth22)_
+- **CT** [#3280](https://github.com/Simple-With-Us/Congress.Trade/pull/3280): [ROB] Add the header trait to Trends and detail section headings (CT-1565) _(by jaywedgeworth22)_
+- **CT** [#3281](https://github.com/Simple-With-Us/Congress.Trade/pull/3281): [ROB] CT-1664: Public API Default Ordering Shows Newest Trades, Not 2020 Seed Rows _(by jaywedgeworth22)_
+- **CT** [#3282](https://github.com/Simple-With-Us/Congress.Trade/pull/3282): [ROB] Announce KPI and metric tiles as single VoiceOver elements (CT-1566) _(by jaywedgeworth22)_
+- **CT** [#3283](https://github.com/Simple-With-Us/Congress.Trade/pull/3283): [ROB] Speak the full leaderboard data in VoiceOver labels (CT-1568) _(by jaywedgeworth22)_
+- **CT** [#3284](https://github.com/Simple-With-Us/Congress.Trade/pull/3284): [ROB] CT-1691, CT-1692, CT-1693: Client API Contract Fixes — JSON 404, since=0 Total, memberName Fast Path _(by jaywedgeworth22)_
+- **CT** [#3285](https://github.com/Simple-With-Us/Congress.Trade/pull/3285): [ROB] CT-1657: Privacy and Terms Cover Delivery Settings and Delivered-Data Licence _(by jaywedgeworth22)_
+- **CT** [#3286](https://github.com/Simple-With-Us/Congress.Trade/pull/3286): [ROB] Scale the remaining fixed-point font sizes with Dynamic Type (CT-1564) _(by jaywedgeworth22)_
+- **CT** [#3287](https://github.com/Simple-With-Us/Congress.Trade/pull/3287): [ROB] Give the legal footer links a 44pt tap target (CT-1569) _(by jaywedgeworth22)_
+- **CT** [#3288](https://github.com/Simple-With-Us/Congress.Trade/pull/3288): [ROB] CT-1639, CT-1717: Light PWA Manifest, Minimal Service Worker, Completed Head Meta _(by jaywedgeworth22)_
+- **CT** [#3289](https://github.com/Simple-With-Us/Congress.Trade/pull/3289): [ROB] CT-1703: Root TabView Uses the AccentColor Asset Instead of Hardcoded Blue _(by jaywedgeworth22)_
+- **CT** [#3290](https://github.com/Simple-With-Us/Congress.Trade/pull/3290): [ROB] CT-1706: Directory Bottom Pager Only Renders When the List Is Long or Paged _(by jaywedgeworth22)_
+- **CT** [#3291](https://github.com/Simple-With-Us/Congress.Trade/pull/3291): [ROB] CT-1644: Subscribe Buttons Drop the Apple Logo Glyph for 'Go Premium' _(by jaywedgeworth22)_
+- **CT** [#3292](https://github.com/Simple-With-Us/Congress.Trade/pull/3292): [ROB] CT-1562 New Year Overlap — Reconcile Both Years, Incomplete Receipt on Fetch Failure _(by jaywedgeworth22)_
+- **CT** [#3293](https://github.com/Simple-With-Us/Congress.Trade/pull/3293): [ROB] CT-1562: filer stage receipts, same-day reconciler retry on both routes, deferred/failed recovery accounting _(by jaywedgeworth22)_
+- **CT** [#3294](https://github.com/Simple-With-Us/Congress.Trade/pull/3294): [ROB] CT-2525: Repoint Autofix Reusable Pins at an AFC Commit on the Default Branch _(by jaywedgeworth22)_
+- **CT** [#3295](https://github.com/Simple-With-Us/Congress.Trade/pull/3295): [ROB] CT-1562: reconciler receipt keyed by Eastern scope — three-tick rollover fixture on both routes _(by jaywedgeworth22)_
+- **CT** [#3296](https://github.com/Simple-With-Us/Congress.Trade/pull/3296): [ROB] CT-1738/1739/1743/1744/1748/1749/1755: iOS paywall, accessibility, and label fixes _(by jaywedgeworth22)_
+- **CT** [#3297](https://github.com/Simple-With-Us/Congress.Trade/pull/3297): [ROB] CT-1765 + CT-1757: Remove Directory Refresh Button; Sentence-Case Delivery Target Placeholder _(by jaywedgeworth22)_
+- **CT** [#3298](https://github.com/Simple-With-Us/Congress.Trade/pull/3298): [ROB] CT-1756: Spell Out the iOS Directory Empty-State Hint _(by jaywedgeworth22)_
+- **CT** [#3300](https://github.com/Simple-With-Us/Congress.Trade/pull/3300): [ROB] CT-1758 + CT-1778: Forced-Colors States; .tlbl Min-Height _(by jaywedgeworth22)_
+- **CT** [#3301](https://github.com/Simple-With-Us/Congress.Trade/pull/3301): [ROB] CT-1750/1751: CSRF origin guard for cookie mutations; private caching + sandbox for stored filings _(by jaywedgeworth22)_
 - **CL** `Muse Assist` [#375](https://github.com/Simple-With-Us/ContactLogo/pull/375): [ROB] Fix /api/logo 503s: drop sunset Clearbit candidate, reserve 503 for total upstream failure _(by jaywedgeworth22)_
 - **CL** [#377](https://github.com/Simple-With-Us/ContactLogo/pull/377): [ROB] Gate proof (green): comment-only change — must merge through the normal gates _(by jaywedgeworth22)_
 - **CL** `Muse Assist` [#378](https://github.com/Simple-With-Us/ContactLogo/pull/378): [ROB] Commit regenerated logo API bundle (post-#375 publish unblock) _(by jaywedgeworth22)_
@@ -73,10 +126,20 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **DD** [#641](https://github.com/Simple-With-Us/DealDex/pull/641): build(deps): bump androidx.compose:compose-bom from 2026.11.01 to 2026.12.00 in /apps/android _(by dependabot[bot])_
 - **DD** [#642](https://github.com/Simple-With-Us/DealDex/pull/642): build(deps): bump io.sentry.android.gradle from 6.28.0 to 6.29.0 in /apps/android _(by dependabot[bot])_
 - **DD** `Muse Assist` `Sentry` [#643](https://github.com/Simple-With-Us/DealDex/pull/643): [ROB] Fix eBay OAuth Start 500 ( DEALDEX-1) _(by jaywedgeworth22)_
+- **DD** [#644](https://github.com/Simple-With-Us/DealDex/pull/644): build(deps): bump @radix-ui/react-dialog from 1.3.1 to 1.3.4 _(by dependabot[bot])_
+- **DD** [#645](https://github.com/Simple-With-Us/DealDex/pull/645): build(deps): bump @radix-ui/react-slot from 1.5.0 to 1.5.3 _(by dependabot[bot])_
+- **DD** [#646](https://github.com/Simple-With-Us/DealDex/pull/646): build(deps): bump react-hook-form from 7.90.0 to 7.93.0 _(by dependabot[bot])_
+- **DD** [#647](https://github.com/Simple-With-Us/DealDex/pull/647): build(deps): bump @radix-ui/react-switch from 1.4.1 to 1.4.4 _(by dependabot[bot])_
+- **DD** [#648](https://github.com/Simple-With-Us/DealDex/pull/648): build(deps-dev): bump eslint-plugin-react-refresh from 0.5.7 to 0.5.8 _(by dependabot[bot])_
+- **DD** [#649](https://github.com/Simple-With-Us/DealDex/pull/649): [ROB] Replace stale jaywedgeworth22 repo references with Simple-With-Us (OPS-734) _(by jaywedgeworth22)_
 - **FL** `Muse Assist` [#248](https://github.com/Simple-With-Us/FleetLink/pull/248): [ROB] Fix the cross-request promise behind FLEETLINK-6: cache settled values, never promises _(by jaywedgeworth22)_
+- **FL** [#249](https://github.com/Simple-With-Us/FleetLink/pull/249): [ROB] Default the dashboard shares scope to the viewer's teams (FL-83) _(by jaywedgeworth22)_
 - **HH** `Muse Assist` `Sentry` [#477](https://github.com/Simple-With-Us/HogHunter/pull/477): [ROB] Upload HogHunter dSYMs to — in a Loud, Required Workflow Step _(by jaywedgeworth22)_
 - **HH** [#478](https://github.com/Simple-With-Us/HogHunter/pull/478): [ROB] HogHunter iOS ship: run standing-tester sync and readiness before the loud dSYM step _(by jaywedgeworth22)_
+- **HH** `Instinct` [#479](https://github.com/Simple-With-Us/HogHunter/pull/479): Verify packaged macOS update identity before release _(by jaywedgeworth22)_
+- **HH** `Instinct` [#480](https://github.com/Simple-With-Us/HogHunter/pull/480): Add opt-in status for unfinished Git work _(by jaywedgeworth22)_
 - **PS** `Sentry` [#324](https://github.com/Simple-With-Us/Personal-Site/pull/324): [ROB] — CI Report listener: run the reporter as a local job _(by jaywedgeworth22)_
+- **SWU** [#127](https://github.com/Simple-With-Us/Simple-With-Us/pull/127): [ROB] Replace stale jaywedgeworth22 repo references with Simple-With-Us (OPS-734) _(by jaywedgeworth22)_
 - **ST** [#5593](https://github.com/Simple-With-Us/Socratic-Trade/pull/5593): Update non-major dependencies _(by renovate[bot])_
 - **ST** [#5594](https://github.com/Simple-With-Us/Socratic-Trade/pull/5594): Update dependency eslint-config-next to v16.5.1 _(by renovate[bot])_
 - **ST** [#5595](https://github.com/Simple-With-Us/Socratic-Trade/pull/5595): Update dependency next to v16.5.1 _(by renovate[bot])_
@@ -89,6 +152,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** [#5602](https://github.com/Simple-With-Us/Socratic-Trade/pull/5602): [ROB] ST-4713 Record lastStep on crashed strategy runs _(by jaywedgeworth22)_
 - **ST** [#5603](https://github.com/Simple-With-Us/Socratic-Trade/pull/5603): [ROB] ST-4736 Convert predev-check and cloud-setup off the Keychain machine-identity pair _(by jaywedgeworth22)_
 - **ST** [#5604](https://github.com/Simple-With-Us/Socratic-Trade/pull/5604): Update dependency @datadog/browser-rum to v7.20.0 _(by renovate[bot])_
+- **ST** [#5605](https://github.com/Simple-With-Us/Socratic-Trade/pull/5605): [ROB] Replace stale jaywedgeworth22 repo references with Simple-With-Us (OPS-734) _(by jaywedgeworth22)_
 - **UM** [#2159](https://github.com/Simple-With-Us/Usage-Monitor/pull/2159): Update non-major dependencies _(by renovate[bot])_
 - **UM** `Claude` [#2160](https://github.com/Simple-With-Us/Usage-Monitor/pull/2160): [ROB] Accept flat — OAuth credential records in the quota collector (UM-1705) _(by jaywedgeworth22)_
 - **UM** `Muse Assist` `Sentry` [#2161](https://github.com/Simple-With-Us/Usage-Monitor/pull/2161): [ROB] Record Prisma Codes and Provider HTTP Statuses in Ingest/Scheduler — Signals _(by jaywedgeworth22)_
@@ -96,11 +160,20 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** [#2163](https://github.com/Simple-With-Us/Usage-Monitor/pull/2163): [ROB] Take the Langfuse Usage Total from the Billable-Units Ledger View _(by jaywedgeworth22)_
 - **CC** [#610](https://github.com/Simple-With-Us/codecaps/pull/610): Update non-major dependencies to v9.36.1 _(by renovate[bot])_
 - **CC** [#611](https://github.com/Simple-With-Us/codecaps/pull/611): [ROB] Post-sync recheck judges TestFlight readiness on the external (Public Beta) path _(by jaywedgeworth22)_
+- **CC** `Claude` [#612](https://github.com/Simple-With-Us/codecaps/pull/612): [ROB] CC-262: Read the — OAuth record in the flat shape as well as nested _(by jaywedgeworth22)_
+- **CC** `Claude` [#613](https://github.com/Simple-With-Us/codecaps/pull/613): [ROB] CC-262: One mixed-record policy for the — OAuth record — reader, renewer, collector _(by jaywedgeworth22)_
+- **CC** [#614](https://github.com/Simple-With-Us/codecaps/pull/614): [ROB] CC-262: Resolve mixed-record fields at the logical-field level, not by raw key spelling _(by jaywedgeworth22)_
+- **CTS** [#435](https://github.com/Simple-With-Us/congress-trading-shared/pull/435): [ROB] CTS-334: Repoint Autofix Reusable Pin at an AFC Commit on the Default Branch _(by jaywedgeworth22)_
+- **CTS** [#436](https://github.com/Simple-With-Us/congress-trading-shared/pull/436): [ROB] CTS-334: Update the External Reusable Pin Expectation to the Repinned AFC Revision _(by jaywedgeworth22)_
 
 ### Issues closed
 
 - **AFC** `Muse Assist` [AFC-376](https://linear.app/simple-with-us/issue/AFC-376/fleet-gitops-g8-per-repo-templates-propagated-by-sync-pull-requests): GitOps G8: Per-repo templates propagated by sync pull requests
+- **AFC** `BotFleet` [AFC-535](https://linear.app/simple-with-us/issue/AFC-535/the-canonical-sentence-gap-skill-is-right-and-every-seat-facing-copy): The canonical sentence-gap skill is right, and every seat-facing copy of it is behind, each on a different vintage
+- **AFC** `Claude` [AFC-960](https://linear.app/simple-with-us/issue/AFC-960/dependabot-alert-39-bump-cross-spawn-in-scriptssimple-tools-mcp): Dependabot alert 39: bump cross-spawn in scripts/simple-tools-mcp
+- **AFC** `Claude` [AFC-973](https://linear.app/simple-with-us/issue/AFC-973/operator-deploy-a-review-alerts-only-merge-does-not-redeploy-the): Operator deploy: a review_alerts-only merge does not redeploy the Operator, so every fix needs a manual redeploy
 - **AFC** `Kimi` `Claude` [AFC-996](https://linear.app/simple-with-us/issue/AFC-996/disk-janitor-stop-reaping-kimi-lanes-as-a-retired-seat): Disk Janitor: Stop Reaping — Lanes As A Retired Seat
+- **C** `Codex` [C-189](https://linear.app/simple-with-us/issue/C-189/patch-vulnerable-cross-spawn-dependency): Patch Vulnerable Cross-Spawn Dependency
 - **CT** [CT-1518](https://linear.app/simple-with-us/issue/CT-1518/apiclientv1me-returns-the-raw-user-record-googlesub-applesub): api/client/v1/me returns the raw User record (googleSub, appleSub, stripeCustomerId, stripeSubscriptionId…) — bootstrap and /auth/me whitelist
 - **CT** [CT-1519](https://linear.app/simple-with-us/issue/CT-1519/clienttrade-dto-lacks-stockactstatusdisclosurelagdays-ios-cannot-show): ClientTrade DTO lacks stockActStatus/disclosureLagDays — iOS cannot show the late-filing flag the web shows
 - **CT** [CT-1520](https://linear.app/simple-with-us/issue/CT-1520/bootstrap-capabilities-are-misleading-and-endpoints-is-incomplete): bootstrap `capabilities` are misleading and `endpoints` is incomplete
@@ -126,11 +199,54 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** [CT-1543](https://linear.app/simple-with-us/issue/CT-1543/launch-has-no-branded-launch-screen-and-eaglesplashview-is-dead-code): Launch has no branded launch screen and EagleSplashView is dead code
 - **CT** [CT-1545](https://linear.app/simple-with-us/issue/CT-1545/recent-trades-inside-the-ticker-sheet-repeat-the-tickerlogo-on-every): Recent Trades inside the Ticker sheet repeat the ticker+logo on every row and are not date-ordered
 - **CT** [CT-1550](https://linear.app/simple-with-us/issue/CT-1550/directory-shows-381-of-381-shown-directly-above-a-1-of-8-pager): Directory shows '381 of 381 shown' directly above a '1 of 8' pager
+- **CT** [CT-1556](https://linear.app/simple-with-us/issue/CT-1556/directory-trade-counts-are-all-time-and-unlabelled-while-trendstrades): Directory trade counts are all-time and unlabelled while Trends/Trades counts follow the filter chips (Ro Khanna 23,005 vs 961)
+- **CT** [CT-1559](https://linear.app/simple-with-us/issue/CT-1559/company-section-fallback-still-shows-operator-language-once-a-market): Company section fallback still shows operator language ('once a market-data API key is configured')
+- **CT** [CT-1561](https://linear.app/simple-with-us/issue/CT-1561/openrouter-extraction-requests-still-send-no-temperature-provider): OpenRouter extraction requests still send no `temperature` (provider default 1.0) and agreement-trio reads run sequentially
+- **CT** [CT-1562](https://linear.app/simple-with-us/issue/CT-1562/house-reconciler-still-written-but-never-scheduled): House reconciler still written but never scheduled
+- **CT** [CT-1563](https://linear.app/simple-with-us/issue/CT-1563/bad-member-ticker-deep-links-render-a-fake-profile-nope-0-trades): Bad member / ticker deep links render a fake profile ('NOPE', 0 trades) instead of a not-found state — analytics endpoints return 200 with profile:null
+- **CT** [CT-1564](https://linear.app/simple-with-us/issue/CT-1564/fixed-point-font-sizes-do-not-scale-with-dynamic-type-chip-glyphs-9pt): Fixed-point font sizes do not scale with Dynamic Type (chip glyphs 9pt, Google button 16pt, theme icons 13pt)
+- **CT** [CT-1565](https://linear.app/simple-with-us/issue/CT-1565/several-section-headings-lack-the-header-trait-so-the-voiceover): Several section headings lack the header trait, so the VoiceOver headings rotor skips them
+- **CT** [CT-1566](https://linear.app/simple-with-us/issue/CT-1566/kpi-metric-tiles-announce-title-and-value-as-two-separate-elements): KPI / metric tiles announce title and value as two separate elements
+- **CT** [CT-1568](https://linear.app/simple-with-us/issue/CT-1568/trends-leaderboard-accessibility-labels-drop-data-that-is-visible): Trends leaderboard accessibility labels drop data that is visible ($ metric, % change, politician count)
+- **CT** [CT-1569](https://linear.app/simple-with-us/issue/CT-1569/legal-footer-links-are-13pt-tall-caption2-tap-targets): Legal footer links are ~13pt-tall caption2 tap targets
+- **CT** [CT-1573](https://linear.app/simple-with-us/issue/CT-1573/rss-channel-link-is-http-items-link-to-housegov-pdfs-instead-of): RSS channel link is http://, items link to house.gov PDFs instead of congress.trade permalinks, no self link
+- **CT** [CT-1574](https://linear.app/simple-with-us/issue/CT-1574/legal-pages-have-no-meta-description-canonical-or-og-tags): Legal pages have no meta description, canonical or OG tags
+- **CT** [CT-1575](https://linear.app/simple-with-us/issue/CT-1575/wwwcongresstrade-serves-the-full-site-with-200-instead-of-301-to-the): www.congress.trade serves the full site with 200 instead of 301 to the apex
+- **CT** [CT-1576](https://linear.app/simple-with-us/issue/CT-1576/metaog-copy-says-feed-and-uses-single-spaces-between-sentences-owner): Meta/OG copy says 'feed' and uses single spaces between sentences (owner conventions)
+- **CT** [CT-1577](https://linear.app/simple-with-us/issue/CT-1577/admin-and-operator-view-markup-are-indexable-no-noindex-admin-headings): admin and operator-view markup are indexable: no noindex, admin headings ship in the crawlable HTML of
+- **CT** [CT-1639](https://linear.app/simple-with-us/issue/CT-1639/pwa-manifest-themebackground-are-dark-navy-08111f-while-the-product): PWA manifest theme/background are dark navy (#08111f) while the product default is light (#eff3f8): dark splash + dark Android title bar on a light app; no service worker
+- **CT** [CT-1644](https://linear.app/simple-with-us/issue/CT-1644/subscribe-with-apple-buttons-use-the-apple-logo-glyph-outside-an-apple): 'Subscribe with Apple' buttons use the Apple logo glyph outside an Apple-provided control
+- **CT** [CT-1647](https://linear.app/simple-with-us/issue/CT-1647/apiclient-spoofs-a-hard-coded-safari-iphone-os-18-0-user-agent-on): APIClient spoofs a hard-coded Safari 'iPhone OS 18_0' User-Agent on every request; app-style UAs are not actually blocked
+- **CT** [CT-1653](https://linear.app/simple-with-us/issue/CT-1653/trade-details-says-priceperformance-will-appear-when-market-data-is): Trade Details says price/performance 'will appear when market data is available' although the ticker sheet shows a live price
+- **CT** [CT-1654](https://linear.app/simple-with-us/issue/CT-1654/committee-sector-conflicts-pill-mislabels-p-purchase-rows-as-exchange): Committee Sector Conflicts pill mislabels 'P' (purchase) rows as 'Exchange'
+- **CT** [CT-1656](https://linear.app/simple-with-us/issue/CT-1656/ios-privacyinfo-declares-no-collected-data-types-while-the-app-sends): iOS PrivacyInfo declares no collected data types while the app sends email, Apple/Google identifiers, push tokens and purchase JWS to the backend — verify App Privacy label
+- **CT** [CT-1657](https://linear.app/simple-with-us/issue/CT-1657/privacytos-do-not-address-user-supplied-webhook-urls-sse-watchlists-or): Privacy/ToS do not address user-supplied webhook URLs, SSE, watchlists or the data users receive via Delivery
+- **CT** [CT-1661](https://linear.app/simple-with-us/issue/CT-1661/directory-search-fields-container-label-lands-on-the-decorative): Directory search fields: container label lands on the decorative magnifier icon; magnifier icons never hidden
+- **CT** [CT-1664](https://linear.app/simple-with-us/issue/CT-1664/public-api-default-ordering-surfaces-2020-seed-dataset-seed-senate): Public API default ordering surfaces 2020 seed_dataset ('seed-senate') rows first
+- **CT** [CT-1691](https://linear.app/simple-with-us/issue/CT-1691/unknown-apiclientv1-routes-return-textplain-404-instead-of-the-json): Unknown /api/client/v1 routes return text/plain 404 instead of the JSON `{error}` shape
+- **CT** [CT-1692](https://linear.app/simple-with-us/issue/CT-1692/zero-delta-total-omission-differs-between-the-client-feed-since): Zero-delta `total` omission differs between the client feed (`since` present) and /api/transactions (`since > 0`)
+- **CT** [CT-1693](https://linear.app/simple-with-us/issue/CT-1693/client-feed-membername-skips-the-filer-id-resolution-fast-path-that): Client feed `memberName` skips the filer-id resolution fast path that /api/transactions uses
+- **CT** [CT-1702](https://linear.app/simple-with-us/issue/CT-1702/delivery-tab-icon-bellbadge-implies-unread-alerts-that-never-exist-no): Delivery tab icon `bell.badge` implies unread alerts that never exist; no badge logic in app
+- **CT** [CT-1703](https://linear.app/simple-with-us/issue/CT-1703/account-sheet-tintblue-overrides-the-asset-catalog-accentcolor-brand): Account sheet `.tint(.blue)` overrides the asset-catalog AccentColor; brand blue differs between icon and controls
+- **CT** [CT-1706](https://linear.app/simple-with-us/issue/CT-1706/directory-renders-the-sortrows-control-row-both-above-and-below-a): Directory renders the sort/rows control row both above and below a single-page result
+- **CT** [CT-1717](https://linear.app/simple-with-us/issue/CT-1717/headmeta-polish-no-oglocale-or-twittersite-theme-color-light-while): Head/meta polish: no og:locale or twitter:site, theme-color light while manifest is dark, favicon.ico is a PNG
+- **CT** [CT-1722](https://linear.app/simple-with-us/issue/CT-1722/ios-politician-sheet-shows-na-for-missing-metrics-while-the-rest-of): iOS Politician sheet shows "N/A" for missing metrics while the rest of the app uses "—"
+- **CT** [CT-1738](https://linear.app/simple-with-us/issue/CT-1738/revokedrefunded-apple-transactions-are-re-delivered-by): Revoked/refunded Apple transactions are re-delivered by Transaction.updates forever because the server rejects them and the app never finishes them
+- **CT** [CT-1750](https://linear.app/simple-with-us/issue/CT-1750/cookie-authenticated-mutations-rely-solely-on-samesitelax-no-origin): Cookie-authenticated mutations rely solely on SameSite=Lax; no Origin / Sec-Fetch-Site check or CSRF token
+- **CT** [CT-1756](https://linear.app/simple-with-us/issue/CT-1756/ios-directory-empty-state-hint-full-or-ca-is-cryptic): iOS Directory empty-state hint "(full or CA)" is cryptic
+- **CT** [CT-1757](https://linear.app/simple-with-us/issue/CT-1757/web-delivery-create-form-mismatched-control-widths-and-lowercase): Web Delivery create form: mismatched control widths and lowercase placeholders
+- **CT** [CT-1758](https://linear.app/simple-with-us/issue/CT-1758/windows-high-contrast-forced-colors-box-shadow-based-focus-rings-and): Windows High Contrast / forced-colors: box-shadow-based focus rings and party rings disappear
+- **CT** [CT-1765](https://linear.app/simple-with-us/issue/CT-1765/directory-carries-a-user-facing-refresh-button-that-has-no-user): Directory carries a user-facing "Refresh" button that has no user purpose
+- **CT** [CT-1778](https://linear.app/simple-with-us/issue/CT-1778/fixed-heights-and-nowrapellipsis-on-small-labels-risk-clipping-under): Fixed heights and nowrap/ellipsis on small labels risk clipping under WCAG text-spacing / large fonts
 - **CT** `MiniMax` [CT-2324](https://linear.app/simple-with-us/issue/CT-2324/congresstrade-bundle-id-additive-migration-mm-ios-bundle-stays): bundle-ID additive migration : iOS bundle stays trade.congress.ios; add group.trade.congress app group + webcredentials:congress.trade associated domain
+- **CT** `MiniMax` [CT-2525](https://linear.app/simple-with-us/issue/CT-2525/repoint-the-autofix-reusable-pins-at-an-afc-commit-on-the-default): Repoint the autofix reusable pins at an AFC commit on the default branch
+- **FL** `Muse Assist` [FL-83](https://linear.app/simple-with-us/issue/FL-83/default-view-lists-all-team-files-not-only-the-viewers-own): Default view lists all team files, not only the viewer's own
 - **ST** `MiniMax` [ST-3900](https://linear.app/simple-with-us/issue/ST-3900/cross-lane-ios-fixture-leak-exitsreleaseappstops-written-into-two): Cross-lane iOS fixture leak: exitsReleaseAppStops written into two — worktrees
 - **ST** `Claude` [ST-4710](https://linear.app/simple-with-us/issue/ST-4710/claude-use-canonical-model-ids-in-per-model-performance): Use canonical model ids in per-model performance
 - **ST** `Claude` [ST-4713](https://linear.app/simple-with-us/issue/ST-4713/claude-record-laststep-on-crashed-strategy-runs): Record lastStep on crashed strategy runs
 - **ST** `Instinct` [ST-4736](https://linear.app/simple-with-us/issue/ST-4736/convert-4-mac-devops-scripts-off-the-st-client-machine-identity): Convert 4 Mac dev/ops scripts off the ST_CLIENT machine-identity keychain pair to service tokens
+- **CC** `Claude` `MiniMax` [CC-262](https://linear.app/simple-with-us/issue/CC-262/claude-quota-rows-frozen-since-dec-10-the-read-path-accepts-only-a): quota rows frozen since Dec 10: the read path accepts only a nested claudeAiOauth while the renewer accepts both shapes
+- **CTS** `MiniMax` [CTS-334](https://linear.app/simple-with-us/issue/CTS-334/repoint-the-autofix-reusable-pins-at-an-afc-commit-on-the-default): Repoint the autofix reusable pins at an AFC commit on the default branch
 
 ## 2026-12-13
 
