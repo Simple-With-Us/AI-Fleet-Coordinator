@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-15 00:33 CST · timezone America/Chicago_
+_Generated 2026-12-15 02:31 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,11 +11,20 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-15
 
-*1 PRs merged · 0 issues opened · 0 issues closed*
+*6 PRs merged · 0 issues opened · 1 issues closed*
 
 ### Merged PRs
 
+- **AFC** [#3065](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3065): [ROB] AFC-986: Classify the Merge Endpoint 405 Family in Relay Error Diagnostics _(by jaywedgeworth22)_
 - **AFC** [#3068](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3068): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **AFC** [#3069](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3069): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **ST** [#5606](https://github.com/Simple-With-Us/Socratic-Trade/pull/5606): [ROB] iPhone settings parity (server): shared settings definitions and full mobile policy patch _(by jaywedgeworth22)_
+- **ST** [#5607](https://github.com/Simple-With-Us/Socratic-Trade/pull/5607): [ROB] iPhone settings parity (iOS): server-driven settings surface and Table C/D surfaces _(by jaywedgeworth22)_
+- **CC** `ChatGPT` [#615](https://github.com/Simple-With-Us/codecaps/pull/615): Label stale quota values in the Mac menu _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **AFC** `MiniMax` [AFC-986](https://linear.app/simple-with-us/issue/AFC-986/gh-fallback-pr-2601-merge-and-comment-the-relay-merge-verb-refuses): gh fallback: PR #2601 merge and comment (the relay merge verb refuses with an unexplained 405 that hides the blocking reason)
 
 ## 2026-12-14
 
