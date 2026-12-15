@@ -52,7 +52,9 @@ def private_state_fd(path, private_path):
         current = path.lstat()
         opened = os.fstat(fd)
         if (entry.st_dev, entry.st_ino, entry.st_ctime_ns) != (
-            current.st_dev, current.st_ino, current.st_ctime_ns
+            current.st_dev,
+            current.st_ino,
+            current.st_ctime_ns,
         ):
             raise RuntimeError("state directory entry changed")
         if opened.st_uid != os.geteuid() or stat.S_IMODE(opened.st_mode) != 0o700:
