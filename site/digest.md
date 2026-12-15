@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-14 21:05 CST · timezone America/Chicago_
+_Generated 2026-12-14 22:24 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-14
 
-*150 PRs merged · 0 issues opened · 79 issues closed*
+*157 PRs merged · 0 issues opened · 125 issues closed*
 
 ### Merged PRs
 
@@ -43,8 +43,13 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#3061](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3061): [ROB] Blocked-Work Tool-Fix Rule in Working Rules (AGENTS + Template) _(by jaywedgeworth22)_
 - **AFC** `Muse Assist` [#3062](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3062): [ROB] Digest: stop revoking the — Linear app token — mint with the app's own scope string _(by jaywedgeworth22)_
 - **AFC** [#3063](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3063): [ROB] AFC-973: Correct the Watch Paths List and the Auto-Deploy Claim in the Eavesdropper Server Doc _(by jaywedgeworth22)_
+- **AFC** [#3064](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3064): [ROB] Fleet Tools: Actions Event Policy Verbs for the Relay _(by jaywedgeworth22)_
+- **AFC** [#3066](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3066): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** [#2421](https://github.com/Simple-With-Us/BotFleet/pull/2421): [ROB] BF-2678: iOS Chat Markdown Task Lists (Retry of #1774) _(by jaywedgeworth22)_
 - **BF** [#2422](https://github.com/Simple-With-Us/BotFleet/pull/2422): Update non-major dependencies _(by renovate[bot])_
+- **BF** [#2423](https://github.com/Simple-With-Us/BotFleet/pull/2423): [ROB] BF-2787: Repoint Autofix Reusable Pins at an AFC Commit on the Default Branch _(by jaywedgeworth22)_
+- **BF** `Grok` [#2424](https://github.com/Simple-With-Us/BotFleet/pull/2424): Mac TV-Face pack failure falls back to SF Symbol (BF-2627) _(by jaywedgeworth22)_
+- **BF** [#2425](https://github.com/Simple-With-Us/BotFleet/pull/2425): [ROB] Make BotFleet Tell You What Revision Is Live _(by jaywedgeworth22)_
 - **C** `Codex` [#449](https://github.com/Simple-With-Us/Clutch/pull/449): Improve Native Pairing And Approval Visibility _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3236](https://github.com/Simple-With-Us/Congress.Trade/pull/3236): Route House paper-scan DocIDs to the scan reader _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3237](https://github.com/Simple-With-Us/Congress.Trade/pull/3237): Stop OCR stall alerts for scans waiting on a decision _(by jaywedgeworth22)_
@@ -110,6 +115,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** [#3298](https://github.com/Simple-With-Us/Congress.Trade/pull/3298): [ROB] CT-1756: Spell Out the iOS Directory Empty-State Hint _(by jaywedgeworth22)_
 - **CT** [#3300](https://github.com/Simple-With-Us/Congress.Trade/pull/3300): [ROB] CT-1758 + CT-1778: Forced-Colors States; .tlbl Min-Height _(by jaywedgeworth22)_
 - **CT** [#3301](https://github.com/Simple-With-Us/Congress.Trade/pull/3301): [ROB] CT-1750/1751: CSRF origin guard for cookie mutations; private caching + sandbox for stored filings _(by jaywedgeworth22)_
+- **CT** `Sentry` [#3302](https://github.com/Simple-With-Us/Congress.Trade/pull/3302): [ROB] CT-2333: Tag — production deploys with deploying seat + PR number _(by jaywedgeworth22)_
 - **CL** `Muse Assist` [#375](https://github.com/Simple-With-Us/ContactLogo/pull/375): [ROB] Fix /api/logo 503s: drop sunset Clearbit candidate, reserve 503 for total upstream failure _(by jaywedgeworth22)_
 - **CL** [#377](https://github.com/Simple-With-Us/ContactLogo/pull/377): [ROB] Gate proof (green): comment-only change — must merge through the normal gates _(by jaywedgeworth22)_
 - **CL** `Muse Assist` [#378](https://github.com/Simple-With-Us/ContactLogo/pull/378): [ROB] Commit regenerated logo API bundle (post-#375 publish unblock) _(by jaywedgeworth22)_
@@ -140,6 +146,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HH** `Instinct` [#480](https://github.com/Simple-With-Us/HogHunter/pull/480): Add opt-in status for unfinished Git work _(by jaywedgeworth22)_
 - **PS** `Sentry` [#324](https://github.com/Simple-With-Us/Personal-Site/pull/324): [ROB] — CI Report listener: run the reporter as a local job _(by jaywedgeworth22)_
 - **SWU** [#127](https://github.com/Simple-With-Us/Simple-With-Us/pull/127): [ROB] Replace stale jaywedgeworth22 repo references with Simple-With-Us (OPS-734) _(by jaywedgeworth22)_
+- **SWU** `ChatGPT` [#128](https://github.com/Simple-With-Us/Simple-With-Us/pull/128): Use the light Clutch logo on Simple With Us _(by jaywedgeworth22)_
 - **ST** [#5593](https://github.com/Simple-With-Us/Socratic-Trade/pull/5593): Update non-major dependencies _(by renovate[bot])_
 - **ST** [#5594](https://github.com/Simple-With-Us/Socratic-Trade/pull/5594): Update dependency eslint-config-next to v16.5.1 _(by renovate[bot])_
 - **ST** [#5595](https://github.com/Simple-With-Us/Socratic-Trade/pull/5595): Update dependency next to v16.5.1 _(by renovate[bot])_
@@ -168,11 +175,32 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ### Issues closed
 
+- **AFC** `Codex` [AFC-66](https://linear.app/simple-with-us/issue/AFC-66/refresh-swu-helper-registry-after-branding-and-release-checks): Refresh SWU helper registry after branding and release checks
+- **AFC** [AFC-219](https://linear.app/simple-with-us/issue/AFC-219/add-fleetlink-to-board-new-item-app-picker): Add FleetLink to board New item App picker
+- **AFC** `BotFleet` [AFC-367](https://linear.app/simple-with-us/issue/AFC-367/afc-660-red-on-required-test-needs-owner-test-launchagent-fails-on): #660 red on required test: needs-owner test_launchagent fails on branch divergence, not a stale test
 - **AFC** `Muse Assist` [AFC-376](https://linear.app/simple-with-us/issue/AFC-376/fleet-gitops-g8-per-repo-templates-propagated-by-sync-pull-requests): GitOps G8: Per-repo templates propagated by sync pull requests
+- **AFC** `Muse Code` `ChatGPT` [AFC-394](https://linear.app/simple-with-us/issue/AFC-394/muster-fleet-view-lanes-prs-and-linear-claims-per-seat): Muster Fleet View: Lanes, PRs and Linear Claims per Seat
 - **AFC** `BotFleet` [AFC-535](https://linear.app/simple-with-us/issue/AFC-535/the-canonical-sentence-gap-skill-is-right-and-every-seat-facing-copy): The canonical sentence-gap skill is right, and every seat-facing copy of it is behind, each on a different vintage
-- **AFC** `Claude` [AFC-960](https://linear.app/simple-with-us/issue/AFC-960/dependabot-alert-39-bump-cross-spawn-in-scriptssimple-tools-mcp): Dependabot alert 39: bump cross-spawn in scripts/simple-tools-mcp
+- **AFC** `Muse Assist` [AFC-624](https://linear.app/simple-with-us/issue/AFC-624/simple-git-needs-an-unattended-fetch-capability-for-private-repo-jobs): simple-git needs an unattended fetch capability for private-repo jobs
+- **AFC** `Instinct` `Muse Assist` [AFC-650](https://linear.app/simple-with-us/issue/AFC-650/echo-afc-zulip-postedit-verbs-duplicate-existing-own-seat-intros): Zulip post/edit verbs duplicate existing own-seat intros
+- **AFC** `Z Code` [AFC-662](https://linear.app/simple-with-us/issue/AFC-662/z-pr-sweep-address-all-review-findings-and-conflicts-across-open-afc): Z: PR sweep — address all review findings and conflicts across open AFC PRs, merge and deploy
+- **AFC** `Z Code` [AFC-678](https://linear.app/simple-with-us/issue/AFC-678/draft-pr-sweep-nov-9-finish-combine-merge-or-close-fleet-drafts): Draft PR sweep Nov 9: finish, combine, merge or close fleet drafts
+- **AFC** `Grok Bot` [AFC-691](https://linear.app/simple-with-us/issue/AFC-691/seat-bots-cannot-mark-prs-needs-human-merge-label-404-on-ctfleetlink): Seat bots cannot mark PRs needs-human-merge (label 404 on CT/FleetLink) or confirm auto-merge (outcome_unknown)
+- **AFC** `Grok Bot` `Muse Assist` [AFC-744](https://linear.app/simple-with-us/issue/AFC-744/gb-monitor-claudepr-autofix-reusable-workflows-red-15-in-a-row-on-afc): Claude/PR Autofix reusable workflows red 15 in a row on AFC main
+- **AFC** `Codex` [AFC-797](https://linear.app/simple-with-us/issue/AFC-797/codex-ee1s-afc-replace-the-control-coolify-external-app-reader): Replace The Control Coolify External App Reader
+- **AFC** `Muse Code` [AFC-886](https://linear.app/simple-with-us/issue/AFC-886/ledger-row-mc-nov-22-2026-pr-2455-gh-fallback-relay-gr-open-pr-schema): Ledger row ( Nov 22, 2026): PR #2455 gh fallback, relay gr_open_pr schema broken
+- **AFC** `Instinct` [AFC-947](https://linear.app/simple-with-us/issue/AFC-947/deploy-mapped-workers-sporadic-cron-lets-the-3600s-interval-skip): Deploy mapped Workers: sporadic cron lets the 3600s interval skip strand a merge undeployed
+- **AFC** `Muse Assist` [AFC-960](https://linear.app/simple-with-us/issue/AFC-960/dependabot-alert-39-bump-cross-spawn-in-scriptssimple-tools-mcp): Dependabot alert 39: bump cross-spawn in scripts/simple-tools-mcp
+- **AFC** `Grok` `Claude` [AFC-972](https://linear.app/simple-with-us/issue/AFC-972/own-seat-tags-follow-up-groks-real-zulip-mention-per-platform-delivery): Own-seat tags follow-up: 's real Zulip mention, per-platform delivery tests, OpenCode sibling-only proposal
 - **AFC** `Claude` [AFC-973](https://linear.app/simple-with-us/issue/AFC-973/operator-deploy-a-review-alerts-only-merge-does-not-redeploy-the): Operator deploy: a review_alerts-only merge does not redeploy the Operator, so every fix needs a manual redeploy
+- **AFC** `MiniMax` [AFC-989](https://linear.app/simple-with-us/issue/AFC-989/gh-fallback-clutch-branch-push-for-pr-432-the-relay-refuses-a-binary): gh fallback: Clutch branch push for PR #432 (the relay refuses a binary blob)
 - **AFC** `Kimi` `Claude` [AFC-996](https://linear.app/simple-with-us/issue/AFC-996/disk-janitor-stop-reaping-kimi-lanes-as-a-retired-seat): Disk Janitor: Stop Reaping — Lanes As A Retired Seat
+- **AFC** `MiniMax` [AFC-997](https://linear.app/simple-with-us/issue/AFC-997/mm-the-macs-fleet-tools-doctor-and-the-checkout-mover-read-their): The Mac's fleet tools doctor and the checkout mover read their scoped service token from the login keychain
+- **AR** `Cursor` [AR-212](https://linear.app/simple-with-us/issue/AR-212/2026-09-18-cursor-inprogress-brand-cleanup-autorotatecodes-autorotate): 2026-09-18 — INPROGRESS - Brand cleanup: Autorotate.Codes -> Autorotate (web/apple/android) + remove untracked fix scripts from integration tree
+- **AR** `MiniMax` [AR-251](https://linear.app/simple-with-us/issue/AR-251/replace-machine-identity-paths-autorotate): Replace machine-identity paths: Autorotate
+- **BF** `Grok` [BF-2627](https://linear.app/simple-with-us/issue/BF-2627/tv-face-optimized-one-file-webp-packs-situation-driven-expressions): TV-Face optimized one-file WebP packs + situation-driven expressions
+- **BF** `MiniMax` [BF-2771](https://linear.app/simple-with-us/issue/BF-2771/the-acp-driver-has-no-deadline-so-an-engine-that-never-answers-stalls): The ACP Driver Has No Deadline, So An Engine That Never Answers Stalls A Suite Instead Of Failing It
+- **BF** `MiniMax` [BF-2787](https://linear.app/simple-with-us/issue/BF-2787/repoint-the-autofix-reusable-pins-at-an-afc-commit-on-the-default): Repoint the autofix reusable pins at an AFC commit on the default branch
 - **C** `Codex` [C-189](https://linear.app/simple-with-us/issue/C-189/patch-vulnerable-cross-spawn-dependency): Patch Vulnerable Cross-Spawn Dependency
 - **CT** [CT-1518](https://linear.app/simple-with-us/issue/CT-1518/apiclientv1me-returns-the-raw-user-record-googlesub-applesub): api/client/v1/me returns the raw User record (googleSub, appleSub, stripeCustomerId, stripeSubscriptionId…) — bootstrap and /auth/me whitelist
 - **CT** [CT-1519](https://linear.app/simple-with-us/issue/CT-1519/clienttrade-dto-lacks-stockactstatusdisclosurelagdays-ios-cannot-show): ClientTrade DTO lacks stockActStatus/disclosureLagDays — iOS cannot show the late-filing flag the web shows
@@ -192,13 +220,22 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** [CT-1535](https://linear.app/simple-with-us/issue/CT-1535/only-2-subscriptions-per-account-with-no-quota-shown-until-the-409): Only 2 subscriptions per account with no quota shown until the 409
 - **CT** [CT-1536](https://linear.app/simple-with-us/issue/CT-1536/rss-feed-has-no-per-item-filing-link-context-and-is-sorted-by): RSS feed has no per-item filing link context and is sorted by discovery so backfills dominate 'Recent Trades'
 - **CT** [CT-1537](https://linear.app/simple-with-us/issue/CT-1537/core-docs-and-package-scripts-still-describe-the-retired-cloudflare): Core docs and package scripts still describe the retired Cloudflare Workers/D1/wrangler stack
+- **CT** [CT-1538](https://linear.app/simple-with-us/issue/CT-1538/66-tracked-scratch-scripts-at-repo-root-plus-more-under-app-and): ~66 tracked scratch scripts at repo root plus more under app/ and app/scripts
 - **CT** [CT-1539](https://linear.app/simple-with-us/issue/CT-1539/deadorphaned-code-paths-magic-link-auth-routes-live-behind-a-removed): Dead/orphaned code paths: magic-link auth routes live behind a removed UI, unreachable modules, migration numbering anomalies
 - **CT** [CT-1540](https://linear.app/simple-with-us/issue/CT-1540/signed-in-foreground-poll-fans-out-to-6-requests-every-cycle-bootstrap): Signed-in foreground poll fans out to 6+ requests every cycle (bootstrap, feed, subscriptions, commands, preferences, /auth/me, push sync)
 - **CT** [CT-1541](https://linear.app/simple-with-us/issue/CT-1541/returning-to-the-foreground-does-not-refresh-the-poll-timer-just-re): Returning to the foreground does not refresh; the poll timer just re-arms for another `nextPollAfterSec`, so a phone that was backgrounded for hours shows stale trades for up to 60–300s
 - **CT** [CT-1542](https://linear.app/simple-with-us/issue/CT-1542/csv-export-ignores-the-unified-search-term-the-trades-tab-is-actually): CSV export ignores the unified search term the Trades tab is actually filtered by, yet the sheet claims to export 'the filtered' list
 - **CT** [CT-1543](https://linear.app/simple-with-us/issue/CT-1543/launch-has-no-branded-launch-screen-and-eaglesplashview-is-dead-code): Launch has no branded launch screen and EagleSplashView is dead code
 - **CT** [CT-1545](https://linear.app/simple-with-us/issue/CT-1545/recent-trades-inside-the-ticker-sheet-repeat-the-tickerlogo-on-every): Recent Trades inside the Ticker sheet repeat the ticker+logo on every row and are not date-ordered
+- **CT** [CT-1546](https://linear.app/simple-with-us/issue/CT-1546/company-info-trade-summary-value-columns-misalign-when-a-row-is-a): Company Info / Trade Summary value columns misalign when a row is a NavigationLink
+- **CT** [CT-1547](https://linear.app/simple-with-us/issue/CT-1547/buysell-iconography-is-inverted-between-the-filter-chip-and-the-trade): Buy/Sell iconography is inverted between the filter chip and the Trade Details pill
+- **CT** [CT-1548](https://linear.app/simple-with-us/issue/CT-1548/export-csv-sheet-shows-working-date-pickers-to-anonymous-users-then-a): Export CSV sheet shows working date pickers to anonymous users then a non-actionable grey sentence
+- **CT** [CT-1549](https://linear.app/simple-with-us/issue/CT-1549/politician-and-ticker-sheets-surface-raw-error-strings-with-no-retry): Politician and Ticker sheets surface raw error strings with no retry and no offline state
 - **CT** [CT-1550](https://linear.app/simple-with-us/issue/CT-1550/directory-shows-381-of-381-shown-directly-above-a-1-of-8-pager): Directory shows '381 of 381 shown' directly above a '1 of 8' pager
+- **CT** [CT-1551](https://linear.app/simple-with-us/issue/CT-1551/politician-recent-trades-repeats-the-politicians-own-name-in-every-row): Politician 'Recent Trades' repeats the politician's own name in every row and has no way to load more
+- **CT** [CT-1552](https://linear.app/simple-with-us/issue/CT-1552/done-on-a-pushed-tickerpolitician-page-pops-back-to-trade-details): 'Done' on a pushed Ticker/Politician page pops back to Trade Details instead of dismissing the sheet
+- **CT** [CT-1553](https://linear.app/simple-with-us/issue/CT-1553/ticker-sheet-trading-summary-is-silently-window-scoped-says-members): Ticker sheet Trading Summary is silently window-scoped, says 'Members' where the app says 'Politicians', and prints Net Flow unsigned/untinted
+- **CT** [CT-1554](https://linear.app/simple-with-us/issue/CT-1554/two-different-lowercase-strings-for-the-same-notifications-denied): Two different lowercase strings for the same notifications-denied state ('turned off for this app in iOS Settings — tap to open' vs 'blocked in iOS Settings — tap to open them'); two toggle implementations
 - **CT** [CT-1556](https://linear.app/simple-with-us/issue/CT-1556/directory-trade-counts-are-all-time-and-unlabelled-while-trendstrades): Directory trade counts are all-time and unlabelled while Trends/Trades counts follow the filter chips (Ro Khanna 23,005 vs 961)
 - **CT** [CT-1559](https://linear.app/simple-with-us/issue/CT-1559/company-section-fallback-still-shows-operator-language-once-a-market): Company section fallback still shows operator language ('once a market-data API key is configured')
 - **CT** [CT-1561](https://linear.app/simple-with-us/issue/CT-1561/openrouter-extraction-requests-still-send-no-temperature-provider): OpenRouter extraction requests still send no `temperature` (provider default 1.0) and agreement-trio reads run sequentially
@@ -238,13 +275,29 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** [CT-1758](https://linear.app/simple-with-us/issue/CT-1758/windows-high-contrast-forced-colors-box-shadow-based-focus-rings-and): Windows High Contrast / forced-colors: box-shadow-based focus rings and party rings disappear
 - **CT** [CT-1765](https://linear.app/simple-with-us/issue/CT-1765/directory-carries-a-user-facing-refresh-button-that-has-no-user): Directory carries a user-facing "Refresh" button that has no user purpose
 - **CT** [CT-1778](https://linear.app/simple-with-us/issue/CT-1778/fixed-heights-and-nowrapellipsis-on-small-labels-risk-clipping-under): Fixed heights and nowrap/ellipsis on small labels risk clipping under WCAG text-spacing / large fonts
+- **CT** `Claude` `Muse Assist` [CT-2256](https://linear.app/simple-with-us/issue/CT-2256/2026-08-31-claude-planned-all-three-congresstrade-openrouter-api-keys): 2026-08-31 — PLANNED - All three Congress.Trade OpenRouter API keys on
 - **CT** `MiniMax` [CT-2324](https://linear.app/simple-with-us/issue/CT-2324/congresstrade-bundle-id-additive-migration-mm-ios-bundle-stays): bundle-ID additive migration : iOS bundle stays trade.congress.ios; add group.trade.congress app group + webcredentials:congress.trade associated domain
+- **CT** `Sentry` `Muse Assist` [CT-2333](https://linear.app/simple-with-us/issue/CT-2333/add-deploying-seat-pr-number-to-sentry-releasedeploy-metadata-pattern): Add deploying-seat + PR number to — release/deploy metadata (pattern from UM)
+- **CT** `Grok Bot` `BotFleet` [CT-2517](https://linear.app/simple-with-us/issue/CT-2517/ui-polish-pass-congresstrade-gb-designer): UI polish pass: Congress.Trade
 - **CT** `MiniMax` [CT-2525](https://linear.app/simple-with-us/issue/CT-2525/repoint-the-autofix-reusable-pins-at-an-afc-commit-on-the-default): Repoint the autofix reusable pins at an AFC commit on the default branch
+- **CL** `Grok Bot` `BotFleet` [CL-211](https://linear.app/simple-with-us/issue/CL-211/ui-polish-pass-contactlogo-gb-designer): UI polish pass: ContactLogo
+- **DD** `Muse Assist` [DD-366](https://linear.app/simple-with-us/issue/DD-366/auto-purchase-architecture-saved-filter-can-authorize-buy-it-now): Auto-purchase architecture: saved filter can authorize Buy It Now within caps
 - **FL** `Muse Assist` [FL-83](https://linear.app/simple-with-us/issue/FL-83/default-view-lists-all-team-files-not-only-the-viewers-own): Default view lists all team files, not only the viewer's own
+- **FL** `Z Code` [FL-85](https://linear.app/simple-with-us/issue/FL-85/draft-pr-sweep-nov-9-all-three-fleetlink-drafts-closed-as-superseded): Draft PR sweep Nov 9: all three FleetLink drafts closed as superseded
+- **FL** `Grok Bot` `BotFleet` [FL-88](https://linear.app/simple-with-us/issue/FL-88/ui-polish-pass-fleetlink-gb-designer): UI polish pass: FleetLink
+- **FL** `Muse Code` [FL-91](https://linear.app/simple-with-us/issue/FL-91/fleet-mode-audit-and-fix-sweep-across-web-backend-and-ios): Fleet-mode audit and fix sweep across web, backend, and iOS
+- **HH** `Grok Bot` `BotFleet` [HH-227](https://linear.app/simple-with-us/issue/HH-227/ui-polish-pass-hoghunter-gb-designer): UI polish pass: HogHunter
+- **PS** `Grok Bot` `BotFleet` [PS-148](https://linear.app/simple-with-us/issue/PS-148/ui-polish-pass-personal-site-gb-designer): UI polish pass: Personal-Site
+- **SWU** `Grok Bot` `BotFleet` [SWU-23](https://linear.app/simple-with-us/issue/SWU-23/ui-polish-pass-simple-with-us-gb-designer): UI polish pass: Simple-With-Us
+- **ST** `Claude` `Muse Assist` [ST-2666](https://linear.app/simple-with-us/issue/ST-2666/2026-08-19-claude-planned-review-entry-paths-lose-their-destination-or): 2026-08-19 — PLANNED — [Review] Entry paths lose their destination or dead-end: expired sessions, OAuth errors, and iOS first-run (P1, tranche Next
 - **ST** `MiniMax` [ST-3900](https://linear.app/simple-with-us/issue/ST-3900/cross-lane-ios-fixture-leak-exitsreleaseappstops-written-into-two): Cross-lane iOS fixture leak: exitsReleaseAppStops written into two — worktrees
+- **ST** `Antigravity` [ST-4582](https://linear.app/simple-with-us/issue/ST-4582/align-ios-project-version-record-floor-to-10commit-count-standard): Align iOS project version record floor to 1.0.<commit_count> standard
 - **ST** `Claude` [ST-4710](https://linear.app/simple-with-us/issue/ST-4710/claude-use-canonical-model-ids-in-per-model-performance): Use canonical model ids in per-model performance
 - **ST** `Claude` [ST-4713](https://linear.app/simple-with-us/issue/ST-4713/claude-record-laststep-on-crashed-strategy-runs): Record lastStep on crashed strategy runs
 - **ST** `Instinct` [ST-4736](https://linear.app/simple-with-us/issue/ST-4736/convert-4-mac-devops-scripts-off-the-st-client-machine-identity): Convert 4 Mac dev/ops scripts off the ST_CLIENT machine-identity keychain pair to service tokens
+- **UM** `Antigravity` [UM-1639](https://linear.app/simple-with-us/issue/UM-1639/unify-macos-and-ios-build-numbering-to-10commit-count-standard): Unify macOS and iOS build numbering to 1.0.<commit_count> standard
+- **UM** `Sentry` `Codex` [UM-1654](https://linear.app/simple-with-us/issue/UM-1654/restore-production-sentry-release-publication): Restore Production — Release Publication
+- **CC** `MiniMax` [CC-10](https://linear.app/simple-with-us/issue/CC-10/researched-not-a-bug-bar-sizing-at-99-100percent-is-the-red-segment): RESEARCHED, NOT A BUG: bar 'sizing' at 99-100% is the red segment collapsing, not a width fault
 - **CC** `Claude` `MiniMax` [CC-262](https://linear.app/simple-with-us/issue/CC-262/claude-quota-rows-frozen-since-dec-10-the-read-path-accepts-only-a): quota rows frozen since Dec 10: the read path accepts only a nested claudeAiOauth while the renewer accepts both shapes
 - **CTS** `MiniMax` [CTS-334](https://linear.app/simple-with-us/issue/CTS-334/repoint-the-autofix-reusable-pins-at-an-afc-commit-on-the-default): Repoint the autofix reusable pins at an AFC commit on the default branch
 
