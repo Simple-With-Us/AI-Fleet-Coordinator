@@ -48,9 +48,7 @@ class TestErrorDiagnostics(unittest.TestCase):
             ),
         ]:
             with self.subTest(message=message):
-                self.assertEqual(
-                    safe_error_diagnostics({}, message), {"category": category}
-                )
+                self.assertEqual(safe_error_diagnostics({}, message), {"category": category})
 
     def test_hostile_reflections_are_discarded(self):
         secrets = [
