@@ -1,0 +1,31 @@
+name: Relay synthetic boot recovery review
+on: workflow_dispatch
+permissions: {}
+concurrency:
+  group: relay-synthetic-boot-review
+  cancel-in-progress: false
+jobs:
+  guest:
+    if: github.repository == 'Simple-With-Us/AI-Fleet-Coordinator'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - name: Fetch exact reviewed revision of this public repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          git init -q review
+          git -C review fetch --no-tags --depth=1 https://github.com/Simple-With-Us/AI-Fleet-Coordinator.git "$GITHUB_SHA"
+          git -C review checkout -q --detach FETCH_HEAD
+          test "$(git -C review rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install guest tools on disposable standard runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+      - name: Boot and interrupt one isolated software-emulated guest
+        shell: bash
+        working-directory: review/git-relay/review/boot-fixture
+        run: python3 -B host.py

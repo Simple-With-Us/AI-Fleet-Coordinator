@@ -1,0 +1,11 @@
+[Unit]
+Description=Synthetic boot receipt and interruption driver
+After=cloud-final.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /opt/relay-synthetic/exercise.py
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=35
+[Install]
+WantedBy=multi-user.target
