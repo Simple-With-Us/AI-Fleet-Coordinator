@@ -1,5 +1,6 @@
 """Host harness. Creates one offline virtual machine with synthetic data."""
 
+import base64
 import json
 import re
 import subprocess
@@ -21,6 +22,11 @@ EXPECT = (
 LOG_EDGE_BYTES = 65536
 GUEST_STAGES = (
     b"seed-bootcmd",
+    b"bootstrap-entered",
+    b"fixture-installed",
+    b"manager-reloaded",
+    b"driver-start-queued",
+    b"bootstrap-failed",
     b"exercise-entry",
     b"before-systemd-start",
     b"systemd-start-ok",
@@ -95,33 +101,23 @@ def invoke(*args, cwd, timeout):
     subprocess.run(args, check=True, cwd=cwd, timeout=timeout)
 
 
-def make_seed(work):
-    destinations = {
-        "guard.py": "/opt/relay-synthetic/guard.py",
-        "exercise.py": "/opt/relay-synthetic/exercise.py",
-        "relay-synthetic.service": "/etc/systemd/system/relay-synthetic.service",
-        "relay-synthetic-exercise.service": "/etc/systemd/system/relay-synthetic-exercise.service",
-    }
-    files = [
-        {
-            "path": dest,
-            "content": (HERE / src).read_text(),
-            "permissions": "0644",
-            "owner": "root:root",
-        }
-        for src, dest in destinations.items()
-    ]
-    config = {
+def seed_config():
+    names = ("guard.py", "exercise.py", "relay-synthetic.service", "relay-synthetic-exercise.service")
+    fixtures = {name: (HERE / name).read_text(encoding="utf-8") for name in names}
+    bundle = base64.b64encode(json.dumps(fixtures, sort_keys=True).encode("utf-8")).decode("ascii")
+    bootstrap = (HERE / "bootstrap.py").read_text(encoding="utf-8")
+    return {
         "users": [],
         "ssh_pwauth": False,
-        "write_files": files,
-        "bootcmd": [["sh", "-c", "printf '\\nRELAY_STAGE seed-bootcmd\\n' > /dev/ttyS0 || :"]],
-        "runcmd": [
-            ["systemctl", "daemon-reload"],
-            ["systemctl", "enable", "relay-synthetic-exercise.service"],
-            ["systemctl", "start", "--no-block", "relay-synthetic-exercise.service"],
+        "bootcmd": [
+            ["sh", "-c", "printf '\nRELAY_STAGE seed-bootcmd\n' > /dev/ttyS0 || :"],
+            ["/usr/bin/python3", "-IB", "-c", bootstrap, bundle],
         ],
     }
+
+
+def make_seed(work):
+    config = seed_config()
     (work / "user-data").write_text(
         "#cloud-config\n" + "\n".join(f"{k}: {json.dumps(v)}" for k, v in config.items()) + "\n"
     )
