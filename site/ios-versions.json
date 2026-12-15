@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15T05:36:20Z",
+  "updatedAt": "2026-12-15T07:35:21Z",
   "apps": {
     "app.botfleet": {
       "marketingVersion": "1.0.29",
@@ -81,7 +81,7 @@
     },
     "com.socratictrade.ios": {
       "marketingVersion": "0.1.0",
-      "build": "202612142226",
+      "build": "202612150051",
       "appleId": 6815511597,
       "displayName": "Socratic-Trade"
     },
