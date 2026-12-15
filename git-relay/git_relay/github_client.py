@@ -109,6 +109,14 @@ _ERROR_CATEGORIES = {
     "This workflow run is not waiting for approval": "run_not_approvable",
     "This workflow run cannot be approved and run through the API": "run_not_approvable",
     "This workflow run cannot be approved or run": "run_not_approvable",
+    # The merge endpoint's own 405 family (AFC-986):  GitHub answers a blocked
+    # merge with one of these fixed messages and no machine code, so without a
+    # mapping the caller sees a bare 405 and cannot tell a stale base from a
+    # stale head from a plain not-mergeable state, which is the guessing the
+    # AFC-986 seat went through on PR #2601.
+    "Pull Request is not mergeable": "pr_not_mergeable",
+    "Base branch was modified. Review and try the merge again.": "base_branch_modified",
+    "Head branch was modified. Review and try the merge again.": "head_branch_modified",
 }
 
 

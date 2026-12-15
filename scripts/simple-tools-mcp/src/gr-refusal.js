@@ -315,6 +315,9 @@ const DIAGNOSTIC_CATEGORIES = new Set([
   "bad_credentials",
   "not_found",
   "run_not_approvable",
+  "pr_not_mergeable",
+  "base_branch_modified",
+  "head_branch_modified",
   "unknown",
 ]);
 const DIAGNOSTIC_PERMISSIONS = new Set([

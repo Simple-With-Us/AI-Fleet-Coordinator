@@ -31,6 +31,25 @@ class TestErrorDiagnostics(unittest.TestCase):
             },
         )
 
+    def test_merge_405_family_classifies(self):
+        # AFC-986:  the merge endpoint answers a blocked merge with a fixed
+        # message and no machine code.  Each known message classifies to its
+        # own category so a caller can tell a stale base from a stale head
+        # from a plain not-mergeable state without seeing upstream prose.
+        for message, category in [
+            ("Pull Request is not mergeable", "pr_not_mergeable"),
+            (
+                "Base branch was modified. Review and try the merge again.",
+                "base_branch_modified",
+            ),
+            (
+                "Head branch was modified. Review and try the merge again.",
+                "head_branch_modified",
+            ),
+        ]:
+            with self.subTest(message=message):
+                self.assertEqual(safe_error_diagnostics({}, message), {"category": category})
+
     def test_hostile_reflections_are_discarded(self):
         secrets = [
             "ghs_" + "x" * 40,
