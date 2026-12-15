@@ -15,7 +15,8 @@ Env:
   GITHUB_TOKEN / FLEET_GITHUB_TOKEN
   LINEAR_API_KEY (optional override; CI instead loads the MA Linear app pair
     LINEAR_APP_CLIENT_ID / LINEAR_APP_CLIENT_SECRET via scripts/infisical-fetch.mjs
-    from prod:/fleet-activity and the script mints a read-only app token per run)
+    from prod:/fleet-activity and the script mints an app token per run with the
+    app's own scope string (see _mint_linear_app_token for why the string matters))
   FLEET_OWNER (default Simple-With-Us)
   FLEET_REPOS (comma list)
   DIGEST_LOOKBACK_DAYS (default 120 — always covers the past 3 calendar months)
@@ -120,15 +121,33 @@ def token() -> str:
     return t
 
 
+# The MA app's own scope string — identical to SEAT_MINT_SCOPES["MA"] in
+# scripts/simple-tools-mcp/src/linear.js.  Never narrow this to "read":
+# a client-credentials mint carrying a different scope string revokes every
+# token the app holds (see _mint_linear_app_token).
+LINEAR_APP_MINT_SCOPE = "comments:create,issues:create,read,write"
+
+
 def _mint_linear_app_token() -> str:
-    """Mint a read-only Linear app token for the MA seat's own Linear app.
+    """Mint an app token for the MA seat's own Linear app.
 
     CI loads the app's client pair (LINEAR_APP_CLIENT_ID /
     LINEAR_APP_CLIENT_SECRET) from Infisical prod:/fleet-activity via the
     scoped loader; the OAuth client-credentials grant returns a short-lived
-    app token with read scope, so no static API key is stored anywhere and
-    no person's personal API key is ever used.  Fail-soft: returns "" and
-    the caller warns, so a Linear outage never blocks the PR digest.
+    app token, so no static API key is stored anywhere and no person's
+    personal API key is ever used.  Fail-soft: returns "" and the caller
+    warns, so a Linear outage never blocks the PR digest.
+
+    The scope MUST be the app's own string (LINEAR_APP_MINT_SCOPE, identical
+    to SEAT_MINT_SCOPES["MA"] in scripts/simple-tools-mcp/src/linear.js):
+    Linear revokes every token an app holds when a client-credentials mint
+    carries a different scope string.  This mint used to ask for "read"
+    only, which revoked the hosted server's cached MA token on every digest
+    run — four times a day — and turned each revocation into a day-long
+    Linear write outage once the server's one daily recovery mint was spent
+    (Dec 2026).  The digest only reads, but it must mint with the app's
+    exact string; a narrower string is not least-privilege here, it is a
+    revocation of the app's other tokens.
     """
     client_id = os.environ.get("LINEAR_APP_CLIENT_ID", "").strip()
     client_secret = os.environ.get("LINEAR_APP_CLIENT_SECRET", "").strip()
@@ -142,7 +161,7 @@ def _mint_linear_app_token() -> str:
                     "grant_type": "client_credentials",
                     "client_id": client_id,
                     "client_secret": client_secret,
-                    "scope": "read",
+                    "scope": LINEAR_APP_MINT_SCOPE,
                 }
             ).encode("utf-8"),
             headers={"Content-Type": "application/x-www-form-urlencoded"},
