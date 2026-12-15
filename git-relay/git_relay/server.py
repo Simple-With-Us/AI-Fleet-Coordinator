@@ -1248,6 +1248,13 @@ _REAPPLY_STATE_ACTIONS = frozenset(
         "wf_actions_fork_workflows_set",
         "wf_actions_selected_actions_set",
         "wf_actions_workflow_permissions_set",
+        # An Actions policy create or delete is per-policy state, like the
+        # ruleset create:  a create after a delete (or a delete after a
+        # create) is a new desired state, not a replay of the stored
+        # success, and each verb verifies its own outcome against a fresh
+        # read before reporting it.
+        "wf_actions_policy_create",
+        "wf_actions_policy_delete",
         # Branch creation is a fenced state setter, not a one-shot event: a
         # branch deleted after a verified create must reach GitHub again
         # instead of being answered from the stored success (the Dec 12, 2026
@@ -1293,6 +1300,7 @@ _WORKFLOW_AUDIT_SCALARS = (
     "asset_id",
     "workflow_id",
     "ruleset_id",
+    "policy_id",
     "enforcement",
     "artifact_id",
     "per_page",

@@ -11,6 +11,8 @@ const pv=readFileSync(new URL('../../../git-relay/git_relay/protection_verbs.py'
 const pvNames=[...pv.slice(pv.indexOf('PROTECTION_SPECS = {'),pv.indexOf('PROTECTION_READS')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]);
 const as=readFileSync(new URL('../../../git-relay/git_relay/actions_settings_verbs.py',import.meta.url),'utf8');
 const asNames=[...as.slice(as.indexOf('ACTIONS_SETTINGS_SPECS = {'),as.indexOf('_ALLOWED_ACTIONS =')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]);
+const ap=readFileSync(new URL('../../../git-relay/git_relay/actions_policies_verbs.py',import.meta.url),'utf8');
+const apNames=[...ap.slice(ap.indexOf('ACTIONS_POLICIES_SPECS = {'),ap.indexOf('class ActionsPoliciesVerbsMixin')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]);
 const hookNames=[...hv.slice(hv.indexOf('HOOK_SPECS = {'),hv.indexOf('HOOK_READS')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]);
 const scopes=[...sv.matchAll(/^    "((?:org|repo|env)_[a-z]+)": \(/gm)].map(m=>m[1]);
 const secretNames=scopes.flatMap(s=>['wf_secrets_','wf_secret_key_','wf_secret_put_','wf_secret_delete_',...(s.startsWith('org_')?['wf_secret_repos_','wf_secret_repos_set_']:[])].map(p=>p+s)).concat(['wf_org_variables','wf_org_variable_set','wf_org_variable_delete','wf_org_variable_repos','wf_org_variable_repos_set']);
@@ -21,9 +23,9 @@ const secretOnly=action=>{
     wf_org_variables:['repo','per_page','page'],wf_org_variable_set:['repo','name','value','visibility','selected_repository_ids'],wf_org_variable_delete:['repo','name'],wf_org_variable_repos:['repo','name','per_page','page'],wf_org_variable_repos_set:['repo','name','selected_repository_ids']};
   return (table[action]||table[k]||null)&&(table[action]||table[k]).slice().sort();
 };
-const specs=[...py.slice(py.indexOf('SPECS = {'),py.indexOf('from .secret_verbs')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]).concat(secretNames,hookNames,raNames,pvNames,asNames);
+const specs=[...py.slice(py.indexOf('SPECS = {'),py.indexOf('from .secret_verbs')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]).concat(secretNames,hookNames,raNames,pvNames,asNames,apNames);
 const onlyOf=name=>{
-  const body=(py+hv+ra+pv+as).split(/\n    def /).find(b=>b.startsWith(name+'('));
+  const body=(py+hv+ra+pv+as+ap).split(/\n    def /).find(b=>b.startsWith(name+'('));
   const m=body&&body.match(/_only\(\s*args,\s*\(([^)]*)\),?\s*\)/);
   if(m)return [...m[1].matchAll(/"([a-z0-9_]+)"/g)].map(x=>x[1]).sort();
   // actions settings setters: _only(args, ("repo",) + keys), keys a tuple literal or the module tuple

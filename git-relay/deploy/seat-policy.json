@@ -287,7 +287,11 @@
         "wf_actions_selected_actions_get",
         "wf_actions_selected_actions_set",
         "wf_actions_workflow_permissions_get",
-        "wf_actions_workflow_permissions_set"
+        "wf_actions_workflow_permissions_set",
+        "wf_actions_policies",
+        "wf_actions_policy_get",
+        "wf_actions_policy_create",
+        "wf_actions_policy_delete"
       ],
       "mint_permissions": {
         "actions": "write",
@@ -618,7 +622,11 @@
         "wf_actions_selected_actions_get",
         "wf_actions_selected_actions_set",
         "wf_actions_workflow_permissions_get",
-        "wf_actions_workflow_permissions_set"
+        "wf_actions_workflow_permissions_set",
+        "wf_actions_policies",
+        "wf_actions_policy_get",
+        "wf_actions_policy_create",
+        "wf_actions_policy_delete"
       ],
       "mint_permissions": "fleet",
       "repos": "fleet"
@@ -910,7 +918,11 @@
         "wf_actions_selected_actions_get",
         "wf_actions_selected_actions_set",
         "wf_actions_workflow_permissions_get",
-        "wf_actions_workflow_permissions_set"
+        "wf_actions_workflow_permissions_set",
+        "wf_actions_policies",
+        "wf_actions_policy_get",
+        "wf_actions_policy_create",
+        "wf_actions_policy_delete"
       ],
       "mint_permissions": "fleet",
       "repos": "fleet"

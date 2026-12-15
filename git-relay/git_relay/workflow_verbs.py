@@ -495,6 +495,7 @@ SPECS = {
     "wf_file_patch": ({"contents": "write"}, True),
     "wf_merge_guarded": ({"contents": "write", "pull_requests": "write"}, True),
 }
+from .actions_policies_verbs import ACTIONS_POLICIES_SPECS, ActionsPoliciesVerbsMixin
 from .actions_settings_verbs import ACTIONS_SETTINGS_SPECS, ActionsSettingsVerbsMixin
 from .hook_verbs import HOOK_SPECS, HookVerbsMixin
 from .protection_verbs import PROTECTION_SPECS, ProtectionVerbsMixin
@@ -506,6 +507,7 @@ SPECS.update(HOOK_SPECS)
 SPECS.update(REPO_ADMIN_SPECS)
 SPECS.update(PROTECTION_SPECS)
 SPECS.update(ACTIONS_SETTINGS_SPECS)
+SPECS.update(ACTIONS_POLICIES_SPECS)
 ACTIONS = tuple(SPECS)
 
 
@@ -1324,6 +1326,7 @@ def _hook_url_carries_secret(url):
 
 class WorkflowVerbs(
     ActionsSettingsVerbsMixin,
+    ActionsPoliciesVerbsMixin,
     ProtectionVerbsMixin,
     RepoAdminVerbsMixin,
     HookVerbsMixin,
