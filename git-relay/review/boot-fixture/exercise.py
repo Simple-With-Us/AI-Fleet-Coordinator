@@ -57,9 +57,11 @@ def main():
         durable(ROOT / "seat-fixture", b"fictional seat fixture\n")
         record("journal", "initial")
         record("selector", "old")
+    intake = Path("/run/relay-synthetic/intake")
+    if intake.exists() or intake.is_symlink():
+        raise RuntimeError("unexpected intake marker before startup")
     start = subprocess.run(["systemctl", "start", UNIT], timeout=12)
     expected = {1: "old", 2: "old", 3: "old", 4: "new", 5: None}[phase]
-    intake = STATE / "intake"
     if expected is None:
         if start.returncode == 0 or intake.exists():
             raise RuntimeError("guard failed open")
@@ -72,7 +74,6 @@ def main():
         else:
             raise RuntimeError("wrong or absent synthetic intake")
         subprocess.run(["systemctl", "is-active", "--quiet", UNIT], check=True, timeout=5)
-        intake.unlink()
     ledger = STATE / "ledger"
     if phase == 1:
         durable(ledger, LEDGER)

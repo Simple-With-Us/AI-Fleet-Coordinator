@@ -6,6 +6,7 @@ import os
 import stat
 import sys
 import time
+import uuid
 from pathlib import Path
 
 ROOT = Path("/opt/relay-synthetic")
@@ -65,6 +66,23 @@ def private_state_fd(path, private_path):
         raise
 
 
+def publish_intake(fd, chosen):
+    """Publish a complete boot-local marker once; never replace a prior one."""
+    temporary = ".intake-" + uuid.uuid4().hex
+    marker = os.open(
+        temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd
+    )
+    try:
+        with os.fdopen(marker, "w", encoding="ascii") as f:
+            f.write(chosen)
+            f.flush()
+            os.fsync(f.fileno())
+        os.link(temporary, "intake", src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+    finally:
+        os.unlink(temporary, dir_fd=fd)
+        os.fsync(fd)
+
+
 def main():
     if os.geteuid() == 0:
         raise RuntimeError("not confined to a DynamicUser")
@@ -81,19 +99,19 @@ def main():
     state = Path(os.environ["STATE_DIRECTORY"])
     if state != Path("/var/lib/relay-synthetic"):
         raise RuntimeError("wrong service state path")
-    fd = private_state_fd(state, Path("/var/lib/private/relay-synthetic"))
+    state_fd = private_state_fd(state, Path("/var/lib/private/relay-synthetic"))
+    os.close(state_fd)
+    runtime = Path(os.environ["RUNTIME_DIRECTORY"])
+    if runtime != Path("/run/relay-synthetic") or runtime.is_symlink():
+        raise RuntimeError("wrong boot-local marker directory")
+    fd = private_state_fd(runtime, None)
     try:
         chosen = select(ROOT)
         if sys.argv[1:] == ["preflight"]:
             return
         if sys.argv[1:] != ["intake"]:
             raise ValueError("unknown test mode")
-        # Never follow or overwrite an existing marker, even inside the fixture.
-        marker = os.open(
-            "intake", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd
-        )
-        with os.fdopen(marker, "w", encoding="ascii") as f:
-            f.write(chosen)
+        publish_intake(fd, chosen)
     finally:
         os.close(fd)
     while True:
