@@ -1154,6 +1154,13 @@ _PATTERN_CHECK_MAX_S = 5  # per-validation wall-clock cap on ALL pattern work, i
 # each member's compile size and match cost are verified facts, not estimates.
 _KNOWN_PATTERN_DIGESTS = frozenset(
     (
+    # gr_wf_actions_policy_create workflow_path:
+    # ^\.github/workflows/[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml$
+    # Reviewed Dec 2026: anchored, no groups and no alternation beyond the
+    # fixed ya?ml ending, one bounded character-class repeat after a literal
+    # prefix, so an input splits in exactly one way and the search is linear;
+    # matching inspects at most the 1024 characters the schema allows.
+    "eeec12a84a5935dc7fa2103b6389cff627beb28bc3395b59a35c14b48dacbcad",
     # Native origin fields: anchored single character-class bounded repeats,
     # no groups, alternation, nested or unbounded repeats. Matching inspects at
     # most 128 session characters or two letter characters before the end check.
