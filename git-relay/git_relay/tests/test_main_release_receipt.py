@@ -28,7 +28,6 @@ class ReleaseReceiptTest(unittest.TestCase):
             authenticatedRead=True,
         )
 
-
     def test_malformed_plan_is_refused(self):
         for plan in (None, [], {}):
             with self.subTest(plan=plan):

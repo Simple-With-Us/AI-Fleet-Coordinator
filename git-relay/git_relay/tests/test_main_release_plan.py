@@ -81,7 +81,6 @@ class MainReleasePlanTest(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "invalid-release-file"):
             self.plan()
 
-
     def test_inventory_digest_refuses_malformed_shapes(self):
         for value in (None, [], {}, {PATH: dict(row("a"), mode=True)}):
             with self.subTest(value=value):
