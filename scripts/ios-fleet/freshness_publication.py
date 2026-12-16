@@ -85,7 +85,7 @@ class Plan:
     sibling: str
 
 
-def prepare(commit, before, upstream_hashes, sources) -> Plan:
+def prepare(commit, before, upstream_hashes, sources, *, bind_runtime_receipt=False) -> Plan:
     """Pure transform. The caller must ground the commit and both pin sets."""
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise Refused("invalid source commit")
@@ -110,6 +110,17 @@ def prepare(commit, before, upstream_hashes, sources) -> Plan:
     if raw.count(old_import) != 1:
         raise Refused("unexpected entrypoint import shape")
     entry = raw.replace(old_import, f'from "./{sibling}";'.encode(), 1)
+    runtime_binding = {}
+    if bind_runtime_receipt:
+        anchor = b"      generatedAt: now.toISOString(),\n      mode: { shipBehind:"
+        if entry.count(anchor) != 1:
+            raise Refused("unexpected runtime receipt report shape")
+        release_id = sha(
+            encode({"source_commit": commit, "before": before, "upstream": upstream_hashes})
+        )
+        field = f'      publicationRevision: "{release_id}",\n'.encode()
+        entry = entry.replace(anchor, field + anchor, 1)
+        runtime_binding = {"publication_revision": release_id}
     record = encode(
         {
             "schema": 1,
@@ -119,6 +130,7 @@ def prepare(commit, before, upstream_hashes, sources) -> Plan:
             "entry_sha256": sha(entry),
             "adapter_sha256": sha(module),
             "sibling": sibling,
+            **runtime_binding,
         }
     )
     return Plan(record, entry, module, sibling)
@@ -204,7 +216,7 @@ def runtime_state(root, plan, record):
     return "candidate"
 
 
-def publication(root: Path, plan: Plan, atomic_write, action: str):
+def publication(root: Path, plan: Plan, atomic_write, action: str, *, validate_inputs=None):
     """Non-CLI source candidate. Actions are explicit, never a recovery retry loop.
 
     `recover` returns `not-applied` for a pre-switch interruption. It never
@@ -224,6 +236,8 @@ def publication(root: Path, plan: Plan, atomic_write, action: str):
         raise Refused("publication plan bytes changed")
     baseline = record["before"]
     with writer(root) as state:
+        if validate_inputs is not None:
+            validate_inputs()
         prepared = state_is(state, "intent.json", plan.record)
         rolled = state_is(state, "rollback-intent.json", plan.record)
         if rolled and not prepared:
@@ -250,6 +264,8 @@ def publication(root: Path, plan: Plan, atomic_write, action: str):
         if mode != 0o600 or sha(prior) != baseline[ENTRY][0]:
             raise Refused("backup does not match the recorded baseline")
         report = {"source_commit": record["source_commit"], "intent_sha256": sha(plan.record)}
+        if record.get("publication_revision"):
+            report["publication_revision"] = record["publication_revision"]
         if action == "publish":
             if rolled or (prepared and current != "candidate"):
                 raise Refused("interrupted or rolled-back promotion must be reviewed, not retried")
@@ -263,6 +279,8 @@ def publication(root: Path, plan: Plan, atomic_write, action: str):
                 write_durable(atomic_write, root / ENTRY, prior, baseline[ENTRY][1])
         elif rolled and current == "candidate":
             return report | {"state": "rollback-incomplete-review-required"}
+        if validate_inputs is not None:
+            validate_inputs()
         final = runtime_state(root, plan, record)
         if rolled and final == "baseline":
             report |= {"state": "verified-rollback", "entry_sha256": baseline[ENTRY][0]}

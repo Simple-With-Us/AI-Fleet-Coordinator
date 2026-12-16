@@ -82,3 +82,16 @@ expect = ["$HOME/.local/bin/simple-git", "$HOME/.local/share/simple-git/releases
 backup = ["$HOME/.local/bin/simple-git", "$HOME/.local/share/simple-git/previous-simple-git-target"]
 smoke = ["$HOME/.local/bin/simple-git", "--help"]
 stamp_file = "$HOME/.local/share/simple-git/.installed-commit"
+
+# Reviewable route only. A separate, exact owner-approved cutover must qualify
+# all writers and pin its independent before-record and activation evidence.
+[[unit]]
+id = "ios-testflight-freshness"
+enabled = false
+transaction = "installer-owned"
+watch = ["scripts/ios-fleet/ios_testflight_freshness.mjs", "scripts/ios-fleet/testflight_github_service.mjs",
+         "scripts/ios-fleet/install-testflight-freshness.sh", "scripts/ios-fleet/publish_freshness_revision.py",
+         "scripts/ios-fleet/freshness_publication.py", "scripts/ios-fleet/freshness_installer_wiring.py",
+         "scripts/fleet-cli-release.py", "deploy/mac/installs.toml"]
+installer = ["/bin/bash", "$REPO/scripts/ios-fleet/install-testflight-freshness.sh", "--publish-qualified"]
+smoke = ["/bin/bash", "$REPO/scripts/ios-fleet/install-testflight-freshness.sh", "--verify-qualified"]

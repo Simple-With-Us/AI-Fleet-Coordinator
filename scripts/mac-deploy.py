@@ -136,6 +136,30 @@ def load_manifest(repo: Path) -> list[dict]:
         if not uid or uid in seen:
             raise Failed(f"manifest: missing or duplicate unit id {uid!r}")
         seen.add(uid)
+        if type(unit.get("enabled", True)) is not bool:
+            raise Failed(f"manifest: invalid enabled for {uid}")
+        if uid == "ios-testflight-freshness" or "transaction" in unit:
+            if (
+                uid != "ios-testflight-freshness"
+                or unit.get("transaction") != "installer-owned"
+                or any(
+                    k in unit
+                    for k in ("files", "backup", "snapshot", "stamp_file", "prepare", "env", "cwd")
+                )
+                or unit.get("installer")
+                != [
+                    "/bin/bash",
+                    "$REPO/scripts/ios-fleet/install-testflight-freshness.sh",
+                    "--publish-qualified",
+                ]
+                or unit.get("smoke")
+                != [
+                    "/bin/bash",
+                    "$REPO/scripts/ios-fleet/install-testflight-freshness.sh",
+                    "--verify-qualified",
+                ]
+            ):
+                raise Failed(f"manifest: unsafe installer-owned transaction for {uid}")
         if "installer" not in unit and "files" not in unit:
             raise Failed(f"manifest: unit {uid} has neither installer nor files")
         if not unit.get("smoke"):
@@ -331,8 +355,9 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
     started = time.monotonic()
     for unit in load_manifest(repo):
         uid = unit["id"]
-        if only and uid != only:
+        if (only and uid != only) or not unit.get("enabled", True):
             continue
+        installer_owned = unit.get("transaction") == "installer-owned"
         entry = state["units"].setdefault(uid, {})
         if not dry and entry.get("retry_after", 0) > time.time():
             continue  # a transient failure is pausing; the next tick after the pause retries
@@ -355,13 +380,16 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
             continue
         backup: Path | None = None
         try:
-            prepare_unit(unit, home, repo)
-            backup = make_backup(unit, home, repo)
+            if not installer_owned:
+                prepare_unit(unit, home, repo)
+                backup = make_backup(unit, home, repo)
             install_unit(unit, head, home, repo)
         except (Failed, OSError, shutil.Error) as exc:
             # A filesystem error (full disk, permissions) is a failed install like any other:
             # restore, remember the bad commit, and go on to the next unit.
-            if backup is None:
+            if installer_owned:
+                outcome = "no generic restore; inspect and recover the publisher's transaction"
+            elif backup is None:
                 outcome = "no backup was made, so nothing was changed"
             else:
                 try:
@@ -370,7 +398,7 @@ def _run_locked(home: Path, repo: Path, only: str | None, dry: bool) -> int:
                 except (OSError, ValueError) as rexc:
                     outcome = f"RESTORE FAILED ({type(rexc).__name__}); backup at {backup}"
             entry.update({"ok": False, "failed_at": int(time.time()), "error": str(exc)[:200]})
-            if isinstance(exc, (Retryable, OSError, shutil.Error)):
+            if not installer_owned and isinstance(exc, (Retryable, OSError, shutil.Error)):
                 # Transient: no bad commit, retry after a pause (the install is restored above).
                 entry["retry_after"] = int(time.time()) + RETRY_PAUSE_S
                 entry["retries"] = (

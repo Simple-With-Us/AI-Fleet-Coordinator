@@ -11,7 +11,7 @@ from contextlib import contextmanager
 import freshness_publication as publication
 
 
-def reviewed_plan(manifest: bytes, reviewed_digest: str, sources):
+def reviewed_plan(manifest: bytes, reviewed_digest: str, sources, *, bind_runtime_receipt=False):
     """Build from independently approved pins, never from an observed tree.
 
     The caller must obtain reviewed_digest independently from manifest and
@@ -29,7 +29,11 @@ def reviewed_plan(manifest: bytes, reviewed_digest: str, sources):
         if publication.encode(record) != manifest:
             raise ValueError("noncanonical record")
         return publication.prepare(
-            record["source_commit"], record["installed_baseline"], record["source_hashes"], sources
+            record["source_commit"],
+            record["installed_baseline"],
+            record["source_hashes"],
+            sources,
+            bind_runtime_receipt=bind_runtime_receipt,
         )
     except (TypeError, ValueError, AttributeError) as exc:
         raise publication.Refused("invalid qualification manifest") from exc
