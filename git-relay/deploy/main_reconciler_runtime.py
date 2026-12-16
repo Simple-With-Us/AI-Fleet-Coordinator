@@ -27,15 +27,25 @@ class CandidateStartFailed(Exception):
     """The one bounded candidate start did not produce a service receipt."""
 
 
-def _generation_digest(label, manifest):
+def generation_digest(label, manifest):
     return hashlib.sha256((label + ":" + manifest["sourceCommit"]).encode()).hexdigest()
+
+
+def _require_unit(adapter):
+    if getattr(adapter, "unit", None) != UNIT:
+        raise Refused("wrong-service-unit")
 
 
 def _require_dry_run(adapter):
     if getattr(adapter, "live_effects", None) is not False:
         raise Refused("live-runtime-adapter-not-reviewed")
-    if getattr(adapter, "unit", None) != UNIT:
-        raise Refused("wrong-service-unit")
+    _require_unit(adapter)
+
+
+def _require_live(adapter):
+    if getattr(adapter, "live_effects", None) is not True:
+        raise Refused("dry-run-adapter-cannot-run-live")
+    _require_unit(adapter)
 
 
 def run_steady_once(
@@ -68,9 +78,7 @@ def run_steady_once(
     return run_candidate_once(guard, transition["admission"], adapter)
 
 
-def run_candidate_once(guard, plan, adapter):
-    """Run one bounded stage/start/commit-or-restore transition in dry-run."""
-    _require_dry_run(adapter)
+def _execute_candidate_once(guard, plan, adapter):
     adapter.preflight(plan)
     ticket = adapter.stage_candidate(plan)
     try:
@@ -97,6 +105,18 @@ def run_candidate_once(guard, plan, adapter):
         "qualified": decision["qualified"],
         "trace": adapter.trace,
     }
+
+
+def run_candidate_once(guard, plan, adapter):
+    """Run one bounded transition against the dry-run host seam only."""
+    _require_dry_run(adapter)
+    return _execute_candidate_once(guard, plan, adapter)
+
+
+def run_live_candidate_once(guard, plan, adapter):
+    """Run one bounded transition through a separately reviewed live adapter."""
+    _require_live(adapter)
+    return _execute_candidate_once(guard, plan, adapter)
 
 
 class DryRunHostAdapter:
@@ -150,8 +170,8 @@ class DryRunHostAdapter:
         return {
             "sourceCommit": plan["sourceCommit"],
             "candidateInventorySha256": plan["candidateInventorySha256"],
-            "serviceGeneration": _generation_digest("candidate", self.candidate),
-            "previousGeneration": _generation_digest("baseline", self.baseline),
+            "serviceGeneration": generation_digest("candidate", self.candidate),
+            "previousGeneration": generation_digest("baseline", self.baseline),
             "outstandingWritesBefore": 0,
             "unverifiedWritesAfter": 0,
             "health": 200,
@@ -171,8 +191,8 @@ class DryRunHostAdapter:
         return {
             "baselineCommit": plan["baselineCommit"],
             "restoredInventorySha256": plan["beforeInventorySha256"],
-            "serviceGeneration": _generation_digest("restored-baseline", self.baseline),
-            "failedGeneration": _generation_digest("candidate", self.candidate),
+            "serviceGeneration": generation_digest("restored-baseline", self.baseline),
+            "failedGeneration": generation_digest("candidate", self.candidate),
             "unverifiedWritesAfter": 0,
             "health": 200,
             "authenticatedRead": True,

@@ -1,7 +1,8 @@
 # GitHub-main-driven Relay reconciler boundary
 
-Status: source-only design and pure planner. This directory must not install or
-activate anything by itself.
+Status: source-only design, planner, reviewed-main trigger, dry-run runtime
+and disarmed systemd adapter. This directory must not install or activate
+anything by itself.
 
 ## Verified existing routes
 
@@ -41,28 +42,39 @@ This change separates three pieces explicitly:
   commit or restore, and refuses any adapter that does not declare
   `live_effects = False` and `unit = "git-relay.service"`. Its tests qualify
   success, failed start/restore, no-op, pre-stop refusal, wrong-unit refusal
-  and live-adapter refusal offline. A production systemd adapter is still not
-  implemented or activated by this PR; it must be reviewed before the one-time
-  bootstrap.
+  and live-adapter refusal offline. The dry-run seam remains test-only.
+- `main_reconciler_trigger.py` is the reviewed-main trigger source. It fetches
+  only `origin/main`, requires the baseline to be an ancestor, requires exactly
+  one merged GitHub PR for the main commit, requires the reviewed head tree to
+  match the main tree, and requires exact-head `test`, `gitleaks` and Kody
+  success before binding the built inventory. Its tests use synthetic git and
+  GitHub readers; it performs no host mutation.
+- `main_reconciler_systemd.py` is the production systemd adapter source. It is
+  scoped to the existing `git-relay.service`, disarmed by default, uses an
+  injected command/probe surface, and is tested against a synthetic systemd
+  host for commit, failed-start restore, disarmed no-call and dry-run/live
+  separation. It is not installed or armed by this PR.
 
 ## Smallest coherent plan
 
 1. Land the exact-head reviewed generation guard (#3082 or its successor).
-2. Land the source-only reconciler, scoped dry-run runtime and fake-host tests
-   in a separate PR. The reconciler remains inert until the bootstrap below
-   installs its unit.
+2. Land the source-only reconciler, reviewed-main trigger, scoped dry-run
+   runtime, disarmed systemd adapter and synthetic-host tests in a separate PR.
+   The reconciler remains inert until the bootstrap below installs its unit.
 3. Run one separately authorized, finite direct-host bootstrap transaction.
    This step is not authorized by the GitHub-only goal and is the only direct
    host change in the plan.
 
 ### Supported trigger
 
-The smallest trigger is a reviewed root-owned `git-relay-main-reconciler.timer`
-running a oneshot `git-relay-main-reconciler.service` every five minutes. It
+The smallest trigger is the reviewed `GitMainSource`/`GitHubChecksApproval`
+path in `main_reconciler_trigger.py`, run by a root-owned
+`git-relay-main-reconciler.timer` every five minutes after bootstrap. It
 fetches only AFC `origin/main`; no caller, webhook payload or request selects
-the release. A narrowly forced GitHub push signal can be added later, but it is
-not required for the smallest route and would need its own reviewed credential
-or forced-command scope.
+the release. The timer unit itself remains uninstalled in this PR. A narrowly
+forced GitHub push signal can be added later, but it is not required for the
+smallest route and would need its own reviewed credential or forced-command
+scope.
 
 ### Approved-main verification
 
@@ -80,6 +92,17 @@ For each candidate run the reconciler must:
    reviewed-release evidence. A mutable checkout, unbound commit, failed or
    neutral check, non-ancestor baseline, mixed live inventory or unavailable
    review evidence refuses before any stop.
+
+### Remaining one-time bootstrap work
+
+After #3082 and this PR land and #3085 is rebased/requalified on then-current
+main, the remaining enabling step is a separately reviewed bootstrap installer
+that composes these reviewed pieces for the host: stage the exact baseline and
+candidate generations, install the guard drop-in, install the reconciler
+unit/timer disabled, run the synthetic-host rehearsal against the exact staged
+inventory, then request owner authorization for the single armed run. That
+armed run enables the timer only after the same-service candidate receipt or
+restored-baseline receipt is proven.
 
 ### Same-service bootstrap
 
