@@ -132,12 +132,20 @@ class MainReconcilerTest(unittest.TestCase):
             decide_candidate(plan, proof)
 
     def test_transition_dispatches_and_refuses_unknown_phase(self):
-        self.assertEqual(transition(STEADY, self.baseline, self.candidate, self.observed,
-                                    fetched_main=MAIN,
-                                    baseline_is_ancestor=True,
-                                    baseline_expected_paths=EXPECTED,
-                                    candidate_expected_paths=EXPECTED,
-                                    reviewed_release=self.review)["action"], "stage-candidate")
+        self.assertEqual(
+            transition(
+                STEADY,
+                self.baseline,
+                self.candidate,
+                self.observed,
+                fetched_main=MAIN,
+                baseline_is_ancestor=True,
+                baseline_expected_paths=EXPECTED,
+                candidate_expected_paths=EXPECTED,
+                reviewed_release=self.review,
+            )["action"],
+            "stage-candidate",
+        )
         with self.assertRaisesRegex(Refused, "invalid-reconcile-phase"):
             transition("polling", None)
 
