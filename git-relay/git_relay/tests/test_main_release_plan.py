@@ -65,7 +65,6 @@ class MainReleasePlanTest(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "installed-baseline-not-exact"):
             self.plan()
 
-
     def test_clean_added_module_inventory_transition(self):
         added = "git-relay/git_relay/collaborator_custody.py"
         self.new["files"][added] = row("f")
