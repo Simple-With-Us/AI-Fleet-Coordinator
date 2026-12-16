@@ -1,7 +1,6 @@
 import copy
 import hashlib
 import json
-import os
 import stat
 import subprocess
 import sys
@@ -105,7 +104,10 @@ class BootstrapWriterTest(unittest.TestCase):
     def run_writer(self, fake):
         return self.writer(fake).run(
             files=self.files,
-            generation_sources={BASELINE: self.sources / BASELINE, CANDIDATE: self.sources / CANDIDATE},
+            generation_sources={
+                BASELINE: self.sources / BASELINE,
+                CANDIDATE: self.sources / CANDIDATE,
+            },
             guard_initialization=self.guard_initialization(),
         )
 
@@ -114,16 +116,30 @@ class BootstrapWriterTest(unittest.TestCase):
         receipt = self.run_writer(fake)
         self.assertEqual(receipt["unit"], "git-relay.service")
         self.assertEqual(receipt["files"], (DROP_IN_PATH, SERVICE_PATH, TIMER_PATH))
-        self.assertEqual((self.root / DROP_IN_PATH.lstrip("/")).read_bytes(), b"[Service]\nExecStart=/guard\n")
-        self.assertEqual((self.root / SERVICE_PATH.lstrip("/")).read_bytes(), b"[Service]\nType=oneshot\n")
-        self.assertEqual((self.root / TIMER_PATH.lstrip("/")).read_bytes(), b"[Timer]\nOnUnitActiveSec=5min\n")
-        self.assertEqual(json.loads((self.root / "var/lib/git-relay/generation/state/selector").read_text()), BASELINE)
-        self.assertEqual(json.loads((self.root / "var/lib/git-relay/generation/state/journal").read_text()), "initial")
+        self.assertEqual(
+            (self.root / DROP_IN_PATH.lstrip("/")).read_bytes(), b"[Service]\nExecStart=/guard\n"
+        )
+        self.assertEqual(
+            (self.root / SERVICE_PATH.lstrip("/")).read_bytes(), b"[Service]\nType=oneshot\n"
+        )
+        self.assertEqual(
+            (self.root / TIMER_PATH.lstrip("/")).read_bytes(), b"[Timer]\nOnUnitActiveSec=5min\n"
+        )
+        self.assertEqual(
+            json.loads((self.root / "var/lib/git-relay/generation/state/selector").read_text()),
+            BASELINE,
+        )
+        self.assertEqual(
+            json.loads((self.root / "var/lib/git-relay/generation/state/journal").read_text()),
+            "initial",
+        )
         self.assertEqual(
             [call[0] for call in fake.calls],
             ["systemctl", "systemd-analyze", "systemctl"],
         )
-        self.assertFalse(list((self.root / "var/lib/git-relay/generation/generations").glob("*.previous")))
+        self.assertFalse(
+            list((self.root / "var/lib/git-relay/generation/generations").glob("*.previous"))
+        )
         self.assertIn('"unit":"git-relay.service"', receipt_json(receipt))
 
     def test_failed_validation_restores_files_generations_and_guard_state(self):
@@ -138,7 +154,9 @@ class BootstrapWriterTest(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(old_dropin.stat().st_mode), 0o640)
         self.assertFalse((self.root / TIMER_PATH.lstrip("/")).exists())
         self.assertEqual((old_baseline / SERVER).read_text(), "# old live baseline\n")
-        self.assertFalse((self.root / "var/lib/git-relay/generation/generations/candidate").exists())
+        self.assertFalse(
+            (self.root / "var/lib/git-relay/generation/generations/candidate").exists()
+        )
         self.assertFalse((self.root / "var/lib/git-relay/generation/state").exists())
 
     def test_manifest_shape_or_hash_refuses_before_commands_or_writes(self):

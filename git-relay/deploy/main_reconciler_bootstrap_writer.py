@@ -259,13 +259,20 @@ class BootstrapWriter:
         reloaded = False
         try:
             self.guard.initialize(**guard_initialization)
-            self.trace.append(("initialize-guard", guard_initialization["candidate"]["sourceCommit"]))
+            self.trace.append(
+                ("initialize-guard", guard_initialization["candidate"]["sourceCommit"])
+            )
             for label in (BASELINE, CANDIDATE):
                 staged.append(self._stage_generation(label, generation_sources[label]))
             self.guard.verify_generation(BASELINE)
             self.guard.verify_generation(CANDIDATE)
             backups = self._write_files(files)
-            self._run("systemd-analyze", "verify", str(self._path(SERVICE_PATH)), str(self._path(TIMER_PATH)))
+            self._run(
+                "systemd-analyze",
+                "verify",
+                str(self._path(SERVICE_PATH)),
+                str(self._path(TIMER_PATH)),
+            )
             self.trace.append(("verify-units", SERVICE_PATH, TIMER_PATH))
             self._run("systemctl", "daemon-reload")
             reloaded = True
