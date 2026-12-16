@@ -188,7 +188,11 @@ class HostGenerationGuardTest(unittest.TestCase):
             "--root=/var/lib/git-relay/generation\n",
         )
         self.assertNotIn("/opt/git-relay/git-relay", text)
-        for bad in ({'root': 'relative'}, {'root': '/var/lib/git relay'}, {'guard_path': '/opt/git relay/guard.py'}):
+        for bad in (
+            {"root": "relative"},
+            {"root": "/var/lib/git relay"},
+            {"guard_path": "/opt/git relay/guard.py"},
+        ):
             with self.subTest(bad=bad):
                 with self.assertRaisesRegex(Refused, "invalid-drop-in-path"):
                     render_drop_in(**bad)
