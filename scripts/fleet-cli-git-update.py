@@ -307,11 +307,12 @@ def require_clean(repo: Path) -> None:
         raise Failed("checkout_has_tracked_changes")
 
 
-def restore_current(base: Path, state: dict, result: dict) -> None:
+def restore_current(base: Path) -> bool:
     """Reconnect wrappers only to a validated checkout after setup retired the old receiver."""
     if not current_missing(base):
-        return
+        return False
     repo = base / "repo"
+    state = load_state(base / "git-state.json")
     good = state.get("commit")
     if not good or good == state.get("bad") or git(repo, "rev-parse", "HEAD") != good:
         raise Failed("unvalidated_checkout")
@@ -323,7 +324,8 @@ def restore_current(base: Path, state: dict, result: dict) -> None:
         raise Failed("unexpected_current") from None
     except OSError:
         raise Failed("current_restore_failed") from None
-    result["current_restored"] = True
+    log(f"RESTORED  current to the validated {good[:7]}")
+    return True
 
 
 def move_to(repo: Path, target: str, state: dict, state_path: Path) -> dict:
@@ -588,21 +590,36 @@ def update(home: Path) -> dict:
         if current_missing(p["base"]) and not state.get("commit"):
             raise Failed("not_set_up")
         require_clean(p["repo"])
-        git(p["repo"], "fetch", "-q", "origin", "main")
-        target = git(p["repo"], "rev-parse", "origin/main")
-        restore_validated(p["repo"], state)
-        if target == state.get("bad"):
-            state["checked_at"] = int(time.time())
-            save_state(p["state"], state)
-            result = {
-                "status": "skipped_bad",
-                "commit": git(p["repo"], "rev-parse", "HEAD"),
-                "bad": target,
-            }
-        else:
-            result = move_to(p["repo"], target, state, p["state"])
-        restore_current(p["base"], state, result)
+        try:
+            git(p["repo"], "fetch", "-q", "origin", "main")
+            target = git(p["repo"], "rev-parse", "origin/main")
+            restore_validated(p["repo"], state)
+            if target == state.get("bad"):
+                state["checked_at"] = int(time.time())
+                save_state(p["state"], state)
+                result = {
+                    "status": "skipped_bad",
+                    "commit": git(p["repo"], "rev-parse", "HEAD"),
+                    "bad": target,
+                }
+            else:
+                result = move_to(p["repo"], target, state, p["state"])
+        except Failed:
+            # A fetch or checkout refusal can leave the validated version usable.
+            # Keep the original update error even if recovery also fails.
+            try:
+                restore_current(p["base"])
+            except Failed as exc:
+                log(f"CURRENT NOT RESTORED  {exc}")
+            raise
+        if restore_current(p["base"]):
+            result["current_restored"] = True
         if result["status"] == "skipped_bad":
+            # Do not reapply a rolled-back instruction block while repairing wrappers.
+            if result["commit"] == state.get("commit") and result["commit"] != target:
+                written = write_new_wrappers(home, p["repo"])
+                if written:
+                    result["wrappers_written"] = written
             return result
         return wrappers(home, p["repo"], result)
 

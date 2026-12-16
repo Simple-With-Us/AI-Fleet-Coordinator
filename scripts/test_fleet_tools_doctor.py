@@ -2212,15 +2212,25 @@ class ServerTests(HomeCase):
         row = self.runtime(self.timer(active="inactive"))
         self.assertEqual(row["status"], "FAIL")
         (self.fleet_cli / "git-state.json").write_text(
-            json.dumps({"bad": TIP, "bad_reason": "smoke"})
+            json.dumps({"bad": TIP, "bad_reason": "private test output"})
         )
         row = self.runtime(self.timer(minutes=10))
         self.assertEqual(row["status"], "FAIL")
         self.assertIn("smoke test", row["reason"])
+        self.assertNotIn("private test output", row["detail"])
 
     def test_main_tip_requires_a_matching_validation_receipt(self):
         state_path = self.fleet_cli / "git-state.json"
-        for state in (None, "{", "[1]", "{}", json.dumps({"commit": OLD}), '{"commit": []}'):
+        for state in (
+            None,
+            "{",
+            "[1]",
+            "{}",
+            json.dumps({"commit": OLD}),
+            json.dumps({"commit": []}),
+            json.dumps({"commit": TIP, "previous": "invalid"}),
+            json.dumps({"commit": TIP, "bad": []}),
+        ):
             with self.subTest(state=state):
                 if state is not None:
                     state_path.write_text(state)
@@ -2228,9 +2238,36 @@ class ServerTests(HomeCase):
                 self.assertEqual((row["state"], row["status"]), ("stale", "FAIL"))
                 self.assertIn("validation receipt", row["reason"])
 
-        state_path.write_text(json.dumps({"commit": TIP, "bad": OLD}))
+        state_path.write_text(json.dumps({"commit": TIP, "previous": "b" * 64, "bad": OLD}))
         row = self.runtime(self.timer(), head=TIP)
         self.assertEqual((row["state"], row["status"]), ("current", "OK"))
+
+    def test_validation_receipt_must_be_a_regular_file_owned_by_the_updater_user(self):
+        state_path = self.fleet_cli / "git-state.json"
+        valid = self.fleet_cli / "valid.json"
+        valid.write_text(json.dumps({"commit": TIP}))
+
+        state_path.symlink_to(valid)
+        row = self.runtime(self.timer(), head=TIP)
+        self.assertEqual((row["state"], row["status"]), ("stale", "FAIL"))
+        state_path.unlink()
+
+        os.mkfifo(state_path)
+        row = self.runtime(self.timer(), head=TIP)
+        self.assertEqual((row["state"], row["status"]), ("stale", "FAIL"))
+        state_path.unlink()
+
+        valid.rename(state_path)
+        with mock.patch.object(doctor.os, "getuid", return_value=state_path.stat().st_uid + 1):
+            row = self.runtime(self.timer(), head=TIP)
+        self.assertEqual((row["state"], row["status"]), ("stale", "FAIL"))
+
+    def test_validation_receipt_read_is_bounded(self):
+        state_path = self.fleet_cli / "git-state.json"
+        state_path.write_text(json.dumps({"commit": TIP}) + " " * (2 * 1024 * 1024))
+        row = self.runtime(self.timer(), head=TIP)
+        self.assertEqual((row["state"], row["status"]), ("stale", "FAIL"))
+        self.assertIn("validation receipt", row["reason"])
 
     def test_main_tip_marked_bad_is_stale_even_with_a_matching_receipt(self):
         (self.fleet_cli / "git-state.json").write_text(json.dumps({"commit": TIP, "bad": TIP}))
@@ -2256,6 +2293,31 @@ class ServerTests(HomeCase):
         (self.fleet_cli / "current").symlink_to(self.fleet_cli / "old")
         row = self.runtime(self.timer())
         self.assertEqual((row["state"], row["status"]), ("stale", "FAIL"))
+
+    def test_current_must_use_the_updater_pointer_format(self):
+        (self.fleet_cli / "git-state.json").write_text(json.dumps({"commit": TIP}))
+        (self.fleet_cli / "alias").symlink_to("repo")
+        current = self.fleet_cli / "current"
+        for target, expected in (
+            ("alias", ("stale", "FAIL")),
+            ("./repo", ("stale", "FAIL")),
+            ("repo", ("current", "OK")),
+            (str(self.fleet_cli / "repo"), ("current", "OK")),
+        ):
+            with self.subTest(target=target):
+                current.unlink()
+                current.symlink_to(target)
+                row = self.runtime(self.timer(), head=TIP)
+                self.assertEqual((row["state"], row["status"]), expected)
+
+    def test_runtime_checkout_must_not_be_a_symlink(self):
+        (self.fleet_cli / "git-state.json").write_text(json.dumps({"commit": TIP}))
+        checkout = self.fleet_cli / "repo"
+        checkout.rename(self.fleet_cli / "elsewhere")
+        checkout.symlink_to("elsewhere")
+        row = self.runtime(self.timer(), head=TIP)
+        self.assertEqual((row["state"], row["status"]), ("stale", "FAIL"))
+        self.assertIn("checkout is a symlink", row["reason"])
 
     def test_timer_rows(self):
         for answer, want in (

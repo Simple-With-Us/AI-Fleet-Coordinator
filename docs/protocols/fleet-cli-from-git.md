@@ -19,7 +19,7 @@ The workflow runs only when the repository variable `FLEET_CLI_SIGNAL_ENABLED` i
 
 ### Automatic Recovery And Verification
 
-The wrappers run through `current`.  If that link is missing after setup, the next successful fetch lets the updater reconnect it even when main has not moved.  Recovery requires the old receiver’s pause file, a prior validation record and a clean tracked checkout.  A failed or previously skipped candidate keeps the last validated commit connected.  The update reports `current_restored: true` only when it creates the link.  It preserves local edits and refuses an unexpected destination, including a dangling link.
+The wrappers run through `current`.  If that link is missing after setup, the next update can reconnect it even when main has not moved.  Recovery requires the old receiver’s pause file, a prior validation record and a clean tracked checkout.  A failed or previously skipped candidate keeps the last validated commit connected.  Even if a fetch or checkout fails, the updater reconnects a still-validated checkout and reports the original error.  A completed update reports `current_restored: true` only when it creates the link.  It preserves local edits and refuses an unexpected destination, including a dangling link.
 
 The server doctor checks that the link resolves to the checkout, its tracked files are clean, and the updater’s validated commit matches both the active checkout and the main revision read from GitHub.  A checkout interrupted before its smoke test completed cannot pass just because its commit matches main.
 

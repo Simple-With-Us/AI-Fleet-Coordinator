@@ -315,7 +315,8 @@ class GitUpdateTests(unittest.TestCase):
         probe = [sys.executable, "-I", str(wrapper), "--version"]
         for expected in ("unchanged", "updated"):
             current.unlink()
-            self.assertNotEqual(subprocess.run(probe, capture_output=True).returncode, 0)
+            failed = subprocess.run(probe, capture_output=True, check=False)
+            self.assertNotEqual(failed.returncode, 0)
             if expected == "updated":
                 self.commit()
             result = U.update(self.home)
@@ -332,10 +333,39 @@ class GitUpdateTests(unittest.TestCase):
         for expected in ("smoke_failed", "skipped_bad"):
             current = self.base() / "current"
             current.unlink()
+            wrapper = self.home / ".local/bin/recall"
+            wrapper.unlink()
             result = U.update(self.home)
             self.assertEqual((result["status"], result["bad"]), (expected, bad))
             self.assertTrue(result["current_restored"])
+            self.assertTrue(wrapper.is_file())
             self.assertEqual(run(current, "rev-parse", "HEAD"), good)
+
+    def test_refused_checkout_preserves_local_work_and_reconnects_previous_commit(self) -> None:
+        good = U.setup(self.home)["commit"]
+        current = self.base() / "current"
+        current.unlink()
+        local = self.base() / "repo/new-tool"
+        local.write_text("local")
+        (self.work / "new-tool").write_text("upstream")
+        self.commit()
+        with self.assertRaisesRegex(U.Failed, "git_failed_checkout"):
+            U.update(self.home)
+        self.assertEqual(local.read_text(), "local")
+        self.assertEqual(run(current, "rev-parse", "HEAD"), good)
+
+    def test_interrupted_checkout_cannot_be_reconnected_without_validation(self) -> None:
+        U.setup(self.home)
+        current = self.base() / "current"
+        current.unlink()
+        self.commit()
+        with (
+            mock.patch.object(U, "smoke", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            U.update(self.home)
+        self.assertFalse(os.path.lexists(current))
+        self.assertTrue(U.update(self.home)["current_restored"])
 
     def test_unexpected_current_is_preserved_before_advancing_the_checkout(self) -> None:
         good = U.setup(self.home)["commit"]
@@ -362,9 +392,11 @@ class GitUpdateTests(unittest.TestCase):
             path.write_text("keep")
             os.symlink(target, path)
 
-        with mock.patch.object(Path, "symlink_to", claim_destination):
-            with self.assertRaisesRegex(U.Failed, "unexpected_current"):
-                U.update(self.home)
+        with (
+            mock.patch.object(Path, "symlink_to", claim_destination),
+            self.assertRaisesRegex(U.Failed, "unexpected_current"),
+        ):
+            U.update(self.home)
         self.assertEqual(current.read_text(), "keep")
 
     def test_dirty_checkout_is_not_reconnected_even_on_unchanged_main(self) -> None:
