@@ -33,7 +33,9 @@ class RuntimeInventory(unittest.TestCase):
             if imports - modules:
                 missing[name] = sorted(imports - modules)
         self.assertEqual(missing, {}, "runtime inventory omits imported relay modules")
-        self.assertTrue({"pr_owners", "service_read"} <= modules)
+        package_modules = {p.stem for p in (relay / "git_relay").glob("*.py")}
+        self.assertEqual(modules, package_modules, "runtime inventory must classify every package module")
+        self.assertTrue({"pr_owners", "service_read", "collaborator_custody"} <= modules)
 
 
 if __name__ == "__main__":
