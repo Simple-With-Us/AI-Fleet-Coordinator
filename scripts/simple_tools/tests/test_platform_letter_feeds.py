@@ -383,13 +383,45 @@ class UnletteredListingTests(unittest.TestCase):
             ("z-child", "??: Child", "subagent_child", None, None, ms(3600)),
             ("z-archived", "??: Put Away", "interactive", ms(100), None, ms(3600)),
             ("z-deleted", "??: Deleted", "interactive", None, ms(100), ms(3600)),
-            ("z-lettered", "AA: Fine", "interactive", None, None, ms(3600)),
+            # An older prefix without the host code is a candidate too, and a whole-form title is not (AFC-1009).
+            ("z-older-form", "AA: Fine", "interactive", None, None, ms(3600)),
+            ("z-whole-form", "AA.1.M: Fine", "interactive", None, None, ms(3600)),
         ]
         rows.append(("../escape", "??: Odd", "interactive", None, None, ms(3600)))
         conn.executemany("INSERT INTO session VALUES (?, ?, ?, ?, ?, ?)", rows)
         conn.commit()
         conn.close()
-        self.assertEqual(ZC.zcode_unlettered_sessions(self.where), ["z-old-enough"])
+        self.assertEqual(ZC.zcode_unlettered_sessions(self.where), ["z-old-enough", "z-older-form"])
+
+    def test_zcode_backfill_reaches_past_the_window(self) -> None:
+        """The backfill listing (AFC-1009) has no far edge:  chats from before the hooks were installed, and
+        older prefix forms, are candidates however old, newest first;  the windowed listing still stops at
+        its window."""
+        path = os.path.join(self.home, ZC.STORE_SUBPATH)
+        os.makedirs(os.path.dirname(path))
+        conn = sqlite3.connect(path)
+        conn.execute(
+            "CREATE TABLE session (id text primary key, title text, task_type text, time_archived integer, "
+            "time_deleted integer, time_created integer)"
+        )
+
+        def ms(seconds: float) -> int:
+            return int(_ago(seconds) * 1000)
+
+        rows = [
+            ("z-old-window", "??: Inside", "interactive", None, None, ms(3600)),
+            ("z-prehistoric", "codecaps is having issues with the logos", "interactive", None, None, ms(30 * 86400)),
+            ("z-ancient-form", "GF: Z Code lane setup", "interactive", None, None, ms(20 * 86400)),
+            ("z-ancient-whole", "AA.3.S: Socratic-Trade Roadmap", "interactive", None, None, ms(30 * 86400)),
+        ]
+        conn.executemany("INSERT INTO session VALUES (?, ?, ?, ?, ?, ?)", rows)
+        conn.commit()
+        conn.close()
+        self.assertEqual(ZC.zcode_unlettered_sessions(self.where), ["z-old-window"])
+        self.assertEqual(
+            ZC.zcode_backfill_sessions(self.where),
+            ["z-old-window", "z-ancient-form", "z-prehistoric"],
+        )
 
     def test_zcode_age_filter_precedes_result_cap(self) -> None:
         path = os.path.join(self.home, ZC.STORE_SUBPATH)

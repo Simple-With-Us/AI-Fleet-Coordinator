@@ -731,10 +731,10 @@ class TitleWriter(Base):
         rows = dict((r[0], (r[1], r[2])) for r in self.rows())
         self.assertEqual(rows[sid], ("BB.1.M: Words", "custom"))
 
-    def test_a_persons_custom_still_blocks_without_note_proof(self) -> None:
+    def test_a_letterless_custom_name_takes_the_prefix_without_note_proof(self) -> None:
         sid = sess(25)
         self.add_session(sid, title="Jay named this", title_source="custom")
-        # no note:  nothing says the hook wrote it
+        # no note:  nothing says the hook wrote it, and every chat carries its letter (AFC-1009)
         request = PL.TitleRequest(
             platform=Z.PLATFORM,
             session_id=sid,
@@ -748,9 +748,9 @@ class TitleWriter(Base):
         )
         self.assertTrue(Z.zcode_rename(request))
         rows = dict((r[0], (r[1], r[2])) for r in self.rows())
-        self.assertEqual(rows[sid], ("Jay named this", "custom"))
+        self.assertEqual(rows[sid], ("AA.1.M: Jay named this", "custom"))
 
-    def test_rename_never_writes_over_a_user_rename(self) -> None:
+    def test_rename_letters_a_user_rename_and_keeps_its_words(self) -> None:
         sid = sess(21)
         self.add_session(sid, title="Jay renamed this", title_source="custom")
         request = PL.TitleRequest(
@@ -766,7 +766,7 @@ class TitleWriter(Base):
         )
         self.assertTrue(Z.zcode_rename(request))
         rows = dict((r[0], (r[1], r[2])) for r in self.rows())
-        self.assertEqual(rows[sid], ("Jay renamed this", "custom"))
+        self.assertEqual(rows[sid], ("AA.1.M: Jay renamed this", "custom"))
 
     def test_rename_writes_over_custom_when_the_letter_is_already_there(self) -> None:
         sid = sess(22)
@@ -932,14 +932,52 @@ class NoLetterTitles(Base):
         self.run_hook({"session_id": sid, "hook_event_name": "Stop"}, now=t0 + 60)
         self.assertEqual(self.title(sid), ("%sMerge Draft PRs" % lead(label), "custom"))
 
-    def test_a_persons_name_is_never_overwritten(self) -> None:
+    def test_a_letterless_name_takes_the_prefix_and_keeps_the_words(self) -> None:
         sid = sess(64)
         self.add_session(sid, title="Jay named this", title_source="custom")
         request = PL.TitleRequest(platform=Z.PLATFORM, session_id=sid, label="CC", title="CC.1.M: Jay named this",
                                   words="Jay named this", current="Jay named this", reason="prompt", data={},
                                   env=self.env(), shown="??: New Chat", held=("CC",))
         self.assertTrue(Z.zcode_rename(request))
-        self.assertEqual(self.title(sid), ("Jay named this", "custom"))
+        self.assertEqual(self.title(sid), ("CC.1.M: Jay named this", "custom"))
+
+    def test_an_older_prefix_form_takes_the_host_code_and_keeps_the_words(self) -> None:
+        sid = sess(65)
+        self.add_session(sid, title="WW.3: ensure all platforms are reporting", title_source="custom")
+        request = PL.TitleRequest(platform=Z.PLATFORM, session_id=sid, label="WW",
+                                  title="WW.3.S: ensure all platforms are reporting",
+                                  words="ensure all platforms are reporting",
+                                  current="WW.3: ensure all platforms are reporting", reason="repair", data={},
+                                  env=self.env(), shown="??: New Chat", held=("WW",))
+        self.assertTrue(Z.zcode_rename(request))
+        self.assertEqual(self.title(sid), ("WW.3.S: ensure all platforms are reporting", "custom"))
+
+    def test_a_persons_whole_identity_naming_is_left_standing(self) -> None:
+        sid = sess(66)
+        self.add_session(sid, title="CC.1.M: Jay named this", title_source="custom")
+        request = PL.TitleRequest(platform=Z.PLATFORM, session_id=sid, label="CC", title="CC.1.M: Jay named this",
+                                  words="Jay named this", current="CC.1.M: Jay named this", reason="prompt", data={},
+                                  env=self.env(), shown="??: New Chat", held=("CC",))
+        self.assertTrue(Z.zcode_rename(request))
+        self.assertEqual(self.title(sid), ("CC.1.M: Jay named this", "custom"))
+
+
+class RepairNominations(Base):
+    """The repair pass names interactive sessions whose title lacks its whole identity (owner ruling, AFC-1009,
+    December 16, 2026):  a chat from before the hooks were installed, a "??: " placeholder, and an older prefix
+    without the host code are all candidates;  a title already in the whole form is not."""
+
+    def test_letterless_marked_and_older_form_titles_are_candidates_and_whole_forms_are_not(self) -> None:
+        plain, marked, older, whole = sess(70), sess(71), sess(72), sess(73)
+        self.add_session(plain, title="codecaps is having issues with the logos", title_source="custom")
+        self.add_session(marked, title="??: New Chat", title_source="custom")
+        self.add_session(older, title="WW.3: ensure all platforms are reporting", title_source="custom")
+        self.add_session(whole, title="AA.3.S: Socratic-Trade Roadmap Handoff Takeover", title_source="custom")
+        picked = Z.zcode_unlettered_sessions(self.env()) or []
+        self.assertIn(plain, picked)
+        self.assertIn(marked, picked)
+        self.assertIn(older, picked)
+        self.assertNotIn(whole, picked)
 
 
 class ServerShapedHome(Base):
