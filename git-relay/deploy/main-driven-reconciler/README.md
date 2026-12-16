@@ -60,14 +60,22 @@ This change separates three pieces explicitly:
   maps the rehearsal receipt to the timer decision. Only a committed qualified
   receipt may enable the timer; restored-baseline and no-op receipts keep it
   disabled so a failed release cannot retry itself.
+- `main_reconciler_bootstrap_writer.py` is the constrained production writer
+  source. It accepts only the exact three-file manifest and two fixed
+  generation labels, initializes the guard metadata, verifies the existing
+  `git-relay.service`, stages both generations, writes only the fixed paths,
+  runs `systemd-analyze verify`, reloads systemd, and restores prior files,
+  generations and guard state on failure. Its tests run entirely against a
+  temporary synthetic root and fake commands; it is not installed or executed
+  against the host by this PR.
 
 ## Smallest coherent plan
 
 1. Land the exact-head reviewed generation guard (#3082 or its successor).
 2. Land the source-only reconciler, reviewed-main trigger, scoped dry-run
-   runtime, disarmed systemd adapter, bootstrap installer seam and
-   synthetic-host tests in a separate PR. The reconciler remains inert until
-   the bootstrap below installs its unit.
+   runtime, disarmed systemd adapter, bootstrap installer seam, constrained
+   production writer and synthetic-host tests in a separate PR. The reconciler
+   remains inert until the bootstrap below installs its unit.
 3. Run one separately authorized, finite direct-host bootstrap transaction.
    This step is not authorized by the GitHub-only goal and is the only direct
    host change in the plan.
@@ -103,21 +111,26 @@ For each candidate run the reconciler must:
 ### Remaining one-time bootstrap work
 
 After #3082 and this PR land and #3085 is rebased/requalified on then-current
-main, the remaining code gap is the production file writer for the reviewed
-bootstrap installer seam. No existing host route is authorized for that writer:
+main, the remaining permission is concrete: one owner-authorized bounded root
+transaction on the existing Relay host, using the reviewed writer and adapter.
+It may write only the exact baseline/candidate generation trees and guard state
+under `/var/lib/git-relay/generation`, the three fixed systemd files
+(`/etc/systemd/system/git-relay.service.d/95-generation-guard.conf`,
+`/etc/systemd/system/git-relay-main-reconciler.service`, and
+`/etc/systemd/system/git-relay-main-reconciler.timer`), run `daemon-reload`,
+and start the existing `git-relay.service` once with commit-or-restore. It
+grants no general-purpose root route, changes no host access, and installs no
+credential, ingress, policy or unrelated unit.
+
+No existing host route is authorized for that transaction:
 `fleet-host-autodeploy` is unreviewed and not Relay-scoped, the Hetzner
 reconciler cannot reload/restart, and the old finite deploy runner is bound to
 its historical manifest. Staging files, installing disabled units and
-`daemon-reload` are production changes, not pre-approval steps.
-
-The owner decision must therefore cover one bounded bootstrap transaction:
-stage the exact baseline and candidate generations, write the guard drop-in and
-disabled reconciler unit/timer at the three fixed paths, reload systemd, run
-the same-service candidate start, and commit or restore with receipts. The
-synthetic rehearsal against the exact inventory remains offline before that
-decision. The armed transaction enables the timer only after a committed
-same-service candidate receipt. A restored-baseline receipt proves recovery
-only and leaves the timer disabled so it cannot retry the failed release.
+`daemon-reload` are production changes, not pre-approval steps. The synthetic
+rehearsal against the exact inventory remains offline before the owner decision.
+The armed transaction enables the timer only after a committed same-service
+candidate receipt. A restored-baseline receipt proves recovery only and leaves
+the timer disabled so it cannot retry the failed release.
 
 ### Same-service bootstrap
 
