@@ -163,9 +163,10 @@ def preload_guest(work):
         timeout=90,
     )
     root = work / "root.ext4"
-    if root.stat().st_size != length or b"ID=ubuntu" not in debugfs(
-        root, "cat /usr/lib/os-release"
-    ).splitlines():
+    if (
+        root.stat().st_size != length
+        or b"ID=ubuntu" not in debugfs(root, "cat /usr/lib/os-release").splitlines()
+    ):
         raise PreloadError("readback is not the synthetic Ubuntu root")
     install_fixture(root)
     invoke(
