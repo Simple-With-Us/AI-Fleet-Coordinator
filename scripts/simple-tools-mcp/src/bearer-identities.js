@@ -19,6 +19,9 @@ export const BEARER_ONLY_SEATS = Object.freeze({
 // Explicit BotFleet roles: BotFleet server/launch-identity.ts at
 // 79348fc2778a8ca31ce69c612c2f9822c21652ac, cross-checked against active
 // realm bot metadata on 2026-10-26. No wildcard or caller-supplied role.
+// These are BotFleet's own bots, distinct from the GB-* Grok Bot seats:  the
+// two families share only role names, and a BF identity's bearer record is
+// its own SeatGate, never a GB gate's.
 export const BF_BEARER_SEATS = Object.freeze({
   "BF-BUILDER": Object.freeze({ prefix: "BF_BUILDER", email: "bf-builder-bot@simplewithus.zulipchat.com" }),
   "BF-COMPILER": Object.freeze({ prefix: "BF_COMPILER", email: "bf-compiler-bot@simplewithus.zulipchat.com" }),
@@ -36,23 +39,6 @@ export const BF_BEARER_SEATS = Object.freeze({
 });
 export const ADDITIONAL_BEARER_SEATS = Object.freeze({ ...BEARER_ONLY_SEATS, ...BF_BEARER_SEATS });
 export const BEARER_SEATS = Object.freeze([...KNOWN_SEATS, ...Object.keys(ADDITIONAL_BEARER_SEATS)]);
-
-/**
- * The identity whose SeatGate holds `identity`'s bearer record.  The BF-* rows are the BotFleet
- * launch names of the Grok bots (BotFleet docs/launch-identity.md:  the twelve role seats), and a
- * bot's bearer is minted under its GB identity (src/gb-bearer.js refuses any other identity), so
- * a BF row's bearer record lives in the GB counterpart's gate, never in a BF gate.  BF-BUILDER
- * has no counterpart - Builder was renamed Engineer on 2026-10-28 and the BF-BUILDER identity is
- * retired - so it reads its own gate.  `gbIdentities` is the caller's GB list, passed in so this
- * module needs no import of the delegated-identities graph.
- */
-export function bearerRecordIdentity(identity, gbIdentities) {
-  if (typeof identity === "string" && identity.startsWith("BF-")) {
-    const counterpart = `GB-${identity.slice(3)}`;
-    if (Array.isArray(gbIdentities) && gbIdentities.includes(counterpart)) return counterpart;
-  }
-  return identity;
-}
 
 // Existing OAuth seats keep their deployed hosting/key/email checks. Additional
 // bearer-only seats use their own canonical Infisical records, never env keys or
