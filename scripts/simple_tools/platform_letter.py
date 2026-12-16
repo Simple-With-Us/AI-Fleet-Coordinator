@@ -2151,7 +2151,9 @@ def _label(note: Mapping[str, Any]) -> str:
 
 #: The prefix forms a title may carry, matched against its head:  the whole identity has a host code
 #: ("AA.4.S: ", AFC-974);  the older forms ("AA: ", "AA.4: ") and the "??" mark do not.
-PREFIX_HAS_HOST = re.compile(r"^[A-Z]{2}\.\d+\.(" + "|".join(sorted(HOST_CODES.values())) + r"): $")
+PREFIX_HAS_HOST = re.compile(
+    r"^[A-Z]{2}\.[1-9][0-9]*\.(" + "|".join(sorted(HOST_CODES.values())) + r"): $"
+)
 
 
 def prefix_has_host(prefix: str) -> bool:
@@ -2188,7 +2190,8 @@ def letter_lost(note: Mapping[str, Any], current: object) -> bool:
     # included ("AA.4.S: ", AFC-974) — an older form ("AA: ", "AA.4: ") is brought up by the restore,
     # on a chat nobody prompts again as much as on a live one (owner ruling AFC-1009, December 16, 2026).
     return not re.match(
-        r"^%s\.\d+\.(%s):( |$)" % (re.escape(label), "|".join(sorted(HOST_CODES.values()))), line
+        r"^%s\.[1-9][0-9]*\.(%s):( |$)" % (re.escape(label), "|".join(sorted(HOST_CODES.values()))),
+        line,
     )
 
 
