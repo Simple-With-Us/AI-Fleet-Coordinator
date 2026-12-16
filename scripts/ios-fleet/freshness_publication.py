@@ -133,7 +133,7 @@ def sync_directory(path):
 
 
 @contextmanager
-def writer(root: Path):
+def writer(root: Path, *, share_fd: bool = False):
     if (
         root.resolve(strict=True) != root
         or root.stat().st_uid != os.getuid()
@@ -166,7 +166,9 @@ def writer(root: Path):
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise Refused("other writer holds publication lock") from exc
-        yield state
+        # The fixture's legacy shell child can inherit this exact open
+        # description so the lock outlives a parent interrupted mid-copy.
+        yield (state, fd) if share_fd else state
     finally:
         os.close(fd)
 
