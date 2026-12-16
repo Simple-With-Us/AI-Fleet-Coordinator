@@ -38,7 +38,9 @@ jobs:
               -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
             xcrun simctl install "$udid" "$derived/Build/Products/$config-iphonesimulator/MusterIOS.app"
             xcrun simctl launch "$udid" services.jays.Muster.ios.ci
-            sleep 4
+            # Cold launch on hosted hardware may leave the launch screen visible.
+            sleep 20
+            xcrun simctl spawn "$udid" launchctl list | grep -F services.jays.Muster.ios.ci
             xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/muster-visual/$config.png"
             xcrun simctl uninstall "$udid" services.jays.Muster.ios.ci
           done
