@@ -103,12 +103,19 @@ For each candidate run the reconciler must:
 ### Remaining one-time bootstrap work
 
 After #3082 and this PR land and #3085 is rebased/requalified on then-current
-main, the remaining enabling step is the production file writer for the
-reviewed bootstrap installer seam: stage the exact baseline and candidate
-generations, write the guard drop-in and disabled reconciler unit/timer at the
-three fixed paths, reload systemd, run the synthetic rehearsal against the
-exact staged inventory, then request owner authorization for the single armed
-same-service run. That armed run enables the timer only after a committed
+main, the remaining code gap is the production file writer for the reviewed
+bootstrap installer seam. No existing host route is authorized for that writer:
+`fleet-host-autodeploy` is unreviewed and not Relay-scoped, the Hetzner
+reconciler cannot reload/restart, and the old finite deploy runner is bound to
+its historical manifest. Staging files, installing disabled units and
+`daemon-reload` are production changes, not pre-approval steps.
+
+The owner decision must therefore cover one bounded bootstrap transaction:
+stage the exact baseline and candidate generations, write the guard drop-in and
+disabled reconciler unit/timer at the three fixed paths, reload systemd, run
+the same-service candidate start, and commit or restore with receipts. The
+synthetic rehearsal against the exact inventory remains offline before that
+decision. The armed transaction enables the timer only after a committed
 same-service candidate receipt. A restored-baseline receipt proves recovery
 only and leaves the timer disabled so it cannot retry the failed release.
 
