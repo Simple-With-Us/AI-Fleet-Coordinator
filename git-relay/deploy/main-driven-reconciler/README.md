@@ -28,11 +28,29 @@ route. AFC #3081 is useful only as a design reference for atomic writes,
 durable intent, rollback and ordinary receipts; it is not systemd evidence and
 not activation authority.
 
+## Qualified offline boundary
+
+This change separates three pieces explicitly:
+
+- The timer trigger below is documentation only in this PR; no unit is
+  installed or enabled here.
+- `main_reconciler.py` is the pure planner. It has no network, filesystem or
+  systemd I/O.
+- `main_reconciler_runtime.py` is the scoped dry-run runtime. It drives the
+  guard through preflight, stage, one same-service stop/start, receipt binding,
+  commit or restore, and refuses any adapter that does not declare
+  `live_effects = False` and `unit = "git-relay.service"`. Its tests qualify
+  success, failed start/restore, no-op, pre-stop refusal, wrong-unit refusal
+  and live-adapter refusal offline. A production systemd adapter is still not
+  implemented or activated by this PR; it must be reviewed before the one-time
+  bootstrap.
+
 ## Smallest coherent plan
 
 1. Land the exact-head reviewed generation guard (#3082 or its successor).
-2. Land the source-only reconciler and fake-host tests in a separate PR. The
-   reconciler remains inert until the bootstrap below installs its unit.
+2. Land the source-only reconciler, scoped dry-run runtime and fake-host tests
+   in a separate PR. The reconciler remains inert until the bootstrap below
+   installs its unit.
 3. Run one separately authorized, finite direct-host bootstrap transaction.
    This step is not authorized by the GitHub-only goal and is the only direct
    host change in the plan.
