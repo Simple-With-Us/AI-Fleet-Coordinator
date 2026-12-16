@@ -139,10 +139,26 @@ def load_manifest(repo: Path) -> list[dict]:
         if type(unit.get("enabled", True)) is not bool:
             raise Failed(f"manifest: invalid enabled for {uid}")
         if uid == "ios-testflight-freshness" or "transaction" in unit:
-            if (uid != "ios-testflight-freshness" or unit.get("transaction") != "installer-owned"
-                    or any(k in unit for k in ("files", "backup", "snapshot", "stamp_file", "prepare", "env", "cwd"))
-                    or unit.get("installer") != ["/bin/bash", "$REPO/scripts/ios-fleet/install-testflight-freshness.sh", "--publish-qualified"]
-                    or unit.get("smoke") != ["/bin/bash", "$REPO/scripts/ios-fleet/install-testflight-freshness.sh", "--verify-qualified"]):
+            if (
+                uid != "ios-testflight-freshness"
+                or unit.get("transaction") != "installer-owned"
+                or any(
+                    k in unit
+                    for k in ("files", "backup", "snapshot", "stamp_file", "prepare", "env", "cwd")
+                )
+                or unit.get("installer")
+                != [
+                    "/bin/bash",
+                    "$REPO/scripts/ios-fleet/install-testflight-freshness.sh",
+                    "--publish-qualified",
+                ]
+                or unit.get("smoke")
+                != [
+                    "/bin/bash",
+                    "$REPO/scripts/ios-fleet/install-testflight-freshness.sh",
+                    "--verify-qualified",
+                ]
+            ):
                 raise Failed(f"manifest: unsafe installer-owned transaction for {uid}")
         if "installer" not in unit and "files" not in unit:
             raise Failed(f"manifest: unit {uid} has neither installer nor files")

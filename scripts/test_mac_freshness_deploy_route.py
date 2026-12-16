@@ -2,11 +2,11 @@
 
 import importlib.util
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
@@ -39,8 +39,10 @@ class FreshnessDeployRouteTest(unittest.TestCase):
         self.assertEqual(md.file_pairs(self.unit, self.home, REPO), [])
         self.assertEqual(md.backup_targets(self.unit, self.home, REPO), [])
         self.assertNotIn("stamp_file", self.unit)
-        with (mock.patch.object(md, "git", return_value="a" * 40),
-              mock.patch.object(md, "install_unit") as install):
+        with (
+            mock.patch.object(md, "git", return_value="a" * 40),
+            mock.patch.object(md, "install_unit") as install,
+        ):
             self.assertEqual(md._run_locked(self.home, REPO, unit_id, dry=True), 0)
             install.assert_not_called()
 
@@ -48,15 +50,17 @@ class FreshnessDeployRouteTest(unittest.TestCase):
         unit = dict(self.unit, enabled=True)
         starting = self.entry.read_bytes()
         state = {"units": {}}
-        with (mock.patch.object(md, "git", return_value="a" * 40),
-              mock.patch.object(md, "load_manifest", return_value=[unit]),
-              mock.patch.object(md, "load_state", return_value=state),
-              mock.patch.object(md, "save_state"),
-              mock.patch.object(md, "log") as log,
-              mock.patch.object(md, "prepare_unit") as prep,
-              mock.patch.object(md, "make_backup") as backup,
-              mock.patch.object(md, "restore_backup") as restore,
-              mock.patch.object(md, "install_unit", side_effect=md.Retryable("interrupted"))):
+        with (
+            mock.patch.object(md, "git", return_value="a" * 40),
+            mock.patch.object(md, "load_manifest", return_value=[unit]),
+            mock.patch.object(md, "load_state", return_value=state),
+            mock.patch.object(md, "save_state"),
+            mock.patch.object(md, "log") as log,
+            mock.patch.object(md, "prepare_unit") as prep,
+            mock.patch.object(md, "make_backup") as backup,
+            mock.patch.object(md, "restore_backup") as restore,
+            mock.patch.object(md, "install_unit", side_effect=md.Retryable("interrupted")),
+        ):
             self.assertEqual(md._run_locked(self.home, REPO, unit_id, dry=False), 1)
             prep.assert_not_called()
             backup.assert_not_called()
@@ -71,9 +75,13 @@ class FreshnessDeployRouteTest(unittest.TestCase):
         tmp = self.home / "deploy/mac"
         tmp.mkdir(parents=True)
         import hashlib
+
         before = hashlib.sha256(self.entry.read_bytes()).hexdigest()
-        for forbidden in ('backup = ["$HOME/apps/ios-fleet"]', 'stamp_file = "$HOME/apps/ios-fleet/.stamp"',
-                          'files = [{ src = "x", dst = "$HOME/apps/ios-fleet/ios_testflight_freshness.mjs" }]'):
+        for forbidden in (
+            'backup = ["$HOME/apps/ios-fleet"]',
+            'stamp_file = "$HOME/apps/ios-fleet/.stamp"',
+            'files = [{ src = "x", dst = "$HOME/apps/ios-fleet/ios_testflight_freshness.mjs" }]',
+        ):
             with self.subTest(forbidden=forbidden):
                 (tmp / "installs.toml").write_text(actual + "\n" + forbidden + "\n")
                 with self.assertRaisesRegex(md.Failed, "unsafe installer-owned transaction"):
@@ -82,8 +90,13 @@ class FreshnessDeployRouteTest(unittest.TestCase):
 
     def test_driver_refuses_before_touching_host_in_source_disabled_state(self):
         driver = REPO / "scripts/ios-fleet/publish_freshness_revision.py"
-        p = subprocess.run([sys.executable, "-I", "-B", str(driver), "publish"],
-                           capture_output=True, text=True, timeout=5, env={"HOME": str(self.home)})
+        p = subprocess.run(
+            [sys.executable, "-I", "-B", str(driver), "publish"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            env={"HOME": str(self.home)},
+        )
         self.assertEqual(p.returncode, 2)
         self.assertIn("disabled in source", p.stderr)
         self.assertFalse((self.home / ".fleet-deploy").exists())

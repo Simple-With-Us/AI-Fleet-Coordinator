@@ -115,7 +115,9 @@ def prepare(commit, before, upstream_hashes, sources, *, bind_runtime_receipt=Fa
         anchor = b"      generatedAt: now.toISOString(),\n      mode: { shipBehind:"
         if entry.count(anchor) != 1:
             raise Refused("unexpected runtime receipt report shape")
-        release_id = sha(encode({"source_commit": commit, "before": before, "upstream": upstream_hashes}))
+        release_id = sha(
+            encode({"source_commit": commit, "before": before, "upstream": upstream_hashes})
+        )
         field = f'      publicationRevision: "{release_id}",\n'.encode()
         entry = entry.replace(anchor, field + anchor, 1)
         runtime_binding = {"publication_revision": release_id}

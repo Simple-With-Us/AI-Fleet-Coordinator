@@ -29,7 +29,10 @@ def reviewed_plan(manifest: bytes, reviewed_digest: str, sources, *, bind_runtim
         if publication.encode(record) != manifest:
             raise ValueError("noncanonical record")
         return publication.prepare(
-            record["source_commit"], record["installed_baseline"], record["source_hashes"], sources,
+            record["source_commit"],
+            record["installed_baseline"],
+            record["source_hashes"],
+            sources,
             bind_runtime_receipt=bind_runtime_receipt,
         )
     except (TypeError, ValueError, AttributeError) as exc:
