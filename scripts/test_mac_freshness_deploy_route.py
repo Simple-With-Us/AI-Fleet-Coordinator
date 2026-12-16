@@ -1,4 +1,4 @@
-"""Offline checks for the disabled Mac-deploy freshness registration."""
+"""Offline checks for the Mac-deploy freshness registration."""
 
 import importlib.util
 import json
@@ -34,8 +34,8 @@ class FreshnessDeployRouteTest(unittest.TestCase):
         self.entry = self.home / "apps/ios-fleet" / pub.ENTRY
         self.entry.write_bytes(b"old entry remains the only live version")
 
-    def test_disabled_unit_has_no_generic_bytes_or_stamp(self):
-        self.assertFalse(self.unit["enabled"])
+    def test_enabled_unit_has_no_generic_bytes_or_stamp(self):
+        self.assertTrue(self.unit["enabled"])
         self.assertEqual(md.file_pairs(self.unit, self.home, REPO), [])
         self.assertEqual(md.backup_targets(self.unit, self.home, REPO), [])
         self.assertNotIn("stamp_file", self.unit)
@@ -88,7 +88,7 @@ class FreshnessDeployRouteTest(unittest.TestCase):
                     md.load_manifest(self.home)
         self.assertEqual(before, hashlib.sha256(self.entry.read_bytes()).hexdigest())
 
-    def test_driver_refuses_before_touching_host_in_source_disabled_state(self):
+    def test_driver_refuses_before_touching_host_outside_the_managed_lane(self):
         driver = REPO / "scripts/ios-fleet/publish_freshness_revision.py"
         p = subprocess.run(
             [sys.executable, "-I", "-B", str(driver), "publish"],
@@ -98,7 +98,7 @@ class FreshnessDeployRouteTest(unittest.TestCase):
             env={"HOME": str(self.home)},
         )
         self.assertEqual(p.returncode, 2)
-        self.assertIn("disabled in source", p.stderr)
+        self.assertRegex(p.stderr, "Darwin|managed Mac runtime lane")
         self.assertFalse((self.home / ".fleet-deploy").exists())
 
     def test_runtime_binding_embeds_only_into_installed_entrypoint(self):
