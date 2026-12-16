@@ -71,7 +71,7 @@ import { serveMcpConfig } from "./mcp-config.js";
 import { canaryBearerFromRequest, verifyCanaryBearer, serveCanaryMcp } from "./service-canary-mcp.js";
 import { consentPage, noConnectionPage, errorPage, adminPage, htmlResponse, sentences, withReferrerPolicy, gbBearerMintCompletedPage, gbBearerRevealPage, gbBearerMintRefusedPage } from "./pages.js";
 import { gbBearerFromRequest, sbtBearerFromRequest, parseGbBearer, parseSbtBearer, newGbBearer, newSeatBearer, sha256Hex, GB_BEARER_TTL_MS } from "./gb-bearer.js";
-import { BEARER_SEATS, ADDITIONAL_BEARER_SEATS, bearerRecordIdentity, resolveBearerSeatCredentials, seatCredentialRecordNames } from "./bearer-identities.js";
+import { BEARER_SEATS, ADDITIONAL_BEARER_SEATS, resolveBearerSeatCredentials, seatCredentialRecordNames } from "./bearer-identities.js";
 import { bearerStatusRows, adminBearerAction, diagnosticSummaryRows } from "./admin-api.js";
 import { seatToolStates, settle, isUnavailable, listenerNameFor } from "./seat-tools-status.js";
 import { serveGrBearerVerify } from "./gr-verify.js";
@@ -1454,7 +1454,6 @@ async function serveAdmin(request, env, config, oauth, email, scope = "owner") {
     await Promise.all(["/zulip", "/linear", "/tools"].map((p) => prefetchFolder(env, p))).catch(() => {});
     const rows = await bearerStatusRows({
       gateFor: (identity) => gate(env, identity),
-      bearerRecordFor: (identity) => bearerRecordIdentity(identity, GB_IDENTITIES),
       resolveCredentials: (identity) => resolveBearerSeatCredentials(env, config, identity),
       config,
     });
@@ -1627,12 +1626,11 @@ async function serveAdmin(request, env, config, oauth, email, scope = "owner") {
         let status = null;
         let mismatches = null;
         let mismatchesUnavailable = false;
-        // A BF role's bearer record lives in its GB counterpart's gate (bearerRecordIdentity);
-        // the credentials read below stays the identity's own.
-        const recordOf = bearerRecordIdentity(identity, GB_IDENTITIES);
-        const g = gate(env, recordOf);
+        // Every identity's bearer record is read from its own gate:  the BF-* BotFleet bots and
+        // the GB-* Grok Bot seats are separate bots that share only role names.
+        const g = gate(env, identity);
         try { status = await g.gbBearerStatus(); } catch { /* Shown as unknown. */ }
-        try { mismatches = (await g.gbBearerMismatches())[recordOf] ?? null; } catch { mismatchesUnavailable = true; }
+        try { mismatches = (await g.gbBearerMismatches())[identity] ?? null; } catch { mismatchesUnavailable = true; }
         let credentials = null;
         let credentialsUnavailable = false;
         try { credentials = await resolveBearerSeatCredentials(env, config, identity); }

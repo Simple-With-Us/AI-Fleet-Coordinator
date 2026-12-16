@@ -34,15 +34,14 @@ export function diagnosticSummaryRows(rows) {
   }));
 }
 
-/** deps: { gateFor(identity), resolveCredentials(identity), bearerRecordFor(identity), now }.  Each read fails on its own. */
+/** deps: { gateFor(identity), resolveCredentials(identity), now }.  Each read fails on its own. */
 export async function bearerStatusRows(deps) {
   const now = deps.now ?? Date.now();
   return Promise.all(BEARER_SEATS.map(async (identity) => {
-    // The bearer record (status, mismatches, pause) is read from the gate that holds it:  a BF
-    // role's record lives in its GB counterpart's gate (bearerRecordIdentity), and the row names
-    // that source in bearerRecordOf.  Credentials stay the identity's own resolution.
-    const recordOf = typeof deps.bearerRecordFor === "function" ? deps.bearerRecordFor(identity) : identity;
-    const g = deps.gateFor(recordOf);
+    // The bearer record (status, mismatches, pause) is read from the identity's own gate.
+    // The BF-* BotFleet bots and the GB-* Grok Bot seats are separate bots that share only
+    // role names, so no identity's status ever comes from another identity's gate.
+    const g = deps.gateFor(identity);
     const [status, mismatches, credentials, state] = await Promise.allSettled([
       g.gbBearerStatus(), g.gbBearerMismatches(), deps.resolveCredentials(identity),
       typeof g.getState === "function" ? g.getState() : Promise.resolve({}),
@@ -51,13 +50,12 @@ export async function bearerStatusRows(deps) {
     const row = {
       identity,
       kind: Object.hasOwn(ADDITIONAL_BEARER_SEATS, identity) ? "bearer_only" : "hosted",
-      bearerRecordOf: recordOf !== identity ? recordOf : null,
       statusUnavailable: status.status === "rejected",
       credentialsLoaded,
       credentialsUnavailable: credentials.status === "rejected",
       missingRecords: credentialsLoaded ? null : seatCredentialRecordNames(identity, deps.config),
       status: status.status === "fulfilled" ? status.value : null,
-      mismatches: mismatches.status === "fulfilled" ? (mismatches.value?.[recordOf] ?? null) : null,
+      mismatches: mismatches.status === "fulfilled" ? (mismatches.value?.[identity] ?? null) : null,
       paused: state.status === "fulfilled" ? Boolean(state.value?.paused) : null,
     };
     return { ...row, problem: bearerProblem(row, now) };
