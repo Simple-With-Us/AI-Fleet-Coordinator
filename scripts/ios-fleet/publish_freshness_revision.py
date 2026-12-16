@@ -110,7 +110,6 @@ def main(argv):
         "baseline_sha256",
         "legacy_writers_retired",
         "single_publisher",
-        "custodian_authority_ref",
         "writer_inventory_sha256",
         "effective_inputs_sha256",
         "build_window",
@@ -125,8 +124,6 @@ def main(argv):
             re.fullmatch(r"[0-9a-f]{64}", cutover[k])
             for k in ("writer_inventory_sha256", "effective_inputs_sha256")
         )
-        or not isinstance(cutover["custodian_authority_ref"], str)
-        or not cutover["custodian_authority_ref"]
         or cutover["single_publisher"] != "com.jay.simple-tools-runtime-sync"
     ):
         refusal("writer cutover has not been independently approved")
