@@ -1,7 +1,6 @@
 """Source-only integration qualification. Every install target is synthetic."""
 
 import json
-import os
 import shutil
 import subprocess
 import tempfile
@@ -39,28 +38,43 @@ class InstallerWiringTest(unittest.TestCase):
         self.baseline["../service_zulip.py"] = (b"fixture fixed dependency\n", 0o755)
         # The independent fixture inventory is defined before filesystem IO;
         # installed bytes cannot pick their own expected digest or mode.
-        installed = {name: [pub.sha(content), mode] for name, (content, mode) in self.baseline.items()}
+        installed = {
+            name: [pub.sha(content), mode] for name, (content, mode) in self.baseline.items()
+        }
         self.sources = {pub.ENTRY: NEW, pub.ADAPTER: NEW_ADAPTER}
-        self.manifest = pub.encode({"schema": 1, "source_commit": "a" * 40,
-            "installed_baseline": installed,
-            "source_hashes": {name: pub.sha(content) for name, content in self.sources.items()}})
+        self.manifest = pub.encode(
+            {
+                "schema": 1,
+                "source_commit": "a" * 40,
+                "installed_baseline": installed,
+                "source_hashes": {name: pub.sha(content) for name, content in self.sources.items()},
+            }
+        )
         self.anchor = pub.sha(self.manifest)
         for name, (content, mode) in self.baseline.items():
             dst = self.root / name
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(content)
             dst.chmod(mode)
-            shared = {"../service_zulip.py": "scripts/service_zulip.py",
+            shared = {
+                "../service_zulip.py": "scripts/service_zulip.py",
                 "../simple_tools/secretscan.py": "scripts/simple_tools/secretscan.py",
-                "../fleet-apps.json": "fleet-apps.json"}
+                "../fleet-apps.json": "fleet-apps.json",
+            }
             src = self.source_root / shared.get(name, "scripts/ios-fleet/" + name)
             src.parent.mkdir(parents=True, exist_ok=True)
             src.write_bytes(content)
         self.env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "C"}
 
     def publish(self, action="publish", writer=release.atomic_write, manifest=None, anchor=None):
-        return wiring.qualify_files(self.root, manifest or self.manifest, anchor or self.anchor,
-            self.sources, writer, action)
+        return wiring.qualify_files(
+            self.root,
+            manifest or self.manifest,
+            anchor or self.anchor,
+            self.sources,
+            writer,
+            action,
+        )
 
     def test_files_and_receipt_then_rollback(self):
         got = self.publish()
@@ -104,13 +118,24 @@ class InstallerWiringTest(unittest.TestCase):
         with pub.writer(self.root), self.assertRaisesRegex(pub.Refused, "other writer"):
             with wiring.legacy_fixture_lock(self.root):
                 self.fail("legacy shell must not start while publisher is locked")
-        self.assertEqual((self.root / "testflight-apps.json").read_bytes(), self.baseline["testflight-apps.json"][0])
+        self.assertEqual(
+            (self.root / "testflight-apps.json").read_bytes(),
+            self.baseline["testflight-apps.json"][0],
+        )
         with wiring.legacy_fixture_lock(self.root) as fd:
             with self.assertRaisesRegex(pub.Refused, "other writer"):
                 self.publish()
-            subprocess.run(["/bin/bash", str(self.legacy), "--no-launchd"], env=self.env,
-                pass_fds=(fd,), check=True, capture_output=True, timeout=10)
-        self.assertEqual((self.root / "testflight-apps.json").read_bytes(), b"legacy fixture registry\n")
+            subprocess.run(
+                ["/bin/bash", str(self.legacy), "--no-launchd"],
+                env=self.env,
+                pass_fds=(fd,),
+                check=True,
+                capture_output=True,
+                timeout=10,
+            )
+        self.assertEqual(
+            (self.root / "testflight-apps.json").read_bytes(), b"legacy fixture registry\n"
+        )
         self.assertFalse((self.home / "Library").exists())
 
     def test_legacy_refuses_after_intent_including_rollback(self):
@@ -124,9 +149,18 @@ class InstallerWiringTest(unittest.TestCase):
         finished = self.tmp / "release-child"
         acquired = self.tmp / "child-ready"
         with wiring.legacy_fixture_lock(self.root) as fd:
-            child = subprocess.Popen(["/bin/bash", "-c",
-                'touch "$1"; for n in {1..100}; do [ -e "$2" ] && exit 0; sleep 0.1; done; exit 9',
-                "fixture", str(acquired), str(finished)], env=self.env, pass_fds=(fd,))
+            child = subprocess.Popen(
+                [
+                    "/bin/bash",
+                    "-c",
+                    'touch "$1"; for n in {1..100}; do [ -e "$2" ] && exit 0; sleep 0.1; done; exit 9',
+                    "fixture",
+                    str(acquired),
+                    str(finished),
+                ],
+                env=self.env,
+                pass_fds=(fd,),
+            )
         # Parent's borrowed fd is closed, but its child still has the same
         # open file description. A new acquire uses a new description.
         try:
@@ -148,13 +182,18 @@ class InstallerWiringTest(unittest.TestCase):
             release.atomic_write(path, contents, mode)
             if path == self.root / pub.ENTRY:
                 raise InterruptedError("fixture post-switch interruption")
+
         with self.assertRaises(InterruptedError):
             self.publish(writer=stop_after_switch)
         self.assertEqual(self.publish("recover")["state"], "verified-files")
 
     def test_fixture_mode_cannot_take_activation_arguments(self):
-        result = subprocess.run(["/bin/bash", str(HERE / self.legacy.name),
-            "--qualify-offline", "--activate"], env=self.env, capture_output=True, timeout=5)
+        result = subprocess.run(
+            ["/bin/bash", str(HERE / self.legacy.name), "--qualify-offline", "--activate"],
+            env=self.env,
+            capture_output=True,
+            timeout=5,
+        )
         self.assertEqual(result.returncode, 2)
         self.assertFalse((self.home / "Library").exists())
 

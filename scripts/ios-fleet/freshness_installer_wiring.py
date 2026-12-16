@@ -4,9 +4,9 @@ Only the temporary-fixture qualification imports this module. No CLI here
 accepts a target path, and the legacy installer defaults do not call it.
 """
 
-from contextlib import contextmanager
 import json
 import os
+from contextlib import contextmanager
 
 import freshness_publication as publication
 
