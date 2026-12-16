@@ -150,13 +150,13 @@ def load_manifest(repo: Path) -> list[dict]:
                 != [
                     "/bin/bash",
                     "$REPO/scripts/ios-fleet/install-testflight-freshness.sh",
-                    "--publish-qualified",
+                    "--follow-qualified",
                 ]
                 or unit.get("smoke")
                 != [
                     "/bin/bash",
                     "$REPO/scripts/ios-fleet/install-testflight-freshness.sh",
-                    "--verify-qualified",
+                    "--follow-qualified",
                 ]
             ):
                 raise Failed(f"manifest: unsafe installer-owned transaction for {uid}")

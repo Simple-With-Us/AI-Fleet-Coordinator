@@ -25,7 +25,7 @@ if [[ "${1:-}" == "--qualify-offline" ]]; then
   exec python3 "$HERE/test_freshness_installer_wiring.py" -v
 fi
 case "${1:-}" in
-  --publish-qualified|--verify-qualified|--recover-qualified|--rollback-qualified)
+  --publish-qualified|--verify-qualified|--recover-qualified|--rollback-qualified|--follow-qualified)
     [[ "$#" -eq 1 ]] || { echo "qualified action takes no extra arguments" >&2; exit 2; }
     action="${1#--}"
     exec /opt/homebrew/bin/python3 -I -B "$HERE/publish_freshness_revision.py" "${action%-qualified}"
