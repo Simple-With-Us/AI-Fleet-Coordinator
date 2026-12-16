@@ -270,12 +270,21 @@ def follow(home, repo, head, pub, state, cutover):
 
     before = chain_head["installed"]
     manifest = pub.encode(
-        {"schema": 1, "source_commit": head, "installed_baseline": before, "source_hashes": upstream}
+        {
+            "schema": 1,
+            "source_commit": head,
+            "installed_baseline": before,
+            "source_hashes": upstream,
+        }
     )
     plan = wiring.reviewed_plan(manifest, pub.sha(manifest), sources, bind_runtime_receipt=True)
     prior_report = parseable_report_mtime(pub, home / ".cache/ios-fleet/freshness-last.json")
     result = pub.publication(
-        target, plan, load_writer(repo), "publish", validate_inputs=build_window_guard(pub, cutover, target)
+        target,
+        plan,
+        load_writer(repo),
+        "publish",
+        validate_inputs=build_window_guard(pub, cutover, target),
     )
     if result["state"] != "verified-files":
         refusal("publisher's own readback did not verify candidate bytes")
@@ -289,7 +298,10 @@ def follow(home, repo, head, pub, state, cutover):
         "receipt_sha256": pub.sha(receipt),
         "promoted_at": now,
         "prior_report_mtime": prior_report,
-        "installed": {**{k: before[k] for k in pub.KEEP}, pub.ENTRY: [result["entry_sha256"], before[pub.ENTRY][1]]},
+        "installed": {
+            **{k: before[k] for k in pub.KEEP},
+            pub.ENTRY: [result["entry_sha256"], before[pub.ENTRY][1]],
+        },
         "upstream": upstream,
     }
     write_chain(pub, load_writer(repo), chain_path, entries, entry)
@@ -326,7 +338,11 @@ def rollback_to(home, repo, head, pub, state, cutover, entries, reason):
     )
     plan = wiring.reviewed_plan(manifest, pub.sha(manifest), sources, bind_runtime_receipt=True)
     result = pub.publication(
-        target, plan, load_writer(repo), "rollback", validate_inputs=build_window_guard(pub, cutover, target)
+        target,
+        plan,
+        load_writer(repo),
+        "rollback",
+        validate_inputs=build_window_guard(pub, cutover, target),
     )
     if result["state"] != "verified-rollback":
         refusal("rollback readback did not verify the restored bytes")
@@ -342,11 +358,16 @@ def rollback_to(home, repo, head, pub, state, cutover, entries, reason):
         "receipt_sha256": pub.sha(receipt),
         "promoted_at": int(time.time()),
         "prior_report_mtime": None,
-        "installed": {**{k: restore["installed"][k] for k in pub.KEEP}, pub.ENTRY: [result["entry_sha256"], restore["installed"][pub.ENTRY][1]]},
+        "installed": {
+            **{k: restore["installed"][k] for k in pub.KEEP},
+            pub.ENTRY: [result["entry_sha256"], restore["installed"][pub.ENTRY][1]],
+        },
         "upstream": restore["upstream"],
         "rollback_reason": reason,
     }
-    write_chain(pub, load_writer(repo), state / "ios-testflight-freshness-chain.json", entries, entry)
+    write_chain(
+        pub, load_writer(repo), state / "ios-testflight-freshness-chain.json", entries, entry
+    )
     return result | {"rollback_reason": reason, "chain": "retracted"}
 
 
@@ -393,7 +414,11 @@ def main(argv):
     )
     action = "recover" if argv[0] == "verify" else argv[0]
     result = pub.publication(
-        target, plan, load_writer(repo), action, validate_inputs=build_window_guard(pub, cutover, target)
+        target,
+        plan,
+        load_writer(repo),
+        action,
+        validate_inputs=build_window_guard(pub, cutover, target),
     )
     if argv[0] in ("publish", "verify") and result["state"] != "verified-files":
         refusal("publisher's own readback did not verify candidate bytes")

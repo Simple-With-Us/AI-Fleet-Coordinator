@@ -11,7 +11,6 @@ import os
 import stat
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -51,7 +50,9 @@ def private_write(path, data, mode=0o600):
         os.close(fd)
 
 
-def fixture_lane(root: Path, entry=OLD_ENTRY, adapter=OLD_AD, upstream_entry=None, upstream_adapter=None):
+def fixture_lane(
+    root: Path, entry=OLD_ENTRY, adapter=OLD_AD, upstream_entry=None, upstream_adapter=None
+):
     """A target tree and the chain head describing exactly it."""
     home = root / "home"
     target = home / "apps/ios-fleet"
@@ -82,7 +83,9 @@ def fixture_lane(root: Path, entry=OLD_ENTRY, adapter=OLD_AD, upstream_entry=Non
         "installed": installed,
         "upstream": {
             ENTRY: pub.sha(upstream_entry if upstream_entry is not None else contents[ENTRY]),
-            ADAPTER: pub.sha(upstream_adapter if upstream_adapter is not None else contents[ADAPTER]),
+            ADAPTER: pub.sha(
+                upstream_adapter if upstream_adapter is not None else contents[ADAPTER]
+            ),
         },
     }
     chain = pub.chain_append([], head_entry)
@@ -93,9 +96,17 @@ def fixture_lane(root: Path, entry=OLD_ENTRY, adapter=OLD_AD, upstream_entry=Non
 def run_follow(home, state, entries, head="b" * 40, now=None, show=None, ancestor=True):
     cutover = {"build_window": None}
     with (
-        mock.patch.object(driver, "CHAIN_SEED_DIGEST", pub.sha(pub.encode({"schema": 1, "entries": entries[:1]}))),
+        mock.patch.object(
+            driver, "CHAIN_SEED_DIGEST", pub.sha(pub.encode({"schema": 1, "entries": entries[:1]}))
+        ),
         mock.patch.object(driver, "is_ancestor", return_value=ancestor),
-        mock.patch.object(driver, "git", side_effect=lambda repo, *a: show[a[-1].split("/")[-1]] if a and a[0] == "show" else b""),
+        mock.patch.object(
+            driver,
+            "git",
+            side_effect=lambda repo, *a: (
+                show[a[-1].split("/")[-1]] if a and a[0] == "show" else b""
+            ),
+        ),
         mock.patch.object(driver, "load_writer", return_value=atomic_write),
         mock.patch.object(driver.time, "time", return_value=now if now is not None else 2_000_000),
     ):
@@ -105,16 +116,46 @@ def run_follow(home, state, entries, head="b" * 40, now=None, show=None, ancesto
 class ChainTests(unittest.TestCase):
     def test_seed_digest_constant_matches_the_approved_seed_values(self):
         installed = {
-            "ios_testflight_freshness.mjs": ["9d08d864cada95f57f0db4278d0539275915af63007384dcf630998d87dda5c2", 0o755],
-            "testflight_github_service.mjs": ["9608cb66afe3c9977124f8b2544f4c584fee4a4b08ba4e6d523b45fa19b43686", 0o644],
-            "testflight_infisical_key.mjs": ["13bb1d3326f0da0ee3d51d4042498d4303f0cfa28683d1c92e60e580361d48e5", 0o644],
-            "testflight_dispatch_reconcile.mjs": ["fcc024393d449c5aa4e9acd4ecdc83146528fcb1e694cd426eeeaeb9fd9fe479", 0o644],
-            "asc_scoped_creds.mjs": ["97d1e737acc4656eaec09ea52b4a5ae61874810cabe1702a2e933960d912946e", 0o755],
-            "testflight_asc_service.mjs": ["f5fc2782180db9b175dbe1bb165e558a3f8da662809243a6a8c27193b0aa8b45", 0o644],
-            "testflight-apps.json": ["d27ff45312c4a0440ecf622164e11563761f7f27c60c780d1b0e932738abd54e", 0o644],
-            "../service_zulip.py": ["ffa7198cc61215805b21b0e3016eb77b6f07ac296d3677dd9b66466984ff6f10", 0o755],
-            "../simple_tools/secretscan.py": ["c8111e98b1d897fe6b27ddf817814d7a72726271eec12245f9e6d165575380e9", 0o755],
-            "../fleet-apps.json": ["accad57a8b593b84ea35065cec3ee41f22e932c6d86f6123f20b0fc81e69164a", 0o644],
+            "ios_testflight_freshness.mjs": [
+                "9d08d864cada95f57f0db4278d0539275915af63007384dcf630998d87dda5c2",
+                0o755,
+            ],
+            "testflight_github_service.mjs": [
+                "9608cb66afe3c9977124f8b2544f4c584fee4a4b08ba4e6d523b45fa19b43686",
+                0o644,
+            ],
+            "testflight_infisical_key.mjs": [
+                "13bb1d3326f0da0ee3d51d4042498d4303f0cfa28683d1c92e60e580361d48e5",
+                0o644,
+            ],
+            "testflight_dispatch_reconcile.mjs": [
+                "fcc024393d449c5aa4e9acd4ecdc83146528fcb1e694cd426eeeaeb9fd9fe479",
+                0o644,
+            ],
+            "asc_scoped_creds.mjs": [
+                "97d1e737acc4656eaec09ea52b4a5ae61874810cabe1702a2e933960d912946e",
+                0o755,
+            ],
+            "testflight_asc_service.mjs": [
+                "f5fc2782180db9b175dbe1bb165e558a3f8da662809243a6a8c27193b0aa8b45",
+                0o644,
+            ],
+            "testflight-apps.json": [
+                "d27ff45312c4a0440ecf622164e11563761f7f27c60c780d1b0e932738abd54e",
+                0o644,
+            ],
+            "../service_zulip.py": [
+                "ffa7198cc61215805b21b0e3016eb77b6f07ac296d3677dd9b66466984ff6f10",
+                0o755,
+            ],
+            "../simple_tools/secretscan.py": [
+                "c8111e98b1d897fe6b27ddf817814d7a72726271eec12245f9e6d165575380e9",
+                0o755,
+            ],
+            "../fleet-apps.json": [
+                "accad57a8b593b84ea35065cec3ee41f22e932c6d86f6123f20b0fc81e69164a",
+                0o644,
+            ],
         }
         entry = {
             "kind": "seed",
@@ -138,7 +179,16 @@ class ChainTests(unittest.TestCase):
             _, _, _, _, entries = fixture_lane(Path(d))
         bad = [dict(entries[0], receipt_sha256="1" * 64)]
         with self.assertRaisesRegex(pub.Refused, "history broken"):
-            pub.chain_entries(pub.encode({"schema": 1, "entries": [entries[0]] + bad[:0] + [dict(bad[0], previous_sha256="0" * 64)]}))
+            pub.chain_entries(
+                pub.encode(
+                    {
+                        "schema": 1,
+                        "entries": [entries[0]]
+                        + bad[:0]
+                        + [dict(bad[0], previous_sha256="0" * 64)],
+                    }
+                )
+            )
 
     def test_chain_rejects_unknown_kind_and_bad_reason(self):
         with tempfile.TemporaryDirectory() as d:
@@ -174,7 +224,9 @@ class FollowTests(unittest.TestCase):
         self.assertEqual(len(grown), 2)
         self.assertEqual(grown[-1]["kind"], "promotion")
         self.assertEqual(grown[-1]["source_commit"], "b" * 40)
-        self.assertEqual(stat.S_IMODE((state / "ios-testflight-freshness-chain.json").stat().st_mode), 0o600)
+        self.assertEqual(
+            stat.S_IMODE((state / "ios-testflight-freshness-chain.json").stat().st_mode), 0o600
+        )
         # And a second follow against the extended chain is a no-op.
         result2 = run_follow(home, state, grown, show={ENTRY: NEW_ENTRY, ADAPTER: NEW_AD})
         self.assertEqual(result2["state"], "unchanged")
@@ -191,16 +243,24 @@ class FollowTests(unittest.TestCase):
     def test_rewritten_history_refuses(self):
         home, target, state, _, entries = fixture_lane(self.root)
         with self.assertRaisesRegex(RuntimeError, "reviewed reconciliation"):
-            run_follow(home, state, entries, ancestor=False, show={ENTRY: NEW_ENTRY, ADAPTER: NEW_AD})
+            run_follow(
+                home, state, entries, ancestor=False, show={ENTRY: NEW_ENTRY, ADAPTER: NEW_AD}
+            )
 
     def test_layer2_matrix(self):
         home, target, state, head_entry, _ = fixture_lane(self.root)
         report = home / ".cache/ios-fleet/freshness-last.json"
         head = dict(head_entry, prior_report_mtime=900_000)
         # Inside the window: never fires.
-        self.assertFalse(driver.layer2_failed_startup(pub, home, head, head["promoted_at"] + 2 * driver.MONITOR_INTERVAL_S))
+        self.assertFalse(
+            driver.layer2_failed_startup(
+                pub, home, head, head["promoted_at"] + 2 * driver.MONITOR_INTERVAL_S
+            )
+        )
         # Parseable report after the promotion: no failure.
-        late = head["promoted_at"] + 2 * driver.MONITOR_INTERVAL_S + driver.AUTO_ROLLBACK_GRACE_S + 1
+        late = (
+            head["promoted_at"] + 2 * driver.MONITOR_INTERVAL_S + driver.AUTO_ROLLBACK_GRACE_S + 1
+        )
         private_write(report, json.dumps({"schemaVersion": 1}).encode())
         os.utime(report, (late, head["promoted_at"] + 60))
         self.assertFalse(driver.layer2_failed_startup(pub, home, head, late))
@@ -215,7 +275,9 @@ class FollowTests(unittest.TestCase):
         report.unlink()
         self.assertTrue(driver.layer2_failed_startup(pub, home, head, late))
         # No known-good prior report: layer 2 stays off.
-        self.assertFalse(driver.layer2_failed_startup(pub, home, dict(head, prior_report_mtime=None), late))
+        self.assertFalse(
+            driver.layer2_failed_startup(pub, home, dict(head, prior_report_mtime=None), late)
+        )
 
     def test_auto_rollback_restores_previous_entry_and_retracts_chain(self):
         home, target, state, head_entry, entries = fixture_lane(self.root)
@@ -229,12 +291,26 @@ class FollowTests(unittest.TestCase):
         self.assertIsNotNone(grown[-1]["prior_report_mtime"])
         report.unlink()
         head = grown[-1]
-        late = head["promoted_at"] + 2 * driver.MONITOR_INTERVAL_S + driver.AUTO_ROLLBACK_GRACE_S + 1
+        late = (
+            head["promoted_at"] + 2 * driver.MONITOR_INTERVAL_S + driver.AUTO_ROLLBACK_GRACE_S + 1
+        )
         cutover = {"build_window": None}
         with (
-            mock.patch.object(driver, "CHAIN_SEED_DIGEST", pub.sha(pub.encode({"schema": 1, "entries": grown[:1]}))),
+            mock.patch.object(
+                driver,
+                "CHAIN_SEED_DIGEST",
+                pub.sha(pub.encode({"schema": 1, "entries": grown[:1]})),
+            ),
             mock.patch.object(driver, "is_ancestor", return_value=True),
-            mock.patch.object(driver, "git", side_effect=lambda repo, *a: {ENTRY: NEW_ENTRY, ADAPTER: NEW_AD}[a[-1].split("/")[-1]] if a and a[0] == "show" else b""),
+            mock.patch.object(
+                driver,
+                "git",
+                side_effect=lambda repo, *a: (
+                    {ENTRY: NEW_ENTRY, ADAPTER: NEW_AD}[a[-1].split("/")[-1]]
+                    if a and a[0] == "show"
+                    else b""
+                ),
+            ),
             mock.patch.object(driver, "load_writer", return_value=atomic_write),
             mock.patch.object(driver.time, "time", return_value=late),
         ):
@@ -253,9 +329,17 @@ class FollowTests(unittest.TestCase):
         data = pub.chain_append([], head)
         (state / "ios-testflight-freshness-chain.json").unlink()
         private_write(state / "ios-testflight-freshness-chain.json", data)
-        late = head["promoted_at"] + 2 * driver.MONITOR_INTERVAL_S + driver.AUTO_ROLLBACK_GRACE_S + 1
+        late = (
+            head["promoted_at"] + 2 * driver.MONITOR_INTERVAL_S + driver.AUTO_ROLLBACK_GRACE_S + 1
+        )
         with self.assertRaisesRegex(RuntimeError, "parked for review"):
-            run_follow(home, state, pub.chain_entries(data), now=late, show={ENTRY: NEW_ENTRY, ADAPTER: NEW_AD})
+            run_follow(
+                home,
+                state,
+                pub.chain_entries(data),
+                now=late,
+                show={ENTRY: NEW_ENTRY, ADAPTER: NEW_AD},
+            )
         self.assertEqual((target / ENTRY).read_bytes(), OLD_ENTRY)
 
 
