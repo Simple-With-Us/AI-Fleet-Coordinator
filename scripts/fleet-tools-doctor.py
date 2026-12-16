@@ -1253,6 +1253,35 @@ def check_server_status_timer(
         report.add(check, "OK", why, state="current", reason=why, **fields)
 
 
+def read_git_runtime_state(path: Path) -> dict:
+    """Read the updater's bounded, same-user state file without following its final path component."""
+    limit = 2 * 1024 * 1024
+    try:
+        with open(
+            path,
+            "rb",
+            opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK),
+        ) as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_size > limit:
+                return {}
+            raw = stream.read(limit + 1)
+        if len(raw) > limit:
+            return {}
+        state = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    if not isinstance(state, dict):
+        return {}
+    for key in ("commit", "previous", "bad"):
+        value = state.get(key)
+        if value is not None and (
+            not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", value)
+        ):
+            return {}
+    return state
+
+
 def check_git_runtime(
     report: Report,
     checkout: Path,
@@ -1260,17 +1289,11 @@ def check_git_runtime(
     runner: Callable = subprocess.run,
     expected: dict | None = None,
 ) -> dict:
-    """The server runs from a git checkout (fleet-cli-git-update.py, 2026-10-19):  is it at the tip of
-    main on GitHub, and does `current` (which the wrappers exec) resolve to it?"""
+    """Check that `current` points to a clean server checkout at the validated tip."""
     expected = expected if expected is not None else read_tip(network, runner)
     tip = expected.get("rev")
-    head = git_try(checkout, "rev-parse", "HEAD", runner=runner) or ""
-    state = read_json_file(RUNTIME / "git-state.json") or {}
-    try:
-        points = (RUNTIME / "current").resolve() == checkout.resolve()
-        target = str((RUNTIME / "current").resolve())
-    except (OSError, RuntimeError):
-        points, target = False, "nothing"
+    symlinked_checkout = checkout.is_symlink()
+    head = None if symlinked_checkout else git_try(checkout, "rev-parse", "HEAD", runner=runner)
     rt = {"head": head or None, "tip": tip, "behind": None, "grace": None}
     fields = {"category": "fleet-tool", "tool": None, "installed": head or None, "expectedRev": tip}
 
@@ -1288,27 +1311,58 @@ def check_git_runtime(
         )
         return rt
 
+    if symlinked_checkout:
+        why = "the server runtime checkout is a symlink"
+        return finish("FAIL", why, "stale", why)
     if not head:
         return finish("WARN", f"cannot read HEAD in {checkout}", "unknown", "git rev-parse failed")
-    if not points:
-        why = f"{RUNTIME / 'current'} resolves to {target}, not {checkout}"
-        return finish("FAIL", f"{why}:  the wrappers run that", "stale", why)
+    try:
+        target = os.readlink(RUNTIME / "current")
+    except OSError:
+        target = None
+    if target not in ("repo", str(checkout)):
+        why = "the current runtime link does not point directly to repo"
+        return finish("FAIL", why, "stale", why)
     if not tip:
         why = f"the tip of main was not read ({expected.get('error')})"
         return finish("WARN", f"running from git at {short(head)};  {why}", "unknown", why)
+    state = read_git_runtime_state(RUNTIME / "git-state.json")
+    bad = state.get("bad") == tip
     if head == tip:
+        if bad:
+            why = f"the updater marked active commit {short(head)} as bad"
+            return finish("FAIL", why, "stale", why)
+        if state.get("commit") != head:
+            why = f"the updater has no matching validation receipt for active commit {short(head)}"
+            return finish("FAIL", why, "stale", why)
+        tracked = git_try(
+            checkout,
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+            runner=runner,
+        )
+        if tracked is None:
+            why = f"git status failed for the active checkout at {short(head)}"
+            return finish("WARN", why, "unknown", why)
+        if tracked:
+            why = f"the active checkout at {short(head)} has tracked changes"
+            return finish("FAIL", why, "stale", why)
         return finish(
             "OK", f"running from git at the tip of main {short(tip)}", "current", "at the tip"
         )
     rt["behind"] = commits_between(checkout, head, tip, runner)
     count = "count unknown" if rt["behind"] is None else f"{rt['behind']} commits behind"
     on_schedule, timer_why = timer_on_schedule(systemd_timer(SERVER_TIMERS[0], runner))
-    bad = state.get("bad") == tip
     reasons = []
     if bad:
-        reasons.append(
-            f"main {short(tip)} failed the smoke test ({state.get('bad_reason')});  staying on {short(head)} until main moves"
+        reason = (
+            "was rolled back"
+            if state.get("bad_reason") == "rolled_back"
+            else "failed the smoke test"
         )
+        reasons.append(f"main {short(tip)} {reason} and is skipped until main moves")
     if not on_schedule:
         reasons.append(timer_why)
     rt["grace"] = on_schedule and not bad
@@ -1724,7 +1778,7 @@ def check_runtime(
     previous: dict | None = None,
 ) -> dict:
     checkout = RUNTIME / "repo"
-    if (checkout / ".git").exists():
+    if checkout.is_symlink() or (checkout / ".git").exists():
         return check_git_runtime(report, checkout, network, runner, expected)
     # The live release is what `current` points at;  status.json is only the last receive's
     # receipt and goes stale after a rollback.
