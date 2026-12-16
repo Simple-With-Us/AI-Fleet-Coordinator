@@ -24,7 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+          sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils fdisk e2fsprogs
       - name: Boot and interrupt one isolated software-emulated guest
         shell: bash
         working-directory: review/git-relay/review/boot-fixture

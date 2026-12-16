@@ -1,12 +1,13 @@
 """Host harness. Creates one offline virtual machine with synthetic data."""
 
-import base64
 import json
 import re
 import subprocess
 import tempfile
 import time
 from pathlib import Path
+
+from preload import preload_guest
 
 HERE = Path(__file__).resolve().parent
 IMAGE = "https://cloud-images.ubuntu.com/releases/noble/release-20261213/ubuntu-24.04-server-cloudimg-amd64.img"
@@ -101,46 +102,6 @@ def invoke(*args, cwd, timeout):
     subprocess.run(args, check=True, cwd=cwd, timeout=timeout)
 
 
-def seed_config():
-    names = (
-        "guard.py",
-        "exercise.py",
-        "relay-synthetic.service",
-        "relay-synthetic-exercise.service",
-    )
-    fixtures = {name: (HERE / name).read_text(encoding="utf-8") for name in names}
-    bundle = base64.b64encode(json.dumps(fixtures, sort_keys=True).encode("utf-8")).decode("ascii")
-    bootstrap = (HERE / "bootstrap.py").read_text(encoding="utf-8")
-    return {
-        "users": [],
-        "ssh_pwauth": False,
-        "bootcmd": [
-            ["sh", "-c", "printf '\nRELAY_STAGE seed-bootcmd\n' > /dev/ttyS0 || :"],
-            ["/usr/bin/python3", "-IB", "-c", bootstrap, bundle],
-        ],
-    }
-
-
-def make_seed(work):
-    config = seed_config()
-    (work / "user-data").write_text(
-        "#cloud-config\n" + "\n".join(f"{k}: {json.dumps(v)}" for k, v in config.items()) + "\n"
-    )
-    (work / "meta-data").write_text(
-        "instance-id: relay-synthetic-boot-review\nlocal-hostname: relay-synthetic\n"
-    )
-    (work / "network-config").write_text("version: 2\nethernets: {}\n")
-    invoke(
-        "cloud-localds",
-        "--network-config=network-config",
-        "seed.img",
-        "user-data",
-        "meta-data",
-        cwd=work,
-        timeout=15,
-    )
-
-
 def boot(work, phase, expected):
     log = work / f"serial-{phase}.log"
     stderr = work / f"emulator-{phase}.log"
@@ -175,8 +136,6 @@ def boot_guest(work, phase, expected, log, stderr, error_stream):
             "none",
             "-drive",
             "file=guest.qcow2,if=virtio,format=qcow2,cache=directsync",
-            "-drive",
-            "file=seed.img,media=cdrom,format=raw,readonly=on",
             "-serial",
             f"file:serial-{phase}.log",
         ],
@@ -249,6 +208,6 @@ if __name__ == "__main__":
             cwd=work,
             timeout=15,
         )
-        make_seed(work)
+        preload_guest(work)
         for phase, expected in enumerate(EXPECT, 1):
             boot(work, phase, expected)
