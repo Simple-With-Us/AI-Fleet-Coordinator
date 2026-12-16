@@ -1,0 +1,32 @@
+name: MusterIOS
+options:
+  minimumXcodeGenVersion: 2.38.0
+  deploymentTarget:
+    iOS: '18.0'
+packages:
+  MusterKit:
+    path: .
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    CODE_SIGNING_ALLOWED: 'NO'
+    CODE_SIGNING_REQUIRED: 'NO'
+targets:
+  MusterIOS:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: MusterKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci
+        GENERATE_INFOPLIST_FILE: 'YES'
+        INFOPLIST_KEY_CFBundleDisplayName: Muster
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: 'YES'
+        INFOPLIST_KEY_UILaunchScreen_Generation: 'YES'
+        TARGETED_DEVICE_FAMILY: '1,2'
+        SUPPORTED_PLATFORMS: iphonesimulator
+        MARKETING_VERSION: '0.1.0'
+        CURRENT_PROJECT_VERSION: '1'
+    scheme: {}
