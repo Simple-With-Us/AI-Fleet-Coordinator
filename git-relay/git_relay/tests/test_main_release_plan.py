@@ -40,7 +40,8 @@ class MainReleasePlanTest(unittest.TestCase):
             self.live,
             fetched_main=main,
             baseline_is_ancestor=ancestor,
-            expected_paths=FILES,
+            baseline_expected_paths=FILES,
+            candidate_expected_paths=FILES,
             reviewed_release=reviewed_release,
         )
 
@@ -63,6 +64,65 @@ class MainReleasePlanTest(unittest.TestCase):
         self.live = {PATH: row("a")}
         with self.assertRaisesRegex(Refused, "installed-baseline-not-exact"):
             self.plan()
+
+
+    def test_clean_added_module_inventory_transition(self):
+        added = "git-relay/git_relay/collaborator_custody.py"
+        self.new["files"][added] = row("f")
+        candidate_paths = FILES | {added: "100644"}
+        reviewed = {
+            "sourceCommit": MAIN,
+            "candidateInventorySha256": inventory_digest(self.new["files"]),
+        }
+        result = plan_release(
+            self.old,
+            self.new,
+            self.live,
+            fetched_main=MAIN,
+            baseline_is_ancestor=True,
+            baseline_expected_paths=FILES,
+            candidate_expected_paths=candidate_paths,
+            reviewed_release=reviewed,
+        )
+        self.assertEqual(result["paths"], (added, PATH))
+
+    def test_clean_removed_module_inventory_transition(self):
+        del self.new["files"][HELPER]
+        reviewed = {
+            "sourceCommit": MAIN,
+            "candidateInventorySha256": inventory_digest(self.new["files"]),
+        }
+        result = plan_release(
+            self.old,
+            self.new,
+            self.live,
+            fetched_main=MAIN,
+            baseline_is_ancestor=True,
+            baseline_expected_paths=FILES,
+            candidate_expected_paths={PATH: "100644"},
+            reviewed_release=reviewed,
+        )
+        self.assertEqual(result["paths"], (PATH, HELPER))
+
+    def test_transition_still_refuses_mismatched_complete_inventories(self):
+        added = "git-relay/git_relay/collaborator_custody.py"
+        self.new["files"][added] = row("f")
+        with self.assertRaisesRegex(Refused, "invalid-release-inventory"):
+            self.plan()
+        with self.assertRaisesRegex(Refused, "installed-baseline-not-exact"):
+            plan_release(
+                self.old,
+                self.new,
+                self.live | {added: row("f")},
+                fetched_main=MAIN,
+                baseline_is_ancestor=True,
+                baseline_expected_paths=FILES,
+                candidate_expected_paths=FILES | {added: "100644"},
+                reviewed_release={
+                    "sourceCommit": MAIN,
+                    "candidateInventorySha256": inventory_digest(self.new["files"]),
+                },
+            )
 
     def test_refuses_unattested_and_nonancestor(self):
         with self.assertRaisesRegex(Refused, "candidate-not-attested-main"):

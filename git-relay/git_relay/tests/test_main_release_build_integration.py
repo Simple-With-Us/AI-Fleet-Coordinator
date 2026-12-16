@@ -62,7 +62,8 @@ class BuilderIntegrationTest(unittest.TestCase):
             args = dict(
                 fetched_main=main,
                 baseline_is_ancestor=True,
-                expected_paths=builder.FILES,
+                baseline_expected_paths=builder.FILES,
+                candidate_expected_paths=builder.FILES,
                 reviewed_release=reviewed,
             )
             self.assertEqual(plan_release(before, after, live, **args)["paths"], (changed,))
