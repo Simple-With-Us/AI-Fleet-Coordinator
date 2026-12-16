@@ -1,0 +1,135 @@
+# GitHub-main-driven Relay reconciler boundary
+
+Status: source-only design and pure planner. This directory must not install or
+activate anything by itself.
+
+## Verified existing routes
+
+The current server routes do not provide a reviewed Relay bootstrap:
+
+- `fleet-cli-server-update.yml` can signal the existing forced SSH command for
+  `fleet-cli-git-update.service`, but that service only updates the fleet CLI
+  checkout and cannot install systemd Relay custody.
+- The Hetzner GitOps reconciler only checks/copies tracked files. It does not
+  reload systemd, restart `git-relay.service`, enable timers or cover Relay.
+- `fleet-host-autodeploy.sh` is a broad root-owned host script. It can update a
+  configured runtime checkout and restart units, but the script is not tracked
+  in AFC source, and its current runtime member configuration lists only
+  BotFleet units. It has no Relay member, no sealed-generation custody and no
+  systemd drop-in/bootstrap path. It is not a reviewed route for Relay.
+- `code-main-sync` only fast-forwards clean Code checkouts. The deploy guards
+  only coalesce/trigger Coolify deployments.
+
+## Review sequence
+
+Echo confirmed on 2026-12-15 that this source-only reconciler has no exact file
+overlap with Echo's Relay work and that Echo knows no reviewed host-bootstrap
+route. AFC #3081 is useful only as a design reference for atomic writes,
+durable intent, rollback and ordinary receipts; it is not systemd evidence and
+not activation authority.
+
+## Smallest coherent plan
+
+1. Land the exact-head reviewed generation guard (#3082 or its successor).
+2. Land the source-only reconciler and fake-host tests in a separate PR. The
+   reconciler remains inert until the bootstrap below installs its unit.
+3. Run one separately authorized, finite direct-host bootstrap transaction.
+   This step is not authorized by the GitHub-only goal and is the only direct
+   host change in the plan.
+
+### Supported trigger
+
+The smallest trigger is a reviewed root-owned `git-relay-main-reconciler.timer`
+running a oneshot `git-relay-main-reconciler.service` every five minutes. It
+fetches only AFC `origin/main`; no caller, webhook payload or request selects
+the release. A narrowly forced GitHub push signal can be added later, but it is
+not required for the smallest route and would need its own reviewed credential
+or forced-command scope.
+
+### Approved-main verification
+
+For each candidate run the reconciler must:
+
+1. Fetch `origin/main` from GitHub and record the exact SHA.
+2. Verify the recorded baseline is an ancestor of that main commit.
+3. Verify the commit range being deployed came from protected `main`; for the
+   public AFC repo, read GitHub's commit/check association without a new
+   credential and require the exact associated PR head checks, including Kody
+   Code Review, to be successful. If GitHub cannot supply that evidence, refuse.
+4. Build the candidate only from pinned Git objects and compute the complete
+   inventory manifest.
+5. Bind `{sourceCommit, candidateInventorySha256}` into `plan_release` as the
+   reviewed-release evidence. A mutable checkout, unbound commit, failed or
+   neutral check, non-ancestor baseline, mixed live inventory or unavailable
+   review evidence refuses before any stop.
+
+### Same-service bootstrap
+
+The direct-host transaction is finite and exact:
+
+1. Verify the live service is `git-relay.service`, classify its installed code
+   as one exact baseline, and refuse any mixed or unexplained file.
+2. Stage that baseline and the reviewed candidate in sealed generations.
+3. Install the reviewed guard drop-in for the same `git-relay.service` and the
+   inert reconciler unit/timer.
+4. `daemon-reload`, stop `git-relay.service`, start the same service once
+   through the guard, then collect health, authenticated-read, generation and
+   ledger receipts.
+5. Commit the selector only after proof. On failure, select baseline, start the
+   same service once, and prove the restored old runtime before serving again.
+
+No parallel Relay service takes traffic. No credential, ingress, policy or
+unrelated unit change is part of the bootstrap.
+
+### Rollback
+
+- Before selector commit: recover the baseline generation and prove the old
+  runtime.
+- During the post-commit qualification window: one automatic selector flip to
+  the last qualified generation, one same-service restart, then health,
+  authenticated-read and no-unverified-write proofs.
+- After qualification: emergency rollback is a reviewed main revert deployed by
+  the same reconciler; no direct host edit.
+- There is at most one candidate start and one automatic rollback. A second
+  failure stops the reconciler/timer and raises an operator alert; it never
+  loops restarts against production.
+
+### Expected downtime
+
+Staging and verification happen before the stop. The only planned user-visible
+window is one `git-relay.service` restart. A tighter live estimate has not been
+measured; the transaction budget is 90 seconds before automatic restore begins.
+
+### Exact stop conditions
+
+Refuse before stopping the service when any of these is true:
+
+- live baseline is mixed, unexplained, missing files, or not an ancestor of the
+  candidate;
+- fetched-main, associated-PR, check, inventory, manifest, guard metadata,
+  systemd unit, lock, disk-space or root-owned-anchor verification fails;
+- the service has an in-flight write verb or an unverified write outcome;
+- old runtime health/authenticated read is not proven before staging completes;
+- another deployment transaction holds the lock or a start/stop job is pending.
+
+Stop and hold for an operator when candidate start, candidate proof, baseline
+restore, restored-runtime proof, ledger reconciliation or the 90-second budget
+fails. The reconciler leaves the safest verified state, disables future runs,
+and reports the exact failing receipt.
+
+## Steady state after enablement
+
+After bootstrap, ordinary updates and recovery come only from reviewed AFC
+`main`:
+
+1. The timer fetches `origin/main`.
+2. It builds the candidate from pinned Git objects and calls the pure
+   `main_reconciler.py` transition.
+3. The host adapter stages the inactive sealed generation, starts the existing
+   service once, and binds the runtime receipt through `main_release_receipt.py`.
+4. Success commits the candidate; failure restores the last qualified
+   generation and proves the old runtime before serving again.
+
+The reconciler never treats a mutable checkout, Kody-neutral review, unbound
+commit, same-commit conflict or non-ancestor baseline as deployable. It never
+uses `fleet-host-autodeploy.sh` as Relay authority.
