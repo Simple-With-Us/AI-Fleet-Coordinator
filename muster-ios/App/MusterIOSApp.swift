@@ -30,15 +30,14 @@ private struct FleetOverview: View {
                     Label("No fleet connection", systemImage: "info.circle")
                 }
 
-                Section("Health") {
+                Section {
                     statusRow("Mac", state: snapshot.mac)
-                    VStack(alignment: .leading, spacing: 4) {
-                        statusRow("Server", state: snapshot.server)
-                        if snapshot.isSample {
-                            Text("Example of data reported by the server")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                    statusRow("Server", state: snapshot.server)
+                } header: {
+                    Text("Health")
+                } footer: {
+                    if snapshot.isSample {
+                        Text("Example of data reported by the server")
                     }
                 }
 
