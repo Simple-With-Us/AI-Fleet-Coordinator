@@ -252,9 +252,23 @@ def _prefix_has_host(prefix: str) -> bool:
 def _title_needs_letter(title: str) -> bool:
     """True when a title does not yet carry its chat's whole identity, so the letter hook still has work on it
     (owner ruling, AFC-1009, December 16, 2026):  no letter at its head, the "??" mark, or an older prefix
-    without the host code ("AA: ", "AA.4: ").  A title in the whole form is finished and left alone."""
+    without the host code ("AA: ", "AA.4: ").  A title in the whole form is finished and left alone — by the
+    shape check alone;  whether the identity on it is the chat's own is the caller's question
+    (`_title_is_its_own`)."""
     prefix = PL.title_prefix(title)
     return not prefix or prefix.startswith(PL.UNLETTERED) or not _prefix_has_host(prefix)
+
+
+def _title_is_its_own(env: Mapping[str, str], sid: str, title: str) -> bool:
+    """True when a whole-identity title carries the identity this chat's own note holds, so the listing may
+    leave it alone:  the prefix's letter is the note's label (or one it held).  A title wearing some other
+    chat's identity is work either listing still repairs (Kody, PR 3097) — the replay retitles it to the
+    identity the note holds, and `hook_owned` writes by the same identity rule."""
+    note = _note_dict(env, sid)
+    labels = tuple(
+        label for label in (str(note.get("label") or ""), *(note.get("labels") or ())) if label
+    )
+    return PL.carries_letter(title, labels)
 
 
 def zcode_unlettered_sessions(env: Mapping[str, str]) -> list[str] | None:
@@ -338,8 +352,12 @@ def _sessions_missing_identity(
                 continue  # a brand-new chat's own start may still be in flight
             if max_age is not None and age > max_age:
                 break  # newest first:  every later row is older still, the windowed scan stops here
-            if not _title_needs_letter(str(row[1] or "")):
-                continue  # the whole identity is on the title already:  nothing to repair here
+            title = str(row[1] or "")
+            if not _title_needs_letter(title):
+                # A whole identity is on the title:  finished only when it is this chat's own, so a title
+                # wearing some other chat's identity still gets repaired (Kody, PR 3097).
+                if _title_is_its_own(env, sid, title):
+                    continue
             found.append((stamp, sid))
             if len(found) >= UNLETTERED_SCAN:
                 break

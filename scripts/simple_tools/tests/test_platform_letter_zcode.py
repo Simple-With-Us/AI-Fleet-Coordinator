@@ -973,6 +973,12 @@ class RepairNominations(Base):
         self.add_session(marked, title="??: New Chat", title_source="custom")
         self.add_session(older, title="WW.3: ensure all platforms are reporting", title_source="custom")
         self.add_session(whole, title="AA.3.S: Socratic-Trade Roadmap Handoff Takeover", title_source="custom")
+        # a whole-identity title is finished only when it carries the identity its own note holds;
+        # a title wearing some other chat's identity is still work (Kody, PR 3097)
+        note_dir = os.path.join(self.state, "ZC", "letters")
+        os.makedirs(note_dir, exist_ok=True)
+        with open(os.path.join(note_dir, whole + ".json"), "w") as fh:
+            json.dump({"state": "open", "label": "AA", "labels": ["AA"]}, fh)
         picked = Z.zcode_unlettered_sessions(self.env()) or []
         self.assertIn(plain, picked)
         self.assertIn(marked, picked)

@@ -383,15 +383,29 @@ class UnletteredListingTests(unittest.TestCase):
             ("z-child", "??: Child", "subagent_child", None, None, ms(3600)),
             ("z-archived", "??: Put Away", "interactive", ms(100), None, ms(3600)),
             ("z-deleted", "??: Deleted", "interactive", None, ms(100), ms(3600)),
-            # An older prefix without the host code is a candidate too, and a whole-form title is not (AFC-1009).
+            # An older prefix without the host code is a candidate too (AFC-1009);  a whole-form title is
+            # finished only when it carries the identity its own note holds, and a title wearing some other
+            # chat's identity is still work (Kody, PR 3097).
             ("z-older-form", "AA: Fine", "interactive", None, None, ms(3600)),
             ("z-whole-form", "AA.1.M: Fine", "interactive", None, None, ms(3600)),
+            ("z-foreign-form", "BB.2.S: Somebody else", "interactive", None, None, ms(3600)),
         ]
         rows.append(("../escape", "??: Odd", "interactive", None, None, ms(3600)))
         conn.executemany("INSERT INTO session VALUES (?, ?, ?, ?, ?, ?)", rows)
         conn.commit()
         conn.close()
-        self.assertEqual(ZC.zcode_unlettered_sessions(self.where), ["z-old-enough", "z-older-form"])
+        self.note_with_label("z-whole-form", "AA")
+        self.note_with_label("z-foreign-form", "AA")
+        self.assertEqual(
+            ZC.zcode_unlettered_sessions(self.where),
+            ["z-old-enough", "z-older-form", "z-foreign-form"],
+        )
+
+    def note_with_label(self, sid: str, label: str) -> None:
+        path = os.path.join(self.home, ".simple-tools", "ZC", "letters", sid + ".json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            json.dump({"state": "open", "label": label, "labels": [label]}, fh)
 
     def test_zcode_backfill_reaches_past_the_window(self) -> None:
         """The backfill listing (AFC-1009) has no far edge:  chats from before the hooks were installed, and
@@ -417,6 +431,7 @@ class UnletteredListingTests(unittest.TestCase):
         conn.executemany("INSERT INTO session VALUES (?, ?, ?, ?, ?, ?)", rows)
         conn.commit()
         conn.close()
+        self.note_with_label("z-ancient-whole", "AA")
         self.assertEqual(ZC.zcode_unlettered_sessions(self.where), ["z-old-window"])
         self.assertEqual(
             ZC.zcode_backfill_sessions(self.where),
