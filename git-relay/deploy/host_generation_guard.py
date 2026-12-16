@@ -12,14 +12,13 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import secrets
 import stat
-import sys
 import tempfile
+from pathlib import Path
 
-from main_release_plan import Refused, inventory_digest, plan_release
+from main_release_plan import Refused, plan_release
 
 SCHEMA = 1
 BASELINE = "baseline"
@@ -40,10 +39,7 @@ def _json_dump(value):
 def _safe_relative(path):
     item = Path(path)
     return (
-        isinstance(path, str)
-        and bool(path)
-        and not item.is_absolute()
-        and ".." not in item.parts
+        isinstance(path, str) and bool(path) and not item.is_absolute() and ".." not in item.parts
     )
 
 
@@ -246,7 +242,10 @@ class HostGenerationGuard:
         journal = self._read_json(self._metadata_path("journal"), _JOURNALS)
         if selector != BASELINE or journal != JOURNAL_INITIAL:
             raise Refused("guard-not-at-baseline")
-        if self._metadata_path("start-ticket").exists() or self._metadata_path("start-ticket").is_symlink():
+        if (
+            self._metadata_path("start-ticket").exists()
+            or self._metadata_path("start-ticket").is_symlink()
+        ):
             raise Refused("stale-start-ticket")
         self.verify_generation(BASELINE)
         self.verify_generation(CANDIDATE)
@@ -312,7 +311,9 @@ def custody_requirements():
 
 
 def render_drop_in(
-    *, guard_path="/opt/git-relay/deploy/host_generation_guard.py", root="/var/lib/git-relay/generation"
+    *,
+    guard_path="/opt/git-relay/deploy/host_generation_guard.py",
+    root="/var/lib/git-relay/generation",
 ):
     """Render, but do not install, the smallest same-service startup guard."""
     if not guard_path.startswith("/") or not root.startswith("/"):
