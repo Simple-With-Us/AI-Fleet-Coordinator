@@ -231,11 +231,11 @@ test("a refusal after the cooldown re-mints again:  a revocation costs minutes, 
   fake.unauthorized = 99;
   toolError(await tools.call("linear_whoami", {}), "not_authorized");
   assert.equal(fake.mints().length, 2);
-  // Past the refusal cooldown the next call mints again on its own;  when
-  // Linear accepts the new token the call succeeds, with no manual step and
-  // no day-long park.
+  // Past the refusal cooldown, a fresh refusal of the cached token spends
+  // another recovery mint on its own;  when Linear accepts the new token the
+  // call succeeds, with no manual step and no day-long park.
   clock.now += (LINEAR_REFUSAL_REMINT_COOLDOWN_S + 60) * 1000;
-  fake.unauthorized = 0;
+  fake.unauthorized = 1;
   const info = ok(await tools.call("linear_whoami", {}), "linear_whoami");
   assert.equal(info.seat, "GROK-WEB");
   assert.equal(fake.mints().length, 3);
