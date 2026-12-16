@@ -25,6 +25,7 @@ MODULES = (
     "app_tokens",
     "assertion",
     "audit",
+    "collaborator_custody",
     "deploy_entry_prep",
     "deploy_guard",
     "deploy_host",

@@ -18,6 +18,12 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
+# Qualification is explicit and uses only scratch trees made by the test.
+# This does not opt the installer into publishing against a real target.
+if [[ "${1:-}" == "--qualify-offline" ]]; then
+  [[ "$#" -eq 1 ]] || { echo "--qualify-offline takes no target or activation arguments" >&2; exit 2; }
+  exec python3 "$HERE/test_freshness_installer_wiring.py" -v
+fi
 DEST="${IOS_FLEET_DIR:-$HOME/apps/ios-fleet}"
 LABEL="com.jay.ios-testflight-freshness"
 PLIST_SRC="$REPO/scripts/launchd/$LABEL.plist"
