@@ -11,6 +11,8 @@ every interactive chat on every platform (owner request, Oct 29, 2026;  one clie
                                             a platform's app):  what the hooks would report, or report it now
     platform-letter repair [--platform P] [--force]   replay the start of this host's "??" chats now (what a
                                             chat's start sets off in the background, `repair_after_start`)
+                                            [--backfill] drains every title without its whole identity,
+                                            however old (AFC-1009)
     platform-letter parent --platform P --session-id S   the chat that started a chat, from this host's own
                                             records:  what another host's hook asks this one (read only)
     platform-letter parent-ssh-gate         the forced command of the ssh key that question arrives on
@@ -509,6 +511,10 @@ class PlatformSpec:
     unlettered_sessions        for a platform whose own session store on this host lists its chats with the titles
                                the hook put on them:  the ids of the ones whose title carries no letter, for the
                                repair a chat's start sets off (`repair_after_start`, `repair_unlettered`)
+    backfill_sessions          for a platform with `unlettered_sessions`:  the same listing without the repair
+                               window, for `repair --backfill` — the drain of every chat whose title still lacks
+                               its whole identity, however old (chats from before the hooks were installed,
+                               owner ruling AFC-1009, December 16, 2026).  Absent:  the platform has no drain.
     child_sessions             for a platform that runs no hook inside a sub-agent (ZCode):  the ids of this host's
                                sub-thread children of a lettered chat, for the enrollment the chat's own turn end
                                makes (`enroll_children`)
@@ -553,6 +559,7 @@ class PlatformSpec:
     gone_sessions: GoneSessions | None = None
     gone_elsewhere: GoneElsewhere | None = None
     unlettered_sessions: UnletteredSessions | None = None
+    backfill_sessions: UnletteredSessions | None = None
     child_sessions: ChildSessions | None = None
     unlettered_feed: str = ""
     live_chats: LiveChats | None = None
@@ -4532,11 +4539,20 @@ def gone_stamp_path(env: Mapping[str, str], seat: str, platform: str, where: str
     return os.path.join(folder, ".gone-%s-%s" % (platform, where))
 
 
-def repair_stamp_path(env: Mapping[str, str], seat: str, platform: str, where: str) -> str:
+def repair_stamp_path(
+    env: Mapping[str, str], seat: str, platform: str, where: str, kind: str = ""
+) -> str:
     """Where a host keeps the time of its last unlettered repair for one platform and location:  beside the
-    seat's letter notes, under a name no session id can have (a session id never starts with a dot)."""
+    seat's letter notes, under a name no session id can have (a session id never starts with a dot).  A named
+    kind ("backfill") keeps that pass's stamp beside the windowed repair's own, so the two never throttle
+    each other."""
     folder = os.path.dirname(note_path(env, seat, "stamp"))
-    return os.path.join(folder, ".repair-%s-%s" % (platform, where))
+    name = (
+        ".repair-%s-%s" % (platform, where)
+        if not kind
+        else ".repair-%s-%s-%s" % (kind, platform, where)
+    )
+    return os.path.join(folder, name)
 
 
 def reconcile_stamp_path(env: Mapping[str, str], seat: str, platform: str, where: str) -> str:
@@ -5280,9 +5296,12 @@ def repair_unlettered(
     now: float,
     transport: Transport | None = None,
     force: bool = False,
+    backfill: bool = False,
 ) -> dict[str, Any]:
     """Replay the start of each of this host's chats that still shows the "??: " placeholder, at most once per
-    REPAIR_SWEEP_SECONDS (the stamp beside the notes;  `force` repairs whatever the stamp says).  The stamp is
+    REPAIR_SWEEP_SECONDS (the stamp beside the notes;  `force` repairs whatever the stamp says).  `backfill`
+    runs the same pass over the adapter's windowless listing (`backfill_sessions`, `repair --backfill`),
+    under its own stamp, so the drain of old letterless chats never delays or throttles a windowed one.  The stamp is
     written before anything else, so a pass that fails, or a hook killed inside it, is tried again after the
     window and never on every start.  A finished pass also leaves its outcome beside the time (chats found,
     replayed and lettered, and each replay that failed with its session id and exception type - or the
@@ -5303,13 +5322,13 @@ def repair_unlettered(
     most REPAIR_MAX_CHATS.  A chat whose letter was restored is not a replay:  it is counted as lettered, not as
     asked."""
     if (
-        spec.unlettered_sessions is None
-        or spec.chat_payload is None
+        spec.chat_payload is None
         or not seat
         or where not in LOCATIONS
+        or (spec.backfill_sessions is None if backfill else spec.unlettered_sessions is None)
     ):
         return {"skipped": "this platform names no unlettered chats on this host"}
-    path = repair_stamp_path(env, seat, spec.platform, where)
+    path = repair_stamp_path(env, seat, spec.platform, where, kind="backfill" if backfill else "")
     lock = path + ".lock"
     if not _claim(lock, REPAIR_LOCK_SECONDS):
         return {"skipped": "another pass holds the stamp"}
@@ -5324,7 +5343,8 @@ def repair_unlettered(
         _release(lock)
     try:
         found = []
-        for item in spec.unlettered_sessions(env) or []:
+        listing = spec.backfill_sessions if backfill else spec.unlettered_sessions
+        for item in listing(env) or []:
             try:
                 sid = SI.check(_text(item), "a listed session id")
             except ValueError:
@@ -5356,8 +5376,12 @@ def repair_unlettered(
             sid = SI.check(sid, "a listed session id")
             chat = Chat(spec, env, where, sid, now=now, transport=transport, seat=seat)
             held_note = chat.read()
-            if held_note.get("state") in ("closed", "mismatch"):
-                continue  # a settled no-letter state:  replaying it would re-register it every pass
+            if held_note.get("state") in ("closed", "mismatch") and not backfill:
+                continue  # a settled no-letter state:  replaying it would re-register it every pass.
+                # The backfill drain is the exception on purpose (AFC-1009):  its whole job is the chats a
+                # windowed pass may never touch again — the ones whose no-letter state settled before the
+                # owner ruled every chat carries its letter — and its own stamp, the retry window and the
+                # sweep are what bound the re-registering it does.
             if lettered(held_note):
                 # It holds a letter:  a replay would only mark a dormant chat seen again, and a second
                 # registration would hand out a letter the registry may have retired.  A title that lost the
@@ -5675,10 +5699,13 @@ def repair_main(
     platform: str = sys.platform,
     transport: Transport | None = None,
 ) -> int:
-    """`repair [--platform P] [--location L] [--force]`:  replay the start of this host's chats still showing
-    "??: ", for the platform named or for every platform whose adapter names them.  This is the verb a host's
+    """`repair [--platform P] [--location L] [--force] [--backfill]`:  replay the start of this host's chats still
+    showing "??: ", for the platform named or for every platform whose adapter names them.  This is the verb a host's
     run detached by a chat's start when a pass is due (`repair_after_start`;  no host schedules it):  an
-    app-driven chat's hook never runs, so another chat's start is what reaches it.  One line
+    app-driven chat's hook never runs, so another chat's start is what reaches it.  `--backfill` drains the
+    adapter's windowless listing instead (`backfill_sessions`):  every chat whose title lacks its whole identity,
+    however old — the ones a start's own windowed repair never reaches (chats from before the hooks were
+    installed;  owner ruling AFC-1009, December 16, 2026).  One line
     per chat names the first 8 characters of its session id and whether its letter is back, never a title.  The
     stamp beside the notes throttles the pass to once per REPAIR_SWEEP_SECONDS unless --force, and keeps the
     last pass's outcome (see repair_unlettered), so a detached run's work stays visible after the fact.
@@ -5686,8 +5713,12 @@ def repair_main(
     env = os.environ if env is None else env
     stdout = stdout or sys.stdout
     force = "--force" in argv
+    backfill = "--backfill" in argv
     try:
-        flags = _flags([word for word in argv if word != "--force"], ("--platform", "--location"))
+        flags = _flags(
+            [word for word in argv if word not in ("--force", "--backfill")],
+            ("--platform", "--location"),
+        )
     except ValueError:
         stdout.write(REPAIR_USAGE)
         return 2
@@ -5695,6 +5726,12 @@ def repair_main(
     if where is None:
         stdout.write("unlettered repair:  %s\n" % NO_LOCATION)
         return 2
+
+    def names_its_chats(spec: PlatformSpec) -> bool:
+        return (
+            spec.backfill_sessions is not None if backfill else spec.unlettered_sessions is not None
+        )
+
     specs: list[PlatformSpec] = []
     if "platform" in flags:
         name = flags["platform"]
@@ -5702,8 +5739,11 @@ def repair_main(
         if spec is None:
             stdout.write("unlettered repair:  no adapter for the platform %r\n" % name)
             return 2
-        if spec.unlettered_sessions is None:
-            stdout.write("unlettered repair:  the %s adapter names no unlettered chats\n" % name)
+        if not names_its_chats(spec):
+            stdout.write(
+                "unlettered repair:  the %s adapter names no %s chats\n"
+                % (name, "backfill" if backfill else "unlettered")
+            )
             return 2
         specs.append(spec)
     else:
@@ -5712,7 +5752,7 @@ def repair_main(
                 spec = load_spec(name)
             except Exception:  # noqa: BLE001 - an adapter that cannot load has nothing to repair
                 continue
-            if spec is None or spec.unlettered_sessions is None:
+            if spec is None or not names_its_chats(spec):
                 continue
             specs.append(spec)
     if not specs:
@@ -5725,7 +5765,14 @@ def repair_main(
             continue
         try:
             done = repair_unlettered(
-                spec, env, seat, where, now=stamp, transport=transport, force=force
+                spec,
+                env,
+                seat,
+                where,
+                now=stamp,
+                transport=transport,
+                force=force,
+                backfill=backfill,
             )
         except Exception as exc:  # noqa: BLE001 - the verb reports, it never fails the caller's job
             stdout.write(
@@ -5993,7 +6040,9 @@ def _report_gone_after_start(chat: Chat, stdout: TextIO) -> None:
 
 
 GONE_USAGE = "usage: platform-letter gone [--platform P] [--location L] [--apply]\n"
-REPAIR_USAGE = "usage: platform-letter repair [--platform P] [--location L] [--force]\n"
+REPAIR_USAGE = (
+    "usage: platform-letter repair [--platform P] [--location L] [--force] [--backfill]\n"
+)
 RECONCILE_USAGE = "usage: platform-letter reconcile [--platform P] [--location L] [--force]\n"
 
 

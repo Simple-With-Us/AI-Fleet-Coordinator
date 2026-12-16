@@ -24,9 +24,11 @@ How it fits together.
   side chat"), and no side chat waits for a hook the app never runs in it.  A child whose parent holds no
   letter waits for its parent's own letter, and a refusal (the parent's row is full) is the child's failed
   note, retried no sooner than the library's own retry window.
-- The title is written straight into the store (`zcode_rename`), and never over a name a person gave:  a title is
-  the hook's own when it is what the hook last put on the chat (`TitleRequest.shown`), carries the "??" mark, or
-  starts with a letter the chat holds or held.
+- The title is written straight into the store (`zcode_rename`).  Every chat carries its letter (owner ruling,
+  AFC-1009, December 16, 2026):  a title that carries no letter yet, or an older prefix without the host code
+  ("WW.3: "), gets the whole identity ("WW.3.S: ") put in front of the words it already has — a person's rename
+  is kept as the words, never erased.  Only a title that already carries the chat's own whole identity and is
+  not the hook's own stays exactly as a person named it.
 
 Who takes a letter.  Every ZCode session the hooks see, except one a launcher started (`AGENT_LAUNCHER`, the
 wake runs among them) and one SESSION_LETTER=0 turns off.
@@ -235,16 +237,73 @@ CHILD_SCAN = 24
 CHILD_MAX_AGE_SECONDS = 7 * 86400
 
 
+#: The prefix forms a title may carry, matched against its head:  the whole identity has a host code
+#: ("AA.4.S: ", AFC-974);  the older forms ("AA: ", "AA.4: ") and the "??" mark do not.
+_HOSTED_PREFIX = re.compile(
+    r"^[A-Z]{2}\.\d+\.(" + "|".join(sorted(PL.HOST_CODES.values())) + r"): $"
+)
+
+
+def _prefix_has_host(prefix: str) -> bool:
+    """The prefix carries the chat's whole identity, host code included ("AA.4.S: ", AFC-974)."""
+    return bool(_HOSTED_PREFIX.fullmatch(prefix))
+
+
+def _title_needs_letter(title: str) -> bool:
+    """True when a title does not yet carry its chat's whole identity, so the letter hook still has work on it
+    (owner ruling, AFC-1009, December 16, 2026):  no letter at its head, the "??" mark, or an older prefix
+    without the host code ("AA: ", "AA.4: ").  A title in the whole form is finished and left alone — by the
+    shape check alone;  whether the identity on it is the chat's own is the caller's question
+    (`_title_is_its_own`)."""
+    prefix = PL.title_prefix(title)
+    return not prefix or prefix.startswith(PL.UNLETTERED) or not _prefix_has_host(prefix)
+
+
+def _title_is_its_own(env: Mapping[str, str], sid: str, title: str) -> bool:
+    """True when a whole-identity title carries the identity this chat's own note holds, so the listing may
+    leave it alone:  the prefix's letter is the note's label (or one it held).  A title wearing some other
+    chat's identity is work either listing still repairs (Kody, PR 3097) — the replay retitles it to the
+    identity the note holds, and `hook_owned` writes by the same identity rule."""
+    note = _note_dict(env, sid)
+    labels = tuple(
+        label for label in (str(note.get("label") or ""), *(note.get("labels") or ())) if label
+    )
+    return PL.carries_letter(title, labels)
+
+
 def zcode_unlettered_sessions(env: Mapping[str, str]) -> list[str] | None:
-    """This host's sessions whose own start never landed a letter, newest first, for the repair a session's
-    start sets off (`platform_letter.repair_after_start`).  Two kinds belong:  an interactive session whose
-    title still carries the "??: " placeholder, and a sub-agent child whose parent's own note holds a letter -
+    """This host's sessions whose title still lacks its whole identity, newest first, inside the repair window,
+    for the repair a session's start sets off (`platform_letter.repair_after_start`).  Three kinds of
+    interactive session belong:  one whose title carries no letter at all, one still wearing the "??: "
+    placeholder, and one in an older prefix form without the host code ("WW.3: " → "WW.3.S: ") — the same rule
+    `hook_owned` writes by (AFC-1009).  A sub-agent child whose parent's own note holds a letter belongs too:
     ZCode runs no hook inside a sub-agent, so no start of a child's own ever comes, and its parent's row is
     where its letter belongs.  A child whose parent holds no letter is left out (its replay would register the
     long-gone parent first), and so is one whose own note already holds a letter, an archived or deleted
     session of either kind, and an id that is not a well-formed session id.  Read only, a short wait for a
     lock, and any doubt (no store, a locked one, a store without the columns this reads) answers None:  no pass
     this time.  Each session's title is read again in its own replayed start before anything changes."""
+    return _sessions_missing_identity(env, max_age=UNLETTERED_MAX_AGE_SECONDS)
+
+
+def zcode_backfill_sessions(env: Mapping[str, str]) -> list[str] | None:
+    """The windowless listing `repair --backfill` drains (owner ruling, AFC-1009, December 16, 2026):  every
+    interactive session on this host whose title still lacks its whole identity, however old — the chats from
+    before the hooks were installed and the older prefix forms a start's own windowed repair never reaches.
+    The minimum age stays:  a brand-new chat's own start may still be in flight.  Newest first, the same caps,
+    so a pass letters the chats most recently lived in first;  the backlog drains over passes, at most
+    REPAIR_MAX_CHATS letters a pass, and the assigner's own sweep frees what nobody comes back to."""
+    return _sessions_missing_identity(env, max_age=None)
+
+
+def _sessions_missing_identity(
+    env: Mapping[str, str], *, max_age: float | None
+) -> list[str] | None:
+    """The shared scan both listings are:  this host's interactive sessions with work still needed on the
+    title (`_title_needs_letter`), plus the lettered children a repair may enroll, newest first.  `max_age`
+    is the window's far edge (None: no far edge, the backfill's drain), the near edge is always
+    UNLETTERED_MIN_AGE_SECONDS.  Read only, a short wait for a lock, and any doubt (no store, a locked one,
+    a store without the columns this reads) answers None:  no pass this time."""
     path = store_file(env)
     if not os.path.isfile(path):
         return None
@@ -258,7 +317,7 @@ def zcode_unlettered_sessions(env: Mapping[str, str]) -> list[str] | None:
         # columns the store actually has:  a query naming a column that is not there would
         # raise and answer no sessions at all, every time (Kody, PR 2307).
         cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(session)").fetchall()}
-        where = ["title LIKE '??: %'"]
+        where: list[str] = []
         if "task_type" in cols:
             where.append("task_type = 'interactive'")
         if "time_archived" in cols:
@@ -270,11 +329,12 @@ def zcode_unlettered_sessions(env: Mapping[str, str]) -> list[str] | None:
         # Skip this pass rather than replaying potentially in-flight sessions.
         if not time_col:
             return None
-        select = "id, " + time_col
-        order = "ORDER BY %s DESC" % time_col
-        rows = conn.execute(
-            "SELECT %s FROM session WHERE %s %s" % (select, " AND ".join(where), order),
-        )
+        select = "id, title, " + time_col
+        sql = "SELECT %s FROM session" % select
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY %s DESC" % time_col
+        rows = conn.execute(sql)
         # Stream candidates until the eligible result cap, rather than truncating before
         # normalized age checks.  Recent starts must not starve older repair candidates.
         now = time.time()
@@ -284,11 +344,20 @@ def zcode_unlettered_sessions(env: Mapping[str, str]) -> list[str] | None:
                 sid = SI.check(row[0] if isinstance(row[0], str) else "", "a stored session id")
             except ValueError:
                 continue
-            stamp = _stored_seconds(row[1] if len(row) > 1 else None)
-            if stamp is None or not (
-                UNLETTERED_MIN_AGE_SECONDS <= now - stamp <= UNLETTERED_MAX_AGE_SECONDS
-            ):
+            stamp = _stored_seconds(row[2] if len(row) > 2 else None)
+            if stamp is None:
                 continue
+            age = now - stamp
+            if age < UNLETTERED_MIN_AGE_SECONDS:
+                continue  # a brand-new chat's own start may still be in flight
+            if max_age is not None and age > max_age:
+                break  # newest first:  every later row is older still, the windowed scan stops here
+            title = str(row[1] or "")
+            if not _title_needs_letter(title):
+                # A whole identity is on the title:  finished only when it is this chat's own, so a title
+                # wearing some other chat's identity still gets repaired (Kody, PR 3097).
+                if _title_is_its_own(env, sid, title):
+                    continue
             found.append((stamp, sid))
             if len(found) >= UNLETTERED_SCAN:
                 break
@@ -453,10 +522,11 @@ def zcode_rename(request: Any) -> bool:
     `custom`, not `generated`:  the app model-retitles a thread whose title it considers its
     own (`generated`) and wipes the letter prefix off it (seen live — a thread titled
     "DD: work on ..." came back as plain "Merge and Close Draft PRs"), while a custom title
-    is a user rename the app leaves alone.  A custom title is replaced only when it is the
-    hook's own (`hook_owned`):  what the hook last put on the chat, the "??" mark, or a
-    letter the chat holds or held.  Anything else is a name a person chose, so the chat
-    keeps the user's words and the registry keeps the letter.
+    is a user rename the app leaves alone.  A custom title is replaced unless it already
+    carries the chat's own whole identity while not being the hook's own (`hook_owned`):
+    a letterless title or one in an older prefix form gets the letter or the missing host
+    code put in front of the words it has, so every chat carries its letter and the words
+    a person chose stay either way (owner ruling, AFC-1009, December 16, 2026).
 
     The write stays inside the hook's own budget while still beating a busy store:  two
     short attempts (4 s each, a quarter second apart), not one long one — a busy timeout
@@ -477,7 +547,7 @@ def zcode_rename(request: Any) -> bool:
     if row and row.get("title_source") == "custom":
         current = str(row.get("title") or "")
         if current and not hook_owned(request, current):
-            return True  # a person's rename:  the words stay
+            return True  # a person's whole-identity naming:  the words stay
     for attempt in range(2):
         try:
             conn = sqlite3.connect(path, timeout=4)
@@ -548,16 +618,18 @@ def _record_thread_link(env: Mapping[str, str], sid: str, *, record: Any = None)
 
 
 def hook_owned(request: Any, current: str) -> bool:
-    """True when the store's `custom` title is the hook's own, so a new title may replace it:  it is what the hook
-    last put on the chat (the library passes it as `shown`), it carries the "??" mark the hook puts on a chat with no
-    letter, or it starts with the letter being written or one the chat holds or held.  Anything else is a person's
-    name, which the hook never overwrites."""
-    if current == str(getattr(request, "shown", "") or "") or current.startswith(
-        PL.UNLETTERED + ":"
-    ):
+    """True when the store's `custom` title may be replaced by the lettered one (owner ruling, AFC-1009,
+    December 16, 2026:  every chat carries its letter).  It may, when the title is what the hook last put on
+    the chat (`shown`), carries the "??" mark, carries no letter at its head, or carries an older prefix
+    without the host code ("AA: ", "AA.4: ") — in each of those the whole identity goes in front of the words
+    the title already has, and the words are kept.  Only a title that already starts with the chat's own whole
+    identity ("AA.4.S: ") and is not the hook's own is a person's naming, which the hook leaves standing."""
+    if current == str(getattr(request, "shown", "") or ""):
+        return True
+    prefix = PL.title_prefix(current)
+    if not prefix or prefix.startswith(PL.UNLETTERED) or not _prefix_has_host(prefix):
         return True
     letters = {str(getattr(request, "label", "") or ""), *getattr(request, "held", ())}
-    # Any form the hook has written ("AA: ", "AA.4: ", "AA.4.S: ", AFC-974) is the hook's own.
     return PL.carries_letter(current, tuple(letters))
 
 
@@ -576,6 +648,7 @@ SPEC = PL.PlatformSpec(
     quiet_events=("Stop",),
     chat_payload=zcode_chat_payload,
     unlettered_sessions=zcode_unlettered_sessions,
+    backfill_sessions=zcode_backfill_sessions,
     child_sessions=zcode_child_sessions,
     title_writer=zcode_rename,
     locations=("mac", "server"),
