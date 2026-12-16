@@ -3286,6 +3286,10 @@ class RestoreLetterTests(Base):
         note = {"state": "open", "label": "AA"}
         self.assertFalse(PL.letter_lost(note, "AA.1.S: Fix login"))
         self.assertFalse(PL.letter_lost(note, "AA.1.S:"))
+        # An older form without the host code is lost too:  the restore brings it to the whole
+        # identity even on a chat nobody prompts again (owner ruling AFC-1009, December 16, 2026).
+        self.assertTrue(PL.letter_lost(note, "AA.1: Fix login"))
+        self.assertTrue(PL.letter_lost(note, "AA: Fix login"))
         self.assertTrue(PL.letter_lost(note, "Fix login"))
         self.assertTrue(PL.letter_lost(note, ""))
         self.assertFalse(PL.letter_lost(note, "??: Fix login"))
@@ -5804,9 +5808,15 @@ class TitleIdentityTest(unittest.TestCase):
 
     def test_every_form_carries_the_letter(self) -> None:
         note = {"state": "open", "label": "AA", "generation": 2, "location": "server"}
-        for title in ("AA: Fix", "AA.2: Fix", "AA.2.S: Fix", "AA.7.M: Fix", "AA:", "AA.2.S:"):
+        # The whole identity finishes the title (AFC-974);  an older form still carries the letter but is
+        # lost to the restore, which brings it up even on a chat nobody prompts again (AFC-1009).
+        for title in ("AA.2.S: Fix", "AA.7.M: Fix", "AA.2.S:"):
             with self.subTest(title=title):
                 self.assertFalse(PL.letter_lost(note, title))
+                self.assertTrue(PL.carries_letter(title, ("AA",)))
+        for title in ("AA: Fix", "AA.2: Fix", "AA:"):
+            with self.subTest(title=title):
+                self.assertTrue(PL.letter_lost(note, title))
                 self.assertTrue(PL.carries_letter(title, ("AA",)))
         for title in ("Fix", "AB.2.S: Fix", "AAA: Fix", "AA.2.X: Fix", "AA.0: Fix"):
             with self.subTest(title=title):

@@ -2149,8 +2149,18 @@ def _label(note: Mapping[str, Any]) -> str:
     return ""
 
 
+#: The prefix forms a title may carry, matched against its head:  the whole identity has a host code
+#: ("AA.4.S: ", AFC-974);  the older forms ("AA: ", "AA.4: ") and the "??" mark do not.
+PREFIX_HAS_HOST = re.compile(r"^[A-Z]{2}\.\d+\.(" + "|".join(sorted(HOST_CODES.values())) + r"): $")
+
+
+def prefix_has_host(prefix: str) -> bool:
+    """The prefix carries the chat's whole identity, host code included ("AA.4.S: ", AFC-974)."""
+    return bool(PREFIX_HAS_HOST.fullmatch(prefix))
+
+
 def letter_lost(note: Mapping[str, Any], current: object) -> bool:
-    """The chat holds a letter and the title on it no longer carries it.
+    """The chat holds a letter and the title on it no longer carries the chat's whole identity.
 
     A chat's letter lives in its own note and the platform shows the title, so a title that lost the letter (the
     app renamed the chat, or a chat was carried into another one) still belongs to the chat that holds the letter:
@@ -2158,7 +2168,12 @@ def letter_lost(note: Mapping[str, Any], current: object) -> bool:
     and never got.
 
     The no-letter mark ("??: ") is another rule's business:  a chat showing it holds no letter to lose, and the
-    repair that gives a chat its first letter owns it."""
+    repair that gives a chat its first letter owns it.
+
+    A title that carries the letter in an older form without the host code ("AA: ", "AA.4: ") is lost too (owner
+    ruling AFC-1009, December 16, 2026):  only the whole identity ("AA.4.S: ") finishes the job, so the restore
+    brings an older form up to it even on a chat nobody prompts again — the words under the letter stay as the
+    chat carries them."""
     if not lettered(note):
         return False
     label = _label(note)
@@ -2167,9 +2182,14 @@ def letter_lost(note: Mapping[str, Any], current: object) -> bool:
     line = one_line(current)
     if UNLETTERED_PREFIX.match(line):
         return False
-    # Every form a title has carried counts ("AA: ", "AA.4: ", "AA.4.S: "):  a title in an older form still carries
-    # the letter, and the chat's own next prompt brings it to the whole identity (`_renamed`).
-    return not carries_letter(line, (label,))
+    if not carries_letter(line, (label,)):
+        return True
+    # The letter is on the title in some form:  it is finished only as the whole identity, host code
+    # included ("AA.4.S: ", AFC-974) — an older form ("AA: ", "AA.4: ") is brought up by the restore,
+    # on a chat nobody prompts again as much as on a live one (owner ruling AFC-1009, December 16, 2026).
+    return not re.match(
+        r"^%s\.\d+\.(%s):( |$)" % (re.escape(label), "|".join(sorted(HOST_CODES.values()))), line
+    )
 
 
 def no_letter(spec: PlatformSpec, note: Mapping[str, Any]) -> str:
