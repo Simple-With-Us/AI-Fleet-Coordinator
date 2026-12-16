@@ -94,5 +94,5 @@ watch = ["scripts/ios-fleet/ios_testflight_freshness.mjs", "scripts/ios-fleet/te
          "scripts/ios-fleet/install-testflight-freshness.sh", "scripts/ios-fleet/publish_freshness_revision.py",
          "scripts/ios-fleet/freshness_publication.py", "scripts/ios-fleet/freshness_installer_wiring.py",
          "scripts/fleet-cli-release.py", "deploy/mac/installs.toml"]
-installer = ["/bin/bash", "$REPO/scripts/ios-fleet/install-testflight-freshness.sh", "--publish-qualified"]
-smoke = ["/bin/bash", "$REPO/scripts/ios-fleet/install-testflight-freshness.sh", "--verify-qualified"]
+installer = ["/bin/bash", "$REPO/scripts/ios-fleet/install-testflight-freshness.sh", "--follow-qualified"]
+smoke = ["/bin/bash", "$REPO/scripts/ios-fleet/install-testflight-freshness.sh", "--follow-qualified"]

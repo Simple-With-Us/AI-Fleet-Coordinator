@@ -77,6 +77,91 @@ def pin(path: Path):
     return sha(data), mode
 
 
+CHAIN_ENTRY_KEYS = {
+    "kind",
+    "source_commit",
+    "entry_sha256",
+    "adapter_sha256",
+    "publication_revision",
+    "receipt_sha256",
+    "promoted_at",
+    "prior_report_mtime",
+    "installed",
+    "upstream",
+    "previous_sha256",
+}
+
+
+ROLLBACK_REASONS = {"startup-report-missing", "owner-directed", "promotion-refused"}
+
+
+def _chain_entry(entry, prefix):
+    if type(entry) is not dict or set(entry) - {"rollback_reason"} != CHAIN_ENTRY_KEYS:
+        raise Refused("promotion chain entry schema mismatch")
+    if entry["kind"] not in ("seed", "promotion", "rollback"):
+        raise Refused("promotion chain entry kind invalid")
+    if "rollback_reason" in entry and (
+        entry["kind"] != "rollback" or entry["rollback_reason"] not in ROLLBACK_REASONS
+    ):
+        raise Refused("promotion chain entry rollback reason invalid")
+    if not re.fullmatch(r"[0-9a-f]{40}", entry["source_commit"] or ""):
+        raise Refused("promotion chain entry commit invalid")
+    for key in (
+        "entry_sha256",
+        "adapter_sha256",
+        "publication_revision",
+        "receipt_sha256",
+        "previous_sha256",
+    ):
+        if not re.fullmatch(r"[0-9a-f]{64}", entry[key] or ""):
+            raise Refused("promotion chain entry pin invalid")
+    if type(entry["promoted_at"]) is not int or entry["promoted_at"] <= 0:
+        raise Refused("promotion chain entry time invalid")
+    if entry["prior_report_mtime"] is not None and (
+        type(entry["prior_report_mtime"]) is not int or entry["prior_report_mtime"] <= 0
+    ):
+        raise Refused("promotion chain entry report time invalid")
+    if set(entry["installed"]) != {ENTRY, *KEEP} or any(
+        not (
+            type(pin) is list
+            and len(pin) == 2
+            and re.fullmatch(r"[0-9a-f]{64}", pin[0] or "")
+            and pin[1] in (0o600, 0o644, 0o755)
+        )
+        for pin in entry["installed"].values()
+    ):
+        raise Refused("promotion chain entry installed pins invalid")
+    if set(entry["upstream"]) != {ENTRY, ADAPTER} or any(
+        not re.fullmatch(r"[0-9a-f]{64}", v or "") for v in entry["upstream"].values()
+    ):
+        raise Refused("promotion chain entry upstream pins invalid")
+    if sha(encode({"schema": 1, "entries": prefix})) != entry["previous_sha256"]:
+        raise Refused("promotion chain history broken")
+
+
+def chain_entries(data: bytes):
+    """Structural replay of a promotion chain record, from the pinned seed on."""
+    record = json.loads(data)
+    if type(record) is not dict or set(record) != {"schema", "entries"}:
+        raise Refused("invalid promotion chain")
+    entries = record["entries"]
+    if record["schema"] != 1 or type(entries) is not list or not entries:
+        raise Refused("invalid promotion chain")
+    for i, entry in enumerate(entries):
+        _chain_entry(entry, entries[:i])
+    return entries
+
+
+def chain_append(entries: list, entry: dict) -> bytes:
+    """Canonical bytes of the chain with one receipted entry appended."""
+    entry = {**entry, "previous_sha256": sha(encode({"schema": 1, "entries": entries}))}
+    _chain_entry(entry, entries)
+    data = encode({"schema": 1, "entries": [*entries, entry]})
+    if len(data) > CAP:
+        raise Refused("promotion chain too large")
+    return data
+
+
 @dataclass(frozen=True)
 class Plan:
     record: bytes
@@ -201,6 +286,16 @@ def state_is(state, name, expected):
     return True
 
 
+def state_matches(state, name, expected):
+    """Like state_is for a publish that may supersede a completed transaction:
+    unsafe or corrupt content still refuses, but another plan's completed
+    marker reads as absent."""
+    path = state / name
+    if not os.path.lexists(path):
+        return False
+    return read_regular(path) == (expected, 0o600)
+
+
 def runtime_state(root, plan, record):
     baseline = record["before"]
     for name in KEEP:
@@ -238,8 +333,12 @@ def publication(root: Path, plan: Plan, atomic_write, action: str, *, validate_i
     with writer(root) as state:
         if validate_inputs is not None:
             validate_inputs()
-        prepared = state_is(state, "intent.json", plan.record)
-        rolled = state_is(state, "rollback-intent.json", plan.record)
+        if action == "publish":
+            prepared = state_matches(state, "intent.json", plan.record)
+            rolled = state_matches(state, "rollback-intent.json", plan.record)
+        else:
+            prepared = state_is(state, "intent.json", plan.record)
+            rolled = state_is(state, "rollback-intent.json", plan.record)
         if rolled and not prepared:
             raise Refused("rollback without publication intent")
         current = runtime_state(root, plan, record)
@@ -247,6 +346,14 @@ def publication(root: Path, plan: Plan, atomic_write, action: str, *, validate_i
             raise Refused("no matching publication intent")
         backup = state / "before-entry"
         if not prepared:
+            # A new publish from a verified baseline supersedes the markers of
+            # earlier completed transactions.  Clearing is inside the same
+            # writer lock; the new intent is written before the entry swap.
+            for name in ("intent.json", "rollback-intent.json"):
+                stale = state / name
+                if os.path.lexists(stale):
+                    os.unlink(stale)
+            sync_directory(state)
             prior, _ = read_regular(root / ENTRY)
             write_durable(atomic_write, backup, prior, 0o600)
             adapter = root / plan.sibling
