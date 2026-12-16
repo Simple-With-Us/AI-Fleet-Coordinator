@@ -1,6 +1,7 @@
 import copy
 import hashlib
 import json
+import stat
 import sys
 import tempfile
 import unittest
@@ -83,6 +84,7 @@ class HostGenerationGuardTest(unittest.TestCase):
 
     def test_prepare_issues_one_ticket_and_commit_starts_candidate(self):
         self.initialize()
+        self.assertEqual(stat.S_IMODE((self.root / "state").stat().st_mode), 0o700)
         self.assertEqual(self.guard.prepare(ticket_id=TICKET), TICKET)
         self.assertEqual(self.read("selector"), CANDIDATE)
         self.assertEqual(self.read("journal"), "pending")

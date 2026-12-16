@@ -98,6 +98,14 @@ class HostGenerationGuard:
             raise Refused("unrecognized-metadata")
         return self.state / name
 
+    def _ensure_state_dir(self):
+        if self.state.is_symlink():
+            raise Refused("linked-metadata")
+        if not self.state.exists():
+            self.state.mkdir(mode=0o700, parents=True)
+        if not self.state.is_dir():
+            raise Refused("linked-metadata")
+
     def _read_json(self, path, expected=None):
         if path.is_symlink() or not path.is_file():
             raise Refused("missing-or-linked-metadata")
@@ -112,7 +120,9 @@ class HostGenerationGuard:
     def _write_json(self, path, value, mode=0o600):
         if path.is_symlink():
             raise Refused("linked-metadata")
-        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.parent != self.state:
+            raise Refused("unrecognized-metadata")
+        self._ensure_state_dir()
         if path.parent.is_symlink():
             raise Refused("linked-metadata")
         scratch = None
@@ -160,9 +170,7 @@ class HostGenerationGuard:
             reviewed_release=reviewed_release,
             observed=observed,
         )
-        self.state.mkdir(parents=True, exist_ok=True)
-        if self.state.is_symlink():
-            raise Refused("linked-metadata")
+        self._ensure_state_dir()
         ticket = self._metadata_path("start-ticket")
         if ticket.exists() or ticket.is_symlink():
             raise Refused("stale-start-ticket")
