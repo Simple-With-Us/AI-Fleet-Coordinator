@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-16 14:20 CST · timezone America/Chicago_
+_Generated 2026-12-16 15:50 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-16
 
-*54 PRs merged · 26 issues opened · 30 issues closed*
+*59 PRs merged · 26 issues opened · 31 issues closed*
 
 ### Merged PRs
 
@@ -62,11 +62,16 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [#2456](https://github.com/Simple-With-Us/BotFleet/pull/2456): Repair Saved Mac Server Addresses Safely _(by jaywedgeworth22)_
 - **BF** `Codex` [#2457](https://github.com/Simple-With-Us/BotFleet/pull/2457): Edit a Paired Mac Bot Profile From iPhone _(by jaywedgeworth22)_
 - **BF** `Codex` [#2458](https://github.com/Simple-With-Us/BotFleet/pull/2458): Keep Busy Bot Messages in Order on This Mac _(by jaywedgeworth22)_
+- **BF** `Codex` [#2459](https://github.com/Simple-With-Us/BotFleet/pull/2459): Save Reply Attachments From the Original Conversation _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3315](https://github.com/Simple-With-Us/Congress.Trade/pull/3315): Add CT-1625 second diagnostics batch _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3316](https://github.com/Simple-With-Us/Congress.Trade/pull/3316): Register CT-1625 diagnostic labels _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3317](https://github.com/Simple-With-Us/Congress.Trade/pull/3317): Convert ingestion promise catches to labeled diagnostics _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3318](https://github.com/Simple-With-Us/Congress.Trade/pull/3318): Harden errorKindOf against throwing Error.name accessors _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3319](https://github.com/Simple-With-Us/Congress.Trade/pull/3319): Convert three database promise catches to labeled diagnostics _(by jaywedgeworth22)_
+- **CL** [#379](https://github.com/Simple-With-Us/ContactLogo/pull/379): chore(deps-dev): bump vite from 8.3.4 to 8.4.4 in /backups/crest _(by dependabot[bot])_
+- **CL** [#380](https://github.com/Simple-With-Us/ContactLogo/pull/380): chore(deps): bump semver from 6.3.1 to 6.3.2 in /backups/crest _(by dependabot[bot])_
+- **DD** [#651](https://github.com/Simple-With-Us/DealDex/pull/651): chore(deps): update dependency vite to v8.3.7 [security] _(by renovate[bot])_
+- **DD** [#652](https://github.com/Simple-With-Us/DealDex/pull/652): build(deps-dev): bump semver from 7.8.5 to 7.8.6 _(by dependabot[bot])_
 - **HH** `Codex` [#482](https://github.com/Simple-With-Us/HogHunter/pull/482): HH-284 Audit Idle Lane Commits and Restore Guarded Server Cleanup _(by jaywedgeworth22)_
 - **UM** `Muse Code` [#2164](https://github.com/Simple-With-Us/Usage-Monitor/pull/2164): [ROB] Publish Nothing for — server_sent_no_usage Polls _(by jaywedgeworth22)_
 
@@ -101,6 +106,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2814](https://linear.app/simple-with-us/issue/BF-2814/repair-saved-mac-server-addresses-without-reusing-credentials): Repair Saved Mac Server Addresses Without Reusing Credentials
 - **BF** `Codex` [BF-2815](https://linear.app/simple-with-us/issue/BF-2815/edit-native-mac-bot-profiles-from-a-paired-iphone): Edit Native Mac Bot Profiles From a Paired iPhone
 - **BF** `Codex` [BF-2816](https://linear.app/simple-with-us/issue/BF-2816/queue-messages-for-a-busy-bot-on-this-mac): Queue Messages for a Busy Bot on This Mac
+- **BF** `Codex` [BF-2817](https://linear.app/simple-with-us/issue/BF-2817/open-stored-reply-attachments-from-the-exact-conversation): Open Stored Reply Attachments From the Exact Conversation
 - **HH** `Codex` [HH-284](https://linear.app/simple-with-us/issue/HH-284/reclaim-mac-and-server-disk-space-and-detect-idle-lane-work-missing): Reclaim Mac and Server Disk Space and Detect Idle Lane Work Missing From Main
 
 ### Issues opened
