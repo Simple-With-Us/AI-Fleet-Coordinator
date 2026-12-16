@@ -185,11 +185,13 @@ class HostGenerationGuardTest(unittest.TestCase):
             "Environment=GIT_RELAY_GENERATION_ROOT=/var/lib/git-relay/generation\n"
             "ExecStart=\n"
             "ExecStart=/usr/bin/python3 /opt/git-relay/deploy/host_generation_guard.py "
-            "--root /var/lib/git-relay/generation\n",
+            "--root=/var/lib/git-relay/generation\n",
         )
         self.assertNotIn("/opt/git-relay/git-relay", text)
-        with self.assertRaisesRegex(Refused, "invalid-drop-in-path"):
-            render_drop_in(root="relative")
+        for bad in ({'root': 'relative'}, {'root': '/var/lib/git relay'}, {'guard_path': '/opt/git relay/guard.py'}):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(Refused, "invalid-drop-in-path"):
+                    render_drop_in(**bad)
 
     def test_remaining_custody_requirements_are_explicit(self):
         requirements = custody_requirements()
