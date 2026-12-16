@@ -4,6 +4,7 @@ The caller must independently attest fetched main and build both manifests
 from the pinned Git objects with build-runtime.py. This check does not grant
 custody, verify a signature, or qualify a service restart.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -50,7 +51,13 @@ def _validate_manifest(manifest, expected_paths):
 
 
 def plan_release(
-    baseline, candidate, observed, *, fetched_main, baseline_is_ancestor, expected_paths,
+    baseline,
+    candidate,
+    observed,
+    *,
+    fetched_main,
+    baseline_is_ancestor,
+    expected_paths,
     reviewed_release=None,
 ):
     """Return receipt inputs and an exact code delta, or refuse without writes.
