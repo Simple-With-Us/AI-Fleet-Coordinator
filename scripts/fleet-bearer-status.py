@@ -48,8 +48,10 @@ NOT_APPLICABLE = frozenset({("GROK-WEB", "wake")})
 # when Builder was renamed Engineer on 2026-10-28 (BotFleet docs/launch-identity.md), and the
 # Worker resolver refuses its credentials by design unless INFISICAL_MODE is "required"
 # (scripts/simple-tools-mcp/src/bearer-identities.js), so its credentials_missing is permanent
-# and by design.  No other pair is silent:  a BF role's bearer reads from its GB counterpart's
-# record (bearerRecordOf in the API), and every other problem still alarms.
+# and by design.  No other pair is silent:  every other identity is judged on its own bearer
+# record — the BF-* BotFleet bots and the GB-* Grok Bot seats are separate bots that share
+# only role names, so a GB record says nothing about a BF row — and every other problem
+# still alarms.
 EXPECTED_SILENT = frozenset({("BF-BUILDER", "credentials_missing")})
 SEAT_TOOL_STATES = frozenset({"ok", "missing", "unavailable", "not_applicable"})
 APP = "https://agents.simplewithus.com/admin"
