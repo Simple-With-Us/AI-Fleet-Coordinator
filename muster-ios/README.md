@@ -1,0 +1,7 @@
+# Muster for iPhone and iPad: first target
+
+This iOS 18 simulator target shows a read-only overview of health, services, and seats. Debug uses clearly labeled synthetic examples. Release shows a disconnected state and does not compile the examples. Neither build contacts the fleet, loads Mac data, or exposes service controls. The local `MusterKit` contains only the first presentation model; it does not replace the Mac models or implement the shared decoders, pairing, or authenticated transport proposed in `docs/muster-ios/design.md`.
+
+The target lives outside `muster/` so iOS-only work does not trigger the existing signed Mac release. The PR workflow tests the model and builds both configurations for the simulator with signing off. It cannot publish. To build locally with Xcode and XcodeGen, use the steps in `.github/workflows/muster-ios.yml`. The generated project is not checked in.
+
+`services.jays.Muster.ios.ci` is an unregistered simulator identifier, not a production App ID. Device and TestFlight work requires verifying whether a record already exists, confirming the production bundle ID/team and minimum OS, registering the App ID if needed, configuring distribution signing and provisioning, and establishing App Store Connect record, upload access and an internal TestFlight group. Live data and any Apple capabilities or entitlements need a separate review. There is no ship workflow, App Store Connect change, signed build, or update channel in this first target.

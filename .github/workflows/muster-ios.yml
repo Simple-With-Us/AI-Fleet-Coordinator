@@ -1,0 +1,45 @@
+name: Muster iOS (unsigned)
+
+on:
+  pull_request:
+    paths:
+      - 'muster-ios/**'
+      - '.github/workflows/muster-ios.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: muster-ios-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: Muster iOS simulator build and model tests
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+      - name: Test model in Debug and Release
+        working-directory: muster-ios
+        run: |
+          swift test
+          swift test -c release
+      - name: Build unsigned app for iPhone and iPad simulators
+        working-directory: muster-ios
+        run: |
+          xcodegen generate
+          for configuration in Debug Release; do
+            xcodebuild -project MusterIOS.xcodeproj -scheme MusterIOS \
+              -configuration "$configuration" -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath "$RUNNER_TEMP/muster-ios-$configuration" \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          done
