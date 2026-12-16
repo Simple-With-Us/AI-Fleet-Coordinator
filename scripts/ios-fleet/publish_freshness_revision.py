@@ -13,8 +13,8 @@ from pathlib import Path
 
 # Both values require a separate reviewed enabling change. A caller, environment
 # variable, local file or command-line flag cannot supply them.
-APPROVED_BASELINE_DIGEST = None
-APPROVED_CUTOVER_DIGEST = None
+APPROVED_BASELINE_DIGEST = "0a4b0a9c8bc793d9d04e005c0149c8bc2c4cec30db6c8f928ae130540f40b0b4"
+APPROVED_CUTOVER_DIGEST = "35f766fb18ee4108018055524d53743a54b5fa30d4fe3792b447a33bacae01d6"
 HERE = Path(__file__).resolve().parent
 
 

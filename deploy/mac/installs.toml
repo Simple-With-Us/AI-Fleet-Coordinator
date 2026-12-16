@@ -83,11 +83,12 @@ backup = ["$HOME/.local/bin/simple-git", "$HOME/.local/share/simple-git/previous
 smoke = ["$HOME/.local/bin/simple-git", "--help"]
 stamp_file = "$HOME/.local/share/simple-git/.installed-commit"
 
-# Reviewable route only. A separate, exact owner-approved cutover must qualify
-# all writers and pin its independent before-record and activation evidence.
+# Installer-owned route, enabled by the separately reviewed owner-approved cutover
+# that qualified every writer and pinned the independent before-record and admission
+# evidence (the two digests in scripts/ios-fleet/publish_freshness_revision.py).
 [[unit]]
 id = "ios-testflight-freshness"
-enabled = false
+enabled = true
 transaction = "installer-owned"
 watch = ["scripts/ios-fleet/ios_testflight_freshness.mjs", "scripts/ios-fleet/testflight_github_service.mjs",
          "scripts/ios-fleet/install-testflight-freshness.sh", "scripts/ios-fleet/publish_freshness_revision.py",
