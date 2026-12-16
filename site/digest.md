@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-16 10:35 CST · timezone America/Chicago_
+_Generated 2026-12-16 14:20 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-16
 
-*49 PRs merged · 26 issues opened · 30 issues closed*
+*54 PRs merged · 26 issues opened · 30 issues closed*
 
 ### Merged PRs
 
@@ -26,6 +26,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Z Code` [#3099](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3099): [AFC-1009] letter_lost finishes only on the whole identity, so restores upgrade older forms _(by jaywedgeworth22)_
 - **AFC** [#3100](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3100): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#3101](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3101): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#3103](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3103): [AFC-1009] positive generations only in the whole-identity checks (Kody, #3099) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3104](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3104): Add a read-only Muster iOS simulator target _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3108](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3108): Keep Muster iOS overview cards at their content height _(by jaywedgeworth22)_
+- **AFC** [#3109](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3109): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2427](https://github.com/Simple-With-Us/BotFleet/pull/2427): Preserve Node Worker Output Across Retries _(by jaywedgeworth22)_
 - **BF** `Codex` [#2428](https://github.com/Simple-With-Us/BotFleet/pull/2428): Keep Companion Profile Fields in Sync Across Clients _(by jaywedgeworth22)_
 - **BF** `Codex` [#2429](https://github.com/Simple-With-Us/BotFleet/pull/2429): Open the Exact Linked iPhone Conversation _(by jaywedgeworth22)_
@@ -52,6 +56,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [#2450](https://github.com/Simple-With-Us/BotFleet/pull/2450): Keep Provider Requests on Their Intended Host and Bound Response Reads _(by jaywedgeworth22)_
 - **BF** `Codex` [#2451](https://github.com/Simple-With-Us/BotFleet/pull/2451): Open iPhone Settings Previews on the Chat Navigation Stack _(by jaywedgeworth22)_
 - **BF** `Codex` [#2452](https://github.com/Simple-With-Us/BotFleet/pull/2452): Review Selected Conversation Examples for Reusable Skills on Mac _(by jaywedgeworth22)_
+- **BF** `Codex` [#2453](https://github.com/Simple-With-Us/BotFleet/pull/2453): Answer Live Activities in the Background and Show the Selected Avatar _(by jaywedgeworth22)_
 - **BF** `Codex` [#2454](https://github.com/Simple-With-Us/BotFleet/pull/2454): Deliver Paired Native Approvals and Confirm the Provider Reply _(by jaywedgeworth22)_
 - **BF** `Codex` [#2455](https://github.com/Simple-With-Us/BotFleet/pull/2455): Search Mac and iPhone Conversations Without Changing Tasks _(by jaywedgeworth22)_
 - **BF** `Codex` [#2456](https://github.com/Simple-With-Us/BotFleet/pull/2456): Repair Saved Mac Server Addresses Safely _(by jaywedgeworth22)_
