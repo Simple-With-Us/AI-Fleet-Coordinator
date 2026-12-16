@@ -4,7 +4,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="Muster"
 INSTALL_DIR="$HOME/Applications"
-INSTALLED_APP="$INSTALL_DIR/$APP_NAME.app"
+# The developer route owns only this development copy.  The delivered Muster copy in the
+# same folder belongs to the Sparkle feed (or a signed-ZIP recovery by hand);  nothing
+# here ever writes it.
+INSTALLED_APP="$INSTALL_DIR/MusterDev.app"
 INSTALLED_BINARY="$INSTALLED_APP/Contents/MacOS/$APP_NAME"
 BUILD_DIR="$ROOT_DIR/.build"
 DIST_DIR="$ROOT_DIR/dist"
@@ -17,7 +20,8 @@ ALLOW_OLDER=0
 
 # The developer route, for testing a lane on this Mac.  Merged changes reach the owner's
 # Mac through Sparkle from the release workflow (muster/docs/AUTO-UPDATE.md), never through
-# this script.
+# this script.  Everything this script installs or relaunches is its own MusterDev copy;
+# the delivered copy in the same folder is never touched.
 usage() {
     echo "Usage: $0 [--verify|--logs|--telemetry|--debug] [--development] [--relaunch] [--allow-older]"
     echo "Set MUSTER_SIGNING_IDENTITY to an exact Developer ID Application name or SHA-1 to select it."

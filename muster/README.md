@@ -91,7 +91,7 @@ Choose Quick Open in the toolbar or press Command-K.  Search by panel, topic, o
 - `Muster/` holds the app:  every panel in the table under Every Panel, the menu bar item, Settings, and the models behind them, which `MusterTests/` covers without a view.
 - `project.yml` is the XcodeGen source of truth.  The generated Xcode project is ignored.
 - Merged changes reach the owner's Mac through Sparkle 2 from releases `.github/workflows/muster-release.yml` signs, notarizes and staples on each merge to main.  `docs/AUTO-UPDATE.md` describes the route, the feed, the gate that holds an install while an action runs, and what is still missing.
-- `script/build_and_run.sh` is the developer route for trying an unmerged lane:  local project generation, signing, installation, and launch.
+- `script/build_and_run.sh` is the developer route for trying an unmerged lane:  local project generation, signing, installation into its own development copy, and launch.
 - The repository's `.codex/environments/environment.toml` exposes the same script through the Codex **Run** action.
 
 Muster has no sample fleet records and no inferred health state:  a source that cannot be read shows as unknown, never as a pass or a zero.  What it runs, and the two places it reads a credential, are under Every Panel.
@@ -180,7 +180,7 @@ The build number is the 12-digit `YYYYMMDDHHMM` time of the commit being built, 
 
 The default Release configuration builds `services.jays.Muster` with Developer ID signing and hardened runtime enabled.  App Sandbox is disabled to leave room for the separately owned CLI integration; the app currently has no capabilities or custom entitlements.
 
-The script installs the sole normal app copy at `~/Applications/Muster.app`, launches that bundle, and verifies its exact executable path with `--verify`.  Its `dist/` staging directory is removed when the script exits, including on failure.  Installation prepares and verifies a copy on the destination filesystem before replacing the installed bundle, and restores the previous bundle if replacement or verification fails.  Incremental build data stays under ignored `muster/.build/`.
+The script installs the development copy at `~/Applications/MusterDev.app`, launches that bundle, and verifies its exact executable path with `--verify`.  It never writes `~/Applications/Muster.app`:  the delivered copy there belongs to the release feed and to signed-ZIP recovery, never to this script.  Its `dist/` staging directory is removed when the script exits, including on failure.  Installation prepares and verifies a copy on the destination filesystem before replacing the installed bundle, and restores the previous bundle if replacement or verification fails.  Incremental build data stays under ignored `muster/.build/`.
 
 If Muster is already running, the script stops before building.  Quit it manually, or explicitly authorize this invocation to terminate only the installed copy:
 
@@ -200,7 +200,7 @@ Full local builds follow the repository build coordination protocol.  The scrip
 ./muster/script/build_and_run.sh --development --verify
 ```
 
-Debug uses `services.jays.Muster.dev`, a distinct development bundle ID.  Both configurations deliberately install to the same `~/Applications/Muster.app` path so they cannot leave multiple normal app copies.  Run the default Release command after quitting a development build to replace it with the stable identity.  A Debug build carries no update feed, so it never updates itself;  a Release lane build does, and the next release from main with a larger build number replaces it.
+Debug uses `services.jays.Muster.dev`, a distinct development bundle ID.  Both configurations deliberately install to the same `~/Applications/MusterDev.app` path, so the developer route leaves exactly one development copy and can never replace the delivered app at `~/Applications/Muster.app`.  Run the default Release command after quitting a development build to replace it with the stable identity.  A Debug build carries no update feed, so it never updates itself;  a Release lane build does, and the next release from main with a larger build number replaces the development copy.
 
 These bundle IDs are working choices pending product identity onboarding.  They are not a finalized fleet registry, Apple portal, or distribution registration.
 
@@ -219,12 +219,12 @@ The install transaction's synthetic tests touch no keychain, app or process, so 
 python3 -m unittest discover -s muster/script -t muster/script -v
 ```
 
-After a successful `--verify` run, independently inspect the installed signature and bundle metadata:
+After a successful `--verify` run, independently inspect the development copy's signature and bundle metadata:
 
 ```sh
-codesign --verify --strict --deep ~/Applications/Muster.app
-codesign -d --verbose=4 ~/Applications/Muster.app
-/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' ~/Applications/Muster.app/Contents/Info.plist
+codesign --verify --strict --deep ~/Applications/MusterDev.app
+codesign -d --verbose=4 ~/Applications/MusterDev.app
+/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' ~/Applications/MusterDev.app/Contents/Info.plist
 test ! -d muster/dist
 ```
 
