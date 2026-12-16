@@ -141,9 +141,9 @@ class MainReconcilerTriggerTest(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "reviewed-relay-tree-mismatch"):
             self.approval(head_relay_tree="b" * 40).require_reviewed(MAIN)
         with self.assertRaisesRegex(Refused, "reviewed-relay-tree-mismatch"):
-            self.approval(
-                head_scripts_tree="d" * 40, head_helper_blob="c" * 40
-            ).require_reviewed(MAIN)
+            self.approval(head_scripts_tree="d" * 40, head_helper_blob="c" * 40).require_reviewed(
+                MAIN
+            )
         with self.assertRaisesRegex(Refused, "approved-main-checks-not-successful"):
             self.approval(check_updates={"Kody Code Review": "neutral"}).require_reviewed(MAIN)
 
