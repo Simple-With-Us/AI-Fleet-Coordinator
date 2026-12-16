@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bearerProblem, bearerStatusRows } from "../src/admin-api.js";
-import { BEARER_SEATS, seatCredentialRecordNames } from "../src/bearer-identities.js";
+import { BEARER_SEATS, bearerRecordIdentity, seatCredentialRecordNames } from "../src/bearer-identities.js";
 
 const NOW = Date.parse("2026-11-23T06:00:00Z");
 const good = { active: true, expired: false, mcp_accept: true, mcp_accept_recorded: true, created_at: "2026-11-07T00:00:00Z", expires_at: "2027-02-05T00:00:00Z" };
@@ -40,6 +40,37 @@ test("bearerStatusRows covers every identity, isolates failures and carries no s
   assert.deepEqual(by.ZC.missingRecords, seatCredentialRecordNames("ZC"));
   assert.equal(by.WISE.problem, "ok");
   assert.ok(!JSON.stringify(rows).includes('"key"'));
+});
+
+test("bearerRecordIdentity maps a BF role to its GB counterpart only when one exists", () => {
+  const gb = ["GB-FIXER", "GB-ENGINEER"];
+  assert.equal(bearerRecordIdentity("BF-FIXER", gb), "GB-FIXER");
+  assert.equal(bearerRecordIdentity("BF-BUILDER", gb), "BF-BUILDER"); // retired; no GB-BUILDER exists
+  assert.equal(bearerRecordIdentity("WISE", gb), "WISE");
+  assert.equal(bearerRecordIdentity("BF-FIXER", []), "BF-FIXER");
+});
+
+test("bearerStatusRows reads a BF role's bearer record from its GB counterpart gate", async () => {
+  const make = (gbMismatches) => ({
+    now: NOW,
+    bearerRecordFor: (id) => (id === "BF-FIXER" ? "GB-FIXER" : id),
+    gateFor: (id) => ({
+      // The BF gate holds no bearer; the GB gate holds the issued bearer's record.
+      gbBearerStatus: async () => (id === "BF-FIXER" ? { active: false } : good),
+      gbBearerMismatches: async () => (id === "GB-FIXER" ? gbMismatches : { [id]: { count: 0 } }),
+      getState: async () => ({}),
+    }),
+    resolveCredentials: async () => ({ key: "k", email: "e" }),
+  });
+  const rows = await bearerStatusRows(make({ "GB-FIXER": { count: 0 } }));
+  const by = Object.fromEntries(rows.map((r) => [r.identity, r]));
+  assert.equal(by["BF-FIXER"].problem, "ok");
+  assert.equal(by["BF-FIXER"].bearerRecordOf, "GB-FIXER");
+  assert.equal(by.WISE.bearerRecordOf, null);
+  const grown = await bearerStatusRows(make({ "GB-FIXER": { count: 3 } }));
+  const byGrown = Object.fromEntries(grown.map((r) => [r.identity, r]));
+  assert.equal(byGrown["BF-FIXER"].problem, "wrong_secret_attempts");
+  assert.deepEqual(byGrown["BF-FIXER"].mismatches, { count: 3 });
 });
 
 test("CODEX and MA record names follow hosting", () => {
