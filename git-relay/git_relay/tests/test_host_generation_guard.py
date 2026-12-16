@@ -235,7 +235,7 @@ class HostGenerationGuardTest(unittest.TestCase):
             "[Service]\n"
             "Environment=GIT_RELAY_GENERATION_ROOT=/var/lib/git-relay/generation\n"
             "ExecStart=\n"
-            "ExecStart=/usr/bin/python3 /opt/git-relay/deploy/host_generation_guard.py "
+            "ExecStart=/usr/bin/python3 /var/lib/git-relay/generation/generations/baseline/git-relay/deploy/host_generation_guard.py "
             "--root=/var/lib/git-relay/generation\n",
         )
         self.assertNotIn("/opt/git-relay/git-relay", text)

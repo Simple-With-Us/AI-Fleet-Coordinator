@@ -1,0 +1,18 @@
+[Unit]
+Description=Git Relay reviewed-main reconciler
+Documentation=https://github.com/Simple-With-Us/AI-Fleet-Coordinator
+After=network-online.target git-relay.service
+Wants=network-online.target
+ConditionPathExists=/var/lib/git-relay/generation/state/reconciler-armed
+
+[Service]
+Type=oneshot
+User=root
+Environment=GIT_RELAY_GENERATION_ROOT=/var/lib/git-relay/generation
+ExecStart=/usr/bin/python3 /var/lib/git-relay/generation/generations/candidate/git-relay/deploy/main_reconciler_service.py --root /var/lib/git-relay/generation --repo /opt/git-relay
+TimeoutStartSec=90
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/git-relay/generation /opt/git-relay/.git

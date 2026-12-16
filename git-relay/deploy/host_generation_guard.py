@@ -78,6 +78,38 @@ def _ensure_private_dir(path):
     path.mkdir(mode=0o700)
 
 
+_SYSTEMD_STATE_TAIL = ("var", "lib", "git-relay")
+_SYSTEMD_STATE_TARGET = "private/git-relay"
+
+
+def _resolve_systemd_state_root(root):
+    """Resolve systemd's one fixed DynamicUser StateDirectory indirection.
+
+    systemd exposes a DynamicUser StateDirectory as /var/lib/<name>, a symlink
+    to /var/lib/private/<name>. Follow only that exact relative target; every
+    other linked parent remains refused.
+    """
+    path = Path(root)
+    state_parent = path.parent
+    if (
+        path.name == "generation"
+        and len(state_parent.parts) >= 3
+        and state_parent.parts[-3:] == _SYSTEMD_STATE_TAIL
+        and state_parent.is_symlink()
+    ):
+        try:
+            target = os.readlink(state_parent)
+        except OSError as exc:
+            raise Refused("systemd-state-link-refused") from exc
+        if target != _SYSTEMD_STATE_TARGET:
+            raise Refused("systemd-state-link-refused")
+        resolved = state_parent.parent / "private" / "git-relay"
+        if resolved.is_symlink() or not resolved.is_dir():
+            raise Refused("systemd-state-link-refused")
+        return resolved / "generation"
+    return path
+
+
 class HostGenerationGuard:
     """File-only guard for one existing Relay service.
 
@@ -89,7 +121,7 @@ class HostGenerationGuard:
     """
 
     def __init__(self, root):
-        self.root = Path(root)
+        self.root = _resolve_systemd_state_root(root)
         self.generations = self.root / "generations"
         self.state = self.root / "state"
 
@@ -340,7 +372,7 @@ def custody_requirements():
 
 def render_drop_in(
     *,
-    guard_path="/opt/git-relay/deploy/host_generation_guard.py",
+    guard_path="/var/lib/git-relay/generation/generations/baseline/git-relay/deploy/host_generation_guard.py",
     root="/var/lib/git-relay/generation",
 ):
     """Render, but do not install, the smallest same-service startup guard."""

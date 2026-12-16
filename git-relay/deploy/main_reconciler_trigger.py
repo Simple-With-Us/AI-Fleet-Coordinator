@@ -19,6 +19,8 @@ from main_release_plan import Refused, inventory_digest
 
 _HEX40 = re.compile(r"[0-9a-f]{40}")
 DEFAULT_REQUIRED_CHECKS = ("test", "gitleaks", "Kody Code Review")
+REVIEWED_RELAY_TREE = "git-relay"
+REVIEWED_RELAY_FILES = ("scripts/fleet_infisical.py",)
 
 
 @dataclass(frozen=True)
@@ -99,6 +101,36 @@ class GitHubChecksApproval:
     def _url(self, path):
         return f"https://api.github.com/repos/{self.owner}/{self.repo}{path}"
 
+    def _tree_entry(self, tree_sha, path, entry_type):
+        if _HEX40.fullmatch(tree_sha or "") is None:
+            raise Refused("approved-main-tree-required")
+        tree = self.get_json(self._url(f"/git/trees/{tree_sha}"))
+        entries = tree.get("tree")
+        if not isinstance(entries, list):
+            raise Refused("approved-main-tree-required")
+        matches = [
+            entry
+            for entry in entries
+            if isinstance(entry, dict)
+            and entry.get("path") == path
+            and entry.get("type") == entry_type
+            and _HEX40.fullmatch(entry.get("sha") or "") is not None
+        ]
+        if len(matches) != 1:
+            raise Refused("approved-main-tree-required")
+        return matches[0]["sha"]
+
+    def _reviewed_relay_identity(self, commit):
+        main_commit = self.get_json(self._url(f"/commits/{commit}"))
+        root = (main_commit.get("tree") or {}).get("sha")
+        relay_tree = self._tree_entry(root, REVIEWED_RELAY_TREE, "tree")
+        file_entries = []
+        for path in REVIEWED_RELAY_FILES:
+            parent, _, name = path.rpartition("/")
+            parent_tree = self._tree_entry(root, parent, "tree")
+            file_entries.extend((parent_tree, self._tree_entry(parent_tree, name, "blob")))
+        return (relay_tree, *file_entries)
+
     def require_reviewed(self, commit):
         if _HEX40.fullmatch(commit or "") is None:
             raise Refused("approved-main-commit-required")
@@ -112,10 +144,8 @@ class GitHubChecksApproval:
         head = (pr.get("head") or {}).get("sha")
         if _HEX40.fullmatch(head or "") is None:
             raise Refused("approved-main-head-required")
-        main_commit = self.get_json(self._url(f"/commits/{commit}"))
-        head_commit = self.get_json(self._url(f"/commits/{head}"))
-        if (main_commit.get("tree") or {}).get("sha") != (head_commit.get("tree") or {}).get("sha"):
-            raise Refused("reviewed-head-tree-mismatch")
+        if self._reviewed_relay_identity(commit) != self._reviewed_relay_identity(head):
+            raise Refused("reviewed-relay-tree-mismatch")
         runs = self.get_json(self._url(f"/commits/{head}/check-runs?per_page=100")).get(
             "check_runs", []
         )
