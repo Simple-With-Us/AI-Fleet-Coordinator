@@ -91,11 +91,11 @@ If the private key is lost, installed copies can no longer update and need one i
 
 ## The First Install
 
-The first install is done.  The hand-built copy that predated Sparkle was replaced by a Sparkle-enabled build, and on Fri, Nov 7, 2026 the installed copy adopted published build 202611071913 on its own, which is the route working end to end.  If a Mac ever needs the step again (a new Mac, or a copy that cannot update itself), it is a Mac seat's step, not the owner's:  install the ZIP from the newest `muster-v…` release (or run `script/build_and_run.sh --relaunch` from main) to `~/Applications/Muster.app`, where the earlier copy is, so the Mac keeps one copy, then confirm Settings shows Automatic Updates: On and the release's commit.
+The first install is done.  The hand-built copy that predated Sparkle was replaced by a Sparkle-enabled build, and on Fri, Nov 7, 2026 the installed copy adopted published build 202611071913 on its own, which is the route working end to end.  If a Mac ever needs the step again (a new Mac, or a copy that cannot update itself), it is a Mac seat's step, not the owner's:  install the ZIP from the newest `muster-v…` release to `~/Applications/Muster.app`, where the earlier copy is, so the Mac keeps one copy, then confirm Settings shows Automatic Updates: On and the release's commit.
 
 ## The Developer Route
 
-`script/build_and_run.sh` stays the way to try an unmerged lane on a Mac.  It stamps the build as `lane` (Not From Main) or `development`, and its number is the lane commit's time.  A Release lane build carries the feed, so the next release from main with a larger number replaces it on its own;  a Development build carries no feed and never updates.
+`script/build_and_run.sh` stays the way to try an unmerged lane on a Mac, and it installs to its own development copy at `~/Applications/MusterDev.app`, never the delivered `~/Applications/Muster.app`.  It stamps the build as `lane` (Not From Main) or `development`, and its number is the lane commit's time.  A Release lane build carries the feed, so the next release from main with a larger number replaces the development copy on its own;  a Development build carries no feed and never updates.
 
 ## Rollback
 
