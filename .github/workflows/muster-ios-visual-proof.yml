@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   capture:
-    if: github.head_ref == 'echo/muster-ios-visual-proof'
+    if: github.event.pull_request.number == 3105 && github.event.pull_request.draft
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -30,7 +30,6 @@ jobs:
           trap 'xcrun simctl shutdown "$udid" || true' EXIT
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl ui "$udid" appearance light
-          xcrun simctl status_bar "$udid" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
           mkdir -p "$RUNNER_TEMP/muster-visual"
           for config in Debug Release; do
             derived="$RUNNER_TEMP/muster-$config"
