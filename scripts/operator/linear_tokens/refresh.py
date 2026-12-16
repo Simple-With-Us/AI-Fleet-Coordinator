@@ -29,13 +29,21 @@ SCOPE = "read,write,app:assignable,app:mentionable"
 # Worker uses (src/linear.js SEAT_MINT_SCOPES), because a different string revokes every token the app holds.
 # DUET: new app, hosted Worker mints read,write,app:assignable.
 # Seats whose app holds a narrower grant than SCOPE (a different scope string revokes the app tokens).
-# Same values as SEAT_MINT_SCOPES in scripts/simple-tools-mcp/src/linear.js (BF-TRADER and DUET).
-SEAT_SCOPES = {"DUET": "read,write,app:assignable", "BF-TRADER": "read,write,app:assignable"}
+# Same values as SEAT_MINT_SCOPES in scripts/simple-tools-mcp/src/linear.js (MA, BF-TRADER and DUET).
+# MA's string is its installation's own grant, recorded 2026-10-29;  it differs from the others, and
+# minting MA with any other string revokes its tokens (the 2026-12-08 to 2026-12-14 outages).
+SEAT_SCOPES = {
+    "MA": "comments:create,issues:create,read,write",
+    "DUET": "read,write,app:assignable",
+    "BF-TRADER": "read,write,app:assignable",
+}
 REQUIRED_SCOPES = frozenset({"read", "write"})
 REFRESH_MARGIN_DAYS = 10
-# Skipped on purpose:  MA has an owner-approved replacement lock and a narrower scope.
-# BF-BUILDER is a retired seat with no client credentials.
-SKIP_SEATS = frozenset({"MA", "BF-BUILDER"})
+# Skipped on purpose:  BF-BUILDER is a retired seat with no client credentials.  MA was
+# skipped here until 2026-12-15 (an owner-approved replacement lock);  Jay's directive of
+# 2026-12-15 -  the Operator refreshes ALL Linear tokens for Fleet Tools, automatically
+# and regularly -  supersedes that, so MA is covered above with its own grant string.
+SKIP_SEATS = frozenset({"BF-BUILDER"})
 NO_CREDENTIALS = "no client credentials for seat "
 # The seat whose Linear app the nightly fleet RAG ingest reads Linear as.  Owner decision
 # 2026-11-28 ("Both"): the Operator owns the identity.  GB-ORACLE owns the ingest (its alerts
