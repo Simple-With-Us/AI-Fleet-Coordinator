@@ -143,6 +143,18 @@ class BootstrapWriterTest(unittest.TestCase):
         )
         self.assertIn('"unit":"git-relay.service"', receipt_json(receipt))
 
+    def test_new_writer_directories_are_owner_only(self):
+        self.run_writer(FakeCommands())
+        for relative in (
+            "etc",
+            "etc/systemd",
+            "etc/systemd/system",
+            "var/lib/git-relay/generation",
+            "var/lib/git-relay/generation/generations",
+        ):
+            with self.subTest(path=relative):
+                self.assertEqual(stat.S_IMODE((self.root / relative).stat().st_mode), 0o700)
+
     def test_failed_validation_restores_files_generations_and_guard_state(self):
         old_dropin = self.root / DROP_IN_PATH.lstrip("/")
         _write(old_dropin, "old drop-in\n", 0o640)

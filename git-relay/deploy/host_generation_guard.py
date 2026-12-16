@@ -69,6 +69,15 @@ def _validate_manifest(manifest):
     return manifest
 
 
+def _ensure_private_dir(path):
+    if path.exists():
+        return
+    if path.is_symlink():
+        raise Refused("linked-metadata")
+    _ensure_private_dir(path.parent)
+    path.mkdir(mode=0o700)
+
+
 class HostGenerationGuard:
     """File-only guard for one existing Relay service.
 
@@ -103,7 +112,7 @@ class HostGenerationGuard:
         if self.state.is_symlink():
             raise Refused("linked-metadata")
         if not self.state.exists():
-            self.state.mkdir(mode=0o700, parents=True)
+            _ensure_private_dir(self.state)
         if not self.state.is_dir():
             raise Refused("linked-metadata")
         info = self.state.stat()

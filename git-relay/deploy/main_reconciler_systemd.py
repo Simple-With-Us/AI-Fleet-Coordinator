@@ -99,7 +99,14 @@ class SystemdRelayHostAdapter:
             raise Refused("relay-ledger-not-proven")
         in_flight = value.get("inFlightWrites")
         unverified = value.get("unverifiedWrites")
-        if not isinstance(in_flight, int) or not isinstance(unverified, int):
+        if (
+            isinstance(in_flight, bool)
+            or isinstance(unverified, bool)
+            or not isinstance(in_flight, int)
+            or not isinstance(unverified, int)
+            or in_flight < 0
+            or unverified < 0
+        ):
             raise Refused("relay-ledger-not-proven")
         return in_flight, unverified
 

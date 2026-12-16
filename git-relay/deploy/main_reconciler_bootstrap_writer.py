@@ -69,7 +69,7 @@ def _ensure_dir(path):
     if path.is_symlink():
         raise Refused("bootstrap-parent-refused")
     _ensure_dir(path.parent)
-    path.mkdir(mode=0o755)
+    path.mkdir(mode=0o700)
 
 
 def _atomic_write(path, content, mode):

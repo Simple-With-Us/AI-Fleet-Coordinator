@@ -160,6 +160,17 @@ class MainReconcilerSystemdTest(unittest.TestCase):
         self.assertEqual(finish_rehearsal(bootstrap_host, result), "remain-disabled")
         self.assertFalse(bootstrap_host.timer_enabled)
 
+    def test_boolean_ledger_values_are_not_proven_counts(self):
+        fake = FakeSystemd()
+        adapter = self.adapter(
+            fake,
+            armed=True,
+            ledger_probe=lambda: {"inFlightWrites": False, "unverifiedWrites": False},
+        )
+        with self.assertRaisesRegex(Refused, "relay-ledger-not-proven"):
+            run_systemd_candidate_once(self.guard, self.plan, adapter)
+        self.assertNotIn(("systemctl", "stop", "git-relay.service"), fake.calls)
+
     def test_disarmed_adapter_makes_no_systemd_call(self):
         fake = FakeSystemd()
         adapter = self.adapter(fake, armed=False)
