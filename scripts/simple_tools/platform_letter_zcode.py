@@ -239,7 +239,9 @@ CHILD_MAX_AGE_SECONDS = 7 * 86400
 
 #: The prefix forms a title may carry, matched against its head:  the whole identity has a host code
 #: ("AA.4.S: ", AFC-974);  the older forms ("AA: ", "AA.4: ") and the "??" mark do not.
-_HOSTED_PREFIX = re.compile(r"^[A-Z]{2}\.\d+\.(" + "|".join(sorted(PL.HOST_CODES.values())) + r"): $")
+_HOSTED_PREFIX = re.compile(
+    r"^[A-Z]{2}\.\d+\.(" + "|".join(sorted(PL.HOST_CODES.values())) + r"): $"
+)
 
 
 def _prefix_has_host(prefix: str) -> bool:
@@ -280,7 +282,9 @@ def zcode_backfill_sessions(env: Mapping[str, str]) -> list[str] | None:
     return _sessions_missing_identity(env, max_age=None)
 
 
-def _sessions_missing_identity(env: Mapping[str, str], *, max_age: float | None) -> list[str] | None:
+def _sessions_missing_identity(
+    env: Mapping[str, str], *, max_age: float | None
+) -> list[str] | None:
     """The shared scan both listings are:  this host's interactive sessions with work still needed on the
     title (`_title_needs_letter`), plus the lettered children a repair may enroll, newest first.  `max_age`
     is the window's far edge (None: no far edge, the backfill's drain), the near edge is always

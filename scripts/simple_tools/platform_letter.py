@@ -5729,9 +5729,7 @@ def repair_main(
 
     def names_its_chats(spec: PlatformSpec) -> bool:
         return (
-            spec.backfill_sessions is not None
-            if backfill
-            else spec.unlettered_sessions is not None
+            spec.backfill_sessions is not None if backfill else spec.unlettered_sessions is not None
         )
 
     specs: list[PlatformSpec] = []
