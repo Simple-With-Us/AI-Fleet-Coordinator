@@ -18,7 +18,7 @@ import stat
 import tempfile
 from pathlib import Path
 
-from main_release_plan import Refused, plan_release
+from main_release_plan import Refused, inventory_digest, plan_release
 
 SCHEMA = 1
 BASELINE = "baseline"
@@ -65,6 +65,7 @@ def _validate_manifest(manifest):
     for path, row in manifest["files"].items():
         if not _safe_relative(path) or not isinstance(row, dict):
             raise Refused("invalid-release-file")
+    inventory_digest(manifest["files"])
     return manifest
 
 
@@ -105,8 +106,18 @@ class HostGenerationGuard:
             self.state.mkdir(mode=0o700, parents=True)
         if not self.state.is_dir():
             raise Refused("linked-metadata")
+        info = self.state.stat()
+        if stat.S_IMODE(info.st_mode) != 0o700:
+            raise Refused("insecure-metadata-directory")
+        if os.geteuid() != 0 and info.st_uid != os.geteuid():
+            raise Refused("insecure-metadata-owner")
+
+    def validate_state_dir(self):
+        """Create or validate the only directory allowed to hold guard metadata."""
+        self._ensure_state_dir()
 
     def _read_json(self, path, expected=None):
+        self._ensure_state_dir()
         if path.is_symlink() or not path.is_file():
             raise Refused("missing-or-linked-metadata")
         try:

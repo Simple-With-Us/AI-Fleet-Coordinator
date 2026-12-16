@@ -1,14 +1,17 @@
 import copy
 import hashlib
 import json
+import os
 import stat
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "deploy"))
 
+import host_generation_guard as guard_module
 from host_generation_guard import (
     BASELINE,
     CANDIDATE,
@@ -167,6 +170,52 @@ class HostGenerationGuardTest(unittest.TestCase):
                     target.write_bytes(original)
                 target.chmod(original_mode & 0o777)
                 extra.unlink(missing_ok=True)
+
+    def test_manifest_rows_are_strictly_validated_before_verify(self):
+        self.initialize()
+        manifest_path = self.guard.manifest_path(CANDIDATE)
+        stored = json.loads(manifest_path.read_text(encoding="utf-8"))
+        stored["files"][SERVER].pop("sha256")
+        manifest_path.write_text(json.dumps(stored), encoding="utf-8")
+        with self.assertRaisesRegex(Refused, "invalid-release-file"):
+            self.guard.verify_generation(CANDIDATE)
+
+        cases = (
+            ("extra-key", lambda row: row.update(extra="value")),
+            ("mode-type", lambda row: row.update(mode=0o644)),
+            ("size-type", lambda row: row.update(size=True)),
+            ("sha-format", lambda row: row.update(sha256="0" * 63)),
+        )
+        for name, mutate in cases:
+            with self.subTest(name=name):
+                candidate = copy.deepcopy(self.candidate)
+                mutate(candidate["files"][SERVER])
+                with self.assertRaisesRegex(Refused, "invalid-release-file"):
+                    self.guard.initialize(
+                        self.baseline,
+                        candidate,
+                        fetched_main=MAIN,
+                        baseline_is_ancestor=True,
+                        baseline_expected_paths=EXPECTED,
+                        candidate_expected_paths=EXPECTED,
+                        reviewed_release={"sourceCommit": MAIN},
+                        observed=self.observed,
+                    )
+
+    def test_existing_state_directory_requires_safe_mode_and_owner(self):
+        state = self.root / "state"
+        state.mkdir(mode=0o777)
+        os.chmod(state, 0o777)
+        with self.assertRaisesRegex(Refused, "insecure-metadata-directory"):
+            self.initialize()
+        self.assertFalse((state / "baseline-manifest.json").exists())
+
+        os.chmod(state, 0o700)
+        self.initialize()
+        self.assertEqual(self.read("selector"), BASELINE)
+        with mock.patch.object(guard_module.os, "geteuid", return_value=state.stat().st_uid + 1):
+            with self.assertRaisesRegex(Refused, "insecure-metadata-owner"):
+                self.guard.validate_state_dir()
 
     def test_prepare_refuses_stale_ticket_and_requires_baseline(self):
         self.initialize()

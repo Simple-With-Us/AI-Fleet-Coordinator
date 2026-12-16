@@ -1,6 +1,7 @@
 import copy
 import hashlib
 import json
+import os
 import stat
 import subprocess
 import sys
@@ -13,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "deploy"))
 from host_generation_guard import BASELINE, CANDIDATE
 from main_reconciler_bootstrap import DROP_IN_PATH, SERVICE_PATH, TIMER_PATH
 from main_reconciler_bootstrap_writer import BootstrapWriter, manifest_row, receipt_json
-from main_release_plan import inventory_digest
+from main_release_plan import Refused, inventory_digest
 
 BASE = "1" * 40
 MAIN = "2" * 40
@@ -171,6 +172,28 @@ class BootstrapWriterTest(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "bootstrap-file-manifest-refused"):
             self.run_writer(fake)
         self.assertEqual(len(fake.calls), 0)
+
+    def test_generation_manifest_shape_refuses_before_writer_changes(self):
+        fake = FakeCommands()
+        self.candidate["files"][SERVER].pop("sha256")
+        with self.assertRaisesRegex(Refused, "invalid-release-file"):
+            self.run_writer(fake)
+        self.assertEqual([call[0] for call in fake.calls], ["systemctl"])
+        self.assertFalse((self.root / "etc").exists())
+        self.assertFalse((self.root / "var/lib/git-relay/generation/state").exists())
+        self.assertFalse((self.root / "var/lib/git-relay/generation/generations").exists())
+
+    def test_existing_guard_state_must_be_safe_before_backup(self):
+        state = self.root / "var/lib/git-relay/generation/state"
+        state.mkdir(parents=True, mode=0o777)
+        os.chmod(state, 0o777)
+        fake = FakeCommands()
+        with self.assertRaisesRegex(Refused, "insecure-metadata-directory"):
+            self.run_writer(fake)
+        self.assertEqual([call[0] for call in fake.calls], ["systemctl"])
+        self.assertEqual(stat.S_IMODE(state.stat().st_mode), 0o777)
+        self.assertFalse((state.parent / "state.previous").exists())
+        self.assertFalse((self.root / "etc").exists())
 
     def test_linked_parent_is_refused(self):
         etc = self.root / "etc"

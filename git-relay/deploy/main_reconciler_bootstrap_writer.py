@@ -190,6 +190,7 @@ class BootstrapWriter:
         _remove_tree(backup)
         if not state.exists():
             return (backup, False)
+        self.guard.validate_state_dir()
         _safe_dir(state)
         state.rename(backup)
         return (backup, True)
