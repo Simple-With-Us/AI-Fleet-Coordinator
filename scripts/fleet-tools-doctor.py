@@ -1260,8 +1260,7 @@ def check_git_runtime(
     runner: Callable = subprocess.run,
     expected: dict | None = None,
 ) -> dict:
-    """The server runs from a git checkout (fleet-cli-git-update.py, 2026-10-19):  is it at the tip of
-    main on GitHub, and does `current` (which the wrappers exec) resolve to it?"""
+    """Check that `current` points to a clean server checkout at the validated tip."""
     expected = expected if expected is not None else read_tip(network, runner)
     tip = expected.get("rev")
     head = git_try(checkout, "rev-parse", "HEAD", runner=runner) or ""
@@ -1296,14 +1295,34 @@ def check_git_runtime(
     if not tip:
         why = f"the tip of main was not read ({expected.get('error')})"
         return finish("WARN", f"running from git at {short(head)};  {why}", "unknown", why)
+    bad = state.get("bad") == tip
     if head == tip:
+        if bad:
+            why = f"the updater marked active commit {short(head)} as bad"
+            return finish("FAIL", why, "stale", why)
+        if state.get("commit") != head:
+            why = f"the updater has no matching validation receipt for active commit {short(head)}"
+            return finish("FAIL", why, "stale", why)
+        tracked = git_try(
+            checkout,
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+            runner=runner,
+        )
+        if tracked is None:
+            why = f"git status failed for the active checkout at {short(head)}"
+            return finish("WARN", why, "unknown", why)
+        if tracked:
+            why = f"the active checkout at {short(head)} has tracked changes"
+            return finish("FAIL", why, "stale", why)
         return finish(
             "OK", f"running from git at the tip of main {short(tip)}", "current", "at the tip"
         )
     rt["behind"] = commits_between(checkout, head, tip, runner)
     count = "count unknown" if rt["behind"] is None else f"{rt['behind']} commits behind"
     on_schedule, timer_why = timer_on_schedule(systemd_timer(SERVER_TIMERS[0], runner))
-    bad = state.get("bad") == tip
     reasons = []
     if bad:
         reasons.append(

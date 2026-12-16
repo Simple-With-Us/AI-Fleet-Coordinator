@@ -15,6 +15,7 @@ Commands:
   update    fetch;  when origin/main moved, check it out, smoke-test it, and keep it, or go back to
             the last good commit and remember the bad one until main moves again.  Run by the
             fleet-cli-git-update systemd unit:  started by GitHub on a merge to main, and hourly.
+            Reconnect a missing current link only to a validated checkout on a configured host.
   rollback  go back to the previous good commit and skip the current one until main moves.
   status    the live commit, the previous one, and any skipped commit, as JSON.
   instructions [--repo DIR] [--check | --rollback]
@@ -285,6 +286,46 @@ def point_current(base: Path) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def current_missing(base: Path) -> bool:
+    """Only setup may replace a pointer.  A dangling link is still someone else's destination."""
+    try:
+        target = os.readlink(base / "current")
+    except FileNotFoundError:
+        paused = base / "paused"
+        if paused.is_symlink() or not paused.is_file():
+            raise Failed("not_set_up") from None
+        return True
+    except OSError:
+        raise Failed("unexpected_current") from None
+    if target not in ("repo", str(base / "repo")):
+        raise Failed("unexpected_current")
+    return False
+
+
+def require_clean(repo: Path) -> None:
+    if git(repo, "status", "--porcelain", "--untracked-files=no"):
+        raise Failed("checkout_has_tracked_changes")
+
+
+def restore_current(base: Path, state: dict, result: dict) -> None:
+    """Reconnect wrappers only to a validated checkout after setup retired the old receiver."""
+    if not current_missing(base):
+        return
+    repo = base / "repo"
+    good = state.get("commit")
+    if not good or good == state.get("bad") or git(repo, "rev-parse", "HEAD") != good:
+        raise Failed("unvalidated_checkout")
+    require_clean(repo)
+    try:
+        # Exclusive creation also preserves a destination that appeared since the check.
+        (base / "current").symlink_to("repo")
+    except FileExistsError:
+        raise Failed("unexpected_current") from None
+    except OSError:
+        raise Failed("current_restore_failed") from None
+    result["current_restored"] = True
+
+
 def move_to(repo: Path, target: str, state: dict, state_path: Path) -> dict:
     """Check out `target`, smoke-test it, and keep it, or return to the last validated commit and remember
     `target` as bad.  Only a commit in state["commit"] counts as validated:  a checkout that HEAD reached
@@ -293,8 +334,7 @@ def move_to(repo: Path, target: str, state: dict, state_path: Path) -> dict:
     good = state.get("commit")
     if good == target and head == target:
         return {"status": "unchanged", "commit": target}
-    if git(repo, "status", "--porcelain", "--untracked-files=no"):
-        raise Failed("checkout_has_tracked_changes")
+    require_clean(repo)
     git(repo, "checkout", "-q", "--detach", target)
     try:
         smoke(repo)
@@ -540,22 +580,31 @@ def setup(home: Path) -> dict:
 
 def update(home: Path) -> dict:
     p = paths(home)
-    if not (p["repo"] / ".git").exists():
+    if p["repo"].is_symlink() or not (p["repo"] / ".git").exists():
         raise Failed("not_set_up")
     with locked(p["base"]):
+        # Refuse a foreign destination before moving HEAD, even when main advanced.
+        state = load_state(p["state"])
+        if current_missing(p["base"]) and not state.get("commit"):
+            raise Failed("not_set_up")
+        require_clean(p["repo"])
         git(p["repo"], "fetch", "-q", "origin", "main")
         target = git(p["repo"], "rev-parse", "origin/main")
-        state = load_state(p["state"])
         restore_validated(p["repo"], state)
         if target == state.get("bad"):
             state["checked_at"] = int(time.time())
             save_state(p["state"], state)
-            return {
+            result = {
                 "status": "skipped_bad",
                 "commit": git(p["repo"], "rev-parse", "HEAD"),
                 "bad": target,
             }
-        return wrappers(home, p["repo"], move_to(p["repo"], target, state, p["state"]))
+        else:
+            result = move_to(p["repo"], target, state, p["state"])
+        restore_current(p["base"], state, result)
+        if result["status"] == "skipped_bad":
+            return result
+        return wrappers(home, p["repo"], result)
 
 
 def rollback(home: Path) -> dict:

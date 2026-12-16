@@ -2190,10 +2190,11 @@ class ServerTests(HomeCase):
             f"LoadState={load}\nActiveState={active}\nLastTriggerUSec={last}\nNextElapseUSecRealtime=\n",
         )
 
-    def runtime(self, timer):
+    def runtime(self, timer, *, head=OLD, status=(0, "")):
         runner = fake_runner(
             [
-                (("rev-parse", "HEAD"), (0, OLD + "\n")),
+                (("rev-parse", "HEAD"), (0, head + "\n")),
+                (("--no-optional-locks", "status", "--porcelain", "--untracked-files=no"), status),
                 (("cat-file",), (0, "")),
                 (("rev-list",), (0, "2\n")),
                 (("systemctl",), timer),
@@ -2216,6 +2217,38 @@ class ServerTests(HomeCase):
         row = self.runtime(self.timer(minutes=10))
         self.assertEqual(row["status"], "FAIL")
         self.assertIn("smoke test", row["reason"])
+
+    def test_main_tip_requires_a_matching_validation_receipt(self):
+        state_path = self.fleet_cli / "git-state.json"
+        for state in (None, "{", "[1]", "{}", json.dumps({"commit": OLD}), '{"commit": []}'):
+            with self.subTest(state=state):
+                if state is not None:
+                    state_path.write_text(state)
+                row = self.runtime(self.timer(), head=TIP)
+                self.assertEqual((row["state"], row["status"]), ("stale", "FAIL"))
+                self.assertIn("validation receipt", row["reason"])
+
+        state_path.write_text(json.dumps({"commit": TIP, "bad": OLD}))
+        row = self.runtime(self.timer(), head=TIP)
+        self.assertEqual((row["state"], row["status"]), ("current", "OK"))
+
+    def test_main_tip_marked_bad_is_stale_even_with_a_matching_receipt(self):
+        (self.fleet_cli / "git-state.json").write_text(json.dumps({"commit": TIP, "bad": TIP}))
+        row = self.runtime(self.timer(), head=TIP)
+        self.assertEqual((row["state"], row["status"]), ("stale", "FAIL"))
+        self.assertIn("marked", row["reason"])
+
+    def test_validated_main_tip_with_tracked_changes_is_stale(self):
+        (self.fleet_cli / "git-state.json").write_text(json.dumps({"commit": TIP}))
+        row = self.runtime(self.timer(), head=TIP, status=(0, " M scripts/simple-chat\n"))
+        self.assertEqual((row["state"], row["status"]), ("stale", "FAIL"))
+        self.assertIn("tracked changes", row["reason"])
+
+    def test_validated_main_tip_is_unknown_when_git_status_fails(self):
+        (self.fleet_cli / "git-state.json").write_text(json.dumps({"commit": TIP}))
+        row = self.runtime(self.timer(), head=TIP, status=(1, ""))
+        self.assertEqual((row["state"], row["status"]), ("unknown", "WARN"))
+        self.assertIn("git status failed", row["reason"])
 
     def test_current_must_point_at_repo(self):
         (self.fleet_cli / "current").unlink()
