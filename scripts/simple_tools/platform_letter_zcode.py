@@ -237,16 +237,9 @@ CHILD_SCAN = 24
 CHILD_MAX_AGE_SECONDS = 7 * 86400
 
 
-#: The prefix forms a title may carry, matched against its head:  the whole identity has a host code
-#: ("AA.4.S: ", AFC-974);  the older forms ("AA: ", "AA.4: ") and the "??" mark do not.
-_HOSTED_PREFIX = re.compile(
-    r"^[A-Z]{2}\.\d+\.(" + "|".join(sorted(PL.HOST_CODES.values())) + r"): $"
-)
-
-
-def _prefix_has_host(prefix: str) -> bool:
-    """The prefix carries the chat's whole identity, host code included ("AA.4.S: ", AFC-974)."""
-    return bool(_HOSTED_PREFIX.fullmatch(prefix))
+#: The whole-identity test is the library's own (`PREFIX_HAS_HOST`), so the adapter and the shared
+#: `letter_lost` rule judge a title by the same standard (AFC-1009).
+_prefix_has_host = PL.prefix_has_host
 
 
 def _title_needs_letter(title: str) -> bool:
