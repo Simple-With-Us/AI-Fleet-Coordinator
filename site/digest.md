@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-16 03:44 CST · timezone America/Chicago_
+_Generated 2026-12-16 05:15 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-16
 
-*22 PRs merged · 17 issues opened · 13 issues closed*
+*35 PRs merged · 21 issues opened · 20 issues closed*
 
 ### Merged PRs
 
@@ -20,8 +20,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#3093](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3093): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `BotFleet` [#3094](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3094): [ROB] Revert the — GB bearer record mapping: BF- and GB- are separate bots _(by jaywedgeworth22)_
 - **AFC** [#3095](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3095): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Codex` [#3096](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3096): AFC-1010 Restore the Server CLI Link and Verify Deployment From Main _(by jaywedgeworth22)_
+- **AFC** [#3098](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3098): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2427](https://github.com/Simple-With-Us/BotFleet/pull/2427): Preserve Node Worker Output Across Retries _(by jaywedgeworth22)_
 - **BF** `Codex` [#2428](https://github.com/Simple-With-Us/BotFleet/pull/2428): Keep Companion Profile Fields in Sync Across Clients _(by jaywedgeworth22)_
+- **BF** `Codex` [#2429](https://github.com/Simple-With-Us/BotFleet/pull/2429): Open the Exact Linked iPhone Conversation _(by jaywedgeworth22)_
 - **BF** `Codex` [#2430](https://github.com/Simple-With-Us/BotFleet/pull/2430): Show Skill Usage and Last Use Across Clients _(by jaywedgeworth22)_
 - **BF** `Codex` [#2431](https://github.com/Simple-With-Us/BotFleet/pull/2431): Preserve Corrupt Webhook Stores Before Recovery _(by jaywedgeworth22)_
 - **BF** `Codex` [#2432](https://github.com/Simple-With-Us/BotFleet/pull/2432): Respect Chat Text Size and Stabilize Live Thought Numbering _(by jaywedgeworth22)_
@@ -30,16 +33,27 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [#2435](https://github.com/Simple-With-Us/BotFleet/pull/2435): Report the Actual Local VM Launch and Verify Turn Completion _(by jaywedgeworth22)_
 - **BF** `Codex` [#2436](https://github.com/Simple-With-Us/BotFleet/pull/2436): Recognize Direct iPhone Server Pairings _(by jaywedgeworth22)_
 - **BF** `Codex` [#2437](https://github.com/Simple-With-Us/BotFleet/pull/2437): Archive and Restore Conversations Across Clients _(by jaywedgeworth22)_
+- **BF** `Codex` [#2438](https://github.com/Simple-With-Us/BotFleet/pull/2438): Read and Comment on Attached Documents Beside Chat _(by jaywedgeworth22)_
 - **BF** `Codex` [#2439](https://github.com/Simple-With-Us/BotFleet/pull/2439): Verify ACP Idle Renewal Without a Scheduling Race _(by jaywedgeworth22)_
+- **BF** `Grok` [#2440](https://github.com/Simple-With-Us/BotFleet/pull/2440): TV-Face one-file preview + 20s settle (BF-2627 residual) _(by jaywedgeworth22)_
 - **BF** `Codex` [#2442](https://github.com/Simple-With-Us/BotFleet/pull/2442): Keep Queued Turns, Thread Waits and Attachment Reads Reliable _(by jaywedgeworth22)_
+- **BF** `Codex` [#2443](https://github.com/Simple-With-Us/BotFleet/pull/2443): Show Available Commands in Native Mac Chat _(by jaywedgeworth22)_
+- **BF** `Codex` [#2444](https://github.com/Simple-With-Us/BotFleet/pull/2444): Verify Room Stop Through Native Process Checkpoints _(by jaywedgeworth22)_
+- **BF** `Grok` [#2445](https://github.com/Simple-With-Us/BotFleet/pull/2445): BF-2802 TV-Face follows the tool that is running _(by jaywedgeworth22)_
+- **BF** `Codex` [#2446](https://github.com/Simple-With-Us/BotFleet/pull/2446): Measure Server Job Limits and Neighbor Latency in Isolation _(by jaywedgeworth22)_
+- **BF** `Codex` [#2447](https://github.com/Simple-With-Us/BotFleet/pull/2447): Play Saved Recordings in Mac Conversations _(by jaywedgeworth22)_
+- **BF** `Codex` [#2448](https://github.com/Simple-With-Us/BotFleet/pull/2448): Browse Chat Files Across Bots on the Selected Mac Host _(by jaywedgeworth22)_
+- **BF** `Codex` [#2450](https://github.com/Simple-With-Us/BotFleet/pull/2450): Keep Provider Requests on Their Intended Host and Bound Response Reads _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3315](https://github.com/Simple-With-Us/Congress.Trade/pull/3315): Add CT-1625 second diagnostics batch _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3316](https://github.com/Simple-With-Us/Congress.Trade/pull/3316): Register CT-1625 diagnostic labels _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3317](https://github.com/Simple-With-Us/Congress.Trade/pull/3317): Convert ingestion promise catches to labeled diagnostics _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3318](https://github.com/Simple-With-Us/Congress.Trade/pull/3318): Harden errorKindOf against throwing Error.name accessors _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3319](https://github.com/Simple-With-Us/Congress.Trade/pull/3319): Convert three database promise catches to labeled diagnostics _(by jaywedgeworth22)_
+- **UM** `Muse Code` [#2164](https://github.com/Simple-With-Us/Usage-Monitor/pull/2164): [ROB] Publish Nothing for — server_sent_no_usage Polls _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **AFC** `Codex` [AFC-1010](https://linear.app/simple-with-us/issue/AFC-1010/restore-missing-server-cli-links-automatically-and-verify-the-running): Restore Missing Server CLI Links Automatically and Verify the Running Commit
 - **BF** `Codex` [BF-2765](https://linear.app/simple-with-us/issue/BF-2765/reconcile-accepted-companion-sends-after-a-lost-reply): Reconcile Accepted Companion Sends After A Lost Reply
 - **BF** `Codex` [BF-2766](https://linear.app/simple-with-us/issue/BF-2766/open-exact-iphone-transcript-links-without-switching-the-active-bot): Open Exact iPhone Transcript Links Without Switching The Active Bot Conversation
 - **BF** `Codex` [BF-2788](https://linear.app/simple-with-us/issue/BF-2788/guard-webhooksjson-so-a-parse-failure-never-empties-the-store): Guard webhooks.json so a parse failure never empties the store
@@ -48,15 +62,22 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2794](https://linear.app/simple-with-us/issue/BF-2794/preserve-placement-job-output-in-node-report-spool): Preserve placement job output in Node report spool
 - **BF** `Codex` [BF-2795](https://linear.app/simple-with-us/issue/BF-2795/archive-and-restore-conversations-on-iphone-and-web): Archive and Restore Conversations on iPhone and Web
 - **BF** `Codex` [BF-2796](https://linear.app/simple-with-us/issue/BF-2796/recognize-direct-iphone-server-pairings): Recognize Direct iPhone Server Pairings
+- **BF** `Codex` [BF-2797](https://linear.app/simple-with-us/issue/BF-2797/read-and-comment-on-attached-documents-beside-chat): Read and Comment on Attached Documents Beside Chat
 - **BF** `Codex` [BF-2799](https://linear.app/simple-with-us/issue/BF-2799/make-acp-idle-renewal-verification-deterministic): Make ACP Idle Renewal Verification Deterministic
 - **BF** `Codex` [BF-2800](https://linear.app/simple-with-us/issue/BF-2800/restore-standalone-mac-attachments-and-reactions): Restore Standalone Mac Attachments and Reactions
 - **BF** `Codex` [BF-2801](https://linear.app/simple-with-us/issue/BF-2801/keep-server-sends-and-waits-on-the-right-turn): Keep Server Sends and Waits on the Right Turn
+- **BF** `Grok` [BF-2802](https://linear.app/simple-with-us/issue/BF-2802/tv-face-follows-live-tool-activity-on-mac-and-iphone): TV-Face follows live tool activity on Mac and iPhone
+- **BF** `Codex` [BF-2803](https://linear.app/simple-with-us/issue/BF-2803/show-available-commands-in-native-mac-chat): Show Available Commands in Native Mac Chat
 - **BF** `Codex` [BF-2804](https://linear.app/simple-with-us/issue/BF-2804/measure-isolated-server-job-limits-and-neighbor-impact): Measure Isolated Server Job Limits and Neighbor Impact
 - **BF** `Codex` [BF-2805](https://linear.app/simple-with-us/issue/BF-2805/verify-room-stop-through-the-native-process-checkpoints): Verify Room Stop Through the Native Process Checkpoints
+- **BF** `Codex` [BF-2806](https://linear.app/simple-with-us/issue/BF-2806/play-saved-recordings-in-mac-conversations): Play Saved Recordings in Mac Conversations
+- **BF** `Codex` [BF-2807](https://linear.app/simple-with-us/issue/BF-2807/browse-chat-files-across-bots-on-the-selected-mac-host): Browse Chat Files Across Bots on the Selected Mac Host
+- **BF** `Codex` [BF-2809](https://linear.app/simple-with-us/issue/BF-2809/keep-private-api-replies-and-provider-requests-on-their-intended-route): Keep Private API Replies and Provider Requests on Their Intended Route
 
 ### Issues opened
 
 - **AFC** `Z Code` [AFC-1009](https://linear.app/simple-with-us/issue/AFC-1009/session-letters-every-chat-lettered-automatically-backfill-host-suffix): Session letters: every chat lettered automatically — backfill, host-suffix titles, BotFleet chats included
+- **AFC** `Codex` [AFC-1010](https://linear.app/simple-with-us/issue/AFC-1010/restore-missing-server-cli-links-automatically-and-verify-the-running): Restore Missing Server CLI Links Automatically and Verify the Running Commit
 - **BF** `Codex` [BF-2795](https://linear.app/simple-with-us/issue/BF-2795/archive-and-restore-conversations-on-iphone-and-web): Archive and Restore Conversations on iPhone and Web
 - **BF** `Codex` [BF-2796](https://linear.app/simple-with-us/issue/BF-2796/recognize-direct-iphone-server-pairings): Recognize Direct iPhone Server Pairings
 - **BF** `Codex` [BF-2797](https://linear.app/simple-with-us/issue/BF-2797/read-and-comment-on-attached-documents-beside-chat): Read and Comment on Attached Documents Beside Chat
@@ -73,6 +94,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2808](https://linear.app/simple-with-us/issue/BF-2808/bind-mac-conversation-actions-to-the-visible-turn-and-host): Bind Mac Conversation Actions to the Visible Turn and Host
 - **BF** `Codex` [BF-2809](https://linear.app/simple-with-us/issue/BF-2809/keep-private-api-replies-and-provider-requests-on-their-intended-route): Keep Private API Replies and Provider Requests on Their Intended Route
 - **BF** `Codex` [BF-2810](https://linear.app/simple-with-us/issue/BF-2810/review-a-conversation-for-reusable-skills-on-mac): Review a Conversation for Reusable Skills on Mac
+- **BF** `Codex` [BF-2811](https://linear.app/simple-with-us/issue/BF-2811/open-connection-and-security-reliably-in-iphone-preview): Open Connection and Security Reliably in iPhone Preview
+- **BF** `Codex` [BF-2812](https://linear.app/simple-with-us/issue/BF-2812/use-the-selected-avatar-and-answer-approvals-from-the-lock-screen): Use the Selected Avatar and Answer Approvals From the Lock Screen
+- **HH** `Codex` [HH-284](https://linear.app/simple-with-us/issue/HH-284/reclaim-mac-and-server-disk-space-and-detect-idle-lane-work-missing): Reclaim Mac and Server Disk Space and Detect Idle Lane Work Missing From Main
 
 ## 2026-12-15
 
