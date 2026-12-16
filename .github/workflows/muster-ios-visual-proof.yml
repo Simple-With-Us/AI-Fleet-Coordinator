@@ -15,9 +15,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 23750c4e087609d6e0a8f8b5d18c8a9b6860850c
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: Build the landed source and capture both states
+      - name: Build the exact proof head and capture both states
         shell: bash
         working-directory: muster-ios
         run: |
