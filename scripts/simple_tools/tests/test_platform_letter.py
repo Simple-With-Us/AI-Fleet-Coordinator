@@ -5818,7 +5818,7 @@ class TitleIdentityTest(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertTrue(PL.letter_lost(note, title))
                 self.assertTrue(PL.carries_letter(title, ("AA",)))
-        for title in ("Fix", "AB.2.S: Fix", "AAA: Fix", "AA.2.X: Fix", "AA.0: Fix"):
+        for title in ("Fix", "AB.2.S: Fix", "AAA: Fix", "AA.2.X: Fix", "AA.0: Fix", "AA.0.S: Fix"):
             with self.subTest(title=title):
                 self.assertTrue(PL.letter_lost(note, title))
                 self.assertFalse(PL.carries_letter(title, ("AA",)))
