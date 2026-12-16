@@ -199,12 +199,15 @@ class BootstrapWriterTest(unittest.TestCase):
         state = self.root / "var/lib/git-relay/generation/state"
         state.mkdir(parents=True, mode=0o777)
         os.chmod(state, 0o777)
+        backup = state.parent / "state.previous"
+        backup.mkdir()
+        (backup / "selector").write_text('"baseline"\n', encoding="utf-8")
         fake = FakeCommands()
         with self.assertRaisesRegex(Refused, "insecure-metadata-directory"):
             self.run_writer(fake)
         self.assertEqual([call[0] for call in fake.calls], ["systemctl"])
         self.assertEqual(stat.S_IMODE(state.stat().st_mode), 0o777)
-        self.assertFalse((state.parent / "state.previous").exists())
+        self.assertEqual((backup / "selector").read_text(encoding="utf-8"), '"baseline"\n')
         self.assertFalse((self.root / "etc").exists())
 
     def test_linked_parent_is_refused(self):

@@ -187,11 +187,12 @@ class BootstrapWriter:
     def _backup_state(self):
         state = self.guard.state
         backup = state.parent / "state.previous"
-        _remove_tree(backup)
         if not state.exists():
+            _remove_tree(backup)
             return (backup, False)
         self.guard.validate_state_dir()
         _safe_dir(state)
+        _remove_tree(backup)
         state.rename(backup)
         return (backup, True)
 
