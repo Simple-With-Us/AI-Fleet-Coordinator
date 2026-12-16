@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-16 02:38 CST · timezone America/Chicago_
+_Generated 2026-12-16 02:57 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-16
 
-*12 PRs merged · 11 issues opened · 5 issues closed*
+*13 PRs merged · 13 issues opened · 6 issues closed*
 
 ### Merged PRs
 
@@ -23,6 +23,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [#2430](https://github.com/Simple-With-Us/BotFleet/pull/2430): Show Skill Usage and Last Use Across Clients _(by jaywedgeworth22)_
 - **BF** `Codex` [#2431](https://github.com/Simple-With-Us/BotFleet/pull/2431): Preserve Corrupt Webhook Stores Before Recovery _(by jaywedgeworth22)_
 - **BF** `Codex` [#2432](https://github.com/Simple-With-Us/BotFleet/pull/2432): Respect Chat Text Size and Stabilize Live Thought Numbering _(by jaywedgeworth22)_
+- **BF** `Codex` [#2434](https://github.com/Simple-With-Us/BotFleet/pull/2434): Keep Mac Attachments, Reactions and Drafts With Their Original Conversation _(by jaywedgeworth22)_
 - **BF** `Codex` [#2435](https://github.com/Simple-With-Us/BotFleet/pull/2435): Report the Actual Local VM Launch and Verify Turn Completion _(by jaywedgeworth22)_
 - **BF** `Codex` [#2439](https://github.com/Simple-With-Us/BotFleet/pull/2439): Verify ACP Idle Renewal Without a Scheduling Race _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3315](https://github.com/Simple-With-Us/Congress.Trade/pull/3315): Add CT-1625 second diagnostics batch _(by jaywedgeworth22)_
@@ -35,6 +36,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2793](https://linear.app/simple-with-us/issue/BF-2793/fix-bypasslocalcomputer-drift-in-swift-companionpatchfields): Fix bypassLocalComputer drift in Swift companionPatchFields
 - **BF** `Codex` [BF-2794](https://linear.app/simple-with-us/issue/BF-2794/preserve-placement-job-output-in-node-report-spool): Preserve placement job output in Node report spool
 - **BF** `Codex` [BF-2799](https://linear.app/simple-with-us/issue/BF-2799/make-acp-idle-renewal-verification-deterministic): Make ACP Idle Renewal Verification Deterministic
+- **BF** `Codex` [BF-2800](https://linear.app/simple-with-us/issue/BF-2800/restore-standalone-mac-attachments-and-reactions): Restore Standalone Mac Attachments and Reactions
 
 ### Issues opened
 
@@ -49,6 +51,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2803](https://linear.app/simple-with-us/issue/BF-2803/show-available-commands-in-native-mac-chat): Show Available Commands in Native Mac Chat
 - **BF** `Codex` [BF-2804](https://linear.app/simple-with-us/issue/BF-2804/measure-isolated-server-job-limits-and-neighbor-impact): Measure Isolated Server Job Limits and Neighbor Impact
 - **BF** `Codex` [BF-2805](https://linear.app/simple-with-us/issue/BF-2805/verify-room-stop-through-the-native-process-checkpoints): Verify Room Stop Through the Native Process Checkpoints
+- **BF** `Codex` [BF-2806](https://linear.app/simple-with-us/issue/BF-2806/play-saved-recordings-in-mac-conversations): Play Saved Recordings in Mac Conversations
+- **BF** `Codex` [BF-2807](https://linear.app/simple-with-us/issue/BF-2807/browse-chat-files-across-bots-on-the-selected-mac-host): Browse Chat Files Across Bots on the Selected Mac Host
 
 ## 2026-12-15
 
