@@ -33,13 +33,34 @@ jobs:
         run: |
           swift test
           swift test -c release
-      - name: Build unsigned app for iPhone and iPad simulators
+      - name: Build unsigned simulator app and capture both states
         working-directory: muster-ios
         run: |
           xcodegen generate
+          udid=$(xcrun simctl list devices available -j | jq -er '
+            [.devices[][] | select(.isAvailable and (.name | startswith("iPhone")))][0].udid')
+          xcrun simctl boot "$udid"
+          trap 'xcrun simctl shutdown "$udid" || true' EXIT
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl ui "$udid" appearance light
+          mkdir -p "$RUNNER_TEMP/muster-visual"
           for configuration in Debug Release; do
+            output="$RUNNER_TEMP/muster-ios-$configuration"
             xcodebuild -project MusterIOS.xcodeproj -scheme MusterIOS \
-              -configuration "$configuration" -destination 'generic/platform=iOS Simulator' \
-              -derivedDataPath "$RUNNER_TEMP/muster-ios-$configuration" \
+              -configuration "$configuration" -destination "platform=iOS Simulator,id=$udid" \
+              -derivedDataPath "$output" \
               CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+            xcrun simctl install "$udid" "$output/Build/Products/$configuration-iphonesimulator/MusterIOS.app"
+            xcrun simctl launch "$udid" services.jays.Muster.ios.ci
+            # Hosted simulators may still be showing the launch screen after a cold start.
+            sleep 20
+            xcrun simctl spawn "$udid" launchctl list | grep -F services.jays.Muster.ios.ci
+            xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/muster-visual/$configuration.png"
+            xcrun simctl uninstall "$udid" services.jays.Muster.ios.ci
           done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: muster-ios-visual-proof
+          path: ${{ runner.temp }}/muster-visual/*.png
+          if-no-files-found: error
+          retention-days: 1
