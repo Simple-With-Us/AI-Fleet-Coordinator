@@ -554,7 +554,12 @@ class InstructionSectionTests(unittest.TestCase):
 
     def test_an_orphaned_begin_marker_before_a_full_block_keeps_the_text_between(self) -> None:
         (self.home / "AGENTS.md").write_text(
-            U.SECTION_BEGIN + "\nhand text\n" + U.SECTION_BEGIN + "\n- old\n" + U.SECTION_END + "\ntail\n"
+            U.SECTION_BEGIN
+            + "\nhand text\n"
+            + U.SECTION_BEGIN
+            + "\n- old\n"
+            + U.SECTION_END
+            + "\ntail\n"
         )
         self.put("## Fleet Tools\n\n- one\n")
         U.apply_section(self.home, self.repo)
