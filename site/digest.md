@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-15 15:54 CST · timezone America/Chicago_
+_Generated 2026-12-16 02:38 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -9,9 +9,50 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
 
+## 2026-12-16
+
+*12 PRs merged · 11 issues opened · 5 issues closed*
+
+### Merged PRs
+
+- **AFC** `Instinct` [#3091](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3091): Fix Relay bootstrap qualification blockers _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3092](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3092): Continuous promotion for the Mac freshness lane _(by jaywedgeworth22)_
+- **AFC** [#3093](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3093): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **BF** `Codex` [#2427](https://github.com/Simple-With-Us/BotFleet/pull/2427): Preserve Node Worker Output Across Retries _(by jaywedgeworth22)_
+- **BF** `Codex` [#2428](https://github.com/Simple-With-Us/BotFleet/pull/2428): Keep Companion Profile Fields in Sync Across Clients _(by jaywedgeworth22)_
+- **BF** `Codex` [#2430](https://github.com/Simple-With-Us/BotFleet/pull/2430): Show Skill Usage and Last Use Across Clients _(by jaywedgeworth22)_
+- **BF** `Codex` [#2431](https://github.com/Simple-With-Us/BotFleet/pull/2431): Preserve Corrupt Webhook Stores Before Recovery _(by jaywedgeworth22)_
+- **BF** `Codex` [#2432](https://github.com/Simple-With-Us/BotFleet/pull/2432): Respect Chat Text Size and Stabilize Live Thought Numbering _(by jaywedgeworth22)_
+- **BF** `Codex` [#2435](https://github.com/Simple-With-Us/BotFleet/pull/2435): Report the Actual Local VM Launch and Verify Turn Completion _(by jaywedgeworth22)_
+- **BF** `Codex` [#2439](https://github.com/Simple-With-Us/BotFleet/pull/2439): Verify ACP Idle Renewal Without a Scheduling Race _(by jaywedgeworth22)_
+- **CT** `Instinct` [#3315](https://github.com/Simple-With-Us/Congress.Trade/pull/3315): Add CT-1625 second diagnostics batch _(by jaywedgeworth22)_
+- **CT** `Instinct` [#3316](https://github.com/Simple-With-Us/Congress.Trade/pull/3316): Register CT-1625 diagnostic labels _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **BF** `Codex` [BF-2788](https://linear.app/simple-with-us/issue/BF-2788/guard-webhooksjson-so-a-parse-failure-never-empties-the-store): Guard webhooks.json so a parse failure never empties the store
+- **BF** `Codex` [BF-2792](https://linear.app/simple-with-us/issue/BF-2792/show-skill-use-counts-in-native-skill-rows): Show skill use counts in native skill rows
+- **BF** `Codex` [BF-2793](https://linear.app/simple-with-us/issue/BF-2793/fix-bypasslocalcomputer-drift-in-swift-companionpatchfields): Fix bypassLocalComputer drift in Swift companionPatchFields
+- **BF** `Codex` [BF-2794](https://linear.app/simple-with-us/issue/BF-2794/preserve-placement-job-output-in-node-report-spool): Preserve placement job output in Node report spool
+- **BF** `Codex` [BF-2799](https://linear.app/simple-with-us/issue/BF-2799/make-acp-idle-renewal-verification-deterministic): Make ACP Idle Renewal Verification Deterministic
+
+### Issues opened
+
+- **BF** `Codex` [BF-2795](https://linear.app/simple-with-us/issue/BF-2795/archive-and-restore-conversations-on-iphone-and-web): Archive and Restore Conversations on iPhone and Web
+- **BF** `Codex` [BF-2796](https://linear.app/simple-with-us/issue/BF-2796/recognize-direct-iphone-server-pairings): Recognize Direct iPhone Server Pairings
+- **BF** `Codex` [BF-2797](https://linear.app/simple-with-us/issue/BF-2797/read-and-comment-on-attached-documents-beside-chat): Read and Comment on Attached Documents Beside Chat
+- **BF** `Codex` [BF-2798](https://linear.app/simple-with-us/issue/BF-2798/bring-forward-desktop-and-server-reliability-improvements): Bring Forward Desktop and Server Reliability Improvements
+- **BF** `Codex` [BF-2799](https://linear.app/simple-with-us/issue/BF-2799/make-acp-idle-renewal-verification-deterministic): Make ACP Idle Renewal Verification Deterministic
+- **BF** `Codex` [BF-2800](https://linear.app/simple-with-us/issue/BF-2800/restore-standalone-mac-attachments-and-reactions): Restore Standalone Mac Attachments and Reactions
+- **BF** `Codex` [BF-2801](https://linear.app/simple-with-us/issue/BF-2801/keep-server-sends-and-waits-on-the-right-turn): Keep Server Sends and Waits on the Right Turn
+- **BF** `Grok` [BF-2802](https://linear.app/simple-with-us/issue/BF-2802/tv-face-follows-live-tool-activity-on-mac-and-iphone): TV-Face follows live tool activity on Mac and iPhone
+- **BF** `Codex` [BF-2803](https://linear.app/simple-with-us/issue/BF-2803/show-available-commands-in-native-mac-chat): Show Available Commands in Native Mac Chat
+- **BF** `Codex` [BF-2804](https://linear.app/simple-with-us/issue/BF-2804/measure-isolated-server-job-limits-and-neighbor-impact): Measure Isolated Server Job Limits and Neighbor Impact
+- **BF** `Codex` [BF-2805](https://linear.app/simple-with-us/issue/BF-2805/verify-room-stop-through-the-native-process-checkpoints): Verify Room Stop Through the Native Process Checkpoints
+
 ## 2026-12-15
 
-*15 PRs merged · 1 issues opened · 3 issues closed*
+*44 PRs merged · 2 issues opened · 29 issues closed*
 
 ### Merged PRs
 
@@ -21,11 +62,40 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Instinct` [#3070](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3070): Report TestFlight GitHub refusal reasons (diagnostics only) _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#3071](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3071): test(relay): add one-off synthetic boot recovery review _(by jaywedgeworth22)_
 - **AFC** [#3072](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3072): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3073](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3073): test(relay): retain bounded synthetic boot diagnostics _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3074](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3074): test(relay): queue synthetic fixture from early cloud init _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3075](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3075): Add offline proof for atomic Mac freshness publication _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3076](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3076): test(relay): distinguish NoCloud seed from serial delivery _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3077](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3077): feat(relay): add offline main release admission receipts _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3078](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3078): Qualify the freshness installer wiring offline _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3079](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3079): fix(relay): classify the complete runtime inventory _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3080](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3080): test(relay): preload synthetic fixture disk _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3081](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3081): Register the disabled Mac freshness publication unit _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3082](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3082): Add inert Relay host generation guard _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3083](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3083): Remove the Mac freshness cutover name check _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3084](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3084): Keep the Muster developer route off the delivered app path _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3085](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3085): Add source-only Relay main reconciler plan _(by jaywedgeworth22)_
+- **AFC** [#3086](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3086): [ROB] Linear tokens: scheduled refresh cycle and prompt refusal re-mint _(by jaywedgeworth22)_
+- **AFC** `Muse Assist` [#3087](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3087): [ROB] Operator Linear refresh: cover — with its own grant scope _(by jaywedgeworth22)_
+- **AFC** `BotFleet` [#3088](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3088): [ROB] Board: mint — and DUET with their own scope strings _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3089](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3089): Enable the qualified Mac freshness cutover _(by jaywedgeworth22)_
+- **AFC** [#3090](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3090): [ROB] Bearer status: read BF records from the GB gates; alert once on standing problems _(by jaywedgeworth22)_
 - **BF** `Grok` [#2426](https://github.com/Simple-With-Us/BotFleet/pull/2426): Per-URL TV-Face pack failure identity (BF-2627 follow-up) _(by jaywedgeworth22)_
 - **C** `ChatGPT` [#453](https://github.com/Simple-With-Us/Clutch/pull/453): Use the light-background Clutch logo _(by jaywedgeworth22)_
 - **C** `Instinct` [#454](https://github.com/Simple-With-Us/Clutch/pull/454): Host picker name and chevron in the primary text color _(by jaywedgeworth22)_
 - **C** `Instinct` [#455](https://github.com/Simple-With-Us/Clutch/pull/455): Export existing native picker screenshot for #454 _(by jaywedgeworth22)_
 - **CT** [#3299](https://github.com/Simple-With-Us/Congress.Trade/pull/3299): [ROB] CT-1740/1753/1754: honest delivery latency copy, STOCK Act expansion, sign-in subtitle _(by jaywedgeworth22)_
+- **CT** `Instinct` [#3303](https://github.com/Simple-With-Us/Congress.Trade/pull/3303): Link web trades to the free official filing _(by jaywedgeworth22)_
+- **CT** [#3304](https://github.com/Simple-With-Us/Congress.Trade/pull/3304): Fix copy consistency across web and iOS _(by jaywedgeworth22)_
+- **CT** [#3305](https://github.com/Simple-With-Us/Congress.Trade/pull/3305): Remove the unused iOS Settings screen _(by jaywedgeworth22)_
+- **CT** [#3306](https://github.com/Simple-With-Us/Congress.Trade/pull/3306): Document the mobile API contract _(by jaywedgeworth22)_
+- **CT** `Instinct` [#3307](https://github.com/Simple-With-Us/Congress.Trade/pull/3307): Fix audited Congress.Trade web UX issues _(by jaywedgeworth22)_
+- **CT** `Instinct` [#3308](https://github.com/Simple-With-Us/Congress.Trade/pull/3308): Fix iOS delta feed polling _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3309](https://github.com/Simple-With-Us/Congress.Trade/pull/3309): Senate proxy answer deadline 10s; a slow proxy never arms the edge-deny backoff _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3310](https://github.com/Simple-With-Us/Congress.Trade/pull/3310): Mac eFD fetcher sends each new PTR page; intake stores it as the official document _(by jaywedgeworth22)_
+- **CT** `Instinct` [#3311](https://github.com/Simple-With-Us/Congress.Trade/pull/3311): Make generated dashboard payload reviewable _(by jaywedgeworth22)_
+- **CT** `Instinct` [#3312](https://github.com/Simple-With-Us/Congress.Trade/pull/3312): Fix CT-1623 delta page eviction _(by jaywedgeworth22)_
+- **CT** `Instinct` [#3314](https://github.com/Simple-With-Us/Congress.Trade/pull/3314): Add CT-1625 first diagnostics batch _(by jaywedgeworth22)_
 - **HH** `Instinct` [#481](https://github.com/Simple-With-Us/HogHunter/pull/481): Record local macOS update timeline markers _(by jaywedgeworth22)_
 - **ST** [#5606](https://github.com/Simple-With-Us/Socratic-Trade/pull/5606): [ROB] iPhone settings parity (server): shared settings definitions and full mobile policy patch _(by jaywedgeworth22)_
 - **ST** [#5607](https://github.com/Simple-With-Us/Socratic-Trade/pull/5607): [ROB] iPhone settings parity (iOS): server-driven settings surface and Table C/D surfaces _(by jaywedgeworth22)_
@@ -33,12 +103,39 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ### Issues closed
 
+- **AFC** `Claude` [AFC-908](https://linear.app/simple-with-us/issue/AFC-908/gh-fallback-workflow-file-push-for-pr-2570-relay-refuses-workflow): gh fallback: workflow-file push for PR #2570 (relay refuses workflow paths for )
 - **AFC** `MiniMax` [AFC-986](https://linear.app/simple-with-us/issue/AFC-986/gh-fallback-pr-2601-merge-and-comment-the-relay-merge-verb-refuses): gh fallback: PR #2601 merge and comment (the relay merge verb refuses with an unexplained 405 that hides the blocking reason)
+- **CT** `Grok` `Claude` [CT-1095](https://linear.app/simple-with-us/issue/CT-1095/congresstradegrok-pickup-monetclaude-leftovers-in-pr-1840-2026-08-13): Pickup + leftovers — IN PR #1840 2026-08-13 (docs only)
+- **CT** [CT-1578](https://linear.app/simple-with-us/issue/CT-1578/no-h1-on-the-spa-heading-outline-starts-at-h3): No <h1> on the SPA — heading outline starts at <h3>
+- **CT** [CT-1579](https://linear.app/simple-with-us/issue/CT-1579/ios-still-says-feed-in-export-sheet-and-retraction-notice): iOS still says "feed" in Export sheet and retraction notice
+- **CT** [CT-1580](https://linear.app/simple-with-us/issue/CT-1580/ios-trade-details-shows-title-case-placeholder-values-not-enriched-yet): iOS Trade Details shows Title-Case placeholder values "Not Enriched Yet", "Unavailable", and an unexplained "Confidence 95%" row
+- **CT** [CT-1581](https://linear.app/simple-with-us/issue/CT-1581/web-sign-in-labels-sign-in-with-apple-sign-in-with-google-break): Web sign-in labels "Sign In with Apple" / "Sign In with Google" break Apple/Google button-branding casing and iOS parity
+- **CT** [CT-1586](https://linear.app/simple-with-us/issue/CT-1586/money-suffix-casing-still-mixed-dollar250k-dollar1m-over-dollar1m): Money-suffix casing still mixed: "$250k-$1M", "Over $1M", "$50M+" vs lowercase k/m/b elsewhere
+- **CT** [CT-1590](https://linear.app/simple-with-us/issue/CT-1590/rss-item-copy-raw-bracket-numbers-amount-1001-15000-50000001-and-no): RSS item copy: raw bracket numbers ("Amount: 1001–15000", "50000001–?") and no $
+- **CT** [CT-1592](https://linear.app/simple-with-us/issue/CT-1592/legal-pages-use-a-text-wordmark-congresstrade-with-blue-dot-instead-of): Legal pages use a text wordmark ('Congress.Trade' with blue dot) instead of the eagle lockup used everywhere else
+- **CT** [CT-1600](https://linear.app/simple-with-us/issue/CT-1600/mobile-bottom-tab-names-are-duplicated-with-emoji-trends-trends-via): Mobile bottom tab names are duplicated with emoji ('📈 Trends Trends') via CSS pseudo-content
+- **CT** [CT-1606](https://linear.app/simple-with-us/issue/CT-1606/no-skip-link-keyboard-users-tab-through-brandtabsaccountfilters-before): No skip link; keyboard users tab through brand/tabs/account/filters before content
+- **CT** [CT-1616](https://linear.app/simple-with-us/issue/CT-1616/empty-state-no-transactions-match-these-filters-offers-no-clear): Empty state "No transactions match these filters." offers no Clear-filters action
+- **CT** [CT-1620](https://linear.app/simple-with-us/issue/CT-1620/directory-first-paint-is-a-text-loading-directory-row-with-no-skeleton): Directory first paint is a text "Loading directory…" row with no skeleton (still open from 2026-08-10)
+- **CT** [CT-1622](https://linear.app/simple-with-us/issue/CT-1622/openapiyaml-materially-misdescribes-the-apiclientv1-contract): openapi.yaml materially misdescribes the /api/client/v1 contract
+- **CT** [CT-1623](https://linear.app/simple-with-us/issue/CT-1623/ios-poll-refetches-a-full-50-row-page-bootstrap-every-60s-no-since): iOS 'poll' refetches a full 50-row page + bootstrap every 60s (no `since` delta) — would burn the 3,000-row/day per-IP budget in ~1 hour once SCRAPE_GUARD is enabled
+- **CT** [CT-1625](https://linear.app/simple-with-us/issue/CT-1625/no-structured-logging-and-widespread-silent-catches-empty-catch-blocks): No structured logging and widespread silent catches (empty catch blocks in backend and inline UI JS, hundreds of raw console. calls)
+- **CT** [CT-1634](https://linear.app/simple-with-us/issue/CT-1634/master-admin-token-is-pasted-into-the-browser-stored-in-localstorage): Master ADMIN_TOKEN is pasted into the browser, stored in localStorage and re-populated into a password field
+- **CT** [CT-1637](https://linear.app/simple-with-us/issue/CT-1637/no-app-store-smart-banner-no-apple-app-site-association-no-associated): No App Store smart banner, no apple-app-site-association, no Associated Domains — iOS share links open Safari, not the app
+- **CT** [CT-1648](https://linear.app/simple-with-us/issue/CT-1648/storekit-listener-transactions-seen-while-signed-out-are-not-redeemed): StoreKit listener: transactions seen while signed out are not redeemed after an in-session sign-in, and permanently failing redeems are retried forever and silently
+- **CT** [CT-1650](https://linear.app/simple-with-us/issue/CT-1650/sign-in-with-apple-button-can-lose-its-black-fill-after-toggling-dark): Sign in with Apple button can lose its black fill after toggling Dark → Light while the Account sheet is open
+- **CT** [CT-1660](https://linear.app/simple-with-us/issue/CT-1660/background-poll-fetchupdates-is-not-sequence-guarded-or-filter-matched): Background poll (fetchUpdates) is not sequence-guarded or filter-matched: an in-flight poll started under old filters can merge rows into a freshly filtered page
+- **CT** [CT-1676](https://linear.app/simple-with-us/issue/CT-1676/webhook-signing-secret-doubles-as-the-management-credential-and-for): Webhook signing secret doubles as the management credential and, for SSE, lives in a query string
+- **CT** [CT-1694](https://linear.app/simple-with-us/issue/CT-1694/consensus-moves-empty-state-still-tells-users-to-try-all-data-a-toggle): Consensus Moves empty-state still tells users to try “All Data”, a toggle that was removed
+- **CT** [CT-1697](https://linear.app/simple-with-us/issue/CT-1697/web-ios-cross-promotion-absent-no-smart-app-banner-no-app): Web → iOS cross-promotion absent: no Smart App Banner, no App Store/TestFlight link, no universal-link prep
+- **CT** [CT-1705](https://linear.app/simple-with-us/issue/CT-1705/no-versionbuild-string-anywhere-in-the-app-settingsview-is-dead-code): No version/build string anywhere in the app; SettingsView is dead code
 - **CT** `Muse Assist` [CT-1740](https://linear.app/simple-with-us/issue/CT-1740/webhooksse-latency-is-bounded-by-the-1-minute-queue-drain-not-the): Webhook/SSE latency is bounded by the 1-minute queue drain, not 'the instant it lands'; no inline drain after the immediate outbox flush
 - **ST** `Muse Assist` [ST-4740](https://linear.app/simple-with-us/issue/ST-4740/rob-iphone-settings-parity-surface-server-driven-settings-from-shared): [ROB] iPhone settings parity surface — server-driven settings from shared definitions
+- **CC** [CC-150](https://linear.app/simple-with-us/issue/CC-150/audit-10-ui-redesign-scope-tier-0-shipped-tier-1-queued-pending-design): [audit-10] UI redesign scope — tier-0 shipped, tier-1 queued pending design doc _(Duplicate)_
 
 ### Issues opened
 
+- **AFC** `Instinct` [AFC-1008](https://linear.app/simple-with-us/issue/AFC-1008/git-relay-deploys-automatically-from-main-for-server-mac-and-hosted): Git Relay deploys automatically from main for server, Mac and hosted agents
 - **ST** [ST-4740](https://linear.app/simple-with-us/issue/ST-4740/rob-iphone-settings-parity-surface-server-driven-settings-from-shared): [ROB] iPhone settings parity surface — server-driven settings from shared definitions
 
 ## 2026-12-14
@@ -31215,399 +31312,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CTS** `Grok` [CTS-294](https://linear.app/simple-with-us/issue/CTS-294/2026-08-17-grok-board-hygiene-iso-8601-already-shipped-as-v230): 2026-08-17 — BOARD HYGIENE — ISO 8601 already shipped as v2.3.0
 - **CTS** `Grok` [CTS-295](https://linear.app/simple-with-us/issue/CTS-295/2026-08-17-grok-board-hygiene-july-2026-cross-app-leftovers-parked): 2026-08-17 — BOARD HYGIENE — July 2026 cross-app leftovers parked Planned (not active). First lines preserved
 - **CTS** `Grok` [CTS-296](https://linear.app/simple-with-us/issue/CTS-296/2026-08-17-grok-board-hygiene-july-2026-cross-app-leftovers-parked): 2026-08-17 — BOARD HYGIENE — July 2026 cross-app leftovers parked
-
-## 2026-08-17
-
-*53 PRs merged · 197 issues opened · 133 issues closed*
-
-### Merged PRs
-
-- **AFC** `Grok` [#40](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/40): docs: effort-board hygiene note _(by jaywedgeworth22)_
-- **CT** [#1899](https://github.com/Simple-With-Us/Congress.Trade/pull/1899): chore(deps): bump hono from 4.13.1 to 4.13.2 in /app in the cloudflare group _(by dependabot[bot])_
-- **CT** [#1900](https://github.com/Simple-With-Us/Congress.Trade/pull/1900): chore(deps): bump @aws-sdk/client-s3 from 3.1107.0 to 3.1110.0 in /app _(by dependabot[bot])_
-- **CT** [#1901](https://github.com/Simple-With-Us/Congress.Trade/pull/1901): chore(deps): bump unpdf from 1.8.0 to 1.8.1 in /app _(by dependabot[bot])_
-- **CT** [#1902](https://github.com/Simple-With-Us/Congress.Trade/pull/1902): chore(deps): bump @google/genai from 2.16.0 to 2.17.1 in /app _(by dependabot[bot])_
-- **CT** [#1903](https://github.com/Simple-With-Us/Congress.Trade/pull/1903): fix(latency): stop calling silent probes healthy _(by jaywedgeworth22)_
-- **CT** [#1904](https://github.com/Simple-With-Us/Congress.Trade/pull/1904): docs: mark latency-probe silence closeout deployed _(by jaywedgeworth22)_
-- **CT** `Grok` [#1905](https://github.com/Simple-With-Us/Congress.Trade/pull/1905): docs(effort): board hygiene — close stale In Progress _(by jaywedgeworth22)_
-- **CT** [#1951](https://github.com/Simple-With-Us/Congress.Trade/pull/1951): Fix filter chrome, trades table, and Delivery latency _(by jaywedgeworth22)_
-- **CT** [#1952](https://github.com/Simple-With-Us/Congress.Trade/pull/1952): Mark filter chrome / Delivery latency effort row deployed _(by jaywedgeworth22)_
-- **CT** [#1954](https://github.com/Simple-With-Us/Congress.Trade/pull/1954): Show Review Queue extraction model ids, not OpenRouter _(by jaywedgeworth22)_
-- **CT** [#1956](https://github.com/Simple-With-Us/Congress.Trade/pull/1956): Mark Review Queue model-chip work merged on the effort board _(by jaywedgeworth22)_
-- **CT** [#1958](https://github.com/Simple-With-Us/Congress.Trade/pull/1958): Filings hygiene: delete probe row and reconcile review desync (#1576 #1574) _(by jaywedgeworth22)_
-- **CT** [#1960](https://github.com/Simple-With-Us/Congress.Trade/pull/1960): Diagnose House FD ZIP as healthy (#1577) _(by jaywedgeworth22)_
-- **CT** [#1961](https://github.com/Simple-With-Us/Congress.Trade/pull/1961): fix(senate): fall back to direct eFD when the Mac relay is down _(by jaywedgeworth22)_
-- **CT** [#1963](https://github.com/Simple-With-Us/Congress.Trade/pull/1963): feat(ui): web adopts iOS language + Capitol Ledger style option _(by jaywedgeworth22)_
-- **CT** [#1970](https://github.com/Simple-With-Us/Congress.Trade/pull/1970): fix(ui): drop header/filter seam and unclip filter menus _(by jaywedgeworth22)_
-- **CT** `Cursor` [#1972](https://github.com/Simple-With-Us/Congress.Trade/pull/1972): Add — Cloud dev environment for the Deno backend _(by jaywedgeworth22)_
-- **CT** [#1974](https://github.com/Simple-With-Us/Congress.Trade/pull/1974): Report-only security and operations audit (2026-08-17) _(by jaywedgeworth22)_
-- **CT** [#1975](https://github.com/Simple-With-Us/Congress.Trade/pull/1975): docs: backend durability audit (read-only) _(by jaywedgeworth22)_
-- **CT** [#1977](https://github.com/Simple-With-Us/Congress.Trade/pull/1977): Audit extraction halt, page on stop, and resume files-prepaid safely _(by jaywedgeworth22)_
-- **CT** [#1984](https://github.com/Simple-With-Us/Congress.Trade/pull/1984): fix(ios): remove web Stripe checkout from native Premium surfaces _(by jaywedgeworth22)_
-- **CT** [#1985](https://github.com/Simple-With-Us/Congress.Trade/pull/1985): Cheap-first House extract: no OpenRouter Files on electronic PTRs _(by jaywedgeworth22)_
-- **DD** `Grok` [#76](https://github.com/Simple-With-Us/DealDex/pull/76): docs(effort): board hygiene — close stale In Progress _(by jaywedgeworth22)_
-- **ST** [#2765](https://github.com/Simple-With-Us/Socratic-Trade/pull/2765): build(deps): bump next from 16.3.0 to 16.3.1 in the next-react group _(by dependabot[bot])_
-- **ST** [#2766](https://github.com/Simple-With-Us/Socratic-Trade/pull/2766): build(deps): bump @sentry/nextjs from 10.69.0 to 10.70.0 in the observability group _(by dependabot[bot])_
-- **ST** [#2767](https://github.com/Simple-With-Us/Socratic-Trade/pull/2767): build(deps): bump lucide-react from 1.29.0 to 1.31.0 _(by dependabot[bot])_
-- **ST** [#2768](https://github.com/Simple-With-Us/Socratic-Trade/pull/2768): build(deps): bump @pinecone-database/pinecone from 8.0.0 to 8.2.0 _(by dependabot[bot])_
-- **ST** [#2769](https://github.com/Simple-With-Us/Socratic-Trade/pull/2769): build(deps): bump jose from 6.2.5 to 6.2.8 _(by dependabot[bot])_
-- **ST** [#2771](https://github.com/Simple-With-Us/Socratic-Trade/pull/2771): fix(llm): dash Mistral OpenRouter slug and stop lease-lost vendor pages _(by jaywedgeworth22)_
-- **ST** `Grok` [#2772](https://github.com/Simple-With-Us/Socratic-Trade/pull/2772): docs(effort): board hygiene — close stale In Progress _(by jaywedgeworth22)_
-- **ST** [#2784](https://github.com/Simple-With-Us/Socratic-Trade/pull/2784): fix(llm): Green Team malformed failover + credits-exhausted run_failed hint _(by jaywedgeworth22)_
-- **ST** [#2787](https://github.com/Simple-With-Us/Socratic-Trade/pull/2787): SUPERSEDED: Retire FilingAPI.dev — owner reversed; see #2792 _(by jaywedgeworth22)_
-- **ST** [#2791](https://github.com/Simple-With-Us/Socratic-Trade/pull/2791): Wire settings-search catalog into the command palette _(by jaywedgeworth22)_
-- **ST** [#2799](https://github.com/Simple-With-Us/Socratic-Trade/pull/2799): Stop treating the Pinecone Standard trial as the Starter 2M monthly wall _(by jaywedgeworth22)_
-- **ST** [#2802](https://github.com/Simple-With-Us/Socratic-Trade/pull/2802): docs(audit): cross-app coordination among ST, CT, UM, CTS, DealDex, and fleet _(by jaywedgeworth22)_
-- **ST** [#2809](https://github.com/Simple-With-Us/Socratic-Trade/pull/2809): docs(audit): Stripe + StoreKit purchases end-to-end (report only) _(by jaywedgeworth22)_
-- **ST** [#2810](https://github.com/Simple-With-Us/Socratic-Trade/pull/2810): docs(audit): 2026-08-17 blind-spots register (report-only) _(by jaywedgeworth22)_
-- **ST** [#2811](https://github.com/Simple-With-Us/Socratic-Trade/pull/2811): docs(audit): Pinecone store-more vs condense-first for Green/Red _(by jaywedgeworth22)_
-- **ST** [#2815](https://github.com/Simple-With-Us/Socratic-Trade/pull/2815): Legal clickwrap, mandatory data-pool, keep multi-user isolation _(by jaywedgeworth22)_
-- **ST** [#2819](https://github.com/Simple-With-Us/Socratic-Trade/pull/2819): fix(learning): drop leftover 20+5 transfer-gate docs; paper cost = OOS 20 bps _(by jaywedgeworth22)_
-- **ST** [#2820](https://github.com/Simple-With-Us/Socratic-Trade/pull/2820): feat(rag): hybrid processed writes and safe junk prune _(by jaywedgeworth22)_
-- **ST** [#2821](https://github.com/Simple-With-Us/Socratic-Trade/pull/2821): Per-user LLM daily budget in Settings and iOS (not Infisical) _(by jaywedgeworth22)_
-- **ST** [#2822](https://github.com/Simple-With-Us/Socratic-Trade/pull/2822): docs(ops): scratch-only Litestream B2 restore drill receipts _(by jaywedgeworth22)_
-- **ST** [#2823](https://github.com/Simple-With-Us/Socratic-Trade/pull/2823): docs(ops): restore-drill decrypt and R2 retain=1 now VERIFIED _(by jaywedgeworth22)_
-- **ST** [#2824](https://github.com/Simple-With-Us/Socratic-Trade/pull/2824): docs(ops): pin restore-drill receipts; Coolify watch_paths omit _(by jaywedgeworth22)_
-- **ST** [#2825](https://github.com/Simple-With-Us/Socratic-Trade/pull/2825): fix(ios): IRA wash-sale N/A, ordinary copy, bidirectional caps _(by jaywedgeworth22)_
-- **ST** [#2826](https://github.com/Simple-With-Us/Socratic-Trade/pull/2826): docs: mark per-user AI daily budget #2821 completed _(by jaywedgeworth22)_
-- **ST** [#2827](https://github.com/Simple-With-Us/Socratic-Trade/pull/2827): fix(tax): do not tax-loss harvest in Roth or Traditional IRAs _(by jaywedgeworth22)_
-- **UM** [#1231](https://github.com/Simple-With-Us/Usage-Monitor/pull/1231): chore(deps): bump the npm-minor-and-patch group with 8 updates _(by dependabot[bot])_
-- **UM** [#1232](https://github.com/Simple-With-Us/Usage-Monitor/pull/1232): chore(deps): bump postal-mime from 2.7.6 to 3.0.0 _(by dependabot[bot])_
-- **CTS** [#271](https://github.com/Simple-With-Us/congress-trading-shared/pull/271): chore(deps): bump anthropics/claude-code-action from 1.0.187 to 1.0.193 _(by dependabot[bot])_
-- **CTS** `Grok` [#272](https://github.com/Simple-With-Us/congress-trading-shared/pull/272): docs(effort): board hygiene — close stale In Progress _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **CT** [CT-947](https://linear.app/simple-with-us/issue/CT-947/adopt-capitol-ledger-mock-elements-from-congresstradegrokme-style): Adopt 'Capitol Ledger' mock elements from congresstrade.grok.me (style option + structural wins)
-- **CT** `Grok` [CT-967](https://linear.app/simple-with-us/issue/CT-967/2026-08-07t0730z-grok-in-progress-app-store-publish-scorecard-hotfix): 2026-08-07T07:30Z — IN PROGRESS — App Store publish + scorecard hotfix
-- **CT** `Grok` [CT-968](https://linear.app/simple-with-us/issue/CT-968/2026-08-07t0730z-grok-in-progress-app-store-publish-scorecard-hotfix): 2026-08-07T07:30Z — IN PROGRESS — App Store publish + scorecard hotfix
-- **CT** `Grok` [CT-969](https://linear.app/simple-with-us/issue/CT-969/2026-08-07t0730z-grok-completeddeployed-or-budget-circuit-per-doc): 2026-08-07T07:30Z — COMPLETED/DEPLOYED — OR budget circuit + per-doc spend cap + purpose/docid meter + coverage scorecard
-- **CT** `Grok` [CT-972](https://linear.app/simple-with-us/issue/CT-972/2026-08-07t1532z-grok-completeddeployed-logodev-prod-wire-1505): 2026-08-07T15:32Z — COMPLETED/DEPLOYED — Logo.dev prod wire (#1505)
-- **CT** `Grok` [CT-974](https://linear.app/simple-with-us/issue/CT-974/2026-08-07t1536z-grok-completed-landed-ios-prs-1500150115021504-closed): 2026-08-07T15:36Z — COMPLETED — Landed iOS PRs #1500/#1501/#1502/#1504; closed #1503 as dup of #1500
-- **CT** `Grok` [CT-978](https://linear.app/simple-with-us/issue/CT-978/2026-08-07t1607z-grok-completeddeployed-web-lightdark-brand-lockups): 2026-08-07T16:07Z — COMPLETED/DEPLOYED — Web light+dark brand lockups from owner spaced art
-- **CT** [CT-983](https://linear.app/simple-with-us/issue/CT-983/design-convergence-web-adopts-the-ios-apps-design-language-one-system): Design convergence: web adopts the iOS app's design language (one system on both)
-- **CT** `Grok` [CT-1001](https://linear.app/simple-with-us/issue/CT-1001/2026-08-09t0357z-grok-in-progress-hi-res-brand-lockup-white-letter): 2026-08-09T03:57Z — IN PROGRESS — Hi-res brand lockup + white-letter dark mode
-- **CT** `Grok` [CT-1005](https://linear.app/simple-with-us/issue/CT-1005/data-hygiene-delete-manual-test-probe-row-s-grok-probe-should-not): Data hygiene: delete manual test-probe row S — should-not-exist-zzzz from prod filings
-- **CT** [CT-1006](https://linear.app/simple-with-us/issue/CT-1006/check-whether-the-house-bulk-fd-zip-fetch-is-degraded-186-persisted): Check whether the House bulk FD ZIP fetch is degraded (186 persisted rows stuck filed_date-NULL past catch-up window)
-- **CT** `Grok` [CT-1010](https://linear.app/simple-with-us/issue/CT-1010/2026-08-09t0433z-grok-completeddeployed-trades-pager-autonomous-uptime): 2026-08-09T04:33Z — COMPLETED/DEPLOYED — Trades pager + autonomous uptime recovery (#1564)
-- **CT** [CT-1016](https://linear.app/simple-with-us/issue/CT-1016/senate-ingestion-relay-depends-on-an-ephemeral-tunnel-one-agents-mac): Senate ingestion relay depends on an ephemeral tunnel + one agent's Mac staying on
-- **CT** `Grok` [CT-1025](https://linear.app/simple-with-us/issue/CT-1025/2026-08-10-1250am-ct-grok-completed-codeops-review-queue-form-chrome): 2026-08-10 12:50am CT — COMPLETED (code+ops) — Review-queue form-chrome flood fix + pure-letterhead drain
-- **CT** `Grok` [CT-1026](https://linear.app/simple-with-us/issue/CT-1026/2026-08-10-1250am-ct-grok-completed-codeops-review-queue-form-chrome): 2026-08-10 12:50am CT — COMPLETED (code+ops) — Review-queue form-chrome
-- **CT** `Grok` [CT-1027](https://linear.app/simple-with-us/issue/CT-1027/2026-08-10-1243am-ct-grok-in-progress-review-queue-manual-assist-form): 2026-08-10 12:43am CT — IN PROGRESS — Review-queue manual assist + form-chrome flood fix
-- **CT** `Grok` [CT-1028](https://linear.app/simple-with-us/issue/CT-1028/2026-08-10-1243am-ct-grok-in-progress-review-queue-manual-assist): 2026-08-10 12:43am CT — IN PROGRESS — Review-queue manual assist +
-- **CT** `Grok` [CT-1032](https://linear.app/simple-with-us/issue/CT-1032/2026-08-10-132am-ct-grok-in-pr-openrouter-purpose-tags-workspace): 2026-08-10 1:32am CT — IN PR — OpenRouter purpose tags + workspace classifier runbook
-- **CT** `Grok` [CT-1033](https://linear.app/simple-with-us/issue/CT-1033/2026-08-10-132am-ct-grok-in-pr-openrouter-purpose-tags-workspace): 2026-08-10 1:32am CT — IN PR — OpenRouter purpose tags + workspace
-- **CT** `Grok` [CT-1034](https://linear.app/simple-with-us/issue/CT-1034/2026-08-10-137am-ct-grok-in-pr-district-ordinals-1ˢᵗ2ⁿᵈ-count-thousand): 2026-08-10 1:37am CT — IN PR — District ordinals (1ˢᵗ/2ⁿᵈ/…) + count thousand separators (22,293) display-only
-- **CT** `Grok` [CT-1035](https://linear.app/simple-with-us/issue/CT-1035/2026-08-10-137am-ct-grok-in-pr-district-ordinals-1ˢᵗ2ⁿᵈ-count): 2026-08-10 1:37am CT — IN PR — District ordinals (1ˢᵗ/2ⁿᵈ/…) + count
-- **CT** `Grok` [CT-1037](https://linear.app/simple-with-us/issue/CT-1037/2026-08-10-157am-ct-grok-in-pr-og-lockup-cards-brand-asset-archive): 2026-08-10 1:57am CT — IN PR — OG lockup cards + brand asset archive
-- **CT** `Grok` [CT-1038](https://linear.app/simple-with-us/issue/CT-1038/2026-08-10-157am-ct-grok-in-pr-og-lockup-cards-brand-asset-archive): 2026-08-10 1:57am CT — IN PR — OG lockup cards + brand asset archive
-- **CT** `Claude` [CT-1042](https://linear.app/simple-with-us/issue/CT-1042/2026-08-10-250am-ct-monet-deployed-loud-liveness-lane-complete-per): 2026-08-10 2:50am CT — DEPLOYED — Loud liveness lane complete: per-chamber polling + latency-probe health checks (#1641), Pushover alarms, scoped mon
-- **CT** `Grok` [CT-1045](https://linear.app/simple-with-us/issue/CT-1045/2026-08-10-350am-ct-grok-completeddeployed-vision-worker-spin-loop): 2026-08-10 ~3:50am CT — COMPLETED/DEPLOYED — Vision-worker spin-loop defect fixed (#1650 86214122)
-- **CT** `Grok` [CT-1046](https://linear.app/simple-with-us/issue/CT-1046/2026-08-10-350am-ct-grok-completeddeployed-vision-worker-spin-loop): 2026-08-10 ~3:50am CT — COMPLETED/DEPLOYED — Vision-worker spin-loop
-- **CT** `Grok` [CT-1048](https://linear.app/simple-with-us/issue/CT-1048/2026-08-10-415am-ct-grok-completeddeployed-stored-copy-only-visionscan): 2026-08-10 ~4:15am CT — COMPLETED/DEPLOYED — Stored-copy-only vision/scan (#1654 5e507ac8)
-- **CT** `Grok` [CT-1049](https://linear.app/simple-with-us/issue/CT-1049/2026-08-10-415am-ct-grok-completeddeployed-stored-copy-only): 2026-08-10 ~4:15am CT — COMPLETED/DEPLOYED — Stored-copy-only
-- **CT** `Grok` [CT-1055](https://linear.app/simple-with-us/issue/CT-1055/2026-08-10-afternoon-ct-grok-completedmerged-1665-ios-auth-settings): 2026-08-10 ~afternoon CT — COMPLETED/MERGED (#1665) — iOS auth Settings polish + enable Sign in with Apple
-- **CT** `Grok` [CT-1056](https://linear.app/simple-with-us/issue/CT-1056/2026-08-10-afternoon-ct-grok-completedmerged-1665-ios-auth-settings): 2026-08-10 ~afternoon CT — COMPLETED/MERGED (#1665) — iOS auth Settings
-- **CT** `Grok` [CT-1065](https://linear.app/simple-with-us/issue/CT-1065/2026-08-10-741pm-ct-grok-completeddeployed-1684-admin-auth-stale): 2026-08-10 7:41PM CT — COMPLETED/DEPLOYED (#1684) — Admin auth: stale bearer falls through to session
-- **CT** `Grok` [CT-1066](https://linear.app/simple-with-us/issue/CT-1066/2026-08-10-741pm-ct-grok-completeddeployed-1684-admin-auth-stale): 2026-08-10 7:41PM CT — COMPLETED/DEPLOYED (#1684) — Admin auth: stale
-- **CT** `Grok` [CT-1072](https://linear.app/simple-with-us/issue/CT-1072/2026-08-11-grok-completeddeployed-latencyscout-full-closeout): 2026-08-11 — COMPLETED/DEPLOYED — Latency/scout full closeout (#1678/#1681/#1696/#1698/#1700)
-- **CT** `Grok` [CT-1074](https://linear.app/simple-with-us/issue/CT-1074/2026-08-10-grok-completeddeployed-latency-scout-handoff-1678-1681): 2026-08-10 — COMPLETED/DEPLOYED — Latency scout handoff (#1678 + #1681)
-- **CT** `Grok` [CT-1150](https://linear.app/simple-with-us/issue/CT-1150/2026-08-17-grok-completeddeployed-1951-c6d685b5-filter-chrome-trades): 2026-08-17 — COMPLETED/DEPLOYED #1951 (c6d685b5) — Filter chrome + trades table + Delivery latency (branch grok/filters-table-latency, #1918)
-- **CT** `Grok` [CT-1151](https://linear.app/simple-with-us/issue/CT-1151/2026-08-17-grok-board-hygiene): 2026-08-17 — : board hygiene
-- **CT** `Grok` [CT-1166](https://linear.app/simple-with-us/issue/CT-1166/2026-08-17-grok-completeddeployed-1903-1292feb3-latency-probes-silent): 2026-08-17 — COMPLETED/DEPLOYED #1903 (1292feb3) — Latency probes silent 95h (branch grok/latency-probes-silent)
-- **CT** `Grok` [CT-1168](https://linear.app/simple-with-us/issue/CT-1168/2026-08-17-grok-board-hygiene-previous-active-in-progress-dump-all): 2026-08-17 — BOARD HYGIENE — previous Active / In Progress dump (all landed). First lines unchanged
-- **CT** `Grok` [CT-1170](https://linear.app/simple-with-us/issue/CT-1170/2026-08-13-850pm-ct-grok-completedmerged-1846-27e9c59d-deployed-live): 2026-08-13 8:50pm CT — COMPLETED/MERGED (#1846 27e9c59d) + DEPLOYED (live sha 27e9c59d608e, Coolify hxcsun3tkcaouaxgjuxwfbwv) + TestFlight 1.0.11 (202
-- **CT** `Grok` [CT-1172](https://linear.app/simple-with-us/issue/CT-1172/2026-08-13-842pm-ct-grok-completedmerged-1844-48a3d9f7-testflight-1010): 2026-08-13 8:42pm CT — COMPLETED/MERGED (#1844 48a3d9f7) + TestFlight 1.0.10 (202608140139) INBETATESTING — iOS Directory sort dropdown + politician p
-- **CT** `Grok` [CT-1174](https://linear.app/simple-with-us/issue/CT-1174/2026-08-13-835pm-ct-grok-completedmerged-1843-c8c30154-deployed-live): 2026-08-13 8:35pm CT — COMPLETED/MERGED (#1843 c8c30154) + DEPLOYED (live sha c8c30154509c) — Take over leftover web+iOS filter-bar work (branch grok
-- **CT** `Grok` [CT-1176](https://linear.app/simple-with-us/issue/CT-1176/2026-08-13-805pm-ct-grok-completedmerged-1842-7620ac8a-drop-inaccurate): 2026-08-13 8:05pm CT — COMPLETED/MERGED (#1842 7620ac8a) — Drop inaccurate “Congressional” labels (branch grok/activity-copy-no-congressional)
-- **CT** `Claude` [CT-1178](https://linear.app/simple-with-us/issue/CT-1178/2026-08-13-337pm-ct-monet-in-progress-ci-and-ios-ship-never-ran-on-bot): 2026-08-13 3:37pm CT — IN PROGRESS — CI and iOS ship never ran on bot-merged PRs (branch monet/ci-ship-trigger-bot-merge)
-- **CT** `Grok` `Sentry` [CT-1180](https://linear.app/simple-with-us/issue/CT-1180/2026-08-12-grok-in-progress-troubleshoot-um-platforms-degraded-cf-ct): 2026-08-12 — IN PROGRESS — Troubleshoot UM Platforms degraded (CF CT token / R2 usage / ) + PagerDuty open incidents
-- **CT** `Grok` [CT-1182](https://linear.app/simple-with-us/issue/CT-1182/2026-08-12-grok-deployed-land-remaining-open-prs-to-production): 2026-08-12 — DEPLOYED — Land remaining open PRs to production
-- **CT** `Grok` [CT-1184](https://linear.app/simple-with-us/issue/CT-1184/2026-08-12-grok-completedmerged-1821-f204c688-fleet-deploy-guard): 2026-08-12 — COMPLETED/MERGED (#1821 f204c688) — Fleet deploy-guard GET→POST
-- **CT** `Antigravity` [CT-1186](https://linear.app/simple-with-us/issue/CT-1186/2026-08-13-antigravity-completedmerged-mobile-and-web-ui-polish-single): 2026-08-13 — COMPLETED/MERGED — Mobile & Web UI Polish, Single-Row Controls, Apple Sign-In & Committee Conflicts (branch antigravity/ui-layout
-- **CT** [CT-1188](https://linear.app/simple-with-us/issue/CT-1188/filter-chrome-trades-table-delivery-filing-latency): Filter chrome + trades table + Delivery filing latency
-- **CT** `Antigravity` [CT-1189](https://linear.app/simple-with-us/issue/CT-1189/2026-08-12-antigravity-completedmerged-1823-ui-polish-desktop-layout): 2026-08-12 — COMPLETED/MERGED (#1823) — UI Polish, Desktop Layout Pairing, Directory Perf & Asset Normalization (branch antigravity/ui-normaliz
-- **CT** `Grok` [CT-1191](https://linear.app/simple-with-us/issue/CT-1191/2026-08-12-grok-completedmerged-1810-f34b81ac-ios): 2026-08-12 — COMPLETED/MERGED (#1810 f34b81ac) — iOS Directory/Trades/Trends chrome: Name sort label, Sort: row, Trends bg + filter parity, Account Si
-- **CT** `Grok` [CT-1193](https://linear.app/simple-with-us/issue/CT-1193/2026-08-12-grok-completedmerged-1796-4e6371d8-ios-console-debug-retain): 2026-08-12 — COMPLETED/MERGED (#1796 4e6371d8) — iOS console debug: retain Google ASWebAuthenticationSession, surface Apple -7003, delete leftover dot
-- **CT** `Antigravity` [CT-1195](https://linear.app/simple-with-us/issue/CT-1195/2026-08-11-1112pm-ct-antigravity-completedmerged-1711-1724-1770-1771): 2026-08-11 ~11:12pm CT — COMPLETED/MERGED (#1711, #1724, #1770, #1771) — App review, macOS TestFlight fix, $0.25 spend cap, 30d admin metrics
-- **CT** `Grok` [CT-1197](https://linear.app/simple-with-us/issue/CT-1197/2026-08-11-1220pm-ct-grok-completeddeployed-chat-closeout-enrichment): 2026-08-11 ~12:20pm CT — COMPLETED/DEPLOYED — Chat closeout: enrichment + review autonomy P0 (A1/A3/A4)
-- **CT** `Claude` [CT-1199](https://linear.app/simple-with-us/issue/CT-1199/2026-08-11-claude-in-pr-1713-scanned-pdf-extraction-recovery): 2026-08-11 — IN PR (#1713) — Scanned-PDF extraction recovery: LlamaParse pilot + garbageratio triage signal + securitiesref wiring
-- **CT** `Grok` [CT-1201](https://linear.app/simple-with-us/issue/CT-1201/2026-08-10-grok-completeddeployed-p0-review-autonomy-a1a3a4-residual): 2026-08-10 — COMPLETED/DEPLOYED — P0 review autonomy (A1/A3/A4) + residual scanned recovery
-- **CT** `Grok` [CT-1203](https://linear.app/simple-with-us/issue/CT-1203/2026-08-10-grok-in-progress-directory-chrome-larger-peopleassets): 2026-08-10 — IN PROGRESS — Directory chrome: larger People/Assets toggle, no H-scroll, hide Type, fit numeric cols + Asset ellipsis, no logo without t
-- **CT** `Grok` [CT-1205](https://linear.app/simple-with-us/issue/CT-1205/2026-08-10-afternoon-ct-grok-completedmerged-resolve-pr-conflicts): 2026-08-10 ~afternoon CT — COMPLETED/MERGED — Resolve PR conflicts until all open PRs merge
-- **CT** `Grok` [CT-1207](https://linear.app/simple-with-us/issue/CT-1207/2026-08-10-afternoon-ct-grok-completeddeployed-committeephotoprice): 2026-08-10 ~afternoon CT — COMPLETED/DEPLOYED — Committee/photo/price enrichment reliability
-- **CT** `Grok` [CT-1209](https://linear.app/simple-with-us/issue/CT-1209/2026-08-10-grok-completed-review-queue-full-drain-no-openrouter): 2026-08-10 — COMPLETED — Review-queue full drain (no OpenRouter) + autonomy improvements list
-- **CT** `Grok` [CT-1211](https://linear.app/simple-with-us/issue/CT-1211/2026-08-10-108am-ct-grok-superseded-openrouter-app-classifier): 2026-08-10 1:08am CT — SUPERSEDED — OpenRouter app classifier attribution
-- **CT** `Claude` [CT-1213](https://linear.app/simple-with-us/issue/CT-1213/2026-08-10-145am-ct-monet-deployed-owner-ui-feedback-lane-buyssells): 2026-08-10 1:45am CT — DEPLOYED — Owner UI feedback lane: buys/sells wording + Trends card regression + stored review docs (#1631)
-- **CT** `Claude` [CT-1215](https://linear.app/simple-with-us/issue/CT-1215/2026-08-10-1255am-ct-monet-completed-5-year3-branch-reconciliation): 2026-08-10 12:55am CT — COMPLETED — 5-year/3-branch reconciliation VERIFIED vs official sources
-- **CT** `Claude` [CT-1217](https://linear.app/simple-with-us/issue/CT-1217/2026-08-09-1055pm-ct-monet-superseded-by-the-1255am-completion-row): 2026-08-09 10:55pm CT — superseded by the 12:55am completion row above — 5-year/3-branch reconciliation: all three chamber gaps root-caused + fixes e
-- **CT** `Claude` [CT-1219](https://linear.app/simple-with-us/issue/CT-1219/2026-08-09-555pm-ct-monet-completed-senate-5-year-historical-backfill): 2026-08-09 5:55pm CT — COMPLETED — Senate 5-year historical backfill sweep run to completion (all 68 months 2021-01→2026-08)
-- **CT** `Grok` [CT-1221](https://linear.app/simple-with-us/issue/CT-1221/2026-08-09t2231z-grok-completeddeployed-social-og-share-image-light): 2026-08-09T22:31Z — COMPLETED/DEPLOYED — Social OG share image light refresh (#1600)
-- **CT** `Grok` [CT-1223](https://linear.app/simple-with-us/issue/CT-1223/2026-08-09t2216z-grok-completeddeployed-social-og-share-image-light-bg): 2026-08-09T22:16Z — COMPLETED/DEPLOYED — Social OG share image: light bg + current eagle + stacked CONGRESS/TRADE + Executive Branch tagline
-- **CT** `Grok` [CT-1225](https://linear.app/simple-with-us/issue/CT-1225/2026-08-08t2040z-grok-recovered-in-pr-sqlite-web-empty-password-crash): 2026-08-08T20:40Z — RECOVERED + IN PR — sqlite-web empty password crash-loop → Coolify exited:unhealthy → 502. Password set; site 200; PR grok/fix-sql
-- **CT** `Grok` [CT-1227](https://linear.app/simple-with-us/issue/CT-1227/2026-08-08t1858z-grok-completed-ios-xcodeproj-brand-rename): 2026-08-08T18:58Z — COMPLETED — iOS xcodeproj brand rename CongressTrade.xcodeproj → Congress.Trade.xcodeproj (display name already Congress.Trade; ke
-- **CT** `Grok` [CT-1229](https://linear.app/simple-with-us/issue/CT-1229/2026-08-07t1617z-grok-completeddeployed-agreement-soft-free-text-st): 2026-08-07T16:17Z — COMPLETED/DEPLOYED — Agreement soft free-text + ST infer (#1513)
-- **CT** `Grok` [CT-1231](https://linear.app/simple-with-us/issue/CT-1231/2026-08-07-grok-completed-real-ios-app-store-screenshots-uploaded): 2026-08-07 — COMPLETED — Real iOS App Store screenshots uploaded
-- **CT** `Grok` [CT-1233](https://linear.app/simple-with-us/issue/CT-1233/2026-08-07-grok-in-progress-land-all-open-prs-to-deploy): 2026-08-07 — IN PROGRESS — Land all open PRs to deploy
-- **CT** `Grok` [CT-1235](https://linear.app/simple-with-us/issue/CT-1235/2026-08-07t0610z-grok-in-progress-ios-brandtitle-50percent-larger-in): 2026-08-07T06:10Z — IN PROGRESS — iOS BrandTitle ~50% larger in sticky bar (height 28→42, maxWidth 200→300)
-- **CT** `Grok` [CT-1237](https://linear.app/simple-with-us/issue/CT-1237/2026-08-06t1419z-grok-in-progress-latency-week-focus-track): 2026-08-06T14:19Z — IN PROGRESS — Latency week focus: track probes/timestamps + live-win H/S/E (5y complete, new filings first)
-- **CT** `Grok` [CT-1239](https://linear.app/simple-with-us/issue/CT-1239/2026-08-05grok-r2-free-tier-survival-labels-class-a-halt-host-done-prs): [2026-08-05] R2 free-tier survival: labels + Class A halt — HOST DONE + PRs OPEN 2026-08-05. CT litestream stopped (~975 LTX/hr). ST kill since Aug4. U
-- **CT** `Grok` [CT-1241](https://linear.app/simple-with-us/issue/CT-1241/2026-08-11-grok-completeddeployed-chat-closeout-batch): 2026-08-11 — COMPLETED/DEPLOYED — Chat closeout batch
-- **CT** `Grok` [CT-1243](https://linear.app/simple-with-us/issue/CT-1243/2026-08-10-grok-completeddeployed-web-ux-trades-chrome-1669-516df274): 2026-08-10 — COMPLETED/DEPLOYED — Web UX trades chrome (#1669 516df274)
-- **CT** `Grok` [CT-1245](https://linear.app/simple-with-us/issue/CT-1245/2026-08-06-grok-completed-second-ct-self-hosted-ci-runner): 2026-08-06 — COMPLETED — Second CT self-hosted CI runner
-- **CT** `Grok` [CT-1247](https://linear.app/simple-with-us/issue/CT-1247/congresstradegrok-land-open-pr-queue-to-production-complete-2026-08-12): Land open PR queue to production — COMPLETE 2026-08-12
-- **CT** `Grok` [CT-1249](https://linear.app/simple-with-us/issue/CT-1249/2026-08-07grok-fleet-ui-copy-canon-title-case-headings-value-casing): [2026-08-07] Fleet UI copy canon (Title Case headings; value casing; lowercase k; inline iOS titles; logos) — PRs open
-- **CT** `Grok` [CT-1251](https://linear.app/simple-with-us/issue/CT-1251/2026-08-07grok-r2-alert-identity-subject-pushover-logo-sent-from): [2026-08-07] R2 alert identity (subject Pushover logo + sent-from) + staggered peer checks + own backup verify — LANDING PRs ST #2573 / UM #1030 / CT #
-- **DD** `Grok` [DD-61](https://linear.app/simple-with-us/issue/DD-61/2026-08-15-grok-build-completedmerged-71-grok-vercel-github): 2026-08-15 — COMPLETED/MERGED #71 — Vercel + GitHub + dealdex.online
-- **DD** `Grok` [DD-63](https://linear.app/simple-with-us/issue/DD-63/2026-08-17-grok-completed-effort-board-hygiene): 2026-08-17 — COMPLETED — Effort-board hygiene
-- **DD** `Grok` [DD-65](https://linear.app/simple-with-us/issue/DD-65/2026-08-16-grok-in-pr-rename-apple-note-pointer-to-background-jobs): 2026-08-16 — IN PR — Rename Apple Note pointer to ⭐️ Background Jobs Master List (branch grok/note-title, worktree ~/apps/dealdex — title)
-- **DD** `Grok` [DD-67](https://linear.app/simple-with-us/issue/DD-67/2026-08-15-grok-completedmerged-61-point-dealdex-agentsmd-at-mac): 2026-08-15 — COMPLETED/MERGED #61 — Point DealDex AGENTS.md at Mac background-jobs master list
-- **DD** `Grok` [DD-69](https://linear.app/simple-with-us/issue/DD-69/dealdexgrok-fast-forward-local-main-after-mac-storage-prune-completed): Fast-forward local main after Mac-storage prune — COMPLETED 2026-08-15
-- **ST** `Grok` [ST-2031](https://linear.app/simple-with-us/issue/ST-2031/socratictradegrok-quote-cascade-freshness-stalelimit-never-block-in): Quote cascade freshness + stale→limit never block — IN PROGRESS 2026-08-04
-- **ST** `Grok` [ST-2032](https://linear.app/simple-with-us/issue/ST-2032/socratictradegrok-quote-cascade-freshness-stalelimit-never-block-in): Quote cascade freshness + stale→limit never block — IN
-- **ST** `Grok` [ST-2054](https://linear.app/simple-with-us/issue/ST-2054/socratictradegrok-ios-tab-rename-coach-insights-in-progress-2026-08-04): iOS tab rename Coach → Insights — IN PROGRESS 2026-08-04 (branch grok/ios-rename-coach-to-insights)
-- **ST** `Grok` [ST-2055](https://linear.app/simple-with-us/issue/ST-2055/socratictradegrok-ios-tab-rename-coach-insights-in-progress-2026-08-04): iOS tab rename Coach → Insights — IN PROGRESS 2026-08-04
-- **ST** `Grok` [ST-2056](https://linear.app/simple-with-us/issue/ST-2056/socratictradegrok-ux-pr-b4-settings-sticky-toc-jump-chips-in-progress): UX PR-B4 Settings sticky TOC / jump chips — IN PROGRESS (landing) 2026-08-04 (branch grok/ux-b4-settings-toc)
-- **ST** `Grok` [ST-2057](https://linear.app/simple-with-us/issue/ST-2057/socratictradegrok-ux-pr-b4-settings-sticky-toc-jump-chips-in-progress): UX PR-B4 Settings sticky TOC / jump chips — IN PROGRESS
-- **ST** `Grok` [ST-2142](https://linear.app/simple-with-us/issue/ST-2142/2026-08-05-grok-completed-deployed-open-pr-2489-merged-activity-audit): 2026-08-05 — COMPLETED + DEPLOYED — Open PR #2489 merged: activity-audit P2.7+P2.8
-- **ST** [ST-2198](https://linear.app/simple-with-us/issue/ST-2198/p1-settings-search-catalog-searchsettingssettings-fieldsglossary-is): P1: settings-search catalog (searchSettings/SETTINGS_FIELDS/glossary) is fully built but wired to no UI — wire into command palette; also indexes a phantom field
-- **ST** `Grok` `Claude` [ST-2204](https://linear.app/simple-with-us/issue/ST-2204/2026-08-05-grok-completed-merged-2538-2e55e075-deployed-2026-08-06): 2026-08-05 — COMPLETED (merged #2538 2e55e075 + DEPLOYED 2026-08-06 21:39Z after the freeze repair; was IN PROGRESS — board sweep 2026-08-06)
-- **ST** `Grok` [ST-2206](https://linear.app/simple-with-us/issue/ST-2206/2026-08-05-grok-in-progress-fix-inflated-account-percent-return): 2026-08-05 — IN PROGRESS — Fix inflated account % return (synthetic paper curve + live tip TWR; isAllCash cash-first; capital-weighted closed-lot retu
-- **ST** `Grok` [ST-2207](https://linear.app/simple-with-us/issue/ST-2207/2026-08-05-grok-in-progress-fix-inflated-account-percent-return): 2026-08-05 — IN PROGRESS — Fix inflated account % return (synthetic
-- **ST** `Grok` [ST-2208](https://linear.app/simple-with-us/issue/ST-2208/socratictradegrok-data-sources-overhaul-matrix-fmp-off-soft-health): Data sources overhaul (matrix, FMP OFF, soft health, tiers, provenance, ROIC transcripts) — COMPLETED + DEPLOYED via #2531 467a8157 20
-- **ST** `Grok` [ST-2209](https://linear.app/simple-with-us/issue/ST-2209/socratictradegrok-data-sources-overhaul-matrix-fmp-off-soft-health): Data sources overhaul (matrix, FMP OFF, soft health
-- **ST** `Grok` [ST-2210](https://linear.app/simple-with-us/issue/ST-2210/socratictradegrok-non-fmp-data-sources-stopped-fix-soft-limits-nasdaq): Non-FMP data sources STOPPED fix (soft limits + Nasdaq UA) — COMPLETED + DEPLOYED via #2531 467a8157 2026-08-06 (was COMMITTED-on-bran
-- **ST** `Grok` [ST-2211](https://linear.app/simple-with-us/issue/ST-2211/socratictradegrok-non-fmp-data-sources-stopped-fix-soft-limits-nasdaq): Non-FMP data sources STOPPED fix (soft limits + Nasdaq
-- **ST** `Grok` `Claude` [ST-2212](https://linear.app/simple-with-us/issue/ST-2212/2026-08-05-grok-completed-deployed-via-pr-2490-14f3cace-2026-08-05-was): 2026-08-05 — COMPLETED + DEPLOYED via PR #2490 14f3cace 2026-08-05 (was IN PROGRESS; — board sweep 2026-08-06) — Residual issues batch (B4 Setting
-- **ST** `Grok` `Claude` [ST-2214](https://linear.app/simple-with-us/issue/ST-2214/2026-08-05-grok-completed-deployed-via-pr-2498-d614d708-2026-08-05-was): 2026-08-05 — COMPLETED + DEPLOYED via PR #2498 d614d708 2026-08-05 (was IN PROGRESS; — board sweep 2026-08-06) — P0 security residual (#1159): dec
-- **ST** `Grok` [ST-2217](https://linear.app/simple-with-us/issue/ST-2217/2026-08-06grok-r2-subject-pushover-identity-sent-from-fleet-stagger): [2026-08-06] R2 subject Pushover identity + sent-from + fleet stagger +
-- **ST** [ST-2219](https://linear.app/simple-with-us/issue/ST-2219/p2-five-green-team-runs-failed-aug-6-with-openrouter-empty-response): P2: five Green-Team runs failed Aug 6 with OpenRouter 'Empty response' across models — failover didn't save the run; correlate with credits-low
-- **ST** `Grok` [ST-2221](https://linear.app/simple-with-us/issue/ST-2221/2026-08-07grok-fix-paper-vs-spy-50percent-depositinvest-sparse-snaps): [2026-08-07] Fix paper vs-SPY ~+50% deposit+invest sparse snaps — IN PROGRESS
-- **ST** `Grok` [ST-2222](https://linear.app/simple-with-us/issue/ST-2222/2026-08-07grok-fix-paper-vs-spy-50percent-depositinvest-sparse-snaps): [2026-08-07] Fix paper vs-SPY ~+50% deposit+invest sparse snaps — IN
-- **ST** `Grok` [ST-2244](https://linear.app/simple-with-us/issue/ST-2244/socratictradegrok-unstick-open-prs-mainprod-2597-always-auto-merge): Unstick open PRs → main/prod (#2597 always-auto-merge; #2603 already merged) — IN PROGRESS 2026-08-10 ~2:00am CT
-- **ST** `Grok` [ST-2245](https://linear.app/simple-with-us/issue/ST-2245/socratictradegrok-unstick-open-prs-mainprod-2597-always-auto-merge): Unstick open PRs → main/prod (#2597 always-auto-merge;
-- **ST** `Grok` [ST-2251](https://linear.app/simple-with-us/issue/ST-2251/socratictradegrok-default-light-theme-fleet-ruling-in-progress-2026-08): Default light theme (fleet ruling) — IN PROGRESS 2026-08-10 (branch grok/default-light-theme)
-- **ST** `Grok` [ST-2252](https://linear.app/simple-with-us/issue/ST-2252/socratictradegrok-default-light-theme-fleet-ruling-in-progress): Default light theme (fleet ruling) — IN PROGRESS
-- **ST** `Claude` `Sentry` [ST-2291](https://linear.app/simple-with-us/issue/ST-2291/socratictradeclaude-ci-script-fixes-sentry-app-tag-branchless): CI script fixes: — app tag + branchless fingerprint, effort-sync transport retry — IN PROGRESS 2026-08-12 (branch claude/ci-rep
-- **ST** `Claude` [ST-2320](https://linear.app/simple-with-us/issue/ST-2320/socratictrademonet-durable-litestream-remote-inventory-cache-pr-2665s): Durable litestream remote-inventory cache (PR #2665's
-- **ST** [ST-2374](https://linear.app/simple-with-us/issue/ST-2374/roic-transcript-refresh-stacked-every-tick-and-crashed-prod): ROIC transcript refresh stacked every tick and crashed prod
-- **ST** [ST-2377](https://linear.app/simple-with-us/issue/ST-2377/review-ux-approve-speed-live-vs-proposed-price-retry-red-team-agent): Review UX: approve speed, live vs proposed price, Retry Red Team, agent controls, PWA off
-- **ST** [ST-2379](https://linear.app/simple-with-us/issue/ST-2379/fix-green-team-openrouter-slugs-and-stop-paging-lease-lost-as): Fix Green Team OpenRouter slugs and stop paging lease-lost as Pinecone/rerank outages
-- **ST** `Grok` [ST-2386](https://linear.app/simple-with-us/issue/ST-2386/fleetgrok-land-leftover-open-prs-completedmerged-2026-08-17): [FLEET] Land leftover open PRs — COMPLETED/MERGED 2026-08-17
-- **ST** `Cursor` [ST-2387](https://linear.app/simple-with-us/issue/ST-2387/socratictradecursor-cross-app-coordination-audit-stctumctsddfleet): Cross-app coordination audit (ST/CT/UM/CTS/DD/FLEET) — COMPLETED/MERGED 2026-08-17 #2802
-- **ST** `Cursor` [ST-2388](https://linear.app/simple-with-us/issue/ST-2388/socratictradecursor-pinecone-trial-is-not-the-starter-2m-monthly-wall): Pinecone trial is not the Starter 2M monthly wall — COMPLETED/MERGED 2026-08-17 #2799 4980322b
-- **ST** `Grok` [ST-2392](https://linear.app/simple-with-us/issue/ST-2392/2026-08-17-grok-board-hygiene): 2026-08-17 — : board hygiene
-- **ST** `Grok` [ST-2396](https://linear.app/simple-with-us/issue/ST-2396/socratictradegrok-roic-individual-harvest-breadth-then-deepen-then): ROIC Individual harvest (breadth then deepen then archive) — COMPLETED/MERGED 2026-08-17 #2763 d9a7fecb
-- **ST** `Grok` [ST-2406](https://linear.app/simple-with-us/issue/ST-2406/socratictradegrok-roic-single-flight-l2-compact-completeddeployed-2026): ROIC single-flight + L2 compact — COMPLETED/DEPLOYED 2026-08-17 #2750 1867addd (live 027b3516 contains it)
-- **ST** `Grok` [ST-2409](https://linear.app/simple-with-us/issue/ST-2409/2026-08-17-grok-owner-ruling-do-not-use-filingapi): 2026-08-17 — : owner ruling — do not use FilingAPI
-- **ST** `Cursor` [ST-2413](https://linear.app/simple-with-us/issue/ST-2413/2026-08-17-cursor-retarget-filingapi-plus-checkout-2778-to-optional): 2026-08-17 — : retarget FilingAPI Plus checkout (#2778) to optional-key degrade
-- **ST** `Grok` [ST-2426](https://linear.app/simple-with-us/issue/ST-2426/2026-08-17-grok-board-hygiene-moved-the-following-verified-merged-rows): 2026-08-17 — BOARD HYGIENE — moved the following verified-merged rows out of In Progress (first lines unchanged)
-- **ST** `Grok` [ST-2428](https://linear.app/simple-with-us/issue/ST-2428/socratictradegrok-litestream-l2l3-filingapi-roic-earnings-universe): Litestream L2/L3 + FilingAPI + ROIC earnings universe ingest — COMPLETED (merged) / DEPLOYED 2026-08-16 (PR
-- **ST** `Grok` [ST-2430](https://linear.app/simple-with-us/issue/ST-2430/2026-08-14-grok-completed-docs-in-um-1180-backup-restore-proof-no-st): 2026-08-14 — COMPLETED (docs in UM #1180) — Backup restore-proof (no ST code)
-- **ST** `Grok` [ST-2432](https://linear.app/simple-with-us/issue/ST-2432/socratictradegrok-ios-full-desk-coach-scan-guardrails-results-data): iOS full desk (Coach, Scan, Guardrails, Results, Data Sources) — IN PR 2026-08-13 #2704 (branch grok/st-ios-full-desk, worktree ~/apps
-- **ST** `Grok` [ST-2434](https://linear.app/simple-with-us/issue/ST-2434/socratictradegrok-quote-sheet-key-stats-fillposition-card-tap-yielded): Quote sheet Key Stats + fill/position card tap — YIELDED 2026-08-13 to #2692
-- **ST** [ST-2440](https://linear.app/simple-with-us/issue/ST-2440/socratictradeowner-filingapi-plus-checkout-superseded-2026-08-17): [OWNER] FilingAPI Plus checkout. SUPERSEDED 2026-08-17
-- **UM** `Grok` [UM-1113](https://linear.app/simple-with-us/issue/UM-1113/2026-08-17-grok-wrong-train-shipped-um-client-local-as-101): 2026-08-17 — WRONG TRAIN — shipped UM Client + Local as 1.0.1
-- **UM** `Grok` [UM-1114](https://linear.app/simple-with-us/issue/UM-1114/2026-08-17-grok-board-hygiene): 2026-08-17 — : board hygiene
-- **UM** `Cursor` [UM-1116](https://linear.app/simple-with-us/issue/UM-1116/2026-08-17-cursor-claimed-read-only-backend-durability-audit-on): 2026-08-17 — : claimed read-only backend durability audit on cursor/backend-durability-audit-c46b (docs/audits/2026-08-17-backend-durability.md)
-- **CTS** `Grok` [CTS-292](https://linear.app/simple-with-us/issue/CTS-292/2026-08-17-grok-board-hygiene): 2026-08-17 — : board hygiene
-
-### Issues opened
-
-- **CT** `Grok` [CT-1150](https://linear.app/simple-with-us/issue/CT-1150/2026-08-17-grok-completeddeployed-1951-c6d685b5-filter-chrome-trades): 2026-08-17 — COMPLETED/DEPLOYED #1951 (c6d685b5) — Filter chrome + trades table + Delivery latency (branch grok/filters-table-latency, #1918)
-- **CT** `Grok` [CT-1151](https://linear.app/simple-with-us/issue/CT-1151/2026-08-17-grok-board-hygiene): 2026-08-17 — : board hygiene
-- **CT** `Cursor` [CT-1152](https://linear.app/simple-with-us/issue/CT-1152/2026-08-17-cursor-in-pr-read-only-blind-spots-audit-branch-cursorblind): 2026-08-17 — IN PR — Read-only blind-spots audit (branch cursor/blind-spots-audit-5b68)
-- **CT** `Cursor` [CT-1153](https://linear.app/simple-with-us/issue/CT-1153/2026-08-17-cursor-in-pr-1970-web-filter-chrome-no-blue-seam-red-sell): 2026-08-17 — IN PR #1970 — Web filter chrome: no blue seam, red sell arrow, working dropdowns (branch cursor/header-filter-seam-901b)
-- **CT** `Cursor` [CT-1154](https://linear.app/simple-with-us/issue/CT-1154/2026-08-17-cursor-in-pr-1978-read-only-analytics-accuracy-audit-branch): 2026-08-17 — IN PR #1978 — Read-only analytics accuracy audit (branch cursor/analytics-accuracy-audit-2621)
-- **CT** `Cursor` [CT-1155](https://linear.app/simple-with-us/issue/CT-1155/2026-08-17-cursor-in-pr-read-only-backend-durability-audit-branch): 2026-08-17 — IN PR — Read-only backend durability audit (branch cursor/backend-durability-audit-b96f)
-- **CT** `Cursor` [CT-1156](https://linear.app/simple-with-us/issue/CT-1156/2026-08-17-cursor-in-pr-1984-p0-ios-no-web-stripe-checkout-branch): 2026-08-17 — IN PR #1984 — P0 iOS no web Stripe checkout (branch cursor/ios-no-web-checkout-738b)
-- **CT** `Cursor` [CT-1157](https://linear.app/simple-with-us/issue/CT-1157/2026-08-17-cursor-in-pr-1961-1604-senate-relay-durability-branch): 2026-08-17 — IN PR #1961 — #1604 Senate relay durability (branch cursor/senate-relay-durable-0d0e)
-- **CT** `Cursor` [CT-1158](https://linear.app/simple-with-us/issue/CT-1158/2026-08-17-cursor-in-pr-1976-read-only-ingestion-integrity-audit): 2026-08-17 — IN PR #1976 — Read-only ingestion integrity audit (branch cursor/ingestion-integrity-audit-bf95)
-- **CT** `Cursor` [CT-1159](https://linear.app/simple-with-us/issue/CT-1159/2026-08-17-cursor-in-pr-read-only-analytics-accuracy-audit-branch): 2026-08-17 — IN PR — Read-only analytics accuracy audit (branch cursor/analytics-accuracy-audit-2621)
-- **CT** `Grok` [CT-1160](https://linear.app/simple-with-us/issue/CT-1160/2026-08-17-grok-completeddeployed-1903-1292feb3-latency-probes-silent): 2026-08-17 — COMPLETED/DEPLOYED #1903 (1292feb3) — Latency probes silent 95h (branch grok/latency-probes-silent)
-- **CT** `Cursor` [CT-1161](https://linear.app/simple-with-us/issue/CT-1161/2026-08-17-cursor-in-pr-1981-read-only-purchases-end-to-end-audit): 2026-08-17 — IN PR #1981 — Read-only purchases end-to-end audit (branch cursor/purchases-audit-c503)
-- **CT** `Cursor` [CT-1162](https://linear.app/simple-with-us/issue/CT-1162/2026-08-17-cursor-in-pr-1979-read-only-blind-spots-audit-branch): 2026-08-17 — IN PR #1979 — Read-only blind-spots audit (branch cursor/blind-spots-audit-5b68)
-- **CT** `Cursor` [CT-1163](https://linear.app/simple-with-us/issue/CT-1163/2026-08-17-cursor-in-pr-1973-read-only-webios-parity-ux-audit-branch): 2026-08-17 — IN PR #1973 — Read-only web/iOS parity + UX audit (branch cursor/web-ios-parity-audit-875c)
-- **CT** `Grok` [CT-1164](https://linear.app/simple-with-us/issue/CT-1164/2026-08-17-grok-in-progress-effort-board-hygiene-this-session-control): 2026-08-17 — IN PROGRESS — Effort-board hygiene + this-session control board
-- **CT** `Grok` [CT-1165](https://linear.app/simple-with-us/issue/CT-1165/2026-08-17-grok-in-progress-effort-board-hygiene-this-session-control): 2026-08-17 — IN PROGRESS — Effort-board hygiene + this-session control
-- **CT** `Grok` [CT-1166](https://linear.app/simple-with-us/issue/CT-1166/2026-08-17-grok-completeddeployed-1903-1292feb3-latency-probes-silent): 2026-08-17 — COMPLETED/DEPLOYED #1903 (1292feb3) — Latency probes silent 95h (branch grok/latency-probes-silent)
-- **CT** `Grok` [CT-1167](https://linear.app/simple-with-us/issue/CT-1167/2026-08-17-grok-completeddeployed-1903-1292feb3-latency-probes-silent): 2026-08-17 — COMPLETED/DEPLOYED #1903 (1292feb3) — Latency probes silent
-- **CT** `Grok` [CT-1168](https://linear.app/simple-with-us/issue/CT-1168/2026-08-17-grok-board-hygiene-previous-active-in-progress-dump-all): 2026-08-17 — BOARD HYGIENE — previous Active / In Progress dump (all landed). First lines unchanged
-- **CT** `Grok` [CT-1169](https://linear.app/simple-with-us/issue/CT-1169/2026-08-17-grok-board-hygiene-previous-active-in-progress-dump-all): 2026-08-17 — BOARD HYGIENE — previous Active / In Progress dump (all
-- **CT** `Grok` [CT-1170](https://linear.app/simple-with-us/issue/CT-1170/2026-08-13-850pm-ct-grok-completedmerged-1846-27e9c59d-deployed-live): 2026-08-13 8:50pm CT — COMPLETED/MERGED (#1846 27e9c59d) + DEPLOYED (live sha 27e9c59d608e, Coolify hxcsun3tkcaouaxgjuxwfbwv) + TestFlight 1.0.11 (202
-- **CT** `Grok` [CT-1171](https://linear.app/simple-with-us/issue/CT-1171/2026-08-13-850pm-ct-grok-completedmerged-1846-27e9c59d-deployed): 2026-08-13 8:50pm CT — COMPLETED/MERGED (#1846 27e9c59d) + DEPLOYED
-- **CT** `Grok` [CT-1172](https://linear.app/simple-with-us/issue/CT-1172/2026-08-13-842pm-ct-grok-completedmerged-1844-48a3d9f7-testflight-1010): 2026-08-13 8:42pm CT — COMPLETED/MERGED (#1844 48a3d9f7) + TestFlight 1.0.10 (202608140139) INBETATESTING — iOS Directory sort dropdown + politician p
-- **CT** `Grok` [CT-1173](https://linear.app/simple-with-us/issue/CT-1173/2026-08-13-842pm-ct-grok-completedmerged-1844-48a3d9f7-testflight): 2026-08-13 8:42pm CT — COMPLETED/MERGED (#1844 48a3d9f7) + TestFlight
-- **CT** `Grok` [CT-1174](https://linear.app/simple-with-us/issue/CT-1174/2026-08-13-835pm-ct-grok-completedmerged-1843-c8c30154-deployed-live): 2026-08-13 8:35pm CT — COMPLETED/MERGED (#1843 c8c30154) + DEPLOYED (live sha c8c30154509c) — Take over leftover web+iOS filter-bar work (branch grok
-- **CT** `Grok` [CT-1175](https://linear.app/simple-with-us/issue/CT-1175/2026-08-13-835pm-ct-grok-completedmerged-1843-c8c30154-deployed): 2026-08-13 8:35pm CT — COMPLETED/MERGED (#1843 c8c30154) + DEPLOYED
-- **CT** `Grok` [CT-1176](https://linear.app/simple-with-us/issue/CT-1176/2026-08-13-805pm-ct-grok-completedmerged-1842-7620ac8a-drop-inaccurate): 2026-08-13 8:05pm CT — COMPLETED/MERGED (#1842 7620ac8a) — Drop inaccurate “Congressional” labels (branch grok/activity-copy-no-congressional)
-- **CT** `Grok` [CT-1177](https://linear.app/simple-with-us/issue/CT-1177/2026-08-13-805pm-ct-grok-completedmerged-1842-7620ac8a-drop): 2026-08-13 8:05pm CT — COMPLETED/MERGED (#1842 7620ac8a) — Drop
-- **CT** `Claude` [CT-1178](https://linear.app/simple-with-us/issue/CT-1178/2026-08-13-337pm-ct-monet-in-progress-ci-and-ios-ship-never-ran-on-bot): 2026-08-13 3:37pm CT — IN PROGRESS — CI and iOS ship never ran on bot-merged PRs (branch monet/ci-ship-trigger-bot-merge)
-- **CT** `Claude` [CT-1179](https://linear.app/simple-with-us/issue/CT-1179/2026-08-13-337pm-ct-monet-in-progress-ci-and-ios-ship-never-ran-on): 2026-08-13 3:37pm CT — IN PROGRESS — CI and iOS ship never ran on
-- **CT** `Grok` `Sentry` [CT-1180](https://linear.app/simple-with-us/issue/CT-1180/2026-08-12-grok-in-progress-troubleshoot-um-platforms-degraded-cf-ct): 2026-08-12 — IN PROGRESS — Troubleshoot UM Platforms degraded (CF CT token / R2 usage / ) + PagerDuty open incidents
-- **CT** `Grok` [CT-1181](https://linear.app/simple-with-us/issue/CT-1181/2026-08-12-grok-in-progress-troubleshoot-um-platforms-degraded-cf-ct): 2026-08-12 — IN PROGRESS — Troubleshoot UM Platforms degraded (CF CT
-- **CT** `Grok` [CT-1182](https://linear.app/simple-with-us/issue/CT-1182/2026-08-12-grok-deployed-land-remaining-open-prs-to-production): 2026-08-12 — DEPLOYED — Land remaining open PRs to production
-- **CT** `Grok` [CT-1183](https://linear.app/simple-with-us/issue/CT-1183/2026-08-12-grok-deployed-land-remaining-open-prs-to-production): 2026-08-12 — DEPLOYED — Land remaining open PRs to production. Inventory
-- **CT** `Grok` [CT-1184](https://linear.app/simple-with-us/issue/CT-1184/2026-08-12-grok-completedmerged-1821-f204c688-fleet-deploy-guard): 2026-08-12 — COMPLETED/MERGED (#1821 f204c688) — Fleet deploy-guard GET→POST
-- **CT** `Grok` [CT-1185](https://linear.app/simple-with-us/issue/CT-1185/2026-08-12-grok-completedmerged-1821-f204c688-fleet-deploy-guard): 2026-08-12 — COMPLETED/MERGED (#1821 f204c688) — Fleet deploy-guard
-- **CT** `Antigravity` [CT-1186](https://linear.app/simple-with-us/issue/CT-1186/2026-08-13-antigravity-completedmerged-mobile-and-web-ui-polish-single): 2026-08-13 — COMPLETED/MERGED — Mobile & Web UI Polish, Single-Row Controls, Apple Sign-In & Committee Conflicts (branch antigravity/ui-layout
-- **CT** `Antigravity` [CT-1187](https://linear.app/simple-with-us/issue/CT-1187/2026-08-13-antigravity-completedmerged-mobile-and-web-ui-polish): 2026-08-13 — COMPLETED/MERGED — Mobile & Web UI Polish
-- **CT** [CT-1188](https://linear.app/simple-with-us/issue/CT-1188/filter-chrome-trades-table-delivery-filing-latency): Filter chrome + trades table + Delivery filing latency
-- **CT** `Antigravity` [CT-1189](https://linear.app/simple-with-us/issue/CT-1189/2026-08-12-antigravity-completedmerged-1823-ui-polish-desktop-layout): 2026-08-12 — COMPLETED/MERGED (#1823) — UI Polish, Desktop Layout Pairing, Directory Perf & Asset Normalization (branch antigravity/ui-normaliz
-- **CT** `Antigravity` [CT-1190](https://linear.app/simple-with-us/issue/CT-1190/2026-08-12-antigravity-completedmerged-1823-ui-polish-desktop-layout): 2026-08-12 — COMPLETED/MERGED (#1823) — UI Polish, Desktop Layout
-- **CT** `Grok` [CT-1191](https://linear.app/simple-with-us/issue/CT-1191/2026-08-12-grok-completedmerged-1810-f34b81ac-ios): 2026-08-12 — COMPLETED/MERGED (#1810 f34b81ac) — iOS Directory/Trades/Trends chrome: Name sort label, Sort: row, Trends bg + filter parity, Account Si
-- **CT** `Grok` [CT-1192](https://linear.app/simple-with-us/issue/CT-1192/2026-08-12-grok-completedmerged-1810-f34b81ac-ios): 2026-08-12 — COMPLETED/MERGED (#1810 f34b81ac) — iOS
-- **CT** `Grok` [CT-1193](https://linear.app/simple-with-us/issue/CT-1193/2026-08-12-grok-completedmerged-1796-4e6371d8-ios-console-debug-retain): 2026-08-12 — COMPLETED/MERGED (#1796 4e6371d8) — iOS console debug: retain Google ASWebAuthenticationSession, surface Apple -7003, delete leftover dot
-- **CT** `Grok` [CT-1194](https://linear.app/simple-with-us/issue/CT-1194/2026-08-12-grok-completedmerged-1796-4e6371d8-ios-console-debug): 2026-08-12 — COMPLETED/MERGED (#1796 4e6371d8) — iOS console debug
-- **CT** `Antigravity` [CT-1195](https://linear.app/simple-with-us/issue/CT-1195/2026-08-11-1112pm-ct-antigravity-completedmerged-1711-1724-1770-1771): 2026-08-11 ~11:12pm CT — COMPLETED/MERGED (#1711, #1724, #1770, #1771) — App review, macOS TestFlight fix, $0.25 spend cap, 30d admin metrics
-- **CT** `Antigravity` [CT-1196](https://linear.app/simple-with-us/issue/CT-1196/2026-08-11-1112pm-ct-antigravity-completedmerged-1711-1724-1770): 2026-08-11 ~11:12pm CT — COMPLETED/MERGED (#1711, #1724, #1770
-- **CT** `Grok` [CT-1197](https://linear.app/simple-with-us/issue/CT-1197/2026-08-11-1220pm-ct-grok-completeddeployed-chat-closeout-enrichment): 2026-08-11 ~12:20pm CT — COMPLETED/DEPLOYED — Chat closeout: enrichment + review autonomy P0 (A1/A3/A4)
-- **CT** `Grok` [CT-1198](https://linear.app/simple-with-us/issue/CT-1198/2026-08-11-1220pm-ct-grok-completeddeployed-chat-closeout-enrichment): 2026-08-11 ~12:20pm CT — COMPLETED/DEPLOYED — Chat closeout: enrichment
-- **CT** `Claude` [CT-1199](https://linear.app/simple-with-us/issue/CT-1199/2026-08-11-claude-in-pr-1713-scanned-pdf-extraction-recovery): 2026-08-11 — IN PR (#1713) — Scanned-PDF extraction recovery: LlamaParse pilot + garbageratio triage signal + securitiesref wiring
-- **CT** `Claude` [CT-1200](https://linear.app/simple-with-us/issue/CT-1200/2026-08-11-claude-in-pr-1713-scanned-pdf-extraction-recovery): 2026-08-11 — IN PR (#1713) — Scanned-PDF extraction recovery
-- **CT** `Grok` [CT-1201](https://linear.app/simple-with-us/issue/CT-1201/2026-08-10-grok-completeddeployed-p0-review-autonomy-a1a3a4-residual): 2026-08-10 — COMPLETED/DEPLOYED — P0 review autonomy (A1/A3/A4) + residual scanned recovery
-- **CT** `Grok` [CT-1202](https://linear.app/simple-with-us/issue/CT-1202/2026-08-10-grok-completeddeployed-p0-review-autonomy-a1a3a4): 2026-08-10 — COMPLETED/DEPLOYED — P0 review autonomy (A1/A3/A4) +
-- **CT** `Grok` [CT-1203](https://linear.app/simple-with-us/issue/CT-1203/2026-08-10-grok-in-progress-directory-chrome-larger-peopleassets): 2026-08-10 — IN PROGRESS — Directory chrome: larger People/Assets toggle, no H-scroll, hide Type, fit numeric cols + Asset ellipsis, no logo without t
-- **CT** `Grok` [CT-1204](https://linear.app/simple-with-us/issue/CT-1204/2026-08-10-grok-in-progress-directory-chrome-larger-peopleassets): 2026-08-10 — IN PROGRESS — Directory chrome: larger People/Assets
-- **CT** `Grok` [CT-1205](https://linear.app/simple-with-us/issue/CT-1205/2026-08-10-afternoon-ct-grok-completedmerged-resolve-pr-conflicts): 2026-08-10 ~afternoon CT — COMPLETED/MERGED — Resolve PR conflicts until all open PRs merge
-- **CT** `Grok` [CT-1206](https://linear.app/simple-with-us/issue/CT-1206/2026-08-10-afternoon-ct-grok-completedmerged-resolve-pr-conflicts): 2026-08-10 ~afternoon CT — COMPLETED/MERGED — Resolve PR conflicts until
-- **CT** `Grok` [CT-1207](https://linear.app/simple-with-us/issue/CT-1207/2026-08-10-afternoon-ct-grok-completeddeployed-committeephotoprice): 2026-08-10 ~afternoon CT — COMPLETED/DEPLOYED — Committee/photo/price enrichment reliability
-- **CT** `Grok` [CT-1208](https://linear.app/simple-with-us/issue/CT-1208/2026-08-10-afternoon-ct-grok-completeddeployed-committeephotoprice): 2026-08-10 ~afternoon CT — COMPLETED/DEPLOYED — Committee/photo/price
-- **CT** `Grok` [CT-1209](https://linear.app/simple-with-us/issue/CT-1209/2026-08-10-grok-completed-review-queue-full-drain-no-openrouter): 2026-08-10 — COMPLETED — Review-queue full drain (no OpenRouter) + autonomy improvements list
-- **CT** `Grok` [CT-1210](https://linear.app/simple-with-us/issue/CT-1210/2026-08-10-grok-completed-review-queue-full-drain-no-openrouter): 2026-08-10 — COMPLETED — Review-queue full drain (no OpenRouter) +
-- **CT** `Grok` [CT-1211](https://linear.app/simple-with-us/issue/CT-1211/2026-08-10-108am-ct-grok-superseded-openrouter-app-classifier): 2026-08-10 1:08am CT — SUPERSEDED — OpenRouter app classifier attribution
-- **CT** `Grok` [CT-1212](https://linear.app/simple-with-us/issue/CT-1212/2026-08-10-108am-ct-grok-superseded-openrouter-app-classifier): 2026-08-10 1:08am CT — SUPERSEDED — OpenRouter app classifier
-- **CT** `Claude` [CT-1213](https://linear.app/simple-with-us/issue/CT-1213/2026-08-10-145am-ct-monet-deployed-owner-ui-feedback-lane-buyssells): 2026-08-10 1:45am CT — DEPLOYED — Owner UI feedback lane: buys/sells wording + Trends card regression + stored review docs (#1631)
-- **CT** `Claude` [CT-1214](https://linear.app/simple-with-us/issue/CT-1214/2026-08-10-145am-ct-monet-deployed-owner-ui-feedback-lane-buyssells): 2026-08-10 1:45am CT — DEPLOYED — Owner UI feedback lane: buys/sells
-- **CT** `Claude` [CT-1215](https://linear.app/simple-with-us/issue/CT-1215/2026-08-10-1255am-ct-monet-completed-5-year3-branch-reconciliation): 2026-08-10 12:55am CT — COMPLETED — 5-year/3-branch reconciliation VERIFIED vs official sources
-- **CT** `Claude` [CT-1216](https://linear.app/simple-with-us/issue/CT-1216/2026-08-10-1255am-ct-monet-completed-5-year3-branch-reconciliation): 2026-08-10 12:55am CT — COMPLETED — 5-year/3-branch reconciliation
-- **CT** `Claude` [CT-1217](https://linear.app/simple-with-us/issue/CT-1217/2026-08-09-1055pm-ct-monet-superseded-by-the-1255am-completion-row): 2026-08-09 10:55pm CT — superseded by the 12:55am completion row above — 5-year/3-branch reconciliation: all three chamber gaps root-caused + fixes e
-- **CT** `Claude` [CT-1218](https://linear.app/simple-with-us/issue/CT-1218/2026-08-09-1055pm-ct-monet-superseded-by-the-1255am-completion-row): 2026-08-09 10:55pm CT — superseded by the 12:55am completion row above
-- **CT** `Claude` [CT-1219](https://linear.app/simple-with-us/issue/CT-1219/2026-08-09-555pm-ct-monet-completed-senate-5-year-historical-backfill): 2026-08-09 5:55pm CT — COMPLETED — Senate 5-year historical backfill sweep run to completion (all 68 months 2021-01→2026-08)
-- **CT** `Claude` [CT-1220](https://linear.app/simple-with-us/issue/CT-1220/2026-08-09-555pm-ct-monet-completed-senate-5-year-historical-backfill): 2026-08-09 5:55pm CT — COMPLETED — Senate 5-year historical backfill
-- **CT** `Grok` [CT-1221](https://linear.app/simple-with-us/issue/CT-1221/2026-08-09t2231z-grok-completeddeployed-social-og-share-image-light): 2026-08-09T22:31Z — COMPLETED/DEPLOYED — Social OG share image light refresh (#1600)
-- **CT** `Grok` [CT-1222](https://linear.app/simple-with-us/issue/CT-1222/2026-08-09t2231z-grok-completeddeployed-social-og-share-image-light): 2026-08-09T22:31Z — COMPLETED/DEPLOYED — Social OG share image light
-- **CT** `Grok` [CT-1223](https://linear.app/simple-with-us/issue/CT-1223/2026-08-09t2216z-grok-completeddeployed-social-og-share-image-light-bg): 2026-08-09T22:16Z — COMPLETED/DEPLOYED — Social OG share image: light bg + current eagle + stacked CONGRESS/TRADE + Executive Branch tagline
-- **CT** `Grok` [CT-1224](https://linear.app/simple-with-us/issue/CT-1224/2026-08-09t2216z-grok-completeddeployed-social-og-share-image-light-bg): 2026-08-09T22:16Z — COMPLETED/DEPLOYED — Social OG share image: light bg
-- **CT** `Grok` [CT-1225](https://linear.app/simple-with-us/issue/CT-1225/2026-08-08t2040z-grok-recovered-in-pr-sqlite-web-empty-password-crash): 2026-08-08T20:40Z — RECOVERED + IN PR — sqlite-web empty password crash-loop → Coolify exited:unhealthy → 502. Password set; site 200; PR grok/fix-sql
-- **CT** `Grok` [CT-1226](https://linear.app/simple-with-us/issue/CT-1226/2026-08-08t2040z-grok-recovered-in-pr-sqlite-web-empty-password): 2026-08-08T20:40Z — RECOVERED + IN PR — sqlite-web empty password
-- **CT** `Grok` [CT-1227](https://linear.app/simple-with-us/issue/CT-1227/2026-08-08t1858z-grok-completed-ios-xcodeproj-brand-rename): 2026-08-08T18:58Z — COMPLETED — iOS xcodeproj brand rename CongressTrade.xcodeproj → Congress.Trade.xcodeproj (display name already Congress.Trade; ke
-- **CT** `Grok` [CT-1228](https://linear.app/simple-with-us/issue/CT-1228/2026-08-08t1858z-grok-completed-ios-xcodeproj-brand-rename): 2026-08-08T18:58Z — COMPLETED — iOS xcodeproj brand rename
-- **CT** `Grok` [CT-1229](https://linear.app/simple-with-us/issue/CT-1229/2026-08-07t1617z-grok-completeddeployed-agreement-soft-free-text-st): 2026-08-07T16:17Z — COMPLETED/DEPLOYED — Agreement soft free-text + ST infer (#1513)
-- **CT** `Grok` [CT-1230](https://linear.app/simple-with-us/issue/CT-1230/2026-08-07t1617z-grok-completeddeployed-agreement-soft-free-text-st): 2026-08-07T16:17Z — COMPLETED/DEPLOYED — Agreement soft free-text + ST
-- **CT** `Grok` [CT-1231](https://linear.app/simple-with-us/issue/CT-1231/2026-08-07-grok-completed-real-ios-app-store-screenshots-uploaded): 2026-08-07 — COMPLETED — Real iOS App Store screenshots uploaded
-- **CT** `Grok` [CT-1232](https://linear.app/simple-with-us/issue/CT-1232/2026-08-07-grok-completed-real-ios-app-store-screenshots-uploaded): 2026-08-07 — COMPLETED — Real iOS App Store screenshots uploaded
-- **CT** `Grok` [CT-1233](https://linear.app/simple-with-us/issue/CT-1233/2026-08-07-grok-in-progress-land-all-open-prs-to-deploy): 2026-08-07 — IN PROGRESS — Land all open PRs to deploy
-- **CT** `Grok` [CT-1234](https://linear.app/simple-with-us/issue/CT-1234/2026-08-07-grok-in-progress-land-all-open-prs-to-deploy-resolve): 2026-08-07 — IN PROGRESS — Land all open PRs to deploy. Resolve
-- **CT** `Grok` [CT-1235](https://linear.app/simple-with-us/issue/CT-1235/2026-08-07t0610z-grok-in-progress-ios-brandtitle-50percent-larger-in): 2026-08-07T06:10Z — IN PROGRESS — iOS BrandTitle ~50% larger in sticky bar (height 28→42, maxWidth 200→300)
-- **CT** `Grok` [CT-1236](https://linear.app/simple-with-us/issue/CT-1236/2026-08-07t0610z-grok-in-progress-ios-brandtitle-50percent-larger-in): 2026-08-07T06:10Z — IN PROGRESS — iOS BrandTitle ~50% larger in sticky
-- **CT** `Grok` [CT-1237](https://linear.app/simple-with-us/issue/CT-1237/2026-08-06t1419z-grok-in-progress-latency-week-focus-track): 2026-08-06T14:19Z — IN PROGRESS — Latency week focus: track probes/timestamps + live-win H/S/E (5y complete, new filings first)
-- **CT** `Grok` [CT-1238](https://linear.app/simple-with-us/issue/CT-1238/2026-08-06t1419z-grok-in-progress-latency-week-focus-track): 2026-08-06T14:19Z — IN PROGRESS — Latency week focus: track
-- **CT** `Grok` [CT-1239](https://linear.app/simple-with-us/issue/CT-1239/2026-08-05grok-r2-free-tier-survival-labels-class-a-halt-host-done-prs): [2026-08-05] R2 free-tier survival: labels + Class A halt — HOST DONE + PRs OPEN 2026-08-05. CT litestream stopped (~975 LTX/hr). ST kill since Aug4. U
-- **CT** `Grok` [CT-1240](https://linear.app/simple-with-us/issue/CT-1240/2026-08-05grok-r2-free-tier-survival-labels-class-a-halt-host-done): [2026-08-05] R2 free-tier survival: labels + Class A halt — HOST DONE +
-- **CT** `Grok` [CT-1241](https://linear.app/simple-with-us/issue/CT-1241/2026-08-11-grok-completeddeployed-chat-closeout-batch): 2026-08-11 — COMPLETED/DEPLOYED — Chat closeout batch
-- **CT** `Grok` [CT-1242](https://linear.app/simple-with-us/issue/CT-1242/2026-08-11-grok-completeddeployed-chat-closeout-batch-trades-ux-1669): 2026-08-11 — COMPLETED/DEPLOYED — Chat closeout batch. Trades UX #1669;
-- **CT** `Grok` [CT-1243](https://linear.app/simple-with-us/issue/CT-1243/2026-08-10-grok-completeddeployed-web-ux-trades-chrome-1669-516df274): 2026-08-10 — COMPLETED/DEPLOYED — Web UX trades chrome (#1669 516df274)
-- **CT** `Grok` [CT-1244](https://linear.app/simple-with-us/issue/CT-1244/2026-08-10-grok-completeddeployed-web-ux-trades-chrome-1669-516df274): 2026-08-10 — COMPLETED/DEPLOYED — Web UX trades chrome (#1669 516df274)
-- **CT** `Grok` [CT-1245](https://linear.app/simple-with-us/issue/CT-1245/2026-08-06-grok-completed-second-ct-self-hosted-ci-runner): 2026-08-06 — COMPLETED — Second CT self-hosted CI runner
-- **CT** `Grok` [CT-1246](https://linear.app/simple-with-us/issue/CT-1246/2026-08-06-grok-completed-second-ct-self-hosted-ci-runner-reassigned): 2026-08-06 — COMPLETED — Second CT self-hosted CI runner. Reassigned the
-- **CT** `Grok` [CT-1247](https://linear.app/simple-with-us/issue/CT-1247/congresstradegrok-land-open-pr-queue-to-production-complete-2026-08-12): Land open PR queue to production — COMPLETE 2026-08-12
-- **CT** `Grok` [CT-1248](https://linear.app/simple-with-us/issue/CT-1248/congresstradegrok-land-open-pr-queue-to-production-complete-2026-08-12): Land open PR queue to production — COMPLETE 2026-08-12
-- **CT** `Grok` [CT-1249](https://linear.app/simple-with-us/issue/CT-1249/2026-08-07grok-fleet-ui-copy-canon-title-case-headings-value-casing): [2026-08-07] Fleet UI copy canon (Title Case headings; value casing; lowercase k; inline iOS titles; logos) — PRs open
-- **CT** `Grok` [CT-1250](https://linear.app/simple-with-us/issue/CT-1250/2026-08-07grok-fleet-ui-copy-canon-title-case-headings-value-casing): [2026-08-07] Fleet UI copy canon (Title Case headings; value casing;
-- **CT** `Grok` [CT-1251](https://linear.app/simple-with-us/issue/CT-1251/2026-08-07grok-r2-alert-identity-subject-pushover-logo-sent-from): [2026-08-07] R2 alert identity (subject Pushover logo + sent-from) + staggered peer checks + own backup verify — LANDING PRs ST #2573 / UM #1030 / CT #
-- **CT** `Grok` [CT-1252](https://linear.app/simple-with-us/issue/CT-1252/2026-08-07grok-r2-alert-identity-subject-pushover-logo-sent-from): [2026-08-07] R2 alert identity (subject Pushover logo + sent-from) +
-- **CT** `Grok` [CT-1253](https://linear.app/simple-with-us/issue/CT-1253/2026-08-17-grok-planned-owner-renew-quiver-plan-replace): 2026-08-17 — PLANNED / OWNER — Renew Quiver plan + replace UNUSUALWHALESAPIKEY
-- **CT** `Grok` [CT-1254](https://linear.app/simple-with-us/issue/CT-1254/2026-08-17-grok-planned-owner-renew-quiver-plan-replace): 2026-08-17 — PLANNED / OWNER — Renew Quiver plan + replace
-- **CT** `Cursor` [CT-1255](https://linear.app/simple-with-us/issue/CT-1255/2026-08-17-cursor-in-progress-review-queue-chips-name-the-extraction): 2026-08-17 — IN PROGRESS — Review Queue chips name the extraction
-- **CT** `Cursor` [CT-1256](https://linear.app/simple-with-us/issue/CT-1256/2026-08-17-cursor-completedmerged-1954-ad9827f5-review-queue-chips): 2026-08-17 — COMPLETED/MERGED #1954 (ad9827f5) — Review Queue chips
-- **CT** `Cursor` [CT-1257](https://linear.app/simple-with-us/issue/CT-1257/2026-08-17-410pm-ct-cursor-in-pr-filings-hygiene-1576-1574-branch): 2026-08-17 4:10pm CT — IN PR — Filings hygiene #1576 + #1574 (branch
-- **CT** `Grok` [CT-1258](https://linear.app/simple-with-us/issue/CT-1258/2026-08-16-grok-planned-owner-website-sign-in-with-apple-infisical): 2026-08-16 — PLANNED / OWNER — Website Sign in with Apple Infisical
-- **CT** `Grok` [CT-1259](https://linear.app/simple-with-us/issue/CT-1259/2026-08-16-grok-planned-owner-website-sign-in-with-apple-infisical): 2026-08-16 — PLANNED / OWNER — Website Sign in with Apple Infisical
-- **CT** `Cursor` [CT-1260](https://linear.app/simple-with-us/issue/CT-1260/2026-08-17-cursor-in-progress-1577-house-bulk-fd-zip-diagnosis-branch): 2026-08-17 — IN PROGRESS — #1577 House bulk FD ZIP diagnosis (branch
-- **CT** `Cursor` [CT-1261](https://linear.app/simple-with-us/issue/CT-1261/2026-08-17-cursor-in-pr-1963-1529-design-convergence-1459-capitol): 2026-08-17 — IN PR #1963 — #1529 design convergence + #1459 Capitol
-- **CT** `Cursor` [CT-1262](https://linear.app/simple-with-us/issue/CT-1262/2026-08-17-cursor-in-pr-1974-report-only-securityoperations-audit): 2026-08-17 — IN PR #1974 — Report-only security/operations audit
-- **CT** `Grok` [CT-1263](https://linear.app/simple-with-us/issue/CT-1263/2026-08-15-grok-planned-owner-app-store-10-review): 2026-08-15 — PLANNED / OWNER — App Store 1.0 review
-- **CT** `Grok` [CT-1264](https://linear.app/simple-with-us/issue/CT-1264/2026-08-15-grok-planned-owner-app-store-10-review-submitted): 2026-08-15 — PLANNED / OWNER — App Store 1.0 review. Submitted
-- **CT** `Cursor` [CT-1265](https://linear.app/simple-with-us/issue/CT-1265/2026-08-17-cursor-in-pr-1977-production-extraction-incident-audit): 2026-08-17 — IN PR #1977 — Production extraction incident audit +
-- **CT** `Grok` [CT-1266](https://linear.app/simple-with-us/issue/CT-1266/congresstradegrok-fmp-collection-on-latency-system-mac-scout-as-off): FMP collection on latency system + Mac scout as OFF (grey, not red/stopped); alternate FMP paths for CT — COMPLETED + DEPLOYED 2026-08
-- **CT** `Grok` [CT-1267](https://linear.app/simple-with-us/issue/CT-1267/congresstradegrok-fmp-collection-on-latency-system-mac-scout-as-off): FMP collection on latency system + Mac scout as OFF
-- **DD** `Grok` [DD-61](https://linear.app/simple-with-us/issue/DD-61/2026-08-15-grok-build-completedmerged-71-grok-vercel-github): 2026-08-15 — COMPLETED/MERGED #71 — Vercel + GitHub + dealdex.online
-- **DD** `Grok` [DD-62](https://linear.app/simple-with-us/issue/DD-62/2026-08-15-grok-build-completedmerged-71-grok-vercel-github): 2026-08-15 — COMPLETED/MERGED #71 — Vercel + GitHub +
-- **DD** `Grok` [DD-63](https://linear.app/simple-with-us/issue/DD-63/2026-08-17-grok-completed-effort-board-hygiene): 2026-08-17 — COMPLETED — Effort-board hygiene
-- **DD** `Grok` [DD-64](https://linear.app/simple-with-us/issue/DD-64/2026-08-17-grok-completed-effort-board-hygiene-live-in-progress): 2026-08-17 — COMPLETED — Effort-board hygiene. Live In Progress already
-- **DD** `Grok` [DD-65](https://linear.app/simple-with-us/issue/DD-65/2026-08-16-grok-in-pr-rename-apple-note-pointer-to-background-jobs): 2026-08-16 — IN PR — Rename Apple Note pointer to ⭐️ Background Jobs Master List (branch grok/note-title, worktree ~/apps/dealdex — title)
-- **DD** `Grok` [DD-66](https://linear.app/simple-with-us/issue/DD-66/2026-08-16-grok-in-pr-rename-apple-note-pointer-to-background-jobs): 2026-08-16 — IN PR — Rename Apple Note pointer to ⭐️ Background Jobs
-- **DD** `Grok` [DD-67](https://linear.app/simple-with-us/issue/DD-67/2026-08-15-grok-completedmerged-61-point-dealdex-agentsmd-at-mac): 2026-08-15 — COMPLETED/MERGED #61 — Point DealDex AGENTS.md at Mac background-jobs master list
-- **DD** `Grok` [DD-68](https://linear.app/simple-with-us/issue/DD-68/2026-08-15-grok-completedmerged-61-point-dealdex-agentsmd-at-mac): 2026-08-15 — COMPLETED/MERGED #61 — Point DealDex AGENTS.md at Mac
-- **DD** `Grok` [DD-69](https://linear.app/simple-with-us/issue/DD-69/dealdexgrok-fast-forward-local-main-after-mac-storage-prune-completed): Fast-forward local main after Mac-storage prune — COMPLETED 2026-08-15
-- **DD** `Grok` [DD-70](https://linear.app/simple-with-us/issue/DD-70/dealdexgrok-fast-forward-local-main-after-mac-storage-prune-completed): Fast-forward local main after Mac-storage prune — COMPLETED
-- **ST** [ST-2379](https://linear.app/simple-with-us/issue/ST-2379/fix-green-team-openrouter-slugs-and-stop-paging-lease-lost-as): Fix Green Team OpenRouter slugs and stop paging lease-lost as Pinecone/rerank outages
-- **ST** `Grok` [ST-2380](https://linear.app/simple-with-us/issue/ST-2380/socratictradegrok-website-favicon-cropped-offset-candlestick-st): Website favicon: cropped offset candlestick ST, transparent — IN PR #2785 2026-08-17 (branch cursor/favicon-crop-st-e6ee, issue #2731)
-- **ST** `Cursor` [ST-2381](https://linear.app/simple-with-us/issue/ST-2381/socratictradecursor-trading-outcomes-audit-macro-greenredbull-risk): Trading-outcomes audit (macro, Green/Red/Bull, risk, backtest, leakage, paper/live, learning) — IN PROGRESS 2026-08-17 (branch curso
-- **ST** `Cursor` [ST-2382](https://linear.app/simple-with-us/issue/ST-2382/socratictradecursor-purchases-stripe-storekit-end-to-end-audit-in-pr): Purchases / Stripe / StoreKit end-to-end audit — IN PR #2809 2026-08-17 (branch cursor/purchases-stripe-storekit-audit-f1c0)
-- **ST** `Cursor` [ST-2383](https://linear.app/simple-with-us/issue/ST-2383/socratictradecursor-blind-spots-audit-legaldxa11yi18nvendordocs-in): Blind-spots audit (legal/DX/a11y/i18n/vendor/docs) — IN PROGRESS 2026-08-17 (branch cursor/blind-spots-audit-299e)
-- **ST** `Cursor` [ST-2384](https://linear.app/simple-with-us/issue/ST-2384/socratictradecursor-rag-learning-recall-audit-in-pr-2803-2026-08-17): RAG / learning / recall audit — IN PR #2803 2026-08-17 (branch cursor/rag-learning-recall-audit-f94a)
-- **ST** `Cursor` [ST-2385](https://linear.app/simple-with-us/issue/ST-2385/socratictradecursor-wire-settings-search-catalog-into-command-palette): Wire settings-search catalog into command palette — IN PROGRESS 2026-08-17 (branch cursor/settings-search-palette-6e98, closes #2558)
-- **ST** `Grok` [ST-2386](https://linear.app/simple-with-us/issue/ST-2386/fleetgrok-land-leftover-open-prs-completedmerged-2026-08-17): [FLEET] Land leftover open PRs — COMPLETED/MERGED 2026-08-17
-- **ST** `Cursor` [ST-2387](https://linear.app/simple-with-us/issue/ST-2387/socratictradecursor-cross-app-coordination-audit-stctumctsddfleet): Cross-app coordination audit (ST/CT/UM/CTS/DD/FLEET) — COMPLETED/MERGED 2026-08-17 #2802
-- **ST** `Cursor` [ST-2388](https://linear.app/simple-with-us/issue/ST-2388/socratictradecursor-pinecone-trial-is-not-the-starter-2m-monthly-wall): Pinecone trial is not the Starter 2M monthly wall — COMPLETED/MERGED 2026-08-17 #2799 4980322b
-- **ST** `Cursor` [ST-2389](https://linear.app/simple-with-us/issue/ST-2389/socratictradecursor-ctum-lane-backoff-st-tolerates-slowflappy-peers-in): CT+UM lane backoff — ST tolerates slow/flappy peers — IN PROGRESS 2026-08-17 (branch cursor/ct-um-lane-backoff-7cf2, closes #2550)
-- **ST** `Cursor` [ST-2390](https://linear.app/simple-with-us/issue/ST-2390/socratictradecursor-pinecone-trial-is-not-the-starter-2m-monthly-wall): Pinecone trial is not the Starter 2M monthly wall — IN PROGRESS 2026-08-17 (branch cursor/pinecone-wu-trial-alerts-c9a3)
-- **ST** `Grok` [ST-2391](https://linear.app/simple-with-us/issue/ST-2391/socratictradegrok-strategy-run-model-slugs-pinecone-lease-lost): Strategy-run model slugs + Pinecone lease-lost mislabel — IN PR #2771 2026-08-17 (branch grok/strategy-run-model-slugs, issue #2770, a
-- **ST** `Grok` [ST-2392](https://linear.app/simple-with-us/issue/ST-2392/2026-08-17-grok-board-hygiene): 2026-08-17 — : board hygiene
-- **ST** `Cursor` [ST-2393](https://linear.app/simple-with-us/issue/ST-2393/socratictradecursor-cross-app-coordination-audit-stctumctsddfleet-in): Cross-app coordination audit (ST/CT/UM/CTS/DD/FLEET) — IN PR #2802 2026-08-17 (branch cursor/cross-app-coordination-audit-1212)
-- **ST** `Cursor` [ST-2394](https://linear.app/simple-with-us/issue/ST-2394/socratictradecursor-web-mobile-web-ios-parity-audit-in-progress-2026): Web / mobile-web / iOS parity audit — IN PROGRESS 2026-08-17 (branch cursor/web-ios-parity-audit-e83a)
-- **ST** `Cursor` [ST-2395](https://linear.app/simple-with-us/issue/ST-2395/socratictradecursor-architecture-and-backend-audit-read-only-in): Architecture & backend audit (read-only) — IN PROGRESS 2026-08-17 (branch cursor/architecture-backend-audit-6186)
-- **ST** `Grok` [ST-2396](https://linear.app/simple-with-us/issue/ST-2396/socratictradegrok-roic-individual-harvest-breadth-then-deepen-then): ROIC Individual harvest (breadth then deepen then archive) — COMPLETED/MERGED 2026-08-17 #2763 d9a7fecb
-- **ST** `Cursor` [ST-2397](https://linear.app/simple-with-us/issue/ST-2397/socratictradecursor-rag-learning-recall-audit-in-pr-2803-2026-08-17): RAG / learning / recall audit — IN PR #2803 2026-08-17 (branch cursor/rag-learning-recall-audit-f94a)
-- **ST** `Grok` [ST-2398](https://linear.app/simple-with-us/issue/ST-2398/2026-08-17-grok-board-hygiene): 2026-08-17 — : board hygiene
-- **ST** `Cursor` [ST-2399](https://linear.app/simple-with-us/issue/ST-2399/socratictradecursor-remove-leftover-installable-pwa-in-pr-2801-2026-08): Remove leftover installable PWA — IN PR #2801 2026-08-17 (branch cursor/retire-pwa-72cb)
-- **ST** `Cursor` [ST-2400](https://linear.app/simple-with-us/issue/ST-2400/socratictradecursor-security-reliability-audit-report-only-in-pr-2806): Security / reliability audit (report-only) — IN PR #2806 2026-08-17 (branch cursor/security-reliability-audit-d8f6)
-- **ST** `Cursor` [ST-2401](https://linear.app/simple-with-us/issue/ST-2401/socratictradecursor-security-reliability-audit-report-only-in-progress): Security / reliability audit (report-only) — IN PROGRESS 2026-08-17 (branch cursor/security-reliability-audit-d8f6)
-- **ST** `Cursor` [ST-2402](https://linear.app/simple-with-us/issue/ST-2402/socratictradecursor-ctum-lane-backoff-st-tolerates-slowflappy-peers-in): CT+UM lane backoff — ST tolerates slow/flappy peers — IN PR #2797 2026-08-17 (branch cursor/ct-um-lane-backoff-7cf2, closes #2550)
-- **ST** `Cursor` [ST-2403](https://linear.app/simple-with-us/issue/ST-2403/socratictradecursor-cross-app-coordination-audit-stctumctsddfleet): Cross-app coordination audit (ST/CT/UM/CTS/DD/FLEET) — COMPLETED/MERGED 2026-08-17 #2802 (was IN PR; follow-ups on cursor/cross-app
-- **ST** `Cursor` [ST-2404](https://linear.app/simple-with-us/issue/ST-2404/socratictradecursor-filingapi-optional-key-degrade-gracefully-in): FilingAPI optional key, degrade gracefully — IN PROGRESS 2026-08-17 (branch cursor/filingapi-soft-skip-de61, #2792, retarget #2778)
-- **ST** `Cursor` [ST-2405](https://linear.app/simple-with-us/issue/ST-2405/socratictradecursor-brokers-data-cascade-reliability-audit-in-pr-2805): Brokers + data-cascade reliability audit — IN PR #2805 2026-08-17 (branch cursor/brokers-data-cascade-audit-bed0)
-- **ST** `Grok` [ST-2406](https://linear.app/simple-with-us/issue/ST-2406/socratictradegrok-roic-single-flight-l2-compact-completeddeployed-2026): ROIC single-flight + L2 compact — COMPLETED/DEPLOYED 2026-08-17 #2750 1867addd (live 027b3516 contains it)
-- **ST** `Cursor` [ST-2407](https://linear.app/simple-with-us/issue/ST-2407/socratictradecursor-brokers-data-cascade-reliability-audit-in-pr-2026): Brokers + data-cascade reliability audit — IN PR 2026-08-17 (branch cursor/brokers-data-cascade-audit-bed0)
-- **ST** `Cursor` [ST-2408](https://linear.app/simple-with-us/issue/ST-2408/socratictradecursor-architecture-and-backend-audit-read-only-in-pr): Architecture & backend audit (read-only) — IN PR #2807 2026-08-17 (branch cursor/architecture-backend-audit-6186)
-- **ST** `Grok` [ST-2409](https://linear.app/simple-with-us/issue/ST-2409/2026-08-17-grok-owner-ruling-do-not-use-filingapi): 2026-08-17 — : owner ruling — do not use FilingAPI
-- **ST** `Cursor` [ST-2410](https://linear.app/simple-with-us/issue/ST-2410/socratictradecursor-rag-learning-recall-audit-in-progress-2026-08-17): RAG / learning / recall audit — IN PROGRESS 2026-08-17 (branch cursor/rag-learning-recall-audit-f94a)
-- **ST** `Cursor` [ST-2411](https://linear.app/simple-with-us/issue/ST-2411/socratictradecursor-remove-leftover-installable-pwa-in-progress-2026): Remove leftover installable PWA — IN PROGRESS 2026-08-17 (branch cursor/retire-pwa-72cb)
-- **ST** `Cursor` [ST-2412](https://linear.app/simple-with-us/issue/ST-2412/socratictradecursor-pinecone-trial-is-not-the-starter-2m-monthly-wall): Pinecone trial is not the Starter 2M monthly wall — COMPLETED/MERGED 2026-08-17 #2799
-- **ST** `Cursor` [ST-2413](https://linear.app/simple-with-us/issue/ST-2413/2026-08-17-cursor-retarget-filingapi-plus-checkout-2778-to-optional): 2026-08-17 — : retarget FilingAPI Plus checkout (#2778) to optional-key degrade
-- **ST** `Grok` [ST-2414](https://linear.app/simple-with-us/issue/ST-2414/2026-08-17-grok-in-progress-effort-board-hygiene-this-session-control): 2026-08-17 — IN PROGRESS — Effort-board hygiene + this-session control board
-- **ST** `Grok` [ST-2415](https://linear.app/simple-with-us/issue/ST-2415/2026-08-17-grok-in-progress-effort-board-hygiene-this-session-control): 2026-08-17 — IN PROGRESS — Effort-board hygiene + this-session control
-- **ST** `Grok` [ST-2416](https://linear.app/simple-with-us/issue/ST-2416/2026-08-16-grok-in-progress-review-ux-fast-approve-live-vs-proposed): 2026-08-16 — IN PROGRESS — Review UX: fast approve, live vs proposed price, Retry Red Team, clearer agent controls
-- **ST** `Grok` [ST-2417](https://linear.app/simple-with-us/issue/ST-2417/2026-08-16-grok-in-progress-review-ux-fast-approve-live-vs-proposed): 2026-08-16 — IN PROGRESS — Review UX: fast approve, live vs proposed
-- **ST** `Grok` [ST-2418](https://linear.app/simple-with-us/issue/ST-2418/2026-08-15-grok-in-progress-website-favicon-cropped-offset-candlestick): 2026-08-15 — IN PROGRESS — Website favicon: cropped offset candlestick ST, transparent
-- **ST** `Grok` [ST-2419](https://linear.app/simple-with-us/issue/ST-2419/2026-08-15-grok-in-progress-website-favicon-cropped-offset-candlestick): 2026-08-15 — IN PROGRESS — Website favicon: cropped offset candlestick
-- **ST** `Grok` [ST-2420](https://linear.app/simple-with-us/issue/ST-2420/socratictradegrok-fix-st-litestream-wedge-and-prefer-pushover-over): Fix ST Litestream wedge and prefer Pushover over Resend — OPEN 2026-08-14
-- **ST** `Grok` [ST-2421](https://linear.app/simple-with-us/issue/ST-2421/socratictradegrok-fix-st-litestream-wedge-and-prefer-pushover-over): Fix ST Litestream wedge and prefer Pushover over Resend
-- **ST** `Claude` [ST-2422](https://linear.app/simple-with-us/issue/ST-2422/socratictrademonet-durable-litestream-remote-inventory-cache-pr-2665): Durable litestream remote-inventory cache (PR #2665 leftover) — IN PROGRESS
-- **ST** `Claude` [ST-2423](https://linear.app/simple-with-us/issue/ST-2423/socratictrademonet-durable-litestream-remote-inventory-cache-pr-2665): Durable litestream remote-inventory cache (PR #2665
-- **ST** [ST-2424](https://linear.app/simple-with-us/issue/ST-2424/socratictradeowner-filingapi-plus-checkout): [OWNER] FilingAPI Plus checkout
-- **ST** [ST-2425](https://linear.app/simple-with-us/issue/ST-2425/socratictradeowner-filingapi-plus-checkout-stored-filingapi-key-is): [OWNER] FilingAPI Plus checkout. Stored FILINGAPI key is still
-- **ST** `Grok` [ST-2426](https://linear.app/simple-with-us/issue/ST-2426/2026-08-17-grok-board-hygiene-moved-the-following-verified-merged-rows): 2026-08-17 — BOARD HYGIENE — moved the following verified-merged rows out of In Progress (first lines unchanged)
-- **ST** `Grok` [ST-2427](https://linear.app/simple-with-us/issue/ST-2427/2026-08-17-grok-board-hygiene-moved-the-following-verified-merged-rows): 2026-08-17 — BOARD HYGIENE — moved the following verified-merged rows
-- **ST** `Grok` [ST-2428](https://linear.app/simple-with-us/issue/ST-2428/socratictradegrok-litestream-l2l3-filingapi-roic-earnings-universe): Litestream L2/L3 + FilingAPI + ROIC earnings universe ingest — COMPLETED (merged) / DEPLOYED 2026-08-16 (PR
-- **ST** `Grok` [ST-2429](https://linear.app/simple-with-us/issue/ST-2429/socratictradegrok-litestream-l2l3-filingapi-roic-earnings-universe): Litestream L2/L3 + FilingAPI + ROIC earnings universe
-- **ST** `Grok` [ST-2430](https://linear.app/simple-with-us/issue/ST-2430/2026-08-14-grok-completed-docs-in-um-1180-backup-restore-proof-no-st): 2026-08-14 — COMPLETED (docs in UM #1180) — Backup restore-proof (no ST code)
-- **ST** `Grok` [ST-2431](https://linear.app/simple-with-us/issue/ST-2431/2026-08-14-grok-completed-docs-in-um-1180-backup-restore-proof-no-st): 2026-08-14 — COMPLETED (docs in UM #1180) — Backup restore-proof (no ST
-- **ST** `Grok` [ST-2432](https://linear.app/simple-with-us/issue/ST-2432/socratictradegrok-ios-full-desk-coach-scan-guardrails-results-data): iOS full desk (Coach, Scan, Guardrails, Results, Data Sources) — IN PR 2026-08-13 #2704 (branch grok/st-ios-full-desk, worktree ~/apps
-- **ST** `Grok` [ST-2433](https://linear.app/simple-with-us/issue/ST-2433/socratictradegrok-ios-full-desk-coach-scan-guardrails-results-data): iOS full desk (Coach, Scan, Guardrails, Results, Data
-- **ST** `Grok` [ST-2434](https://linear.app/simple-with-us/issue/ST-2434/socratictradegrok-quote-sheet-key-stats-fillposition-card-tap-yielded): Quote sheet Key Stats + fill/position card tap — YIELDED 2026-08-13 to #2692
-- **ST** `Grok` [ST-2435](https://linear.app/simple-with-us/issue/ST-2435/socratictradegrok-quote-sheet-key-stats-fillposition-card-tap-yielded): Quote sheet Key Stats + fill/position card tap — YIELDED
-- **ST** `Cursor` [ST-2436](https://linear.app/simple-with-us/issue/ST-2436/socratictradecursor-green-team-emptymalformed-failover-credits): Green-Team empty/malformed failover + credits-exhausted hint — IN PROGRESS 2026-08-17 (branch cursor/green-empty-failover-credits-70
-- **ST** `Cursor` [ST-2437](https://linear.app/simple-with-us/issue/ST-2437/socratictradecursor-green-team-emptymalformed-failover): Green-Team empty/malformed failover +
-- **ST** `Cursor` [ST-2438](https://linear.app/simple-with-us/issue/ST-2438/socratictradecursor-retire-filingapidev-use-roicai-only-in-progress): Retire FilingAPI.dev — use ROIC.ai only — IN PROGRESS 2026-08-17 (branch cursor/retire-filingapi-roic-de61, closes #2778)
-- **ST** `Cursor` [ST-2439](https://linear.app/simple-with-us/issue/ST-2439/socratictradecursor-retire-filingapidev-use-roicai-only-in-progress): Retire FilingAPI.dev — use ROIC.ai only — IN PROGRESS
-- **ST** [ST-2440](https://linear.app/simple-with-us/issue/ST-2440/socratictradeowner-filingapi-plus-checkout-superseded-2026-08-17): [OWNER] FilingAPI Plus checkout. SUPERSEDED 2026-08-17
-- **UM** `Grok` [UM-1111](https://linear.app/simple-with-us/issue/UM-1111/2026-08-17-grok-board-hygiene-verified-merged-in-progress-rows-first): 2026-08-17 — BOARD HYGIENE — verified-merged In Progress rows (first lines unchanged)
-- **UM** `Grok` [UM-1112](https://linear.app/simple-with-us/issue/UM-1112/2026-08-17-grok-in-progress-effort-board-hygiene-this-session-control): 2026-08-17 — IN PROGRESS — Effort-board hygiene + this-session control board. Mirror PR #1233 still open (verify failed on `npm audit` high / prisma deepmerge-ts; main CI is green). Rebase + rerun
-- **UM** `Grok` [UM-1113](https://linear.app/simple-with-us/issue/UM-1113/2026-08-17-grok-wrong-train-shipped-um-client-local-as-101): 2026-08-17 — WRONG TRAIN — shipped UM Client + Local as 1.0.1
-- **UM** `Grok` [UM-1114](https://linear.app/simple-with-us/issue/UM-1114/2026-08-17-grok-board-hygiene): 2026-08-17 — : board hygiene
-- **UM** `Grok` [UM-1115](https://linear.app/simple-with-us/issue/UM-1115/2026-08-17-grok-in-pr-outcomesprojections-audit-branch-cursoroutcomes): 2026-08-17 — IN PR — Outcomes/projections audit (branch cursor/outcomes-projections-audit-4269)
-- **UM** `Cursor` [UM-1116](https://linear.app/simple-with-us/issue/UM-1116/2026-08-17-cursor-claimed-read-only-backend-durability-audit-on): 2026-08-17 — : claimed read-only backend durability audit on cursor/backend-durability-audit-c46b (docs/audits/2026-08-17-backend-durability.md)
-- **CTS** `Grok` [CTS-292](https://linear.app/simple-with-us/issue/CTS-292/2026-08-17-grok-board-hygiene): 2026-08-17 — : board hygiene
