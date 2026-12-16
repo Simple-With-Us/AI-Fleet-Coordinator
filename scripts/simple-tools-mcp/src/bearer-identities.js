@@ -37,6 +37,23 @@ export const BF_BEARER_SEATS = Object.freeze({
 export const ADDITIONAL_BEARER_SEATS = Object.freeze({ ...BEARER_ONLY_SEATS, ...BF_BEARER_SEATS });
 export const BEARER_SEATS = Object.freeze([...KNOWN_SEATS, ...Object.keys(ADDITIONAL_BEARER_SEATS)]);
 
+/**
+ * The identity whose SeatGate holds `identity`'s bearer record.  The BF-* rows are the BotFleet
+ * launch names of the Grok bots (BotFleet docs/launch-identity.md:  the twelve role seats), and a
+ * bot's bearer is minted under its GB identity (src/gb-bearer.js refuses any other identity), so
+ * a BF row's bearer record lives in the GB counterpart's gate, never in a BF gate.  BF-BUILDER
+ * has no counterpart - Builder was renamed Engineer on 2026-10-28 and the BF-BUILDER identity is
+ * retired - so it reads its own gate.  `gbIdentities` is the caller's GB list, passed in so this
+ * module needs no import of the delegated-identities graph.
+ */
+export function bearerRecordIdentity(identity, gbIdentities) {
+  if (typeof identity === "string" && identity.startsWith("BF-")) {
+    const counterpart = `GB-${identity.slice(3)}`;
+    if (Array.isArray(gbIdentities) && gbIdentities.includes(counterpart)) return counterpart;
+  }
+  return identity;
+}
+
 // Existing OAuth seats keep their deployed hosting/key/email checks. Additional
 // bearer-only seats use their own canonical Infisical records, never env keys or
 // another seat's bundle. Off remains disabled; transitional fallback mode never

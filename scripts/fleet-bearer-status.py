@@ -16,7 +16,8 @@ Names, booleans, counts and times only:  the API returns no bearer, hash or secr
 never prints or stores the Access token.  An alarm key is "problem:<identity>:<problem>", the
 growth keys "delta:mcp_http_401" and "delta:relay_refusal", and "access:login_needed" when the
 Access login is missing or refused.  A key alarms (macOS notification) when it first appears, again
-every 6 hours while it stays, and a recovery notice goes out once when it clears.  Python 3.9, stdlib only.
+only if its summary changes while it stays, and a recovery notice goes out once when it clears.
+Python 3.9, stdlib only.
 
   fleet-bearer-status.py [--write PATH] [--state PATH] [--url URL] [--no-notify] [--dry-run]
 """
@@ -41,6 +42,15 @@ OPEN_FINDINGS = frozenset()
 # (seat, tool) pairs the owner ruled not applicable (GROK-WEB cannot take wakes, owner statement of Nov 23 2026, 9:21 PM CST):
 # shown as not_applicable, never an alarm or a finding, whatever the Worker reports.
 NOT_APPLICABLE = frozenset({("GROK-WEB", "wake")})
+
+# Bearer rows that are the identity's expected state, on evidence in the registry source:  the
+# row is still recorded in the state file, but it never becomes an alarm.  BF-BUILDER was retired
+# when Builder was renamed Engineer on 2026-10-28 (BotFleet docs/launch-identity.md), and the
+# Worker resolver refuses its credentials by design unless INFISICAL_MODE is "required"
+# (scripts/simple-tools-mcp/src/bearer-identities.js), so its credentials_missing is permanent
+# and by design.  No other pair is silent:  a BF role's bearer reads from its GB counterpart's
+# record (bearerRecordOf in the API), and every other problem still alarms.
+EXPECTED_SILENT = frozenset({("BF-BUILDER", "credentials_missing")})
 SEAT_TOOL_STATES = frozenset({"ok", "missing", "unavailable", "not_applicable"})
 APP = "https://agents.simplewithus.com/admin"
 OUT = os.path.expanduser("~/.local/state/fleet-tools/bearer-status.json")
@@ -183,6 +193,9 @@ def desired_alarms(doc, last_counts):
         if p == "no_bearer" and r.get("kind") == "hosted":
             # A hosted seat connects through its OAuth client; a bearer is optional for it, so none is not a fault.
             continue
+        if (r.get("identity"), p) in EXPECTED_SILENT:
+            # The identity's expected state (see EXPECTED_SILENT):  recorded in the rows, never an alarm.
+            continue
         if p and p != "ok":
             miss = (
                 (r.get("missingRecords") or {}).get("names")
@@ -281,11 +294,18 @@ def reconcile(state, alarms, now):
         if cur is None:
             active[key] = {"since": now, "lastAlarm": now, "summary": text}
             notify.append((key, text))
-        else:
+        elif text != cur.get("summary"):
+            # The state changed under the same key:  say so once, then quiet again.
             cur["summary"] = text
-            if now - cur.get("lastAlarm", 0) >= REALARM_S:
-                cur["lastAlarm"] = now
-                notify.append((key, text))
+            cur["lastAlarm"] = now
+            notify.append((key, text))
+        elif key.startswith("delta:") and now - cur.get("lastAlarm", 0) >= REALARM_S:
+            # Growth keys are edge events that clear on the next quiet poll, so this timer is a
+            # backstop for a key that somehow stays desired, never the cadence.  A standing
+            # problem gets no timer at all:  one notice when it appears or its summary changes,
+            # then silence until it clears (the fleet's alert-once rule).
+            cur["lastAlarm"] = now
+            notify.append((key, text))
     for key in [k for k in active if k not in alarms]:
         # Growth keys are edge events:  they clear on the next quiet poll.
         if not key.startswith("delta:"):
