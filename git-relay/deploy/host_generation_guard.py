@@ -163,13 +163,13 @@ class HostGenerationGuard:
         self.state.mkdir(parents=True, exist_ok=True)
         if self.state.is_symlink():
             raise Refused("linked-metadata")
+        ticket = self._metadata_path("start-ticket")
+        if ticket.exists() or ticket.is_symlink():
+            raise Refused("stale-start-ticket")
         self._write_json(self.manifest_path(BASELINE), baseline)
         self._write_json(self.manifest_path(CANDIDATE), candidate)
         self._write_json(self._metadata_path("selector"), BASELINE)
         self._write_json(self._metadata_path("journal"), JOURNAL_INITIAL)
-        ticket = self._metadata_path("start-ticket")
-        if ticket.exists() or ticket.is_symlink():
-            raise Refused("stale-start-ticket")
 
     def load_manifest(self, label):
         return _validate_manifest(self._read_json(self.manifest_path(label)))
@@ -316,13 +316,17 @@ def render_drop_in(
     root="/var/lib/git-relay/generation",
 ):
     """Render, but do not install, the smallest same-service startup guard."""
-    if not guard_path.startswith("/") or not root.startswith("/"):
+    if (
+        not guard_path.startswith("/")
+        or not root.startswith("/")
+        or any(char.isspace() for char in guard_path + root)
+    ):
         raise Refused("invalid-drop-in-path")
     return (
         "[Service]\n"
         f"Environment=GIT_RELAY_GENERATION_ROOT={root}\n"
         "ExecStart=\n"
-        f"ExecStart=/usr/bin/python3 {guard_path} --root {root}\n"
+        f"ExecStart=/usr/bin/python3 {guard_path} --root={root}\n"
     )
 
 
