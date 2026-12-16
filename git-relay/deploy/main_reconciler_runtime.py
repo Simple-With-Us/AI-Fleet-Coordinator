@@ -12,7 +12,6 @@ from __future__ import annotations
 import hashlib
 
 from main_reconciler import (
-    CANDIDATE_PENDING,
     RESTORE_PENDING,
     STEADY,
     decide_candidate,
