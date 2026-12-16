@@ -2175,7 +2175,8 @@ def letter_lost(note: Mapping[str, Any], current: object) -> bool:
     A title that carries the letter in an older form without the host code ("AA: ", "AA.4: ") is lost too (owner
     ruling AFC-1009, December 16, 2026):  only the whole identity ("AA.4.S: ") finishes the job, so the restore
     brings an older form up to it even on a chat nobody prompts again — the words under the letter stay as the
-    chat carries them."""
+    chat carries them.  The generation must be positive (LETTER_FORM's own grammar):  "AA.0.S: " is generation 0,
+    no letter form at all, so it is lost like a bare title."""
     if not lettered(note):
         return False
     label = _label(note)
