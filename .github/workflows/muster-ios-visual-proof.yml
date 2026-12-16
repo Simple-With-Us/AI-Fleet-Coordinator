@@ -1,0 +1,51 @@
+name: Muster iOS one-off visual proof
+
+on:
+  pull_request:
+    paths: ['.github/workflows/muster-ios-visual-proof.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    if: github.head_ref == 'echo/muster-ios-visual-proof'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 23750c4e087609d6e0a8f8b5d18c8a9b6860850c
+          persist-credentials: false
+      - name: Build the landed source and capture both states
+        shell: bash
+        working-directory: muster-ios
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
+          xcodegen generate
+          udid=$(xcrun simctl list devices available -j | jq -er '[.devices[][] | select(.isAvailable and (.name | startswith("iPhone")))][0].udid')
+          echo "Source: $(git rev-parse HEAD)"
+          xcrun simctl boot "$udid"
+          trap 'xcrun simctl shutdown "$udid" || true' EXIT
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl ui "$udid" appearance light
+          xcrun simctl status_bar "$udid" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          mkdir -p "$RUNNER_TEMP/muster-visual"
+          for config in Debug Release; do
+            derived="$RUNNER_TEMP/muster-$config"
+            xcodebuild -project MusterIOS.xcodeproj -scheme MusterIOS \
+              -configuration "$config" -destination "platform=iOS Simulator,id=$udid" \
+              -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+            xcrun simctl install "$udid" "$derived/Build/Products/$config-iphonesimulator/MusterIOS.app"
+            xcrun simctl launch "$udid" services.jays.Muster.ios.ci
+            sleep 4
+            xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/muster-visual/$config.png"
+            xcrun simctl uninstall "$udid" services.jays.Muster.ios.ci
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: muster-ios-visual-proof
+          path: ${{ runner.temp }}/muster-visual/*.png
+          if-no-files-found: error
+          retention-days: 1
