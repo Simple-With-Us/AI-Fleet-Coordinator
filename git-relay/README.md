@@ -547,8 +547,8 @@ Build the reviewed public code separately from installation:
 python3 git-relay/build-runtime.py <full-source-commit> <new-absolute-artifact-root>
 ```
 
-The builder reads only one full immutable local Git commit and an explicit inventory of 38 code
-files: the existing launcher, 36 relay modules and the exact canonical client.  It writes the same
+The builder reads only one full immutable local Git commit and an explicit inventory of 47 code
+files: the existing launcher, 45 relay modules and the exact canonical client.  It writes the same
 monorepo-shaped layout plus `relay-runtime.json`, then verifies every mode, byte count and SHA-256
 and the complete finite inventory.  It refuses missing, oversized or symlinked source entries,
 existing destinations and symlinked or unsafe destination parents.  The artifact contains no live
