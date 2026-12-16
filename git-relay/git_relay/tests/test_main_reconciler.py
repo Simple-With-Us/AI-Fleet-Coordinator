@@ -10,6 +10,7 @@ from main_reconciler import (
     RESTORE_PENDING,
     STEADY,
     decide_candidate,
+    decide_committed_generation,
     decide_restore,
     plan_steady,
     transition,
@@ -130,6 +131,42 @@ class MainReconcilerTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(Refused, "service-proof-not-bound-to-candidate"):
             decide_candidate(plan, proof)
+
+    def test_committed_generation_policy_disables_timer_on_bad_recovery_path(self):
+        self.assertEqual(
+            decide_committed_generation(
+                health_ok=True,
+                authenticated_read=True,
+                unverified_writes=0,
+                within_qualification_window=True,
+            ),
+            {"action": "remain-qualified", "timer": "remain-enabled"},
+        )
+        self.assertEqual(
+            decide_committed_generation(
+                health_ok=False,
+                authenticated_read=True,
+                within_qualification_window=True,
+            ),
+            {"action": "restore-last-qualified", "timer": "disable"},
+        )
+        self.assertEqual(
+            decide_committed_generation(
+                health_ok=False,
+                authenticated_read=False,
+                within_qualification_window=False,
+            ),
+            {"action": "await-reviewed-revert", "timer": "disable"},
+        )
+        self.assertEqual(
+            decide_committed_generation(
+                health_ok=False,
+                authenticated_read=True,
+                unverified_writes=1,
+                within_qualification_window=True,
+            ),
+            {"action": "hold-for-operator", "timer": "disable"},
+        )
 
     def test_transition_dispatches_and_refuses_unknown_phase(self):
         self.assertEqual(

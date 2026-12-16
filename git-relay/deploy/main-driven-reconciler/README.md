@@ -54,13 +54,20 @@ This change separates three pieces explicitly:
   injected command/probe surface, and is tested against a synthetic systemd
   host for commit, failed-start restore, disarmed no-call and dry-run/live
   separation. It is not installed or armed by this PR.
+- `main_reconciler_bootstrap.py` is the bootstrap installer seam. Against an
+  injected synthetic host it stages baseline/candidate, records the guard
+  drop-in plus disabled reconciler service/timer paths, reloads systemd, and
+  maps the rehearsal receipt to the timer decision. Only a committed qualified
+  receipt may enable the timer; restored-baseline and no-op receipts keep it
+  disabled so a failed release cannot retry itself.
 
 ## Smallest coherent plan
 
 1. Land the exact-head reviewed generation guard (#3082 or its successor).
 2. Land the source-only reconciler, reviewed-main trigger, scoped dry-run
-   runtime, disarmed systemd adapter and synthetic-host tests in a separate PR.
-   The reconciler remains inert until the bootstrap below installs its unit.
+   runtime, disarmed systemd adapter, bootstrap installer seam and
+   synthetic-host tests in a separate PR. The reconciler remains inert until
+   the bootstrap below installs its unit.
 3. Run one separately authorized, finite direct-host bootstrap transaction.
    This step is not authorized by the GitHub-only goal and is the only direct
    host change in the plan.
@@ -96,13 +103,14 @@ For each candidate run the reconciler must:
 ### Remaining one-time bootstrap work
 
 After #3082 and this PR land and #3085 is rebased/requalified on then-current
-main, the remaining enabling step is a separately reviewed bootstrap installer
-that composes these reviewed pieces for the host: stage the exact baseline and
-candidate generations, install the guard drop-in, install the reconciler
-unit/timer disabled, run the synthetic-host rehearsal against the exact staged
-inventory, then request owner authorization for the single armed run. That
-armed run enables the timer only after the same-service candidate receipt or
-restored-baseline receipt is proven.
+main, the remaining enabling step is the production file writer for the
+reviewed bootstrap installer seam: stage the exact baseline and candidate
+generations, write the guard drop-in and disabled reconciler unit/timer at the
+three fixed paths, reload systemd, run the synthetic rehearsal against the
+exact staged inventory, then request owner authorization for the single armed
+same-service run. That armed run enables the timer only after a committed
+same-service candidate receipt. A restored-baseline receipt proves recovery
+only and leaves the timer disabled so it cannot retry the failed release.
 
 ### Same-service bootstrap
 
@@ -128,9 +136,12 @@ unrelated unit change is part of the bootstrap.
   runtime.
 - During the post-commit qualification window: one automatic selector flip to
   the last qualified generation, one same-service restart, then health,
-  authenticated-read and no-unverified-write proofs.
+  authenticated-read and no-unverified-write proofs. The timer is disabled
+  while the restored receipt is assessed.
 - After qualification: emergency rollback is a reviewed main revert deployed by
-  the same reconciler; no direct host edit.
+  the same reconciler; no direct host edit. A bad committed generation outside
+  the qualification window disables the timer and waits for that reviewed
+  revert rather than selecting another host action.
 - There is at most one candidate start and one automatic rollback. A second
   failure stops the reconciler/timer and raises an operator alert; it never
   loops restarts against production.
@@ -172,5 +183,7 @@ After bootstrap, ordinary updates and recovery come only from reviewed AFC
    generation and proves the old runtime before serving again.
 
 The reconciler never treats a mutable checkout, Kody-neutral review, unbound
-commit, same-commit conflict or non-ancestor baseline as deployable. It never
-uses `fleet-host-autodeploy.sh` as Relay authority.
+commit, same-commit conflict or non-ancestor baseline as deployable. An
+unrelated main merge whose complete Relay inventory is unchanged returns
+`no-code-change` without a stop, receipt or timer change. It never uses
+`fleet-host-autodeploy.sh` as Relay authority.

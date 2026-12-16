@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "deploy"))
 
 from host_generation_guard import BASELINE, CANDIDATE, HostGenerationGuard
+from main_reconciler_bootstrap import SyntheticBootstrapHost, finish_rehearsal
 from main_reconciler_runtime import DryRunHostAdapter, run_live_candidate_once
 from main_reconciler_systemd import SystemdRelayHostAdapter, run_systemd_candidate_once
 from main_release_plan import Refused, inventory_digest
@@ -137,6 +138,9 @@ class MainReconcilerSystemdTest(unittest.TestCase):
             [row[0] for row in result["trace"]],
             ["preflight", "stage-candidate", "stop", "start", "commit"],
         )
+        bootstrap_host = SyntheticBootstrapHost()
+        self.assertEqual(finish_rehearsal(bootstrap_host, result), "enable-after-receipt")
+        self.assertTrue(bootstrap_host.timer_enabled)
 
     def test_failed_synthetic_start_restores_baseline_once(self):
         fake = FakeSystemd()
@@ -152,6 +156,9 @@ class MainReconcilerSystemdTest(unittest.TestCase):
             [row[0] for row in result["trace"]],
             ["preflight", "stage-candidate", "stop", "start-failed", "restore", "start"],
         )
+        bootstrap_host = SyntheticBootstrapHost()
+        self.assertEqual(finish_rehearsal(bootstrap_host, result), "remain-disabled")
+        self.assertFalse(bootstrap_host.timer_enabled)
 
     def test_disarmed_adapter_makes_no_systemd_call(self):
         fake = FakeSystemd()

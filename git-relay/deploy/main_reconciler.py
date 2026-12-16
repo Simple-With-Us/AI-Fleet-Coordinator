@@ -92,6 +92,27 @@ def decide_restore(plan, proof):
     }
 
 
+def decide_committed_generation(
+    *,
+    health_ok,
+    authenticated_read,
+    unverified_writes=0,
+    within_qualification_window,
+):
+    """Return the conservative recovery policy for a committed generation."""
+    if not isinstance(unverified_writes, int) or unverified_writes < 0:
+        raise Refused("committed-ledger-not-proven")
+    if within_qualification_window is not True and within_qualification_window is not False:
+        raise Refused("committed-qualification-window-required")
+    if health_ok is True and authenticated_read is True and unverified_writes == 0:
+        return {"action": "remain-qualified", "timer": "remain-enabled"}
+    if unverified_writes:
+        return {"action": "hold-for-operator", "timer": "disable"}
+    if within_qualification_window:
+        return {"action": "restore-last-qualified", "timer": "disable"}
+    return {"action": "await-reviewed-revert", "timer": "disable"}
+
+
 def transition(phase, *args, **kwargs):
     """Single entry point used by the future timer/webhook host adapter."""
     phase = _phase(phase)
