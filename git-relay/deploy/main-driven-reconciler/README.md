@@ -45,8 +45,8 @@ This change separates three pieces explicitly:
   and live-adapter refusal offline. The dry-run seam remains test-only.
 - `main_reconciler_trigger.py` is the reviewed-main trigger source. It fetches
   only `origin/main`, requires the baseline to be an ancestor, requires exactly
-  one merged GitHub PR for the main commit, requires the reviewed head tree to
-  match the main tree, and requires exact-head `test`, `gitleaks` and Kody
+  one merged GitHub PR for the main commit, requires the reviewed head's Relay payload tree (`git-relay` plus
+  `scripts/fleet_infisical.py`) to match the same payload tree on main, and requires exact-head `test`, `gitleaks` and Kody
   success before binding the built inventory. Its tests use synthetic git and
   GitHub readers; it performs no host mutation.
 - `main_reconciler_systemd.py` is the production systemd adapter source. It is

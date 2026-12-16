@@ -155,6 +155,27 @@ class BootstrapWriterTest(unittest.TestCase):
             with self.subTest(path=relative):
                 self.assertEqual(stat.S_IMODE((self.root / relative).stat().st_mode), 0o700)
 
+    def test_systemd_dynamic_user_state_link_resolves_only_exact_private_target(self):
+        state_link = self.root / "var/lib/git-relay"
+        target = self.root / "var/lib/private/git-relay"
+        target.mkdir(parents=True)
+        state_link.symlink_to("private/git-relay", target_is_directory=True)
+        receipt = self.run_writer(FakeCommands())
+        self.assertEqual(receipt["unit"], "git-relay.service")
+        self.assertTrue((target / "generation/state/selector").is_file())
+        self.assertTrue(state_link.is_symlink())
+
+    def test_systemd_dynamic_user_state_link_refuses_other_targets(self):
+        state_link = self.root / "var/lib/git-relay"
+        state_link.parent.mkdir(parents=True)
+        elsewhere = self.root / "elsewhere"
+        elsewhere.mkdir()
+        state_link.symlink_to("../../elsewhere", target_is_directory=True)
+        fake = FakeCommands()
+        with self.assertRaisesRegex(Refused, "systemd-state-link-refused"):
+            self.writer(fake)
+        self.assertEqual(fake.calls, [])
+
     def test_failed_validation_restores_files_generations_and_guard_state(self):
         old_dropin = self.root / DROP_IN_PATH.lstrip("/")
         _write(old_dropin, "old drop-in\n", 0o640)
