@@ -24,7 +24,12 @@ def qualify_service(plan, proof):
         "health",
         "authenticatedRead",
     }
-    if not isinstance(proof, dict) or set(proof) != fields or plan.get("verdict") != "candidate":
+    if (
+        not isinstance(plan, dict)
+        or not isinstance(proof, dict)
+        or set(proof) != fields
+        or plan.get("verdict") != "candidate"
+    ):
         raise Refused("incomplete-service-proof")
     if (
         proof["sourceCommit"] != plan.get("sourceCommit")
@@ -53,8 +58,10 @@ def qualify_service(plan, proof):
 
 def client_coverage(service, client_proofs):
     """A release may be healthy while one or more existing clients are unverified."""
-    if service.get("serviceState") != "qualified" or not _fixed_hex(
-        service.get("serviceGeneration"), 64
+    if (
+        not isinstance(service, dict)
+        or service.get("serviceState") != "qualified"
+        or not _fixed_hex(service.get("serviceGeneration"), 64)
     ):
         raise Refused("qualified-service-receipt-required")
     if not isinstance(client_proofs, dict) or set(client_proofs) - _RUNTIMES:
@@ -84,7 +91,12 @@ def qualify_rollback(plan, proof):
         "health",
         "authenticatedRead",
     }
-    if not isinstance(proof, dict) or set(proof) != fields or plan.get("verdict") != "candidate":
+    if (
+        not isinstance(plan, dict)
+        or not isinstance(proof, dict)
+        or set(proof) != fields
+        or plan.get("verdict") != "candidate"
+    ):
         raise Refused("incomplete-rollback-proof")
     if (
         proof["baselineCommit"] != plan.get("baselineCommit")

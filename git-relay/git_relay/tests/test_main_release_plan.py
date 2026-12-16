@@ -81,6 +81,18 @@ class MainReleasePlanTest(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "invalid-release-file"):
             self.plan()
 
+
+    def test_inventory_digest_refuses_malformed_shapes(self):
+        for value in (None, [], {}, {PATH: dict(row("a"), mode=True)}):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(Refused, "invalid-release"):
+                    inventory_digest(value)
+
+    def test_manifest_rejects_wrong_mode_type(self):
+        self.new["files"][PATH]["mode"] = True
+        with self.assertRaisesRegex(Refused, "invalid-release-file"):
+            self.plan()
+
     def test_changed_code_requires_bound_review(self):
         for review in (
             None,

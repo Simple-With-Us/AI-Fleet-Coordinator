@@ -28,6 +28,17 @@ class ReleaseReceiptTest(unittest.TestCase):
             authenticatedRead=True,
         )
 
+
+    def test_malformed_plan_is_refused(self):
+        for plan in (None, [], {}):
+            with self.subTest(plan=plan):
+                with self.assertRaisesRegex(Refused, "incomplete-service-proof"):
+                    qualify_service(plan, self.proof)
+                with self.assertRaisesRegex(Refused, "incomplete-rollback-proof"):
+                    qualify_rollback(plan, {})
+        with self.assertRaisesRegex(Refused, "qualified-service-receipt-required"):
+            client_coverage(None, {})
+
     def test_health_alone_not_sufficient(self):
         for change in (
             dict(authenticatedRead=False),
