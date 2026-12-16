@@ -19,7 +19,7 @@ import { memoryQuota } from "./quota-helper.mjs";
 import {
   LINEAR_TOOLS, LINEAR_SCOPE, FLAT_LABELS, LinearClient, LinearError, appNameOk, seatTagForSeat, routeApp, commentId, stableUuid, stableRelationId,
   neutralizeLinearMentions, linearGraphqlErrorMeta, mapLinearError, linearCommentCreateInput, M_COMMENT,
-  LINEAR_SECRETS, LINEAR_SEATS, OWN_APP_LINEAR_PREFIXES,
+  LINEAR_SECRETS, LINEAR_SEATS, OWN_APP_LINEAR_PREFIXES, LINEAR_REFUSAL_REMINT_COOLDOWN_S,
 } from "../src/linear.js";
 
 const config = loadConfig(testEnv());
@@ -213,16 +213,47 @@ test("Linear answering 401 to every token ends the call after one recovery mint:
   fake.unauthorized = 99;
   const error = toolError(await tools.call("linear_whoami", {}), "not_authorized");
   assert.match(error.message, /app credentials \(HTTP 401\)/);
-  // The first token's refusal spends the one recovery mint;  the replacement is
+  // The first token's refusal spends a recovery mint;  the replacement is
   // refused too, the caller's single retry is spent, and the call ends.
   assert.equal(fake.mints().length, 2);
   assert.equal(fake.calls().length, 2);
-  // A later call refuses at token() -  the recovery mint for these credentials
-  // is spent for the day -  so no third mint ever leaves this server.
+  // A later call at the same moment refuses at token() -  the recovery mint
+  // for these credentials landed moments ago -  so no third mint leaves this
+  // server inside the refusal cooldown.
   const later = toolError(await tools.call("linear_whoami", {}), "not_authorized");
-  assert.match(later.message, /already spent its one recovery mint/);
+  assert.match(later.message, /already re-minted for these credentials moments ago/);
   assert.equal(fake.mints().length, 2);
   assert.equal(fake.calls().length, 3); // one more refused call, still no new mint
+});
+
+test("a refusal after the cooldown re-mints again:  a revocation costs minutes, never a day", async () => {
+  const { tools, fake, clock } = harness();
+  fake.unauthorized = 99;
+  toolError(await tools.call("linear_whoami", {}), "not_authorized");
+  assert.equal(fake.mints().length, 2);
+  // Past the refusal cooldown the next call mints again on its own;  when
+  // Linear accepts the new token the call succeeds, with no manual step and
+  // no day-long park.
+  clock.now += (LINEAR_REFUSAL_REMINT_COOLDOWN_S + 60) * 1000;
+  fake.unauthorized = 0;
+  const info = ok(await tools.call("linear_whoami", {}), "linear_whoami");
+  assert.equal(info.seat, "GROK-WEB");
+  assert.equal(fake.mints().length, 3);
+});
+
+test("the scheduled refresh keeps a healthy token and re-mints an expiring one", async () => {
+  const { client, fake, gate, clock } = clientHarness({});
+  // No cached token yet:  the pass mints the first one.
+  assert.equal(await client.refreshTokenIfDue(), "refreshed");
+  assert.equal(fake.mints().length, 1);
+  // A fresh 30-day token is outside the margin:  kept, no mint.
+  assert.equal(await client.refreshTokenIfDue(), "kept");
+  assert.equal(fake.mints().length, 1);
+  // Inside the margin (under 10 days left):  re-minted ahead of expiry.
+  const cached = await gate.linearTokenGet();
+  await gate.linearTokenSet({ ...cached, expires_at: clock.now / 1000 + 5 * 86_400 });
+  assert.equal(await client.refreshTokenIfDue(), "refreshed");
+  assert.equal(fake.mints().length, 2);
 });
 
 // ---------------------------------------------------------------- the swapped-credentials check
