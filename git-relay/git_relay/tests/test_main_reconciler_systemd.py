@@ -133,7 +133,10 @@ class MainReconcilerSystemdTest(unittest.TestCase):
         self.assertEqual(self.metadata("journal"), "committed")
         self.assertIn(("systemctl", "stop", "git-relay.service"), fake.calls)
         self.assertIn(("systemctl", "start", "git-relay.service"), fake.calls)
-        self.assertEqual([row[0] for row in result["trace"]], ["preflight", "stage-candidate", "stop", "start", "commit"])
+        self.assertEqual(
+            [row[0] for row in result["trace"]],
+            ["preflight", "stage-candidate", "stop", "start", "commit"],
+        )
 
     def test_failed_synthetic_start_restores_baseline_once(self):
         fake = FakeSystemd()

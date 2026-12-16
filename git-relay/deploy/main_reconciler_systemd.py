@@ -49,9 +49,7 @@ class SystemdRelayHostAdapter:
         self.sleep = sleep
         self.health_probe = health_probe or (lambda generation: 200)
         self.authenticated_read_probe = authenticated_read_probe or (lambda generation: True)
-        self.ledger_probe = ledger_probe or (
-            lambda: {"inFlightWrites": 0, "unverifiedWrites": 0}
-        )
+        self.ledger_probe = ledger_probe or (lambda: {"inFlightWrites": 0, "unverifiedWrites": 0})
         self.armed = armed
         self.command_timeout = command_timeout
         self.start_timeout = start_timeout

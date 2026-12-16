@@ -104,9 +104,7 @@ class GitHubChecksApproval:
             raise Refused("approved-main-commit-required")
         pulls = self.get_json(self._url(f"/commits/{commit}/pulls"))
         merged = [
-            pr
-            for pr in pulls
-            if pr.get("merged_at") and pr.get("merge_commit_sha") == commit
+            pr for pr in pulls if pr.get("merged_at") and pr.get("merge_commit_sha") == commit
         ]
         if len(merged) != 1:
             raise Refused("approved-main-pull-request-required")
@@ -132,8 +130,7 @@ class GitHubChecksApproval:
         if missing:
             raise Refused("approved-main-checks-missing")
         if any(
-            latest[name].get("status") != "completed"
-            or latest[name].get("conclusion") != "success"
+            latest[name].get("status") != "completed" or latest[name].get("conclusion") != "success"
             for name in self.required_checks
         ):
             raise Refused("approved-main-checks-not-successful")
