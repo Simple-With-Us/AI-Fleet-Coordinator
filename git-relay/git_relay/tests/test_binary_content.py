@@ -142,6 +142,18 @@ class DL(Client):
         return self.chunk
 
 
+class SeqDL(DL):
+    """A download that answers each call with the next chunk, so a page and its confirming read differ."""
+
+    def __init__(self, *replies, chunks=()):
+        super().__init__(*replies)
+        self.chunks = list(chunks)
+
+    def download_chunk(self, path, bearer, offset, length, accept="x"):
+        self.dl.append((path, bearer, offset, length, accept))
+        return self.chunks.pop(0)
+
+
 def handle(action, client):
     return WorkflowVerbs(client, Policy(), "swu-wise", "own", "swu-wise", action, REPO)
 
@@ -184,39 +196,27 @@ class VerbTests(unittest.TestCase):
         c = DL(chunk=(data[:3], 100))
         out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
         self.assertEqual((out["content"], out["next_offset"], out["complete"]), ("ab", 2, False))
-        c = DL({"status": "completed", "conclusion": "success"}, chunk=(data, 4))
+        c = SeqDL({"status": "completed", "conclusion": "success"}, chunks=[(data, 4), (b"", None)])
         out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
         self.assertEqual((out["content"], out["complete"]), ("ab\u00e9", True))
         self.assertEqual((out["job_status"], out["job_conclusion"]), ("completed", "success"))
 
     def test_job_log_names_a_running_job_and_lets_its_state_decide(self):
-        done = {"status": "completed", "conclusion": "success"}
         # AFC-1014: GitHub serves only the sealed pages of a running job's log, so a page that
         # reaches the end of the bytes on offer is not the end of that log.
         running = {"status": "in_progress", "conclusion": None}
-        c = DL(running, chunk=(b"ab", 2))
+        c = SeqDL(running, chunks=[(b"ab", 2)])
         out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
         self.assertEqual(
             (out["content"], out["offset"], out["next_offset"], out["total"], out["complete"]),
             ("ab", 0, 2, 2, False),
         )
         self.assertEqual((out["job_status"], out["job_conclusion"]), ("in_progress", None))
-        # The job's state cost exactly one read, of the job's own record, with the seat's bearer.
+        # One download, then exactly one read of the job's own record, with the seat's bearer.
+        self.assertEqual(len(c.dl), 1)
         self.assertEqual(c.calls, [("GET", f"/repos/{REPO}/actions/jobs/4", None, "own")])
-        # A finished job is complete, with its conclusion.
-        out = handle("wf_job_log", DL(done, chunk=(b"ab", 2))).run(
-            "wf_job_log", {"repo": REPO, "job_id": 4}
-        )
-        self.assertEqual(
-            (out["complete"], out["job_status"], out["job_conclusion"]),
-            (True, "completed", "success"),
-        )
-        out = handle(
-            "wf_job_log", DL({"status": "completed", "conclusion": "failure"}, chunk=(b"ab", 2))
-        ).run("wf_job_log", {"repo": REPO, "job_id": 4})
-        self.assertEqual((out["complete"], out["job_conclusion"]), (True, "failure"))
         # A poll with nothing new yet: no bytes, no length known, and the state says why.
-        out = handle("wf_job_log", DL(running, chunk=(b"", None))).run(
+        out = handle("wf_job_log", SeqDL(running, chunks=[(b"", None)])).run(
             "wf_job_log", {"repo": REPO, "job_id": 4}
         )
         self.assertEqual(
@@ -229,6 +229,46 @@ class VerbTests(unittest.TestCase):
             ),
             ("", None, False, "in_progress", None),
         )
+        # A status GitHub adds later is passed through, and the read does not fail.
+        out = handle(
+            "wf_job_log",
+            SeqDL({"status": "queued_for_runner", "conclusion": None}, chunks=[(b"ab", 2)]),
+        ).run("wf_job_log", {"repo": REPO, "job_id": 4})
+        self.assertEqual((out["complete"], out["job_status"]), (False, "queued_for_runner"))
+
+    def test_job_log_is_complete_only_after_confirming_the_end_of_a_finished_job(self):
+        done = {"status": "completed", "conclusion": "success"}
+        # The job finished before this page and nothing came after it: one confirming read.
+        c = SeqDL(done, chunks=[(b"ab", 2), (b"", None)])
+        out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
+        self.assertEqual(
+            (out["content"], out["next_offset"], out["complete"], out["job_conclusion"]),
+            ("ab", 2, True, "success"),
+        )
+        self.assertEqual([call[2] for call in c.dl], [0, 2])
+        # The job finished between the download and the job read, so the log grew: the page
+        # stands and the rest is a later read, not a log that ends here.
+        c = SeqDL(done, chunks=[(b"ab", 2), (b"cd", 4)])
+        out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
+        self.assertEqual(
+            (out["content"], out["next_offset"], out["total"], out["complete"], out["job_status"]),
+            ("ab", 2, 4, False, "completed"),
+        )
+        # A poll that brought nothing, and then the finished log had grown: serve what arrived.
+        c = SeqDL(
+            {"status": "completed", "conclusion": "failure"}, chunks=[(b"", None), (b"cd", 2)]
+        )
+        out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
+        self.assertEqual(
+            (
+                out["content"],
+                out["next_offset"],
+                out["total"],
+                out["complete"],
+                out["job_conclusion"],
+            ),
+            ("cd", 2, 2, False, "failure"),
+        )
 
     def test_job_log_short_page_costs_no_job_read(self):
         c = DL(chunk=(b"ab", 100))
@@ -238,13 +278,16 @@ class VerbTests(unittest.TestCase):
         self.assertNotIn("job_conclusion", out)
         self.assertEqual(c.calls, [])
 
-    def test_job_log_refuses_a_job_record_it_cannot_read(self):
+    def test_job_log_refuses_a_job_record_that_is_not_a_job_state(self):
+        # Only a record that is not a job's state is refused.  A status GitHub adds later is not.
         for reply in (
             {},
-            {"status": "finished"},
+            {"status": ""},
+            {"status": 5},
+            {"status": "in progress"},
             {"status": "completed"},
             {"status": "in_progress", "conclusion": "success"},
-            {"status": "completed", "conclusion": "ok"},
+            {"status": "completed", "conclusion": "not a token"},
             ["not", "an", "object"],
         ):
             with self.assertRaises(RelayGitHubError, msg=repr(reply)):
