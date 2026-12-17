@@ -9890,6 +9890,11 @@ def _build_parser() -> argparse.ArgumentParser:
         nargs="*",
         help="tools, a platform, or all (default: all, plus muse, clutch and kimi listed)",
     )
+    sp.add_argument(
+        "--fail-if-not-current",
+        action="store_true",
+        help="exit 1 when the tools package is not current (a probe for mac-deploy; plan stays read-only)",
+    )
     sp = sub.add_parser(
         "apply", help="install tools and/or wire the hook into platforms, then verify"
     )
@@ -10277,6 +10282,10 @@ def _cmd_plan(args: argparse.Namespace, emit: Callable[[str], None]) -> int:
                     emit(f"     | {ln}")
             for prob in tp.problems:
                 emit(f"   REFUSE: {prob}")
+                rc = EXIT_FAIL
+            if args.fail_if_not_current and (
+                tp.state != "current" or tp.lane_shim_state not in ("same", "skipped", "foreign")
+            ):
                 rc = EXIT_FAIL
             continue
         plat = PLATFORMS[tgt]

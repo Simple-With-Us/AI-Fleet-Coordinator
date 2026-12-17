@@ -203,13 +203,36 @@ def needs_install(unit: dict, entry: dict, head: str, repo: Path, home: Path) ->
     stamped = entry.get("commit")
     if not stamped or not entry.get("ok"):
         return "no successful install stamped"
-    if stamped == head:
-        return None
     try:
-        changed = git(repo, "diff", "--name-only", stamped, head, "--", *unit["watch"])
+        changed = (
+            ""
+            if stamped == head
+            else git(repo, "diff", "--name-only", stamped, head, "--", *unit["watch"])
+        )
     except Failed:
         return "stamped commit unknown to this checkout"
-    return "watched paths changed" if changed else None
+    if changed:
+        return "watched paths changed"
+    return probe_drift(unit, home, repo)
+
+
+def probe_drift(unit: dict, home: Path, repo: Path) -> str | None:
+    """A unit may name a read-only probe.  A non-zero probe means the installed copy drifted
+    even though this commit is already stamped, so the next run installs again.
+
+    A probe that cannot be started, or that times out, is not drift: a timeout must not mark
+    the commit bad, and a missing probe binary is a manifest error the install step reports.
+    """
+    cmd = unit.get("probe")
+    if not cmd:
+        return None
+    try:
+        run_cmd(cmd, home, repo, unit.get("cwd"), unit.get("env"))
+    except Failed as exc:
+        return f"probe: {exc}"
+    except Retryable:
+        return None
+    return None
 
 
 def backup_targets(unit: dict, home: Path, repo: Path) -> list[tuple[Path, bool]]:
