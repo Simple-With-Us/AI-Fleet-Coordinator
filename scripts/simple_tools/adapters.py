@@ -240,7 +240,8 @@ def parse_muse_result(text: str | None) -> Any:
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_PATH = "/chat/completions"
-OPENROUTER_TITLE = "Fleet listener wake"
+OPENROUTER_TITLE = "AI Fleet Coordinator"
+OPENROUTER_REFERER = "https://agents.simplewithus.com"
 
 # The hard overall deadline for one call, connect to last byte:  a call that has not answered in two
 # minutes will not, and the caller should not wait on it.
@@ -570,7 +571,11 @@ class OpenRouterRunner:
             "Content-Type": "application/json; charset=utf-8",
             "Accept": "application/json",
             "User-Agent": Z.USER_AGENT,
+            "HTTP-Referer": OPENROUTER_REFERER,
+            "X-OpenRouter-Title": OPENROUTER_TITLE,
             "X-Title": OPENROUTER_TITLE,
+            "X-OpenRouter-App-Visibility": "hidden",
+            "X-OpenRouter-Trace-Feature": "operator-decider",
         }
         started = self.clock()
         fired = threading.Event()

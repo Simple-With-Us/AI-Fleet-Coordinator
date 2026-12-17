@@ -398,6 +398,10 @@ jobs:
         env:
           ANTHROPIC_AUTH_TOKEN: ${{ steps.model_route.outputs.route == 'meta' && (secrets.META_MODEL_API_TOKEN || 'MISSING-META-MODEL-API-TOKEN') || steps.model_route.outputs.route == 'openrouter' && (secrets.SWU_AUTOFIX_OPENROUTER_API_KEY || 'MISSING-OPENROUTER-API-KEY') || secrets.MINIMAX_API_KEY }}
           ANTHROPIC_API_KEY: ${{ steps.model_route.outputs.anthropic_api_key_mode == 'minimax' && secrets.MINIMAX_API_KEY || '' }}
+          # Only the OpenRouter route should receive our OpenRouter attribution headers.
+          ANTHROPIC_CUSTOM_HEADERS: >-
+            ${{ steps.model_route.outputs.route == 'openrouter'
+            && format('HTTP-Referer: https://agents.simplewithus.com{0}X-OpenRouter-Title: AI Fleet Coordinator{0}X-OpenRouter-App-Visibility: hidden{0}X-OpenRouter-Trace-Feature: pr-autofix', fromJSON('"\n"')) || '' }}
           PROMPT_TEXT: ${{ inputs.prompt }}
           CLAUDE_ARGS: ${{ inputs.claude_args }}
           # github.token, not secrets.GITHUB_TOKEN: in a called reusable the secrets-context token is not populated.

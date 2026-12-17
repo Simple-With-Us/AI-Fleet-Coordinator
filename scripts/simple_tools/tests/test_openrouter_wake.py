@@ -108,7 +108,11 @@ class RunnerCase(unittest.TestCase):
         (seen,) = self.fake.requests()
         self.assertEqual(seen.bearer, "Bearer " + self.key)
         self.assertNotIn(self.key.encode(), seen.raw, "the key is not in the request body")
-        self.assertIn("fleet", seen.headers["x-title"].lower())
+        self.assertEqual(seen.headers["x-title"], "AI Fleet Coordinator")
+        self.assertEqual(seen.headers["http-referer"], "https://agents.simplewithus.com")
+        self.assertEqual(seen.headers["x-openrouter-title"], "AI Fleet Coordinator")
+        self.assertEqual(seen.headers["x-openrouter-app-visibility"], "hidden")
+        self.assertEqual(seen.headers["x-openrouter-trace-feature"], "operator-decider")
         self.assertTrue(seen.headers["content-type"].startswith("application/json"))
 
     def test_there_is_one_attempt_and_no_retry(self) -> None:
