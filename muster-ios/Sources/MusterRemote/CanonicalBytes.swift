@@ -52,7 +52,7 @@ private extension CanonicalValue {
         case .bool(false):
             out.append(contentsOf: Array("false".utf8))
         case .int(let value):
-            guard abs(value) <= canonicalMaximumInteger else { throw CanonicalError.integerOutOfRange }
+            guard value >= -canonicalMaximumInteger, value <= canonicalMaximumInteger else { throw CanonicalError.integerOutOfRange }
             out.append(contentsOf: Array(String(value).utf8))
         case .string(let value):
             try CanonicalValue.writeCanonicalString(value, into: &out)
@@ -229,6 +229,7 @@ public enum CanonicalParser {
         mutating func parseObject(depth: Int) throws -> CanonicalValue {
             position += 1 // opening brace
             var members = [CanonicalMember]()
+            var seenKeys = Set<String>()
             skipWhitespace()
             if !isAtEnd, bytes[position] == UInt8(ascii: "}") {
                 position += 1
@@ -242,7 +243,7 @@ public enum CanonicalParser {
                 guard !isAtEnd, bytes[position] == UInt8(ascii: ":") else { throw StrictParseError.syntaxError }
                 position += 1
                 let value = try parseValue(depth: depth + 1)
-                if members.contains(where: { $0.key == key }) {
+                guard seenKeys.insert(key).inserted else {
                     throw StrictParseError.duplicateKey(key)
                 }
                 members.append(CanonicalMember(key: key, value: value))
@@ -407,6 +408,7 @@ extension CanonicalValue {
     public func objectWithExactKeys(_ keys: Set<String>) throws -> [CanonicalMember] {
         let members = try requireObject()
         let present = members.map(\.key)
+        guard Set(present).count == present.count else { throw StrictParseError.syntaxError }
         for key in present {
             guard keys.contains(key) else { throw StrictParseError.syntaxError }
         }

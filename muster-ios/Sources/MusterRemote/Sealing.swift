@@ -77,7 +77,7 @@ enum HKDFSHA256 {
             let mac = hmac(key: prk, data: block)
             out.append(contentsOf: mac)
             previous = mac
-            if counter == 255 { throw HPKEError.exportLengthOutOfRange }
+            if counter == 255, out.count < length { throw HPKEError.exportLengthOutOfRange }
             counter += 1
         }
         return Array(out[0..<length])
@@ -235,7 +235,7 @@ enum HPKEAESGCM {
     }
 
     static func open(key: [UInt8], nonce: [UInt8], aad: [UInt8], ciphertext: [UInt8]) throws -> [UInt8] {
-        guard ciphertext.count > 16 else { throw HPKEError.openFailure }
+        guard ciphertext.count >= 16 else { throw HPKEError.openFailure }
         let body = ciphertext[0..<(ciphertext.count - 16)]
         let tag = ciphertext[(ciphertext.count - 16)...]
         let box = try AES.GCM.SealedBox(

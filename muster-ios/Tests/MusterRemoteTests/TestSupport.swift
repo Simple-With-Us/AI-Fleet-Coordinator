@@ -62,6 +62,8 @@ enum TestKeys {
     }
 
     static func subtract(_ a: [UInt8], _ b: [UInt8]) -> [UInt8] {
+        var b = b
+        if b.count < a.count { b = Array(repeating: 0, count: a.count - b.count) + b }
         var out = a
         var borrow = 0
         for index in stride(from: out.count - 1, through: 0, by: -1) {

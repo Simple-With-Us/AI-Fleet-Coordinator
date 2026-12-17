@@ -139,7 +139,11 @@ public struct ChainRequestDocument: Equatable, Sendable {
     }
 
     public func encodedBytes() throws -> [UInt8] {
-        try toCanonicalValue().canonicalBytes()
+        let bytes = try toCanonicalValue().canonicalBytes()
+        guard bytes.count <= MusterRequestLimits.chainBytes else {
+            throw TrustListParseError.wrongShape
+        }
+        return bytes
     }
 
     public static func parse(_ value: CanonicalValue) throws -> ChainRequestDocument {

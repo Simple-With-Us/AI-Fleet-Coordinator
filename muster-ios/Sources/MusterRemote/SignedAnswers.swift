@@ -245,6 +245,23 @@ public struct SignedResultBody: Equatable, Sendable {
     public static func parse(_ value: CanonicalValue) throws -> SignedResultBody {
         let members = try value.requireObject()
         let keys = Set(members.map(\.key))
+        // Validate the exact shape, rejecting duplicate keys, before any
+        // member is read, so a malformed object cannot trap on a force unwrap.
+        guard members.count == keys.count else { throw PlanCheckError.wrongKind }
+        let expected: Set<String>
+        if keys.contains("approvalNonce") {
+            expected = [
+                "action", "approvalNonce", "auditId", "contract", "detail", "deviceId",
+                "finishedAt", "helperTrustListVersion", "host", "jobId", "jobNonce",
+                "outcome", "outputB64", "planSHA256", "target",
+            ]
+        } else {
+            expected = [
+                "action", "auditId", "claimed", "contract", "detail", "finishedAt",
+                "helperTrustListVersion", "host", "outcome", "outputB64", "planSHA256", "target",
+            ]
+        }
+        guard keys == expected else { throw PlanCheckError.wrongKind }
         let map = Dictionary(uniqueKeysWithValues: members.map { ($0.key, $0.value) })
         guard let contract = map["contract"], try contract.requireString() == Self.contract else {
             throw PlanCheckError.wrongKind
@@ -262,12 +279,6 @@ public struct SignedResultBody: Equatable, Sendable {
 
         let identification: Identification
         if keys.contains("approvalNonce") {
-            let expected: Set<String> = [
-                "action", "approvalNonce", "auditId", "contract", "detail", "deviceId",
-                "finishedAt", "helperTrustListVersion", "host", "jobId", "jobNonce",
-                "outcome", "outputB64", "planSHA256", "target",
-            ]
-            guard keys == expected else { throw PlanCheckError.wrongKind }
             let planSHA256 = try map["planSHA256"]!.requireString()
             identification = .approval(
                 jobId: try map["jobId"]!.requireString(),
@@ -277,11 +288,6 @@ public struct SignedResultBody: Equatable, Sendable {
                 planSHA256: planSHA256
             )
         } else {
-            let expected: Set<String> = [
-                "action", "auditId", "claimed", "contract", "detail", "finishedAt",
-                "helperTrustListVersion", "host", "outcome", "outputB64", "planSHA256", "target",
-            ]
-            guard keys == expected else { throw PlanCheckError.wrongKind }
             guard map["planSHA256"]!.isNull() else { throw PlanCheckError.wrongKind }
             identification = .read(claimed: try MusterJob.parse(map["claimed"]!))
         }
@@ -518,14 +524,38 @@ public struct SignedRefusalBody: Equatable, Sendable {
     public static func parse(_ value: CanonicalValue) throws -> SignedRefusalBody {
         let members = try value.requireObject()
         let keys = Set(members.map(\.key))
+        // Validate the exact shape, rejecting duplicate keys, before any
+        // member is read, so a malformed object cannot trap on a force unwrap.
+        guard members.count == keys.count else { throw PlanCheckError.wrongKind }
+        let isUnsigned = keys == ["contract", "errorCode"]
+        let expected: Set<String>
+        if isUnsigned {
+            expected = ["contract", "errorCode"]
+        } else if keys.contains("chain") {
+            expected = [
+                "chain", "contract", "errorCode", "helperTrustListVersion", "reason", "refusedAt", "verified",
+            ]
+        } else if keys.contains("claimed") {
+            expected = [
+                "claimed", "contract", "errorCode", "helperTrustListVersion", "reason", "refusedAt", "verified",
+            ]
+        } else {
+            expected = [
+                "action", "approvalNonce", "contract", "deviceId", "errorCode",
+                "helperTrustListVersion", "host", "jobId", "jobNonce", "planSHA256",
+                "reason", "refusedAt", "target", "verified",
+            ]
+        }
+        guard keys == expected else { throw PlanCheckError.wrongKind }
         let map = Dictionary(uniqueKeysWithValues: members.map { ($0.key, $0.value) })
         guard let contract = map["contract"], try contract.requireString() == Self.contract else {
             throw PlanCheckError.wrongKind
         }
         let errorCode = try map["errorCode"]!.requireString()
 
-        // The one unsigned answer.
-        if keys == ["contract", "errorCode"] {
+        // The one unsigned answer, which must carry `helper_key_missing`.
+        if isUnsigned {
+            guard errorCode == "helper_key_missing" else { throw PlanCheckError.wrongKind }
             return SignedRefusalBody(errorCode: errorCode, reason: nil, shape: .unsignedHelperKeyMissing)
         }
 
@@ -536,10 +566,6 @@ public struct SignedRefusalBody: Equatable, Sendable {
 
         if keys.contains("chain") {
             // Chain refusal: no `claimed`, `verified` false, `chain` null or an entry.
-            let expected: Set<String> = [
-                "chain", "contract", "errorCode", "helperTrustListVersion", "reason", "refusedAt", "verified",
-            ]
-            guard keys == expected else { throw PlanCheckError.wrongKind }
             guard try map["verified"]!.requireBool() == false else { throw PlanCheckError.wrongKind }
             let entry = map["chain"]!.isNull() ? nil : try ChainRefusalEntry.parse(map["chain"]!)
             return SignedRefusalBody(errorCode: errorCode, reason: reason, shape: .chain(
@@ -551,10 +577,6 @@ public struct SignedRefusalBody: Equatable, Sendable {
 
         if keys.contains("claimed") {
             // Unverified: claimed holds only the fields that passed their pattern.
-            let expected: Set<String> = [
-                "claimed", "contract", "errorCode", "helperTrustListVersion", "reason", "refusedAt", "verified",
-            ]
-            guard keys == expected else { throw PlanCheckError.wrongKind }
             guard try map["verified"]!.requireBool() == false else { throw PlanCheckError.wrongKind }
             let claimed = try RefusalClaimedFields.parse(map["claimed"]!)
             return SignedRefusalBody(errorCode: errorCode, reason: reason, shape: .refusal(
@@ -565,12 +587,6 @@ public struct SignedRefusalBody: Equatable, Sendable {
         }
 
         // Verified refusal: every field top level, `verified` true.
-        let expected: Set<String> = [
-            "action", "approvalNonce", "contract", "deviceId", "errorCode",
-            "helperTrustListVersion", "host", "jobId", "jobNonce", "planSHA256",
-            "reason", "refusedAt", "target", "verified",
-        ]
-        guard keys == expected else { throw PlanCheckError.wrongKind }
         guard try map["verified"]!.requireBool() == true else { throw PlanCheckError.wrongKind }
         return SignedRefusalBody(errorCode: errorCode, reason: reason, shape: .refusal(
             identification: .verified(

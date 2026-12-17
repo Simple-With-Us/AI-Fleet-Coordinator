@@ -281,6 +281,7 @@ public enum ApprovalTimes {
 
     public enum WindowError: Error, Equatable {
         case windowTooLong
+        case instantOutOfRange
     }
 
     public static func window(
@@ -291,8 +292,11 @@ public enum ApprovalTimes {
             throw WindowError.windowTooLong
         }
         let issued = Int64(serverClockEstimate)
-        let issuedAt = SpecTime(text: SpecTime.format(issued))!
-        let expiresAt = SpecTime(text: SpecTime.format(issued + validitySeconds))!
+        let (expires, overflow) = issued.addingReportingOverflow(validitySeconds)
+        guard !overflow,
+              let issuedAt = SpecTime(text: SpecTime.format(issued)),
+              let expiresAt = SpecTime(text: SpecTime.format(expires))
+        else { throw WindowError.instantOutOfRange }
         return (issuedAt, expiresAt)
     }
 }

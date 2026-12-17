@@ -38,6 +38,11 @@ public struct P256PublicKeySPKI: Equatable, Sendable {
     /// Builds the 91-byte SubjectPublicKeyInfo from a 65-byte uncompressed point.
     public init(x963: [UInt8]) throws {
         guard x963.count == 65, x963[0] == 0x04 else { throw P256KeyError.notAnUncompressedP256Point }
+        // Building the CryptoKit key validates that the point is on the curve,
+        // as the base64url initializer does, so the accessors below cannot trap.
+        guard (try? P256.Signing.PublicKey(x963Representation: Data(x963))) != nil else {
+            throw P256KeyError.invalidPoint
+        }
         self.x963Bytes = x963
         self.spkiBytes = p256SPKIPrefix + x963
     }
