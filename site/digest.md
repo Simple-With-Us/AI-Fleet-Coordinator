@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-17 08:31 CST · timezone America/Chicago_
+_Generated 2026-12-17 10:28 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-17
 
-*13 PRs merged · 5 issues opened · 1 issues closed*
+*16 PRs merged · 5 issues opened · 2 issues closed*
 
 ### Merged PRs
 
@@ -21,6 +21,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `OpenCode` [#3122](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3122): Build muster-pub projection and the spool producers _(by jaywedgeworth22)_
 - **AFC** `Muse Code` [#3123](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3123): AFC-956: Reconcile The iOS Design And Polish Overview _(by jaywedgeworth22)_
 - **AFC** `OpenCode` [#3125](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3125): AFC-1020: A Worktree Directly In The Lanes Root Is Elsewhere _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3127](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3127): AFC-1021: verify Kody reviews with the Kodus CLI; fleet tools carry the surface _(by jaywedgeworth22)_
+- **AFC** [#3128](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3128): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **BF** `Instinct` [#2462](https://github.com/Simple-With-Us/BotFleet/pull/2462): Tag BotFleet driver and benchmark requests in OpenRouter _(by jaywedgeworth22)_
 - **BF** `Instinct` [#2463](https://github.com/Simple-With-Us/BotFleet/pull/2463): Refresh the BotFleet website for Mac, web, and iPhone _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3320](https://github.com/Simple-With-Us/Congress.Trade/pull/3320): Tag Congress.Trade vision requests in OpenRouter _(by jaywedgeworth22)_
@@ -28,10 +30,12 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `Z Code` `DeepSeek` [#2166](https://github.com/Simple-With-Us/Usage-Monitor/pull/2166): UM-1706: fix injector hub bearer delivery, add — and fx profiles _(by jaywedgeworth22)_
 - **UM** `Z Code` [#2167](https://github.com/Simple-With-Us/Usage-Monitor/pull/2167): UM-1706: record the Dec 16 telemetry audit in the producer coverage matrix _(by jaywedgeworth22)_
 - **UM** `Z Code` `DeepSeek` [#2168](https://github.com/Simple-With-Us/Usage-Monitor/pull/2168): UM-1706: stream — archive decompression past the pipe cap _(by jaywedgeworth22)_
+- **CC** `ChatGPT` [#616](https://github.com/Simple-With-Us/codecaps/pull/616): Keep the weekly quota bar at the five-hour cap _(by jaywedgeworth22)_
 
 ### Issues closed
 
 - **AFC** `Claude` `OpenCode` [AFC-1012](https://linear.app/simple-with-us/issue/AFC-1012/skill-packs-must-not-appoint-claude-when-another-harness-loads-them): Skill packs must not appoint — when another harness loads them
+- **AFC** `OpenCode` [AFC-1021](https://linear.app/simple-with-us/issue/AFC-1021/standing-policy-verify-kody-reviews-with-the-kodus-cli-fleet-tools): Standing policy: verify Kody reviews with the Kodus CLI; fleet tools carry all GitHub, Linear, Zulip and FleetLink work
 
 ### Issues opened
 
