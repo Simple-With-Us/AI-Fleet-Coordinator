@@ -377,7 +377,7 @@ class TruthfulAboutFiring(TI.World):
         self.assertEqual([holds for _label, holds, _missing in T.opencode_wiring(renamed)], [True, True])
         for label, before, after, expected in (
             ("no execute.before registration", 'ctx.tool.hook("execute.before"', 'ctx.tool.hook("execute.after"', [False, False]),
-            ("the hook awaits no guard", "reason = await runGuard(", "reason = runGuard(", [False, False]),
+            ("the hook awaits no guard", "await runGuard(", "runGuard(", [False, False]),
             ("the hook does not throw", "if (reason) throw new Error(reason);", "if (reason) console.error(reason);", [False, True]),
             ("the guard spawns something else", 'spawn(guardCommand, ["--format", "claude"]', 'spawn("true", ["--format", "claude"]', [True, False]),
             ("the hook path is not derived from the plugin file", '"..", "fleet-guard-hook")', '"..", "other-hook")', [True, False]),

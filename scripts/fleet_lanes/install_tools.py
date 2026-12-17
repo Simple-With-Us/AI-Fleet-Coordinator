@@ -10370,39 +10370,61 @@ _TOP_LEVEL_FUNCTION_RE = r"function\s+{name}\s*\([^)]*\)\s*(?::\s[^{{]*)?\{{(.*?
 _AWAITED_CALL_RE = re.compile(r"(\w+)\s*=\s*await\s+(\w+)\s*\(")  # `reason = await runGuard(`:  (the result, the callee)
 
 
+_AWAITED_CALLEE_RE = re.compile(r"await\s+(\w+)\s*\(")
+_SPAWN_RE = re.compile(r"\bspawn\(")
+
+
+def _function_body(name: str, text: str) -> str:
+    """The body of the top-level function `name` in the plugin text, or "" when there is none."""
+    match = re.search(_TOP_LEVEL_FUNCTION_RE.format(name=re.escape(name)), text, re.DOTALL)
+    return match.group(1) if match else ""
+
+
+def _spawns_a_child(name: str, text: str) -> bool:
+    """Whether the function `name` starts a child process itself, or awaits one function that does (one level down).
+    The command guard is the one such function the hook awaits;  a session-move judge that only reads paths is not."""
+    body = _function_body(name, text)
+    if not body:
+        return False
+    if _SPAWN_RE.search(body):
+        return True
+    return any(_SPAWN_RE.search(_function_body(callee, text)) for callee in set(_AWAITED_CALLEE_RE.findall(body)))
+
+
 def opencode_wiring(plugin_text: str) -> list[tuple[str, bool, str]]:
     """What the plugin TEXT proves, with no session to start (each row is (label, holds, what is missing)):  the
-    `execute.before` callback awaits a guard function and throws the reason it returns, and that function spawns the fleet
-    hook, whose path is derived from the plugin's own file, in the Claude format.  The names are read from the text (the
-    callee is whatever the callback awaits, the command whatever variable holds the hook path), so this follows a rename
-    and fails only when the wiring itself is gone."""
+    `execute.before` callback awaits the command guard and throws the reason it returns, and that guard spawns the fleet
+    hook, whose path is derived from the plugin's own file, in the Claude format.  Nothing is read by position:  the
+    guard is whichever awaited function starts a child process (itself or one call down), its result is whatever
+    variable the hook assigns it to, and the hook's path is whatever variable is derived beside the plugin.  So this
+    follows a rename, and a hook that also awaits other judges, and fails only when the wiring itself is gone."""
     rows: list[tuple[str, bool, str]] = []
     hook = _HOOK_BODY_RE.search(plugin_text)
     body = hook.group(1) if hook else ""
-    call = _AWAITED_CALL_RE.search(body)
-    holds = bool(
-        call and re.search(r"throw new Error\(\s*" + re.escape(call.group(1)) + r"\s*\)", body)
-    )
+    callees = list(dict.fromkeys(_AWAITED_CALLEE_RE.findall(body)))
+    guard = next((name for name in callees if _spawns_a_child(name, plugin_text)), "")
+    thrown = False
+    if guard:
+        # `reason = ... await runGuard(`:  the result is assigned through whatever condition stands in between.
+        assigned = re.search(r"(\w+)\s*=\s*[^;=]{0,160}?await\s+" + re.escape(guard) + r"\s*\(", body)
+        thrown = bool(assigned) and bool(re.search(r"throw new Error\(\s*" + re.escape(assigned.group(1)) + r"\s*\)", body))
+    calls = bool(guard) and thrown
     rows.append(
         (
             "wiring: hook calls guard",
-            holds,
+            calls,
             ""
-            if holds
-            else "the execute.before callback does not await a guard and throw the reason it returns",
+            if calls
+            else "the execute.before callback does not await the command guard and throw the reason it returns",
         )
     )
     path = _HOOK_PATH_RE.search(plugin_text)
     spawned = False
-    if call and path:
-        fn = re.search(_TOP_LEVEL_FUNCTION_RE.format(name=re.escape(call.group(2))), plugin_text, re.DOTALL)
-        spawned = bool(
-            fn
-            and re.search(r"spawn\(\s*" + re.escape(path.group(1)) + r"\b", fn.group(1))
-            and re.search(
-                r'spawn\(\s*' + re.escape(path.group(1)) + r'\s*,\s*\[\s*"--format"\s*,\s*"claude"\s*\]',
-                fn.group(1),
-            )
+    if guard and path:
+        pattern = re.compile(r"spawn\(\s*" + re.escape(path.group(1)) + r'\s*,\s*\[\s*"--format"\s*,\s*"claude"\s*\]')
+        spawned = any(
+            pattern.search(_function_body(name, plugin_text))
+            for name in [guard, *_AWAITED_CALLEE_RE.findall(_function_body(guard, plugin_text))]
         )
     rows.append(
         (
