@@ -321,11 +321,11 @@ export async function resolveSecret(env, { name, path, envName, optional = false
   const configuredMode = mode(env);
   // AFC-1001 (owner, 2026-12-12):  wake and listener keys resolve only from
   // Infisical.  In fallback mode the /wake family runs with required
-  // semantics - the env binding is never served for it and an Infisical
-  // failure fails loud instead of serving a stale Worker-secret copy.  Off
-  // mode predates Infisical reads entirely and is unchanged;  the Worker
-  // WAKE_HMAC_KEY_* secrets were deleted on 2026-12-12, so no binding
-  // exists to serve in any case.
+  // semantics - the env binding is never served for it, a non-optional read
+  // fails loud on an Infisical failure, and an optional read degrades to
+  // capability-off (see the catch below).  Off mode predates Infisical
+  // reads entirely and is unchanged;  the Worker WAKE_HMAC_KEY_* secrets
+  // were deleted on 2026-12-12, so no binding exists to serve in any case.
   const m = path === "/wake" && configuredMode === "fallback" ? "required" : configuredMode;
   const legacyValue = () => {
     const raw = legacy !== undefined ? legacy : env[envName];
@@ -363,6 +363,14 @@ export async function resolveSecret(env, { name, path, envName, optional = false
     // 500.  Token/outage/scope failures still throw.  This is not a fallback:
     // the env binding is never read for it.
     const capabilityOff = optional && error instanceof InfisicalError && error.code === "not_found" && !expectedSet(env).has(`${path}:${name}`);
+    // AFC-1001, fallback mode only:  an optional /wake read Infisical cannot
+    // serve (token unbound, outage, scope) is capability-off - never the
+    // binding, and never a 500 for the caller.  A seat whose wake key
+    // cannot be read is offered no events and its wake route refuses,
+    // which is a refusal, not a stale-key authentication.  A genuine 404
+    // keeps the required semantics below (a declared absence still
+    // throws), and a non-optional read still throws.
+    if (path === "/wake" && configuredMode === "fallback" && optional && !(error instanceof InfisicalError && error.code === "not_found")) return "";
     if (m === "required") {
       if (capabilityOff) return "";
       throw error instanceof InfisicalError ? error : new InfisicalError(String(error));
