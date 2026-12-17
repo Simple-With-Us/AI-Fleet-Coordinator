@@ -3,8 +3,9 @@ worktrees land on the lane map, and a session off the map is told so.
 
 OpenCode's own tools carry no shell command, so the guard's command walk never saw them.  The
 plugin now judges them by their effective tool id, registers a worktree strategy that puts a
-worktree of a fleet repo in the repo's lane, and keeps one instruction entry on a session whose
-directory is in the Code tree.  The plugin text is generated, so the invariant tests here pin it;
+worktree of a fleet repo in the repo's lane, and tells a session whose directory is in the Code
+tree so, once, by pushing a system text onto the parts its next model call sends (the `context`
+hook).  The plugin text is generated, so the invariant tests here pin it;
 the behavioral dry run drives the real rendered text under Node with a fake OpenCode context, a
 recording fake lane tool, real throwaway git fixtures and a recording guard stub.  Everything is
 hermetic:  HOME, the Code root and the lanes root are a throwaway tree, no volume or home path is
@@ -221,20 +222,20 @@ class SessionMoveJudge(unittest.TestCase):
 
     def test_a_session_s_directory_is_read_from_where_its_info_keeps_it(self):
         # The live V2 build answers session.get with Session.Info, which keeps the directory
-        # under `location` and the archive time under `time` and holds neither at the top
-        # level;  an answer flattened the older way is read as well.
+        # under `location` and holds nothing of it at the top level;  an answer flattened
+        # the older way is read as well.
         body = render_slice("function sessionDirectoryIn", "async function sessionDirectoryOf")
         self.assertIn('if (typeof location?.directory === "string") return location.directory;', body)
         self.assertIn('return typeof record.directory === "string" ? record.directory : "";', body)
-        self.assertIn('const archived = typeof time?.archived === "number" ? time.archived : record?.time_archived;', body)
-        # The judge and the notice both read a session through those two and nothing else.
-        # (The lane mover above keeps the reader it has always had;  this pins the built-in
-        # judges and the notice.)
+        # The judge and the notice both read a session through that one reader and nothing
+        # else.  (The lane mover above keeps the reader it has always had, on purpose;  this
+        # pins the built-in judges and the notice.)
         judges = TEXT[TEXT.index("// The built-ins, the worktree strategy and the off-map notice.") :]
         self.assertNotRegex(judges, r"\binfo\.directory\b")
         self.assertNotRegex(judges, r"\binfo\.time_archived\b")
-        self.assertIn("const archived = sessionArchivedIn(info);", judges)
-        self.assertIn('directory = !archived ? sessionDirectoryIn(info) : "";', judges)
+        self.assertIn("const read = (value: unknown): string => sessionDirectoryIn(value);", judges)
+        self.assertEqual(judges.count("sessionDirectoryIn("), 2)
+        self.assertIn("directory = await sessionDirectoryOf(context, sid);", judges)
 
     def test_no_host_path_is_baked_in(self):
         self.assertNotRegex(TEXT, r"[/']home/jay")
@@ -408,46 +409,98 @@ class WorktreeStrategy(unittest.TestCase):
 
 
 class OffMapNotice(unittest.TestCase):
-    def test_one_keyed_entry_is_put_for_a_session_in_the_code_tree(self):
-        self.assertIn('const OFF_MAP_NOTICE_KEY = "fleet-lane-map";', TEXT)
-        self.assertIn("notice.put({ sessionID: sid, key: OFF_MAP_NOTICE_KEY, value: offMapNotice(directory) });", TEXT)
-        self.assertEqual(TEXT.count("notice.put("), 1)
-        self.assertIn("if (inCodeTree(directory)) {", TEXT)
-        self.assertIn("if (this.marked.has(sid)) return;", TEXT)
+    def notice_callback(self) -> str:
+        return render_slice("async function contextNotice", "// Register the context hook for this copy")
 
-    def test_the_entry_is_removed_once_the_session_leaves_the_code_tree(self):
-        body = render_slice("class OffMapNotifier", "function recheckOffMapNotice")
-        self.assertIn("} else if (!this.cleared.has(sid)) {", body)
-        self.assertIn("await notice.remove({ sessionID: sid, key: OFF_MAP_NOTICE_KEY });", body)
-        self.assertIn("recheckOffMapNotice(sid);", hook_body())
-        self.assertIn("for (const delay of [1000, 3000, 6000]) {", body)
+    def notice_registration(self) -> str:
+        return render_slice("function startOffMapNotice", "// The V2 registration.")
 
-    def test_the_entries_api_is_feature_detected(self):
-        body = render_slice("function startLaneMove", "// ---------------------------------------------------------------------------\n// The built-ins, the worktree strategy")
-        self.assertIn('typeof put === "function" && typeof remove === "function" ? { put, remove } : undefined;', body)
-        self.assertIn("const able = this.handles.filter((handle) => handle.notice !== undefined);", TEXT)
-        self.assertIn("if (able.length === 0) return;", TEXT)
+    def test_one_system_text_is_pushed_for_a_session_in_the_code_tree(self):
+        callback = self.notice_callback()
+        self.assertIn('event.system.push({ type: "text", text: offMapNotice(directory) });', callback)
+        self.assertEqual(callback.count("event.system.push("), 1)
+        self.assertEqual(TEXT.count("event.system.push("), 1)
+        self.assertIn("if (!inCodeTree(directory)) {", callback)
+        self.assertIn("if (state.told.get(sid) === directory) return;", callback)
 
-    def test_the_same_three_events_feed_the_notifier(self):
-        body = render_slice("function startLaneMove", "// ---------------------------------------------------------------------------\n// The built-ins, the worktree strategy")
-        self.assertIn("void noticer.consider(sid);", body)
-        self.assertIn("engine.noticer = new OffMapNotifier(engine.handles);", body)
-        self.assertIn("if (!sid || this.inflight.has(sid)) return;", TEXT)
+    def test_it_is_pushed_once_per_session_and_again_after_the_directory_changes(self):
+        # The mark is the directory the session was told about:  the same directory again
+        # says nothing, another one in the Code tree is told again, and leaving the Code
+        # tree clears the mark so a return is told afresh.
+        callback = self.notice_callback()
+        self.assertIn("state.told.delete(sid);", callback)
+        self.assertIn("state.told.set(sid, directory);", callback)
+        state = render_slice("type NoticeState", "function inCodeTree")
+        self.assertIn("told: Map<string, string>; // the Code-tree directory each session was last told about", state)
+        self.assertIn("readFor: WeakMap<object, string>;", state)
+        self.assertIn("forgetOldestIn(state.told);", callback)
+        self.assertLess(callback.index("state.told.delete(sid);"), callback.index("state.told.set(sid, directory);"))
+
+    def test_the_hook_is_the_context_event_and_is_registered_by_every_copy(self):
+        registration = self.notice_registration()
+        self.assertIn('if (typeof session?.hook !== "function") {', registration)
+        self.assertIn('session.hook("context", (event: unknown) => contextNotice(ctx, event as AnyRecord))', registration)
+        self.assertIn("{ supported: false, reason: \"this OpenCode build exposes no session.hook for the context event\" }", registration)
+        # The marks are the process's, not a copy's, or every copy would push its own notice.
+        self.assertIn('Symbol.for("fleet-lane-guard.off-map-notice.state")', TEXT)
+        self.assertIn("const slots = sharedSlots();", render_slice("function noticeState", "// A Map kept to the mover"))
+        setup = TEXT[TEXT.index("export default Plugin.define(") :]
+        self.assertEqual(setup.count("void startOffMapNotice(context);"), 1)
+
+    def test_a_registration_that_fails_is_logged_and_never_thrown(self):
+        registration = self.notice_registration()
+        self.assertLess(registration.index("try {"), registration.index('session.hook("context"'))
+        self.assertIn("} catch (error) {", registration)
+        self.assertRegex(registration, r"Promise\.resolve\(registered\)\.then\(\s*registeredOnce,")
+        self.assertEqual(registration.count("throw "), 0)
+
+    def test_nothing_in_the_callback_can_break_the_model_call(self):
+        # OpenCode runs the context hooks one after another and does not catch what one
+        # throws, so the callback reads the event only where it is sure of it, and every
+        # fault ends in the seat's log.
+        callback = self.notice_callback()
+        self.assertIn('sid = typeof event?.sessionID === "string" ? event.sessionID : "";', callback)
+        self.assertIn('if (!sid || !Array.isArray(event.system)) return;', callback)
+        self.assertEqual(sorted(set(re.findall(r"event\.([A-Za-z]+)", callback))), ["sessionID", "system"])
+        self.assertLess(callback.index("try {"), callback.index("state.readFor.get(event)"))
+        self.assertIn("} catch (error) {", callback)
+        self.assertEqual(callback.count("} catch (error) {"), 1)
+        self.assertIn('laneMoveLog("notice", { session: sid, error:', callback)
+        self.assertEqual(callback.count("throw "), 0)
+
+    def test_one_directory_read_per_model_call(self):
+        callback = self.notice_callback()
+        self.assertIn("let directory = state.readFor.get(event);", callback)
+        self.assertIn("directory = await sessionDirectoryOf(context, sid);", callback)
+        self.assertIn("state.readFor.set(event, directory);", callback)
 
     def test_the_notice_says_what_the_directory_is_and_gives_the_lane_command(self):
-        body = render_slice("function offMapNotice", "class OffMapNotifier")
+        body = render_slice("function offMapNotice", "async function contextNotice")
         self.assertIn("is an integration tree: it mirrors origin's main and is never edited", body)
         self.assertIn("is the Code root, which holds the integration trees", body)
         self.assertIn('". Reads there are fine; to change anything, run `~/apps/lane new "', body)
         self.assertIn('(repo ?? "<app>")', body)
         self.assertIn("and do the work in the lane it ", body)
 
-    def test_every_failure_of_the_notice_is_logged_and_swallowed(self):
-        body = render_slice("class OffMapNotifier", "function recheckOffMapNotice")
-        self.assertIn("} catch (error) {", body)
-        self.assertIn('laneMoveLog("notice", { session: sid, error:', body)
-        self.assertIn("} finally {", body)
-        self.assertIn("this.inflight.delete(sid);", body)
+    def test_the_entries_api_is_no_longer_a_second_path(self):
+        for leftover in ("instructions", "LaneNoticeHandle", "OffMapNotifier", "noticer", "recheckOffMapNotice", "fleet-lane-map"):
+            self.assertNotIn(leftover, TEXT)
+        self.assertNotIn("recheckOffMapNotice(sid);", hook_body())
+
+    def test_the_mover_s_field_reads_are_left_unfixed_on_purpose(self):
+        body = render_slice("async consider(", "// Join the one engine")
+        # Two comment lines, and the second one is indented in the file.
+        self.assertIn(
+            "// Left unfixed on purpose: v2.1.1 answers session.get with location.directory and time.archived, so these",
+            body,
+        )
+        self.assertIn(
+            "// top-level reads are always empty and the mover never moves; the `fleet-lane` worktree strategy replaces it (AFC-1020).",
+            body,
+        )
+        # The reads themselves are exactly as they were.
+        self.assertIn('const directory = typeof info.directory === "string" ? info.directory : "";', body)
+        self.assertIn("const archived = info.time_archived;", body)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -499,9 +552,9 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 // argv: the work tree, the mode (env: FLEET_CODE_ROOT names the Code root; home: only ~/Code
-// does), the SDK (worktree: it exports Worktree; plain: it does not), and the notice (yes: the
-// context carries the instruction entries; no: it does not).
-const [work, mode, sdk, noticeApi] = process.argv.slice(2);
+// does), the SDK (worktree: it exports Worktree; plain: it does not), and the context hook
+// (hook: session.hook is there; no-hook: it is not).
+const [work, mode, sdk, contextHook] = process.argv.slice(2);
 const code = work + "/code";
 const lanes = work + "/lanes";
 const home = work + "/home";
@@ -510,7 +563,7 @@ const stable = work + "/stable";
 const pluginDir = stable + "/opencode-plugin";
 const CODE_TREE = code + "/Clutch";
 const hasWorktree = sdk === "worktree";
-const hasNotice = noticeApi === "yes";
+const hasHook = contextHook === "hook";
 
 const checks = [];
 const fail = (name, detail) => checks.push("FAIL " + name + (detail ? ": " + detail : ""));
@@ -635,8 +688,7 @@ rules(DEFAULT_RULES);
 
 // ---- the fake OpenCode:  sessions, a push-able event stream, and the plugin's copies ----
 // session.get answers in the shape of the live V2 build (Session.Info):  the directory under
-// `location` and the archive time under `time`.  One session is answered in the older, flat
-// shape and one is archived, to see each read as it should be.
+// `location`.  One session is answered in the older, flat shape, and one cannot be read at all.
 const at = (directory) => ({ location: { directory }, title: "", slug: "quiet" });
 const sessions = {
   ses_root00000000001: at(code),
@@ -647,8 +699,9 @@ const sessions = {
   ses_home00000000006: at(home),
   ses_temp00000000007: at("/tmp/quiet-elsewhere"),
   ses_flat00000000008: { directory: CODE_TREE + "/flat", title: "", slug: "quiet-flat" },
-  ses_gone00000000009: { location: { directory: CODE_TREE }, title: "", time: { archived: 1790000000000 } },
+  ses_boom00000000009: at(CODE_TREE + "/unreadable"),
 };
+const unreadable = new Set();
 const subscribers = [];
 const push = (event) => {
   for (const subscriber of subscribers) {
@@ -672,14 +725,14 @@ const subscribe = () => {
   })();
 };
 const registrations = [];
+const sessionHooks = {};
 const strategies = [];
-const puts = [];
-const removes = [];
 const moved = [];
 
 function context(withStrategy) {
   const session = {
     get: async ({ sessionID }) => {
+      if (unreadable.has(sessionID)) throw new Error("session " + sessionID + " could not be read");
       const found = sessions[sessionID];
       return found ? { ...found } : null;
     },
@@ -688,18 +741,13 @@ function context(withStrategy) {
       return args;
     },
   };
-  if (hasNotice) {
-    session.instructions = {
-      entry: {
-        put: async (input) => {
-          puts.push(input);
-          return {};
-        },
-        remove: async (input) => {
-          removes.push(input);
-          return {};
-        },
-      },
+  // The v2 context:  session.hook(name, callback) registers for one kind of event, and
+  // OpenCode later calls every registered callback for an event, in order, on one object.
+  if (hasHook) {
+    session.hook = async (name, callback) => {
+      sessionHooks[name] = sessionHooks[name] || [];
+      sessionHooks[name].push(callback);
+      return {};
     };
   }
   return {
@@ -1132,62 +1180,103 @@ if (strategy) {
   else fail("a confirmed forced removal takes the lane with changes away", "it is still there");
 }
 
-// ---- 8. the off-map notice --------------------------------------------------------------
-for (const sid of Object.keys(sessions)) {
-  push({ type: "session.created", data: { sessionID: sid } });
-}
-push({ type: "session.inbox.enqueued", data: { sessionID: TREE } });
-push({ type: "session.renamed", data: { sessionID: TREE } });
-await sleep(500);
+// ---- 8. the off-map notice, through the context hook ------------------------------------
+// OpenCode calls every callback registered for the `context` event, one after another, on
+// one event object, and sends that object's system parts to the model.
+const contextHooks = sessionHooks.context || [];
+// One model call for a session:  what the hooks added to the system parts it sends.
+const modelCall = async (sessionID, event = {}) => {
+  const call = {
+    sessionID,
+    model: {},
+    system: [{ type: "text", text: "the system prompt" }],
+    messages: [],
+    options: {},
+    agent: "build",
+    tools: {},
+    ...event,
+  };
+  for (const callback of contextHooks) await callback(call);
+  return Array.isArray(call.system) ? call.system.slice(1) : [];
+};
+const told = (parts) => parts.filter((part) => part.type === "text" && part.text.includes("~/apps/lane new"));
 
-if (hasNotice) {
-  const putFor = (sid) => puts.filter((entry) => entry.sessionID === sid);
-  const gone = "ses_gone00000000009";
-  const offMap = ["ses_root00000000001", "ses_tree00000000002", "ses_inside000000003", "ses_flat00000000008"];
-  const onMap = ["ses_lanes0000000004", "ses_lane00000000005", "ses_home00000000006", "ses_temp00000000007"];
-  if (puts.length === offMap.length && offMap.every((sid) => putFor(sid).length === 1) && onMap.every((sid) => putFor(sid).length === 0)) {
-    ok("a session in the Code tree gets exactly one entry, however many events");
+if (hasHook) {
+  if (contextHooks.length === 2) ok("each copy registers the context hook");
+  else fail("each copy registers the context hook", "hooks: " + contextHooks.length);
+
+  let added = await modelCall(TREE);
+  if (told(added).length === 1) ok("a session in the Code tree is told once per model call, by one copy only");
+  else fail("a session in the Code tree is told once per model call, by one copy only", JSON.stringify(added));
+  const notice = told(added)[0];
+  if (
+    notice &&
+    notice.text.includes(CODE_TREE) &&
+    notice.text.includes("is an integration tree") &&
+    notice.text.includes("`~/apps/lane new Clutch <slug>`") &&
+    notice.text.includes("Reads there are fine")
+  ) {
+    ok("the notice says what the directory is, that reads are fine, and the lane command");
   } else {
-    fail("a session in the Code tree gets exactly one entry, however many events", JSON.stringify(puts.map((p) => p.sessionID)));
+    fail("the notice says what the directory is, that reads are fine, and the lane command", JSON.stringify(notice));
   }
-  const entry = putFor(TREE)[0];
-  if (entry && entry.key === "fleet-lane-map" && entry.value.includes(CODE_TREE) && entry.value.includes("is an integration tree") && entry.value.includes("`~/apps/lane new Clutch <slug>`")) {
-    ok("the entry names the directory and the lane command for its repo");
-  } else {
-    fail("the entry names the directory and the lane command for its repo", JSON.stringify(entry));
-  }
-  const atRoot = putFor("ses_root00000000001")[0];
-  if (atRoot && atRoot.value.includes("is the Code root") && atRoot.value.includes("`~/apps/lane new <app> <slug>`")) {
+  added = await modelCall(TREE);
+  if (told(added).length === 0) ok("and not again while the session stays where it is");
+  else fail("and not again while the session stays where it is", JSON.stringify(added));
+
+  added = await modelCall("ses_root00000000001");
+  if (told(added).length === 1 && told(added)[0].text.includes("is the Code root") && told(added)[0].text.includes("`~/apps/lane new <app> <slug>`")) {
     ok("a session at the Code root itself is told the generic command");
   } else {
-    fail("a session at the Code root itself is told the generic command", JSON.stringify(atRoot));
+    fail("a session at the Code root itself is told the generic command", JSON.stringify(added));
   }
-  const inside = putFor("ses_inside000000003")[0];
-  if (inside && inside.value.includes(CODE_TREE + "/packages/web") && inside.value.includes("`~/apps/lane new Clutch <slug>`")) {
+  added = await modelCall("ses_inside000000003");
+  if (told(added).length === 1 && told(added)[0].text.includes(CODE_TREE + "/packages/web") && told(added)[0].text.includes("`~/apps/lane new Clutch <slug>`")) {
     ok("a session inside an integration tree is told its repo");
   } else {
-    fail("a session inside an integration tree is told its repo", JSON.stringify(inside));
+    fail("a session inside an integration tree is told its repo", JSON.stringify(added));
   }
-  if (putFor("ses_flat00000000008").length === 1) ok("a session answered in the older flat shape is told too");
-  else fail("a session answered in the older flat shape is told too", JSON.stringify(puts.map((p) => p.sessionID)));
-  if (!puts.some((entry) => entry.sessionID === gone) && !removes.some((entry) => entry.sessionID === gone)) {
-    ok("an archived session is left alone");
-  } else {
-    fail("an archived session is left alone", JSON.stringify({ puts, removes }));
+  added = await modelCall("ses_flat00000000008");
+  if (told(added).length === 1) ok("a session answered in the older flat shape is told too");
+  else fail("a session answered in the older flat shape is told too", JSON.stringify(added));
+
+  let quiet = 0;
+  for (const sid of ["ses_lanes0000000004", "ses_lane00000000005", "ses_home00000000006", "ses_temp00000000007"]) {
+    quiet += told(await modelCall(sid)).length;
   }
-  if (removes.every((entry) => entry.key === "fleet-lane-map") && onMap.every((sid) => removes.some((entry) => entry.sessionID === sid))) {
-    ok("a session off the Code tree is cleared once and never marked");
+  if (quiet === 0) ok("the lanes root, a lane, the home folder and temp are told nothing");
+  else fail("the lanes root, a lane, the home folder and temp are told nothing", String(quiet));
+
+  added = await modelCall(undefined);
+  if (told(added).length === 0) ok("an event with no session is skipped, and quietly");
+  else fail("an event with no session is skipped, and quietly", JSON.stringify(added));
+  added = await modelCall("ses_inside000000003", { system: undefined });
+  if (told(added).length === 0) ok("an event with no system array is skipped, and quietly");
+  else fail("an event with no system array is skipped, and quietly", JSON.stringify(added));
+
+  unreadable.add("ses_boom00000000009");
+  added = await modelCall("ses_boom00000000009");
+  if (told(added).length === 0) ok("a session that cannot be read is told nothing, and the model call is not broken");
+  else fail("a session that cannot be read is told nothing, and the model call is not broken", JSON.stringify(added));
+
+  sessions[TREE].location.directory = CODE_TREE + "/packages/other";
+  added = await modelCall(TREE);
+  if (told(added).length === 1 && told(added)[0].text.includes(CODE_TREE + "/packages/other")) {
+    ok("a session is told again when its directory changes inside the Code tree");
   } else {
-    fail("a session off the Code tree is cleared once and never marked", JSON.stringify(removes.map((r) => r.sessionID)));
+    fail("a session is told again when its directory changes inside the Code tree", JSON.stringify(added));
   }
   sessions[TREE].location.directory = lanes + "/Clutch/opencode-here";
-  push({ type: "session.inbox.enqueued", data: { sessionID: TREE } });
-  await sleep(300);
-  if (removes.filter((entry) => entry.sessionID === TREE).length === 1) ok("the entry is removed once the session leaves the Code tree");
-  else fail("the entry is removed once the session leaves the Code tree", JSON.stringify(removes));
+  added = await modelCall(TREE);
+  if (told(added).length === 0) ok("and nothing once it has left the Code tree");
+  else fail("and nothing once it has left the Code tree", JSON.stringify(added));
+  sessions[TREE].location.directory = CODE_TREE;
+  added = await modelCall(TREE);
+  if (told(added).length === 1) ok("and afresh when it comes back");
+  else fail("and afresh when it comes back", JSON.stringify(added));
 } else {
-  if (puts.length === 0 && removes.length === 0) ok("no entry is put or removed without the entries API");
-  else fail("no entry is put or removed without the entries API", JSON.stringify({ puts, removes }));
+  if (contextHooks.length === 0) ok("the context hook is not registered where session.hook is absent");
+  else fail("the context hook is not registered where session.hook is absent", "hooks: " + contextHooks.length);
 }
 if (moved.length === 0) ok("nothing was moved:  a session only moves when it starts in OpenCode's own worktree root");
 else fail("nothing was moved", JSON.stringify(moved));
@@ -1206,12 +1295,24 @@ if (!logText.includes("example.invalid") && !logText.includes("git@") && !logTex
   ok("the log never comes to hold a remote URL");
 } else {
   fail("the log never comes to hold a remote URL", logText.slice(0, 300));
-}for (const kind of ["worktree-lane", "worktree-detached", "lane-removed", "lane-removed-branch-kept"]) {
+}
+for (const kind of ["worktree-lane", "worktree-detached", "lane-removed", "lane-removed-branch-kept"]) {
   if (logText.includes('"' + kind + '"')) ok("the log has " + kind);
   else fail("the log has " + kind, "");
 }
-if (logText.includes(hasNotice ? '"supported":true' : '"supported":false')) ok("whether the entries API is there is logged once");
-else fail("whether the entries API is there is logged once", logText.slice(0, 300));
+const noticeLines = logText.split("\n").filter((line) => line.includes('"notice-pushed"'));
+if (hasHook) {
+  if (noticeLines.length === 6) ok("each of the six notices is in the seat's log");
+  else fail("each of the six notices is in the seat's log", String(noticeLines.length));
+  if (logText.includes('"supported":true')) ok("a build with the context hook is logged once as supported");
+  else fail("a build with the context hook is logged once as supported", logText.slice(0, 300));
+} else {
+  if (logText.includes('"supported":false') && logText.includes("no session.hook for the context event")) {
+    ok("a build without the context hook is logged once as unsupported");
+  } else {
+    fail("a build without the context hook is logged once as unsupported", logText.slice(0, 300));
+  }
+}
 
 // ---- 10. a context with neither the session API nor the strategy API --------------------
 await definition.setup({
@@ -1327,7 +1428,7 @@ class OpenCodePluginBuiltinsDryRun(unittest.TestCase):
         if shutil.which("git") is None:
             self.skipTest("git is not on PATH")
 
-    def run_dry_run(self, mode: str, sdk: str, notice: str) -> tuple[list[str], subprocess.CompletedProcess]:
+    def run_dry_run(self, mode: str, sdk: str, hook: str) -> tuple[list[str], subprocess.CompletedProcess]:
         """Drive the rendered plugin under Node and return its printed lines and the process."""
         with tempfile.TemporaryDirectory(prefix="plugin-builtins-dryrun-") as work:
             work = Path(os.path.realpath(work))
@@ -1350,7 +1451,7 @@ class OpenCodePluginBuiltinsDryRun(unittest.TestCase):
                 **roots,
             }
             proc = subprocess.run(
-                ["node", str(driver), str(work), mode, sdk, notice],
+                ["node", str(driver), str(work), mode, sdk, hook],
                 capture_output=True,
                 text=True,
                 timeout=180,
@@ -1362,8 +1463,8 @@ class OpenCodePluginBuiltinsDryRun(unittest.TestCase):
             self.skipTest(out[0])
         return out, proc
 
-    def check(self, mode: str, sdk: str, notice: str, expected: int) -> None:
-        out, proc = self.run_dry_run(mode, sdk, notice)
+    def check(self, mode: str, sdk: str, hook: str, expected: int) -> None:
+        out, proc = self.run_dry_run(mode, sdk, hook)
         self.assertNotIn("FAIL", proc.stdout + proc.stderr, proc.stdout[-4000:] + proc.stderr[-1500:])
         self.assertEqual(out[0], "PASS %d checks" % expected, proc.stdout[-4000:] + proc.stderr[-1500:])
         # Every check is one of the dry run's own, each reported once.
@@ -1372,18 +1473,18 @@ class OpenCodePluginBuiltinsDryRun(unittest.TestCase):
 
     def test_a_build_with_every_api_places_worktrees_in_lanes_and_judges_the_builtins(self) -> None:
         self.require_runtime()
-        self.check("env", "worktree", "yes", 90)
+        self.check("env", "worktree", "hook", 97)
 
-    def test_a_build_without_the_worktree_export_or_the_entries_api_keeps_its_guard(self) -> None:
-        # Older builds:  no Worktree to throw (a plain Error is thrown instead) and nowhere to
-        # put the entry (nothing is put, and that is the one check the notice section has), and
-        # every refusal still names the lane command.
+    def test_a_build_without_the_worktree_export_or_the_context_hook_keeps_its_guard(self) -> None:
+        # Older builds:  no Worktree to throw (a plain Error is thrown instead) and no context
+        # hook to tell a session where it is (the hook is not registered, and that is logged),
+        # and every refusal still names the lane command.
         self.require_runtime()
-        self.check("env", "plain", "no", 83)
+        self.check("env", "plain", "no-hook", 83)
 
     def test_the_code_root_is_found_through_the_home_when_the_environment_does_not_name_it(self) -> None:
         self.require_runtime()
-        self.check("home", "worktree", "yes", 90)
+        self.check("home", "worktree", "hook", 97)
 
 
 if __name__ == "__main__":

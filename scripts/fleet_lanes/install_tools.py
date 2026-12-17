@@ -1665,12 +1665,16 @@ def render_opencode_plugin() -> str:
     repo in the repo's lane (made or reused through the seat's lane tool, `lane path` deciding without side
     effects whether the repo is one of the fleet's), gives a third-party repo OpenCode's own detached
     worktree, lists the repo's lanes, and removes only a lane that carries this seat's name, with git and
-    never rm -rf.  A session whose directory is in the Code tree gets one instruction entry that says so
-    and names the lane command, removed once the session leaves the Code tree.  A command still goes to
-    the guard first:  under the tool's real name when that name says shell, and under `Bash` for any
-    other tool, because the guard skips a name that carries no shell hint.  Every newer API is
-    feature-detected:  a build without the strategy API, the Worktree export or the instruction
-    entries keeps its guard and its mover and refuses worktree_create with the lane command instead.
+    never rm -rf.  Before each model call OpenCode asks the plugins' `context` hooks, and the event carries
+    the system parts that call will send:  the plugin reads the session's directory there (the live build
+    keeps it under `location`) and, for a session in the Code tree, pushes one short text part saying
+    what the directory is and naming the lane command — once per session, again after its directory
+    changes, never for the lanes root, a lane or anywhere else, and never at the cost of a model call
+    (the callback does not throw).  A command still goes to the guard first:  under the tool's real
+    name when that name says shell, and under `Bash` for any other tool, because the guard skips a name
+    that carries no shell hint.  Every newer API is feature-detected:  a build without the strategy API,
+    the Worktree export or the context hook keeps its guard and its mover, refuses worktree_create with
+    the lane command, and logs once what it lacks.
     All of it derives paths from the plugin's own file and the home directory, so the text holds no home
     path and no credential, and this function takes no home to embed: the same text is right in every
     stable dir."""
@@ -1953,9 +1957,6 @@ const LANE_MOVE_SLOT = Symbol.for("fleet-lane-guard.lane-move");
 type LaneMoveHandle = {
   get: (sid: string) => Promise<AnyRecord>;
   move: (sid: string, directory: string) => Promise<unknown>;
-  // Present only on a copy whose build exposes the session instruction entries;
-  // the off-map notice is put and removed through it.
-  readonly notice?: LaneNoticeHandle;
 };
 type LaneMoveEngine = { handles: LaneMoveHandle[] };
 
@@ -2425,6 +2426,8 @@ class LaneMover {
 
   async consider(sid: string, fallback: boolean, state: MoveState): Promise<"moved" | "deferred" | "done"> {
     const info = (await anyHandle(this.handles, (h) => h.get(sid))) as AnyRecord;
+    // Left unfixed on purpose: v2.1.1 answers session.get with location.directory and time.archived, so these
+    // top-level reads are always empty and the mover never moves; the `fleet-lane` worktree strategy replaces it (AFC-1020).
     const directory = typeof info.directory === "string" ? info.directory : "";
     if (!inInternalWorktree(directory)) return "done";
     const archived = info.time_archived;
@@ -2491,32 +2494,14 @@ function startLaneMove(ctx: AnyRecord): void {
       return;
     }
     const shared = globalThis as AnyRecord;
-    // The instruction entries are a later API:  a copy whose build has them carries a notice
-    // handle and the off-map notice works through it, and a copy without one carries none.
-    const session = ctx.session as AnyRecord | undefined;
-    const instructions = session?.instructions as AnyRecord | undefined;
-    const entries = instructions?.entry as AnyRecord | undefined;
-    const put = entries?.put as LaneNoticeHandle["put"] | undefined;
-    const remove = entries?.remove as LaneNoticeHandle["remove"] | undefined;
-    const notice: LaneNoticeHandle | undefined =
-      typeof put === "function" && typeof remove === "function" ? { put, remove } : undefined;
     let engine = shared[LANE_MOVE_SLOT] as
-      | (LaneMoveEngine & { mover?: LaneMover; noticer?: OffMapNotifier; lookups?: Map<string, Promise<string>> })
+      | (LaneMoveEngine & { mover?: LaneMover; lookups?: Map<string, Promise<string>> })
       | undefined;
     if (engine === undefined) {
       engine = { handles: [] };
       engine.mover = new LaneMover(engine.handles);
-      engine.noticer = new OffMapNotifier(engine.handles);
       shared[LANE_MOVE_SLOT] = engine;
       laneMoveLog("engine", { started: true });
-    }
-    if (!outcomeLogged(NOTICE_SLOT, notice === undefined ? "unsupported" : "supported")) {
-      laneMoveLog(
-        "notice",
-        notice === undefined
-          ? { supported: false, reason: "this OpenCode build exposes no session.instructions.entry.put/remove" }
-          : { supported: true },
-      );
     }
     const handle: LaneMoveHandle = {
       get: async (sid) => {
@@ -2529,7 +2514,6 @@ function startLaneMove(ctx: AnyRecord): void {
         return info;
       },
       move: (sid, directory) => ctx.session.move({ sessionID: sid, directory }),
-      notice,
     };
     engine.handles.push(handle);
     const stop = new AbortController();
@@ -2537,7 +2521,6 @@ function startLaneMove(ctx: AnyRecord): void {
       for (let attempt = 0; attempt < 5; attempt++) {
         try {
           const mover = engine!.mover as LaneMover;
-          const noticer = engine!.noticer as OffMapNotifier;
           for await (const event of ctx.event.subscribe({ signal: stop.signal }) as AsyncIterable<AnyRecord>) {
             try {
               const type = typeof event?.type === "string" ? event.type : "";
@@ -2551,16 +2534,6 @@ function startLaneMove(ctx: AnyRecord): void {
               if (type === "session.created") mover.nudge(sid, LANE_MOVE_SETTLE_MS, LANE_MOVE_PRIORITY_SETTLE);
               else if (type === "session.inbox.enqueued" || type === "session.renamed") {
                 mover.nudge(sid, 200, LANE_MOVE_PRIORITY_PROMPT);
-              }
-              // The same three events are when a session's directory is worth a
-              // look for the off-map notice:  one consideration at a time, and
-              // nothing at all on a copy without the entries API.
-              if (
-                type === "session.created" ||
-                type === "session.inbox.enqueued" ||
-                type === "session.renamed"
-              ) {
-                void noticer.consider(sid);
               }
             } catch {
               // one bad event is not a broken stream
@@ -2776,22 +2749,15 @@ function sharedSlots(): Record<symbol, unknown> {
 }
 
 // Where a session's info keeps what the built-in judges read.  The live V2 build answers
-// session.get with Session.Info, which holds the directory under `location` and the archive
-// time under `time` (and nothing of either at the top level, where an older answer kept them);
-// a flattened answer is read too, so neither shape misplaces a session.
+// session.get with Session.Info, which holds the directory under `location` (and nothing
+// of it at the top level, where an older answer kept it);  a flattened answer is read too,
+// so neither shape misplaces a session.
 function sessionDirectoryIn(info: unknown): string {
   const record = info as AnyRecord | null | undefined;
   if (!record) return "";
   const location = record.location as AnyRecord | undefined;
   if (typeof location?.directory === "string") return location.directory;
   return typeof record.directory === "string" ? record.directory : "";
-}
-
-function sessionArchivedIn(info: unknown): boolean {
-  const record = info as AnyRecord | null | undefined;
-  const time = record?.time as AnyRecord | undefined;
-  const archived = typeof time?.archived === "number" ? time.archived : record?.time_archived;
-  return typeof archived === "number" && archived > 0;
 }
 
 // The directory of one session:  this copy's own answer first, then every copy's
@@ -3294,18 +3260,50 @@ async function registerWorktreeStrategy(context: AnyRecord): Promise<boolean> {
 // The off-map notice.
 // ---------------------------------------------------------------------------
 
-// The one entry a session off the lane map gets, so the model reads the rule where
-// it works instead of meeting it as a denial.  It is keyed, so putting it again
-// replaces it and there is never more than one.  It is put for a session whose
-// directory is the Code root, an integration tree or inside one;  never for the
-// lanes root (the designed start folder), a lane or anything else;  and removed
-// once the session's directory is no longer under the Code root.
-const OFF_MAP_NOTICE_KEY = "fleet-lane-map";
+// What a session off the lane map is told, once, in the model call itself.  Before every
+// model call OpenCode asks the plugins' `context` hooks, and the event each hook gets
+// carries the system parts that call is about to send, so one short text part is pushed
+// onto them:  what the session's directory is, that reads there are fine, and the lane
+// command to run instead.  It is pushed for a session whose directory is the Code root, an
+// integration tree or inside one — once per session for as long as it stays in the same
+// directory, again when its directory changes while still in the Code tree, and afresh
+// when it comes back after leaving — and never for the lanes root (the designed start
+// folder), a lane or anything else.
+//
+// Two facts about the hook shape what follows.  Every copy of the plugin registers it,
+// because a copy reads the sessions it serves, so the marks live in one place per process
+// and exactly one copy pushes.  And OpenCode runs the hooks one after another on the same
+// event and does not catch what one throws:  a fault here would fail the model call, so
+// the callback never throws — an event without a session or without a system array, a
+// session that cannot be read, or any fault pushes nothing and is logged.
+const NOTICE_STATE_SLOT = Symbol.for("fleet-lane-guard.off-map-notice.state");
 
-type LaneNoticeHandle = {
-  put: (input: { sessionID: string; key: string; value: string }) => Promise<unknown>;
-  remove: (input: { sessionID: string; key: string }) => Promise<unknown>;
+type NoticeState = {
+  told: Map<string, string>; // the Code-tree directory each session was last told about
+  // The directory read for one model call's event:  every copy's hook gets that same
+  // event object, so the first copy's read answers the rest, and the next call, which is
+  // a new event, reads again.  Weak, so a finished call's event takes nothing with it.
+  readFor: WeakMap<object, string>;
 };
+
+function noticeState(): NoticeState {
+  const slots = sharedSlots();
+  let state = slots[NOTICE_STATE_SLOT] as NoticeState | undefined;
+  if (state === undefined) {
+    state = { told: new Map(), readFor: new WeakMap() };
+    slots[NOTICE_STATE_SLOT] = state;
+  }
+  return state;
+}
+
+// A Map kept to the mover's session ceiling, the oldest entry the first to go.
+function forgetOldestIn<K>(map: Map<K, unknown>): void {
+  while (map.size > LANE_MOVE_SESSIONS) {
+    const oldest = map.keys().next().value as K | undefined;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
 
 function inCodeTree(directory: string): boolean {
   const roots = codeRoots();
@@ -3343,95 +3341,71 @@ function offMapNotice(directory: string): string {
   );
 }
 
-class OffMapNotifier {
-  readonly handles: LaneMoveHandle[];
-  readonly marked = new Set<string>(); // sessions this process put the entry for
-  readonly cleared = new Set<string>(); // sessions found off the Code tree, settled once
-  readonly inflight = new Set<string>();
-
-  constructor(handles: LaneMoveHandle[]) {
-    this.handles = handles;
-  }
-
-  forgetOldest(): void {
-    for (const sid of this.marked) {
-      if (this.marked.size <= LANE_MOVE_SESSIONS) break;
-      this.marked.delete(sid);
+// The `context` hook's callback:  read where the session is and, when that is off the lane
+// map and the session has not been told about it, push the notice onto the event's system
+// parts.  Never throws:  OpenCode does not catch what a hook throws, and the model call
+// would fail.
+async function contextNotice(context: AnyRecord, event: AnyRecord): Promise<void> {
+  let sid = "";
+  try {
+    sid = typeof event?.sessionID === "string" ? event.sessionID : "";
+    // No session to read, or no system array to push onto (an event of another shape):
+    // there is nothing this can say.
+    if (!sid || !Array.isArray(event.system)) return;
+    const state = noticeState();
+    let directory = state.readFor.get(event);
+    if (directory === undefined) {
+      directory = await sessionDirectoryOf(context, sid);
+      state.readFor.set(event, directory);
     }
-    for (const sid of this.cleared) {
-      if (this.cleared.size <= LANE_MOVE_SESSIONS) break;
-      this.cleared.delete(sid);
+    if (!inCodeTree(directory)) {
+      // Not in the Code tree:  nothing to say now, and the mark goes, so a session
+      // that comes back is told afresh.
+      state.told.delete(sid);
+      return;
     }
-  }
-
-  // Look one session up on the first copy that serves it, and put or remove the
-  // entry as its directory asks.  One consideration at a time per session.
-  async consider(sid: string): Promise<void> {
-    if (!sid || this.inflight.has(sid)) return;
-    const able = this.handles.filter((handle) => handle.notice !== undefined);
-    if (able.length === 0) return;
-    this.inflight.add(sid);
-    try {
-      for (const handle of able) {
-        const notice = handle.notice as LaneNoticeHandle;
-        let directory = "";
-        try {
-          const info = (await handle.get(sid)) as AnyRecord;
-          const archived = sessionArchivedIn(info);
-          directory = !archived ? sessionDirectoryIn(info) : "";
-        } catch {
-          continue; // this copy does not serve the session
-        }
-        if (!directory) return;
-        if (inCodeTree(directory)) {
-          this.cleared.delete(sid);
-          if (this.marked.has(sid)) return;
-          try {
-            await notice.put({ sessionID: sid, key: OFF_MAP_NOTICE_KEY, value: offMapNotice(directory) });
-            this.marked.add(sid);
-            laneMoveLog("notice-put", { session: sid, directory });
-          } catch (error) {
-            // an entry that cannot be put is not retried on every event
-            this.cleared.add(sid);
-            laneMoveLog("notice-put", { session: sid, directory, error: error instanceof Error ? error.message : String(error) });
-          }
-        } else if (!this.cleared.has(sid)) {
-          // Once per session per process, marked or not:  an entry an earlier
-          // process left is removed too, and a session never marked costs one call.
-          this.marked.delete(sid);
-          this.cleared.add(sid);
-          try {
-            await notice.remove({ sessionID: sid, key: OFF_MAP_NOTICE_KEY });
-            laneMoveLog("notice-cleared", { session: sid, directory });
-          } catch (error) {
-            laneMoveLog("notice-cleared", { session: sid, directory, error: error instanceof Error ? error.message : String(error) });
-          }
-        }
-        this.forgetOldest();
-        return;
-      }
-    } catch (error) {
-      laneMoveLog("notice", { session: sid, error: error instanceof Error ? error.message : String(error) });
-    } finally {
-      this.inflight.delete(sid);
-    }
-  }
-
-  // After a session_move the hook allowed, look again a few times:  the current
-  // session moves at its next safe boundary, not at once.
-  recheck(sid: string): void {
-    for (const delay of [1000, 3000, 6000]) {
-      setTimeout(() => {
-        void this.consider(sid);
-      }, delay);
-    }
+    if (state.told.get(sid) === directory) return;
+    event.system.push({ type: "text", text: offMapNotice(directory) });
+    state.told.set(sid, directory);
+    forgetOldestIn(state.told);
+    laneMoveLog("notice-pushed", { session: sid, directory });
+  } catch (error) {
+    // Push nothing:  a callback that throws would fail the model call;  this one logs.
+    laneMoveLog("notice", { session: sid, error: error instanceof Error ? error.message : String(error) });
   }
 }
 
-function recheckOffMapNotice(sid: string): void {
-  if (!sid) return;
-  const engine = sharedSlots()[LANE_MOVE_SLOT] as (LaneMoveEngine & { noticer?: OffMapNotifier }) | undefined;
-  engine?.noticer?.recheck(sid);
+// Register the context hook for this copy, so a session off the lane map is told where it
+// is before its next model call.  The hook is a later API than the guard:  a build without
+// it gets the notice's "supported: false" line once per process and nothing else, and a
+// registration that fails is logged the same way, never thrown.
+function startOffMapNotice(ctx: AnyRecord): void {
+  const session = ctx.session as AnyRecord | undefined;
+  const failed = (detail: Record<string, unknown>) => {
+    if (!outcomeLogged(NOTICE_SLOT, "failed")) laneMoveLog("notice", { supported: false, ...detail });
+  };
+  try {
+    if (typeof session?.hook !== "function") {
+      if (!outcomeLogged(NOTICE_SLOT, "unsupported")) {
+        laneMoveLog("notice", { supported: false, reason: "this OpenCode build exposes no session.hook for the context event" });
+      }
+      return;
+    }
+    const registered = session.hook("context", (event: unknown) => contextNotice(ctx, event as AnyRecord)) as unknown;
+    const registeredOnce = () => {
+      if (!outcomeLogged(NOTICE_SLOT, "registered")) laneMoveLog("notice", { supported: true });
+    };
+    if (registered !== null && typeof registered === "object" && typeof (registered as AnyRecord).then === "function") {
+      Promise.resolve(registered).then(
+        registeredOnce,
+        (error: unknown) => failed({ error: error instanceof Error ? error.message : String(error) }),
+      );
+    } else {
+      registeredOnce();
+    }
+  } catch (error) {
+    failed({ error: error instanceof Error ? error.message : String(error) });
+  }
 }
 
 // The V2 registration.  V2 has no permission.ask plugin hook: tool execute.before is the
@@ -3453,6 +3427,9 @@ export default Plugin.define({
     // The lane mover is independent of the guard:  a build without the session API, or a
     // mover that cannot start, must not stop the guard from registering.
     void startLaneMove(context);
+    // The off-map notice is its own hook (the `context` event before each model call), and
+    // is just as independent:  a build without the hook logs that once and carries on.
+    void startOffMapNotice(context);
     // The worktree strategy is in place before the hook answers anything, so a worktree_create
     // the hook allows finds it registered.  A build without the API, or a registration that
     // fails, is logged and leaves the hook refusing worktree_create with the lane command.
@@ -3506,7 +3483,6 @@ export default Plugin.define({
           laneMoveLog("session-move", { session: sid, error: error instanceof Error ? error.message : String(error) });
         }
         if (refusal) throw new Error(refusal);
-        recheckOffMapNotice(sid);
       }
       // worktree_remove is the strategy's to remove (it refuses what is not this seat's lane),
       // and every other tool without a command is not this plugin's to judge.
