@@ -986,6 +986,173 @@ class RepairNominations(Base):
         self.assertNotIn(whole, picked)
 
 
+class IdleChat(Base):
+    """The reconcile pass on ZCode (owner ruling AFC-1018, December 17, 2026:  an idle chat is not gone,  and a chat
+    never loses its letter).  ZCode fires its hooks at a start,  a prompt and a turn end only,  so a chat inside one
+    long turn looks quiet for hours.  Its quiet time alone never settles its note:  the pass asks the assigner,  and a
+    chat the assigner still holds is left exactly as it is,  note and title.  Only the assigner's positive word that
+    the chat's own pair and generation are no longer live settles a note,  and then the title keeps the letter it
+    carries."""
+
+    def note(self, sid: str) -> dict:
+        with open(os.path.join(self.state, "ZC", "letters", sid + ".json")) as fh:
+            return json.load(fh)
+
+    def title(self, sid: str) -> str:
+        return dict((r[0], r[1]) for r in self.rows())[sid]
+
+    def start(self, sid: str) -> None:
+        """The chat's own start, so the assigner holds it, then two hours without a hook event (a chat inside one
+        long turn, or one simply left idle)."""
+        self.add_session(sid)
+        code, out = self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"})
+        self.assertEqual(code, 0, out)
+        path = os.path.join(self.state, "ZC", "letters", sid + ".json")
+        with open(path) as fh:
+            note = json.load(fh)
+        note["updated_at"] = time.time() - 7200
+        with open(path, "w") as fh:
+            json.dump(note, fh)
+
+    def reconcile(self) -> dict:
+        return PL.reconcile_letters(Z.SPEC, self.env(), Z.SEAT, "mac", now=time.time(), force=True)
+
+    def test_a_chat_inside_one_long_turn_keeps_its_letter_while_the_assigner_holds_it(self) -> None:
+        busy, idle = sess(130), sess(131)
+        for sid in (busy, idle):
+            self.start(sid)
+        sids = (busy, idle)
+        notes = {sid: self.note(sid) for sid in sids}
+        titles = {sid: self.title(sid) for sid in sids}
+        self.assertNotEqual(notes[busy]["label"], "")  # the chats hold letters and show them
+
+        done = self.reconcile()
+        self.assertEqual((done["retired"], done["asked"]), ([], 2))  # both asked about, neither settled
+        for sid in sids:
+            self.assertEqual(self.note(sid), notes[sid])  # the note is left exactly as it was, and open
+            self.assertEqual(self.title(sid), titles[sid])
+            self.assertTrue(PL.lettered(self.note(sid)))
+
+    def test_a_chat_the_assigner_has_released_is_settled_and_keeps_its_title(self) -> None:
+        # The assigner positively says the chat's own letter and generation are not live:  that is a release.  The
+        # note is settled,  and nothing is written to the title,  which keeps the letter it carries.
+        sid = sess(132)
+        self.start(sid)
+        label, shown = self.note(sid)["label"], self.title(sid)
+        real = PL._call_api
+
+        def released(env, op, params, timeout=0, api_call=None):
+            if op == "resolve":
+                return {"label": label, "found": False}
+            return real(env, op, params, timeout=timeout)
+
+        with mock.patch.object(PL, "_call_api", released):
+            done = self.reconcile()
+        self.assertEqual(done["retired"], [sid])
+        note = self.note(sid)
+        self.assertEqual((note["state"], note["label"]), ("closed", ""))
+        self.assertNotIn("title_pending", note)
+        self.assertEqual(self.title(sid), shown)
+
+    def test_an_ambiguous_answer_leaves_the_note_and_the_title_as_they_are(self) -> None:
+        # A pair several chats hold at once is answered `ambiguous`, and ambiguity is not a release (AFC-1018).
+        sid = sess(133)
+        self.start(sid)
+        label, shown = self.note(sid)["label"], self.title(sid)
+        before = self.note(sid)
+        real = PL._call_api
+
+        def ambiguous(env, op, params, timeout=0, api_call=None):
+            if op == "resolve":
+                return {"label": label, "found": False, "ambiguous": True}
+            return real(env, op, params, timeout=timeout)
+
+        with mock.patch.object(PL, "_call_api", ambiguous):
+            done = self.reconcile()
+        self.assertEqual(done["retired"], [])
+        self.assertEqual(self.note(sid), before)
+        self.assertEqual(self.title(sid), shown)
+
+
+class RetiredTitle(Base):
+    """A retired ZCode chat (its note is closed, holds no letter, and keeps the letter it held and its generation)
+    whose title lost the identity it last showed gets it back from its own note by the repair pass, with no call on
+    the assigner for a letter, and is never replayed (owner ruling AFC-1018, December 17, 2026:  a chat never loses
+    its letter)."""
+
+    WORDS = "Socratic-Trade Roadmap Handoff Takeover"
+
+    def title(self, sid: str) -> str:
+        return dict((r[0], r[1]) for r in self.rows())[sid]
+
+    def note(self, sid: str) -> dict:
+        with open(os.path.join(self.state, "ZC", "letters", sid + ".json")) as fh:
+            return json.load(fh)
+
+    def retired(self, sid: str) -> str:
+        """The note a gone report leaves, on the server:  closed, holding no letter, keeping the letter it held, its
+        generation and the lettered title it last showed.  Answers that title."""
+        shown = "RR.3.S: " + self.WORDS
+        path = os.path.join(self.state, "ZC", "letters", sid + ".json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            json.dump({
+                "session_id": sid, "platform": Z.PLATFORM, "location": "server", "state": "closed",
+                "label": "", "labels": ["RR"], "generation": 3, "title": self.WORDS, "shown": shown,
+                "want": shown, "titled": True, "gone_at": 1.0, "updated_at": 1.0,
+            }, fh)
+        return shown
+
+    def registered(self, sid: str) -> bool:
+        return OR.SessionRegistry(self.db).lookup("zcode", "server", "default", sid) is not None
+
+    def test_the_repair_pass_puts_the_identity_back_and_never_registers_the_chat(self) -> None:
+        sid = sess(140)
+        # An earlier client took the letter off the title when the assigner closed the row.
+        self.add_session(sid, title=self.WORDS, age=9000, title_source="custom")
+        shown = self.retired(sid)
+        self.assertIn(sid, Z.zcode_unlettered_sessions(self.env()) or [])
+        done = PL.repair_unlettered(Z.SPEC, self.env(), Z.SEAT, "server", now=time.time(), force=True)
+        self.assertEqual(done["repaired"], [sid])
+        self.assertEqual(done["asked"], [])  # a restore is not a replay
+        self.assertEqual(self.title(sid), shown)
+        self.assertFalse(self.registered(sid))  # no letter was asked of the assigner
+        note = self.note(sid)
+        self.assertEqual((note["state"], note["label"]), ("closed", ""))
+        self.assertEqual((note["labels"], note["generation"]), (["RR"], 3))
+
+    def test_the_backfill_drain_restores_an_old_chat_and_never_replays_it(self) -> None:
+        sid = sess(141)
+        # Older than the windowed pass reaches:  only the drain lists it, and the drain replays every other closed
+        # note it lists (AFC-1009).
+        self.add_session(sid, title=self.WORDS, age=30 * 86400, title_source="custom")
+        shown = self.retired(sid)
+        self.assertNotIn(sid, Z.zcode_unlettered_sessions(self.env()) or [])
+        done = PL.repair_unlettered(
+            Z.SPEC, self.env(), Z.SEAT, "server", now=time.time(), force=True, backfill=True
+        )
+        self.assertEqual(done["repaired"], [sid])
+        self.assertEqual(done["asked"], [])
+        self.assertEqual(self.title(sid), shown)
+        self.assertFalse(self.registered(sid))
+
+    def test_a_retired_chat_whose_title_kept_its_identity_is_left_alone(self) -> None:
+        sid = sess(142)
+        shown = "RR.3.S: " + self.WORDS
+        self.add_session(sid, title=shown, age=9000, title_source="custom")
+        self.retired(sid)
+        self.assertNotIn(sid, Z.zcode_unlettered_sessions(self.env()) or [])
+        self.assertNotIn(sid, Z.zcode_backfill_sessions(self.env()) or [])
+        before = self.note(sid)
+        for backfill in (False, True):
+            done = PL.repair_unlettered(
+                Z.SPEC, self.env(), Z.SEAT, "server", now=time.time(), force=True, backfill=backfill
+            )
+            self.assertEqual((done["asked"], done["repaired"]), ([], []))
+        self.assertEqual(self.title(sid), shown)
+        self.assertEqual(self.note(sid), before)
+
+
 class ServerShapedHome(Base):
     """A server's home:  the managed `platform-letter` wrapper (the one `fleet-cli-git-update` writes), a `zc-letter`
     wrapper from before, and its own scoped bootstrap.  The current wrapper reads that protected store

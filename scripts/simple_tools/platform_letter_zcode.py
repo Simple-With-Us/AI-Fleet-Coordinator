@@ -29,6 +29,12 @@ How it fits together.
   ("WW.3: "), gets the whole identity ("WW.3.S: ") put in front of the words it already has — a person's rename
   is kept as the words, never erased.  Only a title that already carries the chat's own whole identity and is
   not the hook's own stays exactly as a person named it.
+- A chat never loses its letter (owner ruling, AFC-1018, December 17, 2026).  A chat whose row the assigner
+  closed keeps the identity its title last showed, and the repair pass puts that identity back from the chat's
+  own note when the title loses it (`platform_letter.retired_prefix`, `_restore_retired`), with no registry
+  call.  An idle chat is not gone either (the same ruling):  ZCode fires its hooks at a start, a prompt and a
+  turn end only, so a chat inside one long turn can look quiet for hours, and no gone scan names a chat for
+  being quiet — only the platform's own word that a chat is archived or deleted does.
 
 Who takes a letter.  Every ZCode session the hooks see, except one a launcher started (`AGENT_LAUNCHER`, the
 wake runs among them) and one SESSION_LETTER=0 turns off.

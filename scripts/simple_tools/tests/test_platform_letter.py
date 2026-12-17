@@ -3452,6 +3452,271 @@ class RestoreLetterTests(Base):
         self.assertEqual(self.written[-1].title, lead(label) + "Fix login")
 
 
+class RestoreRetiredTests(Base):
+    """A retired chat (its note is closed, holds no letter, and keeps the letters it held and its generation) whose
+    title lost the identity it last showed gets that identity back from its own note, and is never replayed (owner
+    ruling AFC-1018, December 17, 2026:  a chat never loses its letter).  A replay would register the chat again and
+    take a letter from the pool for a chat that may be long over."""
+
+    WORDS = "Socratic-Trade Roadmap Handoff Takeover"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.unlettered: list[str] = []
+        self.backfill: list[str] = []
+        self.written: list[PL.TitleRequest] = []
+        self.titles: dict[str, str] = {}
+
+        def writer(request: PL.TitleRequest) -> bool:
+            self.written.append(request)
+            self.titles[request.session_id] = request.title
+            return True
+
+        def unlettered_sessions(env):
+            return list(self.unlettered)
+
+        def backfill_sessions(env):
+            return list(self.backfill)
+
+        def chat_payload(sid: str):
+            return {
+                "hook_event_name": "SessionStart",
+                "source": "resume",
+                "session_id": sid,
+                "title": self.titles.get(sid, ""),
+            }
+
+        self.chat_payload = chat_payload
+        self.spec = make_spec(
+            platform="faux",
+            source="faux-hook",
+            display="Faux",
+            unlettered_sessions=unlettered_sessions,
+            backfill_sessions=backfill_sessions,
+            chat_payload=chat_payload,
+            title_writer=writer,
+            current_title=lambda data, env: str(data.get("title") or ""),
+        )
+
+    def note_path(self, sid: str) -> str:
+        return os.path.join(self.state, "CODEX", "letters", sid + ".json")
+
+    def write_note(self, sid: str, note: dict) -> None:
+        os.makedirs(os.path.dirname(self.note_path(sid)), exist_ok=True)
+        with open(self.note_path(sid), "w", encoding="utf-8") as fh:
+            json.dump(note, fh)
+
+    def note(self, sid: str) -> dict:
+        with open(self.note_path(sid)) as fh:
+            return json.load(fh)
+
+    def retired(self, sid: str, *, label: str = "RR", generation: int = 3, extra: dict | None = None) -> str:
+        """A chat a gone report retired, as its note is left:  closed, holding no letter, keeping the letters it held,
+        its generation and the lettered title it last showed.  Answers that title."""
+        shown = lead(label, generation) + self.WORDS
+        note = {
+            "session_id": sid,
+            "platform": "faux",
+            "location": "server",
+            "state": "closed",
+            "label": "",
+            "labels": [label],
+            "generation": generation,
+            "title": self.WORDS,
+            "shown": shown,
+            "want": shown,
+            "titled": True,
+            "gone_at": 900.0,
+            "updated_at": 900.0,
+        }
+        note.update(extra or {})
+        self.write_note(sid, note)
+        return shown
+
+    def repair(self, sid: str, calls: Calls, *, backfill: bool = False) -> dict:
+        (self.backfill if backfill else self.unlettered).append(sid)
+        return PL.repair_unlettered(
+            self.spec, self.server_env(), "CODEX", "server", now=1000.0, transport=calls, force=True,
+            backfill=backfill,
+        )
+
+    def test_a_retired_chat_whose_title_lost_its_identity_gets_it_back(self) -> None:
+        shown = self.retired("s-0400")
+        self.titles["s-0400"] = self.WORDS  # an earlier client took the letter off the title
+        calls = Calls(self)
+        done = self.repair("s-0400", calls)
+        self.assertEqual(done["repaired"], ["s-0400"])
+        self.assertEqual(done["asked"], [])  # a restore is not a replay
+        self.assertEqual([(request.title, request.reason) for request in self.written], [(shown, "repair")])
+        # The chat takes no letter again:  the assigner is not called at all.
+        self.assertEqual(calls.ops(), [])
+        self.assertIsNone(self.lookup("s-0400", platform="faux"))
+        note = self.note("s-0400")
+        self.assertEqual((note["state"], note["label"]), ("closed", ""))
+        self.assertEqual((note["shown"], note["want"]), (shown, shown))
+        self.assertFalse(note.get("pending"))
+
+    def test_the_words_lose_the_no_letter_mark_and_any_letter_that_is_not_their_own(self) -> None:
+        # The identity put back is the one the note keeps, whatever is on the title now:  the no-letter mark, an
+        # older form of the chat's own letter, another generation of it, or another chat's whole identity all come
+        # off the words.  An acronym at the head of a title is the chat's own and stays.
+        for bare_title, words in (
+            ("??: " + self.WORDS, self.WORDS),
+            ("RR: " + self.WORDS, self.WORDS),
+            ("RR.3: " + self.WORDS, self.WORDS),
+            ("RR.2: " + self.WORDS, self.WORDS),
+            ("BB.5.M: " + self.WORDS, self.WORDS),
+            ("PR: Review the Login Flow", "PR: Review the Login Flow"),
+        ):
+            with self.subTest(bare_title=bare_title):
+                shown = self.retired("s-0401")
+                self.titles["s-0401"] = bare_title
+                done = self.repair("s-0401", Calls(self))
+                self.assertEqual(done["repaired"], ["s-0401"])
+                self.assertEqual(self.written[-1].title, "RR.3.S: " + words)
+                self.assertEqual(shown, "RR.3.S: " + self.WORDS)
+
+    def test_a_title_with_no_words_takes_the_words_the_note_keeps(self) -> None:
+        # No title at all, the placeholder, or a name in another script:  the words are the chat's own, the ones the
+        # note keeps of its title (every title this fleet writes is English), and the ones it wanted last.
+        for title in ("", PL.PLACEHOLDER, "\u4fee\u590d\u767b\u5f55"):
+            with self.subTest(title=title):
+                shown = self.retired("s-0402")
+                self.titles["s-0402"] = title
+                done = self.repair("s-0402", Calls(self))
+                self.assertEqual(done["repaired"], ["s-0402"])
+                self.assertEqual(self.written[-1].title, shown)
+        # A note that keeps no title of its own takes the words of the lettered title it wanted.
+        shown = self.retired("s-0403", extra={"title": ""})
+        self.titles["s-0403"] = ""
+        done = self.repair("s-0403", Calls(self))
+        self.assertEqual(done["repaired"], ["s-0403"])
+        self.assertEqual(self.written[-1].title, shown)
+
+    def test_a_chat_with_no_words_anywhere_carries_the_placeholder(self) -> None:
+        self.retired("s-0404", extra={"title": "", "shown": "", "want": ""})
+        self.titles["s-0404"] = ""
+        done = self.repair("s-0404", Calls(self))
+        self.assertEqual(done["repaired"], ["s-0404"])
+        self.assertEqual(self.written[-1].title, "RR.3.S: " + PL.PLACEHOLDER)
+
+    def test_a_title_that_already_carries_its_identity_is_left_alone(self) -> None:
+        shown = self.retired("s-0405")
+        self.titles["s-0405"] = shown
+        before = self.note("s-0405")
+        done = self.repair("s-0405", Calls(self))
+        self.assertEqual(done["repaired"], [])
+        self.assertEqual(done["asked"], [])
+        self.assertEqual(self.written, [])
+        self.assertEqual(self.note("s-0405"), before)
+        self.assertEqual(self.titles["s-0405"], shown)
+
+    def test_the_backfill_drain_restores_the_title_and_never_replays_the_chat(self) -> None:
+        # The drain replays every closed note it lists (AFC-1009).  A retired chat is the one it must not:  the
+        # replay would register it again.
+        shown = self.retired("s-0406")
+        self.titles["s-0406"] = self.WORDS
+        calls = Calls(self)
+        done = self.repair("s-0406", calls, backfill=True)
+        self.assertEqual(done["repaired"], ["s-0406"])
+        self.assertEqual(done["asked"], [])
+        self.assertEqual(calls.ops(), [])
+        self.assertEqual([request.title for request in self.written], [shown])
+        self.assertEqual(self.note("s-0406")["state"], "closed")
+
+    def test_a_closed_note_with_no_letter_history_is_not_restored(self) -> None:
+        # Nothing is known of an identity to put back, so nothing is put back in its name:  the windowed pass
+        # leaves the chat alone, and the drain replays it as it ever did.
+        self.assertEqual(PL.retired_prefix({"state": "closed"}), "")
+        self.assertEqual(PL.retired_prefix({"state": "closed", "labels": ["RR"]}), "")
+        self.assertEqual(PL.retired_prefix({"state": "closed", "labels": ["RR"], "generation": 0}), "")
+        self.write_note("s-0407", {"state": "closed", "platform": "faux", "session_id": "s-0407"})
+        self.unlettered.append("s-0407")
+        done = PL.repair_unlettered(
+            self.spec, self.server_env(), "CODEX", "server", now=1000.0, transport=Calls(self)
+        )
+        self.assertEqual((done["asked"], done["repaired"]), ([], []))
+        self.backfill.append("s-0407")
+        done = PL.repair_unlettered(
+            self.spec, self.server_env(), "CODEX", "server", now=1000.0, transport=Calls(self),
+            force=True, backfill=True,
+        )
+        self.assertEqual(done["asked"], ["s-0407"])
+        self.assertRegex(self.note("s-0407")["label"], PAIR)
+
+    def test_the_identity_is_the_newest_letter_with_its_generation_and_host(self) -> None:
+        note = {"state": "closed", "labels": ["BB", "AA"], "generation": 2, "location": "mac"}
+        self.assertEqual(PL.retired_prefix(note), "BB.2.M: ")
+        self.assertEqual(PL.retired_prefix(dict(note, location="server")), "BB.2.S: ")
+        self.assertEqual(PL.retired_prefix(dict(note, labels=["not a letter", "AA"])), "AA.2.M: ")
+        self.assertEqual(PL.retired_prefix(dict(note, labels=[])), "")
+        self.assertEqual(PL.retired_prefix(dict(note, labels="BB")), "")  # a history that is not a list is none
+        # A chat that holds a letter, one that ended for good, and a note another seat holds are another rule's.
+        self.assertEqual(PL.retired_prefix(dict(note, state="open", label="BB")), "")
+        self.assertEqual(PL.retired_prefix(dict(note, state="mismatch")), "")
+
+    def test_a_writer_that_refuses_the_title_leaves_the_chat_alone(self) -> None:
+        # The chat is not replayed either,  and the note keeps the pending stamp,  so a later pass tries again.
+        def refusing(request: PL.TitleRequest) -> bool:
+            self.written.append(request)
+            return False
+
+        self.spec = make_spec(
+            platform="faux", source="faux-hook", display="Faux", title_writer=refusing,
+            unlettered_sessions=lambda env: list(self.unlettered),
+            backfill_sessions=lambda env: list(self.backfill),
+            chat_payload=self.chat_payload,
+            current_title=lambda data, env: str(data.get("title") or ""),
+        )
+        shown = self.retired("s-0408")
+        self.titles["s-0408"] = self.WORDS
+        calls = Calls(self)
+        done = self.repair("s-0408", calls)
+        self.assertEqual((done["repaired"], done["asked"]), ([], []))
+        self.assertEqual(calls.ops(), [])
+        self.assertEqual([request.title for request in self.written], [shown])
+        note = self.note("s-0408")
+        self.assertEqual((note["state"], note["label"]), ("closed", ""))
+        self.assertTrue(note.get("pending"))
+        self.assertEqual(note["want"], shown)
+
+    def test_a_platform_with_no_title_writer_never_replays_a_retired_chat(self) -> None:
+        # Nothing can be put back on the record the app shows, and the chat is still never registered again.
+        self.spec = make_spec(
+            platform="faux", source="faux-hook", display="Faux", title_writer=None,
+            unlettered_sessions=lambda env: list(self.unlettered),
+            backfill_sessions=lambda env: list(self.backfill),
+            chat_payload=self.chat_payload,
+            current_title=lambda data, env: str(data.get("title") or ""),
+        )
+        shown = self.retired("s-0409")
+        self.titles["s-0409"] = self.WORDS
+        calls = Calls(self)
+        done = self.repair("s-0409", calls, backfill=True)
+        self.assertEqual((done["repaired"], done["asked"]), ([], []))
+        self.assertEqual(calls.ops(), [])
+        self.assertEqual(self.titles["s-0409"], self.WORDS)
+        self.assertEqual(self.note("s-0409")["shown"], shown)
+
+    def test_a_retired_chat_that_prompts_again_takes_a_letter_once_more(self) -> None:
+        # A restored title is history, not a registration:  a chat that is alive after all asks the assigner again
+        # on its next prompt, and its title takes the new letter over the same words.
+        self.retired("s-0410")
+        self.titles["s-0410"] = self.WORDS
+        calls = Calls(self)
+        self.repair("s-0410", calls)
+        self.assertEqual(self.titles["s-0410"], "RR.3.S: " + self.WORDS)
+        PL.hook(self.spec, self.server_env(), io.StringIO(json.dumps(
+            {"hook_event_name": "UserPromptSubmit", "session_id": "s-0410", "prompt": "go on"})), io.StringIO(),
+            now=1060.0, platform="linux", transport=calls)
+        note = self.note("s-0410")
+        self.assertTrue(PL.lettered(note))
+        self.assertNotIn("gone_at", note)
+        self.assertEqual(self.titles["s-0410"], lead(note["label"]) + self.WORDS)
+        self.assertEqual(calls.ops()[0], "register")
+        self.assertIn("RR", note["labels"])  # the letter it held is still in its history
+
+
 class GoneReportTests(Base):
     """Chats that are gone for good (a platform's app archived them) release their letters:  a chat's start reports
     them to the assigner in one `report-gone` call per host and platform, at most once a window, and nothing it does
@@ -3650,6 +3915,37 @@ class GoneReportTests(Base):
         self.start("s-0007", now)
         self.assertNotIn("s-0005", PL.quiet_chats(self.env(), "CODEX", "faux", "mac", now + 10))
 
+    def test_an_idle_chat_the_platform_does_not_name_is_not_reported_and_keeps_its_letter(self) -> None:
+        # An idle chat is not gone (owner ruling AFC-1018, December 17, 2026:  "idle chat should just keep its
+        # existing letter pair and generation for all platforms").  A platform that fires no hook while a chat is
+        # at work (ZCode inside one long turn) has chats that look idle for hours.  Idle is no evidence:  the
+        # platform does not say these chats are archived, so a start's report names neither, neither note is
+        # retired, and each keeps the lettered title it last showed.
+        self.start("s-0050", self.t0 - 7200)
+        self.start("s-0051", self.t0 - 30 * 86400)
+        idle = ("s-0050", "s-0051")
+        before = {sid: self.note(sid) for sid in idle}
+        self.gone = set()
+        with self.reports() as sent:
+            self.start("s-0052", self.t0 + self.window + 1)
+        self.assertEqual(sent, [])
+        self.assertTrue(set(idle) <= self.asked[-1])  # the adapter was asked, and named nothing
+        for sid in idle:
+            self.assertEqual(self.note(sid), before[sid])  # the note is left exactly as it was
+            self.assertEqual(self.row_state(sid), "active")
+            self.assertTrue(PL.lettered(self.note(sid)))
+            self.assertEqual(self.note(sid)["shown"], before[sid]["shown"])  # the lettered title it last showed
+
+    def test_an_archived_chat_is_gone_whatever_its_quiet_time(self) -> None:
+        # The platform's own word that a chat is archived is positive evidence, and it is the only evidence there
+        # is:  a chat archived a minute after its hook ran is gone all the same, and a quiet time never is.
+        self.spec = make_spec(
+            platform="faux", source="faux-hook", display="Faux", gone_sessions=lambda env, sids: set(sids),
+        )
+        self.start("s-0055", self.t0 - 60)  # idle for a minute only
+        gone = PL.gone_chats(self.spec, self.env(), "CODEX", "mac", self.t0)
+        self.assertEqual([row["session_id"] for row in gone], ["s-0055"])
+
     def test_a_refused_report_changes_no_note_and_the_next_one_names_what_the_assigner_allows(self) -> None:
         for sid in ("s-0001", "s-0002", "s-0003", "s-0004"):
             self.start(sid, self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
@@ -3681,26 +3977,43 @@ class GoneReportTests(Base):
         self.assertEqual(self.row_state("s-0001"), "closed")
         self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}\.1\.M: New Chat$")
 
-    def test_retirement_removes_the_generation_qualified_prefix(self) -> None:
-        chat = PL.Chat(self.spec, self.env(), "mac", "s-retire", now=self.t0, transport=Calls(self), seat="CODEX")
-        note = {"state": "open", "label": "AA", "generation": 4, "labels": ["AA"], "title": "Fix Login", "shown": "AA.4: Fix Login"}
-        chat.write(note)
-        self.spec = make_spec(platform="faux", source="faux-hook", display="Faux", title_writer=lambda request: True)
-        chat.spec = self.spec
-        retired = PL._retire(chat, note, self.t0 + 1)
-        self.assertEqual(retired["label"], "")
-        self.assertEqual(retired["shown"], "Fix Login")
+    def test_retirement_keeps_the_generation_qualified_prefix(self) -> None:
+        # The title is not written when a chat is retired (owner ruling AFC-1018, December 17, 2026:  "we don't need
+        # ever strip now that we have generation number in there"):  the generation in the prefix is never issued
+        # twice,  so the chat that takes the letter later never shows the same identity.
+        written: list[PL.TitleRequest] = []
 
-    def test_retirement_removes_the_qualified_prefix_without_a_label_history(self) -> None:
-        """A note that lost its label history still clears the qualified prefix it shows."""
+        def writer(request: PL.TitleRequest) -> bool:
+            written.append(request)
+            return True
+
+        self.spec = make_spec(platform="faux", source="faux-hook", display="Faux", title_writer=writer)
         chat = PL.Chat(self.spec, self.env(), "mac", "s-retire", now=self.t0, transport=Calls(self), seat="CODEX")
-        note = {"state": "open", "label": "AA", "generation": 4, "labels": [], "title": "Fix Login", "shown": "AA.4: Fix Login"}
+        note = {"state": "open", "label": "AA", "generation": 4, "labels": ["AA"], "title": "Fix Login",
+                "shown": "AA.4: Fix Login", "want": "AA.4: Fix Login", "pending": True}
         chat.write(note)
+        retired = PL._retire(chat, note, self.t0 + 1)
+        self.assertEqual(written, [])  # nothing is asked of the platform's writer
+        self.assertEqual(retired["label"], "")  # the letter itself is released
+        self.assertEqual(retired["state"], "closed")
+        self.assertEqual(retired["labels"], ["AA"])  # the history of the letters it held is kept
+        self.assertEqual(retired["generation"], 4)  # and the generation it showed
+        self.assertEqual(retired["gone_at"], self.t0 + 1)
+        self.assertEqual((retired["shown"], retired["want"]), ("AA.4: Fix Login", "AA.4: Fix Login"))
+        self.assertFalse(retired["pending"])  # a pending write would be the lettered title:  nothing is pending
+        self.assertNotIn("title_pending", retired)
+
+    def test_retirement_keeps_the_qualified_prefix_without_a_label_history(self) -> None:
+        """A note that lost its label history still releases its letter, and the title keeps the prefix it shows."""
         self.spec = make_spec(platform="faux", source="faux-hook", display="Faux", title_writer=lambda request: True)
-        chat.spec = self.spec
+        chat = PL.Chat(self.spec, self.env(), "mac", "s-retire", now=self.t0, transport=Calls(self), seat="CODEX")
+        note = {"state": "open", "label": "AA", "generation": 4, "labels": [], "title": "Fix Login",
+                "shown": "AA.4: Fix Login"}
+        chat.write(note)
         retired = PL._retire(chat, note, self.t0 + 1)
         self.assertEqual(retired["label"], "")
-        self.assertEqual(retired["shown"], "Fix Login")
+        self.assertEqual(retired["labels"], ["AA"])  # the letter it held goes into the history
+        self.assertEqual(retired["shown"], "AA.4: Fix Login")
 
     def test_a_start_still_succeeds_when_the_report_fails(self) -> None:
         self.start("s-0001", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))

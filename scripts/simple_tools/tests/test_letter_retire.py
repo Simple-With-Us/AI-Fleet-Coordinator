@@ -1,9 +1,10 @@
-"""Retiring a chat's letter and its title (the shared letter library, `platform_letter`).
+"""Retiring a chat's letter (the shared letter library, `platform_letter`).
 
 When the assigner closes a chat's row because the platform says the chat is gone for good (an archived chat), the
-chat's note must hold no letter any more and the title the platform shows must lose the letter it carried:  an
-archived chat that keeps its letter goes on showing a prefix the assigner has since given to another chat, and two
-chats show the same one.
+chat's note must hold no letter any more, so the pair is free for the next chat.  The title the platform shows keeps
+the letter it carried (owner ruling AFC-1018, December 17, 2026:  "we don't need ever strip now that we have
+generation number in there"):  the generation in the prefix is never issued twice, so the chat that takes the letter
+later never shows the same identity.
 
 The MiniMax row is the one with a native title writer and an archive flag of its own, so the title is checked where
 it is really written (the session store).  The assigner is the registry API served in process (FakeRegistry)."""
@@ -36,7 +37,7 @@ DDL = (
 
 
 class RetireTests(Base):
-    """A chat the platform says is gone for good releases its letter and its title."""
+    """A chat the platform says is gone for good releases its letter and keeps the title it last showed."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -127,15 +128,27 @@ class RetireTests(Base):
         self.assertIn(label, note["labels"])  # the history of the letters it held is kept
         self.assertIn("gone_at", note)  # and the mark that says it was reported gone
 
-    def test_the_title_of_a_retired_chat_loses_its_letter(self) -> None:
+    def test_the_title_of_a_retired_chat_keeps_its_letter(self) -> None:
+        # The title is the desired end state as it is (owner ruling AFC-1018, December 17, 2026):  nothing is
+        # written to it,  and the note keeps the lettered title the chat last showed.
         self.add("m-0002", title="Fix Login")
         self.start("m-0002")
         label = self.note("m-0002")["label"]
+        shown = self.note("m-0002")["shown"]
         self.assertEqual(self.title_of("m-0002"), "%sFix Login" % lead(label))
+        self.assertEqual(shown, "%sFix Login" % lead(label))
 
         self.archive("m-0002")
         self.report()
-        self.assertEqual(self.title_of("m-0002"), "Fix Login")
+        self.assertEqual(self.title_of("m-0002"), "%sFix Login" % lead(label))
+        note = self.note("m-0002")
+        self.assertFalse(PL.lettered(note))
+        self.assertEqual((note["state"], note["label"]), ("closed", ""))
+        self.assertIn(label, note["labels"])  # the history of the letters it held is kept
+        self.assertEqual(note["generation"], 1)  # and the generation it showed
+        self.assertEqual((note["shown"], note["want"]), (shown, shown))
+        self.assertNotIn("title_pending", note)  # nothing is owed on the title
+        self.assertFalse(note.get("pending"))
 
     def test_a_title_a_person_chose_is_left_alone(self) -> None:
         self.add("m-0003", title="Fix Login")
@@ -171,20 +184,56 @@ class RetireTests(Base):
         done = self.report()
         self.assertEqual([row["session_id"] for row in done["gone"]], ["m-0005"])
         self.assertFalse(PL.lettered(self.note("m-0005")))
-        self.assertEqual(self.title_of("m-0005"), "Fix Login")
+        self.assertEqual(self.title_of("m-0005"), "%sFix Login" % lead(label))  # and the title keeps its letter
 
     def test_a_merely_quiet_chat_that_was_not_archived_is_not_retired(self) -> None:
-        # Quiet is not proof of gone:  the platform does not say this chat is archived, so it keeps its letter.
+        # Quiet is not proof of gone (owner ruling AFC-1018, December 17, 2026:  an idle chat keeps its letter pair
+        # and generation):  the platform does not say this chat is archived, so it is not reported, it keeps its
+        # letter, and its title keeps the letter it carries, however long it has been quiet.
         self.add("m-0006", title="Fix Login")
         self.start("m-0006", at=self.now - 7200)
         label = self.note("m-0006")["label"]
+        before = self.note("m-0006")
 
         done = self.report()
         self.assertEqual(done["gone"], [])
+        self.assertEqual(done["retired"], [])  # nothing was retired locally either
         note = self.note("m-0006")
+        self.assertEqual(note, before)  # the note is left exactly as it was
         self.assertTrue(PL.lettered(note))
         self.assertEqual(note["label"], label)
         self.assertEqual(self.title_of("m-0006"), "%sFix Login" % lead(label))
+
+        # A week quiet changes nothing:  no quiet time makes a chat gone.
+        self.add("m-0026", title="Fix Signup")
+        self.start("m-0026", at=self.now - 7 * 86400)
+        week = self.note("m-0026")["label"]
+        done = PL.report_gone(PM.SPEC, self.env(), PM.SEAT, "mac", now=self.now, force=True)
+        self.assertEqual((done["gone"], done["retired"]), ([], []))
+        self.assertEqual(self.note("m-0026")["label"], week)
+        self.assertEqual(self.title_of("m-0026"), "%sFix Signup" % lead(week))
+
+    def test_a_retired_note_from_the_old_days_is_never_reported_again(self) -> None:
+        # A note left from the old days (state closed, no label, the letters it held and its generation kept) is a
+        # retired chat:  the assigner freed its letter when it closed the row, so it is not named again, however
+        # long the chat has been idle and though the platform now says it is archived (AFC-1018).
+        self.add("m-0027", title="Fix Login")
+        self.start("m-0027")
+        label = self.note("m-0027")["label"]
+        self.archive("m-0027")
+        path = PL.note_path(self.env(), PM.SEAT, "m-0027")
+        with open(path, encoding="utf-8") as fh:
+            note = json.load(fh)
+        note.update(state="closed", label="", labels=[label], generation=1, gone_at=self.now - 86400)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(note, fh, sort_keys=True)
+        before = self.note("m-0027")
+        self.assertEqual(PL.retired_prefix(before), lead(label))  # it is a retired chat's note
+
+        done = self.report()
+        self.assertEqual((done["gone"], done["retired"]), ([], []))  # neither reported nor touched
+        self.assertEqual(self.note("m-0027"), before)
+        self.assertEqual(self.title_of("m-0027"), "%sFix Login" % lead(label))  # the title keeps its letter
 
     def test_a_retired_chat_is_not_offered_to_the_repair_pass(self) -> None:
         # The pass replays the start of a chat that shows no letter, and a replay would register the chat again:
@@ -237,11 +286,22 @@ class RetireTests(Base):
         self.assertFalse(PL.lettered(note))
         self.assertEqual(note["label"], "")
         self.assertIn(label, note["labels"])
-        self.assertEqual(self.title_of("m-0009"), "Fix Login")  # and the title loses the letter
+        self.assertEqual(self.title_of("m-0009"), "%sFix Login" % lead(label))  # and the title keeps its letter
 
-    def test_a_title_write_that_fails_is_tried_again_when_the_chat_comes_back(self) -> None:
-        # The platform would not take the title, so the stale prefix stays on the chat.  The letter is released all
-        # the same, and the mark says the title still has to lose it:  the next event of the chat tries again.
+    def owe_title(self, sid: str) -> None:
+        """Leave the note the way the old retire path did when the platform would not take the title:  the chat is
+        retired,  and the mark says the title still owes a write."""
+        label = self.note(sid)["label"]
+        path = PL.note_path(self.env(), PM.SEAT, sid)
+        with open(path, encoding="utf-8") as fh:
+            note = json.load(fh)
+        note.update(state="closed", label="", labels=[label], title_pending=True, gone_at=self.now)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(note, fh, sort_keys=True)
+
+    def test_a_store_that_takes_no_writes_still_releases_the_letter(self) -> None:
+        # Nothing is written to the title when a chat is retired (AFC-1018), so a platform that takes no writes
+        # changes nothing:  the letter is released,  no title is owed,  and the title keeps its letter.
         self.add("m-0010", title="Fix Login")
         self.start("m-0010")
         label = self.note("m-0010")["label"]
@@ -254,18 +314,29 @@ class RetireTests(Base):
             os.chmod(self.store, 0o644)
         note = self.note("m-0010")
         self.assertFalse(PL.lettered(note))  # the letter is released
-        self.assertTrue(note.get("title_pending"))  # and the title still has to lose it
-        self.assertEqual(self.title_of("m-0010"), "%sFix Login" % lead(label))  # the stale prefix is still there
+        self.assertNotIn("title_pending", note)  # and nothing is owed on the title
+        self.assertEqual(self.title_of("m-0010"), "%sFix Login" % lead(label))
 
-        # The chat is here again:  the pending write is tried, and a compact start registers nothing.
+    def test_a_mark_the_old_retire_path_left_is_settled_and_nothing_is_written_to_the_title(self) -> None:
+        # A note that still carries the mark of a title write the old retire path owed is settled before anything
+        # else when the chat comes back:  the mark is cleared,  the letter stays released,  and the title is not
+        # written at all (AFC-1018).
+        self.add("m-0025", title="Fix Login")
+        self.start("m-0025")
+        label = self.note("m-0025")["label"]
+        self.owe_title("m-0025")
+
+        # A compact start registers nothing,  so the note it leaves is the settling alone.
         self.run_hook(
             PM.SPEC,
-            {"hook_event_name": "SessionStart", "session_id": "m-0010", "source": "compact"},
+            {"hook_event_name": "SessionStart", "session_id": "m-0025", "source": "compact"},
             now=self.now + 60,
         )
-        note = self.note("m-0010")
-        self.assertNotIn("title_pending", note)  # the pending write is done
-        self.assertEqual(self.title_of("m-0010"), "Fix Login")  # and the stale prefix is gone
+        note = self.note("m-0025")
+        self.assertNotIn("title_pending", note)  # the mark is settled
+        self.assertEqual((note["state"], note["label"]), ("closed", ""))
+        self.assertFalse(note.get("pending"))
+        self.assertEqual(self.title_of("m-0025"), "%sFix Login" % lead(label))  # the title was not written
 
     def test_a_lettered_archive_beyond_the_newest_notes_still_reaches_the_adapter(self) -> None:
         # The archive path asks the adapter about every lettered chat of this host, so a chat that is not among the
@@ -349,29 +420,19 @@ class RetireTests(Base):
         self.assertEqual(len(calls), 1)
         self.assertEqual(len(done["gone"]), 1)  # and the adapter is asked about a bounded number of chats
 
-    def test_a_pending_title_is_tried_again_by_the_sweep(self) -> None:
-        # The platform would not take the title, so the stale prefix stays on the chat.  The mark says the title
-        # still owes the letter, and the next sweep of the host tries the write again:  a chat that never starts
-        # once more still loses its prefix.
+    def test_a_mark_the_old_retire_path_left_is_settled_by_the_sweep(self) -> None:
+        # The mark says a title write is still owed, the way the old retire path left it.  The next sweep of the host
+        # settles it:  the mark is cleared and nothing is written to the title, which keeps its letter (AFC-1018).
         self.add("m-0018", title="Fix Login")
         self.start("m-0018")
         label = self.note("m-0018")["label"]
-        self.archive("m-0018")
+        self.owe_title("m-0018")
 
-        os.chmod(self.store, 0o444)  # the store takes no writes
-        try:
-            self.report()
-        finally:
-            os.chmod(self.store, 0o644)
+        done = self.report()  # a sweep of the host, with no chat of its own
+        self.assertIn("m-0018", done["retired"])  # the callers read this list
         note = self.note("m-0018")
-        self.assertTrue(note.get("title_pending"))  # the title still has to lose the letter
-        self.assertEqual(self.title_of("m-0018"), "%sFix Login" % lead(label))  # and the stale prefix is still there
-
-        done = self.report()  # the next sweep of the host, with no chat of its own
-        self.assertIn("m-0018", done["retired"])
-        note = self.note("m-0018")
-        self.assertNotIn("title_pending", note)  # the pending write is done
-        self.assertEqual(self.title_of("m-0018"), "Fix Login")  # and the stale prefix is gone
+        self.assertNotIn("title_pending", note)  # the mark is settled
+        self.assertEqual(self.title_of("m-0018"), "%sFix Login" % lead(label))  # and the title keeps its letter
 
     def test_the_history_of_the_letters_a_chat_held_is_kept_whole(self) -> None:
         # The note of a closed registration is the audit record of what the chat held, so nothing of it is dropped:
@@ -442,12 +503,13 @@ class RetireTests(Base):
         self.assertFalse(PL.lettered(self.note("m-0022")))
 
 
-    def test_a_title_that_keeps_failing_cannot_starve_the_release_of_a_letter(self) -> None:
-        # One sweep retires two classes of note:  the ones that still hold a letter the assigner freed, and the
-        # titles that still owe their letter.  Each class has its own bound, so a title that keeps failing cannot
-        # hold a letter back.
+    def test_a_backlog_of_owed_marks_cannot_starve_the_release_of_a_letter(self) -> None:
+        # One sweep settles two classes of note:  the ones that still hold a letter the assigner freed, and the
+        # ones whose title write the old retire path left owed.  Each class has its own bound, so a backlog of
+        # marks cannot hold a letter back.
         self.add("m-0023", title="Fix Login")
         self.start("m-0023")
+        label = self.note("m-0023")["label"]
         self.add("m-0024", title="Fix Signup")
         self.start("m-0024")
         # Both notes are marked after both chats have started, because a start makes a sweep of its own.
@@ -460,7 +522,7 @@ class RetireTests(Base):
         path = PL.note_path(self.env(), PM.SEAT, "m-0024")
         with open(path, encoding="utf-8") as fh:
             note = json.load(fh)
-        owed = note["label"]
+        owed = self.note("m-0024")["label"]
         note.update(state="closed", label="", gone_at=self.now, title_pending=True,
                     labels=[owed], shown="%sFix Signup" % lead(owed))
         with open(path, "w", encoding="utf-8") as fh:
@@ -469,8 +531,11 @@ class RetireTests(Base):
         with mock.patch.object(PL, "GONE_REPORT_IDS", 1):
             done = self.report()
         self.assertIn("m-0023", done["retired"])  # the letter is released all the same
+        self.assertIn("m-0024", done["retired"])  # and the owed mark of the other class is settled with it
         self.assertFalse(PL.lettered(self.note("m-0023")))
-        self.assertEqual(self.title_of("m-0023"), "Fix Login")  # and the title loses its letter
+        self.assertEqual(self.title_of("m-0023"), "%sFix Login" % lead(label))  # and the title keeps its letter
+        self.assertNotIn("title_pending", self.note("m-0024"))  # the mark is cleared
+        self.assertEqual(self.title_of("m-0024"), "%sFix Signup" % lead(owed))  # and nothing was written
 
 
 if __name__ == "__main__":  # pragma: no cover
