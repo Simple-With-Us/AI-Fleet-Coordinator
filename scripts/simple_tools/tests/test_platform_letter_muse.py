@@ -1523,7 +1523,14 @@ class InstallTests(unittest.TestCase):
 class EntryTests(unittest.TestCase):
     def test_the_entry_script_runs_the_muse_hook_and_ignores_a_stranger(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            env = {"HOME": tmp, "PATH": os.environ.get("PATH", "/usr/bin"), "SIMPLE_TOOLS_STATE_DIR": os.path.join(tmp, "s")}
+            # Running this suite inside Muse would otherwise make the entry
+            # script a Muse descendant.  Present PID 1 as its parent so the
+            # stranger case stays a stranger on every host.
+            site = os.path.join(tmp, "site")
+            os.makedirs(site)
+            Path(site, "sitecustomize.py").write_text("import os\nos.getppid = lambda: 1\n")
+            env = {"HOME": tmp, "PATH": os.environ.get("PATH", "/usr/bin"), "PYTHONPATH": site,
+                   "SIMPLE_TOOLS_STATE_DIR": os.path.join(tmp, "s")}
             payload = json.dumps({"hook_event_name": "SessionStart", "session_id": SID, "source": "startup"})
             proc = subprocess.run([sys.executable, str(SCRIPTS / "platform-letter"), "hook", "--platform", "muse"],
                                   input=payload, capture_output=True, text=True, timeout=60, env=env)

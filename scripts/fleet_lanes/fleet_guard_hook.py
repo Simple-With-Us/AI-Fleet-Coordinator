@@ -7,6 +7,11 @@ Reads the hook JSON on stdin and checks it twice, in this order:
   2. the secret guard (`scripts/hooks/secret-guard-pretooluse.py`): any `ps`, a dump of a secret-bearing file,
      a Bearer value in arguments, a byte-dump of a key variable, stderr merged into a secrets path.
 
+For `--format muse` only, Muse Code's native file tools are checked first by
+`fleet_lanes.muse_file_guard_hook` (the seat-neutral policy in `file_guard.py`): a
+plugin hook cannot carry a matcher, so one command sees every Muse tool call, shell
+and file alike.  No other format gains file-tool behavior.
+
 The first deny wins and is printed in the platform's contract, exactly as `lane_guard_hook` prints it (same
 `--format FMT` and `--exit2`).  Anything unexpected, in either guard, is an allow:  exit 0 and no output.  A
 failure of one guard never switches off the other.
@@ -62,8 +67,23 @@ def _lane_hook():
     return lgh
 
 
-def decide(payload: dict, secret_guard=None):
-    """(reason, destination) of the first deny, or (None, "").  The two guards fail open independently."""
+def decide(payload: dict, secret_guard=None, fmt: Optional[str] = None):
+    """(reason, destination) of the first deny, or (None, "").  The two guards fail open independently.
+
+    `fmt` is the `--format` the hook was started with;  only "muse" adds the Muse file
+    guard, so every existing caller (which passes none) keeps the shell-only contract.
+    """
+    if fmt == "muse":
+        try:
+            # Lazy: file_guard imports this module for the secret guard, so importing the
+            # Muse adapter (which imports file_guard) at the top would be a cycle.
+            from fleet_lanes import muse_file_guard_hook as muse_file
+
+            reason, destination = muse_file.decide(payload, secret_guard=secret_guard)
+            if reason:
+                return reason, destination
+        except Exception:
+            pass
     try:
         lgh = _lane_hook()
         try:
@@ -101,7 +121,7 @@ def main(argv: Optional[Sequence[str]] = None, stdin: Optional[IO] = None, stdou
         payload = json.loads(lgh._read_stdin(stdin))
         if not isinstance(payload, dict):
             return 0
-        reason, destination = decide(payload)
+        reason, destination = decide(payload, fmt=fmt)
     except Exception:
         return 0
     if not reason:

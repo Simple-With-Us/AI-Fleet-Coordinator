@@ -33,8 +33,12 @@ UNIT_DIR = HERE
 INVENTORY = os.path.join(REPO, "docs", "compliance", "inventory.md")
 UPDATER_UNIT = "fleet-cli-git-update.service"
 DOCTOR_UNIT = "fleet-tools-doctor.service"
+SYNC_UNIT = "code-main-sync.service"
+SYNC_TIMER = "code-main-sync.timer"
+SYNC_DROPIN = os.path.join("code-main-sync.service.d", "relay-route.conf")
 INVENTORY_ROW = "SRV-S05"
 DOCTOR_INVENTORY_ROW = "SRV-S04"
+SYNC_INVENTORY_ROW = "SRV-S06"
 
 
 def parse_unit(path: str) -> dict[str, list[tuple[str, str]]]:
@@ -69,6 +73,9 @@ class SystemdUnitTemplates(unittest.TestCase):
     def test_systemd_unit_files_are_present(self):
         self.assertIn(UPDATER_UNIT, services())
         self.assertIn(DOCTOR_UNIT, services())
+        self.assertIn(SYNC_UNIT, services())
+        self.assertTrue(os.path.exists(os.path.join(UNIT_DIR, SYNC_TIMER)))
+        self.assertTrue(os.path.exists(os.path.join(UNIT_DIR, SYNC_DROPIN)))
 
     def test_system_unit_with_a_named_account_never_uses_percent_h(self):
         for name in services():
@@ -161,6 +168,35 @@ class SystemdUnitTemplates(unittest.TestCase):
             f"the {INVENTORY_ROW} inventory row must quote the unit's current "
             "ExecStart;  a unit that changes without the row changing is drift",
         )
+
+    def test_sync_unit_relay_dropin_is_the_effective_command(self):
+        # The tracked base unit still names the old local entry point; the
+        # relay drop-in resets ExecStart to main's script, and that effective
+        # command is what the inventory row must quote.
+        base = parse_unit(os.path.join(UNIT_DIR, SYNC_UNIT))
+        self.assertEqual(values(base, "Service", "User"), ["jay"])
+        self.assertEqual(values(base, "Service", "Group"), ["jay"])
+        self.assertIn("HOME=/home/jay", values(base, "Service", "Environment"))
+        dropin = parse_unit(os.path.join(UNIT_DIR, SYNC_DROPIN))
+        self.assertEqual(values(dropin, "Service", "EnvironmentFile"), ["/etc/fleet/lanes.conf"])
+        for value in values(dropin, "Service", "Environment"):
+            for root_name in ("FLEET_CODE_ROOT", "FLEET_APPS_ROOT", "FLEET_LANES_ROOT"):
+                self.assertFalse(
+                    value.startswith(root_name + "=/"),
+                    "the fleet roots come from the host environment file, never a literal volume path",
+                )
+        starts = values(dropin, "Service", "ExecStart")
+        self.assertEqual(len(starts), 2)
+        self.assertEqual(starts[0], "", "the drop-in must reset the base ExecStart first")
+        command = starts[1]
+        self.assertIn(
+            "/home/jay/.local/share/fleet-cli/repo/scripts/fleet_lanes/code_main_sync.py",
+            command,
+        )
+        with open(INVENTORY, encoding="utf-8") as handle:
+            rows = [line for line in handle if line.startswith(f"| {SYNC_INVENTORY_ROW} ")]
+        self.assertEqual(len(rows), 1, f"expected exactly one {SYNC_INVENTORY_ROW} inventory row")
+        self.assertIn(command, rows[0])
 
     def test_compliance_inventory_quotes_the_doctor_exec_start(self):
         path = os.path.join(UNIT_DIR, DOCTOR_UNIT)

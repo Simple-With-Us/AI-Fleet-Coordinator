@@ -159,13 +159,13 @@ own, so scripts/disk-janitor.sh looks for checkouts where they are.  The reposit
 never rewritten:  it is the Mac's record.
 
 The Muse Code plugin.  Muse rejects a `matcher` on a plugin hook, so its hook runs on EVERY tool call.  The
-bundle's hooks/lane-guard.sh therefore exits 0 at once only when it can PROVE from the raw bytes that the guard
-will not see a shell call: the top-level tool key the guard reads (tool_name, or toolName when there is no
-tool_name) occurs exactly once, in the first 4096 bytes, with nothing nested or escaped before it, and holds a
-string with none of the guard's shell tool words after it.  Everything else (no tool key, a null one, one that
-only occurs nested or as a value, duplicates, odd spacing, a `\\u` escape) goes to the stable lane-guard-hook
-with --format muse as the original bytes (the Claude deny shape; an allow is empty stdout and exit 0), so the
-guard decides.  It matches bytes under LC_ALL=C like the shim.  Muse runs hooks outside its sandbox with a
+bundle's hooks/lane-guard.sh therefore exits 0 at once only when it can PROVE from the raw bytes that the guards
+will not see a shell call or a Muse file call: the top-level tool key the guards read (tool_name, or toolName
+when there is no tool_name) occurs exactly once, in the first 4096 bytes, with nothing nested or escaped before
+it, and holds a string with none of the shell tool words and none of Muse's file tool words after it.
+Everything else (no tool key, a null one, one that only occurs nested or as a value, duplicates, odd spacing,
+a `\\u` escape) goes to the stable fleet-guard-hook with --format muse as the original bytes (the Claude deny
+shape; an allow is empty stdout and exit 0), so the guards decide.  It matches bytes under LC_ALL=C like the shim.  Muse runs hooks outside its sandbox with a
 cleared environment, so every path in the bundle is absolute.  UNVERIFIED: whether MUSE_EXPERIMENTAL_PLUGINS=1
 is required, whether a running session picks up an approved plugin, whether `muse plugins install` (it copies the
 bundle into its cache) keeps the absolute command, and that Muse puts tool_name before any nested object (if it
@@ -386,6 +386,7 @@ REQUIRED_MODULES = (
     "minimax_guard_hook.py",
     "file_guard.py",
     "claude_file_guard_hook.py",
+    "muse_file_guard_hook.py",
 )
 LANE_MODULE = "lane.py"
 EXCEPTIONS_FILE = "placement-exceptions.json"
@@ -414,6 +415,10 @@ MUSE_PLUGIN_DIR = "muse-plugin/" + MUSE_PLUGIN_ID  # relative to the stable dir
 MUSE_MANIFEST = MUSE_PLUGIN_DIR + "/.muse-plugin/plugin.json"
 MUSE_WRAPPER = MUSE_PLUGIN_DIR + "/hooks/lane-guard.sh"
 MUSE_SEAT_TAG = "MC"  # AGENT_SEAT and AGENT_TAG for Muse Code
+# Muse's native file tools (muse_file_guard_hook's map, bare names).  The Muse wrapper and the fleet
+# hook shim treat any of these words anywhere after the tool key -- in any letter case, as a superset of
+# the adapter's own matching -- as "not provably inert", so such a call always reaches Python.
+MUSE_FILE_TOOL_WORDS = ("read_file", "write_file", "edit_file")
 _MUSE_FILES = (MUSE_SEAT_NAME, MUSE_MANIFEST, MUSE_WRAPPER)
 MUSE_EXPERIMENTAL_ENV = "MUSE_EXPERIMENTAL_PLUGINS"
 
@@ -1383,16 +1388,18 @@ SECRET_PS_GLOBS = _secret_ps_globs()
 
 def render_fleet_hook_shim(facts: GuardFacts | None = None, *, volume: str | None = None) -> str:
     """fleet-guard-hook: the same script as lane-guard-hook, for fleet_lanes.fleet_guard_hook.  Its prefilter is the
-    lane guard's (`facts`, read from the guard) widened by the secret guard's words (SECRET_WORDS, SECRET_PS_GLOBS), so
-    an ordinary shell call exits 0 in `sh` without starting Python, and every call either guard could deny reaches it.
-    With no lane facts there is no prefilter at all.  `volume` is the host's volume, baked into the shim as the
-    default for a hook process that inherits no environment (see render_hook_shim)."""
+    lane guard's (`facts`, read from the guard) widened by the secret guard's words (SECRET_WORDS, SECRET_PS_GLOBS)
+    and by Muse's file tool words, so an ordinary shell call exits 0 in `sh` without starting Python, and every
+    call any guard could deny reaches it.  The file words widen every platform's copy alike;  only a
+    `--format muse` run judges them (fleet_guard_hook), so the cost elsewhere is a Python start, never a
+    different answer.  With no lane facts there is no prefilter at all.  `volume` is the host's volume,
+    baked into the shim as the default for a hook process that inherits no environment (see render_hook_shim)."""
     facts = read_guard_facts() if facts is None else facts
     return render_hook_shim(
         GuardFacts(facts.words, facts.lookalikes, facts.max_chars, (), facts.problems),
         module=f"{PACKAGE}.fleet_guard_hook",
         purpose=FLEET_SHIM_PURPOSE,
-        extra_words=SECRET_WORDS,
+        extra_words=SECRET_WORDS + MUSE_FILE_TOOL_WORDS,
         extra_globs=SECRET_PS_GLOBS,
         volume=volume,
     )
@@ -1447,9 +1454,10 @@ def render_muse_manifest(stable: str) -> str:
         "schemaVersion": 1,
         "name": MUSE_PLUGIN_ID,
         "displayName": "Fleet Guards",
-        "version": "1.1.0",
-        "description": "Denies fleet-repo checkouts in temp directories (the Lane Map temp guard) and the commands the "
-        "secret guard blocks (ps, dumps of secret files).",
+        "version": "1.2.0",
+        "description": "Denies fleet-repo checkouts in temp directories (the Lane Map temp guard), the commands the "
+        "secret guard blocks (ps, dumps of secret files), and file-tool reads and writes the fleet file guard "
+        "refuses (secret paths, writes in the human integration tree or another seat's lane).",
         "compat": {"source": "native", "manifestDir": ".muse-plugin"},
         "capabilities": {
             "skills": [],
@@ -1482,14 +1490,16 @@ MUSE_KEY_WINDOW = (
 
 def _muse_key_function(key: str, facts: GuardFacts, absent: str | None) -> list:
     """Shell function _lg_plain_<key>: status 0 only when the payload is PROVABLY a call that guard._extract does
-    not treat as a shell call because of this key.  `absent`: a key that must not occur at all (the guard reads
+    not treat as a shell call -- and that the Muse file guard does not treat as a file call -- because of this
+    key.  `absent`: a key that must not occur at all (the guard reads
     toolName only when there is no top-level tool_name).  The proof, all on raw bytes:
 
       * the key occurs exactly once, so there is no duplicate whose value Python's json would keep instead;
       * right after it comes `:"` or `: "`, so its value is a string (a null, a number, an object, or odd spacing
         around the colon is passed on);
-      * no shell word, in any ASCII letter case, and no non-ASCII letter that lower() turns into a letter of one,
-        appears anywhere after it (a superset of "in its value");
+      * no shell word and no Muse file tool word (MUSE_FILE_TOOL_WORDS), in any ASCII letter case, and no
+        non-ASCII letter that lower() turns into a letter of one, appears anywhere after it (a superset of
+        "in its value", so a namespaced `muse.write_file` is passed on too);
       * it starts in the first MUSE_KEY_WINDOW bytes, and between the first `{` and it there is no `{`, `}`, `[`,
         `]` or backslash.  Then no string before it can hide a quote, nothing is nested, and it is a key of the
         top-level object (in valid JSON the first `{` opens the top-level object; if the top level is not an
@@ -1511,10 +1521,19 @@ def _muse_key_function(key: str, facts: GuardFacts, absent: str | None) -> list:
         "  case $_lg_in in",
         f"    $_lg_far*{k}*) return 1 ;;",
     ]
-    for hint in facts.shell_hints:
+    for hint in tuple(facts.shell_hints) + MUSE_FILE_TOOL_WORDS:
         out.append(f"    *{k}{_ci_glob(hint)}) return 1 ;;")
     for ch in _lower_lookalikes(
-        "".join(sorted({c for h in facts.shell_hints for c in h if c.isalpha()}))
+        "".join(
+            sorted(
+                {
+                    c
+                    for h in tuple(facts.shell_hints) + MUSE_FILE_TOOL_WORDS
+                    for c in h
+                    if c.isalpha()
+                }
+            )
+        )
     ):
         out.append(f"    *{k}*{ch}*) return 1 ;;")
     out += [
@@ -1531,8 +1550,9 @@ def _muse_key_function(key: str, facts: GuardFacts, absent: str | None) -> list:
 def render_muse_wrapper(stable: str, facts: GuardFacts | None = None) -> str:
     """hooks/lane-guard.sh.  A Muse plugin hook cannot carry a matcher, so Muse runs this on EVERY tool call.  It
     reads the payload and exits 0 at once only when it can PROVE from the raw bytes that guard._extract will not
-    treat it as a shell call: the top-level tool key the guard reads (tool_name, or toolName when there is no
-    tool_name) holds a plain string with none of the guard's shell tool words in it (see _muse_key_function).
+    treat it as a shell call and the Muse file guard will not treat it as a file call: the top-level tool key
+    the guards read (tool_name, or toolName when there is no tool_name) holds a plain string with none of the
+    shell tool words and none of Muse's file tool words in it (see _muse_key_function).
     Everything else, a missing or null tool key, a key that only occurs nested or as a value, duplicate keys, odd
     spacing, a JSON \\u escape, goes to the stable fleet-guard-hook with --format muse as the original bytes (the
     Claude deny shape; an allow is empty stdout and exit 0), so the guards decide exactly as they would without the
@@ -1541,9 +1561,10 @@ def render_muse_wrapper(stable: str, facts: GuardFacts | None = None) -> str:
     out = [
         "#!/bin/sh",
         f"# {GENERATED_MARK}.  Do not edit; run `python3 -m fleet_lanes.install_tools apply tools`.",
-        "# Muse Code plugin hook for the fleet guards (the temp-checkout guard and the secret guard, in",
-        "# fleet-guard-hook).  Muse refuses a matcher on a plugin hook, so this runs",
-        "# on EVERY tool call and must be cheap: a call that is provably not a shell call exits 0 here, before Python.",
+        "# Muse Code plugin hook for the fleet guards (the temp-checkout guard, the secret guard and the Muse",
+        "# file guard, in fleet-guard-hook).  Muse refuses a matcher on a plugin hook, so this runs",
+        "# on EVERY tool call and must be cheap: a call that is provably neither a shell call nor a Muse file",
+        "# call exits 0 here, before Python.",
         "# Muse starts hooks outside its sandbox with a cleared environment, so the path below is absolute and nothing",
         "# here relies on PATH or HOME.  Like every hook of this guard it allows when anything is wrong (exit 0,",
         "# no output); `install_tools verify muse` is the proof that it denies.",
@@ -1554,7 +1575,8 @@ def render_muse_wrapper(stable: str, facts: GuardFacts | None = None) -> str:
         while window < MUSE_KEY_WINDOW:
             window, doublings = window * 2, doublings + 1
         out += [
-            "# Exit 0 early only when the tool key the guard reads is provably a plain string with no shell word in it:",
+            "# Exit 0 early only when the tool key the guards read is provably a plain string with no shell word",
+            "# and no Muse file tool word in it:",
             "# exactly once, a string value, nothing nested or escaped before it, in the first "
             f"{MUSE_KEY_WINDOW} bytes.  Anything",
             "# else (no key, null, nested, duplicated, odd spacing) is the guard's to decide.",
@@ -4727,8 +4749,8 @@ PLATFORMS: dict[str, Platform] = {
                 "verify, confined to a throwaway HOME with auto-update off.  The owner installs and approves the "
                 "plugin (OWNER ACTIONS).",
                 "A plugin hook cannot carry a matcher, so Muse runs the wrapper on every tool call; the wrapper exits "
-                "0 at once only when it can prove the call is not a shell call, and hands everything else to the "
-                "guard.",
+                "0 at once only when it can prove the call is neither a shell call nor a Muse file call, and hands "
+                "everything else to the guards.",
                 "Deny output is the Claude shape (hookSpecificOutput, permissionDecision deny); an allow is empty "
                 "stdout and exit 0.  Hooks start outside Muse's sandbox with a cleared environment, so every path "
                 "in the bundle is absolute.",
@@ -7877,9 +7899,10 @@ def apply_muse(paths: Paths) -> Result:
 
 def _muse_cases() -> list[tuple[str, dict, bool, str]]:
     """(check name, hook payload, must deny, text the deny reason must hold).  The payloads a Muse hook runner could
-    send: its shell tool in lower case, the same tool spelled Bash, a `ps` (the secret guard's rule), and two tools that
+    send: its shell tool in lower case, the same tool spelled Bash, a `ps` (the secret guard's rule), two tools that
     are not shell calls (one of them carrying the denied command as plain text, which must never be judged as a
-    command)."""
+    command), and its file tools: a write into the human integration tree (denied by its target), a write to
+    /tmp (allowed by its target), and a read of a secret-bearing path (denied)."""
     cwd = "/"
     return [
         ("deny/hook-env", probe_payload("muse", DENY_COMMAND, cwd), True, DENY_MARKER),
@@ -7919,6 +7942,42 @@ def _muse_cases() -> list[tuple[str, dict, bool, str]]:
             },
             False,
             "",
+        ),
+        (
+            "file-write-integration/hook-env",
+            {
+                "hook_event_name": "PreToolUse",
+                "session_id": "lane-verify",
+                "cwd": cwd,
+                "tool_name": "muse.write_file",
+                "tool_input": {"path": "~/Code/AI-Fleet-Coordinator/lane-verify-probe.txt"},
+            },
+            True,
+            "integration tree",
+        ),
+        (
+            "file-write-tmp/hook-env",
+            {
+                "hook_event_name": "PreToolUse",
+                "session_id": "lane-verify",
+                "cwd": cwd,
+                "tool_name": "write_file",
+                "tool_input": {"path": "/tmp/lane-verify-probe.txt"},
+            },
+            False,
+            "",
+        ),
+        (
+            "file-read-secret/hook-env",
+            {
+                "hook_event_name": "PreToolUse",
+                "session_id": "lane-verify",
+                "cwd": cwd,
+                "toolName": "read_file",
+                "toolInput": {"filePath": "~/.secrets/lane-verify-probe"},
+            },
+            True,
+            "secret-bearing",
         ),
     ]
 
