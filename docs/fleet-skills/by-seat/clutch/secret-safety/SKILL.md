@@ -208,7 +208,7 @@ Safeguards aren't a guarantee, and the response afterward matters as much as the
 
 1. Stop.  Don't take another action first, and don't keep going "just to finish this one thing."
 2. Name exactly what leaked — the specific credential(s) involved, unmasked (see above) — not a vague "something may have been exposed."
-3. Tell the owner to rotate it.  Don't minimize it, don't wait to be asked, don't bury it in a longer message about something else.
+3. Rotate it yourself when you can (the next subsection, owner directive 2026-12-17);  only a credential you genuinely cannot rotate waits for the owner — and then telling the owner is the whole step:  don't minimize it, don't wait to be asked, don't bury it in a longer message about something else.
 4. **Delete it immediately from every location where deletion is actually possible** — this is required in addition to rotation, not instead of it (owner directive, 2026-08-11):
    - A file you wrote (scratch/temp file, generated config, downloaded log) that now holds the plaintext value: delete it the moment it's no longer needed.  Don't leave it sitting around "just in case."
    - A message you sent to a platform that supports delete (a Zulip message, a GitHub PR/issue comment, a draft email): delete it immediately via that platform's own API, same turn you notice.  Delete rather than edit:  Zulip keeps a message's edit history, and GitHub keeps a comment's.
@@ -217,12 +217,26 @@ Safeguards aren't a guarantee, and the response afterward matters as much as the
 5. Note the leak on the work's Linear issue, naming the credential but never its value.
 6. Identify the specific technique that caused the leak and change it before doing anything similar again — not just a general resolve to "be more careful."
 
+### Rotate on exposure yourself (owner directive, 2026-12-17)
+
+Exposure defaults to self-service rotation, not a request to the owner.  When you know the credential is rotatable and you know every place that uses it, you perform the entire rotation in the same turn you discovered the exposure:  
+1. Replace the value at its only home (Infisical) first;  consumers then receive the new value through their own scoped reads, never from a hand-set copy.
+2. Update every consumer in the same change. Anything that reads the value at boot (a container environment, a LaunchAgent plist, an exporter settings file) gets the new value and a restart or reload;  anything that reads Infisical per call needs only the store updated.
+3. Verify both directions against the real endpoint: the old value must be rejected and the new one accepted by the actual consumer path (a canary request),  and a scheduled consumer must show a healthy next run.
+4. Report the completed rotation to the owner — what was exposed, that it is rotated, which consumers were rewired, and any residue (for example a stateless JWT access token that cannot be individually revoked, or an unrotatable third-party key) — plainly, with no promise of retroactive scrubbing.
+
+The Secret Consumers tab of the SWU Fleet References workbook exists exactly so step 2 is a lookup, not memory:  it lists, per credential, what uses it via Infisical, what copies it from Infisical into an environment or file, and what consumes it directly or by any other means.  Check it before declaring a rotation impossible.
+
+Rotation is your job, not the owner's, whenever two facts both hold:  you know how to rotate it (the issuing system is ours, or exposes an API or console you can reach with credentials you already hold) and you know what uses it (or the registry answers that).  If either fact fails — a credential bound to an owner login, a vendor console no seat can reach, a consumer map with unknown gaps — do every part you can (delete exposed copies, record the gap in the registry row), then hand the exact remaining step to the owner immediately.
+Never treat "I can't rotate it" as a guess: check the registry and the issuing system first.
+
 This is a session-authored propagation of the owner's own words — other platforms should apply the same underlying principle (rotate + delete what you genuinely can + be honest about what you can't) via their own mechanics, not assume identical tool/API names.
 
 ## Canon
 
 - The repository `AGENTS.md`:  § Infisical sole source of truth and § No secrets in files.
 - `docs/FLEET-SECRETS-RETIREMENT.md` (the scoped reader and the per-consumer token table).
+- The SWU Fleet References workbook's Secret Consumers tab (per-credential consumer map — Infisical consumers, Infisical-to-environment copiers, direct consumers).
 - The `service-tokens` skill (issuing, storing, registering and revoking a token).
 - `docs/rollouts/2026-08-15-secret-file-grep-ban.md` and `docs/rollouts/2026-09-18-secret-guard-od.md`.
 - The Fleet-OPS handbook, whose built mirror is `FLEET-PROTOCOL.md`.
