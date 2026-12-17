@@ -204,8 +204,10 @@ def needs_install(unit: dict, entry: dict, head: str, repo: Path, home: Path) ->
     if not stamped or not entry.get("ok"):
         return "no successful install stamped"
     try:
-        changed = "" if stamped == head else git(
-            repo, "diff", "--name-only", stamped, head, "--", *unit["watch"]
+        changed = (
+            ""
+            if stamped == head
+            else git(repo, "diff", "--name-only", stamped, head, "--", *unit["watch"])
         )
     except Failed:
         return "stamped commit unknown to this checkout"
