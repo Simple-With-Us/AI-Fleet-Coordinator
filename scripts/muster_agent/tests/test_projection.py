@@ -57,7 +57,6 @@ SERVER_STATUS = {
     "notProjected": {"anything": "at all"},
 }
 
-<<<<<<< HEAD
 ROOTS = {
     "/home/jay": "~",
     "/mnt/"
@@ -65,10 +64,13 @@ ROOTS = {
     "/mnt/"
     + "fleet-extra/Code": "$CHECKOUT",
 }
-=======
-ROOTS = {"/home/jay": "~", "/mnt/" + "fleet-extra" + "/apps/lanes": "$LANES",
-         "/mnt/" + "fleet-extra" + "/Code": "$CHECKOUT"}
->>>>>>> 2960e7939 (Assemble the fixture volume path so the repository holds none.)
+ROOTS = {
+    "/home/jay": "~",
+    "/mnt/"
+    + "fleet-extra/apps/lanes": "$LANES",
+    "/mnt/"
+    + "fleet-extra/Code": "$CHECKOUT",
+}
 VOLUME_LABELS = {"/": "System Volume"}
 
 
