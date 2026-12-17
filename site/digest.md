@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-17 01:25 CST · timezone America/Chicago_
+_Generated 2026-12-17 08:31 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,15 +11,35 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-17
 
-*5 PRs merged · 0 issues opened · 0 issues closed*
+*13 PRs merged · 5 issues opened · 1 issues closed*
 
 ### Merged PRs
 
 - **AFC** `OpenCode` [#3117](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3117): Accept the job's own state on a job-log page _(by jaywedgeworth22)_
 - **AFC** `OpenCode` [#3118](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3118): Let a job-log page that reaches the end say whether the job finished _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3120](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3120): AFC-1012: skill stamps do not appoint the seat _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3122](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3122): Build muster-pub projection and the spool producers _(by jaywedgeworth22)_
+- **AFC** `Muse Code` [#3123](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3123): AFC-956: Reconcile The iOS Design And Polish Overview _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3125](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3125): AFC-1020: A Worktree Directly In The Lanes Root Is Elsewhere _(by jaywedgeworth22)_
 - **BF** `Instinct` [#2462](https://github.com/Simple-With-Us/BotFleet/pull/2462): Tag BotFleet driver and benchmark requests in OpenRouter _(by jaywedgeworth22)_
+- **BF** `Instinct` [#2463](https://github.com/Simple-With-Us/BotFleet/pull/2463): Refresh the BotFleet website for Mac, web, and iPhone _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3320](https://github.com/Simple-With-Us/Congress.Trade/pull/3320): Tag Congress.Trade vision requests in OpenRouter _(by jaywedgeworth22)_
+- **ST** `Instinct` [#5609](https://github.com/Simple-With-Us/Socratic-Trade/pull/5609): Tag Socratic.Trade OpenRouter calls by app and feature _(by jaywedgeworth22)_
 - **UM** `Z Code` `DeepSeek` [#2166](https://github.com/Simple-With-Us/Usage-Monitor/pull/2166): UM-1706: fix injector hub bearer delivery, add — and fx profiles _(by jaywedgeworth22)_
+- **UM** `Z Code` [#2167](https://github.com/Simple-With-Us/Usage-Monitor/pull/2167): UM-1706: record the Dec 16 telemetry audit in the producer coverage matrix _(by jaywedgeworth22)_
+- **UM** `Z Code` `DeepSeek` [#2168](https://github.com/Simple-With-Us/Usage-Monitor/pull/2168): UM-1706: stream — archive decompression past the pipe cap _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **AFC** `Claude` `OpenCode` [AFC-1012](https://linear.app/simple-with-us/issue/AFC-1012/skill-packs-must-not-appoint-claude-when-another-harness-loads-them): Skill packs must not appoint — when another harness loads them
+
+### Issues opened
+
+- **AFC** `OpenCode` [AFC-1017](https://linear.app/simple-with-us/issue/AFC-1017/deploy-reviewed-alert-workers-fails-on-the-schedule-since-dec-16-1240): Deploy reviewed alert Workers fails on the schedule since Dec 16 12:40 AM: git diff against a deployed source commit from November says bad object
+- **AFC** `Z Code` [AFC-1018](https://linear.app/simple-with-us/issue/AFC-1018/session-letters-a-chat-must-never-lose-the-letter-in-its-title-idle): Session letters: a chat must never lose the letter in its title (idle and running chats are stripped today)
+- **AFC** `Muse Code` [AFC-1019](https://linear.app/simple-with-us/issue/AFC-1019/fleet-deadweight-hook-health-and-auto-deploy-parity-across-mac-and): deadweight, hook health, and auto-deploy parity across Mac and server
+- **AFC** `OpenCode` [AFC-1020](https://linear.app/simple-with-us/issue/AFC-1020/stray-checkouts-and-opencode-sessions-off-the-lane-map-on-server-and): Stray Checkouts And OpenCode Sessions Off The Lane Map On Server And Mac: Salvage, Retire, Install The OpenCode Guard
+- **AFC** `OpenCode` [AFC-1021](https://linear.app/simple-with-us/issue/AFC-1021/standing-policy-verify-kody-reviews-with-the-kodus-cli-fleet-tools): Standing policy: verify Kody reviews with the Kodus CLI; fleet tools carry all GitHub, Linear, Zulip and FleetLink work
 
 ## 2026-12-16
 
