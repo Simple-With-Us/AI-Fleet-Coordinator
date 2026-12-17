@@ -135,6 +135,19 @@ final class CanonicalBytesTests: XCTestCase {
         XCTAssertThrowsError(try CanonicalParser.parse(Array(deep.utf8)))
     }
 
+    func testParserRefusesOversizedInputOnEveryEntryPoint() {
+        let oversizedBytes = [UInt8](repeating: UInt8(ascii: "1"), count: CanonicalParser.maximumBytes + 1)
+        XCTAssertThrowsError(try CanonicalParser.parse(oversizedBytes)) { error in
+            XCTAssertEqual(error as? StrictParseError, StrictParseError.inputTooLarge)
+        }
+        XCTAssertThrowsError(try CanonicalParser.parse(Data(oversizedBytes))) { error in
+            XCTAssertEqual(error as? StrictParseError, StrictParseError.inputTooLarge)
+        }
+        XCTAssertThrowsError(try CanonicalParser.parse(String(repeating: "1", count: CanonicalParser.maximumBytes + 1))) { error in
+            XCTAssertEqual(error as? StrictParseError, StrictParseError.inputTooLarge)
+        }
+    }
+
     func testObjectWithExactKeysRefusesUnknownAndMissing() throws {
         let value = try CanonicalParser.parse(#"{"a":1,"b":2,"c":3}"#)
         XCTAssertThrowsError(try value.objectWithExactKeys(["a", "b"]))

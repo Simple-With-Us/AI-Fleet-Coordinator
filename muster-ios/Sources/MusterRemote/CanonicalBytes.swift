@@ -142,6 +142,7 @@ public enum StrictParseError: Error, Equatable {
     case negativeZero
     case integerOutOfRange
     case tooDeep
+    case inputTooLarge
 }
 
 /// The strict parser every signed or hashed object is read with: it refuses
@@ -156,15 +157,24 @@ public enum CanonicalParser {
     /// less.
     public static let maximumDepth = 64
 
+    /// Maximum raw bytes one document may carry, checked before any entry point
+    /// copies its input into a byte array, so an oversized network- or
+    /// tool-boundary input cannot exhaust memory before parsing even starts.
+    /// Every document the spec's shapes build is far smaller.
+    public static let maximumBytes = 1_048_576
+
     public static func parse(_ data: Data) throws -> CanonicalValue {
-        try parse(Array(data))
+        guard data.count <= maximumBytes else { throw StrictParseError.inputTooLarge }
+        return try parse(Array(data))
     }
 
     public static func parse(_ text: String) throws -> CanonicalValue {
-        try parse(Array(text.utf8))
+        guard text.utf8.count <= maximumBytes else { throw StrictParseError.inputTooLarge }
+        return try parse(Array(text.utf8))
     }
 
     public static func parse(_ bytes: [UInt8]) throws -> CanonicalValue {
+        guard bytes.count <= maximumBytes else { throw StrictParseError.inputTooLarge }
         var parser = Parser(bytes: bytes)
         let value = try parser.parseValue(depth: 0)
         parser.skipWhitespace()
