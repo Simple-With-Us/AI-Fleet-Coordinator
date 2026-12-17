@@ -4,7 +4,6 @@ import unittest
 
 from . import support
 
-
 TEST_TOKEN = "test-hub-token"
 
 
@@ -65,7 +64,7 @@ class ConfigRefusals(unittest.TestCase):
     def test_whitespace_token_refuses(self) -> None:
         from muster_hub import config
 
-        env = support.base_env(self.tmpdir, **{"MUSTER_HUB_READ_TOKEN": "two tokens"})
+        env = support.base_env(self.tmpdir, MUSTER_HUB_READ_TOKEN="two tokens")
         with self.assertRaises(config.ConfigError) as ctx:
             config.from_env(env)
         self.assertIn("MUSTER_HUB_READ_TOKEN", str(ctx.exception))
