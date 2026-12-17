@@ -60,10 +60,12 @@ mentions it.
 Widened placement rules (AFC-618).  Beyond temp and ~/Code, a fleet clone or worktree must land in the lanes root
 (a full clone only under a `_`-prefixed tool root), the exact integration tree, a sanctioned harness folder, the
 scratchpad or a row of placement-exceptions.json.  Anything else falls in a rule class: `home`, `apps`,
-`clone-in-lanes` or `elsewhere`.  These classes obey the mode file (placement.py): detect allows and records, block
-denies, class by class.  The temp and ~/Code rules above keep denying whatever the mode file says.  An in-date exception
-row passes a destination only as far as its class allows (placement.row_excuses):  here, on the hook, that means a service
-or backup row, because a tool cache filling itself never comes through a hook and an agent's own command is not that.
+`clone-in-lanes` or `elsewhere`.  A worktree put directly in the lanes root, at `<lanes root>/<name>` or in the root
+itself, has no `<Repo>/` level and is `elsewhere`.  These classes obey the mode file (placement.py): detect allows and
+records, block denies, class by class.  The temp and ~/Code rules above keep denying whatever the mode file says.  An
+in-date exception row passes a destination only as far as its class allows (placement.row_excuses):  here, on the hook,
+that means a service or backup row, because a tool cache filling itself never comes through a hook and an agent's own
+command is not that.
 
 Isolation (AFC-618).  A Claude `isolation: "worktree"` spawn, `EnterWorktree`, or a Muse `worktree_isolation` spawn
 from inside the integration tree creates a worktree there, in no shell command at all.  `isolation` in the mode file
@@ -2541,6 +2543,17 @@ class _Evaluator:
         if cls is not None:
             self.placement.append((cls, _Hit(PLACEMENT_RULES[cls], target, src, what)))
 
+    def _flat_in_lanes(self, target: str) -> bool:
+        """Whether `target` is a lanes root itself or a direct child of one that is not a `_` tool root.  There is no `<Repo>/`
+        level, and the Lane Map gives that depth to nothing but its `_` tool folders:  a lane is
+        `<lanes root>/<Repo>/<seat>-<slug>`."""
+        fk = self.ctx.fold(self.ctx.respelled(target))
+        for root in self.ctx.lanes_roots_f:
+            if fk == root or fk.startswith(root + "/"):
+                rest = fk[len(root) + 1 :]
+                return not rest.startswith("_") and "/" not in rest
+        return False
+
     def _placement_class(self, rule: str, target: str, src: _Src) -> str | None:
         ctx = self.ctx
         fk = ctx.fold(target)
@@ -2550,6 +2563,8 @@ class _Evaluator:
                 clone = rule in (RULE_CLONE, RULE_GH_CLONE)
                 if first.startswith("_") and first not in _LANES_TOOL_ROOTS:
                     return P.CLASS_CLONE_IN_LANES if clone else P.CLASS_ELSEWHERE
+                if not clone and self._flat_in_lanes(target):
+                    return P.CLASS_ELSEWHERE  # directly in the lanes root: no `<Repo>/` level, so off the map for a worktree
                 return P.CLASS_CLONE_IN_LANES if clone and not first.startswith("_") else None
         if fk == ctx.code_root_f or fk.startswith(ctx.code_root_f + "/"):
             # Reached only through a typed spelling of the root (a symlinked ~/Code).  Same answer as the code rule.
@@ -3267,6 +3282,9 @@ class _Evaluator:
             location = "as full clones in a lane folder, because a lane is a linked worktree of the integration tree"
         elif hit.rule in PLACEMENT_RULES.values():
             location = "outside the lanes folder"
+            if hit.rule == RULE_PLACEMENT_ELSEWHERE and self._flat_in_lanes(hit.target):
+                # One level too high, but inside the lanes folder, so "outside the lanes folder" would read wrong.
+                location = "directly in the lanes folder, because a lane lives under its repo folder"
         blocked = (
             f"Blocked: fleet-repo checkouts are not allowed {location}, and this command "
             f"would put {hit.what} of {src.label} at {self.display(hit.target)}."

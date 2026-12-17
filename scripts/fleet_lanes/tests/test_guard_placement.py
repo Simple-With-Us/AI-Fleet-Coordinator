@@ -6,9 +6,15 @@ rule class on cannot turn on another.
 """
 from __future__ import annotations
 
+import io
+import json
+import os
+import tempfile
 import unittest
+from unittest import mock
 
 from fleet_lanes import guard as G
+from fleet_lanes import lane_guard_hook as H
 from fleet_lanes import layout as L
 from fleet_lanes import placement as P
 from fleet_lanes.tests import fixtures_guard as F
@@ -84,9 +90,12 @@ CLASSED = (
     (f"git clone {FLEET} ~/apps/botfleet-x", P.CLASS_APPS),
     (f"git clone {FLEET} ~/apps/scratch/afc-merge", P.CLASS_APPS),
     (f"git clone {FLEET} ~/apps/lanes/BotFleet/x", P.CLASS_CLONE_IN_LANES),
+    (f"git clone {FLEET} ~/apps/lanes/botflat-x", P.CLASS_CLONE_IN_LANES),
     ("git worktree add ~/apps/botfleet-fixer-1", P.CLASS_APPS),
     ("git worktree add ~/scratch-tree", P.CLASS_HOME),
     ("git worktree add /var/lib/nowhere", P.CLASS_ELSEWHERE),
+    ("git worktree add ~/apps/lanes/botflat-x", P.CLASS_ELSEWHERE),  # directly in the lanes root: no <Repo>/ level
+    ("git worktree move ~/apps/lanes/BotFleet/claude-x ~/apps/lanes/botflat-x", P.CLASS_ELSEWHERE),
     ("gh repo clone Simple-With-Us/BotFleet ~/tmp-z", P.CLASS_HOME),
     (f"git clone {FLEET} /dev/shm/x", P.CLASS_ELSEWHERE),
     (f"git clone --bare {FLEET} ~/apps/bare.git", P.CLASS_APPS),
@@ -95,6 +104,10 @@ CLASSED = (
 # Allowed in every mode.
 FINE = (
     "git worktree add ~/apps/lanes/BotFleet/claude-x",
+    "git worktree add ~/apps/lanes/BotFleet/claude-x/.claude/worktrees/y",  # deeper nesting inside a lane
+    "git worktree add ~/apps/lanes/BotFleet/review-pr-12",
+    "git worktree add ~/apps/lanes/_codex/slug/BotFleet",
+    "git worktree add ~/apps/lanes/_conductor/BotFleet/oslo",
     f"git clone {FLEET} ~/apps/lanes/_managed/fleet/runtime",
     f"git clone {FLEET} ~/apps/lanes/_codex/slug/BotFleet",
     f"git clone {THIRD} ~/tmp-x",
@@ -239,6 +252,107 @@ class Spellings(unittest.TestCase):
         env = {L.ENV_LANES_ROOT: "/data/vol/apps/lanes", L.ENV_APPS_ROOT: "/data/vol/apps", L.ENV_CODE_ROOT: "/data/vol/Code"}
         c = ctx("block", env=env)
         self.assertEqual(G.evaluate(payload("git worktree add /data/vol/apps/lanes/BotFleet/x", cwd="/data/vol/Code/BotFleet"), c).action, G.ALLOW)
+
+
+class FlatInLanes(unittest.TestCase):
+    """A worktree placed directly in the lanes root (`<lanes root>/<name>`, or the root itself) has no `<Repo>/` level, so the
+    Lane Map gives it no shape:  it is `elsewhere` on the hook and on the shim, in detect and in block.  A clone there is still
+    `clone-in-lanes`, and everything two levels down or deeper is as it was."""
+
+    CODE = f"{HOME}/Code/BotFleet"
+    PROBE = f"git -C ~/Code/BotFleet worktree add {LANES}/botflat-x"
+
+    def test_detect_allows_and_names_the_class_in_every_spelling(self) -> None:
+        for command in (
+            self.PROBE,
+            f"git -C ~/Code/BotFleet worktree add {LANES}/botflat-x/",
+            f"git -C ~/Code/BotFleet worktree add {LANES}/./BotFleet/../botflat-x",
+            f"cd {LANES} && git --git-dir={HOME}/Code/BotFleet/.git worktree add ./botflat-x",
+            f"git -C ~/Code/BotFleet worktree move ~/apps/lanes/BotFleet/claude-x {LANES}/botflat-x",
+        ):
+            with self.subTest(command=command):
+                d = G.evaluate(payload(command, cwd=LANES), ctx("detect"))
+                self.assertEqual((d.action, d.detected), (G.ALLOW, P.CLASS_ELSEWHERE))
+                self.assertEqual(d.detected_detail["rule"], G.RULE_PLACEMENT_ELSEWHERE)
+                self.assertEqual(d.detected_detail["dest"], "~/apps/lanes/botflat-x")
+        d = G.evaluate(payload(f"git -C ~/Code/BotFleet worktree add {LANES}"), ctx("detect"))
+        self.assertEqual((d.action, d.detected), (G.ALLOW, P.CLASS_ELSEWHERE), "the lanes root itself")
+
+    def test_the_hook_records_a_detect_event(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "reg.json"), "w", encoding="utf-8") as fh:
+                json.dump(F.REGISTRY_DATA, fh)
+            env = {"HOME": HOME, "AGENT_SEAT": "CLAUDE", "FLEET_APPS_JSON": os.path.join(tmp, "reg.json"), "TMPDIR": "/tmp",
+                   P.ENV_MODE_FILE: os.path.join(tmp, "mode"), P.ENV_STATE_DIR: os.path.join(tmp, "s")}
+            body = json.dumps({"tool_name": "Bash", "tool_input": {"command": self.PROBE}, "cwd": LANES})
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, env, clear=True):
+                rc = H.main(["--format", "claude"], io.StringIO(body), out, io.StringIO())
+            self.assertEqual((rc, out.getvalue()), (0, ""), "detect allows and prints nothing")
+            events = P.read_events(P.event_log_path(HOME, env))
+            self.assertEqual([(e["via"], e["action"], e["class"], e["rule"], e["dest"]) for e in events],
+                             [("hook", "detect", P.CLASS_ELSEWHERE, G.RULE_PLACEMENT_ELSEWHERE, "~/apps/lanes/botflat-x")])
+
+    def test_block_denies_with_the_lane_to_make_instead(self) -> None:
+        for mode in ("block", "block elsewhere"):
+            with self.subTest(mode=mode):
+                d = G.evaluate(payload(self.PROBE, cwd=LANES), ctx(mode))
+                self.assertEqual((d.action, d.rule_id, d.destination),
+                                 (G.DENY, G.RULE_PLACEMENT_ELSEWHERE, "~/apps/lanes/botflat-x"))
+                self.assertIn("Blocked: fleet-repo checkouts are not allowed directly in the lanes folder", d.reason)
+                self.assertIn("would put a worktree of ~/Code/BotFleet at ~/apps/lanes/botflat-x", d.reason)
+                self.assertIn("Run `~/apps/lane new BotFleet botflat-x` instead", d.reason)
+                self.assertIn("the lane at ~/apps/lanes/BotFleet/claude-botflat-x", d.reason)
+                self.assertNotIn("outside the lanes folder", d.reason, "the target is inside the lanes folder")
+        d = G.evaluate(payload(self.PROBE, cwd=LANES), ctx("block home"))
+        self.assertEqual((d.action, d.detected), (G.ALLOW, P.CLASS_ELSEWHERE), "another class leaves it in detect")
+
+    def test_the_hook_and_the_shim_name_the_same_class(self) -> None:
+        hook = G.evaluate(payload(self.PROBE, cwd=LANES), ctx("detect"))
+        argv = G.evaluate_git_argv(["-C", self.CODE, "worktree", "add", f"{LANES}/botflat-x"], LANES, ctx("detect"),
+                                   origin_of=lambda _path: FLEET)
+        self.assertEqual((hook.action, hook.detected, argv[0]), (G.ALLOW, P.CLASS_ELSEWHERE, P.CLASS_ELSEWHERE))
+        self.assertEqual(argv[1].destination, hook.detected_detail["dest"])
+
+    def test_the_shim_denies_add_and_move_and_leaves_the_rest(self) -> None:
+        c = ctx("detect")
+        for args in (
+            ["-C", self.CODE, "worktree", "add", f"{LANES}/botflat-x"],
+            ["-C", self.CODE, "worktree", "move", f"{LANES}/BotFleet/claude-x", f"{LANES}/botflat-x"],
+        ):
+            with self.subTest(args=args):
+                got = G.evaluate_git_argv(args, self.CODE, c, origin_of=lambda _path: FLEET)
+                self.assertEqual(got[0], P.CLASS_ELSEWHERE)
+                self.assertEqual(got[1].action, G.DENY)
+                self.assertIn("Run `~/apps/lane new BotFleet botflat-x` instead", got[1].reason)
+        got = G.evaluate_git_argv(["clone", FLEET, f"{LANES}/botflat-x"], self.CODE, c, origin_of=lambda _path: FLEET)
+        self.assertEqual(got[0], P.CLASS_CLONE_IN_LANES, "a clone there is still clone-in-lanes")
+        for dest in (f"{LANES}/BotFleet/claude-x", f"{LANES}/BotFleet/claude-x/.claude/worktrees/y",
+                     f"{LANES}/BotFleet/review-pr-12", f"{LANES}/_codex/slug/BotFleet", f"{LANES}/_conductor/BotFleet/oslo"):
+            with self.subTest(dest=dest):
+                self.assertIsNone(G.evaluate_git_argv(["-C", self.CODE, "worktree", "add", dest], self.CODE, c,
+                                                      origin_of=lambda _path: FLEET))
+
+    def test_the_shim_judges_a_symlink_by_where_it_lands(self) -> None:
+        # The fake disk sits inside the fake home, because a sibling in temp would be forbidden temp.
+        with tempfile.TemporaryDirectory() as tmp:
+            home = os.path.join(os.path.realpath(tmp), "home")
+            code = self.CODE.replace(HOME, home)
+            lanes = os.path.join(home, "apps", "lanes")
+            ext = os.path.join(home, "ExternalDisk", "Lanes")
+            for folder in (code, lanes, ext):
+                os.makedirs(folder)
+            os.symlink(ext, os.path.join(lanes, "Alias"))
+            env = {"HOME": home, "TMPDIR": "/tmp", "AGENT_SEAT": "CLAUDE", P.ENV_MODE_FILE: "/nonexistent",
+                   L.ENV_LANES_EXTERNAL_ROOT: ext}
+            c = G.make_context(env, home=home, registry=L.parse_registry(F.REGISTRY_DATA))
+            # lanes/Alias/<name> reads as two levels down, but it lands directly in the external lanes root.
+            got = G.evaluate_git_argv(["-C", code, "worktree", "add", os.path.join(lanes, "Alias", "claude-x")], code, c,
+                                      origin_of=lambda _path: FLEET)
+            self.assertEqual(got[0], P.CLASS_ELSEWHERE)
+            self.assertEqual(got[1].destination, "~/ExternalDisk/Lanes/claude-x", "the hit names where it lands")
+            lane = os.path.join(lanes, "Alias", "BotFleet", "claude-x")
+            self.assertIsNone(G.evaluate_git_argv(["-C", code, "worktree", "add", lane], code, c, origin_of=lambda _path: FLEET))
 
 
 class Isolation(unittest.TestCase):
