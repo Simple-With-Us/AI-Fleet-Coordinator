@@ -1,0 +1,221 @@
+import Foundation
+
+public enum Connection: String, Equatable, Sendable {
+    case disconnected
+    case fixture
+}
+
+public struct ReadingRow: Identifiable, Equatable, Sendable {
+    public let id: String
+    public var title: String
+    public var detail: String
+    public var state: ReadingState
+    public var source: String
+    public var controls: [ControlOffer]
+
+    public init(
+        id: String, title: String, detail: String, state: ReadingState, source: String,
+        controls: [ControlOffer] = []
+    ) {
+        self.id = id
+        self.title = title
+        self.detail = detail
+        self.state = state
+        self.source = source
+        self.controls = controls
+    }
+}
+
+public struct AuditRow: Identifiable, Equatable, Sendable {
+    public let id: String
+    public var title: String
+    public var detail: String
+    public var state: ReadingState
+    public var when: String
+
+    public init(id: String, title: String, detail: String, state: ReadingState, when: String) {
+        self.id = id
+        self.title = title
+        self.detail = detail
+        self.state = state
+        self.when = when
+    }
+}
+
+public struct PlaceCard: Equatable, Sendable {
+    public var state: ReadingState
+    public var line: String
+    public var source: String
+
+    public init(state: ReadingState, line: String, source: String) {
+        self.state = state
+        self.line = line
+        self.source = source
+    }
+}
+
+/// Everything the phone can show.  A disconnected snapshot has no rows and no history.
+public struct CompanionSnapshot: Equatable, Sendable {
+    public var connection: Connection
+    public var banner: String
+    public var mac: PlaceCard
+    public var server: PlaceCard
+    public var verdict: String
+    public var refreshedNote: String
+    public var operatorPaused: Bool
+    public var inFlightTitle: String?
+    public var services: [ReadingRow]
+    public var agents: [ReadingRow]
+    public var grid: [ReadingRow]
+    public var drift: [ReadingRow]
+    public var seatSetup: [ReadingRow]
+    public var units: [ReadingRow]
+    public var operatorRows: [ReadingRow]
+    public var resources: [ReadingRow]
+    public var updates: [ReadingRow]
+    public var apps: [ReadingRow]
+    public var seats: [ReadingRow]
+    public var knobs: [ReadingRow]
+    public var tools: [ReadingRow]
+    public var processes: [ReadingRow]
+    public var machines: [ReadingRow]
+    public var bearers: [ReadingRow]
+    public var history: [AuditRow]
+    public var about: [ReadingRow]
+
+    public init(
+        connection: Connection, banner: String, mac: PlaceCard, server: PlaceCard, verdict: String,
+        refreshedNote: String, operatorPaused: Bool, inFlightTitle: String?,
+        services: [ReadingRow], agents: [ReadingRow], grid: [ReadingRow], drift: [ReadingRow],
+        seatSetup: [ReadingRow], units: [ReadingRow], operatorRows: [ReadingRow],
+        resources: [ReadingRow], updates: [ReadingRow], apps: [ReadingRow], seats: [ReadingRow],
+        knobs: [ReadingRow], tools: [ReadingRow], processes: [ReadingRow], machines: [ReadingRow],
+        bearers: [ReadingRow], history: [AuditRow], about: [ReadingRow]
+    ) {
+        self.connection = connection
+        self.banner = banner
+        self.mac = mac
+        self.server = server
+        self.verdict = verdict
+        self.refreshedNote = refreshedNote
+        self.operatorPaused = operatorPaused
+        self.inFlightTitle = inFlightTitle
+        self.services = services
+        self.agents = agents
+        self.grid = grid
+        self.drift = drift
+        self.seatSetup = seatSetup
+        self.units = units
+        self.operatorRows = operatorRows
+        self.resources = resources
+        self.updates = updates
+        self.apps = apps
+        self.seats = seats
+        self.knobs = knobs
+        self.tools = tools
+        self.processes = processes
+        self.machines = machines
+        self.bearers = bearers
+        self.history = history
+        self.about = about
+    }
+
+    public static let disconnected = CompanionSnapshot(
+        connection: .disconnected,
+        banner: "No fleet connection.\u{00A0} The live bridge is not enabled.",
+        mac: PlaceCard(state: .unavailable, line: "Not connected", source: "No paired host"),
+        server: PlaceCard(state: .unavailable, line: "Not connected", source: "No paired host"),
+        verdict: "Not known",
+        refreshedNote: "No report",
+        operatorPaused: false,
+        inFlightTitle: nil,
+        services: [], agents: [], grid: [], drift: [], seatSetup: [], units: [], operatorRows: [],
+        resources: [], updates: [], apps: [], seats: [], knobs: [], tools: [], processes: [],
+        machines: [], bearers: [], history: [], about: []
+    )
+
+    public func rows(for destination: PhoneDestination) -> [ReadingRow] {
+        switch destination {
+        case .overview: return []
+        case .services: return services
+        case .macAgents: return agents
+        case .complianceGrid: return grid
+        case .driftHistory: return drift
+        case .seatDetail: return seatSetup
+        case .serverStatus: return units
+        case .operator: return operatorRows
+        case .serverResourceLimits: return resources
+        case .serverUpdates: return updates
+        case .appsAndWork: return apps
+        case .seats: return seats
+        case .controls: return knobs
+        case .hosts: return tools
+        case .appProcesses: return processes
+        case .virtualMachines: return machines
+        case .bearers: return bearers
+        case .actionHistory: return []
+        }
+    }
+
+    public var allOffers: [ControlOffer] {
+        let rows = services + agents + grid + drift + seatSetup + units + operatorRows + resources
+            + updates + apps + seats + knobs + tools + processes + machines + bearers + about
+        return overviewOffers + rows.flatMap(\.controls)
+    }
+
+    public var overviewOffers: [ControlOffer] {
+        guard connection == .fixture else { return [] }
+        return [
+            ControlPolicy.offer(
+                id: "refresh-cheap", title: "Check The Mac Now", place: "On The Mac",
+                risk: "Reads the fixture again.\u{00A0} Does not contact the Mac."
+            ),
+            ControlPolicy.offer(
+                id: "refresh-server", title: "Check The Server Now", place: "On The Server",
+                risk: "Reads the fixture again.\u{00A0} Does not probe the server."
+            ),
+        ]
+    }
+
+    public var panelCount: Int {
+        PhoneDestination.allCases.filter { !$0.rowsEmpty(in: self) || $0 == .overview || $0 == .actionHistory }.count
+    }
+
+    mutating func touch(id: String, state: ReadingState, detail: String) {
+        func update(_ rows: inout [ReadingRow]) {
+            guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
+            rows[index].state = state
+            rows[index].detail = detail
+        }
+        update(&services)
+        update(&agents)
+        update(&units)
+        update(&resources)
+        update(&updates)
+    }
+
+    public mutating func reconcileCards() {
+        if let state = worst(services + agents) {
+            mac.state = state
+            mac.line = state == .healthy ? "OK" : "Needs a look"
+        }
+        if let state = worst(units + resources + updates) {
+            server.state = state
+            server.line = state == .healthy ? "OK" : "Needs a look"
+        }
+    }
+
+    private func worst(_ rows: [ReadingRow]) -> ReadingState? {
+        guard !rows.isEmpty else { return nil }
+        if rows.contains(where: { $0.state != .healthy }) { return .attention }
+        return .healthy
+    }
+}
+
+extension PhoneDestination {
+    func rowsEmpty(in snapshot: CompanionSnapshot) -> Bool {
+        if self == .actionHistory { return snapshot.history.isEmpty }
+        if self == .overview { return false }
+        return snapshot.rows(for: self).isEmpty
+    }
+}
