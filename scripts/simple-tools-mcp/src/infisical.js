@@ -310,13 +310,23 @@ async function refreshFolder(env, path, m) {
 /**
  * Resolve one secret.  `path` is the Fleet-OPS folder the read-tools token
  * may read ("/tools", "/wake", "/fleetlink", ...).  `envName` is the legacy
- * Worker binding used in "off" mode and as the bounded transitional fallback.
+ * Worker binding used in "off" mode and as the bounded transitional fallback
+ * (never read for the /wake family in fallback mode - wake and listener keys
+ * are Infisical-only there, AFC-1001).
  * `legacy`, when given, is that legacy value itself, for a secret whose
  * legacy source is not one binding (a FleetLink seat token's entry in the
  * FLEETLINK_SEAT_TOKENS bundle);  `envName` then only labels it in the log.
  */
 export async function resolveSecret(env, { name, path, envName, optional = false, legacy }) {
-  const m = mode(env);
+  const configuredMode = mode(env);
+  // AFC-1001 (owner, 2026-12-12):  wake and listener keys resolve only from
+  // Infisical.  In fallback mode the /wake family runs with required
+  // semantics - the env binding is never served for it and an Infisical
+  // failure fails loud instead of serving a stale Worker-secret copy.  Off
+  // mode predates Infisical reads entirely and is unchanged;  the Worker
+  // WAKE_HMAC_KEY_* secrets were deleted on 2026-12-12, so no binding
+  // exists to serve in any case.
+  const m = path === "/wake" && configuredMode === "fallback" ? "required" : configuredMode;
   const legacyValue = () => {
     const raw = legacy !== undefined ? legacy : env[envName];
     return typeof raw === "string" ? raw.trim() : "";
@@ -373,7 +383,9 @@ export async function resolveSecret(env, { name, path, envName, optional = false
 }
 
 /** Every wake key Infisical serves for `names` (in "off" mode, every Worker
- * binding), after one /wake listing.  A key-reuse guard compares against this
+ * binding;  in "fallback" mode Infisical only, because the Worker-secret
+ * fallback branch never serves a wake key - AFC-1001), after one /wake
+ * listing.  A key-reuse guard compares against this
  * set:  in "required" mode the wake keys need not be Worker bindings, so an
  * env-only read would see none of them (sentry 4364275301). */
 export async function resolveWakeKeys(env, names) {
