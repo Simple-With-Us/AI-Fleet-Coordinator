@@ -69,7 +69,7 @@ def session_start_stamp(directory: str) -> str | None:
     try:
         with open(path, encoding="utf-8") as handle:
             head = handle.read(4096)
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return "unreadable"
     banner = "\n".join(head.splitlines()[:40])
     match = _STAMP_RE.search(banner)

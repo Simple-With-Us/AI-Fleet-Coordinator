@@ -820,6 +820,22 @@ class SkillsTests(TempHome):
         self.assertIn("stamped for CLAUDE, not OPENCODE", result.reason)
         self.assertNotIn("This stamp names", result.reason)
 
+    def test_a_corrupt_stamp_file_reads_as_drift_not_a_crash(self):
+        skill = os.path.join(self.home, ".config", "opencode", "skills", "session-start")
+        os.makedirs(skill)
+        with open(os.path.join(skill, "SKILL.md"), "wb") as handle:
+            handle.write(b"> **This install is for `\xff\xfeCLAUDE`.**\n")
+        rule = make_rule(
+            CheckType.SKILLS_INSTALLED,
+            "~/.config/opencode/skills",
+            expected=ExpectedState(description="d", names=("session-start",)),
+            kind=ConfigKind.SKILLS,
+            seat="OPENCODE",
+        )
+        result = check_skills_installed(rule, "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.DRIFT)
+        self.assertIn("cannot be read", result.reason)
+
     def test_a_matching_stamp_passes(self):
         skill = os.path.join(self.home, ".config", "opencode", "skills", "session-start")
         os.makedirs(skill)
