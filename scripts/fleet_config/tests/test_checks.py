@@ -823,6 +823,38 @@ class SkillsTests(TempHome):
         )
         self.assertIs(result.state, CheckState.MISSING)
 
+    def test_a_foreign_seat_stamp_is_drift(self):
+        skill = os.path.join(self.home, ".config", "opencode", "skills", "session-start")
+        os.makedirs(skill)
+        with open(os.path.join(skill, "SKILL.md"), "w", encoding="utf-8") as handle:
+            handle.write("> **This install is for `CLAUDE`.**  This stamp names the copy.\n")
+        rule = make_rule(
+            CheckType.SKILLS_INSTALLED,
+            "~/.config/opencode/skills",
+            expected=ExpectedState(description="d", names=("session-start",)),
+            kind=ConfigKind.SKILLS,
+            seat="OPENCODE",
+        )
+        result = check_skills_installed(rule, "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.DRIFT)
+        self.assertIn("stamped for CLAUDE, not OPENCODE", result.reason)
+        self.assertNotIn("This stamp names", result.reason)
+
+    def test_a_matching_stamp_passes(self):
+        skill = os.path.join(self.home, ".config", "opencode", "skills", "session-start")
+        os.makedirs(skill)
+        with open(os.path.join(skill, "SKILL.md"), "w", encoding="utf-8") as handle:
+            handle.write("> **This install is for `OPENCODE`.**  stop if whoami differs.\n")
+        rule = make_rule(
+            CheckType.SKILLS_INSTALLED,
+            "~/.config/opencode/skills",
+            expected=ExpectedState(description="d", names=("session-start",)),
+            kind=ConfigKind.SKILLS,
+            seat="OPENCODE",
+        )
+        result = check_skills_installed(rule, "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.PASS)
+
     def test_a_skill_may_be_a_file(self):
         self.write(".claude/skills/fleet-mode.md", "a skill")
         rule = make_rule(

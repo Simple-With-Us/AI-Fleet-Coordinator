@@ -62,7 +62,7 @@ Answer with: repo, mechanism, deployed (yes | no | n/a | unhealthy | unknown), e
 
 ### Two count checks, two modes
 
-Real-byte surfaces (GitHub, Zulip, commits, repo docs, and every surface except the four chat panes) must pass a count that sees only the UTF-8 byte pair `\xc2\xa0`, on `body.nbsp.txt`.  Entity-mode surfaces (the Claude Code Code tab, every MiniMax Code chat pane, the Z Code pane and the Antigravity chat pane) must pass a count that sees only the literal `&nbsp; ` sequence, on `body.entity.txt`.  Never use one pattern that accepts both forms: a body copied out of a chat pane can hold `&nbsp;` entities and would satisfy a combined check while breaking the rule everywhere else.
+Real-byte surfaces (GitHub, Zulip, commits, repo docs, and every surface except the five chat panes) must pass a count that sees only the UTF-8 byte pair `\xc2\xa0`, on `body.nbsp.txt`.  Entity-mode surfaces (the Claude Code Code tab, every MiniMax Code chat pane, the Z Code pane, the Antigravity chat pane and the OpenCode chat pane) must pass a count that sees only the literal `&nbsp; ` sequence, on `body.entity.txt`.  Never use one pattern that accepts both forms: a body copied out of a chat pane can hold `&nbsp;` entities and would satisfy a combined check while breaking the rule everywhere else.
 
 The real-byte leftover check in rule 13 runs on the converted file.  In entity mode the inline code spans are held before the gap is made, so a sentence end inside a span keeps its plain ASCII space and the leftover check would false-fire on a correct body.  After the entity idempotency check below, strip the inline code spans and run the same leftover pattern on the prose-only copy:
 
@@ -112,9 +112,9 @@ cat > gap.pl <<'PERL'
 #  survived, which no grep over the body can see.
 #
 #  The mode.  `--entity` makes the gap with the HTML entity `&nbsp;` plus a normal
-#  space, in place of a real U+00A0 plus a space.  The entity is the form only the four
+#  space, in place of a real U+00A0 plus a space.  The entity is the form only the five
 #  chat panes take, because they normalize a raw U+00A0 away:  the Claude Code Code tab,
-#  every MiniMax Code chat pane, the Z Code pane and the Antigravity chat pane.  No flag keeps the real U+00A0, which is the form every
+#  every MiniMax Code chat pane, the Z Code pane, the Antigravity chat pane and the OpenCode chat pane.  No flag keeps the real U+00A0, which is the form every
 #  other surface takes -- a GitHub title, body, comment or review comment, a Zulip post,
 #  a Linear row, a commit message, a repo doc and a skill (owner ruling 2026-10-23,
 #  final:  one mechanism everywhere else, and two plain ASCII spaces are never the

@@ -2806,13 +2806,6 @@
           "reason": "OpenCode has no hooks key in its config:  its guard will be a local plugin, because the plugin API has tool.execute.before and permission.ask hooks.  The plugin is not installed yet, so the hooks rule asserts that no config hook is registered and L1 arrives with it."
         },
         {
-          "kind": "skills",
-          "platforms": [
-            "opencode"
-          ],
-          "reason": "OpenCode loads the fleet skills from the project tree (skills/), not from a user-level skills home, so this Mac holds no skills directory to check."
-        },
-        {
           "kind": "subagents",
           "platforms": [
             "opencode"
@@ -2900,6 +2893,55 @@
         {
           "autofixAllowed": false,
           "check": {
+            "detail": "",
+            "target": "~/.config/opencode/skills",
+            "type": "skills_installed"
+          },
+          "collector": "mac",
+          "description": "The comparison is a subset:  a seat may hold skills of its own, and only a missing fleet skill is drift.",
+          "expected": {
+            "description": "The fleet skill pack is installed in ~/.config/opencode/skills",
+            "names": [
+              "apple-notes",
+              "board-ops",
+              "closeout",
+              "codex-triage",
+              "deploy-verify",
+              "dns-and-registrars",
+              "drive-grok-tui",
+              "fleet-coordination",
+              "fleet-id-links",
+              "fleet-infra",
+              "fleet-mode",
+              "fleet-recall",
+              "housekeeper",
+              "land-lane",
+              "owner-copy",
+              "pickup-seat",
+              "pr-sweep",
+              "secret-safety",
+              "sentence-gap",
+              "service-tokens",
+              "session-start",
+              "simple-tools-guide",
+              "token-thrift",
+              "unstick-pr"
+            ],
+            "present": true
+          },
+          "id": "opencode-skills-fleet",
+          "kind": "skills",
+          "ownerSeat": "OPENCODE",
+          "platforms": [
+            "opencode"
+          ],
+          "proofLevel": "L0",
+          "source": "",
+          "ttlSeconds": 900
+        },
+        {
+          "autofixAllowed": false,
+          "check": {
             "detail": "the OPENCODE Zulip credential",
             "target": "/zulip",
             "type": "credential_key_present"
@@ -2948,6 +2990,10 @@
           "source": "",
           "ttlSeconds": 900
         }
+      ],
+      "runsOn": [
+        "mac",
+        "server"
       ]
     },
     "WISE": {

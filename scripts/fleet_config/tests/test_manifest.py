@@ -605,6 +605,7 @@ class SeededManifestTests(unittest.TestCase):
             placed,
             {
                 "CLAUDE": ("mac", "server"),
+                "OPENCODE": ("mac", "server"),
                 "ZC": ("mac", "server"),
                 "MA": ("vm",),
                 "GROK-BOT": ("cloud",),

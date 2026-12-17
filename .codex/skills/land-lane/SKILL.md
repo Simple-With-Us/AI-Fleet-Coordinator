@@ -5,7 +5,7 @@ description: Land a Codex feature branch to main across the fleet — seat workt
 
 # Land a feature branch (CODEX)
 
-> **This install is for `CODEX`.**  Legacy chat tag `[CODEX·session8]` (a search key only;  posts start with the fleet post header).  Notes `Codex`.  Branches `codex/`.  Lanes:  the path `lane new <Repo> <slug>` prints (`~/apps/lanes/<Repo>/codex-<slug>` on the Mac).  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `CODEX`, credential in Infisical Fleet-OPS `/zulip` (`CODEX_ZULIP_EMAIL`, `CODEX_ZULIP_KEY`, `CODEX_ZULIP_SITE`).  The `simple-chat` CLI also writes the legacy tag `[CODEX·session8]`, a search key only, never the required post header.
+> **This install is for `CODEX`.**  This stamp names the copy, not your seat.  A seat Jay names, then a launcher seat, then whoami, beats this file.  If none of those is `CODEX`, stop: do not export `AGENT_SEAT=CODEX` and do not follow this file's branch, lane, or credential steps.  Legacy chat tag `[CODEX·session8]` (a search key only;  posts start with the fleet post header).  Notes `Codex`.  Branches `codex/`.  Lanes:  the path `lane new <Repo> <slug>` prints (`~/apps/lanes/<Repo>/codex-<slug>` on the Mac).  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `CODEX`, credential in Infisical Fleet-OPS `/zulip` (`CODEX_ZULIP_EMAIL`, `CODEX_ZULIP_KEY`, `CODEX_ZULIP_SITE`).  The `simple-chat` CLI also writes the legacy tag `[CODEX·session8]`, a search key only, never the required post header.
 
 
 Always-commit is standing policy.  After each coherent finished unit: commit → publish the branch → PR → merge when CI is green.  A remote branch with no PR is unfinished.  Pause only for force-push, prod data wipe, or live-key revoke.

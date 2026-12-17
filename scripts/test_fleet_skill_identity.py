@@ -83,7 +83,10 @@ def _arm(tag: str) -> str:
 
 
 def _ordinary(notes: str, tag: str) -> str:
-    return f"this is an ordinary {notes} session, and your seat is **{tag}**"
+    return (
+        f"your platform default is **{tag}** only when whoami is **{tag}** "
+        f"and this is an ordinary {notes} session."
+    )
 
 
 class SpecializeTests(unittest.TestCase):
@@ -836,6 +839,7 @@ class ZulipIdentityAndRetirementTests(unittest.TestCase):
         "MA",
         "KIMI",
         "ZC",
+        "OPENCODE",
     }
 
     def test_grok_roster_mention_is_grok_build_not_grok_build_tag(self) -> None:
@@ -1255,8 +1259,26 @@ class RepoPlatformCopiesTests(unittest.TestCase):
             want = os.path.join(ROOT, *seat.dest[2:].split("/"))
             if seat.seat_key in ("claude", "grok-build"):
                 continue  # deliberate exclusions, see NO_REPO_TREE
+            if seat.repo_tree:
+                want = os.path.join(ROOT, *seat.repo_tree.split("/"))
             self.assertIn(want, by_dest, f"{seat.seat_key} has no repo tree")
             self.assertIs(by_dest[want], seat, want)
+
+    def test_opencode_project_tree_is_not_a_home_mirror(self) -> None:
+        seat = SEATS["opencode"]
+        self.assertEqual(seat.dest, "~/.config/opencode/skills")
+        self.assertEqual(seat.repo_tree, ".opencode/skills")
+        copies = {dest: row for dest, row in repo_platform_copies(ROOT)}
+        project = os.path.join(ROOT, ".opencode", "skills")
+        mirror = os.path.join(ROOT, ".config", "opencode", "skills")
+        self.assertIs(copies[project], seat)
+        self.assertNotIn(mirror, copies)
+        out = specialize_from_monet(_session(), seat, skill_name="session-start")
+        self.assertIn("This stamp names the copy, not your seat.", out)
+        self.assertIn(_arm("OPENCODE"), out)
+        self.assertIn(_ordinary("OpenCode", "OPENCODE"), out)
+        self.assertNotIn("your seat is **CLAUDE**", out)
+        self.assertIn("never CLAUDE, CODEX, or GROK", out)
 
     def test_repo_trees_are_distinct(self) -> None:
         dests = [dest for dest, _seat in repo_platform_copies(ROOT)]

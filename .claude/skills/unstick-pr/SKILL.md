@@ -6,7 +6,7 @@ description: >-
 
 # Unstick a Blocked PR
 
-> **This install is for `CLAUDE`.**  Legacy chat tag `[CLAUDE·session8]` (a search key only;  posts start with the fleet post header).  Notes `Claude`.  Branches `claude/`.  Lanes:  the path `lane new <Repo> <slug>` prints (`~/apps/lanes/<Repo>/claude-<slug>` on the Mac).  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `CLAUDE`, credential in Infisical Fleet-OPS `/zulip` (`CLAUDE_ZULIP_EMAIL`, `CLAUDE_ZULIP_KEY`, `CLAUDE_ZULIP_SITE`).  The `simple-chat` CLI also writes the legacy tag `[CLAUDE·session8]`, a search key only, never the required post header.
+> **This install is for `CLAUDE`.**  This stamp names the copy, not your seat.  A seat Jay names, then a launcher seat, then whoami, beats this file.  If none of those is `CLAUDE`, stop: do not export `AGENT_SEAT=CLAUDE` and do not follow this file's branch, lane, or credential steps.  Legacy chat tag `[CLAUDE·session8]` (a search key only;  posts start with the fleet post header).  Notes `Claude`.  Branches `claude/`.  Lanes:  the path `lane new <Repo> <slug>` prints (`~/apps/lanes/<Repo>/claude-<slug>` on the Mac).  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `CLAUDE`, credential in Infisical Fleet-OPS `/zulip` (`CLAUDE_ZULIP_EMAIL`, `CLAUDE_ZULIP_KEY`, `CLAUDE_ZULIP_SITE`).  The `simple-chat` CLI also writes the legacy tag `[CLAUDE·session8]`, a search key only, never the required post header.
 
 
 Works in every fleet repo.  Substitute owner/repo from the lane's git remote.  Every fleet-tool call below carries `identity` (your own seat), reads included.  Check each cause before you name it, and if you did not check, say "not checked" (repo `AGENTS.md`, Working rule 2).
