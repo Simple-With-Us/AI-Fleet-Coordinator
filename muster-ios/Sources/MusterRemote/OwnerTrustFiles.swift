@@ -63,14 +63,21 @@ public struct OwnerHistoryLine: Equatable, Sendable {
         toSHA256: String?,
         toVersion: Int64?
     ) throws {
-        guard fromVersion >= 1 else { throw OwnerTrustFileError.badHistoryLine }
+        // muster_trust_files.py bounds every version by MAX_VERSION (2^53 - 1), so
+        // the phone must too: a line above it is refused there and would overflow
+        // the contiguity arithmetic in `OwnerHistory.init`.
+        guard fromVersion >= 1, fromVersion <= canonicalMaximumInteger else {
+            throw OwnerTrustFileError.badHistoryLine
+        }
         if (toSHA256 == nil) != (toVersion == nil) {
             throw OwnerTrustFileError.badHistoryLine
         }
         if let hash = toSHA256, !TrustListBody.isSixtyFourLowercaseHex(hash) {
             throw OwnerTrustFileError.badHistoryLine
         }
-        guard toVersion == nil || toVersion! >= 1 else { throw OwnerTrustFileError.badHistoryLine }
+        guard toVersion == nil || (toVersion! >= 1 && toVersion! <= canonicalMaximumInteger) else {
+            throw OwnerTrustFileError.badHistoryLine
+        }
         if let to = toVersion, to < fromVersion {
             // muster_trust_files.py refuses an inverted range, so the phone must too.
             throw OwnerTrustFileError.badHistoryLine

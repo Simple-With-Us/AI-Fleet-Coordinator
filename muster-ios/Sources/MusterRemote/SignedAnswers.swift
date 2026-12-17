@@ -283,11 +283,24 @@ public struct SignedResultBody: Equatable, Sendable {
         let identification: Identification
         if keys.contains("approvalNonce") {
             let planSHA256 = try map["planSHA256"]!.requireString()
+            let jobId = try map["jobId"]!.requireString()
+            let jobNonce = try map["jobNonce"]!.requireString()
+            let approvalNonce = try map["approvalNonce"]!.requireString()
+            let deviceId = try map["deviceId"]!.requireString()
+            // The five identifiers must match the section 6 patterns, as
+            // `MusterJob.parse` enforces for `claimed`: an unvalidated value
+            // would reach the app as a trusted identifier.
+            guard ApprovalField.isJobId(jobId),
+                  ApprovalField.isLowercaseHex(jobNonce, length: 32),
+                  ApprovalField.isLowercaseHex(approvalNonce, length: 32),
+                  ApprovalField.isLowercaseHex(planSHA256, length: 64),
+                  (try? TrustListDevice.validateDeviceId(deviceId)) != nil
+            else { throw PlanCheckError.wrongKind }
             identification = .approval(
-                jobId: try map["jobId"]!.requireString(),
-                jobNonce: try map["jobNonce"]!.requireString(),
-                approvalNonce: try map["approvalNonce"]!.requireString(),
-                deviceId: try map["deviceId"]!.requireString(),
+                jobId: jobId,
+                jobNonce: jobNonce,
+                approvalNonce: approvalNonce,
+                deviceId: deviceId,
                 planSHA256: planSHA256
             )
         } else {
@@ -594,16 +607,28 @@ public struct SignedRefusalBody: Equatable, Sendable {
 
         // Verified refusal: every field top level, `verified` true.
         guard try map["verified"]!.requireBool() == true else { throw PlanCheckError.wrongKind }
+        let jobId = try map["jobId"]!.requireString()
+        let jobNonce = try map["jobNonce"]!.requireString()
+        let approvalNonce = try map["approvalNonce"]!.requireString()
+        let deviceId = try map["deviceId"]!.requireString()
+        let planSHA256 = try map["planSHA256"]!.requireString()
+        // Same section 6 identifier patterns as the approval shape above.
+        guard ApprovalField.isJobId(jobId),
+              ApprovalField.isLowercaseHex(jobNonce, length: 32),
+              ApprovalField.isLowercaseHex(approvalNonce, length: 32),
+              ApprovalField.isLowercaseHex(planSHA256, length: 64),
+              (try? TrustListDevice.validateDeviceId(deviceId)) != nil
+        else { throw PlanCheckError.wrongKind }
         return SignedRefusalBody(errorCode: errorCode, reason: reason, shape: .refusal(
             identification: .verified(
-                jobId: try map["jobId"]!.requireString(),
-                jobNonce: try map["jobNonce"]!.requireString(),
-                approvalNonce: try map["approvalNonce"]!.requireString(),
-                deviceId: try map["deviceId"]!.requireString(),
+                jobId: jobId,
+                jobNonce: jobNonce,
+                approvalNonce: approvalNonce,
+                deviceId: deviceId,
                 host: try map["host"]!.requireString(),
                 action: try map["action"]!.requireString(),
                 target: try map["target"]!.requireString(),
-                planSHA256: try map["planSHA256"]!.requireString()
+                planSHA256: planSHA256
             ),
             helperTrustListVersion: helperTrustListVersion,
             refusedAt: refusedAt

@@ -77,8 +77,13 @@ enum HKDFSHA256 {
             let mac = hmac(key: prk, data: block)
             out.append(contentsOf: mac)
             previous = mac
-            if counter == 255, out.count < length { throw HPKEError.exportLengthOutOfRange }
-            counter += 1
+            // Increment only when another block is still needed: at the maximum
+            // length (255 blocks) the final block leaves counter at 255 with the
+            // output complete, and incrementing there would overflow the UInt8.
+            if out.count < length {
+                if counter == 255 { throw HPKEError.exportLengthOutOfRange }
+                counter += 1
+            }
         }
         return Array(out[0..<length])
     }
