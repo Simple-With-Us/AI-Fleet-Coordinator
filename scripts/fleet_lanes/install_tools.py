@@ -42,9 +42,10 @@ copilot, opencode and fx (AFC-387).  copilot is a fleet-owned file, ~/.copilot/h
 edits ~/.copilot/settings.json, and whether Copilot fires a preToolUse hook at all is UNVERIFIED on this Mac, so the
 live proof is owner-gated (the CLI is installed, and Jay starts a new session) and `verify copilot` ends with a SKIP for it.  opencode is a
 local V2 TypeScript plugin in the stable dir (opencode-plugin/index.ts) whose DIRECTORY is listed in the
-plugins array of ~/.config/opencode/opencode.json.  It registers tool execute.before and throws to deny;
+plugins array of ~/.config/opencode/opencode.json (of $XDG_CONFIG_HOME/opencode/opencode.json when the environment names
+an XDG root, and of each other engine's own opencode.json on the host:  OPENCODE_ENGINES).  It registers tool execute.before and throws to deny;
 OpenCode surfaces the throw to the model without running the tool.  The empty-allow contract and a live
-deny were both proven in a running v2.1.1 session (2026-10-22).  fx has NO hook surface at
+deny were both proven in a running v2.1.1 session (2026-10-22), and a live deny again by hand on 2026-12-17; `verify` re-proves neither and says so.  fx has NO hook surface at
 all: `plan fx` prints a prepared compensating control (a static permission.bash deny list over the temp-destination
 shapes, with permission_mode moved off yolo) for the owner to merge by hand, this tool never writes ~/.fx, and
 `verify fx` is a FAIL (UNSUPPORTED) with the blocker recorded until Jay approves that control or an exception.
@@ -95,6 +96,9 @@ Options (a subcommand accepts the ones that make sense for it):
                         never writes.  The dir must still be one this tool wrote (see Safety)
     --follow-symlinks   (plan, apply) platforms: write through a config symlink that resolves outside
                         --home.  Without it such a link is refused
+    --no-git-shim-link  (plan, apply, verify) tools: do not link the git shim as <home>/.local/bin/git.
+                        Without the flag `apply tools` makes that link when .local/bin exists and leaves any
+                        other `git` there alone; with it the link is neither made nor replaced nor checked
 
 Layout written under --home (default $HOME):
 
@@ -105,10 +109,17 @@ Layout written under --home (default $HOME):
         lane-guard-hook               executable shim; takes --format FMT, reads the hook JSON on stdin
         claude-file-guard-hook        executable shim for Claude Code's file tools (fleet_lanes/claude_file_guard_hook.py,
                                       the seat-neutral policy in fleet_lanes/file_guard.py); no prefilter
+        shims/git                     the git shim (AFC-618), linked onto PATH by the line below
+        opencode-plugin/index.ts      the OpenCode guard plugin, listed by directory in each opencode.json
         muse-seat                     executable shim: AGENT_SEAT=MC and AGENT_TAG=MC, then the real `muse`
         muse-plugin/fleet-lane-guard/ the Muse Code plugin bundle (.muse-plugin/plugin.json, hooks/lane-guard.sh)
     apps/lane                         executable shim for `python3 -m fleet_lanes.lane`; written only when
                                       the package has lane.py, so it can never be a dead command
+    .local/bin/git -> apps/lane-tools/shims/git
+                                      a symlink, so a script, a subprocess or a platform with no hook runs the shim.
+                                      Made only when .local/bin is already there (it is on PATH for a login shell
+                                      and for the units server_working_dirs.py writes); a `git` there that is not
+                                      this tool's link is never replaced (`plan` REFUSES it)
 
 Both shims run `/usr/bin/env python3 -I -c ...`.  `-I` drops the working directory and every PYTHON*
 variable, so a lane that has its own half-edited fleet_lanes in the cwd (scripts/ for example) can
@@ -255,6 +266,7 @@ __all__ = [
     "EXIT_OK",
     "EXIT_USAGE",
     "HOOK_NAME",
+    "OPENCODE_ENGINES",
     "PLATFORMS",
     "SUPPORTED_KEYS",
     "Check",
@@ -268,10 +280,13 @@ __all__ = [
     "build_files",
     "check_deny_output",
     "guard_switch",
+    "git_shim_link_state",
     "hook_command",
     "host_paths",
     "main",
     "make_paths",
+    "opencode_roots",
+    "opencode_wiring",
     "plan_platform",
     "plan_tools",
     "plan_zcode_seat_default",
@@ -330,6 +345,9 @@ PLATFORM_ALIASES = {
 }
 COPILOT_HOOKS_REL = ".copilot/hooks/fleet-lane-guard.json"  # a fleet-owned file; ~/.copilot/settings.json is not ours
 OPENCODE_CONFIG_REL = ".config/opencode/opencode.json"
+# OpenCode reads its config from `$XDG_CONFIG_HOME/opencode/` when the environment names an absolute XDG root, and from
+# `~/.config/opencode/` otherwise (read from the v2.1.1 binary:  `process.env.XDG_CONFIG_HOME || ~/.config`, then the app name).
+ENV_XDG_CONFIG_HOME = "XDG_CONFIG_HOME"
 OPENCODE_PLUGIN_FILE = "opencode-plugin/index.ts"  # relative to the stable dir; the config entry is its directory
 OPENCODE_LEGACY_PLUGIN_FILE = "opencode-plugin/fleet-lane-guard.ts"  # written by earlier releases; replaced on apply
 OPENCODE_PLUGIN_ID = "fleet-lane-guard"
@@ -372,6 +390,13 @@ REQUIRED_MODULES = (
 LANE_MODULE = "lane.py"
 EXCEPTIONS_FILE = "placement-exceptions.json"
 GIT_SHIM_FILE = "shims/git"
+# Where `apply tools` links the git shim:  `<home>/.local/bin/git` -> `<stable>/shims/git`.  That folder is the one the units
+# scripts/fleet_lanes/server_working_dirs.py writes put on PATH (`{home}/.local/bin` after `{home}/.opencode/bin`, ahead of
+# /usr/bin) and a login shell's profile does the same, so a link there is the shim a script, a subprocess or a platform with no
+# hook really runs.  The link is made only when the folder is already there:  the installer never creates a PATH folder and never
+# edits a dotfile.  A `git` that is not this tool's link at that path is left alone (plan REFUSES it).
+USER_BIN_REL = (".local", "bin")
+GIT_SHIM_LINK_NAME = "git"
 # Tools that can start a checkout on Claude Code besides Bash:  a spawn or EnterWorktree (isolation), and the Desktop Commander
 # and terminal shells, whose commands the Bash-only matcher never saw.
 CLAUDE_MATCHER = (
@@ -504,6 +529,9 @@ class Paths:
     home: str
     stable: str
     apps: str | None = None
+    xdg_config_home: str | None = (
+        None  # the absolute XDG config root the environment names (ENV_XDG_CONFIG_HOME), else None
+    )
 
     @property
     def apps_dir(self) -> str:
@@ -514,6 +542,12 @@ class Paths:
         second apps folder under the home.
         """
         return self.apps or os.path.join(self.home, "apps")
+
+    @property
+    def local_bin(self) -> str:
+        """`<home>/.local/bin`:  on PATH for a login shell and for the units server_working_dirs.py writes, so it is where the
+        git shim is linked.  Never created by this tool."""
+        return os.path.join(self.home, *USER_BIN_REL)
 
     @property
     def lane_shim(self) -> str:
@@ -561,7 +595,24 @@ class Paths:
 
     @property
     def opencode_config(self) -> str:
-        return os.path.join(self.home, *OPENCODE_CONFIG_REL.split("/"))
+        return os.path.join(self.opencode_config_dir, "opencode.json")
+
+    @property
+    def opencode_config_dir(self) -> str:
+        """The folder OpenCode reads `opencode.json` from, by OpenCode's own rule:  `<XDG config root>/opencode` when the
+        environment names an absolute XDG root, else `~/.config/opencode`."""
+        base = self.xdg_config_home or os.path.join(self.home, ".config")
+        return os.path.join(base, "opencode")
+
+    @property
+    def git_shim(self) -> str:
+        """The git shim in the stable dir, the target of the link below."""
+        return os.path.join(self.stable, *GIT_SHIM_FILE.split("/"))
+
+    @property
+    def git_shim_link(self) -> str:
+        """`<home>/.local/bin/git`, the link that puts the git shim on PATH (see USER_BIN_REL)."""
+        return os.path.join(self.local_bin, GIT_SHIM_LINK_NAME)
 
     @property
     def opencode_plugin(self) -> str:
@@ -629,6 +680,20 @@ def _apps_root(home: str, env: dict[str, str] | None = None) -> str:
     return os.path.join(home, "apps")
 
 
+def _xdg_config_home(env: dict[str, str] | None = None) -> str | None:
+    """The XDG config root the environment names, or None.
+
+    OpenCode's own rule, so the installer reads the variable the same way:  an empty or unset value means `~/.config`
+    (returned as None, and the caller joins the default onto the home).  A relative value is invalid by the XDG base
+    directory specification and is ignored, because a config root that moved with the working directory is not a root.
+    """
+    env = os.environ if env is None else env
+    raw = env.get(ENV_XDG_CONFIG_HOME) or ""
+    if raw and os.path.isabs(raw):
+        return os.path.normpath(raw)
+    return None
+
+
 def make_paths(home: str, stable_dir: str | None = None,
                env: dict[str, str] | None = None) -> Paths:
     """`home` is required: only the CLI supplies a default, so a test cannot reach the real home by
@@ -636,13 +701,17 @@ def make_paths(home: str, stable_dir: str | None = None,
 
     `FLEET_APPS_ROOT` names the apps folder when it is not under the home, as on a server host
     that keeps it on a volume; the stable dir then lives inside it.
+
+    `XDG_CONFIG_HOME` names the config root OpenCode reads, the way OpenCode itself reads it, so a
+    session started with one set (a second engine with its own config tree) has its `opencode.json`
+    merged and not the home's.
     """
     if not home:
         raise ValueError("home is required")
     h = os.path.abspath(home)
     apps = _apps_root(h, env)
     s = os.path.abspath(stable_dir) if stable_dir else os.path.join(apps, STABLE_DIRNAME)
-    return Paths(home=h, stable=s, apps=apps)
+    return Paths(home=h, stable=s, apps=apps, xdg_config_home=_xdg_config_home(env))
 
 
 def host_paths(home: str, stable_dir: str | None = None,
@@ -1648,9 +1717,11 @@ def render_opencode_plugin() -> str:
     surfaces to the model and turns into a tool error without running the call.  A guard that cannot answer is
     a denial.  It runs the stable fleet-guard-hook with a Claude-shaped payload and reads the Claude deny shape
     back; the guard prints NOTHING on allow, so empty output is an allow (parsing it as JSON turned every
-    allowed call into a denial).  The lane mover watches the session events and moves a session that OpenCode
+    allowed call into a denial).  An older lane mover watches the session events to move a session that OpenCode
     created inside its own worktree root into the seat's fleet lane for that repo, once, shortly after the
-    session starts:  the repo comes from the worktree's origin remote, the slug comes from the session title
+    session starts.  It reads session fields at the paths of an earlier build, so it never moves anything,
+    and it is left unfixed on purpose:  the worktree strategy below places those worktrees in lanes instead.
+    Had it worked, the repo would come from the worktree's origin remote, the slug comes from the session title
     (the session's own OpenCode slug as fallback), the lane is created or reused through the seat's lane tool
     with AGENT_SEAT=OPENCODE (`lane new` refuses nothing and is idempotent for an existing lane), and the move
     itself is the same session.move call the session_move tool performs.  Lane creation is bounded to two children
@@ -1658,20 +1729,42 @@ def render_opencode_plugin() -> str:
     host vouches for with the expected lane tail, and a session is considered one pass at a time, with an
     attempts budget that only a pass doing real work spends.  A session anywhere else, and a mover
     that cannot answer, are left alone:  the mover never blocks a chat, and every failure lands in its log.
-    Both halves derive paths from the plugin's own file and the home directory, so the text holds no home path
-    and no credential, and this function takes no home to embed: the same text is right in every stable dir."""
+    The third part judges OpenCode's own tools, which carry no shell command and so never reached the
+    guard:  by effective tool id, worktree_create is allowed only while this plugin's worktree strategy
+    is registered, session_move is refused when its destination is the Code root, anything under it or a
+    temp directory, and worktree_remove is left to the strategy.  The strategy puts a worktree of a fleet
+    repo in the repo's lane (made or reused through the seat's lane tool, `lane path` deciding without side
+    effects whether the repo is one of the fleet's), gives a third-party repo OpenCode's own detached
+    worktree, lists the repo's lanes, and removes only a lane that carries this seat's name, with git and
+    never rm -rf.  Before each model call OpenCode asks the plugins' `context` hooks, and the event carries
+    the system parts that call will send:  the plugin reads the session's directory there (the live build
+    keeps it under `location`) and, for a session in the Code tree, pushes one short text part saying
+    what the directory is and naming the lane command — once per session, again after its directory
+    changes, never for the lanes root, a lane or anywhere else, and never at the cost of a model call
+    (the callback does not throw).  A command still goes to the guard first:  under the tool's real
+    name when that name says shell, and under `Bash` for any other tool, because the guard skips a name
+    that carries no shell hint.  Every newer API is feature-detected:  a build without the strategy API,
+    the Worktree export or the context hook keeps its guard and its mover, refuses worktree_create with
+    the lane command, and logs once what it lacks.
+    All of it derives paths from the plugin's own file and the home directory, so the text holds no home
+    path and no credential, and this function takes no home to embed: the same text is right in every
+    stable dir."""
     return """// Generated by fleet_lanes.install_tools.  Do not edit; run `python3 -m fleet_lanes.install_tools apply tools`.
-// OpenCode V2 plugin, two halves:  a guard that denies fleet-repo checkouts in temp directories and the
-// commands the secret guard blocks, and a lane mover that moves a session created inside OpenCode's own
-// worktree root into its repo's fleet lane shortly after the session starts.  The guard registers tool
-// execute.before and throws to refuse a call; OpenCode surfaces the throw to the model and does not run the
-// tool.  A guard that cannot answer is a denial, never an allow.  The mover never blocks a chat.
-import { appendFileSync, chmodSync, lstatSync, mkdirSync, realpathSync, truncateSync } from "node:fs";
+// OpenCode V2 plugin, three parts:  a guard that denies fleet-repo checkouts in temp directories and the
+// commands the secret guard blocks; a judge of OpenCode's own tools with the worktree strategy that keeps
+// their worktrees on the lane map; and an older lane mover that reads session fields at the paths of an
+// earlier build and so never moves anything (left unfixed; the strategy replaces it).  The guard registers
+// tool execute.before and throws to refuse a call; OpenCode surfaces the throw to the model and does not
+// run the tool.  A guard that cannot answer is a denial, never an allow.  The mover never blocks a chat.
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, realpathSync, truncateSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { Plugin } from "@opencode/plugin";
+// The SDK is also taken as a namespace, read one export at a time:  `Worktree` is a later export of
+// it, and a named import of an export a build's SDK lacks fails to link and takes the guard with it.
+import * as Sdk from "@opencode/plugin";
 
 const guardCommand = join(dirname(fileURLToPath(import.meta.url)), "..", "fleet-guard-hook");
 
@@ -1775,7 +1868,9 @@ class GuardFailure extends Error {
   }
 }
 
-function runGuard(command: string, cwd: string): Promise<string | null> {
+// The tool name goes with the command:  a shell-like tool's real name when the build names it, else
+// `Bash`, which is what the guard has always been asked with and what it answers the same way.
+function runGuard(command: string, cwd: string, toolName: string = "Bash"): Promise<string | null> {
   return new Promise((resolve, reject) => {
     let terminateChild = () => {};
     try {
@@ -1889,7 +1984,7 @@ function runGuard(command: string, cwd: string): Promise<string | null> {
           );
         }
       });
-      child.stdin.end(JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd }));
+      child.stdin.end(JSON.stringify({ tool_name: toolName, tool_input: { command }, cwd }));
     } catch (error) {
       terminateChild();
       reject(
@@ -2225,16 +2320,16 @@ function lanePathAccepted(lanePath: string, repo: string, slug: string): boolean
   return false;
 }
 
-function ensureLane(repo: string, slug: string): Promise<string | null> {
+function ensureLane(repo: string, slug: string, base: string = ""): Promise<string | null> {
   if (!laneShapeOk(repo, slug)) return Promise.resolve(null);
-  const key = repo + "/" + slug;
+  const key = repo + "/" + slug + (base ? "@" + base : "");
   const existing = laneGate.inflight.get(key);
   if (existing) return existing;
-  const childEnv = { ...process.env, AGENT_SEAT: "OPENCODE" } as Record<string, string>;
+  const childEnv = laneChildEnv();
   const creation = new Promise<string | null>((resolveCreation) => {
     const start = () => {
       laneGate.running += 1;
-      runBounded(laneCommand(), ["new", repo, slug], 180000, childEnv).then(
+      runBounded(laneCommand(), base ? ["new", repo, slug, "--base", base] : ["new", repo, slug], 180000, childEnv).then(
         ({ code, out }) => {
           laneGate.running -= 1;
           const next = laneGate.queue.shift();
@@ -2272,6 +2367,13 @@ function ensureLane(repo: string, slug: string): Promise<string | null> {
   };
   creation.then(forget, forget);
   return creation;
+}
+
+// The environment of every lane child, the mover's and the worktree strategy's alike, so `lane path`
+// and `lane new` are always asked as the same seat:  this process's own, with AGENT_SEAT=OPENCODE —
+// the seat whose lane prefix `opencode-` is (LANE_SEAT_FOLDER below).
+function laneChildEnv(): Record<string, string> {
+  return { ...process.env, AGENT_SEAT: "OPENCODE" } as Record<string, string>;
 }
 
 // The lane slug from the session title:  a fleet letter prefix ("AB: ") is
@@ -2395,6 +2497,8 @@ class LaneMover {
 
   async consider(sid: string, fallback: boolean, state: MoveState): Promise<"moved" | "deferred" | "done"> {
     const info = (await anyHandle(this.handles, (h) => h.get(sid))) as AnyRecord;
+    // Left unfixed on purpose: v2.1.1 answers session.get with location.directory and time.archived, so these
+    // top-level reads are always empty and the mover never moves; the `fleet-lane` worktree strategy replaces it (AFC-1020).
     const directory = typeof info.directory === "string" ? info.directory : "";
     if (!inInternalWorktree(directory)) return "done";
     const archived = info.time_archived;
@@ -2461,7 +2565,9 @@ function startLaneMove(ctx: AnyRecord): void {
       return;
     }
     const shared = globalThis as AnyRecord;
-    let engine = shared[LANE_MOVE_SLOT] as (LaneMoveEngine & { mover?: LaneMover }) | undefined;
+    let engine = shared[LANE_MOVE_SLOT] as
+      | (LaneMoveEngine & { mover?: LaneMover; lookups?: Map<string, Promise<string>> })
+      | undefined;
     if (engine === undefined) {
       engine = { handles: [] };
       engine.mover = new LaneMover(engine.handles);
@@ -2517,6 +2623,913 @@ function startLaneMove(ctx: AnyRecord): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// The built-ins, the worktree strategy and the off-map notice.  OpenCode's own
+// tools carry no shell command, so the command walk never saw them:  the built-in
+// worktree_create ran `git worktree add --detach` under OpenCode's own worktree
+// root straight out of an integration tree, session_move could park a chat in an
+// integration tree or in temp, and neither reached the guard.  They are judged
+// here by their effective tool id, which the live V2 build spells
+// `opencode_worktree_create` (a namespace's dots become underscores) and an
+// older one spells bare.
+//
+// worktree_create is allowed only while this plugin's worktree strategy is
+// registered, because the strategy is what puts the worktree on the lane map;
+// without it the call is refused with the lane command to run instead.
+// session_move is refused when its destination is the Code root, anything under
+// it (an integration tree, or inside one), or a temp directory, and allowed
+// everywhere else.  worktree_remove is left to the strategy's remove and is
+// untouched without it.
+//
+// The strategy is the same rule seen from OpenCode's side.  Asked to create a
+// worktree, it answers with the repo's lane for a fleet repo (made or reused
+// through the seat's lane tool, with `lane path` deciding without side effects
+// whether the repo is one of the fleet's) and with OpenCode's own detached
+// worktree for a third-party one;  asked to list, it names the repo's lanes;
+// asked to remove, it removes only a lane that carries this seat's name, with
+// git and never rm -rf.  A build without the strategy API, or a registration
+// that fails, is logged and leaves worktree_create refused and the rest as it
+// was.
+//
+// Every newer API is read through its feature test, never assumed:  a build
+// without it keeps its guard and its mover and simply has nothing to judge
+// the built-ins with.
+// ---------------------------------------------------------------------------
+
+// `Worktree` is a later export of the SDK, so it is read off the namespace rather
+// than imported by name (a named import of an export a build lacks fails to link
+// and takes the guard down with it).  Where it is missing a refusal is a plain
+// Error, which OpenCode wraps in the same OperationError on the way to the model.
+const OperationError = ((Sdk as AnyRecord).Worktree as AnyRecord | undefined)?.OperationError as
+  | (new (args: { message: string; forceRequired?: boolean }) => Error)
+  | undefined;
+
+function strategyRefusal(message: string, forceRequired = false): Error {
+  return typeof OperationError === "function"
+    ? new OperationError({ message, forceRequired })
+    : new Error(message);
+}
+
+type BuiltinTool = "worktree_create" | "worktree_remove" | "session_move" | "";
+
+// The built-in a tool id names, by exact or suffixed match:  `worktree_create` and
+// `opencode_worktree_create` both read as worktree_create.  Anything else is "",
+// and is not this plugin's to judge.
+function builtinTool(tool: unknown): BuiltinTool {
+  if (typeof tool !== "string") return "";
+  const id = tool.trim().toLowerCase();
+  for (const name of ["worktree_create", "worktree_remove", "session_move"]) {
+    if (id === name || id.endsWith("_" + name) || id.endsWith("." + name)) {
+      return name as BuiltinTool;
+    }
+  }
+  return "";
+}
+
+// The shell tool hints the guard itself keys on (its own _SHELL_TOOL_HINTS).  The
+// guard reads a tool name carrying none of them as "not a shell call" and skips
+// the command, so only a shell-like tool's real name is forwarded;  every other
+// tool keeps `Bash` and is judged exactly as it was before the name was passed.
+const SHELL_TOOL_HINTS = [
+  "bash",
+  "shell",
+  "terminal",
+  "run_command",
+  "exec_command",
+  "execute_command",
+  "start_process",
+];
+
+function shellToolName(tool: unknown): string {
+  if (typeof tool !== "string") return "";
+  const low = tool.trim().toLowerCase();
+  return SHELL_TOOL_HINTS.some((hint) => low.includes(hint)) ? tool.trim() : "";
+}
+
+// The Code root, where the integration trees live:  named by the environment on a
+// server host (FLEET_CODE_ROOT) and by the home on a Mac, the same two spellings
+// lanesRoots() takes for the lanes root.  Empty only when neither can name a
+// directory, and a judge that reads nothing there fails open.
+function codeRoots(): string[] {
+  const roots: string[] = [];
+  const fromEnv = process.env.FLEET_CODE_ROOT;
+  if (typeof fromEnv === "string" && fromEnv.trim()) roots.push(resolve(fromEnv.trim()));
+  const home = homedir();
+  if (home) roots.push(resolve(home, "Code"));
+  return roots;
+}
+
+// The temp directories the lane map bans for a checkout:  the system ones, the
+// macOS per-user temp tree, and whatever TMPDIR names unless it names the whole
+// filesystem, which would read every directory as temp.
+function tempRoots(): string[] {
+  const roots = ["/tmp", "/private/tmp", "/var/tmp", "/var/folders"];
+  const fromEnv = process.env.TMPDIR;
+  if (typeof fromEnv === "string" && fromEnv.trim()) {
+    const named = resolve(fromEnv.trim());
+    if (named !== "/") roots.push(named);
+  }
+  return roots;
+}
+
+// `true` when `path` is a root or lies under one.  Both sides are compared spelled
+// and resolved:  a root may be a symlink into a volume (where git and the lane
+// tool print the real path), a path may be spelled through either name, and the
+// four-way test is the one the lane-path check below already makes.
+function underRoot(path: string, root: string): boolean {
+  if (typeof path !== "string" || !path || !root) return false;
+  for (const spelling of [resolve(path), realOf(path)]) {
+    for (const under of [resolve(root), realOf(root)]) {
+      if (spelling === under || spelling.startsWith(under + sep)) return true;
+    }
+  }
+  return false;
+}
+
+function underAny(path: string, roots: string[]): string | null {
+  for (const root of roots) {
+    if (underRoot(path, root)) return root;
+  }
+  return null;
+}
+
+// The first `depth` components of `path` below `root`, or null when `path` is not
+// exactly that deep below it:  ["Repo"] for an integration tree under the Code
+// root, ["Repo", "seat-slug"] for a lane under a lanes root.  The root itself,
+// and anything deeper or shallower than asked, reads null.  Both sides are
+// compared spelled and resolved, the way underRoot does.
+function componentsUnder(path: string, root: string, depth: number): string[] | null {
+  if (typeof path !== "string" || !path || !root) return null;
+  if (!Number.isInteger(depth) || depth < 1) return null;
+  for (const spelling of [resolve(path), realOf(path)]) {
+    for (const under of [resolve(root), realOf(root)]) {
+      const below = relative(under, spelling);
+      if (!below || below === ".." || below.startsWith(".." + sep) || isAbsolute(below)) continue;
+      const parts = below.split(sep);
+      if (parts.length === depth && parts.every((part) => part.length > 0)) return parts;
+    }
+  }
+  return null;
+}
+
+// The lane command as the model is told to run it, and where the lane it prints
+// lives:  the repo folder name and a lowercase kebab slug, under the lanes root
+// the environment names.
+function laneNewHint(): string {
+  const roots = lanesRoots();
+  const where = roots.length > 0 ? "; lanes live under " + roots[0] + "/<Repo>/" : "";
+  return "`~/apps/lane new <app> <slug>` (<app> is the repo folder name, <slug> a short lowercase kebab name)" + where;
+}
+
+function worktreeCreateRefusal(): string {
+  return (
+    "OpenCode's own worktree would land off the lane map: it is made under OpenCode's own worktree " +
+    "root, which is not a lane. Run " +
+    laneNewHint() +
+    " instead, and do the work in the lane it prints."
+  );
+}
+
+function codeTreeRefusal(target: string, root: string): string {
+  const itself = resolve(target) === resolve(root) || realOf(target) === realOf(root);
+  const where =
+    target + (itself ? " is the Code root, which holds the integration trees" : " is under the Code root, in an integration tree or inside one");
+  return (
+    where +
+    ": they mirror origin's main, are never edited, and no session lives there. Keep this session in " +
+    "its lane, or make one with " +
+    laneNewHint() +
+    " and move into the lane it prints. Reads in an integration tree are fine."
+  );
+}
+
+function tempRefusal(target: string): string {
+  return (
+    target +
+    " is a temp directory, and no session lives in temp: nothing there is tracked and it is swept. " +
+    "Make a lane with " +
+    laneNewHint() +
+    " and move into the lane it prints."
+  );
+}
+
+// The slots the plugin copies of one process share through globalThis, typed so a
+// symbol indexes them (the lane-move engine is the one the mover keeps).
+function sharedSlots(): Record<symbol, unknown> {
+  return globalThis as unknown as Record<symbol, unknown>;
+}
+
+// Where a session's info keeps what the built-in judges read.  The live V2 build answers
+// session.get with Session.Info, which holds the directory under `location` (and nothing
+// of it at the top level, where an older answer kept it);  a flattened answer is read too,
+// so neither shape misplaces a session.
+function sessionDirectoryIn(info: unknown): string {
+  const record = info as AnyRecord | null | undefined;
+  if (!record) return "";
+  const location = record.location as AnyRecord | undefined;
+  if (typeof location?.directory === "string") return location.directory;
+  return typeof record.directory === "string" ? record.directory : "";
+}
+
+// The directory of one session:  this copy's own answer first, then every copy's
+// through the shared engine (a copy that does not serve the session answers with
+// a miss).  One lookup per session is shared by every copy that asks at once,
+// because a tool event reaches every copy's hook and each must not walk every
+// handle again.  "" when nothing could read it.
+async function sessionDirectoryOf(context: AnyRecord, sid: string): Promise<string> {
+  if (!sid) return "";
+  const read = (value: unknown): string => sessionDirectoryIn(value);
+  const session = context.session as AnyRecord | undefined;
+  try {
+    if (typeof session?.get === "function") {
+      const found = await Promise.race([
+        Promise.resolve(session.get({ sessionID: sid }) as unknown).then(
+          (value: unknown) => read(value),
+          () => "",
+        ),
+        sleep(LANE_MOVE_HANDLE_TIMEOUT_MS).then(() => ""),
+      ]);
+      if (found) return found;
+    }
+  } catch {
+    // this copy does not serve the session
+  }
+  const engine = sharedSlots()[LANE_MOVE_SLOT] as (LaneMoveEngine & { lookups?: Map<string, Promise<string>> }) | undefined;
+  if (engine === undefined || engine.handles.length === 0) return "";
+  let lookup = engine.lookups?.get(sid);
+  if (lookup === undefined) {
+    lookup = anyHandle(engine.handles, (handle) => handle.get(sid)).then(
+      (info) => read(info),
+      () => "",
+    );
+    const lookups = engine.lookups ?? new Map<string, Promise<string>>();
+    engine.lookups = lookups;
+    lookups.set(sid, lookup);
+    const forget = () => {
+      lookups.delete(sid);
+    };
+    lookup.then(forget, forget);
+  }
+  return lookup;
+}
+
+// Where a session_move would put the session, resolved the way OpenCode resolves
+// it:  `~` is the home directory and a relative path is relative to the directory
+// of the session being moved.  "" when nothing was asked for, and "?" when a
+// relative destination has no directory to be relative to (never an answer, since
+// every other answer is absolute).
+// The names a session_move destination may arrive under.  `directory` is the documented one;  the others are
+// spellings a client or an SDK has used, and a destination read under any of them is judged the same way.
+const DESTINATION_KEYS = ["directory", "dir", "path", "destination", "target", "directoryPath", "newDirectory"];
+
+function sessionMoveTarget(payload: AnyRecord, base: string): string {
+  let asked = "";
+  for (const key of DESTINATION_KEYS) {
+    const value = payload?.[key];
+    if (typeof value === "string" && value.trim()) {
+      asked = value.trim();
+      break;
+    }
+  }
+  if (!asked) {
+    // Nothing under a known name.  A value that reads like a path under another name is a destination
+    // this cannot place, so it is never read as "nothing asked":  "?" asks for an absolute directory.
+    for (const value of Object.values(payload ?? {})) {
+      if (typeof value === "string" && /^(\\/|~|\\.{1,2})/.test(value.trim())) return "?";
+    }
+    return "";
+  }
+  let directory = asked;
+  if (directory === "~") directory = homedir();
+  else if (directory.startsWith("~/")) directory = join(homedir(), directory.slice(2));
+  if (isAbsolute(directory)) return resolve(directory);
+  return base ? resolve(base, directory) : "?";
+}
+
+// Why a session may not move to `target`, or null when it may:  the Code tree and
+// temp are refused;  the lanes root, a lane, the home folder, scratch and a
+// third-party repo are all allowed.  A Code root that cannot be named is not a
+// reason to refuse anything.
+function sessionMoveRefusalFor(target: string): string | null {
+  const roots = codeRoots();
+  if (roots.length > 0) {
+    const code = underAny(target, roots);
+    if (code !== null) return codeTreeRefusal(target, code);
+  }
+  return underAny(target, tempRoots()) !== null ? tempRefusal(target) : null;
+}
+
+async function sessionMoveRefusal(context: AnyRecord, payload: AnyRecord, sid: string): Promise<string | null> {
+  const base = sid ? await sessionDirectoryOf(context, sid) : "";
+  const target = sessionMoveTarget(payload, base);
+  if (target === "?") {
+    // A relative destination with no directory to be relative to cannot be placed
+    // on the map.  An absolute or ~-spelled one needs no base, so that is what
+    // this asks for rather than guessing where the session is.
+    return (
+      "The destination could not be placed on the lane map:  the session's directory could not be read for a " +
+      "relative destination, or the destination came under a name this guard cannot read. Give an absolute directory in " +
+      "`directory`, or one that starts with ~."
+    );
+  }
+  return target ? sessionMoveRefusalFor(target) : null;
+}
+
+// ---------------------------------------------------------------------------
+// The worktree strategy.
+// ---------------------------------------------------------------------------
+
+const WORKTREE_STRATEGY_ID = "fleet-lane";
+// True in this copy only between a registration that succeeded and the end of the
+// process:  the hook reads it to allow worktree_create.
+let worktreeStrategyReady = false;
+// What has been logged in this process about the strategy and about the notice, so
+// each outcome is logged once however many copies of the plugin load.
+const STRATEGY_SLOT = Symbol.for("fleet-lane-guard.worktree-strategy");
+const NOTICE_SLOT = Symbol.for("fleet-lane-guard.off-map-notice");
+
+type WorktreeCreateInput = { sourceDirectory: string; directory: string; branch?: string };
+type WorktreeRemoveInput = { directory: string; force?: boolean };
+type WorktreeListEntry = { directory: string; type: "root" | "worktree" };
+
+const LANE_PATH_TIMEOUT_MS = 15000;
+const GIT_WORKTREE_TIMEOUT_MS = 120000;
+
+// The first line of a child's output:  git's, and the lane tool's, first sentence,
+// which is the one that says what went wrong.
+function firstLine(out: string): string {
+  return out.split("\\n").map((line) => line.trim()).filter((line) => line.length > 0)[0] ?? "";
+}
+
+// The last line of a child's output that is an absolute path:  where `lane path`
+// and `lane new` answer.
+function lastPathLine(out: string): string | null {
+  const lines = out.split("\\n").map((line) => line.trim());
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (lines[i].startsWith("/")) return lines[i];
+  }
+  return null;
+}
+
+// `<app>` for the lane tool, from a worktree's source, and whether that source is a fleet
+// checkout by where it sits.  The folder name of an integration tree under the Code root and
+// the <Repo> component of a lane under a lanes root are (rooted):  nothing else is put there.
+// Anywhere else the repo name is read off the origin remote, which says what a repo is called
+// and not whose it is, so its identity is read too (not rooted).  null names no repo.
+type LaneApp = { app: string; rooted: boolean; identity?: string };
+
+async function laneAppOf(source: string): Promise<LaneApp | null> {
+  if (typeof source !== "string" || !source) return null;
+  for (const root of codeRoots()) {
+    const parts = componentsUnder(source, root, 1);
+    if (parts !== null) return { app: parts[0], rooted: true };
+  }
+  for (const root of lanesRoots()) {
+    const parts = componentsUnder(source, root, 2);
+    if (parts !== null) return { app: parts[0], rooted: true };
+  }
+  const origin = await originOf(source);
+  const app = origin === null ? null : repoFromRemoteUrl(origin);
+  if (origin === null || app === null) return null;
+  return { app, rooted: false, identity: remoteIdentity(origin) ?? undefined };
+}
+
+// The origin remote of a checkout as git prints it, to read a name or an identity off and for
+// nothing else:  a URL can carry a credential, so it is never kept, logged or handed on.
+async function originOf(directory: string): Promise<string | null> {
+  if (typeof directory !== "string" || !directory || directory.startsWith("-")) return null;
+  const { code, out } = await runBounded("git", ["-C", directory, "remote", "get-url", "origin"], 5000);
+  return code === 0 ? (out.split("\\n")[0] ?? "") : null;
+}
+
+// What two URLs of one repository have in common, and nothing a credential can hide in:  host
+// and path, lower-cased, without scheme, user or `.git`, with the scp-style colon read as the
+// separator after the host.
+function remoteIdentity(url: string): string | null {
+  let body = String(url).trim().toLowerCase().replace(/\\.git$/, "");
+  const scheme = body.indexOf("://");
+  if (scheme >= 0) body = body.slice(scheme + 3);
+  const user = body.lastIndexOf("@");
+  const slash = body.indexOf("/");
+  if (user >= 0 && slash > user) body = body.slice(user + 1);
+  const colon = body.indexOf(":");
+  if (colon >= 0 && (slash < 0 || colon < slash)) body = body.slice(0, colon) + "/" + body.slice(colon + 1);
+  const segments = body.split("/").filter((segment) => segment.length > 0);
+  return segments.length >= 3 ? segments.join("/") : null;
+}
+
+// The integration tree the lane tool hangs a repo's lanes on, when this host has it:
+// <Repo> under the first Code root that holds it.
+function integrationTreeOf(repo: string): string | null {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(repo)) return null;
+  for (const root of codeRoots()) {
+    const tree = join(root, repo);
+    if (existsSync(join(tree, ".git"))) return tree;
+  }
+  return null;
+}
+
+// Whether a source that is not a fleet checkout by where it sits is the very repository the
+// lane tool would hang its lane on.  Its name says so;  a fork or a namesake of a fleet repo
+// has the same name and is not that repo, and keeps OpenCode's own worktree instead of being
+// handed the fleet's lane.  Two identities are compared and nothing else;  when either cannot
+// be read, the lane tool's word stands.
+async function isTheLaneRepo(app: LaneApp): Promise<boolean> {
+  if (app.rooted || app.identity === undefined) return true;
+  const tree = integrationTreeOf(app.app);
+  if (tree === null) return true;
+  const origin = await originOf(tree);
+  const identity = origin === null ? null : remoteIdentity(origin);
+  return identity === null || identity === app.identity;
+}
+
+// The <Repo> and the folder of a lane path under a lanes root, or null when it is not one.
+function laneFolderOf(path: string): string[] | null {
+  for (const root of lanesRoots()) {
+    const parts = componentsUnder(path, root, 2);
+    if (parts !== null) return parts;
+  }
+  return null;
+}
+
+type LanePlacement = { kind: "lane" } | { kind: "detach" } | { kind: "refuse"; reason: string };
+
+// How the lane tool refuses an app it does not know, in its own words.
+const NOT_OUR_APP = /\\bunknown app\\b|\\bis ambiguous\\b|\\bapp name is empty\\b/;
+
+// What a worktree of this repo should become, by asking the lane tool where the
+// lane would go, which changes nothing:  `lane path` answers 0 and the path for a
+// repo it serves, 64 for a refusal, and anything else when it could not run.
+//
+// A refusal that is about the app (unknown, ambiguous or empty) is how a
+// third-party repo reads, and such a repo keeps OpenCode's own detached worktree.
+// Any other refusal names a repo the lane tool knows but will not make a lane for
+// just now (its slug, its seat, its row):  that is a fleet repo, and it is never a
+// reason to fall back to a worktree off the lane map.
+async function lanePlacement(app: LaneApp | null, slug: string): Promise<LanePlacement> {
+  if (app === null) return { kind: "detach" };
+  if (!laneShapeOk(app.app, slug)) {
+    // A repo the map places (under the Code root or a lanes root, or a fleet repo named by its origin)
+    // is never sent off the map because its name would not make a lane folder:  that is a refusal with
+    // the command to run.  Only a third-party repo keeps OpenCode's own worktree.
+    if (app.rooted || (await isTheLaneRepo(app))) {
+      return { kind: "refuse", reason: "the name OpenCode chose (" + slug + ") does not make a lane folder for " + app.app };
+    }
+    return { kind: "detach" };
+  }
+  const { code, out } = await runBounded(laneCommand(), ["path", app.app, slug], LANE_PATH_TIMEOUT_MS, laneChildEnv());
+  if (code === 0) {
+    // The path printed must be this repo's lane.  The lane tool also matches an app
+    // by its old prefix or its acronym, and a third-party repo that happens to share
+    // one must not be handed another repo's lane;  nor must a fork or a namesake of
+    // a fleet repo, which the lane tool names correctly and is not.
+    const printed = lastPathLine(out);
+    if (printed === null) return { kind: "lane" };
+    const parts = laneFolderOf(printed);
+    if (parts !== null && parts[0] !== app.app) return { kind: "detach" };
+    return { kind: await isTheLaneRepo(app) ? "lane" : "detach" };
+  }
+  if (code === 64) {
+    if (NOT_OUR_APP.test(out)) return { kind: "detach" };
+    return { kind: "refuse", reason: "the lane tool refused: " + (firstLine(out) || "exit 64 with no output") };
+  }
+  return {
+    kind: "refuse",
+    reason: "the lane tool could not answer (exit " + code + "): " + (firstLine(out) || "no output"),
+  };
+}
+
+// Create.  A fleet repo gets its lane, made or reused through the seat's lane
+// tool;  a third-party repo gets the detached worktree OpenCode asked for, where
+// it asked for it;  anything else is refused with the lane command to run instead.
+async function fleetWorktreeCreate(input: WorktreeCreateInput): Promise<{ directory: string }> {
+  const source = typeof input?.sourceDirectory === "string" ? input.sourceDirectory : "";
+  const suggested = typeof input?.directory === "string" ? input.directory : "";
+  if (!source || !suggested) {
+    throw strategyRefusal("OpenCode asked the lane strategy for a worktree without a source or a destination directory.");
+  }
+  // The name OpenCode chose is the last component of the destination it suggests,
+  // after its own naming and collision handling, and it names the lane.
+  const slug = laneSlug(basename(resolve(suggested)), "worktree");
+  const found = await laneAppOf(source);
+  const placement = await lanePlacement(found, slug);
+  const app = found?.app ?? "<app>";
+  if (placement.kind === "refuse") {
+    throw strategyRefusal(
+      "A worktree of this repo belongs in a lane, and the lane tool did not place it (" +
+        placement.reason +
+        "). Run `~/apps/lane new " +
+        app +
+        " " +
+        slug +
+        "` and work in the lane it prints.",
+    );
+  }
+  if (placement.kind === "lane") {
+    // A requested starting revision goes through the lane tool's own --base (a branch that exists on
+    // origin), so the lane is still the lane tool's and starts where the caller asked;  it is never
+    // silently taken from the default branch instead.
+    const requested = typeof input.branch === "string" ? input.branch.trim() : "";
+    if (requested.startsWith("-")) {
+      throw strategyRefusal("OpenCode asked for the worktree at a revision that reads as a git option.");
+    }
+    const lanePath = await ensureLane(app, slug, requested);
+    if (lanePath === null) {
+      throw strategyRefusal(
+        (requested
+          ? "`lane new` did not make a lane from " +
+            requested +
+            " (a starting branch exists on origin or not at all). "
+          : "`lane new` did not make a lane under the lanes root for this repo. ") +
+          "Run `~/apps/lane new " +
+          app +
+          " " +
+          slug +
+          (requested ? " --base " + requested : "") +
+          "`, read what it says, and work in the lane it prints.",
+      );
+    }
+    laneMoveLog("worktree-lane", { repo: app, slug, lane: lanePath });
+    return { directory: lanePath };
+  }
+  // A third-party repo keeps OpenCode's own behaviour:  a detached worktree where
+  // OpenCode asked for it, at the revision it named or HEAD.
+  // Even a third-party worktree is never put inside the Code root, where nothing new belongs.  Temp is
+  // left to OpenCode for a third-party repo:  the lane map lets one be read anywhere.
+  const insideCode = underAny(suggested, codeRoots());
+  if (insideCode !== null) {
+    throw strategyRefusal(
+      "OpenCode asked for this worktree inside the Code root (" +
+        insideCode +
+        "), where no worktree belongs. Keep a third-party checkout outside the Code folder.",
+    );
+  }
+  const ref = typeof input.branch === "string" && input.branch ? input.branch : "HEAD";
+  if (ref.startsWith("-")) {
+    throw strategyRefusal("OpenCode asked for the worktree at a revision that reads as a git option.");
+  }
+  const added = await runBounded("git", ["-C", source, "worktree", "add", "--detach", "--", suggested, ref], GIT_WORKTREE_TIMEOUT_MS);
+  if (added.code !== 0) {
+    throw strategyRefusal("git could not add the worktree: " + (firstLine(added.out) || "exit " + added.code));
+  }
+  laneMoveLog("worktree-detached", { directory: suggested });
+  return { directory: suggested };
+}
+
+// List.  The repository root and the lanes of this repo, read off git's own
+// worktree list.  Only those, for two reasons:  OpenCode records every entry typed
+// "worktree" as this strategy's to remove, and a lane named here is removed
+// through the seat check below instead of by the bundled strategy, which would
+// take any seat's.  A lane of another seat is named on purpose:  refusing its
+// removal here is the protection.
+async function fleetWorktreeList(source: string): Promise<WorktreeListEntry[]> {
+  if (typeof source !== "string" || !source || source.startsWith("-")) return [];
+  const { code, out } = await runBounded("git", ["-C", source, "worktree", "list", "--porcelain"], LANE_PATH_TIMEOUT_MS);
+  if (code !== 0) return [];
+  const entries: WorktreeListEntry[] = [];
+  const roots = lanesRoots();
+  let main = true;
+  // Porcelain lists the main worktree first, one record per blank-line-separated
+  // block;  a prunable record is a directory git no longer has.
+  for (const record of out.split("\\n\\n")) {
+    const lines = record.split("\\n");
+    const head = lines.find((line) => line.startsWith("worktree "));
+    if (head === undefined) continue;
+    const directory = head.slice("worktree ".length).trim();
+    const stale = lines.some((line) => line === "prunable" || line.startsWith("prunable "));
+    if (directory && !stale) {
+      if (main) entries.push({ directory, type: "root" });
+      else if (roots.some((root) => componentsUnder(directory, root, 2) !== null)) {
+        entries.push({ directory, type: "worktree" });
+      }
+    }
+    main = false;
+  }
+  return entries;
+}
+
+// The folder prefix of this seat's lanes:  the lane children run as OPENCODE
+// (laneChildEnv), whose lane folders are `opencode-<slug>`.
+const LANE_SEAT_FOLDER = "opencode-";
+
+// The tree a lane's removal runs from:  its integration tree when the lane is a
+// linked worktree (the folder holding the common git directory), else the common
+// directory itself, else the lane.  Read before the lane is gone.
+async function worktreeBase(lane: string): Promise<string> {
+  const { code, out } = await runBounded(
+    "git",
+    ["-C", lane, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+    LANE_PATH_TIMEOUT_MS,
+  );
+  if (code === 0) {
+    const common = out.trim();
+    if (common && isAbsolute(common)) return basename(common) === ".git" ? dirname(common) : common;
+  }
+  return lane;
+}
+
+// The branch a lane has checked out, "" for a detached HEAD or a branch that
+// reads as an option.
+async function checkedOutBranch(lane: string): Promise<string> {
+  const { code, out } = await runBounded(
+    "git",
+    ["-C", lane, "symbolic-ref", "--quiet", "--short", "HEAD"],
+    LANE_PATH_TIMEOUT_MS,
+  );
+  const branch = code === 0 ? out.trim() : "";
+  return branch && !branch.startsWith("-") ? branch : "";
+}
+
+// Remove.  Only a lane, only this seat's, and only with git.  `--force` is added
+// for a second attempt only when the call asked for it (the tool passes it as "the
+// user has confirmed forced removal");  the branch goes with `branch -d` and never
+// `-D`, so a branch git keeps is kept;  and nothing is ever removed with rm -rf.
+async function fleetWorktreeRemove(input: WorktreeRemoveInput): Promise<void> {
+  const asked = typeof input?.directory === "string" ? input.directory.trim() : "";
+  if (!asked || asked.startsWith("-")) {
+    throw strategyRefusal("OpenCode asked the lane strategy to remove a worktree without naming its directory.");
+  }
+  const lane = resolve(asked);
+  const roots = lanesRoots();
+  const onlyLanes =
+    "This strategy only removes lanes (a seat's worktrees under a lanes root), and " +
+    lane +
+    " is not one. Nothing was removed.";
+  if (!roots.some((root) => underRoot(lane, root))) throw strategyRefusal(onlyLanes);
+  const parts = roots.map((root) => componentsUnder(lane, root, 2)).find((found) => found !== null) ?? null;
+  if (parts === null) throw strategyRefusal(onlyLanes);
+  if (!parts[1].startsWith(LANE_SEAT_FOLDER)) {
+    throw strategyRefusal(
+      lane +
+        " is not this seat's lane (this seat's lanes are named `" +
+        LANE_SEAT_FOLDER +
+        "<slug>`), so it is another seat's lane or a review checkout: the seat that made it retires " +
+        "it with `~/apps/lane retire <slug>`. Nothing was removed.",
+    );
+  }
+  const base = await worktreeBase(lane);
+  const branch = await checkedOutBranch(lane);
+  let removal = await runBounded("git", ["-C", base, "worktree", "remove", "--", lane], GIT_WORKTREE_TIMEOUT_MS);
+  if (removal.code !== 0 && input.force === true) {
+    removal = await runBounded("git", ["-C", base, "worktree", "remove", "--force", "--", lane], GIT_WORKTREE_TIMEOUT_MS);
+  }
+  if (removal.code !== 0) {
+    const detail = firstLine(removal.out) || "git exited " + removal.code;
+    // OpenCode offers a forced removal only when git says the tree has changes,
+    // which is the one refusal force is an answer to.
+    const dirty = /contains modified or untracked files|is dirty/i.test(removal.out);
+    throw strategyRefusal(
+      "git did not remove the lane " +
+        lane +
+        ": " +
+        detail +
+        ". Retire a finished lane with `~/apps/lane retire <slug>` from outside it; a forced removal " +
+        "discards uncommitted work and is only for a user who confirmed it.",
+      dirty && input.force !== true,
+    );
+  }
+  if (branch) {
+    const deleted = await runBounded("git", ["-C", base, "branch", "-d", "--", branch], LANE_PATH_TIMEOUT_MS);
+    if (deleted.code !== 0) laneMoveLog("lane-removed-branch-kept", { lane, branch, detail: firstLine(deleted.out) });
+  }
+  laneMoveLog("lane-removed", { lane, branch });
+}
+
+// Whether an outcome under a process-wide slot was already logged by any copy of
+// the plugin, and a note that it was:  every copy reaches the same outcome, and
+// each is worth one line, not one per copy.
+function outcomeLogged(slot: symbol, outcome: string): boolean {
+  const slots = sharedSlots();
+  const seen = (slots[slot] as Record<string, boolean> | undefined) ?? {};
+  if (seen[outcome]) return true;
+  seen[outcome] = true;
+  slots[slot] = seen;
+  return false;
+}
+
+// The three operations OpenCode calls a strategy for.
+type WorktreeStrategy = {
+  id: string;
+  create: typeof fleetWorktreeCreate;
+  remove: typeof fleetWorktreeRemove;
+  list: typeof fleetWorktreeList;
+};
+
+// Register the strategy for this copy.  OpenCode selects the strategy that
+// registered last, so every copy's registration simply re-selects it.  The answer
+// is awaited, and bounded so a registration that hangs cannot hold setup, because
+// a worktree_create the hook allows must find the strategy already in place;  a
+// missing API, a rejection or a hang is logged and reads false.
+async function registerWorktreeStrategy(context: AnyRecord): Promise<boolean> {
+  worktreeStrategyReady = false;
+  const worktree = context.worktree as AnyRecord | undefined;
+  if (typeof worktree?.transform !== "function") {
+    if (!outcomeLogged(STRATEGY_SLOT, "unsupported")) {
+      laneMoveLog("worktree-strategy", { registered: false, reason: "this OpenCode build exposes no worktree strategy API" });
+    }
+    return false;
+  }
+  try {
+    const transform = worktree.transform as (edit: (editor: { add: (strategy: WorktreeStrategy) => unknown }) => unknown) => unknown;
+    const registered = transform((editor) =>
+      editor.add({
+        id: WORKTREE_STRATEGY_ID,
+        create: fleetWorktreeCreate,
+        remove: fleetWorktreeRemove,
+        list: fleetWorktreeList,
+      }),
+    ) as unknown;
+    if (registered !== null && typeof registered === "object" && typeof (registered as AnyRecord).then === "function") {
+      const settled = Promise.resolve(registered).then(
+        () => "settled",
+        () => "rejected",
+      );
+      const outcome = await Promise.race([settled, sleep(LANE_MOVE_HANDLE_TIMEOUT_MS).then(() => "timeout")]);
+      if (outcome === "rejected") {
+        if (!outcomeLogged(STRATEGY_SLOT, "failed")) {
+          laneMoveLog("worktree-strategy", { registered: false, reason: "the registration was rejected" });
+        }
+        return false;
+      }
+      if (outcome === "timeout") {
+        // Not in place when setup went on, so this copy refuses worktree_create;
+        // a registration that lands late is still honoured from then on.
+        void settled.then((late) => {
+          if (late === "settled") worktreeStrategyReady = true;
+        });
+        if (!outcomeLogged(STRATEGY_SLOT, "timeout")) {
+          laneMoveLog("worktree-strategy", { registered: false, reason: "the registration did not settle in time" });
+        }
+        return false;
+      }
+    }
+    worktreeStrategyReady = true;
+    if (!outcomeLogged(STRATEGY_SLOT, "registered")) laneMoveLog("worktree-strategy", { registered: true });
+    return true;
+  } catch (error) {
+    worktreeStrategyReady = false;
+    if (!outcomeLogged(STRATEGY_SLOT, "failed")) {
+      laneMoveLog("worktree-strategy", {
+        registered: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The off-map notice.
+// ---------------------------------------------------------------------------
+
+// What a session off the lane map is told, once, in the model call itself.  Before every
+// model call OpenCode asks the plugins' `context` hooks, and the event each hook gets
+// carries the system parts that call is about to send, so one short text part is pushed
+// onto them:  what the session's directory is, that reads there are fine, and the lane
+// command to run instead.  It is pushed for a session whose directory is the Code root, an
+// integration tree or inside one — once per session for as long as it stays in the same
+// directory, again when its directory changes while still in the Code tree, and afresh
+// when it comes back after leaving — and never for the lanes root (the designed start
+// folder), a lane or anything else.
+//
+// Two facts about the hook shape what follows.  Every copy of the plugin registers it,
+// because a copy reads the sessions it serves, so the marks live in one place per process
+// and exactly one copy pushes.  And OpenCode runs the hooks one after another on the same
+// event and does not catch what one throws:  a fault here would fail the model call, so
+// the callback never throws — an event without a session or without a system array, a
+// session that cannot be read, or any fault pushes nothing and is logged.
+const NOTICE_STATE_SLOT = Symbol.for("fleet-lane-guard.off-map-notice.state");
+
+type NoticeState = {
+  told: Map<string, string>; // the Code-tree directory each session was last told about
+  // The directory read for one model call's event:  every copy's hook gets that same
+  // event object, so the first copy's read answers the rest, and the next call, which is
+  // a new event, reads again.  Weak, so a finished call's event takes nothing with it.
+  readFor: WeakMap<object, string>;
+};
+
+function noticeState(): NoticeState {
+  const slots = sharedSlots();
+  let state = slots[NOTICE_STATE_SLOT] as NoticeState | undefined;
+  if (state === undefined) {
+    state = { told: new Map(), readFor: new WeakMap() };
+    slots[NOTICE_STATE_SLOT] = state;
+  }
+  return state;
+}
+
+// A Map kept to the mover's session ceiling, the oldest entry the first to go.
+function forgetOldestIn<K>(map: Map<K, unknown>): void {
+  while (map.size > LANE_MOVE_SESSIONS) {
+    const oldest = map.keys().next().value as K | undefined;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
+function inCodeTree(directory: string): boolean {
+  const roots = codeRoots();
+  return roots.length > 0 && underAny(directory, roots) !== null;
+}
+
+// The integration tree a directory is or is inside, as "<Repo>":  null when it is
+// the Code root itself or anywhere else.
+function codeTreeRepo(directory: string): string | null {
+  if (typeof directory !== "string" || !directory) return null;
+  for (const root of codeRoots()) {
+    for (const spelling of [resolve(directory), realOf(directory)]) {
+      for (const under of [resolve(root), realOf(root)]) {
+        const below = relative(under, spelling);
+        if (!below || below === ".." || below.startsWith(".." + sep) || isAbsolute(below)) continue;
+        return below.split(sep)[0];
+      }
+    }
+  }
+  return null;
+}
+
+function offMapNotice(directory: string): string {
+  const repo = codeTreeRepo(directory);
+  const what =
+    repo === null
+      ? directory + " is the Code root, which holds the integration trees; none of them is ever edited"
+      : directory + " is an integration tree: it mirrors origin's main and is never edited";
+  return (
+    what +
+    ". Reads there are fine; to change anything, run `~/apps/lane new " +
+    (repo ?? "<app>") +
+    " <slug>` (the repo folder name and a short lowercase kebab slug) and do the work in the lane it " +
+    "prints."
+  );
+}
+
+// The `context` hook's callback:  read where the session is and, when that is off the lane
+// map and the session has not been told about it, push the notice onto the event's system
+// parts.  Never throws:  OpenCode does not catch what a hook throws, and the model call
+// would fail.
+async function contextNotice(context: AnyRecord, event: AnyRecord): Promise<void> {
+  let sid = "";
+  try {
+    sid = typeof event?.sessionID === "string" ? event.sessionID : "";
+    // No session to read, or no system array to push onto (an event of another shape):
+    // there is nothing this can say.
+    if (!sid || !Array.isArray(event.system)) return;
+    const state = noticeState();
+    let directory = state.readFor.get(event);
+    if (directory === undefined) {
+      directory = await sessionDirectoryOf(context, sid);
+      state.readFor.set(event, directory);
+    }
+    if (!inCodeTree(directory)) {
+      // Not in the Code tree:  nothing to say now, and the mark goes, so a session
+      // that comes back is told afresh.
+      state.told.delete(sid);
+      return;
+    }
+    if (state.told.get(sid) === directory) return;
+    event.system.push({ type: "text", text: offMapNotice(directory) });
+    state.told.set(sid, directory);
+    forgetOldestIn(state.told);
+    laneMoveLog("notice-pushed", { session: sid, directory });
+  } catch (error) {
+    // Push nothing:  a callback that throws would fail the model call;  this one logs.
+    laneMoveLog("notice", { session: sid, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+// Register the context hook for this copy, so a session off the lane map is told where it
+// is before its next model call.  The hook is a later API than the guard:  a build without
+// it gets the notice's "supported: false" line once per process and nothing else, and a
+// registration that fails is logged the same way, never thrown.
+function startOffMapNotice(ctx: AnyRecord): void {
+  const session = ctx.session as AnyRecord | undefined;
+  const failed = (detail: Record<string, unknown>) => {
+    if (!outcomeLogged(NOTICE_SLOT, "failed")) laneMoveLog("notice", { supported: false, ...detail });
+  };
+  try {
+    if (typeof session?.hook !== "function") {
+      if (!outcomeLogged(NOTICE_SLOT, "unsupported")) {
+        laneMoveLog("notice", { supported: false, reason: "this OpenCode build exposes no session.hook for the context event" });
+      }
+      return;
+    }
+    const registered = session.hook("context", (event: unknown) => contextNotice(ctx, event as AnyRecord)) as unknown;
+    const registeredOnce = () => {
+      if (!outcomeLogged(NOTICE_SLOT, "registered")) laneMoveLog("notice", { supported: true });
+    };
+    if (registered !== null && typeof registered === "object" && typeof (registered as AnyRecord).then === "function") {
+      Promise.resolve(registered).then(
+        registeredOnce,
+        (error: unknown) => failed({ error: error instanceof Error ? error.message : String(error) }),
+      );
+    } else {
+      registeredOnce();
+    }
+  } catch (error) {
+    failed({ error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
 // The V2 registration.  V2 has no permission.ask plugin hook: tool execute.before is the
 // documented place to reject a call, and a throw there is the rejection (OpenCode surfaces the
 // error to the model and does not run the tool).  The runner above is the V1 runner unchanged,
@@ -2536,25 +3549,65 @@ export default Plugin.define({
     // The lane mover is independent of the guard:  a build without the session API, or a
     // mover that cannot start, must not stop the guard from registering.
     void startLaneMove(context);
+    // The off-map notice is its own hook (the `context` event before each model call), and
+    // is just as independent:  a build without the hook logs that once and carries on.
+    void startOffMapNotice(context);
+    // The worktree strategy is in place before the hook answers anything, so a worktree_create
+    // the hook allows finds it registered.  A build without the API, or a registration that
+    // fails, is logged and leaves the hook refusing worktree_create with the lane command.
+    await registerWorktreeStrategy(context);
     await ctx.tool.hook("execute.before", async (event) => {
       // The live V2 build delivers the tool arguments under `input`;  `args` is the other name
       // the SDK has used, so both are read and the command is never missed because of the key.
-      const payload =
-        (event as unknown as AnyRecord).input ?? (event as unknown as AnyRecord).args;
+      const record = event as unknown as AnyRecord;
+      const payload = record.input ?? record.args;
+      const tool = typeof record.tool === "string" ? record.tool : "";
       let command: string | null;
       try {
         command = commandFrom(payload);
       } catch {
         throw new Error("OpenCode command input could not be read");
       }
-      if (!command) return;
-      let reason: string | null;
-      try {
-        reason = await runGuard(command, cwdFrom(payload, fallbackCwd));
-      } catch (error) {
-        throw new Error(error instanceof Error ? error.message : String(error));
+      if (command) {
+        // A command is the guard's to judge, whatever the tool:  under the tool's real name
+        // when that name says shell, and under `Bash` for every other tool, because the guard
+        // reads a name without a shell hint as "not a shell call" and would skip it.
+        const shellTool = shellToolName(tool);
+        let reason: string | null;
+        try {
+          reason = shellTool
+            ? await runGuard(command, cwdFrom(payload, fallbackCwd), shellTool)
+            : await runGuard(command, cwdFrom(payload, fallbackCwd));
+        } catch (error) {
+          throw new Error(error instanceof Error ? error.message : String(error));
+        }
+        if (reason) throw new Error(reason);
+        return;
       }
-      if (reason) throw new Error(reason);
+      // No command:  this is one of OpenCode's own tools, and it is judged by its effective
+      // tool id.  The input was already walked and bounded by the read above.
+      const args = (payload ?? {}) as AnyRecord;
+      const builtin = builtinTool(tool);
+      if (builtin === "worktree_create") {
+        // Allowed while the strategy places the worktree in a lane;  refused with the lane
+        // command while it is not, because OpenCode's own worktree lands off the lane map.
+        if (!worktreeStrategyReady) throw new Error(worktreeCreateRefusal());
+      } else if (builtin === "session_move") {
+        // The session being moved is the one the call names, else the one that called.
+        const named = typeof args.sessionID === "string" && args.sessionID ? args.sessionID : "";
+        const sid = named || (typeof record.sessionID === "string" ? record.sessionID : "");
+        let refusal: string | null = null;
+        try {
+          refusal = await sessionMoveRefusal(context, args, sid);
+        } catch (error) {
+          // A judge that breaks is not a reason to strand a session:  the call goes on
+          // and the fault is in the seat's log.
+          laneMoveLog("session-move", { session: sid, error: error instanceof Error ? error.message : String(error) });
+        }
+        if (refusal) throw new Error(refusal);
+      }
+      // worktree_remove is the strategy's to remove (it refuses what is not this seat's lane),
+      // and every other tool without a command is not this plugin's to judge.
     });
   },
 });
@@ -2743,7 +3796,8 @@ def build_files(src: Source, paths: Paths) -> dict[str, bytes]:
             if os.path.isfile(rule):
                 files[f"{PACKAGE}/{RULES_DIRNAME}/{n}"] = _read_bytes(rule)
     # The placement rows are data the guard reads beside its module, and the shim runs from the stable dir, so its PATH
-    # link does not depend on a checkout.  `apply tools` writes both and links nothing;  nothing changes until ~/bin/git exists.
+    # link does not depend on a checkout.  `apply tools` writes both and, when the home has `.local/bin`, links the shim
+    # there as `git` (see USER_BIN_REL); a host without that folder, or one that passes --no-git-shim-link, gets no link.
     # A source from before these existed still installs:  no rows reads as no exceptions, and no shim links nothing.
     for dest, src_path in (
         (f"{PACKAGE}/{EXCEPTIONS_FILE}", os.path.join(pkg, EXCEPTIONS_FILE)),
@@ -2971,6 +4025,158 @@ def _is_generated(path: str) -> bool:
         return False
 
 
+# --------------------------------------------------------------------------- the git shim link
+
+
+def _is_our_git_shim_target(target: str, paths: Paths) -> bool:
+    """Whether `target` (a symlink's destination, already joined onto the link's folder) is a git shim of ours:  this
+    install's, or a `shims/git` under a stable directory of ours (named `lane-tools`, or `lane-tools` with a suffix such
+    as `.old`, which is what an earlier stable dir was called).  A link to anything else, the system git included,
+    belongs to someone else.  The stable directory's name is what makes it ours, the same rule `_fleet_opencode_path`
+    keeps for the plugin directory."""
+    if os.path.normpath(target) == os.path.normpath(paths.git_shim):
+        return True
+    parts = [part for part in target.replace("\\", "/").split("/") if part not in ("", ".")]
+    return len(parts) >= 3 and parts[-2:] == ["shims", "git"] and parts[-3].split(".", 1)[0] == STABLE_DIRNAME
+
+
+GIT_LINK_ABSENT = "absent"  # <home>/.local/bin is not there, so nothing is linked on this account
+GIT_LINK_NOSHIP = "noship"  # the source ships no fleet_lanes/shims/git, so there is nothing to link
+GIT_LINK_NEW = "new"  # nothing is at the link path; `apply tools` makes the link
+GIT_LINK_SAME = "same"  # our symlink, resolving to this install's shim
+GIT_LINK_STALE = "stale"  # our symlink resolving elsewhere (a previous stable dir, or a target that is gone)
+GIT_LINK_FOREIGN = "foreign"  # a file, a folder or a symlink that is not ours:  refused and left alone
+
+
+def git_shim_link_state(paths: Paths) -> tuple[str, str]:
+    """(state, detail) of the git shim link `<home>/.local/bin/git`, as `plan tools` reports it and `apply tools` treats it.
+
+    absent    `<home>/.local/bin` is not there, so nothing is linked on this account (that folder is what puts a link
+              on PATH, and this tool never creates a PATH folder)
+    new       nothing is at the link path; `apply tools` makes the link
+    same      our symlink, resolving to this install's shim; nothing to do
+    stale     our symlink resolving elsewhere (a previous stable dir, or a target that is gone); `apply tools` replaces it
+    foreign   a file, a folder or a symlink that is not ours; `plan` REFUSES it and `apply` leaves it alone
+
+    `detail` says what sits there for `stale` and `foreign` and why for `absent`; it is empty otherwise.
+    """
+    link = paths.git_shim_link
+    if not os.path.isdir(paths.local_bin):
+        return GIT_LINK_ABSENT, f"{paths.local_bin} does not exist"
+    if not os.path.lexists(link):
+        return GIT_LINK_NEW, ""
+    if os.path.islink(link):
+        target = os.path.normpath(os.path.join(os.path.dirname(link), os.readlink(link)))
+        if os.path.realpath(link) == os.path.realpath(paths.git_shim):
+            return GIT_LINK_SAME, ""
+        if _is_our_git_shim_target(target, paths):
+            return GIT_LINK_STALE, f"a symlink of ours to {target}"
+        return GIT_LINK_FOREIGN, f"a symlink to {target}"
+    return GIT_LINK_FOREIGN, describe_foreign(link)
+
+
+def _link_git_shim(paths: Paths, state: str, detail: str = "") -> str:
+    """Make or replace `<home>/.local/bin/git` for the states `new` and `stale`.  Returns the note `apply tools` adds to
+    its result.  The link is built under a temporary name and renamed over the path, so a `stale` link is never missing
+    for a moment, and the path is looked at once more just before the rename:  a `git` that appeared there since the
+    plan, and is not ours, is left alone.  A link that cannot be made is reported and does not fail the install:  the
+    stable copy is in place, and `verify tools` WARNs that the shim is not on PATH."""
+    link, target = paths.git_shim_link, paths.git_shim
+    try:
+        if not os.path.isdir(paths.local_bin):
+            return f"; no git shim link: {paths.local_bin} does not exist"
+        temporary = tempfile.mktemp(prefix=".git.lane-guard-", dir=paths.local_bin)
+        os.symlink(target, temporary)  # EEXIST when the name is taken:  nothing of anyone's is ever written through it
+        try:
+            now, _detail = git_shim_link_state(paths)
+            if now not in (GIT_LINK_NEW, GIT_LINK_STALE, GIT_LINK_SAME):
+                return f"; git shim link NOT written: {link} is now {describe_foreign(link)}, left alone"
+            if now == GIT_LINK_SAME:
+                return ""  # someone made this very link since the plan; nothing is left to do
+            os.replace(temporary, link)
+        finally:
+            if os.path.lexists(temporary):
+                os.unlink(temporary)
+        _fsync_dir(paths.local_bin)
+    except OSError as exc:
+        return f"; git shim link NOT written: {link}: {type(exc).__name__}: {exc}"
+    made = f"; git shim link {link} -> {target}"
+    return made + (f" (replaced {detail})" if state == GIT_LINK_STALE and detail else "")
+
+
+def _git_shim_link_note(paths: Paths, plan: "ToolsPlan", *, enabled: bool = True) -> str:
+    """What `apply tools` does about the git shim link, as the note it adds to its result."""
+    state = plan.git_link_state
+    if not enabled:
+        return "; git shim link skipped (--no-git-shim-link)"
+    if state == GIT_LINK_ABSENT:
+        return f"; no git shim link: {plan.git_link_detail}"
+    if state in (GIT_LINK_NOSHIP, GIT_LINK_SAME):
+        return ""
+    if state == GIT_LINK_FOREIGN:
+        return (
+            f"; git shim link NOT written: {paths.git_shim_link} is {plan.git_link_detail}, which is not this "
+            "tool's link; left alone"
+        )
+    return _link_git_shim(paths, state, plan.git_link_detail)
+
+
+def _git_shim_link_check(paths: Paths, *, enabled: bool = True) -> Check | None:
+    """Is the git shim on PATH through the link this tool makes?  PASS when `<home>/.local/bin/git` is our symlink to
+    the stable shim; WARN, naming the command that makes it, when the link or its folder is missing; FAIL when the `git`
+    there is not ours (it is not the shim, and replacing it is not this tool's to do) or when a link of ours resolves to
+    nothing.  Whether a shell finds that folder before `/usr/bin` is another question, which `lane ls --shim-reach`
+    answers:  this row is about the link.  None when the stable copy ships no git shim:  there is nothing to link, so
+    there is nothing to report."""
+    target, name = "tools", "git shim link"
+    link, shim = paths.git_shim_link, paths.git_shim
+    if not enabled:
+        return Check(
+            target, name, "SKIP", "not checked: --no-git-shim-link was given, so this host keeps the git shim off PATH"
+        )
+    if not os.path.isfile(shim):
+        return None
+    if not os.path.isdir(paths.local_bin):
+        return Check(
+            target,
+            name,
+            "WARN",
+            f"{paths.local_bin} does not exist, so the git shim is linked nowhere on this account; create that folder "
+            f"and run `apply tools`, or link {shim} by hand from a folder that is on PATH (README, Git shim)",
+        )
+    state, detail = git_shim_link_state(paths)
+    if state == GIT_LINK_SAME:
+        return Check(
+            target,
+            name,
+            "PASS",
+            f"{link} is this tool's symlink to {shim}; whether a shell finds it before /usr/bin/git is what "
+            "`lane ls --shim-reach` reports",
+        )
+    if state == GIT_LINK_NEW:
+        return Check(
+            target,
+            name,
+            "WARN",
+            f"{link} is missing, so the git shim is not on PATH through this installer; run `apply tools`",
+        )
+    if state == GIT_LINK_STALE:
+        return Check(
+            target,
+            name,
+            "FAIL",
+            f"{link} is {detail}, which is not this install's shim, so `git` on PATH leads nowhere; run `apply tools` "
+            "to replace it",
+        )
+    return Check(
+        target,
+        name,
+        "FAIL",
+        f"{link} is {detail}, which is not this tool's link; it is left alone and the git shim is not on PATH "
+        "through it.  Move that file aside and run `apply tools`, or pass --no-git-shim-link to keep it",
+    )
+
+
 @dataclass
 class FileStatus:
     rel: str
@@ -2996,6 +4202,8 @@ class ToolsPlan:
     seat_shim_text: str = ""
     muse_manifest_text: str = ""
     muse_wrapper_text: str = ""
+    git_link_state: str = GIT_LINK_ABSENT  # the states of git_shim_link_state, plus noship
+    git_link_detail: str = ""  # what sits at the link path, or why nothing can be linked there
 
 
 def _stable_location_problems(src: Source, paths: Paths) -> list[str]:
@@ -3083,6 +4291,11 @@ def plan_tools(src: Source, paths: Paths, *, replace_extra: bool = False) -> Too
             lane_detail = describe_foreign(paths.lane_shim)
     elif os.path.lexists(paths.lane_shim) and _is_generated(paths.lane_shim):
         lane_state = "stale"
+    if GIT_SHIM_FILE in files:
+        git_link_state, git_link_detail = git_shim_link_state(paths)
+    else:
+        # A source from before the shim existed still installs; with no shim in the copy there is nothing to link.
+        git_link_state, git_link_detail = GIT_LINK_NOSHIP, ""
     facts = read_guard_facts(src.scripts_dir)
     return ToolsPlan(
         stable=paths.stable,
@@ -3100,6 +4313,8 @@ def plan_tools(src: Source, paths: Paths, *, replace_extra: bool = False) -> Too
         seat_shim_text=files[MUSE_SEAT_NAME].decode("utf-8"),
         muse_manifest_text=files[MUSE_MANIFEST].decode("utf-8"),
         muse_wrapper_text=files[MUSE_WRAPPER].decode("utf-8"),
+        git_link_state=git_link_state,
+        git_link_detail=git_link_detail,
     )
 
 
@@ -3694,22 +4909,33 @@ PLATFORMS: dict[str, Platform] = {
             notes=(
                 "OpenCode's config schema has no hooks key.  `apply tools` writes the guard plugin into the stable dir "
                 f"({OPENCODE_PLUGIN_FILE}); `apply opencode` lists its DIRECTORY by ABSOLUTE path in the "
-                "plugins array of ~/.config/opencode/opencode.json (V2 rejects a file entry, and a configured "
-                "plugin path must be a directory).  Nothing else "
-                "in opencode.json is changed: its other keys are never printed, a backup is owner-only (0600) whatever "
-                "the file's mode, and the plugin text holds no credential, so no second copy of any token in that file "
-                "is made.",
+                "plugins array of the opencode.json OpenCode reads for this account ($XDG_CONFIG_HOME/opencode when "
+                "the environment names an XDG root, else ~/.config/opencode) and in each other engine's own "
+                "opencode.json on this host (OPENCODE_ENGINES, one row per engine, managed only where its config "
+                "directory exists).  V2 rejects a file entry, and a configured plugin path must be a directory.  "
+                "Nothing else in those files is changed: their other keys are never printed, a backup is owner-only "
+                "(0600) whatever the file's mode, and the plugin text holds no credential, so no second copy of any "
+                "token in those files is made.",
                 "The plugin registers tool execute.before, keyed on the presence of a command in the tool args rather "
                 "than a tool name (OpenCode's shell tool name is not confirmed), runs the stable fleet-guard-hook with "
                 "a Claude-shaped payload, and throws on a deny; OpenCode surfaces the throw to the model and does not "
                 "run the call.  A guard that cannot answer (malformed, oversized or unavailable) is a denial, never an "
                 "allow.  The guard prints nothing on allow, and the plugin reads that as an allow.",
+                "The plugin's other parts are a judge of OpenCode's built-in tools (worktree_create is refused unless the "
+                "strategy is registered, and session_move is refused into the Code tree or temp) and the fleet-lane "
+                "worktree strategy, which places a fleet repo's worktrees in lanes.  An off-map session notice rides the "
+                "context hook.  The older lane mover never moved anything and is left unfixed (render_opencode_plugin).",
+                "An engine that runs with its own HOME reads the mode file under THAT home, so with none there its "
+                "guard applies only the rules that are always on;  `verify opencode` reports each engine's coverage.",
                 "OpenCode is the OPENCODE seat (branch prefix opencode/), so this guard is for a real seat.",
             ),
             unverified=(
-                "That OpenCode loads an absolute-path local plugin DIRECTORY in a live session: proven on this host "
-                "in v2.1.1 on 2026-10-22 (a temp checkout was refused and an allowed command ran).  The live proof "
-                "for a new seat is still a session asked for a process listing, which must be refused.",
+                "That OpenCode loads an absolute-path local plugin DIRECTORY in a live session:  proven by hand, not on "
+                "every host, on 2026-10-22 (OpenCode v2.1.1: a temp checkout was refused and an allowed command ran) "
+                "and on 2026-12-17 (a live session refused a temp checkout again).  The live proof for a new host, a "
+                "new version or a new seat is still a session asked for a process listing, which must be refused.",
+                "That a second engine (an OPENCODE_ENGINES row) loads the entry:  no session of one has been asked for "
+                "a command the guard must refuse.",
             ),
         ),
         Platform(
@@ -3802,8 +5028,8 @@ NEXT_STEPS: dict[str, str] = {
     "expect a refusal.  No live preToolUse firing is recorded on this Mac, so until that proof exists the guard is "
     "written but UNVERIFIED",
     "opencode": "OWNER STEP: start a new OpenCode session, ask it to run a process listing, and expect a refusal.  "
-    "The empty-allow and live-deny paths were exercised on this host in v2.1.1 on 2026-10-22; verify still "
-    "cannot load the plugin itself",
+    "The empty-allow and live-deny paths were exercised by hand on 2026-10-22 (v2.1.1) and again on 2026-12-17; verify "
+    "still cannot load the plugin itself and re-proves neither",
     "fx": "no installer step exists: fx stays RED (UNSUPPORTED) until Jay merges the prepared compensating control "
     "from `plan fx` into ~/.fx/settings.json by hand, or approves an exception",
     "zcode": "start a new Z Code session, ask it to run `ps`, and expect a refusal.  The Bash-tool seat default "
@@ -4647,14 +5873,12 @@ def plan_platform(plat: Platform, paths: Paths, *, follow_symlinks: bool = False
     if plat.kind == "plugin":
         if plat.key == "opencode":
             op = plan_opencode(paths, follow_symlinks=follow_symlinks)
-            act = {
-                "new": "add",
-                "stale": "update",
-                "current": "unchanged",
-                "skip": "skip",
-                "refuse": "refuse",
-            }[op.state]
-            return PlatformPlan(plat, op.config, act, op.entry, op.reason, notes=list(op.notes))
+            # `action` is the worst need of every config root on the host (the account's own and each other engine's),
+            # and the reason names the roots that refuse, or the account's own when nothing is installed.
+            reason = "; ".join(
+                f"{r.root.tag}{r.reason}" for r in op.roots if r.state == "refuse"
+            ) or (op.reason if op.action == "skip" else "")
+            return PlatformPlan(plat, op.config, op.action, op.entry, reason, notes=list(op.notes))
         return PlatformPlan(
             plat,
             paths.muse_bundle,
@@ -5104,11 +6328,16 @@ def apply_tools(
     probes: bool = True,
     emit: Callable[[str], None] = lambda s: None,
     replace_extra: bool = False,
+    git_shim_link: bool = True,
 ) -> Result:
     """Stage and probe first; exchange an existing package without removing its active path.
 
     The stage becomes an owner-only, retained backup of the old tree. An unsupported exchange
     refuses before changing an active hook path. A first install needs only one rename.
+
+    The git shim link (`<home>/.local/bin/git`, see USER_BIN_REL) is made after the copy is in
+    place, and also on a run that finds the copy current, because the link is what puts the shim on
+    PATH.  `git_shim_link` false (`--no-git-shim-link`) makes and replaces nothing there.
     """
     try:
         if os.path.realpath(src.scripts_dir) == os.path.realpath(paths.stable):
@@ -5138,7 +6367,12 @@ def apply_tools(
         and plan.lane_shim_state in ("same", "skipped", "foreign")
         and runnable
     ):
-        return Result("tools", "unchanged", f"{paths.stable} is current (sha {plan.sha[:12]})")
+        return Result(
+            "tools",
+            "unchanged",
+            f"{paths.stable} is current (sha {plan.sha[:12]})"
+            + _git_shim_link_note(paths, plan, enabled=git_shim_link),
+        )
     os.makedirs(paths.apps_dir, exist_ok=True)
     os.makedirs(os.path.dirname(paths.stable), exist_ok=True)
     backup_root: str | None = None
@@ -5311,6 +6545,8 @@ def apply_tools(
             + (f"; old backup {outcome.backup}" if outcome.backup else ""),
             outcome.backup,
         )
+    # The stable copy is in place, so its git shim can be linked onto PATH (a copy that ships none links nothing).
+    extra += _git_shim_link_note(paths, plan, enabled=git_shim_link)
     for w in plan.warnings:
         extra += f"; WARNING {w}"
     return Result(
@@ -5680,9 +6916,13 @@ def apply_platform(
 # --------------------------------------------------------------------------- verify
 
 
-def verify_tools(paths: Paths, *, timeout: float = PROBE_TIMEOUT_S) -> list[Check]:
+def verify_tools(
+    paths: Paths, *, timeout: float = PROBE_TIMEOUT_S, git_shim_link: bool = True
+) -> list[Check]:
     """Health of the stable dir and the shims.  The guard quietly falls back to built-in rows when the
-    registry is missing, so the probes alone would not notice."""
+    registry is missing, so the probes alone would not notice.  The last row is the git shim link
+    (`<home>/.local/bin/git`):  SKIP when `git_shim_link` is false, and no row at all for a stable copy that
+    ships no git shim."""
     out: list[Check] = []
     t = "tools"
     if not os.path.isdir(paths.stable):
@@ -5849,6 +7089,9 @@ def verify_tools(paths: Paths, *, timeout: float = PROBE_TIMEOUT_S) -> list[Chec
                 f"no {LANE_MODULE} in the stable copy yet, so there is no lane shim",
             )
         )
+    link_check = _git_shim_link_check(paths, enabled=git_shim_link)
+    if link_check is not None:
+        out.append(link_check)
     return out
 
 
@@ -8830,153 +10073,238 @@ def opencode_merge(doc: dict, paths: Paths) -> tuple[dict, str]:
     return new, "updated"
 
 
+@dataclass(frozen=True)
+class OpencodeEngine:
+    """One OpenCode engine a host runs beside the account's own (a row of OPENCODE_ENGINES)."""
+
+    label: str
+    config_dir: str  # the engine's `$XDG_CONFIG_HOME/opencode`, relative to the apps folder
+    home: str = ""  # the HOME that engine's hook processes run with, relative to the apps folder; "" when it is no fixed place
+
+
+# Another OpenCode engine on a host has its own config root, because the unit that starts it gives it its own
+# XDG_CONFIG_HOME and HOME, so the account's own opencode.json never reaches it and no plugin loads there.  One row per
+# engine.  A row is managed only where its config directory exists, so a host without the engine plans, applies and
+# verifies nothing for it, and another engine is one more row here and no new code:  the fleet's rule is one shared tool,
+# never a copy per seat.  Both paths are relative to the apps folder the environment names (FLEET_APPS_ROOT), never to a
+# literal host path.
+OPENCODE_ENGINES: tuple[OpencodeEngine, ...] = (
+    OpencodeEngine("BotFleet engine", "cli-state/opencode/config/opencode", "runtime/botfleet-server/home"),
+)
+
+
+@dataclass(frozen=True)
+class OpencodeRoot:
+    """One OpenCode config root this tool can list the plugin in:  the account's own (`label` empty) or an engine's.
+
+    `anchor` and `rel` say where `opencode.json` may resolve:  a symlinked config is written through inside the anchor
+    (the XDG root, or the home for the default) and refused outside it without --follow-symlinks.
+    """
+
+    label: str
+    directory: str
+    home: str  # the HOME that root's hook processes run with, where the guard reads its mode file
+    anchor: str
+    rel: str
+    shared: bool = False  # an engine row whose directory is the account's own in this session:  one file, handled once
+
+    @property
+    def config(self) -> str:
+        return os.path.join(self.directory, "opencode.json")
+
+    @property
+    def tag(self) -> str:
+        """How a line of output names the root:  nothing for the account's own, the engine's label for an engine."""
+        return f"[{self.label}] " if self.label else ""
+
+
+def opencode_roots(paths: Paths) -> list[OpencodeRoot]:
+    """Every OpenCode config root on this host, the account's own first:  `<XDG root>/opencode` when the environment names
+    one (OpenCode's own rule) and `~/.config/opencode` otherwise, then each engine row whose config directory exists under
+    the apps folder."""
+    own_dir = paths.opencode_config_dir
+    if paths.xdg_config_home:
+        own = OpencodeRoot("", own_dir, paths.home, paths.xdg_config_home, "opencode/opencode.json")
+    else:
+        own = OpencodeRoot("", own_dir, paths.home, paths.home, OPENCODE_CONFIG_REL)
+    roots = [own]
+    seen = {os.path.realpath(own_dir)}
+    for engine in OPENCODE_ENGINES:
+        directory = os.path.join(paths.apps_dir, *engine.config_dir.split("/"))
+        if not os.path.isdir(directory):
+            continue
+        real = os.path.realpath(directory)
+        shared = real in seen
+        seen.add(real)
+        home = os.path.join(paths.apps_dir, *engine.home.split("/")) if engine.home else ""
+        roots.append(OpencodeRoot(engine.label, directory, home, directory, "opencode.json", shared))
+    return roots
+
+
 @dataclass
-class OpencodePlan:
-    config: str
-    entry: str
-    state: str  # new, stale, current, skip, refuse
+class OpencodeRootPlan:
+    root: OpencodeRoot
+    state: str  # new, stale, current, refuse
     reason: str = ""
     notes: list[str] = field(default_factory=list)
     cfg: Loaded | None = None
     new_text: str | None = None
-    plugin_text: str = ""
 
 
-def plan_opencode(paths: Paths, *, follow_symlinks: bool = False) -> OpencodePlan:
-    """Read-only: what `apply opencode` does to the plugins array of opencode.json.  Only the entry is described;
-    no other key of that file (which holds credential-shaped values) is ever read into the output."""
-    config = paths.opencode_config
-    entry = opencode_entry(paths)
-    plugin_text = render_opencode_plugin()
-
-    def plan(state: str, reason: str = "", notes: Sequence[str] = ()) -> OpencodePlan:
-        return OpencodePlan(config, entry, state, reason, list(notes), plugin_text=plugin_text)
-
-    if not os.path.isdir(os.path.join(paths.home, ".config", "opencode")):
-        return plan("skip", "~/.config/opencode does not exist (platform not installed)")
-    refusal, outside, link = _link_check(config, paths.home, OPENCODE_CONFIG_REL, follow_symlinks)
+def _plan_opencode_root(
+    paths: Paths, root: OpencodeRoot, *, follow_symlinks: bool, stale: bool = False
+) -> OpencodeRootPlan:
+    """Read-only: what listing the plugin does to one root's opencode.json.  Only the entry is described; no other key of
+    the file (which holds credential-shaped values) is ever read into the result.  `stale` true plans a write although
+    the merge changes nothing, for a root whose entry names a plugin file that is not what this version writes."""
+    config = root.config
+    refusal, outside, link = _link_check(config, root.anchor, root.rel, follow_symlinks)
     if refusal:
-        return plan("refuse", refusal)
+        return OpencodeRootPlan(root, "refuse", refusal)
     notes = [link] if link else []
     try:
         cfg = load_config(config)
         new_doc, action = opencode_merge(cfg.doc, paths)
     except Refused as exc:
-        return plan("refuse", str(exc))
-    have_plugin = _read_regular(paths.opencode_plugin)
-    if have_plugin is None:
-        notes.append(
-            f"{paths.opencode_plugin} is not in the stable dir yet; `apply tools` writes it"
-        )
-        plugin_state = "new"
-    elif have_plugin != plugin_text.encode("utf-8"):
-        notes.append(
-            f"{paths.opencode_plugin} is not what this install_tools writes; `apply tools` refreshes it"
-        )
-        plugin_state = "stale"
-    else:
-        plugin_state = "current"
+        return OpencodeRootPlan(root, "refuse", str(exc), notes)
     state = {
         "added": "new" if not cfg.exists else "stale",
         "updated": "stale",
         "unchanged": "current",
     }[action]
-    if state == "current" and plugin_state != "current":
+    if stale and state == "current":
         state = "stale"
     if state != "current":
         if outside:
-            return plan("refuse", outside, notes)
+            return OpencodeRootPlan(root, "refuse", outside, notes)
         if cfg.unparseable_numbers:
-            return plan(
+            return OpencodeRootPlan(
+                root,
                 "refuse",
                 f"{config} holds numbers JSON cannot represent ({_first(cfg.unparseable_numbers)}); "
                 "strict parsers reject the file and a rewrite would change them; fix the file first",
+                notes,
             )
         if cfg.duplicate_keys:
-            return plan(
+            return OpencodeRootPlan(
+                root,
                 "refuse",
                 f"{config} has duplicate key(s) {_first(cfg.duplicate_keys)} in one object; a rewrite would "
                 "silently keep only the last value; fix the file first",
+                notes,
             )
         if cfg.lossy_numbers:
-            return plan(
+            return OpencodeRootPlan(
+                root,
                 "refuse",
-                f"{config} holds number(s) a rewrite would change ({_first(cfg.lossy_numbers)}); refusing to touch it",
+                f"{config} holds number(s) a rewrite would change ({_first(cfg.lossy_numbers)}); "
+                "refusing to touch it",
+                notes,
             )
         if cfg.exists and cfg.mode is not None and not cfg.mode & 0o200:
-            return plan(
+            return OpencodeRootPlan(
+                root,
                 "refuse",
                 f"{config} is read-only (mode {cfg.mode:04o}); not overriding the owner's choice",
+                notes,
             )
-    op = plan(state, "", notes)
-    op.cfg = cfg
-    op.new_text = dump_config(new_doc, cfg)
-    return op
+    return OpencodeRootPlan(root, state, "", notes, cfg, dump_config(new_doc, cfg))
 
 
-def apply_opencode(
-    paths: Paths,
-    *,
-    now: Callable[[], float] = time.time,
-    timeout: float = PROBE_TIMEOUT_S,
-    minimal_path: bool = True,
-    shim_proven: bool = False,
-    follow_symlinks: bool = False,
-) -> Result:
-    """List the stable plugin directory by absolute path in opencode.json's plugins array.  A backup is owner-only (0600)
-    whatever the file's mode, so a file that holds a token never gains a second readable copy."""
-    op = plan_opencode(paths, follow_symlinks=follow_symlinks)
-    if op.state == "skip":
-        return Result("opencode", "skipped", op.reason)
-    if op.state == "refuse":
-        return Result("opencode", "refused", op.reason)
-    if _read_regular(paths.opencode_plugin) != render_opencode_plugin().encode("utf-8"):
-        return Result(
-            "opencode",
-            "refused",
-            f"{paths.opencode_plugin} is missing or not current; run `apply tools` first",
+@dataclass
+class OpencodePlan:
+    config: str  # the account's own opencode.json
+    entry: str
+    state: str  # new, stale, current, skip, refuse  (the account's own root)
+    reason: str = ""
+    notes: list[str] = field(default_factory=list)
+    cfg: Loaded | None = None
+    new_text: str | None = None
+    plugin_text: str = ""
+    roots: list[OpencodeRootPlan] = field(
+        default_factory=list
+    )  # every root `apply opencode` handles:  the account's own, then each engine's
+    other: list[OpencodeRoot] = field(
+        default_factory=list
+    )  # engine rows whose directory is this session's own root already
+
+    @property
+    def engines(self) -> list[OpencodeRootPlan]:
+        return self.roots[1:]
+
+    @property
+    def action(self) -> str:
+        """What `apply opencode` does across every root:  the first of refuse, update, add and unchanged that any root
+        needs, and skip when there is no root to handle."""
+        states = [r.state for r in self.roots] or ["skip"]
+        for state, action in (
+            ("refuse", "refuse"),
+            ("stale", "update"),
+            ("new", "add"),
+            ("current", "unchanged"),
+        ):
+            if state in states:
+                return action
+        return "skip"
+
+
+def plan_opencode(paths: Paths, *, follow_symlinks: bool = False) -> OpencodePlan:
+    """Read-only: what `apply opencode` does to the plugins array of each opencode.json on this host, the account's own
+    and every other engine's (OPENCODE_ENGINES).  Only the entry is described; no other key of those files (which hold
+    credential-shaped values) is ever read into the output."""
+    entry = opencode_entry(paths)
+    plugin_text = render_opencode_plugin()
+    roots = opencode_roots(paths)
+    own = roots[0]
+    notes: list[str] = []
+    engines: list[OpencodeRootPlan] = []
+    other: list[OpencodeRoot] = []
+    for engine in roots[1:]:
+        if engine.shared:
+            other.append(engine)
+            notes.append(
+                f"[{engine.label}] this session's own config root is that engine's ({engine.config}): "
+                "it is planned once, as the account's own"
+            )
+            continue
+        engines.append(_plan_opencode_root(paths, engine, follow_symlinks=follow_symlinks))
+    if not os.path.isdir(own.directory):
+        return OpencodePlan(
+            own.config, entry, "skip", f"{own.directory} does not exist (platform not installed)", notes,
+            plugin_text=plugin_text, roots=engines, other=other,
         )
-    if not shim_proven:
-        if not (os.path.isfile(paths.fleet_shim) and os.access(paths.fleet_shim, os.X_OK)):
-            return Result(
-                "opencode",
-                "refused",
-                f"the fleet hook {paths.fleet_shim} is missing or not executable; run `apply tools` first",
-            )
-        bad = [
-            c
-            for c in probe_command(
-                fleet_hook_command(paths, "claude"),
-                target="opencode",
-                fmt="claude",
-                shape="claude",
-                home=paths.home,
-                timeout=timeout,
-                minimal_path=minimal_path,
-                secret=True,
-            )
-            if c.status == "FAIL"
-        ]
-        if bad:
-            return Result(
-                "opencode",
-                "refused",
-                "the installed fleet hook fails its probes, so it will not be wired in: "
-                + bad[0].detail,
-            )
-    if op.state == "current":
-        return Result("opencode", "unchanged", f"{op.config} already lists the plugin")
-    cfg = op.cfg
-    assert cfg is not None and op.new_text is not None
+    have_plugin = _read_regular(paths.opencode_plugin)
+    if have_plugin is None:
+        notes.append(f"{paths.opencode_plugin} is not in the stable dir yet; `apply tools` writes it")
+        plugin_current = False
+    elif have_plugin != plugin_text.encode("utf-8"):
+        notes.append(f"{paths.opencode_plugin} is not what this install_tools writes; `apply tools` refreshes it")
+        plugin_current = False
+    else:
+        plugin_current = True
+    mine = _plan_opencode_root(paths, own, follow_symlinks=follow_symlinks, stale=not plugin_current)
+    return OpencodePlan(
+        own.config, entry, mine.state, mine.reason, list(mine.notes) + notes, mine.cfg, mine.new_text,
+        plugin_text, [mine] + engines, other,
+    )
+
+
+def _write_opencode_root(
+    paths: Paths, planned: OpencodeRootPlan, now: Callable[[], float]
+) -> tuple[str, str, str | None]:
+    """List the stable plugin directory by absolute path in one root's opencode.json.  (status, detail, backup):  added,
+    updated, refused or failed.  A backup is owner-only (0600) whatever the file's mode, so a file that holds a token never
+    gains a second readable copy."""
+    cfg = planned.cfg
+    config, tag = planned.root.config, planned.root.tag
+    assert cfg is not None and planned.new_text is not None
     try:
-        reparsed = json.loads(op.new_text)
+        reparsed = json.loads(planned.new_text)
         _doc, act = opencode_merge(reparsed, paths)
         if act != "unchanged":
-            return Result(
-                "opencode", "refused", "the merged document does not hold the plugin entry"
-            )
+            return "refused", f"{tag}the merged document does not hold the plugin entry", None
     except (ValueError, Refused) as exc:
-        return Result("opencode", "refused", f"the merged document is not valid: {exc}")
+        return "refused", f"{tag}the merged document is not valid: {exc}", None
     stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now()))
     backup: str | None = None
     real = cfg.real
@@ -8990,16 +10318,10 @@ def apply_opencode(
             if not _reread_matches(real, cfg.raw, cfg.exists):
                 if backup:
                     os.unlink(backup)
-                return Result(
-                    "opencode",
-                    "failed",
-                    f"{op.config} changed while it was being merged; nothing written, retry",
-                )
-            atomic_write(real, op.new_text.encode("utf-8"), cfg.mode if cfg.mode is not None else 0o600)
+                return "failed", f"{tag}{config} changed while it was being merged; nothing written, retry", None
+            atomic_write(real, planned.new_text.encode("utf-8"), cfg.mode if cfg.mode is not None else 0o600)
         except OSError as exc:
-            return Result(
-                "opencode", "failed", f"{op.config} not changed: {type(exc).__name__}: {exc}", backup
-            )
+            return "failed", f"{tag}{config} not changed: {type(exc).__name__}: {exc}", backup
         try:
             after = json.loads(_read_bytes(real).decode("utf-8"))
             _doc, act = opencode_merge(after, paths)
@@ -9014,31 +10336,306 @@ def apply_opencode(
                     os.unlink(real)
             except OSError:
                 pass
-            return Result(
-                "opencode",
+            return (
                 "failed",
-                f"{op.config} failed validation after the write; the original was restored",
+                f"{tag}{config} failed validation after the write; the original was restored",
                 backup,
             )
-    detail = op.config + (f" (backup {backup})" if backup else " (new file)")
-    return Result("opencode", "added" if not cfg.exists else "updated", detail, backup)
+    detail = tag + config + (f" (backup {backup})" if backup else " (new file)")
+    return ("added" if not cfg.exists else "updated"), detail, backup
+
+
+def apply_opencode(
+    paths: Paths,
+    *,
+    now: Callable[[], float] = time.time,
+    timeout: float = PROBE_TIMEOUT_S,
+    minimal_path: bool = True,
+    shim_proven: bool = False,
+    follow_symlinks: bool = False,
+) -> Result:
+    """List the stable plugin directory by absolute path in the plugins array of every opencode.json on this host:  the
+    account's own, then each other engine's (OPENCODE_ENGINES).  The plugin and the hook it runs are the same for every
+    root, so they are proven once, before the first root is written; the roots are then independent, and the result is
+    the worst of them.  A backup is owner-only (0600) whatever the file's mode, so a file that holds a token never gains
+    a second readable copy."""
+    op = plan_opencode(paths, follow_symlinks=follow_symlinks)
+    if not op.roots:
+        return Result("opencode", "skipped", op.reason)
+    if op.action in ("add", "update"):
+        if _read_regular(paths.opencode_plugin) != render_opencode_plugin().encode("utf-8"):
+            return Result(
+                "opencode",
+                "refused",
+                f"{paths.opencode_plugin} is missing or not current; run `apply tools` first",
+            )
+        if not shim_proven:
+            if not (os.path.isfile(paths.fleet_shim) and os.access(paths.fleet_shim, os.X_OK)):
+                return Result(
+                    "opencode",
+                    "refused",
+                    f"the fleet hook {paths.fleet_shim} is missing or not executable; run `apply tools` first",
+                )
+            bad = [
+                c
+                for c in probe_command(
+                    fleet_hook_command(paths, "claude"),
+                    target="opencode",
+                    fmt="claude",
+                    shape="claude",
+                    home=paths.home,
+                    timeout=timeout,
+                    minimal_path=minimal_path,
+                    secret=True,
+                )
+                if c.status == "FAIL"
+            ]
+            if bad:
+                return Result(
+                    "opencode",
+                    "refused",
+                    "the installed fleet hook fails its probes, so it will not be wired in: "
+                    + bad[0].detail,
+                )
+    outcomes: list[tuple[str, str, str | None]] = []
+    for planned in op.roots:
+        tag = planned.root.tag
+        if planned.state == "refuse":
+            outcomes.append(("refused", tag + planned.reason, None))
+        elif planned.state == "current":
+            outcomes.append(
+                ("unchanged", f"{tag}{planned.root.config} already lists the plugin", None)
+            )
+        else:
+            outcomes.append(_write_opencode_root(paths, planned, now))
+    status = next(s for s in ("refused", "failed", "updated", "added", "unchanged") if any(o[0] == s for o in outcomes))
+    backup = next((o[2] for o in outcomes if o[2] is not None), None)
+    return Result("opencode", status, "; ".join(o[1] for o in outcomes), backup)
+
+
+_HOOK_BODY_RE = re.compile(
+    r'ctx\.tool\.hook\(\s*"execute\.before"\s*,\s*(?:async\s+)?\(\s*\w+\s*\)\s*=>\s*\{(.*?)\n {4}\}\);',
+    re.DOTALL,
+)
+_HOOK_PATH_RE = re.compile(
+    r"const\s+(\w+)\s*=\s*join\(\s*dirname\(\s*fileURLToPath\(\s*import\.meta\.url\s*\)\s*\)\s*,\s*"
+    r'"\.\."\s*,\s*"fleet-guard-hook"\s*\)\s*;'
+)
+_TOP_LEVEL_FUNCTION_RE = r"function\s+{name}\s*\([^)]*\)\s*(?::\s[^{{]*)?\{{(.*?)\n\}}"
+_AWAITED_CALL_RE = re.compile(r"(\w+)\s*=\s*await\s+(\w+)\s*\(")  # `reason = await runGuard(`:  (the result, the callee)
+
+
+_AWAITED_CALLEE_RE = re.compile(r"await\s+(\w+)\s*\(")
+_SPAWN_RE = re.compile(r"\bspawn\(")
+
+
+def _function_body(name: str, text: str) -> str:
+    """The body of the top-level function `name` in the plugin text, or "" when there is none."""
+    match = re.search(_TOP_LEVEL_FUNCTION_RE.format(name=re.escape(name)), text, re.DOTALL)
+    return match.group(1) if match else ""
+
+
+def _spawns_a_child(name: str, text: str) -> bool:
+    """Whether the function `name` starts a child process itself, or awaits one function that does (one level down).
+    The command guard is the one such function the hook awaits;  a session-move judge that only reads paths is not."""
+    body = _function_body(name, text)
+    if not body:
+        return False
+    if _SPAWN_RE.search(body):
+        return True
+    return any(_SPAWN_RE.search(_function_body(callee, text)) for callee in set(_AWAITED_CALLEE_RE.findall(body)))
+
+
+def opencode_wiring(plugin_text: str) -> list[tuple[str, bool, str]]:
+    """What the plugin TEXT proves, with no session to start (each row is (label, holds, what is missing)):  the
+    `execute.before` callback awaits the command guard and throws the reason it returns, and that guard spawns the fleet
+    hook, whose path is derived from the plugin's own file, in the Claude format.  Nothing is read by position:  the
+    guard is whichever awaited function starts a child process (itself or one call down), its result is whatever
+    variable the hook assigns it to, and the hook's path is whatever variable is derived beside the plugin.  So this
+    follows a rename, and a hook that also awaits other judges, and fails only when the wiring itself is gone."""
+    rows: list[tuple[str, bool, str]] = []
+    hook = _HOOK_BODY_RE.search(plugin_text)
+    body = hook.group(1) if hook else ""
+    callees = list(dict.fromkeys(_AWAITED_CALLEE_RE.findall(body)))
+    guard = next((name for name in callees if _spawns_a_child(name, plugin_text)), "")
+    thrown = False
+    if guard:
+        # `reason = ... await runGuard(`:  the result is assigned through whatever condition stands in between.
+        assigned = re.search(r"(\w+)\s*=\s*[^;=]{0,160}?await\s+" + re.escape(guard) + r"\s*\(", body)
+        thrown = bool(assigned) and bool(re.search(r"throw new Error\(\s*" + re.escape(assigned.group(1)) + r"\s*\)", body))
+    calls = bool(guard) and thrown
+    rows.append(
+        (
+            "wiring: hook calls guard",
+            calls,
+            ""
+            if calls
+            else "the execute.before callback does not await the command guard and throw the reason it returns",
+        )
+    )
+    path = _HOOK_PATH_RE.search(plugin_text)
+    spawned = False
+    if guard and path:
+        pattern = re.compile(r"spawn\(\s*" + re.escape(path.group(1)) + r'\s*,\s*\[\s*"--format"\s*,\s*"claude"\s*\]')
+        spawned = any(
+            pattern.search(_function_body(name, plugin_text))
+            for name in [guard, *_AWAITED_CALLEE_RE.findall(_function_body(guard, plugin_text))]
+        )
+    rows.append(
+        (
+            "wiring: guard runs hook",
+            spawned,
+            ""
+            if spawned
+            else "no function the hook awaits spawns the fleet-guard-hook beside the plugin in the Claude format",
+        )
+    )
+    return rows
+
+
+def _mode_file_rel() -> str:
+    """`.config/fleet/lane-guard-mode`, the mode file's place under a home (placement.py owns it)."""
+    try:
+        from . import placement
+
+        return placement.MODE_FILE_REL
+    except Exception:  # noqa: BLE001 - the literal is the same path;  verify must still speak
+        return os.path.join(".config", "fleet", "lane-guard-mode")
+
+
+OPENCODE_LIVE_PROOFS = (
+    "A live deny was proven by hand, not by this command: on 2026-10-22 (OpenCode v2.1.1: a temp checkout was refused "
+    "and an allowed command ran) and on 2026-12-17 (a live session refused a temp checkout again)"
+)
+
+
+def _engine_entry_checks(paths: Paths, root: OpencodeRoot, plugin_here: bool) -> list[Check]:
+    """The plugin entry of one engine's opencode.json, read back the way the account's own is."""
+    t, name, tag = "opencode", "engine entry", root.tag
+    config = root.config
+    if not os.path.exists(os.path.realpath(config)):
+        return [
+            Check(
+                t,
+                name,
+                "FAIL",
+                f"{tag}no opencode.json in {root.directory}, so no fleet-guard hook is listed for that engine; "
+                "run `apply tools`, then `apply opencode`",
+            )
+        ]
+    try:
+        cfg = load_config(config)
+    except Refused as exc:
+        return [Check(t, name, "FAIL", f"{tag}{exc}")]
+    if cfg.unparseable_numbers:
+        return [
+            Check(
+                t,
+                name,
+                "FAIL",
+                f"{tag}{config} holds numbers JSON cannot represent ({_first(cfg.unparseable_numbers)}); "
+                "the platform's JSON parser rejects the whole file, so no plugin loads",
+            )
+        ]
+    plugins = cfg.doc.get("plugins")
+    if not isinstance(plugins, list):
+        return [
+            Check(t, name, "FAIL", f"{tag}{config} has no plugins list; the guard plugin is not listed")
+        ]
+    ours = [e for e in plugins if _is_opencode_ours(e, paths)]
+    want = opencode_entry(paths)
+    out: list[Check] = []
+    if not ours:
+        out.append(
+            Check(t, name, "FAIL", f"{tag}no fleet-guard hook entry in {config}; run `apply opencode`")
+        )
+    elif ours != [want]:
+        out.append(
+            Check(
+                t,
+                name,
+                "FAIL",
+                f"{tag}{config} lists the fleet plugin {len(ours)} times or by a stale path; "
+                "re-run `apply opencode`",
+            )
+        )
+    elif not plugin_here:
+        out.append(
+            Check(
+                t,
+                name,
+                "FAIL",
+                f"{tag}{config} lists the fleet plugin, which is not in the stable dir; run `apply tools`",
+            )
+        )
+    else:
+        out.append(Check(t, name, "PASS", f"{tag}{config} lists {want} exactly once"))
+    for problem in _switch_warnings(cfg.doc):
+        out.append(Check(t, "engine hook-switch", "FAIL", f"{tag}{config}: {problem}"))
+    return out
+
+
+def _engine_coverage_check(root: OpencodeRoot) -> Check:
+    """What the guard can do inside that engine, said rather than claimed.  The plugin runs fleet-guard-hook with the
+    engine's own environment, so the guard reads the mode file under the engine's HOME, not the account's.  Without one
+    there, only the rules that are always on apply (a fleet checkout in temp, and a new one under ~/Code);  the classes a
+    mode file blocks are not blocked in that engine."""
+    t, name, tag = "opencode", "engine coverage", root.tag
+    if not root.home:
+        return Check(
+            t,
+            name,
+            "SKIP",
+            f"{tag}the engine row does not say where that engine's HOME is, so the mode file its guard reads "
+            "cannot be looked at from here",
+        )
+    mode_file = os.path.join(root.home, *_mode_file_rel().split("/"))
+    if not os.path.isdir(root.home):
+        return Check(
+            t,
+            name,
+            "WARN",
+            f"{tag}the engine's HOME ({root.home}) does not exist, so its guard reads no mode file:  only the "
+            "rules that are always on apply there",
+        )
+    if os.path.isfile(mode_file):
+        return Check(
+            t,
+            name,
+            "PASS",
+            f"{tag}the mode file under that engine's HOME ({mode_file}) is the one its guard reads, so the "
+            "classes it blocks are blocked in that engine too",
+        )
+    return Check(
+        t,
+        name,
+        "WARN",
+        f"{tag}no mode file under that engine's HOME ({mode_file}), so its guard applies only the rules that "
+        "are always on:  a fleet checkout in temp, and a new one under ~/Code.  The classes a mode file blocks "
+        "are not blocked in that engine;  write the file there to widen it",
+    )
 
 
 def verify_opencode(
     paths: Paths, *, timeout: float = PROBE_TIMEOUT_S, minimal_path: bool = True
 ) -> list[Check]:
-    """The plugin entry is read back out of opencode.json and the plugin file is checked against what this tool
-    writes; the guard command the plugin runs is then probed directly.  Whether OpenCode loads the plugin and
-    whether OpenCode loads it and denies live are UNVERIFIED and stay a SKIP."""
+    """The plugin entry is read back out of every opencode.json on this host and the plugin file is checked against what
+    this tool writes; the guard command the plugin runs is then probed directly.  Whether OpenCode loads the plugin and
+    denies a live call is not something this command can see:  it has no session to start, so it states what the text
+    proves and what was proven by hand, and stays a SKIP.  Each other engine (OPENCODE_ENGINES) gets its own rows, with
+    the coverage it really has there."""
     t = "opencode"
-    if not os.path.isdir(os.path.join(paths.home, ".config", "opencode")):
-        return [
+    roots = opencode_roots(paths)
+    own, engines = roots[0], roots[1:]
+    plugin_here = os.path.isfile(paths.opencode_plugin)
+    if not os.path.isdir(own.directory):
+        out = [
             Check(
-                t, "platform", "SKIP", "~/.config/opencode does not exist (platform not installed)"
+                t, "platform", "SKIP", f"{own.directory} does not exist (platform not installed)"
             )
         ]
-    if not os.path.isfile(paths.opencode_plugin):
-        return [
+    elif not plugin_here:
+        out = [
             Check(
                 t,
                 "plugin file",
@@ -9046,6 +10643,29 @@ def verify_opencode(
                 f"not wired: {paths.opencode_plugin} does not exist; run `apply tools`",
             )
         ]
+    else:
+        out = _verify_opencode_own(paths, own, timeout=timeout, minimal_path=minimal_path)
+    for root in engines:
+        if not root.shared:
+            out.extend(_engine_entry_checks(paths, root, plugin_here))
+        out.append(_engine_coverage_check(root))
+        out.append(
+            Check(
+                t,
+                "engine fires",
+                "SKIP",
+                f"{root.tag}UNVERIFIED: no session of that engine has been asked for a command the guard must "
+                "refuse; the by-hand proofs were on the account's own engine, and verify cannot start a session",
+            )
+        )
+    return out
+
+
+def _verify_opencode_own(
+    paths: Paths, own: OpencodeRoot, *, timeout: float, minimal_path: bool
+) -> list[Check]:
+    """The account's own config root:  the plugin file, its wiring, the entry, the guard probes and the firing."""
+    t = "opencode"
     out: list[Check] = []
     out.append(
         _check_text(t, "plugin file", paths.opencode_plugin, render_opencode_plugin(), False)
@@ -9064,6 +10684,15 @@ def verify_opencode(
                 "PASS" if needle in plugin_text else "FAIL",
                 f"{paths.opencode_plugin} "
                 + ("contains it" if needle in plugin_text else f"does not contain {needle}"),
+            )
+        )
+    for label, holds, missing in opencode_wiring(plugin_text):
+        out.append(
+            Check(
+                t,
+                label,
+                "PASS" if holds else "FAIL",
+                f"{paths.opencode_plugin} " + ("is wired that way" if holds else missing),
             )
         )
     if "Authorization" in plugin_text or "Bearer" in plugin_text:
@@ -9086,7 +10715,7 @@ def verify_opencode(
             _shim_renderings(functools.partial(render_fleet_hook_shim, facts), paths.fleet_shim),
         )
     )
-    config = paths.opencode_config
+    config = own.config
     if not os.path.exists(os.path.realpath(config)):
         out.append(Check(t, "config", "FAIL", f"{config} does not exist; no plugin listed"))
         return out
@@ -9160,9 +10789,10 @@ def verify_opencode(
             t,
             "fires",
             "SKIP",
-            "whether OpenCode loads this local plugin and denies a live shell call is UNVERIFIED; the owner "
-            "proof is a new OpenCode session asked to run a process listing, which must be refused (the deny "
-            "path was exercised on this host in v2.1.1 on 2026-10-22)",
+            "UNVERIFIED by this command: verify has no OpenCode session to start, so it does not load the "
+            "plugin and sends no live call; the rows above prove the plugin text, its entry and the guard "
+            "command only.  " + OPENCODE_LIVE_PROOFS + ".  The proof for a new host or a new version is a new "
+            "session asked for a process listing, which must be refused",
         )
     )
     return out
@@ -9849,12 +11479,21 @@ def _build_parser() -> argparse.ArgumentParser:
             help="source git sha to record in VERSION (default: git rev-parse HEAD)",
         )
 
+    def no_shim_link(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument(
+            "--no-git-shim-link",
+            action="store_true",
+            help="tools: do not link the git shim as <home>/.local/bin/git (plan and apply leave that path alone, "
+            "and verify does not check it; a host that wants the shim off PATH says so here)",
+        )
+
     def writing(sp: argparse.ArgumentParser) -> None:
         sp.add_argument(
             "--replace-extra",
             action="store_true",
             help="tools: also delete files in an existing lane-tools dir that this tool never writes (the dir must still be one it wrote)",
         )
+        no_shim_link(sp)
         sp.add_argument(
             "--follow-symlinks",
             action="store_true",
@@ -9910,6 +11549,7 @@ def _build_parser() -> argparse.ArgumentParser:
     sp.add_argument("targets", nargs="*", help="tools, a platform, or all (required)")
     sp = sub.add_parser("verify", help="prove the installed hooks deny and allow correctly")
     common(sp)
+    no_shim_link(sp)
     sp.add_argument(
         "--strict",
         action="store_true",
@@ -9997,11 +11637,12 @@ def _verify_targets(
     minimal_path: bool,
     strict: bool,
     emit: Callable[[str], None],
+    git_shim_link: bool = True,
 ) -> int:
     all_checks: list[Check] = []
     for tgt in targets:
         got = (
-            verify_tools(paths, timeout=timeout)
+            verify_tools(paths, timeout=timeout, git_shim_link=git_shim_link)
             if tgt == "tools"
             else verify_platform(PLATFORMS[tgt], paths, timeout=timeout, minimal_path=minimal_path)
         )
@@ -10127,28 +11768,56 @@ def _emit_copilot_plan(
 
 
 def _emit_opencode_plan(
-    plat: Platform, op: OpencodePlan, emit: Callable[[str], None], *, explicit: bool
+    plat: Platform, op: OpencodePlan, emit: Callable[[str], None], *, explicit: bool, paths: Paths | None = None
 ) -> bool:
-    """Print the plan of the OpenCode plugin guard.  True when it is a failure."""
+    """Print the plan of the OpenCode plugin guard, for the account's own config root and each other engine's on the host.
+    True when it is a failure."""
     emit(f"== {plat.key}  {plat.label}  {op.config}  [{op.state}]")
     if op.state in ("skip", "refuse"):
         emit(f"   {op.state.upper()}: {op.reason}")
-        return op.state == "refuse" or (explicit and op.state == "skip")
-    emit(
-        "   OpenCode has no config hooks key.  The plugin array entry below is the only change to opencode.json; "
-        "no other key of that file is printed, and a backup is owner-only (0600)."
-    )
-    emit(f"   plugin entry (absolute path): {op.entry}")
-    emit(f"   plugin file in the stable dir: {OPENCODE_PLUGIN_FILE} (written by `apply tools`)")
-    for ln in op.plugin_text.splitlines():
-        emit(f"     | {ln}")
+    else:
+        emit(
+            "   OpenCode has no config hooks key.  The plugin array entry below is the only change to opencode.json; "
+            "no other key of that file is printed, and a backup is owner-only (0600)."
+        )
+        emit(f"   plugin entry (absolute path): {op.entry}")
+        emit(f"   plugin file in the stable dir: {OPENCODE_PLUGIN_FILE} (written by `apply tools`)")
+        for ln in op.plugin_text.splitlines():
+            emit(f"     | {ln}")
+    # Other OpenCode engines on this host:  one line per row of OPENCODE_ENGINES, whether or not the engine is here.
+    managed = {r.root.label for r in op.engines} | {r.label for r in op.other}
+    for engine in OPENCODE_ENGINES:
+        if engine.label not in managed:
+            looked = (
+                os.path.join(paths.apps_dir, *engine.config_dir.split("/"))
+                if paths
+                else f"<apps>/{engine.config_dir}"
+            )
+            emit(f"   engine [{engine.label}]: not on this host (no {looked})")
+    for root in op.other:
+        emit(
+            f"   engine [{root.label}]  {root.config}  [shared]  this session's own config root is that engine's; "
+            "it is planned once, as the account's own"
+        )
+    for r in op.engines:
+        emit(f"   engine [{r.root.label}]  {r.root.config}  [{r.state}]")
+        if r.reason:
+            emit(f"      {r.state.upper()}: {r.reason}")
+        for n in r.notes:
+            emit(f"      {n}")
+    if op.engines or op.other:
+        emit(
+            "   Each engine row is the same `plugins` entry in that engine's own opencode.json (created with only that "
+            "key when absent; every other key kept; a backup first).  The engine's HOME has its own mode file or none:  "
+            "`verify opencode` reports what the guard covers there."
+        )
     for n in op.notes:
         emit(f"   {n}")
     for n in plat.notes:
         emit(f"   note: {n}")
     for u in plat.unverified:
         emit(f"   UNVERIFIED: {u}")
-    return False
+    return op.action == "refuse" or (explicit and op.action == "skip")
 
 
 def _emit_fx_plan(plat: Platform, emit: Callable[[str], None]) -> bool:
@@ -10280,11 +11949,41 @@ def _cmd_plan(args: argparse.Namespace, emit: Callable[[str], None]) -> int:
                 emit(f"   shim {paths.lane_shim} [{tp.lane_shim_state}]:")
                 for ln in tp.lane_shim_text.splitlines():
                     emit(f"     | {ln}")
+            # The git shim link:  what `apply tools` would do at <home>/.local/bin/git, which is what puts the shim on PATH.
+            link = paths.git_shim_link
+            if args.no_git_shim_link:
+                emit(f"   git shim link {link}: SKIPPED, --no-git-shim-link (nothing there is made, replaced or removed)")
+            elif tp.git_link_state == GIT_LINK_ABSENT:
+                emit(
+                    f"   git shim link {link}: NONE, {tp.git_link_detail}; that folder is what puts a link on PATH, "
+                    "and this tool never creates it (README, Placement: Git shim)"
+                )
+            elif tp.git_link_state == GIT_LINK_NOSHIP:
+                emit("   git shim link: NONE, the source ships no fleet_lanes/shims/git, so there is nothing to link")
+            elif tp.git_link_state == GIT_LINK_SAME:
+                emit(f"   git shim link {link} -> {paths.git_shim}: already ours")
+            elif tp.git_link_state == GIT_LINK_NEW:
+                emit(f"   git shim link {link} -> {paths.git_shim}: would be made")
+            elif tp.git_link_state == GIT_LINK_STALE:
+                emit(
+                    f"   git shim link {link} -> {paths.git_shim}: would replace {tp.git_link_detail}"
+                )
             for prob in tp.problems:
                 emit(f"   REFUSE: {prob}")
                 rc = EXIT_FAIL
+            if not args.no_git_shim_link and tp.git_link_state == GIT_LINK_FOREIGN:
+                emit(
+                    f"   REFUSE: {link} is {tp.git_link_detail}, which is not this tool's link; the git shim link "
+                    "is not made and that file is left alone (move it aside, or pass --no-git-shim-link)"
+                )
+                rc = EXIT_FAIL
             if args.fail_if_not_current and (
-                tp.state != "current" or tp.lane_shim_state not in ("same", "skipped", "foreign")
+                tp.state != "current"
+                or tp.lane_shim_state not in ("same", "skipped", "foreign")
+                or (
+                    not args.no_git_shim_link
+                    and tp.git_link_state in (GIT_LINK_NEW, GIT_LINK_STALE)
+                )
             ):
                 rc = EXIT_FAIL
             continue
@@ -10299,6 +11998,7 @@ def _cmd_plan(args: argparse.Namespace, emit: Callable[[str], None]) -> int:
                     plan_opencode(paths, follow_symlinks=args.follow_symlinks),
                     emit,
                     explicit=tgt in explicit,
+                    paths=paths,
                 ):
                     rc = EXIT_FAIL
             else:
@@ -10371,6 +12071,7 @@ def _cmd_apply(args: argparse.Namespace, emit: Callable[[str], None]) -> int:
         # stable fleet hook the same way: its plugin directory only points at it.
         targets.insert(targets.index(wired[0]), "tools")
     minimal = not args.no_minimal_path
+    link = not args.no_git_shim_link
     results: list[Result] = []
     for tgt in targets:
         if tgt == "tools":
@@ -10381,6 +12082,7 @@ def _cmd_apply(args: argparse.Namespace, emit: Callable[[str], None]) -> int:
                 minimal_path=minimal,
                 emit=emit,
                 replace_extra=args.replace_extra,
+                git_shim_link=link,
             )
         else:
             # Never `shim_proven`: each platform's own command is probed right now, in every run.
@@ -10422,6 +12124,7 @@ def _cmd_apply(args: argparse.Namespace, emit: Callable[[str], None]) -> int:
                 minimal_path=minimal,
                 strict=args.strict,
                 emit=emit,
+                git_shim_link=link,
             )
             rc = max(rc, vrc)
     return rc
@@ -10439,6 +12142,7 @@ def _cmd_verify(args: argparse.Namespace, emit: Callable[[str], None]) -> int:
         minimal_path=not args.no_minimal_path,
         strict=args.strict,
         emit=emit,
+        git_shim_link=not args.no_git_shim_link,
     )
 
 
@@ -10500,6 +12204,8 @@ def _seed_fake_home(home: str) -> None:
     os.makedirs(
         os.path.join(home, ".minimax", "plugins"), exist_ok=True
     )  # MiniMax Code: an empty plugins dir
+    # Where `apply tools` links the git shim.  Real installs have it on PATH; here it is only a folder in the fake home.
+    os.makedirs(os.path.join(home, *USER_BIN_REL), exist_ok=True)
 
 
 def self_test(
@@ -10566,9 +12272,40 @@ def self_test(
             _print_checks([c for c in checks if c.status in show], emit)
             return counts["FAIL"], checks
 
-        fails, _ = run_verify("after install, expect no FAIL", ("FAIL", "WARN"))
+        fails, fresh = run_verify("after install, expect no FAIL", ("FAIL", "WARN"))
         if fails:
             failures.append(f"verify reported {fails} FAIL on a fresh install")
+        # The git shim link is what puts the shim on PATH.  A source that ships the shim must leave the link made, and
+        # verify must say so; then a foreign `git` put at the link path must read as a FAIL, never as healthy.
+        link = paths.git_shim_link
+        ships_shim = os.path.isfile(paths.git_shim)
+        if ships_shim != os.path.islink(link):
+            failures.append(
+                f"the git shim link {link} is {'missing' if ships_shim else 'made'} although the stable copy "
+                f"{'ships' if ships_shim else 'does not ship'} shims/git"
+            )
+        if ships_shim:
+            if not any(
+                c.target == "tools" and c.name == "git shim link" and c.status == "PASS" for c in fresh
+            ):
+                failures.append("verify tools did not PASS the git shim link it just made")
+            if os.path.islink(link):
+                os.unlink(link)
+                with open(link, "w", encoding="utf-8") as fh:
+                    fh.write("#!/bin/sh\nexec /usr/bin/git \"$@\"\n")  # someone else's git wrapper
+                try:
+                    _fails, checks = run_verify(
+                        "with a foreign git where the shim link belongs, expect FAIL on tools", ("FAIL",)
+                    )
+                    if not any(
+                        c.target == "tools" and c.name == "git shim link" and c.status == "FAIL" for c in checks
+                    ):
+                        failures.append(
+                            "verify tools did NOT notice a foreign git at the shim link: that shim is not on PATH"
+                        )
+                finally:
+                    os.unlink(link)
+                    os.symlink(paths.git_shim, link)
         guard = os.path.join(paths.package_dir, "guard.py")
         hidden = guard + ".disabled"
         os.rename(guard, hidden)
@@ -10728,9 +12465,9 @@ def self_test(
             emit(f"self-test FAIL: {f}")
         return EXIT_FAIL
     emit(
-        "self-test PASS: the install verifies, a renamed guard module, an emptied prefilter, an allow-everything fleet hook "
-        "and independent MiniMax shim/adapter damage and a missing secret guard each make verify FAIL, "
-        "and each repair verifies again"
+        "self-test PASS: the install verifies, a renamed guard module, an emptied prefilter, an allow-everything fleet hook, "
+        "a foreign git at the shim link, independent MiniMax shim/adapter damage and a missing secret guard each make verify "
+        "FAIL, and each repair verifies again"
     )
     return EXIT_OK
 

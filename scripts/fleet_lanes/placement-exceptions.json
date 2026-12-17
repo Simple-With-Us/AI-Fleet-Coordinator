@@ -108,6 +108,45 @@
       ]
     },
     {
+      "id": "service-usage-monitor-collector-runtime-mac",
+      "pattern": "{apps}/usage-monitor-collector-runtime",
+      "class": "service",
+      "creator": "usage-monitor",
+      "reason": "The usage-monitor collector autodeploy (LaunchAgent com.jay.usage-monitor-collector-autodeploy) installs each release as a clone under releases and points current and previous at them; the collectors run from current.",
+      "decided_by": "OPENCODE, from the AFC-1020 cleanup before the git shim went on PATH; the owner reviews at expiry",
+      "decided_on": "2026-12-17",
+      "expires": "2027-03-17",
+      "hosts": [
+        "mac"
+      ]
+    },
+    {
+      "id": "service-usage-monitor-collectors-autodeploy-mac",
+      "pattern": "{apps}/usage-monitor-collectors-autodeploy",
+      "class": "service",
+      "creator": "usage-monitor",
+      "reason": "The usage-monitor collector autodeploy's own source clone and its backup copies.",
+      "decided_by": "OPENCODE, from the AFC-1020 cleanup before the git shim went on PATH; the owner reviews at expiry",
+      "decided_on": "2026-12-17",
+      "expires": "2027-03-17",
+      "hosts": [
+        "mac"
+      ]
+    },
+    {
+      "id": "service-usage-monitor-src-server",
+      "pattern": "{apps}/runtime/usage-monitor-src",
+      "class": "service",
+      "creator": "usage-monitor",
+      "reason": "The usage-monitor collector source clone on the server, refreshed by the collector autodeploy. It follows the repository's main and holds no work.",
+      "decided_by": "OPENCODE, from the AFC-1020 cleanup before the git shim went on PATH; the owner reviews at expiry",
+      "decided_on": "2026-12-17",
+      "expires": "2027-03-17",
+      "hosts": [
+        "server"
+      ]
+    },
+    {
       "id": "backup-botfleet-migration",
       "pattern": "{home}/BotFleet-migration-backups",
       "class": "backup",
