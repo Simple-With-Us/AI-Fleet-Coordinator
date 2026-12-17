@@ -51,9 +51,34 @@ One line per check, OK, WARN or FAIL, and exit 1 on a FAIL on this host.  It co
 - that the shared catalogs ship with the runtime;
 - every tool in the registry (below), on each host;
 - each named seat's credentials (key names in Infisical, through that seat's own scoped service token);
-- each client's MCP registrations.
+- each client's MCP registrations;
+- with `--probe-families`, one harmless real call per tool family as each named seat (below).
 
 On the server, `fleet-tools-doctor.timer` runs it every hour as the `jay` login with `--post`, no `AGENT_SEAT` or automatic `--seats` MCP probes, and a dedicated service binding from `/etc/fleet-services/doctor.env`, from the same managed-runtime checkout as `fleet-cli-git-update` (`~/.local/share/fleet-cli/repo`).  It posts a new message to #Work-In-Progress, topic `fleet tools doctor`, only when the set of failing checks changes (a check fails or clears, including the all-clear), and keeps that message's id in `~/.local/state/fleet-tools-doctor.json`.  When the same checks still fail but a line's text changes (a newer latest version, say;  the elapsed-minute counter alone never counts), it edits that message through the dedicated service transport instead of posting again, so a standing problem stays one current message (owner, Oct 22).  If Zulip refuses the edit, for example past its edit window, it posts a new message and keeps the new id;  if the edit times out or hits a network error, it may already be applied, so nothing is posted and the next run edits the same message again.  Since AFC-461 the failing set also holds a required registry tool the server lacks (`gitleaks` today) and a fleet tool that is behind past its grace window.
+
+### One Real Call Per Family (`--probe-families`)
+
+A registration name proves nothing:  a connector can list tools and then fail on every call (owner, Dec 16, 2026).  `--probe-families` makes one harmless read per tool family, as each seat named in `--seats`, through that seat's own server, and writes `probe:<seat>:<family>` for each call and `probe:<seat>:tools` for the list.  It is opt-in and needs `--seats`, so the LaunchAgent's run and the server's timer are unchanged.  Every call is live, so it belongs in a hand run or in a caller that asks for it:
+
+```bash
+python3 scripts/fleet-tools-doctor.py --seats CLAUDE,CODEX --probe-families
+```
+
+| `probe` | `status`, `state` | Means |
+| --- | --- | --- |
+| `ok` | OK, `current` | The call answered.  A `whoami` row also names the seat it answered as, and another seat's name is a failure. |
+| `policy` | OK, `absent` | An expected refusal for that seat:  a credential it does not hold (`not_configured`), a refused bearer (`not_authorized`, `bearer_refused`), an identity outside the connection, a relay policy that names the seat.  Information, not a failure. |
+| `dispatch` | FAIL, `missing` | The route is broken:  an unknown tool, another protocol error, an upstream failure, a timeout, a server that will not start. |
+
+The policy codes are an allowlist (`POLICY_CODES`, `POLICY_REASONS` and the adapter's bearer causes in the doctor), so an answer the doctor cannot place is `dispatch` and never a pass.  Beside the fields every row has, a probe row carries `probe`, `seat`, `family`, `route`, `code` and `toolsListed`;  Muster reads only the former, so these rows show there with no change.
+
+Two servers, because the families live on two.  Six calls (Zulip `whoami`, Linear `linear_whoami`, Apple Notes `notes_list`, recall `recall_stats`, FleetLink `fleetlink_whoami` and the listener records' `eavesdropper_status`) go through `simple-chat mcp --default-seat=<SEAT>`, started as `mcp-start:<SEAT>` starts it.  The Git relay (`gr_wf_pr_get`, on this repo's pull request 3111) is hosted only:  the stdio server would answer `Unknown tool` for every seat, so that call goes through the seat's assigned hosted adapter, `~/.local/libexec/<seat>-simple-tools`, which speaks the same stdio JSON-RPC.  A seat with no adapter on the host gets `dispatch` on its `git` row, so name only seats this host must serve.
+
+`probe:<seat>:tools` records, per seat, how many tools each of its servers' `tools/list` answered (`stdioTools`, `hostedTools`).  Zero is red:  an events-only seat advertises none, and a client with a cached list then fails every call.
+
+The doctor reads no credential itself:  each server reads its own seat's, as it does for that seat's client.  The probe's environment carries no seat hint of the doctor's own session (`AGENT_SEAT`, `AGENT_TAG`, `AGENT_LAUNCH_SEAT`, `AGENT_LAUNCHER`):  an `AGENT_SEAT` left in the doctor's shell would otherwise outrank `--default-seat` and start another seat's server.  No tool result is written down:  only the state, a closed code, the seat a `whoami` named, and at most one cleaned line of a server's own stderr.
+
+A run costs each seat its seven calls plus the stdio server's own bearer check (one hosted `whoami` before every `tools/call`), in two processes per seat, capped at 150 and 60 seconds.  Seats are probed four at a time, and the rows still come out in seat order.
 
 ### States
 
@@ -65,9 +90,9 @@ Every row keeps `check`, `status` and `detail` and adds `state`, `category`, `to
 | --- | --- | --- |
 | `current` | OK | Observed equal to the tip of main read from GitHub in this run, or to the latest version |
 | `stale` | WARN within grace, else FAIL (a registry tool is always WARN) | Installed but behind or different;  `grace` is true while the updater is expected to catch up |
-| `missing` | FAIL | A required command, file, wrapper or timer is absent |
+| `missing` | FAIL | A required command, file, wrapper or timer is absent;  on a `probe:` row, the route is broken |
 | `unknown` | WARN | The doctor could not tell:  no network, a failed probe, an unrecognised answer, or an unreachable host |
-| `absent` | OK | An optional tool that is not installed (informational) |
+| `absent` | OK | An optional tool that is not installed (informational);  on a `probe:` row, an expected refusal for that seat (informational too) |
 
 A fleet tool is never `current` from a local ref:  the expected revision is always `refs/heads/main` read with `git ls-remote` in the same run, and `--no-network` turns those rows `unknown`.  The Mac's runtime shares its object store with `~/Code` and every lane, so "the tip is already fetched" says nothing about the updater;  instead, behind is amber while the updater is healthy and its run counter moved since the previous report, and red once the runtime is still behind the same tip a report later.  A tip that failed the Mac's smoke test is amber (the updater waits for main to move);  on the server it is red.
 

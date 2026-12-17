@@ -5,7 +5,7 @@ One OK / WARN / FAIL line per check, for the Mac and the Hetzner server alike
 (docs/protocols/fleet-tool-parity.md says what each check guards).  Names,
 commits, versions and booleans only:  never a credential value.
 
-  python3 scripts/fleet-tools-doctor.py [--seats CLAUDE,CODEX] [--json] [--no-network]
+  python3 scripts/fleet-tools-doctor.py [--seats CLAUDE,CODEX [--probe-families]] [--json] [--no-network]
                                         [--remote ALIAS] [--vms] [--write PATH|-] [--post]
 
 Every row also carries a `state` (AFC-461), the answer Muster shows:
@@ -60,6 +60,12 @@ Checks:
   mcp:codex   Codex registers the fleet's stdio server (simple-chat) and FleetLink when a
               token exists
   mcp:claude  Claude Code registers the same two (the stdio server, FleetLink)
+  probe:<S>:<family>  only with --probe-families, which needs --seats:  one harmless read call per
+              tool family as each named seat, through that seat's own server, because a registration
+              NAME proves nothing.  Each row is ok (the call answered), policy (an expected refusal
+              for that seat:  information, not a failure) or dispatch (the route is broken:  red)
+  probe:<S>:tools     the same flag:  whether each of the seat's servers answered tools/list with
+              zero tools (an events-only seat lists none, and a cached list then fails every call)
   tool:<T>    each fleet tool's currency (simple-chat, simple-notes, simple-board, recall, lane, fleet-mode,
               fleetlink), then each registry tool's install and version
   updater:<U> the job that keeps the runtime on main (the Mac's runtime-sync LaunchAgent,
@@ -2445,6 +2451,579 @@ def check_mcp(report: Report, fleetlink_tokens: dict[str, bool | None]) -> None:
         report.add(label, status, detail)
 
 
+# --- AFC-1011:  one harmless real call per tool family, through each named seat's own route ----
+# A registration NAME proves nothing (owner, Dec 16, 2026):  a connector can list tools and then
+# fail on every call.  `--probe-families` (which needs --seats, and is off unless asked for, so the
+# 15-minute LaunchAgent run is unchanged) starts each named seat's own server the way
+# check_mcp_startup does, asks for its tools, makes one harmless read call per tool family as that
+# seat, and writes `probe:<seat>:<family>` for each call and `probe:<seat>:tools` for the list.
+#
+# Each family row is exactly one of:
+#   ok        the call answered.                                   OK,   state current
+#   policy    an expected refusal for that seat:  a credential it does not hold, a bearer that was
+#             refused, an identity outside the connection, a relay policy that names the seat.
+#             Information, not a failure.                          OK,   state absent
+#   dispatch  the route is broken:  an unknown tool, another protocol error, an upstream failure, a
+#             timeout, a server that will not start.              FAIL, state missing
+# The policy codes are an allowlist, so anything the doctor cannot place is `dispatch`, never a pass.
+# A row also carries `probe` (the word above), `seat`, `family`, `route`, `code` and `toolsListed`;
+# Muster reads only the fields every row has, so these need no change there.
+#
+# The doctor reads no credential itself.  Each server reads its own seat's, as it does for that
+# seat's client:  the stdio server the seat's own bearer and bot key, the assigned adapter the seat's
+# own bearer file.  No tool result is written down:  only the state, a closed code, the seat a whoami
+# named, and at most one cleaned line of a server's own stderr.
+
+ROUTE_STDIO = "stdio"
+ROUTE_HOSTED = "hosted"
+ROUTE_ORDER = (ROUTE_STDIO, ROUTE_HOSTED)
+# The stdio server (what check_mcp_startup starts) serves every family but the Git relay:  the gr_*
+# tools are hosted only, so it would answer "Unknown tool" for every seat.  That one call goes through
+# the seat's assigned hosted adapter, which speaks the same stdio JSON-RPC to the hosted Worker.
+ROUTE_LABELS = {ROUTE_STDIO: "simple-chat mcp", ROUTE_HOSTED: "the assigned hosted adapter"}
+ADAPTER_DIR = Path(
+    ".local/libexec"
+)  # under HOME:  one <seat>-simple-tools (stdio_launcher/install.py)
+
+PROBE_REPO = "Simple-With-Us/AI-Fleet-Coordinator"
+PROBE_PR = 3111  # a merged pull request of this repo;  the call only reads it
+# (family, tool, arguments, route):  one harmless read per tool family.  Every call also names the
+# seat in `identity`.
+FAMILY_PROBES = (
+    ("zulip", "whoami", {}, ROUTE_STDIO),
+    ("linear", "linear_whoami", {}, ROUTE_STDIO),
+    ("notes", "notes_list", {"limit": 1}, ROUTE_STDIO),
+    ("recall", "recall_stats", {}, ROUTE_STDIO),
+    ("fleetlink", "fleetlink_whoami", {}, ROUTE_STDIO),
+    ("eavesdropper", "eavesdropper_status", {}, ROUTE_STDIO),
+    ("git", "gr_wf_pr_get", {"repo": PROBE_REPO, "number": PROBE_PR}, ROUTE_HOSTED),
+)
+PROBE_FIRST_ID = 100  # tools/list keeps the startup probe's own id 2
+FAMILY_STDIO_TIMEOUT = 150  # one process:  the handshake, tools/list and six live calls
+FAMILY_HOSTED_TIMEOUT = 60  # the handshake, tools/list and one call
+FAMILY_WORKERS = 4  # seats are probed at the same time;  rows still come out in seat order
+
+PROBE_OK = "ok"
+PROBE_POLICY = "policy"
+PROBE_DISPATCH = "dispatch"
+# The probe word in the vocabulary every row already has.
+PROBE_ROW_STATE = {
+    PROBE_OK: ("OK", "current"),
+    PROBE_POLICY: ("OK", "absent"),
+    PROBE_DISPATCH: ("FAIL", "missing"),
+}
+PROBE_CATEGORY = "fleet-tool"
+# The closed codes with which a route says a seat is not given a family (mcp/tools.py, the hosted
+# Worker's ToolError codes, and gr-refusal.js for the relay's own reasons;  verifier_unavailable is
+# the relay's outage, so it stays dispatch).
+POLICY_CODES = frozenset(
+    {
+        "not_authorized",
+        "not_configured",
+        "bearer_refused",
+        "paused",
+        "forbidden",
+        "identity_not_allowed",
+        "fleetlink_seat_disabled",
+        "fleetlink_refused",
+        "fleetlink_expired",
+    }
+)
+POLICY_REASONS = frozenset(
+    {"seat_policy", "seat_not_in_policy", "bearer_rejected", "no_app_credential"}
+)
+# The assigned adapter's launcher answers every request with this error and names its cause
+# (scripts/simple_tools/stdio_launcher/launcher.py);  its other causes are a broken installation.
+LAUNCHER_REFUSAL = -32001
+POLICY_CAUSES = frozenset({"bearer_missing", "bearer_custody", "bearer_format"})
+ADAPTER_CAUSES = {
+    "bearer_missing": "no bearer file for this seat, so the assigned hosted adapter serves nothing",
+    "bearer_custody": "the seat's bearer file failed the assigned hosted adapter's custody check",
+    "bearer_format": "the seat's bearer file is not this seat's bearer, so the adapter serves nothing",
+}
+# simple-chat exit codes:  2 a name that is not a seat, 3 a refused identity, credential or bearer.
+POLICY_EXITS = frozenset({2, 3})
+TOOL_ERROR_META = "simple-tools/error"  # mcp/tools.py ERROR_META_KEY
+GUARD_PHRASE = "bearer check failed"  # the stdio server's own bearer guard writes plain text
+PROBE_CODE_RE = re.compile(r"[a-z][a-z0-9_]{0,59}")
+PROBE_SEAT_RE = re.compile(r"[A-Z][A-Z0-9-]{0,39}")
+# A seat tag and nothing else:  letters, digits, a hyphen or an underscore, so a name can never
+# carry a path separator or a dot into the adapter's path.
+SEAT_NAME_RE = re.compile(r"[A-Z][A-Z0-9_-]{0,39}")
+NAMED_CODE_RE = re.compile(r"\(([a-z][a-z0-9_]{0,59})\)")
+TOKEN_SHAPED_RE = re.compile(r"\b(?:sbt|gbb)_[A-Za-z0-9_-]{8,}")
+LONG_RUN_RE = re.compile(r"[A-Za-z0-9_+/=-]{32,}")
+UNSAFE_CHAR_RE = re.compile(r"[^A-Za-z0-9 _.,:;()/'@<>\[\]\\-]+")
+# What names the doctor's own session's seat.  The seat a probe acts as comes from --seats alone
+# (--default-seat, or the adapter's own bearer), so none of these is passed on:  an AGENT_SEAT left
+# in the doctor's shell would otherwise outrank --default-seat and start that seat's server instead
+# (simple_tools/identity.py), and the bearer gate refuses a bearer that disagrees with it
+# (simple_tools/fleet_bearer.py).
+SEAT_HINTS = ("AGENT_LAUNCH_SEAT", "AGENT_LAUNCHER", "AGENT_SEAT", "AGENT_TAG")
+
+
+def _probe_line(message: dict) -> bytes:
+    return json.dumps(message).encode() + b"\n"
+
+
+def family_probe_input(seat: str, calls) -> bytes:
+    """The startup probe's own handshake and tools/list (MCP_PROBE, unchanged), then one tools/call
+    per (index, probe) in `calls`, each naming the seat in `identity`."""
+    lines = [MCP_PROBE]
+    for index, (_, tool, arguments, _) in calls:
+        lines.append(
+            _probe_line(
+                {
+                    "jsonrpc": "2.0",
+                    "id": PROBE_FIRST_ID + index,
+                    "method": "tools/call",
+                    "params": {"name": tool, "arguments": {**arguments, "identity": seat}},
+                }
+            )
+        )
+    return b"".join(lines)
+
+
+def probe_env(base: dict) -> dict:
+    """The probe's environment with none of the doctor's own seat hints in it."""
+    return {name: value for name, value in base.items() if name not in SEAT_HINTS}
+
+
+def probe_replies(stdout) -> dict:
+    """id -> the first reply carrying that id.  A line that is not JSON, or not a reply, is skipped,
+    so a line cut short by a timeout costs nothing but itself."""
+    if isinstance(stdout, str):
+        stdout = stdout.encode("utf-8", "replace")
+    replies: dict = {}
+    for line in (stdout or b"").splitlines():
+        try:
+            reply = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        for item in reply if isinstance(reply, list) else [reply]:
+            if isinstance(item, dict) and "id" in item and ("result" in item or "error" in item):
+                replies.setdefault(item["id"], item)
+    return replies
+
+
+def safe_line(text: str, limit: int = 160) -> str:
+    """One line of a server's own message, made safe for a row:  no bearer or token-shaped run, no
+    control or exotic characters, and no more than `limit` characters."""
+    text = TOKEN_SHAPED_RE.sub("[omitted]", text)
+    text = LONG_RUN_RE.sub("[omitted]", text)
+    text = UNSAFE_CHAR_RE.sub("?", text)
+    return " ".join(text.split())[:limit]
+
+
+def first_line(raw) -> str:
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", "replace")
+    lines = (raw or "").strip().splitlines()
+    return safe_line(lines[0]) if lines else ""
+
+
+def _unstarted(code: str, why: str, timeout: int, state: str = PROBE_DISPATCH) -> dict:
+    """A route that was refused before any server was started (`code` and `why` say why, and
+    `state` is the probe word the refusal reads as)."""
+    return {
+        "replies": {},
+        "exit": None,
+        "problem": None,
+        "state": state,
+        "code": code,
+        "why": why,
+        "stderr": "",
+        "timeout": timeout,
+    }
+
+
+def run_probe_server(argv, payload, env, timeout, runner: Callable = subprocess.run) -> dict:
+    """Start one of the seat's servers with `payload` on stdin and collect what it answered.
+
+    `replies` holds the answers that came before the server ended, `exit` its exit code, `stderr`
+    the first line of its stderr, and `problem` why it did not finish:  "timeout", the exception's
+    name, or None.  What it answered before a timeout is kept, so only the calls left without a
+    reply read as broken."""
+    result = _unstarted("", "", timeout)
+    result.update(code=None, why=None, state=None)
+    try:
+        done = runner(
+            argv, input=payload, env=env, capture_output=True, timeout=timeout, check=False
+        )
+    except subprocess.TimeoutExpired as exc:
+        result.update(
+            replies=probe_replies(exc.stdout), problem="timeout", stderr=first_line(exc.stderr)
+        )
+        return result
+    except OSError as exc:  # the server is not there, or will not execute
+        result.update(problem=exc.__class__.__name__)
+        return result
+    result.update(
+        replies=probe_replies(done.stdout), exit=done.returncode, stderr=first_line(done.stderr)
+    )
+    return result
+
+
+def adapter_path(seat: str) -> Path:
+    return HOME / ADAPTER_DIR / f"{seat.lower()}-simple-tools"
+
+
+def start_probe_route(seat: str, route: str, calls, runner: Callable = subprocess.run) -> dict:
+    """Start `seat`'s own server on one route, the way its client does, and collect its answers."""
+    payload = family_probe_input(seat, calls)
+    if route == ROUTE_STDIO:
+        try:
+            # What check_mcp_startup gives the server.  HOME is passed on purpose:  as a default
+            # argument it is bound when the module loads, and a reader that points HOME elsewhere
+            # (a test) would otherwise have the real one read.
+            env = {**registered_env(seat, HOME), **os.environ}
+        except ClientConfigError as exc:
+            return _unstarted("client_config", str(exc), FAMILY_STDIO_TIMEOUT)
+        if not shutil.which("simple-chat"):
+            return _unstarted("not_on_path", "simple-chat is not on PATH", FAMILY_STDIO_TIMEOUT)
+        return run_probe_server(
+            ["simple-chat", "mcp", f"--default-seat={seat}"],
+            payload,
+            probe_env(env),
+            FAMILY_STDIO_TIMEOUT,
+            runner,
+        )
+    if not SEAT_NAME_RE.fullmatch(seat):
+        # The name becomes a path just below, so it is a seat tag or nothing:  a name with a slash
+        # or a dot in it must never point the doctor at a file to run.
+        return _unstarted(
+            "not_a_seat",
+            f"{safe_line(seat, 40)} is not a seat name, so no adapter is looked for",
+            FAMILY_HOSTED_TIMEOUT,
+            PROBE_POLICY,
+        )
+    adapter = adapter_path(seat)
+    info = os.lstat(adapter) if os.path.lexists(adapter) else None
+    # A regular file, never a symlink:  the installer writes one, and the launcher holds its own
+    # transport to the same rule.
+    if info is None or not stat.S_ISREG(info.st_mode) or not os.access(adapter, os.X_OK):
+        shown = "~/" + str(ADAPTER_DIR / adapter.name)
+        return _unstarted(
+            "no_adapter",
+            f"no assigned hosted adapter at {shown} on this host",
+            FAMILY_HOSTED_TIMEOUT,
+        )
+    return run_probe_server(
+        [str(adapter)], payload, probe_env(os.environ), FAMILY_HOSTED_TIMEOUT, runner
+    )
+
+
+def _closed(value) -> str | None:
+    return value if isinstance(value, str) and PROBE_CODE_RE.fullmatch(value) else None
+
+
+def classify_reply(reply: dict) -> tuple[str, str, str]:
+    """(state, code, why) of one answer.  Only a result that is not a tool error is `ok`;  an error is
+    `policy` when its code, or a relay refusal's reason, is on the allowlist, and `dispatch` otherwise."""
+    if "error" in reply:
+        error = reply["error"] if isinstance(reply["error"], dict) else {}
+        code, message = error.get("code"), error.get("message")
+        data = error.get("data") if isinstance(error.get("data"), dict) else {}
+        cause = _closed(data.get("cause"))
+        if code == LAUNCHER_REFUSAL and cause in POLICY_CAUSES:
+            return PROBE_POLICY, cause, ADAPTER_CAUSES[cause]
+        if isinstance(message, str) and message.startswith("Unknown tool"):
+            return PROBE_DISPATCH, "unknown_tool", ""
+        why = f"a protocol error {code}"
+        return (
+            PROBE_DISPATCH,
+            "protocol_error",
+            why + (f":  {safe_line(message)}" if message else ""),
+        )
+    result = reply.get("result")
+    if not isinstance(result, dict):
+        return PROBE_DISPATCH, "protocol_error", "the reply carried no result"
+    if result.get("isError") is not True:
+        return PROBE_OK, None, "answered"
+    code, reason = tool_error(result)
+    if code in POLICY_CODES:
+        return PROBE_POLICY, code, ""
+    if code == "relay_refused" and reason:
+        # git-relay names its own reason:  four say this seat is not given the action, and
+        # verifier_unavailable is its outage.
+        state = PROBE_POLICY if reason in POLICY_REASONS else PROBE_DISPATCH
+        return state, f"relay_refused/{reason}", ""
+    if code is None:
+        return classify_guard_text(result)
+    return PROBE_DISPATCH, code, ""
+
+
+def tool_error(result: dict) -> tuple[str | None, str | None]:
+    """(code, reason) of a tool error:  the fleet's servers write both in `_meta` and as JSON in the
+    text.  (None, None) when neither is there (the stdio server's own bearer guard writes plain text)."""
+    meta = result.get("_meta")
+    error = meta.get(TOOL_ERROR_META) if isinstance(meta, dict) else None
+    if not isinstance(error, dict):
+        error = {}
+        for item in result.get("content") or []:
+            text = item.get("text") if isinstance(item, dict) else None
+            if isinstance(text, str):
+                try:
+                    found = json.loads(text)
+                except ValueError:
+                    continue
+                if isinstance(found, dict):
+                    error = found
+                    break
+    return _closed(error.get("code")), _closed(error.get("reason"))
+
+
+def classify_guard_text(result: dict) -> tuple[str, str, str]:
+    """The stdio server's own guard, which answers a call in plain text when the seat's bearer no
+    longer passes the gateway (simple_tools/mcp/stdio.py, call_guard)."""
+    for item in result.get("content") or []:
+        text = item.get("text") if isinstance(item, dict) else ""
+        if isinstance(text, str) and GUARD_PHRASE in text:
+            named = NAMED_CODE_RE.search(text)
+            if named and named.group(1) in POLICY_CODES:
+                # "<seat>'s own bearer was not accepted (not_configured)"
+                return PROBE_POLICY, named.group(1), ""
+            if "did not match" in text:  # the gateway named another seat for this bearer
+                return PROBE_POLICY, "bearer_mismatch", ""
+            return (
+                PROBE_DISPATCH,
+                "bearer_check",
+                "the seat's bearer did not pass the gateway guard",
+            )
+    return PROBE_DISPATCH, "tool_error", "a tool error with no code"
+
+
+def unanswered(result: dict) -> tuple[str, str, str]:
+    """(state, code, why) for a request that got no reply:  why the server stopped serving."""
+    if result["why"]:  # refused before anything was started
+        return result["state"], result["code"], result["why"]
+    if result["problem"] == "timeout":
+        return PROBE_DISPATCH, "timeout", f"no reply before the {result['timeout']}-second timeout"
+    if result["problem"] is not None:
+        return (
+            PROBE_DISPATCH,
+            "not_started",
+            f"the server could not be started ({result['problem']})",
+        )
+    code, line = result["exit"], result["stderr"]
+    tail = f":  {line}" if line else ""
+    if code in POLICY_EXITS and not result["replies"]:  # a startup refusal:  nothing was served
+        named = NAMED_CODE_RE.search(line)
+        return (
+            PROBE_POLICY,
+            named.group(1) if named else f"exit_{code}",
+            f"the server exited {code} before serving{tail}",
+        )
+    if code == 0:
+        return (
+            PROBE_DISPATCH,
+            "no_reply",
+            "the server closed its output without answering" + tail,
+        )
+    return PROBE_DISPATCH, "no_reply", f"the server exited {code}{tail}"
+
+
+def listed_tools(result: dict) -> int | None:
+    """How many tools the route's tools/list answered, or None when it did not answer."""
+    reply = result["replies"].get(2)  # the startup probe's own tools/list id
+    answer = reply.get("result") if isinstance(reply, dict) else None
+    tools = answer.get("tools") if isinstance(answer, dict) else None
+    return len(tools) if isinstance(tools, list) else None
+
+
+def answered_seat(reply: dict) -> str | None:
+    """The seat a whoami answer names, when it names one (its structuredContent)."""
+    result = reply.get("result")
+    structured = result.get("structuredContent") if isinstance(result, dict) else None
+    if isinstance(structured, dict):
+        for key in ("authenticated_seat", "seat"):
+            value = structured.get(key)
+            if isinstance(value, str) and PROBE_SEAT_RE.fullmatch(value):
+                return value
+    return None
+
+
+def tools_probe_row(seat: str, routes: dict, listed: dict) -> dict:
+    """The per-seat row that records whether tools/list returned zero tools.  A route that advertises
+    none is red:  an events-only seat lists zero, and a client with a cached list then fails every call."""
+    clauses, states = [], []
+    for route in ROUTE_ORDER:
+        label = ROUTE_LABELS[route]
+        if listed[route] is None:
+            # Unanswered:  by a reply that was an error (a launcher's refusal, an unavailable
+            # transport), or because the server never got to it.
+            reply = routes[route]["replies"].get(2)
+            state, code, _ = (
+                classify_reply(reply) if reply is not None else unanswered(routes[route])
+            )
+            clauses.append(f"{label}: not answered ({code})")
+        elif listed[route] == 0:
+            state = PROBE_DISPATCH
+            clauses.append(f"{label}: zero tools, so a client with a cached list fails every call")
+        else:
+            state = PROBE_OK
+            clauses.append(f"{label}: {listed[route]} tools")
+        states.append(state)
+    state = (
+        PROBE_DISPATCH
+        if PROBE_DISPATCH in states
+        else PROBE_POLICY
+        if PROBE_POLICY in states
+        else PROBE_OK
+    )
+    return {
+        "check": f"probe:{seat}:tools",
+        "seat": seat,
+        "state": state,
+        "code": None,
+        "why": "tools/list " + ";  ".join(clauses),
+        "tool": None,
+        "family": None,
+        "route": None,
+        "tools_listed": None,
+        "fields": {"stdioTools": listed[ROUTE_STDIO], "hostedTools": listed[ROUTE_HOSTED]},
+    }
+
+
+def probe_seat(seat: str, runner: Callable = subprocess.run) -> list[dict]:
+    """Probe one seat through both of its routes.  Returns its rows' data:  `tools` first, then one
+    per family in FAMILY_PROBES order."""
+    calls = {
+        route: [(index, probe) for index, probe in enumerate(FAMILY_PROBES) if probe[3] == route]
+        for route in ROUTE_ORDER
+    }
+    routes = {route: start_probe_route(seat, route, calls[route], runner) for route in ROUTE_ORDER}
+    listed = {route: listed_tools(routes[route]) for route in ROUTE_ORDER}
+    rows = [tools_probe_row(seat, routes, listed)]
+    for index, (family, tool, _, route) in enumerate(FAMILY_PROBES):
+        result = routes[route]
+        reply = result["replies"].get(PROBE_FIRST_ID + index)
+        state, code, why = classify_reply(reply) if reply is not None else unanswered(result)
+        if state == PROBE_OK:
+            # An ok row needs no code;  a whoami answer names the seat the route acted as.
+            code, why = None, "answered"
+            if tool == "whoami":
+                named = answered_seat(reply)
+                if named is not None and named != seat:
+                    state, code, why = (
+                        PROBE_DISPATCH,
+                        "seat_mismatch",
+                        f"answered as {named}, not {seat}",
+                    )
+                elif named is not None:
+                    why = f"answered as {named}"
+        if listed[route] == 0:
+            zero = f"tools/list returned zero tools on {ROUTE_LABELS[route]}"
+            why = f"{why};  {zero}" if why else zero
+        rows.append(
+            {
+                "check": f"probe:{seat}:{family}",
+                "seat": seat,
+                "state": state,
+                "code": code,
+                "why": why,
+                "tool": tool,
+                "family": family,
+                "route": route,
+                "tools_listed": listed[route],
+                "fields": {},
+            }
+        )
+    return rows
+
+
+def crashed_probe_rows(seat: str, exc: BaseException) -> list[dict]:
+    """Every row a seat would have, each red:  a probe that cannot run is never read as a pass, and
+    one seat's accident never ends the doctor."""
+    why = f"the probe could not run ({type(exc).__name__})"
+    rows = [
+        {
+            "check": f"probe:{seat}:tools",
+            "seat": seat,
+            "state": PROBE_DISPATCH,
+            "code": "probe_error",
+            "why": why,
+            "tool": None,
+            "family": None,
+            "route": None,
+            "tools_listed": None,
+            "fields": {"stdioTools": None, "hostedTools": None},
+        }
+    ]
+    for family, tool, _, route in FAMILY_PROBES:
+        rows.append(
+            {
+                "check": f"probe:{seat}:{family}",
+                "seat": seat,
+                "state": PROBE_DISPATCH,
+                "code": "probe_error",
+                "why": why,
+                "tool": tool,
+                "family": family,
+                "route": route,
+                "tools_listed": None,
+                "fields": {},
+            }
+        )
+    return rows
+
+
+def add_probe_row(report: Report, row: dict) -> None:
+    state = row["state"]
+    status, row_state = PROBE_ROW_STATE[state]
+    detail = f"{state}: {row['code']}" if row["code"] else f"{state}: {row['why']}"
+    if row["code"] and row["why"]:
+        detail += f";  {row['why']}"
+    fields = {
+        "probe": state,
+        "seat": row["seat"],
+        "code": row["code"],
+        "family": row["family"],
+        "route": row["route"],
+        "toolsListed": row["tools_listed"],
+    }
+    fields.update(row["fields"])
+    report.add(
+        row["check"],
+        status,
+        detail,
+        state=row_state,
+        category=PROBE_CATEGORY,
+        tool=row["tool"],
+        reason=detail,
+        **fields,
+    )
+
+
+def check_families(
+    report: Report,
+    seats,
+    runner: Callable = subprocess.run,
+    workers: int = FAMILY_WORKERS,
+) -> None:
+    """`probe:<seat>:tools` and `probe:<seat>:<family>` for each named seat, in seat order however
+    the probes finish.  A seat named twice is probed once:  a row's label is its identity."""
+    seats = list(dict.fromkeys(str(seat).strip().upper() for seat in seats))
+    seats = [seat for seat in seats if seat]
+    if not seats:
+        return
+
+    def one(seat: str) -> list[dict]:
+        try:
+            return probe_seat(seat, runner)
+        except Exception as exc:  # one seat's accident must not end the doctor
+            return crashed_probe_rows(seat, exc)
+
+    if workers > 1 and len(seats) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(workers, len(seats))) as pool:
+            results = list(pool.map(one, seats))
+    else:
+        results = [one(seat) for seat in seats]
+    for seat_rows in results:
+        for row in seat_rows:
+            add_probe_row(report, row)
+
+
 # --- AFC-461:  fleet tool currency ------------------------------------------------------------
 
 
@@ -4408,7 +4987,16 @@ def run(
         action="store_true",
         help="show report-only credential lifecycle findings from a verified local metadata writer",
     )
+    parser.add_argument(
+        "--probe-families",
+        action="store_true",
+        help="with --seats:  start each named seat's own server and make one harmless read call per tool family as that seat (probe:<seat>:<family> is ok, policy or dispatch;  a broken route is red), and record whether tools/list returned zero tools (probe:<seat>:tools).  Live calls, so opt-in:  off, this run is unchanged",
+    )
     args = parser.parse_args(argv)
+    if args.probe_families and not args.seats.strip():
+        parser.error(
+            "--probe-families needs --seats:  name the seats whose routes are to be probed"
+        )
     env = dict(os.environ if env is None else env)
     report = Report()
     network = not args.no_network
@@ -4473,6 +5061,8 @@ def run(
     for seat in seats:
         check_seat(report, seat, env, fleetlink_tokens[seat])
         check_mcp_startup(report, seat)
+    if args.probe_families:
+        check_families(report, seats, runner)
     check_mcp(
         report,
         {seat: fleetlink_tokens[seat] for seat in ("CODEX", "CLAUDE")},
