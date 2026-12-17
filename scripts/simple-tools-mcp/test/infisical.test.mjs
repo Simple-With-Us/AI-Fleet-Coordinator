@@ -237,10 +237,13 @@ test("wake keys are Infisical-only in fallback mode:  a binding never serves a /
   await assert.rejects(() => resolveSecret(env, { name: "WAKE_HMAC_KEY_JET", path: "/wake", envName: "WAKE_HMAC_KEY_JET", optional: true }), InfisicalError);
   // A non-optional read never serves the binding either.
   await assert.rejects(() => resolveSecret(env, { name: "S", path: "/wake", envName: "LEGACY" }), InfisicalError);
-  // An outage on a /wake read fails loud instead of serving the binding.
+  // An outage on an optional /wake read is capability-off - never the
+  // binding, never a 500 for the caller - while a non-optional read of the
+  // same name fails loud.
   _resetInfisicalForTests();
   mockFetch([["/api/v3/secrets/raw/S", { body: {}, status: 500 }]]);
-  await assert.rejects(() => resolveSecret(env, { name: "S", path: "/wake", envName: "LEGACY", optional: true }), InfisicalError);
+  assert.equal(await resolveSecret(env, { name: "S", path: "/wake", envName: "LEGACY", optional: true }), "");
+  await assert.rejects(() => resolveSecret(env, { name: "S", path: "/wake", envName: "LEGACY" }), InfisicalError);
   // The key-reuse guard set never contains a binding either:  an unreadable
   // name is absent from the set, and building the set does not throw.
   const { resolveWakeKeys } = await import("../src/infisical.js");
