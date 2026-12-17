@@ -1,18 +1,20 @@
 """The letter reconcile pass (the shared letter library, `platform_letter`).
 
 The retire path covers a chat the platform says is gone for good.  It does not cover a chat whose registration the
-assigner closed by its own stale sweep:  that chat never enters the gone path,  so its title keeps the letter prefix
-until the chat has its next event,  and the sidebar goes on showing a letter the registry has already given to
-another chat.
+assigner closed by its own stale sweep:  that chat never enters the gone path,  so its note went on holding a letter
+the registry had already freed.
 
-This pass asks the assigner about each of this host's lettered chats,  by the chat's own identity,  and retires the
-ones the assigner no longer holds.  It is read-only against the registry.
+This pass asks the assigner about each of this host's lettered chats,  by the chat's own identity,  and settles the
+ones the assigner no longer holds:  the note holds no letter any more,  and the title keeps the letter it carries
+(owner ruling AFC-1018, December 17, 2026:  a chat never loses its letter).  The pass is read-only against the
+registry.
 
 The MiniMax row is the one with a native title writer,  so the title is checked where it is really written (the
 session store).  The assigner is the registry API served in process (FakeRegistry)."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import sqlite3
@@ -45,7 +47,8 @@ ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 
 class ReconcileTests(Base):
-    """A chat whose letter the assigner no longer holds loses its prefix,  and nothing else does."""
+    """A chat whose letter the assigner no longer holds releases its letter and keeps its title,  and nothing else
+    changes."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -206,7 +209,7 @@ class ReconcileTests(Base):
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(note, fh, sort_keys=True)
 
-    def test_a_chat_the_sweep_closed_loses_its_letter_prefix(self) -> None:
+    def test_a_chat_the_sweep_closed_releases_its_letter_and_keeps_its_title(self) -> None:
         self.add("m-0001", title="Fix Login")
         self.start("m-0001", at=self.old)
         self.add("m-0002", title="Fix Signup")
@@ -214,7 +217,9 @@ class ReconcileTests(Base):
         old_label = self.note("m-0001")["label"]
         new_label = self.note("m-0002")["label"]
         self.assertNotEqual(old_label, new_label)
-        self.assertEqual(self.title_of("m-0001"), "%sFix Login" % lead(old_label))
+        shown = self.note("m-0001")["shown"]
+        self.assertEqual(shown, "%sFix Login" % lead(old_label))
+        self.assertEqual(self.title_of("m-0001"), shown)
 
         # The assigner's own sweep closes the old row,  and the chat never enters the gone path.
         self.age("m-0001", self.old)
@@ -223,11 +228,18 @@ class ReconcileTests(Base):
 
         done = self.reconcile()
         self.assertIn("m-0001", done["retired"])
-        self.assertEqual(self.title_of("m-0001"), "Fix Login")
+        # The pass writes the chat's note and never its title (AFC-1018):  a platform title that still carries the
+        # letter is the desired end state,  since the generation in the prefix is never issued twice.
+        self.assertEqual(self.title_of("m-0001"), shown)
         note = self.note("m-0001")
         self.assertFalse(PL.lettered(note))  # the chat holds no letter
         self.assertEqual(note["state"], "closed")  # the state a closed registration carries
+        self.assertEqual(note["label"], "")
         self.assertIn(old_label, note["labels"])  # the history of the letters it held is kept
+        self.assertEqual(note["generation"], 1)  # and the generation it showed
+        self.assertEqual((note["shown"], note["want"]), (shown, shown))  # the lettered title it last showed
+        self.assertNotIn("title_pending", note)  # nothing is owed on the title
+        self.assertIn("gone_at", note)
 
     def test_a_chat_whose_letter_is_still_live_is_left_alone(self) -> None:
         self.add("m-0003", title="Fix Login")
@@ -258,8 +270,9 @@ class ReconcileTests(Base):
         ended = self.sweep()
         self.assertEqual([row["native_session_id"] for row in ended["ended"]], ["m-0005"])
 
-        # The letter the sweep freed is handed to a later chat,  so two chats show the same prefix and only one
-        # of them holds it.
+        # The letter the sweep freed is handed to a later chat,  so two chats show the same letter and only one of
+        # them holds it.  The holder is left alone;  the other is retired and keeps the title it last showed
+        # (AFC-1018:  the registry issues the letter again as a later generation,  so the two identities differ).
         self.add("m-0007", title="Fix Billing")
         self.start("m-0007", at=self.old)
         self.issue_letter("m-0007", first)
@@ -270,7 +283,7 @@ class ReconcileTests(Base):
         done = self.reconcile()
         self.assertIn("m-0005", done["retired"])
         self.assertNotIn("m-0007", done["retired"])
-        self.assertEqual(self.title_of("m-0005"), "Fix Login")
+        self.assertEqual(self.title_of("m-0005"), "%sFix Login" % lead(first))
         self.assertEqual(self.title_of("m-0007"), "%sFix Billing" % lead(first))
         self.assertTrue(PL.lettered(self.note("m-0007")))
 
@@ -343,10 +356,10 @@ class ReconcileTests(Base):
         self.assertEqual([row["sid"] for row in done["failures"]], ["m-0016"])
         self.assertEqual(done["failures"][0]["error"], "RuntimeError")
 
-    def test_a_title_write_that_is_still_owed_is_retried(self) -> None:
-        # A retire path that could not write the title leaves the mark that says so,  and the title still carries
-        # the prefix.  The pass retries that write,  so a chat whose letter is already gone does not wait for the
-        # gone sweep to notice it.
+    def test_a_mark_the_old_retire_path_left_is_settled_by_the_pass(self) -> None:
+        # A note that still carries the mark of a title write the old retire path owed (the chat was retired,  and
+        # the title still shows the letter).  The pass clears the mark here,  so it does not wait for the gone sweep
+        # to notice it,  and nothing is written to the title (AFC-1018).
         self.add("m-0019", title="Fix Login")
         self.start("m-0019", at=self.old)
         label = self.note("m-0019")["label"]
@@ -359,9 +372,9 @@ class ReconcileTests(Base):
         self.assertEqual(self.title_of("m-0019"), "%sFix Login" % lead(label))
 
         done = self.reconcile()
-        self.assertEqual(self.title_of("m-0019"), "Fix Login")
-        self.assertNotIn("title_pending", self.note("m-0019"))
-        # The write that landed is a retire,  and the callers read this list.
+        self.assertNotIn("title_pending", self.note("m-0019"))  # the mark is settled
+        self.assertEqual(self.title_of("m-0019"), "%sFix Login" % lead(label))  # and the title is left as it is
+        # A mark that is cleared is counted as a retire:  the callers read this list.
         self.assertIn("m-0019", done["retired"])
 
     def forget_letters(self, sid: str) -> None:
@@ -387,9 +400,9 @@ class ReconcileTests(Base):
         self.assertEqual(answer["label"], "")
         self.assertFalse(answer["holds_no_letter"])
 
-    def test_a_chat_the_assigner_holds_without_a_letter_loses_its_prefix(self) -> None:
-        # The assigner holds the chat and no letter for it:  the prefix in its title belongs to nobody,  and the
-        # pass takes it off.
+    def test_a_chat_the_assigner_holds_without_a_letter_releases_its_letter(self) -> None:
+        # The assigner holds the chat and no letter for it:  the letter in its title belongs to nobody,  and the
+        # note releases it.  The title itself is left as it is (AFC-1018).
         self.add("m-0020", title="Fix Login")
         self.start("m-0020", at=self.old)
         label = self.note("m-0020")["label"]
@@ -398,7 +411,7 @@ class ReconcileTests(Base):
 
         done = self.reconcile()
         self.assertIn("m-0020", done["retired"])
-        self.assertEqual(self.title_of("m-0020"), "Fix Login")
+        self.assertEqual(self.title_of("m-0020"), "%sFix Login" % lead(label))
         self.assertFalse(PL.lettered(self.note("m-0020")))
 
     def test_an_answer_with_no_usable_label_leaves_the_title_alone(self) -> None:
@@ -467,16 +480,87 @@ class ReconcileTests(Base):
             self.assertEqual(self.title_of(sid), titles[sid])
             self.assertEqual(self.note(sid), notes[sid])
 
-        # The next pass starts where the last one stopped,  and the stale title is cleaned.
+        # The next pass starts where the last one stopped,  and the stale chat is retired:  its note holds no letter
+        # any more,  and its title is left as it is.
         with mock.patch.object(PL, "_reconcile_answer", answer), mock.patch.object(
             PL, "_letter_holder", holder
         ):
             second = self.reconcile()
         self.assertIn(stale, second["retired"])
-        self.assertEqual(self.title_of(stale), "Fix Stale")
+        self.assertEqual(self.title_of(stale), "ZY: Fix Stale")
+        self.assertFalse(PL.lettered(self.note(stale)))
         for sid in holders:
             self.assertEqual(self.title_of(sid), titles[sid])
             self.assertEqual(self.note(sid), notes[sid])
+
+    # ---- a chat the platform says is at work ------------------------------------------------
+
+    def active_pass(self, active) -> tuple[dict, list[str]]:
+        """One pass over this host's chats with `active` as the platform's word on which are at work.  The assigner
+        answers every question with "no registration",  so a chat that is asked about is retired."""
+        asked: list[str] = []
+        spec = dataclasses.replace(PM.SPEC, active_sessions=active)
+
+        def answer(env, spec, where, sid, timeout=0):
+            asked.append(sid)
+            return {"registered": False, "record_id": "", "letters": []}
+
+        with mock.patch.object(PL, "_reconcile_answer", answer):
+            done = PL.reconcile_letters(
+                spec, self.env(), PM.SEAT, "mac", now=self.now, force=True
+            )
+        return done, asked
+
+    def test_a_chat_the_platform_says_is_at_work_is_not_asked_about(self) -> None:
+        # A platform that fires no hook while a chat is at work (ZCode inside one long turn) would have that chat
+        # look stale for being quiet.  The platform's own word that the chat is at work keeps the pass off it,
+        # whatever the assigner would answer,  and its note and its title are left exactly as they are (AFC-1018).
+        self.add("m-0022", title="Fix Login")
+        self.start("m-0022", at=self.old)
+        self.add("m-0023", title="Fix Signup")
+        self.start("m-0023", at=self.old)
+        label = self.note("m-0022")["label"]
+        before = self.note("m-0022")
+        consulted: list[frozenset[str]] = []
+
+        def at_work(env, sids):
+            consulted.append(frozenset(sids))
+            return {"m-0022", "m-9999"}  # a chat it was not asked about counts for nothing
+
+        done, asked = self.active_pass(at_work)
+        self.assertEqual(done["retired"], ["m-0023"])
+        self.assertEqual(asked, ["m-0023"])  # the pass asks about the quiet chat alone
+        self.assertEqual(consulted, [frozenset({"m-0022", "m-0023"})])
+        self.assertEqual(self.note("m-0022"), before)
+        self.assertEqual(self.title_of("m-0022"), "%sFix Login" % lead(label))
+
+    def test_a_platform_that_cannot_say_what_is_at_work_names_nothing(self) -> None:
+        # An adapter that raises,  that answers nothing,  or that names a chat it was not asked about,  says
+        # nothing:  a store that cannot be read is no evidence that a chat is at work,  so the pass goes on as it
+        # would without one.
+
+        def raising(env, sids):
+            raise RuntimeError("store locked")
+
+        cases = (
+            ("m-0024", raising),
+            ("m-0025", lambda env, sids: None),
+            ("m-0026", lambda env, sids: ["not a session"]),
+        )
+        for sid, active in cases:
+            with self.subTest(sid=sid):
+                self.add(sid, title="Fix Login")
+                self.start(sid, at=self.old)
+                done, asked = self.active_pass(active)
+                self.assertEqual((done["retired"], asked), ([sid], [sid]))
+
+    def test_a_row_with_no_such_word_is_asked_about_like_any_other(self) -> None:
+        # The MiniMax row says nothing about which chats are at work,  so the quiet floor alone decides.
+        self.add("m-0027", title="Fix Login")
+        self.start("m-0027", at=self.old)
+        self.assertIsNone(PM.SPEC.active_sessions)
+        done, asked = self.active_pass(None)
+        self.assertEqual((done["retired"], asked), (["m-0027"], ["m-0027"]))
 
     def test_the_walk_wraps_round_to_the_beginning(self) -> None:
         # The walk is round:  a list shorter than the limit is walked from its beginning again,  so the last chat

@@ -58,6 +58,13 @@ What the hook does.
 - An end event closes the registration when the chat is over for good (the spec's `close_reasons`, `None` for every
   end), which frees its letter.  Reclaiming idle letters is otherwise the assigner's own sweep:  no client sweeps.
 
+The letter stays on the title (owner ruling AFC-1018, December 17, 2026:  "we don't need ever strip now that we have
+generation number in there").  When the assigner closes a chat's row the note holds no letter any more (the state
+`closed`, with its history `labels` and `gone_at`), so the pair is free for the next chat, and the title keeps the
+identity the chat last showed:  the generation in the prefix is never issued twice, so a chat that takes the letter
+later never shows the same identity.  A retired chat whose title does lose its letter gets it back from its own note
+(`retired_prefix`, `_restore_retired`), with no registry call.
+
 Chats that are gone for good.  A platform's app can end a chat with no hook event of its own (a desktop app that
 archives one), so its letter would stay taken until the assigner's idle sweep.  An adapter that can tell names
 those chats, and a chat's start reports them:  one `report-gone` call to the assigner for the platform and a
@@ -411,7 +418,7 @@ def child_process_env(env: Mapping[str, str] | None = None) -> dict[str, str]:
 class TitleRequest:
     """One title for an adapter's `title_writer` to put on the chat natively.  `title` is the whole "XX: Words",
     `words` the part after the letter, `current` what the platform shows now (may be empty), and `reason` one of
-    start, prompt, rename, retry, reissue or retire.  `shown` is the title the hook itself last put on the chat ("" when
+    start, prompt, rename, retry, reissue or repair.  `shown` is the title the hook itself last put on the chat ("" when
     none) and `held` the letters the chat holds or held, so a writer that guards a person's name can tell the hook's
     own earlier title ("??: Words", "CC: Words") from a name a person gave.  The writer returns True when the chat
     now carries the title."""
@@ -455,6 +462,11 @@ UnletteredSessions = Callable[[Mapping[str, str]], Iterable[str] | None]
 #: ids of this host's sub-thread children of that chat that may still need one, newest first.  Ids only,
 #: bounded by the adapter, and any doubt answers none.
 ChildSessions = Callable[[Mapping[str, str], str], Iterable[str] | None]
+#: An adapter's `active_sessions`:  from the environment and the session ids asked about, the ids of the ones
+#: that are at work by the platform's own record (a store row it updated inside the quiet window).  A platform
+#: that fires no hook while a chat is at work would otherwise have that chat look gone for being quiet, so no
+#: gone scan names an active chat.  Ids only, and any doubt names none.
+ActiveSessions = Callable[[Mapping[str, str], Iterable[str]], Iterable[str] | None]
 #: An adapter's `live_chats`:  from the environment, the chats this host still holds open and the host's own
 #: last-activity time for each, as native session id to an ISO 8601 instant.  The host knows better than the
 #: sweep whether a chat is still open,  so this is what the liveness report carries (AFC-878).  Any doubt
@@ -508,6 +520,10 @@ class PlatformSpec:
                                session ids asked about are gone for good, for the hooks' gone report (`report_gone`)
     gone_elsewhere             for a platform whose app on this host runs chats at another location:  the session
                                ids of the ones there that are gone for good (`report_gone_elsewhere`)
+    active_sessions            for a platform that fires no hook while a chat is at work (ZCode inside one long
+                               turn):  which of the session ids asked about its own store says were updated
+                               inside the quiet window, so no quiet scan names them (`quiet_chats`,
+                               `reconcile_letters`)
     unlettered_sessions        for a platform whose own session store on this host lists its chats with the titles
                                the hook put on them:  the ids of the ones whose title carries no letter, for the
                                repair a chat's start sets off (`repair_after_start`, `repair_unlettered`)
@@ -558,6 +574,7 @@ class PlatformSpec:
     title_advice: TitleAdvice | None = None
     gone_sessions: GoneSessions | None = None
     gone_elsewhere: GoneElsewhere | None = None
+    active_sessions: ActiveSessions | None = None
     unlettered_sessions: UnletteredSessions | None = None
     backfill_sessions: UnletteredSessions | None = None
     child_sessions: ChildSessions | None = None
@@ -3484,8 +3501,9 @@ def on_start(chat: Chat, data: Mapping[str, Any], out: Out, home: str) -> int:
     current = chat_name(spec.current_title(data, chat.env))
     note = chat.read()
     if note.get("title_pending"):
-        # A retired chat whose title write failed:  the letter is released, and the title still shows it.  The
-        # chat is here now, so the write is tried again before anything else.
+        # A retired chat whose note still owes a title write (the mark the old retire path left):  the letter is
+        # released and the title keeps it (AFC-1018).  The chat is here now, so the mark is cleared before anything
+        # else:  a sweep settles every note that carries one.
         note = _retire(chat, note, chat.now)
         chat.write(note)
     if source == "compact":
@@ -4709,6 +4727,21 @@ def upgraded_note(note: Mapping[str, Any], platform: str) -> dict[str, Any] | No
     return out
 
 
+def _active_chats(
+    active: ActiveSessions | None, env: Mapping[str, str], sids: list[str]
+) -> frozenset[str]:
+    """The session ids the adapter says are at work, among the ones asked about.  An adapter that raises, or answers
+    anything but ids, names none:  a store that cannot be read is no evidence that a chat is at work, so the scan
+    goes on as it would without one."""
+    if active is None or not sids:
+        return frozenset()
+    try:
+        named = active(env, sids)
+    except Exception:  # noqa: BLE001 - an adapter's store never stops a scan
+        return frozenset()
+    return frozenset(sid for sid in (named or ()) if isinstance(sid, str)) & frozenset(sids)
+
+
 def _lettered_chats(
     env: Mapping[str, str],
     seat: str,
@@ -4720,14 +4753,21 @@ def _lettered_chats(
     rewrite: bool = True,
     floor: float = GONE_QUIET_SECONDS,
     limit: int = GONE_SCAN_NOTES,
+    active: ActiveSessions | None = None,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     """One scan of this host's notes for the platform and location:  (the lettered chats that were not reported
-    gone,  the ones that were reported and still hold a letter,  the ones whose title write is still owed).  All
-    three are the longest quiet first, so a chat that has waited longest is offered before one that has not waited
-    at all.
+    gone,  the ones that were reported and still hold a letter,  the ones whose note still carries the mark of a
+    title write the old retire path owed).  All three are the longest quiet first, so a chat that has waited
+    longest is offered before one that has not waited at all.
 
     `floor` is how long a chat's hook must have been quiet before it is offered, and `limit` how many note files
-    are read at all.  The scan is done once and shared:  a sweep that needs all three shapes pays for one pass."""
+    are read at all.  The scan is done once and shared:  a sweep that needs all three shapes pays for one pass.
+
+    `active` is the platform's own word on which chats are at work (`PlatformSpec.active_sessions`), and only the
+    quiet scan consults it (`floor` above zero):  a chat it names is left out of all three shapes, whatever its hook
+    did.  A platform that fires no hook while a chat is at work would otherwise have that chat look gone for being
+    quiet (AFC-1018).  A scan with no floor (the archive path) goes by the platform's own word that a chat is
+    archived, whatever its quiet time is."""
     folder = os.path.dirname(note_path(env, seat, "stamp"))
     files: list[tuple[float, str]] = []
     try:
@@ -4762,8 +4802,9 @@ def _lettered_chats(
                 note = fresh
         if note.get("platform") != platform or note.get("location") != where:
             continue
-        # A retired chat whose title write failed holds no letter any more, but the platform still shows one and
-        # the mark says the write is still owed, so it is offered again until its title is clean.
+        # A retired chat whose title write the old retire path could not make holds no letter any more, and the
+        # mark says the write is still owed, so it is offered again until the mark is cleared;  the title itself
+        # keeps its letter (AFC-1018).
         owing = bool(note.get("title_pending"))
         if not lettered(note) and not owing:
             continue
@@ -4785,6 +4826,11 @@ def _lettered_chats(
             }
         )
     found.sort(key=lambda row: (row["seen"], row["session_id"]))
+    busy: frozenset[str] = frozenset()
+    if floor > 0:
+        busy = _active_chats(active, env, [row["session_id"] for row in found])
+    if busy:
+        found = [row for row in found if row["session_id"] not in busy]
     unreported = {
         row["session_id"]: row for row in found if not row["reported"] and not row["owing"]
     }
@@ -4804,6 +4850,7 @@ def quiet_chats(
     rewrite: bool = True,
     floor: float = GONE_QUIET_SECONDS,
     reported: bool = False,
+    active: ActiveSessions | None = None,
 ) -> dict[str, dict[str, Any]]:
     """The chats of this host a gone report may name, by session id, each with its letter and the time its hook last
     ran:  the seat's own letter notes for the platform and location that hold a letter, were not reported before
@@ -4816,6 +4863,9 @@ def quiet_chats(
     `floor` is how long a chat's hook must have been quiet before it is named:  a floor of zero names every chat of
     this host that holds a letter, which is what a platform that says which of its chats are archived needs (an
     archived chat is gone for good whatever its quiet time is).
+
+    `active` is the platform's own word on which chats are at work (`PlatformSpec.active_sessions`):  a chat it
+    names is not a quiet one, whatever its hook did.
 
     `reported` selects the other shape:  a chat whose note still holds a letter although it was already reported
     gone, which is what the retire path used to leave behind.  The assigner freed those letters when it closed the
@@ -4834,6 +4884,7 @@ def quiet_chats(
         rewrite=rewrite,
         floor=floor,
         limit=GONE_SCAN_NOTES if floor > 0 else GONE_SCAN_ALL,
+        active=active,
     )
     rows = already if reported else unreported
     if floor > 0:
@@ -5011,7 +5062,7 @@ def _platform_title(chat: Chat) -> str:
 
 def _retire(chat: Chat, note: dict[str, Any], now: float) -> dict[str, Any]:
     """The note of a chat whose registration the Operator closed:  it holds no letter any more, and the title the
-    platform shows loses the letter it carried.
+    platform shows keeps the letter it carried.
 
     The letter goes back to the assigner:  the note keeps the letters the chat held (`labels`) and the mark that
     says the chat was reported gone (`gone_at`), so its history is not lost and the chat is not named again.  The
@@ -5019,14 +5070,14 @@ def _retire(chat: Chat, note: dict[str, Any], now: float) -> dict[str, Any]:
     lettering it again, and a chat that is alive after all asks the assigner again on its next prompt (`on_prompt`)
     and takes a letter once more.
 
-    The title is the chat's own words without the letter, put back through the platform's own writer:  a title a
-    person chose is left exactly as it is (the writer refuses it), and a platform with no writer keeps the title it
-    has.  A chat whose title carries no letter of its own is left alone as well.
+    The title is not written (owner ruling AFC-1018, December 17, 2026:  "we don't need ever strip now that we have
+    generation number in there").  A platform title that still carries the old letter is the desired end state:  the
+    generation in the prefix ("AA.4.S: ") is never issued twice, so a chat that takes the letter later shows another
+    identity and the two are never confused.  The note keeps `want` and `shown`, the lettered title the chat last
+    showed, so a title that does lose its letter is put back from the note's own history (`_restore_retired`).
 
-    A write that fails leaves the mark that says the title still owes the letter (`title_pending`), and the next
-    sweep of the host tries it again:  a chat that never starts once more still loses its prefix.  The letter itself
-    is released either way, because the assigner has closed the row and freed it."""
-    label = str(note.get("label") or "")
+    No title write is pending:  the mark the retire path used to leave when it could not take the letter off
+    (`title_pending`) is cleared here, and nothing sets one again."""
     held_labels = held(note)
     retired = dict(
         note,
@@ -5036,37 +5087,8 @@ def _retire(chat: Chat, note: dict[str, Any], now: float) -> dict[str, Any]:
         gone_at=now,
         touched_at=0,
     )
-    current = _platform_title(chat)
-    source = current or str(note.get("shown") or "")
-    words = ""
-    if source:
-        # The prefix to take off is one of the letters this chat holds or held:  a retry after a failed write
-        # finds the live label already cleared, and the history is what is left.
-        stripped = bare(source, held_labels)
-        own_prefix = (
-            re.match(r"^%s%s: " % (re.escape(label), LETTER_FORM), source) if label else None
-        )
-        if stripped != source and (not label or own_prefix is not None):
-            words = stripped
-    written = False
-    if words and words != PLACEHOLDER:
-        written = _write_title(
-            chat, note, words, current, {"session_id": chat.session_id}, "retire"
-        )
-        if written:
-            retired.update(shown=words, want=words)
-    # No title write is pending any more:  a pending one would put the letter back on the chat.
     retired["pending"] = False
-    shown = str(note.get("shown") or "")
-    if words and words != PLACEHOLDER and not written:
-        # The platform would not take the title, so the stale prefix is still on the chat.  The letter is released
-        # all the same, and the mark says the title still has to lose it, so the next event of the chat tries again.
-        # Only a platform that has a writer can do that, and only a title the hook owns:  a title a person chose is
-        # refused by the writer for ever, and a platform with no writer has no way to take the prefix off at all.
-        if chat.spec.title_writer is not None and (not shown or current == shown):
-            retired["title_pending"] = True
-    else:
-        retired.pop("title_pending", None)
+    retired.pop("title_pending", None)
     return retired
 
 
@@ -5090,17 +5112,19 @@ def report_gone(
     how many it would take (`allowed_now`):  the stamp keeps that number, and the next report names no more than that.
 
     A chat the report named is marked in its note (`gone_at`) once the assigner has answered, whether its row was
-    closed now or was closed already, so it is not named again.  A note that owes a title write is retried on every
-    sweep, so a stale prefix does not wait for the next report.  The chat is retired locally:  its note holds no
-    letter any more (the state of a closed registration, `closed`) and its title loses the letter it carried, so an
-    archived chat cannot go on showing a letter the assigner has given to another chat.  A chat that is alive after
-    all asks the assigner again on its next prompt and takes a letter once more.  A refused or failed report changes
-    no note."""
+    closed now or was closed already, so it is not named again.  A note that still carries the mark of a title write
+    the old retire path owed (`title_pending`) is settled on every sweep:  the mark is cleared and nothing is written
+    to the title.  The chat is retired locally:  its note holds no letter any more (the state of a closed
+    registration, `closed`) and its title keeps the letter it carried (AFC-1018:  the generation in the prefix is
+    never issued twice, so the chat that takes the letter later never shows the same identity).  A chat that is
+    alive after all asks the assigner again on its next prompt and takes a letter once more.  A refused or failed
+    report changes no note."""
     if spec.gone_sessions is None or not seat or where not in LOCATIONS:
         return {"skipped": "this platform names no gone chats on this host"}
     adopt = isinstance(spec.seat, str) and spec.seat == seat
     # One scan of this host's notes:  the lettered chats a report may name, the ones an earlier retire path left
-    # behind, and the ones whose title write is still owed.  A sweep that needs all three shapes pays for one pass.
+    # behind, and the ones whose note still carries the old retire path's mark.  A sweep that needs all three
+    # shapes pays for one pass.
     candidates, already, owed = _lettered_chats(
         env,
         seat,
@@ -5114,11 +5138,12 @@ def report_gone(
     )
     retired: list[str] = []
     # The notes an earlier retire path left behind are retired here, and no report is made for them:  the assigner
-    # freed those letters when it closed the rows.  A title write that failed is tried again.  Both run on every
-    # sweep, so a freed letter is released at once and a stale prefix does not wait for the report to be due.
-    # The batch is bounded, and each class has its own bound:  a title that keeps failing cannot starve the release
-    # of a letter, and a backlog of letters cannot starve the title retries.  The rest wait for the next sweep, so
-    # a backlog never holds the hook path.
+    # freed those letters when it closed the rows.  A note that still carries the mark of a title write the old
+    # retire path owed is settled here too, and its title keeps its letter (AFC-1018).  Both run on every sweep,
+    # so a freed letter is released at once and the mark does not wait for the report to be due.
+    # The batch is bounded, and each class has its own bound:  a note that keeps failing cannot starve the release
+    # of a letter, and a backlog of letters cannot starve the settling of the marks.  The rest wait for the next
+    # sweep, so a backlog never holds the hook path.
     batch = list(already.values())[:GONE_REPORT_IDS] + list(owed.values())[:GONE_REPORT_IDS]
     for row in batch:
         chat = Chat(spec, env, where, row["session_id"], now=now, transport=transport, seat=seat)
@@ -5311,6 +5336,69 @@ def _restore_letter(chat: Chat, note: Mapping[str, Any], data: Mapping[str, Any]
     return True
 
 
+def retired_prefix(note: Mapping[str, Any]) -> str:
+    """The identity a retired chat's title carries ("" when the note is not a retired chat's):  the last letter the
+    chat held, with the generation and the host its note holds, read from the note's own history (`labels` keeps the
+    newest first) and from no registry.  A retired chat is a closed note that keeps a letter history and a
+    generation;  a closed note without them is no retired chat, and the repair pass treats it as it treats any
+    other closed note (`repair_unlettered`)."""
+    labels = note.get("labels")
+    generation = note.get("generation")
+    if note.get("state") != "closed" or not isinstance(labels, list):
+        return ""
+    if type(generation) is not int or generation < 1:
+        return ""  # without the generation the identity is not whole:  the chat is replayed, not restored
+    for label in labels:
+        if isinstance(label, str) and LABEL_RE.fullmatch(label):
+            return label_prefix(label, generation, note.get("location"))
+    return ""
+
+
+def _restore_retired(chat: Chat, note: Mapping[str, Any], data: Mapping[str, Any]) -> bool:
+    """Put the letter a RETIRED chat held back on the title the platform shows, with no registry call (owner ruling
+    AFC-1018, December 17, 2026:  a chat never loses its letter).
+
+    A retired chat is never replayed:  a replay registers the chat again, and that would take a letter from the pool
+    for a chat that may be long over.  The identity the chat last showed is in its own note (`retired_prefix`), so
+    the title is rebuilt from it and the words the chat carries, and the platform's own writer puts it back.
+
+    The words come from the title the platform shows now, with the chat's own letters and the no-letter mark taken
+    off (`bare`, so an acronym stays);  another chat's whole identity on the title comes off as well.  A title that
+    shows no words, or a name in another script, takes the words the note keeps of its own.  A title that already
+    carries the chat's whole identity is left as it is.
+
+    A writer that refuses the title leaves the chat as it is:  the restore says so, and the pass does not count
+    the chat as repaired."""
+    spec = chat.spec
+    if spec.title_writer is None:
+        return False  # a row with no writer cannot change the record the app shows
+    prefix = retired_prefix(note)
+    if not prefix:
+        return False
+    current = chat_name(spec.current_title(data, chat.env))
+    if current.startswith(prefix):
+        return False
+    held_labels = held(note)
+    words = bare(current, held_labels)
+    if words == current and prefix_has_host(title_prefix(current)):
+        # Another chat's whole identity is on the title:  any letter prefix comes off.
+        words = bare(current)
+    topic = "" if words == PLACEHOLDER else lettered_topic(words)
+    if not topic:
+        topic = lettered_topic(bare(str(note.get("title") or ""), held_labels)) or lettered_topic(
+            bare(str(note.get("want") or ""), held_labels)
+        )
+    work = dict(note)
+    present(chat, work, prefix + (topic or PLACEHOLDER), current, data, "repair", settable=False)
+    chat.write(work)
+    if work.get("pending"):
+        # The writer refused:  the letter is not back on the chat, so the pass does not count it as
+        # repaired.  The note keeps the stamp and the title it wanted, and a prompt of the chat asks the
+        # assigner again and puts a lettered title on it (`on_prompt`).
+        return False
+    return True
+
+
 def repair_unlettered(
     spec: PlatformSpec,
     env: Mapping[str, str],
@@ -5333,7 +5421,8 @@ def repair_unlettered(
     healthy quiet window.  The stamp is read and written under a short lock (`_claim`), so two runs set off in the
     same moment never both make a pass.  A listed id that is not a well-formed session id is dropped (it would
     name a note path), a candidate the hook itself would refuse (`in_scope`), or whose note says closed or
-    mismatch, is left alone, and a pass starts no new replay once REPAIR_PASS_SECONDS have gone by.
+    mismatch, is left alone (a retired chat's title is put back instead:  see below), and a pass starts no new
+    replay once REPAIR_PASS_SECONDS have gone by.
 
     A repair is the chat's own start flow on the resume payload the adapter makes for it:  a chat the assigner
     still knows resumes the letter it holds (nothing re-allocates), and one it does not know registers again.  A
@@ -5342,7 +5431,10 @@ def repair_unlettered(
     "seen" and out of the Eavesdropper's stale sweep, so its own next prompt titles it instead.  A chat whose
     title lost its letter is not replayed either, but it is repaired:  a platform with a title writer puts the
     letter the note holds back on the title, with no registry call, so a letter the registry has since retired is
-    never handed out a second time.  What the repaired chats' starts print goes nowhere, and one pass replays at
+    never handed out a second time.  A retired chat (a closed note that keeps a letter history and a generation)
+    is never replayed either, whatever pass lists it:  its lettered title is rebuilt from the note's own history
+    (`retired_prefix`) and put back with no registry call (`_restore_retired`), so the chat keeps the letter it
+    last showed (AFC-1018).  What the repaired chats' starts print goes nowhere, and one pass replays at
     most REPAIR_MAX_CHATS.  A chat whose letter was restored is not a replay:  it is counted as lettered, not as
     asked."""
     if (
@@ -5400,6 +5492,13 @@ def repair_unlettered(
             sid = SI.check(sid, "a listed session id")
             chat = Chat(spec, env, where, sid, now=now, transport=transport, seat=seat)
             held_note = chat.read()
+            if retired_prefix(held_note):
+                # A retired chat whose title lost its identity (the listing names it for that):  the lettered
+                # title is rebuilt from the note's own history, with no registry call.  A replay would register
+                # the chat again and take a letter from the pool for a chat that may be long over (AFC-1018).
+                if _restore_retired(chat, held_note, payload):
+                    repaired.append(sid)
+                continue
             if held_note.get("state") in ("closed", "mismatch") and not backfill:
                 continue  # a settled no-letter state:  replaying it would re-register it every pass.
                 # The backfill drain is the exception on purpose (AFC-1009):  its whole job is the chats a
@@ -5549,22 +5648,25 @@ def reconcile_letters(
     transport: Transport | None = None,
     force: bool = False,
 ) -> dict[str, Any]:
-    """Retire the letter prefix of a chat whose letter the assigner no longer holds (AFC-898).
+    """Settle the note of a chat whose letter the assigner no longer holds (AFC-898).
 
     The retire path covers a chat the PLATFORM says is gone for good.  It does not cover a chat whose
-    registration the assigner's own stale sweep closed:  that chat never enters the gone path,  so its title
-    keeps the letter prefix until the chat has its next event,  and the sidebar shows a letter the registry has
-    already given to another chat.
+    registration the assigner's own stale sweep closed:  that chat never enters the gone path,  so its note went
+    on holding a letter the registry had already freed.
 
     This pass asks the assigner about each of this host's lettered chats,  by the chat's own identity,  and
-    retires the ones the assigner no longer holds.  It is read-only against the registry:  it changes no row,
-    issues no letter and retires no letter there,  and it only ever writes the chat's OWN title and note.
+    retires the ones the assigner no longer holds:  the note holds no letter any more,  and the title KEEPS the
+    letter it carries (AFC-1018:  a chat never loses its letter;  the generation in the prefix is never issued
+    twice,  so the chat that takes the letter later never shows the same identity).  A chat the platform itself
+    says is at work (`active_sessions`) is not asked about:  a platform that fires no hook while a chat is at work
+    would otherwise have that chat look stale for being quiet.  It is read-only against the registry:  it changes
+    no row,  issues no letter and retires no letter there,  and it only ever writes the chat's OWN note.
 
     The rules it holds to:
 
     - a chat whose letter is still live is left completely alone,  and so is the chat that legitimately holds a
       reused letter:  the question is asked about the chat,  and the letter's holder is compared by record;
-    - a title a person chose is left exactly as it is (the retire path's own writer refuses it);
+    - a title is left exactly as it is:  the pass writes the chat's note and never its title (AFC-1018);
     - a chat that ran since the scan is left alone (it is in use,  not stale);
     - an assigner that did not answer,  or answered about the wrong chat,  changes nothing:  an unanswered
       question is never a "retire".
@@ -5601,11 +5703,12 @@ def reconcile_letters(
         rewrite=True,
         floor=GONE_QUIET_SECONDS,
         limit=GONE_SCAN_ALL,
+        active=spec.active_sessions,
     )
     # The cursors are this pass's own,  in its own stamp:  where it stopped last time,  for the chats it asks
-    # about and for the chats whose title write is owed.  A chat that is always live takes no write and keeps its
-    # place in the order,  so a fixed slice would offer the same chats for ever and a chat behind them would never
-    # be examined.
+    # about and for the notes that still carry the mark of an owed title write.  A chat that is always live takes
+    # no write and keeps its place in the order,  so a fixed slice would offer the same chats for ever and a chat
+    # behind them would never be examined.
     outcome_state = stamp.get("outcome") if isinstance(stamp.get("outcome"), dict) else {}
     cursor = str(outcome_state.get("cursor") or "")
     owed_cursor = str(outcome_state.get("owed_cursor") or "")
@@ -5631,24 +5734,24 @@ def reconcile_letters(
             current_title = _platform_title(chat)
             source = current_title or str(note.get("shown") or "")
             if not source or bare(source, held(note)) == source:
-                continue  # the title carries no letter of its own:  there is no prefix to take off
+                continue  # the title carries no letter of its own:  the pass asks only about a lettered title
             asked += 1
             held_answer = _reconcile_answer(env, spec, where, sid)
             if "error" in held_answer:
-                continue  # no answer:  the title is left as it is
+                continue  # no answer:  the note is left as it is
             if not held_answer["registered"]:
-                # The assigner holds no registration for this chat:  the letter in its title is nobody's.
+                # The assigner holds no registration for this chat:  the letter in its note is nobody's.
                 if chat.write(_retire(chat, note, now)):
                     retired.append(sid)
                 continue
             # The letter to ask about is the one the REGISTRY says this chat holds,  not the one the note
             # remembers:  a chat the registry relabelled in place holds its new letter,  and the note's old label
-            # is simply behind.  Asking about the note's label would retire an alive chat for a prefix its own
-            # title happens to carry.
+            # is simply behind.  Asking about the note's label would retire an alive chat whose note is merely
+            # behind its own title.
             current = str(held_answer.get("label") or "")
             if not LABEL_RE.fullmatch(current):
                 if held_answer.get("holds_no_letter"):
-                    # The registry holds this chat and no letter for it:  the prefix in its title is nobody's.
+                    # The registry holds this chat and no letter for it:  the letter in its note is nobody's.
                     if chat.write(_retire(chat, note, now)):
                         retired.append(sid)
                 # Otherwise the assigner named no letter this pass can trust:  no evidence,  no change.
@@ -5664,10 +5767,10 @@ def reconcile_letters(
         except Exception as exc:  # noqa: BLE001 - one chat's failure never stops the pass
             failures.append({"sid": sid, "error": type(exc).__name__})
             continue
-    # The chats whose title write is still owed.  A retire path that could not write the title leaves the mark
-    # that says so,  and the title still carries the prefix.  The pass retries that write here,  so a chat whose
-    # letter is already gone does not wait for the gone sweep to notice it.  No assigner call is made for these:
-    # their registration is closed already,  and the retire path is the one that owes the title.
+    # The chats whose note still owes a title write (the mark the old retire path left when it could not take the
+    # letter off).  The pass clears the mark here,  so it does not wait for the gone sweep to notice it,  and the
+    # title keeps its letter (AFC-1018).  No assigner call is made for these:  their registration is closed
+    # already,  and nothing is owed on the title.
     for row in owed_batch:
         sid = row["session_id"]
         try:
@@ -5677,8 +5780,8 @@ def reconcile_letters(
                 continue
             if _seconds(note.get("updated_at")) != row["seen"]:
                 continue  # the chat ran since the scan:  it is in use,  not stale
-            # A write that lands is a retire,  and it is counted as one:  the callers read this list,  and a
-            # prefix that came off without being in it would be invisible.
+            # A mark that is cleared is a retire,  and it is counted as one:  the callers read this list,  and a
+            # note settled without being in it would be invisible.
             if chat.write(_retire(chat, note, now)):
                 retired.append(sid)
         except Exception as exc:  # noqa: BLE001 - one chat's failure never stops the pass
@@ -5833,10 +5936,10 @@ def reconcile_main(
     platform: str = sys.platform,
     transport: Transport | None = None,
 ) -> int:
-    """`reconcile [--platform P] [--location L] [--force]`:  retire the letter prefix of a chat whose letter the
-    assigner no longer holds (AFC-898).  One line per chat names the first 8 characters of its session id and
-    whether its prefix was retired,  never a title.  The stamp beside the notes throttles the pass to once per
-    RECONCILE_SWEEP_SECONDS unless --force.  Exit 0,  2 for bad arguments."""
+    """`reconcile [--platform P] [--location L] [--force]`:  settle the note of a chat whose letter the
+    assigner no longer holds (AFC-898);  its title keeps the letter (AFC-1018).  One line per chat names the first
+    8 characters of its session id and whether its letter was released,  never a title.  The stamp beside the
+    notes throttles the pass to once per RECONCILE_SWEEP_SECONDS unless --force.  Exit 0,  2 for bad arguments."""
     env = os.environ if env is None else env
     stdout = stdout or sys.stdout
     force = "--force" in argv
@@ -5890,7 +5993,7 @@ def reconcile_main(
                 sys.stderr.write(head + "the pass's outcome could not be recorded\n")
             continue
         for sid in done.get("retired") or []:
-            stdout.write(head + "%s prefix retired\n" % sid[:8])
+            stdout.write(head + "%s letter released\n" % sid[:8])
         for failed_chat in done.get("failures") or []:
             stdout.write(head + "%s failed (%s)\n" % (failed_chat["sid"][:8], failed_chat["error"]))
         stdout.write(

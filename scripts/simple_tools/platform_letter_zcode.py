@@ -29,6 +29,12 @@ How it fits together.
   ("WW.3: "), gets the whole identity ("WW.3.S: ") put in front of the words it already has — a person's rename
   is kept as the words, never erased.  Only a title that already carries the chat's own whole identity and is
   not the hook's own stays exactly as a person named it.
+- A chat never loses its letter (owner ruling, AFC-1018, December 17, 2026).  A chat whose row the assigner
+  closed keeps the identity its title last showed, and the repair pass puts that identity back from the chat's
+  own note when the title loses it (`platform_letter.retired_prefix`, `_restore_retired`), with no registry
+  call.  A chat at work is not gone for being quiet either:  ZCode fires its hooks at a start, a prompt and a
+  turn end only, so a chat inside one long turn looks quiet for hours, and `zcode_active_sessions` names the
+  sessions whose store row was updated inside the quiet window, so no gone scan offers them.
 
 Who takes a letter.  Every ZCode session the hooks see, except one a launcher started (`AGENT_LAUNCHER`, the
 wake runs among them) and one SESSION_LETTER=0 turns off.
@@ -50,7 +56,7 @@ import re
 import sqlite3
 import sys
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -161,6 +167,21 @@ class _Store:
             ).fetchall()
         except sqlite3.Error:
             return set()
+        return {str(r[0]) for r in rows if r and r[0]}
+
+    def updated_since(self, cutoff: float) -> set[str] | None:
+        """The ids of the sessions whose row was updated at or after `cutoff` (seconds), in one query over the
+        store's `time_updated` (milliseconds);  None when the store cannot say (it cannot be read, or it keeps no
+        such column)."""
+        if not self._connect():
+            return None
+        try:
+            rows = self._conn.execute(
+                "SELECT id FROM session WHERE time_updated > 0 AND time_updated >= ?",
+                (int(cutoff * 1000),),
+            ).fetchall()
+        except sqlite3.Error:
+            return None
         return {str(r[0]) for r in rows if r and r[0]}
 
 
@@ -287,6 +308,28 @@ def zcode_backfill_sessions(env: Mapping[str, str]) -> list[str] | None:
     so a pass letters the chats most recently lived in first;  the backlog drains over passes, at most
     REPAIR_MAX_CHATS letters a pass, and the assigner's own sweep frees what nobody comes back to."""
     return _sessions_missing_identity(env, max_age=None)
+
+
+def zcode_active_sessions(
+    env: Mapping[str, str], sids: Iterable[str], now: float | None = None
+) -> set[str] | None:
+    """The sessions among `sids` whose store row was updated inside the quiet window
+    (`platform_letter.GONE_QUIET_SECONDS`), so no gone scan names them (owner ruling AFC-1018, December 17, 2026:  a
+    chat never loses its letter).
+
+    ZCode fires its hooks at a start, a prompt and a turn end only, so a chat inside one long agentic turn looks
+    quiet for hours while it is still at work.  Its store row (`time_updated`, in milliseconds) is written at every
+    model request, so a row updated inside the window is the platform's own word that the chat is at work.  Read
+    only, and any doubt (no store, a locked one, a store without `time_updated`) answers None:  nothing is said to
+    be at work."""
+    asked = [sid for sid in sids if isinstance(sid, str) and sid]
+    if not asked:
+        return set()
+    with _Store(env) as store:
+        busy = store.updated_since((time.time() if now is None else now) - PL.GONE_QUIET_SECONDS)
+    if busy is None:
+        return None
+    return busy & set(asked)
 
 
 def _sessions_missing_identity(
@@ -642,6 +685,7 @@ SPEC = PL.PlatformSpec(
     chat_payload=zcode_chat_payload,
     unlettered_sessions=zcode_unlettered_sessions,
     backfill_sessions=zcode_backfill_sessions,
+    active_sessions=zcode_active_sessions,
     child_sessions=zcode_child_sessions,
     title_writer=zcode_rename,
     locations=("mac", "server"),

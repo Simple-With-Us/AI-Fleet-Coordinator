@@ -128,6 +128,7 @@ class Spec(Base):
         self.assertEqual(spec.close_reasons, ())
         self.assertIn("Stop", spec.quiet_events)
         self.assertIs(spec.unlettered_sessions, Z.zcode_unlettered_sessions)
+        self.assertIs(spec.active_sessions, Z.zcode_active_sessions)
         self.assertIs(spec.child_sessions, Z.zcode_child_sessions)
 
 
@@ -984,6 +985,193 @@ class RepairNominations(Base):
         self.assertIn(marked, picked)
         self.assertIn(older, picked)
         self.assertNotIn(whole, picked)
+
+
+class ActiveSessions(Base):
+    """`zcode_active_sessions`, the row's `active_sessions` (owner ruling AFC-1018, December 17, 2026:  a chat never
+    loses its letter).  ZCode fires its hooks at a start, a prompt and a turn end only, so a chat inside one long
+    agentic turn looks quiet for hours while it is still at work;  its store row is written at every model request,
+    so a row updated inside the quiet window is the platform's own word that the chat is at work."""
+
+    def stamp(self, sid: str, milliseconds: int) -> None:
+        conn = sqlite3.connect(self.store)
+        with conn:
+            conn.execute("UPDATE session SET time_updated = ? WHERE id = ?", (milliseconds, sid))
+        conn.close()
+
+    def test_a_session_whose_row_was_updated_inside_the_quiet_window_is_at_work(self) -> None:
+        busy, idle, unknown = sess(120), sess(121), sess(122)
+        self.add_session(busy, age=4 * 3600)
+        self.add_session(idle, age=4 * 3600)
+        self.stamp(busy, int((time.time() - 60) * 1000))  # written a minute ago:  the chat is at work
+        env = self.env()
+        self.assertEqual(Z.zcode_active_sessions(env, [busy, idle, unknown]), {busy})
+        self.assertEqual(Z.zcode_active_sessions(env, [idle]), set())  # an hour quiet by the store too
+        self.assertEqual(Z.zcode_active_sessions(env, []), set())
+        self.assertEqual(Z.zcode_active_sessions(env, ["", None, 7]), set())  # only ids are asked about
+
+    def test_the_window_is_the_one_before_the_clock_the_caller_names(self) -> None:
+        sid = sess(123)
+        self.add_session(sid, age=0)
+        stamp = 1_800_000_000_000  # the store keeps milliseconds
+        self.stamp(sid, stamp)
+        env = self.env()
+        edge = stamp / 1000 + PL.GONE_QUIET_SECONDS
+        self.assertEqual(Z.zcode_active_sessions(env, [sid], now=edge), {sid})
+        self.assertEqual(Z.zcode_active_sessions(env, [sid], now=edge + 1), set())
+
+    def test_a_store_that_cannot_say_answers_nothing(self) -> None:
+        sid = sess(124)
+        self.add_session(sid, age=0)
+        self.stamp(sid, 0)  # a row that was never stamped is no evidence of anything
+        self.assertEqual(Z.zcode_active_sessions(self.env(), [sid]), set())
+        # A store that keeps no `time_updated` cannot say (the feeds' fixtures are shaped this way).
+        conn = sqlite3.connect(self.store)
+        with conn:
+            conn.execute("DROP TABLE session")
+            conn.execute(SESSION_DDL.replace(" time_updated integer not null default 0,", ""))
+        conn.close()
+        self.assertIsNone(Z.zcode_active_sessions(self.env(), [sid]))
+        # And no store at all.
+        os.remove(self.store)
+        self.assertIsNone(Z.zcode_active_sessions(self.env(), [sid]))
+
+
+class ChatAtWork(Base):
+    """The reconcile pass on ZCode (owner ruling AFC-1018, December 17, 2026:  a chat never loses its letter).  A
+    chat whose hook has been quiet for hours but whose store row was updated inside the quiet window is inside one
+    long turn:  the pass neither asks about it nor retires it.  A chat that is quiet by its note and its store both
+    is retired, and its title keeps the letter it carries."""
+
+    def lettered(self, sid: str, label: str, words: str) -> str:
+        """The chat's note the way the hook leaves it, its hook quiet for two hours;  answers the title it shows."""
+        shown = "%s%s" % (lead(label), words)
+        path = os.path.join(self.state, "ZC", "letters", sid + ".json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            json.dump({
+                "session_id": sid, "platform": Z.PLATFORM, "location": "mac", "state": "open",
+                "label": label, "labels": [label], "generation": 1, "title": words, "shown": shown,
+                "want": shown, "titled": True, "updated_at": time.time() - 7200,
+            }, fh)
+        return shown
+
+    def note(self, sid: str) -> dict:
+        with open(os.path.join(self.state, "ZC", "letters", sid + ".json")) as fh:
+            return json.load(fh)
+
+    def title(self, sid: str) -> str:
+        return dict((r[0], r[1]) for r in self.rows())[sid]
+
+    def test_a_chat_inside_one_long_turn_is_neither_asked_about_nor_retired(self) -> None:
+        busy, idle = sess(130), sess(131)
+        # The store rows and the notes the hook leaves:  a lettered title, and the hook quiet for two hours.
+        self.add_session(busy, title="AA.1.M: Fix Login", age=4 * 3600, title_source="custom")
+        self.add_session(idle, title="BB.1.M: Fix Signup", age=4 * 3600, title_source="custom")
+        shown = self.lettered(busy, "AA", "Fix Login")
+        self.lettered(idle, "BB", "Fix Signup")
+        conn = sqlite3.connect(self.store)
+        with conn:
+            conn.execute("UPDATE session SET time_updated = ? WHERE id = ?",
+                         (int((time.time() - 60) * 1000), busy))  # written a minute ago:  the chat is at work
+        conn.close()
+        asked: list[str] = []
+        real = PL._reconcile_answer
+
+        def spy(env, spec, where, sid, timeout=0):
+            asked.append(sid)
+            return real(env, spec, where, sid, timeout=timeout)
+
+        # The assigner holds no registration for either chat (the shape a row closed by its sweep has).
+        with mock.patch.object(PL, "_reconcile_answer", spy):
+            done = PL.reconcile_letters(Z.SPEC, self.env(), Z.SEAT, "mac", now=time.time(), force=True)
+        self.assertEqual(done["retired"], [idle])
+        self.assertEqual(asked, [idle])  # the chat at work is not asked about
+        self.assertTrue(PL.lettered(self.note(busy)))
+        self.assertEqual(self.title(busy), shown)
+        # The quiet chat is retired, and its title keeps the letter it carries.
+        note = self.note(idle)
+        self.assertEqual((note["state"], note["label"]), ("closed", ""))
+        self.assertEqual(self.title(idle), "%sFix Signup" % lead("BB"))
+
+
+class RetiredTitle(Base):
+    """A retired ZCode chat (its note is closed, holds no letter, and keeps the letter it held and its generation)
+    whose title lost the identity it last showed gets it back from its own note by the repair pass, with no call on
+    the assigner for a letter, and is never replayed (owner ruling AFC-1018, December 17, 2026:  a chat never loses
+    its letter)."""
+
+    WORDS = "Socratic-Trade Roadmap Handoff Takeover"
+
+    def title(self, sid: str) -> str:
+        return dict((r[0], r[1]) for r in self.rows())[sid]
+
+    def note(self, sid: str) -> dict:
+        with open(os.path.join(self.state, "ZC", "letters", sid + ".json")) as fh:
+            return json.load(fh)
+
+    def retired(self, sid: str) -> str:
+        """The note a gone report leaves, on the server:  closed, holding no letter, keeping the letter it held, its
+        generation and the lettered title it last showed.  Answers that title."""
+        shown = "RR.3.S: " + self.WORDS
+        path = os.path.join(self.state, "ZC", "letters", sid + ".json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            json.dump({
+                "session_id": sid, "platform": Z.PLATFORM, "location": "server", "state": "closed",
+                "label": "", "labels": ["RR"], "generation": 3, "title": self.WORDS, "shown": shown,
+                "want": shown, "titled": True, "gone_at": 1.0, "updated_at": 1.0,
+            }, fh)
+        return shown
+
+    def registered(self, sid: str) -> bool:
+        return OR.SessionRegistry(self.db).lookup("zcode", "server", "default", sid) is not None
+
+    def test_the_repair_pass_puts_the_identity_back_and_never_registers_the_chat(self) -> None:
+        sid = sess(140)
+        # An earlier client took the letter off the title when the assigner closed the row.
+        self.add_session(sid, title=self.WORDS, age=9000, title_source="custom")
+        shown = self.retired(sid)
+        self.assertIn(sid, Z.zcode_unlettered_sessions(self.env()) or [])
+        done = PL.repair_unlettered(Z.SPEC, self.env(), Z.SEAT, "server", now=time.time(), force=True)
+        self.assertEqual(done["repaired"], [sid])
+        self.assertEqual(done["asked"], [])  # a restore is not a replay
+        self.assertEqual(self.title(sid), shown)
+        self.assertFalse(self.registered(sid))  # no letter was asked of the assigner
+        note = self.note(sid)
+        self.assertEqual((note["state"], note["label"]), ("closed", ""))
+        self.assertEqual((note["labels"], note["generation"]), (["RR"], 3))
+
+    def test_the_backfill_drain_restores_an_old_chat_and_never_replays_it(self) -> None:
+        sid = sess(141)
+        # Older than the windowed pass reaches:  only the drain lists it, and the drain replays every other closed
+        # note it lists (AFC-1009).
+        self.add_session(sid, title=self.WORDS, age=30 * 86400, title_source="custom")
+        shown = self.retired(sid)
+        self.assertNotIn(sid, Z.zcode_unlettered_sessions(self.env()) or [])
+        done = PL.repair_unlettered(
+            Z.SPEC, self.env(), Z.SEAT, "server", now=time.time(), force=True, backfill=True
+        )
+        self.assertEqual(done["repaired"], [sid])
+        self.assertEqual(done["asked"], [])
+        self.assertEqual(self.title(sid), shown)
+        self.assertFalse(self.registered(sid))
+
+    def test_a_retired_chat_whose_title_kept_its_identity_is_left_alone(self) -> None:
+        sid = sess(142)
+        shown = "RR.3.S: " + self.WORDS
+        self.add_session(sid, title=shown, age=9000, title_source="custom")
+        self.retired(sid)
+        self.assertNotIn(sid, Z.zcode_unlettered_sessions(self.env()) or [])
+        self.assertNotIn(sid, Z.zcode_backfill_sessions(self.env()) or [])
+        before = self.note(sid)
+        for backfill in (False, True):
+            done = PL.repair_unlettered(
+                Z.SPEC, self.env(), Z.SEAT, "server", now=time.time(), force=True, backfill=backfill
+            )
+            self.assertEqual((done["asked"], done["repaired"]), ([], []))
+        self.assertEqual(self.title(sid), shown)
+        self.assertEqual(self.note(sid), before)
 
 
 class ServerShapedHome(Base):
