@@ -342,7 +342,7 @@ export async function resolveSecret(env, { name, path, envName, optional = false
   // A fresh folder listing is authoritative for absence: no subrequest.
   const listed = fresh(folderWarm.get(path), ttl);
   // Fallback mode, folder listing just failed:  no per-name subrequest either.
-  const unusable = m === "fallback" && !listed && fresh(folderFailed.get(path));
+  const unusable = configuredMode === "fallback" && !listed && fresh(folderFailed.get(path));
   try {
     if (listed || fresh(missed.get(cacheKey), ttl)) throw new InfisicalError(`Infisical has no ${name} at ${path}`, { code: "not_found", status: 404 });
     if (unusable) throw new InfisicalError(`Infisical listing for ${path} failed recently`, { code: "infisical_unavailable" });
@@ -390,7 +390,18 @@ export async function resolveSecret(env, { name, path, envName, optional = false
  * env-only read would see none of them (sentry 4364275301). */
 export async function resolveWakeKeys(env, names) {
   await prefetchFolder(env, "/wake");
-  const keys = await Promise.all(names.map((name) => resolveSecret(env, { name, path: "/wake", envName: name, optional: true })));
+  const keys = await Promise.all(names.map(async (name) => {
+    try {
+      return await resolveSecret(env, { name, path: "/wake", envName: name, optional: true });
+    } catch (error) {
+      // AFC-1001:  a wake key Infisical cannot serve is simply not in the
+      // set - the env binding is never served for it, and one unreadable
+      // name must not take down the guard or the request carrying it.  The
+      // failure stays observable:  one log line per name and code.
+      logOnce(`${name}:${errorCode(error)}`, "infisical_wake_key_unreadable", { path: "/wake", name, code: errorCode(error), status: error?.status ?? null });
+      return "";
+    }
+  }));
   return keys.map((key) => key.trim()).filter(Boolean);
 }
 // ---------------------------------------------------------------- isolated custody reads
