@@ -663,6 +663,17 @@ def _obj(data):
     return data
 
 
+# A job's own state, as the Actions job record names it (AFC-1014).  GitHub serves only the sealed
+# pages of a job log until the job completes, so a job-log page that reaches the end of the bytes
+# on offer carries this state, and `complete` is true only for a completed job.  The values are
+# tokens and not a list: a status GitHub adds later is passed through, never a failed log read.
+_JOB_STATE_RE = re.compile(r"[A-Za-z0-9_-]{1,40}")
+
+
+def _is_job_state(value):
+    return isinstance(value, str) and _JOB_STATE_RE.fullmatch(value) is not None
+
+
 def _sub(data, key):
     """A nested upstream object; any other shape is an upstream error, never a definitely-unsent refusal."""
     if not isinstance(data, dict):
@@ -3769,18 +3780,44 @@ class WorkflowVerbs(
         return out
 
     def wf_job_log(self, repo, args):
-        """One job's plain-text log as a bounded UTF-8 byte range (untrusted text)."""
+        """One job's plain-text log as a bounded UTF-8 byte range (untrusted text).
+
+        A page that reaches the end of the bytes on offer also carries the job's own state
+        (AFC-1014)."""
         _only(args, ("repo", "job_id", "offset", "length"))
         job_id = _int(args, "job_id")
         offset, length = self._range(args)
-        # Fetch a little past the bound so a character wider than a tiny length still
-        # fits whole and next_offset always advances.
-        data, total = self.client.download_chunk(
-            f"/repos/{repo}/actions/jobs/{job_id}/logs",
-            self.bearer,
-            offset,
-            min(length + 3, MAX_DOWNLOAD_CHUNK),
-        )
+        path = f"/repos/{repo}/actions/jobs/{job_id}/logs"
+        span = min(length + 3, MAX_DOWNLOAD_CHUNK)
+        data, total = self.client.download_chunk(path, self.bearer, offset, span)
+        meta = self._text_range(job_id, offset, length, data, total)
+        if not meta["complete"]:
+            return meta
+        # The page reached the end of the bytes on offer.  For a running job that is only the
+        # end of its sealed pages, so the job's own state says whether the log ended here.
+        status, conclusion = self._job_state(repo, job_id)
+        meta.update(job_status=status, job_conclusion=conclusion, complete=False)
+        if status != "completed":
+            return meta
+        # The job has finished.  It may have finished between the download and the job read, so
+        # the bytes on offer may have grown since: read once more from where this page stopped
+        # before saying the log ended here.
+        more, total_now = self.client.download_chunk(path, self.bearer, meta["next_offset"], span)
+        if total_now is not None:
+            meta["total"] = total_now
+        if not more and (total_now is None or meta["next_offset"] >= total_now):
+            meta["complete"] = True
+        elif meta["next_offset"] == offset:
+            # This read brought nothing and the finished log has grown: serve what arrived now.
+            meta = self._text_range(job_id, offset, length, more, total_now)
+            meta.update(job_status=status, job_conclusion=conclusion, complete=False)
+        return meta
+
+    def _text_range(self, job_id, offset, length, data, total):
+        """One page of a job log: at most `length` bytes from `offset`, cut on a UTF-8 boundary.
+
+        A little past the bound was fetched so a character wider than a tiny length still fits
+        whole and next_offset always advances."""
         if len(data) > length:
             end = length
             while end > 0 and (data[end] & 0xC0) == 0x80:
@@ -3806,6 +3843,23 @@ class WorkflowVerbs(
         meta = self._chunk_meta(offset, data, total)
         meta.update({"job_id": job_id, "content": text})
         return meta
+
+    def _job_state(self, repo, job_id):
+        """(status, conclusion) of one job, from the job's own record.
+
+        A status GitHub adds later is passed through, never a failed log read.  Only a record
+        that is not a job's state is an upstream error: a completed job names its conclusion and
+        no other status does, since `complete` rests on that (AFC-1014).
+        """
+        data = _obj(self._get(f"/repos/{repo}/actions/jobs/{job_id}"))
+        status, conclusion = data.get("status"), data.get("conclusion")
+        if (
+            not _is_job_state(status)
+            or (conclusion is not None and not _is_job_state(conclusion))
+            or (status == "completed") != (conclusion is not None)
+        ):
+            raise RelayGitHubError(502, "unexpected upstream shape")
+        return status, conclusion
 
     def _text(self, args, key, limit=32768):
         value = args.get(key)
