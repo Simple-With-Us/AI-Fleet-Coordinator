@@ -30,7 +30,8 @@ names no identity (file_guard.trusted_seat).
 Shell commands are not judged here:  fleet_guard_hook's lane and secret guards own the
 shell, and they call this adapter only for `--format muse`.  A payload that names no
 Muse file tool allows without a look.  An exception inside the policy for a known Muse
-file tool refuses it (fail closed, like the Claude adapter);  anything else allows.
+file tool refuses it (fail closed, like the Claude adapter), and input that cannot be read
+as a call at all refuses too, because it cannot be shown not to be one;  anything else allows.
 """
 
 from __future__ import annotations
@@ -127,6 +128,14 @@ def file_reason(payload: dict, ctx=None, secret_guard=None) -> str | None:
     return file_guard.file_reason(normalized, MUSE_FILE_POLICY, _context(ctx), secret_guard)
 
 
+def could_not_check(exc: BaseException) -> str:
+    """The fail-closed reason when the guard itself could not judge a call."""
+    return (
+        "Muse file tool refused: the file guard could not check this call "
+        f"({type(exc).__name__}).  Run `python3 -m fleet_lanes.install_tools verify muse`."
+    )
+
+
 def decide(payload: dict, ctx=None, secret_guard=None):
     """(reason or None, destination).
 
@@ -143,10 +152,7 @@ def decide(payload: dict, ctx=None, secret_guard=None):
         except Exception:
             ours = False
         if ours:
-            return (
-                "Muse file tool refused: the file guard could not check this call "
-                f"({type(exc).__name__}).  Run `python3 -m fleet_lanes.install_tools verify muse`."
-            ), ""
+            return could_not_check(exc), ""
         return None, ""
 
 
@@ -156,22 +162,19 @@ def main(
     stdout: IO | None = None,
     stderr: IO | None = None,
 ) -> int:
+    out = sys.stdout if stdout is None else stdout
+    err = sys.stderr if stderr is None else stderr
     try:
         payload = json.loads(lane_guard_hook._read_stdin(sys.stdin if stdin is None else stdin))
         if not isinstance(payload, dict):
-            return 0
+            raise ValueError("payload is not an object")
         reason, destination = decide(payload)
         if reason:
-            return lane_guard_hook.emit_deny(
-                reason,
-                "muse",
-                destination,
-                False,
-                sys.stdout if stdout is None else stdout,
-                sys.stderr if stderr is None else stderr,
-            )
-    except Exception:
-        pass
+            return lane_guard_hook.emit_deny(reason, "muse", destination, False, out, err)
+    except Exception as exc:
+        # Fail closed:  input this adapter cannot read as a call cannot be shown not
+        # to be a Muse file tool, so it is refused like a policy crash is.
+        return lane_guard_hook.emit_deny(could_not_check(exc), "muse", "", False, out, err)
     return 0
 
 

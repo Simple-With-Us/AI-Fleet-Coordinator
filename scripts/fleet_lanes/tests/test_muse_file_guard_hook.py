@@ -186,9 +186,15 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(body["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertIn("Muse file tool", body["hookSpecificOutput"]["permissionDecisionReason"])
         for raw in ("invalid", "[]", "null"):
-            out = io.StringIO()
-            self.assertEqual(muse_file.main(stdin=io.StringIO(raw), stdout=out), 0)
-            self.assertEqual(out.getvalue(), "")
+            with self.subTest(raw=raw):
+                out = io.StringIO()
+                self.assertEqual(muse_file.main(stdin=io.StringIO(raw), stdout=out), 0)
+                body = json.loads(out.getvalue())
+                self.assertEqual(body["hookSpecificOutput"]["permissionDecision"], "deny")
+                self.assertIn(
+                    "could not check this call",
+                    body["hookSpecificOutput"]["permissionDecisionReason"],
+                )
 
 
 class FleetWiringTests(unittest.TestCase):
@@ -256,6 +262,33 @@ class FleetWiringTests(unittest.TestCase):
         # The library entry point without a format is the shell-only contract too.
         self.assertEqual(fleet.decide(payload), (None, ""))
         self.assertIsNotNone(fleet.decide(payload, fmt="muse")[0])
+
+    def test_muse_format_fails_closed_on_unreadable_input(self):
+        out, err = io.StringIO(), io.StringIO()
+        code = fleet.main(
+            ["--format", "muse"], stdin=io.StringIO("invalid"), stdout=out, stderr=err
+        )
+        self.assertEqual(code, 0)
+        body = json.loads(out.getvalue())
+        self.assertEqual(body["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIn(
+            "could not check this call",
+            body["hookSpecificOutput"]["permissionDecisionReason"],
+        )
+        # Any other format keeps the historical allow on unreadable input.
+        self.assertEqual(self.run_hook("invalid", "claude"), (0, "", ""))
+
+    def test_muse_format_fails_closed_when_the_adapter_itself_raises(self):
+        with mock.patch.object(muse_file, "decide", side_effect=RuntimeError("boom")):
+            code, out, _ = self.run_hook(self.file_payload("write_file", "/tmp/probe"), "muse")
+            self.assertEqual(code, 0)
+            self.assertIn("could not check this call", out)
+            shell = {
+                "tool_name": "bash",
+                "tool_input": {"command": "true"},
+                "cwd": self.home,
+            }
+            self.assertEqual(self.run_hook(shell, "muse"), (0, "", ""))
 
     def test_muse_format_still_judges_shell_calls(self):
         payload = {

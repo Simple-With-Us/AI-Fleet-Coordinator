@@ -67,6 +67,28 @@ def _lane_hook():
     return lgh
 
 
+MUSE_FILE_TOOL_NAMES = ("read_file", "write_file", "edit_file")
+
+
+def muse_could_not_check(exc: BaseException) -> str:
+    """The muse file guard's fail-closed reason (muse_file_guard_hook's wording)."""
+    return (
+        "Muse file tool refused: the file guard could not check this call "
+        f"({type(exc).__name__}).  Run `python3 -m fleet_lanes.install_tools verify muse`."
+    )
+
+
+def _muse_file_tool(payload) -> bool:
+    """Lenient Muse file-tool name check, for when the Muse adapter cannot load."""
+    if not isinstance(payload, dict):
+        return False
+    for key in ("tool_name", "toolName"):
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip().replace("/", ".").split(".")[-1].lower() in MUSE_FILE_TOOL_NAMES
+    return False
+
+
 def decide(payload: dict, secret_guard=None, fmt: Optional[str] = None):
     """(reason, destination) of the first deny, or (None, "").  The two guards fail open independently.
 
@@ -82,8 +104,13 @@ def decide(payload: dict, secret_guard=None, fmt: Optional[str] = None):
             reason, destination = muse_file.decide(payload, secret_guard=secret_guard)
             if reason:
                 return reason, destination
-        except Exception:
-            pass
+        except Exception as exc:
+            # Fail closed for Muse file tools even when the adapter itself is
+            # what failed (an import error, say):  the name is read leniently
+            # here because the adapter that owns the map may be the part that
+            # could not load.
+            if _muse_file_tool(payload):
+                return muse_could_not_check(exc), ""
     try:
         lgh = _lane_hook()
         try:
@@ -115,14 +142,22 @@ def main(argv: Optional[Sequence[str]] = None, stdin: Optional[IO] = None, stdou
     stdin = sys.stdin if stdin is None else stdin
     stdout = sys.stdout if stdout is None else stdout
     stderr = sys.stderr if stderr is None else stderr
+    fmt, exit2, lgh = None, False, None
     try:
         lgh = _lane_hook()
         fmt, exit2 = lgh._parse_args(sys.argv[1:] if argv is None else argv)
         payload = json.loads(lgh._read_stdin(stdin))
         if not isinstance(payload, dict):
-            return 0
+            raise ValueError("payload is not an object")
         reason, destination = decide(payload, fmt=fmt)
-    except Exception:
+    except Exception as exc:
+        if fmt == "muse":
+            # The muse file guard fails closed:  a call it could not even read
+            # cannot be shown not to be a file tool.
+            if lgh is not None:
+                return lgh.emit_deny(muse_could_not_check(exc), fmt, "", exit2, stdout, stderr)
+            stderr.write(muse_could_not_check(exc) + "\n")
+            return 2
         return 0
     if not reason:
         return 0
