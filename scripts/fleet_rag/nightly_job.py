@@ -713,6 +713,32 @@ def run_ingest() -> tuple[int, dict]:
     return code, report
 
 
+def linear_monitor(report: dict) -> dict:
+    """Project same-run facts without copying the receipt, issue data, or warnings."""
+    value = {"result": "unknown"}
+    receipt = report.get("linear_read_receipt")
+    if report.get("dry_run") is not False or not isinstance(receipt, dict):
+        return value
+    read_ok = receipt.get("source_ok")
+    if read_ok is False:
+        value["result"] = "failed"
+    seat = receipt.get("observed_seat")
+    if seat in ("BF-ORACLE", "GB-ORACLE"):
+        value["observedSeat"] = seat
+        if read_ok is True:
+            value["result"] = "ok"
+    return value
+
+
+def finish_monitor(summary: dict) -> None:
+    summary["linearIngest"].update({
+        "finishedAt": int(time.time()),
+        "nightlyResult": (
+            ("ok" if summary["ok"] else "failed") if summary["ran"] else "not_run"
+        ),
+    })
+
+
 def _base(enabled_flag: bool) -> dict:
     return {
         "enabled": enabled_flag,
@@ -724,6 +750,7 @@ def _base(enabled_flag: bool) -> dict:
         "warnings": [],
         "guard_trips": [],
         "sources": list(INGEST_SOURCES),
+        "linearIngest": {"schemaVersion": 1, "result": "not_run"},
         "mirror": None,
         "mirror_stale": None,
         "alert": "quiet",
@@ -868,6 +895,7 @@ def _locked(summary, env, *, read_file, fetch, sync, ingest_runner, post, now) -
     finally:
         _restore(saved)
     summary["ingest_exit"] = code
+    summary["linearIngest"].update(linear_monitor(report))
     errors = [_public(str(item)) for item in (report.get("errors") or [])]
     trips = []
     for trip in report.get("guard_trips") or []:
@@ -920,6 +948,7 @@ def main(argv: list[str] | None = None) -> int:
         stopped["errors"] = ["stopped"]
         _inherit_alert_state(stopped, path)
         try:
+            finish_monitor(stopped)
             write_summary(path, stopped)
         except OSError as exc:
             sys.stderr.write(f"nightly: summary ({type(exc).__name__})\n")
@@ -931,6 +960,7 @@ def main(argv: list[str] | None = None) -> int:
     if summary.get("warnings") == ["lock-busy"]:
         _inherit_alert_state(summary, path)
     try:
+        finish_monitor(summary)
         write_summary(path, summary)
     except OSError as exc:
         sys.stderr.write(f"nightly: summary ({type(exc).__name__})\n")

@@ -75,6 +75,24 @@ def extended_line(
     return SEP.join([inspect_line(**fields), restart_count, exit_code, oom_killed, restart_policy])
 
 
+class NightlyLinearProjectionTests(unittest.TestCase):
+    def test_projects_only_fixed_status_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / ".local/state/fleet-rag-nightly/last.json"
+            path.parent.mkdir(parents=True)
+            self.assertIsNone(collector.collect_nightly_linear(directory, now=100))
+            path.write_text('{"sources":["linear"],"ok":true}')
+            self.assertIsNone(collector.collect_nightly_linear(directory, now=100))
+            clean = {"schemaVersion": 1, "finishedAt": 99, "result": "ok",
+                     "nightlyResult": "failed", "observedSeat": "BF-ORACLE"}
+            path.write_text(json.dumps({"linearIngest": {**clean, "unrelated": "never forwarded"},
+                                        "warnings": ["not forwarded"]}))
+            self.assertEqual(collector.collect_nightly_linear(directory, now=100), clean)
+            self.assertIsNone(collector.collect_nightly_linear(directory, now=98))
+            path.write_text(json.dumps({"linearIngest": {**clean, "observedSeat": "unrecognized"}}))
+            self.assertIsNone(collector.collect_nightly_linear(directory, now=100))
+
+
 class FakeDocker:
     """A docker that answers with what a test says it should."""
 

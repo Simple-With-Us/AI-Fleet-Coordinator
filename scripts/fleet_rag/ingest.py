@@ -1457,6 +1457,10 @@ def _run_locked(
                 verified += bool(matches)
             linear_receipt["state_hash_verified_count"] = verified
             linear_receipt["source_ok"] = source_ok
+            # The generator resets this per invocation and sets it after a successful query.
+            seat = sources.LINEAR_SEAT_USED
+            if seat in ("BF-ORACLE", "GB-ORACLE"):
+                linear_receipt["observed_seat"] = seat
             linear_receipt["deletion_authorized"] = False
             if since_skipped:
                 # --since dropped issues the scan already counted.  Advancing the
