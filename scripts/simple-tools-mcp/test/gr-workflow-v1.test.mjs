@@ -314,6 +314,39 @@ test('binary and content tools: schemas, per-action input limit, response envelo
   assert.ok(validWfV1Response('wf_release_asset_update',{asset:{id:7,name:'a',state:'uploaded',size:1}}));
 });
 
+test('job log page carries the job state that says why it is or is not complete',async()=>{
+  // AFC-1014: GitHub serves only the sealed pages of a job log until the job completes.
+  const mid={offset:0,next_offset:3,total:3,complete:false,job_id:4,content:'hi'};
+  const running={offset:0,next_offset:2110488,total:2110488,complete:false,job_id:4,content:'x',job_status:'in_progress',job_conclusion:null};
+  const nothingNew={offset:2110488,next_offset:2110488,total:null,complete:false,job_id:4,content:'',job_status:'in_progress',job_conclusion:null};
+  const done={...mid,complete:true,job_status:'completed',job_conclusion:'success'};
+  // A finished log and a relay that predates the keys pass, and so does a status GitHub adds later.
+  for(const good of [running,nothingNew,done,{...mid,complete:true},{offset:3,next_offset:3,total:null,complete:true,job_id:4,content:'',job_status:'completed',job_conclusion:'failure'},{...running,job_status:'queued_for_runner'},{...done,job_conclusion:'a_new_conclusion'}])
+    assert.equal(validWfV1Response('wf_job_log',good),true,JSON.stringify(good));
+  // The other three binary reads keep their rule: a page that does not advance must be complete.
+  assert.equal(validWfV1Response('wf_run_logs',{offset:3,next_offset:3,total:null,complete:false,run_id:9,content_b64:'',job_status:'in_progress'}),false);
+  assert.equal(validWfV1Response('wf_run_logs',{offset:3,next_offset:3,total:null,complete:false,run_id:9,content_b64:''}),false);
+  for(const bad of [
+    {...running,complete:true},                                  // a running job is never complete
+    {...done,job_conclusion:null},                               // a completed job has a conclusion
+    {...running,job_conclusion:'success'},                       // a running job has none
+    {...running,job_status:''},                                  // a status is a token
+    {...running,job_status:'in progress'},
+    {...running,job_status:'x'.repeat(41)},
+    {...done,job_conclusion:'not a token'},                      // a conclusion is a token too
+    {...mid,job_status:'in_progress'},                           // a status without its conclusion
+    {...mid,job_conclusion:null},                                // a conclusion without its status
+    {...nothingNew,job_status:undefined,job_conclusion:undefined}, // nothing new and no state to say why
+    {...running,extra:1},                                        // still strict
+    {...running,offset:2110489},                                 // next_offset never precedes offset
+  ]) assert.equal(validWfV1Response('wf_job_log',bad),false,JSON.stringify(bad));
+  // Through the hosted call path: the running page is an answer and a contradictory one is not.
+  for(const [reply,wantError] of [[running,false],[done,false],[{...running,complete:true},true]]){
+    const t=harness(async(u,i)=>{assert.ok(u.endsWith('/v1/wf_job_log'));assert.equal(i.headers.Authorization,'Bearer '+'caller-own-bearer');return new Response(JSON.stringify(reply));});
+    assert.equal(Boolean((await t.call('gr_wf_job_log',{repo,job_id:4})).isError),wantError,JSON.stringify(reply));
+  }
+});
+
 test('review lifecycle closed args and receipt validation',()=>{
  for (const [action,args] of [['wf_review_update',{number:1,review_id:2,body:'edit'}],['wf_review_dismiss',{number:1,review_id:2,message:'obsolete'}],['wf_review_pending_delete',{number:1,review_id:2}],['wf_review_comment_reply',{number:1,comment_id:2,body:'reply'}]]) {
   assert.ok(validWfV1Args(action,{repo,...args}),action);
