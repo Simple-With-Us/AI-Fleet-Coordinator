@@ -484,6 +484,8 @@ Minimal by default: `fleet-recall` only.  `--with-simple-chat` adds `simple-chat
 
 `placement.py` holds the exceptions file reader, the mode file and the event log.  `docs/protocols/lane-map.md`, "Placement Enforcement", says what each layer is for.  Nothing here runs until it is installed, and merging changes nothing live.
 
+The guard and the shim sort a fleet clone or worktree that lands outside temp and `~/Code` into a rule class:  `home`, `apps`, `clone-in-lanes` or `elsewhere`.  A worktree (`git worktree add` or `move`) placed directly in the lanes root, the root itself or `<lanes root>/<name>` with no `<Repo>/` level, is `elsewhere`:  `detect` logs it and `block elsewhere` denies it with the `~/apps/lane new <app> <slug>` command to run instead, while a clone there is still `clone-in-lanes` and `<lanes root>/<Repo>/<name>` stays allowed.
+
 ### Exceptions
 
 `placement-exceptions.json`, shipped beside the package.  `{home}`, `{code}`, `{apps}` and `{lanes}` are filled from the host's roots, `*` is one path component, and `**` is any number of them.  A row needs `id`, `pattern`, `class`, `creator`, `reason`, `decided_by`, `decided_on`, `expires` and `hosts` (`mac`, `server`).  A pattern must name a literal folder after its root, so a catch-all never loads.  Dates are staggered, and the doctor warns 30 days ahead (`placement_warnings`, which `--strict-placement` does not fail on).
