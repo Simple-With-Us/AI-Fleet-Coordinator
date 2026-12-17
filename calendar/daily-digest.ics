@@ -11,123 +11,147 @@ REFRESH-INTERVAL;VALUE=DURATION:PT6H
 X-PUBLISHED-TTL:PT6H
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-16@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261216
 DTEND;VALUE=DATE:20261217
-SUMMARY:Fleet: 60 merged · 29 opened · 33 closed
-DESCRIPTION:60 PRs merged · 29 issues opened · 33 issues closed\n\nMerged
-  PRs:\n- [AI-Fleet-Coordinator#3091] (instinct) Fix Relay bootstrap qualif
- ication blockers\n- [AI-Fleet-Coordinator#3092] (instinct) Continuous prom
- otion for the Mac freshness lane\n- [AI-Fleet-Coordinator#3093] chore: rec
- ord the fleet iOS versions in the manifest\n- [AI-Fleet-Coordinator#3094] 
- (app-bf) [ROB] Revert the — GB bearer record mapping: BF- and GB- are se
- parate bots\n- [AI-Fleet-Coordinator#3095] chore: record the fleet iOS ver
- sions in the manifest\n- [AI-Fleet-Coordinator#3096] (codex) AFC-1010 Rest
- ore the Server CLI Link and Verify Deployment From Main\n- [AI-Fleet-Coord
- inator#3097] (zcode) [AFC-1009] Letter every ZCode chat: prefix letterless
-  and old-form titles\, repair — backfill drain\n- [AI-Fleet-Coordinator#
- 3098] chore: record the fleet iOS versions in the manifest\n- [AI-Fleet-Co
- ordinator#3099] (zcode) [AFC-1009] letter_lost finishes only on the whole 
- identity\, so restores upgrade older forms\n- [AI-Fleet-Coordinator#3100] 
- chore: record the fleet iOS versions in the manifest\n- [AI-Fleet-Coordina
- tor#3101] chore: record the fleet iOS versions in the manifest\n- [AI-Flee
- t-Coordinator#3103] (zcode) [AFC-1009] positive generations only in the wh
- ole-identity checks (Kody\, #3099)\n- [AI-Fleet-Coordinator#3104] (instinc
- t) Add a read-only Muster iOS simulator target\n- [AI-Fleet-Coordinator#31
- 08] (instinct) Keep Muster iOS overview cards at their content height\n- [
- AI-Fleet-Coordinator#3109] chore: record the fleet iOS versions in the man
- ifest\n- [AI-Fleet-Coordinator#3110] chore: record the fleet iOS versions 
- in the manifest\n- [BotFleet#2427] (codex) Preserve Node Worker Output Acr
- oss Retries\n- [BotFleet#2428] (codex) Keep Companion Profile Fields in Sy
- nc Across Clients\n- [BotFleet#2429] (codex) Open the Exact Linked iPhone 
- Conversation\n- [BotFleet#2430] (codex) Show Skill Usage and Last Use Acro
- ss Clients\n- [BotFleet#2431] (codex) Preserve Corrupt Webhook Stores Befo
- re Recovery\n- [BotFleet#2432] (codex) Respect Chat Text Size and Stabiliz
- e Live Thought Numbering\n- [BotFleet#2433] (codex) Reconcile an Accepted 
- Send After a Lost iPhone Reply\n- [BotFleet#2434] (codex) Keep Mac Attachm
- ents\, Reactions and Drafts With Their Original Conversation\n- [BotFleet#
- 2435] (codex) Report the Actual Local VM Launch and Verify Turn Completion
- \n- [BotFleet#2436] (codex) Recognize Direct iPhone Server Pairings\n- [Bo
- tFleet#2437] (codex) Archive and Restore Conversations Across Clients\n- [
- BotFleet#2438] (codex) Read and Comment on Attached Documents Beside Chat\
- n- [BotFleet#2439] (codex) Verify ACP Idle Renewal Without a Scheduling Ra
- ce\n- [BotFleet#2440] (grok) TV-Face one-file preview + 20s settle (BF-262
- 7 residual)\n- [BotFleet#2441] (codex) Preserve Input Composition\, Galler
- y Order and Provider Streams\n- [BotFleet#2442] (codex) Keep Queued Turns\
- , Thread Waits and Attachment Reads Reliable\n- [BotFleet#2443] (codex) Sh
- ow Available Commands in Native Mac Chat\n- [BotFleet#2444] (codex) Verify
-  Room Stop Through Native Process Checkpoints\n- [BotFleet#2445] (grok) BF
- -2802 TV-Face follows the tool that is running\n- [BotFleet#2446] (codex) 
- Measure Server Job Limits and Neighbor Latency in Isolation\n- [BotFleet#2
- 447] (codex) Play Saved Recordings in Mac Conversations\n- [BotFleet#2448]
-  (codex) Browse Chat Files Across Bots on the Selected Mac Host\n- [BotFle
- et#2449] (codex) Keep Mac Actions on the Visible Branch\, Queue and Host\n
- - [BotFleet#2450] (codex) Keep Provider Requests on Their Intended Host an
- d Bound Response Reads\n  … +20 more\n\nIssues closed:\n- [AFC-1009] (zc
- ode) Session letters: every chat lettered automatically — backfill\, hos
- t-suffix titles\, BotFleet chats included\n- [AFC-1010] (codex) Restore Mi
- ssing Server CLI Links Automatically and Verify the Running Commit\n- [BF-
- 2765] (codex) Reconcile Accepted Companion Sends After A Lost Reply\n- [BF
- -2766] (codex) Open Exact iPhone Transcript Links Without Switching The Ac
- tive Bot Conversation\n- [BF-2788] (codex) Guard webhooks.json so a parse 
- failure never empties the store\n- [BF-2792] (codex) Show skill use counts
-  in native skill rows\n- [BF-2793] (codex) Fix bypassLocalComputer drift i
- n Swift companionPatchFields\n- [BF-2794] (codex) Preserve placement job o
- utput in Node report spool\n- [BF-2795] (codex) Archive and Restore Conver
- sations on iPhone and Web\n- [BF-2796] (codex) Recognize Direct iPhone Ser
- ver Pairings\n- [BF-2797] (codex) Read and Comment on Attached Documents B
- eside Chat\n- [BF-2798] (codex) Bring Forward Desktop and Server Reliabili
- ty Improvements\n- [BF-2799] (codex) Make ACP Idle Renewal Verification De
- terministic\n- [BF-2800] (codex) Restore Standalone Mac Attachments and Re
- actions\n- [BF-2801] (codex) Keep Server Sends and Waits on the Right Turn
- \n- [BF-2802] (grok) TV-Face follows live tool activity on Mac and iPhone\
- n- [BF-2803] (codex) Show Available Commands in Native Mac Chat\n- [BF-280
- 4] (codex) Measure Isolated Server Job Limits and Neighbor Impact\n- [BF-2
- 805] (codex) Verify Room Stop Through the Native Process Checkpoints\n- [B
- F-2806] (codex) Play Saved Recordings in Mac Conversations\n- [BF-2807] (c
- odex) Browse Chat Files Across Bots on the Selected Mac Host\n- [BF-2808] 
- (codex) Bind Mac Conversation Actions to the Visible Turn and Host\n- [BF-
- 2809] (codex) Keep Private API Replies and Provider Requests on Their Inte
- nded Route\n- [BF-2810] (codex) Review a Conversation for Reusable Skills 
- on Mac\n- [BF-2811] (codex) Open Connection and Security Reliably in iPhon
- e Preview\n- [BF-2813] (codex) Search Native Bot Conversations Without Swi
- tching Tasks\n- [BF-2814] (codex) Repair Saved Mac Server Addresses Withou
- t Reusing Credentials\n- [BF-2815] (codex) Edit Native Mac Bot Profiles Fr
- om a Paired iPhone\n- [BF-2816] (codex) Queue Messages for a Busy Bot on T
- his Mac\n- [BF-2817] (codex) Open Stored Reply Attachments From the Exact 
- Conversation\n  … +3 more\n\nIssues opened:\n- [AFC-1009] (zcode) Sessio
- n letters: every chat lettered automatically — backfill\, host-suffix ti
- tles\, BotFleet chats included\n- [AFC-1010] (codex) Restore Missing Serve
- r CLI Links Automatically and Verify the Running Commit\n- [BF-2795] (code
- x) Archive and Restore Conversations on iPhone and Web\n- [BF-2796] (codex
- ) Recognize Direct iPhone Server Pairings\n- [BF-2797] (codex) Read and Co
- mment on Attached Documents Beside Chat\n- [BF-2798] (codex) Bring Forward
-  Desktop and Server Reliability Improvements\n- [BF-2799] (codex) Make ACP
-  Idle Renewal Verification Deterministic\n- [BF-2800] (codex) Restore Stan
- dalone Mac Attachments and Reactions\n- [BF-2801] (codex) Keep Server Send
- s and Waits on the Right Turn\n- [BF-2802] (grok) TV-Face follows live too
- l activity on Mac and iPhone\n- [BF-2803] (codex) Show Available Commands 
- in Native Mac Chat\n- [BF-2804] (codex) Measure Isolated Server Job Limits
-  and Neighbor Impact\n- [BF-2805] (codex) Verify Room Stop Through the Nat
- ive Process Checkpoints\n- [BF-2806] (codex) Play Saved Recordings in Mac 
- Conversations\n- [BF-2807] (codex) Browse Chat Files Across Bots on the Se
- lected Mac Host\n- [BF-2808] (codex) Bind Mac Conversation Actions to the 
- Visible Turn and Host\n- [BF-2809] (codex) Keep Private API Replies and Pr
- ovider Requests on Their Intended Route\n- [BF-2810] (codex) Review a Conv
- ersation for Reusable Skills on Mac\n- [BF-2811] (codex) Open Connection a
- nd Security Reliably in iPhone Preview\n- [BF-2812] (codex) Use the Select
- ed Avatar and Answer Approvals From the Lock Screen\n- [BF-2813] (codex) S
- earch Native Bot Conversations Without Switching Tasks\n- [BF-2814] (codex
- ) Repair Saved Mac Server Addresses Without Reusing Credentials\n- [BF-281
- 5] (codex) Edit Native Mac Bot Profiles From a Paired iPhone\n- [BF-2816] 
- (codex) Queue Messages for a Busy Bot on This Mac\n- [BF-2817] (codex) Ope
- n Stored Reply Attachments From the Exact Conversation\n- [BF-2818] (grok)
-  Mac TV-Face shows the situation still for git\, fleet\, webhook\, routine
-  and screen\n- [BF-2819] (grok) Chat and Live Activity faces follow the ac
- tive branch\n- [HH-284] (codex) Reclaim Mac and Server Disk Space and Dete
- ct Idle Lane Work Missing From Main\n- [HH-285] (zcode) Aggressive reclaim
-  on the Mac and the server (both drives each)\; merged server lanes never 
- retire and Z Code model-io logs hold 25.9 GB
+SUMMARY:Fleet: 68 merged · 35 opened · 252 closed
+DESCRIPTION:68 PRs merged · 35 issues opened · 252 issues closed\n\nMerge
+ d PRs:\n- [AI-Fleet-Coordinator#3091] (instinct) Fix Relay bootstrap quali
+ fication blockers\n- [AI-Fleet-Coordinator#3092] (instinct) Continuous pro
+ motion for the Mac freshness lane\n- [AI-Fleet-Coordinator#3093] chore: re
+ cord the fleet iOS versions in the manifest\n- [AI-Fleet-Coordinator#3094]
+  (app-bf) [ROB] Revert the — GB bearer record mapping: BF- and GB- are s
+ eparate bots\n- [AI-Fleet-Coordinator#3095] chore: record the fleet iOS ve
+ rsions in the manifest\n- [AI-Fleet-Coordinator#3096] (codex) AFC-1010 Res
+ tore the Server CLI Link and Verify Deployment From Main\n- [AI-Fleet-Coor
+ dinator#3097] (zcode) [AFC-1009] Letter every ZCode chat: prefix letterles
+ s and old-form titles\, repair — backfill drain\n- [AI-Fleet-Coordinator
+ #3098] chore: record the fleet iOS versions in the manifest\n- [AI-Fleet-C
+ oordinator#3099] (zcode) [AFC-1009] letter_lost finishes only on the whole
+  identity\, so restores upgrade older forms\n- [AI-Fleet-Coordinator#3100]
+  chore: record the fleet iOS versions in the manifest\n- [AI-Fleet-Coordin
+ ator#3101] chore: record the fleet iOS versions in the manifest\n- [AI-Fle
+ et-Coordinator#3103] (zcode) [AFC-1009] positive generations only in the w
+ hole-identity checks (Kody\, #3099)\n- [AI-Fleet-Coordinator#3104] (instin
+ ct) Add a read-only Muster iOS simulator target\n- [AI-Fleet-Coordinator#3
+ 108] (instinct) Keep Muster iOS overview cards at their content height\n- 
+ [AI-Fleet-Coordinator#3109] chore: record the fleet iOS versions in the ma
+ nifest\n- [AI-Fleet-Coordinator#3110] chore: record the fleet iOS versions
+  in the manifest\n- [AI-Fleet-Coordinator#3111] (opencode) Register fleet-
+ recall on an already-mixed OpenCode config\n- [AI-Fleet-Coordinator#3112] 
+ (opencode) Reinstall lane-tools when the stable copy drifts\n- [AI-Fleet-C
+ oordinator#3113] (opencode) Build the Muster iPhone and iPad companion\n- 
+ [AI-Fleet-Coordinator#3114] chore: record the fleet iOS versions in the ma
+ nifest\n- [BotFleet#2427] (codex) Preserve Node Worker Output Across Retri
+ es\n- [BotFleet#2428] (codex) Keep Companion Profile Fields in Sync Across
+  Clients\n- [BotFleet#2429] (codex) Open the Exact Linked iPhone Conversat
+ ion\n- [BotFleet#2430] (codex) Show Skill Usage and Last Use Across Client
+ s\n- [BotFleet#2431] (codex) Preserve Corrupt Webhook Stores Before Recove
+ ry\n- [BotFleet#2432] (codex) Respect Chat Text Size and Stabilize Live Th
+ ought Numbering\n- [BotFleet#2433] (codex) Reconcile an Accepted Send Afte
+ r a Lost iPhone Reply\n- [BotFleet#2434] (codex) Keep Mac Attachments\, Re
+ actions and Drafts With Their Original Conversation\n- [BotFleet#2435] (co
+ dex) Report the Actual Local VM Launch and Verify Turn Completion\n- [BotF
+ leet#2436] (codex) Recognize Direct iPhone Server Pairings\n- [BotFleet#24
+ 37] (codex) Archive and Restore Conversations Across Clients\n- [BotFleet#
+ 2438] (codex) Read and Comment on Attached Documents Beside Chat\n- [BotFl
+ eet#2439] (codex) Verify ACP Idle Renewal Without a Scheduling Race\n- [Bo
+ tFleet#2440] (grok) TV-Face one-file preview + 20s settle (BF-2627 residua
+ l)\n- [BotFleet#2441] (codex) Preserve Input Composition\, Gallery Order a
+ nd Provider Streams\n- [BotFleet#2442] (codex) Keep Queued Turns\, Thread 
+ Waits and Attachment Reads Reliable\n- [BotFleet#2443] (codex) Show Availa
+ ble Commands in Native Mac Chat\n- [BotFleet#2444] (codex) Verify Room Sto
+ p Through Native Process Checkpoints\n- [BotFleet#2445] (grok) BF-2802 TV-
+ Face follows the tool that is running\n- [BotFleet#2446] (codex) Measure S
+ erver Job Limits and Neighbor Latency in Isolation\n  … +28 more\n\nIssu
+ es closed:\n- [AFC-495] (minimax) Six open coordinator pull requests are b
+ locked on review state\, not on code conflicts\n- [AFC-525] (app-bf) Deplo
+ yer handoff: AI-Fleet-Coordinator #934 merged ec2744b3 — required test +
+  gitleaks green on the merge commit (no prod delta\; do not deploy)\n- [AF
+ C-543] (app-bf) Deployer handoff: AI-Fleet-Coordinator #947 merged 7599268
+ b — required test + gitleaks green on the merge commit (DEPLOY ACTION RE
+ MAINS: by-hand hosted agent-sync MCP Worker deploy\; the owner DM rule is 
+ half live until it runs)\n- [AFC-686] (grok-bot) Resolve merge conflicts o
+ n AFC #1696\, #1664\, #1605\, #1555 and CT #3020\n- [AFC-1009] (zcode) Ses
+ sion letters: every chat lettered automatically — backfill\, host-suffix
+  titles\, BotFleet chats included\n- [AFC-1010] (codex) Restore Missing Se
+ rver CLI Links Automatically and Verify the Running Commit\n- [BF-5] (clau
+ de) 2026-08-30 — COMPLETED - BotFleet.app site: feature list (beta/estab
+ lished) on Vercel + CF zone on Usage.Jays.Services + Namecheap NS repoint\
+ n- [BF-6] (grok) 2026-08-30 — COMPLETED - BotFleet PR #5 CI + remaining 
+ P1 review threads\n- [BF-10] 2026-08-30 - PRODUCER - COMPLETED - PR #5 Bot
+ Fleet: BLOCKED\, no update in review\n- [BF-61] (grok) 2026-09-01 — COMP
+ LETED - BotFleet PR #1 CI + review threads\n- [BF-64] (claude) 2026-09-01 
+ — COMPLETED - BotFleet main CI red since 0836c1aa2 (Swift compile + cred
+ ential-env test + .desktop lint) blocking all PRs\n- [BF-66] (grok\, sentr
+ y) 2026-09-01 — COMPLETED — BotFleet: prod DSN\, Replay\, Feedback\, a
+ gent tracing\n- [BF-72] (grok) 2026-09-01 — COMPLETED - iPad: native tar
+ get + layouts that look and work well\n- [BF-74] (app-bf) 2026-09-01 — C
+ OMPLETED — Quota/session-limit must fail over even after tools and in ro
+ oms (branch grok/quota-cap-fallback\, worktree ~/apps/botf\n- [BF-75] (cla
+ ude) 2026-09-01 — COMPLETED - BotFleet top-to-bottom analysis v2: Mac ap
+ p\, iOS app\, site\, fleet-procedure integration (post-2026-08-31 audit)\n
+ - [BF-80] (grok\, sentry) 2026-09-01 — COMPLETED — DSN hygiene: no har
+ dcoded iOS fallback (branch -dsn-hygiene\, worktree ~/apps/botfleet — ds
+ n)\n- [BF-83] (grok) 2026-09-01 — COMPLETED - iOS APNs registration for 
+ killed-app wake\n- [BF-120] (grok) 2026-09-01 — COMPLETED - Mac + server
+  disk/RAM pressure: 18GB swapfiles\, optimize GB/BF-Housekeeper routines +
+  BotFleet resource triggers\n- [BF-121] 2026-09-01 - PRODUCER - COMPLETED 
+ - PR #80 BotFleet: unstable mergeablestate (failing/pending check) on clau
+ de/housekeeper-resource-triggers\n- [BF-124] (grok) 2026-09-01 — COMPLET
+ ED - Implement 2026-09-01 delta audit batches\n- [BF-138] (grok\, sentry) 
+ 2026-09-01 — COMPLETED — DSN hygiene: no hardcoded iOS fallback\n- [BF
+ -146] (app-bf) 2026-09-01 — COMPLETED — Quota/session-limit failover e
+ ven after tools and in rooms\n- [BF-149] (app-bf) 2026-09-02 — COMPLETED
+  — Live-test BotFleet engines + official quota-chip corpus (branch grok/
+ quota-chip-corpus\, worktree ~/apps/botfleet-plumbe\n- [BF-151] (claude) 2
+ 026-09-02 — COMPLETED - B1 always-on harness runs from main: repoint Lau
+ nchAgent + update script\, desktop attaches to existing harness\n- [BF-152
+ ] (claude) 2026-09-02 — COMPLETED - B8 web UI light default readability:
+  light Shiki theme for code fences\, verify Studio @theme + telemetry badg
+ e after merges\n- [BF-153] (app-bf) 2026-09-02 — COMPLETED - Live-test B
+ otFleet engines + official quota-chip corpus\n- [BF-154] (claude) 2026-09-
+ 02 — COMPLETED - B9 computer-subsystem tests red after #117/#122 (26 fai
+ lures) — make pnpm test green\n- [BF-155] (kimi\, grok\, claude\, deepse
+ ek\, ag\, gemini) 2026-09-02 — COMPLETED - Provider marks update ( star 
+ for \, cropped )\, filter unconfigured models \, and unhid\n- [BF-156] (cl
+ aude\, sentry) 2026-09-02 — COMPLETED - B6 iOS CI red on main + ios-test
+ flight.yml 30/30 failures + privacy answers after — + version bump schem
+ e (wave 2)\n- [BF-157] (claude) 2026-09-02 — COMPLETED - B0 main red aft
+ er conflict merges: typecheck/boot/tests repaired\n  … +222 more\n\nIssu
+ es opened:\n- [AFC-1009] (zcode) Session letters: every chat lettered auto
+ matically — backfill\, host-suffix titles\, BotFleet chats included\n- [
+ AFC-1010] (codex) Restore Missing Server CLI Links Automatically and Verif
+ y the Running Commit\n- [AFC-1011] (opencode) Every existing platform's fl
+ eet tools work\, and Muster keeps them that way\n- [AFC-1012] (claude\, op
+ encode) Skill packs must not appoint — when another harness loads them\n
+ - [BF-2795] (codex) Archive and Restore Conversations on iPhone and Web\n-
+  [BF-2796] (codex) Recognize Direct iPhone Server Pairings\n- [BF-2797] (c
+ odex) Read and Comment on Attached Documents Beside Chat\n- [BF-2798] (cod
+ ex) Bring Forward Desktop and Server Reliability Improvements\n- [BF-2799]
+  (codex) Make ACP Idle Renewal Verification Deterministic\n- [BF-2800] (co
+ dex) Restore Standalone Mac Attachments and Reactions\n- [BF-2801] (codex)
+  Keep Server Sends and Waits on the Right Turn\n- [BF-2802] (grok) TV-Face
+  follows live tool activity on Mac and iPhone\n- [BF-2803] (codex) Show Av
+ ailable Commands in Native Mac Chat\n- [BF-2804] (codex) Measure Isolated 
+ Server Job Limits and Neighbor Impact\n- [BF-2805] (codex) Verify Room Sto
+ p Through the Native Process Checkpoints\n- [BF-2806] (codex) Play Saved R
+ ecordings in Mac Conversations\n- [BF-2807] (codex) Browse Chat Files Acro
+ ss Bots on the Selected Mac Host\n- [BF-2808] (codex) Bind Mac Conversatio
+ n Actions to the Visible Turn and Host\n- [BF-2809] (codex) Keep Private A
+ PI Replies and Provider Requests on Their Intended Route\n- [BF-2810] (cod
+ ex) Review a Conversation for Reusable Skills on Mac\n- [BF-2811] (codex) 
+ Open Connection and Security Reliably in iPhone Preview\n- [BF-2812] (code
+ x) Use the Selected Avatar and Answer Approvals From the Lock Screen\n- [B
+ F-2813] (codex) Search Native Bot Conversations Without Switching Tasks\n-
+  [BF-2814] (codex) Repair Saved Mac Server Addresses Without Reusing Crede
+ ntials\n- [BF-2815] (codex) Edit Native Mac Bot Profiles From a Paired iPh
+ one\n- [BF-2816] (codex) Queue Messages for a Busy Bot on This Mac\n- [BF-
+ 2817] (codex) Open Stored Reply Attachments From the Exact Conversation\n-
+  [BF-2818] (grok) Mac TV-Face shows the situation still for git\, fleet\, 
+ webhook\, routine and screen\n- [BF-2819] (grok) Chat and Live Activity fa
+ ces follow the active branch\n- [C-191] (opencode) Projects hold threads f
+ rom every coding tool\n  … +5 more
 URL:https://simple-with-us.github.io/AI-Fleet-Coordinator/#2026-12-16
 CATEGORIES:fleet-daily,agent-activity
 STATUS:CONFIRMED
@@ -135,7 +159,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-15@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261215
 DTEND;VALUE=DATE:20261216
 SUMMARY:Fleet: 44 merged · 2 opened · 29 closed
@@ -247,7 +271,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-14@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261214
 DTEND;VALUE=DATE:20261215
 SUMMARY:Fleet: 159 merged · 0 opened · 232 closed
@@ -354,7 +378,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-13@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261213
 DTEND;VALUE=DATE:20261214
 SUMMARY:Fleet: 18 merged · 6 opened · 43 closed
@@ -448,7 +472,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-12@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261212
 DTEND;VALUE=DATE:20261213
 SUMMARY:Fleet: 49 merged · 13 opened · 17 closed
@@ -560,7 +584,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-11@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261211
 DTEND;VALUE=DATE:20261212
 SUMMARY:Fleet: 71 merged · 63 opened · 39 closed
@@ -704,7 +728,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-10@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261210
 DTEND;VALUE=DATE:20261211
 SUMMARY:Fleet: 29 merged · 24 opened · 16 closed
@@ -812,7 +836,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-09@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261209
 DTEND;VALUE=DATE:20261210
 SUMMARY:Fleet: 74 merged · 30 opened · 284 closed
@@ -969,7 +993,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-08@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261208
 DTEND;VALUE=DATE:20261209
 SUMMARY:Fleet: 119 merged · 32 opened · 32 closed
@@ -1128,7 +1152,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-07@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261207
 DTEND;VALUE=DATE:20261208
 SUMMARY:Fleet: 47 merged · 1 opened · 8 closed
@@ -1194,7 +1218,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-06@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261206
 DTEND;VALUE=DATE:20261207
 SUMMARY:Fleet: 4 merged · 1 opened · 0 closed
@@ -1212,11 +1236,11 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-05@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261205
 DTEND;VALUE=DATE:20261206
-SUMMARY:Fleet: 76 merged · 22 opened · 63 closed
-DESCRIPTION:76 PRs merged · 22 issues opened · 63 issues closed\n\nMerged
+SUMMARY:Fleet: 76 merged · 22 opened · 56 closed
+DESCRIPTION:76 PRs merged · 22 issues opened · 56 issues closed\n\nMerged
   PRs:\n- [AI-Fleet-Coordinator#2887] chore: record com.socratictrade.ios 0
  .1.0 in the fleet iOS manifest\n- [AI-Fleet-Coordinator#2888] (claude) OPS
  -1169: Never Draft a PR for Merge-Gate Blockers\n- [AI-Fleet-Coordinator#2
@@ -1273,80 +1297,71 @@ DESCRIPTION:76 PRs merged · 22 issues opened · 63 issues closed\n\nMerged
   ActivityRun (branch ag/elapsed-seconds-display)\n- [BF-231] (grok) 2026-0
  9-03 — COMPLETED — Hosted macos-latest ios-ship path filter like CT/De
  alDex/ST (issue #185\, branch grok/hosted-ios-ship\, worktree ~/apps/botfl
- ee\n- [BF-328] (grok\, ag) 2026-09-04 — COMPLETED — usage N/A remainin
- g means exhausted (board d8306719\, branch grok/quota-na-exhausted) (Dupli
- cate)\n- [BF-338] (grok\, ag) 2026-09-04 — COMPLETED — usage N/A remai
- ning means exhausted (branch grok/quota-na-exhausted)\n- [BF-405] (ag\, gr
- ok) 2026-09-07 — COMPLETED — Fix Vercel auto-deploy rate-limit query (
- &state=READY) across sites (branch ag/vercel-ignore-state-ready\, worktree
-  ~/apps/botfl\n- [BF-483] (app-bf\, grok) 2026-09-08 — COMPLETED — iOS
-  ST app save unknown room member + queued X no route (branch grok/ios-save
- -queue\, worktree ~/apps/botfleet — ios\n- [BF-488] (app-bf) 2026-09-08 
- — COMPLETED — iOS ST app save unknown room member + queued X no route 
- (board e8a8e5f1\, branch grok/ios-save-queue\, worktree ~/apps/b (Duplicat
- e)\n- [BF-675] (grok) 2026-09-11 — COMPLETED — Map Remote Access Test 
- Connection pill to product copy (branch grok/remote-access-test-copy\, wor
- ktree ~/apps/botfleet-designe\n- [BF-676] (grok) 2026-09-11 — COMPLETED 
- — Map Remote Access Test Connection pill to product copy (board f3c03a10
- \, branch grok/remote-access-test-copy\, worktree ~/apps (Duplicate)\n- [B
- F-786] (claude) 2026-09-12 — COMPLETED — Desktop boot error page names
-  an unresponsive harness\, drops the OpenMausBot mouse\, and bounds routin
- e prompt snapshots (is\n- [BF-797] (app-bf) 2026-09-12 — COMPLETED — i
- OS roster keeps Bot Chats separate from user rooms (board bf86a7bf\, branc
- h grok/ios-bot-chats\, worktree ~/apps/botfle\n- [BF-802] (app-bf) 2026-09
- -12 — COMPLETED — iOS roster keeps Bot Chats separate from user rooms 
- (branch grok/ios-bot-chats\, worktree ~/apps/botfleet-designer-ios (Duplic
- ate)\n- [BF-805] (codex) 2026-09-12 — COMPLETED — Removed stale tracke
- d root artifacts (#320\; \; branch codex/root-artifact-cleanup-20260912\, 
- worktree ~/apps/botfleet — ro\n- [BF-812] (codex) 2026-09-12 — COMPLET
- ED — Removed stale tracked root artifacts (#320\; board e24dac98\; branc
- h codex/root-artifact-cleanup-20260912\, worktree ~/apps/bot (Duplicate)\n
- - [BF-905] (claude) 2026-09-13 — COMPLETED — Text-only boot error page
-  with a Try Again relaunch link (board f95739cb\; follow-up to #359 / #360
- \; branch claude/boot-page (Duplicate)\n- [BF-909] (claude) 2026-09-13 —
-  COMPLETED — Text-only boot error page with a Try Again relaunch link (\
- ; follow-up to #359 / #360\; branch claude/boot-page-text-retry\, w\n- [BF
- -936] (claude) 2026-09-13 — COMPLETED — Bound the per-thread transcrip
- t logs with a rotating byte cap (branch claude/transcript-retention\, work
- tree ~/apps/botfleet\n- [BF-996] (ag\, grok) 2026-09-02 — COMPLETED — 
- Fix Vercel deploy errors and enable custom rate limiting (branch ag/vercel
- -git-ignore\, worktree ~/apps/botfleet — vercel-fix)\n- [BF-1807] (codex
- ) 2026-10-03 — COMPLETED — Bind App tasks to repository/workspace cont
- ext (board a board item\, issue #816) (Duplicate)\n- [BF-2748] (codex) iPh
- one Composer Freezes On The First Keystroke\n- [BF-2749] (codex) Recover T
- he Native Parity Sweep Fixes\n- [BF-2750] (codex) Wait For Linux Harness R
- eadiness Before Reporting A Successful Install\n- [BF-2751] (codex) Serve 
- New Native Mac Releases Through Sparkle\n- [BF-2752] (codex) Use Build-Run
-  Timestamps For BotFleet Apple Releases\n- [BF-2753] (codex) Clarify Deskt
- op Host Switching And Phone Pairing\n- [BF-2754] (codex) Reduce Native Tra
- nscript Grouping Work\n- [BF-2755] (codex) Open The Exact Mac Conversation
-  From Notifications\n  … +33 more\n\nIssues opened:\n- [AFC-957] (claude
- ) Mac code-main-keeper: a stray agent skill file stalled three Code checko
- uts for days\, and its sweeps now time out\n- [AFC-958] (codex) Reconcile 
- Concurrent iOS Version Manifest Publishes\n- [AFC-959] (codex) Isolate Lin
- ear Quota Concurrency Fixture From OAuth Minting\n- [BF-2753] (codex) Clar
- ify Desktop Host Switching And Phone Pairing\n- [BF-2754] (codex) Reduce N
- ative Transcript Grouping Work\n- [BF-2755] (codex) Open The Exact Mac Con
- versation From Notifications\n- [BF-2756] (codex) Reveal The Exact Approva
- l Or Question From An iPhone Notification\n- [BF-2757] (codex) Edit an Unt
- ested Desktop Server URL\n- [BF-2758] (codex) Repair BotFleet’s TestFlig
- ht Update Manifest\n- [BF-2759] (codex) Restore Conversation Search On iPh
- ones Paired To The Native Mac\n- [BF-2760] (codex) Correct Desktop Platfor
- m And Update Guidance After The Native Release\n- [BF-2761] (codex) Show T
- he Selected Chat Host In The Mac Toolbar\n- [BF-2762] (codex) Show What Th
- e First Model Output Timing Measures\n- [BF-2763] (codex) Keep Historical 
- Room Reply Model Labels Accurate\n- [BF-2764] (codex) Restore Native Room 
- Launches After Per-Speaker Isolation\n- [BF-2765] (codex) Reconcile Accept
- ed Companion Sends After A Lost Reply\n- [BF-2766] (codex) Open Exact iPho
- ne Transcript Links Without Switching The Active Bot Conversation\n- [HH-2
- 68] (claude) Lane Retirement and Dependency Cleanup Refuse Every Doctor Re
- port Since the 3-Day Default Shipped\n- [HH-269] (claude) Python Suites Fa
- il Under the Mac's System Python 3.9\, and One Process-Group Test Is Timin
- g-Flaky\n- [HH-270] (claude) The Mac App Still Treats 7 Days as the Merged
- -Worktree Retention Default\n- [HH-271] (claude) Settings Push Writes Stal
- e and Default Values Over the Owner's Newer Infisical Settings\n- [HH-272]
-  (claude) Settings Window Edits of the Refresh Interval and Alert Threshol
- ds Never Reach Infisical and Revert at the Next Refresh
+ ee\n- [BF-338] (grok\, ag) 2026-09-04 — COMPLETED — usage N/A remainin
+ g means exhausted (branch grok/quota-na-exhausted)\n- [BF-405] (ag\, grok)
+  2026-09-07 — COMPLETED — Fix Vercel auto-deploy rate-limit query (&st
+ ate=READY) across sites (branch ag/vercel-ignore-state-ready\, worktree ~/
+ apps/botfl\n- [BF-483] (app-bf\, grok) 2026-09-08 — COMPLETED — iOS ST
+  app save unknown room member + queued X no route (branch grok/ios-save-qu
+ eue\, worktree ~/apps/botfleet — ios\n- [BF-675] (grok) 2026-09-11 — C
+ OMPLETED — Map Remote Access Test Connection pill to product copy (branc
+ h grok/remote-access-test-copy\, worktree ~/apps/botfleet-designe\n- [BF-7
+ 86] (claude) 2026-09-12 — COMPLETED — Desktop boot error page names an
+  unresponsive harness\, drops the OpenMausBot mouse\, and bounds routine p
+ rompt snapshots (is\n- [BF-797] (app-bf) 2026-09-12 — COMPLETED — iOS 
+ roster keeps Bot Chats separate from user rooms (board bf86a7bf\, branch g
+ rok/ios-bot-chats\, worktree ~/apps/botfle\n- [BF-805] (codex) 2026-09-12 
+ — COMPLETED — Removed stale tracked root artifacts (#320\; \; branch c
+ odex/root-artifact-cleanup-20260912\, worktree ~/apps/botfleet — ro\n- [
+ BF-909] (claude) 2026-09-13 — COMPLETED — Text-only boot error page wi
+ th a Try Again relaunch link (\; follow-up to #359 / #360\; branch claude/
+ boot-page-text-retry\, w\n- [BF-936] (claude) 2026-09-13 — COMPLETED —
+  Bound the per-thread transcript logs with a rotating byte cap (branch cla
+ ude/transcript-retention\, worktree ~/apps/botfleet\n- [BF-996] (ag\, grok
+ ) 2026-09-02 — COMPLETED — Fix Vercel deploy errors and enable custom 
+ rate limiting (branch ag/vercel-git-ignore\, worktree ~/apps/botfleet — 
+ vercel-fix)\n- [BF-2748] (codex) iPhone Composer Freezes On The First Keys
+ troke\n- [BF-2749] (codex) Recover The Native Parity Sweep Fixes\n- [BF-27
+ 50] (codex) Wait For Linux Harness Readiness Before Reporting A Successful
+  Install\n- [BF-2751] (codex) Serve New Native Mac Releases Through Sparkl
+ e\n- [BF-2752] (codex) Use Build-Run Timestamps For BotFleet Apple Release
+ s\n- [BF-2753] (codex) Clarify Desktop Host Switching And Phone Pairing\n-
+  [BF-2754] (codex) Reduce Native Transcript Grouping Work\n- [BF-2755] (co
+ dex) Open The Exact Mac Conversation From Notifications\n- [BF-2756] (code
+ x) Reveal The Exact Approval Or Question From An iPhone Notification\n- [B
+ F-2757] (codex) Edit an Untested Desktop Server URL\n- [BF-2758] (codex) R
+ epair BotFleet’s TestFlight Update Manifest\n- [BF-2759] (codex) Restore
+  Conversation Search On iPhones Paired To The Native Mac\n- [BF-2760] (cod
+ ex) Correct Desktop Platform And Update Guidance After The Native Release\
+ n- [BF-2761] (codex) Show The Selected Chat Host In The Mac Toolbar\n- [BF
+ -2762] (codex) Show What The First Model Output Timing Measures\n  … +26
+  more\n\nIssues opened:\n- [AFC-957] (claude) Mac code-main-keeper: a stra
+ y agent skill file stalled three Code checkouts for days\, and its sweeps 
+ now time out\n- [AFC-958] (codex) Reconcile Concurrent iOS Version Manifes
+ t Publishes\n- [AFC-959] (codex) Isolate Linear Quota Concurrency Fixture 
+ From OAuth Minting\n- [BF-2753] (codex) Clarify Desktop Host Switching And
+  Phone Pairing\n- [BF-2754] (codex) Reduce Native Transcript Grouping Work
+ \n- [BF-2755] (codex) Open The Exact Mac Conversation From Notifications\n
+ - [BF-2756] (codex) Reveal The Exact Approval Or Question From An iPhone N
+ otification\n- [BF-2757] (codex) Edit an Untested Desktop Server URL\n- [B
+ F-2758] (codex) Repair BotFleet’s TestFlight Update Manifest\n- [BF-2759
+ ] (codex) Restore Conversation Search On iPhones Paired To The Native Mac\
+ n- [BF-2760] (codex) Correct Desktop Platform And Update Guidance After Th
+ e Native Release\n- [BF-2761] (codex) Show The Selected Chat Host In The M
+ ac Toolbar\n- [BF-2762] (codex) Show What The First Model Output Timing Me
+ asures\n- [BF-2763] (codex) Keep Historical Room Reply Model Labels Accura
+ te\n- [BF-2764] (codex) Restore Native Room Launches After Per-Speaker Iso
+ lation\n- [BF-2765] (codex) Reconcile Accepted Companion Sends After A Los
+ t Reply\n- [BF-2766] (codex) Open Exact iPhone Transcript Links Without Sw
+ itching The Active Bot Conversation\n- [HH-268] (claude) Lane Retirement a
+ nd Dependency Cleanup Refuse Every Doctor Report Since the 3-Day Default S
+ hipped\n- [HH-269] (claude) Python Suites Fail Under the Mac's System Pyth
+ on 3.9\, and One Process-Group Test Is Timing-Flaky\n- [HH-270] (claude) T
+ he Mac App Still Treats 7 Days as the Merged-Worktree Retention Default\n-
+  [HH-271] (claude) Settings Push Writes Stale and Default Values Over the 
+ Owner's Newer Infisical Settings\n- [HH-272] (claude) Settings Window Edit
+ s of the Refresh Interval and Alert Thresholds Never Reach Infisical and R
+ evert at the Next Refresh
 URL:https://simple-with-us.github.io/AI-Fleet-Coordinator/#2026-12-05
 CATEGORIES:fleet-daily,agent-activity
 STATUS:CONFIRMED
@@ -1354,7 +1369,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-04@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261204
 DTEND;VALUE=DATE:20261205
 SUMMARY:Fleet: 65 merged · 30 opened · 21 closed
@@ -1477,7 +1492,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-03@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261203
 DTEND;VALUE=DATE:20261204
 SUMMARY:Fleet: 78 merged · 18 opened · 18 closed
@@ -1603,11 +1618,11 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-02@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261202
 DTEND;VALUE=DATE:20261203
-SUMMARY:Fleet: 108 merged · 50 opened · 357 closed
-DESCRIPTION:108 PRs merged · 50 issues opened · 357 issues closed\n\nMerg
+SUMMARY:Fleet: 108 merged · 50 opened · 347 closed
+DESCRIPTION:108 PRs merged · 50 issues opened · 347 issues closed\n\nMerg
  ed PRs:\n- [AI-Fleet-Coordinator#2642] (muse) Glyph follow-up: ninth reade
  r spot\, rule parts\, mirror-proof test\n- [AI-Fleet-Coordinator#2704] Upd
  ate non-major dependencies\n- [AI-Fleet-Coordinator#2712] (zcode) Muster i
@@ -1710,54 +1725,53 @@ DESCRIPTION:108 PRs merged · 50 issues opened · 357 issues closed\n\nMerg
  (board a2a3a586\, branch claude/config-lock\, work\n- [BF-479] (claude\, m
  inimax) 2026-09-08 — COMPLETED (PR #255 merged) — PR1: HTTP-lane fixtu
  res + — stream hardening (board aad7d970\, branch -01-fixtures-harden\n-
-  [BF-480] (grok) 2026-09-08 — COMPLETED — Settings Models layout: larg
- er dialog\, wrap pills\, iOS stacked fallbacks (branch grok/settings-model
- s-layout\, worktree ~/apps (Duplicate)\n- [BF-482] (claude) 2026-09-08 —
-  COMPLETED — Allowlist wins over the auto fallback\; apply-defaults goes
-  through the per-bot guard (board 315b1fd7 ff8dd550\, branch claud (Duplic
- ate)\n- [BF-484] (grok) 2026-09-08 — TIP FIX — PR #238 Message.steered
-  for ChatView mid-turn chip (branch compiler/ios-composer\, worktree ~/app
- s/botfleet-compiler-composer)\n- [BF-485] (claude\, minimax) 2026-09-08 
- — COMPLETED (PR #255 merged) — PR1: HTTP-lane fixtures + — stream ha
- rdening (branch -01-fixtures-hardening\, worktree ~\n- [BF-487] (claude) 2
- 026-09-08 — IN PR #251 — settings-rev2 C repairs: throttle persists\, 
- fingerprint compared\, webhook URL clears (board 2a77066b\, branch claude/
- settin\n  … +327 more\n\nIssues opened:\n- [AFC-939] (claude) Notes-to-R
- ecall Sync Re-Embeds Whole Notes\; Nightly Mirror Agent Breaks on Homebrew
-  Python Upgrades\n- [AFC-940] (claude) Notes Recall Outbox Retries Deleted
- \, Secret-Flagged and Undated Notes Forever\n- [AFC-941] (codex) Audit and
-  Improve Muster’s Mac Workflows\n- [AFC-942] (claude) Notes Recall Outbo
- x: Duplicate Notes and Endless Retries\n- [AFC-943] (claude) Renovate lock
-  file maintenance can undo a merged security bump inside the release-age w
- indow (fleet preset)\n- [BF-2741] (grok) Show Thread Facts And Session Sta
- ts In Native Chat\n- [BF-2742] board cleanup: close merged work\, flag sta
- le claims\n- [BF-2743] Native Mac app crashes with a TCC privacy violation
-  (BOTFLEET-87)\n- [BF-2744] (sentry) Mac builds never upload dSYMs\, so ev
- ery native Mac crash in — is unsymbolicated\n- [BF-2745] (codex) Route S
- erver Jobs To The Native Mac Worker\n- [BF-2746] (codex) Restore iPhone Ch
- at With The Native Mac Host\n- [CT-2521] (grok-bot) ogeText: keep a 278-T 
- row whose AMOUNT cell is blank\n- [CT-2522] (codex) Improve the iPhone Tra
- de Feed and Client API Performance\n- [HH-250] (claude) Large Files Cleane
- r Must Not Trash iCloud Documents\; Badge Spacing in Cleaner Header\n- [HH
- -251] (claude) iCloud Cleaner Beside the Standard / Extreme Picker\n- [HH-
- 252] (claude) Dashboard Polish: One Action Button\, Mac and Server Alike\,
-  Working Chart Style\, Server CPU Scale\n- [HH-253] (codex) Remove Capped 
- Activity Counts From Mac Overview and Menu Bar\n- [HH-254] (codex) Fix Hog
-  Hunter Connection and Reporting Reliability\n- [HH-255] (codex) Use Autho
- ritative CPU and Memory Rankings on iPhone\n- [HH-256] (codex) Flag Mac Ru
- naway CPU from the Full Live Sample\n- [HH-257] (codex) Add Dedicated Serv
- er Disk Cleaning to Mac and iPhone\n- [ST-4706] (claude) App-wide sweep: n
- othing is ever silently ignored\n- [ST-4707] (claude) Owner review: record
-  revalidation LLM failures with run id and finish run receipts\n- [ST-4708
- ] (claude) iOS parity for the ST-4692 model receipts and settings notices\
- n- [ST-4709] (claude) Grade executed exits and expired\, withdrawn or neve
- r-placed ideas in the decision ledger\n- [ST-4710] (claude) Use canonical 
- model ids in per-model performance\n- [ST-4711] (claude) Finish the LLM mo
- del records audit recommendations ST-4692 did not complete\n- [ST-4712] (c
- laude) Owner action: set OPS_READ_TOKEN in Infisical for read-only ops acc
- ess\n- [ST-4713] (claude) Record lastStep on crashed strategy runs\n- [ST-
- 4714] (claude) Show Red critic failure counts on the Results page\n  … +
- 20 more
+  [BF-484] (grok) 2026-09-08 — TIP FIX — PR #238 Message.steered for Ch
+ atView mid-turn chip (branch compiler/ios-composer\, worktree ~/apps/botfl
+ eet-compiler-composer)\n- [BF-485] (claude\, minimax) 2026-09-08 — COMPL
+ ETED (PR #255 merged) — PR1: HTTP-lane fixtures + — stream hardening (
+ branch -01-fixtures-hardening\, worktree ~\n- [BF-487] (claude) 2026-09-08
+  — IN PR #251 — settings-rev2 C repairs: throttle persists\, fingerpri
+ nt compared\, webhook URL clears (board 2a77066b\, branch claude/settin\n-
+  [BF-493] (claude\, deepseek) 2026-09-08 — IN PR #252 — settings-rev2 
+ B repairs: — key env round-trip\, balance chip hides on error\, bounded 
+ balance fetch (board 01f4994a\n- [BF-495] (claude\, minimax) 2026-09-08 
+ — COMPLETED (PR #254 merged) — PR 2/11: driver-owned tool loop\, — e
+ mits exactly one terminal event per user turn (board 838bf3c5\n  … +317 
+ more\n\nIssues opened:\n- [AFC-939] (claude) Notes-to-Recall Sync Re-Embed
+ s Whole Notes\; Nightly Mirror Agent Breaks on Homebrew Python Upgrades\n-
+  [AFC-940] (claude) Notes Recall Outbox Retries Deleted\, Secret-Flagged a
+ nd Undated Notes Forever\n- [AFC-941] (codex) Audit and Improve Muster’s
+  Mac Workflows\n- [AFC-942] (claude) Notes Recall Outbox: Duplicate Notes 
+ and Endless Retries\n- [AFC-943] (claude) Renovate lock file maintenance c
+ an undo a merged security bump inside the release-age window (fleet preset
+ )\n- [BF-2741] (grok) Show Thread Facts And Session Stats In Native Chat\n
+ - [BF-2742] board cleanup: close merged work\, flag stale claims\n- [BF-27
+ 43] Native Mac app crashes with a TCC privacy violation (BOTFLEET-87)\n- [
+ BF-2744] (sentry) Mac builds never upload dSYMs\, so every native Mac cras
+ h in — is unsymbolicated\n- [BF-2745] (codex) Route Server Jobs To The N
+ ative Mac Worker\n- [BF-2746] (codex) Restore iPhone Chat With The Native 
+ Mac Host\n- [CT-2521] (grok-bot) ogeText: keep a 278-T row whose AMOUNT ce
+ ll is blank\n- [CT-2522] (codex) Improve the iPhone Trade Feed and Client 
+ API Performance\n- [HH-250] (claude) Large Files Cleaner Must Not Trash iC
+ loud Documents\; Badge Spacing in Cleaner Header\n- [HH-251] (claude) iClo
+ ud Cleaner Beside the Standard / Extreme Picker\n- [HH-252] (claude) Dashb
+ oard Polish: One Action Button\, Mac and Server Alike\, Working Chart Styl
+ e\, Server CPU Scale\n- [HH-253] (codex) Remove Capped Activity Counts Fro
+ m Mac Overview and Menu Bar\n- [HH-254] (codex) Fix Hog Hunter Connection 
+ and Reporting Reliability\n- [HH-255] (codex) Use Authoritative CPU and Me
+ mory Rankings on iPhone\n- [HH-256] (codex) Flag Mac Runaway CPU from the 
+ Full Live Sample\n- [HH-257] (codex) Add Dedicated Server Disk Cleaning to
+  Mac and iPhone\n- [ST-4706] (claude) App-wide sweep: nothing is ever sile
+ ntly ignored\n- [ST-4707] (claude) Owner review: record revalidation LLM f
+ ailures with run id and finish run receipts\n- [ST-4708] (claude) iOS pari
+ ty for the ST-4692 model receipts and settings notices\n- [ST-4709] (claud
+ e) Grade executed exits and expired\, withdrawn or never-placed ideas in t
+ he decision ledger\n- [ST-4710] (claude) Use canonical model ids in per-mo
+ del performance\n- [ST-4711] (claude) Finish the LLM model records audit r
+ ecommendations ST-4692 did not complete\n- [ST-4712] (claude) Owner action
+ : set OPS_READ_TOKEN in Infisical for read-only ops access\n- [ST-4713] (c
+ laude) Record lastStep on crashed strategy runs\n- [ST-4714] (claude) Show
+  Red critic failure counts on the Results page\n  … +20 more
 URL:https://simple-with-us.github.io/AI-Fleet-Coordinator/#2026-12-02
 CATEGORIES:fleet-daily,agent-activity
 STATUS:CONFIRMED
@@ -1765,7 +1779,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-01@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261201
 DTEND;VALUE=DATE:20261202
 SUMMARY:Fleet: 79 merged · 21 opened · 17 closed
@@ -1877,7 +1891,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-30@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261130
 DTEND;VALUE=DATE:20261201
 SUMMARY:Fleet: 61 merged · 19 opened · 17 closed
@@ -2003,7 +2017,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-29@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261129
 DTEND;VALUE=DATE:20261130
 SUMMARY:Fleet: 67 merged · 17 opened · 11 closed
@@ -2120,7 +2134,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-28@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261128
 DTEND;VALUE=DATE:20261129
 SUMMARY:Fleet: 47 merged · 6 opened · 6 closed
@@ -2204,7 +2218,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-27@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261127
 DTEND;VALUE=DATE:20261128
 SUMMARY:Fleet: 96 merged · 22 opened · 24 closed
@@ -2339,7 +2353,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-26@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261126
 DTEND;VALUE=DATE:20261127
 SUMMARY:Fleet: 54 merged · 12 opened · 16 closed
@@ -2439,7 +2453,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-25@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261125
 DTEND;VALUE=DATE:20261126
 SUMMARY:Fleet: 135 merged · 32 opened · 364 closed
@@ -2602,7 +2616,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-24@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261124
 DTEND;VALUE=DATE:20261125
 SUMMARY:Fleet: 82 merged · 31 opened · 36 closed
@@ -2768,7 +2782,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-23@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261123
 DTEND;VALUE=DATE:20261124
 SUMMARY:Fleet: 89 merged · 28 opened · 31 closed
@@ -2929,7 +2943,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-22@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261122
 DTEND;VALUE=DATE:20261123
 SUMMARY:Fleet: 72 merged · 36 opened · 25 closed
@@ -3070,7 +3084,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-21@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261121
 DTEND;VALUE=DATE:20261122
 SUMMARY:Fleet: 114 merged · 32 opened · 29 closed
@@ -3204,7 +3218,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-20@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261120
 DTEND;VALUE=DATE:20261121
 SUMMARY:Fleet: 59 merged · 7 opened · 7 closed
@@ -3286,7 +3300,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-19@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261119
 DTEND;VALUE=DATE:20261120
 SUMMARY:Fleet: 58 merged · 4 opened · 15 closed
@@ -3381,7 +3395,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-18@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261118
 DTEND;VALUE=DATE:20261119
 SUMMARY:Fleet: 83 merged · 25 opened · 14 closed
@@ -3508,7 +3522,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-17@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261117
 DTEND;VALUE=DATE:20261118
 SUMMARY:Fleet: 26 merged · 15 opened · 16 closed
@@ -3595,7 +3609,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-16@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261116
 DTEND;VALUE=DATE:20261117
 SUMMARY:Fleet: 46 merged · 6 opened · 6 closed
@@ -3671,7 +3685,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-15@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261115
 DTEND;VALUE=DATE:20261116
 SUMMARY:Fleet: 69 merged · 21 opened · 66 closed
@@ -3817,7 +3831,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-14@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261114
 DTEND;VALUE=DATE:20261115
 SUMMARY:Fleet: 42 merged · 4 opened · 2 closed
@@ -3885,7 +3899,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-13@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261113
 DTEND;VALUE=DATE:20261114
 SUMMARY:Fleet: 59 merged · 12 opened · 20 closed
@@ -3982,7 +3996,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-12@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261112
 DTEND;VALUE=DATE:20261113
 SUMMARY:Fleet: 169 merged · 25 opened · 125 closed
@@ -4122,7 +4136,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-11@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261111
 DTEND;VALUE=DATE:20261112
 SUMMARY:Fleet: 203 merged · 204 opened · 126 closed
@@ -4270,7 +4284,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-10@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261110
 DTEND;VALUE=DATE:20261111
 SUMMARY:Fleet: 117 merged · 36 opened · 24 closed
@@ -4417,7 +4431,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-09@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261109
 DTEND;VALUE=DATE:20261110
 SUMMARY:Fleet: 100 merged · 35 opened · 26 closed
@@ -4569,7 +4583,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-08@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261108
 DTEND;VALUE=DATE:20261109
 SUMMARY:Fleet: 97 merged · 8 opened · 6 closed
@@ -4662,7 +4676,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-07@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261107
 DTEND;VALUE=DATE:20261108
 SUMMARY:Fleet: 125 merged · 28 opened · 32 closed
@@ -4813,7 +4827,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-06@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261106
 DTEND;VALUE=DATE:20261107
 SUMMARY:Fleet: 92 merged · 10 opened · 11 closed
@@ -4904,7 +4918,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-05@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261105
 DTEND;VALUE=DATE:20261106
 SUMMARY:Fleet: 78 merged · 35 opened · 11 closed
@@ -5033,7 +5047,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-04@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261104
 DTEND;VALUE=DATE:20261105
 SUMMARY:Fleet: 65 merged · 31 opened · 19 closed
@@ -5156,7 +5170,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-03@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261103
 DTEND;VALUE=DATE:20261104
 SUMMARY:Fleet: 152 merged · 72 opened · 45 closed
@@ -5295,7 +5309,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-02@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261102
 DTEND;VALUE=DATE:20261103
 SUMMARY:Fleet: 107 merged · 13 opened · 27 closed
@@ -5416,7 +5430,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-01@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261101
 DTEND;VALUE=DATE:20261102
 SUMMARY:Fleet: 78 merged · 9 opened · 8 closed
@@ -5500,7 +5514,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-31@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261031
 DTEND;VALUE=DATE:20261101
 SUMMARY:Fleet: 49 merged · 11 opened · 12 closed
@@ -5585,7 +5599,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-30@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261030
 DTEND;VALUE=DATE:20261031
 SUMMARY:Fleet: 106 merged · 32 opened · 23 closed
@@ -5712,7 +5726,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-29@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261029
 DTEND;VALUE=DATE:20261030
 SUMMARY:Fleet: 172 merged · 27 opened · 24 closed
@@ -5854,7 +5868,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-28@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261028
 DTEND;VALUE=DATE:20261029
 SUMMARY:Fleet: 101 merged · 2 opened · 6 closed
@@ -5931,7 +5945,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-27@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261027
 DTEND;VALUE=DATE:20261028
 SUMMARY:Fleet: 93 merged · 7 opened · 12 closed
@@ -6022,7 +6036,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-26@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261026
 DTEND;VALUE=DATE:20261027
 SUMMARY:Fleet: 102 merged · 51 opened · 45 closed
@@ -6173,7 +6187,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-25@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261025
 DTEND;VALUE=DATE:20261026
 SUMMARY:Fleet: 67 merged · 53 opened · 51 closed
@@ -6333,7 +6347,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-24@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261024
 DTEND;VALUE=DATE:20261025
 SUMMARY:Fleet: 102 merged · 42 opened · 31 closed
@@ -6496,7 +6510,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-23@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261023
 DTEND;VALUE=DATE:20261024
 SUMMARY:Fleet: 82 merged · 39 opened · 49 closed
@@ -6662,7 +6676,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-22@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261022
 DTEND;VALUE=DATE:20261023
 SUMMARY:Fleet: 70 merged · 36 opened · 13 closed
@@ -6790,7 +6804,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-21@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261021
 DTEND;VALUE=DATE:20261022
 SUMMARY:Fleet: 223 merged · 64 opened · 71 closed
@@ -6938,7 +6952,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-20@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261020
 DTEND;VALUE=DATE:20261021
 SUMMARY:Fleet: 149 merged · 61 opened · 46 closed
@@ -7079,7 +7093,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-19@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261019
 DTEND;VALUE=DATE:20261020
 SUMMARY:Fleet: 168 merged · 122 opened · 40 closed
@@ -7224,11 +7238,11 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-18@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261018
 DTEND;VALUE=DATE:20261019
-SUMMARY:Fleet: 153 merged · 91 opened · 726 closed
-DESCRIPTION:153 PRs merged · 91 issues opened · 726 issues closed\n\nMerg
+SUMMARY:Fleet: 153 merged · 91 opened · 705 closed
+DESCRIPTION:153 PRs merged · 91 issues opened · 705 issues closed\n\nMerg
  ed PRs:\n- [AI-Fleet-Coordinator#632] Fix PR Autofix: add — verbose requ
  ired by — print + stream-json\n- [AI-Fleet-Coordinator#633] feat(ci): fl
  eet auto-merge reusable workflow + docs\n- [AI-Fleet-Coordinator#634] agen
@@ -7290,113 +7304,102 @@ DESCRIPTION:153 PRs merged · 91 issues opened · 726 issues closed\n\nMerg
  tofix reusable workflows from CTS to AFC\n- [AFC-350] (app-bf) all autofix
   families dead — action pinned to a nonexistent commit (regression from 
  AFC-349 / PR #647)\n- [AFC-358] (claude) [AFC\, ] — mentions reach open 
- sessions (fail-soft config\, rewake\, seat-inbox headlines)\n- [BF-80] (gr
- ok\, sentry) 2026-09-01 — COMPLETED — DSN hygiene: no hardcoded iOS fa
- llback (branch -dsn-hygiene\, worktree ~/apps/botfleet — dsn) (Duplicate
- )\n- [BF-779] (claude\, minimax) 2026-09-12 — COMPLETED (PR #362 merged)
-  — PR 5/11: prompts derived from the catalog\, memory and skills prompts
-  suppressed where they cannot act (Duplicate)\n- [BF-799] (claude\, minima
- x) 2026-09-12 — COMPLETED (PR #366 merged) — PR 7/11: the six missing 
- agents tools on both lanes\, per-turn create cap in the host closure\, sha
- red sc (Duplicate)\n- [BF-903] (ag) 2026-09-13 — IN PR #354 — Action c
- hips draft population\, bot profile sheet cancellation guard & model cache
- \, turn replay byte cap\, honest tool-support c (Duplicate)\n- [BF-992] (m
- inimax) 2026-09-15 — PLANNED — PR 11: generalize the chat-completions 
- base\, add image + effort + price parity\, per-tool timeouts (Duplicate)\n
- - [BF-1004] (claude) 2026-09-16 — PLANNED - Live ~/apps/botfleet-server 
- checkout 37 commits behind origin/main — missing turn-context byte cap a
- nd other fixes (Duplicate)\n- [BF-1006] (claude\, sentry) 2026-09-16 — f
- leet +Seer+board sweep\, follow-up pass on PR #445 (branch -p1-sweep-20260
- 916\, worktree ~/apps/botfleet — sweep) (Duplicate)\n- [BF-1009] (claude
- \, sentry) 2026-09-16 — COMPLETED (PR #445 opened\, auto-merge armed) 
- — Fleet +Seer+board P0/P1 sweep: Box pool occupancy guard\; closed the a
- lready-fixed (Duplicate)\n- [BF-1078] (claude) 2026-09-18 — PR #475 MERG
- ED (cd17a84d)\, FOLLOW-UP IN PR #478 — Computer-capability parity: the v
- erdict\, one derivation\, and the display drift behind (Duplicate)\n- [BF-
- 1101] (minimax) 2026-09-19 — IN PR #490 - BotFleet #392 ios-ship: script
- s/ios-fleet/publish-ios-versions.sh + offline test (branch minimax/360-err
- or-page-retry\, worktre (Duplicate)\n- [BF-1142] (minimax) 2026-09-21 — 
- INPROGRESS - [BF] Computer Use settings: per-provider enable/disable + imp
- act-confirm + matrix view (Duplicate)\n- [BF-1169] (ag\, deepseek\, minima
- x) 2026-09-21 — COMPLETED (Harness PR #9 merged b824d66\, BotFleet PR #5
- 18 merged 2b6b907b) — Fix — model option serialization (provider ) (Du
- plicate)\n- [BF-1172] (ag) 2026-09-21 — COMPLETED (PR #514 merged 3e9f65
- d0) — iOS companion: 'Open BotFleet on Mac' action\; stop bot cancel/sno
- oze loop & pause/resume across updat (Duplicate)\n- [BF-1174] (ag\, deepse
- ek\, minimax) 2026-09-21 — COMPLETED (Harness PR #9 merged b824d66\, Bot
- Fleet PR #518 merged 2b6b907b) — Fix — model option serialization (pro
- vider ) (Duplicate)\n- [BF-1206] (sentry\, ag) 2026-09-23 — COMPLETED (P
- R #532 merged bc8eebe3) — Webhook & trigger efficiency revamp: domain sl
- immers \, deduplicated batch folding (Duplicate)\n- [BF-1209] (minimax\, g
- rok) 2026-09-23 — COMPLETED (merged in #528 a7d6a4f4) — [BotFleet] usa
- ge engines revamp: capability matrix\, usage expand\, API-vs-sub projectio
- n\, — quo (Duplicate)\n- [BF-1229] (ag) 2026-09-24 — COMPLETED (PR #58
- 6 merged 4d6d2371\, deployed) — Fix underlying BotFleet routine failures
- : VPS SSH timeouts & non-cloud degradation\, unatten (Duplicate)\n- [BF-12
- 47] (ag) 2026-09-24 — COMPLETED (PR #536 merged 501accc9\, PR #537 merge
- d ad758edf\, deployed) — Effort-level gating per model\, fast engine dis
- covery cache\, dynami (Duplicate)\n- [BF-1290] (codex) 2026-09-24 — PLAN
- NED - Classify and reduce BotFleet telemetry delivery retry failures (Dupl
- icate)\n- [BF-1333] (codex) 2026-09-24 — PLANNED - Reconcile live — OA
- uth models with static fallback and rank legacy options (Duplicate)\n- [BF
- -1390] (claude\, sentry) 2026-09-25 — PLANNED - BotFleet — deploy.yml:
-  'Attach — production deploy' step intermittently fails with 'Release no
- t found' (Duplicate)\n- [BF-1398] (ag) 2026-09-25 — COMPLETED (PR #653 m
- erged e35ce710) — Usage settings overhaul: separate per-model lines/tota
- ls for expanded bots\, user-configurable engine (Duplicate)\n- [BF-1401] (
- claude\, sentry) 2026-09-25 — IN PROGRESS — Engine hardening program (
- fleet mode): capability gate + wisdom registry\, idle-stall watchdogs\, 
- — SDK load and stops (Duplicate)\n- [BF-1441] (ag) 2026-09-26 — COMPLE
- TED (PR #655 merged eaeba21c\, PR #661 merged 4801bbaf) — Usage settings
-  designer review follow-ups: model display names\, preset defau (Duplicate
- )\n- [BF-1463] (minimax) 2026-09-27 — IN PR (PR #691\, auto-merge armed)
-  — [BF] Redesign the Engines settings capability matrix: whole table vis
- ible\, readable cell (Duplicate)\n  … +696 more\n\nIssues opened:\n- [AF
- C-345] (instinct) Mac gh API authentication returns HTTP 401\n- [AFC-346] 
- (instinct) wide auto-merge reusable workflow (replaces per-repo copies)\n-
-  [AFC-347] (claude) Hosted Agent-Sync: WISE refused (stale key name)\, cle
- arer status\, collapsible admin page\, Infisical-only installer\n- [AFC-34
- 8] (claude) board CLI: Linear credentials from Infisical\, and one shared 
- token per seat (LINEAR_<SEAT>_CACHE_TOKEN)\n- [AFC-349] (ag) Migrate share
- d autofix reusable workflows from CTS to AFC\n- [AFC-350] (app-bf) all aut
- ofix families dead — action pinned to a nonexistent commit (regression f
- rom AFC-349 / PR #647)\n- [AFC-351] (minimax) #alerts unreadable: Datadog 
- floods one pinned topic\, and the bot type cannot edit in place\n- [AFC-35
- 2] (minimax) autofix / autofix red fleet-wide: pinned reusable workflow SH
- A does not exist\n- [AFC-353] (claude\, minimax\, codex) Lane guard is not
-  wired for every seat ( has none\; installer covers only — and )\n- [AFC
- -354] (claude) admin app: standalone app to control and monitor every seat
- 's tooling config\n- [AFC-355] (claude) [OPS\, ] Rotate two plain-text tok
- ens in a local helper script\, then delete it\n- [AFC-356] (minimax) build
-  numbering: 1.0.commit_count across all native apps\n- [AFC-357] (claude) 
- Replace legacy jaywedgeworth22/<repo> slugs and URLs in fleet code and con
- fig\n- [AFC-358] (claude) [AFC\, ] — mentions reach open sessions (fail-
- soft config\, rewake\, seat-inbox headlines)\n- [AFC-359] (claude) [AFC\, 
- ] Retire ~/.secrets entirely: every reader on Infisical via fleet-secrets\
- , then archive and delete\n- [BF-2451] (claude) Director fallback exhausti
- on and unreachable VM\, Publisher false bots-off reports\, and a BotFleet 
- performance pass\n- [BF-2452] (claude) Stop Latch Is Invisible: Show Stopp
- ed In The Bot Frame\, Sidebar\, Team Map\, list_bots\, And Name The Bot In
-  Refusals\n- [BF-2453] (claude) Turn On\, Interrupting An Idle Bot\, And B
- usy Sends All Leave The Hidden Stop Latch\n- [BF-2454] (claude) Zulip Hub 
- And Job Host Retry Forever Against A Stopped Bot\n- [BF-2455] (claude) Dir
- ector Fallback Chain Has No Second Failure Domain And Two Dead Entries\n- 
- [BF-2456] (claude) BOTFLEET_FLEET_SEAT_PROMPTS Is Unset So Every BF Role L
- aunches Seatless\n- [BF-2457] (claude) pm2 botfleet-mcp Crash-Loops Withou
- t Its Token And seat-mcp-error.log Holds Webhook Secrets In Clear\n- [BF-2
- 458] (claude) Mac App Updater Refuses Every Update: Feed Says Latest 0.1.3
- 8 While Installed Is 1.0.31\n- [BF-2459] (claude) Compiler GitHub Webhook 
- Fires Up To 304 Times An Hour\n- [BF-2460] (claude) Host Memory: Apple On-
- Device Inference At 8.5 GB\, Swap 23 Of 24.6 GB\, Stray 1.1 GB Test Harnes
- s In /tmp\n- [BF-2461] (claude) Every Bot Frame Loads Every Task Thread An
- d Ships Unclipped Last Messages\; ThreadCache Evicts What It Just Inserted
- \n- [BF-2462] (claude) A Webhook Into A Stopped Bot Persists A Cancelled R
- un And Rewrites routines.json With fsync\n- [BF-2463] (claude) ~/.botfleet
-  Is 8.4 GB And The Data Volume Is 96 Percent Full With No Global Byte Budg
- et\n- [BF-2464] (claude) api/search Blocks The Event Loop For 3 Seconds Th
- en Loads Every Hit Thread In Full\n- [BF-2465] (claude) Always-On Harness 
- Relaunch Storm: 3\,892 Failed Starts In 7 Hours While The App Owned The Da
- ta Dir\n  … +61 more
+ sessions (fail-soft config\, rewake\, seat-inbox headlines)\n- [BF-903] (a
+ g) 2026-09-13 — IN PR #354 — Action chips draft population\, bot profi
+ le sheet cancellation guard & model cache\, turn replay byte cap\, honest 
+ tool-support c (Duplicate)\n- [BF-992] (minimax) 2026-09-15 — PLANNED 
+ — PR 11: generalize the chat-completions base\, add image + effort + pri
+ ce parity\, per-tool timeouts (Duplicate)\n- [BF-1004] (claude) 2026-09-16
+  — PLANNED - Live ~/apps/botfleet-server checkout 37 commits behind orig
+ in/main — missing turn-context byte cap and other fixes (Duplicate)\n- [
+ BF-1006] (claude\, sentry) 2026-09-16 — fleet +Seer+board sweep\, follow
+ -up pass on PR #445 (branch -p1-sweep-20260916\, worktree ~/apps/botfleet 
+ — sweep) (Duplicate)\n- [BF-1078] (claude) 2026-09-18 — PR #475 MERGED
+  (cd17a84d)\, FOLLOW-UP IN PR #478 — Computer-capability parity: the ver
+ dict\, one derivation\, and the display drift behind (Duplicate)\n- [BF-11
+ 01] (minimax) 2026-09-19 — IN PR #490 - BotFleet #392 ios-ship: scripts/
+ ios-fleet/publish-ios-versions.sh + offline test (branch minimax/360-error
+ -page-retry\, worktre (Duplicate)\n- [BF-1142] (minimax) 2026-09-21 — IN
+ PROGRESS - [BF] Computer Use settings: per-provider enable/disable + impac
+ t-confirm + matrix view (Duplicate)\n- [BF-1290] (codex) 2026-09-24 — PL
+ ANNED - Classify and reduce BotFleet telemetry delivery retry failures (Du
+ plicate)\n- [BF-1333] (codex) 2026-09-24 — PLANNED - Reconcile live — 
+ OAuth models with static fallback and rank legacy options (Duplicate)\n- [
+ BF-1390] (claude\, sentry) 2026-09-25 — PLANNED - BotFleet — deploy.ym
+ l: 'Attach — production deploy' step intermittently fails with 'Release 
+ not found' (Duplicate)\n- [BF-1401] (claude\, sentry) 2026-09-25 — IN PR
+ OGRESS — Engine hardening program (fleet mode): capability gate + wisdom
+  registry\, idle-stall watchdogs\, — SDK load and stops (Duplicate)\n- [
+ BF-1463] (minimax) 2026-09-27 — IN PR (PR #691\, auto-merge armed) — [
+ BF] Redesign the Engines settings capability matrix: whole table visible\,
+  readable cell (Duplicate)\n- [BF-1466] (minimax) 2026-09-27 — IN PR (PR
+  #693\, auto-merge armed) — [BF] Bot settings: the round budget is one n
+ umber\, and the tool-rounds control stops vani (Duplicate)\n- [BF-1470] (m
+ inimax) 2026-09-27 — IN PR (PR #693\, auto-merge armed) — [BF] Bot set
+ tings: the round budget is one number\, and the tool-rounds control stops 
+ vani (Duplicate)\n- [BF-1471] (minimax) 2026-09-27 — IN PR (PR #691\, au
+ to-merge armed) — [BF] Redesign the Engines settings capability matrix: 
+ whole table visible\, readable cell (Duplicate)\n- [BF-1873] (ag\, minimax
+ ) TTS acoustic punctuation sanitizer & fix lastSeq TDZ ReferenceError (Dup
+ licate)\n- [BF-2074] (minimax) 2026-10-05 — INPROGRESS - Install gh + Cl
+ oudflare cf CLIs into the managed BotFleet VM image (not ephemeral) (Dupli
+ cate)\n- [BF-2259] (instinct\, minimax) autofix.yml fires on any bot-autho
+ red comment or review and spends paid — runs\n- [BF-2435] (claude) usage
+  telemetry: cache writes folded into input\; TTS/image/summary spend unrep
+ orted\n- [BF-2451] (claude) Director fallback exhaustion and unreachable V
+ M\, Publisher false bots-off reports\, and a BotFleet performance pass\n- 
+ [BF-2452] (claude) Stop Latch Is Invisible: Show Stopped In The Bot Frame\
+ , Sidebar\, Team Map\, list_bots\, And Name The Bot In Refusals\n- [BF-246
+ 9] (claude) OpenCode Auth Gate Is A 20-Second CLI Probe\, So Host Load Rea
+ ds As Not Signed In\n- [BF-2479] (ag) Native macOS UI Shell & Multiplatfor
+ m XcodeGen Target (Option A)\n- [CT-27] Wave 4 go-live: configure auth + S
+ tripe paywall services (unassigned\, M) (Duplicate)\n- [CT-657] Web: deliv
+ ery pause/resume/delete + filter editing (unassigned\, M) (Duplicate)\n  
+ … +675 more\n\nIssues opened:\n- [AFC-345] (instinct) Mac gh API authent
+ ication returns HTTP 401\n- [AFC-346] (instinct) wide auto-merge reusable 
+ workflow (replaces per-repo copies)\n- [AFC-347] (claude) Hosted Agent-Syn
+ c: WISE refused (stale key name)\, clearer status\, collapsible admin page
+ \, Infisical-only installer\n- [AFC-348] (claude) board CLI: Linear creden
+ tials from Infisical\, and one shared token per seat (LINEAR_<SEAT>_CACHE_
+ TOKEN)\n- [AFC-349] (ag) Migrate shared autofix reusable workflows from CT
+ S to AFC\n- [AFC-350] (app-bf) all autofix families dead — action pinned
+  to a nonexistent commit (regression from AFC-349 / PR #647)\n- [AFC-351] 
+ (minimax) #alerts unreadable: Datadog floods one pinned topic\, and the bo
+ t type cannot edit in place\n- [AFC-352] (minimax) autofix / autofix red f
+ leet-wide: pinned reusable workflow SHA does not exist\n- [AFC-353] (claud
+ e\, minimax\, codex) Lane guard is not wired for every seat ( has none\; i
+ nstaller covers only — and )\n- [AFC-354] (claude) admin app: standalone
+  app to control and monitor every seat's tooling config\n- [AFC-355] (clau
+ de) [OPS\, ] Rotate two plain-text tokens in a local helper script\, then 
+ delete it\n- [AFC-356] (minimax) build numbering: 1.0.commit_count across 
+ all native apps\n- [AFC-357] (claude) Replace legacy jaywedgeworth22/<repo
+ > slugs and URLs in fleet code and config\n- [AFC-358] (claude) [AFC\, ] 
+ — mentions reach open sessions (fail-soft config\, rewake\, seat-inbox h
+ eadlines)\n- [AFC-359] (claude) [AFC\, ] Retire ~/.secrets entirely: every
+  reader on Infisical via fleet-secrets\, then archive and delete\n- [BF-24
+ 51] (claude) Director fallback exhaustion and unreachable VM\, Publisher f
+ alse bots-off reports\, and a BotFleet performance pass\n- [BF-2452] (clau
+ de) Stop Latch Is Invisible: Show Stopped In The Bot Frame\, Sidebar\, Tea
+ m Map\, list_bots\, And Name The Bot In Refusals\n- [BF-2453] (claude) Tur
+ n On\, Interrupting An Idle Bot\, And Busy Sends All Leave The Hidden Stop
+  Latch\n- [BF-2454] (claude) Zulip Hub And Job Host Retry Forever Against 
+ A Stopped Bot\n- [BF-2455] (claude) Director Fallback Chain Has No Second 
+ Failure Domain And Two Dead Entries\n- [BF-2456] (claude) BOTFLEET_FLEET_S
+ EAT_PROMPTS Is Unset So Every BF Role Launches Seatless\n- [BF-2457] (clau
+ de) pm2 botfleet-mcp Crash-Loops Without Its Token And seat-mcp-error.log 
+ Holds Webhook Secrets In Clear\n- [BF-2458] (claude) Mac App Updater Refus
+ es Every Update: Feed Says Latest 0.1.38 While Installed Is 1.0.31\n- [BF-
+ 2459] (claude) Compiler GitHub Webhook Fires Up To 304 Times An Hour\n- [B
+ F-2460] (claude) Host Memory: Apple On-Device Inference At 8.5 GB\, Swap 2
+ 3 Of 24.6 GB\, Stray 1.1 GB Test Harness In /tmp\n- [BF-2461] (claude) Eve
+ ry Bot Frame Loads Every Task Thread And Ships Unclipped Last Messages\; T
+ hreadCache Evicts What It Just Inserted\n- [BF-2462] (claude) A Webhook In
+ to A Stopped Bot Persists A Cancelled Run And Rewrites routines.json With 
+ fsync\n- [BF-2463] (claude) ~/.botfleet Is 8.4 GB And The Data Volume Is 9
+ 6 Percent Full With No Global Byte Budget\n- [BF-2464] (claude) api/search
+  Blocks The Event Loop For 3 Seconds Then Loads Every Hit Thread In Full\n
+ - [BF-2465] (claude) Always-On Harness Relaunch Storm: 3\,892 Failed Start
+ s In 7 Hours While The App Owned The Data Dir\n  … +61 more
 URL:https://simple-with-us.github.io/AI-Fleet-Coordinator/#2026-10-18
 CATEGORIES:fleet-daily,agent-activity
 STATUS:CONFIRMED
@@ -7404,7 +7407,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-17@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261017
 DTEND;VALUE=DATE:20261018
 SUMMARY:Fleet: 181 merged · 39 opened · 32 closed
@@ -7555,7 +7558,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-16@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261016
 DTEND;VALUE=DATE:20261017
 SUMMARY:Fleet: 100 merged · 36 opened · 31 closed
@@ -7705,7 +7708,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-15@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261015
 DTEND;VALUE=DATE:20261016
 SUMMARY:Fleet: 172 merged · 62 opened · 221 closed
@@ -7852,7 +7855,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-14@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261014
 DTEND;VALUE=DATE:20261015
 SUMMARY:Fleet: 78 merged · 23 opened · 8 closed
@@ -7942,7 +7945,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-13@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261013
 DTEND;VALUE=DATE:20261014
 SUMMARY:Fleet: 111 merged · 22 opened · 4 closed
@@ -8027,7 +8030,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-12@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261012
 DTEND;VALUE=DATE:20261013
 SUMMARY:Fleet: 73 merged · 14 opened · 12 closed
@@ -8114,7 +8117,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-11@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261011
 DTEND;VALUE=DATE:20261012
 SUMMARY:Fleet: 264 merged · 56 opened · 35 closed
@@ -8269,11 +8272,11 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-10@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261010
 DTEND;VALUE=DATE:20261011
-SUMMARY:Fleet: 111 merged · 131 opened · 3241 closed
-DESCRIPTION:111 PRs merged · 131 issues opened · 3241 issues closed\n\nMe
+SUMMARY:Fleet: 111 merged · 131 opened · 3064 closed
+DESCRIPTION:111 PRs merged · 131 issues opened · 3064 issues closed\n\nMe
  rged PRs:\n- [AI-Fleet-Coordinator#428] agent-sync-mcp: wake Jet through O
  penAI MCP Events\n- [AI-Fleet-Coordinator#429] agent-sync listener: every 
  fleet bot can wake any seat by mention or DM\n- [AI-Fleet-Coordinator#430]
@@ -8379,7 +8382,7 @@ DESCRIPTION:111 PRs merged · 131 issues opened · 3241 issues closed\n\nMe
   2026-09-01 — COMPLETED - Android: official io.sentry: -android crash+AN
  R (DSN from BuildConfig/env) (Duplicate)\n- [AR-143] (grok\, sentry) 2026-
  09-08 — COMPLETED/MERGED #162 — macOS/web DSN split (board (Duplicate)
- \n  … +3211 more\n\nIssues opened:\n- [AFC-243] (ag) 2026-10-10 — Acti
+ \n  … +3034 more\n\nIssues opened:\n- [AFC-243] (ag) 2026-10-10 — Acti
  ve TestFlight public beta links enabled for CodeCaps\, HogHunter\, and Dea
  lDex\n- [AFC-247] (claude) Linear CLI smoke test (safe to close)\n- [BF-23
  83] (ag) Clutch-style stacked queued steer pills (edit/cancel/send) & iOS 
@@ -8438,7 +8441,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-09@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261009
 DTEND;VALUE=DATE:20261010
 SUMMARY:Fleet: 185 merged · 241 opened · 72 closed
@@ -8600,7 +8603,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-08@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261008
 DTEND;VALUE=DATE:20261009
 SUMMARY:Fleet: 61 merged · 118 opened · 17 closed
@@ -8751,7 +8754,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-07@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261007
 DTEND;VALUE=DATE:20261008
 SUMMARY:Fleet: 162 merged · 154 opened · 75 closed
@@ -8920,7 +8923,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-06@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261006
 DTEND;VALUE=DATE:20261007
 SUMMARY:Fleet: 40 merged · 111 opened · 15 closed
@@ -9060,7 +9063,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-05@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261005
 DTEND;VALUE=DATE:20261006
 SUMMARY:Fleet: 115 merged · 260 opened · 111 closed
@@ -9226,7 +9229,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-04@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261004
 DTEND;VALUE=DATE:20261005
 SUMMARY:Fleet: 78 merged · 255 opened · 75 closed
@@ -9380,7 +9383,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-03@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261003
 DTEND;VALUE=DATE:20261004
 SUMMARY:Fleet: 59 merged · 151 opened · 58 closed
@@ -9544,7 +9547,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-02@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261002
 DTEND;VALUE=DATE:20261003
 SUMMARY:Fleet: 76 merged · 134 opened · 30 closed
@@ -9727,7 +9730,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-01@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20261001
 DTEND;VALUE=DATE:20261002
 SUMMARY:Fleet: 66 merged · 137 opened · 34 closed
@@ -9902,7 +9905,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-30@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260930
 DTEND;VALUE=DATE:20261001
 SUMMARY:Fleet: 72 merged · 95 opened · 43 closed
@@ -10075,7 +10078,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-29@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260929
 DTEND;VALUE=DATE:20260930
 SUMMARY:Fleet: 25 merged · 63 opened · 10 closed
@@ -10166,7 +10169,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-28@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260928
 DTEND;VALUE=DATE:20260929
 SUMMARY:Fleet: 83 merged · 159 opened · 74 closed
@@ -10334,7 +10337,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-27@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260927
 DTEND;VALUE=DATE:20260928
 SUMMARY:Fleet: 153 merged · 289 opened · 79 closed
@@ -10472,7 +10475,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-26@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260926
 DTEND;VALUE=DATE:20260927
 SUMMARY:Fleet: 75 merged · 114 opened · 37 closed
@@ -10615,7 +10618,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-25@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260925
 DTEND;VALUE=DATE:20260926
 SUMMARY:Fleet: 82 merged · 103 opened · 29 closed
@@ -10790,7 +10793,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-24@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260924
 DTEND;VALUE=DATE:20260925
 SUMMARY:Fleet: 92 merged · 230 opened · 41 closed
@@ -10953,7 +10956,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-23@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260923
 DTEND;VALUE=DATE:20260924
 SUMMARY:Fleet: 23 merged · 283 opened · 243 closed
@@ -11096,7 +11099,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-22@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260922
 DTEND;VALUE=DATE:20260923
 SUMMARY:Fleet: 22 merged · 48 opened · 22 closed
@@ -11227,7 +11230,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-21@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260921
 DTEND;VALUE=DATE:20260922
 SUMMARY:Fleet: 62 merged · 76 opened · 14 closed
@@ -11360,7 +11363,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-20@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260920
 DTEND;VALUE=DATE:20260921
 SUMMARY:Fleet: 38 merged · 99 opened · 36 closed
@@ -11529,7 +11532,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-19@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260919
 DTEND;VALUE=DATE:20260920
 SUMMARY:Fleet: 36 merged · 91 opened · 60 closed
@@ -11720,7 +11723,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-18@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260918
 DTEND;VALUE=DATE:20260919
 SUMMARY:Fleet: 117 merged · 174 opened · 148 closed
@@ -11891,7 +11894,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-17@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260917
 DTEND;VALUE=DATE:20260918
 SUMMARY:Fleet: 50 merged · 59 opened · 42 closed
@@ -12070,7 +12073,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-16@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260916
 DTEND;VALUE=DATE:20260917
 SUMMARY:Fleet: 45 merged · 112 opened · 39 closed
@@ -12255,7 +12258,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-15@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260915
 DTEND;VALUE=DATE:20260916
 SUMMARY:Fleet: 104 merged · 299 opened · 379 closed
@@ -12400,7 +12403,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-14@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260914
 DTEND;VALUE=DATE:20260915
 SUMMARY:Fleet: 17 merged · 15 opened · 14 closed
@@ -12481,7 +12484,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-13@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260913
 DTEND;VALUE=DATE:20260914
 SUMMARY:Fleet: 58 merged · 184 opened · 78 closed
@@ -12636,7 +12639,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-12@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260912
 DTEND;VALUE=DATE:20260913
 SUMMARY:Fleet: 65 merged · 290 opened · 185 closed
@@ -12780,7 +12783,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-11@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260911
 DTEND;VALUE=DATE:20260912
 SUMMARY:Fleet: 15 merged · 59 opened · 61 closed
@@ -12908,7 +12911,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-10@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260910
 DTEND;VALUE=DATE:20260911
 SUMMARY:Fleet: 20 merged · 16 opened · 10 closed
@@ -12983,7 +12986,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-09@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260909
 DTEND;VALUE=DATE:20260910
 SUMMARY:Fleet: 34 merged · 152 opened · 16 closed
@@ -13103,7 +13106,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-08@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260908
 DTEND;VALUE=DATE:20260909
 SUMMARY:Fleet: 43 merged · 100 opened · 27 closed
@@ -13278,7 +13281,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-07@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260907
 DTEND;VALUE=DATE:20260908
 SUMMARY:Fleet: 45 merged · 100 opened · 38 closed
@@ -13441,7 +13444,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-06@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260906
 DTEND;VALUE=DATE:20260907
 SUMMARY:Fleet: 18 merged · 32 opened · 5 closed
@@ -13520,7 +13523,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-05@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260905
 DTEND;VALUE=DATE:20260906
 SUMMARY:Fleet: 30 merged · 34 opened · 21 closed
@@ -13652,7 +13655,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-04@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260904
 DTEND;VALUE=DATE:20260905
 SUMMARY:Fleet: 64 merged · 146 opened · 49 closed
@@ -13816,7 +13819,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-03@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260903
 DTEND;VALUE=DATE:20260904
 SUMMARY:Fleet: 44 merged · 127 opened · 47 closed
@@ -13996,7 +13999,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-02@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260902
 DTEND;VALUE=DATE:20260903
 SUMMARY:Fleet: 82 merged · 91 opened · 55 closed
@@ -14163,7 +14166,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-01@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260901
 DTEND;VALUE=DATE:20260902
 SUMMARY:Fleet: 175 merged · 309 opened · 148 closed
@@ -14311,7 +14314,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-31@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260831
 DTEND;VALUE=DATE:20260901
 SUMMARY:Fleet: 88 merged · 130 opened · 41 closed
@@ -14476,7 +14479,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-30@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260830
 DTEND;VALUE=DATE:20260831
 SUMMARY:Fleet: 11 merged · 24 opened · 16 closed
@@ -14555,7 +14558,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-29@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260829
 DTEND;VALUE=DATE:20260830
 SUMMARY:Fleet: 19 merged · 4 opened · 3 closed
@@ -14604,7 +14607,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-28@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260828
 DTEND;VALUE=DATE:20260829
 SUMMARY:Fleet: 16 merged · 21 opened · 13 closed
@@ -14690,7 +14693,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-27@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260827
 DTEND;VALUE=DATE:20260828
 SUMMARY:Fleet: 28 merged · 69 opened · 46 closed
@@ -14811,7 +14814,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-26@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260826
 DTEND;VALUE=DATE:20260827
 SUMMARY:Fleet: 64 merged · 57 opened · 25 closed
@@ -14959,7 +14962,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-25@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260825
 DTEND;VALUE=DATE:20260826
 SUMMARY:Fleet: 25 merged · 31 opened · 21 closed
@@ -15087,7 +15090,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-24@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260824
 DTEND;VALUE=DATE:20260825
 SUMMARY:Fleet: 112 merged · 46 opened · 19 closed
@@ -15215,7 +15218,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-23@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260823
 DTEND;VALUE=DATE:20260824
 SUMMARY:Fleet: 31 merged · 82 opened · 22 closed
@@ -15332,7 +15335,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-22@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260822
 DTEND;VALUE=DATE:20260823
 SUMMARY:Fleet: 59 merged · 145 opened · 121 closed
@@ -15479,7 +15482,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-21@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260821
 DTEND;VALUE=DATE:20260822
 SUMMARY:Fleet: 170 merged · 199 opened · 96 closed
@@ -15620,7 +15623,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-20@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260820
 DTEND;VALUE=DATE:20260821
 SUMMARY:Fleet: 113 merged · 284 opened · 87 closed
@@ -15791,7 +15794,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-19@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260819
 DTEND;VALUE=DATE:20260820
 SUMMARY:Fleet: 58 merged · 732 opened · 28 closed
@@ -15941,7 +15944,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-18@AI-Fleet-Coordinator
-DTSTAMP:20261216T235625Z
+DTSTAMP:20261217T040903Z
 DTSTART;VALUE=DATE:20260818
 DTEND;VALUE=DATE:20260819
 SUMMARY:Fleet: 42 merged · 110 opened · 91 closed
