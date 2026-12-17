@@ -72,6 +72,9 @@ public enum CanonicalPlan: Equatable, Sendable {
     public static func parse(_ value: CanonicalValue) throws -> CanonicalPlan {
         let members = try value.requireObject()
         let keys = Set(members.map(\.key))
+        // Reject duplicate keys before any dictionary is built from the
+        // members, so a malformed object is refused instead of trapping.
+        guard members.count == keys.count else { throw PlanCheckError.unknownPlanContract }
         if keys == ["action", "auditTarget", "commands", "contract", "scope", "target"] {
             let map = Dictionary(uniqueKeysWithValues: members.map { ($0.key, $0.value) })
             guard try map["contract"]!.requireString() == opsContract else { throw PlanCheckError.unknownPlanContract }
@@ -365,6 +368,9 @@ public struct RefusalClaimedFields: Equatable, Sendable {
         for key in members.map(\.key) {
             guard known.contains(key) else { throw PlanCheckError.wrongKind }
         }
+        // Reject duplicate keys before the dictionary is built, so a
+        // malformed object is refused instead of trapping.
+        guard Set(members.map(\.key)).count == members.count else { throw PlanCheckError.wrongKind }
         let map = Dictionary(uniqueKeysWithValues: members.map { ($0.key, $0.value) })
         return RefusalClaimedFields(
             jobId: try optionalStringMember(map, "jobId"),

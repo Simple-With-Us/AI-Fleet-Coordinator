@@ -380,6 +380,30 @@ final class SignedAnswerTests: XCTestCase {
         XCTAssertEqual(try parsed.toCanonicalValue().canonicalBytes(), bytes)
     }
 
+    /// A plan object carrying a repeated member is refused, never a trap:
+    /// both plan shapes and the refusal claimed-fields shape build a lookup
+    /// from the members, and each refuses duplicates before building it.
+    func testDuplicatePlanKeysAreRefused() throws {
+        let opsPlan = CanonicalPlan.ops(.init(
+            scope: "server",
+            action: "restart",
+            target: "fleet-server-status.timer",
+            commands: [["/usr/bin/systemctl", "--user", "restart", "fleet-server-status.timer"]],
+            auditTarget: "fleet-server-status.timer"
+        ))
+        var members = try opsPlan.toCanonicalValue().requireObject()
+        members.append(members[0])
+        XCTAssertThrowsError(try CanonicalPlan.parse(.object(members)))
+    }
+
+    func testDuplicateClaimedFieldKeysAreRefused() {
+        let value = CanonicalValue.object([
+            .init(key: "jobId", value: .string("a")),
+            .init(key: "jobId", value: .string("b")),
+        ])
+        XCTAssertThrowsError(try RefusalClaimedFields.parse(value))
+    }
+
     // MARK: Typed refusal errors
 
     func testTypedRefusalErrorVocabulary() {

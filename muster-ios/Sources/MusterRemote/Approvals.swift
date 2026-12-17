@@ -212,6 +212,11 @@ public struct Approval: Equatable, Sendable {
         let issuedAtText = try string("issuedAt")
         let expiresAtText = try string("expiresAt")
         let signature = try string("signature")
+        // The wire form always carries a signature; the empty one is the phone's
+        // in-progress form and never appears in a document (section 6), so the
+        // parser refuses it here instead of letting it fail as a bad signature
+        // one step later.
+        guard !signature.isEmpty else { throw ApprovalParseError.badSignatureForm }
         guard let issuedAt = SpecTime(text: issuedAtText) else { throw ApprovalParseError.badIssuedAt }
         guard let expiresAt = SpecTime(text: expiresAtText) else { throw ApprovalParseError.badExpiresAt }
         return try Approval(

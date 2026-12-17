@@ -81,6 +81,24 @@ final class ApprovalVectorTests: XCTestCase {
         }
     }
 
+    /// An empty signature is the phone's in-progress form, never a wire
+    /// document: the parser refuses it as a bad signature form (section 6),
+    /// where the helper's checker refuses the same bytes `bad_input` at P3.
+    func testEmptySignatureIsRefusedAtParse() throws {
+        let value = try CanonicalParser.parse(ApprovalVectors.v1.stdinBytes)
+        let documentMembers = try value.requireObject()
+        let approvalValue = documentMembers.first { $0.key == "approval" }!.value
+        var approvalMembers = try approvalValue.requireObject()
+        let signatureIndex = approvalMembers.firstIndex { $0.key == "signature" }!
+        approvalMembers[signatureIndex] = CanonicalMember(key: "signature", value: .string(""))
+        let rebuilt = CanonicalValue.object(documentMembers.map {
+            $0.key == "approval" ? CanonicalMember(key: "approval", value: .object(approvalMembers)) : $0
+        })
+        XCTAssertThrowsError(try ApprovalRequestDocument.parse(rebuilt)) { error in
+            XCTAssertEqual(error as? ApprovalParseError, .badSignatureForm)
+        }
+    }
+
     /// The document's unknown keys are refused, per spec section 5's parsing rules.
     func testUnknownKeysAreRefused() throws {
         let value = try CanonicalParser.parse(ApprovalVectors.v1.stdinBytes)

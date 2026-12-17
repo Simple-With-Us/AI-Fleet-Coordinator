@@ -148,6 +148,15 @@ final class CanonicalBytesTests: XCTestCase {
         }
     }
 
+    func testParserRefusesTooManyElements() {
+        let packed = "[" + [String](repeating: "0", count: CanonicalParser.maximumElements + 1).joined(separator: ",") + "]"
+        XCTAssertThrowsError(try CanonicalParser.parse(Array(packed.utf8))) { error in
+            XCTAssertEqual(error as? StrictParseError, StrictParseError.tooManyElements)
+        }
+        let withinLimit = "[" + [String](repeating: "0", count: CanonicalParser.maximumElements - 1).joined(separator: ",") + "]"
+        XCTAssertNoThrow(try CanonicalParser.parse(Array(withinLimit.utf8)))
+    }
+
     func testObjectWithExactKeysRefusesUnknownAndMissing() throws {
         let value = try CanonicalParser.parse(#"{"a":1,"b":2,"c":3}"#)
         XCTAssertThrowsError(try value.objectWithExactKeys(["a", "b"]))
