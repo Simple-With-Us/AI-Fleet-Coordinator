@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import threading
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 
 SCHEMA_VERSION = 1
 
@@ -90,7 +90,7 @@ MIGRATIONS = {1: _MIGRATION_1}
 
 def utc_now() -> str:
     """Current UTC time as an ISO 8601 string with a Z suffix."""
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: UP017 - datetime.UTC is Python 3.11+; README supports 3.10
 
 
 class Database:
