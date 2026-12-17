@@ -65,6 +65,14 @@ identity the chat last showed:  the generation in the prefix is never issued twi
 later never shows the same identity.  A retired chat whose title does lose its letter gets it back from its own note
 (`retired_prefix`, `_restore_retired`), with no registry call.
 
+An idle chat is not gone (the same ruling, December 17, 2026:  "idle chat should just keep its existing
+letter pair and generation for all platforms").  A chat keeps the letter and the generation its title shows,
+however long its hook has been quiet, and nothing here reports it gone or retires its note merely for being
+quiet.  Only the platform's own word that a chat is archived or deleted names it gone (`gone_sessions`,
+`gone_elsewhere`), and the letter reconcile (`reconcile_letters`) settles a note only on the assigner's positive
+word about that chat's own pair and generation:  an answer that names no one chat, a pair being live under
+several chats at once (concurrent generations, AFC-925), leaves the note and the title exactly as they are.
+
 Chats that are gone for good.  A platform's app can end a chat with no hook event of its own (a desktop app that
 archives one), so its letter would stay taken until the assigner's idle sweep.  An adapter that can tell names
 those chats, and a chat's start reports them:  one `report-gone` call to the assigner for the platform and a
@@ -169,10 +177,12 @@ TOUCH_SECONDS = 1800
 # asks again no sooner than this after `failed_at` (or `sync_failed_at`).  `simple-chat letter request` ignores it.
 RETRY_SECONDS = 600
 # The gone report (`report_gone`, `report_gone_elsewhere`):  a host reports the gone chats of a platform and
-# location at most this often, names only chats of its own whose hook last ran at least GONE_QUIET_SECONDS ago
-# (one that ran since is plainly not gone), reads at most GONE_SCAN_NOTES of the newest notes to find them, names
-# at most GONE_REPORT_IDS in one call (the assigner's own limit, listener_registry.MAX_GONE_IDS), and remembers
-# at most GONE_SENT_IDS chats of another location that it has reported.
+# location at most this often, reads at most GONE_SCAN_ALL of the newest notes to find them, names at most
+# GONE_REPORT_IDS in one call (the assigner's own limit, listener_registry.MAX_GONE_IDS), and remembers at most
+# GONE_SENT_IDS chats of another location that it has reported.  A chat's quiet time never names it:  the report
+# asks only what the platform says is archived or deleted (AFC-1018).  GONE_QUIET_SECONDS and GONE_SCAN_NOTES
+# bound the quiet scan (`quiet_chats`), which no report makes;  the reconcile pass is what offers a chat that has
+# been idle that long (`reconcile_letters`).
 GONE_REPORT_SECONDS = 3600
 GONE_QUIET_SECONDS = 3600
 GONE_SCAN_NOTES = 2000
@@ -447,8 +457,10 @@ TitleWriter = Callable[[TitleRequest], bool]
 #: An adapter's `title_advice`:  from the title the hook wants on the chat (a TitleRequest, `reason` start or
 #: prompt), the line to give the chat's own model when the platform will not take that title from the hook, or "".
 TitleAdvice = Callable[[TitleRequest], str]
-#: An adapter's `gone_sessions`:  from the environment and the session ids of this host's quiet chats, the ids of
-#: the ones that are gone for good (its app archived them).  Ids only, and any doubt leaves a chat out.
+#: An adapter's `gone_sessions`:  from the environment and the session ids of this host's lettered chats, the ids of
+#: the ones that are gone for good (its app archived or deleted them).  Ids only, and any doubt leaves a chat out.
+#: A chat is never gone for being idle (owner ruling AFC-1018, December 17, 2026):  a platform that cannot say
+#: which of its chats are archived names none, and every idle chat keeps its letter.
 GoneSessions = Callable[[Mapping[str, str], frozenset[str]], Iterable[str] | None]
 #: An adapter's `gone_elsewhere`:  from the environment and a location other than this host's, the session ids
 #: of chats that run there and are gone for good, as this host's own records of them say (a platform's app on
@@ -462,11 +474,6 @@ UnletteredSessions = Callable[[Mapping[str, str]], Iterable[str] | None]
 #: ids of this host's sub-thread children of that chat that may still need one, newest first.  Ids only,
 #: bounded by the adapter, and any doubt answers none.
 ChildSessions = Callable[[Mapping[str, str], str], Iterable[str] | None]
-#: An adapter's `active_sessions`:  from the environment and the session ids asked about, the ids of the ones
-#: that are at work by the platform's own record (a store row it updated inside the quiet window).  A platform
-#: that fires no hook while a chat is at work would otherwise have that chat look gone for being quiet, so no
-#: gone scan names an active chat.  Ids only, and any doubt names none.
-ActiveSessions = Callable[[Mapping[str, str], Iterable[str]], Iterable[str] | None]
 #: An adapter's `live_chats`:  from the environment, the chats this host still holds open and the host's own
 #: last-activity time for each, as native session id to an ISO 8601 instant.  The host knows better than the
 #: sweep whether a chat is still open,  so this is what the liveness report carries (AFC-878).  Any doubt
@@ -519,11 +526,8 @@ class PlatformSpec:
     gone_sessions              for a platform whose app ends chats with no hook event (an archive):  which of the
                                session ids asked about are gone for good, for the hooks' gone report (`report_gone`)
     gone_elsewhere             for a platform whose app on this host runs chats at another location:  the session
-                               ids of the ones there that are gone for good (`report_gone_elsewhere`)
-    active_sessions            for a platform that fires no hook while a chat is at work (ZCode inside one long
-                               turn):  which of the session ids asked about its own store says were updated
-                               inside the quiet window, so no quiet scan names them (`quiet_chats`,
-                               `reconcile_letters`)
+                               ids of the ones there that are gone for good (`report_gone_elsewhere`).  Neither
+                               is ever asked about a chat for being idle:  an idle chat is not gone (AFC-1018)
     unlettered_sessions        for a platform whose own session store on this host lists its chats with the titles
                                the hook put on them:  the ids of the ones whose title carries no letter, for the
                                repair a chat's start sets off (`repair_after_start`, `repair_unlettered`)
@@ -574,7 +578,6 @@ class PlatformSpec:
     title_advice: TitleAdvice | None = None
     gone_sessions: GoneSessions | None = None
     gone_elsewhere: GoneElsewhere | None = None
-    active_sessions: ActiveSessions | None = None
     unlettered_sessions: UnletteredSessions | None = None
     backfill_sessions: UnletteredSessions | None = None
     child_sessions: ChildSessions | None = None
@@ -4727,21 +4730,6 @@ def upgraded_note(note: Mapping[str, Any], platform: str) -> dict[str, Any] | No
     return out
 
 
-def _active_chats(
-    active: ActiveSessions | None, env: Mapping[str, str], sids: list[str]
-) -> frozenset[str]:
-    """The session ids the adapter says are at work, among the ones asked about.  An adapter that raises, or answers
-    anything but ids, names none:  a store that cannot be read is no evidence that a chat is at work, so the scan
-    goes on as it would without one."""
-    if active is None or not sids:
-        return frozenset()
-    try:
-        named = active(env, sids)
-    except Exception:  # noqa: BLE001 - an adapter's store never stops a scan
-        return frozenset()
-    return frozenset(sid for sid in (named or ()) if isinstance(sid, str)) & frozenset(sids)
-
-
 def _lettered_chats(
     env: Mapping[str, str],
     seat: str,
@@ -4753,7 +4741,6 @@ def _lettered_chats(
     rewrite: bool = True,
     floor: float = GONE_QUIET_SECONDS,
     limit: int = GONE_SCAN_NOTES,
-    active: ActiveSessions | None = None,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     """One scan of this host's notes for the platform and location:  (the lettered chats that were not reported
     gone,  the ones that were reported and still hold a letter,  the ones whose note still carries the mark of a
@@ -4763,11 +4750,9 @@ def _lettered_chats(
     `floor` is how long a chat's hook must have been quiet before it is offered, and `limit` how many note files
     are read at all.  The scan is done once and shared:  a sweep that needs all three shapes pays for one pass.
 
-    `active` is the platform's own word on which chats are at work (`PlatformSpec.active_sessions`), and only the
-    quiet scan consults it (`floor` above zero):  a chat it names is left out of all three shapes, whatever its hook
-    did.  A platform that fires no hook while a chat is at work would otherwise have that chat look gone for being
-    quiet (AFC-1018).  A scan with no floor (the archive path) goes by the platform's own word that a chat is
-    archived, whatever its quiet time is."""
+    A floor says which chats a caller offers its work to first, and never that a chat is gone:  an idle chat is not
+    gone (owner ruling AFC-1018, December 17, 2026).  The gone report scans with no floor and goes by the platform's
+    own word that a chat is archived, whatever its quiet time is."""
     folder = os.path.dirname(note_path(env, seat, "stamp"))
     files: list[tuple[float, str]] = []
     try:
@@ -4826,11 +4811,6 @@ def _lettered_chats(
             }
         )
     found.sort(key=lambda row: (row["seen"], row["session_id"]))
-    busy: frozenset[str] = frozenset()
-    if floor > 0:
-        busy = _active_chats(active, env, [row["session_id"] for row in found])
-    if busy:
-        found = [row for row in found if row["session_id"] not in busy]
     unreported = {
         row["session_id"]: row for row in found if not row["reported"] and not row["owing"]
     }
@@ -4850,22 +4830,21 @@ def quiet_chats(
     rewrite: bool = True,
     floor: float = GONE_QUIET_SECONDS,
     reported: bool = False,
-    active: ActiveSessions | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """The chats of this host a gone report may name, by session id, each with its letter and the time its hook last
-    ran:  the seat's own letter notes for the platform and location that hold a letter, were not reported before
-    (`gone_at`), and whose hook has not run for `floor` seconds (GONE_QUIET_SECONDS, an hour, by default).  A chat
-    whose hook ran more recently is plainly not gone.  There is no upper bound on how long a chat has been quiet:  a
-    chat is often archived days after its last prompt.  The newest GONE_SCAN_NOTES note files are read, and the
-    GONE_REPORT_IDS most recently quiet chats are answered, so the work is bounded however many notes a host has
-    kept.
+    """The seat's own letter notes for the platform and location that hold a letter, were not reported before
+    (`gone_at`), and whose hook has not run for `floor` seconds (GONE_QUIET_SECONDS, an hour, by default), by session
+    id, each with its letter and the time its hook last ran.  A chat whose hook ran more recently is left out.
+    There is no upper bound on how long a chat has been quiet:  a chat is often archived days after its last prompt.
+    The newest GONE_SCAN_NOTES note files are read, and the GONE_REPORT_IDS most recently quiet chats are answered, so
+    the work is bounded however many notes a host has kept.
+
+    No report names a chat for being quiet (owner ruling AFC-1018, December 17, 2026:  an idle chat is not gone, and
+    keeps its letter pair and generation).  This is a listing alone:  the gone report goes by the platform's own word
+    (`gone_chats`, `report_gone`).
 
     `floor` is how long a chat's hook must have been quiet before it is named:  a floor of zero names every chat of
     this host that holds a letter, which is what a platform that says which of its chats are archived needs (an
     archived chat is gone for good whatever its quiet time is).
-
-    `active` is the platform's own word on which chats are at work (`PlatformSpec.active_sessions`):  a chat it
-    names is not a quiet one, whatever its hook did.
 
     `reported` selects the other shape:  a chat whose note still holds a letter although it was already reported
     gone, which is what the retire path used to leave behind.  The assigner freed those letters when it closed the
@@ -4884,7 +4863,6 @@ def quiet_chats(
         rewrite=rewrite,
         floor=floor,
         limit=GONE_SCAN_NOTES if floor > 0 else GONE_SCAN_ALL,
-        active=active,
     )
     rows = already if reported else unreported
     if floor > 0:
@@ -5552,7 +5530,12 @@ def _reconcile_answer(
 
     A chat the assigner holds no registration for is answered `registered: False`:  nothing backs the letter in
     its title.  A call that was not answered at all is an error,  and an error is no answer:  the caller leaves
-    the title alone."""
+    the title alone.
+
+    `generation` is the generation of the letter the assigner says this record holds now,  or None when its answer
+    names none (a record whose letter was released,  or an assigner from before the field).  A pair can be live
+    under several chats at once (concurrent generations, AFC-925),  so the letter alone names no one chat:  the
+    letter with its generation does."""
     identity = {"platform": spec.platform, "location": where, "scope": SCOPE, "session_id": sid}
     answer = _call_api(env, "held", identity, timeout=timeout)
     if "error" in answer:
@@ -5581,37 +5564,60 @@ def _reconcile_answer(
     # The assigner says this chat holds no letter at all:  its answer carries no letter and no label of its own.
     # That is positive evidence,  and the prefix the title carries belongs to nobody.
     holds_no_letter = isinstance(raw, list) and not raw_letters and not authoritative
+    # Only a whole, positive number is a generation:  anything else is no generation, never a number to ask with.
+    generation = answer.get("generation")
     return {
         "registered": True,
         "record_id": record_id,
         "letters": letters,
         "label": authoritative,
         "holds_no_letter": holds_no_letter,
+        "generation": generation if type(generation) is int and generation >= 1 else None,
     }
 
 
 def _letter_holder(
-    env: Mapping[str, str], spec: PlatformSpec, letter: str, timeout: int = 0
+    env: Mapping[str, str],
+    spec: PlatformSpec,
+    letter: str,
+    timeout: int = 0,
+    generation: int | None = None,
 ) -> tuple[str, str]:
     """The record that holds a letter now:  ("live", record id),  ("another-seat", "") when the letter is live
     under another seat,  ("not-live", "") when it is not live any more,  and ("unknown", "") when the assigner did
-    not answer.
+    not answer,  answered a shape this cannot read,  or answered about no one chat.
 
     The letter is asked about by its own string,  but only to learn WHICH record holds it:  the answer is
     compared with the record the chat itself is,  and a letter held by any other record is not this chat's.  A
     letter under another seat is refused with "forbidden" rather than named,  and that refusal is an answer:  the
-    letter is live and it is not ours."""
-    answer = _call_api(
-        env, "resolve", {"platform": spec.platform, "letter": letter}, timeout=timeout
-    )
+    letter is live and it is not ours.
+
+    With `generation` the question is about that letter and generation together,  which is one chat's issue and
+    no other's.  Without it the answer can be `ambiguous`:  the pair is live under several chats at once.  That is
+    a normal state since the assigner,  when every pair is live,  issues the next generation of the least-issued
+    pair instead of refusing (AFC-925),  so two chats can hold one pair in two generations.  Ambiguity is not a
+    release (AFC-1018):  the assigner has not said the letter is free,  only that it cannot name one holder,  so
+    the answer is unknown and the caller changes nothing.  Reading it as not-live is what retired live chats and
+    took their titles bare."""
+    query: dict[str, Any] = {"platform": spec.platform, "letter": letter}
+    asked = type(generation) is int and generation >= 1
+    if asked:
+        query["generation"] = generation
+    answer = _call_api(env, "resolve", query, timeout=timeout)
     if "error" in answer:
         if str(answer.get("error") or "") == "forbidden":
             return ("another-seat", "")
         return ("unknown", "")
+    if answer.get("ambiguous") is True:
+        # Several live holders and no generation asked:  the answer is about no one chat.
+        return ("unknown", "")
     if answer.get("found") is False:
         return ("not-live", "")
     record_id = str(answer.get("record_id") or "")
-    if not record_id:
+    if not record_id or answer.get("found") is not True:
+        return ("unknown", "")
+    if asked and type(answer.get("generation")) is int and answer["generation"] != generation:
+        # The answer is about another generation:  it is not about the issue asked for.
         return ("unknown", "")
     return ("live", record_id)
 
@@ -5657,15 +5663,19 @@ def reconcile_letters(
     This pass asks the assigner about each of this host's lettered chats,  by the chat's own identity,  and
     retires the ones the assigner no longer holds:  the note holds no letter any more,  and the title KEEPS the
     letter it carries (AFC-1018:  a chat never loses its letter;  the generation in the prefix is never issued
-    twice,  so the chat that takes the letter later never shows the same identity).  A chat the platform itself
-    says is at work (`active_sessions`) is not asked about:  a platform that fires no hook while a chat is at work
-    would otherwise have that chat look stale for being quiet.  It is read-only against the registry:  it changes
-    no row,  issues no letter and retires no letter there,  and it only ever writes the chat's OWN note.
+    twice,  so the chat that takes the letter later never shows the same identity).  A note is settled only on the
+    assigner's positive word about THAT chat's pair and generation:  an ambiguous answer (the pair is live under
+    several chats at once),  an error,  a timeout or a shape this cannot read leaves the note and the title
+    exactly as they are (AFC-1018:  ambiguity is not a release).  It is read-only against the registry:  it
+    changes no row,  issues no letter and retires no letter there,  and it only ever writes the chat's OWN note.
 
     The rules it holds to:
 
     - a chat whose letter is still live is left completely alone,  and so is the chat that legitimately holds a
       reused letter:  the question is asked about the chat,  and the letter's holder is compared by record;
+    - the letter is asked about with its generation,  the one the assigner says the chat holds now,  so the
+      answer is about that chat alone:  a pair several chats hold at once is about none of them,  and an answer
+      that names no one chat is no answer (`_letter_holder`);
     - a title is left exactly as it is:  the pass writes the chat's note and never its title (AFC-1018);
     - a chat that ran since the scan is left alone (it is in use,  not stale);
     - an assigner that did not answer,  or answered about the wrong chat,  changes nothing:  an unanswered
@@ -5703,7 +5713,6 @@ def reconcile_letters(
         rewrite=True,
         floor=GONE_QUIET_SECONDS,
         limit=GONE_SCAN_ALL,
-        active=spec.active_sessions,
     )
     # The cursors are this pass's own,  in its own stamp:  where it stopped last time,  for the chats it asks
     # about and for the notes that still carry the mark of an owed title write.  A chat that is always live takes
@@ -5756,9 +5765,16 @@ def reconcile_letters(
                         retired.append(sid)
                 # Otherwise the assigner named no letter this pass can trust:  no evidence,  no change.
                 continue
-            state, record_id = _letter_holder(env, spec, current)
+            # The letter is asked about with the generation the assigner says this chat holds now,  so the answer
+            # is about this chat's own issue and about no other holder of the pair (AFC-925, AFC-1018).  An
+            # answer that names no generation holds none for this chat:  the generation the chat's own note keeps
+            # is then the one to ask about,  when the note remembers the same letter.
+            generation = held_answer.get("generation")
+            if generation is None and current == label:
+                generation = note.get("generation")
+            state, record_id = _letter_holder(env, spec, current, generation=generation)
             if state == "unknown":
-                continue  # the assigner did not answer about the letter:  no evidence,  no change
+                continue  # no answer about this chat's letter:  no evidence,  no change
             if state == "live" and record_id == held_answer["record_id"]:
                 continue  # the chat still holds its letter
             # The letter is not this chat's:  it is not live,  or it is live under another record.

@@ -3915,62 +3915,36 @@ class GoneReportTests(Base):
         self.start("s-0007", now)
         self.assertNotIn("s-0005", PL.quiet_chats(self.env(), "CODEX", "faux", "mac", now + 10))
 
-    def test_a_chat_the_platform_says_is_at_work_is_not_a_quiet_chat(self) -> None:
-        # A platform that fires no hook while a chat is at work (ZCode inside one long turn) would have that chat
-        # look gone for being quiet.  The platform's own word that the chat is at work keeps it out of the quiet
-        # scan (AFC-1018), whatever its hook did, and a chat it names that it was not asked about counts for nothing.
-        quiet_spec = make_spec(platform="faux", source="faux-hook", display="Faux")
-        self.start("s-0050", self.t0 - 7200, spec=quiet_spec)
-        self.start("s-0051", self.t0 - 7200, spec=quiet_spec)
-        env, now = self.env(), self.t0 + 1
-        consulted: list[frozenset[str]] = []
+    def test_an_idle_chat_the_platform_does_not_name_is_not_reported_and_keeps_its_letter(self) -> None:
+        # An idle chat is not gone (owner ruling AFC-1018, December 17, 2026:  "idle chat should just keep its
+        # existing letter pair and generation for all platforms").  A platform that fires no hook while a chat is
+        # at work (ZCode inside one long turn) has chats that look idle for hours.  Idle is no evidence:  the
+        # platform does not say these chats are archived, so a start's report names neither, neither note is
+        # retired, and each keeps the lettered title it last showed.
+        self.start("s-0050", self.t0 - 7200)
+        self.start("s-0051", self.t0 - 30 * 86400)
+        idle = ("s-0050", "s-0051")
+        before = {sid: self.note(sid) for sid in idle}
+        self.gone = set()
+        with self.reports() as sent:
+            self.start("s-0052", self.t0 + self.window + 1)
+        self.assertEqual(sent, [])
+        self.assertTrue(set(idle) <= self.asked[-1])  # the adapter was asked, and named nothing
+        for sid in idle:
+            self.assertEqual(self.note(sid), before[sid])  # the note is left exactly as it was
+            self.assertEqual(self.row_state(sid), "active")
+            self.assertTrue(PL.lettered(self.note(sid)))
+            self.assertEqual(self.note(sid)["shown"], before[sid]["shown"])  # the lettered title it last showed
 
-        def at_work(env, sids):
-            consulted.append(frozenset(sids))
-            return {"s-0050", "s-9999"}
-
-        self.assertEqual(sorted(PL.quiet_chats(env, "CODEX", "faux", "mac", now, active=at_work)), ["s-0051"])
-        self.assertEqual(consulted, [frozenset({"s-0050", "s-0051"})])  # asked about the quiet chats alone
-
-    def test_a_platform_that_cannot_say_what_is_at_work_names_nothing(self) -> None:
-        # An adapter that raises, or answers nothing, says nothing:  a store that cannot be read is no evidence
-        # that a chat is at work, and the scan answers as it would without one.
-        self.start("s-0053", self.t0 - 7200)
-        self.start("s-0054", self.t0 - 7200)
-        env, now = self.env(), self.t0 + 1
-
-        def raising(env, sids):
-            raise RuntimeError("store locked")
-
-        self.assertEqual(
-            sorted(PL.quiet_chats(env, "CODEX", "faux", "mac", now, active=raising)), ["s-0053", "s-0054"]
-        )
-        self.assertEqual(
-            sorted(PL.quiet_chats(env, "CODEX", "faux", "mac", now, active=lambda env, sids: None)),
-            ["s-0053", "s-0054"],
-        )
-        self.assertEqual(
-            sorted(PL.quiet_chats(env, "CODEX", "faux", "mac", now, active=lambda env, sids: {"s-0053"})),
-            ["s-0054"],
-        )
-
-    def test_an_archived_chat_is_gone_whatever_the_platform_says_is_at_work(self) -> None:
-        # The platform's own word that a chat is archived is positive evidence, and it is what the archive path
-        # goes by:  the question about which chats are at work belongs to the quiet scan and is not asked there.
-        consulted: list[frozenset[str]] = []
-
-        def at_work(env, sids):
-            consulted.append(frozenset(sids))
-            return set(sids)
-
+    def test_an_archived_chat_is_gone_whatever_its_quiet_time(self) -> None:
+        # The platform's own word that a chat is archived is positive evidence, and it is the only evidence there
+        # is:  a chat archived a minute after its hook ran is gone all the same, and a quiet time never is.
         self.spec = make_spec(
-            platform="faux", source="faux-hook", display="Faux",
-            gone_sessions=lambda env, sids: set(sids), active_sessions=at_work,
+            platform="faux", source="faux-hook", display="Faux", gone_sessions=lambda env, sids: set(sids),
         )
-        self.start("s-0055", self.t0 - 60)  # quiet for a minute only
+        self.start("s-0055", self.t0 - 60)  # idle for a minute only
         gone = PL.gone_chats(self.spec, self.env(), "CODEX", "mac", self.t0)
         self.assertEqual([row["session_id"] for row in gone], ["s-0055"])
-        self.assertEqual(consulted, [])
 
     def test_a_refused_report_changes_no_note_and_the_next_one_names_what_the_assigner_allows(self) -> None:
         for sid in ("s-0001", "s-0002", "s-0003", "s-0004"):

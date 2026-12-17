@@ -128,7 +128,6 @@ class Spec(Base):
         self.assertEqual(spec.close_reasons, ())
         self.assertIn("Stop", spec.quiet_events)
         self.assertIs(spec.unlettered_sessions, Z.zcode_unlettered_sessions)
-        self.assertIs(spec.active_sessions, Z.zcode_active_sessions)
         self.assertIs(spec.child_sessions, Z.zcode_child_sessions)
 
 
@@ -987,74 +986,13 @@ class RepairNominations(Base):
         self.assertNotIn(whole, picked)
 
 
-class ActiveSessions(Base):
-    """`zcode_active_sessions`, the row's `active_sessions` (owner ruling AFC-1018, December 17, 2026:  a chat never
-    loses its letter).  ZCode fires its hooks at a start, a prompt and a turn end only, so a chat inside one long
-    agentic turn looks quiet for hours while it is still at work;  its store row is written at every model request,
-    so a row updated inside the quiet window is the platform's own word that the chat is at work."""
-
-    def stamp(self, sid: str, milliseconds: int) -> None:
-        conn = sqlite3.connect(self.store)
-        with conn:
-            conn.execute("UPDATE session SET time_updated = ? WHERE id = ?", (milliseconds, sid))
-        conn.close()
-
-    def test_a_session_whose_row_was_updated_inside_the_quiet_window_is_at_work(self) -> None:
-        busy, idle, unknown = sess(120), sess(121), sess(122)
-        self.add_session(busy, age=4 * 3600)
-        self.add_session(idle, age=4 * 3600)
-        self.stamp(busy, int((time.time() - 60) * 1000))  # written a minute ago:  the chat is at work
-        env = self.env()
-        self.assertEqual(Z.zcode_active_sessions(env, [busy, idle, unknown]), {busy})
-        self.assertEqual(Z.zcode_active_sessions(env, [idle]), set())  # an hour quiet by the store too
-        self.assertEqual(Z.zcode_active_sessions(env, []), set())
-        self.assertEqual(Z.zcode_active_sessions(env, ["", None, 7]), set())  # only ids are asked about
-
-    def test_the_window_is_the_one_before_the_clock_the_caller_names(self) -> None:
-        sid = sess(123)
-        self.add_session(sid, age=0)
-        stamp = 1_800_000_000_000  # the store keeps milliseconds
-        self.stamp(sid, stamp)
-        env = self.env()
-        edge = stamp / 1000 + PL.GONE_QUIET_SECONDS
-        self.assertEqual(Z.zcode_active_sessions(env, [sid], now=edge), {sid})
-        self.assertEqual(Z.zcode_active_sessions(env, [sid], now=edge + 1), set())
-
-    def test_a_store_that_cannot_say_answers_nothing(self) -> None:
-        sid = sess(124)
-        self.add_session(sid, age=0)
-        self.stamp(sid, 0)  # a row that was never stamped is no evidence of anything
-        self.assertEqual(Z.zcode_active_sessions(self.env(), [sid]), set())
-        # A store that keeps no `time_updated` cannot say (the feeds' fixtures are shaped this way).
-        conn = sqlite3.connect(self.store)
-        with conn:
-            conn.execute("DROP TABLE session")
-            conn.execute(SESSION_DDL.replace(" time_updated integer not null default 0,", ""))
-        conn.close()
-        self.assertIsNone(Z.zcode_active_sessions(self.env(), [sid]))
-        # And no store at all.
-        os.remove(self.store)
-        self.assertIsNone(Z.zcode_active_sessions(self.env(), [sid]))
-
-
-class ChatAtWork(Base):
-    """The reconcile pass on ZCode (owner ruling AFC-1018, December 17, 2026:  a chat never loses its letter).  A
-    chat whose hook has been quiet for hours but whose store row was updated inside the quiet window is inside one
-    long turn:  the pass neither asks about it nor retires it.  A chat that is quiet by its note and its store both
-    is retired, and its title keeps the letter it carries."""
-
-    def lettered(self, sid: str, label: str, words: str) -> str:
-        """The chat's note the way the hook leaves it, its hook quiet for two hours;  answers the title it shows."""
-        shown = "%s%s" % (lead(label), words)
-        path = os.path.join(self.state, "ZC", "letters", sid + ".json")
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as fh:
-            json.dump({
-                "session_id": sid, "platform": Z.PLATFORM, "location": "mac", "state": "open",
-                "label": label, "labels": [label], "generation": 1, "title": words, "shown": shown,
-                "want": shown, "titled": True, "updated_at": time.time() - 7200,
-            }, fh)
-        return shown
+class IdleChat(Base):
+    """The reconcile pass on ZCode (owner ruling AFC-1018, December 17, 2026:  an idle chat is not gone,  and a chat
+    never loses its letter).  ZCode fires its hooks at a start,  a prompt and a turn end only,  so a chat inside one
+    long turn looks quiet for hours.  Its quiet time alone never settles its note:  the pass asks the assigner,  and a
+    chat the assigner still holds is left exactly as it is,  note and title.  Only the assigner's positive word that
+    the chat's own pair and generation are no longer live settles a note,  and then the title keeps the letter it
+    carries."""
 
     def note(self, sid: str) -> dict:
         with open(os.path.join(self.state, "ZC", "letters", sid + ".json")) as fh:
@@ -1063,36 +1001,77 @@ class ChatAtWork(Base):
     def title(self, sid: str) -> str:
         return dict((r[0], r[1]) for r in self.rows())[sid]
 
-    def test_a_chat_inside_one_long_turn_is_neither_asked_about_nor_retired(self) -> None:
+    def start(self, sid: str) -> None:
+        """The chat's own start, so the assigner holds it, then two hours without a hook event (a chat inside one
+        long turn, or one simply left idle)."""
+        self.add_session(sid)
+        code, out = self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"})
+        self.assertEqual(code, 0, out)
+        path = os.path.join(self.state, "ZC", "letters", sid + ".json")
+        with open(path) as fh:
+            note = json.load(fh)
+        note["updated_at"] = time.time() - 7200
+        with open(path, "w") as fh:
+            json.dump(note, fh)
+
+    def reconcile(self) -> dict:
+        return PL.reconcile_letters(Z.SPEC, self.env(), Z.SEAT, "mac", now=time.time(), force=True)
+
+    def test_a_chat_inside_one_long_turn_keeps_its_letter_while_the_assigner_holds_it(self) -> None:
         busy, idle = sess(130), sess(131)
-        # The store rows and the notes the hook leaves:  a lettered title, and the hook quiet for two hours.
-        self.add_session(busy, title="AA.1.M: Fix Login", age=4 * 3600, title_source="custom")
-        self.add_session(idle, title="BB.1.M: Fix Signup", age=4 * 3600, title_source="custom")
-        shown = self.lettered(busy, "AA", "Fix Login")
-        self.lettered(idle, "BB", "Fix Signup")
-        conn = sqlite3.connect(self.store)
-        with conn:
-            conn.execute("UPDATE session SET time_updated = ? WHERE id = ?",
-                         (int((time.time() - 60) * 1000), busy))  # written a minute ago:  the chat is at work
-        conn.close()
-        asked: list[str] = []
-        real = PL._reconcile_answer
+        for sid in (busy, idle):
+            self.start(sid)
+        sids = (busy, idle)
+        notes = {sid: self.note(sid) for sid in sids}
+        titles = {sid: self.title(sid) for sid in sids}
+        self.assertNotEqual(notes[busy]["label"], "")  # the chats hold letters and show them
 
-        def spy(env, spec, where, sid, timeout=0):
-            asked.append(sid)
-            return real(env, spec, where, sid, timeout=timeout)
+        done = self.reconcile()
+        self.assertEqual((done["retired"], done["asked"]), ([], 2))  # both asked about, neither settled
+        for sid in sids:
+            self.assertEqual(self.note(sid), notes[sid])  # the note is left exactly as it was, and open
+            self.assertEqual(self.title(sid), titles[sid])
+            self.assertTrue(PL.lettered(self.note(sid)))
 
-        # The assigner holds no registration for either chat (the shape a row closed by its sweep has).
-        with mock.patch.object(PL, "_reconcile_answer", spy):
-            done = PL.reconcile_letters(Z.SPEC, self.env(), Z.SEAT, "mac", now=time.time(), force=True)
-        self.assertEqual(done["retired"], [idle])
-        self.assertEqual(asked, [idle])  # the chat at work is not asked about
-        self.assertTrue(PL.lettered(self.note(busy)))
-        self.assertEqual(self.title(busy), shown)
-        # The quiet chat is retired, and its title keeps the letter it carries.
-        note = self.note(idle)
+    def test_a_chat_the_assigner_has_released_is_settled_and_keeps_its_title(self) -> None:
+        # The assigner positively says the chat's own letter and generation are not live:  that is a release.  The
+        # note is settled,  and nothing is written to the title,  which keeps the letter it carries.
+        sid = sess(132)
+        self.start(sid)
+        label, shown = self.note(sid)["label"], self.title(sid)
+        real = PL._call_api
+
+        def released(env, op, params, timeout=0, api_call=None):
+            if op == "resolve":
+                return {"label": label, "found": False}
+            return real(env, op, params, timeout=timeout)
+
+        with mock.patch.object(PL, "_call_api", released):
+            done = self.reconcile()
+        self.assertEqual(done["retired"], [sid])
+        note = self.note(sid)
         self.assertEqual((note["state"], note["label"]), ("closed", ""))
-        self.assertEqual(self.title(idle), "%sFix Signup" % lead("BB"))
+        self.assertNotIn("title_pending", note)
+        self.assertEqual(self.title(sid), shown)
+
+    def test_an_ambiguous_answer_leaves_the_note_and_the_title_as_they_are(self) -> None:
+        # A pair several chats hold at once is answered `ambiguous`, and ambiguity is not a release (AFC-1018).
+        sid = sess(133)
+        self.start(sid)
+        label, shown = self.note(sid)["label"], self.title(sid)
+        before = self.note(sid)
+        real = PL._call_api
+
+        def ambiguous(env, op, params, timeout=0, api_call=None):
+            if op == "resolve":
+                return {"label": label, "found": False, "ambiguous": True}
+            return real(env, op, params, timeout=timeout)
+
+        with mock.patch.object(PL, "_call_api", ambiguous):
+            done = self.reconcile()
+        self.assertEqual(done["retired"], [])
+        self.assertEqual(self.note(sid), before)
+        self.assertEqual(self.title(sid), shown)
 
 
 class RetiredTitle(Base):

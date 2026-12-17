@@ -187,17 +187,53 @@ class RetireTests(Base):
         self.assertEqual(self.title_of("m-0005"), "%sFix Login" % lead(label))  # and the title keeps its letter
 
     def test_a_merely_quiet_chat_that_was_not_archived_is_not_retired(self) -> None:
-        # Quiet is not proof of gone:  the platform does not say this chat is archived, so it keeps its letter.
+        # Quiet is not proof of gone (owner ruling AFC-1018, December 17, 2026:  an idle chat keeps its letter pair
+        # and generation):  the platform does not say this chat is archived, so it is not reported, it keeps its
+        # letter, and its title keeps the letter it carries, however long it has been quiet.
         self.add("m-0006", title="Fix Login")
         self.start("m-0006", at=self.now - 7200)
         label = self.note("m-0006")["label"]
+        before = self.note("m-0006")
 
         done = self.report()
         self.assertEqual(done["gone"], [])
+        self.assertEqual(done["retired"], [])  # nothing was retired locally either
         note = self.note("m-0006")
+        self.assertEqual(note, before)  # the note is left exactly as it was
         self.assertTrue(PL.lettered(note))
         self.assertEqual(note["label"], label)
         self.assertEqual(self.title_of("m-0006"), "%sFix Login" % lead(label))
+
+        # A week quiet changes nothing:  no quiet time makes a chat gone.
+        self.add("m-0026", title="Fix Signup")
+        self.start("m-0026", at=self.now - 7 * 86400)
+        week = self.note("m-0026")["label"]
+        done = PL.report_gone(PM.SPEC, self.env(), PM.SEAT, "mac", now=self.now, force=True)
+        self.assertEqual((done["gone"], done["retired"]), ([], []))
+        self.assertEqual(self.note("m-0026")["label"], week)
+        self.assertEqual(self.title_of("m-0026"), "%sFix Signup" % lead(week))
+
+    def test_a_retired_note_from_the_old_days_is_never_reported_again(self) -> None:
+        # A note left from the old days (state closed, no label, the letters it held and its generation kept) is a
+        # retired chat:  the assigner freed its letter when it closed the row, so it is not named again, however
+        # long the chat has been idle and though the platform now says it is archived (AFC-1018).
+        self.add("m-0027", title="Fix Login")
+        self.start("m-0027")
+        label = self.note("m-0027")["label"]
+        self.archive("m-0027")
+        path = PL.note_path(self.env(), PM.SEAT, "m-0027")
+        with open(path, encoding="utf-8") as fh:
+            note = json.load(fh)
+        note.update(state="closed", label="", labels=[label], generation=1, gone_at=self.now - 86400)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(note, fh, sort_keys=True)
+        before = self.note("m-0027")
+        self.assertEqual(PL.retired_prefix(before), lead(label))  # it is a retired chat's note
+
+        done = self.report()
+        self.assertEqual((done["gone"], done["retired"]), ([], []))  # neither reported nor touched
+        self.assertEqual(self.note("m-0027"), before)
+        self.assertEqual(self.title_of("m-0027"), "%sFix Login" % lead(label))  # the title keeps its letter
 
     def test_a_retired_chat_is_not_offered_to_the_repair_pass(self) -> None:
         # The pass replays the start of a chat that shows no letter, and a replay would register the chat again:
