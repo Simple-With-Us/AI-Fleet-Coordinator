@@ -13,6 +13,9 @@ Variables:
   MUSTER_HUB_DB               Required.  Absolute path to the SQLite file
                               on a volume.  Relative paths and ``:memory:``
                               are refused.
+  MUSTER_HUB_READ_TOKEN       Required.  Bearer token every route except
+                              /healthz demands.  The deployment injects it
+                              from Infisical; the repo holds no value.
   MUSTER_HUB_MAX_BODY_BYTES   Optional.  Request body cap in bytes,
                               default 4 MiB, hard ceiling 64 MiB.
   MUSTER_HUB_WAIT_CAP_SECONDS Optional.  Long-poll ceiling in seconds,
@@ -40,6 +43,7 @@ class Config:
     """Validated hub configuration."""
 
     db_path: str
+    read_token: str = ""
     max_body_bytes: int = DEFAULT_MAX_BODY_BYTES
     wait_cap_seconds: float = DEFAULT_WAIT_CAP_SECONDS
     bind_host: str | None = None
@@ -117,6 +121,12 @@ def from_env(env: dict[str, str] | None = None, *, need_bind: bool = True) -> Co
     """
     source = os.environ if env is None else env
     db_path = _db_path(source)
+    read_token = _required(source, "MUSTER_HUB_READ_TOKEN")
+    if any(ch.isspace() for ch in read_token):
+        raise ConfigError(
+            "MUSTER_HUB_READ_TOKEN must be one token with no whitespace.\u00a0"
+            "It travels in a Bearer header."
+        )
     max_body_bytes = _int_value(
         source,
         "MUSTER_HUB_MAX_BODY_BYTES",
@@ -138,6 +148,7 @@ def from_env(env: dict[str, str] | None = None, *, need_bind: bool = True) -> Co
         bind_port = _int_value(source, "MUSTER_HUB_PORT", default=None, lo=1, hi=65535)
     return Config(
         db_path=db_path,
+        read_token=read_token,
         max_body_bytes=max_body_bytes,
         wait_cap_seconds=wait_cap_seconds,
         bind_host=bind_host,

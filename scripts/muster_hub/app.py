@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hmac
 import http.server
 import json
 import math
@@ -452,6 +453,19 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             traceback.print_exc()
             self._send_api_error(ApiError(500, "internal_error"))
 
+    def _authorized(self, name: str) -> None:
+        """Every route except /healthz needs the hub's bearer token.
+
+        The token rides the environment, injected by the deployment from
+        Infisical; a caller without it learns only that it is unauthorized.
+        """
+        if name == "healthz":
+            return
+        expected = "Bearer " + self.app.config.read_token
+        got = self.headers.get("Authorization", "")
+        if not hmac.compare_digest(got.encode("utf-8"), expected.encode("utf-8")):
+            raise ApiError(401, "unauthorized")
+
     def _route(self, method: str) -> None:
         parsed = urlsplit(self.path)
         path = unquote(parsed.path)
@@ -464,6 +478,7 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             if route_method != method:
                 allowed.append(route_method)
                 continue
+            self._authorized(name)
             self._handle(name, match, query)
             return
         if allowed:

@@ -30,6 +30,7 @@ Stdlib Python 3.10+ only;  no third-party dependencies.
 | `MUSTER_HUB_BIND` | For `serve` | Address to bind.  The hub refuses to start when it is unset. |
 | `MUSTER_HUB_PORT` | For `serve` | TCP port, 1 to 65535. |
 | `MUSTER_HUB_DB` | Always | Absolute path to the SQLite file on the volume.  Relative paths and `:memory:` are refused. |
+| `MUSTER_HUB_READ_TOKEN` | Always | Bearer token every route except `/healthz` demands.  The deployment injects it from Infisical; the repo holds no value. |
 | `MUSTER_HUB_MAX_BODY_BYTES` | No | Request body cap in bytes.  Default 4 MiB, hard ceiling 64 MiB. |
 | `MUSTER_HUB_WAIT_CAP_SECONDS` | No | Long-poll ceiling in seconds.  Default 25.  A configured value may lower the ceiling, never raise it above 25. |
 
@@ -58,7 +59,7 @@ Responses are JSON;  refusals carry `{"error": "<stable code>"}` with a fitting
 
 | Endpoint | What it does |
 | --- | --- |
-| `GET /healthz` | Liveness;  returns `{"ok": true}`. |
+| `GET /healthz` | Liveness;  returns `{"ok": true}`. |  Open without the token.
 | `POST /v1/envelopes?to=<device-id>` | Stores one opaque sealed envelope for a registered, unrevoked device.  Body: base64.  Never parsed. |
 | `GET /v1/envelopes/<device-id>?since=<cursor>` | Fetches the device's waiting envelopes after the cursor.  Optional `wait=<seconds>` long-polls, capped at 25.  ETag supported. |
 | `POST /v1/read-requests` | Enqueues one sealed read request for the Mac publisher.  JSON: `executor_id`, `blob` (base64), optional `device_id`. |

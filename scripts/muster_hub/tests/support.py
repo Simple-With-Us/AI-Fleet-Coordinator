@@ -38,6 +38,7 @@ def base_env(tmpdir: str, **overrides) -> dict:
         "MUSTER_HUB_BIND": "127.0.0.1",
         "MUSTER_HUB_PORT": "46700",
         "MUSTER_HUB_DB": os.path.join(tmpdir, "hub.sqlite3"),
+        "MUSTER_HUB_READ_TOKEN": "test-hub-token",
     }
     env.update(overrides)
     return env
@@ -77,9 +78,12 @@ class HubHarness:
     def request(
         self, method: str, path: str, body: bytes | None = None, headers: dict | None = None
     ):
+        send_headers = dict(headers or {})
+        if not any(key.lower() == "authorization" for key in send_headers):
+            send_headers["Authorization"] = "Bearer " + self.env["MUSTER_HUB_READ_TOKEN"]
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
         try:
-            conn.request(method, path, body=body, headers=headers or {})
+            conn.request(method, path, body=body, headers=send_headers)
             response = conn.getresponse()
             data = response.read()
             return response.status, dict(response.getheaders()), data
@@ -111,11 +115,12 @@ class HubHarness:
         return status, response_headers, self._parse_json(data)
 
     def raw_request_no_length(self, method: str, path: str):
-        """Send a request that carries no Content-Length header at all."""
+        """Send an authenticated request that carries no Content-Length header."""
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
         try:
             conn.putrequest(method, path)
             conn.putheader("Host", f"127.0.0.1:{self.port}")
+            conn.putheader("Authorization", "Bearer " + self.env["MUSTER_HUB_READ_TOKEN"])
             conn.endheaders(message_body=b"")
             response = conn.getresponse()
             data = response.read()
