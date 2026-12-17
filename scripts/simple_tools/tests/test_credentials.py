@@ -369,16 +369,36 @@ class InfisicalFallbackTests(Harness):
 
     def test_an_outage_on_the_prefetch_fails_every_later_seat_at_once(self) -> None:
         env = self.fake_infisical({})
-        self.direct_fetch.side_effect = FI.SecretsError("fetch-failed")
+        self.direct_fetch.side_effect = FI.SecretsError("fetch-failed", provider_status=429)
         with mock.patch.object(Z, "_default_infisical_fetch", Z._fetch_from_infisical):
-            Z.prefetch_infisical(
-                ("CLAUDE", "CODEX", "MM"), env, self.home
-            )  # the daemon's one call fails
+            for _ in range(2):
+                self.assertEqual(
+                    Z.prefetch_infisical(("CLAUDE", "CODEX", "MM"), env, self.home),
+                    "rate-limit",  # same category from the existing failure cache
+                )
             for seat in ("CLAUDE", "CODEX", "MM"):
                 with self.assertRaises(Z.CredentialError) as ctx:
                     Z.infisical_credentials(seat, env=env, home=self.home)
                 self.assertIn("not retried", str(ctx.exception))
         self.assertEqual(self.direct_fetch.call_count, 1)
+
+    def test_prefetch_classifies_read_errors_without_returning_their_text(self) -> None:
+        env = self.fake_infisical({})
+        cases = (
+            (FI.SecretsTimeout(), "timeout"),
+            (FI.SecretsError("test private detail", provider_status=403), "auth"),
+            (FI.SecretsError("unverified-source: test private detail"), "provenance"),
+            (FI.SecretsError("test private detail", code=3), "missing-key"),
+            (FI.SecretsError("test private detail", provider_status=503), "fetch-error"),
+        )
+        for error, expected in cases:
+            with self.subTest(category=expected):
+                self.direct_fetch.side_effect = error
+                with (
+                    mock.patch.dict(Z._failures, clear=True),
+                    mock.patch.object(Z, "_default_infisical_fetch", Z._fetch_from_infisical),
+                ):
+                    self.assertEqual(Z.prefetch_infisical(("CLAUDE",), env, self.home), expected)
 
     def test_a_missing_key_does_not_block_other_seats(self) -> None:
         env = self.fake_infisical(

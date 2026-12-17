@@ -511,6 +511,27 @@ class InfisicalCredentialTests(unittest.TestCase):
         failures = [fields for event, fields in events if event == "inbox-delivery-failed"]
         self.assertEqual([f.get("seat") for f in failures], ["CODEX"])
 
+    def test_prefetch_emits_only_safe_category_and_message_id_without_blocking_delivery(self) -> None:
+        for category, expected in (("rate-limit", True), ("private value", False), (None, False)):
+            with self.subTest(category=category):
+                events: list[tuple[str, dict[str, Any]]] = []
+                with (
+                    mock.patch.object(Z, "infisical_roster", return_value={"CLAUDE": ()}),
+                    mock.patch.object(Z, "prefetch_infisical", return_value=category),
+                    mock.patch.object(Z, "infisical_credentials", return_value=creds("CLAUDE")),
+                ):
+                    targets = IDEL.infisical_targets(
+                        env={}, home=Path("/nonexistent"), log=recorder(events), message_id=1042
+                    )
+                self.assertEqual([seat for seat, _ in targets.targets], ["CLAUDE"])
+                self.assertEqual(targets.skipped, {})
+                self.assertEqual(
+                    events,
+                    [("inbox-credential-prefetch-failed", {"id": 1042, "category": "rate-limit"})]
+                    if expected
+                    else [],
+                )
+
     def test_a_missing_credential_names_the_variable_and_never_a_value(self) -> None:
         events: list[tuple[str, dict[str, Any]]] = []
         message_text = (
