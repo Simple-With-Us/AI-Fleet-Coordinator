@@ -265,9 +265,15 @@ class SessionUnknown(ValueError):
 
 
 class LabelExhausted(RuntimeError):
-    """Every doubled pair in one seat's namespace has a live holder, so the chat is refused a letter (owner, Nov 11
-    2026:  "ok just refuse actually is fine").  `space` is "double" and `limit` the number of doubled pairs (26):  a
-    caller reports the refusal and carries on, and never frees another chat's pair to make room."""
+    """The chat is refused a letter because no pair is left that it may take (owner, Nov 11 2026:  "ok just
+    refuse actually is fine").  `space` is "double" and `limit` the capacity that ran out.  A main chat is not
+    refused when every doubled pair has a live holder:  since concurrent generations (AFC-925, owner Nov 29 2026)
+    it takes the next generation of the least-issued pair, so several live generations of one pair coexist and the
+    generation in the header tells them apart.  What raises this is a subthread whose parent's row is full (`limit`
+    is that row's pairs) and a platform with no doubled pair configured (`limit` is 0).  A caller reports the
+    refusal and carries on, and never frees another chat's pair to make room:  a closed row is dormant for routing,
+    never a released identity, and a chat that comes back keeps the pair and generation it held (owner, Dec 17
+    2026)."""
 
     space = "double"
     limit = 26
@@ -1496,13 +1502,19 @@ class SessionRegistry:
         """Give a closed session a letter again (AFC-564, owner Oct 28 2026:  a reopened chat checks with the
         Operator in case it needs a new letter).
 
-        The record keeps its record_id and identity, and closed_at is cleared.  It gets back the pair it held, as the
-        same generation (its own assignment row is made live again, so AA.1 stays AA.1 and a return is not a second
-        issue of AA), while no other chat has held that pair since;  otherwise, or when what it held was a single
-        letter from before the pair rule, it takes the next pair by _allocate's rule (after its parent's pair when
-        parent_session_id names a live chat that holds one).  `pick` is accepted and ignored, as everywhere.  Returns
-        (letter, generation, previous letter).  An open session comes back as it is, with nothing written.  Raises
-        LabelExhausted, with nothing written, when every doubled pair is live.
+        The record keeps its record_id and identity, and closed_at is cleared.  A main chat gets back the doubled
+        pair it held, as the same generation, always (owner, Dec 17 2026:  an idle chat keeps its existing letter
+        pair and generation on every platform):  its own assignment row, the one with that exact (platform, letter,
+        generation, record_id), is made live again and no other row is written, so AA.1 stays AA.1 and a return is
+        not a second issue of AA.  A closed row is dormant for routing, never a released identity, so the answer is
+        the same whether or not the pair has been issued since and whether or not a live chat holds it now:  several
+        live generations of one pair are what the registry allows (AFC-925), and the generation tells them apart.
+        A subthread keeps the rule it had:  it gets its pair back only while the pair has no newer generation and no
+        live holder, and otherwise, like a chat that held a single letter from before the pair rule, it takes a pair
+        by _allocate's rule (after its parent's pair when parent_session_id names a live chat that holds one).
+        `pick` is accepted and ignored, as everywhere.  Returns (letter, generation, previous letter).  An open
+        session comes back as it is, with nothing written.  Raises LabelExhausted, with nothing written, when a chat
+        that needs a pair can have none (a subthread whose parent's row is full).
         """
         with self._write_txn() as conn:
             now = at or _utcnow()
@@ -1529,7 +1541,13 @@ class SessionRegistry:
                 "SELECT 1 FROM alias_assignments WHERE platform = ? AND letter = ? AND retired_at IS NULL",
                 (namespace, previous),
             ).fetchone()
-            if len(previous) == 2 and newest == last["generation"] and not held:
+            # A main chat (a doubled pair) keeps its pair and generation whatever became of the pair since
+            # (owner, Dec 17 2026):  concurrent live generations are allowed (AFC-925), so its own row is made
+            # live again as it is.  A subthread's pair stays occupied while a newer generation of it exists or
+            # any live row holds it.
+            if len(previous) == 2 and (
+                previous in PRIMARY_ORDER or (newest == last["generation"] and not held)
+            ):
                 conn.execute(
                     "UPDATE alias_assignments SET retired_at = NULL"
                     " WHERE platform = ? AND letter = ? AND generation = ? AND record_id = ?",
@@ -2829,9 +2847,19 @@ def resolve_label(
     session", and the wake carries that answer on the row.  This answers "which session
     is this letter", which is what an address like "@**MiniMax** Z" needs.
 
-    A letter is unique on its platform while it is live, so the letter alone names one
-    session, and the platform is always part of the address.  A recycled letter takes a
-    generation, and "MM A (gen 2)" names the second session to hold that letter.
+    The platform is always part of the address.  With a generation the answer is exact
+    and historical:  "MM A (gen 2)" names the second issue of that letter, live or
+    retired, which is what a reference form needs (resolve_ref).  Without one, the
+    letter alone names a session only while the pair has exactly one live holder.
+    Several live generations of one pair are allowed since AFC-925, and a chat that
+    comes back after its row was closed keeps the pair and the generation it held
+    (owner, Dec 17 2026:  an idle chat keeps its existing letter pair and generation on
+    every platform, and a closed row is dormant for routing, never a released
+    identity), so two live generations of one pair are an ordinary state now.  This
+    resolver does not look for it:  it returns the first live row it reads.  A caller
+    that must not guess asks `resolve_active_label`, which answers an explicit
+    `ambiguous` (the registry API's `resolve` op, and the local CLI's `resolve` for a
+    bare pair).
 
     None means one thing only:  the registry was read and that letter has no live
     holder.  A registry that is missing, unreadable or broken raises
@@ -4076,17 +4104,24 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
         print(json.dumps(pending_outbox(args.db, args.limit)))
         return 0
     if args.command == "resolve":
+        # A bare pair goes through the live resolver the registry API's own `resolve` op uses
+        # (listener_registry._op_resolve), so a pair that two live generations hold answers
+        # ambiguous here as well, and never one of them picked (AFC-1018).  A generation names
+        # one row exactly, so that lookup stays the historical one.
         try:
-            found = resolve_label(
-                db,
-                args.platform,
-                args.letter,
-                args.generation,
+            found = (
+                resolve_active_label(db, args.platform, args.letter)
+                if args.generation is None
+                else resolve_label(db, args.platform, args.letter, args.generation)
             )
         except (ValueError, RegistryUnavailable) as exc:
             print(json.dumps({"error": str(exc), "found": False}))
             return 2
-        print(json.dumps(found if found else {"label": args.letter, "found": False}))
+        if not found:
+            found = {"label": args.letter, "found": False}
+        elif found.get("ambiguous") is True:
+            found = {"label": args.letter, "found": False, "ambiguous": True}
+        print(json.dumps(found))
         return 0
     if args.command == "history":
         try:

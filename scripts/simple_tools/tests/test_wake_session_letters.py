@@ -461,6 +461,51 @@ class RegisterPathTests(unittest.TestCase):
             self.assertEqual(out["native_session_id"], "mvs_abc")
             self.assertEqual(out["ref"], "MM AA")
 
+    def test_the_resolve_command_answers_ambiguous_for_a_pair_two_generations_hold(self) -> None:
+        # The local command answers as the registry API's `resolve` op does (AFC-1018):  a bare pair two live
+        # generations hold names neither of them, and a generation names exactly one.
+        with tempfile.TemporaryDirectory() as tmp:
+            db = OR.registry_db_path(tmp)
+
+            def register(sid):
+                return OR.register_session(
+                    db,
+                    platform="minimax",
+                    verified_host="mac",
+                    profile_scope="default",
+                    native_session_id=sid,
+                    seat="MM",
+                    source="test",
+                    issuer=OR.ISSUER_OPERATOR,
+                )
+
+            register("mvs_abc")  # AA.1
+            second = register("mvs_def")  # BB.1
+            # Seed a second live generation of AA directly, as the v6 allocator does after saturation.
+            registry = OR.SessionRegistry(db)
+            try:
+                with registry._conn:
+                    registry._conn.execute(
+                        "UPDATE alias_assignments SET letter = 'AA', generation = 2 WHERE record_id = ?",
+                        (second["record_id"],),
+                    )
+            finally:
+                registry.close_db()
+
+            def resolve(*flags):
+                buffer = io.StringIO()
+                with contextlib.redirect_stdout(buffer):
+                    code = OR.main(
+                        ["resolve", "--db", db, "--platform", "minimax", "--letter", "AA", *flags],
+                        env={},
+                    )
+                return code, json.loads(buffer.getvalue())
+
+            self.assertEqual(resolve(), (0, {"label": "AA", "found": False, "ambiguous": True}))
+            for generation, sid in ((1, "mvs_abc"), (2, "mvs_def")):
+                code, found = resolve("--generation", str(generation))
+                self.assertEqual((code, found["native_session_id"]), (0, sid))
+
 
     def test_last_free_doubled_pair_wins_before_any_concurrent_generation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1093,8 +1138,9 @@ class RegistryCandidateTests(unittest.TestCase):
         self.assertEqual(OR.candidates_for(self.db, "minimax", "Z"), [])
 
     def test_the_candidate_set_spans_platforms(self) -> None:
-        """The registry keeps one live holder per (platform, letter), so only the cross-platform
-        query can ever show an ambiguity."""
+        """A pair one live generation holds has one holder on its platform, so only the cross-platform
+        query shows an ambiguity here.  Two live generations of one pair (AFC-925) make the per-platform
+        one ambiguous too, which `resolve_active_label` answers."""
         self.seed(self.AMBIGUOUS)
         self.assertEqual(len(OR.candidates_for(self.db, "minimax", "AA")), 1)
         self.assertEqual(len(OR.candidates_for_letter(self.db, "AA")), 2)
