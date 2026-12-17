@@ -94,6 +94,7 @@ class NightlyLinearProjectionTests(unittest.TestCase):
             path.write_text(
                 json.dumps(
                     {
+                        "mode": "nightly",
                         "linearIngest": {**clean, "unrelated": "never forwarded"},
                         "warnings": ["not forwarded"],
                     }
@@ -101,8 +102,14 @@ class NightlyLinearProjectionTests(unittest.TestCase):
             )
             self.assertEqual(collector.collect_nightly_linear(directory, now=100), clean)
             self.assertIsNone(collector.collect_nightly_linear(directory, now=98))
-            path.write_text(json.dumps({"linearIngest": {**clean, "observedSeat": "unrecognized"}}))
+            path.write_text(json.dumps({
+                "mode": "nightly", "linearIngest": {**clean, "observedSeat": "unrecognized"},
+            }))
             self.assertIsNone(collector.collect_nightly_linear(directory, now=100))
+            for wrong_mode in (None, "incremental"):
+                with self.subTest(mode=wrong_mode):
+                    path.write_text(json.dumps({"mode": wrong_mode, "linearIngest": clean}))
+                    self.assertIsNone(collector.collect_nightly_linear(directory, now=100))
 
 
 class FakeDocker:
