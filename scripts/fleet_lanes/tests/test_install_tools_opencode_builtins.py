@@ -199,10 +199,36 @@ class SessionMoveJudge(unittest.TestCase):
         self.assertEqual(body.count("underAny(target, roots)"), 1)
         self.assertIn("A Code root that cannot be named is not a\n// reason to refuse anything.", TEXT)
 
+    def test_a_destination_under_another_name_is_judged_too(self) -> None:
+        body = render_slice("const DESTINATION_KEYS", "// Why a session may not move")
+        for key in ("directory", "dir", "path", "destination", "target"):
+            self.assertIn('"' + key + '"', body)
+        # A value that reads like a path under an unknown name is never read as "nothing was asked".
+        self.assertIn('return "?";', body)
+        self.assertIn("Object.values(payload", body)
+
+    def test_a_repo_the_map_places_is_never_detached_for_a_name_that_makes_no_lane(self) -> None:
+        body = render_slice("async function lanePlacement(", "// Create.")
+        refusal = body.index("if (app.rooted || (await isTheLaneRepo(app)))")
+        self.assertLess(refusal, body.rindex('return { kind: "detach" }'))
+        self.assertIn("does not make a lane folder for", body)
+
+    def test_a_third_party_worktree_is_never_put_inside_the_code_root(self) -> None:
+        body = render_slice("async function fleetWorktreeCreate(", "// List.")
+        self.assertIn("underAny(suggested, codeRoots())", body)
+        self.assertIn("where no worktree belongs", body)
+
+    def test_a_requested_starting_revision_is_carried_to_lane_new_as_base(self) -> None:
+        create = render_slice("async function fleetWorktreeCreate(", "// List.")
+        self.assertIn("ensureLane(app, slug, requested)", create)
+        lane = render_slice("function ensureLane(", "function laneSlug(")
+        self.assertIn('["new", repo, slug, "--base", base] : ["new", repo, slug]', lane)
+
     def test_a_relative_destination_with_no_readable_session_asks_for_an_absolute_one(self):
         body = render_slice("async function sessionMoveRefusal", "// ---------------------------------------------------------------------------\n// The worktree strategy.")
         self.assertIn('if (target === "?") {', body)
-        self.assertIn("Give an absolute directory, or one that starts with ~.", body)
+        self.assertIn("the destination came under a name this guard cannot read", TEXT)
+        self.assertIn("or one that starts with ~.", body)
 
     def test_both_refusals_give_the_lane_command(self):
         for start, end in (
@@ -290,7 +316,7 @@ class WorktreeStrategy(unittest.TestCase):
         body = render_slice("async function lanePlacement", "// Create.  A fleet repo gets its lane")
         # Three ways a repo is not one of the fleet's:  no name the lane tool can take, a lane
         # of another repo than the one asked about, and a refusal about the app.
-        self.assertEqual(body.count('return { kind: "detach" };'), 3)
+        self.assertEqual(body.count('return { kind: "detach" };'), 4)  # no repo, a name that makes no lane for a repo the map does not place, and a refusal about the app
         self.assertRegex(body, r'if \(NOT_OUR_APP\.test\(out\)\) return \{ kind: "detach" \};')
         self.assertIn('if (code === 64) {', body)
         # Every other refusal, and a tool that could not answer, refuses the worktree.
@@ -323,7 +349,7 @@ class WorktreeStrategy(unittest.TestCase):
     def test_a_fleet_repo_gets_the_lane_the_seat_s_lane_tool_makes(self):
         body = render_slice("async function fleetWorktreeCreate", "// List.  The repository root")
         self.assertIn("const slug = laneSlug(basename(resolve(suggested)), \"worktree\");", body)
-        self.assertIn("const lanePath = await ensureLane(app, slug);", body)
+        self.assertIn("const lanePath = await ensureLane(app, slug, requested);", body)
         self.assertIn("if (lanePath === null) {", body)
         self.assertIn("return { directory: lanePath };", body)
         # Both refusals give the command to run instead, with the repo and the slug filled in.
@@ -355,7 +381,10 @@ class WorktreeStrategy(unittest.TestCase):
         self.assertIn('const LANE_SEAT_FOLDER = "opencode-";', TEXT)
         self.assertEqual(TEXT.count('function laneChildEnv'), 1)
         self.assertIn("LANE_PATH_TIMEOUT_MS, laneChildEnv()", TEXT)
-        self.assertIn("runBounded(laneCommand(), [\"new\", repo, slug], 180000, childEnv)", TEXT)
+        self.assertIn(
+            "runBounded(laneCommand(), base ? [\"new\", repo, slug, \"--base\", base] : [\"new\", repo, slug], 180000, childEnv)",
+            TEXT,
+        )
         self.assertIn("const childEnv = laneChildEnv();", TEXT)
 
     def test_list_names_the_root_and_the_lanes_of_the_repo_and_nothing_else(self):
@@ -1055,6 +1084,26 @@ if (strategy) {
     }
   }
 
+  {
+    const before = laneCalls().length;
+    made = await strategy.create({ sourceDirectory: CODE_TREE, directory: suggestedFor("On Branch"), branch: "origin/feature-x" });
+    const calls = laneCalls().slice(before);
+    if (
+      made &&
+      made.directory === laneOf("Clutch", "on-branch") &&
+      calls.includes("CALL new Clutch on-branch --base origin/feature-x SEAT=OPENCODE")
+    ) {
+      ok("a requested starting revision is carried to lane new as --base");
+    } else {
+      fail("a requested starting revision is carried to lane new as --base", JSON.stringify([made, calls]));
+    }
+  }
+  await refusalOf(
+    "a third-party worktree is never put inside the Code root",
+    () => strategy.create({ sourceDirectory: home + "/src/left-pad", directory: code + "/left-pad-wt" }),
+    "inside the Code root",
+  );
+
   rules({ ...DEFAULT_RULES, "path trading": { code: 0, out: lanes + "/Socratic-Trade/opencode-<slug>" } });
   const collidingAt = home + "/.local/share/opencode/worktree/aaa111/trading-fix";
   made = await strategy.create({ sourceDirectory: home + "/src/trading", directory: collidingAt });
@@ -1501,18 +1550,18 @@ class OpenCodePluginBuiltinsDryRun(unittest.TestCase):
 
     def test_a_build_with_every_api_places_worktrees_in_lanes_and_judges_the_builtins(self) -> None:
         self.require_runtime()
-        self.check("env", "worktree", "hook", 97)
+        self.check("env", "worktree", "hook", 99)
 
     def test_a_build_without_the_worktree_export_or_the_context_hook_keeps_its_guard(self) -> None:
         # Older builds:  no Worktree to throw (a plain Error is thrown instead) and no context
         # hook to tell a session where it is (the hook is not registered, and that is logged),
         # and every refusal still names the lane command.
         self.require_runtime()
-        self.check("env", "plain", "no-hook", 83)
+        self.check("env", "plain", "no-hook", 85)
 
     def test_the_code_root_is_found_through_the_home_when_the_environment_does_not_name_it(self) -> None:
         self.require_runtime()
-        self.check("home", "worktree", "hook", 97)
+        self.check("home", "worktree", "hook", 99)
 
 
 if __name__ == "__main__":
