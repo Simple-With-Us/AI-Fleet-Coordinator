@@ -3808,6 +3808,30 @@ class ServerStatusTests(HomeCase):
         self.assertEqual((doc["schemaVersion"], doc["host"]), (1, "server"))
         self.assertIsInstance(doc["checks"], list)
 
+    def test_nightly_linear_status_survives_the_doctor_relay(self):
+        linear = {
+            "schemaVersion": 1,
+            "finishedAt": 1797523200,
+            "result": "ok",
+            "nightlyResult": "ok",
+            "observedSeat": "BF-ORACLE",
+        }
+        status = self.status(nightlyLinearIngest=linear)
+        self.write_status(status)
+        text, _ = self.run_doctor(["--json", "--no-network", "--no-registry"])
+        outgoing = json.loads(text)["serverStatus"]
+        self.assertEqual(outgoing["nightlyLinearIngest"], linear)
+        self.status_path().unlink()
+        report = self.home / ".local/state/fleet-tools/report.json"
+        self.run_doctor(
+            ["--no-network", "--no-registry", "--remote", "fleet-tools-ro", "--write", str(report)],
+            [self.CONFIGURED, self.server_answer(outgoing)],
+            host="mac",
+        )
+        self.assertEqual(json.loads(self.status_path().read_text()), status)
+        self.assertEqual(stat.S_IMODE(self.status_path().stat().st_mode), 0o600)
+        self.assertNotIn("serverStatus", json.loads(report.read_text())["hosts"][1])
+
     def test_the_server_json_leaves_out_a_status_that_is_not_one(self):
         too_big = self.status(files=[{"path": "x" * 1024}] * 600)
         for text in (

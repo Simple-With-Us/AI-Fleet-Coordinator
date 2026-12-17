@@ -2436,7 +2436,11 @@ def collect_nightly_linear(home, *, now=None):
         doc = json.loads(data)
     except (UnicodeError, ValueError, RecursionError):
         return None
-    value = doc.get("linearIngest") if isinstance(doc, dict) else None
+    # Nightly and incremental summaries share this payload shape. Trust the recorded
+    # run mode, not just the filename (the writer supports a configured path).
+    if not isinstance(doc, dict) or doc.get("mode") != "nightly":
+        return None
+    value = doc.get("linearIngest")
     if (
         not isinstance(value, dict)
         or type(value.get("schemaVersion")) is not int
