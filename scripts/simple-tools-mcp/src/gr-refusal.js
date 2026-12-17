@@ -292,7 +292,7 @@ const REASON_TEXT = Object.freeze({
   bad_request_label_target_not_found: "That number is not a pull request this call can label.",
   bad_request_label_not_applied: "The label is still absent after the pull-request path.  Nothing further was written.",
   bad_request_auto_merge_not_armed: "A follow-up read shows squash, merge, or rebase auto-merge is off.  Sending the call again is safe.",
-  bad_request_auto_merge_refused: "GitHub refused the enable, and a follow-up read shows auto-merge is off.",
+  bad_request_auto_merge_refused: "GitHub refused the enable, and a follow-up read shows auto-merge is off.  If the pull request can already be merged, there is nothing for auto-merge to wait for: merge it with the guarded merge.  If it was just marked ready for review, read it again and send the call once more.",
   bad_request_auto_merge_checks_not_passing: "GitHub refused the enable because required checks are not passing.  Wait for the checks, then enable auto-merge again.",
   bad_request_auto_merge_not_mergeable: "GitHub refused the enable because the pull request is not mergeable.  Resolve the conflict or bring the base up, then enable auto-merge again.",
   bad_request_auto_merge_not_allowed: "GitHub refused the enable because this repository does not allow auto-merge.  Turn the setting on in the repository, or merge the pull request another way.",
