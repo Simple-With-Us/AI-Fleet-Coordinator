@@ -241,6 +241,13 @@ test("wake keys are Infisical-only in fallback mode:  a binding never serves a /
   _resetInfisicalForTests();
   mockFetch([["/api/v3/secrets/raw/S", { body: {}, status: 500 }]]);
   await assert.rejects(() => resolveSecret(env, { name: "S", path: "/wake", envName: "LEGACY", optional: true }), InfisicalError);
+  // The key-reuse guard set never contains a binding either:  an unreadable
+  // name is absent from the set, and building the set does not throw.
+  const { resolveWakeKeys } = await import("../src/infisical.js");
+  _resetInfisicalForTests();
+  mockFetch([["/api/v3/secrets/raw/WAKE_HMAC_KEY_JET", { body: {}, status: 500 }]]);
+  const guardEnv = { ...ENV, INFISICAL_MODE: "fallback", WAKE_HMAC_KEY_JET: "wk-bound" };
+  assert.deepEqual(await resolveWakeKeys(guardEnv, ["WAKE_HMAC_KEY_JET"]), [], "the binding is not in the guard set, even as a fallback");
 });
 
 test("fallback mode reaches zero fallbacks when Infisical holds every declared name (the proof gate in DEPLOY.md)", async () => {
