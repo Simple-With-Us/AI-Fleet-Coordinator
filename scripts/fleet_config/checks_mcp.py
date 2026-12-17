@@ -42,6 +42,11 @@ from .types import (
 __all__ = ["CHECKS"]
 
 
+def _looks_like_server(value: object) -> bool:
+    """A v1 OpenCode sibling is a server entry, not an arbitrary object under ``mcp``."""
+    return isinstance(value, dict) and any(key in value for key in ("command", "type", "url"))
+
+
 def server_names(document: dict[str, Any]) -> tuple[str, ...] | None:
     """The MCP server names a config document holds, sorted, or None when it holds none.
 
@@ -59,6 +64,13 @@ def server_names(document: dict[str, Any]) -> tuple[str, ...] | None:
         servers = mcp.get("servers")
         if isinstance(servers, dict):
             found.extend(name for name in servers.keys() if isinstance(name, str))
+            # OpenCode keeps assigned connections as v1 siblings (mcp.<name>) beside a v2
+            # mcp.servers object.  Reading only `servers` hides those connections.
+            found.extend(
+                name
+                for name, value in mcp.items()
+                if name != "servers" and isinstance(name, str) and _looks_like_server(value)
+            )
         else:
             found.extend(name for name in mcp.keys() if isinstance(name, str))
     if not found and not any(
