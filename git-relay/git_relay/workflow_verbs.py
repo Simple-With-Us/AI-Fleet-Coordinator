@@ -663,6 +663,23 @@ def _obj(data):
     return data
 
 
+# A job's own state, as the Actions job record names it (AFC-1014).  GitHub serves only the sealed
+# pages of a job log until the job completes, so a job-log page that reaches the end of the bytes
+# on offer carries this state, and `complete` is true only for a completed job.
+_JOB_STATUSES = ("queued", "in_progress", "completed", "waiting", "requested", "pending")
+_JOB_CONCLUSIONS = (
+    "action_required",
+    "cancelled",
+    "failure",
+    "neutral",
+    "skipped",
+    "stale",
+    "success",
+    "timed_out",
+    "startup_failure",
+)
+
+
 def _sub(data, key):
     """A nested upstream object; any other shape is an upstream error, never a definitely-unsent refusal."""
     if not isinstance(data, dict):
@@ -3769,7 +3786,10 @@ class WorkflowVerbs(
         return out
 
     def wf_job_log(self, repo, args):
-        """One job's plain-text log as a bounded UTF-8 byte range (untrusted text)."""
+        """One job's plain-text log as a bounded UTF-8 byte range (untrusted text).
+
+        A page that reaches the end of the bytes on offer also carries the job's own state
+        (AFC-1014)."""
         _only(args, ("repo", "job_id", "offset", "length"))
         job_id = _int(args, "job_id")
         offset, length = self._range(args)
@@ -3805,7 +3825,29 @@ class WorkflowVerbs(
             text = data.decode("utf-8", "replace")
         meta = self._chunk_meta(offset, data, total)
         meta.update({"job_id": job_id, "content": text})
+        if meta["complete"]:
+            # The page reached the end of the bytes on offer.  For a running job that is only the
+            # end of its sealed pages, so the job's own state says whether the log ended here.
+            status, conclusion = self._job_state(repo, job_id)
+            meta.update(job_status=status, job_conclusion=conclusion)
+            meta["complete"] = status == "completed"
         return meta
+
+    def _job_state(self, repo, job_id):
+        """(status, conclusion) of one job, from the job's own record.
+
+        A conclusion comes only with a completed job.  Any other shape is an upstream error, never
+        a guess that the log ended (AFC-1014).
+        """
+        data = _obj(self._get(f"/repos/{repo}/actions/jobs/{job_id}"))
+        status, conclusion = data.get("status"), data.get("conclusion")
+        if (
+            status not in _JOB_STATUSES
+            or (status == "completed") != (conclusion is not None)
+            or (conclusion is not None and conclusion not in _JOB_CONCLUSIONS)
+        ):
+            raise RelayGitHubError(502, "unexpected upstream shape")
+        return status, conclusion
 
     def _text(self, args, key, limit=32768):
         value = args.get(key)

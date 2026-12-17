@@ -184,9 +184,64 @@ class VerbTests(unittest.TestCase):
         c = DL(chunk=(data[:3], 100))
         out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
         self.assertEqual((out["content"], out["next_offset"], out["complete"]), ("ab", 2, False))
-        c = DL(chunk=(data, 4))
+        c = DL({"status": "completed", "conclusion": "success"}, chunk=(data, 4))
         out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
         self.assertEqual((out["content"], out["complete"]), ("ab\u00e9", True))
+        self.assertEqual((out["job_status"], out["job_conclusion"]), ("completed", "success"))
+
+    def test_job_log_names_a_running_job_and_lets_its_state_decide(self):
+        done = {"status": "completed", "conclusion": "success"}
+        # AFC-1014: GitHub serves only the sealed pages of a running job's log, so a page that
+        # reaches the end of the bytes on offer is not the end of that log.
+        running = {"status": "in_progress", "conclusion": None}
+        c = DL(running, chunk=(b"ab", 2))
+        out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
+        self.assertEqual(
+            (out["content"], out["offset"], out["next_offset"], out["total"], out["complete"]),
+            ("ab", 0, 2, 2, False),
+        )
+        self.assertEqual((out["job_status"], out["job_conclusion"]), ("in_progress", None))
+        # The job's state cost exactly one read, of the job's own record, with the seat's bearer.
+        self.assertEqual(c.calls, [("GET", f"/repos/{REPO}/actions/jobs/4", None, "own")])
+        # A finished job is complete, with its conclusion.
+        out = handle("wf_job_log", DL(done, chunk=(b"ab", 2))).run(
+            "wf_job_log", {"repo": REPO, "job_id": 4}
+        )
+        self.assertEqual((out["complete"], out["job_status"], out["job_conclusion"]), (True, "completed", "success"))
+        out = handle("wf_job_log", DL({"status": "completed", "conclusion": "failure"}, chunk=(b"ab", 2))).run(
+            "wf_job_log", {"repo": REPO, "job_id": 4}
+        )
+        self.assertEqual((out["complete"], out["job_conclusion"]), (True, "failure"))
+        # A poll with nothing new yet: no bytes, no length known, and the state says why.
+        out = handle("wf_job_log", DL(running, chunk=(b"", None))).run(
+            "wf_job_log", {"repo": REPO, "job_id": 4}
+        )
+        self.assertEqual(
+            (out["content"], out["total"], out["complete"], out["job_status"], out["job_conclusion"]),
+            ("", None, False, "in_progress", None),
+        )
+
+    def test_job_log_short_page_costs_no_job_read(self):
+        c = DL(chunk=(b"ab", 100))
+        out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
+        self.assertEqual((out["complete"], out["next_offset"]), (False, 2))
+        self.assertNotIn("job_status", out)
+        self.assertNotIn("job_conclusion", out)
+        self.assertEqual(c.calls, [])
+
+    def test_job_log_refuses_a_job_record_it_cannot_read(self):
+        for reply in (
+            {},
+            {"status": "finished"},
+            {"status": "completed"},
+            {"status": "in_progress", "conclusion": "success"},
+            {"status": "completed", "conclusion": "ok"},
+            ["not", "an", "object"],
+        ):
+            with self.assertRaises(RelayGitHubError, msg=repr(reply)):
+                handle("wf_job_log", DL(reply, chunk=(b"ab", 2))).run(
+                    "wf_job_log", {"repo": REPO, "job_id": 4}
+                )
 
     def test_bad_arguments_refused(self):
         for action, args in [
