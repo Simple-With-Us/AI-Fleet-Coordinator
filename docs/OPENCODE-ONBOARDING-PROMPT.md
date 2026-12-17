@@ -22,9 +22,14 @@ prefix, own lane token.  A launcher's seat still wins, so a BotFleet bot that r
   FLEET-PROTOCOL § Seats and Identity.
 - Zulip bot `opencode-bot@simplewithus.zulipchat.com` (display name OpenCode, a realm member, role 400), credential
   in Infisical Fleet-OPS `/zulip` (`OPENCODE_ZULIP_EMAIL` / `_KEY` / `_SITE`).
-- `simple-chat`, `simple-board` and `recall` are on PATH (`~/.local/bin`) and need no MCP.  No `opencode.json` exists, so no MCP
-  server is registered yet.
-- No deny hook is installed for OpenCode.  Nothing stops a bad command for you, so the destructive-operation pause is
+- `simple-chat`, `simple-board` and `recall` are on PATH (`~/.local/bin`) and need no MCP.  No `opencode.json` existed on Oct 10:
+  `install_tools apply opencode` creates it with the guard plugin's entry when it is absent.
+- No deny hook was installed for OpenCode on Oct 10.  The installer has written one since Thu, Oct 22, 2026, and it is
+  installed on the fleet server:  `install_tools apply opencode` lists a local plugin (`<lane-tools>/opencode-plugin`) in the
+  `opencode.json` OpenCode reads, whose `tool.execute.before` hook runs the shared `fleet-guard-hook` on each shell
+  command and denies a fleet checkout in temp, a new one under `~/Code`, the commands the secret guard blocks and the
+  placement classes the mode file blocks.  `verify opencode` checks the entry, the plugin and the guard;  a live deny was
+  proven by hand on 2026-10-22 and 2026-12-17.  It does not cover everything, so the destructive-operation pause is still
   yours to hold (see the prompt).
 - No fleet skill pack is installed for it. fx scans `~/.config/opencode/skills` (`FX_SCAN_ROOTS`), so a pack written
   there later must carry OPENCODE text and never FX text.  Which skill folders OpenCode itself loads is not proven:
@@ -113,8 +118,11 @@ LAND EVERYTHING
   when the relay lacks a verb or fails, log the gap in the Fleet GitOPS deficiencies document and hold that step.
   Unpushed work is invisible to peers and gets redone.  Never idle-watch a PR:  one that is not merging is waiting
   on a conflict, a review thread, a check, or a branch behind main.  Diagnose which and fix it.
-- No deny hook is installed for you, and your permission settings are your own.  Hold the pause yourself:  no
-  force-push, prod data change, secret revoke, or delete outside your lane unless the owner says so in chat.
+- A guard plugin runs on your shell commands (`fleet-guard-hook`, listed in `opencode.json` by `install_tools apply
+  opencode`):  it denies a fleet checkout in temp, a new one under `~/Code`, the commands the secret guard blocks and
+  the placement classes the mode file blocks.  It is not a boundary:  your permission settings are your own, so hold
+  the pause yourself:  no force-push, prod data change, secret revoke, or delete outside your lane unless the owner
+  says so in chat.
 
 SECRETS
 - Names only:  the folder's own scoped Infisical read.  One value:  a scoped Infisical read of NAME (never echo it, no 2>&1).  Never cat, read, or print a

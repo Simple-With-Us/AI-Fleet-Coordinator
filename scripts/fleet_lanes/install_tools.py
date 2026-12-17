@@ -42,9 +42,10 @@ copilot, opencode and fx (AFC-387).  copilot is a fleet-owned file, ~/.copilot/h
 edits ~/.copilot/settings.json, and whether Copilot fires a preToolUse hook at all is UNVERIFIED on this Mac, so the
 live proof is owner-gated (the CLI is installed, and Jay starts a new session) and `verify copilot` ends with a SKIP for it.  opencode is a
 local V2 TypeScript plugin in the stable dir (opencode-plugin/index.ts) whose DIRECTORY is listed in the
-plugins array of ~/.config/opencode/opencode.json.  It registers tool execute.before and throws to deny;
+plugins array of ~/.config/opencode/opencode.json (of $XDG_CONFIG_HOME/opencode/opencode.json when the environment names
+an XDG root, and of each other engine's own opencode.json on the host:  OPENCODE_ENGINES).  It registers tool execute.before and throws to deny;
 OpenCode surfaces the throw to the model without running the tool.  The empty-allow contract and a live
-deny were both proven in a running v2.1.1 session (2026-10-22).  fx has NO hook surface at
+deny were both proven in a running v2.1.1 session (2026-10-22), and a live deny again by hand on 2026-12-17; `verify` re-proves neither and says so.  fx has NO hook surface at
 all: `plan fx` prints a prepared compensating control (a static permission.bash deny list over the temp-destination
 shapes, with permission_mode moved off yolo) for the owner to merge by hand, this tool never writes ~/.fx, and
 `verify fx` is a FAIL (UNSUPPORTED) with the blocker recorded until Jay approves that control or an exception.
@@ -95,6 +96,9 @@ Options (a subcommand accepts the ones that make sense for it):
                         never writes.  The dir must still be one this tool wrote (see Safety)
     --follow-symlinks   (plan, apply) platforms: write through a config symlink that resolves outside
                         --home.  Without it such a link is refused
+    --no-git-shim-link  (plan, apply, verify) tools: do not link the git shim as <home>/.local/bin/git.
+                        Without the flag `apply tools` makes that link when .local/bin exists and leaves any
+                        other `git` there alone; with it the link is neither made nor replaced nor checked
 
 Layout written under --home (default $HOME):
 
@@ -105,10 +109,17 @@ Layout written under --home (default $HOME):
         lane-guard-hook               executable shim; takes --format FMT, reads the hook JSON on stdin
         claude-file-guard-hook        executable shim for Claude Code's file tools (fleet_lanes/claude_file_guard_hook.py,
                                       the seat-neutral policy in fleet_lanes/file_guard.py); no prefilter
+        shims/git                     the git shim (AFC-618), linked onto PATH by the line below
+        opencode-plugin/index.ts      the OpenCode guard plugin, listed by directory in each opencode.json
         muse-seat                     executable shim: AGENT_SEAT=MC and AGENT_TAG=MC, then the real `muse`
         muse-plugin/fleet-lane-guard/ the Muse Code plugin bundle (.muse-plugin/plugin.json, hooks/lane-guard.sh)
     apps/lane                         executable shim for `python3 -m fleet_lanes.lane`; written only when
                                       the package has lane.py, so it can never be a dead command
+    .local/bin/git -> apps/lane-tools/shims/git
+                                      a symlink, so a script, a subprocess or a platform with no hook runs the shim.
+                                      Made only when .local/bin is already there (it is on PATH for a login shell
+                                      and for the units server_working_dirs.py writes); a `git` there that is not
+                                      this tool's link is never replaced (`plan` REFUSES it)
 
 Both shims run `/usr/bin/env python3 -I -c ...`.  `-I` drops the working directory and every PYTHON*
 variable, so a lane that has its own half-edited fleet_lanes in the cwd (scripts/ for example) can
@@ -255,6 +266,7 @@ __all__ = [
     "EXIT_OK",
     "EXIT_USAGE",
     "HOOK_NAME",
+    "OPENCODE_ENGINES",
     "PLATFORMS",
     "SUPPORTED_KEYS",
     "Check",
@@ -268,10 +280,13 @@ __all__ = [
     "build_files",
     "check_deny_output",
     "guard_switch",
+    "git_shim_link_state",
     "hook_command",
     "host_paths",
     "main",
     "make_paths",
+    "opencode_roots",
+    "opencode_wiring",
     "plan_platform",
     "plan_tools",
     "plan_zcode_seat_default",
@@ -330,6 +345,9 @@ PLATFORM_ALIASES = {
 }
 COPILOT_HOOKS_REL = ".copilot/hooks/fleet-lane-guard.json"  # a fleet-owned file; ~/.copilot/settings.json is not ours
 OPENCODE_CONFIG_REL = ".config/opencode/opencode.json"
+# OpenCode reads its config from `$XDG_CONFIG_HOME/opencode/` when the environment names an absolute XDG root, and from
+# `~/.config/opencode/` otherwise (read from the v2.1.1 binary:  `process.env.XDG_CONFIG_HOME || ~/.config`, then the app name).
+ENV_XDG_CONFIG_HOME = "XDG_CONFIG_HOME"
 OPENCODE_PLUGIN_FILE = "opencode-plugin/index.ts"  # relative to the stable dir; the config entry is its directory
 OPENCODE_LEGACY_PLUGIN_FILE = "opencode-plugin/fleet-lane-guard.ts"  # written by earlier releases; replaced on apply
 OPENCODE_PLUGIN_ID = "fleet-lane-guard"
@@ -372,6 +390,13 @@ REQUIRED_MODULES = (
 LANE_MODULE = "lane.py"
 EXCEPTIONS_FILE = "placement-exceptions.json"
 GIT_SHIM_FILE = "shims/git"
+# Where `apply tools` links the git shim:  `<home>/.local/bin/git` -> `<stable>/shims/git`.  That folder is the one the units
+# scripts/fleet_lanes/server_working_dirs.py writes put on PATH (`{home}/.local/bin` after `{home}/.opencode/bin`, ahead of
+# /usr/bin) and a login shell's profile does the same, so a link there is the shim a script, a subprocess or a platform with no
+# hook really runs.  The link is made only when the folder is already there:  the installer never creates a PATH folder and never
+# edits a dotfile.  A `git` that is not this tool's link at that path is left alone (plan REFUSES it).
+USER_BIN_REL = (".local", "bin")
+GIT_SHIM_LINK_NAME = "git"
 # Tools that can start a checkout on Claude Code besides Bash:  a spawn or EnterWorktree (isolation), and the Desktop Commander
 # and terminal shells, whose commands the Bash-only matcher never saw.
 CLAUDE_MATCHER = (
@@ -504,6 +529,9 @@ class Paths:
     home: str
     stable: str
     apps: str | None = None
+    xdg_config_home: str | None = (
+        None  # the absolute XDG config root the environment names (ENV_XDG_CONFIG_HOME), else None
+    )
 
     @property
     def apps_dir(self) -> str:
@@ -514,6 +542,12 @@ class Paths:
         second apps folder under the home.
         """
         return self.apps or os.path.join(self.home, "apps")
+
+    @property
+    def local_bin(self) -> str:
+        """`<home>/.local/bin`:  on PATH for a login shell and for the units server_working_dirs.py writes, so it is where the
+        git shim is linked.  Never created by this tool."""
+        return os.path.join(self.home, *USER_BIN_REL)
 
     @property
     def lane_shim(self) -> str:
@@ -561,7 +595,24 @@ class Paths:
 
     @property
     def opencode_config(self) -> str:
-        return os.path.join(self.home, *OPENCODE_CONFIG_REL.split("/"))
+        return os.path.join(self.opencode_config_dir, "opencode.json")
+
+    @property
+    def opencode_config_dir(self) -> str:
+        """The folder OpenCode reads `opencode.json` from, by OpenCode's own rule:  `<XDG config root>/opencode` when the
+        environment names an absolute XDG root, else `~/.config/opencode`."""
+        base = self.xdg_config_home or os.path.join(self.home, ".config")
+        return os.path.join(base, "opencode")
+
+    @property
+    def git_shim(self) -> str:
+        """The git shim in the stable dir, the target of the link below."""
+        return os.path.join(self.stable, *GIT_SHIM_FILE.split("/"))
+
+    @property
+    def git_shim_link(self) -> str:
+        """`<home>/.local/bin/git`, the link that puts the git shim on PATH (see USER_BIN_REL)."""
+        return os.path.join(self.local_bin, GIT_SHIM_LINK_NAME)
 
     @property
     def opencode_plugin(self) -> str:
@@ -629,6 +680,20 @@ def _apps_root(home: str, env: dict[str, str] | None = None) -> str:
     return os.path.join(home, "apps")
 
 
+def _xdg_config_home(env: dict[str, str] | None = None) -> str | None:
+    """The XDG config root the environment names, or None.
+
+    OpenCode's own rule, so the installer reads the variable the same way:  an empty or unset value means `~/.config`
+    (returned as None, and the caller joins the default onto the home).  A relative value is invalid by the XDG base
+    directory specification and is ignored, because a config root that moved with the working directory is not a root.
+    """
+    env = os.environ if env is None else env
+    raw = env.get(ENV_XDG_CONFIG_HOME) or ""
+    if raw and os.path.isabs(raw):
+        return os.path.normpath(raw)
+    return None
+
+
 def make_paths(home: str, stable_dir: str | None = None,
                env: dict[str, str] | None = None) -> Paths:
     """`home` is required: only the CLI supplies a default, so a test cannot reach the real home by
@@ -636,13 +701,17 @@ def make_paths(home: str, stable_dir: str | None = None,
 
     `FLEET_APPS_ROOT` names the apps folder when it is not under the home, as on a server host
     that keeps it on a volume; the stable dir then lives inside it.
+
+    `XDG_CONFIG_HOME` names the config root OpenCode reads, the way OpenCode itself reads it, so a
+    session started with one set (a second engine with its own config tree) has its `opencode.json`
+    merged and not the home's.
     """
     if not home:
         raise ValueError("home is required")
     h = os.path.abspath(home)
     apps = _apps_root(h, env)
     s = os.path.abspath(stable_dir) if stable_dir else os.path.join(apps, STABLE_DIRNAME)
-    return Paths(home=h, stable=s, apps=apps)
+    return Paths(home=h, stable=s, apps=apps, xdg_config_home=_xdg_config_home(env))
 
 
 def host_paths(home: str, stable_dir: str | None = None,
@@ -2743,7 +2812,8 @@ def build_files(src: Source, paths: Paths) -> dict[str, bytes]:
             if os.path.isfile(rule):
                 files[f"{PACKAGE}/{RULES_DIRNAME}/{n}"] = _read_bytes(rule)
     # The placement rows are data the guard reads beside its module, and the shim runs from the stable dir, so its PATH
-    # link does not depend on a checkout.  `apply tools` writes both and links nothing;  nothing changes until ~/bin/git exists.
+    # link does not depend on a checkout.  `apply tools` writes both and, when the home has `.local/bin`, links the shim
+    # there as `git` (see USER_BIN_REL); a host without that folder, or one that passes --no-git-shim-link, gets no link.
     # A source from before these existed still installs:  no rows reads as no exceptions, and no shim links nothing.
     for dest, src_path in (
         (f"{PACKAGE}/{EXCEPTIONS_FILE}", os.path.join(pkg, EXCEPTIONS_FILE)),
@@ -2971,6 +3041,158 @@ def _is_generated(path: str) -> bool:
         return False
 
 
+# --------------------------------------------------------------------------- the git shim link
+
+
+def _is_our_git_shim_target(target: str, paths: Paths) -> bool:
+    """Whether `target` (a symlink's destination, already joined onto the link's folder) is a git shim of ours:  this
+    install's, or a `shims/git` under a stable directory of ours (named `lane-tools`, or `lane-tools` with a suffix such
+    as `.old`, which is what an earlier stable dir was called).  A link to anything else, the system git included,
+    belongs to someone else.  The stable directory's name is what makes it ours, the same rule `_fleet_opencode_path`
+    keeps for the plugin directory."""
+    if os.path.normpath(target) == os.path.normpath(paths.git_shim):
+        return True
+    parts = [part for part in target.replace("\\", "/").split("/") if part not in ("", ".")]
+    return len(parts) >= 3 and parts[-2:] == ["shims", "git"] and parts[-3].split(".", 1)[0] == STABLE_DIRNAME
+
+
+GIT_LINK_ABSENT = "absent"  # <home>/.local/bin is not there, so nothing is linked on this account
+GIT_LINK_NOSHIP = "noship"  # the source ships no fleet_lanes/shims/git, so there is nothing to link
+GIT_LINK_NEW = "new"  # nothing is at the link path; `apply tools` makes the link
+GIT_LINK_SAME = "same"  # our symlink, resolving to this install's shim
+GIT_LINK_STALE = "stale"  # our symlink resolving elsewhere (a previous stable dir, or a target that is gone)
+GIT_LINK_FOREIGN = "foreign"  # a file, a folder or a symlink that is not ours:  refused and left alone
+
+
+def git_shim_link_state(paths: Paths) -> tuple[str, str]:
+    """(state, detail) of the git shim link `<home>/.local/bin/git`, as `plan tools` reports it and `apply tools` treats it.
+
+    absent    `<home>/.local/bin` is not there, so nothing is linked on this account (that folder is what puts a link
+              on PATH, and this tool never creates a PATH folder)
+    new       nothing is at the link path; `apply tools` makes the link
+    same      our symlink, resolving to this install's shim; nothing to do
+    stale     our symlink resolving elsewhere (a previous stable dir, or a target that is gone); `apply tools` replaces it
+    foreign   a file, a folder or a symlink that is not ours; `plan` REFUSES it and `apply` leaves it alone
+
+    `detail` says what sits there for `stale` and `foreign` and why for `absent`; it is empty otherwise.
+    """
+    link = paths.git_shim_link
+    if not os.path.isdir(paths.local_bin):
+        return GIT_LINK_ABSENT, f"{paths.local_bin} does not exist"
+    if not os.path.lexists(link):
+        return GIT_LINK_NEW, ""
+    if os.path.islink(link):
+        target = os.path.normpath(os.path.join(os.path.dirname(link), os.readlink(link)))
+        if os.path.realpath(link) == os.path.realpath(paths.git_shim):
+            return GIT_LINK_SAME, ""
+        if _is_our_git_shim_target(target, paths):
+            return GIT_LINK_STALE, f"a symlink of ours to {target}"
+        return GIT_LINK_FOREIGN, f"a symlink to {target}"
+    return GIT_LINK_FOREIGN, describe_foreign(link)
+
+
+def _link_git_shim(paths: Paths, state: str, detail: str = "") -> str:
+    """Make or replace `<home>/.local/bin/git` for the states `new` and `stale`.  Returns the note `apply tools` adds to
+    its result.  The link is built under a temporary name and renamed over the path, so a `stale` link is never missing
+    for a moment, and the path is looked at once more just before the rename:  a `git` that appeared there since the
+    plan, and is not ours, is left alone.  A link that cannot be made is reported and does not fail the install:  the
+    stable copy is in place, and `verify tools` WARNs that the shim is not on PATH."""
+    link, target = paths.git_shim_link, paths.git_shim
+    try:
+        if not os.path.isdir(paths.local_bin):
+            return f"; no git shim link: {paths.local_bin} does not exist"
+        temporary = tempfile.mktemp(prefix=".git.lane-guard-", dir=paths.local_bin)
+        os.symlink(target, temporary)  # EEXIST when the name is taken:  nothing of anyone's is ever written through it
+        try:
+            now, _detail = git_shim_link_state(paths)
+            if now not in (GIT_LINK_NEW, GIT_LINK_STALE, GIT_LINK_SAME):
+                return f"; git shim link NOT written: {link} is now {describe_foreign(link)}, left alone"
+            if now == GIT_LINK_SAME:
+                return ""  # someone made this very link since the plan; nothing is left to do
+            os.replace(temporary, link)
+        finally:
+            if os.path.lexists(temporary):
+                os.unlink(temporary)
+        _fsync_dir(paths.local_bin)
+    except OSError as exc:
+        return f"; git shim link NOT written: {link}: {type(exc).__name__}: {exc}"
+    made = f"; git shim link {link} -> {target}"
+    return made + (f" (replaced {detail})" if state == GIT_LINK_STALE and detail else "")
+
+
+def _git_shim_link_note(paths: Paths, plan: "ToolsPlan", *, enabled: bool = True) -> str:
+    """What `apply tools` does about the git shim link, as the note it adds to its result."""
+    state = plan.git_link_state
+    if not enabled:
+        return "; git shim link skipped (--no-git-shim-link)"
+    if state == GIT_LINK_ABSENT:
+        return f"; no git shim link: {plan.git_link_detail}"
+    if state in (GIT_LINK_NOSHIP, GIT_LINK_SAME):
+        return ""
+    if state == GIT_LINK_FOREIGN:
+        return (
+            f"; git shim link NOT written: {paths.git_shim_link} is {plan.git_link_detail}, which is not this "
+            "tool's link; left alone"
+        )
+    return _link_git_shim(paths, state, plan.git_link_detail)
+
+
+def _git_shim_link_check(paths: Paths, *, enabled: bool = True) -> Check | None:
+    """Is the git shim on PATH through the link this tool makes?  PASS when `<home>/.local/bin/git` is our symlink to
+    the stable shim; WARN, naming the command that makes it, when the link or its folder is missing; FAIL when the `git`
+    there is not ours (it is not the shim, and replacing it is not this tool's to do) or when a link of ours resolves to
+    nothing.  Whether a shell finds that folder before `/usr/bin` is another question, which `lane ls --shim-reach`
+    answers:  this row is about the link.  None when the stable copy ships no git shim:  there is nothing to link, so
+    there is nothing to report."""
+    target, name = "tools", "git shim link"
+    link, shim = paths.git_shim_link, paths.git_shim
+    if not enabled:
+        return Check(
+            target, name, "SKIP", "not checked: --no-git-shim-link was given, so this host keeps the git shim off PATH"
+        )
+    if not os.path.isfile(shim):
+        return None
+    if not os.path.isdir(paths.local_bin):
+        return Check(
+            target,
+            name,
+            "WARN",
+            f"{paths.local_bin} does not exist, so the git shim is linked nowhere on this account; create that folder "
+            f"and run `apply tools`, or link {shim} by hand from a folder that is on PATH (README, Git shim)",
+        )
+    state, detail = git_shim_link_state(paths)
+    if state == GIT_LINK_SAME:
+        return Check(
+            target,
+            name,
+            "PASS",
+            f"{link} is this tool's symlink to {shim}; whether a shell finds it before /usr/bin/git is what "
+            "`lane ls --shim-reach` reports",
+        )
+    if state == GIT_LINK_NEW:
+        return Check(
+            target,
+            name,
+            "WARN",
+            f"{link} is missing, so the git shim is not on PATH through this installer; run `apply tools`",
+        )
+    if state == GIT_LINK_STALE:
+        return Check(
+            target,
+            name,
+            "FAIL",
+            f"{link} is {detail}, which is not this install's shim, so `git` on PATH leads nowhere; run `apply tools` "
+            "to replace it",
+        )
+    return Check(
+        target,
+        name,
+        "FAIL",
+        f"{link} is {detail}, which is not this tool's link; it is left alone and the git shim is not on PATH "
+        "through it.  Move that file aside and run `apply tools`, or pass --no-git-shim-link to keep it",
+    )
+
+
 @dataclass
 class FileStatus:
     rel: str
@@ -2996,6 +3218,8 @@ class ToolsPlan:
     seat_shim_text: str = ""
     muse_manifest_text: str = ""
     muse_wrapper_text: str = ""
+    git_link_state: str = GIT_LINK_ABSENT  # the states of git_shim_link_state, plus noship
+    git_link_detail: str = ""  # what sits at the link path, or why nothing can be linked there
 
 
 def _stable_location_problems(src: Source, paths: Paths) -> list[str]:
@@ -3083,6 +3307,11 @@ def plan_tools(src: Source, paths: Paths, *, replace_extra: bool = False) -> Too
             lane_detail = describe_foreign(paths.lane_shim)
     elif os.path.lexists(paths.lane_shim) and _is_generated(paths.lane_shim):
         lane_state = "stale"
+    if GIT_SHIM_FILE in files:
+        git_link_state, git_link_detail = git_shim_link_state(paths)
+    else:
+        # A source from before the shim existed still installs; with no shim in the copy there is nothing to link.
+        git_link_state, git_link_detail = GIT_LINK_NOSHIP, ""
     facts = read_guard_facts(src.scripts_dir)
     return ToolsPlan(
         stable=paths.stable,
@@ -3100,6 +3329,8 @@ def plan_tools(src: Source, paths: Paths, *, replace_extra: bool = False) -> Too
         seat_shim_text=files[MUSE_SEAT_NAME].decode("utf-8"),
         muse_manifest_text=files[MUSE_MANIFEST].decode("utf-8"),
         muse_wrapper_text=files[MUSE_WRAPPER].decode("utf-8"),
+        git_link_state=git_link_state,
+        git_link_detail=git_link_detail,
     )
 
 
@@ -3694,22 +3925,31 @@ PLATFORMS: dict[str, Platform] = {
             notes=(
                 "OpenCode's config schema has no hooks key.  `apply tools` writes the guard plugin into the stable dir "
                 f"({OPENCODE_PLUGIN_FILE}); `apply opencode` lists its DIRECTORY by ABSOLUTE path in the "
-                "plugins array of ~/.config/opencode/opencode.json (V2 rejects a file entry, and a configured "
-                "plugin path must be a directory).  Nothing else "
-                "in opencode.json is changed: its other keys are never printed, a backup is owner-only (0600) whatever "
-                "the file's mode, and the plugin text holds no credential, so no second copy of any token in that file "
-                "is made.",
+                "plugins array of the opencode.json OpenCode reads for this account ($XDG_CONFIG_HOME/opencode when "
+                "the environment names an XDG root, else ~/.config/opencode) and in each other engine's own "
+                "opencode.json on this host (OPENCODE_ENGINES, one row per engine, managed only where its config "
+                "directory exists).  V2 rejects a file entry, and a configured plugin path must be a directory.  "
+                "Nothing else in those files is changed: their other keys are never printed, a backup is owner-only "
+                "(0600) whatever the file's mode, and the plugin text holds no credential, so no second copy of any "
+                "token in those files is made.",
                 "The plugin registers tool execute.before, keyed on the presence of a command in the tool args rather "
                 "than a tool name (OpenCode's shell tool name is not confirmed), runs the stable fleet-guard-hook with "
                 "a Claude-shaped payload, and throws on a deny; OpenCode surfaces the throw to the model and does not "
                 "run the call.  A guard that cannot answer (malformed, oversized or unavailable) is a denial, never an "
                 "allow.  The guard prints nothing on allow, and the plugin reads that as an allow.",
+                "The plugin's second half is a lane mover (render_opencode_plugin);  the built-in tools are being "
+                "brought under the guard in a separate change.",
+                "An engine that runs with its own HOME reads the mode file under THAT home, so with none there its "
+                "guard applies only the rules that are always on;  `verify opencode` reports each engine's coverage.",
                 "OpenCode is the OPENCODE seat (branch prefix opencode/), so this guard is for a real seat.",
             ),
             unverified=(
-                "That OpenCode loads an absolute-path local plugin DIRECTORY in a live session: proven on this host "
-                "in v2.1.1 on 2026-10-22 (a temp checkout was refused and an allowed command ran).  The live proof "
-                "for a new seat is still a session asked for a process listing, which must be refused.",
+                "That OpenCode loads an absolute-path local plugin DIRECTORY in a live session:  proven by hand, not on "
+                "every host, on 2026-10-22 (OpenCode v2.1.1: a temp checkout was refused and an allowed command ran) "
+                "and on 2026-12-17 (a live session refused a temp checkout again).  The live proof for a new host, a "
+                "new version or a new seat is still a session asked for a process listing, which must be refused.",
+                "That a second engine (an OPENCODE_ENGINES row) loads the entry:  no session of one has been asked for "
+                "a command the guard must refuse.",
             ),
         ),
         Platform(
@@ -3802,8 +4042,8 @@ NEXT_STEPS: dict[str, str] = {
     "expect a refusal.  No live preToolUse firing is recorded on this Mac, so until that proof exists the guard is "
     "written but UNVERIFIED",
     "opencode": "OWNER STEP: start a new OpenCode session, ask it to run a process listing, and expect a refusal.  "
-    "The empty-allow and live-deny paths were exercised on this host in v2.1.1 on 2026-10-22; verify still "
-    "cannot load the plugin itself",
+    "The empty-allow and live-deny paths were exercised by hand on 2026-10-22 (v2.1.1) and again on 2026-12-17; verify "
+    "still cannot load the plugin itself and re-proves neither",
     "fx": "no installer step exists: fx stays RED (UNSUPPORTED) until Jay merges the prepared compensating control "
     "from `plan fx` into ~/.fx/settings.json by hand, or approves an exception",
     "zcode": "start a new Z Code session, ask it to run `ps`, and expect a refusal.  The Bash-tool seat default "
@@ -4647,14 +4887,12 @@ def plan_platform(plat: Platform, paths: Paths, *, follow_symlinks: bool = False
     if plat.kind == "plugin":
         if plat.key == "opencode":
             op = plan_opencode(paths, follow_symlinks=follow_symlinks)
-            act = {
-                "new": "add",
-                "stale": "update",
-                "current": "unchanged",
-                "skip": "skip",
-                "refuse": "refuse",
-            }[op.state]
-            return PlatformPlan(plat, op.config, act, op.entry, op.reason, notes=list(op.notes))
+            # `action` is the worst need of every config root on the host (the account's own and each other engine's),
+            # and the reason names the roots that refuse, or the account's own when nothing is installed.
+            reason = "; ".join(
+                f"{r.root.tag}{r.reason}" for r in op.roots if r.state == "refuse"
+            ) or (op.reason if op.action == "skip" else "")
+            return PlatformPlan(plat, op.config, op.action, op.entry, reason, notes=list(op.notes))
         return PlatformPlan(
             plat,
             paths.muse_bundle,
@@ -5104,11 +5342,16 @@ def apply_tools(
     probes: bool = True,
     emit: Callable[[str], None] = lambda s: None,
     replace_extra: bool = False,
+    git_shim_link: bool = True,
 ) -> Result:
     """Stage and probe first; exchange an existing package without removing its active path.
 
     The stage becomes an owner-only, retained backup of the old tree. An unsupported exchange
     refuses before changing an active hook path. A first install needs only one rename.
+
+    The git shim link (`<home>/.local/bin/git`, see USER_BIN_REL) is made after the copy is in
+    place, and also on a run that finds the copy current, because the link is what puts the shim on
+    PATH.  `git_shim_link` false (`--no-git-shim-link`) makes and replaces nothing there.
     """
     try:
         if os.path.realpath(src.scripts_dir) == os.path.realpath(paths.stable):
@@ -5138,7 +5381,12 @@ def apply_tools(
         and plan.lane_shim_state in ("same", "skipped", "foreign")
         and runnable
     ):
-        return Result("tools", "unchanged", f"{paths.stable} is current (sha {plan.sha[:12]})")
+        return Result(
+            "tools",
+            "unchanged",
+            f"{paths.stable} is current (sha {plan.sha[:12]})"
+            + _git_shim_link_note(paths, plan, enabled=git_shim_link),
+        )
     os.makedirs(paths.apps_dir, exist_ok=True)
     os.makedirs(os.path.dirname(paths.stable), exist_ok=True)
     backup_root: str | None = None
@@ -5311,6 +5559,8 @@ def apply_tools(
             + (f"; old backup {outcome.backup}" if outcome.backup else ""),
             outcome.backup,
         )
+    # The stable copy is in place, so its git shim can be linked onto PATH (a copy that ships none links nothing).
+    extra += _git_shim_link_note(paths, plan, enabled=git_shim_link)
     for w in plan.warnings:
         extra += f"; WARNING {w}"
     return Result(
@@ -5680,9 +5930,13 @@ def apply_platform(
 # --------------------------------------------------------------------------- verify
 
 
-def verify_tools(paths: Paths, *, timeout: float = PROBE_TIMEOUT_S) -> list[Check]:
+def verify_tools(
+    paths: Paths, *, timeout: float = PROBE_TIMEOUT_S, git_shim_link: bool = True
+) -> list[Check]:
     """Health of the stable dir and the shims.  The guard quietly falls back to built-in rows when the
-    registry is missing, so the probes alone would not notice."""
+    registry is missing, so the probes alone would not notice.  The last row is the git shim link
+    (`<home>/.local/bin/git`):  SKIP when `git_shim_link` is false, and no row at all for a stable copy that
+    ships no git shim."""
     out: list[Check] = []
     t = "tools"
     if not os.path.isdir(paths.stable):
@@ -5849,6 +6103,9 @@ def verify_tools(paths: Paths, *, timeout: float = PROBE_TIMEOUT_S) -> list[Chec
                 f"no {LANE_MODULE} in the stable copy yet, so there is no lane shim",
             )
         )
+    link_check = _git_shim_link_check(paths, enabled=git_shim_link)
+    if link_check is not None:
+        out.append(link_check)
     return out
 
 
@@ -8830,153 +9087,238 @@ def opencode_merge(doc: dict, paths: Paths) -> tuple[dict, str]:
     return new, "updated"
 
 
+@dataclass(frozen=True)
+class OpencodeEngine:
+    """One OpenCode engine a host runs beside the account's own (a row of OPENCODE_ENGINES)."""
+
+    label: str
+    config_dir: str  # the engine's `$XDG_CONFIG_HOME/opencode`, relative to the apps folder
+    home: str = ""  # the HOME that engine's hook processes run with, relative to the apps folder; "" when it is no fixed place
+
+
+# Another OpenCode engine on a host has its own config root, because the unit that starts it gives it its own
+# XDG_CONFIG_HOME and HOME, so the account's own opencode.json never reaches it and no plugin loads there.  One row per
+# engine.  A row is managed only where its config directory exists, so a host without the engine plans, applies and
+# verifies nothing for it, and another engine is one more row here and no new code:  the fleet's rule is one shared tool,
+# never a copy per seat.  Both paths are relative to the apps folder the environment names (FLEET_APPS_ROOT), never to a
+# literal host path.
+OPENCODE_ENGINES: tuple[OpencodeEngine, ...] = (
+    OpencodeEngine("BotFleet engine", "cli-state/opencode/config/opencode", "runtime/botfleet-server/home"),
+)
+
+
+@dataclass(frozen=True)
+class OpencodeRoot:
+    """One OpenCode config root this tool can list the plugin in:  the account's own (`label` empty) or an engine's.
+
+    `anchor` and `rel` say where `opencode.json` may resolve:  a symlinked config is written through inside the anchor
+    (the XDG root, or the home for the default) and refused outside it without --follow-symlinks.
+    """
+
+    label: str
+    directory: str
+    home: str  # the HOME that root's hook processes run with, where the guard reads its mode file
+    anchor: str
+    rel: str
+    shared: bool = False  # an engine row whose directory is the account's own in this session:  one file, handled once
+
+    @property
+    def config(self) -> str:
+        return os.path.join(self.directory, "opencode.json")
+
+    @property
+    def tag(self) -> str:
+        """How a line of output names the root:  nothing for the account's own, the engine's label for an engine."""
+        return f"[{self.label}] " if self.label else ""
+
+
+def opencode_roots(paths: Paths) -> list[OpencodeRoot]:
+    """Every OpenCode config root on this host, the account's own first:  `<XDG root>/opencode` when the environment names
+    one (OpenCode's own rule) and `~/.config/opencode` otherwise, then each engine row whose config directory exists under
+    the apps folder."""
+    own_dir = paths.opencode_config_dir
+    if paths.xdg_config_home:
+        own = OpencodeRoot("", own_dir, paths.home, paths.xdg_config_home, "opencode/opencode.json")
+    else:
+        own = OpencodeRoot("", own_dir, paths.home, paths.home, OPENCODE_CONFIG_REL)
+    roots = [own]
+    seen = {os.path.realpath(own_dir)}
+    for engine in OPENCODE_ENGINES:
+        directory = os.path.join(paths.apps_dir, *engine.config_dir.split("/"))
+        if not os.path.isdir(directory):
+            continue
+        real = os.path.realpath(directory)
+        shared = real in seen
+        seen.add(real)
+        home = os.path.join(paths.apps_dir, *engine.home.split("/")) if engine.home else ""
+        roots.append(OpencodeRoot(engine.label, directory, home, directory, "opencode.json", shared))
+    return roots
+
+
 @dataclass
-class OpencodePlan:
-    config: str
-    entry: str
-    state: str  # new, stale, current, skip, refuse
+class OpencodeRootPlan:
+    root: OpencodeRoot
+    state: str  # new, stale, current, refuse
     reason: str = ""
     notes: list[str] = field(default_factory=list)
     cfg: Loaded | None = None
     new_text: str | None = None
-    plugin_text: str = ""
 
 
-def plan_opencode(paths: Paths, *, follow_symlinks: bool = False) -> OpencodePlan:
-    """Read-only: what `apply opencode` does to the plugins array of opencode.json.  Only the entry is described;
-    no other key of that file (which holds credential-shaped values) is ever read into the output."""
-    config = paths.opencode_config
-    entry = opencode_entry(paths)
-    plugin_text = render_opencode_plugin()
-
-    def plan(state: str, reason: str = "", notes: Sequence[str] = ()) -> OpencodePlan:
-        return OpencodePlan(config, entry, state, reason, list(notes), plugin_text=plugin_text)
-
-    if not os.path.isdir(os.path.join(paths.home, ".config", "opencode")):
-        return plan("skip", "~/.config/opencode does not exist (platform not installed)")
-    refusal, outside, link = _link_check(config, paths.home, OPENCODE_CONFIG_REL, follow_symlinks)
+def _plan_opencode_root(
+    paths: Paths, root: OpencodeRoot, *, follow_symlinks: bool, stale: bool = False
+) -> OpencodeRootPlan:
+    """Read-only: what listing the plugin does to one root's opencode.json.  Only the entry is described; no other key of
+    the file (which holds credential-shaped values) is ever read into the result.  `stale` true plans a write although
+    the merge changes nothing, for a root whose entry names a plugin file that is not what this version writes."""
+    config = root.config
+    refusal, outside, link = _link_check(config, root.anchor, root.rel, follow_symlinks)
     if refusal:
-        return plan("refuse", refusal)
+        return OpencodeRootPlan(root, "refuse", refusal)
     notes = [link] if link else []
     try:
         cfg = load_config(config)
         new_doc, action = opencode_merge(cfg.doc, paths)
     except Refused as exc:
-        return plan("refuse", str(exc))
-    have_plugin = _read_regular(paths.opencode_plugin)
-    if have_plugin is None:
-        notes.append(
-            f"{paths.opencode_plugin} is not in the stable dir yet; `apply tools` writes it"
-        )
-        plugin_state = "new"
-    elif have_plugin != plugin_text.encode("utf-8"):
-        notes.append(
-            f"{paths.opencode_plugin} is not what this install_tools writes; `apply tools` refreshes it"
-        )
-        plugin_state = "stale"
-    else:
-        plugin_state = "current"
+        return OpencodeRootPlan(root, "refuse", str(exc), notes)
     state = {
         "added": "new" if not cfg.exists else "stale",
         "updated": "stale",
         "unchanged": "current",
     }[action]
-    if state == "current" and plugin_state != "current":
+    if stale and state == "current":
         state = "stale"
     if state != "current":
         if outside:
-            return plan("refuse", outside, notes)
+            return OpencodeRootPlan(root, "refuse", outside, notes)
         if cfg.unparseable_numbers:
-            return plan(
+            return OpencodeRootPlan(
+                root,
                 "refuse",
                 f"{config} holds numbers JSON cannot represent ({_first(cfg.unparseable_numbers)}); "
                 "strict parsers reject the file and a rewrite would change them; fix the file first",
+                notes,
             )
         if cfg.duplicate_keys:
-            return plan(
+            return OpencodeRootPlan(
+                root,
                 "refuse",
                 f"{config} has duplicate key(s) {_first(cfg.duplicate_keys)} in one object; a rewrite would "
                 "silently keep only the last value; fix the file first",
+                notes,
             )
         if cfg.lossy_numbers:
-            return plan(
+            return OpencodeRootPlan(
+                root,
                 "refuse",
-                f"{config} holds number(s) a rewrite would change ({_first(cfg.lossy_numbers)}); refusing to touch it",
+                f"{config} holds number(s) a rewrite would change ({_first(cfg.lossy_numbers)}); "
+                "refusing to touch it",
+                notes,
             )
         if cfg.exists and cfg.mode is not None and not cfg.mode & 0o200:
-            return plan(
+            return OpencodeRootPlan(
+                root,
                 "refuse",
                 f"{config} is read-only (mode {cfg.mode:04o}); not overriding the owner's choice",
+                notes,
             )
-    op = plan(state, "", notes)
-    op.cfg = cfg
-    op.new_text = dump_config(new_doc, cfg)
-    return op
+    return OpencodeRootPlan(root, state, "", notes, cfg, dump_config(new_doc, cfg))
 
 
-def apply_opencode(
-    paths: Paths,
-    *,
-    now: Callable[[], float] = time.time,
-    timeout: float = PROBE_TIMEOUT_S,
-    minimal_path: bool = True,
-    shim_proven: bool = False,
-    follow_symlinks: bool = False,
-) -> Result:
-    """List the stable plugin directory by absolute path in opencode.json's plugins array.  A backup is owner-only (0600)
-    whatever the file's mode, so a file that holds a token never gains a second readable copy."""
-    op = plan_opencode(paths, follow_symlinks=follow_symlinks)
-    if op.state == "skip":
-        return Result("opencode", "skipped", op.reason)
-    if op.state == "refuse":
-        return Result("opencode", "refused", op.reason)
-    if _read_regular(paths.opencode_plugin) != render_opencode_plugin().encode("utf-8"):
-        return Result(
-            "opencode",
-            "refused",
-            f"{paths.opencode_plugin} is missing or not current; run `apply tools` first",
+@dataclass
+class OpencodePlan:
+    config: str  # the account's own opencode.json
+    entry: str
+    state: str  # new, stale, current, skip, refuse  (the account's own root)
+    reason: str = ""
+    notes: list[str] = field(default_factory=list)
+    cfg: Loaded | None = None
+    new_text: str | None = None
+    plugin_text: str = ""
+    roots: list[OpencodeRootPlan] = field(
+        default_factory=list
+    )  # every root `apply opencode` handles:  the account's own, then each engine's
+    other: list[OpencodeRoot] = field(
+        default_factory=list
+    )  # engine rows whose directory is this session's own root already
+
+    @property
+    def engines(self) -> list[OpencodeRootPlan]:
+        return self.roots[1:]
+
+    @property
+    def action(self) -> str:
+        """What `apply opencode` does across every root:  the first of refuse, update, add and unchanged that any root
+        needs, and skip when there is no root to handle."""
+        states = [r.state for r in self.roots] or ["skip"]
+        for state, action in (
+            ("refuse", "refuse"),
+            ("stale", "update"),
+            ("new", "add"),
+            ("current", "unchanged"),
+        ):
+            if state in states:
+                return action
+        return "skip"
+
+
+def plan_opencode(paths: Paths, *, follow_symlinks: bool = False) -> OpencodePlan:
+    """Read-only: what `apply opencode` does to the plugins array of each opencode.json on this host, the account's own
+    and every other engine's (OPENCODE_ENGINES).  Only the entry is described; no other key of those files (which hold
+    credential-shaped values) is ever read into the output."""
+    entry = opencode_entry(paths)
+    plugin_text = render_opencode_plugin()
+    roots = opencode_roots(paths)
+    own = roots[0]
+    notes: list[str] = []
+    engines: list[OpencodeRootPlan] = []
+    other: list[OpencodeRoot] = []
+    for engine in roots[1:]:
+        if engine.shared:
+            other.append(engine)
+            notes.append(
+                f"[{engine.label}] this session's own config root is that engine's ({engine.config}): "
+                "it is planned once, as the account's own"
+            )
+            continue
+        engines.append(_plan_opencode_root(paths, engine, follow_symlinks=follow_symlinks))
+    if not os.path.isdir(own.directory):
+        return OpencodePlan(
+            own.config, entry, "skip", f"{own.directory} does not exist (platform not installed)", notes,
+            plugin_text=plugin_text, roots=engines, other=other,
         )
-    if not shim_proven:
-        if not (os.path.isfile(paths.fleet_shim) and os.access(paths.fleet_shim, os.X_OK)):
-            return Result(
-                "opencode",
-                "refused",
-                f"the fleet hook {paths.fleet_shim} is missing or not executable; run `apply tools` first",
-            )
-        bad = [
-            c
-            for c in probe_command(
-                fleet_hook_command(paths, "claude"),
-                target="opencode",
-                fmt="claude",
-                shape="claude",
-                home=paths.home,
-                timeout=timeout,
-                minimal_path=minimal_path,
-                secret=True,
-            )
-            if c.status == "FAIL"
-        ]
-        if bad:
-            return Result(
-                "opencode",
-                "refused",
-                "the installed fleet hook fails its probes, so it will not be wired in: "
-                + bad[0].detail,
-            )
-    if op.state == "current":
-        return Result("opencode", "unchanged", f"{op.config} already lists the plugin")
-    cfg = op.cfg
-    assert cfg is not None and op.new_text is not None
+    have_plugin = _read_regular(paths.opencode_plugin)
+    if have_plugin is None:
+        notes.append(f"{paths.opencode_plugin} is not in the stable dir yet; `apply tools` writes it")
+        plugin_current = False
+    elif have_plugin != plugin_text.encode("utf-8"):
+        notes.append(f"{paths.opencode_plugin} is not what this install_tools writes; `apply tools` refreshes it")
+        plugin_current = False
+    else:
+        plugin_current = True
+    mine = _plan_opencode_root(paths, own, follow_symlinks=follow_symlinks, stale=not plugin_current)
+    return OpencodePlan(
+        own.config, entry, mine.state, mine.reason, list(mine.notes) + notes, mine.cfg, mine.new_text,
+        plugin_text, [mine] + engines, other,
+    )
+
+
+def _write_opencode_root(
+    paths: Paths, planned: OpencodeRootPlan, now: Callable[[], float]
+) -> tuple[str, str, str | None]:
+    """List the stable plugin directory by absolute path in one root's opencode.json.  (status, detail, backup):  added,
+    updated, refused or failed.  A backup is owner-only (0600) whatever the file's mode, so a file that holds a token never
+    gains a second readable copy."""
+    cfg = planned.cfg
+    config, tag = planned.root.config, planned.root.tag
+    assert cfg is not None and planned.new_text is not None
     try:
-        reparsed = json.loads(op.new_text)
+        reparsed = json.loads(planned.new_text)
         _doc, act = opencode_merge(reparsed, paths)
         if act != "unchanged":
-            return Result(
-                "opencode", "refused", "the merged document does not hold the plugin entry"
-            )
+            return "refused", f"{tag}the merged document does not hold the plugin entry", None
     except (ValueError, Refused) as exc:
-        return Result("opencode", "refused", f"the merged document is not valid: {exc}")
+        return "refused", f"{tag}the merged document is not valid: {exc}", None
     stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now()))
     backup: str | None = None
     real = cfg.real
@@ -8990,16 +9332,10 @@ def apply_opencode(
             if not _reread_matches(real, cfg.raw, cfg.exists):
                 if backup:
                     os.unlink(backup)
-                return Result(
-                    "opencode",
-                    "failed",
-                    f"{op.config} changed while it was being merged; nothing written, retry",
-                )
-            atomic_write(real, op.new_text.encode("utf-8"), cfg.mode if cfg.mode is not None else 0o600)
+                return "failed", f"{tag}{config} changed while it was being merged; nothing written, retry", None
+            atomic_write(real, planned.new_text.encode("utf-8"), cfg.mode if cfg.mode is not None else 0o600)
         except OSError as exc:
-            return Result(
-                "opencode", "failed", f"{op.config} not changed: {type(exc).__name__}: {exc}", backup
-            )
+            return "failed", f"{tag}{config} not changed: {type(exc).__name__}: {exc}", backup
         try:
             after = json.loads(_read_bytes(real).decode("utf-8"))
             _doc, act = opencode_merge(after, paths)
@@ -9014,31 +9350,284 @@ def apply_opencode(
                     os.unlink(real)
             except OSError:
                 pass
-            return Result(
-                "opencode",
+            return (
                 "failed",
-                f"{op.config} failed validation after the write; the original was restored",
+                f"{tag}{config} failed validation after the write; the original was restored",
                 backup,
             )
-    detail = op.config + (f" (backup {backup})" if backup else " (new file)")
-    return Result("opencode", "added" if not cfg.exists else "updated", detail, backup)
+    detail = tag + config + (f" (backup {backup})" if backup else " (new file)")
+    return ("added" if not cfg.exists else "updated"), detail, backup
+
+
+def apply_opencode(
+    paths: Paths,
+    *,
+    now: Callable[[], float] = time.time,
+    timeout: float = PROBE_TIMEOUT_S,
+    minimal_path: bool = True,
+    shim_proven: bool = False,
+    follow_symlinks: bool = False,
+) -> Result:
+    """List the stable plugin directory by absolute path in the plugins array of every opencode.json on this host:  the
+    account's own, then each other engine's (OPENCODE_ENGINES).  The plugin and the hook it runs are the same for every
+    root, so they are proven once, before the first root is written; the roots are then independent, and the result is
+    the worst of them.  A backup is owner-only (0600) whatever the file's mode, so a file that holds a token never gains
+    a second readable copy."""
+    op = plan_opencode(paths, follow_symlinks=follow_symlinks)
+    if not op.roots:
+        return Result("opencode", "skipped", op.reason)
+    if op.action in ("add", "update"):
+        if _read_regular(paths.opencode_plugin) != render_opencode_plugin().encode("utf-8"):
+            return Result(
+                "opencode",
+                "refused",
+                f"{paths.opencode_plugin} is missing or not current; run `apply tools` first",
+            )
+        if not shim_proven:
+            if not (os.path.isfile(paths.fleet_shim) and os.access(paths.fleet_shim, os.X_OK)):
+                return Result(
+                    "opencode",
+                    "refused",
+                    f"the fleet hook {paths.fleet_shim} is missing or not executable; run `apply tools` first",
+                )
+            bad = [
+                c
+                for c in probe_command(
+                    fleet_hook_command(paths, "claude"),
+                    target="opencode",
+                    fmt="claude",
+                    shape="claude",
+                    home=paths.home,
+                    timeout=timeout,
+                    minimal_path=minimal_path,
+                    secret=True,
+                )
+                if c.status == "FAIL"
+            ]
+            if bad:
+                return Result(
+                    "opencode",
+                    "refused",
+                    "the installed fleet hook fails its probes, so it will not be wired in: "
+                    + bad[0].detail,
+                )
+    outcomes: list[tuple[str, str, str | None]] = []
+    for planned in op.roots:
+        tag = planned.root.tag
+        if planned.state == "refuse":
+            outcomes.append(("refused", tag + planned.reason, None))
+        elif planned.state == "current":
+            outcomes.append(
+                ("unchanged", f"{tag}{planned.root.config} already lists the plugin", None)
+            )
+        else:
+            outcomes.append(_write_opencode_root(paths, planned, now))
+    status = next(s for s in ("refused", "failed", "updated", "added", "unchanged") if any(o[0] == s for o in outcomes))
+    backup = next((o[2] for o in outcomes if o[2] is not None), None)
+    return Result("opencode", status, "; ".join(o[1] for o in outcomes), backup)
+
+
+_HOOK_BODY_RE = re.compile(
+    r'ctx\.tool\.hook\(\s*"execute\.before"\s*,\s*(?:async\s+)?\(\s*\w+\s*\)\s*=>\s*\{(.*?)\n {4}\}\);',
+    re.DOTALL,
+)
+_HOOK_PATH_RE = re.compile(
+    r"const\s+(\w+)\s*=\s*join\(\s*dirname\(\s*fileURLToPath\(\s*import\.meta\.url\s*\)\s*\)\s*,\s*"
+    r'"\.\."\s*,\s*"fleet-guard-hook"\s*\)\s*;'
+)
+_TOP_LEVEL_FUNCTION_RE = r"function\s+{name}\s*\([^)]*\)\s*(?::\s[^{{]*)?\{{(.*?)\n\}}"
+_AWAITED_CALL_RE = re.compile(r"(\w+)\s*=\s*await\s+(\w+)\s*\(")  # `reason = await runGuard(`:  (the result, the callee)
+
+
+def opencode_wiring(plugin_text: str) -> list[tuple[str, bool, str]]:
+    """What the plugin TEXT proves, with no session to start (each row is (label, holds, what is missing)):  the
+    `execute.before` callback awaits a guard function and throws the reason it returns, and that function spawns the fleet
+    hook, whose path is derived from the plugin's own file, in the Claude format.  The names are read from the text (the
+    callee is whatever the callback awaits, the command whatever variable holds the hook path), so this follows a rename
+    and fails only when the wiring itself is gone."""
+    rows: list[tuple[str, bool, str]] = []
+    hook = _HOOK_BODY_RE.search(plugin_text)
+    body = hook.group(1) if hook else ""
+    call = _AWAITED_CALL_RE.search(body)
+    holds = bool(
+        call and re.search(r"throw new Error\(\s*" + re.escape(call.group(1)) + r"\s*\)", body)
+    )
+    rows.append(
+        (
+            "wiring: hook calls guard",
+            holds,
+            ""
+            if holds
+            else "the execute.before callback does not await a guard and throw the reason it returns",
+        )
+    )
+    path = _HOOK_PATH_RE.search(plugin_text)
+    spawned = False
+    if call and path:
+        fn = re.search(_TOP_LEVEL_FUNCTION_RE.format(name=re.escape(call.group(2))), plugin_text, re.DOTALL)
+        spawned = bool(
+            fn
+            and re.search(r"spawn\(\s*" + re.escape(path.group(1)) + r"\b", fn.group(1))
+            and re.search(
+                r'spawn\(\s*' + re.escape(path.group(1)) + r'\s*,\s*\[\s*"--format"\s*,\s*"claude"\s*\]',
+                fn.group(1),
+            )
+        )
+    rows.append(
+        (
+            "wiring: guard runs hook",
+            spawned,
+            ""
+            if spawned
+            else "no function the hook awaits spawns the fleet-guard-hook beside the plugin in the Claude format",
+        )
+    )
+    return rows
+
+
+def _mode_file_rel() -> str:
+    """`.config/fleet/lane-guard-mode`, the mode file's place under a home (placement.py owns it)."""
+    try:
+        from . import placement
+
+        return placement.MODE_FILE_REL
+    except Exception:  # noqa: BLE001 - the literal is the same path;  verify must still speak
+        return os.path.join(".config", "fleet", "lane-guard-mode")
+
+
+OPENCODE_LIVE_PROOFS = (
+    "A live deny was proven by hand, not by this command: on 2026-10-22 (OpenCode v2.1.1: a temp checkout was refused "
+    "and an allowed command ran) and on 2026-12-17 (a live session refused a temp checkout again)"
+)
+
+
+def _engine_entry_checks(paths: Paths, root: OpencodeRoot, plugin_here: bool) -> list[Check]:
+    """The plugin entry of one engine's opencode.json, read back the way the account's own is."""
+    t, name, tag = "opencode", "engine entry", root.tag
+    config = root.config
+    if not os.path.exists(os.path.realpath(config)):
+        return [
+            Check(
+                t,
+                name,
+                "FAIL",
+                f"{tag}no opencode.json in {root.directory}, so no fleet-guard hook is listed for that engine; "
+                "run `apply tools`, then `apply opencode`",
+            )
+        ]
+    try:
+        cfg = load_config(config)
+    except Refused as exc:
+        return [Check(t, name, "FAIL", f"{tag}{exc}")]
+    if cfg.unparseable_numbers:
+        return [
+            Check(
+                t,
+                name,
+                "FAIL",
+                f"{tag}{config} holds numbers JSON cannot represent ({_first(cfg.unparseable_numbers)}); "
+                "the platform's JSON parser rejects the whole file, so no plugin loads",
+            )
+        ]
+    plugins = cfg.doc.get("plugins")
+    if not isinstance(plugins, list):
+        return [
+            Check(t, name, "FAIL", f"{tag}{config} has no plugins list; the guard plugin is not listed")
+        ]
+    ours = [e for e in plugins if _is_opencode_ours(e, paths)]
+    want = opencode_entry(paths)
+    out: list[Check] = []
+    if not ours:
+        out.append(
+            Check(t, name, "FAIL", f"{tag}no fleet-guard hook entry in {config}; run `apply opencode`")
+        )
+    elif ours != [want]:
+        out.append(
+            Check(
+                t,
+                name,
+                "FAIL",
+                f"{tag}{config} lists the fleet plugin {len(ours)} times or by a stale path; "
+                "re-run `apply opencode`",
+            )
+        )
+    elif not plugin_here:
+        out.append(
+            Check(
+                t,
+                name,
+                "FAIL",
+                f"{tag}{config} lists the fleet plugin, which is not in the stable dir; run `apply tools`",
+            )
+        )
+    else:
+        out.append(Check(t, name, "PASS", f"{tag}{config} lists {want} exactly once"))
+    for problem in _switch_warnings(cfg.doc):
+        out.append(Check(t, "engine hook-switch", "FAIL", f"{tag}{config}: {problem}"))
+    return out
+
+
+def _engine_coverage_check(root: OpencodeRoot) -> Check:
+    """What the guard can do inside that engine, said rather than claimed.  The plugin runs fleet-guard-hook with the
+    engine's own environment, so the guard reads the mode file under the engine's HOME, not the account's.  Without one
+    there, only the rules that are always on apply (a fleet checkout in temp, and a new one under ~/Code);  the classes a
+    mode file blocks are not blocked in that engine."""
+    t, name, tag = "opencode", "engine coverage", root.tag
+    if not root.home:
+        return Check(
+            t,
+            name,
+            "SKIP",
+            f"{tag}the engine row does not say where that engine's HOME is, so the mode file its guard reads "
+            "cannot be looked at from here",
+        )
+    mode_file = os.path.join(root.home, *_mode_file_rel().split("/"))
+    if not os.path.isdir(root.home):
+        return Check(
+            t,
+            name,
+            "WARN",
+            f"{tag}the engine's HOME ({root.home}) does not exist, so its guard reads no mode file:  only the "
+            "rules that are always on apply there",
+        )
+    if os.path.isfile(mode_file):
+        return Check(
+            t,
+            name,
+            "PASS",
+            f"{tag}the mode file under that engine's HOME ({mode_file}) is the one its guard reads, so the "
+            "classes it blocks are blocked in that engine too",
+        )
+    return Check(
+        t,
+        name,
+        "WARN",
+        f"{tag}no mode file under that engine's HOME ({mode_file}), so its guard applies only the rules that "
+        "are always on:  a fleet checkout in temp, and a new one under ~/Code.  The classes a mode file blocks "
+        "are not blocked in that engine;  write the file there to widen it",
+    )
 
 
 def verify_opencode(
     paths: Paths, *, timeout: float = PROBE_TIMEOUT_S, minimal_path: bool = True
 ) -> list[Check]:
-    """The plugin entry is read back out of opencode.json and the plugin file is checked against what this tool
-    writes; the guard command the plugin runs is then probed directly.  Whether OpenCode loads the plugin and
-    whether OpenCode loads it and denies live are UNVERIFIED and stay a SKIP."""
+    """The plugin entry is read back out of every opencode.json on this host and the plugin file is checked against what
+    this tool writes; the guard command the plugin runs is then probed directly.  Whether OpenCode loads the plugin and
+    denies a live call is not something this command can see:  it has no session to start, so it states what the text
+    proves and what was proven by hand, and stays a SKIP.  Each other engine (OPENCODE_ENGINES) gets its own rows, with
+    the coverage it really has there."""
     t = "opencode"
-    if not os.path.isdir(os.path.join(paths.home, ".config", "opencode")):
-        return [
+    roots = opencode_roots(paths)
+    own, engines = roots[0], roots[1:]
+    plugin_here = os.path.isfile(paths.opencode_plugin)
+    if not os.path.isdir(own.directory):
+        out = [
             Check(
-                t, "platform", "SKIP", "~/.config/opencode does not exist (platform not installed)"
+                t, "platform", "SKIP", f"{own.directory} does not exist (platform not installed)"
             )
         ]
-    if not os.path.isfile(paths.opencode_plugin):
-        return [
+    elif not plugin_here:
+        out = [
             Check(
                 t,
                 "plugin file",
@@ -9046,6 +9635,29 @@ def verify_opencode(
                 f"not wired: {paths.opencode_plugin} does not exist; run `apply tools`",
             )
         ]
+    else:
+        out = _verify_opencode_own(paths, own, timeout=timeout, minimal_path=minimal_path)
+    for root in engines:
+        if not root.shared:
+            out.extend(_engine_entry_checks(paths, root, plugin_here))
+        out.append(_engine_coverage_check(root))
+        out.append(
+            Check(
+                t,
+                "engine fires",
+                "SKIP",
+                f"{root.tag}UNVERIFIED: no session of that engine has been asked for a command the guard must "
+                "refuse; the by-hand proofs were on the account's own engine, and verify cannot start a session",
+            )
+        )
+    return out
+
+
+def _verify_opencode_own(
+    paths: Paths, own: OpencodeRoot, *, timeout: float, minimal_path: bool
+) -> list[Check]:
+    """The account's own config root:  the plugin file, its wiring, the entry, the guard probes and the firing."""
+    t = "opencode"
     out: list[Check] = []
     out.append(
         _check_text(t, "plugin file", paths.opencode_plugin, render_opencode_plugin(), False)
@@ -9064,6 +9676,15 @@ def verify_opencode(
                 "PASS" if needle in plugin_text else "FAIL",
                 f"{paths.opencode_plugin} "
                 + ("contains it" if needle in plugin_text else f"does not contain {needle}"),
+            )
+        )
+    for label, holds, missing in opencode_wiring(plugin_text):
+        out.append(
+            Check(
+                t,
+                label,
+                "PASS" if holds else "FAIL",
+                f"{paths.opencode_plugin} " + ("is wired that way" if holds else missing),
             )
         )
     if "Authorization" in plugin_text or "Bearer" in plugin_text:
@@ -9086,7 +9707,7 @@ def verify_opencode(
             _shim_renderings(functools.partial(render_fleet_hook_shim, facts), paths.fleet_shim),
         )
     )
-    config = paths.opencode_config
+    config = own.config
     if not os.path.exists(os.path.realpath(config)):
         out.append(Check(t, "config", "FAIL", f"{config} does not exist; no plugin listed"))
         return out
@@ -9160,9 +9781,10 @@ def verify_opencode(
             t,
             "fires",
             "SKIP",
-            "whether OpenCode loads this local plugin and denies a live shell call is UNVERIFIED; the owner "
-            "proof is a new OpenCode session asked to run a process listing, which must be refused (the deny "
-            "path was exercised on this host in v2.1.1 on 2026-10-22)",
+            "UNVERIFIED by this command: verify has no OpenCode session to start, so it does not load the "
+            "plugin and sends no live call; the rows above prove the plugin text, its entry and the guard "
+            "command only.  " + OPENCODE_LIVE_PROOFS + ".  The proof for a new host or a new version is a new "
+            "session asked for a process listing, which must be refused",
         )
     )
     return out
@@ -9849,12 +10471,21 @@ def _build_parser() -> argparse.ArgumentParser:
             help="source git sha to record in VERSION (default: git rev-parse HEAD)",
         )
 
+    def no_shim_link(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument(
+            "--no-git-shim-link",
+            action="store_true",
+            help="tools: do not link the git shim as <home>/.local/bin/git (plan and apply leave that path alone, "
+            "and verify does not check it; a host that wants the shim off PATH says so here)",
+        )
+
     def writing(sp: argparse.ArgumentParser) -> None:
         sp.add_argument(
             "--replace-extra",
             action="store_true",
             help="tools: also delete files in an existing lane-tools dir that this tool never writes (the dir must still be one it wrote)",
         )
+        no_shim_link(sp)
         sp.add_argument(
             "--follow-symlinks",
             action="store_true",
@@ -9910,6 +10541,7 @@ def _build_parser() -> argparse.ArgumentParser:
     sp.add_argument("targets", nargs="*", help="tools, a platform, or all (required)")
     sp = sub.add_parser("verify", help="prove the installed hooks deny and allow correctly")
     common(sp)
+    no_shim_link(sp)
     sp.add_argument(
         "--strict",
         action="store_true",
@@ -9997,11 +10629,12 @@ def _verify_targets(
     minimal_path: bool,
     strict: bool,
     emit: Callable[[str], None],
+    git_shim_link: bool = True,
 ) -> int:
     all_checks: list[Check] = []
     for tgt in targets:
         got = (
-            verify_tools(paths, timeout=timeout)
+            verify_tools(paths, timeout=timeout, git_shim_link=git_shim_link)
             if tgt == "tools"
             else verify_platform(PLATFORMS[tgt], paths, timeout=timeout, minimal_path=minimal_path)
         )
@@ -10127,28 +10760,56 @@ def _emit_copilot_plan(
 
 
 def _emit_opencode_plan(
-    plat: Platform, op: OpencodePlan, emit: Callable[[str], None], *, explicit: bool
+    plat: Platform, op: OpencodePlan, emit: Callable[[str], None], *, explicit: bool, paths: Paths | None = None
 ) -> bool:
-    """Print the plan of the OpenCode plugin guard.  True when it is a failure."""
+    """Print the plan of the OpenCode plugin guard, for the account's own config root and each other engine's on the host.
+    True when it is a failure."""
     emit(f"== {plat.key}  {plat.label}  {op.config}  [{op.state}]")
     if op.state in ("skip", "refuse"):
         emit(f"   {op.state.upper()}: {op.reason}")
-        return op.state == "refuse" or (explicit and op.state == "skip")
-    emit(
-        "   OpenCode has no config hooks key.  The plugin array entry below is the only change to opencode.json; "
-        "no other key of that file is printed, and a backup is owner-only (0600)."
-    )
-    emit(f"   plugin entry (absolute path): {op.entry}")
-    emit(f"   plugin file in the stable dir: {OPENCODE_PLUGIN_FILE} (written by `apply tools`)")
-    for ln in op.plugin_text.splitlines():
-        emit(f"     | {ln}")
+    else:
+        emit(
+            "   OpenCode has no config hooks key.  The plugin array entry below is the only change to opencode.json; "
+            "no other key of that file is printed, and a backup is owner-only (0600)."
+        )
+        emit(f"   plugin entry (absolute path): {op.entry}")
+        emit(f"   plugin file in the stable dir: {OPENCODE_PLUGIN_FILE} (written by `apply tools`)")
+        for ln in op.plugin_text.splitlines():
+            emit(f"     | {ln}")
+    # Other OpenCode engines on this host:  one line per row of OPENCODE_ENGINES, whether or not the engine is here.
+    managed = {r.root.label for r in op.engines} | {r.label for r in op.other}
+    for engine in OPENCODE_ENGINES:
+        if engine.label not in managed:
+            looked = (
+                os.path.join(paths.apps_dir, *engine.config_dir.split("/"))
+                if paths
+                else f"<apps>/{engine.config_dir}"
+            )
+            emit(f"   engine [{engine.label}]: not on this host (no {looked})")
+    for root in op.other:
+        emit(
+            f"   engine [{root.label}]  {root.config}  [shared]  this session's own config root is that engine's; "
+            "it is planned once, as the account's own"
+        )
+    for r in op.engines:
+        emit(f"   engine [{r.root.label}]  {r.root.config}  [{r.state}]")
+        if r.reason:
+            emit(f"      {r.state.upper()}: {r.reason}")
+        for n in r.notes:
+            emit(f"      {n}")
+    if op.engines or op.other:
+        emit(
+            "   Each engine row is the same `plugins` entry in that engine's own opencode.json (created with only that "
+            "key when absent; every other key kept; a backup first).  The engine's HOME has its own mode file or none:  "
+            "`verify opencode` reports what the guard covers there."
+        )
     for n in op.notes:
         emit(f"   {n}")
     for n in plat.notes:
         emit(f"   note: {n}")
     for u in plat.unverified:
         emit(f"   UNVERIFIED: {u}")
-    return False
+    return op.action == "refuse" or (explicit and op.action == "skip")
 
 
 def _emit_fx_plan(plat: Platform, emit: Callable[[str], None]) -> bool:
@@ -10280,11 +10941,41 @@ def _cmd_plan(args: argparse.Namespace, emit: Callable[[str], None]) -> int:
                 emit(f"   shim {paths.lane_shim} [{tp.lane_shim_state}]:")
                 for ln in tp.lane_shim_text.splitlines():
                     emit(f"     | {ln}")
+            # The git shim link:  what `apply tools` would do at <home>/.local/bin/git, which is what puts the shim on PATH.
+            link = paths.git_shim_link
+            if args.no_git_shim_link:
+                emit(f"   git shim link {link}: SKIPPED, --no-git-shim-link (nothing there is made, replaced or removed)")
+            elif tp.git_link_state == GIT_LINK_ABSENT:
+                emit(
+                    f"   git shim link {link}: NONE, {tp.git_link_detail}; that folder is what puts a link on PATH, "
+                    "and this tool never creates it (README, Placement: Git shim)"
+                )
+            elif tp.git_link_state == GIT_LINK_NOSHIP:
+                emit("   git shim link: NONE, the source ships no fleet_lanes/shims/git, so there is nothing to link")
+            elif tp.git_link_state == GIT_LINK_SAME:
+                emit(f"   git shim link {link} -> {paths.git_shim}: already ours")
+            elif tp.git_link_state == GIT_LINK_NEW:
+                emit(f"   git shim link {link} -> {paths.git_shim}: would be made")
+            elif tp.git_link_state == GIT_LINK_STALE:
+                emit(
+                    f"   git shim link {link} -> {paths.git_shim}: would replace {tp.git_link_detail}"
+                )
             for prob in tp.problems:
                 emit(f"   REFUSE: {prob}")
                 rc = EXIT_FAIL
+            if not args.no_git_shim_link and tp.git_link_state == GIT_LINK_FOREIGN:
+                emit(
+                    f"   REFUSE: {link} is {tp.git_link_detail}, which is not this tool's link; the git shim link "
+                    "is not made and that file is left alone (move it aside, or pass --no-git-shim-link)"
+                )
+                rc = EXIT_FAIL
             if args.fail_if_not_current and (
-                tp.state != "current" or tp.lane_shim_state not in ("same", "skipped", "foreign")
+                tp.state != "current"
+                or tp.lane_shim_state not in ("same", "skipped", "foreign")
+                or (
+                    not args.no_git_shim_link
+                    and tp.git_link_state in (GIT_LINK_NEW, GIT_LINK_STALE)
+                )
             ):
                 rc = EXIT_FAIL
             continue
@@ -10299,6 +10990,7 @@ def _cmd_plan(args: argparse.Namespace, emit: Callable[[str], None]) -> int:
                     plan_opencode(paths, follow_symlinks=args.follow_symlinks),
                     emit,
                     explicit=tgt in explicit,
+                    paths=paths,
                 ):
                     rc = EXIT_FAIL
             else:
@@ -10371,6 +11063,7 @@ def _cmd_apply(args: argparse.Namespace, emit: Callable[[str], None]) -> int:
         # stable fleet hook the same way: its plugin directory only points at it.
         targets.insert(targets.index(wired[0]), "tools")
     minimal = not args.no_minimal_path
+    link = not args.no_git_shim_link
     results: list[Result] = []
     for tgt in targets:
         if tgt == "tools":
@@ -10381,6 +11074,7 @@ def _cmd_apply(args: argparse.Namespace, emit: Callable[[str], None]) -> int:
                 minimal_path=minimal,
                 emit=emit,
                 replace_extra=args.replace_extra,
+                git_shim_link=link,
             )
         else:
             # Never `shim_proven`: each platform's own command is probed right now, in every run.
@@ -10422,6 +11116,7 @@ def _cmd_apply(args: argparse.Namespace, emit: Callable[[str], None]) -> int:
                 minimal_path=minimal,
                 strict=args.strict,
                 emit=emit,
+                git_shim_link=link,
             )
             rc = max(rc, vrc)
     return rc
@@ -10439,6 +11134,7 @@ def _cmd_verify(args: argparse.Namespace, emit: Callable[[str], None]) -> int:
         minimal_path=not args.no_minimal_path,
         strict=args.strict,
         emit=emit,
+        git_shim_link=not args.no_git_shim_link,
     )
 
 
@@ -10500,6 +11196,8 @@ def _seed_fake_home(home: str) -> None:
     os.makedirs(
         os.path.join(home, ".minimax", "plugins"), exist_ok=True
     )  # MiniMax Code: an empty plugins dir
+    # Where `apply tools` links the git shim.  Real installs have it on PATH; here it is only a folder in the fake home.
+    os.makedirs(os.path.join(home, *USER_BIN_REL), exist_ok=True)
 
 
 def self_test(
@@ -10566,9 +11264,40 @@ def self_test(
             _print_checks([c for c in checks if c.status in show], emit)
             return counts["FAIL"], checks
 
-        fails, _ = run_verify("after install, expect no FAIL", ("FAIL", "WARN"))
+        fails, fresh = run_verify("after install, expect no FAIL", ("FAIL", "WARN"))
         if fails:
             failures.append(f"verify reported {fails} FAIL on a fresh install")
+        # The git shim link is what puts the shim on PATH.  A source that ships the shim must leave the link made, and
+        # verify must say so; then a foreign `git` put at the link path must read as a FAIL, never as healthy.
+        link = paths.git_shim_link
+        ships_shim = os.path.isfile(paths.git_shim)
+        if ships_shim != os.path.islink(link):
+            failures.append(
+                f"the git shim link {link} is {'missing' if ships_shim else 'made'} although the stable copy "
+                f"{'ships' if ships_shim else 'does not ship'} shims/git"
+            )
+        if ships_shim:
+            if not any(
+                c.target == "tools" and c.name == "git shim link" and c.status == "PASS" for c in fresh
+            ):
+                failures.append("verify tools did not PASS the git shim link it just made")
+            if os.path.islink(link):
+                os.unlink(link)
+                with open(link, "w", encoding="utf-8") as fh:
+                    fh.write("#!/bin/sh\nexec /usr/bin/git \"$@\"\n")  # someone else's git wrapper
+                try:
+                    _fails, checks = run_verify(
+                        "with a foreign git where the shim link belongs, expect FAIL on tools", ("FAIL",)
+                    )
+                    if not any(
+                        c.target == "tools" and c.name == "git shim link" and c.status == "FAIL" for c in checks
+                    ):
+                        failures.append(
+                            "verify tools did NOT notice a foreign git at the shim link: that shim is not on PATH"
+                        )
+                finally:
+                    os.unlink(link)
+                    os.symlink(paths.git_shim, link)
         guard = os.path.join(paths.package_dir, "guard.py")
         hidden = guard + ".disabled"
         os.rename(guard, hidden)
@@ -10728,9 +11457,9 @@ def self_test(
             emit(f"self-test FAIL: {f}")
         return EXIT_FAIL
     emit(
-        "self-test PASS: the install verifies, a renamed guard module, an emptied prefilter, an allow-everything fleet hook "
-        "and independent MiniMax shim/adapter damage and a missing secret guard each make verify FAIL, "
-        "and each repair verifies again"
+        "self-test PASS: the install verifies, a renamed guard module, an emptied prefilter, an allow-everything fleet hook, "
+        "a foreign git at the shim link, independent MiniMax shim/adapter damage and a missing secret guard each make verify "
+        "FAIL, and each repair verifies again"
     )
     return EXIT_OK
 
