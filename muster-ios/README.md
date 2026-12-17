@@ -1,7 +1,29 @@
-# Muster for iPhone and iPad: first target
+# Muster for iPhone and iPad
 
-This iOS 18 simulator target shows a read-only overview of health, services, and seats. Debug uses clearly labeled synthetic examples. Release shows a disconnected state and does not compile the examples. Neither build contacts the fleet, loads Mac data, or exposes service controls. The local `MusterKit` contains only the first presentation model; it does not replace the Mac models or implement the shared decoders, pairing, or authenticated transport proposed in `docs/muster-ios/design.md`.
+This is the iPhone and iPad companion.  It shows the same panels as the Mac app, in the same names, and it can plan and approve the same guarded actions against a fixture host.
 
-The target lives outside `muster/` so iOS-only work does not trigger the existing signed Mac release. The PR workflow tests the model and builds both configurations for the simulator with signing off. It cannot publish. To build locally with Xcode and XcodeGen, use the steps in `.github/workflows/muster-ios.yml`. The generated project is not checked in.
+It does not contact the Mac, the server, or the live fleet.  The live bridge, the hub, and real machine controls stay off until the owner decisions in `docs/muster-ios/design.md` are answered.  Release shows a disconnected phone and does not compile the fixture.  Debug shows a labeled fixture, a pairing code, and controls that change only that fixture.
 
-`services.jays.Muster.ios.ci` is an unregistered simulator identifier, not a production App ID. Device and TestFlight work requires verifying whether a record already exists, confirming the production bundle ID/team and minimum OS, registering the App ID if needed, configuring distribution signing and provisioning, and establishing App Store Connect record, upload access and an internal TestFlight group. Live data and any Apple capabilities or entitlements need a separate review. There is no ship workflow, App Store Connect change, signed build, or update channel in this first target.
+The target lives outside `muster/` so this work does not trigger the signed Mac release.  `services.jays.Muster.ios.ci` is an unregistered simulator identifier, not a production App ID.  There is no TestFlight workflow in this target.
+
+## What the phone can do
+
+- Overview, The Mac, The Server, The Fleet, and Actions, including every Mac panel.
+- Read-only rows for services, agents, the grid, drift, seat setup, server status, the Operator, resource limits, updates, apps and work, seats, controls, tools, processes, virtual machines, and bearers.
+- Plan review for actions the design allows on the phone.  Stop and Redeploy need a second tap.  Face ID is required when the device has it.  A declined approval runs nothing.
+- Mac-only actions stay visible and cannot run: Hog Hunter, knob writes, bearer rotation, compliance fixes, Test Wake, Clear History, and Operator settings.
+- Fixture pairing compares the full host fingerprint with the code.  A wrong code is refused.
+
+## Build
+
+The workflow is `.github/workflows/muster-ios.yml`.  Locally, with Xcode and XcodeGen:
+
+```sh
+cd muster-ios
+swift test
+swift test -c release
+xcodegen generate
+xcodebuild -project MusterIOS.xcodeproj -scheme MusterIOS \
+  -destination 'generic/platform=iOS Simulator' \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+```

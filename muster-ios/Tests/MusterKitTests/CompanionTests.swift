@@ -1,0 +1,124 @@
+import MusterKit
+import XCTest
+
+final class CompanionTests: XCTestCase {
+    func testMacPanelNamesAreAllPresent() {
+        let raw = PhoneDestination.allCases.map(\.rawValue)
+        XCTAssertEqual(raw, [
+            "overview", "services", "macAgents", "complianceGrid", "driftHistory", "seatDetail",
+            "serverStatus", "operator", "serverResourceLimits", "serverUpdates", "appsAndWork",
+            "seats", "controls", "hosts", "appProcesses", "virtualMachines", "bearers",
+            "actionHistory",
+        ])
+        XCTAssertEqual(Set(PhoneDestination.allCases.map(\.title)).count, PhoneDestination.allCases.count)
+    }
+
+    func testTabsCoverEveryPanelExceptOverviewAndHistory() {
+        let listed = PhoneTab.allCases.flatMap { PhoneDestination.listed(in: $0) }
+        XCTAssertEqual(Set(listed.map(\.rawValue)).count, listed.count)
+        XCTAssertFalse(listed.contains(.overview))
+        XCTAssertFalse(listed.contains(.actionHistory))
+        XCTAssertEqual(PhoneDestination.actionHistory.tab, .actions)
+        XCTAssertEqual(listed.count, 16)
+    }
+
+    func testDisconnectedPlansNothing() {
+        let offer = ControlPolicy.offer(
+            id: "unit/demo/stop", title: "Stop Demo", place: "On The Server", risk: "Test"
+        )
+        let plan = CompanionEngine.plan(offer: offer, snapshot: .disconnected, inFlight: false)
+        guard case .failure(let reason) = plan else {
+            return XCTFail("A disconnected phone must not plan")
+        }
+        XCTAssertEqual(reason.message, CompanionEngine.noBridge)
+    }
+
+    func testPolicyKeepsMacOnlyActionsOffThePhone() {
+        XCTAssertFalse(ControlPolicy.offer(id: "bearer/a/rotate", title: "Rotate", place: "On The Mac", risk: "x").canRun)
+        XCTAssertFalse(ControlPolicy.offer(id: "knob/a/set", title: "Set", place: "Across The Fleet", risk: "x").canRun)
+        XCTAssertFalse(ControlPolicy.offer(id: "agent/hog-hunter/stop", title: "Stop", place: "On The Mac", risk: "x").canRun)
+        XCTAssertFalse(ControlPolicy.offer(id: "grid/a/fix", title: "Fix", place: "On The Mac", risk: "x").canRun)
+        XCTAssertFalse(ControlPolicy.offer(id: "test-wake/a", title: "Test Wake", place: "On The Server", risk: "x").canRun)
+        XCTAssertFalse(ControlPolicy.offer(id: "history/clear", title: "Clear History", place: "On The Mac", risk: "x").canRun)
+        XCTAssertTrue(ControlPolicy.offer(id: "unit/a/stop", title: "Stop", place: "On The Server", risk: "x").needsSecondTap)
+        XCTAssertTrue(ControlPolicy.offer(id: "redeploy/a", title: "Redeploy", place: "On The Server", risk: "x").needsSecondTap)
+        XCTAssertFalse(ControlPolicy.offer(id: "unit/a/start", title: "Start", place: "On The Server", risk: "x").needsSecondTap)
+        XCTAssertEqual(ControlPolicy.classify("unit/a/logs"), .sensitiveRead)
+        XCTAssertEqual(ControlPolicy.classify("listener/pause-wakes"), .listenerChange)
+    }
+
+    func testApprovalMustMatchThePlanAndCannotReplay() {
+        let offer = ControlPolicy.offer(
+            id: "unit/unit-app/stop", title: "Stop Sample App Unit", place: "On The Server", risk: "Fixture"
+        )
+        var snapshot = pairedEmpty()
+        snapshot.units = [ReadingRow(
+            id: "unit-app", title: "Sample App Unit", detail: "failed", state: .attention,
+            source: "Reported by the server"
+        )]
+        guard case .success(let plan) = CompanionEngine.plan(offer: offer, snapshot: snapshot, inFlight: false) else {
+            return XCTFail("Expected a plan")
+        }
+        var spent: Set<String> = []
+        let approval = Approval(
+            offerID: plan.offerID, planHash: plan.planHash, host: plan.host, nonce: "n1", deviceID: "device"
+        )
+        let (after, outcome) = CompanionEngine.apply(
+            approval: approval, plan: plan, snapshot: snapshot, spent: &spent
+        )
+        guard case .applied = outcome else { return XCTFail("Expected the fixture to apply") }
+        XCTAssertEqual(after.units.first?.state, .unavailable)
+        XCTAssertEqual(after.history.first?.title, plan.title)
+
+        let replay = CompanionEngine.apply(approval: approval, plan: plan, snapshot: after, spent: &spent)
+        guard case .refused = replay.1 else { return XCTFail("A spent approval must be refused") }
+
+        let mismatch = Approval(
+            offerID: plan.offerID, planHash: "other", host: plan.host, nonce: "n2", deviceID: "device"
+        )
+        let wrong = CompanionEngine.apply(approval: mismatch, plan: plan, snapshot: after, spent: &spent)
+        guard case .refused = wrong.1 else { return XCTFail("A different hash must be refused") }
+    }
+
+    func testNotRemoteOfferCannotApplyEvenIfACallerBuildsAPlan() {
+        let offer = ControlPolicy.offer(
+            id: "bearer/bearer-1/rotate", title: "Rotate", place: "On The Mac", risk: "No"
+        )
+        let snapshot = pairedEmpty()
+        let refused = CompanionEngine.plan(offer: offer, snapshot: snapshot, inFlight: false)
+        guard case .failure = refused else { return XCTFail("A Mac-only offer must not plan") }
+
+        let forged = ActionPlan(
+            offerID: offer.id, title: offer.title, place: offer.place, host: "mac",
+            steps: [], planHash: "x", risk: offer.risk, needsSecondTap: false
+        )
+        let approval = Approval(offerID: forged.offerID, planHash: forged.planHash, host: "mac", nonce: "n", deviceID: "d")
+        var spent: Set<String> = []
+        let outcome = CompanionEngine.apply(approval: approval, plan: forged, snapshot: snapshot, spent: &spent).1
+        guard case .refused = outcome else { return XCTFail("A forged bearer plan must not run") }
+        XCTAssertTrue(spent.isEmpty)
+    }
+
+    #if DEBUG
+    func testFixtureCoversEveryPanelAndRejectsAWrongPairingCode() {
+        let fixture = CompanionSnapshot.fixture
+        XCTAssertEqual(fixture.connection, .fixture)
+        for destination in PhoneDestination.allCases where destination != .overview && destination != .actionHistory {
+            XCTAssertFalse(fixture.rows(for: destination).isEmpty, destination.rawValue)
+        }
+        XCTAssertFalse(fixture.history.isEmpty)
+        XCTAssertTrue(CompanionSnapshot.acceptPairingCode(
+            CompanionSnapshot.pairingCode(fingerprint: CompanionSnapshot.fixtureHostFingerprint)
+        ))
+        XCTAssertFalse(CompanionSnapshot.acceptPairingCode("muster-fixture/1/nope"))
+        XCTAssertFalse(CompanionSnapshot.acceptPairingCode("https://example.invalid/pair"))
+    }
+    #endif
+
+    private func pairedEmpty() -> CompanionSnapshot {
+        var snapshot = CompanionSnapshot.disconnected
+        snapshot.connection = .fixture
+        snapshot.banner = "Fixture"
+        return snapshot
+    }
+}
