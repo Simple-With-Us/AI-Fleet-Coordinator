@@ -155,7 +155,8 @@ public struct ECDSASignature: Equatable, Sendable {
     }
 
     private static func readInteger(_ bytes: [UInt8], _ position: inout Int) throws -> [UInt8] {
-        guard bytes[position] == 0x02 else { throw SignatureFormError.notDERSequence }
+        guard position < bytes.count, bytes[position] == 0x02 else { throw SignatureFormError.notDERSequence }
+        guard position + 1 < bytes.count else { throw SignatureFormError.notDERSequence }
         let length = Int(bytes[position + 1])
         guard length >= 1, length <= 72, position + 2 + length <= bytes.count else { throw SignatureFormError.badInteger }
         var value = Array(bytes[(position + 2)..<(position + 2 + length)])

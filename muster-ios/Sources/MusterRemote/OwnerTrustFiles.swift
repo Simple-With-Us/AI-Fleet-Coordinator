@@ -71,6 +71,10 @@ public struct OwnerHistoryLine: Equatable, Sendable {
             throw OwnerTrustFileError.badHistoryLine
         }
         guard toVersion == nil || toVersion! >= 1 else { throw OwnerTrustFileError.badHistoryLine }
+        if let to = toVersion, to < fromVersion {
+            // muster_trust_files.py refuses an inverted range, so the phone must too.
+            throw OwnerTrustFileError.badHistoryLine
+        }
         self.fromVersion = fromVersion
         self.ownerKey = ownerKey
         self.toSHA256 = toSHA256
@@ -143,11 +147,16 @@ public struct OwnerHistory: Equatable, Sendable {
     }
 
     /// Parses one line per record line, refusing a line that is not canonical JSON
-    /// with exactly those four keys and patterns.
+    /// with exactly those four keys and patterns.  Each parsed line is re-encoded and
+    /// compared byte for byte, so the phone accepts exactly the lines the helper's
+    /// canonical writer produces and nothing else.
     public static func parse(jsonLines lines: [[UInt8]]) throws -> OwnerHistory {
         let parsed = try lines.map { line -> OwnerHistoryLine in
             let value = try CanonicalParser.parse(line)
-            return try OwnerHistoryLine.parse(value)
+            let parsed = try OwnerHistoryLine.parse(value)
+            let reencoded = try parsed.toCanonicalValue().canonicalBytes()
+            guard reencoded == line else { throw OwnerTrustFileError.badHistoryLine }
+            return parsed
         }
         return try OwnerHistory(lines: parsed)
     }

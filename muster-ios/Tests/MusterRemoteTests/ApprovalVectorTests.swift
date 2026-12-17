@@ -245,7 +245,7 @@ final class ApprovalVectorTests: XCTestCase {
                 host: "server",
                 action: "restart",
                 target: "fleet-server-status.timer",
-                nowSeconds: SpecTime(text: vector.nowText)!.secondsSinceEpoch,
+                now: Double(SpecTime(text: vector.nowText)!.secondsSinceEpoch),
                 clockSynced: true,
                 ledgerNonces: vector.ledgerNonce.map { [$0] } ?? [],
                 helperPlanSHA256: vector.helperPlanSHA256
@@ -263,7 +263,7 @@ final class ApprovalVectorTests: XCTestCase {
         let approval = try ApprovalRequestDocument.parse(Array(ApprovalVectors.v1.stdinBytes.utf8)).approval
         let input = ApprovalCheckInput(
             host: "server", action: "restart", target: "fleet-server-status.timer",
-            nowSeconds: SpecTime(text: "2026-11-07T21:00:30Z")!.secondsSinceEpoch,
+            now: Double(SpecTime(text: "2026-11-07T21:00:30Z")!.secondsSinceEpoch),
             clockSynced: false,
             ledgerNonces: [],
             helperPlanSHA256: Self.illustrativePlanSHA
@@ -335,7 +335,7 @@ final class ApprovalVectorTests: XCTestCase {
         let checker = ApprovalChecker()
         let input = ApprovalCheckInput(
             host: "server", action: "restart", target: "fleet-server-status.timer",
-            nowSeconds: estimate, clockSynced: true, ledgerNonces: [],
+            now: Double(estimate), clockSynced: true, ledgerNonces: [],
             helperPlanSHA256: base.planSHA256
         )
         // The signature no longer matches the new fields, so Y5 refuses before the

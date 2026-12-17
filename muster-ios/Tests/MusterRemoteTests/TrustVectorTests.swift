@@ -309,6 +309,14 @@ final class TrustVectorTests: XCTestCase {
         XCTAssertFalse(verifier.isSignedByCurrentKey(list(BadListVectors.t11)))
     }
 
+    /// A truncated DER tail is refused with an error, never indexed past the end
+    /// (Kody on PR 3124).
+    func testTruncatedSignatureTailIsRefusedNotIndexed() {
+        XCTAssertThrowsError(try ECDSASignature.parse(base64url: Base64URL.encode([0x30, 0x08])))
+        XCTAssertThrowsError(try ECDSASignature.parse(base64url: Base64URL.encode([0x30, 0x08, 0x02])))
+        XCTAssertThrowsError(try ECDSASignature.parse(base64url: Base64URL.encode([0x30, 0x08, 0x02, 0x01])))
+    }
+
     /// A T26-style stray trailing bit: a lenient decode yields valid DER, the
     /// canonical decode refuses it.
     func testStrayTrailingBitSignatureDecodesLenientlyButNotCanonically() throws {

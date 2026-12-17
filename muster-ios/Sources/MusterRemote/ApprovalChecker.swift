@@ -17,8 +17,10 @@ public struct ApprovalCheckInput: Equatable, Sendable {
     public let host: String
     public let action: String
     public let target: String
-    /// The helper's clock, whole seconds, read once at Y6.
-    public let nowSeconds: Int64
+    /// The helper's clock, seconds with subsecond precision, read once at Y6.  The
+    /// helper compares the true instant, so a whole-second value here could accept an
+    /// approval the helper already refuses as expired.
+    public let now: Double
     /// The adjtimex state (Y6): a read-only check the phone cannot run itself, so
     /// the caller supplies it.
     public let clockSynced: Bool
@@ -31,7 +33,7 @@ public struct ApprovalCheckInput: Equatable, Sendable {
         host: String,
         action: String,
         target: String,
-        nowSeconds: Int64,
+        now: Double,
         clockSynced: Bool = true,
         ledgerNonces: Set<String> = [],
         helperPlanSHA256: String
@@ -39,7 +41,7 @@ public struct ApprovalCheckInput: Equatable, Sendable {
         self.host = host
         self.action = action
         self.target = target
-        self.nowSeconds = nowSeconds
+        self.now = now
         self.clockSynced = clockSynced
         self.ledgerNonces = ledgerNonces
         self.helperPlanSHA256 = helperPlanSHA256
@@ -103,10 +105,10 @@ public struct ApprovalChecker: Sendable {
         guard expires > issued, expires - issued <= 120 else {
             return .refused(.windowTooLong)
         }
-        guard issued <= input.nowSeconds + 60 else {
+        guard Double(issued) <= input.now + 60 else {
             return .refused(.notYetValid)
         }
-        guard input.nowSeconds <= expires else {
+        guard input.now <= Double(expires) else {
             return .refused(.expired)
         }
         // Y8a: the ledger. The key is the approvalNonce alone; the same nonce from

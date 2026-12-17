@@ -78,6 +78,25 @@ final class OwnerHistoryTests: XCTestCase {
         XCTAssertThrowsError(try OwnerHistoryLine.parse(try CanonicalParser.parse(
             Array((#"{"fromVersion":1,"ownerKey":"\#(TestKeys.specOwnerKey)","toSHA256":null,"toVersion":null,"extra":1}"#).utf8)
         )))
+        // A well-formed but noncanonical line (reordered keys) is refused by the
+        // byte-for-byte re-encode comparison, the way muster_trust_files.py refuses it.
+        let reordered = Array((
+            #"{"toSHA256":null,"fromVersion":1,"ownerKey":"\#(TestKeys.specOwnerKey)","toVersion":null}"#
+        ).utf8)
+        XCTAssertThrowsError(try OwnerHistory.parse(jsonLines: [reordered]))
+    }
+
+    func testInvertedVersionRangeIsRefused() throws {
+        // muster_trust_files.py refuses a closed line whose toVersion is below its
+        // fromVersion, so the phone refuses it too (Kody on PR 3124).
+        let key = try P256PublicKeySPKI(base64url: TestKeys.specOwnerKey)
+        XCTAssertThrowsError(try OwnerHistoryLine(
+            fromVersion: 2, ownerKey: key, toSHA256: String(repeating: "a", count: 64), toVersion: 1
+        ))
+        let line = Array((
+            #"{"fromVersion":2,"ownerKey":"\#(TestKeys.specOwnerKey)","toSHA256":"\#(String(repeating: "a", count: 64))","toVersion":1}"#
+        ).utf8)
+        XCTAssertThrowsError(try OwnerHistory.parse(jsonLines: [line]))
     }
 
     func testHistoryMustBeContiguousFromVersionOneWithOneOpenEntry() throws {
