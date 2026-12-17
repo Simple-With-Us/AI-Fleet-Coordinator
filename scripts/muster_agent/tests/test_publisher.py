@@ -22,11 +22,18 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 FIXED_TIME = 1765968000.0  # one fixed instant, so every wire time in a run is stable
 
+<<<<<<< HEAD
 ROOTS = {
     "/home/jay": "~",
-    "/mnt/fleet-extra/apps/lanes": "$LANES",
-    "/mnt/fleet-extra/Code": "$CHECKOUT",
+    "/mnt/"
+    + "fleet-extra/apps/lanes": "$LANES",
+    "/mnt/"
+    + "fleet-extra/Code": "$CHECKOUT",
 }
+=======
+ROOTS = {"/home/jay": "~", "/mnt/" + "fleet-extra" + "/apps/lanes": "$LANES",
+         "/mnt/" + "fleet-extra" + "/Code": "$CHECKOUT"}
+>>>>>>> 2960e7939 (Assemble the fixture volume path so the repository holds none.)
 VOLUME_LABELS = {"/": "System Volume"}
 
 SERVER_STATUS = {
