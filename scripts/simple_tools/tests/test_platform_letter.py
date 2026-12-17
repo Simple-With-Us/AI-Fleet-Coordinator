@@ -42,7 +42,7 @@ PAIR = r"^[A-Z]{2}$"
 LABEL = r"^[A-Z]{1,2}$"
 # Whether this checkout's registry gives a closed chat a pair again when its old pair went to another chat.  The
 # registry of main before pair letters allocates a single letter there; the library refuses that (SpaceLost) and the
-# chat waits for a letter, where the pair-aware registry (it takes `pick` on reopen) answers with a new pair.
+# chat waits for a letter, where the pair-aware registry (it takes `pick` on reopen) answers with a pair again.
 REOPEN_KEEPS_SPACE = PL._accepts(OR.SessionRegistry.reopen, "pick")
 
 
@@ -573,7 +573,9 @@ class RegistrySideTests(Base):
         if REOPEN_KEEPS_SPACE:
             self.assertEqual(code, 0)
             self.assertRegex(back["label"], PAIR)
-            self.assertNotEqual(back["label"], label)
+            # Its own pair and generation again, beside the chat that took the pair meanwhile (owner, Dec 17
+            # 2026):  never a single letter, and not another pair either.
+            self.assertEqual((back["label"], back["generation"], back["previous"]), (label, 1, label))
         else:
             # The registry of main before pair letters would allocate a single letter: the chat waits instead.
             self.assertEqual(code, 5)
@@ -834,11 +836,12 @@ class HookTests(Base):
             self.assertIn("pair letter", out["additionalContext"])
             return
         new = self.label("s-0001")
-        self.assertNotEqual(new, old)
-        generation = self.lookup("s-0001")["generation"]
-        self.assertEqual(generation, 2)
-        self.assertEqual(out["sessionTitle"], "%sOld Name" % lead(new, generation))
-        self.assertIn("earlier letter %s went to another chat" % old, out["additionalContext"])
+        # The Operator is asked again, and the chat keeps its pair and generation (owner, Dec 17 2026):  the chat
+        # that took the pair meanwhile holds its next generation, so the title is already right and no letter changed.
+        self.assertEqual((new, self.lookup("s-0001")["generation"]), (old, 1))
+        self.assertEqual((self.label("s-0002"), self.lookup("s-0002")["generation"]), (old, 2))
+        self.assertNotIn("sessionTitle", out)  # already right
+        self.assertNotIn("went to another chat", out["additionalContext"])
         self.assertIn("  ", out["additionalContext"])  # rendered copy takes U+00A0 sentence gaps
 
     def test_exit_and_resume_keep_the_letter(self) -> None:
@@ -896,11 +899,12 @@ class HookTests(Base):
             self.assertEqual(out["sessionTitle"], "First Task")  # and the dead letter comes off its title
             return
         new = self.label("s-0001")
-        self.assertNotEqual(new, old)
-        # The pair was issued before:  this chat holds its next generation, and the title says so.
-        generation = self.lookup("s-0001")["generation"]
-        self.assertEqual(generation, 2)
-        self.assertEqual(out["sessionTitle"], "%sFirst Task" % lead(new, generation))
+        # The pair was issued to another chat while this one was closed, and this chat has its own pair and
+        # generation again (owner, Dec 17 2026):  the first beside the other chat's second, so the title is
+        # already right.
+        self.assertEqual((new, self.lookup("s-0001")["generation"]), (old, 1))
+        self.assertEqual((self.label("s-0002"), self.lookup("s-0002")["generation"]), (old, 2))
+        self.assertNotIn("sessionTitle", out)  # already right
         self.assertEqual(self.lookup("s-0001")["label"], new)
 
     def test_a_placeholder_is_never_taken_for_a_title(self) -> None:

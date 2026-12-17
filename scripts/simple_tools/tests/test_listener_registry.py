@@ -767,6 +767,79 @@ class OneWriterTest(RegistryApiTest):
         self.assertEqual(status, 200, reopened)
         self.assertEqual(len(reopened["label"]), 2)
 
+    def test_a_reopened_chat_keeps_the_pair_and_generation_it_held_however_the_pair_was_used_since(self) -> None:
+        # Owner, Dec 17 2026 (AFC-1018):  a closed row is dormant for routing, never a released identity.  The
+        # register op answers resumed_closed for it, and the reopen the letter client sends next names the pair
+        # and generation the chat held before, here while another live chat holds the same pair.
+        self.create_store()
+        first = self.register("CLAUDE", "idle-1")  # AA.1
+        record_id = first["record_id"]
+        status, _closed = self.call("CLAUDE", "POST", "close", {**identity("idle-1"), "reason": "test"})
+        self.assertEqual(status, 200)
+        for index in range(25):
+            self.register("CLAUDE", "fill-%02d" % index)  # BB.1 ... ZZ.1
+        holder = self.register("CLAUDE", "next")  # AA.2:  AA is the free pair with the fewest past issues
+        self.assertEqual((holder["label"], holder["generation"]), ("AA", 2))
+        resumed = self.register("CLAUDE", "idle-1")
+        self.assertEqual(
+            (resumed["outcome"], resumed["record_id"], resumed["label"]),
+            ("resumed_closed", record_id, ""),
+        )
+        status, reopened = self.call("CLAUDE", "POST", "reopen", {"record_id": record_id})
+        self.assertEqual(status, 200, reopened)
+        self.assertEqual(
+            (
+                reopened["outcome"],
+                reopened["record_id"],
+                reopened["label"],
+                reopened["generation"],
+                reopened["previous"],
+            ),
+            ("reopened", record_id, "AA", 1, "AA"),
+        )
+        # The returned chat is open again beside the holder:  27 chats, two of them on AA.
+        self.assertEqual(len(self.open_sids()), 27)
+        # Two live generations of one pair:  a generation resolves exactly, and the bare pair is ambiguous.
+        for generation, record in (("1", record_id), ("2", holder["record_id"])):
+            status, found = self.call(
+                "OPERATOR",
+                "GET",
+                "resolve",
+                {"platform": "testbed", "letter": "AA", "generation": generation},
+            )
+            self.assertEqual((status, found["found"], found["record_id"]), (200, True, record))
+        status, found = self.call("OPERATOR", "GET", "resolve", {"platform": "testbed", "letter": "AA"})
+        self.assertEqual((status, found), (200, {"label": "AA", "found": False, "ambiguous": True}))
+
+    def test_a_chat_the_sweeper_closed_keeps_its_pair_and_generation_when_it_comes_back(self) -> None:
+        # The sweeper is unchanged:  its close still means "not a live routing target".  The pair it freed is
+        # issued again, and the chat that comes back is the pair and generation it had (owner, Dec 17 2026).
+        self.create_store()
+        first = self.register("CLAUDE", "idle-2")  # AA.1
+        self.age("idle-2", 40)
+        self.register("CLAUDE", "new-2")  # BB.1:  a newer chat of the same seat, host and scope replaces it
+        result = self.sweeper().run(self.clock.now)
+        self.assertEqual((result["ended"], self.open_sids()), (1, {"new-2"}))
+        for index in range(24):
+            self.register("CLAUDE", "fill-%02d" % index)  # CC.1 ... ZZ.1
+        holder = self.register("CLAUDE", "next")  # AA.2
+        self.assertEqual((holder["label"], holder["generation"]), ("AA", 2))
+        resumed = self.register("CLAUDE", "idle-2")
+        self.assertEqual((resumed["outcome"], resumed["record_id"]), ("resumed_closed", first["record_id"]))
+        status, reopened = self.call("CLAUDE", "POST", "reopen", {"record_id": first["record_id"]})
+        self.assertEqual(
+            (status, reopened["label"], reopened["generation"], reopened["previous"]),
+            (200, "AA", 1, "AA"),
+        )
+        status, found = self.call(
+            "OPERATOR", "GET", "resolve", {"platform": "testbed", "letter": "AA", "generation": "1"}
+        )
+        self.assertEqual((status, found["record_id"]), (200, first["record_id"]))
+        status, found = self.call(
+            "OPERATOR", "GET", "resolve", {"platform": "testbed", "letter": "AA", "generation": "2"}
+        )
+        self.assertEqual((status, found["record_id"]), (200, holder["record_id"]))
+
     # ---- report-gone ------------------------------------------------------------
 
     def test_report_gone_is_the_operators_alone(self) -> None:
