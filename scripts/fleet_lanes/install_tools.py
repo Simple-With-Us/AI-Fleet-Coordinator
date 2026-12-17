@@ -279,8 +279,8 @@ __all__ = [
     "apply_zcode_seat_default",
     "build_files",
     "check_deny_output",
-    "guard_switch",
     "git_shim_link_state",
+    "guard_switch",
     "hook_command",
     "host_paths",
     "main",
@@ -4126,7 +4126,7 @@ def _link_git_shim(paths: Paths, state: str, detail: str = "") -> str:
     return made + (f" (replaced {detail})" if state == GIT_LINK_STALE and detail else "")
 
 
-def _git_shim_link_note(paths: Paths, plan: "ToolsPlan", *, enabled: bool = True) -> str:
+def _git_shim_link_note(paths: Paths, plan: ToolsPlan, *, enabled: bool = True) -> str:
     """What `apply tools` does about the git shim link, as the note it adds to its result."""
     state = plan.git_link_state
     if not enabled:
