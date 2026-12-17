@@ -597,6 +597,18 @@ class ReconcileTests(Base):
             self.assertEqual(self.title_of(sid), titles[sid])
             self.assertTrue(PL.lettered(self.note(sid)))
 
+    def test_an_ambiguous_flag_written_as_the_integer_one_is_read_the_same_way(self) -> None:
+        # The assigner writes the flag as a boolean.  A shape that writes it as the integer 1 is read the same
+        # way,  and never as a plain not-found that would read as not-live.
+        for shape in (True, 1):
+            answer = {"label": "AA", "found": False, "ambiguous": shape}
+
+            def says(env, op, params, timeout=0, api_call=None, answer=answer):
+                return dict(answer)
+
+            with mock.patch.object(PL, "_call_api", says):
+                self.assertEqual(PL._letter_holder(self.env(), PM.SPEC, "AA"), ("unknown", ""))
+
     def test_a_positive_not_live_answer_still_retires_the_note_and_writes_no_title(self) -> None:
         # The assigner positively says the chat's own letter and generation are not live:  that is a release,  the
         # note is settled,  and the title keeps the letter it carries (AFC-1018).

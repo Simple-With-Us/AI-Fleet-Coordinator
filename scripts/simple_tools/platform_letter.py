@@ -5608,8 +5608,10 @@ def _letter_holder(
         if str(answer.get("error") or "") == "forbidden":
             return ("another-seat", "")
         return ("unknown", "")
-    if answer.get("ambiguous") is True:
-        # Several live holders and no generation asked:  the answer is about no one chat.
+    ambiguous = answer.get("ambiguous")
+    if ambiguous is True or (type(ambiguous) is int and ambiguous == 1):
+        # Several live holders and no generation asked:  the answer is about no one chat.  The assigner writes
+        # the flag as a boolean;  the integer is taken the same way,  so no shape of it is ever read as not-live.
         return ("unknown", "")
     if answer.get("found") is False:
         return ("not-live", "")
