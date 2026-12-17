@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-16 15:50 CST · timezone America/Chicago_
+_Generated 2026-12-16 17:56 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-16
 
-*59 PRs merged · 26 issues opened · 31 issues closed*
+*60 PRs merged · 29 issues opened · 33 issues closed*
 
 ### Merged PRs
 
@@ -30,6 +30,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Instinct` [#3104](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3104): Add a read-only Muster iOS simulator target _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#3108](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3108): Keep Muster iOS overview cards at their content height _(by jaywedgeworth22)_
 - **AFC** [#3109](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3109): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#3110](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3110): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2427](https://github.com/Simple-With-Us/BotFleet/pull/2427): Preserve Node Worker Output Across Retries _(by jaywedgeworth22)_
 - **BF** `Codex` [#2428](https://github.com/Simple-With-Us/BotFleet/pull/2428): Keep Companion Profile Fields in Sync Across Clients _(by jaywedgeworth22)_
 - **BF** `Codex` [#2429](https://github.com/Simple-With-Us/BotFleet/pull/2429): Open the Exact Linked iPhone Conversation _(by jaywedgeworth22)_
@@ -107,6 +108,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2815](https://linear.app/simple-with-us/issue/BF-2815/edit-native-mac-bot-profiles-from-a-paired-iphone): Edit Native Mac Bot Profiles From a Paired iPhone
 - **BF** `Codex` [BF-2816](https://linear.app/simple-with-us/issue/BF-2816/queue-messages-for-a-busy-bot-on-this-mac): Queue Messages for a Busy Bot on This Mac
 - **BF** `Codex` [BF-2817](https://linear.app/simple-with-us/issue/BF-2817/open-stored-reply-attachments-from-the-exact-conversation): Open Stored Reply Attachments From the Exact Conversation
+- **BF** `Grok` [BF-2818](https://linear.app/simple-with-us/issue/BF-2818/mac-tv-face-shows-the-situation-still-for-git-fleet-webhook-routine): Mac TV-Face shows the situation still for git, fleet, webhook, routine and screen
+- **BF** `Grok` [BF-2819](https://linear.app/simple-with-us/issue/BF-2819/chat-and-live-activity-faces-follow-the-active-branch): Chat and Live Activity faces follow the active branch
 - **HH** `Codex` [HH-284](https://linear.app/simple-with-us/issue/HH-284/reclaim-mac-and-server-disk-space-and-detect-idle-lane-work-missing): Reclaim Mac and Server Disk Space and Detect Idle Lane Work Missing From Main
 
 ### Issues opened
@@ -136,7 +139,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2815](https://linear.app/simple-with-us/issue/BF-2815/edit-native-mac-bot-profiles-from-a-paired-iphone): Edit Native Mac Bot Profiles From a Paired iPhone
 - **BF** `Codex` [BF-2816](https://linear.app/simple-with-us/issue/BF-2816/queue-messages-for-a-busy-bot-on-this-mac): Queue Messages for a Busy Bot on This Mac
 - **BF** `Codex` [BF-2817](https://linear.app/simple-with-us/issue/BF-2817/open-stored-reply-attachments-from-the-exact-conversation): Open Stored Reply Attachments From the Exact Conversation
+- **BF** `Grok` [BF-2818](https://linear.app/simple-with-us/issue/BF-2818/mac-tv-face-shows-the-situation-still-for-git-fleet-webhook-routine): Mac TV-Face shows the situation still for git, fleet, webhook, routine and screen
+- **BF** `Grok` [BF-2819](https://linear.app/simple-with-us/issue/BF-2819/chat-and-live-activity-faces-follow-the-active-branch): Chat and Live Activity faces follow the active branch
 - **HH** `Codex` [HH-284](https://linear.app/simple-with-us/issue/HH-284/reclaim-mac-and-server-disk-space-and-detect-idle-lane-work-missing): Reclaim Mac and Server Disk Space and Detect Idle Lane Work Missing From Main
+- **HH** `Z Code` [HH-285](https://linear.app/simple-with-us/issue/HH-285/aggressive-reclaim-on-the-mac-and-the-server-both-drives-each-merged): Aggressive reclaim on the Mac and the server (both drives each); merged server lanes never retire and Z Code model-io logs hold 25.9 GB
 
 ## 2026-12-15
 
