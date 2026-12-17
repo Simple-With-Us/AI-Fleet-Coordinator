@@ -5071,7 +5071,9 @@ class Daemon:
             state = self._inbox_pending.get(message_id)
             done = state.done if state is not None else {}
         try:
-            targets = IDEL.infisical_targets(env=self.env, home=Path(self.home), log=self.log.write)
+            targets = IDEL.infisical_targets(
+                env=self.env, home=Path(self.home), log=self.log.write, message_id=message_id
+            )
         except IDEL.DeliveryError as exc:
             self.log.write("inbox-delivery-failed", id=message_id, reason=str(exc))
             self._inbox_finish(message_id, outcomes={}, whole=True)

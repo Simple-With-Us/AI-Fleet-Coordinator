@@ -156,6 +156,7 @@ def infisical_targets(
     env: Mapping[str, str],
     home: Path,
     log: Log | None = None,
+    message_id: int | None = None,
 ) -> Targets:
     """Every fleet bot's seat tag and credentials, from Infisical only.
 
@@ -179,7 +180,17 @@ def infisical_targets(
         else:
             complete.append(seat)
     if complete:
-        Z.prefetch_infisical(complete, env, home)
+        category = Z.prefetch_infisical(complete, env, home)
+        if (
+            log is not None
+            and type(message_id) is int
+            and message_id > 0
+            and category in Z.INFISICAL_PREFETCH_FAILURE_CATEGORIES
+        ):
+            try:
+                log("inbox-credential-prefetch-failed", id=message_id, category=category)
+            except Exception:  # noqa: BLE001, S110 - diagnostics cannot stop delivery
+                pass
     targets: list[tuple[str, Z.Credentials]] = []
     for seat in complete:
         try:

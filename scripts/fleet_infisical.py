@@ -812,7 +812,7 @@ def fetch_project(
         if name is not None and status == 404:
             return name, []
         if status != 200 or not isinstance(payload, dict):
-            raise SecretsError("fetch-failed")
+            raise SecretsError("fetch-failed", provider_status=status)
         records = payload.get("secrets") if name is None else [payload.get("secret")]
         if not isinstance(records, list):
             raise SecretsError("fetch-failed: bad-output")
@@ -3108,6 +3108,7 @@ def consumer_binding(
         raise SecretsError(
             "service-token-required: %s is not usable (token-verification-failed)" % account,
             failure_kind="unavailable",
+            provider_status=http_status,
         )
     try:
         validate_service_metadata(metadata, project, (path,), ("read",))
