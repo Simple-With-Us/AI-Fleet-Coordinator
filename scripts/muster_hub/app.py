@@ -1,0 +1,593 @@
+"""The Muster Hub HTTP surface.
+
+A small stdlib HTTP server (http.server on socketserver) that stores
+and relays opaque, sealed blobs.  Every blob is stored and returned
+byte-identical; the hub never parses blob contents, never verifies
+the signatures inside them and never holds plaintext readings.
+Consumers do all interpretation.  Bind configuration comes only from
+the environment; nothing here binds by default.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import http.server
+import json
+import math
+import re
+import threading
+import time
+import traceback
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from . import audit
+from .config import ConfigError
+from .db import Database, utc_now
+
+DEVICE_ID_RE = re.compile(r"^d-[0-9a-f]{24}$")
+MAX_ENVELOPES_PER_FETCH = 500
+MAX_ID_LEN = 128
+MAX_FINGERPRINT_LEN = 256
+JOB_CLASSES = ("read job", "change job")
+READ_REQUEST_CLASS = "read request"
+_WAKE_SLICE_SECONDS = 1.0
+
+
+class ApiError(Exception):
+    """A request the hub refuses, with an HTTP status and a stable code."""
+
+    def __init__(self, status: int, code: str, *, allow: list[str] | None = None):
+        super().__init__(code)
+        self.status = status
+        self.code = code
+        self.allow = allow
+
+
+class Waiters:
+    """Per-key conditions so long polls can sleep until a row arrives."""
+
+    def __init__(self) -> None:
+        self._guard = threading.Lock()
+        self._conds: dict[str, threading.Condition] = {}
+
+    def _condition(self, key: str) -> threading.Condition:
+        with self._guard:
+            cond = self._conds.get(key)
+            if cond is None:
+                cond = threading.Condition()
+                self._conds[key] = cond
+            return cond
+
+    def wait(self, key: str, timeout: float) -> bool:
+        if timeout <= 0:
+            return False
+        cond = self._condition(key)
+        with cond:
+            return cond.wait(timeout)
+
+    def notify(self, key: str) -> None:
+        cond = self._condition(key)
+        with cond:
+            cond.notify_all()
+
+
+def clamp_wait(requested: float, cap: float) -> float:
+    """Clamp a requested long-poll to the configured ceiling."""
+    return max(0.0, min(float(requested), float(cap)))
+
+
+def _valid_device_id(device_id: str) -> bool:
+    return bool(DEVICE_ID_RE.match(device_id))
+
+
+def _clean_id(value: object, code: str) -> str:
+    """Validate a compact printable identifier (executor, publisher)."""
+    if not isinstance(value, str):
+        raise ApiError(400, code)
+    cleaned = value.strip()
+    if not cleaned or len(cleaned) > MAX_ID_LEN:
+        raise ApiError(400, code)
+    for char in cleaned:
+        if char.isspace() or ord(char) < 32 or ord(char) == 127:
+            raise ApiError(400, code)
+    return cleaned
+
+
+def _optional_device_id(payload: dict) -> str | None:
+    value = payload.get("device_id")
+    if value is None:
+        return None
+    if not isinstance(value, str) or not _valid_device_id(value.strip()):
+        raise ApiError(400, "bad_device_id")
+    return value.strip()
+
+
+def _decode_b64(value: str) -> bytes:
+    text = value.strip()
+    if not text:
+        raise ApiError(400, "bad_base64")
+    try:
+        return base64.b64decode(text, validate=True)
+    except (binascii.Error, ValueError):
+        raise ApiError(400, "bad_base64") from None
+
+
+def _decode_blob_body(body: bytes) -> bytes:
+    """Decode a base64 request body; the bytes are stored untouched."""
+    try:
+        text = body.decode("ascii")
+    except UnicodeDecodeError:
+        raise ApiError(400, "bad_base64") from None
+    if not text.strip():
+        raise ApiError(400, "empty_body")
+    return _decode_b64(text)
+
+
+def _json_object(body: bytes) -> dict:
+    if not body:
+        raise ApiError(400, "empty_body")
+    try:
+        text = body.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ApiError(400, "bad_utf8") from None
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        raise ApiError(400, "bad_json") from None
+    if not isinstance(parsed, dict):
+        raise ApiError(400, "not_an_object")
+    return parsed
+
+
+def _b64_field(payload: dict, key: str) -> bytes:
+    value = payload.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise ApiError(400, "missing_blob")
+    return _decode_b64(value)
+
+
+def _q1(query: dict[str, list[str]], name: str) -> str | None:
+    values = query.get(name)
+    return values[0] if values else None
+
+
+def _parse_since(query: dict[str, list[str]]) -> int:
+    raw = _q1(query, "since")
+    if raw is None:
+        return 0
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        raise ApiError(400, "bad_cursor") from None
+    if value < 0:
+        raise ApiError(400, "bad_cursor")
+    return value
+
+
+def _parse_wait(query: dict[str, list[str]]) -> float:
+    raw = _q1(query, "wait")
+    if raw is None:
+        return 0.0
+    try:
+        value = float(raw.strip())
+    except ValueError:
+        raise ApiError(400, "bad_wait") from None
+    if not math.isfinite(value) or value < 0:
+        raise ApiError(400, "bad_wait")
+    return value
+
+
+class HubApp:
+    """Endpoint logic over the database, free of HTTP plumbing."""
+
+    def __init__(self, config, db: Database):
+        self.config = config
+        self.db = db
+        self.waiters = Waiters()
+
+    def _device_or_raise(self, device_id: str) -> dict:
+        if not _valid_device_id(device_id):
+            raise ApiError(400, "bad_device_id")
+        row = self.db.get_device(device_id)
+        if row is None:
+            raise ApiError(404, "unknown_device")
+        if row["revoked"]:
+            raise ApiError(403, "device_revoked")
+        return row
+
+    # Health.
+
+    def healthz(self) -> dict:
+        return {"ok": True}
+
+    # Envelopes.
+
+    def store_envelope(self, to: str | None, body: bytes, host: str) -> dict:
+        if to is None:
+            raise ApiError(400, "missing_recipient")
+        self._device_or_raise(to)
+        blob = _decode_blob_body(body)
+        envelope_id = self.db.add_envelope(to, blob, utc_now())
+        self.waiters.notify(to)
+        return {"ok": True, "id": envelope_id, "device_id": to}
+
+    def fetch_envelopes(
+        self, device_id: str, since: int, wait: float, if_none_match: str | None, host: str
+    ) -> tuple[int, dict | None, dict[str, str]]:
+        self._device_or_raise(device_id)
+        wait_seconds = clamp_wait(wait, self.config.wait_cap_seconds)
+        deadline = time.monotonic() + wait_seconds
+        wait_ms = 0
+        rows = self.db.envelopes_since(device_id, since, MAX_ENVELOPES_PER_FETCH)
+        while not rows and wait_seconds > 0:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            started = time.perf_counter()
+            self.waiters.wait(device_id, min(remaining, _WAKE_SLICE_SECONDS))
+            wait_ms += int((time.perf_counter() - started) * 1000)
+            rows = self.db.envelopes_since(device_id, since, MAX_ENVELOPES_PER_FETCH)
+        cursor = rows[-1]["id"] if rows else since
+        etag = f'"e{device_id}-{cursor}"'
+        if not rows and if_none_match is not None and if_none_match.strip() == etag:
+            return 304, None, {"ETag": etag}
+        payload = {
+            "envelopes": [
+                {
+                    "id": row["id"],
+                    "created_at": row["created_at"],
+                    "blob": base64.b64encode(row["blob"]).decode("ascii"),
+                }
+                for row in rows
+            ],
+            "cursor": cursor,
+        }
+        return 200, payload, {"ETag": etag}
+
+    # Read requests (sealed blobs for the Mac publisher).
+
+    def add_read_request(self, payload: dict, host: str) -> dict:
+        executor_id = _clean_id(payload.get("executor_id"), "bad_executor_id")
+        blob = _b64_field(payload, "blob")
+        device_id = _optional_device_id(payload)
+        started = time.perf_counter()
+        job_id = self.db.enqueue_job(READ_REQUEST_CLASS, executor_id, device_id, blob, utc_now())
+        store_ms = int((time.perf_counter() - started) * 1000)
+        audit.record(
+            self.db,
+            klass=READ_REQUEST_CLASS,
+            state="queued",
+            device_id=device_id,
+            request_or_job_id=str(job_id),
+            host=host,
+            durations={"store_ms": store_ms},
+        )
+        self.waiters.notify(f"job:{executor_id}")
+        return {"ok": True, "id": job_id, "class": READ_REQUEST_CLASS, "executor_id": executor_id}
+
+    # Server jobs (pull pattern).
+
+    def add_job(self, payload: dict, host: str) -> dict:
+        klass = payload.get("class")
+        if klass not in JOB_CLASSES:
+            raise ApiError(400, "bad_job_class")
+        executor_id = _clean_id(payload.get("executor_id"), "bad_executor_id")
+        blob = _b64_field(payload, "blob")
+        device_id = _optional_device_id(payload)
+        started = time.perf_counter()
+        job_id = self.db.enqueue_job(klass, executor_id, device_id, blob, utc_now())
+        store_ms = int((time.perf_counter() - started) * 1000)
+        audit.record(
+            self.db,
+            klass=klass,
+            state="queued",
+            device_id=device_id,
+            request_or_job_id=str(job_id),
+            host=host,
+            durations={"store_ms": store_ms},
+        )
+        self.waiters.notify(f"job:{executor_id}")
+        return {"ok": True, "id": job_id, "class": klass, "executor_id": executor_id}
+
+    def next_job(self, executor_id: str | None, wait: float, host: str) -> dict:
+        if executor_id is None:
+            raise ApiError(400, "missing_executor_id")
+        executor_id = _clean_id(executor_id, "bad_executor_id")
+        wait_seconds = clamp_wait(wait, self.config.wait_cap_seconds)
+        deadline = time.monotonic() + wait_seconds
+        wait_ms = 0
+        started = time.perf_counter()
+        job = self.db.claim_next_job(executor_id, utc_now())
+        while job is None and wait_seconds > 0:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            slice_started = time.perf_counter()
+            self.waiters.wait(f"job:{executor_id}", min(remaining, _WAKE_SLICE_SECONDS))
+            wait_ms += int((time.perf_counter() - slice_started) * 1000)
+            job = self.db.claim_next_job(executor_id, utc_now())
+        if job is None:
+            return {"job": None}
+        handle_ms = int((time.perf_counter() - started) * 1000)
+        audit.record(
+            self.db,
+            klass=job["class"],
+            state="claimed",
+            device_id=job["device_id"],
+            request_or_job_id=str(job["id"]),
+            host=host,
+            durations={"wait_ms": wait_ms, "handle_ms": handle_ms},
+        )
+        return {
+            "job": {
+                "id": job["id"],
+                "class": job["class"],
+                "device_id": job["device_id"],
+                "created_at": job["created_at"],
+                "claimed_at": job["claimed_at"],
+                "blob": base64.b64encode(job["blob"]).decode("ascii"),
+            }
+        }
+
+    # Heartbeats.
+
+    def add_heartbeat(self, payload: dict) -> dict:
+        publisher_id = _clean_id(payload.get("publisher_id"), "bad_publisher_id")
+        seen_at = utc_now()
+        self.db.set_heartbeat(publisher_id, seen_at)
+        return {"ok": True, "publisher_id": publisher_id, "last_seen_at": seen_at}
+
+    # Trust chains (opaque, append-only).
+
+    def store_trust_chain(self, body: bytes, host: str) -> dict:
+        blob = _decode_blob_body(body)
+        started = time.perf_counter()
+        chain_id = self.db.add_trust_chain(blob, utc_now())
+        store_ms = int((time.perf_counter() - started) * 1000)
+        audit.record(
+            self.db,
+            klass="trust list",
+            state="stored",
+            request_or_job_id=str(chain_id),
+            host=host,
+            durations={"store_ms": store_ms},
+        )
+        return {"ok": True, "id": chain_id}
+
+    def latest_trust_chain(
+        self, if_none_match: str | None
+    ) -> tuple[int, dict | None, dict[str, str]]:
+        row = self.db.latest_trust_chain()
+        if row is None:
+            raise ApiError(404, "no_trust_chain")
+        etag = f'"t{row["id"]}"'
+        if if_none_match is not None and if_none_match.strip() == etag:
+            return 304, None, {"ETag": etag}
+        payload = {
+            "id": row["id"],
+            "created_at": row["created_at"],
+            "blob": base64.b64encode(row["blob"]).decode("ascii"),
+        }
+        return 200, payload, {"ETag": etag}
+
+    # Devices (pairing registry).
+
+    def add_device(self, payload: dict) -> dict:
+        raw_id = payload.get("id")
+        if not isinstance(raw_id, str) or not _valid_device_id(raw_id.strip()):
+            raise ApiError(400, "bad_device_id")
+        device_id = raw_id.strip()
+        raw_fingerprint = payload.get("public_key_fingerprint")
+        if not isinstance(raw_fingerprint, str):
+            raise ApiError(400, "bad_fingerprint")
+        fingerprint = raw_fingerprint.strip()
+        if (
+            not fingerprint
+            or len(fingerprint) > MAX_FINGERPRINT_LEN
+            or any(ord(char) < 32 or ord(char) == 127 for char in fingerprint)
+        ):
+            raise ApiError(400, "bad_fingerprint")
+        added_at = utc_now()
+        if not self.db.add_device(device_id, fingerprint, added_at):
+            raise ApiError(409, "device_exists")
+        return {"ok": True, "id": device_id, "added_at": added_at}
+
+    def list_devices(self) -> dict:
+        rows = self.db.list_devices()
+        return {
+            "devices": [
+                {
+                    "id": row["id"],
+                    "public_key_fingerprint": row["public_key_fingerprint"],
+                    "added_at": row["added_at"],
+                    "revoked": bool(row["revoked"]),
+                }
+                for row in rows
+            ]
+        }
+
+
+ROUTES = (
+    ("GET", re.compile(r"^/healthz$"), "healthz"),
+    ("POST", re.compile(r"^/v1/envelopes$"), "envelopes_post"),
+    ("GET", re.compile(r"^/v1/envelopes/([^/]+)$"), "envelopes_get"),
+    ("POST", re.compile(r"^/v1/read-requests$"), "read_requests_post"),
+    ("POST", re.compile(r"^/v1/jobs$"), "jobs_post"),
+    ("GET", re.compile(r"^/v1/jobs/next$"), "jobs_next"),
+    ("POST", re.compile(r"^/v1/heartbeats$"), "heartbeats_post"),
+    ("POST", re.compile(r"^/v1/trust-chains$"), "trust_chains_post"),
+    ("GET", re.compile(r"^/v1/trust-chains/latest$"), "trust_chains_latest"),
+    ("POST", re.compile(r"^/v1/devices$"), "devices_post"),
+    ("GET", re.compile(r"^/v1/devices$"), "devices_get"),
+)
+
+
+class HubHandler(http.server.BaseHTTPRequestHandler):
+    server_version = "MusterHub"
+    sys_version = ""
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format, *args):  # noqa: A002 - stdlib signature
+        return
+
+    @property
+    def app(self) -> HubApp:
+        return self.server.app  # type: ignore[attr-defined]
+
+    def do_GET(self) -> None:  # noqa: N802 - stdlib naming
+        self._dispatch("GET")
+
+    def do_POST(self) -> None:  # noqa: N802 - stdlib naming
+        self._dispatch("POST")
+
+    def _dispatch(self, method: str) -> None:
+        try:
+            self._route(method)
+        except ApiError as err:
+            self._send_api_error(err)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
+        except Exception:
+            traceback.print_exc()
+            self._send_api_error(ApiError(500, "internal_error"))
+
+    def _route(self, method: str) -> None:
+        parsed = urlsplit(self.path)
+        path = unquote(parsed.path)
+        query = parse_qs(parsed.query)
+        allowed: list[str] = []
+        for route_method, pattern, name in ROUTES:
+            match = pattern.match(path)
+            if match is None:
+                continue
+            if route_method != method:
+                allowed.append(route_method)
+                continue
+            self._handle(name, match, query)
+            return
+        if allowed:
+            raise ApiError(405, "method_not_allowed", allow=sorted(set(allowed)))
+        raise ApiError(404, "not_found")
+
+    def _handle(self, name: str, match: re.Match, query: dict[str, list[str]]) -> None:
+        app = self.app
+        host = str(self.client_address[0])
+        if name == "healthz":
+            self._send_json(200, app.healthz())
+        elif name == "envelopes_post":
+            body = self._read_body()
+            self._send_json(200, app.store_envelope(_q1(query, "to"), body, host))
+        elif name == "envelopes_get":
+            since = _parse_since(query)
+            wait = _parse_wait(query)
+            status, payload, headers = app.fetch_envelopes(
+                match.group(1), since, wait, self.headers.get("If-None-Match"), host
+            )
+            if status == 304:
+                self._send_empty(304, headers)
+            else:
+                self._send_json(status, payload, headers)
+        elif name == "read_requests_post":
+            payload = _json_object(self._read_body())
+            self._send_json(200, app.add_read_request(payload, host))
+        elif name == "jobs_post":
+            payload = _json_object(self._read_body())
+            self._send_json(200, app.add_job(payload, host))
+        elif name == "jobs_next":
+            executor_id = _q1(query, "executor-id")
+            if executor_id is None:
+                executor_id = _q1(query, "executor_id")
+            wait = _parse_wait(query)
+            self._send_json(200, app.next_job(executor_id, wait, host))
+        elif name == "heartbeats_post":
+            payload = _json_object(self._read_body())
+            self._send_json(200, app.add_heartbeat(payload))
+        elif name == "trust_chains_post":
+            body = self._read_body()
+            self._send_json(200, app.store_trust_chain(body, host))
+        elif name == "trust_chains_latest":
+            status, payload, headers = app.latest_trust_chain(self.headers.get("If-None-Match"))
+            if status == 304:
+                self._send_empty(304, headers)
+            else:
+                self._send_json(status, payload, headers)
+        elif name == "devices_post":
+            payload = _json_object(self._read_body())
+            self._send_json(200, app.add_device(payload))
+        elif name == "devices_get":
+            self._send_json(200, app.list_devices())
+        else:
+            raise ApiError(404, "not_found")
+
+    def _read_body(self) -> bytes:
+        if self.headers.get("Transfer-Encoding"):
+            raise ApiError(400, "transfer_encoding_unsupported")
+        raw_length = self.headers.get("Content-Length")
+        if raw_length is None:
+            raise ApiError(411, "length_required")
+        try:
+            length = int(raw_length.strip())
+        except ValueError:
+            raise ApiError(400, "bad_content_length") from None
+        if length < 0:
+            raise ApiError(400, "bad_content_length")
+        if length > self.app.config.max_body_bytes:
+            self.close_connection = True
+            raise ApiError(413, "payload_too_large")
+        body = self.rfile.read(length) if length else b""
+        if len(body) != length:
+            self.close_connection = True
+            raise ApiError(400, "short_body")
+        return body
+
+    def _send_json(self, status: int, payload: dict, extra_headers: dict[str, str] | None = None) -> None:
+        data = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        for key, value in (extra_headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _send_empty(self, status: int, extra_headers: dict[str, str] | None = None) -> None:
+        self.send_response(status)
+        for key, value in (extra_headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+
+    def _send_api_error(self, err: ApiError) -> None:
+        headers: dict[str, str] = {}
+        if err.allow:
+            headers["Allow"] = ", ".join(err.allow)
+        try:
+            self._send_json(err.status, {"error": err.code}, headers)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
+
+
+class HubServer(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, address, handler_class, app: HubApp):
+        super().__init__(address, handler_class)
+        self.app = app
+
+
+def make_server(config, db: Database | None = None, *, bind_override=None) -> HubServer:
+    """Build the server.  `bind_override` exists for tests on ephemeral
+    ports; production always binds the configured address."""
+    if bind_override is not None:
+        address = (bind_override[0], bind_override[1])
+    else:
+        if config.bind_host is None or config.bind_port is None:
+            raise ConfigError(
+                "MUSTER_HUB_BIND and MUSTER_HUB_PORT are required to serve.\u00a0"
+                "The hub refuses to guess an address."
+            )
+        address = (config.bind_host, config.bind_port)
+    database = db if db is not None else Database(config.db_path)
+    application = HubApp(config, database)
+    return HubServer(address, HubHandler, application)
