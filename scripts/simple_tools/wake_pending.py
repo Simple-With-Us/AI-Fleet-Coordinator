@@ -1,6 +1,6 @@
 """Parked wakes for held chats (AFC-694, the Muse wake adapter).
 
-When a chat is held, delivery cannot run a headless turn in it, so the adapter parks the wake here and answers `busy`:  the router waits on `busy` without using up an attempt.  The chat's own UserPromptSubmit hook takes parked wakes as prompt context on its next turn, which hands the wake over in process;  a later retry finds the wake id consumed (or in the transcript) and answers `sent` without running anything twice.
+When a chat is held, delivery cannot run a headless turn in it, so the adapter parks the wake here and answers `busy`:  the router waits on `busy` without using up an attempt.  The chat's own hooks take parked wakes as context as its work goes on (its prompt hook, its start hook and, for Muse, its tool hook, AFC-1024), which hands the wake over in process;  a later retry finds the wake id consumed (or in the transcript) and answers `sent` without running anything twice.
 
 The spool is one JSON file per wake, `<state>/pending/<session-id>/<wake-id>.json`, plus one consumed ledger, `<state>/consumed.json`.  Everything is 0600 under a 0700 directory and is written atomically, standard library only.  A missing directory is no wakes, never an error;  a corrupt pending file is skipped and removed (it was written by this host's own delivery, so there is nothing to recover);  a corrupt ledger is forgotten (a wake may be parked again, never lost).
 
