@@ -319,3 +319,21 @@ d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/Vect
 d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/VectorData.swift:generic-api-key:964
 d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/VectorData.swift:generic-api-key:965
 d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/VectorData.swift:generic-api-key:969
+
+# The RFC 9180 A.3.1 published vector values (SealingTests, TestSupport) and the spec's
+# published SPKI keys, plus two source lines where the generic rule reads a privateKey
+# property name.  All are published fixtures of docs/muster-ios/server-route-spec.md.
+d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Sources/MusterRemote/Keys.swift:generic-api-key:234
+d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Sources/MusterRemote/Sealing.swift:generic-api-key:204
+d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/SealingTests.swift:generic-api-key:23
+d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/SealingTests.swift:generic-api-key:24
+d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/SealingTests.swift:generic-api-key:25
+d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/SealingTests.swift:generic-api-key:28
+d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/TestSupport.swift:generic-api-key:122
+d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/TestSupport.swift:generic-api-key:123
+d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/TestSupport.swift:generic-api-key:124
+d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/TestSupport.swift:generic-api-key:125
+d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/TestSupport.swift:generic-api-key:127
+d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/TestSupport.swift:generic-api-key:129
+d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/TestSupport.swift:generic-api-key:130
+d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/TestSupport.swift:generic-api-key:131
