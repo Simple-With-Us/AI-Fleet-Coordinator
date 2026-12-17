@@ -3809,8 +3809,13 @@ class ServerStatusTests(HomeCase):
         self.assertIsInstance(doc["checks"], list)
 
     def test_nightly_linear_status_survives_the_doctor_relay(self):
-        linear = {"schemaVersion": 1, "finishedAt": 1797523200, "result": "ok",
-                  "nightlyResult": "ok", "observedSeat": "BF-ORACLE"}
+        linear = {
+            "schemaVersion": 1,
+            "finishedAt": 1797523200,
+            "result": "ok",
+            "nightlyResult": "ok",
+            "observedSeat": "BF-ORACLE",
+        }
         status = self.status(nightlyLinearIngest=linear)
         self.write_status(status)
         text, _ = self.run_doctor(["--json", "--no-network", "--no-registry"])
