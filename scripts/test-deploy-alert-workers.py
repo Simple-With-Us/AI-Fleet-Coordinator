@@ -1716,6 +1716,47 @@ jobs:
         with self.assertRaisesRegex(RuntimeError, "Credential step not found"):
             self.check_receipt(*self.receipt_fixture(), workflow=changed)
 
+    def test_unseen_qualification_source_is_a_named_refusal(self):
+        import subprocess as sp
+
+        def git(*args):
+            raise sp.CalledProcessError(128, "git")
+
+        receipt, run, jobs = self.receipt_fixture()
+        with (
+            patch.object(m.pathlib.Path, "exists", return_value=True),
+            patch.object(m.pathlib.Path, "read_text", return_value=json.dumps(receipt)),
+            patch.object(m, "github", side_effect=[run, jobs]),
+            patch.object(m, "git", side_effect=git),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "not visible in this checkout"):
+                m.credential_receipt()
+
+    def test_unseen_qualification_source_is_fetched_and_judged(self):
+        import subprocess as sp
+
+        calls = {"diff": 0}
+
+        def git(*args):
+            if args[0] == "fetch":
+                return ""
+            if args[0] == "diff":
+                calls["diff"] += 1
+                if calls["diff"] == 1:
+                    raise sp.CalledProcessError(128, "git")
+                return ""
+            return self.WORKFLOW
+
+        receipt, run, jobs = self.receipt_fixture()
+        with (
+            patch.object(m.pathlib.Path, "exists", return_value=True),
+            patch.object(m.pathlib.Path, "read_text", return_value=json.dumps(receipt)),
+            patch.object(m, "github", side_effect=[run, jobs]),
+            patch.object(m, "git", side_effect=git),
+        ):
+            self.assertTrue(m.credential_receipt())
+        self.assertEqual(calls["diff"], 2)
+
     def test_real_workflow_has_the_credential_steps(self):
         text = m.pathlib.Path(m.CREDENTIAL_WORKFLOW).read_text()
         blocks = m.workflow_credential_steps(text)
