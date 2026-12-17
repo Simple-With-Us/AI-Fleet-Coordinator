@@ -109,6 +109,11 @@ AUTO_MERGE_REFUSED_CHECKS = "auto-merge was refused: required checks are not pas
 AUTO_MERGE_REFUSED_MERGEABLE = "auto-merge was refused: the pull request is not mergeable"
 AUTO_MERGE_REFUSED_REPO = "auto-merge was refused: the repository does not allow auto-merge"
 AUTO_MERGE_REFUSED_BASE = "auto-merge was refused: the base branch does not allow auto-merge"
+# OPS-1191: not GitHub's wording, but the relay's own reading of the pull request.  GitHub takes an
+# enable on a pull request that can merge as it stands as having nothing left to wait for and
+# refuses it.  The same provider wording also covers a draft or a closed pull request, so the
+# state is read and the prose is not classified.
+AUTO_MERGE_REFUSED_READY = "auto-merge was refused: the pull request can be merged now"
 # OPS-1134: GitHub answers a merge blocked by unresolved review threads with a bare 405.  The relay
 # reads the threads itself and answers this fixed string, never the provider's text.
 MERGE_REFUSED_THREADS = "merge was refused and the pull request has unresolved review threads"
@@ -5540,9 +5545,30 @@ class WorkflowVerbs(
                     # GitHub's own reason, classified into a fixed string, so the
                     # caller knows whether to wait for checks, resolve a conflict
                     # or stop.  The provider's prose is not part of the answer.
-                    raise Refused(getattr(exc, "fixed_reason", None) or AUTO_MERGE_REFUSED)
+                    # A message that matches no known reason is not read as
+                    # mystery when the pull request can merge as it stands (OPS-1191).
+                    reason = getattr(exc, "fixed_reason", None)
+                    if reason is None and self._pr_can_merge_now(repo, number):
+                        reason = AUTO_MERGE_REFUSED_READY
+                    raise Refused(reason or AUTO_MERGE_REFUSED)
                 raise Refused(AUTO_MERGE_NOT_ARMED)
             return {"pull": settled}
+
+    def _pr_can_merge_now(self, repo, number):
+        """True when a fresh read shows the pull request can be merged as it stands.
+
+        The read is the REST one that precedes every pull-request write.  Any failure, and
+        any shape it does not know, answers False, so the generic refusal stands (OPS-1191).
+        """
+        try:
+            data = self._get(f"/repos/{repo}/pulls/{number}")
+        except RelayGitHubError:
+            return False
+        return (
+            isinstance(data, dict)
+            and data.get("mergeable") is True
+            and data.get("mergeable_state") == "clean"
+        )
 
     def _review_thread_state(self, repo, args, resolved):
         _only(args, ("repo", "number", "thread_id"))
