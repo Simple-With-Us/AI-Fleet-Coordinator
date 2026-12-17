@@ -1156,10 +1156,6 @@ def _build_seats() -> dict[str, dict[str, object]]:
             "plugin API has tool.execute.before and permission.ask hooks;  L1 becomes "
             "available once that plugin lands."
         ),
-        skip_skills_reason=(
-            "OpenCode loads the fleet skills from the project tree (skills/), not from a "
-            "user-level skills home, so this Mac holds no skills directory to check."
-        ),
         extra_covers=[
             _cover(
                 "hooks",
@@ -1206,12 +1202,15 @@ def _build_seats() -> dict[str, dict[str, object]]:
     # Where a seat runs, only where the fleet has said so.  A seat left out here reads as "place not known"
     # in Muster's grid:  that is the honest value, not a gap to fill by guessing.
     #   CLAUDE:  Claude Code sessions run on the Mac (the Claude desktop) and on the server (EE, Nov 8).
+    #   OPENCODE:  OpenCode sessions run on the Mac and on the server (the seat's own
+    #        skill home is ~/.config/opencode/skills on each host).
     #   ZC:  its sessions live on both hosts (ZC, Nov 7:  the server's ZCode app drives its chat there,
     #        and the Mac desktop keeps local chats of its own).
     #   MA:  "Muse Assist runs on a cloud VM" (its skills cover above);  the MA rules read the Mac only as
     #        evidence, so the seat itself is not a Mac seat (EE, Nov 8).
     #   GROK-BOT:  "Grok Bot runs as Cursor cloud agents" (its not-applicable reasons above).
     seats["CLAUDE"]["runsOn"] = ["mac", "server"]
+    seats["OPENCODE"]["runsOn"] = ["mac", "server"]
     seats["ZC"]["runsOn"] = ["mac", "server"]
     seats["MA"]["runsOn"] = ["vm"]
     seats["GROK-BOT"]["runsOn"] = ["cloud"]

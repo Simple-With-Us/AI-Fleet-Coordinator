@@ -6,7 +6,7 @@ description: >-
 
 # Apple Notes (Universal)
 
-> **This install is for `FX`.**  Legacy chat tag `[FX·session8]` (a search key only;  posts start with the fleet post header).  Notes `Fx`.  Branches `fx/`.  Lanes:  the path `lane new <Repo> <slug>` prints (`~/apps/lanes/<Repo>/fx-<slug>` on the Mac).  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `FX`, credential in Infisical Fleet-OPS `/zulip` (`FX_ZULIP_EMAIL`, `FX_ZULIP_KEY`, `FX_ZULIP_SITE`).  The `simple-chat` CLI also writes the legacy tag `[FX·session8]`, a search key only, never the required post header.
+> **This install is for `FX`.**  This stamp names the copy, not your seat.  A seat Jay names, then a launcher seat, then whoami, beats this file.  If none of those is `FX`, stop: do not export `AGENT_SEAT=FX` and do not follow this file's branch, lane, or credential steps.  Legacy chat tag `[FX·session8]` (a search key only;  posts start with the fleet post header).  Notes `Fx`.  Branches `fx/`.  Lanes:  the path `lane new <Repo> <slug>` prints (`~/apps/lanes/<Repo>/fx-<slug>` on the Mac).  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `FX`, credential in Infisical Fleet-OPS `/zulip` (`FX_ZULIP_EMAIL`, `FX_ZULIP_KEY`, `FX_ZULIP_SITE`).  The `simple-chat` CLI also writes the legacy tag `[FX·session8]`, a search key only, never the required post header.
 
 > **Runtime (fx).**  Local Cursor IDE remains `[CURSOR]`.  Codex CLI remains `[CODEX]`.  Do not inherit those tags from a shared skill directory fx also scans (`~/.claude/skills`, `~/.codex/skills`).  Prefer `~/.fx/skills` for this seat.
 

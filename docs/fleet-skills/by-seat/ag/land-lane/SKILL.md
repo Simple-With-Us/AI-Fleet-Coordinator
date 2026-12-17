@@ -5,7 +5,7 @@ description: Land a Antigravity feature branch to main across the fleet — seat
 
 # Land a feature branch (AG)
 
-> **This install is for `AG`.**  Legacy chat tag `[AG·session8]` (a search key only;  posts start with the fleet post header).  Notes `Antigravity`.  Branches `ag/`.  Lanes:  the path `lane new <Repo> <slug>` prints (`~/apps/lanes/<Repo>/antigravity-<slug>` on the Mac).  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `AG`, credential in Infisical Fleet-OPS `/zulip` (`AG_ZULIP_EMAIL`, `AG_ZULIP_KEY`, `AG_ZULIP_SITE`).  The `simple-chat` CLI also writes the legacy tag `[AG·session8]`, a search key only, never the required post header.
+> **This install is for `AG`.**  This stamp names the copy, not your seat.  A seat Jay names, then a launcher seat, then whoami, beats this file.  If none of those is `AG`, stop: do not export `AGENT_SEAT=AG` and do not follow this file's branch, lane, or credential steps.  Legacy chat tag `[AG·session8]` (a search key only;  posts start with the fleet post header).  Notes `Antigravity`.  Branches `ag/`.  Lanes:  the path `lane new <Repo> <slug>` prints (`~/apps/lanes/<Repo>/antigravity-<slug>` on the Mac).  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `AG`, credential in Infisical Fleet-OPS `/zulip` (`AG_ZULIP_EMAIL`, `AG_ZULIP_KEY`, `AG_ZULIP_SITE`).  The `simple-chat` CLI also writes the legacy tag `[AG·session8]`, a search key only, never the required post header.
 
 
 Always-commit is standing policy.  After each coherent finished unit: commit → publish the branch → PR → merge when CI is green.  A remote branch with no PR is unfinished.  Pause only for force-push, prod data wipe, or live-key revoke.
