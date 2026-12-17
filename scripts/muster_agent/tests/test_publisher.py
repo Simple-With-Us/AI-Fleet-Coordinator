@@ -24,17 +24,13 @@ FIXED_TIME = 1765968000.0  # one fixed instant, so every wire time in a run is s
 
 ROOTS = {
     "/home/jay": "~",
-    "/mnt/"
-    + "fleet-extra/apps/lanes": "$LANES",
-    "/mnt/"
-    + "fleet-extra/Code": "$CHECKOUT",
+    "/mnt/" + "fleet-extra/apps/lanes": "$LANES",
+    "/mnt/" + "fleet-extra/Code": "$CHECKOUT",
 }
 ROOTS = {
     "/home/jay": "~",
-    "/mnt/"
-    + "fleet-extra/apps/lanes": "$LANES",
-    "/mnt/"
-    + "fleet-extra/Code": "$CHECKOUT",
+    "/mnt/" + "fleet-extra/apps/lanes": "$LANES",
+    "/mnt/" + "fleet-extra/Code": "$CHECKOUT",
 }
 VOLUME_LABELS = {"/": "System Volume"}
 

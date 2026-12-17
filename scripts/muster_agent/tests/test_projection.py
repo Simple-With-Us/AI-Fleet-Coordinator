@@ -59,17 +59,13 @@ SERVER_STATUS = {
 
 ROOTS = {
     "/home/jay": "~",
-    "/mnt/"
-    + "fleet-extra/apps/lanes": "$LANES",
-    "/mnt/"
-    + "fleet-extra/Code": "$CHECKOUT",
+    "/mnt/" + "fleet-extra/apps/lanes": "$LANES",
+    "/mnt/" + "fleet-extra/Code": "$CHECKOUT",
 }
 ROOTS = {
     "/home/jay": "~",
-    "/mnt/"
-    + "fleet-extra/apps/lanes": "$LANES",
-    "/mnt/"
-    + "fleet-extra/Code": "$CHECKOUT",
+    "/mnt/" + "fleet-extra/apps/lanes": "$LANES",
+    "/mnt/" + "fleet-extra/Code": "$CHECKOUT",
 }
 VOLUME_LABELS = {"/": "System Volume"}
 
