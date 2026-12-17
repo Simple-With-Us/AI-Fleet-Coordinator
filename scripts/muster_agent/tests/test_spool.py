@@ -130,9 +130,8 @@ class Writes(SpoolBase):
             handle.write("do not touch")
         link = self.path(muster_spool.SERVER_STATUS)
         os.symlink(outside, link)
-        with self.spool() as spool:
-            with self.assertRaises(muster_spool.SpoolUnsafe):
-                spool.write_bytes(muster_spool.SERVER_STATUS, self.BYTES)
+        with self.spool() as spool, self.assertRaises(muster_spool.SpoolUnsafe):
+            spool.write_bytes(muster_spool.SERVER_STATUS, self.BYTES)
         self.assertTrue(os.path.islink(link))
         with open(outside) as handle:
             self.assertEqual(handle.read(), "do not touch")
@@ -142,14 +141,13 @@ class Writes(SpoolBase):
 
     def test_directory_at_the_target_refused(self):
         os.mkdir(self.path(muster_spool.FLEET_VIEW_LANES))
-        with self.spool() as spool:
-            with self.assertRaises(muster_spool.SpoolUnsafe):
-                spool.write_bytes(muster_spool.FLEET_VIEW_LANES, self.BYTES)
+        with self.spool() as spool, self.assertRaises(muster_spool.SpoolUnsafe):
+            spool.write_bytes(muster_spool.FLEET_VIEW_LANES, self.BYTES)
 
 
 class Producers(SpoolBase):
     def test_plain_producers_copy_reader_bytes(self):
-        reader = lambda: b"status\n"  # noqa: E731 - the injected reader of this build
+        reader = lambda: b"status\n"
         with self.spool() as spool:
             for name, produce in muster_spool.PRODUCERS.items():
                 if produce is muster_spool.produce_server_ops_audit_tail:
@@ -160,9 +158,8 @@ class Producers(SpoolBase):
                 self.assertEqual(spool.read_bytes(name), b"status\n")
 
     def test_reader_must_return_bytes(self):
-        with self.spool() as spool:
-            with self.assertRaises(muster_spool.SpoolWriteFailed):
-                muster_spool.produce_server_status(spool, lambda: "text")
+        with self.spool() as spool, self.assertRaises(muster_spool.SpoolWriteFailed):
+            muster_spool.produce_server_status(spool, lambda: "text")
 
     def test_audit_tail_truncates_to_50_rows(self):
         rows = [b'{"row":%d}' % n for n in range(60)]
@@ -185,8 +182,7 @@ class Producers(SpoolBase):
     def test_audit_tail_fewer_rows_than_50(self):
         rows = [b'{"row":%d}' % n for n in range(3)]
         with self.spool() as spool:
-            muster_spool.produce_server_ops_audit_tail(spool,
-                                                       lambda: b"\n".join(rows) + b"\n")
+            muster_spool.produce_server_ops_audit_tail(spool, lambda: b"\n".join(rows) + b"\n")
             written = spool.read_bytes(muster_spool.SERVER_OPS_AUDIT_TAIL)
         self.assertEqual(written, b"\n".join(rows) + b"\n")
 
@@ -249,9 +245,8 @@ class Inventory(SpoolBase):
         inventory = self.path(muster_spool.SEAT_INVENTORY_DIR)
         os.mkdir(inventory, 0o750)
         os.symlink(outside, os.path.join(inventory, "mac"))
-        with self.spool() as spool:
-            with self.assertRaises(muster_spool.SpoolUnsafe):
-                spool.write_inventory("mac", b"x")
+        with self.spool() as spool, self.assertRaises(muster_spool.SpoolUnsafe):
+            spool.write_inventory("mac", b"x")
         with open(outside) as handle:
             self.assertEqual(handle.read(), "keep")
 
@@ -282,15 +277,13 @@ class ReaderRefusals(SpoolBase):
         with open(outside, "w") as handle:
             handle.write("secret")
         os.symlink(outside, self.path(muster_spool.SERVER_STATUS))
-        with self.spool() as spool:
-            with self.assertRaises(muster_spool.SpoolUnsafe):
-                spool.read_bytes(muster_spool.SERVER_STATUS)
+        with self.spool() as spool, self.assertRaises(muster_spool.SpoolUnsafe):
+            spool.read_bytes(muster_spool.SERVER_STATUS)
 
     def test_read_refuses_a_directory(self):
         os.mkdir(self.path(muster_spool.DOCTOR_REPORT))
-        with self.spool() as spool:
-            with self.assertRaises(muster_spool.SpoolUnsafe):
-                spool.read_bytes(muster_spool.DOCTOR_REPORT)
+        with self.spool() as spool, self.assertRaises(muster_spool.SpoolUnsafe):
+            spool.read_bytes(muster_spool.DOCTOR_REPORT)
 
 
 if __name__ == "__main__":

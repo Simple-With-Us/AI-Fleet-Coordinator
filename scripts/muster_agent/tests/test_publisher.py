@@ -15,17 +15,18 @@ for _path in (os.path.dirname(_HERE), _HERE):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from cryptography.hazmat.primitives.asymmetric import ec
-
 import _vectors
 import muster_pub
 import muster_spool
-import muster_trust_files
+from cryptography.hazmat.primitives.asymmetric import ec
 
 FIXED_TIME = 1765968000.0  # one fixed instant, so every wire time in a run is stable
 
-ROOTS = {"/home/jay": "~", "/mnt/fleet-extra/apps/lanes": "$LANES",
-         "/mnt/fleet-extra/Code": "$CHECKOUT"}
+ROOTS = {
+    "/home/jay": "~",
+    "/mnt/fleet-extra/apps/lanes": "$LANES",
+    "/mnt/fleet-extra/Code": "$CHECKOUT",
+}
 VOLUME_LABELS = {"/": "System Volume"}
 
 SERVER_STATUS = {
@@ -34,16 +35,21 @@ SERVER_STATUS = {
     "generatedAt": "2026-12-17T12:00:00Z",
     "host": "server",
     "hostMetrics": {
-        "loadAverage": 1, "cpuCount": 8, "bootedAt": "2026-12-01T09:00:00Z",
-        "rebootRequired": False, "uptimeSeconds": 1000,
+        "loadAverage": 1,
+        "cpuCount": 8,
+        "bootedAt": "2026-12-01T09:00:00Z",
+        "rebootRequired": False,
+        "uptimeSeconds": 1000,
         "memory": {"totalBytes": 100, "availableBytes": 40},
         "swap": {"totalBytes": 50, "freeBytes": 10},
         "disks": [{"mount": "/", "totalBytes": 1, "usedBytes": 0, "freeBytes": 1}],
     },
-    "services": [{"unit": "a.service", "scope": "user", "activeState": "active",
-                  "subState": "running"}],
-    "coolify": [{"uuid": "wk0g8cs8kokcko4c", "name": "hub", "state": "running",
-                 "cpu": 2, "memory": 100}],
+    "services": [
+        {"unit": "a.service", "scope": "user", "activeState": "active", "subState": "running"}
+    ],
+    "coolify": [
+        {"uuid": "wk0g8cs8kokcko4c", "name": "hub", "state": "running", "cpu": 2, "memory": 100}
+    ],
     "processes": [{"name": "python3", "cpuPercent": 1, "memoryBytes": 9}],
     "files": [{"path": "/home/jay/.config/fleet/x.json", "drift": "missing"}],
 }
@@ -74,8 +80,9 @@ class Hpke(unittest.TestCase):
         self.assertIsNone(muster_pub.hpke_open(self.recipient, enc, ct, b"other aad"))
 
     def test_info_binding(self):
-        enc, ct = muster_pub.hpke_seal(self.recipient.public_key(), b"secret", self.aad,
-                                       info=b"muster-reading/1")
+        enc, ct = muster_pub.hpke_seal(
+            self.recipient.public_key(), b"secret", self.aad, info=b"muster-reading/1"
+        )
         self.assertIsNotNone(
             muster_pub.hpke_open(self.recipient, enc, ct, self.aad, info=b"muster-reading/1")
         )
@@ -83,10 +90,12 @@ class Hpke(unittest.TestCase):
 
     def test_deterministic_with_a_fixed_ephemeral_key(self):
         fixed = ec.generate_private_key(ec.SECP256R1())
-        first = muster_pub.hpke_seal(self.recipient.public_key(), b"same", self.aad,
-                                     ephemeral_key=fixed)
-        second = muster_pub.hpke_seal(self.recipient.public_key(), b"same", self.aad,
-                                      ephemeral_key=fixed)
+        first = muster_pub.hpke_seal(
+            self.recipient.public_key(), b"same", self.aad, ephemeral_key=fixed
+        )
+        second = muster_pub.hpke_seal(
+            self.recipient.public_key(), b"same", self.aad, ephemeral_key=fixed
+        )
         self.assertEqual(first, second)
 
 
@@ -144,30 +153,42 @@ class PublisherRun(unittest.TestCase):
         return muster_pub.parse_signed_entry(self.raw("Version 1"))
 
     def test_nothing_held_heartbeat_only(self):
-        self.write_spool("server-status",
-                         muster_pub.canonical_encode(SERVER_STATUS).decode("ascii"))
+        self.write_spool(
+            "server-status", muster_pub.canonical_encode(SERVER_STATUS).decode("ascii")
+        )
         report = self.publisher().run()
         self.assertEqual([kind for kind, _payload in self.uploads], ["heartbeat"])
-        self.assertEqual([reading["source"] for reading in report.readings],
-                         ["server-status"])
-        self.assertEqual(sorted(report.missing_sources), sorted([
-            muster_spool.SERVER_OPS_AUDIT_TAIL, muster_spool.RESOURCE_POLICY_AUDIT_TAIL,
-            muster_spool.RESOURCE_STATUS, muster_spool.DOCTOR_REPORT,
-            muster_spool.FLEET_VIEW_LANES, muster_spool.EAVESDROPPER_STATUS,
-            muster_spool.OPS_ALLOWLIST,
-        ]))
+        self.assertEqual([reading["source"] for reading in report.readings], ["server-status"])
+        self.assertEqual(
+            sorted(report.missing_sources),
+            sorted(
+                [
+                    muster_spool.SERVER_OPS_AUDIT_TAIL,
+                    muster_spool.RESOURCE_POLICY_AUDIT_TAIL,
+                    muster_spool.RESOURCE_STATUS,
+                    muster_spool.DOCTOR_REPORT,
+                    muster_spool.FLEET_VIEW_LANES,
+                    muster_spool.EAVESDROPPER_STATUS,
+                    muster_spool.OPS_ALLOWLIST,
+                ]
+            ),
+        )
         body = report.heartbeat["body"]
-        self.assertEqual(body, {
-            "contract": "muster-signed-ack/1",
-            "helperTrustListVersion": None,
-            "closed": False,
-            "signedByCurrentKey": False,
-            "trustListSHA256": None,
-            "finalRefusals": [],
-            "at": self.wire_time(),
-        })
-        self.assertTrue(muster_pub.heartbeat_verify(report.heartbeat,
-                                                    self.signing_key.public_key()))
+        self.assertEqual(
+            body,
+            {
+                "contract": "muster-signed-ack/1",
+                "helperTrustListVersion": None,
+                "closed": False,
+                "signedByCurrentKey": False,
+                "trustListSHA256": None,
+                "finalRefusals": [],
+                "at": self.wire_time(),
+            },
+        )
+        self.assertTrue(
+            muster_pub.heartbeat_verify(report.heartbeat, self.signing_key.public_key())
+        )
         other = _vectors.test_private_key("owner").public_key()
         self.assertFalse(muster_pub.heartbeat_verify(report.heartbeat, other))
         # The uploaded bytes are canonical, and only the interface was used.
@@ -179,8 +200,9 @@ class PublisherRun(unittest.TestCase):
     def test_held_list_seals_readings_to_device_a(self):
         entry = self.publisher().apply_chain([self.raw("Version 1")])
         device_id = entry["body"]["devices"][0]["deviceId"]
-        self.write_spool("server-status",
-                         muster_pub.canonical_encode(SERVER_STATUS).decode("ascii"))
+        self.write_spool(
+            "server-status", muster_pub.canonical_encode(SERVER_STATUS).decode("ascii")
+        )
         report = self.publisher().run()
         kinds = [kind for kind, _payload in self.uploads]
         self.assertEqual(kinds, ["reading", "heartbeat"])
@@ -191,13 +213,13 @@ class PublisherRun(unittest.TestCase):
         self.assertEqual(envelope["collectedAt"], "2026-12-17T12:00:00Z")
         self.assertEqual(envelope["publishedAt"], self.wire_time())
         self.assertEqual(envelope["trustListVersion"], 1)
-        self.assertTrue(muster_pub.envelope_verify(envelope,
-                                                   self.signing_key.public_key()))
+        self.assertTrue(muster_pub.envelope_verify(envelope, self.signing_key.public_key()))
 
     def test_sealed_plaintext_is_the_projection_and_keeps_the_uuid(self):
         self.publisher().apply_chain([self.raw("Version 1")])
-        self.write_spool("server-status",
-                         muster_pub.canonical_encode(SERVER_STATUS).decode("ascii"))
+        self.write_spool(
+            "server-status", muster_pub.canonical_encode(SERVER_STATUS).decode("ascii")
+        )
         self.publisher().run()
         envelope = muster_pub.canonical_parse(self.uploads[0][1])
         device_a = _vectors.test_private_key("device A reading")
@@ -206,8 +228,9 @@ class PublisherRun(unittest.TestCase):
         entry = self.device_entry()
         device_id = entry["body"]["devices"][0]["deviceId"]
         plaintext = muster_pub.open_reading(envelope, device_id, device_a)
-        projected, _stats = muster_pub.project_source("server-status", 1, SERVER_STATUS,
-                                                      ROOTS, VOLUME_LABELS)
+        projected, _stats = muster_pub.project_source(
+            "server-status", 1, SERVER_STATUS, ROOTS, VOLUME_LABELS
+        )
         self.assertEqual(plaintext, muster_pub.canonical_encode(projected))
         # The Coolify uuid survives only inside the seal; the rooted path is a name.
         text = plaintext.decode("ascii")
@@ -227,11 +250,13 @@ class PublisherRun(unittest.TestCase):
 
     def test_apply_chain_refuses_the_whole_history_and_stores_nothing_new(self):
         publisher = self.publisher()
-        publisher.apply_chain([
-            self.raw("Version 1"),
-            self.raw("Version 2 (rule A)"),
-            self.raw("Version 3 (rule B, closed)"),
-        ])
+        publisher.apply_chain(
+            [
+                self.raw("Version 1"),
+                self.raw("Version 2 (rule A)"),
+                self.raw("Version 3 (rule B, closed)"),
+            ]
+        )
         with self.assertRaises(muster_pub.ChainRefused) as caught:
             publisher.apply_chain([self.raw("Version 4 (rule C, reopened)")])
         self.assertEqual(caught.exception.reason, "reopen_unavailable")
@@ -241,15 +266,17 @@ class PublisherRun(unittest.TestCase):
     def test_corrupt_source_refused_and_run_continues(self):
         self.publisher().apply_chain([self.raw("Version 1")])
         self.write_spool("doctor-report", b"{not json at all")
-        self.write_spool("resource-status", b'{"contract":"muster-resource-status/1",'
-                                            b'"host":"coding","generatedAt":'
-                                            b'"2026-12-17T12:00:00Z","revision":1,'
-                                            b'"fields":[]}')
+        self.write_spool(
+            "resource-status",
+            b'{"contract":"muster-resource-status/1",'
+            b'"host":"coding","generatedAt":'
+            b'"2026-12-17T12:00:00Z","revision":1,'
+            b'"fields":[]}',
+        )
         report = self.publisher().run()
         self.assertEqual(len(report.refused_sources), 1)
         self.assertIn("doctor-report", report.refused_sources[0])
-        self.assertEqual([reading["source"] for reading in report.readings],
-                         ["resource-status"])
+        self.assertEqual([reading["source"] for reading in report.readings], ["resource-status"])
         self.assertEqual(self.uploads[-1][0], "heartbeat")
 
     def test_unknown_spool_file_is_never_published(self):
@@ -263,30 +290,36 @@ class PublisherRun(unittest.TestCase):
         bad = copy.deepcopy(SERVER_STATUS)
         bad["schemaVersion"] = 7
         self.write_spool("server-status", muster_pub.canonical_encode(bad).decode("ascii"))
-        self.write_spool("ops-allowlist", b'{"schemaVersion":1,"mac":{"agents":[],'
-                                          b'"pm2Apps":[]},"server":{"units":[],'
-                                          b'"updates":[],"watch":[],"coolify":'
-                                          b'{"redeploy":false}}}')
+        self.write_spool(
+            "ops-allowlist",
+            b'{"schemaVersion":1,"mac":{"agents":[],'
+            b'"pm2Apps":[]},"server":{"units":[],'
+            b'"updates":[],"watch":[],"coolify":'
+            b'{"redeploy":false}}}',
+        )
         report = self.publisher().run()
         self.assertEqual(len(report.refused_sources), 1)
         self.assertIn("server-status", report.refused_sources[0])
-        self.assertEqual([reading["source"] for reading in report.readings],
-                         ["ops-allowlist"])
+        self.assertEqual([reading["source"] for reading in report.readings], ["ops-allowlist"])
 
     def test_eavesdropper_schema_field_names_the_version(self):
-        payload = {"schema": 1, "generated_at": "2026-12-17T12:00:00Z",
-                   "instance": "server",
-                   "operator_voice": {"available": None, "code": None, "since": None},
-                   "pause": {"paused": False, "since": None}, "seats": []}
-        self.write_spool("eavesdropper-status",
-                         muster_pub.canonical_encode(payload).decode("ascii"))
+        payload = {
+            "schema": 1,
+            "generated_at": "2026-12-17T12:00:00Z",
+            "instance": "server",
+            "operator_voice": {"available": None, "code": None, "since": None},
+            "pause": {"paused": False, "since": None},
+            "seats": [],
+        }
+        self.write_spool(
+            "eavesdropper-status", muster_pub.canonical_encode(payload).decode("ascii")
+        )
         report = self.publisher().run()
         reading = report.readings[0]
         self.assertEqual(reading["schema"], 1)
         bad = copy.deepcopy(payload)
         bad["schema"] = 9
-        self.write_spool("eavesdropper-status",
-                         muster_pub.canonical_encode(bad).decode("ascii"))
+        self.write_spool("eavesdropper-status", muster_pub.canonical_encode(bad).decode("ascii"))
         report = self.publisher().run()
         self.assertIn("eavesdropper-status", report.refused_sources[0])
 
@@ -300,8 +333,9 @@ class PublisherRun(unittest.TestCase):
         # A stored list exists from an earlier run, but with /etc/muster unreadable
         # nothing is held: publishing stops and the heartbeat says so.
         self.publisher().apply_chain([self.raw("Version 1")])
-        self.write_spool("server-status",
-                         muster_pub.canonical_encode(SERVER_STATUS).decode("ascii"))
+        self.write_spool(
+            "server-status", muster_pub.canonical_encode(SERVER_STATUS).decode("ascii")
+        )
         empty = os.path.join(self.root, "empty-etc")
         os.mkdir(empty)
         report = self.publisher(etc_dir=empty).run()
@@ -318,12 +352,21 @@ class PublisherRun(unittest.TestCase):
 
     def test_missing_sources_are_counted(self):
         report = self.publisher().run()
-        self.assertEqual(sorted(report.missing_sources), sorted([
-            muster_spool.SERVER_STATUS, muster_spool.SERVER_OPS_AUDIT_TAIL,
-            muster_spool.RESOURCE_POLICY_AUDIT_TAIL, muster_spool.RESOURCE_STATUS,
-            muster_spool.DOCTOR_REPORT, muster_spool.FLEET_VIEW_LANES,
-            muster_spool.EAVESDROPPER_STATUS, muster_spool.OPS_ALLOWLIST,
-        ]))
+        self.assertEqual(
+            sorted(report.missing_sources),
+            sorted(
+                [
+                    muster_spool.SERVER_STATUS,
+                    muster_spool.SERVER_OPS_AUDIT_TAIL,
+                    muster_spool.RESOURCE_POLICY_AUDIT_TAIL,
+                    muster_spool.RESOURCE_STATUS,
+                    muster_spool.DOCTOR_REPORT,
+                    muster_spool.FLEET_VIEW_LANES,
+                    muster_spool.EAVESDROPPER_STATUS,
+                    muster_spool.OPS_ALLOWLIST,
+                ]
+            ),
+        )
 
 
 class StoreUnsafe(unittest.TestCase):

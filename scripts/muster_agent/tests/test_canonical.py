@@ -9,7 +9,6 @@ for _path in (os.path.dirname(_HERE), _HERE):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import json
 import unittest
 
 import muster_pub
@@ -23,9 +22,7 @@ class CanonicalFormVector(unittest.TestCase):
 
         self.source_text = _vectors.canonical_form_source()
         self.expected_text = _vectors.canonical_form_expected()
-        self.expected_sha256 = (
-            "ed2ca98a1b511830878f0ac78679fc93aa79617fa3cb99001328163f55705ce4"
-        )
+        self.expected_sha256 = "ed2ca98a1b511830878f0ac78679fc93aa79617fa3cb99001328163f55705ce4"
 
     def test_vector_bytes(self):
         value = muster_pub.canonical_parse(self.source_text)
@@ -53,12 +50,13 @@ class EncoderRules(unittest.TestCase):
         self.assertEqual(muster_pub.canonical_encode([]), b"[]")
 
     def test_slash_never_escaped_and_two_escapes_only(self):
-        self.assertEqual(muster_pub.canonical_encode({"a": "/x\\y\"z"}), b'{"a":"/x\\\\y\\"z"}')
+        self.assertEqual(muster_pub.canonical_encode({"a": '/x\\y"z'}), b'{"a":"/x\\\\y\\"z"}')
 
     def test_integers_base10_no_leading_zeros(self):
         self.assertEqual(muster_pub.canonical_encode([0, -3, 7]), b"[0,-3,7]")
-        self.assertEqual(muster_pub.canonical_encode({"n": muster_pub.MAX_INT}),
-                         b'{"n":9007199254740991}')
+        self.assertEqual(
+            muster_pub.canonical_encode({"n": muster_pub.MAX_INT}), b'{"n":9007199254740991}'
+        )
 
     def test_integers_out_of_range_refused(self):
         with self.assertRaises(muster_pub.CanonicalError):

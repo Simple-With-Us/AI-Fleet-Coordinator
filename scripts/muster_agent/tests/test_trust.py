@@ -1,7 +1,6 @@
 """The trust-list chain: the spec section 16 vectors, rules First, A and B, and the
 frozen refusal of a reopen with `reopen_unavailable`."""
 
-import hashlib
 import os
 import re
 import sys
@@ -13,12 +12,11 @@ for _path in (os.path.dirname(_HERE), _HERE):
 
 import unittest
 
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import ec
-
 import _vectors
 import muster_pub
 import muster_trust_files
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
 
 HASHES = {
     "Version 1",
@@ -97,20 +95,20 @@ class TestKeys(unittest.TestCase):
             device = entry["body"]["devices"][index]
             self.assertEqual(
                 _vectors.test_public_b64url(f"{label} reading"),
-                device["readingKey"], name,
+                device["readingKey"],
+                name,
             )
             self.assertEqual(
                 _vectors.test_public_b64url(f"{label} notification"),
-                device["notificationKey"], name,
+                device["notificationKey"],
+                name,
             )
 
 
 class TrustListVectors(unittest.TestCase):
     def setUp(self):
         self.tree = _vectors.TempTree()
-        self.trust = muster_trust_files.read_trust_files(
-            self.tree.etc_dir, root_uid=os.getuid()
-        )
+        self.trust = muster_trust_files.read_trust_files(self.tree.etc_dir, root_uid=os.getuid())
         self.entries = {}
         for name in HASHES:
             raw = _vectors.json_text_block(f"**{name}**").strip().encode("ascii")
@@ -127,7 +125,9 @@ class TrustListVectors(unittest.TestCase):
         text = _vectors.spec_text()
         heading = re.search(
             r"\*\*" + re.escape(name) + r"\*\*, canonical body SHA-256 `([0-9a-f]{64})`,"
-            r" entry SHA-256 `([0-9a-f]{64})`:", text)
+            r" entry SHA-256 `([0-9a-f]{64})`:",
+            text,
+        )
         self.assertIsNotNone(heading, name)
         return heading.group(1), heading.group(2)
 
@@ -167,15 +167,15 @@ class TrustListVectors(unittest.TestCase):
         # C is refused `reopen_unavailable`, a non-final reason.
         v3 = self.entries["Version 3 (rule B, closed)"]
         with self.assertRaises(muster_pub.ChainRefused) as caught:
-            muster_pub.verify_entry(self.entries["Version 4, signed again at 20:55 (T22, R5)"],
-                                    self.trust, v3)
+            muster_pub.verify_entry(
+                self.entries["Version 4, signed again at 20:55 (T22, R5)"], self.trust, v3
+            )
         self.assertEqual(caught.exception.reason, "reopen_unavailable")
 
     def test_t4_reopen_refused_reopen_unavailable(self):
         v3 = self.entries["Version 3 (rule B, closed)"]
         with self.assertRaises(muster_pub.ChainRefused) as caught:
-            muster_pub.verify_entry(self.entries["Version 4 (rule C, reopened)"],
-                                    self.trust, v3)
+            muster_pub.verify_entry(self.entries["Version 4 (rule C, reopened)"], self.trust, v3)
         self.assertEqual(caught.exception.reason, "reopen_unavailable")
         self.assertEqual(caught.exception.version, 4)
 
@@ -196,8 +196,7 @@ class TrustListVectors(unittest.TestCase):
         # no reopen-codes.jsonl at all, and the outcome is the same.
         v3 = self.entries["Version 3 (rule B, closed)"]
         with self.assertRaises(muster_pub.ChainRefused) as caught:
-            muster_pub.verify_entry(self.entries["Version 4 (rule C, reopened)"],
-                                    self.trust, v3)
+            muster_pub.verify_entry(self.entries["Version 4 (rule C, reopened)"], self.trust, v3)
         self.assertEqual(caught.exception.reason, "reopen_unavailable")
 
     def test_chain_vectors(self):
@@ -207,8 +206,9 @@ class TrustListVectors(unittest.TestCase):
             "nothing": None,
         }
         for heading, held_name, reason in CHAIN_CASES:
-            entry = muster_pub.parse_signed_entry(_vectors.json_text_block(heading).strip()
-                                                  .encode("ascii"))
+            entry = muster_pub.parse_signed_entry(
+                _vectors.json_text_block(heading).strip().encode("ascii")
+            )
             with self.assertRaises(muster_pub.ChainRefused) as caught:
                 muster_pub.verify_entry(entry, self.trust, held_by[held_name])
             self.assertEqual(caught.exception.reason, reason, heading)
@@ -217,18 +217,14 @@ class TrustListVectors(unittest.TestCase):
         owner = _vectors.test_private_key("owner")
         entry = self.entries["Version 1"]
         message = muster_pub.OWNER_PREFIX + muster_pub.canonical_encode(entry["body"])
-        self.assertTrue(
-            muster_pub.verify_signed(owner, entry["ownerSignature"], message)
-        )
+        self.assertTrue(muster_pub.verify_signed(owner, entry["ownerSignature"], message))
 
     def test_countersignature_verifies_with_device_a_approval_key(self):
         device_a = _vectors.test_private_key("device A approval")
         entry = self.entries["Version 2 (rule A)"]
         countersignature = entry["countersignatures"][0]
         message = muster_pub.COUNTERSIGN_PREFIX + muster_pub.canonical_encode(entry["body"])
-        self.assertTrue(
-            muster_pub.verify_signed(device_a, countersignature["signature"], message)
-        )
+        self.assertTrue(muster_pub.verify_signed(device_a, countersignature["signature"], message))
 
     def test_tampered_body_breaks_the_owner_signature(self):
         import copy
@@ -237,16 +233,12 @@ class TrustListVectors(unittest.TestCase):
         entry["body"]["issuedAt"] = "2026-11-07T20:00:01Z"
         owner = _vectors.test_private_key("owner")
         message = muster_pub.OWNER_PREFIX + muster_pub.canonical_encode(entry["body"])
-        self.assertFalse(
-            muster_pub.verify_signed(owner, entry["ownerSignature"], message)
-        )
+        self.assertFalse(muster_pub.verify_signed(owner, entry["ownerSignature"], message))
 
     def test_signature_with_stray_trailing_bits_is_refused(self):
         # Spec section 5, v5.4: base64url is canonical, so text that decodes to whole
         # bytes only with stray trailing bits is refused before any DER is looked at.
-        der = _vectors.test_private_key("owner").sign(
-            b"anything", ec.ECDSA(hashes.SHA256())
-        )
+        der = _vectors.test_private_key("owner").sign(b"anything", ec.ECDSA(hashes.SHA256()))
         canonical = muster_pub.b64url_encode(der)
         self.assertEqual(muster_pub.b64url_decode_strict(canonical), der)
         # "AB" and "AA" both decode to one zero byte; only "AA" re-encodes to itself.

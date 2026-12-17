@@ -12,7 +12,6 @@ import unittest
 
 import muster_pub
 
-
 SERVER_STATUS = {
     "schemaVersion": 1,
     "tool": "fleet-server-status",
@@ -33,22 +32,36 @@ SERVER_STATUS = {
         ],
     },
     "services": [
-        {"unit": "a.service", "scope": "user", "activeState": "active",
-         "subState": "running", "description": "secret description"},
+        {
+            "unit": "a.service",
+            "scope": "user",
+            "activeState": "active",
+            "subState": "running",
+            "description": "secret description",
+        },
     ],
     "coolify": [
-        {"uuid": "wk0g8cs8kokcko4c", "name": "hub", "state": "running", "cpu": 2,
-         "memory": 100, "service": "dropped"},
+        {
+            "uuid": "wk0g8cs8kokcko4c",
+            "name": "hub",
+            "state": "running",
+            "cpu": 2,
+            "memory": 100,
+            "service": "dropped",
+        },
     ],
-    "processes": [{"name": "python3", "cpuPercent": 1, "memoryBytes": 9, "pid": 5,
-                   "owner": "jay"}],
-    "files": [{"path": "/home/jay/.config/fleet/x.json", "drift": "missing",
-               "missingSince": "dropped"}],
+    "processes": [{"name": "python3", "cpuPercent": 1, "memoryBytes": 9, "pid": 5, "owner": "jay"}],
+    "files": [
+        {"path": "/home/jay/.config/fleet/x.json", "drift": "missing", "missingSince": "dropped"}
+    ],
     "notProjected": {"anything": "at all"},
 }
 
-ROOTS = {"/home/jay": "~", "/mnt/fleet-extra/apps/lanes": "$LANES",
-         "/mnt/fleet-extra/Code": "$CHECKOUT"}
+ROOTS = {
+    "/home/jay": "~",
+    "/mnt/fleet-extra/apps/lanes": "$LANES",
+    "/mnt/fleet-extra/Code": "$CHECKOUT",
+}
 VOLUME_LABELS = {"/": "System Volume"}
 
 
@@ -89,11 +102,13 @@ class ServerStatusProjection(unittest.TestCase):
             "schemaVersion": 1,
             "generatedAt": "2026-12-17T12:00:00Z",
             "host": "server",
-            "processes": [{"name": "worker 0c82a44f-5f6a-4f2e-ba11-871aa8f3b07a",
-                           "memoryBytes": 1}],
+            "processes": [
+                {"name": "worker 0c82a44f-5f6a-4f2e-ba11-871aa8f3b07a", "memoryBytes": 1}
+            ],
         }
-        projected, _stats = muster_pub.project_source("server-status", 1, payload, ROOTS,
-                                                      VOLUME_LABELS)
+        projected, _stats = muster_pub.project_source(
+            "server-status", 1, payload, ROOTS, VOLUME_LABELS
+        )
         self.assertEqual(projected["processes"][0]["name"], "worker [uuid]")
 
     def test_disks_never_named_by_mount_point(self):
@@ -125,8 +140,7 @@ class FailClosedRules(unittest.TestCase):
 
     def test_unknown_schema_version_refused(self):
         with self.assertRaises(muster_pub.ProjectionRefused):
-            muster_pub.project_source("server-status", 2, SERVER_STATUS, ROOTS,
-                                      VOLUME_LABELS)
+            muster_pub.project_source("server-status", 2, SERVER_STATUS, ROOTS, VOLUME_LABELS)
 
     def test_float_dropped_and_counted(self):
         payload = {
@@ -135,8 +149,9 @@ class FailClosedRules(unittest.TestCase):
             "host": "server",
             "processes": [{"name": "python3", "cpuPercent": 12.5, "memoryBytes": 9}],
         }
-        projected, stats = muster_pub.project_source("server-status", 1, payload, ROOTS,
-                                                     VOLUME_LABELS)
+        projected, stats = muster_pub.project_source(
+            "server-status", 1, payload, ROOTS, VOLUME_LABELS
+        )
         self.assertNotIn("cpuPercent", projected["processes"][0])
         self.assertIn("processes[0].cpuPercent", stats["dropped_fields"])
 
@@ -145,43 +160,71 @@ class FailClosedRules(unittest.TestCase):
             "schemaVersion": 1,
             "generatedAt": "2026-12-17T12:00:00Z",
             "host": "server",
-            "coolify": [{"uuid": "u1", "name": "Caf\xe9 App", "state": "running",
-                         "cpu": 1, "memory": 2}],
+            "coolify": [
+                {"uuid": "u1", "name": "Caf\xe9 App", "state": "running", "cpu": 1, "memory": 2}
+            ],
         }
-        projected, stats = muster_pub.project_source("server-status", 1, payload, ROOTS,
-                                                     VOLUME_LABELS)
+        projected, stats = muster_pub.project_source(
+            "server-status", 1, payload, ROOTS, VOLUME_LABELS
+        )
         self.assertEqual(projected["coolify"][0]["name"], "Caf? App")
         self.assertGreaterEqual(stats["dropped"], 0)
         # Non-ASCII in a field name of the payload: the field is unknown, so dropped.
-        payload2 = {"schemaVersion": 1, "generatedAt": "2026-12-17T12:00:00Z",
-                    "host": "server", "caf\xe9": 1}
-        projected2, _stats2 = muster_pub.project_source("server-status", 1, payload2,
-                                                        ROOTS, VOLUME_LABELS)
+        payload2 = {
+            "schemaVersion": 1,
+            "generatedAt": "2026-12-17T12:00:00Z",
+            "host": "server",
+            "caf\xe9": 1,
+        }
+        projected2, _stats2 = muster_pub.project_source(
+            "server-status", 1, payload2, ROOTS, VOLUME_LABELS
+        )
         self.assertNotIn("caf\xe9", projected2)
 
 
 class AuditTailProjection(unittest.TestCase):
     def test_rows_allowlisted(self):
-        payload = {"rows": [
-            {"time": "2026-12-17T12:00:00Z", "host": "server", "verb": "restart",
-             "target": "a.service", "result": "done", "via": "muster-ios",
-             "jobId": "abc123", "route": "from-muster", "lines": 200},
-        ]}
-        projected, stats = muster_pub.project_source("server-ops-audit-tail", 1, payload,
-                                                     ROOTS, VOLUME_LABELS)
+        payload = {
+            "rows": [
+                {
+                    "time": "2026-12-17T12:00:00Z",
+                    "host": "server",
+                    "verb": "restart",
+                    "target": "a.service",
+                    "result": "done",
+                    "via": "muster-ios",
+                    "jobId": "abc123",
+                    "route": "from-muster",
+                    "lines": 200,
+                },
+            ]
+        }
+        projected, stats = muster_pub.project_source(
+            "server-ops-audit-tail", 1, payload, ROOTS, VOLUME_LABELS
+        )
         row = projected["rows"][0]
-        self.assertEqual(set(row), {"time", "host", "verb", "target", "result", "via",
-                                    "jobId"})
+        self.assertEqual(set(row), {"time", "host", "verb", "target", "result", "via", "jobId"})
         self.assertEqual(row["target"], "a.service")
         self.assertIn("rows[0].route", stats["dropped_fields"])
         self.assertIn("rows[0].lines", stats["dropped_fields"])
 
     def test_resource_policy_tail(self):
-        payload = {"rows": [{"time": "2026-12-17T12:00:00Z", "host": "server",
-                             "verb": "set", "target": "maxSessions", "result": "done",
-                             "source": "muster-ios", "field": "maxSessions"}]}
-        projected, _stats = muster_pub.project_source("resource-policy-audit-tail", 1,
-                                                      payload, ROOTS, VOLUME_LABELS)
+        payload = {
+            "rows": [
+                {
+                    "time": "2026-12-17T12:00:00Z",
+                    "host": "server",
+                    "verb": "set",
+                    "target": "maxSessions",
+                    "result": "done",
+                    "source": "muster-ios",
+                    "field": "maxSessions",
+                }
+            ]
+        }
+        projected, _stats = muster_pub.project_source(
+            "resource-policy-audit-tail", 1, payload, ROOTS, VOLUME_LABELS
+        )
         self.assertEqual(projected["rows"][0]["field"], "maxSessions")
 
 
@@ -193,27 +236,46 @@ class EavesdropperStatusProjection(unittest.TestCase):
         "operator_voice": {"available": True, "code": None, "since": None},
         "pause": {"paused": False, "since": None},
         "seats": [
-            {"seat": "MA", "connected": True, "wake": "inbox", "paused": False,
-             "wakes_24h": 3, "held_back": 0, "last_event": None,
-             "leases": [{"letter": "EF", "platform": "mac", "alive": True,
-                         "pending": 0}],
-             "title": "must never appear", "bot": "dropped", "userId": "dropped"},
+            {
+                "seat": "MA",
+                "connected": True,
+                "wake": "inbox",
+                "paused": False,
+                "wakes_24h": 3,
+                "held_back": 0,
+                "last_event": None,
+                "leases": [{"letter": "EF", "platform": "mac", "alive": True, "pending": 0}],
+                "title": "must never appear",
+                "bot": "dropped",
+                "userId": "dropped",
+            },
         ],
         "listenerConfig": {"model": "dropped"},
     }
 
     def test_reduced_shape_exact(self):
-        projected, stats = muster_pub.project_source("eavesdropper-status", 1,
-                                                     self.PAYLOAD, ROOTS, VOLUME_LABELS)
+        projected, stats = muster_pub.project_source(
+            "eavesdropper-status", 1, self.PAYLOAD, ROOTS, VOLUME_LABELS
+        )
         self.assertEqual(
             set(projected),
             {"schema", "generated_at", "instance", "operator_voice", "pause", "seats"},
         )
         seat = projected["seats"][0]
-        self.assertEqual(set(seat), {"seat", "connected", "wake", "paused",
-                                     "wakes_24h", "held_back", "last_event", "leases"})
-        self.assertEqual(set(seat["leases"][0]), {"letter", "platform", "alive",
-                                                  "pending"})
+        self.assertEqual(
+            set(seat),
+            {
+                "seat",
+                "connected",
+                "wake",
+                "paused",
+                "wakes_24h",
+                "held_back",
+                "last_event",
+                "leases",
+            },
+        )
+        self.assertEqual(set(seat["leases"][0]), {"letter", "platform", "alive", "pending"})
         for banned in ("title", "bot", "userId"):
             self.assertNotIn(banned, seat)
         self.assertIn("seats[0].title", stats["dropped_fields"])
@@ -221,14 +283,27 @@ class EavesdropperStatusProjection(unittest.TestCase):
 
     def test_no_title_like_string_survives(self):
         payload = {
-            "schema": 1, "generated_at": "2026-12-17T12:00:00Z", "instance": "server",
+            "schema": 1,
+            "generated_at": "2026-12-17T12:00:00Z",
+            "instance": "server",
             "operator_voice": {"available": None, "code": None, "since": None},
             "pause": {"paused": False, "since": None},
-            "seats": [{"seat": "MA", "connected": True, "wake": "inbox", "paused": False,
-                       "wakes_24h": 0, "held_back": 0, "last_event": None, "leases": []}],
+            "seats": [
+                {
+                    "seat": "MA",
+                    "connected": True,
+                    "wake": "inbox",
+                    "paused": False,
+                    "wakes_24h": 0,
+                    "held_back": 0,
+                    "last_event": None,
+                    "leases": [],
+                }
+            ],
         }
-        projected, _stats = muster_pub.project_source("eavesdropper-status", 1, payload,
-                                                      ROOTS, VOLUME_LABELS)
+        projected, _stats = muster_pub.project_source(
+            "eavesdropper-status", 1, payload, ROOTS, VOLUME_LABELS
+        )
         encoded = muster_pub.canonical_encode(projected)
         scrubbed = muster_pub.scrub_path_tokens(encoded)
         self.assertEqual(encoded, scrubbed)
@@ -238,13 +313,20 @@ class OpsAllowlistProjection(unittest.TestCase):
     PAYLOAD = {
         "schemaVersion": 1,
         "mac": {
-            "agents": [{"label": "com.jay.a", "actions": ["start", "stop", "restart"],
-                        "role": "dropped", "stopConsequence": "~/x dropped"}],
+            "agents": [
+                {
+                    "label": "com.jay.a",
+                    "actions": ["start", "stop", "restart"],
+                    "role": "dropped",
+                    "stopConsequence": "~/x dropped",
+                }
+            ],
             "pm2Apps": [{"name": "shellular", "actions": ["restart"]}],
         },
         "server": {
-            "units": [{"unit": "a.timer", "scope": "user", "actions": ["restart"],
-                       "role": "dropped"}],
+            "units": [
+                {"unit": "a.timer", "scope": "user", "actions": ["restart"], "role": "dropped"}
+            ],
             "updates": [{"name": "fleet-cli", "unit": "u.service", "scope": "system"}],
             "watch": [{"unit": "b.timer", "scope": "system"}],
             "coolify": {"redeploy": True},
@@ -253,10 +335,13 @@ class OpsAllowlistProjection(unittest.TestCase):
     }
 
     def test_verbs_copied_consequences_dropped(self):
-        projected, stats = muster_pub.project_source("ops-allowlist", 1, self.PAYLOAD,
-                                                     ROOTS, VOLUME_LABELS)
-        self.assertEqual(projected["mac"]["agents"][0],
-                         {"label": "com.jay.a", "actions": ["start", "stop", "restart"]})
+        projected, stats = muster_pub.project_source(
+            "ops-allowlist", 1, self.PAYLOAD, ROOTS, VOLUME_LABELS
+        )
+        self.assertEqual(
+            projected["mac"]["agents"][0],
+            {"label": "com.jay.a", "actions": ["start", "stop", "restart"]},
+        )
         self.assertEqual(projected["mac"]["pm2Apps"][0]["name"], "shellular")
         self.assertEqual(projected["server"]["units"][0]["actions"], ["restart"])
         self.assertEqual(projected["server"]["coolify"], {"redeploy": True})
@@ -266,24 +351,46 @@ class OpsAllowlistProjection(unittest.TestCase):
 
 class DoctorAndLanesProjection(unittest.TestCase):
     def test_doctor_rows_copied_by_field(self):
-        payload = {"generatedAt": "2026-12-17T12:00:00Z", "host": "server",
-                   "tools": [{"tool": "git", "state": "ok", "version": "2.43",
-                              "basis": "PATH", "path": "/usr/bin/git"}],
-                   "checks": "dropped"}
-        projected, stats = muster_pub.project_source("doctor-report", 1, payload, ROOTS,
-                                                     VOLUME_LABELS)
+        payload = {
+            "generatedAt": "2026-12-17T12:00:00Z",
+            "host": "server",
+            "tools": [
+                {
+                    "tool": "git",
+                    "state": "ok",
+                    "version": "2.43",
+                    "basis": "PATH",
+                    "path": "/usr/bin/git",
+                }
+            ],
+            "checks": "dropped",
+        }
+        projected, stats = muster_pub.project_source(
+            "doctor-report", 1, payload, ROOTS, VOLUME_LABELS
+        )
         self.assertEqual(projected["tools"][0]["tool"], "git")
         self.assertNotIn("path", projected["tools"][0])
         self.assertIn("tools[0].path", stats["dropped_fields"])
 
     def test_lanes_only_no_pull_requests_or_claims(self):
-        payload = {"generatedAt": "2026-12-17T12:00:00Z", "host": "server",
-                   "lanes": [{"app": "AI-Fleet-Coordinator", "seat": "opencode",
-                              "slug": "afc-956-muster-pub", "branch": "opencode/x",
-                              "changed": 3}],
-                   "pullRequests": [{"id": 1}], "claims": [{"id": 2}]}
-        projected, stats = muster_pub.project_source("fleet-view-lanes", 1, payload,
-                                                     ROOTS, VOLUME_LABELS)
+        payload = {
+            "generatedAt": "2026-12-17T12:00:00Z",
+            "host": "server",
+            "lanes": [
+                {
+                    "app": "AI-Fleet-Coordinator",
+                    "seat": "opencode",
+                    "slug": "afc-956-muster-pub",
+                    "branch": "opencode/x",
+                    "changed": 3,
+                }
+            ],
+            "pullRequests": [{"id": 1}],
+            "claims": [{"id": 2}],
+        }
+        projected, stats = muster_pub.project_source(
+            "fleet-view-lanes", 1, payload, ROOTS, VOLUME_LABELS
+        )
         self.assertEqual(set(projected), {"generatedAt", "host", "lanes"})
         self.assertIn("pullRequests", stats["dropped_fields"])
         self.assertIn("claims", stats["dropped_fields"])
@@ -291,26 +398,42 @@ class DoctorAndLanesProjection(unittest.TestCase):
 
 class SeatInventoryProjection(unittest.TestCase):
     def test_per_platform_shape(self):
-        payload = {"contract": "muster-seat-inventory/1", "host": "server",
-                   "generatedAt": "2026-12-17T12:00:00Z", "platform": "mac",
-                   "seats": [{"seat": "CLAUDE", "kind": "claude-code", "holder": "mac",
-                              "installed": True, "version": "2.0"}],
-                   "raw": "dropped"}
-        projected, _stats = muster_pub.project_source("server-seat-inventory", 1,
-                                                      payload, ROOTS, VOLUME_LABELS)
+        payload = {
+            "contract": "muster-seat-inventory/1",
+            "host": "server",
+            "generatedAt": "2026-12-17T12:00:00Z",
+            "platform": "mac",
+            "seats": [
+                {
+                    "seat": "CLAUDE",
+                    "kind": "claude-code",
+                    "holder": "mac",
+                    "installed": True,
+                    "version": "2.0",
+                }
+            ],
+            "raw": "dropped",
+        }
+        projected, _stats = muster_pub.project_source(
+            "server-seat-inventory", 1, payload, ROOTS, VOLUME_LABELS
+        )
         self.assertEqual(projected["platform"], "mac")
         self.assertEqual(projected["seats"][0]["seat"], "CLAUDE")
 
 
 class ResourceStatusProjection(unittest.TestCase):
     def test_fields_shape(self):
-        payload = {"contract": "muster-resource-status/1", "host": "coding",
-                   "generatedAt": "2026-12-17T12:00:00Z", "revision": 7,
-                   "fields": [{"field": "maxSessions", "limit": 10, "value": 4,
-                               "state": "ok"}],
-                   "rawConfig": "dropped"}
-        projected, stats = muster_pub.project_source("resource-status", 1, payload,
-                                                     ROOTS, VOLUME_LABELS)
+        payload = {
+            "contract": "muster-resource-status/1",
+            "host": "coding",
+            "generatedAt": "2026-12-17T12:00:00Z",
+            "revision": 7,
+            "fields": [{"field": "maxSessions", "limit": 10, "value": 4, "state": "ok"}],
+            "rawConfig": "dropped",
+        }
+        projected, stats = muster_pub.project_source(
+            "resource-status", 1, payload, ROOTS, VOLUME_LABELS
+        )
         self.assertEqual(projected["revision"], 7)
         self.assertEqual(projected["fields"][0]["limit"], 10)
         self.assertIn("rawConfig", stats["dropped_fields"])
@@ -335,17 +458,17 @@ class Scrub(unittest.TestCase):
             scrub(b"https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/1"),
             b"https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/1",
         )
-        self.assertEqual(scrub(b"https://linear.app/simple-with-us/issue/AFC-956"),
-                         b"https://linear.app/simple-with-us/issue/AFC-956")
+        self.assertEqual(
+            scrub(b"https://linear.app/simple-with-us/issue/AFC-956"),
+            b"https://linear.app/simple-with-us/issue/AFC-956",
+        )
         self.assertEqual(scrub(b"https://evil.com/x/y"), b"https:[path]")
         self.assertEqual(scrub(b"https://github.com.evil.com/x"), b"https:[path]")
 
     def test_uuid_scrub(self):
         scrub = muster_pub.scrub_uuid_tokens
-        self.assertEqual(scrub("id 0c82a44f-5f6a-4f2e-ba11-871aa8f3b07a end"),
-                         "id [uuid] end")
-        self.assertEqual(scrub("code 0c82a44f5f6a4f2eba11871aa8f3b07a end"),
-                         "code [uuid] end")
+        self.assertEqual(scrub("id 0c82a44f-5f6a-4f2e-ba11-871aa8f3b07a end"), "id [uuid] end")
+        self.assertEqual(scrub("code 0c82a44f5f6a4f2eba11871aa8f3b07a end"), "code [uuid] end")
         # A SHA-256 digest (64 hex) is not a uuid and stands.
         digest = "a" * 64
         self.assertEqual(scrub(digest), digest)
@@ -359,10 +482,12 @@ class Scrub(unittest.TestCase):
         self.assertEqual(len(muster_pub.scrub_event_text(long)), 600)
 
     def test_bytes_scrub_over_a_whole_reading(self):
-        value = {"note": "disk /mnt/backup nearly full",
-                 "link": "https://linear.app/simple-with-us/issue/AFC-956"}
+        value = {
+            "note": "disk /mnt/backup nearly full",
+            "link": "https://linear.app/simple-with-us/issue/AFC-956",
+        }
         scrubbed = muster_pub.scrub_path_tokens(muster_pub.canonical_encode(value))
-        self.assertIn(b"note\":\"disk [path] nearly full", scrubbed)
+        self.assertIn(b'note":"disk [path] nearly full', scrubbed)
         self.assertIn(b"https://linear.app/simple-with-us/issue/AFC-956", scrubbed)
 
 

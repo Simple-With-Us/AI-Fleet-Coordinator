@@ -34,13 +34,12 @@ import re
 import stat
 import time
 
+import muster_spool
+import muster_trust_files
 from cryptography.exceptions import InvalidSignature, InvalidTag
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
-import muster_spool
-import muster_trust_files
 
 MAX_INT = 2**53 - 1
 MAX_ENTRY_BYTES = 65536
@@ -91,12 +90,8 @@ _NH = 32  # HKDF-SHA256 output
 _NONCE_LENGTH = 12
 
 # The scrub of the design's Readings And Projections section, fail closed.
-_START_OK_BYTES = frozenset(
-    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._~-"
-)
-_RUN_BYTES = frozenset(
-    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._~/@%+-"
-)
+_START_OK_BYTES = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._~-")
+_RUN_BYTES = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._~/@%+-")
 _EXCEPTION_HOSTS = (b"github.com", b"linear.app")
 _REASON_CAP = 600
 
@@ -349,9 +344,7 @@ def _labeled_extract(suite_id, salt, label, ikm):
 
 
 def _labeled_expand(suite_id, prk, label, info, length):
-    return _hkdf_expand(
-        prk, _i2osp(length, 2) + _HPKE_VERSION + suite_id + label + info, length
-    )
+    return _hkdf_expand(prk, _i2osp(length, 2) + _HPKE_VERSION + suite_id + label + info, length)
 
 
 def _kem_suite_id():
@@ -417,8 +410,9 @@ def _hpke_nonce(base_nonce, sequence):
     return bytes(a ^ b for a, b in zip(base_nonce, _i2osp(sequence, _NONCE_LENGTH)))
 
 
-def hpke_seal(recipient_key, plaintext, aad, info=b"", aead_id=HPKE_AEAD_ID_DEFAULT,
-              ephemeral_key=None):
+def hpke_seal(
+    recipient_key, plaintext, aad, info=b"", aead_id=HPKE_AEAD_ID_DEFAULT, ephemeral_key=None
+):
     """One sealed blob: `(enc, ciphertext)`, sequence 0 of a fresh base-mode context."""
     if ephemeral_key is None:
         ephemeral_key = ec.generate_private_key(ec.SECP256R1())
@@ -428,8 +422,7 @@ def hpke_seal(recipient_key, plaintext, aad, info=b"", aead_id=HPKE_AEAD_ID_DEFA
     return enc, ciphertext
 
 
-def hpke_open(recipient_private_key, enc, ciphertext, aad, info=b"",
-              aead_id=HPKE_AEAD_ID_DEFAULT):
+def hpke_open(recipient_private_key, enc, ciphertext, aad, info=b"", aead_id=HPKE_AEAD_ID_DEFAULT):
     """The plaintext of one sealed blob, or None when it does not open."""
     try:
         shared_secret = _kem_decap(enc, recipient_private_key)
@@ -454,7 +447,7 @@ def _arr(items):
     return ("array", items)
 
 
-_PATH = ("path",)      # a string that names a path: rewritten to a rooted name first
+_PATH = ("path",)  # a string that names a path: rewritten to a rooted name first
 _VOLUME = ("volume",)  # a disk row's mount point: never published, a label instead
 _UUID_KEEP = ("uuid_keep",)  # a uuid the design keeps inside the seal
 
@@ -473,70 +466,155 @@ PROJECTIONS = {
                 "uptimeSeconds": _SCALAR,
                 "memory": {"totalBytes": _SCALAR, "availableBytes": _SCALAR},
                 "swap": {"totalBytes": _SCALAR, "freeBytes": _SCALAR},
-                "disks": _arr({"mount": _VOLUME, "totalBytes": _SCALAR,
-                               "usedBytes": _SCALAR, "freeBytes": _SCALAR}),
+                "disks": _arr(
+                    {
+                        "mount": _VOLUME,
+                        "totalBytes": _SCALAR,
+                        "usedBytes": _SCALAR,
+                        "freeBytes": _SCALAR,
+                    }
+                ),
             },
-            "services": _arr({"unit": _SCALAR, "scope": _SCALAR,
-                              "activeState": _SCALAR, "subState": _SCALAR}),
-            "coolify": _arr({"uuid": _UUID_KEEP, "name": _SCALAR, "state": _SCALAR,
-                             "cpu": _SCALAR, "memory": _SCALAR}),
-            "processes": _arr({"name": _SCALAR, "cpuPercent": _SCALAR,
-                               "memoryBytes": _SCALAR}),
+            "services": _arr(
+                {"unit": _SCALAR, "scope": _SCALAR, "activeState": _SCALAR, "subState": _SCALAR}
+            ),
+            "coolify": _arr(
+                {
+                    "uuid": _UUID_KEEP,
+                    "name": _SCALAR,
+                    "state": _SCALAR,
+                    "cpu": _SCALAR,
+                    "memory": _SCALAR,
+                }
+            ),
+            "processes": _arr({"name": _SCALAR, "cpuPercent": _SCALAR, "memoryBytes": _SCALAR}),
             "files": _arr({"path": _PATH, "drift": _SCALAR}),
         },
     },
     "server-ops-audit-tail": {
-        1: {"rows": _arr({"time": _SCALAR, "host": _SCALAR, "verb": _SCALAR,
-                          "target": _SCALAR, "result": _SCALAR, "via": _SCALAR,
-                          "jobId": _SCALAR})},
+        1: {
+            "rows": _arr(
+                {
+                    "time": _SCALAR,
+                    "host": _SCALAR,
+                    "verb": _SCALAR,
+                    "target": _SCALAR,
+                    "result": _SCALAR,
+                    "via": _SCALAR,
+                    "jobId": _SCALAR,
+                }
+            )
+        },
     },
     "resource-policy-audit-tail": {
-        1: {"rows": _arr({"time": _SCALAR, "host": _SCALAR, "verb": _SCALAR,
-                          "target": _SCALAR, "result": _SCALAR, "source": _SCALAR,
-                          "field": _SCALAR})},
+        1: {
+            "rows": _arr(
+                {
+                    "time": _SCALAR,
+                    "host": _SCALAR,
+                    "verb": _SCALAR,
+                    "target": _SCALAR,
+                    "result": _SCALAR,
+                    "source": _SCALAR,
+                    "field": _SCALAR,
+                }
+            )
+        },
     },
     "resource-status": {
-        1: {"contract": _SCALAR, "host": _SCALAR, "generatedAt": _SCALAR,
+        1: {
+            "contract": _SCALAR,
+            "host": _SCALAR,
+            "generatedAt": _SCALAR,
             "revision": _SCALAR,
-            "fields": _arr({"field": _SCALAR, "limit": _SCALAR, "value": _SCALAR,
-                            "state": _SCALAR})},
+            "fields": _arr(
+                {"field": _SCALAR, "limit": _SCALAR, "value": _SCALAR, "state": _SCALAR}
+            ),
+        },
     },
     "doctor-report": {
-        1: {"generatedAt": _SCALAR, "host": _SCALAR,
-            "tools": _arr({"tool": _SCALAR, "state": _SCALAR, "version": _SCALAR,
-                           "basis": _SCALAR})},
+        1: {
+            "generatedAt": _SCALAR,
+            "host": _SCALAR,
+            "tools": _arr(
+                {"tool": _SCALAR, "state": _SCALAR, "version": _SCALAR, "basis": _SCALAR}
+            ),
+        },
     },
     "server-seat-inventory": {
-        1: {"contract": _SCALAR, "host": _SCALAR, "generatedAt": _SCALAR,
+        1: {
+            "contract": _SCALAR,
+            "host": _SCALAR,
+            "generatedAt": _SCALAR,
             "platform": _SCALAR,
-            "seats": _arr({"seat": _SCALAR, "kind": _SCALAR, "holder": _SCALAR,
-                           "installed": _SCALAR, "version": _SCALAR})},
+            "seats": _arr(
+                {
+                    "seat": _SCALAR,
+                    "kind": _SCALAR,
+                    "holder": _SCALAR,
+                    "installed": _SCALAR,
+                    "version": _SCALAR,
+                }
+            ),
+        },
     },
     "fleet-view-lanes": {
-        1: {"generatedAt": _SCALAR, "host": _SCALAR,
-            "lanes": _arr({"app": _SCALAR, "seat": _SCALAR, "slug": _SCALAR,
-                           "branch": _SCALAR, "changed": _SCALAR})},
+        1: {
+            "generatedAt": _SCALAR,
+            "host": _SCALAR,
+            "lanes": _arr(
+                {
+                    "app": _SCALAR,
+                    "seat": _SCALAR,
+                    "slug": _SCALAR,
+                    "branch": _SCALAR,
+                    "changed": _SCALAR,
+                }
+            ),
+        },
     },
     "eavesdropper-status": {
-        1: {"schema": _SCALAR, "generated_at": _SCALAR, "instance": _SCALAR,
+        1: {
+            "schema": _SCALAR,
+            "generated_at": _SCALAR,
+            "instance": _SCALAR,
             "operator_voice": {"available": _SCALAR, "code": _SCALAR, "since": _SCALAR},
             "pause": {"paused": _SCALAR, "since": _SCALAR},
-            "seats": _arr({"seat": _SCALAR, "connected": _SCALAR, "wake": _SCALAR,
-                           "paused": _SCALAR, "wakes_24h": _SCALAR, "held_back": _SCALAR,
-                           "last_event": _SCALAR,
-                           "leases": _arr({"letter": _SCALAR, "platform": _SCALAR,
-                                           "alive": _SCALAR, "pending": _SCALAR})})},
+            "seats": _arr(
+                {
+                    "seat": _SCALAR,
+                    "connected": _SCALAR,
+                    "wake": _SCALAR,
+                    "paused": _SCALAR,
+                    "wakes_24h": _SCALAR,
+                    "held_back": _SCALAR,
+                    "last_event": _SCALAR,
+                    "leases": _arr(
+                        {
+                            "letter": _SCALAR,
+                            "platform": _SCALAR,
+                            "alive": _SCALAR,
+                            "pending": _SCALAR,
+                        }
+                    ),
+                }
+            ),
+        },
     },
     "ops-allowlist": {
-        1: {"schemaVersion": _SCALAR,
-            "mac": {"agents": _arr({"label": _SCALAR, "actions": _arr(_SCALAR)}),
-                    "pm2Apps": _arr({"name": _SCALAR, "actions": _arr(_SCALAR)})},
-            "server": {"units": _arr({"unit": _SCALAR, "scope": _SCALAR,
-                                      "actions": _arr(_SCALAR)}),
-                       "updates": _arr({"name": _SCALAR, "unit": _SCALAR,
-                                        "scope": _SCALAR}),
-                       "watch": _arr({"unit": _SCALAR, "scope": _SCALAR}),
-                       "coolify": {"redeploy": _SCALAR}}},
+        1: {
+            "schemaVersion": _SCALAR,
+            "mac": {
+                "agents": _arr({"label": _SCALAR, "actions": _arr(_SCALAR)}),
+                "pm2Apps": _arr({"name": _SCALAR, "actions": _arr(_SCALAR)}),
+            },
+            "server": {
+                "units": _arr({"unit": _SCALAR, "scope": _SCALAR, "actions": _arr(_SCALAR)}),
+                "updates": _arr({"name": _SCALAR, "unit": _SCALAR, "scope": _SCALAR}),
+                "watch": _arr({"unit": _SCALAR, "scope": _SCALAR}),
+                "coolify": {"redeploy": _SCALAR},
+            },
+        },
     },
 }
 
@@ -544,12 +622,8 @@ PROJECTIONS = {
 def _reject_uuid_keep_outside_seal(source, spec, trail):
     for field, sub in spec.items():
         where = trail + (field,)
-        if sub == _UUID_KEEP and not (
-            source == "server-status" and where == ("coolify", "uuid")
-        ):
-            raise ProjectionRefused(
-                f"{source} marks {'.'.join(where)} uuid_keep outside the seal"
-            )
+        if sub == _UUID_KEEP and not (source == "server-status" and where == ("coolify", "uuid")):
+            raise ProjectionRefused(f"{source} marks {'.'.join(where)} uuid_keep outside the seal")
         if type(sub) is dict:
             _reject_uuid_keep_outside_seal(source, sub, where)
         elif type(sub) is tuple and sub[0] == "array" and type(sub[1]) is dict:
@@ -584,10 +658,10 @@ def _https_exception(data, index):
     The token may be the scheme's own first slash (`https:` then `//`) or a path slash
     of the URL; both are inside one URL only when the run ahead begins `//host` with an
     excepted host."""
-    run = data[index:index + 2]
-    if run == b"//" and data[index - 6:index] == b"https:":
+    run = data[index : index + 2]
+    if run == b"//" and data[index - 6 : index] == b"https:":
         start = index + 2
-    elif data[index - 8:index] == b"https://" :
+    elif data[index - 8 : index] == b"https://":
         start = index
     else:
         return False
@@ -661,7 +735,7 @@ def rewrite_path(text, roots):
     if best is None:
         return text
     prefix, token = best
-    rest = text[len(prefix):]
+    rest = text[len(prefix) :]
     if rest and not rest.startswith("/"):
         return text
     return token + rest
@@ -705,8 +779,10 @@ def _project_value(value, spec, stats, where, ctx):
     kind = spec[0]
     if kind == "scalar":
         if value is None or type(value) in (bool, int):
-            if type(value) is int and type(value) is not bool and not (
-                -MAX_INT <= value <= MAX_INT
+            if (
+                type(value) is int
+                and type(value) is not bool
+                and not (-MAX_INT <= value <= MAX_INT)
             ):
                 stats["dropped"] += 1
                 stats.setdefault("dropped_fields", []).append(where)
@@ -828,8 +904,12 @@ def _real_time(text):
     if type(text) is not str or not TIME_RE.fullmatch(text):
         raise ValueError("not a wire time")
     datetime.datetime(
-        int(text[0:4]), int(text[5:7]), int(text[8:10]),
-        int(text[11:13]), int(text[14:16]), int(text[17:19]),
+        int(text[0:4]),
+        int(text[5:7]),
+        int(text[8:10]),
+        int(text[11:13]),
+        int(text[14:16]),
+        int(text[17:19]),
     )
 
 
@@ -856,8 +936,15 @@ def parse_signed_entry(data):
         raise CanonicalError("not one signed list")
     body = entry["body"]
     if type(body) is not dict or set(body) != {
-        "closed", "contract", "devices", "issuedAt", "ownerKey",
-        "previousSHA256", "reopenTag", "services", "version",
+        "closed",
+        "contract",
+        "devices",
+        "issuedAt",
+        "ownerKey",
+        "previousSHA256",
+        "reopenTag",
+        "services",
+        "version",
     }:
         raise CanonicalError("a body field is missing or unknown")
     if body["contract"] != LIST_CONTRACT:
@@ -876,7 +963,12 @@ def parse_signed_entry(data):
         raise CanonicalError("devices is not a list of at most 64")
     for device in devices:
         if type(device) is not dict or set(device) != {
-            "deviceId", "name", "approvalKey", "requestKey", "readingKey", "notificationKey",
+            "deviceId",
+            "name",
+            "approvalKey",
+            "requestKey",
+            "readingKey",
+            "notificationKey",
         }:
             raise CanonicalError("a device field is missing or unknown")
         device_id = device["deviceId"]
@@ -897,9 +989,7 @@ def parse_signed_entry(data):
     if type(counters) is not list or len(counters) > MAX_COUNTERSIGNATURES:
         raise CanonicalError("countersignatures is not a list of at most 64")
     for countersignature in counters:
-        if type(countersignature) is not dict or set(countersignature) != {
-            "deviceId", "signature"
-        }:
+        if type(countersignature) is not dict or set(countersignature) != {"deviceId", "signature"}:
             raise CanonicalError("a countersignature field is missing or unknown")
         counter_id = countersignature["deviceId"]
         if type(counter_id) is not str or not DEVICE_ID_RE.fullmatch(counter_id):
@@ -1129,7 +1219,7 @@ def _sweep_stored_temps(directory):
     for name in names:
         if not (name.startswith(STORED_TEMP_PREFIX) and name.endswith(STORED_TEMP_SUFFIX)):
             continue
-        middle = name[len(STORED_TEMP_PREFIX):-len(STORED_TEMP_SUFFIX)]
+        middle = name[len(STORED_TEMP_PREFIX) : -len(STORED_TEMP_SUFFIX)]
         if len(middle) != 16 or any(ch not in "0123456789abcdef" for ch in middle):
             continue
         try:
@@ -1162,7 +1252,7 @@ def store_list(path, entry):
             os.fchmod(fd, 0o600)
             view = memoryview(data)
             while view:
-                view = view[os.write(fd, view):]
+                view = view[os.write(fd, view) :]
             os.fsync(fd)
         finally:
             os.close(fd)
@@ -1187,8 +1277,9 @@ def utc_now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def build_envelope(entry_signed, source, schema, collected_at, published_at,
-                   trust_version, recipients, ciphertexts):
+def build_envelope(
+    entry_signed, source, schema, collected_at, published_at, trust_version, recipients, ciphertexts
+):
     """The reading envelope of the design's Readings And Projections section."""
     return {
         "contract": READING_CONTRACT,
@@ -1225,9 +1316,18 @@ def envelope_verify(envelope, public_key):
     return verify_signed(public_key, envelope.get("signature"), data)
 
 
-def seal_reading(recipients_with_keys, plaintext, signing_key, source, schema,
-                 collected_at, published_at, trust_version, host="server",
-                 ephemeral_key=None):
+def seal_reading(
+    recipients_with_keys,
+    plaintext,
+    signing_key,
+    source,
+    schema,
+    collected_at,
+    published_at,
+    trust_version,
+    host="server",
+    ephemeral_key=None,
+):
     """One signed, sealed reading per recipient; the signed envelope."""
     header = {
         "contract": READING_CONTRACT,
@@ -1244,8 +1344,9 @@ def seal_reading(recipients_with_keys, plaintext, signing_key, source, schema,
     aad = READING_PREFIX + canonical_encode(header)
     blobs = []
     for _device_id, key in recipients_with_keys:
-        enc, ciphertext = hpke_seal(key, plaintext, aad, info=SEAL_INFO,
-                                    ephemeral_key=ephemeral_key)
+        enc, ciphertext = hpke_seal(
+            key, plaintext, aad, info=SEAL_INFO, ephemeral_key=ephemeral_key
+        )
         blobs.append({"enc": b64url_encode(enc), "ct": b64url_encode(ciphertext)})
     envelope = dict(header)
     envelope["ciphertext"] = blobs
@@ -1340,9 +1441,19 @@ class RunReport:
 class Publisher:
     """One muster-pub: spool in, sealed and signed readings out, heartbeat every run."""
 
-    def __init__(self, spool_dir=None, etc_dir=muster_trust_files.ETC_DIR,
-                 stored_list_path=None, signing_key=None, upload=None, host="server",
-                 roots=None, volume_labels=None, trust_root_uid=0, clock=time.time):
+    def __init__(
+        self,
+        spool_dir=None,
+        etc_dir=muster_trust_files.ETC_DIR,
+        stored_list_path=None,
+        signing_key=None,
+        upload=None,
+        host="server",
+        roots=None,
+        volume_labels=None,
+        trust_root_uid=0,
+        clock=time.time,
+    ):
         self.spool_dir = spool_dir
         self.etc_dir = etc_dir
         self.stored_list_path = stored_list_path
@@ -1386,8 +1497,7 @@ class Publisher:
 
     def _reading_for(self, report, source, payload, trust_version, devices):
         schema = self._schema_version_of(source, payload)
-        projected, stats = project_source(source, schema, payload, self.roots,
-                                          self.volume_labels)
+        projected, stats = project_source(source, schema, payload, self.roots, self.volume_labels)
         report.dropped += stats["dropped"]
         report.dropped_fields.extend(stats["dropped_fields"])
         reading = {"source": source, "schema": schema, "reading": projected}
@@ -1396,8 +1506,15 @@ class Publisher:
         plaintext = canonical_encode(projected)
         collected = self._collected_at_of(source, payload)
         envelope = seal_reading(
-            devices, plaintext, self._key(), source, schema, collected,
-            self._now(), trust_version, host=self.host,
+            devices,
+            plaintext,
+            self._key(),
+            source,
+            schema,
+            collected,
+            self._now(),
+            trust_version,
+            host=self.host,
         )
         self._emit("reading", envelope)
         return reading
@@ -1420,9 +1537,11 @@ class Publisher:
     def _inventory_payloads(self, spool, report):
         """Every platform file of `server-seat-inventory`, keyed by platform name."""
         try:
-            fd = os.open(muster_spool.SEAT_INVENTORY_DIR,
-                         os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
-                         dir_fd=spool.fd)
+            fd = os.open(
+                muster_spool.SEAT_INVENTORY_DIR,
+                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                dir_fd=spool.fd,
+            )
         except FileNotFoundError:
             return {}
         except OSError:
@@ -1497,8 +1616,7 @@ class Publisher:
         if entry is None or trust is None:
             return None, None, False, False, None
         current = _verify_owner_signature_under(entry, trust.owner_key)
-        return (entry, entry["body"]["version"], entry["body"]["closed"], current,
-                body_hash(entry))
+        return (entry, entry["body"]["version"], entry["body"]["closed"], current, body_hash(entry))
 
     def apply_chain(self, entries_data):
         """Verify a delivered chain and store the newest entry; refused as one."""
@@ -1524,8 +1642,9 @@ class Publisher:
         devices = []
         if entry is not None and not closed:
             for device in entry["body"]["devices"]:
-                devices.append((device["deviceId"],
-                                muster_trust_files.load_p256(device["readingKey"])))
+                devices.append(
+                    (device["deviceId"], muster_trust_files.load_p256(device["readingKey"]))
+                )
         for source, platform, payload in self._collect_safe(report):
             try:
                 reading = self._reading_for(report, source, payload, version, devices)
@@ -1535,7 +1654,11 @@ class Publisher:
             except (ProjectionRefused, CanonicalError) as error:
                 report.refused_sources.append(f"{source}: {error}")
         body = heartbeat_body(
-            version, held_hash, closed, current, self._now(),
+            version,
+            held_hash,
+            closed,
+            current,
+            self._now(),
         )
         signed = sign_heartbeat(body, key)
         report.heartbeat = signed
@@ -1546,6 +1669,10 @@ class Publisher:
         """The spool's sources; a spool-level failure stops the readings, not the ack."""
         try:
             yield from self.collect(report)
-        except (muster_spool.SpoolUnsafe, muster_spool.SpoolWriteFailed, StateUnsafe,
-                OSError) as error:
+        except (
+            muster_spool.SpoolUnsafe,
+            muster_spool.SpoolWriteFailed,
+            StateUnsafe,
+            OSError,
+        ) as error:
             report.refused_sources.append(f"spool: {error}")

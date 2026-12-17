@@ -235,8 +235,9 @@ class Spool:
         if not _plain_name(name):
             raise SpoolUnsafe(f"{name!r} is not a plain file name")
         try:
-            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK,
-                         dir_fd=self.fd)
+            fd = os.open(
+                name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK, dir_fd=self.fd
+            )
         except FileNotFoundError:
             return None
         except OSError:

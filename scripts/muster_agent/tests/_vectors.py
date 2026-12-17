@@ -14,10 +14,9 @@ import json
 import os
 import tempfile
 
-from cryptography.hazmat.primitives.asymmetric import ec
-
 import muster_pub
 import muster_trust_files
+from cryptography.hazmat.primitives.asymmetric import ec
 
 # The repository root: tests/muster_agent/tests/<this file> -> three levels up.
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -133,8 +132,12 @@ def build_etc(tmp_root, history_line=None, pin=None, reopen_lines=()):
     _write(etc, muster_trust_files.PIN_NAME, pin + "\n", 0o644)
     _write(etc, muster_trust_files.HISTORY_NAME, history_line + "\n", 0o644)
     if reopen_lines:
-        _write(etc, muster_trust_files.REOPEN_NAME,
-               "".join(line + "\n" for line in reopen_lines), 0o644)
+        _write(
+            etc,
+            muster_trust_files.REOPEN_NAME,
+            "".join(line + "\n" for line in reopen_lines),
+            0o644,
+        )
     return etc
 
 
