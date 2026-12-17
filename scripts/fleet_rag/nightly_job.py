@@ -753,12 +753,14 @@ def linear_monitor(report: dict) -> dict:
 
 
 def finish_monitor(summary: dict) -> None:
-    summary["linearIngest"].update({
-        "finishedAt": int(time.time()),
-        "nightlyResult": (
-            ("ok" if summary["ok"] else "failed") if summary["ran"] else "not_run"
-        ),
-    })
+    summary["linearIngest"].update(
+        {
+            "finishedAt": int(time.time()),
+            "nightlyResult": (
+                ("ok" if summary["ok"] else "failed") if summary["ran"] else "not_run"
+            ),
+        }
+    )
 
 
 def _base(enabled_flag: bool, run_mode: str = "nightly") -> dict:

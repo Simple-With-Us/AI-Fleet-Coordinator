@@ -2437,22 +2437,34 @@ def collect_nightly_linear(home, *, now=None):
     except (UnicodeError, ValueError, RecursionError):
         return None
     value = doc.get("linearIngest") if isinstance(doc, dict) else None
-    if (not isinstance(value, dict) or type(value.get("schemaVersion")) is not int
-            or value["schemaVersion"] != 1):
+    if (
+        not isinstance(value, dict)
+        or type(value.get("schemaVersion")) is not int
+        or value["schemaVersion"] != 1
+    ):
         return None
     moment = time.time() if now is None else now
     finished = value.get("finishedAt")
     result = value.get("result")
     nightly = value.get("nightlyResult")
-    if (type(finished) is not int or not 0 < finished <= moment
-            or result not in ("ok", "failed", "not_run", "unknown")
-            or nightly not in ("ok", "failed", "not_run")):
+    if (
+        type(finished) is not int
+        or not 0 < finished <= moment
+        or result not in ("ok", "failed", "not_run", "unknown")
+        or nightly not in ("ok", "failed", "not_run")
+    ):
         return None
     seat = value.get("observedSeat")
     if (result == "ok" and seat not in ("BF-ORACLE", "GB-ORACLE")) or (
-            nightly == "not_run" and result != "not_run"):
+        nightly == "not_run" and result != "not_run"
+    ):
         return None
-    public = {"schemaVersion": 1, "finishedAt": finished, "result": result, "nightlyResult": nightly}
+    public = {
+        "schemaVersion": 1,
+        "finishedAt": finished,
+        "result": result,
+        "nightlyResult": nightly,
+    }
     if result in ("ok", "failed") and seat in ("BF-ORACLE", "GB-ORACLE"):
         public["observedSeat"] = seat
     return public

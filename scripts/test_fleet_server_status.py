@@ -84,10 +84,21 @@ class NightlyLinearProjectionTests(unittest.TestCase):
             self.assertIsNone(collector.collect_nightly_linear(directory, now=100))
             path.write_text('{"sources":["linear"],"ok":true}')
             self.assertIsNone(collector.collect_nightly_linear(directory, now=100))
-            clean = {"schemaVersion": 1, "finishedAt": 99, "result": "ok",
-                     "nightlyResult": "failed", "observedSeat": "BF-ORACLE"}
-            path.write_text(json.dumps({"linearIngest": {**clean, "unrelated": "never forwarded"},
-                                        "warnings": ["not forwarded"]}))
+            clean = {
+                "schemaVersion": 1,
+                "finishedAt": 99,
+                "result": "ok",
+                "nightlyResult": "failed",
+                "observedSeat": "BF-ORACLE",
+            }
+            path.write_text(
+                json.dumps(
+                    {
+                        "linearIngest": {**clean, "unrelated": "never forwarded"},
+                        "warnings": ["not forwarded"],
+                    }
+                )
+            )
             self.assertEqual(collector.collect_nightly_linear(directory, now=100), clean)
             self.assertIsNone(collector.collect_nightly_linear(directory, now=98))
             path.write_text(json.dumps({"linearIngest": {**clean, "observedSeat": "unrecognized"}}))
