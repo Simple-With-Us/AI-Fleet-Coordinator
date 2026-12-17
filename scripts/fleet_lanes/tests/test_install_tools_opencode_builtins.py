@@ -550,6 +550,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFile
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import { resolve as resolvePath } from "node:path";
 
 // argv: the work tree, the mode (env: FLEET_CODE_ROOT names the Code root; home: only ~/Code
 // does), the SDK (worktree: it exports Worktree; plain: it does not), and the context hook
@@ -793,6 +794,33 @@ const allows = async (hook, name, event) => {
   if (error) fail(name, "refused: " + message(error).slice(0, 260));
   else ok(name);
 };
+// An "allowed" expectation whose destination is inside the fixture tree.  On a host whose temp
+// folder is the base of the fixture (CI, with TMPDIR unset), every such destination lies inside a
+// temp root and the judge refuses it as temp, as it should;  there the same check proves that
+// refusal instead.  It is one check either way, so the counts the test expects do not move.
+const TEMP_ROOTS = ["/tmp", "/private/tmp", "/var/tmp", "/var/folders", process.env.TMPDIR].filter(
+  (root) => typeof root === "string" && root.trim() && root.trim() !== "/",
+);
+const insideTemp = (path) => {
+  if (typeof path !== "string" || !path) return false;
+  let spelled;
+  try {
+    if (path === "~") spelled = resolvePath(home);
+    else if (path.startsWith("~/")) spelled = resolvePath(home + path.slice(1));
+    else if (path.startsWith("/")) spelled = resolvePath(path);
+    else spelled = resolvePath(lanes, path);
+  } catch {
+    return false;
+  }
+  return TEMP_ROOTS.some((root) => {
+    const under = resolvePath(root.trim());
+    return spelled === under || spelled.startsWith(under + "/");
+  });
+};
+const allowsOutsideTemp = async (hook, name, event) => {
+  const destination = (event.input || {}).directory;
+  return insideTemp(destination) ? refuses(hook, name, event, "temp") : allows(hook, name, event);
+};
 const refuses = async (hook, name, event, ...needles) => {
   const error = await attempt(hook, event);
   if (!error) {
@@ -944,22 +972,22 @@ await refuses(
   LANE_HINT,
   "under the Code root",
 );
-await allows(hook, tag + "session_move to the lanes root is allowed", move(TREE, { directory: lanes }));
-await allows(hook, tag + "session_move into a lane that exists is allowed", move("ses_root00000000001", { directory: lanes + "/Clutch/opencode-here" }));
-await allows(hook, tag + "session_move into a lane that does not exist yet is allowed", move(LANE, { directory: lanes + "/Clutch/opencode-next" }));
-await allows(hook, tag + "session_move to the home folder is allowed", move(LANE, { directory: home }));
-await allows(hook, tag + "session_move to scratch under the home is allowed", move(LANE, { directory: home + "/scratch/x" }));
-await allows(hook, tag + "session_move to a third-party repo is allowed", move(LANE, { directory: home + "/src/left-pad" }));
-await allows(
+await allowsOutsideTemp(hook, tag + "session_move to the lanes root is allowed", move(TREE, { directory: lanes }));
+await allowsOutsideTemp(hook, tag + "session_move into a lane that exists is allowed", move("ses_root00000000001", { directory: lanes + "/Clutch/opencode-here" }));
+await allowsOutsideTemp(hook, tag + "session_move into a lane that does not exist yet is allowed", move(LANE, { directory: lanes + "/Clutch/opencode-next" }));
+await allowsOutsideTemp(hook, tag + "session_move to the home folder is allowed", move(LANE, { directory: home }));
+await allowsOutsideTemp(hook, tag + "session_move to scratch under the home is allowed", move(LANE, { directory: home + "/scratch/x" }));
+await allowsOutsideTemp(hook, tag + "session_move to a third-party repo is allowed", move(LANE, { directory: home + "/src/left-pad" }));
+await allowsOutsideTemp(
   hook,
   tag + "session_move to OpenCode's own worktree root is allowed",
   move(LANE, { directory: home + "/.local/share/opencode/worktree/abc123/UI Improvement" }),
 );
-await allows(hook, tag + "a relative destination inside the lanes root is allowed", move("ses_lanes0000000004", { directory: "Clutch/opencode-next" }));
-await allows(hook, tag + "~ alone is allowed", move(LANE, { directory: "~" }));
+await allowsOutsideTemp(hook, tag + "a relative destination inside the lanes root is allowed", move("ses_lanes0000000004", { directory: "Clutch/opencode-next" }));
+await allowsOutsideTemp(hook, tag + "~ alone is allowed", move(LANE, { directory: "~" }));
 await allows(hook, tag + "an absolute destination needs no readable session", move("ses_unknown00000009", { directory: "/opt/anywhere" }));
 await allows(hook, tag + "a call with no destination is left to OpenCode's own validation", move(LANE, {}));
-await allows(hook, tag + "a session already in the Code tree may leave it", move(TREE, { directory: lanes + "/Clutch/opencode-here" }));
+await allowsOutsideTemp(hook, tag + "a session already in the Code tree may leave it", move(TREE, { directory: lanes + "/Clutch/opencode-here" }));
 
 const strategy = strategies[0];
 if (strategy) {
