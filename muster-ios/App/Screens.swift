@@ -320,12 +320,12 @@ struct PlanReviewSheet: View {
         }
         let context = LAContext()
         var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
             store.resultText = "Face ID is not available.\u{00A0} Nothing ran."
             store.cancelPlan()
             return
         }
-        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: plan.title) { ok, _ in
+        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: plan.title) { ok, _ in
             Task { @MainActor in
                 if ok {
                     store.approve()
