@@ -20,7 +20,7 @@ from muster_hub import app as hub_app
 from muster_hub import config as hub_config
 from muster_hub import db as hub_db
 
-_PREFERRED_TMP_ROOT = "/mnt/fleet-extra/agent-cache/tmp/opencode"
+_PREFERRED_TMP_ROOT = os.environ.get("MUSTER_HUB_TEST_TMP", "")
 
 
 def make_tmpdir() -> str:
