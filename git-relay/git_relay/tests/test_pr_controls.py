@@ -535,6 +535,76 @@ class PrControls(unittest.TestCase):
             # The provider's own words are never part of the answer.
             self.assertNotIn(message, str(caught.exception))
 
+    def test_a_refusal_on_a_pull_request_that_can_merge_now_says_so(self):
+        """OPS-1191: GitHub refuses an enable when nothing is left to wait for.
+
+        The provider's wording for that is the same as for a draft or a closed pull
+        request, so the relay reads the pull request instead of classifying the
+        prose.  Only a fresh read of mergeable and clean turns the generic refusal
+        into this reason; a classified reason always keeps its own.
+        """
+        from git_relay.workflow_verbs import (
+            AUTO_MERGE_REFUSED,
+            AUTO_MERGE_REFUSED_CHECKS,
+            AUTO_MERGE_REFUSED_READY,
+        )
+
+        class Refusing(Client):
+            def __init__(self, message, pull=None, fail_read=False):
+                super().__init__()
+                self.message = message
+                self.pull = pull
+                self.fail_read = fail_read
+                self.reads = 0
+
+            def _call(self, method, path, payload=None, bearer=None):
+                self.calls.append((method, path, payload, bearer))
+                if method == "GET":
+                    self.reads += 1
+                    if self.fail_read and self.reads > 1:
+                        raise RelayGitHubError(502, "lost")
+                    return self.pull
+                query = "" if not isinstance(payload, dict) else str(payload.get("query") or "")
+                if query.startswith("mutation"):
+                    return {"errors": [{"type": "UNPROCESSABLE", "message": self.message}]}
+                return {
+                    "data": {
+                        "repository": {"pullRequest": {"id": "PR_abc", "autoMergeRequest": None}}
+                    }
+                }
+
+        plain = {"node_id": "PR_abc", "number": 3037, "state": "open"}
+        args = {"repo": REPO, "number": 3037, "method": "SQUASH"}
+
+        def refusal(client):
+            h = WorkflowVerbs(
+                client, Policy(), "swu-wise", "private", "swu-wise", "wf_automerge_enable", REPO
+            )
+            with self.assertRaises(Refused) as caught:
+                h.run("wf_automerge_enable", args)
+            return str(caught.exception)
+
+        wording = "Pull request is not in the correct state to enable auto-merge"
+        ready = {**plain, "mergeable": True, "mergeable_state": "clean"}
+        self.assertEqual(refusal(Refusing(wording, ready)), AUTO_MERGE_REFUSED_READY)
+        # Any other state keeps the generic answer: the wording alone proves nothing.
+        for pull in (
+            plain,
+            {**plain, "mergeable": True, "mergeable_state": "blocked"},
+            {**plain, "mergeable": True, "mergeable_state": "behind"},
+            {**plain, "mergeable": False, "mergeable_state": "dirty"},
+            {**plain, "mergeable": None, "mergeable_state": "unknown"},
+            {**plain, "mergeable": "true", "mergeable_state": "clean"},
+        ):
+            self.assertEqual(refusal(Refusing(wording, pull)), AUTO_MERGE_REFUSED, repr(pull))
+        # A state read that fails answers nothing, so the generic refusal stands.
+        self.assertEqual(refusal(Refusing(wording, ready, fail_read=True)), AUTO_MERGE_REFUSED)
+        # A reason GitHub named keeps its own, whatever the pull request's state.
+        self.assertEqual(
+            refusal(Refusing("Required status checks are not passing", ready)),
+            AUTO_MERGE_REFUSED_CHECKS,
+        )
+
     def test_a_typed_graphql_refusal_is_not_a_retryable_miss(self):
         from git_relay.workflow_verbs import AUTO_MERGE_NOT_ARMED, AUTO_MERGE_REFUSED
 
