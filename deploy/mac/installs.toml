@@ -29,6 +29,22 @@ snapshot = ["$HOME/.claude.json",
 smoke = ["/opt/homebrew/bin/python3", "$HOME/apps/fleet-rag/recall", "--help"]
 stamp_file = "$HOME/apps/fleet-rag/.installed-commit"
 
+# The doctor names a stale lane-tools copy and installs nothing.  This unit is the repair.
+# apply tools is a no-op when the copy is current, and the probe re-runs it when the copy
+# drifts even if main did not move.  It does not register simple-chat, edit the owner's
+# rules files, or touch the wake router.
+[[unit]]
+id = "lane-tools"
+description = "stable lane-tools copy and the lane shim (install_tools apply tools)"
+watch = ["scripts/fleet_lanes", "fleet-apps.json"]
+cwd = "$REPO/scripts"
+installer = ["/usr/bin/python3", "-I", "-c", "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); raise SystemExit(runpy.run_module('fleet_lanes.install_tools', run_name='__main__'))", "$REPO/scripts", "apply", "tools"]
+probe = ["/usr/bin/python3", "-I", "-c", "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); raise SystemExit(runpy.run_module('fleet_lanes.install_tools', run_name='__main__'))", "$REPO/scripts", "plan", "tools", "--fail-if-not-current"]
+expect = ["$HOME/apps/lane-tools/VERSION", "$HOME/apps/lane"]
+backup = ["$HOME/apps/lane-tools", "$HOME/apps/lane"]
+smoke = ["/usr/bin/python3", "-I", "-c", "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); raise SystemExit(runpy.run_module('fleet_lanes.install_tools', run_name='__main__'))", "$REPO/scripts", "plan", "tools", "--fail-if-not-current"]
+stamp_file = "$HOME/apps/.lane-tools.installed-commit"
+
 [[unit]]
 id = "fleet-mode"
 description = "fleet-mode briefing printer and the FLEET-MODE.md copy it reads"
