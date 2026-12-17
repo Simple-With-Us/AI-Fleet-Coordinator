@@ -41,3 +41,7 @@ Each choice below is a point where the spec is genuinely ambiguous or silent;  
 ## Tests
 
 `Tests/MusterRemoteTests/` runs the spec section 16 vectors against this package:  the canonical-form vector byte for byte with its SHA-256, the pin, history and reopen-check values, every trust list and bad list (T1 to T27, T9 retired) with its printed entry hash, the approval vectors V1 to V16 with the exact text bytes, stdin documents and outcomes, and the signed answers with their body hashes and helper-key signatures.  The private test keys are derived at run time from their labels exactly as the spec says;  no key material is stored in the repository.  The HPKE engine is checked against RFC 9180's A.3.1 vector.
+
+## Review Hardening
+
+Four review rounds hardened the parsing paths against hostile input, each with a regression test: the DER integer reader bounds-checks before it indexes, so a truncated signature throws instead of trapping; an owner history line whose toVersion is below its fromVersion is refused the way muster_trust_files.py refuses it; every parsed history line is re-encoded and compared byte for byte, so the phone accepts exactly the canonical lines the helper writes; and the approval window compares a subsecond clock estimate, so the phone cannot accept an approval the helper already refuses as expired. The HKDF export length stays capped at 255 blocks with a test.
