@@ -1447,6 +1447,861 @@ class HomeCase(unittest.TestCase):
         return path
 
 
+# --- AFC-1011:  one harmless real call per tool family ---------------------------------------------
+
+STDIO, HOSTED = doctor.ROUTE_STDIO, doctor.ROUTE_HOSTED
+FAMILIES = [family for family, *_ in doctor.FAMILY_PROBES]
+TOOLS_ROW = "probe:CLAUDE:tools"
+
+
+def tool_error(code, **extra):
+    """A tool error the way the fleet's servers write it (mcp/tools.py error_result)."""
+    obj = {"code": code, "message": "synthetic message", "retryable": False}
+    obj.update(extra)
+    return {
+        "content": [{"type": "text", "text": json.dumps(obj)}],
+        "isError": True,
+        "_meta": {doctor.TOOL_ERROR_META: obj},
+    }
+
+
+def text_only_error(code, **extra):
+    """The same tool error written only as JSON text, with no `_meta` envelope."""
+    obj = {"code": code, "message": "synthetic message", "retryable": False}
+    obj.update(extra)
+    return {"content": [{"type": "text", "text": json.dumps(obj)}], "isError": True}
+
+
+def launcher_refusal(cause):
+    """What the assigned adapter's launcher answers every request when it refuses to start."""
+    return {
+        "error": {
+            "code": doctor.LAUNCHER_REFUSAL,
+            "message": "The claude simple-tools launcher refused to start.  No request reached the hosted server.",
+            "data": {"cause": cause, "seat": "CLAUDE"},
+        }
+    }
+
+
+def reply(request_id, result):
+    return json.dumps({"jsonrpc": "2.0", "id": request_id, "result": result}).encode() + b"\n"
+
+
+class SeatServers:
+    """A subprocess.run stand-in for the two servers a seat's probe starts.
+
+    It speaks the probe's own stdio JSON-RPC.  `initialize` is answered;  `tools/list` answers
+    `listed[route]` tools (None:  no reply;  an error object:  that error);  and each tools/call
+    answers what `answers` holds for its tool name:  a result object, an error object, "silent" (no
+    reply) or (code, message), a JSON-RPC error.  `ends[route]` is how that route's server ends,
+    (exit code, stderr).  A route in `dead` exits before it serves anything.  `timeouts` maps a
+    route to the stdout that arrived before it timed out.  Nothing here reaches a network, a
+    credential or a real seat.
+
+    Each start records its route, argv, payload and timeout, and of the environment only a summary:
+    which seat hints it held, and its LANG and PATH.  Never the environment itself:  that is the
+    real process's, and an assertion that printed it would print whatever credential it carries.
+    """
+
+    def __init__(self, listed=None, answers=None, ends=None, dead=(), timeouts=None):
+        self.listed = {STDIO: 278, HOSTED: 245}
+        self.listed.update(listed or {})
+        self.answers = answers or {}
+        self.ends = {STDIO: (0, b""), HOSTED: (0, b"")}
+        self.ends.update(ends or {})
+        self.dead = set(dead)
+        self.timeouts = timeouts or {}
+        self.lock = threading.Lock()
+        self.starts = []  # (route, argv, payload, env summary, timeout), in the order started
+
+    @staticmethod
+    def route(argv):
+        return STDIO if "mcp" in argv else HOSTED
+
+    @staticmethod
+    def summary(env):
+        """What a test may safely print about an environment."""
+        return {
+            "hints": sorted(name for name in doctor.SEAT_HINTS if name in env),
+            "LANG": env.get("LANG"),
+            "PATH": env.get("PATH"),
+        }
+
+    def __call__(self, argv, **kw):
+        route = self.route(argv)
+        with self.lock:
+            self.starts.append(
+                (
+                    route,
+                    list(argv),
+                    kw.get("input"),
+                    self.summary(kw.get("env") or {}),
+                    kw.get("timeout"),
+                )
+            )
+        exit_code, stderr = self.ends[route]
+        if route in self.dead:
+            return subprocess.CompletedProcess(argv, exit_code, b"", stderr)
+        out = []
+        for line in kw["input"].splitlines():
+            message = json.loads(line)
+            if "id" not in message:
+                continue  # notifications/initialized
+            method = message.get("method")
+            if method == "tools/list":
+                count = self.listed[route]
+                if count is None:
+                    continue
+                if isinstance(count, dict):  # a launcher that refuses answers even tools/list so
+                    out.append({"jsonrpc": "2.0", "id": message["id"], **count})
+                    continue
+                answer = {"tools": [{"name": "tool-%d" % i} for i in range(count)]}
+            elif method == "tools/call":
+                answer = self.answers.get(
+                    message["params"]["name"], {"content": [{"type": "text", "text": "ok"}]}
+                )
+                if answer == "silent":
+                    continue
+                if isinstance(answer, tuple):
+                    out.append(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": message["id"],
+                            "error": {"code": answer[0], "message": answer[1]},
+                        }
+                    )
+                    continue
+                if "error" in answer:
+                    out.append({"jsonrpc": "2.0", "id": message["id"], **answer})
+                    continue
+            else:  # initialize
+                answer = {"protocolVersion": "2025-06-18", "capabilities": {}}
+            out.append({"jsonrpc": "2.0", "id": message["id"], "result": answer})
+        stdout = b"".join(json.dumps(item).encode() + b"\n" for item in out)
+        if route in self.timeouts:
+            raise subprocess.TimeoutExpired(
+                argv, kw.get("timeout"), output=self.timeouts[route], stderr=stderr
+            )
+        return subprocess.CompletedProcess(argv, exit_code, stdout, stderr)
+
+
+class FamilyProbeTests(HomeCase):
+    """--probe-families against scripted servers:  no network, no credential, no real seat."""
+
+    def setUp(self):
+        super().setUp()
+        self.adapter = self.touch(".local/libexec/claude-simple-tools", "#!/bin/sh\n", mode=0o700)
+        which = mock.patch.object(doctor.shutil, "which", return_value="/usr/bin/simple-chat")
+        which.start()
+        self.addCleanup(which.stop)
+
+    def rows(self, servers, seats=("CLAUDE",), **kw):
+        report = doctor.Report()
+        doctor.check_families(report, list(seats), servers, **kw)
+        return {row["check"]: row for row in report.rows}, report
+
+    def start(self, servers, route):
+        """The one start on `route`:  (argv, payload, env, timeout)."""
+        starts = [start[1:] for start in servers.starts if start[0] == route]
+        self.assertEqual(len(starts), 1, starts)
+        return starts[0]
+
+    @staticmethod
+    def calls(payload):
+        """[(id, tool, arguments)] of the tools/call lines in a payload."""
+        sent = []
+        for line in payload.splitlines():
+            message = json.loads(line)
+            if message.get("method") == "tools/call":
+                params = message["params"]
+                sent.append((message["id"], params["name"], params["arguments"]))
+        return sent
+
+    def no_adapter(self):
+        """The seat has no assigned hosted adapter, so the stdio server is its route."""
+        self.adapter.unlink()
+
+    def test_the_probe_only_ever_makes_these_seven_reads(self):
+        # A guard on the table itself:  seven reads, each with no argument but a limit or the probe's
+        # own pull request, so nothing added here can post, write or wake.
+        self.assertEqual(
+            [(tool, arguments) for _, tool, arguments in doctor.FAMILY_PROBES],
+            [
+                ("whoami", {}),
+                ("linear_whoami", {}),
+                ("notes_list", {"limit": 1}),
+                ("recall_stats", {}),
+                ("fleetlink_whoami", {}),
+                ("eavesdropper_status", {}),
+                ("gr_wf_pr_get", {"repo": "Simple-With-Us/AI-Fleet-Coordinator", "number": 3111}),
+            ],
+        )
+        self.assertEqual(doctor.HOSTED_ONLY, frozenset({"gr_wf_pr_get"}))
+
+    def test_a_seat_with_an_adapter_sends_all_seven_families_through_the_adapter(self):
+        # The adapter is the seat's bearer route, and the route to check:  one process, seven calls.
+        servers = SeatServers(
+            answers={"whoami": {"content": [], "structuredContent": {"seat": "CLAUDE"}}}
+        )
+        rows, report = self.rows(servers)
+        self.assertEqual(
+            [row["check"] for row in report.rows],
+            [TOOLS_ROW, *("probe:CLAUDE:" + family for family in FAMILIES)],
+        )
+        for row in report.rows:
+            self.assertEqual(
+                (row["status"], row["state"], row["probe"]), ("OK", "current", "ok"), row
+            )
+            self.assertEqual((row["category"], row["seat"]), ("fleet-tool", "CLAUDE"))
+            self.assertEqual(row["reason"], row["detail"])
+        self.assertFalse(report.failed)
+        self.assertEqual([start[0] for start in servers.starts], [HOSTED])  # once, never the stdio
+        argv, payload, env, timeout = self.start(servers, HOSTED)
+        self.assertEqual(argv, [str(self.adapter)])
+        self.assertEqual(timeout, doctor.FAMILY_HOSTED_TIMEOUT)
+        self.assertTrue(
+            payload.startswith(doctor.MCP_PROBE)
+        )  # its handshake and tools/list, as they are
+        self.assertEqual(
+            self.calls(payload),
+            [
+                (doctor.PROBE_FIRST_ID + index, tool, {**arguments, "identity": "CLAUDE"})
+                for index, (_, tool, arguments) in enumerate(doctor.FAMILY_PROBES)
+            ],
+        )
+        zulip = rows["probe:CLAUDE:zulip"]
+        self.assertEqual(zulip["detail"], "ok: answered as CLAUDE")
+        self.assertIsNone(zulip["code"])
+        self.assertEqual(rows["probe:CLAUDE:linear"]["detail"], "ok: answered")
+        tools = rows[TOOLS_ROW]
+        self.assertEqual(tools["detail"], "ok: tools/list the assigned hosted adapter: 245 tools")
+        self.assertEqual((tools["stdioTools"], tools["hostedTools"]), (None, 245))
+        for family in FAMILIES:
+            row = rows["probe:CLAUDE:" + family]
+            self.assertEqual((row["route"], row["toolsListed"]), (HOSTED, 245), family)
+        # simple-chat need not even be installed for a seat that has an adapter.
+        servers = SeatServers()
+        with mock.patch.object(doctor.shutil, "which", return_value=None):
+            rows, report = self.rows(servers)
+        self.assertEqual([start[0] for start in servers.starts], [HOSTED])
+        self.assertFalse(report.failed)
+
+    def test_a_seat_with_no_adapter_gets_git_as_dispatch_and_the_other_six_through_stdio(self):
+        self.no_adapter()
+        servers = SeatServers()
+        rows, report = self.rows(servers)
+        self.assertEqual([start[0] for start in servers.starts], [STDIO])  # the stdio server, once
+        argv, payload, env, timeout = self.start(servers, STDIO)
+        self.assertEqual(argv, ["simple-chat", "mcp", "--default-seat=CLAUDE"])
+        self.assertEqual(timeout, doctor.FAMILY_STDIO_TIMEOUT)
+        self.assertTrue(
+            payload.startswith(doctor.MCP_PROBE)
+        )  # started as check_mcp_startup starts it
+        self.assertEqual(
+            self.calls(payload),
+            [
+                (doctor.PROBE_FIRST_ID + index, tool, {**arguments, "identity": "CLAUDE"})
+                for index, (_, tool, arguments) in enumerate(doctor.FAMILY_PROBES)
+                if tool not in doctor.HOSTED_ONLY
+            ],
+        )
+        git = rows["probe:CLAUDE:git"]
+        self.assertEqual(
+            (git["probe"], git["code"], git["status"], git["state"]),
+            ("dispatch", "no_route", "FAIL", "missing"),
+        )
+        self.assertEqual(
+            git["detail"],
+            "dispatch: no_route;  no assigned hosted adapter at ~/.local/libexec/claude-simple-tools on this host",
+        )
+        self.assertEqual((git["route"], git["toolsListed"]), (None, None))
+        for family in FAMILIES[:6]:
+            row = rows["probe:CLAUDE:" + family]
+            self.assertEqual(
+                (row["probe"], row["status"], row["state"], row["route"], row["toolsListed"]),
+                ("ok", "OK", "current", STDIO, 278),
+                family,
+            )
+        tools = rows[TOOLS_ROW]
+        self.assertEqual(
+            (tools["probe"], tools["detail"]), ("ok", "ok: tools/list simple-chat mcp: 278 tools")
+        )
+        self.assertEqual((tools["stdioTools"], tools["hostedTools"]), (278, None))
+        self.assertTrue(report.failed)  # the seat has no route for the Git relay
+        # The moment the seat has an adapter, every call goes through it instead.
+        self.touch(".local/libexec/claude-simple-tools", "#!/bin/sh\n", mode=0o700)
+        servers = SeatServers()
+        rows, report = self.rows(servers)
+        self.assertEqual([start[0] for start in servers.starts], [HOSTED])
+        self.assertEqual(len(self.calls(servers.starts[0][2])), 7)
+        self.assertFalse(report.failed)
+
+    def test_not_authorized_on_the_seats_route_is_red_with_state_config(self):
+        # A refused credential on the route the seat uses is the gap Muster must show.
+        servers = SeatServers(answers={"linear_whoami": tool_error("not_authorized")})
+        rows, report = self.rows(servers)
+        self.assertEqual([start[0] for start in servers.starts], [HOSTED])
+        linear = rows["probe:CLAUDE:linear"]
+        self.assertEqual(
+            (linear["probe"], linear["code"], linear["status"], linear["state"]),
+            ("config", "not_authorized", "FAIL", "stale"),
+        )
+        self.assertEqual(linear["detail"], "config: not_authorized")
+        self.assertEqual(linear["route"], HOSTED)
+        self.assertTrue(report.failed)
+
+    def test_every_credential_or_installation_gap_on_the_route_is_config(self):
+        for tool, answer, code in (
+            ("whoami", tool_error("not_configured"), "not_configured"),
+            ("recall_stats", text_only_error("not_authorized"), "not_authorized"),
+            ("fleetlink_whoami", tool_error("bearer_refused"), "bearer_refused"),
+            ("notes_list", launcher_refusal("bearer_custody"), "bearer_custody"),
+            (
+                "eavesdropper_status",
+                tool_error("relay_refused", reason="bearer_rejected"),
+                "relay_refused/bearer_rejected",
+            ),
+            (
+                "gr_wf_pr_get",
+                tool_error("relay_refused", reason="no_app_credential"),
+                "relay_refused/no_app_credential",
+            ),
+        ):
+            with self.subTest(code=code):
+                rows, report = self.rows(SeatServers(answers={tool: answer}))
+                row = next(row for row in rows.values() if row["tool"] == tool)
+                self.assertEqual(
+                    (row["probe"], row["code"], row["status"], row["state"]),
+                    ("config", code, "FAIL", "stale"),
+                )
+                self.assertTrue(report.failed)
+        # An adapter with no usable bearer file answers every request so, tools/list included.
+        servers = SeatServers(
+            listed={HOSTED: launcher_refusal("bearer_missing")},
+            answers={"gr_wf_pr_get": launcher_refusal("bearer_missing")},
+        )
+        rows, report = self.rows(servers)
+        git = rows["probe:CLAUDE:git"]
+        self.assertEqual((git["probe"], git["code"]), ("config", "bearer_missing"))
+        self.assertIn("no bearer file for this seat", git["detail"])
+        tools = rows[TOOLS_ROW]
+        self.assertEqual(
+            (tools["status"], tools["state"], tools["probe"]), ("FAIL", "stale", "config")
+        )
+        self.assertEqual(
+            tools["detail"],
+            "config: tools/list the assigned hosted adapter: not answered (bearer_missing)",
+        )
+        # A server that refuses the seat before serving anything names its reason.
+        line = b"assigned-hosted-stdio: CLAUDE's own bearer was not accepted (not_authorized)\n"
+        rows, report = self.rows(SeatServers(dead={HOSTED}, ends={HOSTED: (3, line)}))
+        for family in FAMILIES:
+            row = rows["probe:CLAUDE:" + family]
+            self.assertEqual(
+                (row["probe"], row["code"], row["status"], row["state"]),
+                ("config", "not_authorized", "FAIL", "stale"),
+                family,
+            )
+
+    def test_only_a_deliberate_exclusion_is_policy(self):
+        # The vocabulary is pinned:  these, and nothing else, are information rather than a gap.
+        self.assertEqual(
+            doctor.POLICY_CODES,
+            frozenset(
+                {
+                    "forbidden",
+                    "seat_policy",
+                    "seat_not_in_policy",
+                    "paused",
+                    "identity_not_allowed",
+                    "fleetlink_seat_disabled",
+                }
+            ),
+        )
+        self.assertEqual(
+            doctor.CONFIG_CODES,
+            frozenset(
+                {
+                    "not_authorized",
+                    "not_configured",
+                    "bearer_refused",
+                    "bearer_rejected",
+                    "no_app_credential",
+                    "bearer_missing",
+                    "bearer_custody",
+                    "bearer_format",
+                    "bearer_mismatch",
+                    "fleetlink_refused",
+                    "fleetlink_expired",
+                }
+            ),
+        )
+        self.assertFalse(doctor.POLICY_CODES & doctor.CONFIG_CODES)
+        for code in sorted(doctor.POLICY_CODES):
+            with self.subTest(code=code):
+                rows, report = self.rows(SeatServers(answers={"linear_whoami": tool_error(code)}))
+                linear = rows["probe:CLAUDE:linear"]
+                self.assertEqual(
+                    (linear["probe"], linear["code"], linear["status"], linear["state"]),
+                    ("policy", code, "OK", "absent"),
+                )
+                self.assertEqual(linear["detail"], "policy: " + code)
+                self.assertFalse(report.failed)
+
+    def test_a_relay_refusal_splits_by_its_reason(self):
+        for reason, expected, status, state in (
+            ("seat_policy", "policy", "OK", "absent"),
+            ("seat_not_in_policy", "policy", "OK", "absent"),
+            ("bearer_rejected", "config", "FAIL", "stale"),
+            ("no_app_credential", "config", "FAIL", "stale"),
+            ("verifier_unavailable", "dispatch", "FAIL", "missing"),
+        ):
+            with self.subTest(reason=reason):
+                servers = SeatServers(
+                    answers={"gr_wf_pr_get": tool_error("relay_refused", reason=reason)}
+                )
+                rows, report = self.rows(servers)
+                git = rows["probe:CLAUDE:git"]
+                self.assertEqual(
+                    (git["probe"], git["code"], git["status"], git["state"]),
+                    (expected, "relay_refused/" + reason, status, state),
+                )
+                self.assertEqual(report.failed, expected != "policy")
+
+    def test_the_stdio_servers_own_bearer_guard_is_read_from_its_text(self):
+        # call_guard (simple_tools/mcp/stdio.py) answers in plain text, with no code object.  It is
+        # the stdio server's, so the seat has no adapter.
+        self.no_adapter()
+        for text, expected, code in (
+            (
+                "bearer check failed:  CLAUDE's own bearer was not accepted (not_authorized);  nothing ran",
+                "config",
+                "not_authorized",
+            ),
+            (
+                "bearer check failed:  the gateway's identity answer did not match CLAUDE's own bearer;  nothing ran",
+                "config",
+                "bearer_mismatch",
+            ),
+            (
+                "bearer check failed:  could not reach the gateway;  nothing ran",
+                "dispatch",
+                "bearer_check",
+            ),
+        ):
+            with self.subTest(text=text):
+                guard = {"content": [{"type": "text", "text": text}], "isError": True}
+                rows, report = self.rows(SeatServers(answers={"whoami": guard}))
+                zulip = rows["probe:CLAUDE:zulip"]
+                self.assertEqual((zulip["probe"], zulip["code"]), (expected, code))
+                self.assertEqual(zulip["status"], "FAIL")  # a bearer that no longer passes is red
+                self.assertTrue(report.failed)
+
+    def test_a_broken_route_is_dispatch_and_red(self):
+        servers = SeatServers(
+            answers={
+                "gr_wf_pr_get": (-32602, "Unknown tool: gr_wf_pr_get"),
+                "recall_stats": "silent",
+                "notes_list": tool_error("upstream_error"),
+                "eavesdropper_status": (-32603, "internal error"),
+            },
+            ends={
+                HOSTED: (
+                    1,
+                    b"assigned-hosted-stdio: internal error: FileNotFoundError: x.json\nsecond line\n",
+                )
+            },
+        )
+        rows, report = self.rows(servers)
+        expected = {
+            "git": ("unknown_tool", "dispatch: unknown_tool"),
+            "recall": (
+                "no_reply",
+                "dispatch: no_reply;  the server exited 1:  assigned-hosted-stdio: internal error: FileNotFoundError: x.json",
+            ),
+            "notes": ("upstream_error", "dispatch: upstream_error"),
+            "eavesdropper": (
+                "protocol_error",
+                "dispatch: protocol_error;  a protocol error -32603:  internal error",
+            ),
+        }
+        for family, (code, detail) in expected.items():
+            row = rows["probe:CLAUDE:" + family]
+            self.assertEqual(
+                (row["probe"], row["code"], row["status"], row["state"]),
+                ("dispatch", code, "FAIL", "missing"),
+                family,
+            )
+            self.assertEqual(row["detail"], detail)
+        self.assertTrue(report.failed)
+        # A route that fails one call can still have answered the others.
+        for family in ("zulip", "linear", "fleetlink"):
+            self.assertEqual(rows["probe:CLAUDE:" + family]["probe"], "ok", family)
+        self.assertEqual((rows[TOOLS_ROW]["probe"], rows[TOOLS_ROW]["hostedTools"]), ("ok", 245))
+
+    def test_no_server_at_all_is_dispatch(self):
+        which = mock.patch.object(doctor.shutil, "which", return_value=None)
+        self.no_adapter()
+        servers = SeatServers()
+        with which:
+            rows, report = self.rows(servers)
+        self.assertEqual(servers.starts, [])  # nothing was started
+        for family in FAMILIES[:6]:
+            row = rows["probe:CLAUDE:" + family]
+            self.assertEqual(
+                (row["probe"], row["status"], row["state"]), ("dispatch", "FAIL", "missing"), family
+            )
+        self.assertEqual(
+            rows["probe:CLAUDE:zulip"]["detail"],
+            "dispatch: not_on_path;  simple-chat is not on PATH",
+        )
+        self.assertEqual(rows["probe:CLAUDE:git"]["code"], "no_route")
+        self.assertEqual(
+            rows[TOOLS_ROW]["detail"],
+            "dispatch: tools/list simple-chat mcp: not answered (not_on_path)",
+        )
+        self.assertTrue(report.failed)
+
+    def test_a_startup_refusal_is_config_and_any_other_exit_is_dispatch(self):
+        # simple-chat exits 3 when it refuses the seat's own identity, credential or bearer:  a gap
+        # on the route, and the server names its own reason.
+        self.no_adapter()
+        line = b"simple-chat mcp: CLAUDE's own bearer was not accepted (not_configured)\n"
+        rows, report = self.rows(SeatServers(dead={STDIO}, ends={STDIO: (3, line)}))
+        for family in FAMILIES[:6]:
+            row = rows["probe:CLAUDE:" + family]
+            self.assertEqual(
+                (row["probe"], row["code"], row["status"], row["state"]),
+                ("config", "not_configured", "FAIL", "stale"),
+                family,
+            )
+        self.assertEqual(
+            rows["probe:CLAUDE:zulip"]["detail"],
+            "config: not_configured;  the server exited 3 before serving:  simple-chat mcp: CLAUDE's own bearer was not accepted (not_configured)",
+        )
+        tools = rows[TOOLS_ROW]
+        self.assertEqual(
+            (tools["status"], tools["state"], tools["probe"]), ("FAIL", "stale", "config")
+        )
+        self.assertEqual(
+            tools["detail"], "config: tools/list simple-chat mcp: not answered (not_configured)"
+        )
+        self.assertTrue(report.failed)
+
+        # An unreachable gateway (exit 6), a name that is not a seat (exit 2) and a server that
+        # closes without a word are no route;  an unnamed refusal is still the seat's gap.
+        for code, stderr, expected in (
+            (6, b"simple-chat mcp: could not reach the gateway\n", ("dispatch", "no_reply")),
+            (2, b"simple-chat mcp: not a seat name\n", ("dispatch", "no_reply")),
+            (0, b"", ("dispatch", "no_reply")),
+            (3, b"simple-chat mcp: refused\n", ("config", "exit_3")),
+        ):
+            with self.subTest(exit=code):
+                servers = SeatServers(dead={STDIO}, ends={STDIO: (code, stderr)})
+                rows, report = self.rows(servers)
+                zulip = rows["probe:CLAUDE:zulip"]
+                self.assertEqual((zulip["probe"], zulip["code"]), expected)
+                self.assertEqual(zulip["status"], "FAIL")
+                if code == 6:
+                    self.assertEqual(
+                        zulip["detail"],
+                        "dispatch: no_reply;  the server exited 6:  simple-chat mcp: could not reach the gateway",
+                    )
+
+        # Exit 3 after the server has served is no startup refusal.
+        rows, report = self.rows(
+            SeatServers(answers={"recall_stats": "silent"}, ends={STDIO: (3, b"x\n")})
+        )
+        recall = rows["probe:CLAUDE:recall"]
+        self.assertEqual((recall["probe"], recall["code"]), ("dispatch", "no_reply"))
+        self.assertEqual(recall["detail"], "dispatch: no_reply;  the server exited 3:  x")
+
+    def test_a_timeout_keeps_the_answers_already_given(self):
+        partial = (
+            reply(2, {"tools": [{"name": "whoami"}]})
+            + reply(doctor.PROBE_FIRST_ID, {"structuredContent": {"seat": "CLAUDE"}})
+            + b'{"jsonrpc": "2.0", "id": 101, "res'
+        )  # cut short by the timeout
+        servers = SeatServers(timeouts={HOSTED: partial})
+        rows, report = self.rows(servers)
+        self.assertEqual(rows["probe:CLAUDE:zulip"]["detail"], "ok: answered as CLAUDE")
+        self.assertEqual((rows[TOOLS_ROW]["hostedTools"], rows[TOOLS_ROW]["stdioTools"]), (1, None))
+        for family in FAMILIES[1:]:
+            row = rows["probe:CLAUDE:" + family]
+            self.assertEqual(
+                (row["probe"], row["code"], row["status"]), ("dispatch", "timeout", "FAIL"), family
+            )
+            self.assertEqual(
+                row["detail"],
+                f"dispatch: timeout;  no reply before the {doctor.FAMILY_HOSTED_TIMEOUT}-second timeout",
+            )
+        self.assertTrue(report.failed)
+
+    def test_zero_tools_is_recorded_per_seat_and_is_red(self):
+        # An events-only seat advertises none, and a client with a cached list then fails every call.
+        servers = SeatServers(
+            listed={HOSTED: 0}, answers={"gr_wf_pr_get": (-32602, "Unknown tool")}
+        )
+        rows, report = self.rows(servers)
+        tools = rows[TOOLS_ROW]
+        self.assertEqual(
+            (tools["status"], tools["state"], tools["probe"]), ("FAIL", "missing", "dispatch")
+        )
+        self.assertEqual((tools["stdioTools"], tools["hostedTools"]), (None, 0))
+        self.assertEqual(
+            tools["detail"],
+            "dispatch: tools/list the assigned hosted adapter: zero tools, so a client with a cached list fails every call",
+        )
+        git = rows["probe:CLAUDE:git"]
+        self.assertEqual((git["probe"], git["toolsListed"]), ("dispatch", 0))
+        self.assertEqual(
+            git["detail"],
+            "dispatch: unknown_tool;  tools/list returned zero tools on the assigned hosted adapter",
+        )
+        self.assertTrue(report.failed)
+
+        # The stdio server, for a seat with no adapter, is read the same way.
+        self.no_adapter()
+        rows, report = self.rows(SeatServers(listed={STDIO: 0}))
+        self.assertEqual((rows[TOOLS_ROW]["probe"], rows[TOOLS_ROW]["stdioTools"]), ("dispatch", 0))
+        self.assertIsNone(rows[TOOLS_ROW]["hostedTools"])
+        self.assertIn("simple-chat mcp: zero tools", rows[TOOLS_ROW]["detail"])
+
+    def test_an_answer_from_another_seat_is_not_ok(self):
+        # The one call whose answer names the seat proves the route acted as the seat that was named.
+        for key in ("seat", "authenticated_seat"):
+            with self.subTest(key=key):
+                servers = SeatServers(answers={"whoami": {"structuredContent": {key: "CODEX"}}})
+                rows, report = self.rows(servers)
+                zulip = rows["probe:CLAUDE:zulip"]
+                self.assertEqual(
+                    (zulip["probe"], zulip["code"], zulip["status"], zulip["state"]),
+                    ("dispatch", "seat_mismatch", "FAIL", "missing"),
+                )
+                self.assertEqual(
+                    zulip["detail"], "dispatch: seat_mismatch;  answered as CODEX, not CLAUDE"
+                )
+                self.assertTrue(report.failed)
+
+    def test_rows_carry_the_probe_fields_and_are_still_rows_like_every_other(self):
+        rows, report = self.rows(SeatServers())
+        git = rows["probe:CLAUDE:git"]
+        self.assertEqual(
+            (
+                git["probe"],
+                git["seat"],
+                git["family"],
+                git["route"],
+                git["tool"],
+                git["toolsListed"],
+            ),
+            ("ok", "CLAUDE", "git", HOSTED, "gr_wf_pr_get", 245),
+        )
+        self.assertEqual(rows["probe:CLAUDE:zulip"]["toolsListed"], 245)
+        # Muster reads only the fields every row has, so these must not stand in their way.
+        doctor.finalize_rows(report, "mac")
+        doc = json.loads(json.dumps(doctor.host_document(report, "mac", {}, False, None)))
+        self.assertTrue(doctor.remote_rows_valid(doc["checks"]))
+        self.assertEqual(len({row["check"] for row in doc["checks"]}), len(doc["checks"]))
+        for row in doc["checks"]:
+            for field in doctor.ROW_FIELDS:
+                self.assertIn(field, row)
+            self.assertNotEqual(
+                row["category"], "harness"
+            )  # which Muster leaves out of its verdict
+        # Every probe word has a row state Muster already knows how to colour.
+        self.assertEqual(
+            doctor.PROBE_ROW_STATE,
+            {
+                "ok": ("OK", "current"),
+                "policy": ("OK", "absent"),
+                "config": ("FAIL", "stale"),
+                "dispatch": ("FAIL", "missing"),
+            },
+        )
+        for status, state in doctor.PROBE_ROW_STATE.values():
+            self.assertIn(state, ("current", "stale", "missing", "absent"))
+            self.assertEqual(doctor.STATUS_FOR_STATE[state], status)
+
+    def test_the_probe_carries_no_seat_hint_of_the_doctors_own_session(self):
+        # An AGENT_SEAT left in the doctor's shell outranks --default-seat (simple_tools/identity.py),
+        # and the bearer gate refuses a bearer that disagrees with it (fleet_bearer.py):  either way
+        # the probe would start another seat's server, so none of them is passed on.
+        ambient = {
+            "AGENT_SEAT": "OPENCODE",
+            "AGENT_TAG": "OPENCODE",
+            "AGENT_LAUNCHER": "botfleet",
+            "AGENT_LAUNCH_SEAT": "GB-ONE",
+            "LANG": "C",
+            "PATH": "/usr/bin:/bin",
+        }
+        servers = SeatServers()
+        with mock.patch.dict(os.environ, ambient, clear=True):
+            self.rows(servers)
+        self.assertEqual(
+            self.start(servers, HOSTED)[2], {"hints": [], "LANG": "C", "PATH": "/usr/bin:/bin"}
+        )
+        self.no_adapter()
+        servers = SeatServers()
+        with mock.patch.dict(os.environ, {"AGENT_SEAT": "OPENCODE", "PATH": "/x"}, clear=True):
+            self.rows(servers)
+        self.assertEqual(self.start(servers, STDIO)[2], {"hints": [], "LANG": None, "PATH": "/x"})
+
+    def test_the_registered_locale_reaches_the_stdio_server_as_it_always_did(self):
+        # check_mcp_startup's own rule, unchanged:  a client file may add a locale, nothing else.
+        self.no_adapter()
+        self.touch(
+            ".claude.json",
+            json.dumps(
+                {"mcpServers": {"simple-chat": {"env": {"LANG": "file-locale", "ZULIP_RC": "/x"}}}}
+            ),
+        )
+        servers = SeatServers()
+        with mock.patch.dict(os.environ, {"PATH": "/usr/bin:/bin"}, clear=True):
+            self.rows(servers)
+        self.assertEqual(
+            self.start(servers, STDIO)[2],
+            {"hints": [], "LANG": "file-locale", "PATH": "/usr/bin:/bin"},
+        )
+
+    def test_a_client_config_that_cannot_be_read_starts_nothing_on_the_stdio_route(self):
+        self.no_adapter()
+        self.touch(".claude.json", "{not json")
+        servers = SeatServers()
+        rows, report = self.rows(servers)
+        self.assertEqual(servers.starts, [])
+        for family in FAMILIES[:6]:
+            row = rows["probe:CLAUDE:" + family]
+            self.assertEqual(
+                (row["probe"], row["code"], row["status"]),
+                ("dispatch", "client_config", "FAIL"),
+                family,
+            )
+        self.assertIn("Claude client JSON", rows["probe:CLAUDE:zulip"]["detail"])
+        self.assertEqual(rows["probe:CLAUDE:git"]["code"], "no_route")
+        self.assertTrue(report.failed)
+
+    def test_no_credential_reaches_a_row(self):
+        # A server's own stderr is quoted in at most one cleaned line, and never as it was written.
+        token = "sbt_claude_" + "a" * 43
+        stderr = f"server: refused {token} and Bearer {'b' * 40}\n".encode()
+        silent = {tool: "silent" for _, tool, _ in doctor.FAMILY_PROBES}
+        rows, report = self.rows(SeatServers(answers=silent, ends={HOSTED: (3, stderr)}))
+        self.assertIn("[omitted]", rows["probe:CLAUDE:zulip"]["detail"])
+        both = list(report.rows)
+        self.no_adapter()
+        rows, report = self.rows(SeatServers(dead={STDIO}, ends={STDIO: (3, stderr)}))
+        self.assertIn("[omitted]", rows["probe:CLAUDE:zulip"]["detail"])
+        both += report.rows
+        self.assertEqual(len(both), 16)  # every row of both routes
+        for row in both:
+            shown = json.dumps(row)
+            self.assertNotIn(token, shown)
+            self.assertNotIn("b" * 40, shown)
+            self.assertNotIn("sbt_", shown)
+
+    def test_a_probe_that_cannot_run_is_a_red_row_and_not_a_dead_doctor(self):
+        def broken(argv, **kw):
+            raise TypeError("synthetic")
+
+        rows, report = self.rows(broken)
+        self.assertEqual(len(report.rows), 8)
+        for row in report.rows:
+            self.assertEqual(
+                (row["probe"], row["code"], row["status"]), ("dispatch", "probe_error", "FAIL")
+            )
+            self.assertEqual(
+                row["detail"], "dispatch: probe_error;  the probe could not run (TypeError)"
+            )
+        self.assertTrue(report.failed)
+
+    def test_an_adapter_that_will_not_execute_is_no_adapter(self):
+        self.adapter.chmod(0o600)
+        servers = SeatServers()
+        rows, report = self.rows(servers)
+        self.assertEqual([start[0] for start in servers.starts], [STDIO])  # it was never started
+        self.assertEqual(rows["probe:CLAUDE:git"]["code"], "no_route")
+        self.assertEqual(rows["probe:CLAUDE:zulip"]["probe"], "ok")
+
+    def test_an_adapter_that_is_a_symlink_is_no_adapter(self):
+        # The installer writes a regular file;  a link is not one, and it is not followed.
+        real = self.touch("elsewhere/adapter", "#!/bin/sh\n", mode=0o700)
+        self.adapter.unlink()
+        self.adapter.symlink_to(real)
+        servers = SeatServers()
+        rows, report = self.rows(servers)
+        self.assertEqual(
+            (rows["probe:CLAUDE:git"]["probe"], rows["probe:CLAUDE:git"]["code"]),
+            ("dispatch", "no_route"),
+        )
+        self.assertEqual([start[0] for start in servers.starts], [STDIO])
+
+    def test_a_seat_name_can_never_point_the_doctor_at_a_file_to_run(self):
+        # The name becomes ~/.local/libexec/<name>-simple-tools:  "../evil" would land beside it.
+        self.touch(".local/evil-simple-tools", "#!/bin/sh\n", mode=0o700)
+        self.touch(".local/libexec/other-simple-tools", "#!/bin/sh\n", mode=0o700)
+        for name in ("../evil", "a/b", "CLAUDE/../other", "claude simple-tools"):
+            with self.subTest(name=name):
+                servers = SeatServers()
+                rows, report = self.rows(servers, seats=(name,))
+                self.assertEqual(
+                    [start[0] for start in servers.starts], [STDIO]
+                )  # nothing else ran
+                git = rows[f"probe:{name.strip().upper()}:git"]
+                self.assertEqual((git["probe"], git["code"]), ("dispatch", "not_a_seat"))
+        # No seat at all is no row at all.
+        self.assertEqual(self.rows(SeatServers(), seats=("", "  "))[1].rows, [])
+        # A seat tag with a hyphen or an underscore is a name, and GB-* bots keep theirs.
+        for name in ("GROK-WEB", "GB_BUILDER", "GB-COMPILER"):
+            with self.subTest(name=name):
+                servers = SeatServers()
+                rows, report = self.rows(servers, seats=(name,))
+                self.assertEqual(
+                    rows[f"probe:{name}:git"]["code"], "no_route"
+                )  # looked for, not there
+                self.assertEqual([start[0] for start in servers.starts], [STDIO])
+        # A plain tag is looked for where the installer puts it, and found when it is there.
+        servers = SeatServers()
+        self.rows(servers, seats=("other",))
+        self.assertEqual([start[0] for start in servers.starts], [HOSTED])
+        self.assertEqual(
+            servers.starts[0][1], [str(self.home / ".local/libexec/other-simple-tools")]
+        )
+        self.assertEqual(len(self.calls(servers.starts[0][2])), 7)
+
+    def test_a_seat_named_twice_is_probed_once(self):
+        servers = SeatServers()
+        rows, report = self.rows(servers, seats=("CLAUDE", "claude", " CLAUDE "))
+        self.assertEqual(len(report.rows), 8)
+        self.assertEqual(len({row["check"] for row in report.rows}), 8)
+        self.assertEqual([start[0] for start in servers.starts], [HOSTED])
+
+    def test_rows_come_out_in_seat_order_however_the_probes_finish(self):
+        self.touch(".local/libexec/codex-simple-tools", "#!/bin/sh\n", mode=0o700)
+        servers = SeatServers()
+        second_started = threading.Event()
+
+        def runner(argv, **kw):
+            if str(self.adapter) in argv:  # CLAUDE finishes only once CODEX has started
+                self.assertTrue(second_started.wait(10))
+            else:
+                second_started.set()
+            return servers(argv, **kw)
+
+        rows, report = self.rows(runner, seats=("CLAUDE", "CODEX"))
+        self.assertEqual(
+            [row["check"] for row in report.rows],
+            [TOOLS_ROW, *("probe:CLAUDE:" + family for family in FAMILIES)]
+            + ["probe:CODEX:tools", *("probe:CODEX:" + family for family in FAMILIES)],
+        )
+        self.assertEqual(
+            [start[1] for start in servers.starts],
+            [[str(self.home / ".local/libexec/codex-simple-tools")], [str(self.adapter)]],
+        )
+        self.assertEqual(rows["probe:CODEX:zulip"]["detail"], "ok: answered")  # no seat was named
+        self.assertFalse(report.failed)
+
+
 class VersionTests(unittest.TestCase):
     def test_minisign_uses_its_short_version_switch(self):
         entry = next(e for e in doctor.TOOL_REGISTRY if e["name"] == "minisign")
@@ -2484,6 +3339,61 @@ class ReportAndRunTests(HomeCase):
         self.assertIn("credential-lifecycle:example", opt_in)
         self.assertEqual(default_code, opt_in_code)
         self.assertEqual(json.loads(default)["ok"], json.loads(opt_in)["ok"])
+
+    def test_family_probes_are_off_unless_asked_for_and_then_need_seats(self):
+        # Off, nothing is probed and no probe row exists:  the LaunchAgent's run is unchanged.
+        argv = ["--json", "--no-network", "--no-registry", "--seats", "claude,codex"]
+        with (
+            mock.patch.object(doctor, "check_families") as probe,
+            mock.patch.object(doctor, "check_seat"),
+            mock.patch.object(doctor, "check_mcp_startup"),
+        ):
+            off, _ = self.run_doctor(argv)
+            probe.assert_not_called()
+            self.assertNotIn('"probe:', off)
+            with (
+                self.assertRaises(SystemExit) as raised,
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                self.run_doctor(["--json", "--no-network", "--no-registry", "--probe-families"])
+            self.assertEqual(raised.exception.code, 2)
+            probe.assert_not_called()
+        # On, each named seat is probed in the order given.  Nothing can start in this HOME:  the
+        # blank PATH has no simple-chat and no seat has an adapter, so every route is red.
+        with (
+            mock.patch.object(doctor, "check_seat"),
+            mock.patch.object(doctor, "check_mcp_startup"),
+        ):
+            on, code = self.run_doctor([*argv, "--probe-families"])
+            text, _ = self.run_doctor(
+                ["--no-network", "--no-registry", "--seats", "CLAUDE", "--probe-families"]
+            )
+        off_rows = json.loads(off)["checks"]
+        on_rows = json.loads(on)["checks"]
+        rows = {row["check"]: row for row in on_rows}
+        self.assertEqual(
+            [check for check in rows if check.startswith("probe:")],
+            [TOOLS_ROW, *("probe:CLAUDE:" + family for family in FAMILIES)]
+            + ["probe:CODEX:tools", *("probe:CODEX:" + family for family in FAMILIES)],
+        )
+        # Every other row is the row it was without the flag.
+        others = [
+            (row["check"], row["status"])
+            for row in on_rows
+            if not row["check"].startswith("probe:")
+        ]
+        self.assertEqual(others, [(row["check"], row["status"]) for row in off_rows])
+        zulip = rows["probe:CLAUDE:zulip"]
+        self.assertEqual(
+            (zulip["probe"], zulip["code"], zulip["status"], zulip["state"]),
+            ("dispatch", "not_on_path", "FAIL", "missing"),
+        )
+        self.assertEqual(rows["probe:CODEX:git"]["code"], "no_route")
+        self.assertEqual((code, json.loads(on)["ok"]), (1, False))  # a broken route fails the run
+        self.assertIn(
+            f"{'FAIL':<4}  {'probe:CLAUDE:zulip':<28} dispatch: not_on_path;  simple-chat is not on PATH",
+            text,
+        )
 
     def test_json_keeps_the_original_contract_and_adds_fields(self):
         text, code = self.run_doctor(["--json", "--no-network"])
