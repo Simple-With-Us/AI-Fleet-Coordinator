@@ -26,6 +26,20 @@ public struct ReadingRow: Identifiable, Equatable, Sendable {
     }
 }
 
+/// One non-healthy reading in the Overview queue, with the panel it came
+/// from so the owner can tell where it belongs without opening it.
+public struct AttentionItem: Identifiable, Equatable, Sendable {
+    public let destination: PhoneDestination
+    public let row: ReadingRow
+
+    public init(destination: PhoneDestination, row: ReadingRow) {
+        self.destination = destination
+        self.row = row
+    }
+
+    public var id: String { destination.rawValue + "/" + row.id }
+}
+
 public struct AuditRow: Identifiable, Equatable, Sendable {
     public let id: String
     public var title: String
@@ -155,6 +169,34 @@ public struct CompanionSnapshot: Equatable, Sendable {
         case .bearers: return bearers
         case .actionHistory: return []
         }
+    }
+
+    /// The worst reading in one panel, or nil when the panel has no rows.
+    /// Precise, unlike the place cards: an unavailable-only panel stays
+    /// unavailable here instead of being folded into attention.
+    public func worstState(for destination: PhoneDestination) -> ReadingState? {
+        rows(for: destination).map(\.state).max { $0.severityRank < $1.severityRank }
+    }
+
+    /// Every non-healthy reading across the panels, worst first, for the
+    /// Overview queue.  Within one severity the Mac sidebar's panel order
+    /// and then the panel's own row order decide, so the queue is stable
+    /// between refreshes that change nothing.
+    public var attentionItems: [AttentionItem] {
+        PhoneDestination.allCases
+            .flatMap { destination in
+                rows(for: destination)
+                    .filter { $0.state != .healthy }
+                    .map { AttentionItem(destination: destination, row: $0) }
+            }
+            .enumerated()
+            .sorted { left, right in
+                if left.element.row.state.severityRank != right.element.row.state.severityRank {
+                    return left.element.row.state.severityRank > right.element.row.state.severityRank
+                }
+                return left.offset < right.offset
+            }
+            .map(\.element)
     }
 
     public var allOffers: [ControlOffer] {

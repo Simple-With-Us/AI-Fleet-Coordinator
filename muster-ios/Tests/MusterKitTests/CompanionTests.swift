@@ -115,6 +115,38 @@ final class CompanionTests: XCTestCase {
     }
     #endif
 
+    func testWorstStateStaysPreciseAndAttentionQueueIsStable() {
+        var snapshot = pairedEmpty()
+        snapshot.services = [
+            ReadingRow(id: "svc-ok", title: "Fine", detail: "running", state: .healthy, source: "Mac"),
+            ReadingRow(id: "svc-off", title: "Quiet", detail: "not reported", state: .unavailable, source: "Mac"),
+        ]
+        snapshot.units = [
+            ReadingRow(id: "unit-bad", title: "Broken", detail: "failed", state: .attention, source: "Server"),
+            ReadingRow(id: "unit-off", title: "Muted", detail: "not reported", state: .unavailable, source: "Server"),
+        ]
+        snapshot.seats = [
+            ReadingRow(id: "seat-bad", title: "Stale", detail: "needs a look", state: .attention, source: "Fleet"),
+        ]
+
+        XCTAssertEqual(snapshot.worstState(for: .services), .unavailable)
+        XCTAssertEqual(snapshot.worstState(for: .serverStatus), .attention)
+        XCTAssertNil(snapshot.worstState(for: .overview))
+
+        // Attention before unavailable; within one severity the sidebar's
+        // panel order decides, so Units (serverStatus) precedes Seats.
+        XCTAssertEqual(snapshot.attentionItems.map(\.id), [
+            "serverStatus/unit-bad", "seats/seat-bad", "services/svc-off", "serverStatus/unit-off",
+        ])
+        XCTAssertEqual(snapshot.attentionItems.first?.destination, .serverStatus)
+    }
+
+    func testDisconnectedHasNoAttentionQueueOrWorstState() {
+        let snapshot = CompanionSnapshot.disconnected
+        XCTAssertTrue(snapshot.attentionItems.isEmpty)
+        XCTAssertNil(snapshot.worstState(for: .services))
+    }
+
     private func pairedEmpty() -> CompanionSnapshot {
         var snapshot = CompanionSnapshot.disconnected
         snapshot.connection = .fixture
