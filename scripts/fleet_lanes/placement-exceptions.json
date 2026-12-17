@@ -57,10 +57,10 @@
     },
     {
       "id": "service-botfleet-server-clone",
-      "pattern": "{code}/BotFleet-server",
+      "pattern": "{apps}/runtime/botfleet-server/code",
       "class": "service",
       "creator": "botfleet",
-      "reason": "Pinned service clone: the BotFleet server unit runs from it and deploys choose its commit, so it is meant to sit off the default branch.",
+      "reason": "Pinned service clone: the BotFleet server units (botfleet-server, botfleet-companion-bridge, botfleet-owner-gate) run from it and deploys choose its commit, so it is meant to sit off the default branch. It moved here from {code}/BotFleet-server; the pattern was corrected by AFC-1020 on 2026-12-17 after the doctor reported the clone as misplaced and the old path as gone.",
       "decided_by": "CLAUDE, seeded from the AFC-618 audit; the owner reviews at expiry",
       "decided_on": "2026-11-04",
       "expires": "2027-03-04",

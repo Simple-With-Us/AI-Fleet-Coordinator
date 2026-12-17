@@ -7,7 +7,8 @@
   server runs that file from a systemd timer, and this job runs the same file from the installed Code
   mirror bundle, so both hosts share one algorithm.  The shared loop reads CODE_MIRROR_INTERVAL_SECONDS
   from Infisical prod /code-mirrors before each sweep, through the read-only code-mirrors-settings-read
-  binding on the keychain service infisical-service-token, so the cadence is the shared setting and
+  binding, which the Mac reads from the consumer's own token file (a 0600 file in
+  ~/.config/infisical/tokens/ inside a 0700 directory), so the cadence is the shared setting and
   not a number written here.
 
   Each sweep runs the host's own authorization bootstrap, /Users/jay/apps/code-main-keeper.sh, which

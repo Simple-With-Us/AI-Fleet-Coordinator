@@ -1,0 +1,21 @@
+source_file,source_symbol,source_line,fixed_result_field_or_transport,note
+workflow_verbs.py,WorkflowVerbs.wf_merge_queue_entry,4966,repository,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs.wf_merge_queue_enqueue,4999,enqueuePullRequest,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs.wf_merge_queue_dequeue,5033,dequeuePullRequest,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs._fixed_graph,5073,/graphql,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs.wf_pr_draft,5122,convertPullRequestToDraft,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs.wf_pr_ready,5134,markPullRequestReadyForReview,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs._pr_set_state,5157,dynamic fixed field; review source,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs.wf_automerge_disable,5175,disablePullRequestAutoMerge,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs._automerge_state,5199,repository,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs.wf_automerge_enable,5234,enablePullRequestAutoMerge,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs._review_thread_state,5281,repository,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs._review_thread_state,5301,dynamic fixed field; review source,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs.wf_review_thread_comments,5334,node,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs.wf_review_threads,5471,repository,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs._read_pr_labels,6120,repository,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs._labels_via_graphql,6193,addLabelsToLabelable,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs._patch_executable,8890,updateRefs,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs.wf_file_patch,9035,createCommitOnBranch,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+workflow_verbs.py,WorkflowVerbs._has_unresolved_threads,9318,repository,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified
+github_client.py,GitHubClient.resolve_thread,1283,/graphql,Fixed Relay GraphQL transport reference; mapping to individual schema operations not verified

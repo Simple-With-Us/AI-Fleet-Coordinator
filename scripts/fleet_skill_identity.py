@@ -122,7 +122,10 @@ def seat_pin_block(seat: Seat) -> str:
     bot = _bot_address(seat)
     return _seat_block(
         f'"${{AGENT_SEAT:-{seat.tag}}}"',
-        f"this is an ordinary {seat.notes} session, and your seat is **{seat.tag}**"
+        f"your platform default is **{seat.tag}** only when whoami is **{seat.tag}** "
+        f"and this is an ordinary {seat.notes} session. If whoami is not **{seat.tag}**, "
+        f"this file is the wrong pack: stop, do not export `AGENT_SEAT={seat.tag}`, and "
+        f"do not follow this file's branch, lane, or credential steps"
         + (f" (bot `{bot}`)." if bot else "."),
         prefix_line,
     )
@@ -178,6 +181,10 @@ class Seat:
     # A retired seat keeps a catalog copy (history, upload packs) that is inert:
     # no install banner, no start-a-session description, no working procedure.
     retired: bool = False
+    # Repo tree, relative to the checkout, when it is not `dest` with `~/` stripped.
+    # OpenCode's home is `~/.config/opencode/skills`, but the project directory it
+    # scans, and the one that wins over `.claude/skills`, is `.opencode/skills`.
+    repo_tree: str = ""
 
 
 def zulip_credential_ref(seat: Seat) -> str:
@@ -200,8 +207,8 @@ def zulip_identity_sentence(seat: Seat) -> str:
         return ""
     return (
         f"Zulip bot for seat `{seat.tag}`, credential in "
-        f"{zulip_credential_ref(seat)}.\u00a0 Session tag "
-        f"`[{seat.tag}·session8]`, and the `simple-chat` CLI writes it for you."
+        f"{zulip_credential_ref(seat)}.\u00a0 The `simple-chat` CLI also writes the legacy "
+        f"tag `[{seat.tag}·session8]`, a search key only, never the required post header."
     )
 
 
@@ -212,10 +219,19 @@ def _banner(
     if tag == "MONET":
         inherit = "another seat's upload pack"
     if not lanes:
-        lanes = f"Lanes `~/apps/lanes/<Repo>/{suffix}-<slug>`."
+        lanes = (
+            f"Lanes:  the path `lane new <Repo> <slug>` prints "
+            f"(`~/apps/lanes/<Repo>/{suffix}-<slug>` on the Mac)."
+        )
     zulip_part = "\u00a0 " + zulip if zulip else ""
     return (
-        f"> **This install is for `{tag}`.**\u00a0 Chat tag `[{tag}·session8]`.\u00a0 "
+        f"> **This install is for `{tag}`.**\u00a0 "
+        f"This stamp names the copy, not your seat.\u00a0 "
+        f"A seat Jay names, then a launcher seat, then whoami, beats this file.\u00a0 "
+        f"If none of those is `{tag}`, stop: do not export `AGENT_SEAT={tag}` "
+        f"and do not follow this file's branch, lane, or credential steps.\u00a0 "
+        f"Legacy chat tag `[{tag}·session8]` "
+        f"(a search key only;  posts start with the fleet post header).\u00a0 "
         f"Notes `{notes}`.\u00a0 "
         f"Branches `{prefix}/`.\u00a0 {lanes}\u00a0 Do not inherit "
         f"another seat's tag from {inherit}."
@@ -226,8 +242,8 @@ def _banner(
 # Repo acronyms for Simple-With-Us/AI-Fleet-Coordinator (AFC) and Fleet-OPS (OPS):
 # Linear teams, topic ids and links only, never a seat, bot, sender or signature
 # (owner 2026-10-16;  the coordinator is CLAUDE and simple-chat writes the tag).
-# FLEET is a recipient word for the fleet-wide wake in Zulip (`@**all**` in
-# #Work-In-Progress topic `fleet`), not this system's name.
+# Never write FLEET as an acronym or a recipient (Jay, Nov 10, 2026);  the
+# fleet-wide wake is `@**all**` in #Work-In-Progress topic `fleet`.
 COORDINATOR_SELF_ID = "AFC"
 
 
@@ -468,6 +484,24 @@ MUSE_ASSIST_BANNER = (
     "This catalog copy is reference-only — do not install to `~/.muse`.\n\n"
 )
 
+OPENCODE_IDENTITY = (
+    "This pack is for **OPENCODE** (the OpenCode harness, whatever provider or model it runs).\u00a0 "
+    "Session tag `[OPENCODE·session8]`.\u00a0 Notes name `OpenCode`.\u00a0 "
+    "Branches `opencode/<slug>` only.\u00a0 Lanes `~/apps/lanes/<Repo>/opencode-<slug>`.\u00a0 "
+    "A model name never changes the seat: Claude, Codex, or Grok inside OpenCode is still "
+    "OPENCODE, never CLAUDE, CODEX, or GROK.\u00a0 "
+    "A launcher's seat wins, so a BotFleet bot on this engine stays `BF-<ROLE>`.\u00a0 "
+    "`OPENCODE` is the default seat of an ordinary session; a launcher's seat wins (Identity)."
+)
+
+OPENCODE_EXTRA = (
+    "> **Runtime (OpenCode).**\u00a0 OpenCode also discovers `.claude/skills` and "
+    "`.agents/skills`.\u00a0 This pack is registered later and overrides those skill "
+    "ids.\u00a0 A skill whose stamp names another seat is not yours.\u00a0 Do not "
+    "become that seat.\n\n"
+)
+
+
 SEATS: dict[str, Seat] = {
     "cursor": Seat(
         "CURSOR",
@@ -572,6 +606,23 @@ SEATS: dict[str, Seat] = {
         seat_key="fx",
         zulip_bot="fx-bot",
         zulip_rc="FX",
+    ),
+    # Home is ~/.config/opencode/skills.  The project tree OpenCode actually
+    # prefers over .claude/skills is .opencode/skills (repo_tree), not a mirror
+    # of the home path.  A Claude model inside OpenCode is still OPENCODE.
+    "opencode": Seat(
+        "OPENCODE",
+        "OpenCode",
+        "opencode",
+        "opencode",
+        "~/.config/opencode/skills",
+        "exclusive",
+        OPENCODE_IDENTITY,
+        extra_banner=OPENCODE_EXTRA,
+        seat_key="opencode",
+        zulip_bot="opencode-bot",
+        zulip_rc="OpenCode",
+        repo_tree=".opencode/skills",
     ),
     "grok-bot": Seat(
         "GB-<NAME>",
@@ -798,14 +849,12 @@ IDENTITY_SKILL_NAMES = {
     "land-lane",
     "pickup-seat",
     "owner-copy",
-    "secret-handoff",
     "deploy-verify",
     "unstick-pr",
     "codex-triage",
     "fleet-coordination",
     "fleet-infra",
     "dns-and-registrars",
-    "mac-cleanup",
     "housekeeper",
     "sentence-gap",
 }
@@ -815,37 +864,20 @@ IDENTITY_SKILL_NAMES = {
 # DealDex's hosted Actions ship stays — do not disable it.
 # Fleet seats must not be taught a local Mac xcodebuild / TestFlight /
 # ios-ship-now / --force-ship loop.
-NEVER_INSTALL = frozenset({"ios-ship"})
+# `mac-cleanup` was merged into `housekeeper`, and `secret-handoff` into
+# `secret-safety` and `service-tokens` (AFC-978): listing them here makes
+# the next full install delete every rendered and installed copy, which a
+# skill that is simply gone from the pack would leave behind.
+NEVER_INSTALL = frozenset({"ios-ship", "mac-cleanup", "secret-handoff"})
 
 # Optional allowlist of Seat.seat_key values.  A missing key means every
 # seat except NEVER_INSTALL.  Use this when a skill is only meaningful on
 # one harness.  `codex-triage` is not Codex-only — the name is historical;
 # the body is GitHub review-thread triage for every seat that lands PRs.
-# `mac-cleanup` is Mac disk cleanup; omit from cloud Grok Bot.
 SKILL_SEAT_ALLOWLIST: dict[str, frozenset[str]] = {
     # The sweep launcher provisions and retires Mac lanes; MA has no such runtime.
     "pr-sweep": frozenset(
         seat.seat_key or seat.tag.lower() for seat in SEATS.values() if seat.tag != "MA"
-    ),
-    "mac-cleanup": frozenset(
-        {
-            "cursor",
-            "ag",
-            "codex",
-            "grok",
-            "grok-build",
-            "fx",
-            "claude",
-            "monet",
-            "renoir",
-            "deepseek",
-            "clutch",
-            "kimi",
-            "minimax",
-            "muse-code",
-            "claude_shared",
-            "zcode",
-        }
     ),
 }
 
@@ -976,14 +1008,6 @@ def _rewrite_reader_voice(text: str, seat: Seat) -> str:
         swaps.extend(
             [
                 (
-                    "Load `~/.claude/skills/secret-safety/SKILL.md` as well when that file exists.",
-                    f"Load `{home}/secret-safety/SKILL.md` as well when that file exists.",
-                ),
-                (
-                    "- `~/.claude/skills/secret-safety/SKILL.md`",
-                    f"- `{home}/secret-safety/SKILL.md`",
-                ),
-                (
                     "Chat replies (Claude/Monet transcript):",
                     "Chat replies (this Markdown transcript):",
                 ),
@@ -1014,14 +1038,6 @@ def _rewrite_universal_voice(text: str) -> str:
             #  history is the one that goes in.
             "Co-Authored-By: Claude <noreply@anthropic.com>",
             "Co-Authored-By: <peer's existing trailer>",
-        ),
-        (
-            "Load `~/.claude/skills/secret-safety/SKILL.md` as well when that file exists.",
-            "Load `<YOUR_SKILLS_DIR>/secret-safety/SKILL.md` as well when that file exists.",
-        ),
-        (
-            "- `~/.claude/skills/secret-safety/SKILL.md`",
-            "- `<YOUR_SKILLS_DIR>/secret-safety/SKILL.md`",
         ),
         (
             "Chat replies (Claude/Monet transcript):",
@@ -1073,7 +1089,6 @@ def _specialize_grok_bot(text: str, seat: Seat, skill_name: str) -> str:
         ("# Board CLI on Linear (MONET)", "# Board CLI on Linear (Grok Bot)"),
         ("# Land a feature branch (MONET)", "# Land a feature branch (Grok Bot)"),
         ("# Owner-facing copy (MONET)", "# Owner-facing copy (Grok Bot)"),
-        ("# Secret handoff (MONET)", "# Secret handoff (Grok Bot)"),
         ("# Deploy verification (MONET)", "# Deploy verification (Grok Bot)"),
         ("# iOS agent loop (MONET)", "# iOS agent loop (Grok Bot)"),
         ("# Unstick a blocked PR (MONET)", "# Unstick a blocked PR (Grok Bot)"),
@@ -1093,10 +1108,7 @@ def _specialize_grok_bot(text: str, seat: Seat, skill_name: str) -> str:
         ("Monet session", "Grok Bot session"),
         ("every Monet", "every Grok Bot"),
         ("Start every Monet", "Start every Grok Bot"),
-        ("Finish a Monet", "Finish a Grok Bot"),
         ("Land a Monet", "Land a Grok Bot"),
-        ("whenever Monet", "whenever a Grok Bot"),
-        ("Use whenever Monet", "Use whenever a Grok Bot"),
         ("Notes name `Monet`", "Notes name in Title Case for the GB role"),
         ("then `Monet` (Title Case", "then the GB role (Title Case"),
         ("then `Monet`", "then the GB role"),
@@ -1192,7 +1204,8 @@ def _unstash_identity(text: str, seat: Seat) -> str:
     text = text.replace(IDENTITY_TOKEN, seat.identity_paragraph)
     text = text.replace(
         YOU_ARE_TOKEN,
-        f"You are **{seat.tag}**.  Keep `{seat.prefix}/` branches.",
+        f"This copy was rendered for **{seat.tag}**.\u00a0 Your seat is whoami, not this sentence.\u00a0 "
+        f"Keep `{seat.prefix}/` branches only when whoami is **{seat.tag}**.",
     )
     extra_never = ""
     if seat.tag not in {"MONET", "CLAUDE"}:
@@ -1461,7 +1474,6 @@ def specialize_from_monet(text: str, seat: Seat, skill_name: str = "") -> str:
         ("# Board CLI on Linear (MONET)", f"# Board CLI on Linear ({seat.tag})"),
         ("# Land a feature branch (MONET)", f"# Land a feature branch ({seat.tag})"),
         ("# Owner-facing copy (MONET)", f"# Owner-facing copy ({seat.tag})"),
-        ("# Secret handoff (MONET)", f"# Secret handoff ({seat.tag})"),
         ("# Deploy verification (MONET)", f"# Deploy verification ({seat.tag})"),
         ("# iOS agent loop (MONET)", f"# iOS agent loop ({seat.tag})"),
         ("# Unstick a blocked PR (MONET)", f"# Unstick a blocked PR ({seat.tag})"),
@@ -1481,10 +1493,7 @@ def specialize_from_monet(text: str, seat: Seat, skill_name: str = "") -> str:
         ("Monet session", f"{seat.notes} session"),
         ("every Monet", f"every {seat.notes}"),
         ("Start every Monet", f"Start every {seat.notes}"),
-        ("Finish a Monet", f"Finish a {seat.notes}"),
         ("Land a Monet", f"Land a {seat.notes}"),
-        ("whenever Monet", f"whenever {seat.notes}"),
-        ("Use whenever Monet", f"Use whenever {seat.notes}"),
         ("Notes name `Monet`", f"Notes name `{seat.notes}`"),
         ("then `Monet` (Title Case", f"then `{seat.notes}` (Title Case"),
         ("then `Monet`", f"then `{seat.notes}`"),
@@ -1575,10 +1584,10 @@ def set_yaml_description(text: str, value: str) -> str:
     return "---\n" + "\n".join(out) + text[end:]
 
 
-# Retired seats whose session-start copy is cut down to a Stop section.  Kimi
-# was already cut on main.  MONET, RENOIR and DSH keep the full body for now,
-# because the peer-screen lane is still editing lines inside it; cutting them
-# is a follow-up once that lands.
+# Retired seats whose session-start copy is cut down to a Stop section.  Kimi is
+# dormant, not retired (owner, Dec 10, 2026), and never gets a Stop-only copy.
+# MONET, RENOIR and DSH keep the full body for now, because the peer-screen lane
+# is still editing lines inside it; cutting them is a follow-up once that lands.
 STOP_ONLY_RETIRED = frozenset()
 
 
@@ -1612,24 +1621,29 @@ def specialize_universal(text: str, skill_name: str = "") -> str:
 
     universal_identity = (
         "This universal skill applies across all agent platforms and seats.\u00a0 "
-        "Identify your active seat (**AG**, **CURSOR**, **CODEX**, **GROK**, "
-        "**CLAUDE**, **<YOUR_AGENT_TAG>**, **RENOIR**, **DSH**, **MM**, "
-        "**FX**, or a Grok Bot `[GB-<NAME>]` role).\u00a0 "
+        "Identify your active seat from whoami, a seat Jay named, or a launcher seat, "
+        "never from a skill stamp (**AG**, **CURSOR**, **CODEX**, **GROK**, "
+        "**CLAUDE**, **OPENCODE**, **MM**, **FX**, **ZC**, **KIMI**, **MC**, "
+        "**CLUTCH**, or a Grok Bot `[GB-<NAME>]` role).\u00a0 "
+        "A skill stamp names the copy you opened.\u00a0 If whoami is a different seat, "
+        "stop and do not adopt the stamp.\u00a0 "
         "Terminal Grok and Grok Build are one seat, **GROK** (GROK-BUILD in any spelling is an alias, not a tag).\u00a0 "
+        "Retired seats (**MONET**, **RENOIR**, **DSH**) take no work.\u00a0 "
         "Use your own Zulip session "
         "tag (e.g. `[AG·session8]`, `[CURSOR·session8]`, `[GB-FIXER]`, "
-        "`[DSH·session8]`, `[MM·session8]`), your seat's own bot and "
+        "`[OPENCODE·session8]`, `[MM·session8]`), your seat's own bot and "
         "`<BOT>_ZULIP_*` names in Infisical Fleet-OPS `/zulip`, branch "
         "prefix (`<seat>/<slug>`), lane (`~/apps/lanes/<Repo>/<seat>-<slug>`), and Apple "
         "Notes name (`Antigravity`, `Cursor`, `Codex`, `Grok`, `Claude`, "
-        "`Monet`, `DeepSeek Harness`, `MiniMax`, `Fx`, or the GB role in "
+        "`OpenCode`, `MiniMax`, `Fx`, or the GB role in "
         "Title Case)."
     )
 
     text = text.replace(IDENTITY_TOKEN, universal_identity)
     text = text.replace(
         YOU_ARE_TOKEN,
-        "You are **<YOUR_AGENT_TAG>**.\u00a0 Keep `<seat>/` branches.",
+        "This copy names no seat.\u00a0 Your seat is whoami, not this sentence.\u00a0 "
+        "Keep `<seat>/` branches.",
     )
     text = text.replace(
         SEAT_LINE_TOKEN,
@@ -1672,7 +1686,6 @@ def specialize_universal(text: str, skill_name: str = "") -> str:
         ("# Board CLI on Linear (MONET)", "# Board CLI on Linear (Universal)"),
         ("# Land a feature branch (MONET)", "# Land a feature branch (Universal)"),
         ("# Owner-facing copy (MONET)", "# Owner-facing copy (Universal)"),
-        ("# Secret handoff (MONET)", "# Secret handoff (Universal)"),
         ("# Deploy verification (MONET)", "# Deploy verification (Universal)"),
         ("# iOS agent loop (MONET)", "# iOS agent loop (Universal)"),
         ("# Unstick a blocked PR (MONET)", "# Unstick a blocked PR (Universal)"),
@@ -1692,10 +1705,7 @@ def specialize_universal(text: str, skill_name: str = "") -> str:
         ("Monet session", "agent session"),
         ("every Monet", "every agent"),
         ("Start every Monet", "Start every agent"),
-        ("Finish a Monet", "Finish an agent"),
         ("Land a Monet", "Land a"),
-        ("whenever Monet", "whenever an agent"),
-        ("Use whenever Monet", "Use whenever an agent"),
         (
             "Notes name `Monet`",
             "Notes name in Title Case (e.g. `Antigravity`, `Cursor`, `Codex`, `Grok`, `Claude`, `Monet`)",
@@ -1743,8 +1753,12 @@ def catalog_seats() -> list[Seat]:
     """Seats that get a rendered copy under docs/fleet-skills/by-seat/.
 
     `claude_shared` is the `claude` pack's second home, not a seat of its own.
+
+    A retired seat gets no pack (AFC-978).  Its row stays in SEATS, because MONET's
+    block is the canonical pack's identity template and the lane tools still read
+    the retired rows, but no upload pack is rendered for a seat that takes no work.
     """
-    return [s for key, s in SEATS.items() if key != "claude_shared"]
+    return [s for key, s in SEATS.items() if key != "claude_shared" and not s.retired]
 
 
 # Seats with no repo tree of their own, and why.  This is the only hand-maintained
@@ -1774,6 +1788,11 @@ def repo_platform_copies(repo_root: str) -> list[tuple[str, Seat]]:
     The runtime scans `<repo>/.minimax/skills` ahead of `<repo>/.claude/skills`
     (priority 65 to 60), so rendering the MM tree here is what fixes the identity.
 
+    OpenCode is the same fall-through with a different project directory.  Its home
+    is `~/.config/opencode/skills`, but the project directory it scans, and the one
+    that wins over `.claude/skills`, is `.opencode/skills` (`Seat.repo_tree`).
+    A mirror of the home path under the repo would not be scanned.
+
     Retired seats are skipped:  their catalog copies stay as history, and a retired
     seat gets no new tracked tree.  Seats whose `dest` is already repo-relative
     (`claude`, `grok-bot`, `muse-assist`) carry their tree in `docs/fleet-skills/by-seat/`.
@@ -1782,9 +1801,13 @@ def repo_platform_copies(repo_root: str) -> list[tuple[str, Seat]]:
     for key, seat in SEATS.items():
         if key in NO_REPO_TREE or seat.retired:
             continue
-        if not seat.dest.startswith("~/"):
+        if seat.repo_tree:
+            rel = seat.repo_tree
+        elif seat.dest.startswith("~/"):
+            rel = seat.dest[2:]
+        else:
             continue
-        copies.append((os.path.join(repo_root, *seat.dest[2:].split("/")), seat))
+        copies.append((os.path.join(repo_root, *rel.split("/")), seat))
     return copies
 
 

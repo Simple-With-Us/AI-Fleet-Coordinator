@@ -238,6 +238,33 @@
     {
       "autofixAllowed": false,
       "check": {
+        "detail": "WAKE_HMAC_KEY_MA",
+        "target": "fleet-ops:/wake",
+        "type": "secret_key_match"
+      },
+      "collector": "mac",
+      "description": "The hosted tools sign MA's operator inbox reads with the key at fleet-ops /wake,  and the listener holds its copy of that key in one of two /zulip homes and loads it from neither when both projects hold it.  The three entries must stay one key,  or the inbox reads fail first as 503s and then as signature refusals,  as they did on Dec 10-11,  2026.",
+      "expected": {
+        "description": "The operator listener's read key is held in exactly one of its two secret-store homes,  and its value is byte identical to the signing key the hosted tools use.",
+        "names": [
+          "fleet-ops:/zulip:MA_ROUTINE_KEY",
+          "ai-fleet-coordinator:/zulip:MA_ROUTINE_KEY"
+        ]
+      },
+      "id": "compliance-operator-read-key-match",
+      "implemented": true,
+      "kind": "compliance",
+      "ownerSeat": "MA",
+      "proofLevel": "L0",
+      "scope": [
+        "fleet"
+      ],
+      "source": "Jay directive, 2026-12-12;  the Dec 10-11, 2026 operator listener read-key desync",
+      "ttlSeconds": 900
+    },
+    {
+      "autofixAllowed": false,
+      "check": {
         "detail": "",
         "target": "fleet-cloud-seat-observer",
         "type": "command"
@@ -412,11 +439,9 @@
               "fleet-recall",
               "housekeeper",
               "land-lane",
-              "mac-cleanup",
               "owner-copy",
               "pickup-seat",
               "pr-sweep",
-              "secret-handoff",
               "secret-safety",
               "sentence-gap",
               "service-tokens",
@@ -632,11 +657,9 @@
               "fleet-recall",
               "housekeeper",
               "land-lane",
-              "mac-cleanup",
               "owner-copy",
               "pickup-seat",
               "pr-sweep",
-              "secret-handoff",
               "secret-safety",
               "sentence-gap",
               "service-tokens",
@@ -774,7 +797,7 @@
           "expected": {
             "description": "The fleet-lane-map block in ~/.clutch/dsh/AGENTS.md matches the installer template",
             "present": true,
-            "sha256": "b7985387ac842d0160909178dac91c3edc519538d8d414c3643c510f00f3501c"
+            "sha256": "550f1487be2a8396d44eb09174135fb17e636fc57d3af8a5a7fc1da3ead1e468"
           },
           "id": "clutch-instructions-lane-map",
           "kind": "instructions",
@@ -872,11 +895,9 @@
               "fleet-recall",
               "housekeeper",
               "land-lane",
-              "mac-cleanup",
               "owner-copy",
               "pickup-seat",
               "pr-sweep",
-              "secret-handoff",
               "secret-safety",
               "sentence-gap",
               "service-tokens",
@@ -1092,11 +1113,9 @@
               "fleet-recall",
               "housekeeper",
               "land-lane",
-              "mac-cleanup",
               "owner-copy",
               "pickup-seat",
               "pr-sweep",
-              "secret-handoff",
               "secret-safety",
               "sentence-gap",
               "service-tokens",
@@ -1347,11 +1366,9 @@
               "fleet-recall",
               "housekeeper",
               "land-lane",
-              "mac-cleanup",
               "owner-copy",
               "pickup-seat",
               "pr-sweep",
-              "secret-handoff",
               "secret-safety",
               "sentence-gap",
               "service-tokens",
@@ -1582,11 +1599,9 @@
               "fleet-recall",
               "housekeeper",
               "land-lane",
-              "mac-cleanup",
               "owner-copy",
               "pickup-seat",
               "pr-sweep",
-              "secret-handoff",
               "secret-safety",
               "sentence-gap",
               "service-tokens",
@@ -1834,11 +1849,9 @@
               "fleet-recall",
               "housekeeper",
               "land-lane",
-              "mac-cleanup",
               "owner-copy",
               "pickup-seat",
               "pr-sweep",
-              "secret-handoff",
               "secret-safety",
               "sentence-gap",
               "service-tokens",
@@ -2013,7 +2026,7 @@
           "expected": {
             "description": "The fleet-lane-map block in ~/.kimi-code/AGENTS.md matches the installer template",
             "present": true,
-            "sha256": "150da13fd68bde47131a6e9928260734ae8d18cfcc2ea84c8da9216b5c08ecd1"
+            "sha256": "cd312a8145dcb9ef65b04eb23a965ed2262c304bace5ea80aadbae0abb2a727f"
           },
           "id": "kimi-instructions-lane-map",
           "kind": "instructions",
@@ -2138,11 +2151,9 @@
               "fleet-recall",
               "housekeeper",
               "land-lane",
-              "mac-cleanup",
               "owner-copy",
               "pickup-seat",
               "pr-sweep",
-              "secret-handoff",
               "secret-safety",
               "sentence-gap",
               "service-tokens",
@@ -2456,11 +2467,9 @@
               "fleet-recall",
               "housekeeper",
               "land-lane",
-              "mac-cleanup",
               "owner-copy",
               "pickup-seat",
               "pr-sweep",
-              "secret-handoff",
               "secret-safety",
               "sentence-gap",
               "service-tokens",
@@ -2677,11 +2686,9 @@
               "fleet-recall",
               "housekeeper",
               "land-lane",
-              "mac-cleanup",
               "owner-copy",
               "pickup-seat",
               "pr-sweep",
-              "secret-handoff",
               "secret-safety",
               "sentence-gap",
               "service-tokens",
@@ -2799,13 +2806,6 @@
           "reason": "OpenCode has no hooks key in its config:  its guard will be a local plugin, because the plugin API has tool.execute.before and permission.ask hooks.  The plugin is not installed yet, so the hooks rule asserts that no config hook is registered and L1 arrives with it."
         },
         {
-          "kind": "skills",
-          "platforms": [
-            "opencode"
-          ],
-          "reason": "OpenCode loads the fleet skills from the project tree (skills/), not from a user-level skills home, so this Mac holds no skills directory to check."
-        },
-        {
           "kind": "subagents",
           "platforms": [
             "opencode"
@@ -2829,7 +2829,7 @@
           "expected": {
             "description": "The fleet-lane-map block in ~/.config/opencode/AGENTS.md matches the installer template",
             "present": true,
-            "sha256": "85b93431b864189c2df6c4675661f77b4f5048024327f9483d2597f9129549a1"
+            "sha256": "c9741d897fe3b0d27913529c4539d3acb6bc3234916ce4c814bc99adcf9c71d7"
           },
           "id": "opencode-instructions-lane-map",
           "kind": "instructions",
@@ -2893,6 +2893,55 @@
         {
           "autofixAllowed": false,
           "check": {
+            "detail": "",
+            "target": "~/.config/opencode/skills",
+            "type": "skills_installed"
+          },
+          "collector": "mac",
+          "description": "The comparison is a subset:  a seat may hold skills of its own, and only a missing fleet skill is drift.",
+          "expected": {
+            "description": "The fleet skill pack is installed in ~/.config/opencode/skills",
+            "names": [
+              "apple-notes",
+              "board-ops",
+              "closeout",
+              "codex-triage",
+              "deploy-verify",
+              "dns-and-registrars",
+              "drive-grok-tui",
+              "fleet-coordination",
+              "fleet-id-links",
+              "fleet-infra",
+              "fleet-mode",
+              "fleet-recall",
+              "housekeeper",
+              "land-lane",
+              "owner-copy",
+              "pickup-seat",
+              "pr-sweep",
+              "secret-safety",
+              "sentence-gap",
+              "service-tokens",
+              "session-start",
+              "simple-tools-guide",
+              "token-thrift",
+              "unstick-pr"
+            ],
+            "present": true
+          },
+          "id": "opencode-skills-fleet",
+          "kind": "skills",
+          "ownerSeat": "OPENCODE",
+          "platforms": [
+            "opencode"
+          ],
+          "proofLevel": "L0",
+          "source": "",
+          "ttlSeconds": 900
+        },
+        {
+          "autofixAllowed": false,
+          "check": {
             "detail": "the OPENCODE Zulip credential",
             "target": "/zulip",
             "type": "credential_key_present"
@@ -2941,6 +2990,10 @@
           "source": "",
           "ttlSeconds": 900
         }
+      ],
+      "runsOn": [
+        "mac",
+        "server"
       ]
     },
     "WISE": {
@@ -3005,7 +3058,7 @@
           "expected": {
             "description": "The fleet-lane-map block in ~/.zcode/AGENTS.md matches the installer template",
             "present": true,
-            "sha256": "86bb2b7e382893af59607443d75334b167dd1dd250f4f09df302eb33d09e8a73"
+            "sha256": "b88109fcb6be8a2c8aba2dfa5ecef05b786895470a44fd813e5bc5ac599b1218"
           },
           "id": "zc-instructions-lane-map",
           "kind": "instructions",
@@ -3130,11 +3183,9 @@
               "fleet-recall",
               "housekeeper",
               "land-lane",
-              "mac-cleanup",
               "owner-copy",
               "pickup-seat",
               "pr-sweep",
-              "secret-handoff",
               "secret-safety",
               "sentence-gap",
               "service-tokens",

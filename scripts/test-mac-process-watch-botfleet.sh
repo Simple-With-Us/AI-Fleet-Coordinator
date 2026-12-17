@@ -22,7 +22,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 BF="app.botfleet.server"
 LEGACY="com.jay.botfleet-server"
-TOKEN="lock-token-must-not-be-logged"
+MARKER="lock-token-must-not-be-logged"
 failures=0
 
 fail() {
@@ -77,6 +77,12 @@ case "${1:-}" in
   kickstart)
     echo "kickstart ${2##*/}" >>"$calls"
     ;;
+  list)
+    # The watch asks launchd which pids it owns.  No job here owns a pid
+    # the orphan-tree rule could ever select.
+    printf 'PID\tStatus\tLabel\n'
+    printf -- '-\t0\tcom.apple.fake\n'
+    ;;
   *)
     echo "UNEXPECTED launchctl $*" >>"$calls"
     exit 99
@@ -102,7 +108,7 @@ XML
 write_lock() {
   # write_lock <pid> <mode> <started-seconds-ago>
   mkdir -p "$lock"
-  python3 - "$lock/owner.json" "$1" "$2" "$3" "$TOKEN" <<'PY'
+  python3 - "$lock/owner.json" "$1" "$2" "$3" "$MARKER" <<'PY'
 import json, sys, time
 path, pid, mode, ago, token = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4]), sys.argv[5]
 json.dump({"version": 1, "pid": pid, "token": token, "mode": mode,
@@ -127,6 +133,7 @@ run_watch() {
   env -i HOME="$home" PATH="${stubs}:/usr/bin:/bin:/usr/sbin:/sbin" \
     STUB_DIR="$STUB_DIR" \
     MAC_PROCESS_WATCH_BOTFLEET_HEALTH_URL="http://127.0.0.1:9/health" \
+    MAC_PROCESS_WATCH_ORPHAN_LANE_ROOTS="/nonexistent/fleet-lane-test-guard" \
     "$@" bash "$WATCH" >/dev/null 2>&1
   watch_log="$(cat "${home}/Library/Logs/mac-process-watch.log" 2>/dev/null || true)"
   calls="$(cat "${STUB_DIR}/calls")"
@@ -156,7 +163,7 @@ new_case live-lock
 write_lock "$$" apply 60
 run_watch
 expect_log "SKIP  launchd:${BF}  update-in-progress pid=$$ phase=apply"
-reject_log "$TOKEN"
+reject_log "$MARKER"
 reject_log "DOWN  launchd:${BF}"
 no_bf_bootstrap
 no_unexpected

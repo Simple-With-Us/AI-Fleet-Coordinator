@@ -80,6 +80,28 @@ class MentionOnlySeat(unittest.TestCase):
             self.assertEqual(svc.store.pending(), [])
             self.assertEqual(svc.router.submitted, [])
 
+    def test_with_the_zulip_fallback_off_a_mention_only_seat_still_posts_and_retries(self):
+        """AFC-976:  RA_ZULIP_FALLBACK off removes the Zulip fallback, not the post of a seat
+        that has no chat to wake."""
+        poster = mock.Mock(side_effect=messages.MessageDestinationUnresolved())
+        with tempfile.TemporaryDirectory() as directory:
+            svc = self.seeded(
+                directory,
+                poster,
+                fixtures.FakeRead(reviews=[fixtures.kody_review(50), fixtures.kody_review(51)]),
+            )
+            svc.zulip_fallback = False
+            svc.cycle()
+            self.assertEqual(len(svc.store.pending()), 1)
+            tried = poster.call_count  # the same as with the switch on
+            poster.side_effect = None
+            poster.return_value = 906
+            svc.cycle()
+            self.assertEqual(poster.call_count, tried + 1)
+            self.assertEqual(svc.store.pending(), [])
+            self.assertEqual(svc.store.held(), [])
+            self.assertEqual(svc.router.submitted, [])
+
     def test_unconfigured_poster_holds_visibly(self):
         with tempfile.TemporaryDirectory() as directory:
             svc = self.seeded(

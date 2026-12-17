@@ -1,10 +1,10 @@
 """Scoped token-store boundaries used by the shared reader, without live auth."""
 
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from scripts import fleet_infisical as fi
@@ -124,14 +124,41 @@ class FileStoreTests(unittest.TestCase):
 
 
 class KeychainStoreTests(unittest.TestCase):
+    """On macOS the file store comes first, and the keychain only reports.
+
+    The keychain is an interactive store:  a launchd job cannot read it, so a
+    recurring consumer must never depend on it.  A keychain refusal is a status
+    the caller reports, never an exception that kills a run.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="scoped-store-")
+        self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name)
+        self.folder = self.home / ".config" / "infisical" / "tokens"
+        self.folder.mkdir(parents=True, mode=0o700)
+        for private in (self.home / ".config", self.home / ".config" / "infisical", self.folder):
+            private.chmod(0o700)
+        self.path = self.folder / "consumer-ro.token"
+
     def read(self, result):
         with mock.patch.object(fi, "_is_macos", return_value=True):
             with mock.patch.object(fi.subprocess, "run", return_value=result) as child:
-                value = fi.token_from_store("consumer-ro", {fi.ENV_TOKEN: synthetic_token()})
-        self.assertEqual(child.call_args.args[0], [
-            fi.SECURITY_BIN, "find-generic-password", "-s", fi.SCOPED_KEYCHAIN_SERVICE,
-            "-a", "consumer-ro", "-w",
-        ])
+                value = fi.token_from_store(
+                    "consumer-ro", {fi.ENV_TOKEN: synthetic_token()}, self.home
+                )
+        self.assertEqual(
+            child.call_args.args[0],
+            [
+                fi.SECURITY_BIN,
+                "find-generic-password",
+                "-s",
+                fi.SCOPED_KEYCHAIN_SERVICE,
+                "-a",
+                "consumer-ro",
+                "-w",
+            ],
+        )
         return value
 
     def test_existing_item_is_authority_over_ambient_token(self):
@@ -142,12 +169,43 @@ class KeychainStoreTests(unittest.TestCase):
         result = mock.Mock(returncode=36, stdout="", stderr="interaction is not allowed")
         self.assertEqual(self.read(result), ("", "keychain-locked"))
 
-    def test_hung_keychain_has_distinct_timeout_code(self):
-        with mock.patch.object(fi, "_is_macos", return_value=True):
-            with mock.patch.object(fi.subprocess, "run", side_effect=subprocess.TimeoutExpired("security", 30)):
-                with self.assertRaises(fi.SecretsError) as raised:
-                    fi.token_from_store("consumer-ro", {fi.ENV_TOKEN: synthetic_token()})
-        self.assertEqual(raised.exception.code, 124)
+    def test_hung_keychain_reports_a_status_and_never_raises(self):
+        with (
+            mock.patch.object(fi, "_is_macos", return_value=True),
+            mock.patch.object(
+                fi.subprocess,
+                "run",
+                side_effect=subprocess.TimeoutExpired("security", fi.KEYCHAIN_READ_TIMEOUT),
+            ),
+        ):
+            value = fi.token_from_store("consumer-ro", {fi.ENV_TOKEN: synthetic_token()}, self.home)
+        self.assertEqual(value, ("", "keychain-timeout"))
+
+    def test_file_store_is_read_before_the_keychain(self):
+        self.path.write_text(synthetic_token() + "\n", encoding="utf-8")
+        self.path.chmod(0o600)
+        with (
+            mock.patch.object(fi, "_is_macos", return_value=True),
+            mock.patch.object(
+                fi.subprocess, "run", side_effect=AssertionError("no keychain read")
+            ) as child,
+        ):
+            value = fi.token_from_store("consumer-ro", {fi.ENV_TOKEN: synthetic_token()}, self.home)
+        self.assertEqual(value, (synthetic_token(), "ok"))
+        child.assert_not_called()
+
+    def test_a_store_that_is_not_private_is_refused_without_the_keychain(self):
+        self.path.write_text(synthetic_token(), encoding="utf-8")
+        self.path.chmod(0o644)
+        with (
+            mock.patch.object(fi, "_is_macos", return_value=True),
+            mock.patch.object(
+                fi.subprocess, "run", side_effect=AssertionError("no keychain read")
+            ) as child,
+        ):
+            value = fi.token_from_store("consumer-ro", {fi.ENV_TOKEN: synthetic_token()}, self.home)
+        self.assertEqual(value, ("", "token-unreadable"))
+        child.assert_not_called()
 
 
 if __name__ == "__main__":

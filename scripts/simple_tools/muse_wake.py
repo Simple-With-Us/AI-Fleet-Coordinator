@@ -177,6 +177,10 @@ def data_root(env: Mapping[str, str], session_id: str = "") -> str:
 
 
 def wake_text(wake: WR.Wake) -> str:
+    # A review alert with no Zulip message (AFC-976):  the router's own text, no Zulip pointer.
+    direct = WR.direct_text(wake)
+    if direct:
+        return PREFIX + direct
     return WAKE_TEXT.format(
         wake_id=wake.wake_id,
         message_id=wake.message_id,
@@ -207,6 +211,9 @@ def _wake_from(data: Mapping[str, Any]) -> WR.Wake:
         reason=_short(data.get("reason")),
         # It goes into the prompt outside the data fence, so only the router's own sentences.
         link_note=note if WR.link_note_ok(note := data.get("link_note")) else "",
+        # A review alert with no Zulip message (AFC-976):  kept only when the wire says the
+        # review service's own scope sent it, and validated again on this side.
+        **WR.wire_alert_fields(data),
     )
 
 
@@ -328,6 +335,14 @@ def _config(settings: object = None) -> dict[str, Any]:
 NEVER_RAN = frozenset(
     {"bad-session-id", "no-such-session", "subagent-session", "session-cwd-gone", "unknown-host"}
 )
+#: AFC-977:  the refusals above that say the picked chat can never take a wake (a sub-agent's
+#: session, or one that lost its workspace), so the router picks another chat at once for an
+#: unaddressed wake (wake_service, TARGET_INELIGIBLE).  `no-such-session` is left out:  a chat
+#: that just started may have no session folder yet, the way MiniMax's `session-not-found` reads.
+TARGET_INELIGIBLE = frozenset({"session-cwd-gone", "subagent-session"})
+#: AFC-977:  this platform's own codes about the host or its install, never about the chat
+#: (wake_service, HOST_CODES).
+HOST_CODES = frozenset({"muse-not-found"})
 
 
 def _holder(session_dir: str | None) -> bool | None:

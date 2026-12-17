@@ -295,7 +295,7 @@ export class GrRelayClient {
       // owner/name and a numeric id), never the relay's prose.
       const moved=classified?.reason==="repository_moved"?movedRepository(body):{};
       const diagnostics=write?allowlistedGithubDiagnostics(body.github_diagnostics):null;
-      return {status:response.status,body:{error:"workflow_request_refused", ...(classified ? classified : {}), ...moved, ...(diagnostics ? {github_diagnostics:diagnostics} : {}), ...(parsed.retryable===true ? {retryable:true} : {})}};
+      return {status:response.status,body:{error:"workflow_request_refused", ...(classified ? classified : {}), ...moved, ...(diagnostics ? {github_diagnostics:diagnostics} : {}), ...(githubCode ? {github_code:githubCode} : {}), ...(parsed.retryable===true ? {retryable:true} : {})}};
     } catch {return unavailable();}
   }
 

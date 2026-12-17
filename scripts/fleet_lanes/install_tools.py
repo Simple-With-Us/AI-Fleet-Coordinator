@@ -690,25 +690,45 @@ def _env_path(raw: str, home: str) -> str:
     return os.path.join(home, raw)
 
 
+def _real_path(path: str) -> str:
+    """The path a directory really lives at, when it can be read.
+
+    `os.path.realpath` resolves a symlink to its target and leaves a real
+    directory alone.  A path that cannot be resolved is returned unchanged, so a
+    missing or unreadable directory never turns into an empty string.
+    """
+    try:
+        return os.path.realpath(path)
+    except OSError:
+        return path
+
+
 def _host_apps_root(home: str, env: dict[str, str]) -> str:
-    """The apps folder this host keeps.
+    """The apps folder this host keeps, resolved through its real path.
 
     A configured root wins; then the copy under the home when it is there; then the
     volume the host names, which holds the real tree on a server host.  This is where the tools are
     WRITTEN, so a configured root wins even before the directory is there;  the roots they READ are
     resolved by _resolved_root, which counts a candidate only when the directory is.
+
+    The chosen root is resolved through its real path, because the sanctioned server layout
+    keeps the home's `apps` as a symlink into the volume.  Without that step the writer here
+    spells the root as the path under the home while the mover, which names the volume,
+    spells it as the path on the volume, and a writer and a checker then disagree about one
+    directory and no apply can settle the row.  On a host whose `apps` is a real directory,
+    `realpath` is a no-op and nothing changes.  See AFC-985.
     """
     configured = (env.get("FLEET_APPS_ROOT") or "").strip()
     if configured:
-        return _apps_root(home, env)
+        return _real_path(_apps_root(home, env))
     local = os.path.join(home, "apps")
     if os.path.isdir(local):
-        return local
+        return _real_path(local)
     volume = server_volume(env)
     if volume is not None:
         canonical = os.path.join(volume, "apps")
         if os.path.isdir(canonical):
-            return canonical
+            return _real_path(canonical)
     return local
 
 
@@ -751,20 +771,28 @@ def _resolved_root(home: str, name: str, env: dict[str, str]) -> str:
     FLEET_SERVER_VOLUME, and a candidate counts only when the directory is there.  That is the rule
     scripts/fleet_lanes/server_working_dirs.py uses, so a stale setting cannot point the guard at a path that
     is not on this host.
+
+    The apps root is resolved through its real path, so this reader and the writer in
+    `_host_apps_root` cannot spell one directory two ways.  The sanctioned server layout keeps the
+    home's `apps` as a symlink into the volume, and a checker that read the home spelling while the
+    mover wrote the volume spelling is exactly the drift no apply could settle.  The code root is
+    left alone:  `scripts/fleet_lanes/server_working_dirs.py` reads it without a resolution, and
+    the two have to keep agreeing.  See AFC-985.
     """
+    resolve = _real_path if name == "apps" else (lambda path: path)
     configured = (env.get(ROOT_ENV_VARS[name]) or "").strip()
     if configured:
         candidate = _env_path(configured, home)
         if os.path.isdir(candidate):
-            return candidate
+            return resolve(candidate)
     local = os.path.join(home, name)
     if os.path.isdir(local):
-        return local
+        return resolve(local)
     volume = server_volume(env)
     if volume is not None:
         canonical = os.path.join(volume, name)
         if os.path.isdir(canonical):
-            return canonical
+            return resolve(canonical)
     return local
 
 
@@ -3581,6 +3609,7 @@ PLATFORMS: dict[str, Platform] = {
             ".minimax",
             MINIMAX_PLUGIN_REL + "/" + MINIMAX_HOOKS_FILE,
             supported=False,
+            seat="MM",
             kind="bundle",
             in_all=True,
             notes=(
@@ -3592,17 +3621,23 @@ PLATFORMS: dict[str, Platform] = {
                 "The hook is MM-owned minimax-guard-hook (shared shell policy plus file guards), by absolute path into "
                 "the stable dir.  Deny is the Claude shape; MiniMax honours it, and a timeout, a crash or invalid output "
                 "FAILS OPEN.  `verify` probes policy; native dispatch remains a separate proof step.  MiniMax gives a hook only "
-                "a small allowlist of environment variables, so no seat or switch reaches it and none is passed.",
+                "a small allowlist of environment variables and no seat variable is among them, so the seat travels in the "
+                "hook command itself, the way it does for Z Code: MiniMax runs a plugin hook command through /bin/sh, "
+                "which reads the prefix.  A session that declares its own seat keeps it; only a session that declares "
+                "none of them takes MM, the platform's own seat.",
                 "It is part of `all` (the owner runs MiniMax Code), and a missing ~/.minimax makes it a skip.  An existing "
                 "directory that holds anything but our two files, or is a symlink, is refused and left alone.",
-                "No SessionStart seat hook is wired.  MiniMax omits seat variables from hook subprocesses; the adapter never "
-                "assigns MM or overwrites a launcher seat.  Other-seat lane protection requires trusted identity.",
+                "The plugin hook command runs through a shell: a headless MiniMax session ran the prefixed command "
+                "and the guard saw AGENT_SEAT=MM, so that shell expands the prefix.  The shipped MiniMax Code "
+                "hooks reference says commands run through /bin/sh on macOS and Linux, and the local plugin hook "
+                "reference expands ${PLUGIN_ROOT} in a command.",
+                "No SessionStart seat hook is wired.  MiniMax omits seat variables from hook subprocesses, so the command "
+                "prefix carries the platform seat and never overrides a session's own seat.  Another seat's lane is still "
+                "refused, and so is the human integration tree.",
             ),
             unverified=(
                 "That MiniMax Code fires the hook for its shell tool (verify runs the exact command, not MiniMax): the "
                 "live proof is a new MiniMax session asked to run `ps`, which must be refused.",
-                "Whether MiniMax runs the command through a shell (the path is written unquoted when it has no special "
-                "characters, as it does for the other platforms).",
                 "Whether an already-running MiniMax session picks up a newly written plugin: start a new session.",
             ),
         ),
@@ -7596,8 +7631,16 @@ def render_minimax_manifest() -> str:
 
 
 def minimax_hook_command(paths: Paths) -> str:
-    """MM-owned adapter, compatible deny shape, absolute stable path."""
-    return shlex.quote(os.path.join(paths.stable, MINIMAX_HOOK_NAME))
+    """MM-owned adapter, compatible deny shape, absolute stable path, and the seat in the command.
+
+    MiniMax gives a hook subprocess a small allowlist of environment variables and no seat variable is
+    among them, so the seat travels in the command itself, the way it does for Z Code: MiniMax runs a
+    plugin hook command through /bin/sh, and that shell reads the prefix.  The prefix never overrides a
+    session's own seat: a launcher's assignment, then an ambient AGENT_SEAT, then the chat tag, and only
+    a session that declares none of them takes the platform's own seat.
+    """
+    command = shlex.quote(os.path.join(paths.stable, MINIMAX_HOOK_NAME))
+    return f"{seat_prefix(PLATFORMS['minimax'].seat)} {command}"
 
 
 def _login_users() -> list[pwd.struct_passwd]:
@@ -7658,6 +7701,61 @@ def _runnable_by(path: str, uid: int, gids: set[int]) -> str | None:
     if not _mode_allows(st, uid, gids, 4):
         return f"{real} is not readable by uid {uid}"
     return None
+
+
+# The `env` options that take an operand, so the operand is not read as the
+# executable:  `env -u NAME /hooks/hook` runs the hook, and NAME is not it.
+_ENV_OPTIONS_WITH_OPERAND = ("-u", "--unset", "-C", "--chdir")
+
+
+def _past_env_prefix(rest: list[str]) -> list[str]:
+    """The tokens after an `env` prefix, so the executable behind it can be read.
+
+    An assignment (`NAME=VALUE`) is dropped, an option is dropped, and an option
+    that takes an operand is dropped with its operand.  The grammar is in
+    `fleet_lanes.install_tools` (`hook_command_executable`);  the two packages ship
+    as separate copies, so it is repeated here rather than imported, the way
+    `checks_instructions` repeats the marker grammar.
+    """
+    while rest:
+        head = rest[0]
+        if head == "--":
+            return rest[1:]
+        if "=" in head and not head.startswith("-"):
+            rest = rest[1:]
+            continue
+        if head in ("-S", "--split-string"):
+            if len(rest) < 2:
+                return []
+            try:
+                rest = shlex.split(rest[1]) + rest[2:]
+            except ValueError:
+                return []
+            continue
+        if head in _ENV_OPTIONS_WITH_OPERAND:
+            rest = rest[2:]
+            continue
+        if head.startswith("-"):
+            rest = rest[1:]
+            continue
+        break
+    return rest
+
+
+def hook_command_executable(command: str) -> str:
+    """The executable a hook command runs, past an `env NAME=VALUE` prefix.
+
+    A platform whose runtime cannot hand the seat to the hook process writes the seat into the
+    command itself (install_tools.seat_prefix), so the first word of such a command is `env` and
+    not the hook.  Returns an empty string when the command names no executable.
+    """
+    try:
+        argv = shlex.split(command)
+    except ValueError:
+        return ""
+    if argv and os.path.basename(argv[0]) == "env":
+        argv = _past_env_prefix(argv[1:])
+    return argv[0] if argv else ""
 
 
 def hook_home_problem(executable: str, home: str) -> str | None:
@@ -8256,19 +8354,18 @@ def verify_minimax(
         )
         return out
     out.append(Check(t, "hook command", "PASS", cmd))
-    try:
-        argv = shlex.split(cmd)
-    except ValueError:
-        argv = []
+    executable = hook_command_executable(cmd)
     home_problem = (
-        hook_home_problem(argv[0], paths.home) if argv else f"{cmd!r} is not a parseable command"
+        hook_home_problem(executable, paths.home)
+        if executable
+        else f"{cmd!r} is not a parseable command"
     )
     out.append(
         Check(
             t,
             "hook runnable by home owner",
             "FAIL" if home_problem else "PASS",
-            home_problem or f"the owner of {paths.home} can run {argv[0]}",
+            home_problem or f"the owner of {paths.home} can run {executable}",
         )
     )
     out.extend(
@@ -9793,6 +9890,11 @@ def _build_parser() -> argparse.ArgumentParser:
         nargs="*",
         help="tools, a platform, or all (default: all, plus muse, clutch and kimi listed)",
     )
+    sp.add_argument(
+        "--fail-if-not-current",
+        action="store_true",
+        help="exit 1 when the tools package is not current (a probe for mac-deploy; plan stays read-only)",
+    )
     sp = sub.add_parser(
         "apply", help="install tools and/or wire the hook into platforms, then verify"
     )
@@ -10180,6 +10282,10 @@ def _cmd_plan(args: argparse.Namespace, emit: Callable[[str], None]) -> int:
                     emit(f"     | {ln}")
             for prob in tp.problems:
                 emit(f"   REFUSE: {prob}")
+                rc = EXIT_FAIL
+            if args.fail_if_not_current and (
+                tp.state != "current" or tp.lane_shim_state not in ("same", "skipped", "foreign")
+            ):
                 rc = EXIT_FAIL
             continue
         plat = PLATFORMS[tgt]

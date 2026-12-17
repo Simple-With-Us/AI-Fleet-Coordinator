@@ -1,20 +1,20 @@
 """Bind only the existing read-only Code mirror settings credential during a fetch."""
 import os
 import stat
-import subprocess
 import sys
 from contextlib import contextmanager
 from pathlib import Path
 
 NAME = "code-mirrors-settings-read"
 ENV = "FLEET_KNOBS_INFISICAL_TOKEN"
+TOKEN_STORE_DIR = ".config/infisical"
 
 
 class SettingsCredentialUnavailable(ValueError):
     """The settings credential could not be bound.
 
-    `reason` is a closed token such as `keychain-timeout` or `keychain-exit-44` (AFC-957), so the loop can say why a
-    read fell back.  It never holds the material, the keychain's output or a path.
+    `reason` is a closed token such as `credential-file-not-private` or `credential-file-unavailable` (AFC-957), so the loop can say why a
+    read fell back.  It never holds the material, the store's output or a path.
     """
 
     def __init__(self, reason="credential-unavailable"):
@@ -64,23 +64,11 @@ def _credential_mode_allowed(directory, info):
 
 def _load_token():
     if sys.platform == "darwin":
-        try:
-            result = subprocess.run(
-                ["/usr/bin/security", "find-generic-password", "-s", "infisical-service-token", "-a", NAME, "-w"],
-                capture_output=True, text=True, timeout=15, check=False,
-            )
-        except subprocess.TimeoutExpired:
-            # The partial output the exception carries is dropped with it.
-            raise SettingsCredentialUnavailable("keychain-timeout") from None
-        except OSError:
-            raise SettingsCredentialUnavailable("keychain-unavailable") from None
-        if result.returncode:
-            code = int(result.returncode)
-            raise SettingsCredentialUnavailable(f"keychain-exit-{code}" if code > 0 else f"keychain-signal-{-code}")
-        try:
-            return _Credential(result.stdout.strip())
-        except ValueError:
-            raise SettingsCredentialUnavailable("keychain-value-malformed") from None
+        # The Mac's approved store for this consumer is its own 0600 token file in
+        # the consumer's token directory (parent 0700).  The login keychain is an
+        # interactive store:  a launchd job cannot read it, so this consumer never
+        # depends on it and never asks the owner to unlock anything.
+        return _load_token_from_store()
     elif sys.platform.startswith("linux"):
         raw_directory = os.environ.get("CREDENTIALS_DIRECTORY", "")
         directory = Path(raw_directory)
@@ -97,6 +85,68 @@ def _load_token():
                 raise SettingsCredentialUnavailable("credential-malformed") from None
     else:
         raise SettingsCredentialUnavailable("platform-unsupported")
+
+
+def _load_token_from_store():
+    """This consumer's own token file:  a 0600 file inside a 0700 directory.
+
+    The file store is the only store this consumer uses on the Mac, so a
+    headless sweep never reaches for an interactive store.  The custody checks
+    are the same ones the shared reader applies:  the directory and the file
+    belong to the consumer's own account, and nothing else may read them.
+    """
+    directory = Path.home() / TOKEN_STORE_DIR / "tokens"
+    for parent in (directory.parent, directory.parent.parent):
+        try:
+            info = parent.lstat()
+        except OSError:
+            raise SettingsCredentialUnavailable("credential-directory-unavailable") from None
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.geteuid()
+            or info.st_mode & 0o022
+        ):
+            raise SettingsCredentialUnavailable("credential-directory-not-private")
+    try:
+        directory_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        raise SettingsCredentialUnavailable("credential-directory-unavailable") from None
+    try:
+        info = os.fstat(directory_fd)
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) != 0o700
+        ):
+            raise SettingsCredentialUnavailable("credential-directory-not-private")
+        try:
+            token_fd = os.open(
+                NAME + ".token",
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                dir_fd=directory_fd,
+            )
+        except OSError:
+            raise SettingsCredentialUnavailable("credential-file-unavailable") from None
+        try:
+            info = os.fstat(token_fd)
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_uid != os.geteuid()
+                or stat.S_IMODE(info.st_mode) != 0o600
+                or not 1 <= info.st_size <= 8192
+            ):
+                raise SettingsCredentialUnavailable("credential-file-not-private")
+            raw = os.read(token_fd, 8193)
+        finally:
+            os.close(token_fd)
+    except OSError:
+        raise SettingsCredentialUnavailable("credential-file-unavailable") from None
+    finally:
+        os.close(directory_fd)
+    try:
+        return _Credential(raw.decode("utf-8").strip())
+    except (ValueError, UnicodeError):
+        raise SettingsCredentialUnavailable("credential-malformed") from None
 
 
 @contextmanager

@@ -4,7 +4,7 @@
 const arg = (type, schema, required = false) => ({ type, required, schema });
 // A wrapper-local argument:  the server reads it and never sends it upstream,
 // so it never becomes a GraphQL variable and never reaches Linear.
-const localArg = (description, schema) => ({ type: 'Int', required: false, description, local: true, schema });
+const localArg = (description, schema, gqlType = 'Int') => ({ type: gqlType, required: false, description, local: true, schema });
 const text = (required = false) => arg(required ? "String!" : "String", { type: "string" }, required);
 const flag = () => arg("Boolean", { type: "boolean" });
 const integer = (type, required, minimum, maximum) => arg(type, { type: "integer", minimum, maximum }, required);
@@ -45,6 +45,7 @@ export const LINEAR_WRITE_COMMANDS = Object.freeze([
   // reads it, compares it with the live length and never sends it on.
   command("update_document", "Update Document", "documentUpdate", { id: id(), input: input("DocumentUpdateInput") }, "success document { id title }", "Update a Linear document.", false, {
     expected_body_length: localArg("Confirm a shorter body:  the live body length of the document, in characters.  A body shorter than the live body is refused without it.", { type: "integer", minimum: 0 }),
+    expected_updated_at: localArg("Confirm the base this update is built on:  the updatedAt stamp from your read.  The write is refused when the document changed since that read, so another seat's row cannot be overwritten.", { type: "string" }, "String"),
   }),
   command("delete_document", "Delete Document", "documentDelete", { id: id() }, "success entity { id }", "Delete a Linear document.", true),
   command("unarchive_document", "Restore Document", "documentUnarchive", { id: id() }, "success entity { id }", "Restore an archived Linear document."),

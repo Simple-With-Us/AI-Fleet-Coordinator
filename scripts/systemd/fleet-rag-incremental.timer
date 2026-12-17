@@ -1,0 +1,15 @@
+# Daytime incremental Fleet RAG refresh, every four hours from 06:30 to 22:30
+# America/Chicago, clear of the 02:30 nightly.  A missed slot is not caught up
+# (the next slot or the nightly covers it).  See docs/RAG-NIGHTLY-INGEST.md.
+[Unit]
+Description=Fleet RAG incremental ingest, daytime every 4h (America/Chicago)
+
+[Timer]
+OnCalendar=*-*-* 06,10,14,18,22:30:00 America/Chicago
+Persistent=false
+AccuracySec=1min
+RandomizedDelaySec=0
+Unit=fleet-rag-incremental.service
+
+[Install]
+WantedBy=timers.target

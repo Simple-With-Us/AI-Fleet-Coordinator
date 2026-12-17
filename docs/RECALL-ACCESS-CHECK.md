@@ -181,7 +181,7 @@ Where it goes, and what already carries it (checked 2026-09-03):
 | `~/.minimax/memory/user.md` (MiniMax / Mavis, chat tag `[MM]`) | added 2026-09-04 — MiniMax has no global rules file; user memory is the only always-on layer, and `~/.minimax/skills/` is load-on-demand.  Chat tag is `[MM]` (former `MINIMAX` retired).  See [ONBOARDING-NEW-AGENT.md](ONBOARDING-NEW-AGENT.md) Phase 0. |
 | Product repo `AGENTS.md` files | covered — see `docs/AGENTS-RECALL-SNIPPET.md` |
 | ChatGPT / Claude.ai / Gemini web personalization | paste the block as-is |
-| DeepSeek Harness (DSH), Kimi | skills only (`~/.deepseek/skills`); DSH chat tag is `[DSH]` (former `DEEPSEEK` retired).  Kimi is retired |
+| DeepSeek Harness (DSH), Kimi | skills only (`~/.deepseek/skills`); DSH chat tag is `[DSH]` (former `DEEPSEEK` retired).  Kimi is dormant, not retired (owner, Dec 10, 2026), and its skills are in `~/.kimi-code/skills` |
 
 Keep the wording aligned with the `fleet-recall` skill and the FLEET-PROTOCOL stanza, so a seat
 reading two sources never gets two different rules.

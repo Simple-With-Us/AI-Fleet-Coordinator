@@ -981,9 +981,11 @@ RECEIPT_TERMINAL = {
     "unknown": "unknown",
 }
 #: When the receipt is read:  30 seconds after the 2xx, then 2 minutes after that, then 10 minutes
-#: after that, then every 30 minutes, until a terminal receipt or the deadline.  The router retries
-#: a busy or unreachable delivery for up to 24 hours (its max_age_seconds), so the deadline is two
-#: hours past that;  a wake with no terminal receipt by then is recorded `unknown`, never delivered.
+#: after that, then every 30 minutes, until a terminal receipt or the deadline.  The deadline is two
+#: hours past the router's default max_age_seconds (24 hours).  A wake can outlive it:  time spent
+#: on an occupied chat (up to busy_ceiling_seconds per chat, AFC-977) or in a router outage does
+#: not age it.  A wake with no terminal receipt by the deadline is recorded `unknown`, never
+#: delivered, whatever the router does with it later.
 RECEIPT_BACKOFF = (30.0, 120.0, 600.0)
 RECEIPT_EVERY = 1800.0
 RECEIPT_DEADLINE = 26 * HOUR

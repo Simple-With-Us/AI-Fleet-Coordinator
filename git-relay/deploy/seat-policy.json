@@ -230,6 +230,10 @@
         "wf_org_ruleset_get",
         "wf_ruleset_enforcement_set",
         "wf_org_ruleset_enforcement_set",
+        "wf_ruleset_create",
+        "wf_org_ruleset_create",
+        "wf_ruleset_update",
+        "wf_org_ruleset_update",
         "wf_branch_protection_get",
         "wf_ref_force_update",
         "wf_pr_search",
@@ -283,7 +287,11 @@
         "wf_actions_selected_actions_get",
         "wf_actions_selected_actions_set",
         "wf_actions_workflow_permissions_get",
-        "wf_actions_workflow_permissions_set"
+        "wf_actions_workflow_permissions_set",
+        "wf_actions_policies",
+        "wf_actions_policy_get",
+        "wf_actions_policy_create",
+        "wf_actions_policy_delete"
       ],
       "mint_permissions": {
         "actions": "write",
@@ -557,6 +565,10 @@
         "wf_org_ruleset_get",
         "wf_ruleset_enforcement_set",
         "wf_org_ruleset_enforcement_set",
+        "wf_ruleset_create",
+        "wf_org_ruleset_create",
+        "wf_ruleset_update",
+        "wf_org_ruleset_update",
         "wf_branch_protection_get",
         "wf_ref_force_update",
         "wf_pr_search",
@@ -610,7 +622,11 @@
         "wf_actions_selected_actions_get",
         "wf_actions_selected_actions_set",
         "wf_actions_workflow_permissions_get",
-        "wf_actions_workflow_permissions_set"
+        "wf_actions_workflow_permissions_set",
+        "wf_actions_policies",
+        "wf_actions_policy_get",
+        "wf_actions_policy_create",
+        "wf_actions_policy_delete"
       ],
       "mint_permissions": "fleet",
       "repos": "fleet"
@@ -845,6 +861,10 @@
         "wf_org_ruleset_get",
         "wf_ruleset_enforcement_set",
         "wf_org_ruleset_enforcement_set",
+        "wf_ruleset_create",
+        "wf_org_ruleset_create",
+        "wf_ruleset_update",
+        "wf_org_ruleset_update",
         "wf_branch_protection_get",
         "wf_ref_force_update",
         "wf_pr_search",
@@ -898,7 +918,11 @@
         "wf_actions_selected_actions_get",
         "wf_actions_selected_actions_set",
         "wf_actions_workflow_permissions_get",
-        "wf_actions_workflow_permissions_set"
+        "wf_actions_workflow_permissions_set",
+        "wf_actions_policies",
+        "wf_actions_policy_get",
+        "wf_actions_policy_create",
+        "wf_actions_policy_delete"
       ],
       "mint_permissions": "fleet",
       "repos": "fleet"

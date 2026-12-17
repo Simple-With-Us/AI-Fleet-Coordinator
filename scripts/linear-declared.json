@@ -1,0 +1,157 @@
+{
+ "flatLabels": [
+  {
+   "color": "#4cb782",
+   "name": "owner"
+  }
+ ],
+ "issue": "AFC-381",
+ "labelFamilies": {
+  "app:": {
+   "color": "#7c3aed",
+   "note": "One per app acronym or repo slug, lower-cased, plus the seatApps app ids.  extraMembers are filing-source app ids observed live at seed time that no fleet-apps row names.",
+   "source": "fleet-apps.json apps",
+   "extraMembers": [
+    "agent-sessions",
+    "kodus-config",
+    "minimax-remote",
+    "mmr",
+    "muster",
+    "st-mcp"
+   ]
+  },
+  "claimed:": {
+   "color": "#d97706",
+   "note": "One per seat that has claimed an issue;  created by the board claim flow.  The checker enumerates the pool from fleet-apps.json seats, seatApps.bySeat / extraSeats, and the BF-* / GB-* pattern roles.  INSTINCT is an observed extra member (the Instinct seats ECHO and WISE also hold their own tags).  Color exceptions observed live at seed time are recorded on AFC-381, not silently absorbed here.",
+   "source": "fleet-apps.json seats",
+   "extraMembers": [
+    "INSTINCT"
+   ]
+  },
+  "seat:": {
+   "color": "#0284c7",
+   "note": "One per seat tag, enumerated the same way as claimed:.",
+   "source": "fleet-apps.json seats",
+   "extraMembers": [
+    "INSTINCT"
+   ]
+  }
+ },
+ "note": "Declared Linear workflow states and flat workspace labels for the simple-with-us workspace.  Seeded Dec 13, 2026 from a live read through the Fleet Tools Linear surface:  the workflow-state template was byte-identical on all 16 teams at seed time.  Flat means team null, no parent group:  at seed time the only flat workspace labels outside the families below were owner plus the family members themselves;  Cloud / Mac (group Env), P0-P3 (group Severity) and agent-report (group Kind) are grouped, not flat, and are declared under labelGroups as report-only so a reader does not mistake them for the flat set.  Checked by scripts/linear_reconcile.py --check.  Teams, apps, webhooks and integrations are not declared here;  the checker reports them only, per the issue.  Names and colors only \u2014 no secret values.",
+ "teams": [
+  "AFC",
+  "AR",
+  "BF",
+  "C",
+  "CC",
+  "CL",
+  "CT",
+  "CTS",
+  "DD",
+  "FL",
+  "HH",
+  "OPS",
+  "PS",
+  "ST",
+  "SWU",
+  "UM"
+ ],
+ "workflowStates": [
+  {
+   "color": "#bec2c8",
+   "name": "Backlog",
+   "position": 0,
+   "type": "backlog"
+  },
+  {
+   "color": "#8a8f98",
+   "name": "Parked",
+   "position": 0.5,
+   "type": "backlog"
+  },
+  {
+   "color": "#e2e2e2",
+   "name": "Todo",
+   "position": 1,
+   "type": "unstarted"
+  },
+  {
+   "color": "#f2c94c",
+   "name": "In Progress",
+   "position": 2,
+   "type": "started"
+  },
+  {
+   "color": "#0f783c",
+   "name": "In Review",
+   "position": 1002,
+   "type": "started"
+  },
+  {
+   "color": "#5e6ad2",
+   "name": "Done",
+   "position": 3,
+   "type": "completed"
+  },
+  {
+   "color": "#4cb782",
+   "name": "Deployed",
+   "position": 3.5,
+   "type": "completed"
+  },
+  {
+   "color": "#95a2b3",
+   "name": "Canceled",
+   "position": 4,
+   "type": "canceled"
+  },
+  {
+   "color": "#95a2b3",
+   "name": "Won't Fix",
+   "position": 4.5,
+   "type": "canceled"
+  },
+  {
+   "color": "#95a2b3",
+   "name": "Duplicate",
+   "position": 5,
+   "type": "duplicate"
+  }
+ ],
+ "labelGroups": {
+  "Env": [
+   {
+    "name": "Cloud",
+    "color": "#0ea5e9"
+   },
+   {
+    "name": "Mac",
+    "color": "#0ea5e9"
+   }
+  ],
+  "Severity": [
+   {
+    "name": "P0",
+    "color": "#b91c1c"
+   },
+   {
+    "name": "P1",
+    "color": "#ea580c"
+   },
+   {
+    "name": "P2",
+    "color": "#ca8a04"
+   },
+   {
+    "name": "P3",
+    "color": "#65a30d"
+   }
+  ],
+  "Kind": [
+   {
+    "name": "agent-report",
+    "color": "#64748b"
+   }
+  ]
+ }
+}

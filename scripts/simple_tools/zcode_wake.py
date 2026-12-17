@@ -179,6 +179,11 @@ NEVER_RAN: frozenset[str] = frozenset(
         WR.RELEASED,
     }
 )
+#: AFC-977:  this platform's own codes about the host, its install or the request, never about
+#: the chat (wake_service, HOST_CODES).
+HOST_CODES: frozenset[str] = frozenset(
+    {"zcode-not-found", "request-too-large", "request-too-complex", "secret-field"}
+)
 
 WAKE_TEXT = (
     "[ZC wake] You were tagged in Zulip (wake id {wake_id}).\u00a0 {note}Read the message in "
@@ -657,6 +662,10 @@ def _recheck(env: Mapping[str, str], target: WR.Target) -> WR.Delivery | None:
 
 def wake_text(wake: WR.Wake) -> str:
     """Format the wake prompt without quoting the Zulip message body."""
+    # A review alert with no Zulip message (AFC-976):  the router's own text, no Zulip pointer.
+    direct = WR.direct_text(wake)
+    if direct:
+        return "[ZC wake] " + direct
     fields = {
         "channel": wake.channel,
         "dm": wake.dm,
@@ -1249,7 +1258,15 @@ def _wake_from(data: Mapping[str, Any]) -> WR.Wake:
         raise ValueError("incomplete review alert contracts")
     if proof is not None and scope != WR.REVIEW_ALERT_SCOPE:
         raise ValueError("source event without authenticated scope")
-    return replace(wake, source_event=proof)
+    # A review alert with no Zulip message (AFC-976):  its kind and head, validated again here.
+    alert = WR.wire_alert_fields(data)
+    return replace(
+        wake,
+        source_event=proof,
+        alert_kind=alert.get("alert_kind", ""),
+        alert_head=alert.get("alert_head", ""),
+        alert_older_head=alert.get("alert_older_head", False),
+    )
 
 
 def _request_too_large(request: object) -> bool:

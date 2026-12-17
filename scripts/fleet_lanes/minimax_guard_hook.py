@@ -11,7 +11,9 @@ Unexpected payloads and failures allow, as in MiniMax's command-hook runtime.
 The file policy is the seat-neutral one in file_guard.py.  This adapter supplies MiniMax's tool
 names (its native read/write/edit and the Claude-compatible Read/Write/Edit, both carrying
 `file_path` or `path`) and the "MiniMax" label.  MiniMax's subprocess allowlist excludes
-AGENT_SEAT, so a lane write needs a launcher's seat (file_guard.trusted_seat).
+AGENT_SEAT, so the seat travels in the hook command itself (install_tools.seat_prefix, the Z Code
+pattern): the adapter reads it from its own environment like every other platform, and it never
+assigns a seat of its own.
 """
 
 from __future__ import annotations
@@ -49,7 +51,8 @@ def decide(payload: dict, ctx=None, secret_guard=None):
     Shell policy is `fleet.decide`, which isolates its lane and secret checks from each other.
     Required registry and secret-policy failures refuse affected file operations.  Known
     independent denials still take precedence.  A lane write without a valid trusted
-    seat is refused; the host's restricted environment cannot attest launcher identity.
+    seat is refused; the seat comes from the hook command's own prefix
+    (install_tools.seat_prefix) or from the session's own declaration.
     """
     if payload.get("tool_name") in ("Bash", "bash"):
         extracted = guard._extract(payload)

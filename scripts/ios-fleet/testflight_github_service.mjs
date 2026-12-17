@@ -4,7 +4,14 @@ import { resolveIsolatedTestflightKey } from './testflight_infisical_key.mjs';
 export const APP_ID = 5840817;
 export const INSTALLATION_ID = 183854416;
 const API = 'https://api.github.com';
-const refusal = () => new Error('dedicated-testflight-service-auth-unavailable');
+const refusalLabels = new WeakMap();
+const refusal = (label = 'other-or-unverified') => {
+  const error = new Error('dedicated-testflight-service-auth-unavailable');
+  refusalLabels.set(error, label);
+  return error;
+};
+// Only errors created by this adapter can carry its fixed diagnostic labels.
+export function serviceGitHubRefusalLabel(error) { return refusalLabels.get(error); }
 export function makeServiceGitHub({ key = resolveIsolatedTestflightKey, fetchImpl = fetch, now = Date.now, budgetMs = 8 * 60 * 1000 } = {}) {
   const deadline = now() + budgetMs;
   // One resolver promise per run-scoped adapter, including a failed resolution.
@@ -40,16 +47,22 @@ export function makeServiceGitHub({ key = resolveIsolatedTestflightKey, fetchImp
       if (deadline <= now()) throw refusal();
       const jwt = unsigned + '.' + sign('RSA-SHA256', Buffer.from(unsigned), await runKey()).toString('base64url');
       const app = await request('/app', jwt);
-      if (app.id !== APP_ID) throw refusal();
+      if (app.id !== APP_ID) throw refusal('app-identity-mismatch');
       const install = await request(`/app/installations/${INSTALLATION_ID}`, jwt);
-      if (install.app_id !== APP_ID || install.account?.login !== 'Simple-With-Us' || install.suspended_at || install.repository_selection !== 'selected') throw refusal();
+      if (install.app_id !== APP_ID || install.account?.login !== 'Simple-With-Us' || install.suspended_at || install.repository_selection !== 'selected') {
+        const label = install.app_id !== APP_ID || install.account?.login !== 'Simple-With-Us' ? 'installation-identity-mismatch'
+          : install.suspended_at ? 'installation-suspended'
+          : install.repository_selection === 'all' ? 'installation-all-repositories'
+          : 'installation-selection-unverified';
+        throw refusal(label);
+      }
       const permissions = { contents: 'read', metadata: 'read', checks: 'read', actions_variables: 'read', actions: write ? 'write' : 'read' };
       const minted = await request(`/app/installations/${INSTALLATION_ID}/access_tokens`, jwt, 'POST', { repositories: [m[1]], permissions });
       token = minted.token;
       if (typeof token !== 'string' || !token || !Number.isFinite(Date.parse(minted.expires_at)) || Date.parse(minted.expires_at) <= now() || !Array.isArray(minted.repositories) || minted.repositories.length !== 1 || minted.repositories[0].full_name !== `Simple-With-Us/${m[1]}` || Object.entries(minted.permissions || {}).some(([k,v]) => permissions[k] !== v) || Object.entries(permissions).some(([k,v]) => minted.permissions?.[k] !== v)) throw refusal();
       result = await request('/' + route, token, method, body, () => { dispatchAttempted = write; });
       dispatchAccepted = write;
-    } catch (e) { failure = refusal(); failure.notFound = e.notFound === true; failure.status = e.status; }
+    } catch (e) { failure = refusal(serviceGitHubRefusalLabel(e)); failure.notFound = e.notFound === true; failure.status = e.status; }
     finally { if (token) { try { await request('/installation/token', token, 'DELETE'); } catch { revokeFailed = true; } } }
     if (method !== 'GET') {
       if (failure) { failure.dispatchOutcome = !dispatchAttempted ? 'not-attempted' : [400,401,403,404,422].includes(failure.status) ? 'rejected' : 'unknown'; failure.revocationFailed = revokeFailed; throw failure; }

@@ -689,13 +689,14 @@ class Gather(TurnBase):
 
         with mock.patch.object(WR, "atomic_write", write):
             for _try in range(4):
-                self.clock.now += router.config["busy_retry_seconds"]
+                # AFC-977:  the busy wait grows, so step past its cap each time.
+                self.clock.now += WR.BUSY_BACKOFF_MAX_SECONDS
                 self.assertTrue(router.run_once())
                 self.assertFalse(router.run_once())  # the chat waits;  nothing of it runs
                 for wake_id in ("w-2", "w-3"):
                     self.assertClean(router, wake_id)
         self.assertEqual(set(written), {"w-1.json"})  # no rider's file was marked again
-        self.clock.now += router.config["busy_retry_seconds"]
+        self.clock.now += WR.BUSY_BACKOFF_MAX_SECONDS
         self.drain(router)  # the chat lets go:  the head alone, then the rest as one turn
         self.assertEqual(
             self.calls,

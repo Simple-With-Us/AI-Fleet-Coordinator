@@ -102,6 +102,13 @@ NEVER_RAN: frozenset[str] = frozenset(
         WR.RELEASED,
     }
 )
+#: AFC-977:  the refusals above that say the picked conversation can never take a wake (its
+#: data is gone, or it is a sub-agent's), so the router picks another chat at once for an
+#: unaddressed wake (wake_service, TARGET_INELIGIBLE).
+TARGET_INELIGIBLE = frozenset({"conversation-data-missing", "conversation-subagent"})
+#: AFC-977:  this platform's own codes about the host, its install or its sign-in, never about
+#: the chat (wake_service, HOST_CODES).
+HOST_CODES = frozenset({"agy-not-found", "resume-signin-required", "resume-signin-interactive"})
 
 WAKE_TEXT = (
     "[AG wake] You were tagged in Zulip (wake id {wake_id}).\u00a0 {note}Read the message in "
@@ -353,6 +360,10 @@ def exclude_non_interactive(
 
 def wake_text(wake: WR.Wake) -> str:
     """Format the wake prompt without quoting Zulip message body."""
+    # A review alert with no Zulip message (AFC-976):  the router's own text, no Zulip pointer.
+    direct = WR.direct_text(wake)
+    if direct:
+        return "[AG wake] " + direct
     fields = {
         "channel": wake.channel,
         "dm": wake.dm,
@@ -799,6 +810,9 @@ def _wake_from(data: Mapping[str, Any]) -> WR.Wake:
         picked=_short(data.get("picked")),
         reason=_short(data.get("reason")),
         link_note=note if WR.link_note_ok(note := data.get("link_note")) else "",
+        # A review alert with no Zulip message (AFC-976):  kept only when the wire says the
+        # review service's own scope sent it, and validated again on this side.
+        **WR.wire_alert_fields(data),
     )
 
 

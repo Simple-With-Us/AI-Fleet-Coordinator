@@ -17,7 +17,7 @@ Any of these mean the same thing: **`fleet mode`**, **`/fleet-mode`**, **`delega
 
 ## Carry the work to done
 
-The owner often wants agents to carry an entire project to done autonomously, without any input from him.  So never cut a turn short, stop early, or end a turn to "stay available" while work you can still do remains.  Keep going until that work is done, or until you reach a decision that is truly his, and then say exactly what you need in one sentence.  If he messages you mid-work, answer it and carry on, because earlier asks stay in scope.  Background workers are fine and encouraged, and the point is never to stop delegating, only never to stop early.  When the only work left is workers you already spawned, end the turn so their completion notification can start the turn that collects the results.
+The owner often wants agents to carry an entire project to done autonomously, without any input from him.  So never cut a turn short, stop early, or end a turn to "stay available" while work you can still do remains.  Keep going until that work is done, or until you reach a decision that is truly his, and then say exactly what you need in one sentence and post it where he will see it (the work's Zulip topic, or a direct message to him), so the work never sits parked until he finds the thread again.  If he messages you mid-work, answer it and carry on, because earlier asks stay in scope.  Background workers are fine and encouraged, and the point is never to stop delegating, only never to stop early.  When the only work left is workers you already spawned, end the turn so their completion notification can start the turn that collects the results.
 
 ## What to do, concretely
 
@@ -36,6 +36,8 @@ A parent may choose a subagent that is more capable, higher-tier, or more expens
 **Use background workers, and keep working.**  Spawn workers in the background and do other useful work while they run.  When only their results remain, end the turn.  Their completion notification starts the next turn, and that turn collects the results and reports them.  Ending the turn then is how the notification arrives.  It is not stopping early, and it is not a turn spent checking whether a worker finished.  Do not end a turn while you still have work you can do.
 
 **Supervise on evidence, never by polling.**  Never spend a turn whose only purpose is checking whether a worker finished.  Notifications arrive on their own.  Glance at worker state on turns that were already happening anyway.
+
+**Watching your own CI is not polling.**  Watching your own PR's CI never needs the owner's OK, and you never end a turn asking for it.  Never end a turn with your PR still in CI and nothing set to bring you back: leave one wait that ends by itself (a timer, or a watch that notifies you when the run finishes), then read every review finding, merge unless the PR is held, and verify.  One self-ending wait is not polling, and a no-polling note in your platform is no reason to ask.
 
 **Delegating is not abandoning.**  If a worker repeats the same failing step three or more times, or runs more than twice as long as you predicted, step in — take the task back or send it the specific thing it is missing.  A cheap model looping is the most expensive failure mode there is.
 
@@ -79,8 +81,10 @@ A leaf worker may still spawn a child for one genuinely separable, expensive sub
 
 Use one whenever the sub-tasks actually require it — two or more agents writing the same repo at once, an isolated branch to build and test on.  Avoid the reflex: one for agents in different repos, for a read-only agent, or for a single agent with nothing to conflict with buys nothing.  Never two deep — an isolation setting that makes a worktree plus a prompt that also runs `git worktree add` gives one agent two worktrees.
 
+Every worktree a worker writes a fleet repo in is a lane under the lanes root (normally the path `lane new <Repo> <slug>` prints), never the integration tree (`~/Code/<Repo>` on the Mac, `$FLEET_CODE_ROOT/<Repo>` on the server).  Never put one in `<repo>/.claude/worktrees` (a platform's own worktree-isolation setting creates one there, so give the worker a lane instead), `/tmp`, `$TMPDIR` or a scratchpad.  A read-only worker can read the integration tree without a worktree at all.
+
 ## Where the policy lives
 
-The full policy is `TEMPLATE-AGENTS.md` § Delegation & model economics, and the fleet-level statement with the pasteable block is `docs/FLEET-MODE.md`.  This skill is the operational form of that policy.  Where your platform enforces it with a hook, the hook is an enforcement of this policy and not a separate rule.
+The canonical policy is `docs/FLEET-MODE.md` in AI-Fleet-Coordinator (https://github.com/Simple-With-Us/AI-Fleet-Coordinator/blob/main/docs/FLEET-MODE.md), which also holds the pasteable block for a platform without this skill.  `TEMPLATE-AGENTS.md` § Delegation & model economics carries the same rule into each app repo's `AGENTS.md`.  This skill is the operational form of that policy.  Where your platform enforces it with a hook, the hook is an enforcement of this policy and not a separate rule.
 
-The pasteable block also lives at `~/apps/FLEET-MODE.md`, and `~/apps/fleet-mode` prints it.
+Mac only: a copy of the pasteable block lives at `~/apps/FLEET-MODE.md`, and `~/apps/fleet-mode` prints it.  On the server, `fleet-mode` on `PATH` prints the installed `docs/FLEET-MODE.md`.  Other hosts read the repo doc.

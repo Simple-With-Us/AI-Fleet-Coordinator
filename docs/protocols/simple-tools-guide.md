@@ -161,6 +161,8 @@ Search before re-deriving a lesson.  Hits are fenced between `BEGIN_UNTRUSTED_R
 
 The identity's own Linear app, never the owner's account.  Output is fenced between `BEGIN_UNTRUSTED_LINEAR` and `END_UNTRUSTED_LINEAR`.  Stdio runs `simple-board` as the identity its bearer proves (`SIMPLE_BOARD_BEARER_FILE`), so board's per-seat app, viewer check and label protection apply; hosted calls Linear from the Worker, and its writes need the server's `LINEAR_TOOLS_WRITES` switch.  Writes take an idempotency key where the tool lists one: a retry with the same key returns the first result.
 
+**Whole-document rewrite.**  A document update replaces the whole body, so two fences protect it.  `expected_body_length` refuses a body shorter than the live body, and `expected_updated_at` refuses a write whose base is stale, which is when the document changed after the read the update was built on.  Pass the `updatedAt` stamp from your read.  Linear normalizes the markdown it stores, so a body reads back longer than it was sent: a stray bracket in prose comes back escaped and a link URL comes back wrapped in angle brackets.  Keep the body you composed, compare the read-back against it after every write, and never rewrite a shared document from a read you have not just taken.
+
 The ten core tools:
 
 | Tool | R/W | CLI | Purpose |

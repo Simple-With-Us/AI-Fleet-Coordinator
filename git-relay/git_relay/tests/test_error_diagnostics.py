@@ -31,6 +31,25 @@ class TestErrorDiagnostics(unittest.TestCase):
             },
         )
 
+    def test_merge_405_family_classifies(self):
+        # AFC-986:  the merge endpoint answers a blocked merge with a fixed
+        # message and no machine code.  Each known message classifies to its
+        # own category so a caller can tell a stale base from a stale head
+        # from a plain not-mergeable state without seeing upstream prose.
+        for message, category in [
+            ("Pull Request is not mergeable", "pr_not_mergeable"),
+            (
+                "Base branch was modified. Review and try the merge again.",
+                "base_branch_modified",
+            ),
+            (
+                "Head branch was modified. Review and try the merge again.",
+                "head_branch_modified",
+            ),
+        ]:
+            with self.subTest(message=message):
+                self.assertEqual(safe_error_diagnostics({}, message), {"category": category})
+
     def test_hostile_reflections_are_discarded(self):
         secrets = [
             "ghs_" + "x" * 40,
@@ -221,6 +240,26 @@ class TestErrorDiagnostics(unittest.TestCase):
             "Not Found: " + "x" * 600,
             "Not Found\nsecret",
             ["Not Found"],
+        ]:
+            self.assertEqual(safe_error_diagnostics(message=message), {"category": "unknown"})
+
+    def test_run_approve_refusals_classify_as_run_not_approvable(self):
+        # The workflow-run approve endpoint's 403 family:  the run is not in a
+        # state this call can approve, or this actor may not approve it.  These
+        # classified as "unknown" before, hiding an unapprovable run behind an
+        # unrecognized failure.
+        for message in [
+            "This workflow run is not waiting for approval",
+            "This workflow run cannot be approved and run through the API",
+            "This workflow run cannot be approved or run",
+        ]:
+            self.assertEqual(
+                safe_error_diagnostics(message=message), {"category": "run_not_approvable"}
+            )
+        # Near misses stay unknown:  the mapping is exact, never a reflection.
+        for message in [
+            "This workflow run is not waiting for approval.",
+            "This workflow run cannot be approved or run: secret",
         ]:
             self.assertEqual(safe_error_diagnostics(message=message), {"category": "unknown"})
 

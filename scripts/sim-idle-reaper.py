@@ -80,8 +80,9 @@ ALERT_CHANNEL = "Alerts"  # the realm stream's own name;  Zulip matches stream n
 ALERT_TOPIC = "sim-idle-reaper"  # #alerts topic = service name (docs/protocols/zulip-fleet-guide)
 ALERT_SEVERITY = "SEVERE"  # one of the guide's SEVERE / MODERATE / INFO
 ALERT_TIMEOUT_SEC = 60
-# A resource issue that is not "almost out of space" tags both Housekeepers and Jay, and only a nearly full
-# disk tags @all (owner, Oct 29 2026;  docs/HOUSEKEEPER.md, Alert Tiers).  Load is never a space
+# Every resource alert tags both Housekeepers and Jay;  a nearly full disk adds CRITICAL to its title and never
+# tags @all (owner, Oct 29 2026, and the Dec 10 2026 ruling that every @all needs Jay's approval for that post;
+# docs/HOUSEKEEPER.md, Alert Tiers).  Load is never a space
 # issue, so the guard's post wakes the two Housekeepers and Jay.  The mentions ride on a second line, so
 # the #Alerts line still starts with its severity;  name|id is the exact form Zulip resolves.
 RESOURCE_MENTIONS = (

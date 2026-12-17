@@ -107,6 +107,34 @@ class Deploy(Base):
         self.assertEqual((self.home / "root/payload").read_text(), "good v2\n")
         self.assertEqual(self.state()["inst"]["commit"], head)
 
+    def test_a_failing_probe_reinstalls_a_stamped_commit(self):
+        self.run_deploy()
+        (self.home / "root/payload").write_text("good v1 local mark\n")
+        manifest = (self.repo / "deploy/mac/installs.toml").read_text()
+        (self.repo / "deploy/mac/installs.toml").write_text(
+            manifest.replace(
+                'smoke = ["/bin/sh", "-c", "grep -q good $HOME/root/payload"]',
+                'probe = ["/bin/sh", "-c", "exit 1"]\n'
+                'smoke = ["/bin/sh", "-c", "grep -q good $HOME/root/payload"]',
+            )
+        )
+        self.assertEqual(self.run_deploy(), 0)
+        self.assertEqual((self.home / "root/payload").read_text(), "good v1\n")
+
+    def test_a_passing_probe_leaves_a_stamped_commit_alone(self):
+        self.run_deploy()
+        (self.home / "root/payload").write_text("good v1 local mark\n")
+        manifest = (self.repo / "deploy/mac/installs.toml").read_text()
+        (self.repo / "deploy/mac/installs.toml").write_text(
+            manifest.replace(
+                'smoke = ["/bin/sh", "-c", "grep -q good $HOME/root/payload"]',
+                'probe = ["/bin/sh", "-c", "exit 0"]\n'
+                'smoke = ["/bin/sh", "-c", "grep -q good $HOME/root/payload"]',
+            )
+        )
+        self.assertEqual(self.run_deploy(), 0)
+        self.assertEqual((self.home / "root/payload").read_text(), "good v1 local mark\n")
+
     def test_file_drift_is_repaired_on_every_run(self):
         self.run_deploy()
         (self.home / "bin/tool.txt").write_text("edited by hand\n")

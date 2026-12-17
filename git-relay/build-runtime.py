@@ -20,10 +20,12 @@ from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parents[1]
 MODULES = (
     "__init__",
+    "actions_policies_verbs",
     "actions_settings_verbs",
     "app_tokens",
     "assertion",
     "audit",
+    "collaborator_custody",
     "deploy_entry_prep",
     "deploy_guard",
     "deploy_host",
@@ -63,7 +65,15 @@ MODULES = (
     "typed_gateway",
     "workflow_verbs",
 )
-FILES = {"git-relay/bin/git-relay": "100755", "scripts/fleet_infisical.py": "100644"}
+FILES = {
+    "git-relay/bin/git-relay": "100755",
+    "git-relay/deploy/host_generation_guard.py": "100644",
+    "git-relay/deploy/main_reconciler_service.py": "100644",
+    "git-relay/deploy/main_release_plan.py": "100644",
+    "git-relay/deploy/systemd/git-relay-main-reconciler.service": "100644",
+    "git-relay/deploy/systemd/git-relay-main-reconciler.timer": "100644",
+    "scripts/fleet_infisical.py": "100644",
+}
 FILES.update({f"git-relay/git_relay/{name}.py": "100644" for name in MODULES})
 MANIFEST = "relay-runtime.json"
 MAX_FILE_BYTES = 2 * 1024 * 1024

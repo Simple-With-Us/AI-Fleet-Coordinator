@@ -10,8 +10,8 @@ The default set is MINIMAL on purpose (each registered server is a process per s
 through an MCP fan-out overload):  `fleet-recall` only, which is the stdio server that
 `scripts/install-fleet-rag.sh` installs under ~/apps/fleet-rag.  `--with-simple-chat` also registers
 `simple-chat mcp --default-seat <SEAT>` for the targets that have a FIXED seat (opencode OPENCODE, muse MC,
-minimax MM, fx FX, clutch CLUTCH).  A tool with no default seat (Kimi, Copilot CLI) never gets it: the
-registration has to name a seat, and these tools have none.  Never a pinned AGENT_SEAT in env (a launcher's seat must still win,
+minimax MM, fx FX, kimi KIMI, clutch CLUTCH).  A tool with no default seat (Copilot CLI) never gets it: the
+registration has to name a seat, and that tool has none.  Kimi's seat is KIMI, so `--with-simple-chat` registers it.  Never a pinned AGENT_SEAT in env (a launcher's seat must still win,
 FLEET-PROTOCOL § Seats and Identity), and never a token anywhere.
 
 TARGET is opencode, kimi, copilot, muse, minimax, fx or clutch.  `install-fleet-rag.sh` already registers
@@ -261,13 +261,17 @@ def _get_servers(doc: dict, path: Sequence[str], create: bool):
 
 def _v1_shape_problem(target: JsonTarget, doc: dict) -> Optional[str]:
     """OpenCode v1 wrote mcp.<name> = {...} with no `servers` level.  Adding a `servers` key next to those would
-    mix the two shapes, so such a file is left to the owner."""
+    mix the two shapes, so a file that has not already mixed them is left to the owner.
+
+    A file that already has both (a v2 `servers` object and v1 siblings) is already mixed.  Adding into the
+    existing `servers` object does not introduce that mix, so the fleet server can be registered there.
+    """
     if target.servers_path != ("mcp", "servers"):
         return None
     mcp = doc.get("mcp")
     if isinstance(mcp, dict):
         extra = [k for k, v in mcp.items() if k != "servers" and isinstance(v, dict)]
-        if extra:
+        if extra and not isinstance(mcp.get("servers"), dict):
             return "mcp holds v1-style server entries (%s); not mixing in the v2 `servers` level" % ", ".join(extra[:3])
     return None
 

@@ -269,6 +269,22 @@ class ExistingConfigTests(HomeCase):
         self.assertIn("skipped-v1-shape", out)
         self.assertEqual(self.read(".config/opencode/opencode.json"), text)
 
+    def test_opencode_already_mixed_file_gets_the_fleet_server_in_servers(self) -> None:
+        text = json.dumps({
+            "mcp": {
+                "simple-tools": {"type": "local", "command": ["/usr/bin/true"]},
+                "servers": {"browse": {"type": "local", "command": ["browse"]}},
+            }
+        }) + "\n"
+        self.write(".config/opencode/opencode.json", text)
+        code, out, _ = self.run_cli("apply", "opencode")
+        self.assertEqual(code, M.EXIT_OK)
+        self.assertNotIn("skipped-v1-shape", out)
+        doc = self.load(".config/opencode/opencode.json")
+        self.assertEqual(doc["mcp"]["simple-tools"]["command"], ["/usr/bin/true"])
+        self.assertIn("fleet-recall", doc["mcp"]["servers"])
+        self.assertIn("browse", doc["mcp"]["servers"])
+
     def test_a_file_that_changed_while_planning_is_not_overwritten(self) -> None:
         self.write(".fx/mcp.json", json.dumps({"mcp": {}}) + "\n")
         plan = M.plan_target("fx", self.home, "add", False, self.env)

@@ -124,14 +124,25 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(out["WISE"], "failed:RuntimeError")
         self.assertEqual(out["ECHO"], "refreshed")
 
-    def test_ma_is_skipped(self):
-        post = fake_post()
-        self.assertEqual(R.refresh_seat("MA", self.dir, loader, post), "skipped")
-        self.assertEqual(post.calls, [])
+    def test_ma_is_refreshed_with_its_own_grant_scope(self):
+        seen = {}
+
+        def post(url, data, headers):
+            if url == R.TOKEN_URL:
+                seen["scope"] = urllib.parse.parse_qs(data.decode())["scope"][0]
+                return {
+                    "access_token": "t",
+                    "expires_in": 2591999,
+                    "scope": "comments:create issues:create read write",
+                }
+            return {"data": {"viewer": {"name": "Bot"}}}
+
+        self.assertEqual(R.refresh_seat("MA", self.dir, loader, post), "refreshed")
+        self.assertEqual(seen["scope"], "comments:create,issues:create,read,write")
 
     def test_refresh_all_reports_names_only(self):
         out = R.refresh_all(["WISE", "ECHO", "MA"], self.dir, loader, fake_post())
-        self.assertEqual(out, {"WISE": "refreshed", "ECHO": "refreshed", "MA": "skipped"})
+        self.assertEqual(out, {"WISE": "refreshed", "ECHO": "refreshed", "MA": "refreshed"})
 
     def test_rag_ingest_seat_is_the_accepted_pair(self):
         self.assertEqual(R.RAG_INGEST_SEAT, "GB-ORACLE")
@@ -153,10 +164,10 @@ class RefreshTests(unittest.TestCase):
     def test_status_report_alerts_and_no_values(self):
         R.refresh_seat("WISE", self.dir, loader, fake_post())
         rep = R.status_report(["WISE", "GB-ORACLE", "MA"], self.dir)
-        self.assertEqual(rep["alerts"], ["GB-ORACLE"])
+        self.assertEqual(rep["alerts"], ["GB-ORACLE", "MA"])
         self.assertEqual(rep["rag_ingest_identity"], "missing")
         self.assertNotIn("tok-", json.dumps(rep))
-        self.assertNotIn("MA", rep["seats"])
+        self.assertIn("MA", rep["seats"])
 
 
 if __name__ == "__main__":

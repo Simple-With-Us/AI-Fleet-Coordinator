@@ -40,7 +40,7 @@ class ArtifactTests(unittest.TestCase):
             target.write_text("# Public fixture code\n")
             target.chmod(int(mode, 8) & 0o777)
         extra = self.repo / "git-relay/deploy/seat-policy.json"
-        extra.parent.mkdir()
+        extra.parent.mkdir(parents=True, exist_ok=True)
         extra.write_text('{"synthetic": "not part of code inventory"}')
         self.commit = self.commit_source()
         self.selected = mock.patch.object(builder, "REPOSITORY", self.repo)
@@ -74,13 +74,13 @@ class ArtifactTests(unittest.TestCase):
         destination = self.root / "artifact"
         manifest = builder.build_runtime(self.commit, destination)
         self.assertEqual(set(manifest["files"]), set(builder.FILES))
-        self.assertEqual(len(manifest["files"]), 45)
+        self.assertEqual(len(manifest["files"]), 52)
         self.assertIn("git-relay/git_relay/pr_owners.py", manifest["files"])
         self.assertEqual(manifest["sourceCommit"], self.commit)
         self.assertEqual(
             (destination / "scripts/fleet_infisical.py").read_text(), "# Public fixture code\n"
         )
-        self.assertFalse((destination / "git-relay/deploy").exists())
+        self.assertFalse((destination / "git-relay/deploy/seat-policy.json").exists())
         self.assertEqual(
             set(
                 p.relative_to(destination).as_posix() for p in destination.rglob("*") if p.is_file()

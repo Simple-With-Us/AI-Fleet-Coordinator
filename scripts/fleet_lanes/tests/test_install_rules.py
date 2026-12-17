@@ -1315,8 +1315,10 @@ class FleetBasicsTests(HomeCase):
         self.assertIn("65536-byte cap", out)
 
     def test_clutch_block_is_small(self) -> None:
-        # 10 KiB until Dec 3, 2026, raised by 512 bytes so the owner's watch-CI rule fits (AFC-948).
-        self.assertLess(len(IR.block_text("clutch").encode("utf-8")), 10 * 1024 + 512,
+        # 10 KiB until Dec 3, 2026, raised by 512 bytes so the owner's watch-CI rule fits (AFC-948),
+        # and by 512 more on Dec 14, 2026 so the owner's Dec 14 peer-rule clarification
+        # (own-work coordination is not a peer action) fits in fleet-common.
+        self.assertLess(len(IR.block_text("clutch").encode("utf-8")), 10 * 1024 + 512 + 512,
                         "the engine drops the broadest file first when the 64 KiB baseline fills")
 
     def test_copilot_prints_its_unverified_caveat(self) -> None:

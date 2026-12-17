@@ -1,12 +1,12 @@
 ---
 name: sentence-gap
 description: >-
-  Use for EVERY message any bot writes to Jay or anyone else, including Grok Bot and BotFleet app chat replies, Zulip, GitHub, Linear, email and docs.  Only code and code comments are exempt.  Applies on every turn and every platform, and follows the canonical portable protocol.  Mechanism (owner rulings 2026-10-23 and 2026-10-29): a real U+00A0 plus a normal space between every sentence; two plain ASCII spaces are not enough, because rendered surfaces collapse them.  Only use the &nbsp; HTML entity in the MiniMax Code, Claude Code (the Code tab) and Z Code chat panes, which normalize a raw U+00A0 away; everywhere else write the real U+00A0 character.
+  Use for EVERY message any bot writes to Jay or anyone else, including Grok Bot and BotFleet app chat replies, Zulip, GitHub, Linear, email and docs.  Only code and code comments are exempt.  Applies on every turn and every platform, and follows the canonical portable protocol.  Mechanism (owner rulings 2026-10-23 and 2026-10-29): a real U+00A0 plus a normal space between every sentence; two plain ASCII spaces are not enough, because rendered surfaces collapse them.  Only use the &nbsp; HTML entity in the Claude Code (the Code tab), every MiniMax Code chat pane, the Z Code, Antigravity and OpenCode chat panes, which normalize a raw U+00A0 away; everywhere else write the real U+00A0 character.
 ---
 
 # Sentence gap (portable — always on)
 
-> **This install is for `CLUTCH`.**  Chat tag `[CLUTCH·session8]`.  Notes `Clutch`.  Branches `clutch/`.  Lanes `~/apps/lanes/<Repo>/clutch-<slug>`.  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `CLUTCH`, credential in Infisical Fleet-OPS `/zulip` (`CLUTCH_ZULIP_EMAIL`, `CLUTCH_ZULIP_KEY`, `CLUTCH_ZULIP_SITE`).  Session tag `[CLUTCH·session8]`, and the `simple-chat` CLI writes it for you.
+> **This install is for `CLUTCH`.**  This stamp names the copy, not your seat.  A seat Jay names, then a launcher seat, then whoami, beats this file.  If none of those is `CLUTCH`, stop: do not export `AGENT_SEAT=CLUTCH` and do not follow this file's branch, lane, or credential steps.  Legacy chat tag `[CLUTCH·session8]` (a search key only;  posts start with the fleet post header).  Notes `Clutch`.  Branches `clutch/`.  Lanes:  the path `lane new <Repo> <slug>` prints (`~/apps/lanes/<Repo>/clutch-<slug>` on the Mac).  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `CLUTCH`, credential in Infisical Fleet-OPS `/zulip` (`CLUTCH_ZULIP_EMAIL`, `CLUTCH_ZULIP_KEY`, `CLUTCH_ZULIP_SITE`).  The `simple-chat` CLI also writes the legacy tag `[CLUTCH·session8]`, a search key only, never the required post header.
 
 > **Runtime (Clutch).**  Clutch runs the DSH engine (`clutch`, pm2 `clutch-web`, the Clutch Mac app).  The engine finds skills in `~/.clutch/dsh/skills` before the shared `~/.agents/skills` pack it also reads, so this pack shadows that one.  It loads `~/.clutch/dsh/AGENTS.md` and then the project `AGENTS.md` chain, and reads neither `~/AGENTS.md` nor `~/.claude/CLAUDE.md`.  Start `clutch` inside a lane (`~/apps/lanes/Clutch/clutch-<slug>`).  A seat a launcher assigned (BotFleet, a bridge) beats the CLUTCH default.
 
@@ -26,6 +26,8 @@ docs, tickets, release notes, design docs.  Only code and code comments are exe
 Do **not** add a gap after a non-terminal abbreviation (`e.g.`, `i.e.`, `Dr.`, `v1.2.3`),
 inside a URL, email, filename, or a brand name containing a period.
 
+The gap follows a sentence end only (`.`, `!` or `?`), never a colon or a semicolon.  The U+200A hair spaces inside a fleet post header are part of the header, not a sentence gap:  leave them exactly as `AGENTS.md` § Fleet post headers sets them.
+
 No gap where the sentence ends its line (owner ruling 2026-11-01:  "don't need 2 spaces if
 there is a line break like if end of the paragraph").  A sentence that ends at a line
 break, at a blank line (the end of a paragraph) or at the end of the text takes no gap.
@@ -38,24 +40,24 @@ Jay, Fri, Oct 23:  update the rule everywhere, so it is the same on every surfa
 sentences, write a **real U+00A0 (no-break space) followed by a normal space**.  That covers
 chat replies, Zulip, GitHub PR and issue text and review comments, Linear,
 commit messages, repo docs and Markdown, skills, agent instructions, and UI copy, on every
-surface but the four chat panes named below.
+surface but the five chat panes named below.
 
 **Owner ruling 2026-10-29:  every message, not only fleet or public text.**  The rule applies to
 every message any bot writes to Jay or to anyone else:  Grok Bot and BotFleet app chat replies,
 Zulip, GitHub, Linear, email and docs.  Only code and code comments are exempt.  Only
-use the `&nbsp;` HTML entity in the MiniMax Code, Claude Code, Z Code and Antigravity chat panes, the one exception;
+use the `&nbsp;` HTML entity in every MiniMax Code chat pane and in the Claude Code, Z Code, Antigravity and OpenCode chat panes, the one exception;
 everywhere else write the real U+00A0 character.
 
-- **The chat-pane exception: the Claude Code Code tab, the MiniMax Code chat pane, the Z Code chat pane and the Antigravity chat pane.**  Those panes normalize a raw U+00A0 away, so a chat reply there uses the `&nbsp;` entity plus a normal space, outside code spans:  `End.&nbsp; Next.`  Only use the entity in these four panes.
-- **Apple Note bodies** (Coding-folder notes from `scripts/apple-notes-coding.sh`) take the same real U+00A0 plus a normal space as every other surface, with no exception.  Notes turns the no-break space into an ordinary space on import and still shows the pair as a wide gap (measured Oct 29, 2026), so a note read back holds two ordinary spaces after a sentence end, and that is correct.  Write two spaces after a sentence in the body you pass the helper and it writes the gap for you, never the `&nbsp;` entity.
-- **Only use the `&nbsp;` entity in those four chat panes.**  Everywhere else write the real U+00A0,
+- **The chat-pane exception: the Claude Code Code tab, every MiniMax Code chat pane, the Z Code chat pane, the Antigravity chat pane and the OpenCode chat pane.**  Those panes normalize a raw U+00A0 away, so a chat reply there uses the `&nbsp;` entity plus a normal space, outside code spans:  `End.&nbsp; Next.`  Only use the entity in these five panes.
+- **Apple Note bodies** (Coding-folder notes, written through `simple-notes` or the `notes_*` tools on every host:  on the Mac they run `scripts/apple-notes-coding.sh`, and off the Mac they queue the note for the Operator's Mac runner, which runs the same helper) take the same real U+00A0 plus a normal space as every other surface, with no exception.  Notes turns the no-break space into an ordinary space on import and still shows the pair as a wide gap (measured Oct 29, 2026), so a note read back holds two ordinary spaces after a sentence end, and that is correct.  Write two spaces after a sentence in the body you pass the helper and it writes the gap for you, never the `&nbsp;` entity.
+- **Only use the `&nbsp;` entity in those five chat panes.**  Everywhere else write the real U+00A0,
   because the entity shows up as literal text in squash-merge commits, plain-text email and many APIs.
 - **Two plain ASCII spaces are not enough.**  Rendered surfaces (Zulip, GitHub, Linear, HTML,
   Markdown chat panes) collapse them to one.
 - **Generate the U+00A0 in the shell** (the converter below, or `printf '\302\240'`) rather
   than typing it, because a model-typed U+00A0 can be normalized to a plain space.  Check the
   bytes before you post.
-- In product-copy source, spell it per language:  Swift `"\u{00A0} "`, JS/TS strings `"\u00A0 "`, JSX text `{'\u00A0'}` plus a space or `&#160;`, HTML markup source `&#160;`, or a shared `SENTENCE_GAP` constant.  The `&nbsp;` entity is only for the four chat panes.
+- In product-copy source, spell it per language:  Swift `"\u{00A0} "`, JS/TS strings `"\u00A0 "`, JSX text `{'\u00A0'}` plus a space or `&#160;`, HTML markup source `&#160;`, or a shared `SENTENCE_GAP` constant.  The `&nbsp;` entity is only for the five chat panes.
 - Code, identifiers and machine-readable config never get a U+00A0.
 - If any other surface strips U+00A0, leave the text as it is rather than switching to the entity, and
   report the surface in #Work-In-Progress.
@@ -77,7 +79,7 @@ acknowledgement.  Getting it right in artifacts while writing plain single spac
 chat is still a failure.  **Read your reply back before you send it** and check every
 `.`, `!` and `?` boundary.
 
-Chat replies follow the current rule above:  a real U+00A0 plus a normal space, except in the Claude Code Code tab, the MiniMax Code chat pane, the Z Code chat pane and the Antigravity chat pane, which take the `&nbsp;` entity plus a normal space.  If any other chat pane shows a single space where the U+00A0 should be, say so plainly and report the pane;  keep the real U+00A0, because the entity is only for the four chat panes.
+Chat replies follow the current rule above:  a real U+00A0 plus a normal space, except in the Claude Code Code tab, every MiniMax Code chat pane, the Z Code chat pane, the Antigravity chat pane and the OpenCode chat pane, which take the `&nbsp;` entity plus a normal space.  If any other chat pane shows a single space where the U+00A0 should be, say so plainly and report the pane;  keep the real U+00A0, because the entity is only for the five chat panes.
 
 For a destination that takes a real U+00A0 (GitHub, Zulip, rendered HTML), generate the
 character in the shell rather than typing it, because a model that emits U+00A0 directly
@@ -113,9 +115,9 @@ Concretely, for every seat on every platform:
 1. **Never skip the gap to save time or tokens.**  A short reply with the gap beats a long
    one without it.  There is no length at which the gap becomes optional.
 2. **Never argue the mechanism.**  It is a real U+00A0 plus a normal space on every surface
-   (owner ruling 2026-10-23), except in the Claude Code Code tab, the MiniMax Code chat pane, the Z Code chat pane and the Antigravity chat pane,
+   (owner ruling 2026-10-23), except in the Claude Code Code tab, every MiniMax Code chat pane, the Z Code chat pane, the Antigravity chat pane and the OpenCode chat pane,
    which take the `&nbsp;` entity plus a normal space.  If you cannot confirm the gap is visible, say so plainly.  Do not
-   silently drop the gap, and only use the `&nbsp;` entity in those four chat panes.
+   silently drop the gap, and only use the `&nbsp;` entity in those five chat panes.
 3. **Never let a tool step eat the gap.**  For text bound for GitHub, Zulip, or any other
    renderer, generate the gap in the shell (see the perl command below) rather than typing it,
    because a run of whitespace you write into a tool call is sometimes normalized before it
@@ -141,13 +143,16 @@ depends on the surface, so pick by destination:
 | Destination | Use | Why |
 |---|---|---|
 | **Every surface** — chat replies in any other pane, Zulip, GitHub PR and issue titles, bodies and comments, review comments, Linear, commit messages, repo docs and Markdown, skills and agent instructions, rendered product copy | a real U+00A0 plus a normal space | Owner ruling 2026-10-23:  one rule everywhere.  Two ASCII spaces collapse on rendered surfaces, and the `&nbsp;` entity shows as literal text in squash commits, plain-text email and many APIs.  This replaces every earlier per-surface row. |
-| **Claude Code Code tab and the MiniMax Code chat pane: chat replies** (owner-verified 2026-10-08 with a screenshot, and 2026-10-18 for the MiniMax Code pane) | the `&nbsp;` entity plus a normal space, outside code spans:  `End.&nbsp; Next.` | The one exception.  These panes normalize a raw U+00A0 away (a verified reply held 0 NBSPs) and collapse two ASCII spaces, so the entity is the form that renders a real gap there.  Only use the entity in these four panes. |
-| **Z Code chat pane: chat replies** (owner ruling 2026-11-11;  owner-verified at byte level 2026-11-10) | the same `&nbsp;` entity plus a normal space:  `End.&nbsp; Next.` | The third pane of the one exception, with the Claude Code Code tab and the MiniMax Code chat pane.  Only use the entity in these four panes. |
+| **Claude Code Code tab and every MiniMax Code chat pane: chat replies** (owner-verified 2026-10-08 with a screenshot, and 2026-10-18 for the MiniMax Code pane;  every MiniMax Code chat pane by owner ruling 2026-12-11, AFC-995) | the `&nbsp;` entity plus a normal space, outside code spans:  `End.&nbsp; Next.` | The one exception.  These panes normalize a raw U+00A0 away (a verified reply held 0 NBSPs) and collapse two ASCII spaces, so the entity is the form that renders a real gap there.  Only use the entity in these five panes. |
+| **Z Code chat pane: chat replies** (owner ruling 2026-11-11;  owner-verified at byte level 2026-11-10) | the same `&nbsp;` entity plus a normal space:  `End.&nbsp; Next.` | The third pane of the one exception, with the Claude Code Code tab and every MiniMax Code chat pane.  Only use the entity in these five panes. |
 | **Antigravity chat pane: chat replies** (owner ruling 2026-11-21, with screenshot evidence) | the same `&nbsp;` entity plus a normal space:  `End.&nbsp; Next.` | The fourth pane of the one exception (AFC-877):  a raw U+00A0 plus a normal space collapses to a single visible gap there, and the entity does not print literally outside code spans. |
-| **Apple Notes** — the body of a note in the Coding folder, written by `scripts/apple-notes-coding.sh` | a real U+00A0 plus a normal space, the same as every other surface:  write two spaces after a sentence and the helper writes the numeric reference `&#160; ` | Not an exception, measured and owner-verified Oct 29, 2026.  Apple Notes turns the no-break space into an ordinary space on import, so a note read back holds two ordinary spaces after a sentence end, and Notes.app still shows that pair as a wide gap.  A one-space gap is the only thing that reads as no gap.  Never give Notes a special character. |
+| **OpenCode chat pane: chat replies** (owner ruling 2026-11-21) | the same `&nbsp;` entity plus a normal space:  `End.&nbsp; Next.` | The fifth pane of the one exception:  the OpenCode pane normalizes a typed U+00A0 to a plain space, so the entity is the form that renders a real gap there. |
+| **OpenCode chat pane: chat replies** (owner ruling 2026-11-21) | the same `&nbsp;` entity plus a normal space:  `End.&nbsp; Next.` | The fifth pane of the one exception:  the OpenCode pane normalizes a typed U+00A0 to a plain space, so the entity is the form that renders a real gap there. |
+| **OpenCode chat pane: chat replies** (owner ruling 2026-11-21) | the same `&nbsp;` entity plus a normal space:  `End.&nbsp; Next.` | The fifth pane of the one exception:  the OpenCode pane normalizes a typed U+00A0 to a plain space, so the entity is the form that renders a real gap there. |
+| **Apple Notes** — the body of a note in the Coding folder, written through `simple-notes` or the `notes_*` tools on any host, which reach `scripts/apple-notes-coding.sh` | a real U+00A0 plus a normal space, the same as every other surface:  write two spaces after a sentence and the helper writes the numeric reference `&#160; ` | Not an exception, measured and owner-verified Oct 29, 2026.  Apple Notes turns the no-break space into an ordinary space on import, so a note read back holds two ordinary spaces after a sentence end, and Notes.app still shows that pair as a wide gap.  A one-space gap is the only thing that reads as no gap.  Never give Notes a special character. |
 | **HTML / JSX / Swift source for product copy** | Swift `"\u{00A0} "`, JS/TS strings `"\u00A0 "`, JSX text `{'\u00A0'}` plus a space or `&#160;`, HTML markup source `&#160;`, or a shared `SENTENCE_GAP` constant | The rendered result is the same U+00A0 plus a space.  Never `&nbsp; `. |
 | **Code, identifiers and machine-readable config** | no gap character | Never put U+00A0 into code, identifiers or config. |
-| **A surface that strips U+00A0** | leave the text as it is | Keep the real U+00A0;  the `&nbsp;` entity is only for the four chat panes.  Report the surface in #Work-In-Progress. |
+| **A surface that strips U+00A0** | leave the text as it is | Keep the real U+00A0;  the `&nbsp;` entity is only for the five chat panes.  Report the surface in #Work-In-Progress. |
 | **Markdown source** | the same U+00A0 plus a space *between* sentences | ⚠️ Two spaces at the **end of a line** is the unrelated hard-line-break syntax — don't confuse the two |
 
 **Producing U+00A0 through a tool.**  You cannot type a raw U+00A0 into your own chat reply.
@@ -261,7 +266,7 @@ that exists to catch exactly that returns 0.
 
 ### Two count checks, two modes
 
-Real-byte surfaces (GitHub, Zulip, commits, repo docs, and every surface except the four chat panes) must pass a count that sees only the UTF-8 byte pair `\xc2\xa0`, on `body.nbsp.txt`.  Entity-mode surfaces (the Claude Code Code tab, the MiniMax Code pane, the Z Code pane and the Antigravity chat pane) must pass a count that sees only the literal `&nbsp; ` sequence, on `body.entity.txt`.  Never use one pattern that accepts both forms: a body copied out of a chat pane can hold `&nbsp;` entities and would satisfy a combined check while breaking the rule everywhere else.
+Real-byte surfaces (GitHub, Zulip, commits, repo docs, and every surface except the five chat panes) must pass a count that sees only the UTF-8 byte pair `\xc2\xa0`, on `body.nbsp.txt`.  Entity-mode surfaces (the Claude Code Code tab, every MiniMax Code chat pane, the Z Code pane, the Antigravity chat pane and the OpenCode chat pane) must pass a count that sees only the literal `&nbsp; ` sequence, on `body.entity.txt`.  Never use one pattern that accepts both forms: a body copied out of a chat pane can hold `&nbsp;` entities and would satisfy a combined check while breaking the rule everywhere else.
 
 The real-byte leftover check above runs on `body.nbsp.txt`.  In entity mode the inline code spans are held before the gap is made, so a sentence end inside a span keeps its plain ASCII space and the leftover check would false-fire on a correct body.  After the entity idempotency check below, strip the inline code spans and run the same leftover pattern on the prose-only copy:
 
@@ -311,9 +316,9 @@ cat > gap.pl <<'PERL'
 #  survived, which no grep over the body can see.
 #
 #  The mode.  `--entity` makes the gap with the HTML entity `&nbsp;` plus a normal
-#  space, in place of a real U+00A0 plus a space.  The entity is the form only the four
+#  space, in place of a real U+00A0 plus a space.  The entity is the form only the five
 #  chat panes take, because they normalize a raw U+00A0 away:  the Claude Code Code tab,
-#  the MiniMax Code pane, the Z Code pane and the Antigravity chat pane.  No flag keeps the real U+00A0, which is the form every
+#  every MiniMax Code chat pane, the Z Code pane, the Antigravity chat pane and the OpenCode chat pane.  No flag keeps the real U+00A0, which is the form every
 #  other surface takes -- a GitHub title, body, comment or review comment, a Zulip post,
 #  a Linear row, a commit message, a repo doc and a skill (owner ruling 2026-10-23,
 #  final:  one mechanism everywhere else, and two plain ASCII spaces are never the
@@ -623,7 +628,7 @@ Two more traps, both hit 2026-10-18:
 ### Verify, don't assume — run this self-test only on a NEW, unlisted surface
 
 Since 2026-10-23 every surface takes a real U+00A0 plus a normal space, apart from the Claude
-Code Code tab, the MiniMax Code chat pane, the Z Code chat pane and the Antigravity chat pane (the `&nbsp;` entity plus a space),
+Code Code tab, every MiniMax Code chat pane, the Z Code chat pane, the Antigravity chat pane and the OpenCode chat pane (the `&nbsp;` entity plus a space),
 so there is nothing else to choose.  On a surface nobody has checked yet, post one test line with the gap generated in the
 shell and ask the human whether they see a wider gap.  If the surface strips the U+00A0, leave
 the text as it is, keep the real U+00A0 (the `&nbsp;` entity is only for the four chat panes), and report the surface in
@@ -636,9 +641,9 @@ the text as it is, keep the real U+00A0 (the `&nbsp;` entity is only for the fou
 **2026-10-23 update — one mechanism everywhere.**  The owner replaced every per-surface rule
 with one:  a real U+00A0 plus a normal space on every surface, never the `&nbsp;` entity, and
 never two plain ASCII spaces.  The one exception is the Claude Code Code tab, the MiniMax
-Code chat pane and the Z Code chat pane, which keep the entity because they normalize a raw U+00A0 away.  The
-chat-pane entity entries below (the Code tab 2026-10-08, the MiniMax Code pane 2026-10-18, the Z Code pane 2026-11-11)
-stay current for those three panes;  the GitHub entity row (2026-10-22) and the
+Code chat pane, the Z Code chat pane (added 2026-11-11) and the Antigravity chat pane (added 2026-11-21), which keep the entity because they normalize a raw U+00A0 away.  The
+chat-pane entity entries below (the Code tab 2026-10-08, the MiniMax Code pane 2026-10-18, the Z Code pane 2026-11-11, the Antigravity chat pane 2026-11-21)
+stay current for those four panes;  the GitHub entity row (2026-10-22) and the
 two-ASCII-space rows (files, commits, terminals, untested surfaces) are history only.
 
 **2026-09-04 update — desktop app superseded.**  The entity finding below for the desktop
@@ -657,13 +662,15 @@ The MiniMax Code chat pane kept the entity: the 2026-10-18 entity entry for that
 briefly superseded by a 2026-10-20 note asking for a real U+00A0, but that note was an
 inference, it was never owner-verified, and the owner reversed it.  The entity plus a space
 stood there, owner-verified 2026-10-18 and reaffirmed 2026-10-20, and the 2026-10-23 ruling
-left it there:  the MiniMax Code pane is one of the three panes that take the `&nbsp;` entity
+left it there:  the MiniMax Code pane is one of the four panes that take the `&nbsp;` entity
 plus a normal space, because it normalizes a raw U+00A0 away.
 
 **2026-11-11 update — Z Code chat pane.**  The owner ruled on 2026-11-11 that the Z Code chat pane is
 the third pane that takes the `&nbsp;` entity plus a normal space, after verifying at byte level on
 2026-11-10 that the pane decodes the entity.  Every other surface is unchanged:  a real U+00A0 plus a
 normal space.
+
+**2026-11-21 update — Antigravity chat pane.**  The owner ruled on 2026-11-21, with screenshot evidence, that the Antigravity chat pane is the fourth pane that takes the `&nbsp;` entity plus a normal space (AFC-877):  a raw U+00A0 plus a normal space collapses to a single visible gap there.  Every other surface is unchanged.
 Do not re-run these tests.
 
 **Terminal CLI — superseded 2026-10-23.**  Last checked 2026-08-19/20, when two literal ASCII
@@ -685,8 +692,8 @@ What was found 2026-08-19/20:
   auto-update.  Never attempt.
 - ✅ The literal entity text `&nbsp;` + a space rendered as a visibly wider gap, and does
   again on the desktop app (re-verified 2026-10-08, see above).  Not re-verified on the
-  terminal CLI since.  Still current for the Code tab, the MiniMax Code pane and the Z Code pane (owner ruling
-  2026-10-23 and 2026-11-11);  retired on every other surface.
+  terminal CLI since.  Still current for the Code tab, the MiniMax Code pane, the Z Code pane and the Antigravity chat pane (owner rulings
+  2026-10-23, 2026-11-11 and 2026-11-21);  retired on every other surface.
 - ✅ **Two literal ASCII spaces in files** — the 2026-08 finding.  History only:  since the
   2026-10-23 ruling, prose files take a real U+00A0 plus a normal space;  code and config never do.
 

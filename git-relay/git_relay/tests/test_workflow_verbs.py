@@ -167,7 +167,14 @@ class Tests(unittest.TestCase):
 
     def test_handle_is_bound_to_its_action_and_repo(self):
         minter = Minter()
-        handle = WorkflowVerbs.for_action(Client({}), Policy(), minter, "swu-wise", "wf_tree", REPO)
+        handle = WorkflowVerbs.for_action(
+            Client({"sha": SHA, "tree": []}, {"sha": SHA, "tree": []}),
+            Policy(),
+            minter,
+            "swu-wise",
+            "wf_tree",
+            REPO,
+        )
         handle.run("wf_tree", {"repo": REPO, "ref": "main"})
         with self.assertRaises(Refused):
             handle.run("wf_file_put", {"repo": REPO})
@@ -265,7 +272,14 @@ class Tests(unittest.TestCase):
         s.run("wf_code_search", {"repo": REPO, "term": "x extension:py language:python"})
         s.run("wf_code_search", {"repo": REPO, "term": "  a   b "})
         self.assertIn("q=a+b+repo:" + REPO, c.calls[-1][1])
-        for term in ("x repo:o/r", "x user:u", "x org:o", "x in:file", "path:git-relay", "x path:../a"):
+        for term in (
+            "x repo:o/r",
+            "x user:u",
+            "x org:o",
+            "x in:file",
+            "path:git-relay",
+            "x path:../a",
+        ):
             with self.assertRaises(Refused, msg=term):
                 s.run("wf_code_search", {"repo": REPO, "term": term})
         with self.assertRaises(Refused) as ctx:
@@ -323,12 +337,36 @@ class Tests(unittest.TestCase):
                 s.run("wf_run_cancel", {"repo": REPO, "run_id": bad})
 
     def test_all_calls_use_the_minted_bearer_only(self):
-        s, c = svc({"tree": []}, [], [])
+        s, c = svc({"sha": SHA, "tree": []}, {"sha": SHA, "tree": []}, [], [])
         s.run("wf_tree", {"repo": REPO, "ref": "main"})
         s.run("wf_branches", {"repo": REPO})
         s.run("wf_commits", {"repo": REPO, "ref": "main", "path": "a/b.md"})
         self.assertTrue(all(b == "opaque" for *_, b in c.calls))
-        self.assertIn("path=a%2Fb.md", c.calls[2][1])
+        self.assertIn("path=a%2Fb.md", c.calls[3][1])
+
+    def test_tree_resolves_the_ref_to_a_tree_sha_before_the_recursive_read(self):
+        # A branch or tag ref takes the client's generic response bound, so the
+        # recursive read must name the resolved tree SHA (the immutable route
+        # with the tree budget), never the caller's ref.
+        s, c = svc(
+            {"sha": SHA, "tree": [{"path": "docs", "type": "tree", "sha": "b" * 40}]},
+            {
+                "sha": SHA,
+                "truncated": False,
+                "tree": [{"path": "docs/a.md", "type": "blob", "sha": "c" * 40}],
+            },
+        )
+        out = s.run("wf_tree", {"repo": REPO, "ref": "main"})
+        self.assertEqual(c.calls[0][1], f"/repos/{REPO}/git/trees/main")
+        self.assertEqual(c.calls[1][1], f"/repos/{REPO}/git/trees/{SHA}?recursive=1")
+        self.assertEqual(out["sha"], SHA)
+        self.assertEqual(out["entries"][0]["path"], "docs/a.md")
+        self.assertFalse(out["truncated"])
+
+    def test_tree_refuses_an_unverifiable_ref_resolution(self):
+        s, _ = svc({"tree": []})
+        with self.assertRaises(RelayGitHubError):
+            s.run("wf_tree", {"repo": REPO, "ref": "main"})
 
     def test_branches_pages_past_the_fifty_row_cap(self):
         # Item 5 (2026-11-08): wf_branches had no page argument, so branch

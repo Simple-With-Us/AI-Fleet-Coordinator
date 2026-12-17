@@ -37,7 +37,7 @@ Write the reference the way you would say it and the helper links it (owner 2026
 - The helper says what it linked on stderr (`notes: linkified:  2 project references and 1 pull request reference became links`) and logs the counts under `reformatted.links`.
 - `NOTES_LINKIFY=0` turns the step off for one run.
 
-## Helper (the Mac)
+## Helper (Mac Only)
 
 ```bash
 ~/apps/apple-notes-coding.sh "Title" "plain body"
@@ -48,15 +48,15 @@ Write the reference the way you would say it and the helper links it (owner 2026
 ~/apps/apple-notes-coding.sh --unpin-only "Exact Title"
 ```
 
-Also: `--notify` / `--pushover`, `--needs-owner` / `--action-required`, `--summary "real summary"`, `--pr "18"`. The summary is optional and only for long notes: a readable `Summary:` paragraph of up to 4-5 sentences that adds context beyond the title, never a restatement of it. The helper skips a summary on a note under 800 characters of body text (`APPLE_NOTES_SUMMARY_MIN_BODY_CHARS` adjusts the floor), one that mostly restates the title, or one over 20% of the note length (`APPLE_NOTES_SUMMARY_MAX_PCT` adjusts the share), so a short note gets no block.
+Also: `--notify` / `--pushover`, `--needs-owner` / `--action-required`, `--summary "real summary"`, `--pr "18"`.  The summary is optional and only for long notes: a readable `Summary:` paragraph of up to 4-5 sentences that adds context beyond the title, never a restatement of it.  The helper skips a summary on a note under 800 characters of body text (`APPLE_NOTES_SUMMARY_MIN_BODY_CHARS` adjusts the floor), one that mostly restates the title, or one over 20% of the note length (`APPLE_NOTES_SUMMARY_MAX_PCT` adjusts the share), so a short note gets no block.
 
 Default is headless pin via the `Pin Coding Note` shortcut (no focus steal).  Do not `APPLE_NOTES_ACTIVATE=1` unless the owner is sitting at the Mac.
 
 **A big body goes on stdin or in a file, never as an argument.**  The command line holds 1048576 bytes for everything it carries, so a body that does not fit dies with `Argument list too long` (exit 126) before the note is written, and the note keeps the content it already had.  Pipe the body in (`helper "Title" < body.md`), which renders Markdown, or name a Notes-safe HTML file (`--html body.html`), which is inserted as HTML and never parsed as Markdown; the title is short and stays an argument.
 
-There is no GUI fallback.  When the Shortcut does not pin, the helper prints `pin skipped: ... note saved unpinned` on stderr and the create or update still succeeds (exit 0); `--pin-only` exits 4. Nothing brings Notes to the front except an explicit `--activate` or `APPLE_NOTES_ACTIVATE=1`.  `--pin` and `APPLE_NOTES_PIN=1` are accepted and change nothing.  Never loop on a failed pin: one pin or unpin Shortcut runs at a time across processes, a run that timed out is not repeated, and `APPLE_NOTES_PIN=0` skips pinning when you only need the write.  The `notes_create` and `notes_update` results and `simple-notes` carry a `pin_skipped` reason when that happened, so "done" with `pin_skipped` means the note is saved but not pinned.
+There is no GUI fallback.  When the Shortcut does not pin, the helper prints `pin skipped: ... note saved unpinned` on stderr and the create or update still succeeds (exit 0); `--pin-only` exits 4.  Nothing brings Notes to the front except an explicit `--activate` or `APPLE_NOTES_ACTIVATE=1`.  `--pin` and `APPLE_NOTES_PIN=1` are accepted and change nothing.  Never loop on a failed pin: one pin or unpin Shortcut runs at a time across processes, a run that timed out is not repeated, and `APPLE_NOTES_PIN=0` skips pinning when you only need the write.  The `notes_create` and `notes_update` results and `simple-notes` carry a `pin_skipped` reason when that happened, so "done" with `pin_skipped` means the note is saved but not pinned.
 
-**Pass your session id.**  Every `linear_*` write (`linear_file`, `linear_claim`, `linear_comment`, `linear_status`), every `notes_create` / `notes_update` call (and `simple-notes`), and `apple-notes-coding.sh` needs your session id, so a headless resume-wake can find your session for the topic, and they refuse without one.  Pass it as `--session <id>` (the `session` argument on the MCP tools), else export `AGENT_SESSION`, else the tool reads your platform's own session variable, which your global rules file names.  Where a platform sets none that is known to be set (FX, Clutch, Antigravity, Muse Code, Grok Web), pass `--session <id>` or export `AGENT_SESSION`, using the id your app shows for the current chat.  An MCP server may not inherit the platform variable, so pass `session` explicitly on `notes_create` / `notes_update`; cloud seats have no shell env and always pass `session`.  Exempt, because they have one thread with the owner: every Grok bot, MA, JET, WISE and ECHO.  Notes get a small `Session: <id>` line under the timestamp.  A chat tag such as `session8` is not a session id and is refused.
+**Pass your session id and identity.**  Every `notes_create` / `notes_update` call, every `simple-notes` write and `apple-notes-coding.sh` need your native session id, and they refuse without one.  The full rule (the order of `--session`, `AGENT_SESSION` and each platform's variable, cloud seats, the exempt seats and engine-only CLIs) is in `board-ops`, Pass Your Session Id.  On the `notes_*` tools always pass `session` and `identity` explicitly, because an MCP server may not inherit your platform variable; `simple-notes` takes `--identity <SEAT>` (the same as `--as`).  Notes get a small `Session: <id>` line under the timestamp.  A chat tag such as `session8` is not a session id and is refused.
 
 ## Title
 
@@ -78,7 +78,17 @@ There is no GUI fallback.  When the Shortcut does not pin, the helper prints `p
 | DD | DealDex |
 | PS | Personal-Site |
 | AFC | AI-Fleet-Coordinator (this repo / Mac collab / skill pack) |
-| OPS | fleet-ops (sibling identity; do not invent a checkout here) |
+| OPS | Fleet-OPS (sibling identity; do not invent a checkout here) |
+| AR | Autorotate |
+| CL | ContactLogo |
+| BF | BotFleet |
+| HH | HogHunter |
+| C | Clutch |
+| CC | CodeCaps |
+| FL | FleetLink |
+| SWU | Simple-With-Us |
+
+These are the 16 Linear team keys (`board-ops` carries the same list); `linear_list_teams` prints the live one.
 
 ## Second body row
 
@@ -93,6 +103,8 @@ America/Chicago time, no leading zeros, with a space before uppercase AM/PM.  R
 Then: type line (`Completion` / `Plan` / `Review` / `Design` / `Handoff` / `Rollout` / `Incident` / `Fleet change` / `Work log`), then content.
 
 Order: `Needs owner` first when applicable, then Problem → What was done → Decisions → Next steps.
+
+Every time you write in the body is America/Chicago, 12-hour with a space and uppercase `AM`/`PM`, with no zone label and no UTC beside it (`10:02 AM`, never `15:02 UTC` or `10:02 CST`); convert log, CI and API times first.  Name seats and sessions the way the owner reads them: the full platform name, then the letters (`Claude PP`, `MiniMax`), never a bare `PP` or a short seat tag such as `MM`.
 
 A real U+00A0 plus a normal space between sentences in the body file you pass the helper (owner ruling 2026-10-23).  Never write the `&nbsp;` entity yourself.  The helper makes the gap for you:  two spaces after a sentence, or one, become a real U+00A0 plus a normal space, and Apple Notes stores that as two ordinary spaces, which is the correct stored form and shows as a wide gap.  Notes takes no other gap character.
 
@@ -116,18 +128,18 @@ Do Notes: plans, design docs, reviews, handoffs, rollouts, **Completion / work-c
 
 Skip: pure #Work-In-Progress topic chatter, Linear issue edits, routine commit messages, peer-only PR nits.
 
-Open a living work note when substantial work starts.  Always Completion at the end.  Update in place; unpin stale Completion notes when the lane closes (`--unpin-only`).
+Open a living work note when substantial work starts.  Always Completion at the end.  Update in place; unpin stale Completion notes when the lane closes (`simple-notes unpin "Exact Title"` or `notes_unpin`).
 
-Background-jobs inventory note is `⭐️ Background Jobs Master List` — refresh that title exactly when `MAC-LOCAL-PROCESSES.md` changes.
+Background-jobs inventory note is `⭐️ Background Jobs Master List` — refresh that title exactly with `simple-notes update` or `notes_update` when `MAC-LOCAL-PROCESSES.md` changes (Mac only: that inventory covers the Mac's local jobs).
 
 ## Canon
 
 - `docs/protocols/apple-notes-title-structure.md`
 - Skills: `closeout`, `owner-copy`
 
-### Handoff Reports (Immediate & Living)
+### Handoff Reports (Immediate And Living)
 When generating a handoff report for a peer agent to take over (e.g. before hitting quota or upon owner stop request):
-- **Title Format:** `⭐️ [TEAM_KEY, Agent] HANDOFF REPORT: Short topic` (or `*** [TEAM_KEY, Agent] HANDOFF REPORT: Short topic`)
+- **Title Format:** `[TEAM_KEY, Agent] Handoff Report: Short Topic`, in Title Case.  A create's title must start with the `[TEAM_KEY, Agent]` bracket, so a leading `⭐️`, `***` or all-caps `HANDOFF REPORT` is refused.
 - **6-Section Body:**
   1. Executive Summary & Objective
   2. Current Work State & Artifacts (worktree path, branch, commit SHA, PR status, dirty/stashed files)

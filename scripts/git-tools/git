@@ -126,7 +126,7 @@ wf_run_artifacts wf_release_assets wf_release_asset_get wf_pr_list wf_pr_files w
 wf_commits wf_code_search wf_runs wf_run_jobs wf_checks wf_merge_queue_entry wf_job_get wf_workflow_get
 wf_artifact_get wf_artifacts_page wf_caches_page wf_cache_usage wf_run_attempt_get wf_run_attempt_jobs
 wf_run_pending_deployments wf_repo_variables wf_repo_variable_get wf_issue_events wf_issue_timeline
-wf_git_blob_binary_get wf_repo_list wf_pr_search wf_repo_hooks wf_collaborator_permission wf_repo_collaborators wf_repo_teams wf_deploy_keys wf_org_installations
+wf_git_blob_binary_get wf_repo_list wf_pr_search wf_repo_hooks wf_collaborator_permission wf_repo_collaborators wf_repo_teams wf_deploy_keys wf_org_installations wf_org_installation_audit
 wf_branch_rules wf_rulesets
 wf_secrets_org_actions wf_secret_key_org_actions wf_secret_repos_org_actions wf_secrets_org_dependabot wf_secret_key_org_dependabot wf_secret_repos_org_dependabot wf_secrets_org_codespaces wf_secret_key_org_codespaces wf_secret_repos_org_codespaces wf_secrets_repo_actions wf_secret_key_repo_actions wf_secrets_repo_dependabot wf_secret_key_repo_dependabot wf_secrets_repo_codespaces wf_secret_key_repo_codespaces wf_secrets_env_actions wf_secret_key_env_actions wf_org_variables wf_org_variable_repos
 wf_hook_get wf_hook_deliveries wf_org_hooks wf_org_hook_get wf_deploy_key_get wf_repo_settings wf_env_branch_policies wf_env_variables""".split()
@@ -164,6 +164,7 @@ _REMOTE_CODES = frozenset(
         "document_body_shorter",
         "document_body_empty",
         "document_body_fence_mismatch",
+        "document_base_stale",
         "document_changed",
         "channel_not_allowed",
         "claim_held",
@@ -577,6 +578,7 @@ _REFUSAL_REASONS = frozenset(
         "bad_request_pr_not_open",
         "bad_request_review_not_pending",
         "bad_request_unsupported_action",
+        "bad_request_workflow_attempt_not_completed",
         "bad_request_workflow_path_permission",
     )
 )
@@ -1146,15 +1148,28 @@ def discover_tools(bearer: str, deadline: float | None = None) -> dict:
 
 _PATTERN_CHECK_MAX_S = 5  # per-validation wall-clock cap on ALL pattern work, inside the overall budget
 
-# The exact contract for untrusted patterns:  only these 23 patterns - the reviewed catalog's complete
+# The exact contract for untrusted patterns:  only these 26 patterns - the reviewed catalog's complete
 # set, sha256 of the pattern text - may ever be compiled or searched.  Anything unrecognized fails
 # closed, on every platform.  There is NO heuristic:  widening this set is a reviewed code change, and
 # each member's compile size and match cost are verified facts, not estimates.
 _KNOWN_PATTERN_DIGESTS = frozenset(
     (
+    # gr_wf_actions_policy_create workflow_path:
+    # ^\.github/workflows/[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml$
+    # Reviewed Dec 2026: anchored, no groups and no alternation beyond the
+    # fixed ya?ml ending, one bounded character-class repeat after a literal
+    # prefix, so an input splits in exactly one way and the search is linear;
+    # matching inspects at most the 1024 characters the schema allows.
+    "eeec12a84a5935dc7fa2103b6389cff627beb28bc3395b59a35c14b48dacbcad",
     # Native origin fields: anchored single character-class bounded repeats,
     # no groups, alternation, nested or unbounded repeats. Matching inspects at
     # most 128 session characters or two letter characters before the end check.
+    # gr_wf_org_installation_audit since/until dates: ^\d{4}-\d{2}-\d{2}$
+    # Reviewed Dec 2026: anchored, no group and no alternation, three fixed
+    # bounded repeats of one character class separated by literals, so an input
+    # splits in exactly one way and the search is linear; matching inspects at
+    # most the 10 characters of a well-formed date before the end check.
+    "dd5bdffc27b11efa3b86584dd09bf3f41dc4fc5d92a378c73f8b215396b99714",
     "92272a122fa106b72738e0c383a0f24f8910f3ed10b681ad9b8b94aacf4b2453",
     "efc12812304abe3625ea263fb272d772c77895029c0a090637d920a0d4b593ea",
     "1fc130b9b77b0a2f4c8a89b518a6da224199d922c5ee33e7fb68a1f5f5f24d40",
@@ -1181,9 +1196,23 @@ _KNOWN_PATTERN_DIGESTS = frozenset(
     "ab10742c40c95e23b40b24a42ff97316a3eaa79654b6afb5f2decd39f1ec47f6",
     "b9c4b86e8e227fb8026d44a0115b4e31e00ec77b831c6c430431d5dc6be67a67",
     "c6a7ec8f6b892580934b579c27e0cdce61bbf2fb611904b5961f7871b455bd4a",
+    # The rules[].type field of gr_wf_ruleset_create, gr_wf_org_ruleset_create, gr_wf_ruleset_update and
+    # gr_wf_org_ruleset_update:  ^[a-z][a-z0-9_]{0,63}$   Reviewed Dec 2026.  Anchored, no group and no
+    # alternation:  one lowercase letter, then a single bounded repeat (at most 63) of one character class,
+    # so an input splits in exactly one way and the search is linear;  matching inspects at most the 64
+    # characters of a well-formed rule type before the end check.
+    "dc9f5774024aebc70fcba0d0d932e1d9ab0ed7b42bcd1f45b1c9604f92618a6f",
     "efcdbef2487e6736c09187488425ab45b044c6e7833c0039c43dd94cd4fe3d2b",
     "f0e2589feb4a3846c8c810fd5a17c9c24747122ddbc23d5865bbb8710038975d",
-    "f755b5cc0997d16521245eb191dba503d456297b4e110a6ed421770e81ddd67c"
+    "f755b5cc0997d16521245eb191dba503d456297b4e110a6ed421770e81ddd67c",
+    # The path field of the gr_wf_ file verbs (wf_file_get, wf_file_put, wf_file_patch, wf_files_put,
+    # wf_git_tree_create, wf_file_history, wf_file_rename, wf_file_delete, wf_review_inline, wf_commits):
+    # the long-reviewed path pattern above with square brackets added to the final character class, so
+    # bracketed dynamic-route segments ([domain], [slug]) validate.  Reviewed Dec 2026:  the change adds
+    # two literal characters to one character class and nothing else - same anchored shape, same fixed
+    # lookaheads, same single unbounded repeat of one class, so an input still splits in exactly one way
+    # and the search stays linear;  the schema bounds the value at 1024 characters.
+    "3d2f19c09885449d327ad88fd1dacd668b857be41912716357b3c7c046bf88b2"
 )
 )
 
@@ -2389,7 +2418,7 @@ def _git_blob_sha(data: bytes) -> str:
     return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data, usedforsecurity=False).hexdigest()
 
 
-_PUBLISH_PATH = re.compile(r"^(?!/)(?!.*//)(?!.*(?:^|/)[.]{1,2}(?:/|$))(?!.*[/]$)[A-Za-z0-9._/+@~-]{1,1024}$")
+_PUBLISH_PATH = re.compile(r"^(?!/)(?!.*//)(?!.*(?:^|/)[.]{1,2}(?:/|$))(?!.*[/]$)[A-Za-z0-9._/+@~\[\]-]{1,1024}$")
 
 
 def _publish_path_check(path: str) -> None:
@@ -2576,16 +2605,21 @@ def _remote_tree_shas(tools: dict, repo: str, head: str, bearer: str, seat: str,
     try:
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            out = _tool_call(tools, "gr_wf_tree", {"repo": repo, "sha": head, "recursive": True}, bearer, seat, deadline)
+            out = _tool_call(tools, "gr_wf_tree", {"repo": repo, "ref": head}, bearer, seat, deadline)
     except SystemExit:
         return None
     structured = out.get("structured") if isinstance(out, dict) else None
-    tree = structured.get("tree") if isinstance(structured, dict) else None
-    if not isinstance(tree, list):
+    if not isinstance(structured, dict):
+        return None
+    # The verb's answer is {sha, truncated, entries}:  entries is capped, and a truncated
+    # answer cannot prove a path absent, so it is unverified (None) - never a reason to
+    # recommit a batch the ledger already records as landed.
+    entries = structured.get("entries")
+    if structured.get("truncated") is not False or not isinstance(entries, list):
         return None
     return {
         item["path"]: item["sha"]
-        for item in tree
+        for item in entries
         if isinstance(item, dict)
         and item.get("type") == "blob"
         and isinstance(item.get("path"), str)

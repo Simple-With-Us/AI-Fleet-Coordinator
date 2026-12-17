@@ -37,6 +37,12 @@ class IneligibleRepicks(_RouterBase):
     def refusal(self) -> WR.Delivery:
         return WR.Delivery("refused", "wake", code="session-subagent")
 
+    def decider_a(self, candidates, wake):
+        """The decider's route to the first chat:  under AFC-988 an unmatched wake is held,
+        so a repick test's wake reaches its first chat by a rule, here the decider.  A repick
+        never asks the decider again, so this answers the first pick only."""
+        return {"session_id": SID_A}
+
     def test_an_unaddressed_never_run_subagent_pick_reaches_another_principal(self) -> None:
         calls: list[str] = []
 
@@ -61,7 +67,7 @@ class IneligibleRepicks(_RouterBase):
 
     def test_the_rejection_is_durable_across_restart_before_the_alternate_pick(self) -> None:
         self.results = [self.refusal(), WR.Delivery("completed", "wake")]
-        first = self.router(max_attempts=3)
+        first = self.router(consult=self.decider_a, max_attempts=3)
         first.accept(self.wake())
         self.assertTrue(first.run_once())
         saved = json.loads(self.pending().read_text(encoding="utf-8"))
@@ -70,7 +76,7 @@ class IneligibleRepicks(_RouterBase):
         self.assertEqual(saved["failures"], 1)
         self.assertEqual(saved["rejected_targets"][0]["session_id"], SID_A)
 
-        restarted = self.router(max_attempts=3)
+        restarted = self.router(consult=self.decider_a, max_attempts=3)
         self.assertEqual(restarted.replay(), 1)
         self.drain(restarted)
         self.assertEqual(self.delivered, [(SID_A, "w-1"), (SID_B, "w-1")])
@@ -78,7 +84,7 @@ class IneligibleRepicks(_RouterBase):
 
     def test_a_new_generation_of_the_same_chat_is_a_different_binding(self) -> None:
         self.results = [self.refusal(), WR.Delivery("completed", "wake")]
-        router = self.router(max_attempts=3)
+        router = self.router(consult=self.decider_a, max_attempts=3)
         router.accept(self.wake())
         self.assertTrue(router.run_once())
         self.registry.rows = [
@@ -93,7 +99,7 @@ class IneligibleRepicks(_RouterBase):
 
     def test_each_eligible_rejection_uses_the_existing_attempt_cap(self) -> None:
         self.results = [self.refusal(), self.refusal()]
-        router = self.router(max_attempts=2)
+        router = self.router(consult=self.decider_a, max_attempts=2)
         router.accept(self.wake())
         self.drain(router)
         receipt = self.done()
@@ -110,7 +116,7 @@ class IneligibleRepicks(_RouterBase):
             WR.Delivery("failed", "wake", code="retryable"),
             WR.Delivery("failed", "wake", code="retryable"),
         ]
-        router = self.router(max_attempts=3)
+        router = self.router(consult=self.decider_a, max_attempts=3)
         router.accept(self.wake())
         self.drain(router)
         receipt = self.done()
@@ -126,7 +132,7 @@ class IneligibleRepicks(_RouterBase):
             self.refusal(),
             WR.Delivery("completed", "wake"),
         ]
-        router = self.router(max_attempts=2)
+        router = self.router(consult=self.decider_a, max_attempts=2)
         router.accept(self.wake())
         self.drain(router)
         receipt = self.done()
@@ -138,7 +144,7 @@ class IneligibleRepicks(_RouterBase):
     def test_a_only_candidate_refusal_retries_no_live_session_then_ends_at_cap(self) -> None:
         self.registry.rows = [row(SID_A, "AA", "Only chat")]
         self.results = [self.refusal()]
-        router = self.router(max_attempts=2)
+        router = self.router(consult=self.decider_a, max_attempts=2)
         router.accept(self.wake())
         self.drain(router)
         receipt = self.done()
@@ -202,7 +208,7 @@ class IneligibleRepicks(_RouterBase):
 
     def test_a_failed_rejection_write_does_not_open_a_second_delivery(self) -> None:
         self.results = [self.refusal(), WR.Delivery("completed", "wake")]
-        router = self.router(max_attempts=3)
+        router = self.router(consult=self.decider_a, max_attempts=3)
         router.accept(self.wake())
         save = router._save
         failed = False
@@ -232,13 +238,17 @@ class IneligibleRepicks(_RouterBase):
         }
         entry["rejected_targets"] = [binding]
         self.assertTrue(WR._loadable(entry, "w-1"))
+        # A code is checked by its shape only (AFC-977):  a platform's own, or one it has since
+        # dropped, still loads, and the replay never reads a platform's list.
+        entry["rejected_targets"] = [{**binding, "code": "unknown-refusal"}]
+        self.assertTrue(WR._loadable(entry, "w-1"))
 
         for bad in (
             {**binding, "host": ["server"]},
             {**binding, "session_id": "-option"},
             {**binding, "letter": "AAA"},
             {**binding, "generation": True},
-            {**binding, "code": "unknown-refusal"},
+            {**binding, "code": "Not A Code"},
             {**binding, "extra": "field"},
         ):
             with self.subTest(bad=bad):
@@ -267,13 +277,13 @@ class IneligibleRepicks(_RouterBase):
         self.assertEqual(self.delivered, [(SID_A, "letter"), (SID_A, "reply"), (SID_A, "fragment")])
 
     def test_unknown_and_other_never_run_refusals_do_not_repick(self) -> None:
-        router = self.router(max_attempts=3)
+        router = self.router(consult=self.decider_a, max_attempts=3)
         self.results = [WR.Delivery("unknown", "wake", code="session-subagent")]
         router.accept(self.wake("unknown"))
         self.drain(router)
         self.assertEqual(self.done("unknown")["status"], "unknown")
 
-        router = self.router(max_attempts=3)
+        router = self.router(consult=self.decider_a, max_attempts=3)
         router.never_ran = router.never_ran | {"session-not-a-chat"}
         self.results = [WR.Delivery("refused", "wake", code="session-not-a-chat")]
         router.accept(self.wake("other-refusal"))

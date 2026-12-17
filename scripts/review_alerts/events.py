@@ -69,6 +69,10 @@ EVENT_FIELDS = (
     # head per comment), or None when the batch exports none:  old rows and
     # every non-findings row carry None and deliver ordinarily.
     "members",
+    # "direct" on a row whose wake went to the owning chat with no Zulip post
+    # (AFC-976, RA_ZULIP_FALLBACK off):  its message_id 0 is deliberate, not a
+    # legacy wake without a message.  None on every other row.
+    "delivery",
 )
 
 #: Upper bound on a findings batch's persisted constituent membership

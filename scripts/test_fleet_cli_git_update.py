@@ -307,6 +307,132 @@ class GitUpdateTests(unittest.TestCase):
         self.assertEqual(result["previous"], good)
         self.assertEqual(U.status(self.home)["commit"], new)
 
+    def test_missing_current_recovers_on_unchanged_and_new_main(self) -> None:
+        U.setup(self.home)
+        current = self.base() / "current"
+        wrapper = self.home / ".local/bin/simple-chat"
+        wrapper.write_bytes(U.release_module(HERE.parent).wrapper(self.home, "scripts/simple-chat"))
+        probe = [sys.executable, "-I", str(wrapper), "--version"]
+        for expected in ("unchanged", "updated"):
+            current.unlink()
+            failed = subprocess.run(probe, capture_output=True, check=False)
+            self.assertNotEqual(failed.returncode, 0)
+            if expected == "updated":
+                self.commit()
+            result = U.update(self.home)
+            self.assertEqual(result["status"], expected)
+            self.assertTrue(result["current_restored"])
+            self.assertEqual(os.readlink(current), "repo")
+            self.assertEqual(run(current, "rev-parse", "HEAD"), result["commit"])
+            subprocess.run(probe, capture_output=True, check=True)
+            self.assertNotIn("current_restored", U.update(self.home))
+
+    def test_missing_current_recovers_the_validated_checkout_on_failure_and_skip(self) -> None:
+        good = U.setup(self.home)["commit"]
+        bad = self.commit(PY_BROKEN)
+        for expected in ("smoke_failed", "skipped_bad"):
+            current = self.base() / "current"
+            current.unlink()
+            wrapper = self.home / ".local/bin/recall"
+            wrapper.unlink()
+            result = U.update(self.home)
+            self.assertEqual((result["status"], result["bad"]), (expected, bad))
+            self.assertTrue(result["current_restored"])
+            self.assertTrue(wrapper.is_file())
+            self.assertEqual(run(current, "rev-parse", "HEAD"), good)
+
+    def test_refused_checkout_preserves_local_work_and_reconnects_previous_commit(self) -> None:
+        good = U.setup(self.home)["commit"]
+        current = self.base() / "current"
+        current.unlink()
+        local = self.base() / "repo/new-tool"
+        local.write_text("local")
+        (self.work / "new-tool").write_text("upstream")
+        self.commit()
+        with self.assertRaisesRegex(U.Failed, "git_failed_checkout"):
+            U.update(self.home)
+        self.assertEqual(local.read_text(), "local")
+        self.assertEqual(run(current, "rev-parse", "HEAD"), good)
+
+    def test_interrupted_checkout_cannot_be_reconnected_without_validation(self) -> None:
+        U.setup(self.home)
+        current = self.base() / "current"
+        current.unlink()
+        self.commit()
+        with (
+            mock.patch.object(U, "smoke", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            U.update(self.home)
+        self.assertFalse(os.path.lexists(current))
+        self.assertTrue(U.update(self.home)["current_restored"])
+
+    def test_unexpected_current_is_preserved_before_advancing_the_checkout(self) -> None:
+        good = U.setup(self.home)["commit"]
+        self.commit()
+        current = self.base() / "current"
+        current.unlink()
+        current.symlink_to("elsewhere")
+        with self.assertRaisesRegex(U.Failed, "unexpected_current"):
+            U.update(self.home)
+        self.assertEqual(os.readlink(current), "elsewhere")
+        current.unlink()
+        current.write_text("keep")
+        with self.assertRaisesRegex(U.Failed, "unexpected_current"):
+            U.update(self.home)
+        self.assertEqual(current.read_text(), "keep")
+        self.assertEqual(run(self.base() / "repo", "rev-parse", "HEAD"), good)
+
+    def test_recovery_never_overwrites_a_concurrently_created_destination(self) -> None:
+        U.setup(self.home)
+        current = self.base() / "current"
+        current.unlink()
+
+        def claim_destination(path, target):
+            path.write_text("keep")
+            os.symlink(target, path)
+
+        with (
+            mock.patch.object(Path, "symlink_to", claim_destination),
+            self.assertRaisesRegex(U.Failed, "unexpected_current"),
+        ):
+            U.update(self.home)
+        self.assertEqual(current.read_text(), "keep")
+
+    def test_dirty_checkout_is_not_reconnected_even_on_unchanged_main(self) -> None:
+        U.setup(self.home)
+        current = self.base() / "current"
+        current.unlink()
+        edited = self.base() / "repo/scripts/recall"
+        edited.write_text("local work")
+        with self.assertRaisesRegex(U.Failed, "checkout_has_tracked_changes"):
+            U.update(self.home)
+        self.assertEqual(edited.read_text(), "local work")
+        self.assertFalse(os.path.lexists(current))
+
+    def test_update_does_not_activate_a_failed_first_setup(self) -> None:
+        self.commit(PY_BROKEN)
+        with self.assertRaisesRegex(U.Failed, "setup_smoke_failed"):
+            U.setup(self.home)
+        self.commit()
+        with self.assertRaisesRegex(U.Failed, "not_set_up"):
+            U.update(self.home)
+        self.assertFalse(os.path.lexists(self.base() / "current"))
+
+    def test_repair_requires_setup_state_and_a_retired_receiver(self) -> None:
+        U.setup(self.home)
+        current = self.base() / "current"
+        current.unlink()
+        paused = self.base() / "paused"
+        paused.unlink()
+        with self.assertRaisesRegex(U.Failed, "not_set_up"):
+            U.update(self.home)
+        paused.write_bytes(U.PAUSE_NOTE)
+        (self.base() / "git-state.json").unlink()
+        with self.assertRaisesRegex(U.Failed, "not_set_up"):
+            U.update(self.home)
+        self.assertFalse(os.path.lexists(current))
+
     def test_a_missing_wrapper_is_written_on_the_next_run_even_when_nothing_changed(self) -> None:
         U.setup(self.home)
         (self.home / ".local/bin/recall").unlink()
@@ -460,7 +586,12 @@ class InstructionSectionTests(unittest.TestCase):
 
     def test_an_orphaned_begin_marker_before_a_full_block_keeps_the_text_between(self) -> None:
         (self.home / "AGENTS.md").write_text(
-            U.SECTION_BEGIN + "\nhand text\n" + U.SECTION_BEGIN + "\n- old\n" + U.SECTION_END + "\ntail\n"
+            U.SECTION_BEGIN
+            + "\nhand text\n"
+            + U.SECTION_BEGIN
+            + "\n- old\n"
+            + U.SECTION_END
+            + "\ntail\n"
         )
         self.put("## Fleet Tools\n\n- one\n")
         U.apply_section(self.home, self.repo)

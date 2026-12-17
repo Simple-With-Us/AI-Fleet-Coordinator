@@ -1,5 +1,5 @@
 """The `zulip-webhook` routine payload: a seat whose receiver speaks Zulip's outgoing-webhook shape
-(the Echo mail relay's /zulip/<seat> route) is woken by the Operator for every tag, from any sender."""
+(the Wake mail relay's /zulip/<seat> route) is woken by the Operator for every tag, from any sender."""
 from __future__ import annotations
 
 import textwrap

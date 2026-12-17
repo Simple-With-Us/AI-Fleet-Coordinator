@@ -1,6 +1,7 @@
 """Protection verbs for the relay: classic branch protection read, full ruleset
-reads (repository and organization), ruleset enforcement set, and the fenced
-force update that moves a ref to a rewritten history.
+reads (repository and organization), ruleset enforcement set, the partial
+ruleset update (repository and organization), and the fenced force update
+that moves a ref to a rewritten history.
 
 These are the reads and writes the AFC-429 history purge (2026-12-02/03) proved
 missing:  the purge's pushes were refused 26 times because no verb could show
@@ -15,6 +16,7 @@ passed through.  Writes are fenced on the current value read in the same run
 and verified against a fresh read before success is reported.
 """
 
+import json
 import re
 from urllib.parse import quote
 
@@ -38,6 +40,8 @@ PROTECTION_SPECS = {
     # the call, scoped to the owner org of the repo argument.
     "wf_org_ruleset_get": ({}, False),
     "wf_ruleset_enforcement_set": ({ADMIN: "write"}, True),
+    "wf_ruleset_create": ({ADMIN: "write"}, True),
+    "wf_ruleset_update": ({ADMIN: "write"}, True),
     # The org enforcement set declares no mint permissions of its own:  the
     # organization_administration write stays rejected by token_for (the
     # tested mint invariant), so the verb mints the fixed pair through
@@ -45,6 +49,11 @@ PROTECTION_SPECS = {
     # to the owner org of the repo argument, and no other mint can produce
     # that pair.
     "wf_org_ruleset_enforcement_set": ({}, True),
+    "wf_org_ruleset_create": ({}, True),
+    # The org update declares no mint permissions of its own, for the same
+    # reason as the org enforcement set:  the verb mints the fixed pair
+    # through token_for_namespace inside the call, scoped to the owner org.
+    "wf_org_ruleset_update": ({}, True),
     "wf_ref_force_update": ({"contents": "write"}, True),
 }
 PROTECTION_READS = tuple(a for a, (_, w) in PROTECTION_SPECS.items() if not w)
@@ -92,6 +101,54 @@ _RULE_TYPES = _NO_PARAM_RULES + _PATTERN_RULES + (
     "file_extension_restriction",
     "max_file_size",
 )
+# The groups a partial ruleset update may send (RULESETS.md):  every group is
+# optional, at least one is required, and an omitted group is never
+# transmitted, so it can never silently clear a protection.
+_RULESET_GROUPS = ("name", "enforcement", "target", "bypass_actors", "conditions", "rules")
+# The parameter keys the read projection can verify, per rule type.  A sent
+# parameter outside this set could not be checked against the fresh read, so
+# it is refused before any write.  None means the projection carries the
+# parameters structurally (bounded JSON), so every key is verifiable.
+_RULE_PARAM_KEYS = {
+    "update": {"update_allows_fetch_and_merge"},
+    "pull_request": {
+        "dismiss_stale_reviews_on_push",
+        "require_code_owner_review",
+        "require_last_push_approval",
+        "required_review_thread_resolution",
+        "required_approving_review_count",
+        "allowed_merge_methods",
+        "required_reviewers",
+    },
+    "required_status_checks": {
+        "required_status_checks",
+        "strict_required_status_checks_policy",
+        "do_not_enforce_on_create",
+    },
+    "required_deployments": {"required_deployment_environments"},
+    "merge_queue": {
+        "check_response_timeout_minutes",
+        "max_entries_to_build",
+        "max_entries_to_merge",
+        "min_entries_to_merge",
+        "min_entries_to_merge_wait_minutes",
+        "grouping_strategy",
+        "merge_method",
+    },
+    "workflows": {"workflows"},
+    "code_scanning": {"code_scanning_tools"},
+    "code_quality": None,
+    "code_coverage": None,
+    "copilot_code_review": {"review_on_push", "review_draft_pull_requests"},
+    "file_path_restriction": {"restricted_file_paths"},
+    "file_extension_restriction": {"restricted_file_extensions"},
+    "max_file_path_length": {"max_file_path_length"},
+    "max_file_size": {"max_file_size"},
+}
+for _pattern_rule in _PATTERN_RULES:
+    _RULE_PARAM_KEYS[_pattern_rule] = {"name", "negate", "operator", "pattern"}
+for _no_param_rule in _NO_PARAM_RULES:
+    _RULE_PARAM_KEYS[_no_param_rule] = set()
 _NODE_ID = re.compile(r"[A-Za-z0-9_/=+-]{1,200}")
 _LOGIN = re.compile(r"[A-Za-z0-9_-]{1,100}(?:\[bot\])?")
 _MAX_RULES = 100
@@ -496,6 +553,87 @@ def _ruleset_view(data):
     }
 
 
+def _project_sent_rules(value):
+    """Project a caller-sent rules group through the same verified shape the
+    read path uses, so what is sent and what is read back compare in one
+    form.  Raises the 502 _bad shape error; the update verb converts that to
+    a pre-write refusal for caller input."""
+    if not isinstance(value, list) or len(value) > _MAX_RULES:
+        _bad("ruleset rules")
+    out = []
+    for row in value:
+        if not isinstance(row, dict) or set(row) - {"type", "parameters"}:
+            _bad("ruleset rule")
+        rule_type = row.get("type")
+        if rule_type not in _RULE_TYPES:
+            _bad("ruleset rule")
+        params = row.get("parameters")
+        allowed = _RULE_PARAM_KEYS[rule_type]
+        if allowed is not None and params is not None:
+            if not isinstance(params, dict) or set(params) - allowed:
+                _bad("ruleset rule parameters unverifiable")
+        out.append({"type": rule_type, "parameters": _rule_params(rule_type, params)})
+    return out
+
+
+def _project_sent_group(group, value):
+    if group == "name":
+        return _text(value, 255, "ruleset")
+    if group == "enforcement":
+        if value not in _ENFORCEMENTS:
+            _bad("ruleset")
+        return value
+    if group == "target":
+        if value not in _RULESET_TARGETS:
+            _bad("ruleset")
+        return value
+    if group == "bypass_actors":
+        return _actor_list(value, "ruleset")
+    if group == "conditions":
+        if value is None:
+            _bad("ruleset conditions")
+        return _conditions(value)
+    return _project_sent_rules(value)
+
+
+def _rules_compare(rules):
+    """The documented-defaults comparison form for a projected rules list
+    (RULESETS.md):  an omitted pull_request allowed_merge_methods equals the
+    returned full method list, and an omitted boolean parameter equals
+    false - do_not_enforce_on_create, the pattern rules' negate, and the
+    update rule's update_allows_fetch_and_merge."""
+    out = []
+    for row in rules:
+        params = row["parameters"]
+        if isinstance(params, dict):
+            params = dict(params)
+            if row["type"] == "pull_request" and "allowed_merge_methods" not in params:
+                params["allowed_merge_methods"] = list(_MERGE_METHODS)
+            if row["type"] == "required_status_checks":
+                for key in ("strict_required_status_checks_policy", "do_not_enforce_on_create"):
+                    if params.get(key) is None:
+                        params[key] = False
+            if row["type"] == "update" and params.get("update_allows_fetch_and_merge") is None:
+                params["update_allows_fetch_and_merge"] = False
+            if row["type"] in _PATTERN_RULES and params.get("negate") is None:
+                params["negate"] = False
+        out.append({"type": row["type"], "parameters": params})
+    return out
+
+
+def _group_matches(group, sent_projected, view):
+    """Whether one projected group of a ruleset view equals a sent group, in
+    comparison form:  bypass actors compare as a set, rules in the
+    documented-defaults form, the rest exactly."""
+    if group == "bypass_actors":
+        mine = sorted(json.dumps(row, sort_keys=True) for row in sent_projected)
+        theirs = sorted(json.dumps(row, sort_keys=True) for row in view["bypass_actors"])
+        return mine == theirs
+    if group == "rules":
+        return _rules_compare(sent_projected) == _rules_compare(view["rules"])
+    return sent_projected == view[group]
+
+
 def _actor_names(value, key, pattern, what):
     if value is None:
         return None
@@ -750,6 +888,176 @@ class ProtectionVerbsMixin:
         ruleset_id = wv._int(args, "ruleset_id")
         owner = repo.split("/")[0]
         return self._ruleset_enforcement_set(
+            f"/orgs/{owner}/rulesets/{ruleset_id}",
+            "Organization",
+            args,
+            bearer=self._org_ruleset_bearer(repo),
+        )
+
+    # -- ruleset create -------------------------------------------------------
+
+    def _ruleset_create(self, path, source_type, args, bearer=None):
+        from . import workflow_verbs as wv
+
+        bearer = bearer or self.bearer
+        if "name" not in args or "enforcement" not in args:
+            raise wv.Refused("ruleset name and enforcement required")
+        groups = [group for group in _RULESET_GROUPS if group in args]
+        try:
+            sent = {group: _project_sent_group(group, args[group]) for group in groups}
+        except RelayGitHubError:
+            raise wv.Refused("invalid ruleset group") from None
+        body = {group: args[group] for group in groups}
+        data = self.client._call("POST", path, body, bearer=bearer)
+        created = data.get("id") if isinstance(data, dict) else None
+        if not _is_int(created, 1, 9007199254740991):
+            raise RelayGitHubError(502, "ruleset create unverifiable")
+        try:
+            view = _ruleset_view(self._ruleset_verify_read(f"{path}/{created}", bearer))
+        except RelayGitHubError:
+            raise RelayGitHubError(502, "ruleset create unverifiable") from None
+        if (
+            view["id"] != created
+            or view["source_type"] != source_type
+            or not all(_group_matches(group, sent[group], view) for group in groups)
+        ):
+            raise RelayGitHubError(502, "ruleset create unverifiable")
+        return {"ruleset": view}
+
+    def wf_ruleset_create(self, repo, args):
+        from . import workflow_verbs as wv
+
+        wv._only(
+            args,
+            (
+                "repo",
+                "name",
+                "enforcement",
+                "target",
+                "bypass_actors",
+                "conditions",
+                "rules",
+            ),
+        )
+        return self._ruleset_create(f"/repos/{repo}/rulesets", "Repository", args)
+
+    def wf_org_ruleset_create(self, repo, args):
+        from . import workflow_verbs as wv
+
+        wv._only(
+            args,
+            (
+                "repo",
+                "name",
+                "enforcement",
+                "target",
+                "bypass_actors",
+                "conditions",
+                "rules",
+            ),
+        )
+        owner = repo.split("/")[0]
+        return self._ruleset_create(
+            f"/orgs/{owner}/rulesets",
+            "Organization",
+            args,
+            bearer=self._org_ruleset_bearer(repo),
+        )
+
+    # -- ruleset partial update ---------------------------------------------
+
+    def _ruleset_update(self, path, source_type, args, bearer=None):
+        from . import workflow_verbs as wv
+
+        bearer = bearer or self.bearer
+        groups = [group for group in _RULESET_GROUPS if group in args]
+        if not groups:
+            raise wv.Refused("at least one ruleset group required")
+        try:
+            sent = {group: _project_sent_group(group, args[group]) for group in groups}
+        except RelayGitHubError:
+            # Caller input that the verified shape cannot carry - including a
+            # rule parameter the read projection cannot verify - is refused
+            # before any read or write, never reported as an unknown outcome.
+            raise wv.Refused("invalid ruleset group") from None
+        raw = self._ruleset_read(path, bearer)
+        current = _ruleset_view(raw)
+        if current["source_type"] != source_type:
+            _bad("ruleset")
+        if all(_group_matches(group, sent[group], current) for group in groups):
+            # The desired state already holds (a reapply after an unknown
+            # outcome lands here):  report it, write nothing.
+            return {"ruleset": current}
+        # The upstream update is partial per group:  the body carries ONLY
+        # the groups the caller sent.  An omitted group is never transmitted
+        # as an empty value that would silently clear a protection;  an
+        # explicit empty rules array is a sent group and clears the rules.
+        body = {group: args[group] for group in groups}
+        self.client._call("PUT", path, body, bearer=bearer)
+        try:
+            view = _ruleset_view(self._ruleset_verify_read(path, bearer))
+        except RelayGitHubError:
+            raise RelayGitHubError(502, "ruleset update unverifiable") from None
+        # Verification compares the sent groups in documented-defaults form,
+        # and fences the rest on the pre-read:  an unsent group that moved
+        # means the write (or a concurrent one) dropped or changed a
+        # protection the caller never named, which is unverifiable, not a
+        # success.  Any failure here collapses to UNKNOWN (502) with the
+        # outcome key held, so a retry never repeats the write.
+        if view["id"] != current["id"] or not all(
+            _group_matches(group, sent[group], view) for group in groups
+        ):
+            raise RelayGitHubError(502, "ruleset update unverifiable")
+        for group in _RULESET_GROUPS:
+            if group in groups:
+                continue
+            current_group = (
+                current["rules"] if group == "rules" else current[group]
+            )
+            if not _group_matches(group, current_group, view):
+                raise RelayGitHubError(502, "ruleset update unverifiable")
+        return {"ruleset": view}
+
+    def wf_ruleset_update(self, repo, args):
+        from . import workflow_verbs as wv
+
+        wv._only(
+            args,
+            (
+                "repo",
+                "ruleset_id",
+                "name",
+                "enforcement",
+                "target",
+                "bypass_actors",
+                "conditions",
+                "rules",
+            ),
+        )
+        ruleset_id = wv._int(args, "ruleset_id")
+        return self._ruleset_update(
+            f"/repos/{repo}/rulesets/{ruleset_id}", "Repository", args
+        )
+
+    def wf_org_ruleset_update(self, repo, args):
+        from . import workflow_verbs as wv
+
+        wv._only(
+            args,
+            (
+                "repo",
+                "ruleset_id",
+                "name",
+                "enforcement",
+                "target",
+                "bypass_actors",
+                "conditions",
+                "rules",
+            ),
+        )
+        ruleset_id = wv._int(args, "ruleset_id")
+        owner = repo.split("/")[0]
+        return self._ruleset_update(
             f"/orgs/{owner}/rulesets/{ruleset_id}",
             "Organization",
             args,

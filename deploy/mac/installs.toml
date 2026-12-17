@@ -29,6 +29,22 @@ snapshot = ["$HOME/.claude.json",
 smoke = ["/opt/homebrew/bin/python3", "$HOME/apps/fleet-rag/recall", "--help"]
 stamp_file = "$HOME/apps/fleet-rag/.installed-commit"
 
+# The doctor names a stale lane-tools copy and installs nothing.  This unit is the repair.
+# apply tools is a no-op when the copy is current, and the probe re-runs it when the copy
+# drifts even if main did not move.  It does not register simple-chat, edit the owner's
+# rules files, or touch the wake router.
+[[unit]]
+id = "lane-tools"
+description = "stable lane-tools copy and the lane shim (install_tools apply tools)"
+watch = ["scripts/fleet_lanes", "fleet-apps.json"]
+cwd = "$REPO/scripts"
+installer = ["/usr/bin/python3", "-I", "-c", "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); raise SystemExit(runpy.run_module('fleet_lanes.install_tools', run_name='__main__'))", "$REPO/scripts", "apply", "tools"]
+probe = ["/usr/bin/python3", "-I", "-c", "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); raise SystemExit(runpy.run_module('fleet_lanes.install_tools', run_name='__main__'))", "$REPO/scripts", "plan", "tools", "--fail-if-not-current"]
+expect = ["$HOME/apps/lane-tools/VERSION", "$HOME/apps/lane"]
+backup = ["$HOME/apps/lane-tools", "$HOME/apps/lane"]
+smoke = ["/usr/bin/python3", "-I", "-c", "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); raise SystemExit(runpy.run_module('fleet_lanes.install_tools', run_name='__main__'))", "$REPO/scripts", "plan", "tools", "--fail-if-not-current"]
+stamp_file = "$HOME/apps/.lane-tools.installed-commit"
+
 [[unit]]
 id = "fleet-mode"
 description = "fleet-mode briefing printer and the FLEET-MODE.md copy it reads"
@@ -82,3 +98,17 @@ expect = ["$HOME/.local/bin/simple-git", "$HOME/.local/share/simple-git/releases
 backup = ["$HOME/.local/bin/simple-git", "$HOME/.local/share/simple-git/previous-simple-git-target"]
 smoke = ["$HOME/.local/bin/simple-git", "--help"]
 stamp_file = "$HOME/.local/share/simple-git/.installed-commit"
+
+# Installer-owned route, enabled by the separately reviewed owner-approved cutover
+# that qualified every writer and pinned the independent before-record and admission
+# evidence (the two digests in scripts/ios-fleet/publish_freshness_revision.py).
+[[unit]]
+id = "ios-testflight-freshness"
+enabled = true
+transaction = "installer-owned"
+watch = ["scripts/ios-fleet/ios_testflight_freshness.mjs", "scripts/ios-fleet/testflight_github_service.mjs",
+         "scripts/ios-fleet/install-testflight-freshness.sh", "scripts/ios-fleet/publish_freshness_revision.py",
+         "scripts/ios-fleet/freshness_publication.py", "scripts/ios-fleet/freshness_installer_wiring.py",
+         "scripts/fleet-cli-release.py", "deploy/mac/installs.toml"]
+installer = ["/bin/bash", "$REPO/scripts/ios-fleet/install-testflight-freshness.sh", "--follow-qualified"]
+smoke = ["/bin/bash", "$REPO/scripts/ios-fleet/install-testflight-freshness.sh", "--follow-qualified"]

@@ -30,6 +30,7 @@ NAMES = frozenset(
         "RA_ROUTER_URL",
         "RA_WEBHOOK_LISTEN",
         "RA_WEBHOOK_SECRET_FILE",
+        "RA_ZULIP_FALLBACK",
     )
 )
 #: The local narrowing file never carries a secret:  the two credential VALUES may arrive only

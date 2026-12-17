@@ -127,6 +127,16 @@ assert "exits 0 when already up" test "$rc" = "0"
 assert "stdout says tunnel already up" grep -q "tunnel already up" "$TMP/up2.out"
 assert "made zero open attempts" test "$(open_attempts)" = "0"
 
+# The working directory of a running process.  Linux exposes it under /proc;  macOS has no
+# /proc, so lsof is the way there.
+proc_cwd() {  # proc_cwd <pid>
+  local pid="$1"
+  if [[ -e "/proc/$pid/cwd" ]]; then
+    ( cd "/proc/$pid/cwd" 2>/dev/null && pwd -P ) && return 0
+  fi
+  lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1
+}
+
 echo "== supervisor: starts on \`up\` by default, \`status\` reports it, \`down\` stops it first"
 rm -f "$TMP/marker" "$TMP/open.log"
 SUP_HOME="$TMP/sup-home"
@@ -155,6 +165,28 @@ PATH="$TMP/bin:$PATH" FAKE_SSH_MARKER="$TMP/marker" FLEET_RAG_HOME="$SUP_HOME" \
 assert "down stops the supervisor (pid file gone)" bash -c "[[ ! -f '${SUP_SOCK}.supervisor.pid' ]]"
 assert "down kills the supervisor process, not just the pid file" \
   bash -c "[[ -n '$SUP_PID' ]] && ! kill -0 '$SUP_PID' 2>/dev/null"
+
+echo "== supervisor: it starts from the fleet-rag home, not the caller's working directory"
+rm -f "$TMP/marker" "$TMP/open.log"
+SUP_HOME_CWD="$TMP/sup-home-cwd"
+mkdir -p "$SUP_HOME_CWD" "$TMP/caller-cwd"
+SUP_SOCK_CWD="$SUP_HOME_CWD/state/tunnel.sock"
+rc=0
+( cd "$TMP/caller-cwd" && PATH="$TMP/bin:$PATH" FAKE_SSH_MARKER="$TMP/marker" FAKE_SSH_OPEN_LOG="$TMP/open.log" \
+  FAKE_SSH_FAIL_UNTIL=0 RECALL_TUNNEL_ATTEMPTS=5 RECALL_TUNNEL_RETRY_SLEEP=0 \
+  FLEET_RAG_HOME="$SUP_HOME_CWD" \
+  bash "$TUNNEL" up > "$TMP/cwd_up.out" 2> "$TMP/cwd_up.err" ) || rc=$?
+assert "up from another working directory exits 0" test "$rc" = "0"
+SUP_PID_CWD="$(cat "${SUP_SOCK_CWD}.supervisor.pid" 2>/dev/null || echo)"
+SUP_PIDS_TO_REAP+=("$SUP_PID_CWD")
+assert "the supervisor process is running" bash -c "[[ -n '$SUP_PID_CWD' ]] && kill -0 '$SUP_PID_CWD' 2>/dev/null"
+SUP_CWD_SEEN="$(proc_cwd "$SUP_PID_CWD")"
+assert "the supervisor's working directory is the fleet-rag home" test "$SUP_CWD_SEEN" = "$(cd "$SUP_HOME_CWD" && pwd -P)"
+assert "the supervisor is not holding the caller's working directory" test "$SUP_CWD_SEEN" != "$(cd "$TMP/caller-cwd" && pwd -P)"
+rc=0
+PATH="$TMP/bin:$PATH" FAKE_SSH_MARKER="$TMP/marker" FLEET_RAG_HOME="$SUP_HOME_CWD" \
+  bash "$TUNNEL" down > "$TMP/cwd_down.out" 2>&1 || rc=$?
+assert "down stops the supervisor this case started" bash -c "[[ ! -f ${SUP_SOCK_CWD}.supervisor.pid$ ]]"
 
 echo "== supervisor: RECALL_TUNNEL_SUPERVISE=0 disables it"
 rm -f "$TMP/marker" "$TMP/open.log"

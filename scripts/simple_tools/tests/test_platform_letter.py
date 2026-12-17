@@ -3003,6 +3003,118 @@ class UnletteredRepairTests(Base):
         self.assertEqual(self.stamp()["outcome"], {"error": "the outcome could not be saved"})
 
 
+class BackfillRepairTests(Base):
+    """`repair --backfill` (owner ruling AFC-1009, December 16, 2026):  the drain of every chat whose title still
+    lacks its whole identity, however old, over the adapter's windowless listing, under its own stamp — a
+    backfill pass and a windowed pass never throttle each other, and a platform without a backfill listing
+    refuses the flag."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.backfill: list[str] = []
+        self.windowed: list[str] = []
+        self.listed = 0
+
+        def backfill_sessions(env):
+            self.listed += 1
+            return list(self.backfill)
+
+        def unlettered_sessions(env):
+            return list(self.windowed)
+
+        def chat_payload(sid):
+            return {"hook_event_name": "SessionStart", "source": "resume", "session_id": sid}
+
+        self.spec = make_spec(
+            platform="faux",
+            source="faux-hook",
+            display="Faux",
+            unlettered_sessions=unlettered_sessions,
+            backfill_sessions=backfill_sessions,
+            chat_payload=chat_payload,
+        )
+
+    def note_path(self, sid: str) -> str:
+        return os.path.join(self.state, "CODEX", "letters", sid + ".json")
+
+    def note(self, sid: str) -> dict:
+        with open(self.note_path(sid)) as fh:
+            return json.load(fh)
+
+    def drain_stamp(self) -> dict:
+        return PL._read_json(
+            PL.repair_stamp_path(self.server_env(), "CODEX", "faux", "server", kind="backfill")
+        )
+
+    def repair(self, *argv: str) -> str:
+        out = io.StringIO()
+        with mock.patch.dict(PL.SPECS, {"faux": self.spec}):
+            code = PL.repair_main(
+                list(argv), self.server_env(), out, platform="linux", transport=Calls(self),
+            )
+        self.assertEqual(code, 0)
+        return out.getvalue()
+
+    def test_the_drain_letters_a_chat_no_windowed_pass_would_reach(self) -> None:
+        self.backfill.append("b-0100")
+        self.repair("--backfill", "--platform", "faux", "--location", "server")
+        self.assertRegex(self.note("b-0100")["label"], PAIR)
+
+    def test_the_drain_keeps_its_own_stamp_beside_the_windowed_one(self) -> None:
+        self.backfill.append("b-0101")
+        self.repair("--backfill", "--platform", "faux", "--location", "server")
+        self.assertIn("at", self.drain_stamp())
+        # the drain never wrote the windowed stamp, so a windowed pass stays due on its own clock
+        self.assertEqual(
+            PL._read_json(PL.repair_stamp_path(self.server_env(), "CODEX", "faux", "server")), {}
+        )
+
+    def test_the_drain_throttles_itself_to_once_a_window(self) -> None:
+        self.backfill.append("b-0102")
+        self.repair("--backfill", "--platform", "faux", "--location", "server")
+        self.assertEqual(self.listed, 1)
+        out = self.repair("--backfill", "--platform", "faux", "--location", "server")
+        self.assertIn("skipped (not due)", out)
+        self.assertEqual(self.listed, 1)
+
+    def test_the_drain_reopens_a_settled_no_letter_note(self) -> None:
+        """A closed no-letter note is what a chat from before the hooks were installed carries:  the windowed
+        pass leaves it settled forever, and the drain is the one path whose job is to reopen it (AFC-1009)."""
+        sid = "b-0103"
+        os.makedirs(os.path.dirname(self.note_path(sid)), exist_ok=True)
+        with open(self.note_path(sid), "w") as fh:
+            json.dump({"state": "closed", "platform": "faux", "session_id": sid}, fh)
+        self.backfill.append(sid)
+        self.repair("--backfill", "--platform", "faux", "--location", "server")
+        self.assertRegex(self.note(sid)["label"], PAIR)
+
+    def test_the_windowed_pass_still_leaves_a_closed_note_alone(self) -> None:
+        sid = "b-0104"
+        os.makedirs(os.path.dirname(self.note_path(sid)), exist_ok=True)
+        with open(self.note_path(sid), "w") as fh:
+            json.dump({"state": "closed", "platform": "faux", "session_id": sid}, fh)
+        self.windowed.append(sid)
+        done = PL.repair_unlettered(
+            self.spec, self.server_env(), "CODEX", "server", now=time.time(), transport=Calls(self)
+        )
+        self.assertEqual(done["asked"], [])
+        self.assertEqual(json.load(open(self.note_path(sid)))["state"], "closed")
+
+    def test_a_platform_without_a_backfill_listing_refuses_the_flag(self) -> None:
+        windowed = make_spec(platform="faux", source="faux-hook", display="Faux")
+        out = io.StringIO()
+        with mock.patch.dict(PL.SPECS, {"faux": windowed}):
+            code = PL.repair_main(
+                ["--backfill", "--platform", "faux", "--location", "server"],
+                self.server_env(),
+                out,
+                platform="linux",
+                transport=Calls(self),
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("names no backfill chats", out.getvalue())
+
+
 class RepairCliTests(Base):
     """`platform-letter repair`:  the verb a host's own schedule ticks, so a chat whose hook never runs (an
     app-driven chat) still gets its start replayed, throttled by the stamp beside the notes."""
@@ -3174,6 +3286,10 @@ class RestoreLetterTests(Base):
         note = {"state": "open", "label": "AA"}
         self.assertFalse(PL.letter_lost(note, "AA.1.S: Fix login"))
         self.assertFalse(PL.letter_lost(note, "AA.1.S:"))
+        # An older form without the host code is lost too:  the restore brings it to the whole
+        # identity even on a chat nobody prompts again (owner ruling AFC-1009, December 16, 2026).
+        self.assertTrue(PL.letter_lost(note, "AA.1: Fix login"))
+        self.assertTrue(PL.letter_lost(note, "AA: Fix login"))
         self.assertTrue(PL.letter_lost(note, "Fix login"))
         self.assertTrue(PL.letter_lost(note, ""))
         self.assertFalse(PL.letter_lost(note, "??: Fix login"))
@@ -5692,11 +5808,17 @@ class TitleIdentityTest(unittest.TestCase):
 
     def test_every_form_carries_the_letter(self) -> None:
         note = {"state": "open", "label": "AA", "generation": 2, "location": "server"}
-        for title in ("AA: Fix", "AA.2: Fix", "AA.2.S: Fix", "AA.7.M: Fix", "AA:", "AA.2.S:"):
+        # The whole identity finishes the title (AFC-974);  an older form still carries the letter but is
+        # lost to the restore, which brings it up even on a chat nobody prompts again (AFC-1009).
+        for title in ("AA.2.S: Fix", "AA.7.M: Fix", "AA.2.S:"):
             with self.subTest(title=title):
                 self.assertFalse(PL.letter_lost(note, title))
                 self.assertTrue(PL.carries_letter(title, ("AA",)))
-        for title in ("Fix", "AB.2.S: Fix", "AAA: Fix", "AA.2.X: Fix", "AA.0: Fix"):
+        for title in ("AA: Fix", "AA.2: Fix", "AA:"):
+            with self.subTest(title=title):
+                self.assertTrue(PL.letter_lost(note, title))
+                self.assertTrue(PL.carries_letter(title, ("AA",)))
+        for title in ("Fix", "AB.2.S: Fix", "AAA: Fix", "AA.2.X: Fix", "AA.0: Fix", "AA.0.S: Fix"):
             with self.subTest(title=title):
                 self.assertTrue(PL.letter_lost(note, title))
                 self.assertFalse(PL.carries_letter(title, ("AA",)))

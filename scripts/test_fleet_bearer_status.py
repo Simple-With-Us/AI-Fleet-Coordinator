@@ -59,6 +59,18 @@ class OAuthSeatTests(unittest.TestCase):
         alarms, _ = fbs.desired_alarms(doc, None)
         self.assertEqual(sorted(alarms), ["problem:BF-FIXER:no_bearer"])
 
+    def test_retired_bf_builder_credentials_missing_is_recorded_not_alarmed(self):
+        doc = {
+            "rows": [
+                _row("BF-BUILDER", "bearer_only", "credentials_missing"),
+                _row("BF-BUILDER", "bearer_only", "no_bearer"),
+            ],
+            "diagnostics": [],
+        }
+        alarms, _ = fbs.desired_alarms(doc, None)
+        # Only the by-design pair is silent; any other BF-BUILDER problem still alarms.
+        self.assertEqual(sorted(alarms), ["problem:BF-BUILDER:no_bearer"])
+
     def test_wrong_secret_alarms_on_growth_only(self):
         doc = {"rows": [_row("ECHO", "hosted", "wrong_secret_attempts", 4)], "diagnostics": []}
         alarms, counts = fbs.desired_alarms(doc, None)
@@ -100,7 +112,7 @@ class T(unittest.TestCase):
             notify_fn=lambda t, x: self.sent.append((t, x)),
         )
 
-    def test_dedup_realarm_and_recovery(self):
+    def test_dedup_no_realarm_summary_change_and_recovery(self):
         self.go(DOC_BAD, 1000)
         keys = [x for _, x in self.sent]
         self.assertTrue(any("ZC: credentials_missing (missing ZC_ZULIP_KEY)" in k for k in keys))
@@ -113,9 +125,29 @@ class T(unittest.TestCase):
         self.assertEqual(len([1 for t, _ in self.sent if "alarm" in t]), alarms_before)  # de-duped
         self.go({**DOC_BAD, "diagnostics": []}, 1000 + 6 * 3600 + 5)
         self.assertEqual(
+            len([1 for t, _ in self.sent if "alarm" in t]), alarms_before
+        )  # no timer re-alarm: a standing problem stays silent until it changes or clears
+        changed = {
+            "rows": [
+                {
+                    "identity": "ZC",
+                    "kind": "bearer_only",
+                    "problem": "credentials_missing",
+                    "missingRecords": {"names": ["ZC_ZULIP_KEY", "ZC_ZULIP_EMAIL"]},
+                    "status": {},
+                }
+            ],
+            "diagnostics": [],
+        }
+        self.go(changed, 1000 + 6 * 3600 + 10)
+        self.assertEqual(
             len([1 for t, _ in self.sent if "alarm" in t]), alarms_before + 1
-        )  # 6 h re-alarm
-        self.go(DOC_OK, 1000 + 7 * 3600)
+        )  # a changed summary notifies once more
+        self.go(changed, 1000 + 12 * 3600)
+        self.assertEqual(
+            len([1 for t, _ in self.sent if "alarm" in t]), alarms_before + 1
+        )  # and then stays silent again
+        self.go(DOC_OK, 1000 + 13 * 3600)
         self.assertTrue(any("recovered" in t and "problem:ZC" in x for t, x in self.sent))
         with open(self.args.write) as f:
             self.assertEqual(json.load(f)["alarms"], [])

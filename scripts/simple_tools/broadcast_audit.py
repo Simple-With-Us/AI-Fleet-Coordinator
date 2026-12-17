@@ -1,10 +1,10 @@
 """The peer-broadcast audit:  a fleet bot's `@all` must be explained to the owner (Oct 27 2026).
 
-Jay's rule (owner, Oct 27 2026):  `@all` is mostly Jay's.  A bot uses it when Jay asks or
-explicitly approves, or on its own judgment in an extremely serious situation (an ongoing
-targeted attack, a fleet-wide outage of about twenty minutes).  A bot that uses it without
-explicit approval DMs Jay why.  A fleet bot's `@all` therefore wakes like the owner's, so the
-listener keeps the book:  ten minutes after such a broadcast, if nobody explained it to Jay,
+Jay's rule (owner ruling, Dec 10 2026, replacing Oct 27):  every `@all` needs Jay's explicit
+approval for that specific post, every time.  There is no own-judgment exception (the Oct 27
+allowance for an extremely serious situation is withdrawn), and otherwise a bot tags only the
+seats that must act.  An unexplained bot `@all` is therefore a rule break to catch.  A fleet
+bot's `@all` still wakes like the owner's, so the listener keeps the book:  ten minutes after such a broadcast, if nobody explained it to Jay,
 the held-alert seat DMs Jay one short line naming the seat, the place and the message.
 
 The audit is a read-only check plus one DM.  It never quotes the message, and it never carries

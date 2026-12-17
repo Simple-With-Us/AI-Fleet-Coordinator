@@ -674,6 +674,26 @@ class McpTests(TempHome):
         self.assertIs(result.proof_level_achieved, ProofLevel.L0)
         self.assertEqual(result.observed.names, ("fleet-recall",))
 
+    def test_mcp_sees_a_v1_sibling_beside_the_v2_servers_object(self):
+        self.write_json(
+            ".config/opencode/opencode.json",
+            {
+                "mcp": {
+                    "simple-tools": {"type": "local", "command": ["launcher"]},
+                    "servers": {"fleet-recall": {"type": "local"}},
+                }
+            },
+        )
+        rule = make_rule(
+            CheckType.MCP_SERVERS_REGISTERED,
+            "~/.config/opencode/opencode.json",
+            expected=ExpectedState(description="d", names=("fleet-recall", "simple-tools")),
+            kind=ConfigKind.MCP,
+        )
+        result = check_mcp_servers_registered(rule, "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.PASS)
+        self.assertEqual(result.observed.names, ("fleet-recall", "simple-tools"))
+
     def test_mcp_passes_on_the_opencode_shape(self):
         self.write_json(
             ".config/opencode/opencode.json",
@@ -802,6 +822,38 @@ class SkillsTests(TempHome):
             self.ctx,
         )
         self.assertIs(result.state, CheckState.MISSING)
+
+    def test_a_foreign_seat_stamp_is_drift(self):
+        skill = os.path.join(self.home, ".config", "opencode", "skills", "session-start")
+        os.makedirs(skill)
+        with open(os.path.join(skill, "SKILL.md"), "w", encoding="utf-8") as handle:
+            handle.write("> **This install is for `CLAUDE`.**  This stamp names the copy.\n")
+        rule = make_rule(
+            CheckType.SKILLS_INSTALLED,
+            "~/.config/opencode/skills",
+            expected=ExpectedState(description="d", names=("session-start",)),
+            kind=ConfigKind.SKILLS,
+            seat="OPENCODE",
+        )
+        result = check_skills_installed(rule, "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.DRIFT)
+        self.assertIn("stamped for CLAUDE, not OPENCODE", result.reason)
+        self.assertNotIn("This stamp names", result.reason)
+
+    def test_a_matching_stamp_passes(self):
+        skill = os.path.join(self.home, ".config", "opencode", "skills", "session-start")
+        os.makedirs(skill)
+        with open(os.path.join(skill, "SKILL.md"), "w", encoding="utf-8") as handle:
+            handle.write("> **This install is for `OPENCODE`.**  stop if whoami differs.\n")
+        rule = make_rule(
+            CheckType.SKILLS_INSTALLED,
+            "~/.config/opencode/skills",
+            expected=ExpectedState(description="d", names=("session-start",)),
+            kind=ConfigKind.SKILLS,
+            seat="OPENCODE",
+        )
+        result = check_skills_installed(rule, "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.PASS)
 
     def test_a_skill_may_be_a_file(self):
         self.write(".claude/skills/fleet-mode.md", "a skill")
@@ -1274,7 +1326,7 @@ class RegistryTests(unittest.TestCase):
         implemented = default_registry().implemented()
         expected = tuple(sorted(check.value for check in CheckType))
         self.assertEqual(implemented, expected)
-        self.assertEqual(len(implemented), 12)
+        self.assertEqual(len(implemented), 13)
 
 
 class DocumentReaderTests(TempHome):

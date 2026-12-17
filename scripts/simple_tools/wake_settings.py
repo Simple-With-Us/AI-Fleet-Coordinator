@@ -117,6 +117,8 @@ INT_KNOBS = {
     "busy_retry_seconds": "WAKE_ROUTER_BUSY_RETRY_SECONDS",
     "unreachable_retry_seconds": "WAKE_ROUTER_UNREACHABLE_RETRY_SECONDS",
     "max_age_seconds": "WAKE_ROUTER_MAX_AGE_SECONDS",
+    # AFC-977:  the longest a wake waits on one occupied chat before it moves on or ends.
+    "busy_ceiling_seconds": "WAKE_ROUTER_BUSY_CEILING_SECONDS",
     "shutdown_wait_seconds": "WAKE_ROUTER_SHUTDOWN_WAIT_SECONDS",
     "resume_timeout_seconds": "WAKE_ROUTER_RESUME_TIMEOUT_SECONDS",
     "confirm_seconds": "WAKE_ROUTER_CONFIRM_SECONDS",

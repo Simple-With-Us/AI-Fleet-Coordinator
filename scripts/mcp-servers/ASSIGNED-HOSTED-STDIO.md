@@ -25,6 +25,10 @@ response loss during a tool call returns `outcome_unknown`, retryable false. Che
 the target state before another write; no UNKNOWN replay or clearing is included.
 A server-returned tool error or explicit retry guidance passes through unchanged.
 
+## Origin Claims On gr_open_pr
+
+For a lettered identity the adapter stamps `origin_session_claim`, `origin_letter_claim` and `origin_generation_claim` on `gr_open_pr` itself, after dropping any the caller sent.  The sources are the `ORIGIN_SOURCES` table in the adapter, described in `docs/protocols/native-origin-projection.md`.  For CLAUDE the source is the live session record of the Claude Code process that started the adapter, read on every call;  the adapter reads no session id from its environment, so the launcher needs no session passthrough.  When no source answers, the call goes out with no claims and the ordinary path applies.  The claims are same-seat attestation, not authentication.
+
 ## Requests It Keeps Local
 
 Every Worker request counts against a daily cap, so the adapter sends only what needs

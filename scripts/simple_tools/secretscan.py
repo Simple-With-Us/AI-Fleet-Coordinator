@@ -694,6 +694,12 @@ _REVIEWED_FIXTURES = frozenset(
 # Full-file digest remains mandatory. Values are never stored in this registry.
 # CT offsets come from the source owner's whole-file location-only review.
 _REVIEWED_GENERIC_MATCHES: dict[tuple[str, str, str], frozenset[tuple[str, int, int, int, int]]] = {
+    # AFC #3025 interactive resolver test; exact-file review record in docs/security/reviewed-fixtures.
+    (
+        "Simple-With-Us/AI-Fleet-Coordinator",
+        "scripts/git-tools/test_git_remote.py",
+        "b55735a5bdbad49ba73675f07e8f236eac7b1e29317159b56019b19429f98d2e",
+    ): frozenset([("assigned secret", 5023, 5049, 5030, 5049)]),
     (
         "Simple-With-Us/Usage-Monitor",
         "scripts/muse-code-usage-collector.mjs",

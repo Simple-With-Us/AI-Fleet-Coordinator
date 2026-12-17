@@ -57,11 +57,16 @@
 set -euo pipefail
 
 HOST="coolify"
-SOCK="${FLEET_RAG_HOME:-$HOME/apps/fleet-rag}/state/tunnel.sock"
+RAG_HOME="${FLEET_RAG_HOME:-$HOME/apps/fleet-rag}"
+SOCK="${RAG_HOME}/state/tunnel.sock"
 SUP_PID_FILE="${SOCK}.supervisor.pid"
 SUP_STOP_FILE="${SOCK}.supervisor.stop"
 SUP_LOG="${SOCK}.supervisor.log"
 SUP_LOCK_DIR="${SUP_PID_FILE}.lock"   # mkdir-based lock serializing start_supervisor()
+# The supervisor's working directory.  It is never the caller's:  a supervisor started
+# inside a lane holds that lane, and `lane retire` then refuses with "in use: process <pid> (bash)
+# has its cwd inside", which is what happened on Dec 9, 2026.
+SUP_CWD="${RAG_HOME}"
 TUNNEL_TARGET=""                  # the resolved mesh host, kept for the life of the process
 
 # The endpoint reader is the one fleet_rag.deploy_endpoint module: it sits in scripts/fleet_rag/
@@ -242,9 +247,15 @@ start_supervisor() {
     return 0
   fi
   rm -f "$SUP_STOP_FILE"
-  nohup bash "$0" __supervise__ >>"$SUP_LOG" 2>&1 &
+  # The supervisor runs from the fleet-rag home, never from the caller's working directory, so it
+  # can never hold a lane open.  exec keeps the pid:  it is the supervisor's own pid, the one the pid file
+  # names and the supervisor checks against its own $$.
+  local sup_cwd="$SUP_CWD"
+  [[ -d "$sup_cwd" ]] || sup_cwd="$SCRIPT_DIR"
+  ( cd "$sup_cwd" && exec nohup bash "$0" __supervise__ >>"$SUP_LOG" 2>&1 ) &
+  local sup_pid=$!
   disown
-  echo "$!" > "$SUP_PID_FILE"
+  echo "$sup_pid" > "$SUP_PID_FILE"
   release_supervisor_lock
 }
 

@@ -23,8 +23,9 @@ struct FleetHostsView: View {
     /// The Worker's own health file,  read beside the doctor's report,  and aged the same way.
     @State private var workerHealth: WorkerHealthReading?
     @State private var apiHealth: ApiHealthReading?
+    @State private var operatorLinear: OperatorLinearReport?
     @State private var loading = false
-    /// When the three files were last read.
+    /// When the files were last read.
     @State private var readAt: Date?
     /// When the Mac last woke,  so a read from before the sleep is not shown as current.
     @State private var wokeAt: Date?
@@ -85,6 +86,7 @@ struct FleetHostsView: View {
             if let health {
                 workerHealthCard(health, now: now)
             }
+            operatorLinearCard(now: now)
             if let apiHealth {
                 apiHealthCard(apiHealth, now: now)
             }
@@ -105,7 +107,7 @@ struct FleetHostsView: View {
                     Label("Read The Mac's Reports Again", systemImage: "arrow.clockwise")
                 }
                 .disabled(loading)
-                .help("Reads the doctor, Worker health and trade app health reports this Mac holds.\(ServerStatusCopy.sentenceGap)It runs no doctor and asks no host anything.")
+                .help("Reads the doctor, Worker health, Operator Linear and trade app health reports this Mac holds.\(ServerStatusCopy.sentenceGap)It runs no doctor and asks no host anything.")
             }
             Text("What the doctor's report says about each host's tools.")
                 .font(.callout)
@@ -521,6 +523,54 @@ struct FleetHostsView: View {
         .padding(.top, 8)
     }
 
+    /// A verified local Operator report, separate from the Worker's and nightly ingest's health.
+    private func operatorLinearCard(now: Date) -> some View {
+        let awaitingWakeRead = wokeAt.map { wake in readAt.map { $0 < wake } ?? true } ?? false
+        let verdict = awaitingWakeRead ? .unknown : (operatorLinear?.verdict(now: now) ?? .unknown)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Operator Linear Cache").font(.headline)
+                Spacer()
+                switch verdict {
+                case .healthy: Label("Healthy", systemImage: "checkmark.circle").foregroundStyle(.green)
+                case .warning: Label("Warning", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                case .failure: Label("Needs attention", systemImage: "exclamationmark.circle").foregroundStyle(.red)
+                case .unknown: Label("Unverified", systemImage: "questionmark.circle").foregroundStyle(.secondary)
+                }
+            }
+            Text("Mac Operator cache only. The Worker cache and server ingest are separate.")
+                .font(.caption).foregroundStyle(.secondary)
+            if awaitingWakeRead {
+                Text("Reading the report again after wake.").font(.callout)
+            } else if verdict == .unknown {
+                Text("No current, usable apply-mode report.").font(.callout)
+            } else if let report = operatorLinear {
+                Text("Checked " + report.checkedAt.formatted()).font(.caption).foregroundStyle(.secondary)
+                if report.results["refused"] != nil {
+                    Text("The last refresh refused to run.").font(.callout).foregroundStyle(.red)
+                }
+                ForEach(report.seats.keys.sorted(), id: \.self) { seat in
+                    if let status = report.seats[seat] {
+                        HStack {
+                            Text(seat).font(.system(.caption, design: .monospaced))
+                            Spacer()
+                            if report.results[seat]?.hasPrefix("failed:") == true {
+                                Text("Refresh failed").foregroundStyle(.red)
+                            } else if report.results[seat]?.hasPrefix("warning:") == true {
+                                Text("Refresh warning").foregroundStyle(.orange)
+                            }
+                            Text(status.state.label)
+                            if let days = status.daysLeft {
+                                Text(days.formatted(.number.precision(.fractionLength(1))) + " days left")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }.font(.caption)
+                    }
+                }
+            }
+        }.padding(.top, 8)
+    }
+
     /// The apps' own health observations, independent of Worker or host status.
     private func apiHealthCard(_ reading: ApiHealthReading, now: Date) -> some View {
         let freshness = ReportFreshness(
@@ -631,16 +681,18 @@ struct FleetHostsView: View {
         let url = FleetToolsReportReader.reportURL()
         let healthURL = WorkerHealthReportReader.reportURL()
         let apiURL = ApiHealthReportReader.reportURL()
+        let operatorURL = OperatorLinearReport.reportURL()
         var started = Date()
         repeat {
             started = Date()
-            let (result, health, api) = await Task.detached(priority: .userInitiated) {
+            let (result, health, api, operatorReport) = await Task.detached(priority: .userInitiated) {
                 (FleetToolsReportReader.read(at: url), WorkerHealthReportReader.read(at: healthURL),
-                 ApiHealthReportReader.read(at: apiURL))
+                 ApiHealthReportReader.read(at: apiURL), OperatorLinearReport.read(at: operatorURL))
             }.value
             reading = result
             workerHealth = health
             apiHealth = api
+            operatorLinear = operatorReport
             readAt = started
             if expandedHost == nil {
                 expandedHost = result.hosts.first?.host

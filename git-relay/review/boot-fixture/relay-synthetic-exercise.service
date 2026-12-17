@@ -1,0 +1,10 @@
+[Unit]
+Description=Synthetic boot receipt and interruption driver
+After=local-fs.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -IB /opt/relay-synthetic/exercise.py
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=35

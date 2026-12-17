@@ -177,6 +177,20 @@ installed = "etc/systemd/system/fleet-rag-nightly.timer"
 inventory = "docs/RAG-NIGHTLY-INGEST.md"
 
 [[file]]
+id = "fleet-rag-incremental.service"
+kind = "unit"
+source = "scripts/systemd/fleet-rag-incremental.service"
+installed = "etc/systemd/system/fleet-rag-incremental.service"
+inventory = "docs/RAG-NIGHTLY-INGEST.md"
+
+[[file]]
+id = "fleet-rag-incremental.timer"
+kind = "timer"
+source = "scripts/systemd/fleet-rag-incremental.timer"
+installed = "etc/systemd/system/fleet-rag-incremental.timer"
+inventory = "docs/RAG-NIGHTLY-INGEST.md"
+
+[[file]]
 id = "lane-placement-watch.service"
 kind = "unit"
 source = "scripts/systemd/lane-placement-watch.service"

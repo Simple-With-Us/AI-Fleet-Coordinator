@@ -70,6 +70,7 @@ cat >"${stubs}/launchctl" <<'SH'
 case "${1:-}" in
   print-disabled) echo "disabled services = {"; echo "}" ;;
   print) echo "${2##*/} = {"; echo "	pid = 4242"; echo "}" ;;
+  list) printf 'PID\tStatus\tLabel\n'; printf -- '-\t0\tcom.apple.fake\n' ;;
   *) echo "launchctl $*" >>"${STUB_DIR}/calls" ;;
 esac
 exit 0
@@ -106,6 +107,7 @@ run_watch() {
   env -i HOME="$home" PATH="${stubs}:/usr/bin:/bin:/usr/sbin:/sbin" \
     STUB_DIR="$STUB_DIR" JLIST_JSON="${tmp}/jlist.json" \
     MAC_PROCESS_WATCH_BOTFLEET_HEALTH_URL="http://127.0.0.1:9/health" \
+    MAC_PROCESS_WATCH_ORPHAN_LANE_ROOTS="/nonexistent/fleet-lane-test-guard" \
     "$@" bash "$WATCH" >/dev/null 2>&1
   watch_runs=$((watch_runs + 1))
   watch_log="$(cat "${home}/Library/Logs/mac-process-watch.log" 2>/dev/null || true)"

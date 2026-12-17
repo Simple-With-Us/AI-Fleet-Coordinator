@@ -1,6 +1,6 @@
 # Housekeeper playbook (BotFleet + GB-HOUSEKEEPER)
 
-Canonical prompt pasted into BotFleet Housekeeper routines, the resource webhook, and first-class resource triggers.  The bot id is private resource inventory and is not in this pack:  it lives in the operator's own inventory on that Mac.  A real U+00A0 plus a normal space between sentences (owner ruling 2026-10-23), with one exception: the chat panes of Claude Code (the Code tab), MiniMax Code (the MiniMax Code pane) and Z Code (the Z Code pane) take the `&nbsp;` entity plus a normal space.
+Canonical prompt pasted into BotFleet Housekeeper routines, the resource webhook, and first-class resource triggers.  The bot id is private resource inventory and is not in this pack:  it lives in the operator's own inventory on that Mac.  A real U+00A0 plus a normal space between sentences (owner ruling 2026-10-23), with one exception: the chat panes of Claude Code (the Code tab), every MiniMax Code chat pane and Z Code (the Z Code pane) take the `&nbsp;` entity plus a normal space.
 
 **Ownership (prefer BF).**  BF-Housekeeper owns Mac disk reclaim.  GB-HOUSEKEEPER keeps Coolify/Hetzner until BF proves Mac-independent Coolify wake.  Prefer BF for Mac work.  Extra-ship no.  Do not install Tailscale or change Mac networking.  HOLD MiniMax process kills unless Jay says otherwise.
 
@@ -33,13 +33,13 @@ The Datadog disk alert is a three-day forecast (≥99%), not a live reading over
 
 ## Alert Tiers
 
-Owner, Oct 29 2026 (AFC-577):  a mild resource issue alerts both Housekeepers and Jay with @ tags, and a filesystem seriously close to full alerts `@all`.
+Owner, Oct 29 2026 (AFC-577):  a mild resource issue alerts both Housekeepers and Jay with @ tags.  A filesystem seriously close to full alerted `@all` until the owner ruled that every `@all` needs his explicit approval for that post, with no exception for this tier (owner ruling, December 10, 2026);  it now tags the same three, marked CRITICAL.
 
 | Tier | When | Tags | Then |
 | --- | --- | --- | --- |
 | Mild | A filesystem at least 80% used or under 40 GB free;  load, RAM, swap or CPU past a warning line on other monitors (Datadog monitor 22024794 warnings and recoveries stay quiet);  a database growing fast;  Litestream staging ballooning or replication blocked | `@**BF-Housekeeper|1216054** @**GB-Housekeeper|1215533** @**Jay Wedgeworth|1211974**` | The Housekeeper that owns the host reclaims (above), the other stands by |
 | Severe | Datadog monitor 22024794: CPU above 90% for 5 minutes | `@**BF-Housekeeper|1216054** @**GB-Housekeeper|1215533** @**Jay Wedgeworth|1211974**` | Alert ingress sends immediately after the monitor threshold; repeat refreshes do not duplicate; recovery is quiet |
-| Critical | A filesystem at least 90% used or under 20 GB free (a small tmpfs such as `/tmp` by percent only) | `@**all**` | The sending bot DMs Jay why, as every bot `@all` must (`scripts/simple_tools/broadcast_audit.py`) |
+| Critical | A filesystem at least 90% used or under 20 GB free (a small tmpfs such as `/tmp` by percent only) | `@**BF-Housekeeper|1216054** @**GB-Housekeeper|1215533** @**Jay Wedgeworth|1211974**` | The title says CRITICAL.  Never `@**all**` (owner ruling, December 10, 2026) |
 
 Load is never a space issue, so even the simulator reaper's emergency post stays mild.  The deployed alert-ingress Worker routes Datadog monitor 22024794 as SEVERE when CPU stays above 90% for five minutes and bypasses the former second ten-minute hold.  OPS-1008's isolated Zulip self-test verified one SEVERE page mentioning both Housekeepers and Jay, duplicate suppression on repeat refreshes, and recovery without mentions.  Mild CPU conditions on other monitors use the tags above; warnings and recoveries from Datadog monitor 22024794 stay quiet, while its SEVERE event uses the Severe row.  Datadog's incoming-webhook notification is distinct from this Worker-generated page; this documents the configured ingress route and observed Zulip delivery, not Datadog-console settings or Jay-device push.
 

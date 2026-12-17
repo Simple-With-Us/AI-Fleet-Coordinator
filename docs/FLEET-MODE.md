@@ -1,7 +1,7 @@
 # Fleet mode
 
 The fleet's standing working style, for **every agent on every platform** — Claude, Cursor,
-Grok, Codex, Antigravity/Gemini, DeepSeek Harness, MiniMax, and anything added later.  It is
+Grok, Codex, Antigravity/Gemini, Clutch, MiniMax, and anything added later.  It is
 the default, not an opt-in.  The trigger phrases below exist only to remind an agent that has
 drifted back into grinding everything inline.
 
@@ -14,8 +14,8 @@ this way for the rest of the session.
 
 - **Every platform** — the `fleet-mode` skill is installed into every seat's skill home by the
   fleet skill installer, so the phrases load it directly. 
-- **Any platform without that skill** — paste the block below, or run `~/apps/fleet-mode` to
-  print it. 
+- **Any platform without that skill** — paste the block below, or run `fleet-mode` to print it
+  (`~/apps/fleet-mode` on the Mac; on `PATH` on the server). 
 - **Repos** — the same rule is binding via `AGENTS.md`, which points here.
 
 ## The pasteable block
@@ -87,11 +87,13 @@ because an agent that delegates only when certain delegates almost never.
   section there is gone
 - Skill source: `docs/fleet-skills/fleet-mode/SKILL.md`, installed into every seat's skill home
 - Claude Code enforcement hook: `~/.claude/hooks/subagent-economy-pretooluse.py`
-- Printer: `~/apps/fleet-mode` (on-demand helper script)
+- Printer: `fleet-mode` (on-demand helper script; `~/apps/fleet-mode` on the Mac, on `PATH` on the
+  server, where it prints the installed release's `docs/FLEET-MODE.md`)
 
 ## Related fleet rules (binding)
 
-- **`~/Code/` is for integration trees only** — no new top-level folder may be
+- **`~/Code/` is for integration trees only** (`$FLEET_CODE_ROOT` on the server, with lanes
+  under `$FLEET_LANES_ROOT`) — no new top-level folder may be
   added to `~/Code/` unless it is the integration tree for a brand-new fleet
   app being onboarded.  Per-seat worktrees, lane checkouts, scratch clones,
   and `*-wt-*` directories all belong in `~/apps/`.  The lane guard hook

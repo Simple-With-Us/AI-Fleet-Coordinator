@@ -360,9 +360,10 @@ def _compliance_rules() -> list[dict[str, object]]:
     """The fleet-wide compliance family,  in registry order.
 
     Includes AFC-400's nine starter rules plus AFC-441's ``compliance-cloud-seat-api-observer``
-    rule (ten rules total).  Two of them have a check the engine can run on this Mac today:
-    the secrets hygiene rule (OPS-818,  with Kody rules 37 and 60) and the Apple certificate
-    expiry rule.  The other eight are registry rows that say they are not implemented yet
+    rule and the operator read-key match rule (eleven rules total).  Three of them have a
+    check the engine can run on this Mac today:  the secrets hygiene rule (OPS-818,  with
+    Kody rules 37 and 60),  the Apple certificate expiry rule and the operator read-key
+    match rule.  The other eight are registry rows that say they are not implemented yet
     (the cloud-seat observer awaits AFC-398's runtime),  so the gap is visible without
     pretending.
     """
@@ -488,6 +489,33 @@ def _compliance_rules() -> list[dict[str, object]]:
             "No command checks the connector credentials yet,  so the rule is a registry "
             "row and the check lands when the command does.",
             source="AFC-400 starter rule 8;  the Nylas 401 class",
+        ),
+        _compliance_rule(
+            "compliance-operator-read-key-match",
+            ["fleet"],
+            {
+                "type": "secret_key_match",
+                "target": "fleet-ops:/wake",
+                "detail": "WAKE_HMAC_KEY_MA",
+            },
+            {
+                "description": "The operator listener's read key is held in exactly "
+                "one of its two secret-store homes,  and its value is byte identical "
+                "to the signing key the hosted tools use.",
+                "names": [
+                    "fleet-ops:/zulip:MA_ROUTINE_KEY",
+                    "ai-fleet-coordinator:/zulip:MA_ROUTINE_KEY",
+                ],
+            },
+            "MA",
+            "The hosted tools sign MA's operator inbox reads with the key at "
+            "fleet-ops /wake,  and the listener holds its copy of that key in one of "
+            "two /zulip homes and loads it from neither when both projects hold it.  "
+            "The three entries must stay one key,  or the inbox reads fail first as "
+            "503s and then as signature refusals,  as they did on Dec 10-11,  2026.",
+            ttl_seconds=900,
+            source="Jay directive, 2026-12-12;  the Dec 10-11, 2026 operator "
+            "listener read-key desync",
         ),
         _compliance_rule(
             "compliance-cloud-seat-api-observer",
@@ -1128,10 +1156,6 @@ def _build_seats() -> dict[str, dict[str, object]]:
             "plugin API has tool.execute.before and permission.ask hooks;  L1 becomes "
             "available once that plugin lands."
         ),
-        skip_skills_reason=(
-            "OpenCode loads the fleet skills from the project tree (skills/), not from a "
-            "user-level skills home, so this Mac holds no skills directory to check."
-        ),
         extra_covers=[
             _cover(
                 "hooks",
@@ -1178,12 +1202,15 @@ def _build_seats() -> dict[str, dict[str, object]]:
     # Where a seat runs, only where the fleet has said so.  A seat left out here reads as "place not known"
     # in Muster's grid:  that is the honest value, not a gap to fill by guessing.
     #   CLAUDE:  Claude Code sessions run on the Mac (the Claude desktop) and on the server (EE, Nov 8).
+    #   OPENCODE:  OpenCode sessions run on the Mac and on the server (the seat's own
+    #        skill home is ~/.config/opencode/skills on each host).
     #   ZC:  its sessions live on both hosts (ZC, Nov 7:  the server's ZCode app drives its chat there,
     #        and the Mac desktop keeps local chats of its own).
     #   MA:  "Muse Assist runs on a cloud VM" (its skills cover above);  the MA rules read the Mac only as
     #        evidence, so the seat itself is not a Mac seat (EE, Nov 8).
     #   GROK-BOT:  "Grok Bot runs as Cursor cloud agents" (its not-applicable reasons above).
     seats["CLAUDE"]["runsOn"] = ["mac", "server"]
+    seats["OPENCODE"]["runsOn"] = ["mac", "server"]
     seats["ZC"]["runsOn"] = ["mac", "server"]
     seats["MA"]["runsOn"] = ["vm"]
     seats["GROK-BOT"]["runsOn"] = ["cloud"]

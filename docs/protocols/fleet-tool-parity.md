@@ -51,10 +51,35 @@ One line per check, OK, WARN or FAIL, and exit 1 on a FAIL on this host.  It co
 - that the shared catalogs ship with the runtime;
 - every tool in the registry (below), on each host;
 - each named seat's credentials (key names in Infisical, through that seat's own scoped service token);
-- each client's MCP registrations.
+- each client's MCP registrations;
+- with `--probe-families`, one harmless real call per tool family as each named seat (below).
 
 On the server, `fleet-tools-doctor.timer` runs it every hour as the `jay` login with `--post`, no `AGENT_SEAT` or automatic `--seats` MCP probes, and a dedicated service binding from `/etc/fleet-services/doctor.env`, from the same managed-runtime checkout as `fleet-cli-git-update` (`~/.local/share/fleet-cli/repo`).  It posts a new message to #Work-In-Progress, topic `fleet tools doctor`, only when the set of failing checks changes (a check fails or clears, including the all-clear), and keeps that message's id in `~/.local/state/fleet-tools-doctor.json`.  When the same checks still fail but a line's text changes (a newer latest version, say;  the elapsed-minute counter alone never counts), it edits that message through the dedicated service transport instead of posting again, so a standing problem stays one current message (owner, Oct 22).  If Zulip refuses the edit, for example past its edit window, it posts a new message and keeps the new id;  if the edit times out or hits a network error, it may already be applied, so nothing is posted and the next run edits the same message again.  Since AFC-461 the failing set also holds a required registry tool the server lacks (`gitleaks` today) and a fleet tool that is behind past its grace window.
 
+### One Real Call Per Family (`--probe-families`)
+
+A registration name proves nothing:  a connector can list tools and then fail on every call (owner, Dec 16, 2026).  `--probe-families` makes one harmless read per tool family, as each seat named in `--seats`, through that seat's own route, and writes `probe:<seat>:<family>` for each call and `probe:<seat>:tools` for the list.  It is opt-in and needs `--seats`, so the LaunchAgent's run and the server's timer are unchanged.  Every call is live, so it belongs in a hand run or in a caller that asks for it:
+
+```bash
+python3 scripts/fleet-tools-doctor.py --seats CLAUDE,CODEX --probe-families
+```
+
+| `probe` | `status`, `state` | Means |
+| --- | --- | --- |
+| `ok` | OK, `current` | The call answered.  A `whoami` row also names the seat it answered as, and another seat's name is a failure. |
+| `policy` | OK, `absent` | A deliberate exclusion:  `forbidden`, `seat_policy`, `seat_not_in_policy`, `paused`, `identity_not_allowed`, `fleetlink_seat_disabled`.  Information, not a failure. |
+| `config` | FAIL, `stale` | A credential or installation gap on the route the seat uses:  `not_authorized`, `not_configured`, `bearer_refused`, `bearer_rejected`, `no_app_credential`, or an adapter with no usable bearer file (`bearer_missing`, `bearer_custody`, `bearer_format`).  Red, because it is the gap Muster must show. |
+| `dispatch` | FAIL, `missing` | The route is broken:  an unknown tool, another protocol error, an upstream failure, a timeout, a server that will not start, or no route at all. |
+
+`policy` is only ever one of the codes named there (`POLICY_CODES` in the doctor);  every other refusal is `config`, and anything the doctor cannot place is `dispatch`, never a pass.  Beside the fields every row has, a probe row carries `probe`, `seat`, `family`, `route`, `code` and `toolsListed`;  Muster reads only the former, so these rows show there with no change.
+
+One route per seat.  The seat's assigned hosted adapter, `~/.local/libexec/<seat>-simple-tools`, is its bearer route, and the route to check:  when it is installed, all seven calls (Zulip `whoami`, Linear `linear_whoami`, Apple Notes `notes_list`, recall `recall_stats`, FleetLink `fleetlink_whoami`, the listener records' `eavesdropper_status` and the Git relay's `gr_wf_pr_get`, on this repo's pull request 3111) go through it in one process.  A seat with no adapter uses the stdio server, `simple-chat mcp --default-seat=<SEAT>`, started as `mcp-start:<SEAT>` starts it, for the other six;  the Git relay is hosted only, so that seat's `git` row is `dispatch` with no route.
+
+`probe:<seat>:tools` records, per seat, how many tools its route's `tools/list` answered (`stdioTools`, `hostedTools`).  Zero is red:  an events-only seat advertises none, and a client with a cached list then fails every call.
+
+The doctor reads no credential itself:  each server reads its own seat's, as it does for that seat's client.  The probe's environment carries no seat hint of the doctor's own session (`AGENT_SEAT`, `AGENT_TAG`, `AGENT_LAUNCH_SEAT`, `AGENT_LAUNCHER`):  an `AGENT_SEAT` left in the doctor's shell would otherwise outrank `--default-seat` and start another seat's server.  No tool result is written down:  only the state, a closed code, the seat a `whoami` named, and at most one cleaned line of a server's own stderr.
+
+A run costs each seat its seven calls on one route, capped at 150 seconds.  A seat with no adapter makes six on the stdio server, which adds its own bearer check (one hosted `whoami` before every `tools/call`).  Seats are probed four at a time, and the rows still come out in seat order.
 ### States
 
 `--no-registry` skips the registry (no `--version` probes) for a caller with a short time budget.
@@ -64,10 +89,10 @@ Every row keeps `check`, `status` and `detail` and adds `state`, `category`, `to
 | `state` | `status` | Means |
 | --- | --- | --- |
 | `current` | OK | Observed equal to the tip of main read from GitHub in this run, or to the latest version |
-| `stale` | WARN within grace, else FAIL (a registry tool is always WARN) | Installed but behind or different;  `grace` is true while the updater is expected to catch up |
-| `missing` | FAIL | A required command, file, wrapper or timer is absent |
+| `stale` | WARN within grace, else FAIL (a registry tool is always WARN) | Installed but behind or different;  `grace` is true while the updater is expected to catch up;  on a `probe:` row, a credential or installation gap on the seat's route (always FAIL) |
+| `missing` | FAIL | A required command, file, wrapper or timer is absent;  on a `probe:` row, the route is broken or there is none |
 | `unknown` | WARN | The doctor could not tell:  no network, a failed probe, an unrecognised answer, or an unreachable host |
-| `absent` | OK | An optional tool that is not installed (informational) |
+| `absent` | OK | An optional tool that is not installed (informational);  on a `probe:` row, a deliberate exclusion for that seat (informational too) |
 
 A fleet tool is never `current` from a local ref:  the expected revision is always `refs/heads/main` read with `git ls-remote` in the same run, and `--no-network` turns those rows `unknown`.  The Mac's runtime shares its object store with `~/Code` and every lane, so "the tip is already fetched" says nothing about the updater;  instead, behind is amber while the updater is healthy and its run counter moved since the previous report, and red once the runtime is still behind the same tip a report later.  A tip that failed the Mac's smoke test is amber (the updater waits for main to move);  on the server it is red.
 
@@ -75,7 +100,7 @@ A fleet tool is never `current` from a local ref:  the expected revision is alwa
 
 `TOOL_REGISTRY` at the top of `scripts/fleet-tools-doctor.py` is the list.  Each row names the command, its kind (`platform-cli` or `dev-tool`), and per host whether it is required (absent is `missing`, a FAIL) or optional (absent is `absent`).  A host that is not named does not check it.
 
-- **Platform CLIs:**  `claude`, `codex`, `opencode`, `muse`, `cursor-agent`, `grok`, `agy`, `mcode`, `fx` and `clutch` are required on the Mac, and only `claude` and `codex` on the server (the two seats that work there).  `mmx` and `copilot` are optional everywhere, `kimi` is a retired seat and `droid` and `gemini` have no seat, so those are informational.
+- **Platform CLIs:**  `claude`, `codex`, `opencode`, `muse`, `cursor-agent`, `grok`, `agy`, `mcode`, `fx` and `clutch` are required on the Mac, and only `claude` and `codex` on the server (the two seats that work there).  `mmx` and `copilot` are optional everywhere, `kimi` is a dormant seat (owner, Dec 10, 2026), and `droid` and `gemini` have no seat, so those are informational.
 - **Dev tools:**  `gh`, `git`, `node`, `npm`, `python3`, `infisical`, `tailscale` and `gitleaks` are required on both hosts (`recall contribute` needs `gitleaks`;  `lane` needs `git` and `gh`), `jq` on the Mac and `docker` on the server.  `pnpm` and `uv` are optional on both, and `wrangler`, `cloudflared` and `xcodegen` on the Mac.
 
 The version is the first version-looking token from `<tool> --version` (5 second cap;  an unrecognised answer is `unknown`, never a FAIL).  `muse` is read from its launcher's version file instead, because the launcher updates itself when it runs.  The latest version is read only with the network on:  `brew info --json=v2` when the command resolves into a Homebrew Cellar, else `npm view <package> version`, else the GitHub latest release, unauthenticated.  A tool with none of these is current on presence alone, unless the other host has a newer one:  in the combined report a tool older than the same tool on the other host is `stale` (`git` and `python3` follow their OS and are left out of that comparison).

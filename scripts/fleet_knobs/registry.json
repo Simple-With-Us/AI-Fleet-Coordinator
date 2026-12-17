@@ -1768,7 +1768,7 @@
    "example": "",
    "once": false,
    "requires_explicit": false,
-   "note": "seconds before asking a busy chat again",
+   "note": "seconds before first asking a busy chat again;  doubles per same answer, to 180",
    "folder": "/wake-router"
   },
   {
@@ -1843,6 +1843,43 @@
    "once": false,
    "requires_explicit": false,
    "note": "how long a wake may wait before it ends in a dead receipt",
+   "folder": "/wake-router"
+  },
+  {
+   "name": "WAKE_ROUTER_BUSY_CEILING_SECONDS",
+   "label": "Longest Wait On A Busy Chat",
+   "group": "Wake Router",
+   "owner": "W2",
+   "kind": "int",
+   "kind_text": "int 60 to 604800",
+   "choices": [],
+   "minimum": 60,
+   "maximum": 604800,
+   "unit": "seconds",
+   "step": 1,
+   "secret": false,
+   "default": "21600",
+   "default_text": "21600",
+   "cap_names": [],
+   "safe": null,
+   "narrower": "min",
+   "local": "narrow",
+   "local_rule": "A local file can only lower it.",
+   "hosts": "server",
+   "consumers": [
+    {
+     "name": "the wake router",
+     "path": "scripts/simple_tools/wake_settings.py"
+    }
+   ],
+   "requires": [],
+   "consequences": [],
+   "pattern": "",
+   "format": "",
+   "example": "",
+   "once": false,
+   "requires_explicit": false,
+   "note": "how long a wake may wait on one busy chat before it is picked again or ends",
    "folder": "/wake-router"
   },
   {

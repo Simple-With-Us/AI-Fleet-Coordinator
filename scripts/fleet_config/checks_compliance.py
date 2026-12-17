@@ -26,7 +26,9 @@ Stdlib only,  and Python 3.9 safe,  matching ``fleet_knobs``.
 from __future__ import annotations
 
 import glob
+import hashlib
 import os
+import pathlib
 import re
 import shlex
 import sys
@@ -53,12 +55,17 @@ from .types import (
 
 __all__ = [
     "CHECKS",
+    "KEY_MATCH_TIMEOUT_SECONDS",
+    "KEY_MATCH_TOKEN_ACCOUNTS",
     "KNOB_TIMEOUT_SECONDS",
+    "KeyHomeReading",
     "KnobAnswer",
     "ThresholdReading",
     "check_certificate_expiry",
     "check_command",
+    "check_secret_key_match",
     "check_secrets_hygiene",
+    "read_key_home",
     "read_knob",
     "read_threshold",
 ]
@@ -845,10 +852,329 @@ def check_certificate_expiry(rule: Rule, platform: str, ctx: CheckContext) -> Ch
     )
 
 
+# The seconds one secret-store home read may take.  The read goes to Infisical,  so it
+# needs more than a file read gets;  it still has a budget,  so an unreachable store is
+# a timeout rather than a hang.
+KEY_MATCH_TIMEOUT_SECONDS = 30
+
+# The secret-store projects a key-match rule may name.  They are the two projects the
+# fleet's canonical read path allowlists,  so a manifest can never turn the check into
+# a read of some other project's store.
+KEY_MATCH_PROJECTS = frozenset({"fleet-ops", "ai-fleet-coordinator"})
+
+# The checker's own scoped-token account for one secret-store home,  keyed by project
+# and folder.  One account per home,  under the fleet's one-token-per-consumer
+# contract (docs/FLEET-SECRETS-RETIREMENT.md):  a scoped token is granted exactly one
+# project and one folder,  so no account here may serve two homes — the existing
+# fleet-config-check-ro token is granted Fleet-OPS /zulip only and must never be
+# widened to cover the /wake home;  the /wake home has its own account.  The shared
+# client verifies the token's grant against the exact project and folder on every
+# read,  so a token that does not cover a home fails that home closed.  A home with
+# no registered account is unreadable by construction,  which the check reports as a
+# failing UNKNOWN naming the home,  never as a pass.
+KEY_MATCH_TOKEN_ACCOUNTS = {
+    ("fleet-ops", "/wake"): "fleet-config-check-wake-ro",
+    ("fleet-ops", "/zulip"): "fleet-config-check-ro",
+    ("ai-fleet-coordinator", "/zulip"): "fleet-config-check-afc-ro",
+}
+
+# The shape of a key name in the secret store,  as in the permissions checks.
+# Anything else in a rule is a rule this check cannot run.
+_KEY_MATCH_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,254}$")
+
+# The shape of a secret-store folder path,  the one the shared client itself accepts.
+_KEY_MATCH_FOLDER_RE = re.compile(r"^/[A-Za-z0-9._/-]*$")
+
+
+@dataclass(frozen=True)
+class KeyHomeReading:
+    """What one secret-store home answered,  with no value in it.
+
+    ``status`` is ``present``, ``absent`` or ``unreadable``.  ``digest`` is the SHA-256
+    of the value when the home holds the key,  and it is compared inside the check and
+    then discarded:  it is never written into a result,  a reason or a log.  ``reason_code``
+    says why an unreadable home could not be read.
+    """
+
+    status: str
+    digest: str = ""
+    reason_code: ReasonCode = ReasonCode.OK
+
+
+@dataclass(frozen=True)
+class _KeyHome:
+    """One secret-store home a key-match rule names:  a project,  a folder,  a key."""
+
+    project: str
+    folder: str
+    name: str
+
+    @property
+    def label(self) -> str:
+        """The home as a reason names it:  the project and the folder,  never a value."""
+        return "%s %s" % (self.project, self.folder)
+
+
+def _parse_key_home(text: str, *, parts: int) -> _KeyHome | None:
+    """One home out of a rule field,  or None when the field is not a home.
+
+    The signing home is ``project:folder`` in the check target with the key name in the
+    detail;  a listener home is ``project:folder:NAME`` in one expected name.  ``parts``
+    says which shape the caller holds.  A field that does not parse is a rule this
+    check cannot run,  and the caller reads UNKNOWN rather than guessing.
+    """
+    fields = text.split(":")
+    if len(fields) != parts:
+        return None
+    project, folder = fields[0], fields[1]
+    name = fields[2] if parts == 3 else ""
+    if project not in KEY_MATCH_PROJECTS:
+        return None
+    if not _KEY_MATCH_FOLDER_RE.match(folder):
+        return None
+    if parts == 3 and not _KEY_MATCH_NAME_RE.match(name):
+        return None
+    return _KeyHome(project=project, folder=folder, name=name)
+
+
+def read_key_home(ctx: CheckContext, home: _KeyHome) -> KeyHomeReading:
+    """One home's reading,  cached on the run context.
+
+    One status run asks the secret store once per home rather than once per rule,  the
+    same discipline the key-name listing keeps.  A failed read is cached as a reading,
+    so the failure is reported once and not retried inside the run.
+    """
+    cache_key = "infisical:keymatch:%s:%s:%s" % (home.project, home.folder, home.name)
+    cached = ctx.cache.get(cache_key)
+    if isinstance(cached, KeyHomeReading):
+        return cached
+    reading = _read_key_home_now(ctx, home)
+    ctx.cache[cache_key] = reading
+    return reading
+
+
+def _read_key_home_now(ctx: CheckContext, home: _KeyHome) -> KeyHomeReading:
+    """The uncached read of one home,  through the shared Infisical client.
+
+    The read runs under the checker's own scoped token for the home's project,  from
+    the checker's own store,  and the client verifies the token's grant against the
+    exact project and folder before it asks for the one named key.  The value is
+    hashed in this function and never returned,  stored or logged;  only its digest
+    travels,  and only as far as the comparison inside the check.
+    """
+    account = KEY_MATCH_TOKEN_ACCOUNTS.get((home.project, home.folder), "")
+    if not account:
+        return KeyHomeReading("unreadable", reason_code=ReasonCode.ERROR)
+    try:
+        import fleet_infisical as FI
+    except ImportError:
+        return KeyHomeReading("unreadable", reason_code=ReasonCode.ERROR)
+    home_dir = pathlib.Path(str(ctx.home))
+    env = dict(ctx.child_env())
+    env["HOME"] = str(home_dir)
+    env[FI.ENV_READ_PATHS] = home.folder
+    token, _status = FI.token_from_store(account, env, home_dir)
+    if not token:
+        return KeyHomeReading("unreadable", reason_code=ReasonCode.ERROR)
+    try:
+        project_id = FI.infisical_project_id(env, home_dir, home.project)
+        found = FI.fetch_project(
+            project_id,
+            home.folder,
+            env,
+            token=token,
+            names=(home.name,),
+            timeout=KEY_MATCH_TIMEOUT_SECONDS,
+        )
+    except TimeoutError:
+        # A hung read is a timeout,  not a broken key:  it keeps the reason token that
+        # says the store may still be fine.
+        return KeyHomeReading("unreadable", reason_code=ReasonCode.TIMEOUT)
+    except FI.SecretsError as exc:
+        reason = ReasonCode.UNPARSEABLE if "bad-output" in exc.message else ReasonCode.ERROR
+        # Only the allow-listed reason token is kept:  the provider's own text never
+        # reaches a diagnostic.
+        return KeyHomeReading("unreadable", reason_code=reason)
+    except OSError:
+        return KeyHomeReading("unreadable", reason_code=ReasonCode.ERROR)
+    finally:
+        token = ""
+    value = found.get(home.name)
+    if value is None:
+        return KeyHomeReading("absent")
+    digest = hashlib.sha256(value.encode("utf-8")).hexdigest()
+    value = ""
+    return KeyHomeReading("present", digest=digest)
+
+
+def check_secret_key_match(rule: Rule, platform: str, ctx: CheckContext) -> CheckResult:
+    """Check that a key held in several secret-store homes is still one key.
+
+    The rule names one signing home — ``project:folder`` in the check target,  the key
+    name in the detail — and the listener homes in ``expected.names``,  each
+    ``project:folder:NAME``.  The healthy shape is exact:  the signing home holds the
+    key,  exactly one listener home holds its key,  and the two values are byte
+    identical.  Every other shape is a finding with its own state:
+
+      * a listener home that cannot be read,  or the signing home,  is a failing
+        ``UNKNOWN`` naming the home — an unreadable home is never a silent pass;
+      * a signing key that is absent is ``MISSING``;
+      * a listener key in no home is ``MISSING``;
+      * a listener key in more than one home is ``DRIFT``:  the listener loads a key
+        held by two projects from neither,  so the duplicate is itself the failure,
+        distinct from a mismatch;
+      * a listener key whose value differs from the signing key is ``DRIFT``.
+
+    The comparison is a digest comparison inside this check.  The observed state
+    carries the listener homes that hold the key — identifiers,  never a value and
+    never a digest — and the reasons name homes,  key names and counts only.  The
+    check reports drift only:  it never rotates,  edits or deletes a key.
+    """
+    signing = _parse_key_home((rule.check.target or "").strip(), parts=2)
+    signing_name = (rule.check.detail or "").strip()
+    if signing is None or not _KEY_MATCH_NAME_RE.match(signing_name):
+        return _unknown(
+            rule,
+            platform,
+            "the rule's signing home %r is not a project and folder this check can "
+            "read,  so the key match cannot be checked" % (rule.check.target,),
+            ReasonCode.UNPARSEABLE,
+            ctx,
+        )
+    signing = _KeyHome(project=signing.project, folder=signing.folder, name=signing_name)
+    listener: list[_KeyHome] = []
+    for entry in rule.expected.names:
+        home = _parse_key_home(entry.strip(), parts=3)
+        if home is None:
+            return _unknown(
+                rule,
+                platform,
+                "the rule's listener home %r is not a project,  folder and key name "
+                "this check can read,  so the key match cannot be checked" % (entry,),
+                ReasonCode.UNPARSEABLE,
+                ctx,
+            )
+        listener.append(home)
+    if not listener:
+        return _unknown(
+            rule,
+            platform,
+            "the rule names no listener home,  so the key match cannot be checked",
+            ReasonCode.UNPARSEABLE,
+            ctx,
+        )
+    if len({(home.project, home.folder, home.name) for home in listener}) != len(listener):
+        return _unknown(
+            rule,
+            platform,
+            "the rule names a listener home twice,  so the key match cannot be checked",
+            ReasonCode.UNPARSEABLE,
+            ctx,
+        )
+
+    signing_reading = read_key_home(ctx, signing)
+    if signing_reading.status == "unreadable":
+        return _unknown(
+            rule,
+            platform,
+            "the signing key %s at %s could not be read,  so the key match cannot be "
+            "checked" % (signing.name, signing.label),
+            signing_reading.reason_code,
+            ctx,
+        )
+    readings = [(home, read_key_home(ctx, home)) for home in listener]
+    for home, reading in readings:
+        if reading.status == "unreadable":
+            return _unknown(
+                rule,
+                platform,
+                "the listener key %s at %s could not be read,  so the key match "
+                "cannot be checked" % (home.name, home.label),
+                reading.reason_code,
+                ctx,
+            )
+    held = tuple(
+        "%s:%s" % (home.project, home.folder)
+        for home, reading in readings
+        if reading.status == "present"
+    )
+    observed = ObservedState(present=signing_reading.status == "present", names=held)
+    if signing_reading.status == "absent":
+        return build_result(
+            rule,
+            platform,
+            CheckState.MISSING,
+            "the signing key %s is not in the secret store at %s"
+            % (signing.name, signing.label),
+            ReasonCode.MISSING,
+            observed,
+            ctx,
+        )
+    if not held:
+        homes = ", ".join(home.label for home in listener)
+        return build_result(
+            rule,
+            platform,
+            CheckState.MISSING,
+            "the listener key %s is in none of its secret-store homes (%s)"
+            % (listener[0].name, homes),
+            ReasonCode.MISSING,
+            observed,
+            ctx,
+        )
+    if len(held) > 1:
+        homes = " and ".join(
+            home.label for home, reading in readings if reading.status == "present"
+        )
+        return build_result(
+            rule,
+            platform,
+            CheckState.DRIFT,
+            "the listener key %s is held in %d secret-store homes (%s),  and a key "
+            "held in more than one home is loaded from none of them"
+            % (listener[0].name, len(held), homes),
+            ReasonCode.DRIFT,
+            observed,
+            ctx,
+        )
+    holder, holder_reading = next(
+        (home, reading) for home, reading in readings if reading.status == "present"
+    )
+    if holder_reading.digest != signing_reading.digest:
+        return build_result(
+            rule,
+            platform,
+            CheckState.DRIFT,
+            "the listener key %s at %s does not match the signing key %s at %s"
+            % (holder.name, holder.label, signing.name, signing.label),
+            ReasonCode.DRIFT,
+            observed,
+            ctx,
+        )
+    return build_result(
+        rule,
+        platform,
+        CheckState.PASS,
+        "the listener key %s is held in exactly one of its %d secret-store homes "
+        "(%s),  and its value matches the signing key %s at %s"
+        % (
+            holder.name,
+            len(listener),
+            holder.label,
+            signing.name,
+            signing.label,
+        ),
+        ReasonCode.OK,
+        observed,
+        ctx,
+    )
+
+
 # The check types this module implements.  A compliance check type with no entry here is
 # a check nobody wrote,  and the engine says so rather than skipping the rule.
 CHECKS = {
     CheckType.COMMAND: check_command,
     CheckType.SECRETS_HYGIENE: check_secrets_hygiene,
     CheckType.CERTIFICATE_EXPIRY: check_certificate_expiry,
+    CheckType.SECRET_KEY_MATCH: check_secret_key_match,
 }

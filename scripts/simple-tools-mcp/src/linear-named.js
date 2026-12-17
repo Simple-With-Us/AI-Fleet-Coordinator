@@ -1,8 +1,9 @@
-import { assertDocumentBodyLength, assertPublicInputs, DOCUMENT_BODY_FENCE } from "./linear-public-inputs.js";
+import { assertDocumentBodyLength, assertDocumentStamp, assertPublicInputs, DOCUMENT_BODY_FENCE, DOCUMENT_STAMP_FENCE } from "./linear-public-inputs.js";
 import { parse, Kind } from 'graphql';
 import { ToolError, scanSecret } from './contract.js';
 import { apiQuery, apiMutation } from './linear-api.js';
 import { linearClean, linearFieldErrors } from './linear.js';
+import { outboundGap } from "./outbound-gap.js";
 import { LINEAR_NAMED_BY_NAME } from './linear-named-specs.js';
 import {
   COMPACT_DEFAULT_LIMIT,
@@ -119,6 +120,15 @@ function documentBodyLength(tools, text) {
   return cleaned.length;
 }
 
+// The length of the body Linear actually receives.  The outbound formatter
+// rewrites the body before the write, and it can shorten it:  the entity form
+// of the sentence gap is longer than the character it becomes, so a body that
+// looked long enough can arrive short enough to truncate the document.  The
+// fence has to measure the body that is sent, not the one the caller typed.
+function outgoingBodyLength(tools, text) {
+  return documentBodyLength(tools, outboundGap(text));
+}
+
 // The live body of a document and the stamp of that body, read from Linear
 // before a write.
 async function liveDocumentBody(tools, id) {
@@ -149,14 +159,16 @@ async function liveDocumentStamp(tools, id) {
 // command keeps its behaviour.
 async function guardDocumentBody(tools, entry, args) {
   const command = entry.variants ? (args.id !== undefined ? entry.variants.update : entry.variants.create) : entry;
-  if (!command.localArgs || !Object.hasOwn(command.localArgs, DOCUMENT_BODY_FENCE)) return;
+  const localArgs = command.localArgs || {};
+  if (!Object.hasOwn(localArgs, DOCUMENT_BODY_FENCE) && !Object.hasOwn(localArgs, DOCUMENT_STAMP_FENCE)) return;
   const body = args.input && typeof args.input === "object" ? args.input.content : undefined;
   if (typeof body !== "string") return;
   if (typeof args.id !== "string" || !args.id) {
     throw new ToolError("invalid_argument", "A document update needs a document id.");
   }
   const live = await liveDocumentBody(tools, args.id);
-  assertDocumentBodyLength({ bodyLength: documentBodyLength(tools, body), liveLength: live.length, fence: args[DOCUMENT_BODY_FENCE] });
+  assertDocumentStamp({ liveStamp: live.updatedAt, fence: args[DOCUMENT_STAMP_FENCE] });
+  assertDocumentBodyLength({ bodyLength: outgoingBodyLength(tools, body), liveLength: live.length, fence: args[DOCUMENT_BODY_FENCE] });
   // Linear's public documentUpdate takes no version precondition, so the write
   // cannot be made atomic with the read.  The closest guard the public API
   // allows is a cheap stamp re-read right before the write:  a document

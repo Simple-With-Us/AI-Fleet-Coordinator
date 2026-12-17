@@ -623,9 +623,9 @@ jobs:
               #   - completed with conclusion SUCCESS (neutral, skipped,
               #     failure and error states are never a source completion),
               #   - carries Kody's unambiguous full-review verdict in its
-              #     output (title "Code Review Complete" + summary starting
-              #     "Review finished successfully"; the license/ignore/manual
-              #     skip outputs never carry it), and
+              #     output (legacy success, or the exact clean-review title
+              #     with Kody's risk-rule summary). Neither grants approval;
+              #     skipped or unrelated results never qualify, and
               #   - STARTED no earlier than the newest review request, so a
               #     run that began before the request and finished after it
               #     cannot answer it, and no ack can advance the boundary.
@@ -640,8 +640,10 @@ jobs:
                       and .status == "completed" and .conclusion == "success"
                       and (.started_at | type) == "string" and (.completed_at | type) == "string"
                       and ((.completed_at | ts) >= (.started_at | ts))
-                      and .title == "Code Review Complete"
-                      and (.summary | startswith("Review finished successfully"))
+                      and ((.title == "Code Review Complete"
+                            and (.summary | startswith("Review finished successfully")))
+                           or (.title == "Kody review passed · Human approval required"
+                               and (.summary | test("\\ARisk rule: `[^`\\r\\n]+`[.]\\z"))))
                       and ($req == "" or (.started_at | ts) >= ($req | ts))) ]) as $receipts
                 | ([ $all[] | select(((.user // {}).login) == $who and .commit_id == $head and .state != "DISMISSED" and .state != "PENDING") ]) as $onhead
                 | ([ $all[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED") ]) as $d
@@ -997,8 +999,10 @@ jobs:
                 and .head_sha == $head and .status == "completed" and .conclusion == "success"
                 and (.started_at | type) == "string" and (.completed_at | type) == "string"
                 and ((.completed_at | ts) >= (.started_at | ts))
-                and (((.output.title) // "") == "Code Review Complete")
-                and (((.output.summary) // "") | startswith("Review finished successfully"))
+                and ((((.output.title) // "") == "Code Review Complete"
+                      and (((.output.summary) // "") | startswith("Review finished successfully")))
+                     or (((.output.title) // "") == "Kody review passed · Human approval required"
+                         and (((.output.summary) // "") | test("\\ARisk rule: `[^`\\r\\n]+`[.]\\z"))))
                 and ($req == "" or (.started_at | ts) >= ($req | ts))' "$RUNNER_TEMP/arm-receipt.json")"; then
               abort "receipt re-validation parse failed"
             fi

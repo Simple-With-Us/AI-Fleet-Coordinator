@@ -32,13 +32,37 @@ class BinaryBlob(unittest.TestCase):
         self.assertEqual(c.calls[0][1], f"/repos/{REPO}/git/blobs")
         self.assertEqual(c.calls[0][2]["encoding"], "base64")
 
+    def test_binary_blob_accepts_allow_large_text_flag(self):
+        a = "wf_git_blob_create"
+        raw = b"\x89PNG\r\n\x1a\n\x00\x00\xff\xfe"
+        for flag in (True, False):
+            c = Client({"sha": sha_of(raw)})
+            out = self.handle(c, a).run(
+                a,
+                {
+                    "repo": REPO,
+                    "content_b64": base64.b64encode(raw).decode(),
+                    "allow_large_text": flag,
+                },
+            )
+            self.assertEqual(out, {"blob": {"sha": sha_of(raw), "size": len(raw)}})
+        c = Client({"sha": sha_of(raw)})
+        with self.assertRaises(Refused):
+            self.handle(c, a).run(
+                a,
+                {
+                    "repo": REPO,
+                    "content_b64": base64.b64encode(raw).decode(),
+                    "allow_large_text": "yes",
+                },
+            )
+
     def test_binary_blob_refusals(self):
         a = "wf_git_blob_create"
         good = base64.b64encode(b"\x00\x01").decode()
         for args in [
             {"repo": REPO, "content_b64": "not base64!!"},
             {"repo": REPO, "content_b64": good, "text": "hi"},
-            {"repo": REPO, "content_b64": good, "allow_large_text": True},
             {
                 "repo": REPO,
                 "content_b64": base64.b64encode(b"\x00" * (MAX_REF_BLOB_RAW + 1)).decode(),

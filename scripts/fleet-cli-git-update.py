@@ -15,6 +15,7 @@ Commands:
   update    fetch;  when origin/main moved, check it out, smoke-test it, and keep it, or go back to
             the last good commit and remember the bad one until main moves again.  Run by the
             fleet-cli-git-update systemd unit:  started by GitHub on a merge to main, and hourly.
+            Reconnect a missing current link only to a validated checkout on a configured host.
   rollback  go back to the previous good commit and skip the current one until main moves.
   status    the live commit, the previous one, and any skipped commit, as JSON.
   instructions [--repo DIR] [--check | --rollback]
@@ -285,6 +286,48 @@ def point_current(base: Path) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def current_missing(base: Path) -> bool:
+    """Only setup may replace a pointer.  A dangling link is still someone else's destination."""
+    try:
+        target = os.readlink(base / "current")
+    except FileNotFoundError:
+        paused = base / "paused"
+        if paused.is_symlink() or not paused.is_file():
+            raise Failed("not_set_up") from None
+        return True
+    except OSError:
+        raise Failed("unexpected_current") from None
+    if target not in ("repo", str(base / "repo")):
+        raise Failed("unexpected_current")
+    return False
+
+
+def require_clean(repo: Path) -> None:
+    if git(repo, "status", "--porcelain", "--untracked-files=no"):
+        raise Failed("checkout_has_tracked_changes")
+
+
+def restore_current(base: Path) -> bool:
+    """Reconnect wrappers only to a validated checkout after setup retired the old receiver."""
+    if not current_missing(base):
+        return False
+    repo = base / "repo"
+    state = load_state(base / "git-state.json")
+    good = state.get("commit")
+    if not good or good == state.get("bad") or git(repo, "rev-parse", "HEAD") != good:
+        raise Failed("unvalidated_checkout")
+    require_clean(repo)
+    try:
+        # Exclusive creation also preserves a destination that appeared since the check.
+        (base / "current").symlink_to("repo")
+    except FileExistsError:
+        raise Failed("unexpected_current") from None
+    except OSError:
+        raise Failed("current_restore_failed") from None
+    log(f"RESTORED  current to the validated {good[:7]}")
+    return True
+
+
 def move_to(repo: Path, target: str, state: dict, state_path: Path) -> dict:
     """Check out `target`, smoke-test it, and keep it, or return to the last validated commit and remember
     `target` as bad.  Only a commit in state["commit"] counts as validated:  a checkout that HEAD reached
@@ -293,8 +336,7 @@ def move_to(repo: Path, target: str, state: dict, state_path: Path) -> dict:
     good = state.get("commit")
     if good == target and head == target:
         return {"status": "unchanged", "commit": target}
-    if git(repo, "status", "--porcelain", "--untracked-files=no"):
-        raise Failed("checkout_has_tracked_changes")
+    require_clean(repo)
     git(repo, "checkout", "-q", "--detach", target)
     try:
         smoke(repo)
@@ -540,22 +582,46 @@ def setup(home: Path) -> dict:
 
 def update(home: Path) -> dict:
     p = paths(home)
-    if not (p["repo"] / ".git").exists():
+    if p["repo"].is_symlink() or not (p["repo"] / ".git").exists():
         raise Failed("not_set_up")
     with locked(p["base"]):
-        git(p["repo"], "fetch", "-q", "origin", "main")
-        target = git(p["repo"], "rev-parse", "origin/main")
+        # Refuse a foreign destination before moving HEAD, even when main advanced.
         state = load_state(p["state"])
-        restore_validated(p["repo"], state)
-        if target == state.get("bad"):
-            state["checked_at"] = int(time.time())
-            save_state(p["state"], state)
-            return {
-                "status": "skipped_bad",
-                "commit": git(p["repo"], "rev-parse", "HEAD"),
-                "bad": target,
-            }
-        return wrappers(home, p["repo"], move_to(p["repo"], target, state, p["state"]))
+        if current_missing(p["base"]) and not state.get("commit"):
+            raise Failed("not_set_up")
+        require_clean(p["repo"])
+        try:
+            git(p["repo"], "fetch", "-q", "origin", "main")
+            target = git(p["repo"], "rev-parse", "origin/main")
+            restore_validated(p["repo"], state)
+            if target == state.get("bad"):
+                state["checked_at"] = int(time.time())
+                save_state(p["state"], state)
+                result = {
+                    "status": "skipped_bad",
+                    "commit": git(p["repo"], "rev-parse", "HEAD"),
+                    "bad": target,
+                }
+            else:
+                result = move_to(p["repo"], target, state, p["state"])
+        except Failed:
+            # A fetch or checkout refusal can leave the validated version usable.
+            # Keep the original update error even if recovery also fails.
+            try:
+                restore_current(p["base"])
+            except Failed as exc:
+                log(f"CURRENT NOT RESTORED  {exc}")
+            raise
+        if restore_current(p["base"]):
+            result["current_restored"] = True
+        if result["status"] == "skipped_bad":
+            # Do not reapply a rolled-back instruction block while repairing wrappers.
+            if result["commit"] == state.get("commit") and result["commit"] != target:
+                written = write_new_wrappers(home, p["repo"])
+                if written:
+                    result["wrappers_written"] = written
+            return result
+        return wrappers(home, p["repo"], result)
 
 
 def rollback(home: Path) -> dict:

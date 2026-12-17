@@ -488,5 +488,32 @@ class FleetWideMeshRowTests(unittest.TestCase):
                 deploy_endpoint.resolve_endpoint(env={}, inventory_paths_arg=[path])
             self.assertEqual(caught.exception.value, deploy_endpoint.HOST_VALUE)
 
+
+class RunbookEndpointStepTests(unittest.TestCase):
+    """The deploy step names where the endpoints come from, matching the compose file."""
+
+    def test_the_compose_file_carries_no_endpoint_default(self):
+        compose = (REPO_ROOT / "scripts/fleet-recall-service/compose.example.yaml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("QDRANT_URL=${QDRANT_URL:-}", compose)
+        self.assertIn("TEI_URL=${TEI_URL:-}", compose)
+
+    def test_the_runbook_does_not_offer_an_empty_default_as_a_kept_default(self):
+        step = self._deploy_step()
+        self.assertNotIn("keep the defaults for `QDRANT_URL`", step)
+        self.assertNotIn("keep the defaults for `TEI_URL`", step)
+
+    def test_the_runbook_points_at_the_reader_and_at_the_source_it_loads_from(self):
+        step = self._deploy_step()
+        self.assertIn("deploy_endpoint.py", step)
+        self.assertIn("loads them from Infisical at startup", step)
+
+    def _deploy_step(self):
+        readme = (REPO_ROOT / "scripts/fleet-recall-service/README.md").read_text(encoding="utf-8")
+        start = readme.index("## Deploy on Coolify")
+        return readme[start:]
+
+
 if __name__ == "__main__":
     unittest.main()

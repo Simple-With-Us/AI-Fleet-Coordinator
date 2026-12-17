@@ -82,6 +82,16 @@ jobs:
       run: |
         timeout 60 ruby scripts/check-workflow-duplicate-keys.rb .github/workflows .github/pr-autofix-trusted.yml
         cd scripts && python3 -m unittest test_workflow_duplicate_keys -v
+    # Seat-name lint (the modify-all rule):  shared infra never carries a seat's name, and a
+    # pull request is where a new shared resource name enters.  Only lines added by the pull
+    # request are scanned, over workflows, compose files, Dockerfiles and TOML configs;  per-seat
+    # patterns (per-seat credentials, [seat.X] sections, seat:X labels) are allowlisted in the
+    # checker.  Diff-scoped, so grandfathered usage never trips the gate.
+    - name: Seat-name lint on shared-infra additions
+      timeout-minutes: 5
+      run: |
+        python3 scripts/check-seat-names.py
+        cd scripts && python3 -m unittest test_check_seat_names -v
     # Release-source binding (AFC-653):  a merge storm must not starve the release
     # gate (a main CI run that starts always finishes), and a release must deploy
     # the exact head its triggering CI proved.  Static text assertions, no deps.
@@ -526,8 +536,8 @@ jobs:
       run: |
         cd scripts && python3 -m unittest test_sentence_gap_program -v
     # The FINAL owner sentence-gap policy (AFC-521):  every file that states the
-    # rule names the exception (the Claude Code Code tab and the MiniMax Code chat
-    # pane take the entity),
+    # rule names the exception (the chat panes that normalize a raw U+00A0 away
+    # take the entity),
     # no live line prescribes the superseded 2026-10-22
     # GitHub-entity split, and the published note takes a real U+00A0 on GitHub too.
     - name: Sentence gap final policy tests
@@ -617,6 +627,13 @@ jobs:
       run: |
         python3 scripts/test_grok_idle_unload.py
         python3 scripts/test_mac_process_watch_shellular.py
+        python3 scripts/test_mac_process_watch_orphan.py
+        # AFC-970:  the orphan report must not be written on every pass.  Kody's
+        # finding on PR #2985:  the summary became the log's tail, the hourly
+        # heartbeat dedupe never matched its own line again, and the log grew
+        # one line per pass.  Portable bash, so it belongs here and not only in
+        # the macOS-only Mac scripts job.
+        bash scripts/test-mac-process-watch-orphan-log.sh
     # Simulator idle reaper and the Claude turn-end hook:  fake device.plist files and a
     # temp state dir;  xcrun, simctl and pgrep are patched, so nothing is booted or shut down.
     - name: Simulator idle reaper tests
@@ -785,6 +802,15 @@ jobs:
         python3 scripts/check-infisical-env.py
         python3 scripts/test_check_fleet_ops_project_id.py
         python3 scripts/check-fleet-ops-project-id.py
+    # Every secret access uses a scoped service token (owner ruling 2026-12-11):
+    # no machine identity, no universal auth, no client id and client secret.
+    # The lint fails on the shapes that authenticate with one;  `--fleet` runs it
+    # over every ~/Code repo on origin/main.
+    - name: Infisical machine-identity lint (service tokens only)
+      timeout-minutes: 10
+      run: |
+        python3 scripts/test_check_infisical_machine_identity.py
+        python3 scripts/check-infisical-machine-identity.py
     # fleet-telemetry-relay: transform mappings against recorded payloads,
     # secretscan redaction parity, Coolify env-name inventory, and a stubbed
     # configure-agents.sh (never talks to Infisical or writes under $HOME).

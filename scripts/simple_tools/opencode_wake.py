@@ -160,6 +160,14 @@ NEVER_RAN: frozenset[str] = frozenset(
         WR.RELEASED,
     }
 )
+#: AFC-977:  OpenCode's own `busy` answer for a native request it wrote and has not answered yet:
+#: the chat holds it (wake_service, OCCUPIED), and from then on its side may run the wake
+#: whatever the router does, so the wake is never moved to another chat (PARKED).
+OCCUPIED: frozenset[str] = frozenset({"native-request-pending"})
+PARKED: frozenset[str] = frozenset({"native-request-pending"})
+#: AFC-977:  this platform's own codes about the host, its install or its secret, never about
+#: the chat (wake_service, HOST_CODES).
+HOST_CODES: frozenset[str] = frozenset({"opencode-not-found", "wake-secret", "state-unavailable"})
 
 WAKE_TEXT = (
     "[OpenCode wake] You were tagged in Zulip (wake id {wake_id}).\u00a0 {note}Read the message in "
@@ -605,6 +613,10 @@ def _run_child(
 
 def wake_text(wake: WR.Wake) -> str:
     """Format the wake prompt without quoting the Zulip message body."""
+    # A review alert with no Zulip message (AFC-976):  the router's own text, no Zulip pointer.
+    direct = WR.direct_text(wake)
+    if direct:
+        return "[OpenCode wake] " + direct
     fields = {
         "channel": wake.channel,
         "dm": wake.dm,
@@ -1147,6 +1159,9 @@ def _wake_from(data: Mapping[str, Any]) -> WR.Wake:
         # are allowed there.
         link_note=link_note if WR.link_note_ok(link_note) else "",
         linked_by=_text(data, "linked_by"),
+        # A review alert with no Zulip message (AFC-976):  kept only when the wire says the
+        # review service's own scope sent it, and validated again on this side.
+        **WR.wire_alert_fields(data),
     )
 
 

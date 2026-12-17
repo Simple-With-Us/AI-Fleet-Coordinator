@@ -219,6 +219,10 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
     gate = str(env.get("RA_SELFTEST_SEAT") or "")
     if gate not in platforms:
         raise Held("review-service-gate-unconfigured")
+    try:
+        zulip_fallback = service.zulip_fallback_from(env)
+    except ValueError:
+        raise Held("review-service-zulip-fallback-invalid")
     os.makedirs(state, mode=0o700, exist_ok=True)
     lock_fd = os.open(os.path.join(state, "lock"), os.O_CREAT | os.O_RDWR, 0o600)
     try:
@@ -242,6 +246,7 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
             cancelled=stop.is_set,
             message_poster=messenger.post,
             issue_store=issue_events.IssueEventStore(os.path.join(state, "issues.jsonl")),
+            zulip_fallback=zulip_fallback,
             **issue_lane,
         )
         interval = max(60, float(env.get("RA_INTERVAL_S", "900")))

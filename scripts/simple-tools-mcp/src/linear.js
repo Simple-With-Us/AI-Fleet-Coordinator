@@ -8,8 +8,8 @@ import { resolveSecret } from "./infisical.js";
 // ECHO and WISE) works the board as its own bot app and never as Jay.
 // Every rule here is ported from scripts/linear-board/board, which stays the
 // reference implementation:  the scope string, the team routing, the state
-// mapping, the claim label, the flat label whitelist and the one-mint-a-day
-// token rule are the same constants, so the two paths cannot drift apart
+// mapping, the claim label, the flat label whitelist and the token cache
+// rules are the same constants, so the two paths cannot drift apart
 // silently.  Where the CLI dies with an exit code, this raises a ToolError.
 //
 // Identity is server-side.  The seat comes from the OAuth grant (src/seat-gate.js,
@@ -76,6 +76,19 @@ export const LINEAR_WORKSPACE_URL_KEY = "simple-with-us";
 // early once it is this old, and still used while that early mint fails.  Same
 // value as REMINT_AFTER in scripts/linear-board/board (linear-parity test).
 export const LINEAR_REMINT_AFTER_S = 28 * 86_400;
+// The refresh margin for the scheduled pass (src/index.js `scheduled`, and
+// LinearClient.refreshTokenIfDue):  a cached token with less than this left
+// is re-minted ahead of expiry, on the cron cycle, before any caller can hit
+// a refused or expired one.  Same margin as REFRESH_MARGIN_DAYS in
+// scripts/operator/linear_tokens/refresh.py.
+export const LINEAR_REFRESH_MARGIN_S = 10 * 86_400;
+// A token Linear has demonstrably refused is re-minted promptly:  one
+// recovery mint per credential fingerprint, repeatable once this cooldown
+// has passed, so a revocation costs minutes, never a day (Jay, 2026-12-15:
+// Linear should never be blocked, and its tokens refresh automatically).
+// The seat lock in #mintAndStore serializes mints and call() retries a 401
+// exactly once, so the cooldown cannot become a mint loop.
+export const LINEAR_REFUSAL_REMINT_COOLDOWN_S = 300;
 
 // An own-app seat's pair, under one prefix for both the Worker secret names and
 // the Fleet-OPS /linear Infisical names (LINEAR_<PREFIX>_CLIENT_ID / _SECRET).
@@ -1209,23 +1222,24 @@ export class LinearClient {
 
   /**
    * The seat's token, from the Durable Object's cache.  Mirrors board's Auth.get:
-   * a cached token is reused while it has more than an hour left, and Linear
-   * allows one mint per app per 24 hours, so a token minted under a day ago is
-   * not replaced on schedule -  the day-28 early mint below is the only planned
-   * replacement.  Jay forces a mint by rotating the app's credentials in
-   * Infisical, which changes the fingerprint and invalidates the cached row.
+   * a cached token is reused while it has more than an hour left.  The day-28
+   * early mint below is the planned replacement on the request path, and the
+   * scheduled pass (refreshTokenIfDue, run from the Worker's cron trigger)
+   * re-mints ahead of expiry on its own cycle, so a caller normally never
+   * waits on a mint at all.
    *
    * `failed` is the token that just came back 401.  Linear revokes app tokens
    * early when a mint for the same app carries a different scope set or the app
-   * secret rotates, and a revoked token never works again, so refusing to
-   * re-mint parks every Linear verb until the cached row ages past a day
-   * (2026-12-06 and 2026-12-08 both went down this way).  A token Linear has
-   * demonstrably refused therefore spends the one recovery mint allowed per
-   * credential fingerprint per 24 hours, stamped on the new cache row as
-   * refusal_remint_at;  a second refusal inside that window refuses, which is
-   * what keeps a mint loop impossible.  If the recovery mint itself fails, its
-   * own error surfaces -  that is how a dead credential pair is told from a
-   * revoked token.
+   * secret rotates, and a revoked token never works again.  A token Linear has
+   * demonstrably refused therefore spends a recovery mint for this credential
+   * fingerprint, stamped on the new cache row as refusal_remint_at;  the mint
+   * may repeat once LINEAR_REFUSAL_REMINT_COOLDOWN_S has passed, so a
+   * revocation costs minutes, never a day (Jay, 2026-12-15:  Linear should
+   * never be blocked, and its tokens refresh automatically).  Inside the
+   * cooldown a refusal throws instead of minting again, which -  with the seat
+   * lock in #mintAndStore and the single 401 retry in call() -  keeps a mint
+   * loop impossible.  If the recovery mint itself fails, its own error
+   * surfaces:  that is how a dead credential pair is told from a revoked token.
    */
   async token(failed = null) {
     const cached = (await this.gate.linearTokenGet()) ?? null;
@@ -1251,22 +1265,42 @@ export class LinearClient {
       }
     }
     const fingerprint = await this.#fingerprint();
-    const same = cached?.cred_fp === fingerprint;
-    if (same && cached?.minted_at && now - Number(cached.minted_at) < 86_400) {
-      const refused = Boolean(cached.access_token && cached.access_token === failed);
+    if (cached?.cred_fp === fingerprint && cached.access_token && cached.access_token === failed) {
+      // Linear refused this exact token during this call, so it is revoked
+      // and no wait revives it:  spend a recovery mint for this credential
+      // fingerprint.  A mint failure here is Linear's real answer about the
+      // credential pair, so it surfaces as-is.
       const lastRecovery = Number(cached.refusal_remint_at ?? 0);
-      if (refused && !(lastRecovery && now - lastRecovery < 86_400)) {
-        // Linear refused this exact token during this call, so it is revoked
-        // and no wait revives it:  spend the one recovery mint for this
-        // credential fingerprint.  A mint failure here is Linear's real answer
-        // about the credential pair, so it surfaces as-is.
+      if (!(lastRecovery && now - lastRecovery < LINEAR_REFUSAL_REMINT_COOLDOWN_S)) {
         return this.#mintAndStore(cached, now, fingerprint, { refusalRemint: true });
       }
+      // A recovery mint for these credentials landed moments ago and Linear
+      // refused its replacement too:  refuse this call rather than mint in a
+      // loop.  The block lasts the cooldown, never a day:  the next call
+      // after it re-mints on its own, and the scheduled refresh pass
+      // re-mints ahead of expiry regardless.
       await this.#noteMint({ ok: false, kind: "mint" });
-      const why = refused ? `Linear refused the cached ${this.seatLabel()} token, and this server already spent its one recovery mint for these credentials in the last 24 hours` : `the cached ${this.seatLabel()} token is unusable, and it was minted under 24 hours ago.  Linear allows one mint per app per day, so this server does not mint again`;
-      throw new LinearError("mint", { message: `${why}.  The unblock is regenerating the app's secret in Linear and writing the new value into Infisical, which changes the fingerprint and forces a mint.` });
+      throw new LinearError("mint", { message: `Linear refused the cached ${this.seatLabel()} token, and this server already re-minted for these credentials moments ago.  A refused token is re-minted automatically once a short cooldown passes, so this clears on its own within minutes;  no manual step is needed.` });
     }
     return this.#mintAndStore(cached, now, fingerprint);
+  }
+
+  /**
+   * The scheduled refresh pass for one seat, run from the Worker's cron
+   * trigger (src/index.js `scheduled`):  mint and cache a fresh token when
+   * the cached one is missing, expired, or inside the refresh margin, and
+   * keep a healthy one.  Returns "refreshed", "kept", or "busy" (a mint is
+   * already in flight for this seat;  the next cycle retries).  A mint
+   * failure throws its LinearError, so the caller's log names the seat and
+   * Linear's real answer.
+   */
+  async refreshTokenIfDue(marginS = LINEAR_REFRESH_MARGIN_S) {
+    const cached = (await this.gate.linearTokenGet()) ?? null;
+    const now = this.now() / 1000;
+    if (cached?.access_token && Number(cached.expires_at ?? 0) - now > marginS) return "kept";
+    const fingerprint = await this.#fingerprint();
+    const token = await this.#mintAndStore(cached, now, fingerprint, { early: true });
+    return token ? "refreshed" : "busy";
   }
 
   /** Mint under the seat's lock and cache the result.  Early mints step aside for a mint in flight (null). */
@@ -1298,8 +1332,9 @@ export class LinearClient {
       cred_fp: fingerprint,
     };
     // The recovery-mint stamp rides the row while the fingerprint is unchanged,
-    // so the one-per-day recovery budget survives ordinary re-mints;  a
-    // credential rotation (a new fingerprint) resets it.
+    // so the refusal cooldown is measured from the last recovery mint even
+    // across ordinary re-mints;  a credential rotation (a new fingerprint)
+    // resets it.
     if (refusalRemint) entry.refusal_remint_at = now;
     else if (cached?.cred_fp === fingerprint && cached?.refusal_remint_at) entry.refusal_remint_at = cached.refusal_remint_at;
     // The cache is written BEFORE the mint lock is dropped.  The other order
@@ -1396,9 +1431,9 @@ export class LinearClient {
    * One GraphQL call.  Returns the `data` object, or throws LinearError.
    *
    * A 401 is retried exactly once, and only when the Durable Object cache still
-   * holds the token that failed:  token() then re-mints if it may, and throws a
-   * clear mint error when it may not (under 24 hours).  The retry can therefore
-   * never turn into a mint loop.
+   * holds the token that failed:  token() then re-mints, and throws a clear
+   * mint error only inside the short refusal cooldown.  The retry can
+   * therefore never turn into a mint loop.
    *
    * Every fetch here is metered (#chargeRequest).  `proveIdentity` marks a query whose answer carries `viewer.id`
    * and `organization.urlKey` (Q_WHOAMI always does):  it is allowed before the identity is known, and the user

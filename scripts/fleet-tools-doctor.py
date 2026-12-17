@@ -5,7 +5,7 @@ One OK / WARN / FAIL line per check, for the Mac and the Hetzner server alike
 (docs/protocols/fleet-tool-parity.md says what each check guards).  Names,
 commits, versions and booleans only:  never a credential value.
 
-  python3 scripts/fleet-tools-doctor.py [--seats CLAUDE,CODEX] [--json] [--no-network]
+  python3 scripts/fleet-tools-doctor.py [--seats CLAUDE,CODEX [--probe-families]] [--json] [--no-network]
                                         [--remote ALIAS] [--vms] [--write PATH|-] [--post]
 
 Every row also carries a `state` (AFC-461), the answer Muster shows:
@@ -60,6 +60,14 @@ Checks:
   mcp:codex   Codex registers the fleet's stdio server (simple-chat) and FleetLink when a
               token exists
   mcp:claude  Claude Code registers the same two (the stdio server, FleetLink)
+  probe:<S>:<family>  only with --probe-families, which needs --seats:  one harmless read call per
+              tool family as each named seat, through that seat's own route (its assigned hosted
+              adapter, else the stdio server), because a registration NAME proves nothing.  Each row
+              is ok (the call answered), policy (a deliberate exclusion for that seat:  information,
+              not a failure), config (a credential or installation gap on the route:  red) or
+              dispatch (the route is broken, or there is none:  red)
+  probe:<S>:tools     the same flag:  whether the seat's route answered tools/list with zero tools
+              (an events-only seat lists none, and a cached list then fails every call)
   tool:<T>    each fleet tool's currency (simple-chat, simple-notes, simple-board, recall, lane, fleet-mode,
               fleetlink), then each registry tool's install and version
   updater:<U> the job that keeps the runtime on main (the Mac's runtime-sync LaunchAgent,
@@ -366,7 +374,7 @@ STATE_FOR_STATUS = {"OK": "current", "WARN": "unknown", "FAIL": "missing"}
 # Rows a reader leaves out of its verdict:  the seat harness, ~/Code (the human tree) on the Mac, and
 # presence checks (`command:`, `tool-file:`, and `catalog:` on the server), whose `current` means only
 # "present";  each fleet tool's currency, a missing one included, is on its `tool:` row.
-VERDICT_EXCLUDED = ("harness", "human-tree", "presence")
+VERDICT_EXCLUDED = ("harness", "human-tree", "presence", "credential-lifecycle")
 ROW_FIELDS = ("state", "category", "tool", "installed", "expectedRev", "behindCommits", "reason")
 # Owner decision pending (AFC-461):  what "current" means for a vendor CLI.  "latest":  the
 # package manager's latest version is the bar, and a tool behind it is stale with the gap shown.
@@ -725,7 +733,7 @@ class Report:
 
     @property
     def failed(self) -> bool:
-        return any(r["status"] == "FAIL" for r in self.rows)
+        return any(r["status"] == "FAIL" and not is_lifecycle_row(r) for r in self.rows)
 
 
 def git_try(repo: Path, *args: str, runner: Callable = subprocess.run) -> str | None:
@@ -925,6 +933,177 @@ def read_json_file(path: Path, limit: int = 2 * 1024 * 1024) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+# Credential lifecycle reads only a dedicated metadata receipt, never credential files.
+# Scope is explicit while deployment-to-grant receipts are being reconciled.
+LIFECYCLE_TARGETS = {
+    "mac": ("fleet-share-reader",),
+    "server": (
+        "rag-linear-reader",
+        "hosted-recall-reader",
+        "hosted-tools-reader",
+        "hosted-tools-writer",
+        "git-relay-owner-reader",
+        "git-relay-apps-reader",
+        "git-relay-service-reader",
+        "git-relay-tools-reader",
+    ),
+}
+LIFECYCLE_PREFIX = "credential-lifecycle:"
+LIFECYCLE_PATHS = {
+    "mac": Path("/Library/Application Support/Fleet Tools/credential-lifecycle.json"),
+    "server": Path("/var/lib/fleet-tools/credential-lifecycle.json"),
+}
+# No deployed writer has been verified. Enable a host only after independently establishing
+# the producer's identity, reserved UID, and its binding to fresh, value-free grant evidence.
+# Verify the deployed path has no ACL granting modification to other identities.
+# Never derive this pin from a receipt, environment variable, or command-line argument.
+LIFECYCLE_WRITER_UIDS: dict[str, int] = {}
+LIFECYCLE_MAX_BYTES = 16 * 1024
+LIFECYCLE_MAX_AGE = 24 * 60 * 60
+LIFECYCLE_WARN_BEFORE = 30 * 24 * 60 * 60
+
+
+def is_lifecycle_row(row: dict) -> bool:
+    return row["check"].startswith(LIFECYCLE_PREFIX)
+
+
+def unique_receipt_fields(pairs: list) -> dict:
+    fields: dict = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError("duplicate receipt field")
+        fields[key] = value
+    return fields
+
+
+def read_lifecycle_metadata(path: Path, writer_uid: int | None) -> dict | None:
+    """Read an allowlisted writer's bounded receipt through a protected directory chain."""
+    if (
+        type(writer_uid) is not int
+        or writer_uid < 0
+        or not path.is_absolute()
+        or ".." in path.parts
+    ):
+        return None
+    directory = None
+    descriptor = None
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    try:
+        directory = os.open(path.anchor, flags)
+        for component in path.parts[1:-1]:
+            info = os.fstat(directory)
+            if info.st_uid not in (0, writer_uid) or info.st_mode & 0o022:
+                return None
+            child = os.open(component, flags, dir_fd=directory)
+            os.close(directory)
+            directory = child
+        info = os.fstat(directory)
+        if info.st_uid not in (0, writer_uid) or info.st_mode & 0o022:
+            return None
+        descriptor = os.open(
+            path.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory
+        )
+        info = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != writer_uid
+            or info.st_nlink != 1
+            or info.st_mode & 0o027
+            or info.st_size > LIFECYCLE_MAX_BYTES
+        ):
+            return None
+        with os.fdopen(descriptor, "rb") as stream:
+            descriptor = None
+            raw = stream.read(LIFECYCLE_MAX_BYTES + 1)
+        if len(raw) > LIFECYCLE_MAX_BYTES:
+            return None
+        obj = json.loads(raw, object_pairs_hook=unique_receipt_fields)
+        return obj if isinstance(obj, dict) else None
+    except (OSError, ValueError, RecursionError):
+        return None
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        if directory is not None:
+            os.close(directory)
+
+
+def evaluate_credential_lifecycle(row, now: float) -> tuple[str, str, str]:
+    """Return fixed status/state/reason strings. Never copy a receipt field to output."""
+    unknown = ("WARN", "unknown")
+    if not isinstance(row, dict):
+        return (*unknown, "active grant not verified")
+    observed = row.get("checkedAt")
+    if type(observed) is not int or not (0 < observed <= now):
+        return (*unknown, "verification time missing or invalid")
+    if now - observed > LIFECYCLE_MAX_AGE:
+        return (*unknown, "credential evidence is stale")
+    binding = row.get("bindingStatus")
+    if binding == "missing":
+        return ("FAIL", "stale", "expected binding missing")
+    if binding == "wrong_scope":
+        return ("FAIL", "stale", "verified grant scope does not match binding")
+    if binding != "matched":
+        return (*unknown, "binding and scope not verified")
+    if row.get("activeGrantVerified") is not True:
+        return (*unknown, "active grant not verified")
+    classification = row.get("expiryKind")
+    expires = row.get("expiresAt")
+    if classification == "finite":
+        if type(expires) is not int or expires <= 0:
+            return (*unknown, "finite expiry missing or invalid")
+        if expires <= now:
+            return ("FAIL", "stale", "verified grant expired")
+    elif classification != "no_expiry" or "expiresAt" not in row or expires is not None:
+        return (*unknown, "expiry not verified")
+    use = row.get("lastUse")
+    use_at = row.get("lastUseAt")
+    use_is_current = (
+        type(use_at) is int and 0 < use_at <= observed and now - use_at <= LIFECYCLE_MAX_AGE
+    )
+    if use == "failed" and use_is_current:
+        return ("FAIL", "stale", "verified credential use failed")
+    if classification == "finite" and expires - now <= LIFECYCLE_WARN_BEFORE:
+        return ("WARN", "stale", "verified grant expires within 30 days")
+    if use != "ok" or not use_is_current:
+        return (*unknown, "credential use not verified")
+    return (
+        "OK",
+        "current",
+        "verified grant works; "
+        + (
+            "explicitly non-expiring"
+            if classification == "no_expiry"
+            else "expiry outside warning window"
+        ),
+    )
+
+
+def check_credential_lifecycle(report: Report, host: str, path: Path, now=None) -> None:
+    writer_uid = LIFECYCLE_WRITER_UIDS.get(host)
+    document = read_lifecycle_metadata(path, writer_uid) if writer_uid is not None else None
+    rows = None
+    if (
+        document
+        and type(document.get("schemaVersion")) is int
+        and document["schemaVersion"] == 1
+        and document.get("hostRole") == host
+    ):
+        rows = document.get("checks")
+    moment = time.time() if now is None else now
+    for target in LIFECYCLE_TARGETS.get(host, ()):
+        item = rows.get(target) if isinstance(rows, dict) else None
+        status, state, reason = evaluate_credential_lifecycle(item, moment)
+        report.add(
+            f"{LIFECYCLE_PREFIX}{target}",
+            status,
+            reason,
+            state=state,
+            category="credential-lifecycle",
+            reason=reason,
+        )
+
+
 def parse_utc(text) -> float | None:
     try:
         return float(calendar.timegm(time.strptime(str(text), "%Y-%m-%dT%H:%M:%SZ")))
@@ -1082,6 +1261,35 @@ def check_server_status_timer(
         report.add(check, "OK", why, state="current", reason=why, **fields)
 
 
+def read_git_runtime_state(path: Path) -> dict:
+    """Read the updater's bounded, same-user state file without following its final path component."""
+    limit = 2 * 1024 * 1024
+    try:
+        with open(
+            path,
+            "rb",
+            opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK),
+        ) as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_size > limit:
+                return {}
+            raw = stream.read(limit + 1)
+        if len(raw) > limit:
+            return {}
+        state = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    if not isinstance(state, dict):
+        return {}
+    for key in ("commit", "previous", "bad"):
+        value = state.get(key)
+        if value is not None and (
+            not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", value)
+        ):
+            return {}
+    return state
+
+
 def check_git_runtime(
     report: Report,
     checkout: Path,
@@ -1089,17 +1297,11 @@ def check_git_runtime(
     runner: Callable = subprocess.run,
     expected: dict | None = None,
 ) -> dict:
-    """The server runs from a git checkout (fleet-cli-git-update.py, 2026-10-19):  is it at the tip of
-    main on GitHub, and does `current` (which the wrappers exec) resolve to it?"""
+    """Check that `current` points to a clean server checkout at the validated tip."""
     expected = expected if expected is not None else read_tip(network, runner)
     tip = expected.get("rev")
-    head = git_try(checkout, "rev-parse", "HEAD", runner=runner) or ""
-    state = read_json_file(RUNTIME / "git-state.json") or {}
-    try:
-        points = (RUNTIME / "current").resolve() == checkout.resolve()
-        target = str((RUNTIME / "current").resolve())
-    except (OSError, RuntimeError):
-        points, target = False, "nothing"
+    symlinked_checkout = checkout.is_symlink()
+    head = None if symlinked_checkout else git_try(checkout, "rev-parse", "HEAD", runner=runner)
     rt = {"head": head or None, "tip": tip, "behind": None, "grace": None}
     fields = {"category": "fleet-tool", "tool": None, "installed": head or None, "expectedRev": tip}
 
@@ -1117,27 +1319,58 @@ def check_git_runtime(
         )
         return rt
 
+    if symlinked_checkout:
+        why = "the server runtime checkout is a symlink"
+        return finish("FAIL", why, "stale", why)
     if not head:
         return finish("WARN", f"cannot read HEAD in {checkout}", "unknown", "git rev-parse failed")
-    if not points:
-        why = f"{RUNTIME / 'current'} resolves to {target}, not {checkout}"
-        return finish("FAIL", f"{why}:  the wrappers run that", "stale", why)
+    try:
+        target = os.readlink(RUNTIME / "current")
+    except OSError:
+        target = None
+    if target not in ("repo", str(checkout)):
+        why = "the current runtime link does not point directly to repo"
+        return finish("FAIL", why, "stale", why)
     if not tip:
         why = f"the tip of main was not read ({expected.get('error')})"
         return finish("WARN", f"running from git at {short(head)};  {why}", "unknown", why)
+    state = read_git_runtime_state(RUNTIME / "git-state.json")
+    bad = state.get("bad") == tip
     if head == tip:
+        if bad:
+            why = f"the updater marked active commit {short(head)} as bad"
+            return finish("FAIL", why, "stale", why)
+        if state.get("commit") != head:
+            why = f"the updater has no matching validation receipt for active commit {short(head)}"
+            return finish("FAIL", why, "stale", why)
+        tracked = git_try(
+            checkout,
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+            runner=runner,
+        )
+        if tracked is None:
+            why = f"git status failed for the active checkout at {short(head)}"
+            return finish("WARN", why, "unknown", why)
+        if tracked:
+            why = f"the active checkout at {short(head)} has tracked changes"
+            return finish("FAIL", why, "stale", why)
         return finish(
             "OK", f"running from git at the tip of main {short(tip)}", "current", "at the tip"
         )
     rt["behind"] = commits_between(checkout, head, tip, runner)
     count = "count unknown" if rt["behind"] is None else f"{rt['behind']} commits behind"
     on_schedule, timer_why = timer_on_schedule(systemd_timer(SERVER_TIMERS[0], runner))
-    bad = state.get("bad") == tip
     reasons = []
     if bad:
-        reasons.append(
-            f"main {short(tip)} failed the smoke test ({state.get('bad_reason')});  staying on {short(head)} until main moves"
+        reason = (
+            "was rolled back"
+            if state.get("bad_reason") == "rolled_back"
+            else "failed the smoke test"
         )
+        reasons.append(f"main {short(tip)} {reason} and is skipped until main moves")
     if not on_schedule:
         reasons.append(timer_why)
     rt["grace"] = on_schedule and not bad
@@ -1553,7 +1786,7 @@ def check_runtime(
     previous: dict | None = None,
 ) -> dict:
     checkout = RUNTIME / "repo"
-    if (checkout / ".git").exists():
+    if checkout.is_symlink() or (checkout / ".git").exists():
         return check_git_runtime(report, checkout, network, runner, expected)
     # The live release is what `current` points at;  status.json is only the last receive's
     # receipt and goes stale after a rollback.
@@ -1880,8 +2113,8 @@ _UNSET = object()
 
 # The doctor's own scoped token per Infisical folder:  one token per folder, so the doctor
 # proves a folder only with a grant that names that folder.  The account is the token's
-# registry name in the host's approved store (the owner's keychain on the Mac, the doctor's
-# own token file on a server).
+# registry name in the host's approved store, which is the doctor's own token file on every
+# host:  a headless run never reads the login keychain.
 DOCTOR_TOKEN_ACCOUNTS = {
     ("fleet-ops", "/zulip"): "fleet-doctor-zulip-ro",
     ("fleet-ops", "/linear"): "fleet-doctor-linear-ro",
@@ -1931,7 +2164,12 @@ def infisical_names(
         status = "no-token"
         read_token = ""
         if account:
-            read_token, status = client.token_from_store(account, scoped, HOME)
+            try:
+                read_token, status = client.token_from_store(account, scoped, HOME)
+            except client.SecretsError:
+                # A store that refuses is a reported reason, never a failed run:  the
+                # doctor reports which credential is missing and keeps going.
+                read_token, status = "", "token-unreadable"
         if read_token:
             try:
                 project_id = client.infisical_project_id(scoped, HOME, project)
@@ -2213,6 +2451,637 @@ def check_mcp(report: Report, fleetlink_tokens: dict[str, bool | None]) -> None:
             status = "WARN"
             detail += ";  " + ", ".join(unreadable) + " token names could not be read"
         report.add(label, status, detail)
+
+
+# --- AFC-1011:  one harmless real call per tool family, through each named seat's own route ----
+# A registration NAME proves nothing (owner, Dec 16, 2026):  a connector can list tools and then
+# fail on every call.  `--probe-families` (which needs --seats, and is off unless asked for, so the
+# 15-minute LaunchAgent run is unchanged) starts each named seat's own server, asks for its tools,
+# makes one harmless read call per tool family as that seat, and writes `probe:<seat>:<family>` for
+# each call and `probe:<seat>:tools` for the list.
+#
+# One route per seat.  The seat's assigned hosted adapter is its bearer route, and the route to
+# check:  when it is installed, all seven calls go through it in one process.  A seat with no adapter
+# uses the fleet's stdio server, which serves every family but the Git relay (hosted only), so such
+# a seat's `git` row is `dispatch` with no route.
+#
+# Each family row is exactly one of:
+#   ok        the call answered.                                   OK,   state current
+#   policy    a deliberate exclusion:  forbidden, a seat or relay policy that names the seat, a
+#             paused seat, an identity outside the connection.    OK,   state absent
+#   config    a credential or installation gap on the route the seat uses:  a refused or missing
+#             credential or bearer.  Red:  the gap Muster must show.   FAIL, state stale
+#   dispatch  the route is broken:  an unknown tool, another protocol error, an upstream failure, a
+#             timeout, a server that will not start, or no route at all.   FAIL, state missing
+# `policy` is only ever one of the codes in POLICY_CODES;  every other refusal is `config`, and
+# anything the doctor cannot place is `dispatch`, never a pass.
+# A row also carries `probe` (the word above), `seat`, `family`, `route`, `code` and `toolsListed`;
+# Muster reads only the fields every row has, so these need no change there.
+#
+# The doctor reads no credential itself.  Each server reads its own seat's, as it does for that
+# seat's client:  the adapter the seat's own bearer file, the stdio server the seat's own bearer and
+# bot key.  No tool result is written down:  only the state, a closed code, the seat a whoami
+# named, and at most one cleaned line of a server's own stderr.
+
+ROUTE_STDIO = "stdio"
+ROUTE_HOSTED = "hosted"
+ROUTE_ORDER = (ROUTE_STDIO, ROUTE_HOSTED)
+ROUTE_LABELS = {ROUTE_STDIO: "simple-chat mcp", ROUTE_HOSTED: "the assigned hosted adapter"}
+ADAPTER_DIR = Path(
+    ".local/libexec"
+)  # under HOME:  one <seat>-simple-tools (stdio_launcher/install.py)
+
+PROBE_REPO = "Simple-With-Us/AI-Fleet-Coordinator"
+PROBE_PR = 3111  # a merged pull request of this repo;  the call only reads it
+# (family, tool, arguments):  one harmless read per tool family.  Every call also names the seat in
+# `identity`, and all seven travel the one route the seat has.
+FAMILY_PROBES = (
+    ("zulip", "whoami", {}),
+    ("linear", "linear_whoami", {}),
+    ("notes", "notes_list", {"limit": 1}),
+    ("recall", "recall_stats", {}),
+    ("fleetlink", "fleetlink_whoami", {}),
+    ("eavesdropper", "eavesdropper_status", {}),
+    ("git", "gr_wf_pr_get", {"repo": PROBE_REPO, "number": PROBE_PR}),
+)
+# What the stdio server does not serve:  the gr_* tools are hosted only.
+HOSTED_ONLY = frozenset({"gr_wf_pr_get"})
+PROBE_FIRST_ID = 100  # tools/list keeps the startup probe's own id 2
+FAMILY_HOSTED_TIMEOUT = 150  # one process:  the handshake, tools/list and seven live calls
+FAMILY_STDIO_TIMEOUT = 150  # a seat with no adapter:  the handshake, tools/list and six live calls
+FAMILY_WORKERS = 4  # seats are probed at the same time;  rows still come out in seat order
+
+PROBE_OK = "ok"
+PROBE_POLICY = "policy"
+PROBE_CONFIG = "config"
+PROBE_DISPATCH = "dispatch"
+# The probe word in the vocabulary every row already has.
+PROBE_ROW_STATE = {
+    PROBE_OK: ("OK", "current"),
+    PROBE_POLICY: ("OK", "absent"),
+    PROBE_CONFIG: ("FAIL", "stale"),
+    PROBE_DISPATCH: ("FAIL", "missing"),
+}
+PROBE_CATEGORY = "fleet-tool"
+# A deliberate exclusion:  the seat is not meant to have this family, so the row is information.
+POLICY_CODES = frozenset(
+    {
+        "forbidden",
+        "seat_policy",
+        "seat_not_in_policy",
+        "paused",
+        "identity_not_allowed",
+        "fleetlink_seat_disabled",
+    }
+)
+# A credential or installation gap on the route the seat uses (mcp/tools.py, the hosted Worker's
+# ToolError codes, gr-refusal.js for the relay's own reasons, and the adapter launcher's causes):
+# red, because it is the gap Muster must show.
+CONFIG_CODES = frozenset(
+    {
+        "not_authorized",
+        "not_configured",
+        "bearer_refused",
+        "bearer_rejected",
+        "no_app_credential",
+        "bearer_missing",
+        "bearer_custody",
+        "bearer_format",
+        "bearer_mismatch",
+        "fleetlink_refused",
+        "fleetlink_expired",
+    }
+)
+# The assigned adapter's launcher answers every request with this error and names its cause
+# (scripts/simple_tools/stdio_launcher/launcher.py);  its other causes are a broken installation.
+LAUNCHER_REFUSAL = -32001
+ADAPTER_CAUSES = {
+    "bearer_missing": "no bearer file for this seat, so the assigned hosted adapter serves nothing",
+    "bearer_custody": "the seat's bearer file failed the assigned hosted adapter's custody check",
+    "bearer_format": "the seat's bearer file is not this seat's bearer, so the adapter serves nothing",
+}
+# simple-chat exits 3 when it refuses the seat's identity, credential or bearer:  a gap on the route.
+# Any other exit before it serves is no route.
+REFUSED_EXIT = 3
+TOOL_ERROR_META = "simple-tools/error"  # mcp/tools.py ERROR_META_KEY
+GUARD_PHRASE = "bearer check failed"  # the stdio server's own bearer guard writes plain text
+PROBE_CODE_RE = re.compile(r"[a-z][a-z0-9_]{0,59}")
+PROBE_SEAT_RE = re.compile(r"[A-Z][A-Z0-9-]{0,39}")
+# A seat tag and nothing else:  letters, digits, a hyphen or an underscore, so a name can never
+# carry a path separator or a dot into the adapter's path.
+SEAT_NAME_RE = re.compile(r"[A-Z][A-Z0-9_-]{0,39}")
+NAMED_CODE_RE = re.compile(r"\(([a-z][a-z0-9_]{0,59})\)")
+TOKEN_SHAPED_RE = re.compile(r"\b(?:sbt|gbb)_[A-Za-z0-9_-]{8,}")
+LONG_RUN_RE = re.compile(r"[A-Za-z0-9_+/=-]{32,}")
+UNSAFE_CHAR_RE = re.compile(r"[^A-Za-z0-9 _.,:;()/'@<>\[\]\\-]+")
+# What names the doctor's own session's seat.  The seat a probe acts as comes from --seats alone
+# (the adapter's own bearer, or --default-seat), so none of these is passed on:  an AGENT_SEAT left
+# in the doctor's shell would otherwise outrank --default-seat and start that seat's server instead
+# (simple_tools/identity.py), and the bearer gate refuses a bearer that disagrees with it
+# (simple_tools/fleet_bearer.py).
+SEAT_HINTS = ("AGENT_LAUNCH_SEAT", "AGENT_LAUNCHER", "AGENT_SEAT", "AGENT_TAG")
+
+
+def _probe_line(message: dict) -> bytes:
+    return json.dumps(message).encode() + b"\n"
+
+
+def family_probe_input(seat: str, calls) -> bytes:
+    """The startup probe's own handshake and tools/list (MCP_PROBE, unchanged), then one tools/call
+    per (index, probe) in `calls`, each naming the seat in `identity`."""
+    lines = [MCP_PROBE]
+    for index, (_, tool, arguments) in calls:
+        lines.append(
+            _probe_line(
+                {
+                    "jsonrpc": "2.0",
+                    "id": PROBE_FIRST_ID + index,
+                    "method": "tools/call",
+                    "params": {"name": tool, "arguments": {**arguments, "identity": seat}},
+                }
+            )
+        )
+    return b"".join(lines)
+
+
+def probe_env(base: dict) -> dict:
+    """The probe's environment with none of the doctor's own seat hints in it."""
+    return {name: value for name, value in base.items() if name not in SEAT_HINTS}
+
+
+def probe_replies(stdout) -> dict:
+    """id -> the first reply carrying that id.  A line that is not JSON, or not a reply, is skipped,
+    so a line cut short by a timeout costs nothing but itself."""
+    if isinstance(stdout, str):
+        stdout = stdout.encode("utf-8", "replace")
+    replies: dict = {}
+    for line in (stdout or b"").splitlines():
+        try:
+            reply = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        for item in reply if isinstance(reply, list) else [reply]:
+            if isinstance(item, dict) and "id" in item and ("result" in item or "error" in item):
+                replies.setdefault(item["id"], item)
+    return replies
+
+
+def safe_line(text: str, limit: int = 160) -> str:
+    """One line of a server's own message, made safe for a row:  no bearer or token-shaped run, no
+    control or exotic characters, and no more than `limit` characters."""
+    text = TOKEN_SHAPED_RE.sub("[omitted]", text)
+    text = LONG_RUN_RE.sub("[omitted]", text)
+    text = UNSAFE_CHAR_RE.sub("?", text)
+    return " ".join(text.split())[:limit]
+
+
+def first_line(raw) -> str:
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", "replace")
+    lines = (raw or "").strip().splitlines()
+    return safe_line(lines[0]) if lines else ""
+
+
+def _unstarted(code: str, why: str, timeout: int) -> dict:
+    """A route that was refused before any server was started (`code` and `why` say why)."""
+    return {
+        "replies": {},
+        "exit": None,
+        "problem": None,
+        "code": code,
+        "why": why,
+        "stderr": "",
+        "timeout": timeout,
+    }
+
+
+def run_probe_server(argv, payload, env, timeout, runner: Callable = subprocess.run) -> dict:
+    """Start one of the seat's servers with `payload` on stdin and collect what it answered.
+
+    `replies` holds the answers that came before the server ended, `exit` its exit code, `stderr`
+    the first line of its stderr, and `problem` why it did not finish:  "timeout", the exception's
+    name, or None.  What it answered before a timeout is kept, so only the calls left without a
+    reply read as broken."""
+    result = _unstarted("", "", timeout)
+    result.update(code=None, why=None)
+    try:
+        done = runner(
+            argv, input=payload, env=env, capture_output=True, timeout=timeout, check=False
+        )
+    except subprocess.TimeoutExpired as exc:
+        result.update(
+            replies=probe_replies(exc.stdout), problem="timeout", stderr=first_line(exc.stderr)
+        )
+        return result
+    except OSError as exc:  # the server is not there, or will not execute
+        result.update(problem=exc.__class__.__name__)
+        return result
+    result.update(
+        replies=probe_replies(done.stdout), exit=done.returncode, stderr=first_line(done.stderr)
+    )
+    return result
+
+
+def adapter_path(seat: str) -> Path:
+    return HOME / ADAPTER_DIR / f"{seat.lower()}-simple-tools"
+
+
+def no_hosted_route(seat: str) -> dict | None:
+    """Why `seat` has no assigned hosted adapter on this host, as a route that was never started, or
+    None when it has one.  The seat name becomes a path here, so it is a seat tag or nothing:  a
+    name with a slash or a dot in it must never point the doctor at a file to run."""
+    if not SEAT_NAME_RE.fullmatch(seat):
+        return _unstarted(
+            "not_a_seat",
+            f"{safe_line(seat, 40)} is not a seat name, so no adapter is looked for",
+            FAMILY_HOSTED_TIMEOUT,
+        )
+    adapter = adapter_path(seat)
+    info = os.lstat(adapter) if os.path.lexists(adapter) else None
+    # A regular file, never a symlink:  the installer writes one, and the launcher holds its own
+    # transport to the same rule.
+    if info is None or not stat.S_ISREG(info.st_mode) or not os.access(adapter, os.X_OK):
+        shown = "~/" + str(ADAPTER_DIR / adapter.name)
+        return _unstarted(
+            "no_route",
+            f"no assigned hosted adapter at {shown} on this host",
+            FAMILY_HOSTED_TIMEOUT,
+        )
+    return None
+
+
+def start_hosted_route(seat: str, calls, runner: Callable = subprocess.run) -> dict:
+    """Start the seat's assigned hosted adapter, with no arguments, as its client starts it."""
+    return run_probe_server(
+        [str(adapter_path(seat))],
+        family_probe_input(seat, calls),
+        probe_env(os.environ),
+        FAMILY_HOSTED_TIMEOUT,
+        runner,
+    )
+
+
+def start_stdio_route(seat: str, calls, runner: Callable = subprocess.run) -> dict:
+    """Start the fleet's stdio server for a seat that has no adapter, as check_mcp_startup starts it."""
+    try:
+        # What check_mcp_startup gives the server.  HOME is passed on purpose:  as a default
+        # argument it is bound when the module loads, and a reader that points HOME elsewhere
+        # (a test) would otherwise have the real one read.
+        env = {**registered_env(seat, HOME), **os.environ}
+    except ClientConfigError as exc:
+        return _unstarted("client_config", str(exc), FAMILY_STDIO_TIMEOUT)
+    if not shutil.which("simple-chat"):
+        return _unstarted("not_on_path", "simple-chat is not on PATH", FAMILY_STDIO_TIMEOUT)
+    return run_probe_server(
+        ["simple-chat", "mcp", f"--default-seat={seat}"],
+        family_probe_input(seat, calls),
+        probe_env(env),
+        FAMILY_STDIO_TIMEOUT,
+        runner,
+    )
+
+
+def _closed(value) -> str | None:
+    return value if isinstance(value, str) and PROBE_CODE_RE.fullmatch(value) else None
+
+
+def refusal_state(code: str | None, reason: str | None) -> str | None:
+    """The probe word for a tool error's code, or for a relay refusal's reason:  `policy` for a
+    deliberate exclusion, `config` for a credential or installation gap, None for neither."""
+    for value in (code, reason):
+        if value in POLICY_CODES:
+            return PROBE_POLICY
+        if value in CONFIG_CODES:
+            return PROBE_CONFIG
+    return None
+
+
+def classify_reply(reply: dict) -> tuple[str, str, str]:
+    """(state, code, why) of one answer.  Only a result that is not a tool error is `ok`;  an error is
+    `policy` when its code or reason is a deliberate exclusion, `config` when it is a credential or
+    installation gap, and `dispatch` otherwise."""
+    if "error" in reply:
+        error = reply["error"] if isinstance(reply["error"], dict) else {}
+        code, message = error.get("code"), error.get("message")
+        data = error.get("data") if isinstance(error.get("data"), dict) else {}
+        cause = _closed(data.get("cause"))
+        if code == LAUNCHER_REFUSAL and cause in ADAPTER_CAUSES:
+            return PROBE_CONFIG, cause, ADAPTER_CAUSES[cause]
+        if isinstance(message, str) and message.startswith("Unknown tool"):
+            return PROBE_DISPATCH, "unknown_tool", ""
+        why = f"a protocol error {code}"
+        return (
+            PROBE_DISPATCH,
+            "protocol_error",
+            why + (f":  {safe_line(message)}" if message else ""),
+        )
+    result = reply.get("result")
+    if not isinstance(result, dict):
+        return PROBE_DISPATCH, "protocol_error", "the reply carried no result"
+    if result.get("isError") is not True:
+        return PROBE_OK, None, "answered"
+    code, reason = tool_error(result)
+    shown = f"relay_refused/{reason}" if code == "relay_refused" and reason else code or reason
+    state = refusal_state(code, reason)
+    if state is not None:
+        return state, shown, ""
+    if code is None:
+        return classify_guard_text(result)
+    return PROBE_DISPATCH, shown, ""
+
+
+def tool_error(result: dict) -> tuple[str | None, str | None]:
+    """(code, reason) of a tool error:  the fleet's servers write both in `_meta` and as JSON in the
+    text.  (None, None) when neither is there (the stdio server's own bearer guard writes plain text)."""
+    meta = result.get("_meta")
+    error = meta.get(TOOL_ERROR_META) if isinstance(meta, dict) else None
+    if not isinstance(error, dict):
+        error = {}
+        for item in result.get("content") or []:
+            text = item.get("text") if isinstance(item, dict) else None
+            if isinstance(text, str):
+                try:
+                    found = json.loads(text)
+                except ValueError:
+                    continue
+                if isinstance(found, dict):
+                    error = found
+                    break
+    return _closed(error.get("code")), _closed(error.get("reason"))
+
+
+def classify_guard_text(result: dict) -> tuple[str, str, str]:
+    """The stdio server's own guard, which answers a call in plain text when the seat's bearer no
+    longer passes the gateway (simple_tools/mcp/stdio.py, call_guard)."""
+    for item in result.get("content") or []:
+        text = item.get("text") if isinstance(item, dict) else ""
+        if isinstance(text, str) and GUARD_PHRASE in text:
+            named = NAMED_CODE_RE.search(text)
+            # "<seat>'s own bearer was not accepted (not_authorized)"
+            state = refusal_state(named.group(1) if named else None, None)
+            if state is not None:
+                return state, named.group(1), ""
+            if "did not match" in text:  # the gateway named another seat for this bearer
+                return (
+                    PROBE_CONFIG,
+                    "bearer_mismatch",
+                    "the gateway named another seat for this bearer",
+                )
+            return (
+                PROBE_DISPATCH,
+                "bearer_check",
+                "the seat's bearer did not pass the gateway guard"
+                + (f" ({named.group(1)})" if named else ""),
+            )
+    return PROBE_DISPATCH, "tool_error", "a tool error with no code"
+
+
+def unanswered(result: dict) -> tuple[str, str, str]:
+    """(state, code, why) for a request that got no reply:  why the server stopped serving."""
+    if result["why"]:  # refused before anything was started
+        return PROBE_DISPATCH, result["code"], result["why"]
+    if result["problem"] == "timeout":
+        return PROBE_DISPATCH, "timeout", f"no reply before the {result['timeout']}-second timeout"
+    if result["problem"] is not None:
+        return (
+            PROBE_DISPATCH,
+            "not_started",
+            f"the server could not be started ({result['problem']})",
+        )
+    code, line = result["exit"], result["stderr"]
+    tail = f":  {line}" if line else ""
+    if code == REFUSED_EXIT and not result["replies"]:
+        # A startup refusal:  the server would not serve this seat's identity, credential or bearer.
+        named = NAMED_CODE_RE.search(line)
+        return (
+            PROBE_CONFIG,
+            named.group(1) if named else f"exit_{code}",
+            f"the server exited {code} before serving{tail}",
+        )
+    if code == 0:
+        return (
+            PROBE_DISPATCH,
+            "no_reply",
+            "the server closed its output without answering" + tail,
+        )
+    return PROBE_DISPATCH, "no_reply", f"the server exited {code}{tail}"
+
+
+def listed_tools(result: dict) -> int | None:
+    """How many tools the route's tools/list answered, or None when it did not answer."""
+    reply = result["replies"].get(2)  # the startup probe's own tools/list id
+    answer = reply.get("result") if isinstance(reply, dict) else None
+    tools = answer.get("tools") if isinstance(answer, dict) else None
+    return len(tools) if isinstance(tools, list) else None
+
+
+def answered_seat(reply: dict) -> str | None:
+    """The seat a whoami answer names, when it names one (its structuredContent)."""
+    result = reply.get("result")
+    structured = result.get("structuredContent") if isinstance(result, dict) else None
+    if isinstance(structured, dict):
+        for key in ("authenticated_seat", "seat"):
+            value = structured.get(key)
+            if isinstance(value, str) and PROBE_SEAT_RE.fullmatch(value):
+                return value
+    return None
+
+
+# The worst state first:  a broken route, then a gap, then an exclusion, then a pass.
+PROBE_WORST_FIRST = (PROBE_DISPATCH, PROBE_CONFIG, PROBE_POLICY, PROBE_OK)
+
+
+def tools_probe_row(seat: str, routes: dict, listed: dict) -> dict:
+    """The per-seat row that records whether the route's tools/list returned zero tools.  A route that
+    advertises none is red:  an events-only seat lists zero, and a client with a cached list then
+    fails every call."""
+    clauses, states = [], []
+    for route in ROUTE_ORDER:
+        if route not in routes:  # the route this seat does not use is not asked
+            continue
+        label = ROUTE_LABELS[route]
+        if listed[route] is None:
+            # Unanswered:  by a reply that was an error (an unavailable transport), or because the
+            # server never got to it.
+            reply = routes[route]["replies"].get(2)
+            state, code, _ = (
+                classify_reply(reply) if reply is not None else unanswered(routes[route])
+            )
+            clauses.append(f"{label}: not answered ({code})")
+        elif listed[route] == 0:
+            state = PROBE_DISPATCH
+            clauses.append(f"{label}: zero tools, so a client with a cached list fails every call")
+        else:
+            state = PROBE_OK
+            clauses.append(f"{label}: {listed[route]} tools")
+        states.append(state)
+    state = next(word for word in PROBE_WORST_FIRST if word in states)
+    return {
+        "check": f"probe:{seat}:tools",
+        "seat": seat,
+        "state": state,
+        "code": None,
+        "why": "tools/list " + ";  ".join(clauses),
+        "tool": None,
+        "family": None,
+        "route": None,
+        "tools_listed": None,
+        "fields": {"stdioTools": listed.get(ROUTE_STDIO), "hostedTools": listed.get(ROUTE_HOSTED)},
+    }
+
+
+def probe_seat(seat: str, runner: Callable = subprocess.run) -> list[dict]:
+    """Probe one seat through its own route:  all seven families through its assigned hosted adapter
+    when it has one, and otherwise six through the stdio server and none for the Git relay.  Returns
+    the seat's rows' data:  `tools` first, then one per family in FAMILY_PROBES order."""
+    calls = list(enumerate(FAMILY_PROBES))
+    no_adapter = no_hosted_route(seat)
+    if no_adapter is None:
+        routes = {ROUTE_HOSTED: start_hosted_route(seat, calls, runner)}
+    else:
+        stdio = [(index, probe) for index, probe in calls if probe[1] not in HOSTED_ONLY]
+        routes = {ROUTE_STDIO: start_stdio_route(seat, stdio, runner)}
+    listed = {route: listed_tools(result) for route, result in routes.items()}
+    rows = [tools_probe_row(seat, routes, listed)]
+    for index, (family, tool, _) in enumerate(FAMILY_PROBES):
+        if no_adapter is None:
+            route = ROUTE_HOSTED
+        elif tool in HOSTED_ONLY:
+            route = None  # the Git relay is hosted only, and this seat has no adapter
+        else:
+            route = ROUTE_STDIO
+        if route is None:
+            state, code, why = unanswered(no_adapter)
+            count = None
+        else:
+            reply = routes[route]["replies"].get(PROBE_FIRST_ID + index)
+            state, code, why = (
+                classify_reply(reply) if reply is not None else unanswered(routes[route])
+            )
+            count = listed[route]
+        if state == PROBE_OK:
+            # An ok row needs no code;  a whoami answer names the seat the route acted as.
+            code, why = None, "answered"
+            if tool == "whoami":
+                named = answered_seat(reply)
+                if named is not None and named != seat:
+                    state, code, why = (
+                        PROBE_DISPATCH,
+                        "seat_mismatch",
+                        f"answered as {named}, not {seat}",
+                    )
+                elif named is not None:
+                    why = f"answered as {named}"
+        if count == 0:
+            zero = f"tools/list returned zero tools on {ROUTE_LABELS[route]}"
+            why = f"{why};  {zero}" if why else zero
+        rows.append(
+            {
+                "check": f"probe:{seat}:{family}",
+                "seat": seat,
+                "state": state,
+                "code": code,
+                "why": why,
+                "tool": tool,
+                "family": family,
+                "route": route,
+                "tools_listed": count,
+                "fields": {},
+            }
+        )
+    return rows
+
+
+def crashed_probe_rows(seat: str, exc: BaseException) -> list[dict]:
+    """Every row a seat would have, each red:  a probe that cannot run is never read as a pass, and
+    one seat's accident never ends the doctor."""
+    why = f"the probe could not run ({type(exc).__name__})"
+    rows = [
+        {
+            "check": f"probe:{seat}:tools",
+            "seat": seat,
+            "state": PROBE_DISPATCH,
+            "code": "probe_error",
+            "why": why,
+            "tool": None,
+            "family": None,
+            "route": None,
+            "tools_listed": None,
+            "fields": {"stdioTools": None, "hostedTools": None},
+        }
+    ]
+    for family, tool, _ in FAMILY_PROBES:
+        rows.append(
+            {
+                "check": f"probe:{seat}:{family}",
+                "seat": seat,
+                "state": PROBE_DISPATCH,
+                "code": "probe_error",
+                "why": why,
+                "tool": tool,
+                "family": family,
+                "route": None,
+                "tools_listed": None,
+                "fields": {},
+            }
+        )
+    return rows
+
+
+def add_probe_row(report: Report, row: dict) -> None:
+    state = row["state"]
+    status, row_state = PROBE_ROW_STATE[state]
+    detail = f"{state}: {row['code']}" if row["code"] else f"{state}: {row['why']}"
+    if row["code"] and row["why"]:
+        detail += f";  {row['why']}"
+    fields = {
+        "probe": state,
+        "seat": row["seat"],
+        "code": row["code"],
+        "family": row["family"],
+        "route": row["route"],
+        "toolsListed": row["tools_listed"],
+    }
+    fields.update(row["fields"])
+    report.add(
+        row["check"],
+        status,
+        detail,
+        state=row_state,
+        category=PROBE_CATEGORY,
+        tool=row["tool"],
+        reason=detail,
+        **fields,
+    )
+
+
+def check_families(
+    report: Report,
+    seats,
+    runner: Callable = subprocess.run,
+    workers: int = FAMILY_WORKERS,
+) -> None:
+    """`probe:<seat>:tools` and `probe:<seat>:<family>` for each named seat, in seat order however
+    the probes finish.  A seat named twice is probed once:  a row's label is its identity."""
+    seats = list(dict.fromkeys(str(seat).strip().upper() for seat in seats))
+    seats = [seat for seat in seats if seat]
+    if not seats:
+        return
+
+    def one(seat: str) -> list[dict]:
+        try:
+            return probe_seat(seat, runner)
+        except Exception as exc:  # one seat's accident must not end the doctor
+            return crashed_probe_rows(seat, exc)
+
+    if workers > 1 and len(seats) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(workers, len(seats))) as pool:
+            results = list(pool.map(one, seats))
+    else:
+        results = [one(seat) for seat in seats]
+    for seat_rows in results:
+        for row in seat_rows:
+            add_probe_row(report, row)
 
 
 # --- AFC-461:  fleet tool currency ------------------------------------------------------------
@@ -3996,7 +4865,8 @@ def post_changes(report: Report, runner: Callable = subprocess.run) -> bool:
     hit a network error may have landed too, so its set is remembered without an id:  the next run
     does not post the same text again, and a later change posts a new message.  A STATE with no
     message id (an older doctor) posts as before."""
-    rows = [r for r in report.rows if r["status"] == "FAIL"]
+    # Lifecycle findings are report-only. They never enter the ordinary alert state.
+    rows = [r for r in report.rows if r["status"] == "FAIL" and not is_lifecycle_row(r)]
     failing = sorted(f"{r['check']}: {r['detail']}" for r in rows)
     checks = sorted(str(r["check"]) for r in rows)
     try:
@@ -4172,7 +5042,21 @@ def run(
         metavar="PATH",
         help="write the combined report (this host plus the server) to PATH, 0600 and atomically;  '-' prints it instead",
     )
+    parser.add_argument(
+        "--credential-lifecycle",
+        action="store_true",
+        help="show report-only credential lifecycle findings from a verified local metadata writer",
+    )
+    parser.add_argument(
+        "--probe-families",
+        action="store_true",
+        help="with --seats:  start each named seat's own route (its assigned hosted adapter, else the stdio server) and make one harmless read call per tool family as that seat (probe:<seat>:<family> is ok, policy, config or dispatch;  a credential gap or a broken route is red), and record whether tools/list returned zero tools (probe:<seat>:tools).  Live calls, so opt-in:  off, this run is unchanged",
+    )
     args = parser.parse_args(argv)
+    if args.probe_families and not args.seats.strip():
+        parser.error(
+            "--probe-families needs --seats:  name the seats whose routes are to be probed"
+        )
     env = dict(os.environ if env is None else env)
     report = Report()
     network = not args.no_network
@@ -4237,12 +5121,16 @@ def run(
     for seat in seats:
         check_seat(report, seat, env, fleetlink_tokens[seat])
         check_mcp_startup(report, seat)
+    if args.probe_families:
+        check_families(report, seats, runner)
     check_mcp(
         report,
         {seat: fleetlink_tokens[seat] for seat in ("CODEX", "CLAUDE")},
     )
     check_notes(report, host, env, runner, network=network)
     check_agent_config(report)
+    if args.credential_lifecycle and host in LIFECYCLE_PATHS:
+        check_credential_lifecycle(report, host, LIFECYCLE_PATHS[host])
     finalize_rows(report, host)
     doc = host_document(report, host, expected, network, updater)
     if args.post:
