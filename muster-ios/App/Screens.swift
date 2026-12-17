@@ -62,6 +62,7 @@ struct OverviewScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 BannerCard(text: store.snapshot.banner)
+                attentionGroup
                 CardGroup(title: "Health") {
                     placeRow("The Mac", card: store.snapshot.mac)
                     Divider()
@@ -126,6 +127,29 @@ struct OverviewScreen: View {
     }
 
     @ViewBuilder
+    private var attentionGroup: some View {
+        let items = store.snapshot.attentionItems
+        if !items.isEmpty {
+            CardGroup(title: "Needs Attention") {
+                ForEach(items) { item in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(item.destination.title)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ReadingLine(
+                            title: item.row.title, detail: item.row.detail,
+                            state: item.row.state, source: item.row.source
+                        )
+                    }
+                    if item.id != items.last?.id {
+                        Divider()
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
     private func offers(_ rows: [ControlOffer]) -> some View {
         if !rows.isEmpty {
             CardGroup(title: "Checks") {
@@ -149,7 +173,15 @@ struct PlaceScreen: View {
                     .listRowBackground(Color.clear)
             }
             ForEach(PhoneDestination.listed(in: tab)) { destination in
-                NavigationLink(destination.title, value: destination)
+                NavigationLink(value: destination) {
+                    HStack {
+                        Label(destination.title, systemImage: destination.systemImage)
+                        Spacer()
+                        if let worst = store.snapshot.worstState(for: destination), worst != .healthy {
+                            StatusLabel(state: worst)
+                        }
+                    }
+                }
             }
             if tab == .mac {
                 NavigationLink(value: PhoneRoute.about) {
@@ -195,8 +227,15 @@ struct PanelScreen: View {
             }
             if rows.isEmpty {
                 Section {
-                    Text(store.snapshot.connection == .disconnected ? "No readings" : "No rows")
-                        .foregroundStyle(.secondary)
+                    ContentUnavailableView(
+                        store.snapshot.connection == .disconnected ? "No Readings" : "No Rows",
+                        systemImage: store.snapshot.connection == .disconnected ? "wifi.slash" : "tray",
+                        description: Text(
+                            store.snapshot.connection == .disconnected
+                                ? "No paired host has reported this panel yet."
+                                : "This panel has no rows in the current report."
+                        )
+                    )
                 }
             } else {
                 ForEach(rows) { row in

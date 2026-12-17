@@ -9,6 +9,7 @@ The target lives outside `muster/` so this work does not trigger the signed Mac 
 ## What the phone can do
 
 - Overview, The Mac, The Server, The Fleet, and Actions, including every Mac panel.
+- Overview leads with a Needs Attention queue: every non-healthy reading across the panels, worst first, each labelled with its panel.  Each panel in a place list carries a badge with its own worst state when it is not healthy.
 - Read-only rows for services, agents, the grid, drift, seat setup, server status, the Operator, resource limits, updates, apps and work, seats, controls, tools, processes, virtual machines, and bearers.
 - Plan review for actions the design allows on the phone.  Stop and Redeploy need a second tap.  Face ID is required when the device has it.  A declined approval runs nothing.
 - Mac-only actions stay visible and cannot run: Hog Hunter, knob writes, bearer rotation, compliance fixes, Test Wake, Clear History, and Operator settings.

@@ -155,4 +155,16 @@ public enum ReadingState: String, Equatable, Sendable {
         case .unavailable: return "minus.circle"
         }
     }
+
+    /// How loudly a reading asks for the owner's eye: a panel that needs
+    /// attention outranks one that is merely unavailable, and both outrank a
+    /// healthy panel.  Overview ordering and panel badges share this scale so
+    /// the two surfaces can never disagree about which panel comes first.
+    public var severityRank: Int {
+        switch self {
+        case .healthy: return 0
+        case .unavailable: return 1
+        case .attention: return 2
+        }
+    }
 }
