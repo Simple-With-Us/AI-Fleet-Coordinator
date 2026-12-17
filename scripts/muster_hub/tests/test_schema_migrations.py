@@ -4,8 +4,8 @@ import os
 import unittest
 import unittest.mock
 
-from muster_hub import db as hub_db
 from muster_hub import __main__ as hub_main
+from muster_hub import db as hub_db
 
 from . import support
 
@@ -23,9 +23,7 @@ class MigrationTests(unittest.TestCase):
         database = hub_db.Database(self.db_path)
         self.addCleanup(database.close)
         self.assertEqual(database.schema_version(), hub_db.SCHEMA_VERSION)
-        self.assertEqual(
-            database.table_names() - {"sqlite_sequence"}, EXPECTED_TABLES
-        )
+        self.assertEqual(database.table_names() - {"sqlite_sequence"}, EXPECTED_TABLES)
 
     def test_wal_mode_active(self) -> None:
         database = hub_db.Database(self.db_path)

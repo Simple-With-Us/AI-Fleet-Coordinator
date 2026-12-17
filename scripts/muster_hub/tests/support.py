@@ -74,7 +74,9 @@ class HubHarness:
         self.db.close()
         remove_tmpdir(self.tmpdir)
 
-    def request(self, method: str, path: str, body: bytes | None = None, headers: dict | None = None):
+    def request(
+        self, method: str, path: str, body: bytes | None = None, headers: dict | None = None
+    ):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
         try:
             conn.request(method, path, body=body, headers=headers or {})
@@ -84,7 +86,9 @@ class HubHarness:
         finally:
             conn.close()
 
-    def raw_request(self, method: str, path: str, body: bytes | None = None, headers: dict | None = None):
+    def raw_request(
+        self, method: str, path: str, body: bytes | None = None, headers: dict | None = None
+    ):
         """Send a raw byte body and parse the JSON response, if any."""
         status, response_headers, data = self.request(method, path, body=body, headers=headers)
         return status, response_headers, self._parse_json(data)

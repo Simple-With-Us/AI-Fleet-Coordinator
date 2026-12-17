@@ -2,7 +2,6 @@
 
 import os
 
-from . import support
 from .support import HubTestCase, b64
 
 
@@ -13,11 +12,7 @@ class BlobOpacityTests(HubTestCase):
         self.secondary = self.harness.register_device("opacity2")
 
     def test_envelope_roundtrip_byte_identical(self) -> None:
-        payload = (
-            bytes(range(256))
-            + os.urandom(64 * 1024)
-            + b"\x00\xff\xfe\"\\}{[] ,: /home/jay ~"
-        )
+        payload = bytes(range(256)) + os.urandom(64 * 1024) + b'\x00\xff\xfe"\\}{[] ,: /home/jay ~'
         status, _, parsed = self.harness.request(
             "POST", f"/v1/envelopes?to={self.primary}", body=b64(payload).encode()
         )
@@ -31,9 +26,7 @@ class BlobOpacityTests(HubTestCase):
     def test_two_envelopes_no_crosstalk(self) -> None:
         first = os.urandom(1024)
         second = os.urandom(2048)
-        self.harness.request(
-            "POST", f"/v1/envelopes?to={self.primary}", body=b64(first).encode()
-        )
+        self.harness.request("POST", f"/v1/envelopes?to={self.primary}", body=b64(first).encode())
         self.harness.request(
             "POST", f"/v1/envelopes?to={self.secondary}", body=b64(second).encode()
         )
@@ -44,9 +37,7 @@ class BlobOpacityTests(HubTestCase):
 
     def test_trust_chain_roundtrip_byte_identical(self) -> None:
         payload = os.urandom(100 * 1024)
-        status, _, _ = self.harness.request(
-            "POST", "/v1/trust-chains", body=b64(payload).encode()
-        )
+        status, _, _ = self.harness.request("POST", "/v1/trust-chains", body=b64(payload).encode())
         self.assertEqual(status, 200)
         status, _, parsed = self.harness.json_request("GET", "/v1/trust-chains/latest")
         self.assertEqual(status, 200)
@@ -60,9 +51,7 @@ class BlobOpacityTests(HubTestCase):
             {"executor_id": "mac-publisher", "blob": b64(read_blob)},
         )
         self.assertEqual(status, 200)
-        _, _, parsed = self.harness.json_request(
-            "GET", "/v1/jobs/next?executor-id=mac-publisher"
-        )
+        _, _, parsed = self.harness.json_request("GET", "/v1/jobs/next?executor-id=mac-publisher")
         self.assertEqual(parsed["job"]["blob"], b64(read_blob))
 
         job_blob = os.urandom(16 * 1024)
@@ -77,9 +66,7 @@ class BlobOpacityTests(HubTestCase):
 
     def test_non_utf8_payloads_survive(self) -> None:
         payload = bytes([0xFF, 0xFE, 0x00, 0x80, 0xC0, 0x10]) * 100
-        self.harness.request(
-            "POST", f"/v1/envelopes?to={self.primary}", body=b64(payload).encode()
-        )
+        self.harness.request("POST", f"/v1/envelopes?to={self.primary}", body=b64(payload).encode())
         _, _, parsed = self.harness.json_request("GET", f"/v1/envelopes/{self.primary}")
         self.assertEqual(parsed["envelopes"][0]["blob"], b64(payload))
 

@@ -53,7 +53,9 @@ class ConfigTests(unittest.TestCase):
             config.from_env(env)
 
     def test_missing_parent_directory_refuses(self) -> None:
-        env = support.base_env(self.tmpdir, MUSTER_HUB_DB=os.path.join(self.tmpdir, "nope", "hub.sqlite3"))
+        env = support.base_env(
+            self.tmpdir, MUSTER_HUB_DB=os.path.join(self.tmpdir, "nope", "hub.sqlite3")
+        )
         with self.assertRaises(config.ConfigError):
             config.from_env(env)
 

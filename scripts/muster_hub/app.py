@@ -428,17 +428,17 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
     sys_version = ""
     protocol_version = "HTTP/1.1"
 
-    def log_message(self, format, *args):  # noqa: A002 - stdlib signature
+    def log_message(self, format, *args):
         return
 
     @property
     def app(self) -> HubApp:
         return self.server.app  # type: ignore[attr-defined]
 
-    def do_GET(self) -> None:  # noqa: N802 - stdlib naming
+    def do_GET(self) -> None:
         self._dispatch("GET")
 
-    def do_POST(self) -> None:  # noqa: N802 - stdlib naming
+    def do_POST(self) -> None:
         self._dispatch("POST")
 
     def _dispatch(self, method: str) -> None:
@@ -541,7 +541,9 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             raise ApiError(400, "short_body")
         return body
 
-    def _send_json(self, status: int, payload: dict, extra_headers: dict[str, str] | None = None) -> None:
+    def _send_json(
+        self, status: int, payload: dict, extra_headers: dict[str, str] | None = None
+    ) -> None:
         data = json.dumps(payload, separators=(",", ":")).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")

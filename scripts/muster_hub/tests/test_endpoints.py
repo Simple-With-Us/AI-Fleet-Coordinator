@@ -2,7 +2,6 @@
 
 import time
 
-from . import support
 from .support import HubTestCase, b64, device_id
 
 

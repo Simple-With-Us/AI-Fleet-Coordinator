@@ -6,7 +6,6 @@ import unittest
 
 from muster_hub.app import clamp_wait
 
-from . import support
 from .support import HubTestCase, b64
 
 
@@ -40,9 +39,7 @@ class LongPollTests(HubTestCase):
 
     def test_wait_returns_empty_at_cap(self) -> None:
         started = time.monotonic()
-        status, _, parsed = self.harness.json_request(
-            "GET", f"/v1/envelopes/{self.device}?wait=30"
-        )
+        status, _, parsed = self.harness.json_request("GET", f"/v1/envelopes/{self.device}?wait=30")
         elapsed = time.monotonic() - started
         self.assertEqual(status, 200)
         self.assertEqual(parsed["envelopes"], [])
@@ -52,9 +49,7 @@ class LongPollTests(HubTestCase):
     def test_wait_wakes_on_arriving_envelope(self) -> None:
         thread = self._post_envelope_later(0.4)
         started = time.monotonic()
-        status, _, parsed = self.harness.json_request(
-            "GET", f"/v1/envelopes/{self.device}?wait=30"
-        )
+        status, _, parsed = self.harness.json_request("GET", f"/v1/envelopes/{self.device}?wait=30")
         elapsed = time.monotonic() - started
         thread.join(timeout=5)
         self.assertEqual(status, 200)

@@ -5,7 +5,6 @@ import unittest
 
 from muster_hub import audit as hub_audit
 
-from . import support
 from .support import HubTestCase, b64
 
 
