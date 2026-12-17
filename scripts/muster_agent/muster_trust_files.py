@@ -83,6 +83,14 @@ def history_key(history, version):
     return None
 
 
+def load_p256(text):
+    """The P-256 public key in a base64url SubjectPublicKeyInfo (the one shared loader).
+
+    The chain verifier in `muster_pub.py` parses every key of a trust list through this
+    function so the whole fleet holds one implementation of the canonical form."""
+    return _load_p256(text)
+
+
 def _load_p256(text):
     """The P-256 public key in a base64url SubjectPublicKeyInfo, or TrustFilesUnsafe."""
     try:
