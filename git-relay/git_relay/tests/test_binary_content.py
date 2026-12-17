@@ -207,17 +207,26 @@ class VerbTests(unittest.TestCase):
         out = handle("wf_job_log", DL(done, chunk=(b"ab", 2))).run(
             "wf_job_log", {"repo": REPO, "job_id": 4}
         )
-        self.assertEqual((out["complete"], out["job_status"], out["job_conclusion"]), (True, "completed", "success"))
-        out = handle("wf_job_log", DL({"status": "completed", "conclusion": "failure"}, chunk=(b"ab", 2))).run(
-            "wf_job_log", {"repo": REPO, "job_id": 4}
+        self.assertEqual(
+            (out["complete"], out["job_status"], out["job_conclusion"]),
+            (True, "completed", "success"),
         )
+        out = handle(
+            "wf_job_log", DL({"status": "completed", "conclusion": "failure"}, chunk=(b"ab", 2))
+        ).run("wf_job_log", {"repo": REPO, "job_id": 4})
         self.assertEqual((out["complete"], out["job_conclusion"]), (True, "failure"))
         # A poll with nothing new yet: no bytes, no length known, and the state says why.
         out = handle("wf_job_log", DL(running, chunk=(b"", None))).run(
             "wf_job_log", {"repo": REPO, "job_id": 4}
         )
         self.assertEqual(
-            (out["content"], out["total"], out["complete"], out["job_status"], out["job_conclusion"]),
+            (
+                out["content"],
+                out["total"],
+                out["complete"],
+                out["job_status"],
+                out["job_conclusion"],
+            ),
             ("", None, False, "in_progress", None),
         )
 
