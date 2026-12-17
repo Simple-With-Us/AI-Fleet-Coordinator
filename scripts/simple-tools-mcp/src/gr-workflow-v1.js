@@ -558,7 +558,10 @@ const jobLogState=v=>
   &&(v.job_status===undefined||(v.job_status==='completed')===(v.job_conclusion!==null))    // a conclusion only for a completed job
   &&(!v.complete||v.job_status===undefined||v.job_status==='completed')                      // complete only for a completed job
   &&(v.complete||v.next_offset>v.offset||(v.job_status!==undefined&&v.job_status!=='completed')); // a page that does not advance names a job that has not completed
-const jobLogPage=z.object({...chunkShape,job_id:positive,content:z.string().max(1048064),job_status:z.enum(['queued','in_progress','completed','waiting','requested','pending']).optional(),job_conclusion:z.enum(runPageConclusions).nullable().optional()}).strict().refine(v=>v.next_offset>=v.offset).refine(jobLogState);
+// AFC-1014: a job status or conclusion is a short token, not a fixed list, so a value GitHub adds
+// later passes and a log page is never refused for naming it.
+const jobStateToken=z.string().regex(/^[A-Za-z0-9_-]{1,40}$/);
+const jobLogPage=z.object({...chunkShape,job_id:positive,content:z.string().max(1048064),job_status:jobStateToken.optional(),job_conclusion:jobStateToken.nullable().optional()}).strict().refine(v=>v.next_offset>=v.offset).refine(jobLogState);
 const binaryAsset=z.object({id:positive,name:z.string().min(1).max(255),state:z.enum(['uploaded','open','starter']),size:z.number().int().nonnegative()}).strict();
 const issueStateReceipt=z.object({issue_number:z.number().int().positive(),state:z.enum(['open','closed']),reason:z.enum(['completed','not_planned','duplicate','reopened'])}).strict().refine(v=>(v.state==='open')===(v.reason==='reopened'));
 const binaryResponses={wf_release_asset_download:chunkSchema('asset_id'),wf_artifact_download:chunkSchema('artifact_id'),wf_run_logs:chunkSchema('run_id'),wf_job_log:jobLogPage,wf_release_asset_upload_binary:z.object({asset:binaryAsset}).strict(),wf_release_asset_update:z.object({asset:binaryAsset}).strict(),wf_release_asset_delete:z.object({deleted:z.literal(true),asset_id:positive}).strict()};
