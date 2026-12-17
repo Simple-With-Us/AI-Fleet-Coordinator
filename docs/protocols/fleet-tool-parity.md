@@ -58,7 +58,7 @@ On the server, `fleet-tools-doctor.timer` runs it every hour as the `jay` login 
 
 ### One Real Call Per Family (`--probe-families`)
 
-A registration name proves nothing:  a connector can list tools and then fail on every call (owner, Dec 16, 2026).  `--probe-families` makes one harmless read per tool family, as each seat named in `--seats`, through that seat's own server, and writes `probe:<seat>:<family>` for each call and `probe:<seat>:tools` for the list.  It is opt-in and needs `--seats`, so the LaunchAgent's run and the server's timer are unchanged.  Every call is live, so it belongs in a hand run or in a caller that asks for it:
+A registration name proves nothing:  a connector can list tools and then fail on every call (owner, Dec 16, 2026).  `--probe-families` makes one harmless read per tool family, as each seat named in `--seats`, through that seat's own route, and writes `probe:<seat>:<family>` for each call and `probe:<seat>:tools` for the list.  It is opt-in and needs `--seats`, so the LaunchAgent's run and the server's timer are unchanged.  Every call is live, so it belongs in a hand run or in a caller that asks for it:
 
 ```bash
 python3 scripts/fleet-tools-doctor.py --seats CLAUDE,CODEX --probe-families
@@ -67,19 +67,19 @@ python3 scripts/fleet-tools-doctor.py --seats CLAUDE,CODEX --probe-families
 | `probe` | `status`, `state` | Means |
 | --- | --- | --- |
 | `ok` | OK, `current` | The call answered.  A `whoami` row also names the seat it answered as, and another seat's name is a failure. |
-| `policy` | OK, `absent` | An expected refusal for that seat:  a credential it does not hold (`not_configured`), a refused bearer (`not_authorized`, `bearer_refused`), an identity outside the connection, a relay policy that names the seat.  Information, not a failure. |
-| `dispatch` | FAIL, `missing` | The route is broken:  an unknown tool, another protocol error, an upstream failure, a timeout, a server that will not start. |
+| `policy` | OK, `absent` | A deliberate exclusion:  `forbidden`, `seat_policy`, `seat_not_in_policy`, `paused`, `identity_not_allowed`, `fleetlink_seat_disabled`.  Information, not a failure. |
+| `config` | FAIL, `stale` | A credential or installation gap on the route the seat uses:  `not_authorized`, `not_configured`, `bearer_refused`, `bearer_rejected`, `no_app_credential`, or an adapter with no usable bearer file (`bearer_missing`, `bearer_custody`, `bearer_format`).  Red, because it is the gap Muster must show. |
+| `dispatch` | FAIL, `missing` | The route is broken:  an unknown tool, another protocol error, an upstream failure, a timeout, a server that will not start, or no route at all. |
 
-The policy codes are an allowlist (`POLICY_CODES`, `POLICY_REASONS` and the adapter's bearer causes in the doctor), so an answer the doctor cannot place is `dispatch` and never a pass.  Beside the fields every row has, a probe row carries `probe`, `seat`, `family`, `route`, `code` and `toolsListed`;  Muster reads only the former, so these rows show there with no change.
+`policy` is only ever one of the codes named there (`POLICY_CODES` in the doctor);  every other refusal is `config`, and anything the doctor cannot place is `dispatch`, never a pass.  Beside the fields every row has, a probe row carries `probe`, `seat`, `family`, `route`, `code` and `toolsListed`;  Muster reads only the former, so these rows show there with no change.
 
-Two servers, because the families live on two.  Six calls (Zulip `whoami`, Linear `linear_whoami`, Apple Notes `notes_list`, recall `recall_stats`, FleetLink `fleetlink_whoami` and the listener records' `eavesdropper_status`) go through `simple-chat mcp --default-seat=<SEAT>`, started as `mcp-start:<SEAT>` starts it.  The Git relay (`gr_wf_pr_get`, on this repo's pull request 3111) is hosted only:  the stdio server would answer `Unknown tool` for every seat, so that call goes through the seat's assigned hosted adapter, `~/.local/libexec/<seat>-simple-tools`, which speaks the same stdio JSON-RPC.  A seat with no adapter on the host gets `dispatch` on its `git` row, so name only seats this host must serve.
+One route per seat.  The seat's assigned hosted adapter, `~/.local/libexec/<seat>-simple-tools`, is its bearer route, and the route to check:  when it is installed, all seven calls (Zulip `whoami`, Linear `linear_whoami`, Apple Notes `notes_list`, recall `recall_stats`, FleetLink `fleetlink_whoami`, the listener records' `eavesdropper_status` and the Git relay's `gr_wf_pr_get`, on this repo's pull request 3111) go through it in one process.  A seat with no adapter uses the stdio server, `simple-chat mcp --default-seat=<SEAT>`, started as `mcp-start:<SEAT>` starts it, for the other six;  the Git relay is hosted only, so that seat's `git` row is `dispatch` with no route.
 
-`probe:<seat>:tools` records, per seat, how many tools each of its servers' `tools/list` answered (`stdioTools`, `hostedTools`).  Zero is red:  an events-only seat advertises none, and a client with a cached list then fails every call.
+`probe:<seat>:tools` records, per seat, how many tools its route's `tools/list` answered (`stdioTools`, `hostedTools`).  Zero is red:  an events-only seat advertises none, and a client with a cached list then fails every call.
 
 The doctor reads no credential itself:  each server reads its own seat's, as it does for that seat's client.  The probe's environment carries no seat hint of the doctor's own session (`AGENT_SEAT`, `AGENT_TAG`, `AGENT_LAUNCH_SEAT`, `AGENT_LAUNCHER`):  an `AGENT_SEAT` left in the doctor's shell would otherwise outrank `--default-seat` and start another seat's server.  No tool result is written down:  only the state, a closed code, the seat a `whoami` named, and at most one cleaned line of a server's own stderr.
 
-A run costs each seat its seven calls plus the stdio server's own bearer check (one hosted `whoami` before every `tools/call`), in two processes per seat, capped at 150 and 60 seconds.  Seats are probed four at a time, and the rows still come out in seat order.
-
+A run costs each seat its seven calls on one route, capped at 150 seconds.  A seat with no adapter makes six on the stdio server, which adds its own bearer check (one hosted `whoami` before every `tools/call`).  Seats are probed four at a time, and the rows still come out in seat order.
 ### States
 
 `--no-registry` skips the registry (no `--version` probes) for a caller with a short time budget.
@@ -89,10 +89,10 @@ Every row keeps `check`, `status` and `detail` and adds `state`, `category`, `to
 | `state` | `status` | Means |
 | --- | --- | --- |
 | `current` | OK | Observed equal to the tip of main read from GitHub in this run, or to the latest version |
-| `stale` | WARN within grace, else FAIL (a registry tool is always WARN) | Installed but behind or different;  `grace` is true while the updater is expected to catch up |
-| `missing` | FAIL | A required command, file, wrapper or timer is absent;  on a `probe:` row, the route is broken |
+| `stale` | WARN within grace, else FAIL (a registry tool is always WARN) | Installed but behind or different;  `grace` is true while the updater is expected to catch up;  on a `probe:` row, a credential or installation gap on the seat's route (always FAIL) |
+| `missing` | FAIL | A required command, file, wrapper or timer is absent;  on a `probe:` row, the route is broken or there is none |
 | `unknown` | WARN | The doctor could not tell:  no network, a failed probe, an unrecognised answer, or an unreachable host |
-| `absent` | OK | An optional tool that is not installed (informational);  on a `probe:` row, an expected refusal for that seat (informational too) |
+| `absent` | OK | An optional tool that is not installed (informational);  on a `probe:` row, a deliberate exclusion for that seat (informational too) |
 
 A fleet tool is never `current` from a local ref:  the expected revision is always `refs/heads/main` read with `git ls-remote` in the same run, and `--no-network` turns those rows `unknown`.  The Mac's runtime shares its object store with `~/Code` and every lane, so "the tip is already fetched" says nothing about the updater;  instead, behind is amber while the updater is healthy and its run counter moved since the previous report, and red once the runtime is still behind the same tip a report later.  A tip that failed the Mac's smoke test is amber (the updater waits for main to move);  on the server it is red.
 
