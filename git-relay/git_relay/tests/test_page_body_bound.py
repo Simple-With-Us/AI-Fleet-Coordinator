@@ -210,31 +210,44 @@ class PrListPageEndToEnd(unittest.TestCase):
 class ComparePageProviderBound(unittest.TestCase):
     def test_large_provider_first_page_keeps_exact_commit_page_and_drops_files(self):
         base, head = "a" * 40, "b" * 40
-        body = json.dumps({
-            "status": "diverged",
-            "base_commit": {"sha": base},
-            "merge_base_commit": {"sha": "c" * 40},
-            "ahead_by": 6,
-            "behind_by": 3,
-            "total_commits": 6,
-            "commits": [
-                {"sha": f"{i:040x}", "parents": [{"sha": base}], "commit": {"message": "x" * 100}}
-                for i in range(4)
-            ],
-            "files": [
-                {"filename": f"src/{i}.py", "status": "modified", "patch": "x" * 5000}
-                for i in range(300)
-            ],
-        }).encode()
+        body = json.dumps(
+            {
+                "status": "diverged",
+                "base_commit": {"sha": base},
+                "merge_base_commit": {"sha": "c" * 40},
+                "ahead_by": 6,
+                "behind_by": 3,
+                "total_commits": 6,
+                "commits": [
+                    {
+                        "sha": f"{i:040x}",
+                        "parents": [{"sha": base}],
+                        "commit": {"message": "x" * 100},
+                    }
+                    for i in range(4)
+                ],
+                "files": [
+                    {"filename": f"src/{i}.py", "status": "modified", "patch": "x" * 5000}
+                    for i in range(300)
+                ],
+            }
+        ).encode()
         self.assertGreater(len(body), MAX_BODY)
         self.assertLess(len(body), MAX_PAGE_BODY)
         seen = []
         client = client_for(body, seen)
         result = WorkflowVerbs(
             client, Policy(), "swu-wise", "own", "swu-wise", "wf_compare_commits_page", REPO
-        ).run("wf_compare_commits_page", {
-            "repo": REPO, "base_sha": base, "head_sha": head, "page": 1, "per_page": 4,
-        })
+        ).run(
+            "wf_compare_commits_page",
+            {
+                "repo": REPO,
+                "base_sha": base,
+                "head_sha": head,
+                "page": 1,
+                "per_page": 4,
+            },
+        )
         self.assertEqual(result["base_sha"], base)
         self.assertEqual(result["head_sha"], head)
         self.assertEqual(result["status"], "diverged")

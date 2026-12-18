@@ -369,13 +369,12 @@ def response_limit(method: str, path: str) -> int:
                 and options.get("page", "1") == "1"
                 and (
                     per_page is None
-                    or re.fullmatch(r"[1-9][0-9]?", per_page) is not None and int(per_page) <= 50
+                    or re.fullmatch(r"[1-9][0-9]?", per_page) is not None
+                    and int(per_page) <= 50
                 )
             ):
                 return MAX_PAGE_BODY
-        elif any(
-            key == "per_page" for key, _ in parse_qsl(query, keep_blank_values=True)
-        ):
+        elif any(key == "per_page" for key, _ in parse_qsl(query, keep_blank_values=True)):
             return MAX_PAGE_BODY
     return MAX_BODY
 
