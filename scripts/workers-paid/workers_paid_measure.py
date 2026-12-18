@@ -52,7 +52,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 GRAPHQL_URL = "https://api.cloudflare.com/client/v4/graphql"
 
@@ -77,24 +77,37 @@ def refresh_and_read_token(cf_bin, cf_config):
     try:
         proc = subprocess.run(
             [cf_bin, "auth", "whoami"],
-            env=env, capture_output=True, text=True, timeout=180,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=180,
         )
     except Exception as exc:
-        blocked(f"the cf CLI could not be run to refresh the Cloudflare OAuth token ({exc}).  The measurement did not run.")
+        blocked(
+            f"the cf CLI could not be run to refresh the Cloudflare OAuth token ({exc}).  The measurement did not run."
+        )
     if proc.returncode != 0:
-        blocked("the cf CLI OAuth check failed, so the Cloudflare token could not be refreshed.  The measurement did not run.")
+        blocked(
+            "the cf CLI OAuth check failed, so the Cloudflare token could not be refreshed.  The measurement did not run."
+        )
     try:
         whoami = json.loads(proc.stdout)
     except Exception:
-        blocked("the cf CLI OAuth check returned output that could not be parsed.  The measurement did not run.")
+        blocked(
+            "the cf CLI OAuth check returned output that could not be parsed.  The measurement did not run."
+        )
     if not whoami.get("authenticated") or not whoami.get("tokenValid"):
-        blocked("the cf CLI reports the Cloudflare OAuth login is not authenticated.  The measurement did not run.")
+        blocked(
+            "the cf CLI reports the Cloudflare OAuth login is not authenticated.  The measurement did not run."
+        )
     try:
         with open(cf_config) as fh:
             config = json.load(fh)
         token = config["oauth_token"]
     except Exception:
-        blocked("the Cloudflare OAuth token could not be read from the cf config after refresh.  The measurement did not run.")
+        blocked(
+            "the Cloudflare OAuth token could not be read from the cf config after refresh.  The measurement did not run."
+        )
     if not token:
         blocked("the cf config holds no OAuth token after refresh.  The measurement did not run.")
     return token
@@ -107,28 +120,39 @@ def gql(token, dataset, selection, account_id, start, end):
         f"{dataset}(limit: 10000, filter: {{ date_geq: $start, date_leq: $end }}) "
         f"{{ {selection} dimensions {{ date }} }} }} }} }}"
     )
-    body = json.dumps({
-        "query": query,
-        "variables": {"tag": account_id, "start": start, "end": end},
-    }).encode()
+    body = json.dumps(
+        {
+            "query": query,
+            "variables": {"tag": account_id, "start": start, "end": end},
+        }
+    ).encode()
     req = urllib.request.Request(
-        GRAPHQL_URL, data=body,
+        GRAPHQL_URL,
+        data=body,
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
     )
     try:
         with urllib.request.urlopen(req, timeout=120) as resp:
             payload = json.load(resp)
     except urllib.error.HTTPError as exc:
-        blocked(f"the Cloudflare GraphQL request for {dataset} was refused (HTTP {exc.code}).  The measurement is incomplete, so no report was produced.")
+        blocked(
+            f"the Cloudflare GraphQL request for {dataset} was refused (HTTP {exc.code}).  The measurement is incomplete, so no report was produced."
+        )
     except Exception as exc:
-        blocked(f"the Cloudflare GraphQL request for {dataset} failed ({exc}).  The measurement is incomplete, so no report was produced.")
+        blocked(
+            f"the Cloudflare GraphQL request for {dataset} failed ({exc}).  The measurement is incomplete, so no report was produced."
+        )
     if payload.get("errors"):
         message = payload["errors"][0].get("message", "unknown error")
-        blocked(f"the Cloudflare GraphQL request for {dataset} returned an error ({message}).  The measurement is incomplete, so no report was produced.")
+        blocked(
+            f"the Cloudflare GraphQL request for {dataset} returned an error ({message}).  The measurement is incomplete, so no report was produced."
+        )
     try:
         return payload["data"]["viewer"]["accounts"][0][dataset]
     except Exception:
-        blocked(f"the Cloudflare GraphQL answer for {dataset} did not have the expected shape.  The measurement is incomplete, so no report was produced.")
+        blocked(
+            f"the Cloudflare GraphQL answer for {dataset} did not have the expected shape.  The measurement is incomplete, so no report was produced."
+        )
 
 
 def by_date(rows, field, agg):
@@ -172,37 +196,58 @@ def requests_metric_lines(label, series, total, cap, dates):
 def main():
     account_id = os.environ.get("WORKERS_PAID_ACCOUNT_ID", "").strip()
     if not account_id:
-        blocked("WORKERS_PAID_ACCOUNT_ID is not set, so the account to measure is unknown.  The measurement did not run.")
+        blocked(
+            "WORKERS_PAID_ACCOUNT_ID is not set, so the account to measure is unknown.  The measurement did not run."
+        )
     cf_bin = os.environ.get(
-        "WORKERS_PAID_CF_BIN", os.path.expanduser("~/workspace/.tools/cf/bin/cf"))
+        "WORKERS_PAID_CF_BIN", os.path.expanduser("~/workspace/.tools/cf/bin/cf")
+    )
     cf_config = os.environ.get(
-        "WORKERS_PAID_CF_CONFIG",
-        os.path.expanduser("~/.config/cloudflare/config/default.json"))
+        "WORKERS_PAID_CF_CONFIG", os.path.expanduser("~/.config/cloudflare/config/default.json")
+    )
 
     token = refresh_and_read_token(cf_bin, cf_config)
 
-    today_utc = datetime.now(timezone.utc).date()
+    today_utc = datetime.now(UTC).date()
     end = today_utc - timedelta(days=1)
     start = end - timedelta(days=WINDOW_DAYS - 1)
-    dates = [
-        (start + timedelta(days=i)).isoformat() for i in range(WINDOW_DAYS)
-    ]
+    dates = [(start + timedelta(days=i)).isoformat() for i in range(WINDOW_DAYS)]
     start_s, end_s = dates[0], dates[-1]
 
-    workers_rows = gql(token, "workersInvocationsAdaptive",
-                       "sum { requests cpuTimeUs }", account_id, start_s, end_s)
+    workers_rows = gql(
+        token,
+        "workersInvocationsAdaptive",
+        "sum { requests cpuTimeUs }",
+        account_id,
+        start_s,
+        end_s,
+    )
     if not workers_rows:
-        blocked("the workersInvocationsAdaptive dataset returned no rows for the window.  The measurement is incomplete, so no report was produced.")
-    do_req_rows = gql(token, "durableObjectsInvocationsAdaptiveGroups",
-                      "sum { requests }", account_id, start_s, end_s)
+        blocked(
+            "the workersInvocationsAdaptive dataset returned no rows for the window.  The measurement is incomplete, so no report was produced."
+        )
+    do_req_rows = gql(
+        token,
+        "durableObjectsInvocationsAdaptiveGroups",
+        "sum { requests }",
+        account_id,
+        start_s,
+        end_s,
+    )
     if not do_req_rows:
-        blocked("the durableObjectsInvocationsAdaptiveGroups dataset returned no rows for the window.  The measurement is incomplete, so no report was produced.")
-    do_dur_rows = gql(token, "durableObjectsPeriodicGroups",
-                      "sum { duration }", account_id, start_s, end_s)
+        blocked(
+            "the durableObjectsInvocationsAdaptiveGroups dataset returned no rows for the window.  The measurement is incomplete, so no report was produced."
+        )
+    do_dur_rows = gql(
+        token, "durableObjectsPeriodicGroups", "sum { duration }", account_id, start_s, end_s
+    )
     if not do_dur_rows:
-        blocked("the durableObjectsPeriodicGroups dataset returned no rows for the window.  The measurement is incomplete, so no report was produced.")
-    storage_rows = gql(token, "durableObjectsStorageGroups",
-                       "max { storedBytes }", account_id, start_s, end_s)
+        blocked(
+            "the durableObjectsPeriodicGroups dataset returned no rows for the window.  The measurement is incomplete, so no report was produced."
+        )
+    storage_rows = gql(
+        token, "durableObjectsStorageGroups", "max { storedBytes }", account_id, start_s, end_s
+    )
 
     w_requests = by_date(workers_rows, "requests", "sum")
     w_cpu_us = by_date(workers_rows, "cpuTimeUs", "sum")
@@ -221,8 +266,11 @@ def main():
         reqs = w_requests.get(d, 0)
         if reqs:
             cpu_avg[d] = w_cpu_us.get(d, 0) / reqs / 1000.0
-    cpu_over = [(d, cpu_avg[d]) for d in dates
-                if d in cpu_avg and cpu_avg[d] > FREE_WORKERS_CPU_MS_PER_INVOCATION]
+    cpu_over = [
+        (d, cpu_avg[d])
+        for d in dates
+        if d in cpu_avg and cpu_avg[d] > FREE_WORKERS_CPU_MS_PER_INVOCATION
+    ]
     overall_cpu_avg = (w_cpu_total / w_req_total / 1000.0) if w_req_total else 0.0
 
     out = []
@@ -247,7 +295,8 @@ def main():
 
     out.append("1. Workers Requests (Free cap: 100,000 per day, hard cap)")
     for line in requests_metric_lines(
-            "workers", w_requests, w_req_total, FREE_WORKERS_REQUESTS_PER_DAY, dates):
+        "workers", w_requests, w_req_total, FREE_WORKERS_REQUESTS_PER_DAY, dates
+    ):
         out.append(line)
     out.append("")
 
@@ -272,7 +321,8 @@ def main():
 
     out.append("3. Durable Object Requests (Free cap: 100,000 per day, hard cap)")
     for line in requests_metric_lines(
-            "do", do_requests, do_req_total, FREE_DO_REQUESTS_PER_DAY, dates):
+        "do", do_requests, do_req_total, FREE_DO_REQUESTS_PER_DAY, dates
+    ):
         out.append(line)
     out.append("")
 
@@ -280,9 +330,10 @@ def main():
     dur_over = over_days(do_duration, FREE_DO_DURATION_GBS_PER_DAY, dates)
     peak_date = max(dates, key=lambda d: do_duration.get(d, 0.0))
     if dur_over:
-        named = "; ".join(
-            f"{fmt_date(d)} at {fmt_int(v)} GB-s" for d, v in dur_over)
-        out.append(f"Does not fit on {len(dur_over)} day(s), over the 13,000 GB-s/day cap: {named}.")
+        named = "; ".join(f"{fmt_date(d)} at {fmt_int(v)} GB-s" for d, v in dur_over)
+        out.append(
+            f"Does not fit on {len(dur_over)} day(s), over the 13,000 GB-s/day cap: {named}."
+        )
     else:
         out.append(
             f"Fits inside the Free tier on all {WINDOW_DAYS} days; the highest day was "
@@ -296,7 +347,7 @@ def main():
         storage = by_date(storage_rows, "storedBytes", "max")
         peak_date = max(storage, key=lambda d: storage[d])
         peak = storage[peak_date]
-        fit = ("fits inside" if peak <= FREE_DO_STORAGE_BYTES else "exceeds")
+        fit = "fits inside" if peak <= FREE_DO_STORAGE_BYTES else "exceeds"
         out.append(
             f"Highest stored bytes in the window: {fmt_int(peak)} bytes "
             f"({peak / 1_000_000_000:.2f} GB) on {fmt_date(peak_date)} — {fit} the 1 GB Free cap."
