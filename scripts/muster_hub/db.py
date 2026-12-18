@@ -10,16 +10,27 @@ a default path.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
+import secrets
 import sqlite3
 import threading
+from contextlib import contextmanager, suppress
 from datetime import datetime, timezone
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 3
 
 AUDIT_FIELDS = ("time", "device_id", "request_or_job_id", "host", "class", "state", "durations")
 
 JOB_QUEUE_CLASSES = ("read request", "read job", "change job")
+MAX_PENDING_JOBS_PER_DEVICE = 32
+MAX_PENDING_BYTES_PER_DEVICE = 16 * 1024 * 1024
+MAX_PENDING_JOBS_TOTAL = 256
+MAX_PENDING_BYTES_TOTAL = 64 * 1024 * 1024
+MAX_RECOVERABLE_RECORDS = 65_536
+MAX_RETAINED_RESULTS = 256
+MAX_RETAINED_RESULT_BYTES = 64 * 1024 * 1024
 
 _MIGRATION_1 = (
     """
@@ -85,12 +96,80 @@ _MIGRATION_1 = (
     """,
 )
 
-MIGRATIONS = {1: _MIGRATION_1}
+_MIGRATION_2 = (
+    """
+    CREATE TABLE recoverable_jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        device_id TEXT NOT NULL REFERENCES devices(id),
+        request_id TEXT NOT NULL,
+        executor_id TEXT NOT NULL,
+        class TEXT NOT NULL CHECK (class IN ('read request', 'read job', 'change job')),
+        blob BLOB NOT NULL,
+        created_at TEXT NOT NULL,
+        claim_token TEXT,
+        claimed_at TEXT,
+        lease_expires_at_ms INTEGER,
+        completed_at TEXT,
+        result_blob BLOB,
+        cancelled INTEGER NOT NULL DEFAULT 0 CHECK (cancelled IN (0, 1)),
+        UNIQUE (device_id, request_id),
+        CHECK ((result_blob IS NULL) = (completed_at IS NULL))
+    )
+    """,
+    (
+        "CREATE INDEX idx_recoverable_executor ON recoverable_jobs(executor_id, id) "
+        "WHERE completed_at IS NULL AND cancelled = 0"
+    ),
+)
+
+_MIGRATION_3 = (
+    "ALTER TABLE recoverable_jobs ADD COLUMN request_digest BLOB",
+    "ALTER TABLE recoverable_jobs ADD COLUMN result_read_digest BLOB",
+    "ALTER TABLE recoverable_jobs ADD COLUMN result_digest BLOB",
+    (
+        "ALTER TABLE recoverable_jobs ADD COLUMN result_expired INTEGER NOT NULL DEFAULT 0 "
+        "CHECK (result_expired IN (0, 1))"
+    ),
+    (
+        "CREATE UNIQUE INDEX idx_recoverable_result_capability ON recoverable_jobs(result_read_digest) "
+        "WHERE result_read_digest IS NOT NULL"
+    ),
+    (
+        "CREATE INDEX idx_recoverable_pending_capacity ON recoverable_jobs(device_id, LENGTH(blob)) "
+        "WHERE completed_at IS NULL AND cancelled = 0"
+    ),
+    (
+        "CREATE INDEX idx_recoverable_retained_results ON recoverable_jobs(completed_at, id) "
+        "WHERE completed_at IS NOT NULL AND result_expired = 0"
+    ),
+)
+
+MIGRATIONS = {1: _MIGRATION_1, 2: _MIGRATION_2, 3: _MIGRATION_3}
+
+
+class DeliveryError(Exception):
+    """The request cannot advance the opaque delivery state."""
 
 
 def utc_now() -> str:
     """Current UTC time as an ISO 8601 string with a Z suffix."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: UP017 - datetime.UTC is Python 3.11+; README supports 3.10
+
+
+def _digest(blob: bytes) -> bytes:
+    return hashlib.sha256(blob).digest()
+
+
+def _claim_matches(stored: object, supplied: object) -> bool:
+    return (
+        isinstance(stored, str)
+        and isinstance(supplied, str)
+        and bool(stored)
+        and bool(supplied)
+        and stored.isascii()
+        and supplied.isascii()
+        and hmac.compare_digest(stored, supplied)
+    )
 
 
 class Database:
@@ -102,7 +181,9 @@ class Database:
             raise ValueError(f"database parent directory does not exist: {parent}")
         self.path = path
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self._connection: sqlite3.Connection | None = sqlite3.connect(
+            path, check_same_thread=False, isolation_level=None
+        )
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA synchronous=NORMAL")
@@ -110,9 +191,18 @@ class Database:
         self._conn.execute("PRAGMA foreign_keys=ON")
         self.migrate()
 
+    @property
+    def _conn(self) -> sqlite3.Connection:
+        if self._connection is None:
+            raise sqlite3.ProgrammingError("database connection is closed")
+        return self._connection
+
     def close(self) -> None:
         with self._lock:
-            self._conn.close()
+            connection = self._connection
+            self._connection = None
+            if connection is not None:
+                connection.close()
 
     # Migrations.
 
@@ -142,6 +232,8 @@ class Database:
                         continue
                     for statement in MIGRATIONS[version]:
                         self._conn.execute(statement)
+                    if version == 3:
+                        self._migrate_recoverable_digests()
                     current = version
                     self._conn.execute(
                         "INSERT INTO meta (key, value) VALUES ('schema_version', ?) "
@@ -153,6 +245,26 @@ class Database:
                 self._conn.execute("ROLLBACK")
                 raise
             return current
+
+    def _migrate_recoverable_digests(self) -> None:
+        # Preserve retries of old ciphertext without retaining the request body after delivery.
+        self._conn.create_function("muster_digest", 1, _digest)
+        try:
+            self._conn.execute(
+                "UPDATE recoverable_jobs SET request_digest = muster_digest(blob), "
+                "result_digest = CASE WHEN result_blob IS NOT NULL THEN muster_digest(result_blob) END"
+            )
+        finally:
+            self._conn.create_function("muster_digest", 1, None)
+        self._conn.execute(
+            "UPDATE recoverable_jobs SET blob = X'' WHERE completed_at IS NOT NULL OR cancelled = 1"
+        )
+        # Version-2 recipients never established a result capability. Retain the
+        # digest for exact acknowledgment retries, and release unreadable bodies.
+        self._conn.execute(
+            "UPDATE recoverable_jobs SET result_blob = X'', result_expired = 1 "
+            "WHERE completed_at IS NOT NULL AND result_read_digest IS NULL"
+        )
 
     def journal_mode(self) -> str:
         with self._lock:
@@ -170,7 +282,7 @@ class Database:
     def _dict(row: sqlite3.Row | None) -> dict | None:
         if row is None:
             return None
-        return {key: row[key] for key in row.keys()}
+        return dict(row)
 
     # Devices.
 
@@ -213,11 +325,18 @@ class Database:
         return [self._dict(row) for row in rows]
 
     def set_device_revoked(self, device_id: str, revoked: bool = True) -> bool:
-        with self._lock:
+        with self._transaction():
             cursor = self._conn.execute(
                 "UPDATE devices SET revoked = ? WHERE id = ?",
                 (1 if revoked else 0, device_id),
             )
+            if revoked:
+                # Never redeliver these requests even if the device is later re-enabled.
+                self._conn.execute(
+                    "UPDATE recoverable_jobs SET cancelled = 1, blob = X'' "
+                    "WHERE device_id = ? AND completed_at IS NULL AND cancelled = 0",
+                    (device_id,),
+                )
         return cursor.rowcount > 0
 
     # Envelopes.
@@ -281,6 +400,312 @@ class Database:
         with self._lock:
             row = self._conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
         return self._dict(row)
+
+    # Recoverable delivery is a separate queue. Legacy claimants cannot see it.
+
+    @contextmanager
+    def _transaction(self):
+        """Only recoverable state transitions and revocations need a durable commit."""
+        with self._lock:
+            # This is connection state. Keep the lock until the normal policy is
+            # restored, including on an unsuccessful BEGIN or a rolled back claim.
+            connection = self._conn
+            connection.execute("PRAGMA synchronous=FULL")
+            failed = False
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+                yield
+                connection.execute("COMMIT")
+            except BaseException:
+                failed = True
+                raise
+            finally:
+                try:
+                    if failed and connection.in_transaction:
+                        connection.execute("ROLLBACK")
+                    if connection.in_transaction:
+                        raise sqlite3.OperationalError("database transaction remained open")
+                    connection.execute("PRAGMA synchronous=NORMAL")
+                except BaseException:
+                    # The setting and transaction state are no longer safe to share.
+                    with suppress(BaseException):
+                        self.close()
+                    if not failed:
+                        raise
+
+    def _require_active_device(self, device_id: str) -> None:
+        row = self._conn.execute(
+            "SELECT revoked FROM devices WHERE id = ?", (device_id,)
+        ).fetchone()
+        if row is None:
+            raise DeliveryError("unknown_device")
+        if row["revoked"]:
+            raise DeliveryError("device_revoked")
+
+    def _audit_transition(
+        self,
+        klass: str,
+        state: str,
+        device_id: str,
+        request_id: str,
+        host: str | None,
+    ) -> None:
+        # record_audit reenters the same RLock and uses this transaction's connection.
+        from . import audit
+
+        audit.record(
+            self,
+            klass=klass,
+            state=state,
+            device_id=device_id,
+            request_or_job_id=request_id,
+            host=host,
+        )
+
+    def enqueue_recoverable(
+        self,
+        klass: str,
+        executor_id: str,
+        device_id: str,
+        request_id: str,
+        blob: bytes,
+        created_at: str,
+        *,
+        result_read_digest: bytes,
+        host: str | None = None,
+    ) -> bool:
+        """Return False for an exact retry with the original capability."""
+        if len(result_read_digest) != 32:
+            raise DeliveryError("request_conflict")
+        request_digest = _digest(blob)
+        with self._transaction():
+            self._require_active_device(device_id)
+            row = self._conn.execute(
+                "SELECT class, executor_id, request_digest, result_read_digest FROM recoverable_jobs "
+                "WHERE device_id = ? AND request_id = ?",
+                (device_id, request_id),
+            ).fetchone()
+            if row is not None:
+                if (row["class"], row["executor_id"], row["request_digest"]) != (
+                    klass,
+                    executor_id,
+                    request_digest,
+                ) or not hmac.compare_digest(row["result_read_digest"] or b"", result_read_digest):
+                    raise DeliveryError("request_conflict")
+                return False
+            # IDs are allocated monotonically, and reservations are never deleted.
+            highest_id = self._conn.execute(
+                "SELECT COALESCE(MAX(id), 0) FROM recoverable_jobs"
+            ).fetchone()[0]
+            if highest_id >= MAX_RECOVERABLE_RECORDS:
+                raise DeliveryError("recoverable_capacity_exhausted")
+            if (
+                self._conn.execute(
+                    "SELECT 1 FROM recoverable_jobs WHERE result_read_digest = ?",
+                    (result_read_digest,),
+                ).fetchone()
+                is not None
+            ):
+                raise DeliveryError("result_token_reused")
+            self._require_pending_capacity(device_id, len(blob))
+            self._conn.execute(
+                "INSERT INTO recoverable_jobs "
+                "(class, executor_id, device_id, request_id, blob, created_at, request_digest, result_read_digest) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    klass,
+                    executor_id,
+                    device_id,
+                    request_id,
+                    blob,
+                    created_at,
+                    request_digest,
+                    result_read_digest,
+                ),
+            )
+            self._audit_transition(klass, "queued", device_id, request_id, host)
+            return True
+
+    def _require_pending_capacity(self, device_id: str, byte_count: int) -> None:
+        # In the same write transaction as enqueue. Acknowledged, cancelled and retried jobs
+        # do not occupy a second slot, and historical rows still enforce exact deduplication.
+        totals = self._conn.execute(
+            "SELECT COUNT(*) AS all_jobs, COALESCE(SUM(LENGTH(blob)), 0) AS all_bytes, "
+            "COUNT(CASE WHEN device_id = ? THEN 1 END) AS device_jobs, "
+            "COALESCE(SUM(CASE WHEN device_id = ? THEN LENGTH(blob) END), 0) AS device_bytes "
+            "FROM recoverable_jobs INDEXED BY idx_recoverable_pending_capacity "
+            "WHERE completed_at IS NULL AND cancelled = 0",
+            (device_id, device_id),
+        ).fetchone()
+        if (
+            totals["device_jobs"] >= MAX_PENDING_JOBS_PER_DEVICE
+            or totals["device_bytes"] + byte_count > MAX_PENDING_BYTES_PER_DEVICE
+        ):
+            raise DeliveryError("device_queue_full")
+        if (
+            totals["all_jobs"] >= MAX_PENDING_JOBS_TOTAL
+            or totals["all_bytes"] + byte_count > MAX_PENDING_BYTES_TOTAL
+        ):
+            raise DeliveryError("queue_full")
+
+    def claim_recoverable(
+        self,
+        executor_id: str,
+        claimed_at: str,
+        now_ms: int,
+        lease_ms: int,
+        *,
+        host: str | None = None,
+    ) -> dict | None:
+        with self._transaction():
+            row = self._conn.execute(
+                "SELECT j.id, j.class, j.device_id, j.request_id, j.blob, j.created_at, j.claim_token "
+                "FROM recoverable_jobs AS j JOIN devices AS d ON d.id = j.device_id "
+                "WHERE j.executor_id = ? AND j.completed_at IS NULL AND j.cancelled = 0 "
+                "AND d.revoked = 0 AND (j.lease_expires_at_ms IS NULL OR j.lease_expires_at_ms <= ?) "
+                "ORDER BY j.id LIMIT 1",
+                (executor_id, now_ms),
+            ).fetchone()
+            if row is None:
+                return None
+            claim_token = secrets.token_hex(16)
+            expires_at = now_ms + lease_ms
+            self._conn.execute(
+                "UPDATE recoverable_jobs SET claim_token = ?, claimed_at = ?, lease_expires_at_ms = ? "
+                "WHERE id = ?",
+                (claim_token, claimed_at, expires_at, row["id"]),
+            )
+            state = "claimed" if row["claim_token"] is None else "reclaimed"
+            self._audit_transition(row["class"], state, row["device_id"], row["request_id"], host)
+            return dict(
+                row, claim_token=claim_token, claimed_at=claimed_at, lease_expires_at_ms=expires_at
+            )
+
+    def acknowledge_recoverable(
+        self,
+        device_id: str,
+        request_id: str,
+        executor_id: str,
+        claim_token: str,
+        result_blob: bytes,
+        completed_at: str,
+        *,
+        host: str | None = None,
+    ) -> str | None:
+        """Store the sealed result with the acknowledgment. Return the class on the first write."""
+        digest = _digest(result_blob)
+        with self._transaction():
+            self._require_active_device(device_id)
+            row = self._conn.execute(
+                "SELECT id, class, claim_token, result_digest, cancelled FROM recoverable_jobs "
+                "WHERE device_id = ? AND request_id = ? AND executor_id = ?",
+                (device_id, request_id, executor_id),
+            ).fetchone()
+            if row is None:
+                raise DeliveryError("unknown_request")
+            if row["cancelled"] or not _claim_matches(row["claim_token"], claim_token):
+                raise DeliveryError("claim_conflict")
+            if row["result_digest"] is not None:
+                if row["result_digest"] != digest:
+                    raise DeliveryError("result_conflict")
+                return None
+            if len(result_blob) > MAX_RETAINED_RESULT_BYTES:
+                raise DeliveryError("payload_too_large")
+            self._conn.execute(
+                "UPDATE recoverable_jobs SET result_blob = ?, result_digest = ?, completed_at = ?, blob = X'' "
+                "WHERE device_id = ? AND request_id = ?",
+                (result_blob, digest, completed_at, device_id, request_id),
+            )
+            self._trim_recoverable_results(keep_id=row["id"])
+            self._audit_transition(row["class"], "stored", device_id, request_id, host)
+            return row["class"]
+
+    def _trim_recoverable_results(self, *, keep_id: int | None = None) -> None:
+        """Discard old bodies and retain the correlation and idempotency metadata."""
+        # Only the retained set plus the new acknowledgment is in this index.
+        # SQLite's LENGTH on a BLOB reads its length from the record header.
+        rows = self._conn.execute(
+            "SELECT id, LENGTH(result_blob) AS bytes "
+            "FROM recoverable_jobs INDEXED BY idx_recoverable_retained_results "
+            "WHERE completed_at IS NOT NULL AND result_expired = 0 ORDER BY completed_at DESC, id DESC"
+        ).fetchall()
+        if keep_id is not None:
+            # Give the just-acknowledged body priority, even for equal or skewed timestamps.
+            rows.sort(key=lambda row: row["id"] != keep_id)
+        retained = retained_bytes = 0
+        expired = []
+        for row in rows:
+            if (
+                retained == MAX_RETAINED_RESULTS
+                or retained_bytes + row["bytes"] > MAX_RETAINED_RESULT_BYTES
+            ):
+                expired.append((row["id"],))
+            else:
+                retained += 1
+                retained_bytes += row["bytes"]
+        # The schema-2 CHECK requires non-NULL for every completed result.
+        self._conn.executemany(
+            "UPDATE recoverable_jobs SET result_blob = X'', result_expired = 1 WHERE id = ?",
+            expired,
+        )
+
+    def refuse_recoverable(
+        self,
+        device_id: str,
+        request_id: str,
+        executor_id: str,
+        claim_token: str,
+        *,
+        host: str | None = None,
+    ) -> str | None:
+        """Stop redelivery of an unreadable envelope without recording an execution result."""
+        with self._transaction():
+            self._require_active_device(device_id)
+            row = self._conn.execute(
+                "SELECT class, claim_token, result_digest, cancelled FROM recoverable_jobs "
+                "WHERE device_id = ? AND request_id = ? AND executor_id = ?",
+                (device_id, request_id, executor_id),
+            ).fetchone()
+            if row is None:
+                raise DeliveryError("unknown_request")
+            if not _claim_matches(row["claim_token"], claim_token):
+                raise DeliveryError("claim_conflict")
+            if row["result_digest"] is not None:
+                raise DeliveryError("result_conflict")
+            if row["cancelled"]:
+                return None
+            self._conn.execute(
+                "UPDATE recoverable_jobs SET cancelled = 1, blob = X'' WHERE device_id = ? AND request_id = ?",
+                (device_id, request_id),
+            )
+            self._audit_transition(row["class"], "refused", device_id, request_id, host)
+            return row["class"]
+
+    def recoverable_result(
+        self, device_id: str, request_id: str, result_read_digest: bytes
+    ) -> dict:
+        with self._lock:
+            # One query gives a consistent device and result snapshot during revocation.
+            row = self._conn.execute(
+                "SELECT d.revoked, j.completed_at, j.cancelled, j.result_expired, j.result_read_digest, "
+                "CASE WHEN d.revoked = 0 AND j.result_expired = 0 AND j.result_read_digest = ? "
+                "THEN j.result_blob END AS result_blob "
+                "FROM recoverable_jobs AS j JOIN devices AS d ON j.device_id = d.id "
+                "WHERE j.device_id = ? AND j.request_id = ?",
+                (result_read_digest, device_id, request_id),
+            ).fetchone()
+            if (
+                row is None
+                or row["result_read_digest"] is None
+                or not hmac.compare_digest(row["result_read_digest"], result_read_digest)
+            ):
+                raise DeliveryError("unknown_request")
+            if row["revoked"]:
+                raise DeliveryError("device_revoked")
+            return {
+                key: row[key]
+                for key in ("completed_at", "cancelled", "result_expired", "result_blob")
+            }
 
     # Heartbeats.
 

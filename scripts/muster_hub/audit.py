@@ -20,7 +20,7 @@ ALLOWED_FIELDS = ("time", "device_id", "request_or_job_id", "host", "class", "st
 ALLOWED_FIELD_SET = frozenset(ALLOWED_FIELDS)
 FORBIDDEN_FIELDS = ("action", "target", "plan", "result")
 CLASSES = ("read request", "read job", "change job", "trust list")
-STATES = ("queued", "claimed", "stored", "refused")
+STATES = ("queued", "claimed", "reclaimed", "stored", "refused")
 
 _DURATION_NAME_RE = re.compile(r"[a-z0-9_]{1,40}")
 
