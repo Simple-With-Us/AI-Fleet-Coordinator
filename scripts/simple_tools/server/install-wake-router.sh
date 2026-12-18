@@ -108,7 +108,7 @@ STOPPED_CODES = frozenset({3, 4})
 SYSTEMCTL_TIMEOUT = 1100
 TEMPLATE_BIND = "--bind 127.0.0.1 --port 8794"
 TEMPLATE_ENV = "EnvironmentFile=-%h/.config/afc-wake-router/env"
-TOKEN = "FLEET_KNOBS_INFISICAL_TOKEN"
+KNOBS_BINDING_NAME = "FLEET_KNOBS_INFISICAL_TOKEN"
 STAGED_NAME = "afc-wake-router.env"
 REQUIRED = ("WAKE_ROUTER_DELIVERY_ENABLED", "WAKE_ROUTER_KEY", "WAKE_ROUTER_MAC_SSH")
 REPORTED = (
@@ -134,9 +134,7 @@ RELEASE_SHA = re.compile(r"[0-9a-f]{40}")
 KNOB_CHECK = r"""
 import json, os, sys
 sys.path.insert(0, sys.argv[1])
-token = sys.stdin.readline().strip()
-os.environ["FLEET_KNOBS_INFISICAL_TOKEN"] = token
-del token
+os.environ["FLEET_KNOBS_INFISICAL_TOKEN"] = sys.stdin.readline().strip()
 from fleet_knobs import knobs
 from fleet_knobs.registry import BY_NAME
 out = {"names": {}, "armed": None, "mac_ssh": "missing", "folder": "/wake-router"}
@@ -286,15 +284,15 @@ def read_token_file(path, uid, allow_bare):
             if allow_bare and len(body) == 1 and re.fullmatch(r"[^\s=\"']{16,}", line):
                 return line, ""
             return None, "%s: line %d is not NAME=value" % (path, number)
-        if name != TOKEN:
-            return None, "%s may hold only %s;  it also names %s" % (path, TOKEN, name or "(blank)")
+        if name != KNOBS_BINDING_NAME:
+            return None, "%s may hold only %s;  it also names %s" % (path, KNOBS_BINDING_NAME, name or "(blank)")
         if token is not None:
-            return None, "%s names %s twice" % (path, TOKEN)
+            return None, "%s names %s twice" % (path, KNOBS_BINDING_NAME)
         if not re.fullmatch(r"[^\s\"']{16,}", value):
-            return None, "%s: the %s value is empty, short, quoted or has spaces" % (path, TOKEN)
+            return None, "%s: the %s value is empty, short, quoted or has spaces" % (path, KNOBS_BINDING_NAME)
         token = value
     if token is None:
-        return None, "%s holds no %s line" % (path, TOKEN)
+        return None, "%s holds no %s line" % (path, KNOBS_BINDING_NAME)
     return token, ""
 
 
@@ -833,7 +831,7 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root, *, t
             env_path.parent.mkdir(parents=True, exist_ok=True)
             os.chmod(str(env_path.parent), 0o700)
             atomic_write(env_path, "# afc-wake-router-ro:  read-only, scoped prod:/wake-router.  "
-                         "Written by install-wake-router.sh.\n%s=%s\n" % (TOKEN, token), 0o600)
+                         "Written by install-wake-router.sh.\n%s=%s\n" % (KNOBS_BINDING_NAME, token), 0o600)
             staged.unlink()
             say("moved the staged token to %s (0600)" % env_path)
         token = None

@@ -11,6 +11,8 @@ independent review and not an owner approval.
 
 ## Wake router installer, reviewed November 26, 2026
 
+The current installer passes the ordinary scanner.  This record remains tied to the historical file and its original match positions.
+
 - Repository: `Simple-With-Us/AI-Fleet-Coordinator`
 - Path: `scripts/simple_tools/server/install-wake-router.sh`
 - SHA-256: `80c5933a23534b5b9ed0030dafcfcb90b0e21a6fd25f94c72b16734edae6bad6`
