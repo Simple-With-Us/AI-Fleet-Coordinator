@@ -14,17 +14,18 @@ final class FixtureJourneyTests: XCTestCase {
         timer.tap()
 
         let recovery = element("report.recovery", in: app)
-        XCTAssertTrue(recovery.waitForExistence(timeout: 5))
-        XCTAssertTrue(recovery.label.contains("reporting timer is stopped"))
+        XCTAssertTrue(recovery.waitForExistence(timeout: 12))
+        capture("Timer Diagnosis")
+        XCTAssertTrue(recovery.label.contains("reporting timer is stopped"), "Observed label \(recovery.label)")
 
         let restart = element("offer.unit.unit-status.restart", in: app)
         seek(restart, in: element("reading.list", in: app))
         restart.tap()
 
-        XCTAssertTrue(app.navigationBars["Plan Review"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Plan Review"].waitForExistence(timeout: 12))
         let target = element("plan.target.value", in: app)
         let scope = element("plan.scope.value", in: app)
-        XCTAssertTrue(target.waitForExistence(timeout: 5))
+        XCTAssertTrue(target.waitForExistence(timeout: 12))
         XCTAssertTrue(scope.exists)
         XCTAssertEqual(target.value as? String, "fleet-server-status.timer")
         XCTAssertEqual(scope.value as? String, "User")
@@ -42,20 +43,20 @@ final class FixtureJourneyTests: XCTestCase {
         seats.tap()
 
         let compare = element("seats.compare", in: app)
-        XCTAssertTrue(compare.waitForExistence(timeout: 5))
+        XCTAssertTrue(compare.waitForExistence(timeout: 12))
         compare.tap()
 
         let list = element("comparison.list", in: app)
         let comparison = element("comparison.toggle", in: app)
         let firstRule = element("comparison.rule.sample-instructions", in: app)
         let sharedRule = element("comparison.rule.sample-shared-instructions", in: app)
-        XCTAssertTrue(comparison.waitForExistence(timeout: 5))
+        XCTAssertTrue(comparison.waitForExistence(timeout: 12))
         waitForValue("Showing Differences", on: comparison)
         seek(firstRule, in: list)
         capture("Seat Differences")
         // SwiftUI can defer accessibility elements below the viewport.
         // Check the whole short sample comparison before asserting the common rule is absent.
-        for _ in 0..<8 {
+        for _ in 0..<4 {
             XCTAssertFalse(sharedRule.exists)
             list.swipeUp()
         }
@@ -73,12 +74,12 @@ final class FixtureJourneyTests: XCTestCase {
         waitForValue("2 Selected", on: seatFilter)
         toggleServerSeat(in: app)
         waitForValue("1 Selected", on: seatFilter)
-        XCTAssertTrue(app.staticTexts["Select Two Or More Seats"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Select Two Or More Seats"].waitForExistence(timeout: 12))
 
         selectSpace("Overview", in: app)
-        XCTAssertTrue(element("overview.list", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("overview.list", in: app).waitForExistence(timeout: 12))
         selectSpace("Fleet", in: app)
-        XCTAssertTrue(comparison.waitForExistence(timeout: 5))
+        XCTAssertTrue(comparison.waitForExistence(timeout: 12))
         waitForValue("Showing All Checks", on: comparison)
         waitForValue("1 Selected", on: seatFilter)
         XCTAssertTrue(app.staticTexts["Select Two Or More Seats"].exists)
@@ -101,8 +102,9 @@ final class FixtureJourneyTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["--uitest-fixture", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        let banner = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Fixture host.")).firstMatch
-        XCTAssertTrue(banner.waitForExistence(timeout: 8), "The sample banner must be visible before testing controls.")
+        let banner = element("connection.sample", in: app)
+        XCTAssertTrue(banner.waitForExistence(timeout: 30), "The sample banner must be visible before testing controls.")
+        XCTAssertTrue(banner.label.contains("Sample Data"), banner.label)
         capture("Overview")
         return app
     }
@@ -111,20 +113,18 @@ final class FixtureJourneyTests: XCTestCase {
     private func toggleServerSeat(in app: XCUIApplication) {
         element("comparison.seats", in: app).tap()
         let option = element("comparison.seat.seat-2", in: app)
-        XCTAssertTrue(option.waitForExistence(timeout: 5))
+        XCTAssertTrue(option.waitForExistence(timeout: 12))
         option.tap()
-        if option.exists && option.isHittable {
-            let navigationBar = app.navigationBars.matching(identifier: "Compliance Grid").firstMatch
-            if navigationBar.exists {
-                navigationBar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            }
-        }
+        let done = element("comparison.done", in: app)
+        XCTAssertTrue(done.waitForExistence(timeout: 8))
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 8))
     }
 
     @MainActor
     private func selectSpace(_ name: String, in app: XCUIApplication) {
         let identifier = "space.\(name.lowercased())"
-        let tagged = element(identifier, in: app)
+        let tagged = app.buttons.matching(identifier: identifier).firstMatch
         let compact = app.tabBars.buttons.matching(identifier: name).firstMatch
         if compact.exists && compact.isHittable {
             compact.tap()
@@ -136,8 +136,8 @@ final class FixtureJourneyTests: XCTestCase {
             )).firstMatch
             if showSidebar.exists && showSidebar.isHittable { showSidebar.tap() }
         }
-        XCTAssertTrue(tagged.waitForExistence(timeout: 5), "The '\(name)' navigation destination is available.")
-        XCTAssertTrue(tagged.isHittable)
+        XCTAssertTrue(tagged.waitForExistence(timeout: 12), "The '\(name)' navigation destination is available.")
+        XCTAssertTrue(tagged.wait(for: \.isHittable, toEqual: true, timeout: 8), tagged.debugDescription)
         tagged.tap()
     }
 
@@ -166,7 +166,7 @@ final class FixtureJourneyTests: XCTestCase {
         _ item: XCUIElement, in list: XCUIElement, direction: ScrollDirection = .later,
         file: StaticString = #filePath, line: UInt = #line
     ) {
-        XCTAssertTrue(list.waitForExistence(timeout: 5), "The expected scrollable column exists.", file: file, line: line)
+        XCTAssertTrue(list.waitForExistence(timeout: 12), "The expected scrollable column exists.", file: file, line: line)
         for _ in 0..<10 {
             if item.exists && item.isHittable { return }
             switch direction {

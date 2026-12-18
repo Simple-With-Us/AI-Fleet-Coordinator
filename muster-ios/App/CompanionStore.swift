@@ -164,6 +164,12 @@ final class CompanionStore {
     }
     #endif
 
+    func invalidateApprovalForBackground() {
+        // Face ID can make a scene inactive. Only a full trip to the background ends review.
+        authenticationSession = nil
+        cancelPlan()
+    }
+
     func cancelPlan() {
         guard !isAuthenticating, !inFlight else { return }
         plan = nil

@@ -6,6 +6,8 @@ import SwiftUI
 struct SeatEvidenceScreen: View {
     let store: CompanionStore
     private let route: EvidenceSessions.Route
+    @State private var choosingSeats = false
+    @State private var seatQuery = ""
     @Environment(EvidenceSessions.self) private var sessions
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.dynamicTypeSize) private var textSize
@@ -109,6 +111,61 @@ struct SeatEvidenceScreen: View {
         )
     }
 
+    private var selectionTitle: String {
+        switch session.selectedSeats.count {
+        case 0: return "All Seats"
+        case 1: return "1 Selected Seat"
+        default: return "\(session.selectedSeats.count) Selected Seats"
+        }
+    }
+
+    private var seatPicker: some View {
+        let visible = seats.filter { seat in
+            seatQuery.isEmpty || "\(seat.name) \(seat.host)".localizedCaseInsensitiveContains(seatQuery)
+        }
+        return NavigationStack {
+            List {
+                Button("All Seats") { session.selectedSeats.removeAll() }
+                Section(selectionTitle) {
+                    ForEach(visible) { seat in
+                        let selected = session.selectedSeats.contains(seat.id)
+                        Button {
+                            if selected { session.selectedSeats.remove(seat.id) }
+                            else { session.selectedSeats.insert(seat.id) }
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(seat.name).foregroundStyle(.primary)
+                                    Text(seat.host).font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(.tint).accessibilityHidden(true)
+                            }
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(seat.name), \(seat.host)")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier(showsSample ? "comparison.seat.\(seat.id)" : "comparison.seat")
+                    }
+                    if visible.isEmpty { ContentUnavailableView.search(text: seatQuery) }
+                }
+            }
+            .searchable(text: $seatQuery, prompt: "Seat or host")
+            .navigationTitle("Filter Seats")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { choosingSeats = false }
+                        .accessibilityIdentifier("comparison.done")
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .privacySensitive()
+    }
+
     private var filters: some View {
         Section {
             Picker("View", selection: Binding(get: { session.mode }, set: { session.mode = $0 })) {
@@ -128,28 +185,17 @@ struct SeatEvidenceScreen: View {
                     ForEach(SeatEvidenceFilter.allCases) { filter in Text(filter.title).tag(filter) }
                 }
             }
-            Menu {
-                Button("All Seats") { session.selectedSeats.removeAll() }
-                ForEach(seats) { seat in
-                    Toggle(
-                        "\(seat.name) · \(seat.host)",
-                        isOn: Binding(
-                            get: { session.selectedSeats.contains(seat.id) },
-                            set: { included in
-                                if included { session.selectedSeats.insert(seat.id) }
-                                else { session.selectedSeats.remove(seat.id) }
-                            }
-                        )
-                    )
-                    .accessibilityIdentifier(showsSample ? "comparison.seat.\(seat.id)" : "comparison.seat")
-                }
+            Button {
+                seatQuery = ""
+                choosingSeats = true
             } label: {
-                Label(session.selectedSeats.isEmpty ? "All Seats" : "\(session.selectedSeats.count) Selected Seats",
-                      systemImage: "person.2")
+                Label(selectionTitle, systemImage: "person.2")
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
             .accessibilityLabel("Filter Seats")
             .accessibilityIdentifier("comparison.seats")
             .accessibilityValue(session.selectedSeats.isEmpty ? "All Seats" : "\(session.selectedSeats.count) Selected")
+            .sheet(isPresented: $choosingSeats) { seatPicker }
         } footer: {
             if session.mode == .compare {
                 Text(session.differencesOnly ? "Showing Differences" : "Showing All Checks")

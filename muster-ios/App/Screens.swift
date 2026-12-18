@@ -63,6 +63,8 @@ struct RootTabs: View {
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.scenePhase) private var scenePhase
     @State private var selected = Space.overview
+    @State private var initialReading: ReadingKey?
+    @State private var columns: NavigationSplitViewVisibility = .automatic
     @State private var paths: [Space: [PhoneRoute]] = [:]
     @State private var preferences = WorkspacePreferences()
     @State private var evidenceSessions = EvidenceSessions()
@@ -71,7 +73,9 @@ struct RootTabs: View {
     var body: some View {
         Group {
             if width == .regular {
-                split
+                GeometryReader { frame in
+                    split(narrow: frame.size.width < 950)
+                }
             } else {
                 TabView(selection: $selected) {
                     ForEach(Space.allCases) { space in
@@ -111,7 +115,9 @@ struct RootTabs: View {
             store.openedReceiptID = nil
         }
         .onChange(of: store.receipts, initial: true) { _, _ in updateProgress() }
-        .onChange(of: store.snapshot.connection) { _, _ in
+        .onChange(of: store.snapshot.connection, initial: true) { previous, current in
+            initialReading = store.snapshot.incidents(at: Date()).first.map { ReadingKey($0.destination, $0.row.id) }
+            guard previous != current else { return }
             updateProgress()
             paths = [:]
             query = ""
@@ -121,7 +127,7 @@ struct RootTabs: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { store.dismissSensitiveResult() }
-            if phase == .background { store.cancelPlan() }
+            if phase == .background { store.invalidateApprovalForBackground() }
             if phase == .active { store.refreshReportAges(at: Date()) }
         }
         .privacySensitive()
@@ -145,20 +151,45 @@ struct RootTabs: View {
 
     private func detailPath(_ space: Space, root: PhoneRoute) -> Binding<[PhoneRoute]> {
         Binding(get: { Array((paths[space] ?? []).dropFirst()) }, set: { next in
-            guard paths[space]?.first == root else { return }
+            guard (paths[space]?.first ?? suggestedDetail(space)) == root else { return }
+            if paths[space]?.first == nil && next.isEmpty { return }
             paths[space] = [root] + next
         })
     }
 
-    private var split: some View {
-        NavigationSplitView {
-            List(selection: Binding<Space?>(get: { selected }, set: { if let value = $0 { selected = value } })) {
+    private func suggestedDetail(_ space: Space) -> PhoneRoute? {
+        switch space {
+        case .overview:
+            if let initialReading, store.snapshot.reading(initialReading) != nil { return .record(initialReading) }
+            if store.snapshot.connection == .disconnected { return .settings }
+            return store.snapshot.incidents(at: Date()).first.map { .record(ReadingKey($0.destination, $0.row.id)) }
+        case .fleet: return .panel(.seats)
+        case .activity: return store.receipts.first.map { .receipt($0.id) }
+        case .search: return nil
+        }
+    }
+
+    private func split(narrow: Bool) -> some View {
+        NavigationSplitView(columnVisibility: $columns) {
+            List {
                 ForEach(Space.allCases) { space in
-                    Label(space.rawValue, systemImage: space.symbol)
-                        .accessibilityIdentifier("space.\(space.rawValue.lowercased())")
-                        .badge(space == .activity ? followUps : 0).tag(space)
+                    Button {
+                        selected = space
+                        if narrow { columns = .doubleColumn }
+                    } label: {
+                        Label(space.rawValue, systemImage: space.symbol)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(space.rawValue)
+                    .accessibilityIdentifier("space.\(space.rawValue.lowercased())")
+                    .accessibilityAddTraits(selected == space ? .isSelected : [])
+                    .badge(space == .activity ? followUps : 0)
+                    .listRowBackground(selected == space ? Color.accentColor.opacity(0.14) : Color.clear)
                 }
             }
+            .listStyle(.sidebar)
             .navigationTitle("Muster")
             .navigationSplitViewColumnWidth(min: 155, ideal: 190, max: 260)
         } content: {
@@ -168,7 +199,7 @@ struct RootTabs: View {
                 .id(space)
                 .navigationSplitViewColumnWidth(min: 265, ideal: 350, max: 500)
         } detail: {
-            if let first = paths[selected]?.first {
+            if let first = paths[selected]?.first ?? suggestedDetail(selected) {
                 NavigationStack(path: detailPath(selected, root: first)) {
                     destination(first)
                         .navigationDestination(for: PhoneRoute.self) { destination($0) }
@@ -180,6 +211,9 @@ struct RootTabs: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .onChange(of: narrow, initial: true) { _, isNarrow in
+            columns = isNarrow ? .doubleColumn : .all
+        }
     }
 
     @ViewBuilder private func root(_ space: Space) -> some View {

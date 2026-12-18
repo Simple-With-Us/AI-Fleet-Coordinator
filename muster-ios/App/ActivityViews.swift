@@ -88,8 +88,8 @@ struct ActivityScreen: View {
             }
         }
         .navigationTitle("Activity")
-        .sensoryFeedback(.success, trigger: store.receipts.compactMap(\.observation).count) { before, after in
-            after > before && store.receipts.first(where: { $0.observation != nil })?.observation?.state == .running
+        .sensoryFeedback(.success, trigger: store.receipts.compactMap(\.observation)) { before, after in
+            after.contains { reading in reading.state == .running && !before.contains(reading) }
         }
         .searchable(text: $query, prompt: "Search Action Receipts")
     }

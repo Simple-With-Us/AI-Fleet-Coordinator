@@ -28,13 +28,13 @@ struct ReadingLine: View {
         VStack(alignment: .leading, spacing: 4) {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(title).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    Text(title).font(.headline).fixedSize()
                     Spacer(minLength: 8)
-                    StatusLabel(state: state).fixedSize()
+                    StatusLabel(state: state).font(.subheadline.weight(.medium)).fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                    StatusLabel(state: state)
+                    Text(title).font(.headline)
+                    StatusLabel(state: state).font(.subheadline.weight(.medium))
                 }
             }
             Text(detail)

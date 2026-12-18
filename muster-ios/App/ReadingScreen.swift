@@ -114,6 +114,8 @@ struct ReadingScreen: View {
             StatusLabel(state: row.state)
             if let recovery = row.recovery {
                 Label(recovery.explanation, systemImage: "info.circle")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(recovery.explanation)
                     .accessibilityIdentifier("report.recovery")
             }
             Text(row.detail)

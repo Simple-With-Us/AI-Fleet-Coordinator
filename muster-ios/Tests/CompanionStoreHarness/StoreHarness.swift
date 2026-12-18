@@ -62,6 +62,15 @@ struct CompanionStoreHarness {
         store.finishAuthentication(for: nextPlan, session: second, approved: false)
         store.cancelPlan()
 
+        store.begin(restart)
+        guard let backgroundPlan = store.plan, let backgroundSession = store.beginAuthentication(for: backgroundPlan) else {
+            fatalError("Cannot begin the background interruption test.")
+        }
+        store.invalidateApprovalForBackground()
+        store.finishAuthentication(for: backgroundPlan, session: backgroundSession, approved: true)
+        expect(!store.isAuthenticating && store.plan == nil && store.receipts.isEmpty,
+               "A late approval cannot execute after the app entered the background.")
+
         let oldReport = timer(store).observation
         let historyBefore = store.snapshot.history
         store.begin(restart)

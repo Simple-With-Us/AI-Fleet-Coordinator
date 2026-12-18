@@ -31,9 +31,17 @@ struct ConnectionLine: View {
     let snapshot: CompanionSnapshot
 
     var body: some View {
-        Label(snapshot.banner, systemImage: snapshot.connection == .fixture ? "testtube.2" : "info.circle")
-            .font(.footnote).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        if snapshot.connection == .fixture {
+            Label("Sample Data • No Live Connection", systemImage: "testtube.2")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("connection.sample")
+        } else {
+            Label(snapshot.banner, systemImage: "info.circle")
+                .font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -70,8 +78,7 @@ struct Timestamp: View {
     var body: some View {
         HStack(spacing: 4) {
             if !stamp.isCurrent(at: now) { Text("Last Known").fontWeight(.semibold) }
-            Text(stamp.collectedAt, style: .relative)
-            Text(stamp.collectedAt > now ? "ahead" : "ago")
+            Text(stamp.collectedAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
         }
         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         .accessibilityElement(children: .combine)
@@ -90,7 +97,6 @@ struct OverviewScreen: View {
             let remaining = issues.filter { !preferences.hasSeen(ReadingKey($0.destination, $0.row.id), row: $0.row) }
             List {
                 Section {
-                    ConnectionLine(snapshot: snapshot)
                     ReceiptStorageNotice(store: store)
                     if snapshot.connection == .disconnected {
                         ContentUnavailableView("No Paired Host", systemImage: "desktopcomputer.trianglebadge.exclamationmark",
@@ -100,25 +106,24 @@ struct OverviewScreen: View {
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Text("\(issues.count)").font(.largeTitle.bold()).monospacedDigit()
                                 .foregroundStyle(issues.isEmpty ? Color.secondary : Color.primary)
+                                .frame(minWidth: 42, minHeight: 48)
+                                .background(issues.isEmpty ? Color.secondary.opacity(0.1) : Color.orange.opacity(0.14),
+                                            in: RoundedRectangle(cornerRadius: 13))
                             VStack(alignment: .leading) {
                                 Text(issues.isEmpty ? "No Open Alerts" : "Needs Attention").font(.headline)
                                 if snapshot.connection == .reported && snapshot.units.isEmpty {
                                     Text("Awaiting server status").font(.subheadline)
                                 }
-                                Text(snapshot.refreshedNote).font(.caption).foregroundStyle(.secondary)
+                                ConnectionLine(snapshot: snapshot)
                             }
                         }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-                followUps
-                pins(snapshot, at: tick.date)
-                if snapshot.connection != .disconnected {
-                    Section("Hosts") {
+                        .padding(.vertical, 4)
                         host(.services, label: "Mac", symbol: "desktopcomputer", now: tick.date)
                         host(.serverStatus, label: "Server", symbol: "server.rack", now: tick.date)
                     }
                 }
+                followUps
+                pins(snapshot, at: tick.date)
                 if !issues.isEmpty {
                     Section {
                         if remaining.count != issues.count {
@@ -211,17 +216,32 @@ struct OverviewScreen: View {
         let oldest = rows.compactMap(\.observation).min { $0.collectedAt < $1.collectedAt }
         let affected = rows.filter { $0.displayState(at: now) != .healthy }.count
         return RouteLink(route: .panel(panel)) {
-            Label {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(label).font(.headline)
-                    Text(rows.isEmpty ? "No readings" : "\(affected) of \(rows.count) need attention")
-                        .font(.subheadline)
-                    if let oldest {
-                        Text("Oldest reading").font(.caption).foregroundStyle(.secondary)
-                        Timestamp(stamp: oldest, now: now)
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Label(label, systemImage: symbol).font(.headline)
+                    Spacer(minLength: 4)
+                    hostStatus(affected, total: rows.count, oldest: oldest, now: now)
+                        .fixedSize(horizontal: true, vertical: true)
                 }
-            } icon: { Image(systemName: symbol) }
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(label, systemImage: symbol).font(.headline)
+                    hostStatus(affected, total: rows.count, oldest: oldest, now: now)
+                }
+            }
+            .frame(minHeight: 44)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func hostStatus(_ affected: Int, total: Int, oldest: ObservationStamp?, now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(total == 0 ? "No readings" : affected == 0 ? "No alerts" : "\(affected) of \(total) flagged")
+                .font(.subheadline.weight(.medium))
+            if let oldest {
+                Text("Oldest • \(oldest.collectedAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))")
+                    .font(.caption)
+                    .foregroundStyle(oldest.isCurrent(at: now) ? Color.secondary : Color.primary)
+            }
         }
     }
 }
