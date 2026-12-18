@@ -2514,6 +2514,7 @@ FAMILY_STDIO_TIMEOUT = 150  # a seat with no adapter:  the handshake, tools/list
 FAMILY_WORKERS = 4  # seats are probed at the same time;  rows still come out in seat order
 PROBE_ENROLLMENT_KNOB = "FLEET_TOOLS_DOCTOR_PROBE_SEATS"
 PROBE_ENROLLMENT_TOKEN = "FLEET_KNOBS_INFISICAL_TOKEN"
+PROBE_ENROLLMENT_FOLDER = "/fleet-tools-doctor"
 SCHEDULED_PROBE_BUDGET = 360  # Leave four minutes of the 600-second unit for other doctor checks.
 PROBE_SNAPSHOT_RELATIVE = ".local/state/fleet-tools/scheduled-probes.json"
 PROBE_SNAPSHOT_MAX_BYTES = 512 * 1024
@@ -3135,9 +3136,23 @@ def read_probe_enrollment(report: Report) -> tuple[str, ...]:
     if scripts not in sys.path:
         sys.path.insert(0, scripts)  # The hourly unit runs Python in isolated mode.
     try:
-        from fleet_knobs import knobs
+        from fleet_knobs import source, values
+        from fleet_knobs.registry import Spec
 
-        enrollment = knobs.resolve(PROBE_ENROLLMENT_KNOB)
+        try:
+            enrollment = source.fetch_named(
+                (PROBE_ENROLLMENT_KNOB,), project_id=source.PROJECT_ID, path=PROBE_ENROLLMENT_FOLDER
+            )
+        except source.FetchFailed:
+            report.add(
+                check,
+                "FAIL",
+                f"{PROBE_ENROLLMENT_KNOB} could not be read from Infisical",
+                state="stale",
+                category=PROBE_CATEGORY,
+                code="enrollment_unavailable",
+            )
+            return ()
     except ImportError:
         report.add(
             check,
@@ -3152,17 +3167,12 @@ def read_probe_enrollment(report: Report) -> tuple[str, ...]:
         # This token belongs to the enrollment reader, even when the read fails.
         os.environ.pop(PROBE_ENROLLMENT_TOKEN, None)
 
-    seats = enrollment.value
-    if enrollment.stale:
-        report.add(
-            check,
-            "FAIL",
-            f"{PROBE_ENROLLMENT_KNOB} could not be read from Infisical",
-            state="stale",
-            category=PROBE_CATEGORY,
-            code="enrollment_unavailable",
-        )
-    elif enrollment.reason == "invalid" or any(not PROBE_SEAT_RE.fullmatch(seat) for seat in seats):
+    try:
+        spec = Spec(PROBE_ENROLLMENT_KNOB, "list", "AFC-1000")
+        seats = values.parse(spec, enrollment.get(PROBE_ENROLLMENT_KNOB, ""))
+        if any(not PROBE_SEAT_RE.fullmatch(seat) for seat in seats):
+            raise ValueError("invalid seat tag")
+    except ValueError:
         report.add(
             check,
             "FAIL",
@@ -3171,17 +3181,17 @@ def read_probe_enrollment(report: Report) -> tuple[str, ...]:
             category=PROBE_CATEGORY,
             code="enrollment_invalid",
         )
-    elif seats:
+        return ()
+    if seats:
         return seats
-    else:
-        report.add(
-            check,
-            "OK",
-            "No seats enrolled for scheduled probes",
-            state="absent",
-            category=PROBE_CATEGORY,
-            code="no_enrollment",
-        )
+    report.add(
+        check,
+        "OK",
+        "No seats enrolled for scheduled probes",
+        state="absent",
+        category=PROBE_CATEGORY,
+        code="no_enrollment",
+    )
     return ()
 
 

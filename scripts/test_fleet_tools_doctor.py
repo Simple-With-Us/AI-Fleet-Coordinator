@@ -24,7 +24,7 @@ from datetime import UTC
 from pathlib import Path
 from unittest import mock
 
-from fleet_knobs import knobs
+from fleet_knobs import source
 
 HERE = Path(__file__).resolve().parent
 
@@ -1797,7 +1797,7 @@ class FamilyProbeTests(HomeCase):
         servers = SeatServers(answers={"eavesdropper_status": tool_error("not_configured")})
         report = doctor.Report()
         with (
-            knobs.independent_status(read),
+            mock.patch.object(source, "fetch_named", read),
             mock.patch.dict(os.environ, {"FLEET_KNOBS_INFISICAL_TOKEN": "fixture-only"}),
         ):
             seats = doctor.read_probe_enrollment(report)
@@ -1805,6 +1805,7 @@ class FamilyProbeTests(HomeCase):
             doctor.check_families(report, seats, servers, assigned_only=True)
         read.assert_called_once()
         self.assertEqual(list(read.call_args.args[0]), [name])
+        self.assertEqual(read.call_args.kwargs["project_id"], source.PROJECT_ID)
         self.assertEqual(read.call_args.kwargs["path"], "/fleet-tools-doctor")
         self.assertEqual([start[0] for start in servers.starts], [HOSTED])
         argv, payload, env, _ = self.start(servers, HOSTED)
@@ -1827,37 +1828,44 @@ class FamilyProbeTests(HomeCase):
                 self.assertTrue(report.failed)
                 self.assertEqual(rows["probe:CLAUDE:zulip"]["code"], code)
 
-    def test_scheduled_enrollment_refuses_stale_or_invalid_values(self):
+    def test_scheduled_enrollment_refuses_unavailable_or_invalid_values(self):
         name = doctor.PROBE_ENROLLMENT_KNOB
-        for answer, expected in (
-            (knobs.Knob(name, ("CLAUDE",), "lkg", stale=True), "FAIL"),
-            (knobs.Knob(name, (), "default", reason="invalid"), "FAIL"),
-            (knobs.Knob(name, ("CLAUDE", "../CODEX"), "infisical"), "FAIL"),
-            (knobs.Knob(name, (), "infisical"), "OK"),
+        for answer, expected, code in (
+            (source.FetchFailed("timeout"), "FAIL", "enrollment_unavailable"),
+            ({name: '["CLAUDE"'}, "FAIL", "enrollment_invalid"),
+            ({name: "CLAUDE,../CODEX"}, "FAIL", "enrollment_invalid"),
+            ({name: "[]"}, "OK", "no_enrollment"),
+            ({}, "OK", "no_enrollment"),
         ):
             with self.subTest(value=answer, expected=expected):
                 report = doctor.Report()
+                read = mock.Mock(side_effect=[answer])
                 with (
-                    mock.patch.object(knobs, "resolve", return_value=answer),
+                    mock.patch.object(source, "fetch_named", read),
                     mock.patch.dict(os.environ, {doctor.PROBE_ENROLLMENT_TOKEN: "fixture-only"}),
                 ):
                     self.assertEqual(doctor.read_probe_enrollment(report), ())
+                    self.assertNotIn(doctor.PROBE_ENROLLMENT_TOKEN, os.environ)
                 self.assertEqual(report.rows[0]["check"], "probe:enrollment")
                 self.assertEqual(report.rows[0]["status"], expected)
+                self.assertEqual(report.rows[0]["code"], code)
 
     def test_unbound_scheduled_enrollment_is_absent_and_never_uses_the_reader(self):
         report = doctor.Report()
-        with mock.patch.dict(os.environ, clear=True), mock.patch.object(knobs, "resolve") as read:
+        with (
+            mock.patch.dict(os.environ, clear=True),
+            mock.patch.object(source, "fetch_named") as read,
+        ):
             self.assertEqual(doctor.read_probe_enrollment(report), ())
         read.assert_not_called()
         self.assertEqual((report.rows[0]["status"], report.rows[0]["state"]), ("OK", "absent"))
 
     def test_scheduled_probe_enrollment_can_span_multiple_waves(self):
         seats = tuple(f"SEAT-{n}" for n in range(9))
-        value = knobs.Knob(doctor.PROBE_ENROLLMENT_KNOB, seats, "infisical")
+        value = {doctor.PROBE_ENROLLMENT_KNOB: json.dumps(seats)}
         report = doctor.Report()
         with (
-            mock.patch.object(knobs, "resolve", return_value=value),
+            mock.patch.object(source, "fetch_named", return_value=value),
             mock.patch.dict(os.environ, {doctor.PROBE_ENROLLMENT_TOKEN: "fixture-only"}),
         ):
             self.assertEqual(doctor.read_probe_enrollment(report), seats)

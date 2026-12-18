@@ -45,9 +45,7 @@ class MusterStatusTests(unittest.TestCase):
                 ordinary.assert_not_called()
                 writer.assert_not_called()
             data = json.loads(out.getvalue())
-            self.assertCountEqual(
-                calls, ["/", "/code-mirrors", "/fleet-tools-doctor", "/wake-router"]
-            )
+            self.assertCountEqual(calls, ["/", "/code-mirrors", "/wake-router"])
             self.assertEqual(data["folders"]["/"]["fetch"], "ok")
             self.assertEqual(data["folders"]["/wake-router"]["fetch"], "failed")
             self.assertEqual(data["write_token"], "missing")

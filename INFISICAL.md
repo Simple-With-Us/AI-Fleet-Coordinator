@@ -305,7 +305,6 @@ Until a key is set in Infisical, a job runs on the Default column, which is the 
 
 | Key | Owner | Kind | Default | Secret | Local files may | What it does |
 |---|---|---|---|---|---|---|
-| `FLEET_TOOLS_DOCTOR_PROBE_SEATS` | AFC-1000 | list | empty | no | nothing | in folder `/fleet-tools-doctor`;  seats approved for hourly read-only probes through their assigned hosted adapters.  An empty list disables probes.  The doctor requires a fresh value and probes up to four seats at a time within its shared runtime budget |
 | `FLEET_AUTOPUSH_MODE` | C1 | enum: off < report < snapshot < full | `off` | no | only move toward `off` | what the autopush hooks may do;  full also needs FLEET_AUTOPUSH_IDLE_COMMIT |
 | `FLEET_AUTOPUSH_REPOS` | C1 | list | empty | no | only remove entries | allowlist of owner/repo names the hooks may touch |
 | `FLEET_AUTOPUSH_IDLE_COMMIT` | C1 | bool | `false` | no | only set it to `false` | true lets the idle backstop commit on its own (mode full only) |
@@ -569,6 +568,10 @@ AFC `prod` `/fleet-cli` holds the three values the GitHub workflow `fleet-cli-se
 | `FLEET_CLI_UPDATE_KNOWN_HOSTS` | public | The server's host key line, so the workflow checks the host strictly. |
 
 Rotate by minting a new key, replacing the `authorized_keys` line and both copies.  The repository variable `FLEET_CLI_SIGNAL_ENABLED=true` turns the workflow on.
+
+## Fleet Tools Doctor (AFC-1000)
+
+AFC `prod` `/fleet-tools-doctor` holds `FLEET_TOOLS_DOCTOR_PROBE_SEATS`, the list of seats approved for hourly read-only probes through their assigned hosted adapters.  The doctor uses its own exact-folder reader and checks the value fresh on each run.  An empty list disables scheduled probes.  Muster receives the resulting statuses through the server report.
 
 ## FleetLink agent server credential (AFC-328)
 
