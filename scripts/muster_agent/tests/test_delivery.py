@@ -53,10 +53,11 @@ def _blocked_executor(directory, effect_path, entered, release, outcome):
 
 class DeliveryLedgerTests(unittest.TestCase):
     def setUp(self):
-        root = os.environ.get("MUSTER_DELIVERY_TEST_TMP")
-        self.tmp = tempfile.TemporaryDirectory(dir=root)
+        self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.directory = Path(self.tmp.name)
+        # Shared build volumes can pass setgid to newly created directories.
+        self.directory.chmod(0o700)
         self.database = self.directory / "delivery.sqlite3"
         self.ledger = DeliveryLedger(self.directory, clock=lambda: _NOW)
         self.ledger.initialize()

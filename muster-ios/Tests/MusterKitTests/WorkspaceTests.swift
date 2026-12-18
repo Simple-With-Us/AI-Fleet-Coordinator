@@ -112,6 +112,7 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(hit.rowID, "unit-status")
         XCTAssertEqual(snapshot.search("fleet-server-status.timer").first?.rowID, hit.rowID)
         XCTAssertNil(snapshot.reading(ReadingKey(.macAgents, "unit-status")))
+        XCTAssertEqual(snapshot.incidents(at: Date()).first?.id, "serverStatus/unit-status")
         XCTAssertTrue(snapshot.incidents(at: Date()).contains { $0.id == "serverStatus/unit-app" })
         let refresh = try XCTUnwrap(snapshot.overviewOffers.first { $0.id == "refresh-server" })
         XCTAssertEqual(try CompanionEngine.plan(offer: refresh, snapshot: snapshot, inFlight: false).get().host, "server")

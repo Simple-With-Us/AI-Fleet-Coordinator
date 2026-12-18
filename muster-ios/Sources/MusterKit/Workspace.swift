@@ -147,6 +147,12 @@ public extension CompanionSnapshot {
                 guard visible.state != .healthy else { return nil }
                 return AttentionItem(destination: panel, row: visible)
             }
-        }.sorted { $0.row.state.severityRank > $1.row.state.severityRank }
+        }.sorted {
+            if $0.row.state != $1.row.state {
+                return $0.row.state.severityRank > $1.row.state.severityRank
+            }
+            // Lead with a confirmed failed reporter. Keep each unrelated problem visible.
+            return $0.row.recovery == .reporterStopped && $1.row.recovery != .reporterStopped
+        }
     }
 }

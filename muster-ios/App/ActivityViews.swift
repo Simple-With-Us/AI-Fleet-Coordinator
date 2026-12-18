@@ -53,7 +53,9 @@ struct ActivityScreen: View {
             if !drift.isEmpty {
                 Section("Drift") {
                     ForEach(drift) { row in
-                        ReadingLink(key: ReadingKey(.driftHistory, row.id), row: row, now: Date())
+                        TimelineView(.periodic(from: .now, by: 30)) { tick in
+                            ReadingLink(key: ReadingKey(.driftHistory, row.id), row: row, now: tick.date)
+                        }
                     }
                 }
             }
@@ -66,6 +68,9 @@ struct ActivityScreen: View {
             }
         }
         .navigationTitle("Activity")
+        .sensoryFeedback(.success, trigger: store.receipts.compactMap(\.observation).count) { before, after in
+            after > before && store.receipts.first(where: { $0.observation != nil })?.observation?.state == .running
+        }
         .searchable(text: $query, prompt: "Search Action Receipts")
     }
 
@@ -141,7 +146,7 @@ struct ReceiptScreen: View {
                         .foregroundStyle(.secondary)
                 }
                 if receipt.outcome == .submitted {
-                    Text("The fixture accepted the request.  Its final result is still pending.")
+                    Text(receipt.source == .fixture ? "The fixture accepted the request.  Its final result is still pending." : "The request was accepted.  Its final result is still pending.")
                         .foregroundStyle(.secondary)
                 }
                 if receipt.isPending && !store.canCheckStatus(receipt) {

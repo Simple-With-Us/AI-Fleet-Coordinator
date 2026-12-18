@@ -97,8 +97,12 @@ struct OverviewScreen: View {
                     } else {
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Text("\(issues.count)").font(.largeTitle.bold()).monospacedDigit()
+                                .foregroundStyle(issues.isEmpty ? Color.secondary : Color.primary)
                             VStack(alignment: .leading) {
                                 Text(issues.isEmpty ? "No Open Alerts" : "Needs Attention").font(.headline)
+                                if snapshot.connection == .reported && snapshot.units.isEmpty {
+                                    Text("Awaiting server status").font(.subheadline)
+                                }
                                 Text(snapshot.refreshedNote).font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -106,6 +110,13 @@ struct OverviewScreen: View {
                     }
                 }
                 followUps
+                pins(snapshot, at: tick.date)
+                if snapshot.connection != .disconnected {
+                    Section("Hosts") {
+                        host(.services, label: "Mac", symbol: "desktopcomputer", now: tick.date)
+                        host(.serverStatus, label: "Server", symbol: "server.rack", now: tick.date)
+                    }
+                }
                 if !issues.isEmpty {
                     Section {
                         if remaining.count != issues.count {
@@ -130,12 +141,7 @@ struct OverviewScreen: View {
                         Text("Reviewing an alert hides this reading until it changes or you disconnect.")
                     }
                 }
-                pins(snapshot, at: tick.date)
                 if snapshot.connection != .disconnected {
-                    Section("Hosts") {
-                        host(.services, label: "Mac", symbol: "desktopcomputer", now: tick.date)
-                        host(.serverStatus, label: "Server", symbol: "server.rack", now: tick.date)
-                    }
                     if !snapshot.overviewOffers.isEmpty {
                         Section("Check Again") {
                             ForEach(snapshot.overviewOffers) { offer in
@@ -197,7 +203,7 @@ struct OverviewScreen: View {
 
     private func host(_ panel: PhoneDestination, label: String, symbol: String, now: Date) -> some View {
         let rows = panel == .services ? store.snapshot.services + store.snapshot.agents : store.snapshot.units
-        let newest = rows.compactMap(\.observation).max { $0.collectedAt < $1.collectedAt }
+        let oldest = rows.compactMap(\.observation).min { $0.collectedAt < $1.collectedAt }
         let affected = rows.filter { $0.displayState(at: now) != .healthy }.count
         return RouteLink(route: .panel(panel)) {
             Label {
@@ -205,9 +211,9 @@ struct OverviewScreen: View {
                     Text(label).font(.headline)
                     Text(rows.isEmpty ? "No readings" : "\(affected) of \(rows.count) need attention")
                         .font(.subheadline)
-                    if let newest {
-                        Text("Latest reading").font(.caption).foregroundStyle(.secondary)
-                        Timestamp(stamp: newest, now: now)
+                    if let oldest {
+                        Text("Oldest reading").font(.caption).foregroundStyle(.secondary)
+                        Timestamp(stamp: oldest, now: now)
                     }
                 }
             } icon: { Image(systemName: symbol) }
@@ -223,12 +229,13 @@ private struct PanelLink: View {
     var body: some View {
         let rows = snapshot.rows(for: panel)
         let count = rows.filter { $0.displayState(at: now) != .healthy }.count
+        let worst = rows.map { $0.displayState(at: now) }.max { $0.severityRank < $1.severityRank }
         RouteLink(route: .panel(panel)) {
             Label {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(panel.title)
-                    if count > 0 {
-                        Label("\(count) need attention", systemImage: "exclamationmark.circle")
+                    if let worst, count > 0 {
+                        Label("\(worst.title) • \(count)", systemImage: worst.systemImage)
                             .font(.caption).foregroundStyle(.secondary)
                     } else if rows.isEmpty {
                         Text("No readings").font(.caption).foregroundStyle(.secondary)
@@ -264,6 +271,7 @@ struct FleetScreen: View {
 struct SearchScreen: View {
     let store: CompanionStore
     @Binding var query: String
+    @FocusState private var searching: Bool
 
     var body: some View {
         let matches = store.snapshot.search(query)
@@ -300,6 +308,8 @@ struct SearchScreen: View {
         .navigationTitle("Search")
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "Seat, service, action or receipt")
+        .searchFocused($searching)
+        .onAppear { searching = true }
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
     }
