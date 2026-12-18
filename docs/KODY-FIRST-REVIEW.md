@@ -70,7 +70,9 @@ recognize own-line requests elsewhere for compatibility; this does not authorize
 new outgoing requests in that older format.
 
 Inspect the existing request and all review surfaces before posting a new one.
-An unacknowledged request or a skip that predates it does not establish a failed
-attempt or permit a duplicate.  The historical November 11 traces showed absent
+Give Kody time to start.  If the request remains unacknowledged and no review
+has started on the exact head, send one follow-up with distinct text through
+Fleet Tools without a separate approval.  A queued or running review permits no
+duplicate request.  The historical November 11 traces showed absent
 receipts after header-first requests and a completed command-first review; those
 timestamps alone do not establish webhook causation or cancellation.
