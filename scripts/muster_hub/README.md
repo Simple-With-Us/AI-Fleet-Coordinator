@@ -75,7 +75,26 @@ Refusal statuses: 400 bad input, 403 revoked device, 404 unknown device or missi
 
 ## Jobs, Read Requests And The Pull Queue
 
-Read requests and server jobs share one pull queue, differentiated by class (`read request`, `read job`, `change job`) and addressed to an executor id.  `GET /v1/jobs/next` claims exactly one job per call, oldest first, and marks it claimed;  this build has no hub-side completion endpoint.  Replay protection and job state live inside the sealed blobs and in the executors' own ledgers, which is where the design puts them.
+Legacy read requests and server jobs share one pull queue, differentiated by class (`read request`, `read job`, `change job`) and addressed to an executor id.  `GET /v1/jobs/next` claims exactly one job per call, oldest first, and marks it claimed.  Legacy claimants have no completion endpoint.  Replay protection and job state live inside the sealed blobs and in the executors' own ledgers.
+
+## Recoverable Delivery
+
+The opt-in `/v1/recoverable-jobs` queue uses a separate SQLite table.  Legacy submissions and claims cannot enter it, including legacy jobs already present when schema version 2 is applied.  Use these routes only with executors that durably deduplicate each signed request and can recover or replay a sealed result after restart.
+
+| Route | Request And Response |
+| --- | --- |
+| `POST /v1/recoverable-jobs` | JSON `device_id`, `request_id`, `executor_id`, `class`, `blob` (sealed bytes as base64).  Each client-generated `request_id` is 32 lowercase hex characters, unique for that device and transport submission.  Persist the original ciphertext and id before sending so a lost response can be retried byte for byte.  A matching retry returns the same acknowledgment and creates no second job.  Changing the class, executor or sealed bytes under that id returns `409 request_conflict`. |
+| `POST /v1/recoverable-jobs/claim?wait=<seconds>` | JSON `executor_id`.  Returns `job: null` or the oldest available request, with its `request_id`, `device_id`, `class`, `blob`, `claim_token`, `created_at`, `claimed_at` and `lease_expires_at_ms` (Unix milliseconds).  One claim token is current at a time.  After 30 seconds the same request is eligible for another claim with a new token. |
+| `POST /v1/recoverable-jobs/<request_id>/ack` | JSON `device_id`, `executor_id`, `claim_token`, `result_blob` (signed result sealed to the requesting device, as base64).  Stores the result and ends delivery in one durable transaction.  Retry with the same token and identical bytes after a lost response.  A replacement claim invalidates the old token (`409 claim_conflict`).  An acknowledgment using the current token can still land after its lease expires if no replacement claim has won.  An already stored result cannot be replaced (`409 result_conflict`). |
+| `GET /v1/recoverable-jobs/<request_id>/result?device-id=<device_id>` | Returns `device_id`, `request_id`, and `delivery` (`pending`, `available`, or `cancelled`).  `available` also includes the original `result_blob` and `completed_at`.  The caller can look up the result using its saved id even if it missed the enqueue or acknowledgment response. |
+
+Lease expiry can overlap an executor's work.  Verify the sealed request and record first acceptance of its verified identity durably under the executor's execution lock before any mutation can start.  On redelivery, return the previously recorded signed result or reconcile using the same acceptance record.  If the result is still ambiguous, return a signed unknown outcome under the executor's own protocol.  A fresh lease grants no new authority to execute the mutation.  Persist the final sealed result before acknowledgment so it can be posted again after restart.  The phone verifies that the response belongs to its original signed request and approval before displaying any outcome.  HTTP status, claim tokens and the Hub's `delivery` field prove only transport state.  The Hub stores and returns the signed ciphertext without parsing or verifying it, and its shared transport bearer does not authenticate device or executor identities.
+
+A registered, active device is required to submit or fetch a result.  Local Hub revocation atomically cancels its pending and leased requests, and blocks further claims, acknowledgments and result reads for that device.  Re-enabling the row does not requeue cancelled requests.  A cancelled delivery does not establish whether an executor already acted.  Hosts still enforce signed trust-list revocation and approval expiry independently.
+
+Pending delivery has a limit of 32 jobs and 16 MiB of sealed request bytes per registered device, and 256 jobs and 64 MiB Hub-wide.  Both queued and leased requests count.  Acknowledgment or revocation releases pending capacity.  Exact retries still return the original submission acknowledgment at capacity, and conflicting retries still return `409 request_conflict`.  A new request past the device limit gets `429 device_queue_full`.  A new request past the Hub-wide limit gets `503 queue_full`.  The HTTP body limit also applies to every call.
+
+Each accepted id retains one request and at most one result.  Recoverable delivery adds audit rows only for the initial enqueue, first claim and result storage.  Reclaims and exact retries add none.  Completed and cancelled rows still enforce deduplication and remain on the volume.  Historical rows and ordinary Hub callers have no aggregate storage or request-rate limit.  The shared bearer still permits a caller with valid transport access to consume pending capacity using request metadata for any active registered device.  Production admission and historical retention need their own controls, including keeping deduplication coverage for requests that callers can still retry.
 
 ## Hub Audit Rows
 
@@ -90,7 +109,7 @@ Device ids follow the design's shape: `d-` followed by 24 lowercase hex characte
 ## Decisions (ambiguities resolved fail-closed)
 
 - **Read-request delivery.** The endpoint list has no read-request fetch, so read requests ride the same pull queue as jobs, addressed to the publisher's executor id.  Any other reading left them permanently undeliverable.
-- **Claims are final.** With no completion endpoint in the list, a claim is final at the hub.  Executors deduplicate by the nonces inside the sealed blobs, where the design puts replay protection.
+- **Legacy claims are final.** Legacy callers keep their original claim behavior.  Recoverable delivery requires both the sender and executor to use the opt-in routes.
 - **Recipients must exist.** Envelope store and fetch refuse unknown and revoked devices instead of storing into the void.
 - **Device id format enforced.** `d-` plus 24 hex, per the spec;  anything else is a 400.
 - **The long-poll ceiling can be lowered, never raised.** `MUSTER_HUB_WAIT_CAP_SECONDS` is capped at 25, so no deployment can quietly widen the wait surface.

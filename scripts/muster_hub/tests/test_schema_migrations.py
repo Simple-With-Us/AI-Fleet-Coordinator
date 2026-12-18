@@ -9,7 +9,9 @@ from muster_hub import db as hub_db
 
 from . import support
 
-EXPECTED_TABLES = {"meta", "devices", "envelopes", "jobs", "heartbeats", "trust_chains", "audit"}
+EXPECTED_TABLES = {
+    "meta", "devices", "envelopes", "jobs", "recoverable_jobs", "heartbeats", "trust_chains", "audit",
+}
 
 
 class MigrationTests(unittest.TestCase):
@@ -29,6 +31,26 @@ class MigrationTests(unittest.TestCase):
         database = hub_db.Database(self.db_path)
         self.addCleanup(database.close)
         self.assertEqual(database.journal_mode(), "wal")
+
+    def test_upgrade_preserves_legacy_claimed_and_queued_jobs(self) -> None:
+        now = "2026-12-17T00:00:00Z"
+        with unittest.mock.patch.dict(hub_db.MIGRATIONS, {1: hub_db.MIGRATIONS[1]}, clear=True):
+            old = hub_db.Database(self.db_path)
+            self.assertEqual(old.schema_version(), 1)
+            try:
+                claimed_id = old.enqueue_job("change job", "executor", None, b"claimed", now)
+                self.assertEqual(old.claim_next_job("executor", now)["id"], claimed_id)
+                queued_id = old.enqueue_job("change job", "executor", None, b"queued", now)
+            finally:
+                old.close()
+
+        current = hub_db.Database(self.db_path)
+        self.addCleanup(current.close)
+        self.assertEqual(current.schema_version(), 2)
+        self.assertIsNone(current.claim_recoverable("executor", now, 0, 1000))
+        self.assertEqual(current.get_job(claimed_id)["state"], "claimed")
+        self.assertEqual(current.claim_next_job("executor", now)["id"], queued_id)
+        self.assertIsNone(current.claim_next_job("executor", now))
 
     def test_reopen_is_noop_and_persists_rows(self) -> None:
         first = hub_db.Database(self.db_path)

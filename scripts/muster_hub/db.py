@@ -11,15 +11,21 @@ a default path.
 from __future__ import annotations
 
 import os
+import secrets
 import sqlite3
 import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 AUDIT_FIELDS = ("time", "device_id", "request_or_job_id", "host", "class", "state", "durations")
 
 JOB_QUEUE_CLASSES = ("read request", "read job", "change job")
+MAX_PENDING_JOBS_PER_DEVICE = 32
+MAX_PENDING_BYTES_PER_DEVICE = 16 * 1024 * 1024
+MAX_PENDING_JOBS_TOTAL = 256
+MAX_PENDING_BYTES_TOTAL = 64 * 1024 * 1024
 
 _MIGRATION_1 = (
     """
@@ -85,7 +91,35 @@ _MIGRATION_1 = (
     """,
 )
 
-MIGRATIONS = {1: _MIGRATION_1}
+_MIGRATION_2 = (
+    """
+    CREATE TABLE recoverable_jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        device_id TEXT NOT NULL REFERENCES devices(id),
+        request_id TEXT NOT NULL,
+        executor_id TEXT NOT NULL,
+        class TEXT NOT NULL CHECK (class IN ('read request', 'read job', 'change job')),
+        blob BLOB NOT NULL,
+        created_at TEXT NOT NULL,
+        claim_token TEXT,
+        claimed_at TEXT,
+        lease_expires_at_ms INTEGER,
+        completed_at TEXT,
+        result_blob BLOB,
+        cancelled INTEGER NOT NULL DEFAULT 0 CHECK (cancelled IN (0, 1)),
+        UNIQUE (device_id, request_id),
+        CHECK ((result_blob IS NULL) = (completed_at IS NULL))
+    )
+    """,
+    "CREATE INDEX idx_recoverable_executor ON recoverable_jobs(executor_id, id) "
+    "WHERE completed_at IS NULL AND cancelled = 0",
+)
+
+MIGRATIONS = {1: _MIGRATION_1, 2: _MIGRATION_2}
+
+
+class DeliveryError(Exception):
+    """The request cannot advance the opaque delivery state."""
 
 
 def utc_now() -> str:
@@ -105,7 +139,8 @@ class Database:
         self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute("PRAGMA synchronous=NORMAL")
+        # A caller may act on an acknowledged delivery after the hub loses power.
+        self._conn.execute("PRAGMA synchronous=FULL")
         self._conn.execute("PRAGMA busy_timeout=5000")
         self._conn.execute("PRAGMA foreign_keys=ON")
         self.migrate()
@@ -213,11 +248,18 @@ class Database:
         return [self._dict(row) for row in rows]
 
     def set_device_revoked(self, device_id: str, revoked: bool = True) -> bool:
-        with self._lock:
+        with self._transaction():
             cursor = self._conn.execute(
                 "UPDATE devices SET revoked = ? WHERE id = ?",
                 (1 if revoked else 0, device_id),
             )
+            if revoked:
+                # Never redeliver these requests even if the device is later re-enabled.
+                self._conn.execute(
+                    "UPDATE recoverable_jobs SET cancelled = 1 "
+                    "WHERE device_id = ? AND completed_at IS NULL AND cancelled = 0",
+                    (device_id,),
+                )
         return cursor.rowcount > 0
 
     # Envelopes.
@@ -281,6 +323,142 @@ class Database:
         with self._lock:
             row = self._conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
         return self._dict(row)
+
+    # Recoverable delivery is a separate queue. Legacy claimants cannot see it.
+
+    @contextmanager
+    def _transaction(self):
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+                self._conn.execute("COMMIT")
+            except BaseException:
+                if self._conn.in_transaction:
+                    self._conn.execute("ROLLBACK")
+                raise
+
+    def _require_active_device(self, device_id: str) -> None:
+        row = self._conn.execute(
+            "SELECT revoked FROM devices WHERE id = ?", (device_id,)
+        ).fetchone()
+        if row is None:
+            raise DeliveryError("unknown_device")
+        if row["revoked"]:
+            raise DeliveryError("device_revoked")
+
+    def enqueue_recoverable(
+        self, klass: str, executor_id: str, device_id: str, request_id: str, blob: bytes, created_at: str
+    ) -> bool:
+        """Return False for a byte-identical retry of the original request."""
+        with self._transaction():
+            self._require_active_device(device_id)
+            row = self._conn.execute(
+                "SELECT class, executor_id, blob FROM recoverable_jobs "
+                "WHERE device_id = ? AND request_id = ?",
+                (device_id, request_id),
+            ).fetchone()
+            if row is not None:
+                if (row["class"], row["executor_id"], row["blob"]) != (klass, executor_id, blob):
+                    raise DeliveryError("request_conflict")
+                return False
+            self._require_pending_capacity(device_id, len(blob))
+            self._conn.execute(
+                "INSERT INTO recoverable_jobs (class, executor_id, device_id, request_id, blob, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (klass, executor_id, device_id, request_id, blob, created_at),
+            )
+            return True
+
+    def _require_pending_capacity(self, device_id: str, byte_count: int) -> None:
+        # In the same write transaction as enqueue. Acknowledged, cancelled and retried jobs
+        # do not occupy a second slot, and historical rows still enforce exact deduplication.
+        totals = self._conn.execute(
+            "SELECT COUNT(*) AS all_jobs, COALESCE(SUM(LENGTH(blob)), 0) AS all_bytes, "
+            "COUNT(CASE WHEN device_id = ? THEN 1 END) AS device_jobs, "
+            "COALESCE(SUM(CASE WHEN device_id = ? THEN LENGTH(blob) END), 0) AS device_bytes "
+            "FROM recoverable_jobs WHERE completed_at IS NULL AND cancelled = 0",
+            (device_id, device_id),
+        ).fetchone()
+        if (
+            totals["device_jobs"] >= MAX_PENDING_JOBS_PER_DEVICE
+            or totals["device_bytes"] + byte_count > MAX_PENDING_BYTES_PER_DEVICE
+        ):
+            raise DeliveryError("device_queue_full")
+        if (
+            totals["all_jobs"] >= MAX_PENDING_JOBS_TOTAL
+            or totals["all_bytes"] + byte_count > MAX_PENDING_BYTES_TOTAL
+        ):
+            raise DeliveryError("queue_full")
+
+    def claim_recoverable(
+        self, executor_id: str, claimed_at: str, now_ms: int, lease_ms: int
+    ) -> dict | None:
+        with self._transaction():
+            row = self._conn.execute(
+                "SELECT j.* FROM recoverable_jobs AS j JOIN devices AS d ON d.id = j.device_id "
+                "WHERE j.executor_id = ? AND j.completed_at IS NULL AND j.cancelled = 0 "
+                "AND d.revoked = 0 AND (j.lease_expires_at_ms IS NULL OR j.lease_expires_at_ms <= ?) "
+                "ORDER BY j.id LIMIT 1",
+                (executor_id, now_ms),
+            ).fetchone()
+            if row is None:
+                return None
+            claim_token = secrets.token_hex(16)
+            expires_at = now_ms + lease_ms
+            self._conn.execute(
+                "UPDATE recoverable_jobs SET claim_token = ?, claimed_at = ?, lease_expires_at_ms = ? "
+                "WHERE id = ?",
+                (claim_token, claimed_at, expires_at, row["id"]),
+            )
+            return dict(
+                row, claim_token=claim_token, claimed_at=claimed_at, lease_expires_at_ms=expires_at,
+                first_claim=row["claim_token"] is None,
+            )
+
+    def acknowledge_recoverable(
+        self, device_id: str, request_id: str, executor_id: str, claim_token: str,
+        result_blob: bytes, completed_at: str,
+    ) -> str | None:
+        """Store the sealed result with the acknowledgment. Return the class on the first write."""
+        with self._transaction():
+            self._require_active_device(device_id)
+            row = self._conn.execute(
+                "SELECT class, claim_token, result_blob, cancelled FROM recoverable_jobs "
+                "WHERE device_id = ? AND request_id = ? AND executor_id = ?",
+                (device_id, request_id, executor_id),
+            ).fetchone()
+            if row is None:
+                raise DeliveryError("unknown_request")
+            if row["cancelled"] or row["claim_token"] != claim_token:
+                raise DeliveryError("claim_conflict")
+            if row["result_blob"] is not None:
+                if row["result_blob"] != result_blob:
+                    raise DeliveryError("result_conflict")
+                return None
+            self._conn.execute(
+                "UPDATE recoverable_jobs SET result_blob = ?, completed_at = ? "
+                "WHERE device_id = ? AND request_id = ?",
+                (result_blob, completed_at, device_id, request_id),
+            )
+            return row["class"]
+
+    def recoverable_result(self, device_id: str, request_id: str) -> dict:
+        with self._lock:
+            # One query gives a consistent device and result snapshot during revocation.
+            row = self._conn.execute(
+                "SELECT d.revoked, j.request_id, j.completed_at, j.result_blob, j.cancelled "
+                "FROM devices AS d LEFT JOIN recoverable_jobs AS j "
+                "ON j.device_id = d.id AND j.request_id = ? WHERE d.id = ?",
+                (request_id, device_id),
+            ).fetchone()
+            if row is None:
+                raise DeliveryError("unknown_device")
+            if row["revoked"]:
+                raise DeliveryError("device_revoked")
+            if row["request_id"] is None:
+                raise DeliveryError("unknown_request")
+            return dict(row)
 
     # Heartbeats.
 

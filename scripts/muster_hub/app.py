@@ -24,9 +24,11 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import audit
 from .config import ConfigError
-from .db import Database, utc_now
+from .db import Database, DeliveryError, JOB_QUEUE_CLASSES, utc_now
 
 DEVICE_ID_RE = re.compile(r"^d-[0-9a-f]{24}$")
+RECOVERABLE_ID_RE = re.compile(r"[0-9a-f]{32}")
+RECOVERABLE_LEASE_MS = 30_000
 MAX_ENVELOPES_PER_FETCH = 500
 MAX_ID_LEN = 128
 MAX_FINGERPRINT_LEN = 256
@@ -102,6 +104,23 @@ def _optional_device_id(payload: dict) -> str | None:
     if not isinstance(value, str) or not _valid_device_id(value.strip()):
         raise ApiError(400, "bad_device_id")
     return value.strip()
+
+
+def _required_device_id(value: object) -> str:
+    device_id = _optional_device_id({"device_id": value})
+    if device_id is None:
+        raise ApiError(400, "missing_device_id")
+    return device_id
+
+
+def _recoverable_id(value: object, code: str) -> str:
+    if not isinstance(value, str) or not RECOVERABLE_ID_RE.fullmatch(value):
+        raise ApiError(400, code)
+    return value
+
+
+def _now_ms() -> int:
+    return time.time_ns() // 1_000_000
 
 
 def _decode_b64(value: str) -> bytes:
@@ -295,11 +314,14 @@ class HubApp:
         if executor_id is None:
             raise ApiError(400, "missing_executor_id")
         executor_id = _clean_id(executor_id, "bad_executor_id")
+        return self._next_job(executor_id, wait, host, self.db.claim_next_job)
+
+    def _next_job(self, executor_id: str, wait: float, host: str, claim) -> dict:
         wait_seconds = clamp_wait(wait, self.config.wait_cap_seconds)
         deadline = time.monotonic() + wait_seconds
         wait_ms = 0
         started = time.perf_counter()
-        job = self.db.claim_next_job(executor_id, utc_now())
+        job = claim(executor_id, utc_now())
         while job is None and wait_seconds > 0:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -307,29 +329,88 @@ class HubApp:
             slice_started = time.perf_counter()
             self.waiters.wait(f"job:{executor_id}", min(remaining, _WAKE_SLICE_SECONDS))
             wait_ms += int((time.perf_counter() - slice_started) * 1000)
-            job = self.db.claim_next_job(executor_id, utc_now())
+            job = claim(executor_id, utc_now())
         if job is None:
             return {"job": None}
-        handle_ms = int((time.perf_counter() - started) * 1000)
-        audit.record(
-            self.db,
-            klass=job["class"],
-            state="claimed",
-            device_id=job["device_id"],
-            request_or_job_id=str(job["id"]),
-            host=host,
-            durations={"wait_ms": wait_ms, "handle_ms": handle_ms},
-        )
-        return {
-            "job": {
-                "id": job["id"],
-                "class": job["class"],
-                "device_id": job["device_id"],
-                "created_at": job["created_at"],
-                "claimed_at": job["claimed_at"],
-                "blob": base64.b64encode(job["blob"]).decode("ascii"),
-            }
+        if job.get("first_claim", True):
+            handle_ms = int((time.perf_counter() - started) * 1000)
+            audit.record(
+                self.db,
+                klass=job["class"],
+                state="claimed",
+                device_id=job["device_id"],
+                request_or_job_id=job.get("request_id", str(job["id"])),
+                host=host,
+                durations={"wait_ms": wait_ms, "handle_ms": handle_ms},
+            )
+        delivery = {
+            "class": job["class"],
+            "device_id": job["device_id"],
+            "created_at": job["created_at"],
+            "claimed_at": job["claimed_at"],
+            "blob": base64.b64encode(job["blob"]).decode("ascii"),
         }
+        if "request_id" in job:
+            for key in ("request_id", "claim_token", "lease_expires_at_ms"):
+                delivery[key] = job[key]
+        else:
+            delivery["id"] = job["id"]
+        return {"job": delivery}
+
+    # Opt-in recoverable delivery. The hub handles transport state only.
+
+    def add_recoverable_job(self, payload: dict, host: str) -> dict:
+        klass = payload.get("class")
+        if klass not in JOB_QUEUE_CLASSES:
+            raise ApiError(400, "bad_job_class")
+        executor_id = _clean_id(payload.get("executor_id"), "bad_executor_id")
+        device_id = _required_device_id(payload.get("device_id"))
+        request_id = _recoverable_id(payload.get("request_id"), "bad_request_id")
+        blob = _b64_field(payload, "blob")
+        created = self.db.enqueue_recoverable(klass, executor_id, device_id, request_id, blob, utc_now())
+        if created:
+            audit.record(
+                self.db, klass=klass, state="queued", device_id=device_id,
+                request_or_job_id=request_id, host=host,
+            )
+            self.waiters.notify(f"job:{executor_id}")
+        return {"ok": True, "request_id": request_id, "device_id": device_id}
+
+    def claim_recoverable_job(self, payload: dict, wait: float, host: str) -> dict:
+        executor_id = _clean_id(payload.get("executor_id"), "bad_executor_id")
+
+        def claim(executor: str, claimed_at: str) -> dict | None:
+            return self.db.claim_recoverable(executor, claimed_at, _now_ms(), RECOVERABLE_LEASE_MS)
+
+        return self._next_job(executor_id, wait, host, claim)
+
+    def acknowledge_recoverable_job(self, request_id: str, payload: dict, host: str) -> dict:
+        request_id = _recoverable_id(request_id, "bad_request_id")
+        executor_id = _clean_id(payload.get("executor_id"), "bad_executor_id")
+        device_id = _required_device_id(payload.get("device_id"))
+        claim_token = _recoverable_id(payload.get("claim_token"), "bad_claim_token")
+        blob = _b64_field(payload, "result_blob")
+        klass = self.db.acknowledge_recoverable(device_id, request_id, executor_id, claim_token, blob, utc_now())
+        if klass is not None:
+            audit.record(
+                self.db, klass=klass, state="stored", device_id=device_id,
+                request_or_job_id=request_id, host=host,
+            )
+        return {"ok": True, "request_id": request_id, "device_id": device_id}
+
+    def fetch_recoverable_result(self, request_id: str, device_id: str | None) -> dict:
+        request_id = _recoverable_id(request_id, "bad_request_id")
+        device_id = _required_device_id(device_id)
+        row = self.db.recoverable_result(device_id, request_id)
+        result = {"device_id": device_id, "request_id": request_id, "delivery": "pending"}
+        if row["cancelled"]:
+            result["delivery"] = "cancelled"
+        elif row["result_blob"] is not None:
+            result.update(
+                delivery="available", completed_at=row["completed_at"],
+                result_blob=base64.b64encode(row["result_blob"]).decode("ascii"),
+            )
+        return result
 
     # Heartbeats.
 
@@ -416,6 +497,10 @@ ROUTES = (
     ("POST", re.compile(r"^/v1/read-requests$"), "read_requests_post"),
     ("POST", re.compile(r"^/v1/jobs$"), "jobs_post"),
     ("GET", re.compile(r"^/v1/jobs/next$"), "jobs_next"),
+    ("POST", re.compile(r"^/v1/recoverable-jobs$"), "recoverable_post"),
+    ("POST", re.compile(r"^/v1/recoverable-jobs/claim$"), "recoverable_claim"),
+    ("POST", re.compile(r"^/v1/recoverable-jobs/([^/]+)/ack$"), "recoverable_ack"),
+    ("GET", re.compile(r"^/v1/recoverable-jobs/([^/]+)/result$"), "recoverable_result"),
     ("POST", re.compile(r"^/v1/heartbeats$"), "heartbeats_post"),
     ("POST", re.compile(r"^/v1/trust-chains$"), "trust_chains_post"),
     ("GET", re.compile(r"^/v1/trust-chains/latest$"), "trust_chains_latest"),
@@ -447,6 +532,13 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             self._route(method)
         except ApiError as err:
             self._send_api_error(err)
+        except DeliveryError as err:
+            code = str(err)
+            status = {
+                "unknown_device": 404, "unknown_request": 404, "device_revoked": 403,
+                "device_queue_full": 429, "queue_full": 503,
+            }.get(code, 409)
+            self._send_api_error(ApiError(status, code))
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
         except Exception:
@@ -515,6 +607,19 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 executor_id = _q1(query, "executor_id")
             wait = _parse_wait(query)
             self._send_json(200, app.next_job(executor_id, wait, host))
+        elif name == "recoverable_post":
+            self._send_json(200, app.add_recoverable_job(_json_object(self._read_body()), host))
+        elif name == "recoverable_claim":
+            wait = _parse_wait(query)
+            self._send_json(200, app.claim_recoverable_job(_json_object(self._read_body()), wait, host))
+        elif name == "recoverable_ack":
+            payload = _json_object(self._read_body())
+            self._send_json(200, app.acknowledge_recoverable_job(match.group(1), payload, host))
+        elif name == "recoverable_result":
+            self._send_json(
+                200, app.fetch_recoverable_result(match.group(1), _q1(query, "device-id")),
+                {"Cache-Control": "no-store"},
+            )
         elif name == "heartbeats_post":
             payload = _json_object(self._read_body())
             self._send_json(200, app.add_heartbeat(payload))
@@ -576,6 +681,8 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
 
     def _send_api_error(self, err: ApiError) -> None:
         headers: dict[str, str] = {}
+        if self.path.startswith("/v1/recoverable-jobs"):
+            headers["Cache-Control"] = "no-store"
         if err.allow:
             headers["Allow"] = ", ".join(err.allow)
         try:
