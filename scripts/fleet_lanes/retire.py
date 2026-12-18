@@ -78,9 +78,12 @@ import argparse
 import concurrent.futures
 import contextlib
 import datetime as _dt
+import hashlib
 import json
 import os
 import re
+import secrets
+import stat
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -135,6 +138,9 @@ _GH_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _REVIEW = re.compile(r"^review-pr-([0-9]{1,9})(?:-([a-z0-9]+(?:-[a-z0-9]+)*))?$")
 _BRANCH_KEY = re.compile(r"^branch\.(.+)\.(merge|remote)$")
 _ORIGIN_BLOB = re.compile(r"^refs/remotes/origin/([^:]+):(.+)$")
+_MERGED_AT = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})"
+)
 _PULL_HEAD = re.compile(r"^refs/pull/[1-9][0-9]{0,8}/head$")
 _REVPARSE_SOLO = frozenset(
     {"--absolute-git-dir", "--git-common-dir", "--show-toplevel"}
@@ -189,6 +195,8 @@ def _git_key(
             and rev.startswith("refs/remotes/origin/")
             and K.valid_ref_name(rev)
         ):
+            return "git"
+        if a[3].endswith("^{commit}") and rev.startswith("refs/heads/") and K.valid_ref_name(rev):
             return "git"
         m = _ORIGIN_BLOB.match(a[3])
         return (
@@ -383,7 +391,11 @@ class Runner:
         self._exec = exec_fn or K.default_exec
 
     def __call__(
-        self, argv: Sequence[str], cwd: str | os.PathLike[str] | None = None
+        self,
+        argv: Sequence[str],
+        cwd: str | os.PathLike[str] | None = None,
+        *,
+        local_git: bool = False,
     ) -> D.CmdResult:
         cap = check_allowed(argv, write_root=self._write_root, fold=self._fold)
         full = list(argv)
@@ -395,9 +407,15 @@ class Runner:
                 "core.fsmonitor=false",
                 *full[1:],
             ]
-        return self._exec(
-            full, os.fspath(cwd) if cwd is not None else None, self._env, cap
-        )
+        env = self._env
+        if local_git:
+            env = {
+                **env,
+                "GIT_ALLOW_PROTOCOL": "",
+                "GIT_NO_LAZY_FETCH": "1",
+                "GIT_NO_REPLACE_OBJECTS": "1",
+            }
+        return self._exec(full, os.fspath(cwd) if cwd is not None else None, env, cap)
 
 
 # --------------------------------------------------------------------------- facts and the decision
@@ -601,6 +619,9 @@ class _Lane:
     seat: str | None
     review_pr: int | None
     facts: Facts | None = None
+    receipt_repo: str | None = None
+    receipt_rows: list[dict] | None = None
+    receipt_head_checked: bool = False
 
 
 def _say(stream, message: str) -> None:
@@ -1245,12 +1266,16 @@ def _relay_row(row: object) -> dict | None:
         "state": "OPEN" if state == "open" else ("MERGED" if merged_at else "CLOSED"),
         "headRefName": head_ref,
         "headRefOid": head_sha,
+        "baseRefName": row.get("base_ref"),
+        "baseRefOid": row.get("base_sha"),
         "mergedAt": merged_at,
         "closedAt": None,
     }
 
 
-def _relay_page(run: Runner, repo: str, tree: Path, query: dict) -> tuple[list[dict], bool] | None:
+def _relay_page(
+    run: Runner, repo: str, tree: Path, query: dict
+) -> tuple[list[dict], bool | None] | None:
     """One page of relay PR rows (mapped), or None when the call or its answer failed."""
     res = run(
         [
@@ -1278,10 +1303,11 @@ def _relay_page(run: Runner, repo: str, tree: Path, query: dict) -> tuple[list[d
         if mapped is None:
             return None
         rows.append(mapped)
-    return rows, structured.get("has_more") is True
+    more = structured.get("has_more")
+    return rows, more if type(more) is bool else None
 
 
-def _bulk_prs(run: Runner, repo: str, tree: Path) -> tuple[list[dict] | None, bool]:
+def _bulk_prs(run: Runner, repo: str, tree: Path) -> tuple[list[dict] | None, bool, bool]:
     """Every PR the relay page verb returns (state all), paged to the old bulk bound."""
     pulls: list[dict] = []
     for page in range(1, RELAY_MAX_PAGES + 1):
@@ -1289,23 +1315,20 @@ def _bulk_prs(run: Runner, repo: str, tree: Path) -> tuple[list[dict] | None, bo
             run, repo, tree, {"repo": repo, "state": "all", "per_page": RELAY_PAGE, "page": page}
         )
         if got is None:
-            return None, False
+            return None, False, False
         rows, has_more = got
         pulls.extend(rows)
         if not has_more:
-            return pulls, False
-    return pulls, True
+            return pulls, False, has_more is False
+    return pulls, True, False
 
 
-def _head_prs(run: Runner, repo: str, tree: Path, name: str) -> list[dict] | None:
+def _head_prs(run: Runner, repo: str, tree: Path, name: str) -> tuple[list[dict], bool | None] | None:
     if not K.valid_ref_name(name):
         return None
-    got = _relay_page(
+    return _relay_page(
         run, repo, tree, {"repo": repo, "state": "all", "head": name, "per_page": RELAY_HEAD_PAGE}
     )
-    if got is None:
-        return None
-    return got[0]
 
 
 def _default_branch(run: Runner, tree: Path) -> str:
@@ -1387,7 +1410,7 @@ def _remote_heads(run: Runner, tree: Path, repo: str | None = None) -> dict[str,
     return heads
 
 
-def _owner_repo(run: Runner, app: L.App, tree: Path) -> str | None:
+def _owner_repo(run: Runner, app: L.App, tree: Path) -> tuple[str | None, bool]:
     res = run(["git", "config", "--get", "remote.origin.url"], cwd=tree)
     found = D.parse_owner_repo(res.out.strip()) if res.ok else None
     known = app.owner_repo or None
@@ -1396,8 +1419,8 @@ def _owner_repo(run: Runner, app: L.App, tree: Path) -> str | None:
     # names the registry's repo, use the registry's spelling;  a remote naming another repo
     # (a fork) keeps its own.
     if found and known and found.casefold() == known.casefold():
-        return known
-    return found or known
+        return known, True
+    return found or known, False
 
 
 def _lane_apps(ctx: K.Ctx, repo_filter: str | None) -> list[L.App]:
@@ -1481,7 +1504,7 @@ def _gather(
         if not lanes:
             continue
         default = _default_branch(run, tree)
-        repo = _owner_repo(run, app, tree)
+        repo, origin_matches = _owner_repo(run, app, tree)
         heads = _remote_heads(run, tree, repo)
         if heads is None:
             errors.append(
@@ -1489,7 +1512,7 @@ def _gather(
                 "for a push or a deleted upstream, so only a lane whose HEAD a merged or closed PR "
                 "holds can be removed"
             )
-        prs, truncated = _bulk_prs(run, repo, tree) if repo else (None, False)
+        prs, truncated, complete = _bulk_prs(run, repo, tree) if repo else (None, False, False)
         if prs is None:
             errors.append(
                 f"{app.lane_dir}: relay PR list failed for {repo or 'an unknown GitHub repo'}"
@@ -1503,6 +1526,8 @@ def _gather(
             repo: str | None = repo,
             tree: Path = tree,
             truncated: bool = truncated,
+            complete: bool = complete,
+            origin_matches: bool = origin_matches,
         ) -> _Lane:
             ln.facts = _inspect(
                 ctx,
@@ -1514,9 +1539,23 @@ def _gather(
                 remote_heads=heads,
             )
             if ln.kind in ("lane", "review") and not ln.facts.prunable:
+                if ln.kind == "lane" and origin_matches and default == "main":
+                    ln.receipt_repo = repo
+                    if complete:
+                        ln.receipt_rows = prs
 
                 def fallback(name: str) -> list[dict] | None:
-                    return _head_prs(run, repo, tree, name) if repo else None
+                    page = _head_prs(run, repo, tree, name) if repo else None
+                    if name == ln.rec.branch and ln.receipt_repo:
+                        ln.receipt_head_checked = True
+                        if (
+                            ln.facts.upstream in (None, name)
+                            and page is not None
+                            and page[1] is False
+                            and all(row["headRefName"] == name for row in page[0])
+                        ):
+                            ln.receipt_rows = page[0]
+                    return page[0] if page is not None else None
 
                 ln.facts.pr = _pr_view(run, ln, prs, fallback, truncated, default)
             return ln
@@ -1554,6 +1593,135 @@ def _gather(
     return _Plan(rows, lanes_out, errors, others, notes), run
 
 
+def _merge_receipt(
+    run: Runner, lane: _Lane, branch: str, head: str, pulls: list[dict]
+) -> dict | None:
+    """Bind the kept branch to one merged PR from the existing authorized lookup."""
+    numbers = {row["number"] for row in pulls}
+    names = {branch, lane.facts.upstream}
+    if len(numbers) != len(pulls) or any(
+        row["state"] == "OPEN" and (row["headRefName"] in names or row["headRefOid"] == head)
+        for row in pulls
+    ):
+        return None
+    candidates = [
+        row
+        for row in pulls
+        if row["state"] == "MERGED" and row["headRefName"] == branch and row["baseRefName"] == "main"
+    ]
+    exact = [row for row in candidates if row["headRefOid"] == head]
+    if exact:
+        candidates = exact
+    else:
+        # A GitHub API publication may have a different commit ID. Compare only
+        # existing local objects, without adding a fetch or accepting a path match.
+        if not candidates or len(candidates) > PR_CONTENT_PRS:
+            return None
+
+        def tree(sha: str) -> str:
+            result = run(
+                ["git", "rev-parse", "--verify", "-q", f"{sha}^{{tree}}"], cwd=lane.tree, local_git=True
+            )
+            oid = result.out.strip()
+            return oid if result.ok and _SHA.fullmatch(oid) else ""
+
+        local_tree = tree(head)
+        if not local_tree:
+            return None
+        candidates = [row for row in candidates if tree(row["headRefOid"]) == local_tree]
+    if len(candidates) != 1:
+        return None
+    pick = candidates[0]
+    if any(row["state"] == "OPEN" and row["headRefOid"] == pick["headRefOid"] for row in pulls):
+        return None
+    base = pick["baseRefOid"]
+    merged = pick["mergedAt"]
+    if not isinstance(base, str) or not _SHA.fullmatch(base) or not int(base, 16):
+        return None
+    if not isinstance(merged, str) or not _MERGED_AT.fullmatch(merged):
+        return None
+    try:
+        _dt.datetime.fromisoformat(merged[:-1] + "+00:00" if merged.endswith("Z") else merged)
+    except ValueError:
+        return None
+    return {
+        "repo": lane.app.integration_dir_name,
+        "branch": branch,
+        "local_head": head,
+        "pr": pick["number"],
+        "head_sha": pick["headRefOid"],
+        "base_sha": base,
+        "base_ref": "main",
+        "merged_at": merged,
+    }
+
+
+def _record_merge_receipt(ctx: K.Ctx, run: Runner, lane: _Lane) -> bool:
+    """Best-effort handoff for a branch retained by Git after removing its worktree."""
+    branch, head = lane.rec.branch, lane.rec.head
+    if (
+        not lane.receipt_repo
+        or not lane.facts
+        or lane.facts.pr.open_number is not None
+        or not branch
+        or not K.valid_ref_name(branch)
+        or not head
+        or not _SHA.fullmatch(head)
+    ):
+        return False
+    if lane.receipt_rows is None and (
+        lane.receipt_head_checked or lane.facts.upstream not in (None, branch)
+    ):
+        return False
+    try:
+        with contextlib.ExitStack() as opened:
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            directory = os.open(ctx.roots.home, flags)
+            opened.callback(os.close, directory)
+            for name in (".local", "state", "hoghunter", "commit-audit", "merges"):
+                directory = os.open(name, flags, dir_fd=directory)
+                opened.callback(os.close, directory)
+            info = os.fstat(directory)
+            if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+                return False
+            pulls = lane.receipt_rows
+            if pulls is None:
+                page = _head_prs(run, lane.receipt_repo, lane.tree, branch)
+                if page is None or page[1] is not False or any(
+                    row["headRefName"] != branch for row in page[0]
+                ):
+                    return False
+                pulls = page[0]
+            receipt = _merge_receipt(run, lane, branch, head, pulls)
+            if receipt is None:
+                return False
+            current = run(
+                ["git", "rev-parse", "--verify", "-q", f"refs/heads/{branch}^{{commit}}"],
+                cwd=lane.tree,
+                local_git=True,
+            )
+            if not current.ok or current.out.strip() != head:
+                return False
+            key = hashlib.sha256(f"{receipt['repo']}\0{branch}\0{head}".encode()).hexdigest()
+            temp = f".merge-{secrets.token_hex(16)}"
+            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    os.fchmod(handle.fileno(), 0o600)
+                    json.dump(receipt, handle, sort_keys=True)
+                    handle.write("\n")
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.replace(temp, key + ".json", src_dir_fd=directory, dst_dir_fd=directory)
+                os.fsync(directory)
+            finally:
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(temp, dir_fd=directory)
+            return True
+    except (OSError, ValueError):
+        return False
+
+
 def _apply(ctx: K.Ctx, run: Runner, plan: _Plan, seats: set | None) -> None:
     by_tree: dict[str, list[tuple[Row, _Lane]]] = {}
     for row, ln in zip(plan.rows, plan.lanes):
@@ -1563,6 +1731,7 @@ def _apply(ctx: K.Ctx, run: Runner, plan: _Plan, seats: set | None) -> None:
     dangling = [lk for lk in links if lk.status == "dangling"]
     for tree_s, items in by_tree.items():
         tree, app = Path(tree_s), items[0][1].app
+        kept_branches = []
         with K._repo_lock(ctx, run, tree):
             for row, ln in items:
                 st = run(
@@ -1630,7 +1799,11 @@ def _apply(ctx: K.Ctx, run: Runner, plan: _Plan, seats: set | None) -> None:
                         row.note = (
                             "branch kept: git branch -d refused (" + K._why(bd) + ")"
                         )
+                        kept_branches.append((row, ln))
             _maybe_prune(ctx, run, app, tree, seats, dangling, plan)
+        for row, ln in kept_branches:
+            if _record_merge_receipt(ctx, run, ln):
+                row.note += ".  Recorded merged PR receipt for Hog Hunter"
 
 
 def _maybe_prune(

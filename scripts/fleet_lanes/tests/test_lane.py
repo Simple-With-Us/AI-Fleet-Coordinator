@@ -1553,6 +1553,27 @@ class RoleLaneNewTests(WorldCase):
 
 
 class LaneNewTests(WorldCase):
+    def test_related_work_warning_keeps_new_lane_output_and_deduplicates_names(self) -> None:
+        w = self.w
+        w.git(["branch", "codex/dd-123-previous", "origin/main"], cwd=w.tree)
+        w.git(["branch", "codex/dd-1234-unrelated", "origin/main"], cwd=w.tree)
+        w.git(["update-ref", "refs/remotes/origin/codex/dd-123-previous", "origin/main"], cwd=w.tree)
+        w.git(["update-ref", "refs/remotes/origin/other/DD-123-retry", "origin/main"], cwd=w.tree)
+        res = w.lane("new", "DealDex", "dd-123-follow-up", "--json")
+        self.assertEqual(res.rc, 0, res.err)
+        self.assertEqual(res.err.count("codex/dd-123-previous"), 1)
+        self.assertIn("other/DD-123-retry", res.err)
+        self.assertNotIn("dd-1234", res.err)
+        self.assertNotIn("previous", res.out)
+        self.assertIsInstance(json.loads(res.out), dict)
+
+    def test_related_work_lookup_uses_explicit_board_on_an_unlabelled_slug(self) -> None:
+        w = self.w
+        w.git(["branch", "codex/dd-234-previous", "origin/main"], cwd=w.tree)
+        res = w.lane("new", "DealDex", "fix-thing", "--board", "DD-234")
+        self.assertEqual((res.rc, res.out), (0, f"{w.lane_path()}\n"), res.err)
+        self.assertIn("codex/dd-234-previous", res.err)
+
     def test_a_setgid_shared_volume_checkout_is_stripped_of_group_write(self) -> None:
         #  The fleet volume's lanes root is a setgid, group-writable folder, and a
         #  group-write umask makes git's new worktree inherit group-write bits — which

@@ -304,6 +304,8 @@ def _git_allowed(
         )
         return "git" if ok else None
     if sub == "for-each-ref":
+        if rest == ["--format=%(refname)", "refs/heads", "refs/remotes/origin"]:
+            return "git"
         ok = (
             len(rest) >= 2
             and rest[0] == "--format=%(refname)"
@@ -1189,6 +1191,34 @@ def _head_sha(run: Runner, cwd: Path, rev: str) -> str | None:
 # --------------------------------------------------------------------------- lane new
 
 
+def _related_branches(ctx: Ctx, run: Runner, tree: Path, branch: str, board: str | None) -> None:
+    """Warn before repeating work across seats, even when the previous checkout is gone."""
+    issue = re.compile(r"(?<![a-z0-9])[a-z][a-z0-9]{0,11}-[1-9]\d*(?![a-z0-9])", re.I)
+    tasks = set(issue.findall((board or "").upper() + " " + branch.upper()))
+    if not tasks:
+        return
+    result = run(
+        ["git", "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin"],
+        cwd=tree,
+    )
+    if not result.ok:
+        ctx.say("Related branch lookup unavailable.  Check existing PRs before repeating work.")
+        return
+    matches = set()
+    for ref in result.out.splitlines():
+        if not _under_origin_refs(ref):
+            continue
+        name = ref.removeprefix("refs/heads/").removeprefix("refs/remotes/origin/")
+        if name != branch and tasks.intersection(issue.findall(name.upper())):
+            matches.add(D.redact_text(name))
+    if matches:
+        ctx.say(
+            f"Found {len(matches)} related local or cached origin branch names for "
+            f"{', '.join(sorted(tasks))}.  Check existing work and PRs before reimplementing.  "
+            + ", ".join(sorted(matches)[:5])
+        )
+
+
 def _new_lane(ctx: Ctx, args: argparse.Namespace, app: L.App, seat: L.Seat) -> int:
     slug = args.slug
     branch = branch_for(seat, slug)
@@ -1266,6 +1296,7 @@ def _new_lane(ctx: Ctx, args: argparse.Namespace, app: L.App, seat: L.Seat) -> i
             "check that branch out in a new lane."
         )
 
+    _related_branches(ctx, run, tree, branch, board)
     created = _iso(ctx.clock())
     manifest: dict[str, object] = {
         "schema": SCHEMA,
