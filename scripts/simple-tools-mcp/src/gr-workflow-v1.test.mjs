@@ -1331,6 +1331,11 @@ test('v2: opt-in larger-text class',()=>{
   const raw='x'.repeat(83854);
   assert.ok(validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:83854,text:raw}},{repo,sha:S40,allow_large_text:true}));
   assert.ok(!validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:83854,text:raw}},{repo,sha:S40}));
+  const serverFile='x'.repeat(1125120);
+  assert.ok(validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:1125120,text:serverFile}},{repo,sha:S40,allow_large_text:true}));
+  assert.ok(!validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:1125120,text:serverFile}},{repo,sha:S40}));
+  const over='x'.repeat(2097153);
+  assert.ok(!validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:2097153,text:over}},{repo,sha:S40,allow_large_text:true}));
 });
 test('v2: custody verbs dispatch end-to-end with args forwarded',async()=>{
   let seen=null;
