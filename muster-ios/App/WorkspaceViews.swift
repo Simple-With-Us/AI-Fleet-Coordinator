@@ -59,6 +59,7 @@ struct ReadingLink: View {
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
         }
+        .accessibilityIdentifier(row.id == "unit-status" ? "reading.serverStatus.unit-status" : "reading.\(key.panel.id)")
     }
 }
 
@@ -154,6 +155,7 @@ struct OverviewScreen: View {
                     RouteLink(route: .settings) { Label("Settings", systemImage: "gearshape") }
                 }
             }
+            .accessibilityIdentifier("overview.list")
         }
         .navigationTitle("Overview")
     }
@@ -244,6 +246,7 @@ private struct PanelLink: View {
             } icon: { Image(systemName: panel.systemImage).foregroundStyle(.tint) }
             .frame(minHeight: 44)
         }
+        .accessibilityIdentifier("panel.\(panel.id)")
     }
 }
 
@@ -263,6 +266,7 @@ struct FleetScreen: View {
                 }
                 RouteLink(route: .settings) { Label("Settings", systemImage: "gearshape") }
             }
+            .accessibilityIdentifier("fleet.list")
         }
         .navigationTitle("Fleet")
     }

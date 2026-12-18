@@ -4,7 +4,7 @@ Muster shares the Mac’s 18 destination identifiers and titles.  The workflow 
 
 ## Try the Companion
 
-Debug starts on a clearly labeled sample host.  Release starts disconnected.  Neither configuration contacts or changes a live machine.  The unsigned simulator targets use CI identifiers.  They do not provision devices, enable a push service or distribute the app.
+Debug starts on a clearly labeled sample host.  Release starts disconnected.  Neither configuration contacts or changes a live machine.  The default simulator targets use CI identifiers.  They do not provision devices, enable a push service or distribute the app.
 
 - **Overview** opens the exact affected record.  Mark an observation reviewed without clearing the condition.  Pin any panel to return to it quickly.  An independent new reading or a changed status brings the alert back.
 - **Fleet** groups the panels by Mac, server and fleet.  Follow a process to its owner or a drift entry to its rule.  Check CPU weight, enter a value from 1 to 10,000 and inspect the old value, proposed value and affected jobs before approving.
@@ -40,3 +40,11 @@ xcodebuild -project MusterIOS.xcodeproj -scheme MusterIOS \
   -destination 'generic/platform=iOS Simulator' \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
 ```
+
+## Native Journey Tests
+
+Run `bash Tests/run-simulator-journeys.sh` on a Mac with XcodeGen and available iPhone and iPad simulators running iOS 18 or later.  The script creates an isolated project and runs the same XCUITest cases on both devices.  The tests open the timer’s exact plan, check the user scope and stop before authentication.  They compare seats, switch between Differences and All Checks and verify selection after a tab change.  Each result bundle retains screenshots of the sample screens.  The fresh test receipt store is available only in Debug on the simulator.  The script fails if either device family is unavailable.
+
+## Device Build
+
+`xcodegen generate --spec project-device.yml` generates `MusterIOSDevice.xcodeproj` with the registered app and widget identifiers and their shared App Group.  The simulator project stays separate.  The device spec supplies no team, signing credentials or provisioning profile.  Inspect the settings before a provisioned build with `xcodebuild -project MusterIOSDevice.xcodeproj -scheme MusterIOS -configuration Release -destination 'generic/platform=iOS' -showBuildSettings`.  Verify the app and widget signatures, access to the shared container and isolation between Debug and Release on hardware.  A device build still starts disconnected in Release.

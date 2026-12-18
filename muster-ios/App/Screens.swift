@@ -78,7 +78,10 @@ struct RootTabs: View {
                         NavigationStack(path: path(space)) {
                             root(space).navigationDestination(for: PhoneRoute.self) { destination($0) }
                         }
-                        .tabItem { Label(space.rawValue, systemImage: space.symbol) }
+                        .tabItem {
+                            Label(space.rawValue, systemImage: space.symbol)
+                                .accessibilityIdentifier("space.\(space.rawValue.lowercased())")
+                        }
                         .badge(space == .activity ? followUps : 0)
                         .tag(space)
                     }
@@ -152,6 +155,7 @@ struct RootTabs: View {
             List(selection: Binding<Space?>(get: { selected }, set: { if let value = $0 { selected = value } })) {
                 ForEach(Space.allCases) { space in
                     Label(space.rawValue, systemImage: space.symbol)
+                        .accessibilityIdentifier("space.\(space.rawValue.lowercased())")
                         .badge(space == .activity ? followUps : 0).tag(space)
                 }
             }

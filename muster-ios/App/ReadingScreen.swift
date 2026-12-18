@@ -57,6 +57,7 @@ struct PanelScreen: View {
                 RouteLink(route: .checks(seat: nil, rule: nil, compare: true, drift: false)) {
                     Label("Compare Seats", systemImage: "rectangle.split.2x1")
                 }
+                .accessibilityIdentifier("seats.compare")
             }
         }
     }
@@ -94,6 +95,7 @@ struct ReadingScreen: View {
                     }
                     links(row, at: tick.date)
                 }
+                .accessibilityIdentifier("reading.list")
             } else {
                 ContentUnavailableView("Reading No Longer Available", systemImage: "rectangle.slash",
                     description: Text("Return to the list to see the latest report."))
@@ -111,6 +113,7 @@ struct ReadingScreen: View {
             StatusLabel(state: row.state)
             if let recovery = row.recovery {
                 Label(recovery.explanation, systemImage: "info.circle")
+                    .accessibilityIdentifier("report.recovery")
             }
             Text(row.detail)
             Text(row.source).font(.subheadline).foregroundStyle(.secondary)

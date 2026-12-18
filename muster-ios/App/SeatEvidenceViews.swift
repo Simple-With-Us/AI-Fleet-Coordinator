@@ -69,6 +69,7 @@ struct SeatEvidenceScreen: View {
                     }
                 }
             }
+            .accessibilityIdentifier("comparison.list")
         }
         .navigationTitle("Compliance Grid")
         .navigationBarTitleDisplayMode(.inline)
@@ -121,6 +122,7 @@ struct SeatEvidenceScreen: View {
                           systemImage: session.differencesOnly ? "list.bullet" : "arrow.left.arrow.right")
                 }
                 .accessibilityValue(session.differencesOnly ? "Showing Differences" : "Showing All Checks")
+                .accessibilityIdentifier("comparison.toggle")
             } else {
                 Picker("Checks", selection: Binding(get: { session.filter }, set: { session.filter = $0 })) {
                     ForEach(SeatEvidenceFilter.allCases) { filter in Text(filter.title).tag(filter) }
@@ -139,12 +141,14 @@ struct SeatEvidenceScreen: View {
                             }
                         )
                     )
+                    .accessibilityIdentifier(showsSample ? "comparison.seat.\(seat.id)" : "comparison.seat")
                 }
             } label: {
                 Label(session.selectedSeats.isEmpty ? "All Seats" : "\(session.selectedSeats.count) Selected Seats",
                       systemImage: "person.2")
             }
             .accessibilityLabel("Filter Seats")
+            .accessibilityIdentifier("comparison.seats")
             .accessibilityValue(session.selectedSeats.isEmpty ? "All Seats" : "\(session.selectedSeats.count) Selected")
         } footer: {
             if session.mode == .compare {
@@ -188,7 +192,7 @@ struct SeatEvidenceScreen: View {
                 comparisonMatrix(seats: selection.seats, rules: rules, now: now)
             } else {
                 ForEach(rules) { rule in
-                    Section("\(rule.kind.title) · \(rule.title)") {
+                    Section {
                         if session.mode == .compare {
                             ForEach(selection.seats) { seat in
                                 if let match = rule.matches.first(where: { $0.seat.id == seat.id }) {
@@ -203,10 +207,17 @@ struct SeatEvidenceScreen: View {
                                 checkButton(match, leading: "\(match.seat.name) · \(match.seat.host)", now: now)
                             }
                         }
+                    } header: {
+                        Text("\(rule.kind.title) · \(rule.title)")
+                            .accessibilityIdentifier(ruleIdentifier(rule))
                     }
                 }
             }
         }
+    }
+
+    private func ruleIdentifier(_ rule: SeatEvidenceComparisonRule) -> String {
+        showsSample ? "comparison.rule.\(rule.id.ruleID)" : "comparison.rule"
     }
 
     private func seatMatrix(
@@ -265,6 +276,7 @@ struct SeatEvidenceScreen: View {
                         GridRow {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(rule.title).font(.headline)
+                                    .accessibilityIdentifier(ruleIdentifier(rule))
                                 Text(rule.kind.title).foregroundStyle(.secondary)
                             }
                             .frame(width: 144, alignment: .leading)
@@ -489,7 +501,7 @@ private enum SampleSeatEvidence {
         _ id: String, _ name: String, _ host: String, states: [SeatEvidenceState]
     ) -> SeatEvidenceSeat {
         let now = Date.now
-        let checks = zip(SeatEvidenceKind.allCases, states).map { kind, state in
+        var checks = zip(SeatEvidenceKind.allCases, states).map { kind, state in
             let past = kind == .skills && state == .passed
             return SeatEvidenceCheck(
                 ruleID: "sample-\(kind.rawValue)", title: "\(kind.title) Setup",
@@ -501,6 +513,12 @@ private enum SampleSeatEvidence {
                 explanation: state == .covered ? "A policy exception covers this seat." : nil
             )
         }
+        checks.append(SeatEvidenceCheck(
+            ruleID: "sample-shared-instructions", title: "Shared Instructions",
+            kind: .instructions, state: .passed, source: "Sample \(host) Engine",
+            observedAt: now.addingTimeInterval(-120), validThrough: now.addingTimeInterval(600),
+            required: .l2, achieved: .l2
+        ))
         return SeatEvidenceSeat(id: id, name: name, host: host, checks: checks)
     }
 }

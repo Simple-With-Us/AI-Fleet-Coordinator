@@ -44,6 +44,11 @@ class RecoverableJobTests(HubTestCase):
         payload.update(overrides)
         return self.harness.json_request("POST", f"{self.ROOT}/{self.REQUEST}/ack", payload)
 
+    def refuse(self, token: str, **overrides):
+        payload = {"device_id": self.device, "executor_id": self.EXECUTOR, "claim_token": token}
+        payload.update(overrides)
+        return self.harness.json_request("POST", f"{self.ROOT}/{self.REQUEST}/refuse", payload)
+
     def fetch(self, device=None):
         return self.harness.json_request(
             "GET", f"{self.ROOT}/{self.REQUEST}/result?device-id={device or self.device}",
@@ -161,6 +166,37 @@ class RecoverableJobTests(HubTestCase):
             self.assertEqual(self.acknowledge(later["claim_token"])[0], 200)
         self.assertEqual(self.fetch()[2]["result_blob"], b64(self.RESULT_BLOB))
         self.assertIsNone(self.claim())
+
+    @patch("muster_hub.db.MAX_PENDING_JOBS_PER_DEVICE", 1)
+    def test_unreadable_request_releases_capacity_without_faking_an_outcome(self) -> None:
+        self.assertEqual(self.enqueue()[0], 200)
+        old = self.claim()
+        with patch("muster_hub.app._now_ms", return_value=old["lease_expires_at_ms"]):
+            token = self.claim()["claim_token"]
+        self.assertEqual(self.refuse(old["claim_token"])[2], {"error": "claim_conflict"})
+        self.assertEqual(self.refuse(token, executor_id="other")[0], 404)
+        self.assertEqual(self.refuse(token, result_blob=b64(self.RESULT_BLOB))[0], 400)
+        self.assertEqual(self.enqueue(request_id="2" * 32)[0], 429)
+        self.assertEqual(self.refuse(token)[0], 200)
+        self.assertEqual(self.refuse(token)[0], 200)
+        self.assertEqual(self.acknowledge(token)[2], {"error": "claim_conflict"})
+        self.assertEqual(self.enqueue()[0], 200)
+        self.assertEqual(self.enqueue(blob=b64(b"changed"))[0], 409)
+        self.assertEqual(self.fetch()[2], {
+            "device_id": self.device, "request_id": self.REQUEST, "delivery": "cancelled",
+        })
+        with patch("muster_hub.app._now_ms", return_value=10**14):
+            self.assertIsNone(self.claim())
+        self.assertEqual(self.enqueue(request_id="2" * 32)[0], 200)
+
+    def test_refusal_cannot_overwrite_a_result_or_act_after_revocation(self) -> None:
+        self.assertEqual(self.enqueue()[0], 200)
+        token = self.claim()["claim_token"]
+        self.assertEqual(self.acknowledge(token)[0], 200)
+        self.assertEqual(self.refuse(token)[2], {"error": "result_conflict"})
+        self.assertEqual(self.fetch()[2]["result_blob"], b64(self.RESULT_BLOB))
+        self.harness.revoke_device(self.device)
+        self.assertEqual(self.refuse(token)[0], 403)
 
     def test_revocation_cancels_queued_and_leased_requests(self) -> None:
         self.assertEqual(self.enqueue()[0], 200)

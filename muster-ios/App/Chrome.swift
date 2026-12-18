@@ -68,6 +68,7 @@ struct OfferButton: View {
             .frame(minHeight: 44, alignment: .leading)
         }
         .buttonStyle(.bordered)
+        .accessibilityIdentifier("offer." + offer.id.replacingOccurrences(of: "/", with: "."))
         .disabled(!offer.canRun)
     }
 

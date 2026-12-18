@@ -443,6 +443,31 @@ class Database:
             )
             return row["class"]
 
+    def refuse_recoverable(
+        self, device_id: str, request_id: str, executor_id: str, claim_token: str,
+    ) -> str | None:
+        """Stop redelivery of an unreadable envelope without recording an execution result."""
+        with self._transaction():
+            self._require_active_device(device_id)
+            row = self._conn.execute(
+                "SELECT class, claim_token, result_blob, cancelled FROM recoverable_jobs "
+                "WHERE device_id = ? AND request_id = ? AND executor_id = ?",
+                (device_id, request_id, executor_id),
+            ).fetchone()
+            if row is None:
+                raise DeliveryError("unknown_request")
+            if not claim_token or row["claim_token"] != claim_token:
+                raise DeliveryError("claim_conflict")
+            if row["result_blob"] is not None:
+                raise DeliveryError("result_conflict")
+            if row["cancelled"]:
+                return None
+            self._conn.execute(
+                "UPDATE recoverable_jobs SET cancelled = 1 WHERE device_id = ? AND request_id = ?",
+                (device_id, request_id),
+            )
+            return row["class"]
+
     def recoverable_result(self, device_id: str, request_id: str) -> dict:
         with self._lock:
             # One query gives a consistent device and result snapshot during revocation.

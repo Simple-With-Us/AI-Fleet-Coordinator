@@ -1,5 +1,7 @@
 """Receipt persistence, process competition and hard interruption using synthetic bytes."""
 
+import base64
+import json
 import multiprocessing
 import os
 import sqlite3
@@ -234,3 +236,47 @@ class DeliveryLedgerTests(unittest.TestCase):
         result = self.ledger.record_reconciled_result(_BINDING, _REQUEST, _authorize, _RESULT)
         self.assertEqual((result.state, result.sealed_result), (ReceiptState.MISSING, None))
         self.assertEqual(self.ledger.lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.MISSING)
+
+    def test_default_result_maximum_fits_base64_acknowledgment_with_long_escaped_executor(self):
+        ceiling = self.ledger.max_sealed_result_bytes
+        self.assertEqual(ceiling, 3_144_192)
+        sealed = bytes(ceiling)
+        body = json.dumps({
+            "device_id": "d-" + "a" * 24,
+            "executor_id": "\U0001f600" * 128,
+            "claim_token": "b" * 32,
+            "result_blob": base64.b64encode(sealed).decode("ascii"),
+        }).encode("utf-8")
+        self.assertLessEqual(len(body), 4 * 1024 * 1024)
+        self.assertEqual(self.ledger.execute_once(_BINDING, _REQUEST, _authorize, lambda: sealed).state,
+                         ReceiptState.AVAILABLE)
+
+    def test_smaller_wire_limit_refuses_oversized_results_without_second_effect(self):
+        constrained = DeliveryLedger(self.directory, clock=lambda: _NOW, hub_max_body_bytes=4096)
+        self.assertEqual(constrained.max_sealed_result_bytes, 1536)
+        too_large = bytes(constrained.max_sealed_result_bytes + 1)
+        run = Mock(return_value=too_large)
+        self.assertEqual(constrained.execute_once(_BINDING, _REQUEST, _authorize, run).state,
+                         ReceiptState.QUARANTINED)
+        self.assertEqual(constrained.execute_once(_BINDING, _REQUEST, _authorize, run).state,
+                         ReceiptState.QUARANTINED)
+        run.assert_called_once_with()
+        with self.assertRaises(ValueError):
+            constrained.record_reconciled_result(_BINDING, _REQUEST, _authorize, too_large)
+        result = constrained.record_reconciled_result(_BINDING, _REQUEST, _authorize, _RESULT)
+        self.assertEqual(result.sealed_result, _RESULT)
+        with self.assertRaises(ValueError):
+            DeliveryLedger(self.directory, hub_max_body_bytes=1)
+
+    def test_existing_larger_result_remains_immutable_and_recovers_with_compatible_hub_limit(self):
+        larger = DeliveryLedger(self.directory, clock=lambda: _NOW, hub_max_body_bytes=8 * 1024 * 1024)
+        stored = bytes(self.ledger.max_sealed_result_bytes + 1)
+        run = Mock(return_value=stored)
+        self.assertEqual(larger.execute_once(_BINDING, _REQUEST, _authorize, run).state, ReceiptState.AVAILABLE)
+        blocked = self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run)
+        self.assertEqual((blocked.state, blocked.sealed_result), (ReceiptState.RESULT_TOO_LARGE, None))
+        self.assertEqual(self.ledger.lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.RESULT_TOO_LARGE)
+        self.assertEqual(self.ledger.record_reconciled_result(_BINDING, _REQUEST, _authorize, _RESULT).state,
+                         ReceiptState.CONFLICT)
+        self.assertEqual(larger.lookup(_BINDING, _REQUEST, _authorize).sealed_result, stored)
+        run.assert_called_once_with()

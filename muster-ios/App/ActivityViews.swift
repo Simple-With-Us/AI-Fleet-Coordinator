@@ -223,9 +223,16 @@ struct PlanReviewSheet: View {
                             .font(.callout.monospaced())
                             .textSelection(.enabled)
                     }
-                    .accessibilityElement(children: .combine)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Target")
+                    .accessibilityValue(planValue("Unit") ?? plan.offerID)
+                    .accessibilityIdentifier("plan.target.value")
                     if let scope = planValue("Scope") {
                         LabeledContent("Scope", value: scope)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Scope")
+                            .accessibilityValue(scope)
+                            .accessibilityIdentifier("plan.scope.value")
                     }
                     if let weight = plan.cpuWeight {
                         LabeledContent("Current", value: planValue("CPU Weight") ?? "Unknown")

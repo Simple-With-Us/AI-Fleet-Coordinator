@@ -24,6 +24,10 @@ _DB_NAME = "delivery.sqlite3"
 _APPLICATION_ID = 0x4D44524C
 _SCHEMA_VERSION = 1
 _MAX_SEALED_BYTES = 4 * 1024 * 1024
+_DEFAULT_HUB_BODY_BYTES = 4 * 1024 * 1024
+# ACK JSON has fixed fields and an executor ID of at most 128 characters, which
+# can take up to 12 bytes each when escaped. Reserve space before base64 encoding.
+_ACK_JSON_OVERHEAD_BYTES = 2 * 1024
 _NONCE = re.compile(r"[0-9a-f]{32}")
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 
@@ -62,6 +66,7 @@ class ReceiptState(str, Enum):
     EXPIRED = "expired"
     CLOCK_UNSAFE = "clock_unsafe"
     QUARANTINED = "quarantined"
+    RESULT_TOO_LARGE = "result_too_large"
     AVAILABLE = "available"
 
 
@@ -103,11 +108,24 @@ def _valid_sealed_bytes(blob: object) -> bool:
 class DeliveryLedger:
     """One receipt ledger per executor identity, backed by an owner-only directory."""
 
-    def __init__(self, directory: str | os.PathLike, *, clock: Callable[[], float] = time.time):
+    def __init__(
+        self, directory: str | os.PathLike, *, clock: Callable[[], float] = time.time,
+        hub_max_body_bytes: int = _DEFAULT_HUB_BODY_BYTES,
+    ):
         self._directory = Path(directory)
         if not self._directory.is_absolute():
             raise ValueError("receipt directory must be absolute")
+        if type(hub_max_body_bytes) is not int or hub_max_body_bytes < _ACK_JSON_OVERHEAD_BYTES + 4:
+            raise ValueError("Hub body limit cannot carry a sealed result")
         self._clock = clock
+        self._max_sealed_result_bytes = min(
+            _MAX_SEALED_BYTES, 3 * ((hub_max_body_bytes - _ACK_JSON_OVERHEAD_BYTES) // 4),
+        )
+
+    @property
+    def max_sealed_result_bytes(self) -> int:
+        """Maximum opaque result size before base64 and acknowledgment JSON."""
+        return self._max_sealed_result_bytes
 
     def initialize(self) -> None:
         """Provision a new ledger explicitly. Existing storage is never replaced."""
@@ -215,7 +233,7 @@ class DeliveryLedger:
         sealed_result: bytes,
     ) -> Receipt:
         """Store a caller-verified result for a quarantined request, without executing it."""
-        if not _valid_sealed_bytes(sealed_result):
+        if not self._valid_result(sealed_result):
             raise ValueError("invalid sealed result")
         return self._access(binding, sealed_request, authorize, reconciled_result=sealed_result)
 
@@ -280,7 +298,7 @@ class DeliveryLedger:
         except Exception:
             # Callback errors may contain private detail. They never enter receipts or logs.
             sealed = None
-        if not _valid_sealed_bytes(sealed):
+        if not self._valid_result(sealed):
             self._set_state(db, key, "quarantined")
             return Receipt(ReceiptState.QUARANTINED)
         self._set_state(db, key, "result", sealed)
@@ -291,6 +309,9 @@ class DeliveryLedger:
             existing = row["sealed_result"]
             if reconciled_result is not None and reconciled_result != existing:
                 return Receipt(ReceiptState.CONFLICT)
+            if not self._valid_result(existing):
+                # The receipt may predate this limit or come from a larger Hub. Preserve it.
+                return Receipt(ReceiptState.RESULT_TOO_LARGE)
             return Receipt(ReceiptState.AVAILABLE, existing)
         if row["state"] == "expired":
             return Receipt(ReceiptState.EXPIRED)
@@ -300,6 +321,9 @@ class DeliveryLedger:
         if row["state"] == "accepted":
             self._set_state(db, key, "quarantined")
         return Receipt(ReceiptState.QUARANTINED)
+
+    def _valid_result(self, blob: object) -> bool:
+        return type(blob) is bytes and 0 < len(blob) <= self._max_sealed_result_bytes
 
     @staticmethod
     def _set_state(db, key, state, result=None) -> None:

@@ -398,6 +398,21 @@ class HubApp:
             )
         return {"ok": True, "request_id": request_id, "device_id": device_id}
 
+    def refuse_recoverable_job(self, request_id: str, payload: dict, host: str) -> dict:
+        request_id = _recoverable_id(request_id, "bad_request_id")
+        executor_id = _clean_id(payload.get("executor_id"), "bad_executor_id")
+        device_id = _required_device_id(payload.get("device_id"))
+        claim_token = _recoverable_id(payload.get("claim_token"), "bad_claim_token")
+        if set(payload) != {"device_id", "executor_id", "claim_token"}:
+            raise ApiError(400, "bad_refusal")
+        klass = self.db.refuse_recoverable(device_id, request_id, executor_id, claim_token)
+        if klass is not None:
+            audit.record(
+                self.db, klass=klass, state="refused", device_id=device_id,
+                request_or_job_id=request_id, host=host,
+            )
+        return {"ok": True, "request_id": request_id, "device_id": device_id}
+
     def fetch_recoverable_result(self, request_id: str, device_id: str | None) -> dict:
         request_id = _recoverable_id(request_id, "bad_request_id")
         device_id = _required_device_id(device_id)
@@ -500,6 +515,7 @@ ROUTES = (
     ("POST", re.compile(r"^/v1/recoverable-jobs$"), "recoverable_post"),
     ("POST", re.compile(r"^/v1/recoverable-jobs/claim$"), "recoverable_claim"),
     ("POST", re.compile(r"^/v1/recoverable-jobs/([^/]+)/ack$"), "recoverable_ack"),
+    ("POST", re.compile(r"^/v1/recoverable-jobs/([^/]+)/refuse$"), "recoverable_refuse"),
     ("GET", re.compile(r"^/v1/recoverable-jobs/([^/]+)/result$"), "recoverable_result"),
     ("POST", re.compile(r"^/v1/heartbeats$"), "heartbeats_post"),
     ("POST", re.compile(r"^/v1/trust-chains$"), "trust_chains_post"),
@@ -615,6 +631,9 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
         elif name == "recoverable_ack":
             payload = _json_object(self._read_body())
             self._send_json(200, app.acknowledge_recoverable_job(match.group(1), payload, host))
+        elif name == "recoverable_refuse":
+            payload = _json_object(self._read_body())
+            self._send_json(200, app.refuse_recoverable_job(match.group(1), payload, host))
         elif name == "recoverable_result":
             self._send_json(
                 200, app.fetch_recoverable_result(match.group(1), _q1(query, "device-id")),
