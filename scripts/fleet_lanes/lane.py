@@ -304,6 +304,8 @@ def _git_allowed(
         )
         return "git" if ok else None
     if sub == "for-each-ref":
+        if rest == ["--format=%(refname)", "refs/heads", "refs/remotes/origin", "refs/hoghunter/squash"]:
+            return "git"
         ok = (
             len(rest) >= 2
             and rest[0] == "--format=%(refname)"
@@ -1189,6 +1191,49 @@ def _head_sha(run: Runner, cwd: Path, rev: str) -> str | None:
 # --------------------------------------------------------------------------- lane new
 
 
+def _related_branches(ctx: Ctx, run: Runner, tree: Path, branch: str, board: str | None) -> None:
+    """Warn before repeating work across seats, even when the previous checkout is gone."""
+    issue = re.compile(r"(?<![a-z0-9])[a-z][a-z0-9]{0,11}-[1-9]\d*(?![a-z0-9])", re.IGNORECASE)
+    tasks = set(issue.findall((board or "").upper() + " " + branch.upper()))
+    if not tasks:
+        return
+    result = run(
+        [
+            "git", "for-each-ref", "--format=%(refname)",
+            "refs/heads", "refs/remotes/origin", "refs/hoghunter/squash",
+        ],
+        cwd=tree,
+    )
+    if not result.ok:
+        ctx.say("Related branch lookup unavailable.  Check existing PRs before repeating work.")
+        return
+    # Older branches often omit the dash in an issue ID (for example bf2731).
+    # Only expand known task IDs, so arbitrary version suffixes do not become tasks.
+    identifiers = "|".join(re.escape(t).replace(r"\-", "-?") for t in sorted(tasks))
+    related = re.compile(rf"(?<![a-z0-9])(?:{identifiers})(?![a-z0-9])", re.IGNORECASE)
+    matches = set()
+    for ref in result.out.splitlines():
+        archive = re.fullmatch(r"refs/hoghunter/squash/([0-9a-f]{40})/(.+)", ref)
+        if archive and valid_ref_name(archive[2]):
+            name = archive[2]
+            label = f"{name} (archived at {archive[1][:12]})"
+        elif _under_origin_refs(ref):
+            name = ref.removeprefix("refs/heads/").removeprefix("refs/remotes/origin/")
+            if name == branch:
+                continue
+            label = name
+        else:
+            continue
+        if related.search(name):
+            matches.add(D.redact_text(label))
+    if matches:
+        ctx.say(
+            f"Found {len(matches)} related local, archived or cached origin branches for "
+            f"{', '.join(sorted(tasks))}.  Check existing work and PRs before reimplementing.  "
+            + ", ".join(sorted(matches)[:5])
+        )
+
+
 def _new_lane(ctx: Ctx, args: argparse.Namespace, app: L.App, seat: L.Seat) -> int:
     slug = args.slug
     branch = branch_for(seat, slug)
@@ -1266,6 +1311,7 @@ def _new_lane(ctx: Ctx, args: argparse.Namespace, app: L.App, seat: L.Seat) -> i
             "check that branch out in a new lane."
         )
 
+    _related_branches(ctx, run, tree, branch, board)
     created = _iso(ctx.clock())
     manifest: dict[str, object] = {
         "schema": SCHEMA,

@@ -12,6 +12,7 @@ AGENT_SEAT leaks in.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import inspect
 import io
 import json
@@ -253,10 +254,12 @@ class World:
                     "title": "",
                     "head_ref": p["headRefName"],
                     "head_sha": p["headRefOid"],
-                    "base_ref": "main",
-                    "base_sha": "0" * 40,
+                    "base_ref": p.get("baseRefName", "main"),
+                    "base_sha": p.get("baseRefOid", "0" * 40),
                     "draft": False,
-                    "merged_at": "2026-11-06T00:00:00Z" if p["state"] == "MERGED" else None,
+                    "merged_at": p.get("mergedAt") or (
+                        "2026-11-06T00:00:00Z" if p["state"] == "MERGED" else None
+                    ),
                     "updated_at": "2026-11-06T00:00:00Z",
                     "html_url": "https://example.invalid/pr",
                 }
@@ -1700,6 +1703,195 @@ class PruneTests(WorldCase):
         self.assertIn("Dry run: nothing changed", res.out)
 
 
+class MergeReceiptTests(WorldCase):
+    repo = "Simple-With-Us/DealDex"
+    branch = "claude/squash-receipt"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.receipts = self.w.home / ".local/state/hoghunter/commit-audit/merges"
+        self.receipts.mkdir(parents=True, mode=0o700)
+        self.receipts.chmod(0o700)
+        self.tree = self.w.trees["DealDex"]
+        self.base = self.w.git(["rev-parse", "HEAD"], self.tree)
+        self.lane = self.w.new_lane("squash-receipt")
+        self.head = self.w.commit(self.lane)
+        self.w.git(["merge", "--squash", self.branch], self.tree)
+        self.w.git(["commit", "-qm", "land changes"], self.tree)
+        self.w.git(["push", "-q", "origin", "main"], self.tree)
+        self.w.old_pr(self.branch, self.head, number=52)
+        self.pr = self.w.prs[self.repo][-1]
+        self.pr["baseRefOid"] = self.base
+        key = hashlib.sha256(f"DealDex\0{self.branch}\0{self.head}".encode()).hexdigest()
+        self.receipt = self.receipts / (key + ".json")
+
+    def retire(self, *args: str, origin: str | None = None, override=None) -> Result:
+        def commands(argv: list[str]) -> D.CmdResult | None:
+            if argv[-3:] == ["config", "--get", "remote.origin.url"]:
+                return D.CmdResult(0, origin or f"https://github.com/{self.repo}.git", "")
+            return override(argv) if override else None
+
+        return self.w.run("retire", str(self.lane), *args, override=commands)
+
+    def assert_kept_branch(self, result: Result) -> None:
+        self.assertEqual(result.rc, 0, result.err)
+        self.assertFalse(self.lane.exists())
+        self.assertIn("branch kept", result.err)
+        self.assertEqual(self.w.git(["rev-parse", self.branch], self.tree), self.head)
+
+    def relay_queries(self, result: Result) -> list[dict]:
+        return [
+            json.loads(argv[4]) for argv in result.verbs
+            if argv[:3] == ("simple-git", "call", "gr_wf_pr_list_page")
+        ]
+
+    def test_receipt_records_exact_pr_after_removal_and_branch_delete_refusal(self) -> None:
+        dry = self.retire("--dry-run")
+        self.assertEqual(dry.rc, 0, dry.err)
+        self.assertTrue(self.lane.exists())
+        self.assertFalse(self.receipt.exists())
+        result = self.retire()
+        self.assert_kept_branch(result)
+        self.assertEqual(self.relay_queries(result), self.relay_queries(dry))
+        self.assertEqual(self.receipt.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(json.loads(self.receipt.read_text()), {
+            "repo": "DealDex",
+            "branch": self.branch,
+            "local_head": self.head,
+            "pr": 52,
+            "head_sha": self.head,
+            "base_sha": self.base,
+            "base_ref": "main",
+            "merged_at": "2026-11-06T00:00:00Z",
+        })
+
+    def test_different_pr_head_requires_identical_local_trees(self) -> None:
+        local_tree = self.w.git(["rev-parse", "HEAD^{tree}"], self.lane)
+        self.pr["headRefOid"] = self.w.git(
+            ["commit-tree", local_tree, "-p", self.base, "-m", "published through API"], self.tree
+        )
+        self.assertNotEqual(self.pr["headRefOid"], self.head)
+        self.assert_kept_branch(self.retire())
+        self.assertEqual(json.loads(self.receipt.read_text())["head_sha"], self.pr["headRefOid"])
+
+    def test_deleted_branch_has_no_receipt(self) -> None:
+        self.w.git(["merge", "--no-ff", "-m", "preserve branch history", self.branch], self.tree)
+        result = self.retire()
+        self.assertEqual(result.rc, 0, result.err)
+        self.assertIn("deleted branch", result.err)
+        self.assertFalse(self.lane.exists())
+        self.assertFalse(self.receipt.exists())
+
+    def test_unavailable_pr_head_object_is_not_fetched_for_receipt(self) -> None:
+        self.pr["headRefOid"] = "d" * 40
+        result = self.retire()
+        self.assert_kept_branch(result)
+        self.assertFalse(self.receipt.exists())
+        self.assertFalse(result.has("fetch"))
+
+    def test_landed_local_tree_does_not_make_another_pr_tree_equal(self) -> None:
+        self.pr["headRefOid"] = self.base
+        self.assert_kept_branch(self.retire())
+        self.assertFalse(self.receipt.exists())
+
+    def test_truncated_bulk_uses_the_same_owner_exact_name_relay_lookup(self) -> None:
+        for n in range(50):
+            self.w.old_pr("claude/other", self.base, number=100 + n)
+        with unittest.mock.patch.object(R, "RELAY_MAX_PAGES", 1):
+            result = self.retire()
+        self.assert_kept_branch(result)
+        self.assertTrue(self.receipt.exists())
+        self.assertEqual([q.get("head") for q in self.relay_queries(result)], [None, self.branch])
+
+    def test_incomplete_exact_name_lookup_cannot_issue_receipt(self) -> None:
+        for n in range(50):
+            self.w.old_pr("claude/other", self.base, number=100 + n)
+
+        def incomplete(argv):
+            if (
+                argv[:3] == ["simple-git", "call", "gr_wf_pr_list_page"]
+                and "head" in json.loads(argv[4])
+            ):
+                payload = json.loads(self.w.relay(argv).out)
+                payload["structured"]["has_more"] = True
+                return D.CmdResult(0, json.dumps(payload), "")
+            return None
+
+        with unittest.mock.patch.object(R, "RELAY_MAX_PAGES", 1):
+            self.assert_kept_branch(self.retire(override=incomplete))
+        self.assertFalse(self.receipt.exists())
+
+    def test_open_pr_on_the_branch_keeps_worktree_and_writes_nothing(self) -> None:
+        self.w.old_pr(self.branch, self.base, 53, state="OPEN")
+        result = self.retire()
+        self.assertEqual(result.rc, 64, result.err)
+        self.assertTrue(self.lane.exists())
+        self.assertFalse(self.receipt.exists())
+
+    def test_closed_pr_without_merge_can_keep_branch_but_cannot_issue_receipt(self) -> None:
+        self.pr["state"] = "CLOSED"
+        self.assert_kept_branch(self.retire())
+        self.assertFalse(self.receipt.exists())
+
+    def test_a_merged_pr_for_the_same_head_under_another_name_cannot_issue_receipt(self) -> None:
+        self.pr["headRefName"] = "claude/other"
+        self.assert_kept_branch(self.retire())
+        self.assertFalse(self.receipt.exists())
+
+    def test_local_worktree_retirement_does_not_issue_receipt_when_relay_is_down(self) -> None:
+        def relay_down(argv):
+            return D.CmdResult(1, "", "relay unavailable") if argv[0] == "simple-git" else None
+
+        result = self.retire(override=relay_down)
+        self.assert_kept_branch(result)
+        self.assertIn("relay PR lookup unavailable; local evidence", result.err)
+        self.assertFalse(self.receipt.exists())
+
+    def test_wrong_base_name_cannot_issue_receipt(self) -> None:
+        self.pr["baseRefName"] = "release"
+        self.assert_kept_branch(self.retire())
+        self.assertFalse(self.receipt.exists())
+
+    def test_malformed_merge_timestamp_cannot_issue_receipt(self) -> None:
+        self.pr["mergedAt"] = "2026-02-31T00:00:00Z"
+        self.assert_kept_branch(self.retire())
+        self.assertFalse(self.receipt.exists())
+
+    def test_missing_base_sha_cannot_issue_receipt(self) -> None:
+        self.pr["baseRefOid"] = None
+        self.assert_kept_branch(self.retire())
+        self.assertFalse(self.receipt.exists())
+
+    def test_registered_repository_is_required_for_receipt(self) -> None:
+        fixture = self.w.prs[self.repo]
+        self.w.prs["Elsewhere/DealDex"] = fixture
+        self.assert_kept_branch(self.retire(origin="https://github.com/Elsewhere/DealDex.git"))
+        self.assertFalse(self.receipt.exists())
+
+    def test_missing_receipt_directory_is_never_created(self) -> None:
+        self.receipts.rmdir()
+        self.assert_kept_branch(self.retire())
+        self.assertFalse(self.receipts.exists())
+
+    def test_receipt_does_not_traverse_a_symlinked_ancestor(self) -> None:
+        audit = self.receipts.parent
+        moved = audit.with_name("elsewhere")
+        audit.rename(moved)
+        audit.symlink_to(moved)
+        self.assert_kept_branch(self.retire())
+        self.assertFalse(self.receipt.exists())
+
+    def test_nonprivate_receipt_directory_is_ignored(self) -> None:
+        self.receipts.chmod(0o755)
+        self.assert_kept_branch(self.retire())
+        self.assertFalse(self.receipt.exists())
+
+    def test_atomic_write_failure_keeps_branch_and_cleans_temporary_file(self) -> None:
+        with unittest.mock.patch.object(R.os, "replace", side_effect=OSError("test failure")):
+            self.assert_kept_branch(self.retire())
+        self.assertEqual(list(self.receipts.iterdir()), [])
+
+
 class RetireTests(WorldCase):
     def merged(self, slug: str, n: int, repo: str = "DealDex") -> Path:
         lane = self.w.new_lane(slug, repo=repo)
@@ -1955,7 +2147,7 @@ class OwnerRepoTests(unittest.TestCase):
         def run(argv: list[str], cwd: Path | None = None) -> D.CmdResult:
             return D.CmdResult(0, url, "") if url is not None else D.CmdResult(1, "", "")
 
-        return R._owner_repo(run, app, Path("."))  # type: ignore[arg-type]
+        return R._owner_repo(run, app, Path("."))[0]  # type: ignore[arg-type]
 
     def test_the_same_repo_in_another_case_uses_the_registry_spelling(self) -> None:
         for url in (
