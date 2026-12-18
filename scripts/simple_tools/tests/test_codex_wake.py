@@ -12,6 +12,7 @@ from unittest.mock import patch
 from simple_tools import codex_wake as CW
 from simple_tools import platform_letter_codex as PLC
 from simple_tools import wake_router as WR
+from simple_tools import wake_settings as WS
 
 SID = "11111111-1111-4111-8111-111111111111"
 #: A second chat, so a test can tell one host's row from another's.
@@ -118,8 +119,6 @@ class CodexWakeTests(unittest.TestCase):
         self.addCleanup(store_patch.stop)
         # The one local file the service reads:  the profile this seat may read and the owner
         # account it may wake for.
-        from simple_tools import wake_settings as WS
-
         local = WS.local_config_path({"HOME": self.tmp.name})
         private_dir(str(local.parent))
         local.write_text(
@@ -736,19 +735,42 @@ class CodexWakeTests(unittest.TestCase):
     def test_the_router_delivers_a_chat_on_its_own_host(self):
         # The server's live chats live in the app-server daemon, so the router on the
         # server delivers them from there, and the receipt names the route it took.
+        env = {"HOME": self.tmp.name}
+        settings = WS.WakeSettings(CW.SEAT, CW.DEFAULTS, WS.local_config_path(env))
         platform = CW.router_platform(
-            {"HOME": self.tmp.name},
-            {"local_host": "server", "mac_ssh": "test@example.test"},
+            env,
+            settings,
             transport=self.transport,
             metadata_lookup=lambda env, sid: self.meta,
             hostname=lambda: "example.test",
         )
+        # A settings refresh after construction must also reach the final registry
+        # recheck immediately before the native enqueue.
+        settings._registry = ("https://registry.example.test", "registry-fixture-key")
         target = TargetWithGeneration(SID, letter="BC", host="server", generation=7)
         row = dict(self.registry_result, verified_host="server")
-        with patch.object(CW, "resolve_registry_target", return_value=row), self.with_chat():
+        with (
+            patch.object(WR.registry_api, "_open", return_value=json.dumps(row).encode()) as request,
+            self.with_chat(),
+        ):
             delivery = platform.deliver(target, self.wake)
-        self.assertEqual((delivery.outcome, delivery.ack), ("sent", "unknown"))
-        self.assertEqual(delivery.route, "codex-daemon")
+        self.assertEqual(
+            delivery, WR.Delivery("sent", route="codex-daemon", ack="unknown", code="queued")
+        )
+        self.assertEqual(self.transport.queue_add_calls, 1)
+        request.assert_called_once()
+        self.assertEqual(request.call_args.args[0].host, "registry.example.test")
+
+        with patch.object(WR.registry_api, "_open", side_effect=TimeoutError), self.with_chat():
+            unavailable = platform.deliver(target, self.wake)
+        self.assertEqual((unavailable.outcome, unavailable.code), ("busy", WR.REGISTRY_UNAVAILABLE))
+
+        settings._registry = ("https://registry.example.test", "")
+        with patch.object(WR.registry_api, "_open") as request, self.with_chat():
+            no_key = platform.deliver(target, self.wake)
+        self.assertEqual((no_key.outcome, no_key.code), ("failed", WR.NOT_CONFIGURED))
+        self.assertEqual(no_key.note, WR.registry_api.KEY_VAR)
+        request.assert_not_called()
         self.assertEqual(self.transport.queue_add_calls, 1)
 
     def test_the_mac_delivers_its_own_chat_through_the_desktop_app(self):
