@@ -847,6 +847,18 @@ class CanaryTest(unittest.TestCase):
         self.assertEqual(result.returncode, 6, result.stdout + result.stderr)
         self.assertIn('"letter_other_seat": "ZC"', result.stdout)
 
+    def test_test_mode_addresses_and_checks_the_requested_generation(self) -> None:
+        answer = receipt("w-1", status="test", test=True, delivered=False, picked_generation=3)
+        for generation, code in (("3", 0), ("4", 6)):
+            with self.subTest(generation=generation):
+                router = FakeRouter(self, self.healthy({"/wake/" + SEAT: [(200, answer)]}))
+                result = self.run_canary(router, "--test", "--generation", generation)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertIn(f"letter QQ.{generation}", result.stdout)
+                sent = json.loads(router.bodies[1])
+                self.assertEqual(sent["generation"], int(generation))
+                self.assertEqual(sent["letter"], "QQ")
+
     def test_health_may_carry_the_other_seat_count(self) -> None:
         health = {"seat": SEAT, "healthy": True, "delivery": True, "other_seat_rows": 3}
         answer = receipt("w-1", status="test", test=True, delivered=False)
@@ -897,6 +909,23 @@ class CanaryTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("POST", [m for m, _p, _a in router.seen])
 
+    def test_follow_zero_wait_reads_one_receipt_and_checks_generation(self) -> None:
+        path = "/receipt/%s/w-7" % SEAT
+        cases = (
+            (200, receipt("w-7"), 0),
+            (200, receipt("w-7", picked_generation=3), 6),
+            (202, receipt("w-7", status="pending"), 5),
+            (404, {"error": "no such wake"}, 5),
+        )
+        for status, answer, code in cases:
+            with self.subTest(status=status, code=code):
+                router = FakeRouter(self, self.healthy({path: [(status, answer)]}))
+                result = self.run_canary(router, "--follow", "w-7", "--wait", "0", "--generation", "2")
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertEqual(router.seen, [
+                    ("GET", "/health/" + SEAT, ""), ("GET", path, "Bearer " + FAKE_KEY),
+                ])
+
     def test_url_and_settings_are_validated(self) -> None:
         for args in (
             ("--url", "https://127.0.0.1:8794"),
@@ -907,6 +936,10 @@ class CanaryTest(unittest.TestCase):
             ("--url", "http://user@127.0.0.1:8794"),
             ("--seat", "bad seat"),
             ("--letter", "q"),
+            ("--generation", "0"),
+            ("--generation", "-1"),
+            ("--generation", "01"),
+            ("--generation", "1.5"),
             ("--wait", "-1"),
         ):
             with self.subTest(args=args):

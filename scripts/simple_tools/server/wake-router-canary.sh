@@ -2,7 +2,7 @@
 # One correlated canary wake through the one wake router, for any seat (OPS-1048, AFC-694).
 #
 #   bash scripts/simple_tools/server/wake-router-canary.sh --seat SEAT --letter XX --message-id N --dry-run
-#   bash scripts/simple_tools/server/wake-router-canary.sh --seat SEAT --letter XX --message-id N --test
+#   bash scripts/simple_tools/server/wake-router-canary.sh --seat SEAT --letter XX --generation G --message-id N --test
 #   bash scripts/simple_tools/server/wake-router-canary.sh --seat SEAT --letter XX --message-id N
 #   bash scripts/simple_tools/server/wake-router-canary.sh --seat SEAT --letter XX --follow WAKE_ID
 #
@@ -16,13 +16,15 @@
 #
 #   --seat SEAT        the seat whose router path is used (required)
 #   --letter XX        the letter that must be picked (required;  one or two capital letters)
+#   --generation G    address and verify this positive generation of the letter
 #   --message-id N     the Zulip message the woken chat is told to read (required unless --follow)
 #   --dry-run          print the body and the target, send nothing
 #   --test             send it with "test": true:  the router answers at once with its pick and
 #                      delivers nothing
 #   --follow ID        send nothing;  follow the receipt of wake ID
 #   --url URL          the router, plain http on loopback only (default http://127.0.0.1:8794)
-#   --wait SECONDS     how long to follow the receipt (default 1100);  0 does not follow
+#   --wait SECONDS     how long to follow the receipt (default 1100)
+#                      with --follow, 0 reads once immediately;  after a new wake, 0 skips polling
 #   --poll-seconds S   the pause between receipt reads (default 5, from 0.05 to 60)
 #   --wake-id ID       use this id instead of a new canary-<utc>-<hex> one (it must be new:  an id
 #                      the router already finished is refused, never reported as proven)
@@ -36,9 +38,9 @@
 # used.
 #
 # Exit:  0 proven (a test answer, or a delivered receipt with the same wake_id and receipt_id
-# that picked --letter, with a session id and a generation, and --session when given);  3 held (delivery is off);  4 dead, or delivered is false or null;
-# 5 no final receipt in --wait;  6 another letter was picked;  1 a health, transport or router
-# error, or an answer for another wake;  2 bad arguments.
+# that names a session and generation and matches the supplied address);  3 held (delivery is off);
+# 4 dead, or delivered is false or null;  5 no final receipt in --wait;  6 another target was picked;
+# 1 a health, transport or router error, or an answer for another wake;  2 bad arguments.
 set -euo pipefail
 
 for arg in "$@"; do
@@ -95,6 +97,7 @@ def parse_args(argv):
     parser = argparse.ArgumentParser(prog="wake-router-canary.sh", add_help=False)
     parser.add_argument("--seat", required=True)
     parser.add_argument("--letter", required=True)
+    parser.add_argument("--generation")
     parser.add_argument("--message-id", default="")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--test", action="store_true")
@@ -114,6 +117,10 @@ def parse_args(argv):
         raise Fail("--seat must be a seat label such as CLAUDE or CODEX", 2)
     if not LETTER_RE.fullmatch(args.letter):
         raise Fail("--letter must be one or two capital letters", 2)
+    if args.generation is not None:
+        if not re.fullmatch(r"[1-9][0-9]{0,18}", args.generation):
+            raise Fail("--generation must be a positive decimal integer", 2)
+        args.generation = int(args.generation, 10)
     if args.follow:
         if args.test or args.dry_run or args.message_id or args.wake_id:
             raise Fail("--follow sends nothing:  it takes no --test, --dry-run, --message-id or --wake-id", 2)
@@ -278,6 +285,8 @@ def check_target(record, args):
         raise Fail("the pick names no session_id")
     if isinstance(generation, bool) or not isinstance(generation, int) or generation < 1:
         raise Fail("the pick names no picked_generation")
+    if args.generation is not None and generation != args.generation:
+        raise Fail("the router picked generation %d, not %d" % (generation, args.generation), 6)
     bare = session[5:] if session.startswith("sess_") else session
     if args.session and not bare.startswith(args.session):
         raise Fail("the router picked session %s..., not %s..." % (bare[:8], args.session[:8]), 6)
@@ -288,6 +297,7 @@ def main(argv, environ, uid):
         raise Fail("run this as the jay user, never root", 2)
     args = parse_args(argv)
     home = home_dir(uid, environ)
+    address = args.letter if args.generation is None else "%s.%d" % (args.letter, args.generation)
     wake_id = args.follow or args.wake_id or "canary-%s-%s" % (
         time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()), secrets.token_hex(4))
     body = None
@@ -305,10 +315,12 @@ def main(argv, environ, uid):
             "letter": args.letter,
             "excerpt": "",
         }
+        if args.generation is not None:
+            body["generation"] = args.generation
         if args.test:
             body["test"] = True
     print("wake_id: " + wake_id)
-    print("target: http://%s:%d/wake/%s letter %s" % (args.host, args.port, args.seat, args.letter))
+    print("target: http://%s:%d/wake/%s letter %s" % (args.host, args.port, args.seat, address))
     if args.dry_run:
         show("body", body)
         print("dry run: nothing sent")
@@ -335,7 +347,7 @@ def main(argv, environ, uid):
                 raise Fail("a test answer must say delivered: false")
             check_target(answer, args)
             show("pick", summary(answer))
-            print("proven: test pick of %s for %s" % (args.letter, wake_id))
+            print("proven: test pick of %s for %s" % (address, wake_id))
             return 0
         if status != 202 or answer.get("status") != "accepted":
             show("answer", summary(answer))
@@ -347,22 +359,25 @@ def main(argv, environ, uid):
         record = {}
 
     deadline = time.monotonic() + args.wait
-    while record.get("status") not in FINAL:
-        if time.monotonic() >= deadline:
-            print("pending: no final receipt within %d s;  follow it later with --follow %s"
-                  % (args.wait, wake_id))
-            return 5
+    immediate_read = bool(args.follow and args.wait == 0)
+    while record.get("status") not in FINAL and (immediate_read or time.monotonic() < deadline):
         if record:
             time.sleep(min(args.poll_seconds, max(0.0, deadline - time.monotonic())))
         code, record = request(args, "GET", receipt_path, key)
+        immediate_read = False
         if code == 404 and args.follow and receipt_id is None:
             record = {}
-            time.sleep(min(args.poll_seconds, max(0.0, deadline - time.monotonic())))
+            if args.wait:
+                time.sleep(min(args.poll_seconds, max(0.0, deadline - time.monotonic())))
             continue
         if code != 200 and code != 202:
             show("refused", {"http": code, **record})
             raise Fail("the receipt could not be read (%d)" % code)
         receipt_id = same_wake(record, wake_id, receipt_id)
+    if record.get("status") not in FINAL:
+        print("pending: no final receipt within %d s;  follow it later with --follow %s"
+              % (args.wait, wake_id))
+        return 5
     show("receipt", summary(record))
     if record["status"] == "held":
         print("held: delivery is off for %s;  nothing was delivered" % args.seat)
@@ -372,7 +387,7 @@ def main(argv, environ, uid):
         return 4
     check_target(record, args)
     print("proven: %s delivered to %s, receipt %s;  read the same wake id in the woken chat"
-          % (wake_id, args.letter, receipt_id))
+          % (wake_id, address, receipt_id))
     return 0
 
 
