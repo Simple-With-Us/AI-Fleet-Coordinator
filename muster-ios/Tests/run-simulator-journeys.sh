@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs only the unsigned simulator app with its isolated Debug samples.
+# Use a local ad hoc signature so the simulator installs the App Group entitlement.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -23,7 +23,7 @@ while read -r family udid; do
     xcodebuild -project MusterUITests.xcodeproj -scheme MusterIOS -configuration Debug \
         -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO \
         -derivedDataPath "$results/DerivedData" -resultBundlePath "$results/$family.xcresult" \
-        CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test </dev/null || status=1
+        CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- test </dev/null || status=1
 done < "$results/destinations"
 if (( ! attempted_iphone || ! attempted_ipad )); then
     printf 'Muster simulator journeys must attempt both iPhone and iPad.\n' >&2

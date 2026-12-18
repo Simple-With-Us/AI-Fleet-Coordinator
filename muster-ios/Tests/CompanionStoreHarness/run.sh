@@ -7,6 +7,9 @@ mkdir -p "$muster_ios_root/.build"
 harness_build="$(mktemp -d "$muster_ios_root/.build/store-harness.XXXXXXXX")"
 trap 'rm -rf -- "$harness_build"' EXIT
 harness_suite="services.muster.store-harness.${harness_build##*.}"
+debug_build="$harness_build/debug"
+release_build="$harness_build/release"
+mkdir -- "$debug_build" "$release_build"
 
 case "$(uname -s)" in
   Darwin) library_suffix=dylib ;;
@@ -15,24 +18,39 @@ case "$(uname -s)" in
 esac
 
 swiftc -D DEBUG -emit-library -emit-module -module-name MusterKit \
-  -emit-module-path "$harness_build/MusterKit.swiftmodule" \
+  -emit-module-path "$debug_build/MusterKit.swiftmodule" \
   "$muster_ios_root"/Sources/MusterKit/*.swift \
-  -o "$harness_build/libMusterKit.$library_suffix"
+  -o "$debug_build/libMusterKit.$library_suffix"
 
-swiftc -D DEBUG -I "$harness_build" -L "$harness_build" -lMusterKit \
-  -Xlinker -rpath -Xlinker "$harness_build" \
+swiftc -D DEBUG -I "$debug_build" -L "$debug_build" -lMusterKit \
+  -Xlinker -rpath -Xlinker "$debug_build" \
   "$muster_ios_root/App/CompanionStore.swift" \
   "$muster_ios_root/Tests/CompanionStoreHarness/StoreHarness.swift" \
-  -o "$harness_build/store-harness"
+  -o "$debug_build/store-harness"
 
 for phase in prepare recover verify archive-prepare archive-recover retention-prepare retention-recover; do
-  "$harness_build/store-harness" "$phase" "$harness_suite" "$harness_build/receipts.json"
+  "$debug_build/store-harness" "$phase" "$harness_suite" "$harness_build/receipts.json"
 done
 
+# Build both the module and its library without DEBUG before compiling the Release store.
+swiftc -emit-library -emit-module -module-name MusterKit \
+  -emit-module-path "$release_build/MusterKit.swiftmodule" \
+  "$muster_ios_root"/Sources/MusterKit/*.swift \
+  -o "$release_build/libMusterKit.$library_suffix"
+
 # Deliberately pass the populated archive to the Release store to exercise the source filter.
-swiftc -I "$harness_build" -L "$harness_build" -lMusterKit \
-  -Xlinker -rpath -Xlinker "$harness_build" \
+swiftc -I "$release_build" -L "$release_build" -lMusterKit \
+  -Xlinker -rpath -Xlinker "$release_build" \
   "$muster_ios_root/App/CompanionStore.swift" \
   "$muster_ios_root/Tests/CompanionStoreHarness/ReleaseHarness.swift" \
-  -o "$harness_build/release-harness"
-"$harness_build/release-harness" "$harness_build/receipts.json"
+  -o "$release_build/release-harness"
+
+# The same fixture API must compile against Debug and be absent from Release.
+printf 'import MusterKit\n_ = CompanionSnapshot.fixture\n' > "$harness_build/fixture-probe.swift"
+swiftc -typecheck -I "$debug_build" "$harness_build/fixture-probe.swift"
+if swiftc -typecheck -I "$release_build" "$harness_build/fixture-probe.swift" >/dev/null 2>&1; then
+  echo "Release MusterKit unexpectedly exposes the Debug fixture API." >&2
+  exit 1
+fi
+
+"$release_build/release-harness" "$harness_build/receipts.json"

@@ -18,7 +18,7 @@ final class CompanionStore {
 
     private var reports = PublishedReadings()
     private var reportSession: UUID?
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
     private let receiptArchiveURL: URL?
     private let writeReceiptArchive: (Data, URL) throws -> Void
     private var persistedArchiveData: Data?

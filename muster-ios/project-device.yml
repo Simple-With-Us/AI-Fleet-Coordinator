@@ -14,7 +14,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.simplewithus.muster.ios
         SUPPORTED_PLATFORMS: iphoneos
-        CODE_SIGN_ENTITLEMENTS: Device/Muster.entitlements
   MusterWidgets:
     info:
       path: .build/MusterDeviceWidgets-Info.plist
@@ -22,4 +21,3 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.simplewithus.muster.ios.widgets
         SUPPORTED_PLATFORMS: iphoneos
-        CODE_SIGN_ENTITLEMENTS: Device/Muster.entitlements

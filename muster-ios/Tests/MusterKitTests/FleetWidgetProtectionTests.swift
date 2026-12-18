@@ -4,6 +4,24 @@ import Foundation
 import XCTest
 
 final class FleetWidgetProtectionTests: XCTestCase {
+    #if targetEnvironment(simulator) && MUSTER_WIDGET_HOST_TEST
+    func testHostedAppCanWriteAndReopenARedactedSummaryInTheAppGroup() throws {
+        XCTAssertEqual(Bundle.main.bundleIdentifier, "services.jays.Muster.ios.ci")
+        let container = try XCTUnwrap(FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: "group.com.simplewithus.muster"
+        ))
+        // Never replace the widget's current summary during a test run.
+        let file = container.appendingPathComponent("glance-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let summary = FleetWidgetSummary(status: .attention, collectedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertTrue(FleetWidgetSummary.publish(summary, to: file))
+        let bytes = try Data(contentsOf: file)
+        XCTAssertEqual(try JSONDecoder().decode(FleetWidgetSummary.self, from: bytes), summary)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        XCTAssertEqual(Set(object.keys), ["status", "collectedAt"])
+    }
+    #endif
+
     func testIdenticalSummaryMigratesItsFileProtection() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

@@ -6,15 +6,17 @@ import SwiftUI
     private(set) var pins: Set<String>
     private var reviewed: [ReadingKey: ReadingRow] = [:]
     var filters: [PhoneDestination: String] = [:]
+    private let defaults: UserDefaults
     private static let key = "MusterIOS.pinnedPanels"
 
-    init() {
-        pins = Set(UserDefaults.standard.stringArray(forKey: Self.key) ?? [])
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        pins = Set(defaults.stringArray(forKey: Self.key) ?? [])
     }
 
     func toggle(_ panel: PhoneDestination) {
         if !pins.insert(panel.id).inserted { pins.remove(panel.id) }
-        UserDefaults.standard.set(pins.sorted(), forKey: Self.key)
+        defaults.set(pins.sorted(), forKey: Self.key)
     }
 
     func mark(_ key: ReadingKey, row: ReadingRow?) { reviewed[key] = row }

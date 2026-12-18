@@ -23,6 +23,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci
+        CODE_SIGN_ENTITLEMENTS: Device/Muster.entitlements
         GENERATE_INFOPLIST_FILE: 'YES'
         INFOPLIST_KEY_CFBundleDisplayName: Muster
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: 'YES'
@@ -51,6 +52,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci.Widgets
+        CODE_SIGN_ENTITLEMENTS: Device/Muster.entitlements
         APPLICATION_EXTENSION_API_ONLY: 'YES'
         TARGETED_DEVICE_FAMILY: '1,2'
         SUPPORTED_PLATFORMS: iphonesimulator

@@ -47,6 +47,8 @@ xcodebuild -project MusterIOS.xcodeproj -scheme MusterIOS \
 
 ## Native Journey Tests
 
+The simulator app and widget use the same App Group declaration as the device project.  The ordinary Debug and Release build checks stay unsigned.  The simulator test runner uses a local ad hoc signature and a hosted test writes and reopens a redacted summary at a unique path inside that group.  No development team or device profile is required for these tests.  Rendering a timeline on a locked device remains a hardware check.
+
 Run `bash Tests/run-simulator-journeys.sh` on a Mac with XcodeGen and available iPhone and iPad simulators running iOS 18 or later.  The script creates an isolated project and runs the same XCUITest cases on both devices.  The tests open the timer’s exact plan, check the user scope and stop before authentication.  They compare seats, switch between Differences and All Checks and verify selection after a tab change.  Each result bundle retains screenshots of the sample screens.  The fresh test receipt store is available only in Debug on the simulator.  The script fails if either device family is unavailable.
 
 ## Device Build

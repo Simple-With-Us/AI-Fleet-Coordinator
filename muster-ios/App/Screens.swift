@@ -66,9 +66,14 @@ struct RootTabs: View {
     @State private var initialReading: ReadingKey?
     @State private var columns: NavigationSplitViewVisibility = .automatic
     @State private var paths: [Space: [PhoneRoute]] = [:]
-    @State private var preferences = WorkspacePreferences()
+    @State private var preferences: WorkspacePreferences
     @State private var evidenceSessions = EvidenceSessions()
     @State private var query = ""
+
+    init(store: CompanionStore) {
+        self.store = store
+        _preferences = State(initialValue: WorkspacePreferences(defaults: store.defaults))
+    }
 
     var body: some View {
         Group {

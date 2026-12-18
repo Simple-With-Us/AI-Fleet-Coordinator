@@ -42,6 +42,27 @@ final class FixtureJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testFixturePinsAreIsolatedAcrossLaunches() {
+        let app = launchFixture()
+        let services = element("overview.host.services", in: app)
+        XCTAssertTrue(services.waitForExistence(timeout: 30))
+        services.tap()
+        let pin = app.buttons["Pin to Overview"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 12))
+        XCTAssertTrue(pin.wait(for: \.isHittable, toEqual: true, timeout: 12))
+        pin.tap()
+        let unpin = app.buttons["Unpin From Overview"]
+        XCTAssertTrue(unpin.waitForExistence(timeout: 12))
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(services.waitForExistence(timeout: 30))
+        services.tap()
+        XCTAssertTrue(pin.waitForExistence(timeout: 12))
+        XCTAssertFalse(unpin.exists)
+    }
+
+    @MainActor
     func testSeatComparisonShowsDifferencesAndRetainsSelectionAndFilter() {
         let app = launchFixture()
         selectSpace("Fleet", in: app)
