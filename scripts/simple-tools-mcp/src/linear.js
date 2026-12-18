@@ -391,6 +391,13 @@ export const LIST_STATUS_STATES = Object.freeze({
 export const FLAT_LABELS = Object.freeze(["needs-owner", "ask-capture", "fleet-report", "stale-claim"]);
 export const CLAIM_PREFIX = "claimed:";
 export const SEAT_PREFIX = "seat:";
+// Jay's ownership rule (2026-12-14):  a seat owns an issue only while it is
+// recently posted and actively working.  A claim post older than
+// CLAIM_HOLD_MAX_AGE_S with no follow-up from the holder inside
+// CLAIM_FOLLOWUP_WINDOW_S is not ownership — the issue is unowned and
+// workable, whatever claim markers it still carries.
+export const CLAIM_HOLD_MAX_AGE_S = 12 * 3600;
+export const CLAIM_FOLLOWUP_WINDOW_S = 2 * 3600;
 export const CLOSING_STATUSES = Object.freeze(["completed", "deployed", "wontfix", "duplicate", "canceled"]);
 export const CLOSING_REMOVES = Object.freeze(["needs-owner", "ask-capture"]);
 export const SEVERITIES = Object.freeze(["P0", "P1", "P2", "P3", "P4"]);
@@ -565,6 +572,89 @@ export function centralDay(nowMs = Date.now()) {
 /** The labels one issue carries, with the grouped ones as `Parent/Name` (board label_key). */
 export function linearLabelKeys(issue) {
   return (issue?.labels?.nodes ?? []).map((l) => (l?.parent?.name ? `${l.parent.name}/${l.name}` : String(l.name ?? "")));
+}
+
+/** The first fleet seat whose Linear app may carry `name`, or null. */
+export function seatForAppName(name) {
+  for (const seat of LINEAR_SEATS) {
+    if (appNameOk(name, seat)) return seat;
+  }
+  return null;
+}
+
+/**
+ * Whether a comment body is a claim post:  the word CLAIMED at the head of
+ * the first line, after one optional bracketed seat header (`[CLAUDE·x]`,
+ * the board's shape).  The hosted claim posts `CLAIMED` bare, a steal posts
+ * `CLAIMED — taken from …`, and a reasoned re-assert posts `CLAIMED: …`.
+ */
+export function isClaimPost(body) {
+  const first = String(body ?? "").split("\n", 1)[0].trim();
+  const rest = first.replace(/^\[[^\]\n]*\]\s*/u, "");
+  return /^CLAIMED(?=$|[\s:—–-])/u.test(rest);
+}
+
+/**
+ * One foreign claim hold, judged from the issue's own comment record under
+ * the owner's rule — never from the claim markers alone, which outlive the
+ * work they named (the Dec 14 and Dec 17 drives each met claim_held refusals
+ * whose holder's last post was days old).  `holder` names the claim in
+ * messages;  the holder's posts are the comments authored by their Linear
+ * app — matched by app user id when one is known (a delegate hold), else by
+ * the app names recorded for `seat`.  Returns one of:
+ *   { state: "active", lastClaimAt, lastPostAt } — the claim post is inside
+ *     CLAIM_HOLD_MAX_AGE_S, or the holder posted inside
+ *     CLAIM_FOLLOWUP_WINDOW_S:  the hold is real.
+ *   { state: "stale", lastClaimAt, lastPostAt } — both windows have passed:
+ *     the issue is unowned and a new claim may take it.
+ *   { state: "unverifiable", reason } — the record cannot settle the hold:
+ *     no seat or app user identifies the holder, no app names recorded for
+ *     the seat, no post by the holder, no CLAIMED post, more than one app
+ *     user under the holder's names, or a post with no readable timestamp.
+ *     The caller refuses BLOCKED on this, never a silent pass and never a
+ *     phantom hold.
+ */
+export function assessClaimHold({ comments, seat = null, userId = null, holder = null, now }) {
+  const who = holder ?? seat ?? "another seat";
+  if (!userId && !seat) return { state: "unverifiable", reason: `no seat or app user identifies the holder ${who}` };
+  if (seat && !userId && seatAppNames(seat).length === 0) {
+    return { state: "unverifiable", reason: `no Linear app names are recorded for seat ${seat}, so its posts cannot be told from another author's` };
+  }
+  const posts = [];
+  const authorIds = new Set();
+  for (const comment of comments ?? []) {
+    const user = comment?.user;
+    if (!user || user.app !== true) continue;
+    const byId = !!userId && user.id === userId;
+    const byName = !!seat && (appNameOk(user.name, seat) || appNameOk(user.displayName, seat));
+    if (!byId && !byName) continue;
+    if (typeof user.id !== "string" || !user.id) {
+      return { state: "unverifiable", reason: `a post attributed to ${who} carries no author id` };
+    }
+    authorIds.add(user.id);
+    posts.push(comment);
+  }
+  if (authorIds.size > 1) {
+    return { state: "unverifiable", reason: `posts under ${who}'s app names come from more than one app user, so the holder's own posts cannot be told apart` };
+  }
+  if (!posts.length) {
+    return { state: "unverifiable", reason: `the record holds no post by ${who}` };
+  }
+  let lastClaimAt = null;
+  let lastPostAt = null;
+  for (const comment of posts) {
+    const at = Date.parse(comment?.createdAt ?? "");
+    if (!Number.isFinite(at)) {
+      return { state: "unverifiable", reason: `a post by ${who} carries no readable timestamp` };
+    }
+    if (lastPostAt === null || at > lastPostAt) lastPostAt = at;
+    if (isClaimPost(comment?.body) && (lastClaimAt === null || at > lastClaimAt)) lastClaimAt = at;
+  }
+  if (lastClaimAt === null) {
+    return { state: "unverifiable", reason: `the record holds no CLAIMED post by ${who}` };
+  }
+  const active = now - lastClaimAt <= CLAIM_HOLD_MAX_AGE_S * 1000 || now - lastPostAt <= CLAIM_FOLLOWUP_WINDOW_S * 1000;
+  return { state: active ? "active" : "stale", lastClaimAt, lastPostAt };
 }
 
 /**
@@ -926,7 +1016,7 @@ export const LINEAR_TOOLS = Object.freeze([
   {
     name: "linear_claim",
     title: "Linear Claim",
-    description: "Claim an issue for your seat:  sets the claimed:<seat> label and posts a CLAIMED comment.  On the hosted server the claim label is optional and the issue is also delegated to the seat's Linear app user;  the stdio server's board CLI claims by label only and sends no delegate.  An issue another seat holds is refused unless `steal` is set with `reason` naming why the claim is being taken — stealing with those two fields is allowed on every route. Writes need the server's write switch on.",
+    description: "Claim an issue for your seat:  sets the claimed:<seat> label and posts a CLAIMED comment.  On the hosted server the claim label is optional and the issue is also delegated to the seat's Linear app user;  the stdio server's board CLI claims by label only and sends no delegate.  An issue another seat holds is refused unless `steal` is set with `reason` naming why the claim is being taken — stealing with those two fields is allowed on every route.  A hold is judged from the issue's comment record under the owner's 12-hour / 2-hour rule:  a claim post older than 12 hours with no holder follow-up inside 2 hours is stale and the claim takes the issue, naming the displaced holder in `stale_claim_from`;  a hold the record cannot verify is refused as `claim_unverifiable`, never silently passed. Writes need the server's write switch on.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -942,7 +1032,7 @@ export const LINEAR_TOOLS = Object.freeze([
     outputSchema: {
       type: "object",
       required: ["id", "identifier", "label"],
-      properties: { id: { type: "string" }, identifier: { type: "string" }, label: { type: ["string", "null"] }, delegate: { type: ["string", "null"] }, held_by: { type: ["string", "null"] }, duplicate: { type: "boolean" } },
+      properties: { id: { type: "string" }, identifier: { type: "string" }, label: { type: ["string", "null"] }, delegate: { type: ["string", "null"] }, held_by: { type: ["string", "null"] }, stale_claim_from: { type: ["string", "null"] }, duplicate: { type: "boolean" } },
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   },
