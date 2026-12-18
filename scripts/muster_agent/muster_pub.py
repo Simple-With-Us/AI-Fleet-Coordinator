@@ -25,6 +25,7 @@ Dependencies: the standard library and `cryptography`, as for `muster_trust_file
 from __future__ import annotations
 
 import base64
+import binascii
 import datetime
 import hashlib
 import hmac
@@ -72,6 +73,12 @@ SERVER_KEYS = ("serverHelper", "serverPublisher")
 DEVICE_ID_RE = re.compile(r"d-[0-9a-f]{24}")
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 TIME_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+# Producer reports can carry microseconds and numeric offsets.  Trust-list
+# times and heartbeats keep their separate whole-second wire format.
+REPORT_TIME_RE = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?"
+    r"(?:Z|[+-](?:[01][0-9]|2[0-3]):?[0-5][0-9])"
+)
 SIGNATURE_RE = re.compile(r"[A-Za-z0-9_-]{1,100}")
 
 STORED_LIST_NAME = "muster-trust.json"
@@ -264,7 +271,7 @@ def b64url_decode_strict(text):
         raise ValueError("a length no byte count can have")
     try:
         der = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-    except Exception:
+    except binascii.Error:
         raise ValueError("not decodable") from None
     if b64url_encode(der) != text:
         raise ValueError("not canonical: stray trailing bits")
@@ -727,18 +734,17 @@ def scrub_event_text(text, cap=_REASON_CAP):
 
 
 def rewrite_path(text, roots):
-    """Map a path under a known root to its rooted name; other paths stand."""
-    best = None
-    for prefix, token in roots.items():
-        if text.startswith(prefix) and (best is None or len(prefix) > len(best[0])):
-            best = (prefix, token)
-    if best is None:
-        return text
-    prefix, token = best
-    rest = text[len(prefix) :]
-    if rest and not rest.startswith("/"):
-        return text
-    return token + rest
+    """Keep only configuration names under a recognized root."""
+    for prefix in sorted(roots, key=len, reverse=True):
+        if prefix and (text == prefix or text.startswith(prefix + "/")):
+            text = roots[prefix] + text[len(prefix) :]
+            break
+    root, *components = text.split("/")
+    if root not in ("~", "$CHECKOUT", "$LANES", "$CODE"):
+        return None
+    if any(part in ("", ".", "..") or "\\" in part for part in components):
+        return None
+    return text
 
 
 # ---------------------------------------------------------------------------
@@ -794,11 +800,13 @@ def _project_value(value, spec, stats, where, ctx):
         stats.setdefault("dropped_fields", []).append(where)
         return _DROP
     if kind == "path":
-        if type(value) is not str:
-            stats["dropped"] += 1
-            stats.setdefault("dropped_fields", []).append(where)
-            return _DROP
-        return rewrite_path(_sanitize_string(value, stats, where), ctx.roots)
+        if type(value) is str:
+            rooted = rewrite_path(_sanitize_string(value, stats, where), ctx.roots)
+            if rooted is not None:
+                return rooted
+        stats["dropped"] += 1
+        stats.setdefault("dropped_fields", []).append(where)
+        return _DROP
     if kind == "volume":
         if type(value) is not str:
             stats["dropped"] += 1
@@ -1295,25 +1303,58 @@ def build_envelope(
 
 
 def sign_envelope(envelope, signing_key):
-    """The signed envelope: signature over the prefix and the canonical header bytes."""
-    header = {key: value for key, value in envelope.items() if key != "signature"}
-    if "keyId" not in header:
-        header["keyId"] = key_id(signing_key.public_key())
-    data = READING_PREFIX + canonical_encode(header)
-    envelope = dict(header)
-    envelope["signature"] = sign_bytes(signing_key, data)
-    return envelope
+    """Sign the completed envelope, including every recipient's sealed bytes."""
+    body = {key: value for key, value in envelope.items() if key != "signature"}
+    body["keyId"] = key_id(signing_key.public_key())
+    if not _has_recipient_blobs(body):
+        raise ValueError("a reading needs one sealed blob per recipient")
+    body["signature"] = sign_bytes(signing_key, READING_PREFIX + canonical_encode(body))
+    return body
+
+
+def _has_recipient_blobs(body):
+    recipients = body.get("recipients")
+    blobs = body.get("ciphertext")
+    return (
+        type(recipients) is list
+        and 0 < len(recipients) <= MAX_DEVICES
+        and all(type(item) is str and item for item in recipients)
+        and len(set(recipients)) == len(recipients)
+        and type(blobs) is list
+        and len(blobs) == len(recipients)
+        and all(
+            type(blob) is dict
+            and all(type(blob.get(field)) is str and blob[field] for field in ("enc", "ct"))
+            for blob in blobs
+        )
+    )
+
+
+def _verified_reading(envelope, public_key):
+    """Return only the bytes authenticated by the caller's trusted publisher key."""
+    if not isinstance(public_key, ec.EllipticCurvePublicKey) or not isinstance(
+        public_key.curve, ec.SECP256R1
+    ):
+        return None
+    if type(envelope) is not dict or envelope.get("contract") != READING_CONTRACT:
+        return None
+    if envelope.get("keyId") != key_id(public_key) or not _has_recipient_blobs(envelope):
+        return None
+    signature = envelope.get("signature")
+    if type(signature) is not str or not SIGNATURE_RE.fullmatch(signature):
+        return None
+    try:
+        encoded = canonical_encode({k: v for k, v in envelope.items() if k != "signature"})
+    except (CanonicalError, RecursionError):
+        return None
+    if not verify_signed(public_key, signature, READING_PREFIX + encoded):
+        return None
+    return encoded
 
 
 def envelope_verify(envelope, public_key):
-    """True when the envelope's signature verifies under the given publisher key.
-
-    The signature covers the header as it stood at seal time, with `ciphertext` null
-    and `keyId` present, so a verifier rebuilds exactly those bytes."""
-    header = {key: value for key, value in envelope.items() if key != "signature"}
-    header["ciphertext"] = None
-    data = READING_PREFIX + canonical_encode(header)
-    return verify_signed(public_key, envelope.get("signature"), data)
+    """Reject legacy header-only signatures, including on otherwise valid readings."""
+    return _verified_reading(envelope, public_key) is not None
 
 
 def seal_reading(
@@ -1341,6 +1382,8 @@ def seal_reading(
         "ciphertext": None,
         "keyId": key_id(signing_key.public_key()),
     }
+    # Only HPKE associated data uses the header with null ciphertext.  The
+    # publisher signature below authenticates the completed array.
     aad = READING_PREFIX + canonical_encode(header)
     blobs = []
     for _device_id, key in recipients_with_keys:
@@ -1348,24 +1391,22 @@ def seal_reading(
             key, plaintext, aad, info=SEAL_INFO, ephemeral_key=ephemeral_key
         )
         blobs.append({"enc": b64url_encode(enc), "ct": b64url_encode(ciphertext)})
-    envelope = dict(header)
-    envelope["ciphertext"] = blobs
-    envelope["signature"] = sign_bytes(signing_key, aad)
-    return envelope
+    header["ciphertext"] = blobs
+    return sign_envelope(header, signing_key)
 
 
-def open_reading(envelope, device_id, device_private_key):
-    """The reading plaintext for one device, or None when it does not open or verify."""
-    header = {key: value for key, value in envelope.items() if key != "signature"}
+def open_reading(envelope, device_id, device_private_key, *, publisher_key):
+    """Verify against the pinned publisher key before opening this device's blob."""
+    encoded = _verified_reading(envelope, publisher_key)
+    if encoded is None:
+        return None
+    # Consume exactly the verified bytes, independent of the caller's mutable object.
+    header = canonical_parse(encoded)
+    if device_id not in header["recipients"]:
+        return None
+    blob = header["ciphertext"][header["recipients"].index(device_id)]
     header["ciphertext"] = None
     aad = READING_PREFIX + canonical_encode(header)
-    blob = None
-    for index, recipient in enumerate(envelope.get("recipients") or []):
-        if recipient == device_id:
-            blob = (envelope.get("ciphertext") or [])[index]
-            break
-    if blob is None:
-        return None
     try:
         enc = b64url_decode_strict(blob["enc"])
         ciphertext = b64url_decode_strict(blob["ct"])
@@ -1488,12 +1529,22 @@ class Publisher:
         return 1
 
     def _collected_at_of(self, source, payload):
-        for field in ("generatedAt", "generated_at", "time"):
-            value = payload.get(field) if isinstance(payload, dict) else None
-            if type(value) is str and TIME_RE.fullmatch(value):
-                _real_time(value)
-                return value
-        return self._now()
+        # Audit tails and the allowlist have no report-level collection time.
+        if source in ("server-ops-audit-tail", "resource-policy-audit-tail", "ops-allowlist"):
+            return self._now()
+        field = "generated_at" if source == "eavesdropper-status" else "generatedAt"
+        value = payload.get(field)
+        if (
+            type(value) is str
+            and REPORT_TIME_RE.fullmatch(value)
+            and not value.endswith(("-00:00", "-0000"))
+        ):
+            try:
+                instant = datetime.datetime.fromisoformat(value)
+                return instant.astimezone(datetime.UTC).isoformat().replace("+00:00", "Z")
+            except (ValueError, OverflowError):
+                pass
+        raise ProjectionRefused(f"{source} has an invalid {field}")
 
     def _reading_for(self, report, source, payload, trust_version, devices):
         schema = self._schema_version_of(source, payload)
@@ -1504,7 +1555,8 @@ class Publisher:
         if not devices:
             return reading  # no recipient: the projected reading stays unpublished
         plaintext = canonical_encode(projected)
-        collected = self._collected_at_of(source, payload)
+        collected = self._collected_at_of(source, projected)
+        published = datetime.datetime.fromtimestamp(self.clock(), datetime.UTC)
         envelope = seal_reading(
             devices,
             plaintext,
@@ -1512,7 +1564,7 @@ class Publisher:
             source,
             schema,
             collected,
-            self._now(),
+            published.isoformat().replace("+00:00", "Z"),
             trust_version,
             host=self.host,
         )
