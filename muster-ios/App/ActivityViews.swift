@@ -1,0 +1,352 @@
+import LocalAuthentication
+import MusterKit
+import SwiftUI
+
+struct ActivityScreen: View {
+    @Bindable var store: CompanionStore
+    @State private var query = ""
+    @State private var filter = ActivityFilter.all
+
+    private enum ActivityFilter: String, CaseIterable {
+        case all = "All", actions = "Actions", changes = "Changes"
+    }
+
+    var body: some View {
+        let matches = store.receipts.filter { filter != .changes && ($0.matches(query) ||
+            $0.id.localizedCaseInsensitiveContains(query)) }
+        let audits = store.snapshot.history.filter { row in
+            filter != .actions && !store.receipts.contains(where: { row.id == "audit-" + $0.id }) &&
+                (query.isEmpty || [row.title, row.detail].joined(separator: " ").localizedCaseInsensitiveContains(query))
+        }
+        let drift = store.snapshot.drift.filter { row in
+            filter != .actions &&
+                (query.isEmpty || [row.title, row.detail].joined(separator: " ").localizedCaseInsensitiveContains(query))
+        }
+        let pending = matches.filter { $0.isPending || store.needsFollowUp($0) }
+        let history = matches.filter { !$0.isPending && !store.needsFollowUp($0) }
+
+        List {
+            Picker("Show Activity", selection: $filter) {
+                ForEach(ActivityFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            if matches.isEmpty && audits.isEmpty && drift.isEmpty {
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ContentUnavailableView(
+                        "No Activity", systemImage: "list.bullet.clipboard",
+                        description: Text("Operations you approve appear here.")
+                    )
+                } else {
+                    ContentUnavailableView.search(text: query)
+                }
+            }
+            if !pending.isEmpty {
+                Section("Open Actions") {
+                    ForEach(pending) { receipt in receiptLink(receipt) }
+                }
+            }
+            if !history.isEmpty {
+                Section("Action History") {
+                    ForEach(history) { receipt in receiptLink(receipt) }
+                }
+            }
+            if !drift.isEmpty {
+                Section("Drift") {
+                    ForEach(drift) { row in
+                        ReadingLink(key: ReadingKey(.driftHistory, row.id), row: row, now: Date())
+                    }
+                }
+            }
+            if !audits.isEmpty {
+                Section("Reported History") {
+                    ForEach(audits) { row in
+                        ReadingLine(title: row.title, detail: row.detail, state: row.state, source: row.when)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Activity")
+        .searchable(text: $query, prompt: "Search Action Receipts")
+    }
+
+    private func receiptLink(_ receipt: ActionReceipt) -> some View {
+        RouteLink(route: .receipt(receipt.id)) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(receipt.title).font(.headline)
+                ReceiptOutcomeLabel(receipt: receipt)
+                    .font(.subheadline)
+                if store.needsFollowUp(receipt) {
+                    Label("Follow-Up Available", systemImage: "eye")
+                        .font(.subheadline)
+                }
+                Text(receipt.source.title + " · " + ReceiptClock.string(receipt.createdAt))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+struct ReceiptScreen: View {
+    @Bindable var store: CompanionStore
+    let id: String
+    @AccessibilityFocusState private var focus: Focus?
+
+    private enum Focus: Hashable {
+        case outcome
+        case observation
+    }
+
+    var body: some View {
+        Group {
+            if let receipt = store.receipts.first(where: { $0.id == id }) {
+                receiptBody(receipt)
+                    .onChange(of: receipt.outcome) { _, _ in focus = .outcome }
+                    .onChange(of: receipt.observation) { _, _ in focus = .observation }
+            } else {
+                ContentUnavailableView(
+                    "Receipt Unavailable", systemImage: "list.bullet.clipboard",
+                    description: Text("This action receipt is no longer available on this device.")
+                )
+            }
+        }
+        .navigationTitle("Action Receipt")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func receiptBody(_ receipt: ActionReceipt) -> some View {
+        List {
+            Section {
+                Text(receipt.title)
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text(hostTitle(receipt.binding.host))
+                if receipt.source == .fixture {
+                    Label("Fixture Action", systemImage: "testtube.2")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Section("Command Outcome") {
+                ReceiptOutcomeLabel(receipt: receipt)
+                    .accessibilityFocused($focus, equals: .outcome)
+                if let time = receipt.reportedResultAt {
+                    Text("Reported " + ReceiptClock.string(time))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else if receipt.outcome == .unknown {
+                    Text("The result did not reach this phone.  Check the original request before trying again.")
+                        .foregroundStyle(.secondary)
+                }
+                if receipt.outcome == .submitted {
+                    Text("The fixture accepted the request.  Its final result is still pending.")
+                        .foregroundStyle(.secondary)
+                }
+                if store.canCheckStatus(receipt) {
+                    Button("Check Status") { store.checkStatus(for: id) }
+                        .frame(minHeight: 44)
+                        .accessibilityHint("Checks the original action without running it again.")
+                }
+            }
+            Section("Follow-Up Observation") {
+                if let observation = receipt.observation {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(observation.state.title, systemImage: "eye")
+                        Text("Observed " + ReceiptClock.string(observation.observedAt))
+                        Text("Report generation " + observation.generation)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityFocused($focus, equals: .observation)
+                } else {
+                    Text("No follow-up observation has been recorded.")
+                        .foregroundStyle(.secondary)
+                }
+                if store.canCheckUnit(receipt) {
+                    Button("Check Unit") { store.checkUnit(for: id) }
+                        .frame(minHeight: 44)
+                        .accessibilityHint("Reads a new fixture report for this unit.")
+                }
+            }
+            Section("Details") {
+                DisclosureGroup("Request Details") {
+                    LabeledContent("Requested", value: ReceiptClock.string(receipt.createdAt))
+                    receiptIdentifier("Request ID", value: receipt.id)
+                    receiptIdentifier("Target", value: receipt.subjectID)
+                    receiptIdentifier("Plan Hash", value: receipt.binding.planHash)
+                }
+                .frame(minHeight: 44)
+            }
+        }
+    }
+
+    private func receiptIdentifier(_ title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+            Text(value)
+                .font(.callout.monospaced())
+                .textSelection(.enabled)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct PlanReviewSheet: View {
+    let plan: ActionPlan
+    @Bindable var store: CompanionStore
+    @State private var biometricError: String?
+    @AccessibilityFocusState private var errorFocused: Bool
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Action") {
+                    Text(plan.title)
+                        .font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    LabeledContent("Host", value: hostTitle(plan.host))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Target")
+                        Text(planValue("Unit") ?? plan.offerID)
+                            .font(.callout.monospaced())
+                            .textSelection(.enabled)
+                    }
+                    .accessibilityElement(children: .combine)
+                    if let scope = planValue("Scope") {
+                        LabeledContent("Scope", value: scope)
+                    }
+                    if let weight = plan.cpuWeight {
+                        LabeledContent("Current", value: planValue("CPU Weight") ?? "Unknown")
+                        LabeledContent("Proposed", value: weight.formatted())
+                        LabeledContent("Applies To", value: planValue("Applies to") ?? "Unknown")
+                    }
+                    Text(plan.risk)
+                }
+                Section("Plan") {
+                    DisclosureGroup("Plan Details") {
+                        ForEach(plan.steps.indices, id: \.self) { index in
+                            Text(plan.steps[index])
+                        }
+                        Text(plan.planHash)
+                            .font(.callout.monospaced())
+                            .textSelection(.enabled)
+                    }
+                    .frame(minHeight: 44)
+                }
+                if plan.needsSecondTap && store.secondTapArmed {
+                    Section {
+                        Label("Confirm the action and its impact before approving.", systemImage: "exclamationmark.triangle")
+                    }
+                }
+                if let biometricError {
+                    Section {
+                        Label(biometricError, systemImage: "exclamationmark.circle")
+                            .accessibilityFocused($errorFocused)
+                    }
+                }
+                Section {
+                    Button(approveTitle) { approveWithBiometrics() }
+                        .frame(minHeight: 44)
+                        .disabled(store.isAuthenticating)
+
+                    Button("Cancel", role: .cancel) { store.cancelPlan() }
+                        .frame(minHeight: 44)
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(store.isAuthenticating)
+
+                    #if DEBUG
+                    if store.snapshot.connection == .fixture {
+                        Button(simulateTitle) { store.approve() }
+                            .frame(minHeight: 44)
+                            .disabled(store.isAuthenticating)
+                    }
+                    #endif
+                }
+            }
+            .navigationTitle("Plan Review")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .interactiveDismissDisabled(store.isAuthenticating)
+        .onChange(of: biometricError) { _, message in errorFocused = message != nil }
+    }
+
+    private var needsConfirmation: Bool { plan.needsSecondTap && !store.secondTapArmed }
+
+    private var approveTitle: String {
+        if store.isAuthenticating { return "Awaiting Biometric Approval" }
+        return needsConfirmation ? "Continue To Confirmation" : "Approve With Biometrics"
+    }
+
+    private var simulateTitle: String {
+        needsConfirmation ? "Review Fixture Confirmation" : "Simulate Fixture Approval"
+    }
+
+    private func planValue(_ label: String) -> String? {
+        let prefix = label + " • "
+        return plan.steps.first(where: { $0.hasPrefix(prefix) }).map { String($0.dropFirst(prefix.count)) }
+    }
+
+    private func approveWithBiometrics() {
+        if needsConfirmation {
+            store.armSecondTap()
+            return
+        }
+        let context = LAContext()
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else {
+            biometricError = "Biometric approval is unavailable on this device."
+            return
+        }
+        guard let session = store.beginAuthentication(for: plan) else { return }
+        biometricError = nil
+        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: plan.title) { approved, _ in
+            Task { @MainActor in
+                store.finishAuthentication(for: plan, session: session, approved: approved)
+                if !approved {
+                    biometricError = "Biometric approval was not completed."
+                }
+            }
+        }
+    }
+}
+
+private struct ReceiptOutcomeLabel: View {
+    let receipt: ActionReceipt
+
+    var body: some View {
+        Label(receipt.statusLabel, systemImage: icon)
+    }
+
+    private var icon: String {
+        switch receipt.outcome {
+        case .inFlight: return "clock"
+        case .submitted: return "paperplane"
+        case .unknown: return "questionmark.circle"
+        case .completed: return "checkmark.circle"
+        case .refused: return "hand.raised"
+        case .failed: return "exclamationmark.circle"
+        }
+    }
+}
+
+private func hostTitle(_ host: String) -> String {
+    switch host {
+    case "mac": return "The Mac"
+    case "server": return "The Server"
+    default: return host
+    }
+}
+
+private enum ReceiptClock {
+    static func string(_ date: Date) -> String {
+        formatter.string(from: date)
+    }
+
+    private static let formatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "America/Chicago")
+        formatter.dateFormat = "MMM d, yyyy 'at' h:mm a"
+        return formatter
+    }()
+}

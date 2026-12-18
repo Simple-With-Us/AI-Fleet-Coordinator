@@ -69,7 +69,7 @@ extension CompanionSnapshot {
         ],
         resources: [
             row("resource-cpu-weight", "CPU Weight", "Fixture value 100", .healthy, "Reported by the server", [
-                offer("resource/cpu-weight", "Raise CPU Weight to 150", "On The Server", "Changes the fixture value only."),
+                offer("resource/cpu-weight", "Set CPU Weight", "On The Server", "Changes the relative share for two sample workers."),
             ]),
             row("resource-ram", "Pressure RAM Limit", "8 GiB", .healthy, "Reported by the server", []),
         ],

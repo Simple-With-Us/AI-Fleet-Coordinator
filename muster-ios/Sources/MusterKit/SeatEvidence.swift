@@ -178,6 +178,44 @@ public struct SeatEvidenceSelection: Sendable {
     }
 }
 
+public struct SeatEvidenceComparisonRule: Identifiable, Sendable {
+    public struct ID: Hashable, Sendable {
+        public let kind: SeatEvidenceKind
+        public let ruleID: String
+    }
+
+    public let id: ID
+    public let title: String
+    public let matches: [SeatEvidenceMatch]
+
+    public var kind: SeatEvidenceKind { id.kind }
+
+    public func showsDifference(selectedSeatCount: Int, at now: Date) -> Bool {
+        guard let first = matches.first?.check else { return false }
+        if Set(matches.map(\.seat.id)).count < selectedSeatCount { return true }
+        let firstFreshness = first.freshness(at: now)
+        return matches.contains { match in
+            let check = match.check
+            let freshness = check.freshness(at: now)
+            return check.state != first.state || check.required != first.required
+                || check.achieved != first.achieved || freshness != firstFreshness
+                || (check.state == .passed && freshness != .current)
+        }
+    }
+
+    public static func group(_ matches: [SeatEvidenceMatch]) -> [SeatEvidenceComparisonRule] {
+        let groups = Dictionary(grouping: matches) {
+            ID(kind: $0.check.kind, ruleID: $0.check.ruleID)
+        }
+        return SeatEvidenceKind.allCases.flatMap { kind in
+            groups.keys.filter { $0.kind == kind }.sorted { $0.ruleID < $1.ruleID }.compactMap { key in
+                guard let matches = groups[key], let first = matches.first else { return nil }
+                return SeatEvidenceComparisonRule(id: key, title: first.check.title, matches: matches)
+            }
+        }
+    }
+}
+
 /// A manually shared reference for locating a check in Muster on the Mac.
 public struct SeatEvidenceReviewReference: Equatable, Sendable {
     public let subjectID: String
@@ -194,8 +232,10 @@ public struct SeatEvidenceReviewReference: Equatable, Sendable {
     }
 
     private static func isIdentifier(_ value: String) -> Bool {
-        guard !value.isEmpty, value.utf8.count <= 100 else { return false }
-        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.")
+        let alphanumeric = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
+        guard let first = value.unicodeScalars.first, alphanumeric.contains(first),
+              value.utf8.count <= 100 else { return false }
+        let allowed = alphanumeric.union(CharacterSet(charactersIn: "-_."))
         return value.unicodeScalars.allSatisfy(allowed.contains)
     }
 }

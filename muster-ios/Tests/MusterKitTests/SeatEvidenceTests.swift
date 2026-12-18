@@ -68,20 +68,40 @@ final class SeatEvidenceTests: XCTestCase {
         XCTAssertNil(SeatEvidenceReviewReference(subjectID: "CODEX", ruleID: "rule\nextra"))
         XCTAssertNil(SeatEvidenceReviewReference(subjectID: "Mac/Alpha", ruleID: "rule"))
         XCTAssertNil(SeatEvidenceReviewReference(subjectID: "CODEX", ruleID: ""))
+        XCTAssertNil(SeatEvidenceReviewReference(subjectID: ".", ruleID: "rule"))
     }
 
     func testDisconnectedSnapshotContainsNoChecks() {
         XCTAssertTrue(CompanionSnapshot.disconnected.seatEvidence.isEmpty)
     }
 
+    func testDifferencesKeepsStaleProofOnBothSeatsAndDistinguishesUnreportedRules() {
+        let alpha = SeatEvidenceSeat(id: "alpha", name: "Alpha", host: "Mac", checks: [
+            check("stale", expires: -1), check("current"), check("alpha-only"),
+            check("proof", required: .l2, achieved: .l1)
+        ])
+        let beta = SeatEvidenceSeat(id: "beta", name: "Beta", host: "Server", checks: [
+            check("stale", expires: -1), check("current"), check("proof", required: .l2, achieved: .l2)
+        ])
+        let selection = SeatEvidenceSelection(seats: [alpha, beta])
+        let grouped = SeatEvidenceComparisonRule.group(selection.matches(filter: .all, at: now))
+        let differing = grouped.filter { $0.showsDifference(selectedSeatCount: 2, at: now) }
+
+        XCTAssertEqual(grouped.map(\.id.ruleID), ["alpha-only", "current", "proof", "stale"])
+        XCTAssertEqual(differing.map(\.id.ruleID), ["alpha-only", "proof", "stale"])
+        XCTAssertEqual(differing.last?.matches.map(\.check.state), [.passed, .passed])
+    }
+
     private func check(
         _ id: String, kind: SeatEvidenceKind = .instructions, state: SeatEvidenceState = .passed,
-        observed: TimeInterval? = -10, expires: TimeInterval? = 10
+        observed: TimeInterval? = -10, expires: TimeInterval? = 10,
+        required: SeatEvidenceLevel? = nil, achieved: SeatEvidenceLevel? = nil
     ) -> SeatEvidenceCheck {
         SeatEvidenceCheck(
             ruleID: id, title: id, kind: kind, state: state, source: "Test Engine",
             observedAt: observed.map { now.addingTimeInterval($0) },
-            validThrough: expires.map { now.addingTimeInterval($0) }
+            validThrough: expires.map { now.addingTimeInterval($0) },
+            required: required, achieved: achieved
         )
     }
 }

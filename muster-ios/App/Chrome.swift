@@ -18,38 +18,6 @@ struct StatusLabel: View {
     }
 }
 
-struct CardGroup<Content: View>: View {
-    let title: String
-    @ViewBuilder var content: () -> Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 0, content: content)
-                .padding(.horizontal, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
-        }
-    }
-}
-
-struct BannerCard: View {
-    let text: String
-
-    var body: some View {
-        Label {
-            Text(text)
-        } icon: {
-            Image(systemName: "info.circle")
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
-    }
-}
-
 struct ReadingLine: View {
     let title: String
     let detail: String
@@ -60,7 +28,7 @@ struct ReadingLine: View {
         VStack(alignment: .leading, spacing: 4) {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(title).font(.body)
+                    Text(title).font(.headline).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     StatusLabel(state: state).fixedSize()
                 }
@@ -74,9 +42,9 @@ struct ReadingLine: View {
                 .foregroundStyle(.secondary)
             Text(source)
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 4)
         .frame(minHeight: 44, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
@@ -89,7 +57,7 @@ struct OfferButton: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(offer.canRun ? offer.title : "\(offer.title) Stays Off The Phone")
+                Text(offer.title)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(reason)
                     .font(.caption)

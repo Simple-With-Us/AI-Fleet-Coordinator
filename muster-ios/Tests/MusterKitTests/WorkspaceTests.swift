@@ -64,6 +64,25 @@ final class WorkspaceTests: XCTestCase {
     }
 
     #if DEBUG
+    func testCPUWeightRequiresRangeAndApprovalForTheExactValue() throws {
+        let snapshot = CompanionSnapshot.fixture
+        let offer = try XCTUnwrap(snapshot.resources.first?.controls.first)
+        func plan(_ weight: Int) throws -> ActionPlan {
+            try CompanionEngine.plan(offer: offer, snapshot: snapshot, inFlight: false, cpuWeight: weight).get()
+        }
+        XCTAssertThrowsError(try plan(0))
+        XCTAssertThrowsError(try plan(10_001))
+        let first = try plan(250), second = try plan(350)
+        XCTAssertNotEqual(first.planHash, second.planHash)
+        let approval = Approval(offerID: first.offerID, planHash: first.planHash, host: first.host,
+                                nonce: "weight-review", deviceID: "device")
+        var spent: Set<String> = []
+        let (unchanged, _) = CompanionEngine.apply(approval: approval, plan: second, snapshot: snapshot, spent: &spent)
+        XCTAssertEqual(unchanged, snapshot)
+        let (applied, _) = CompanionEngine.apply(approval: approval, plan: first, snapshot: snapshot, spent: &spent)
+        XCTAssertEqual(applied.resources.first?.detail, "Fixture value 250")
+    }
+
     func testSearchUsesRealKeysAndNeverActs() throws {
         let snapshot = CompanionSnapshot.fixture
         let hit = try XCTUnwrap(snapshot.search("restart reporting").first)

@@ -1,0 +1,507 @@
+import Foundation
+import MusterKit
+import SwiftUI
+
+@MainActor
+struct SeatEvidenceScreen: View {
+    let store: CompanionStore
+    private let route: EvidenceSessions.Route
+    @Environment(EvidenceSessions.self) private var sessions
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private var session: EvidenceSessions.State {
+        get { sessions[route] }
+        nonmutating set { sessions[route] = newValue }
+    }
+
+    init(
+        store: CompanionStore, initialSeatID: String? = nil, startsInComparison: Bool = false,
+        initialRuleID: String? = nil, startsWithDrift: Bool = false
+    ) {
+        self.store = store
+        route = EvidenceSessions.Route(seatID: initialSeatID, ruleID: initialRuleID,
+                                       comparison: startsInComparison, drift: startsWithDrift)
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            let now = timeline.date
+            let selection = SeatEvidenceSelection(seats: seats, selectedIDs: session.selectedSeats)
+            let comparing = session.mode == .compare
+            let matches = selection.matches(filter: comparing ? .all : session.filter, at: now)
+            let rules = SeatEvidenceComparisonRule.group(matches).filter { rule in
+                !comparing || !session.differencesOnly
+                    || rule.showsDifference(selectedSeatCount: selection.seats.count, at: now)
+            }
+            List {
+                if showsSample {
+                    Label("Sample Evidence", systemImage: "testtube.2")
+                        .foregroundStyle(.secondary)
+                }
+                if seats.isEmpty {
+                    emptyEvidence
+                } else {
+                    filters
+                    if selection.seats.isEmpty {
+                        ContentUnavailableView {
+                            Label("No Evidence For Selected Seats", systemImage: "checklist")
+                        } actions: {
+                            Button("Show All Seats") { session.selectedSeats.removeAll() }
+                        }
+                    } else if comparing && selection.seats.count < 2 {
+                        ContentUnavailableView("Select Two Or More Seats", systemImage: "person.2")
+                    } else if comparing && session.differencesOnly && !matches.isEmpty && rules.isEmpty {
+                        ContentUnavailableView(
+                            "No Differences", systemImage: "checkmark.circle",
+                            description: Text("Reported checks agree for the selected seats.")
+                        )
+                    } else if !comparing && matches.isEmpty && session.filter != .all {
+                        ContentUnavailableView {
+                            Label("No Matching Checks", systemImage: "line.3.horizontal.decrease")
+                        } actions: {
+                            Button("Show All Checks") { session.filter = .all }
+                        }
+                    } else if matches.isEmpty && session.mode != .bySeat {
+                        emptyEvidence
+                    } else {
+                        results(selection: selection, matches: matches, rules: rules, now: now)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Compliance Grid")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: Binding(
+            get: { session.detailID != nil },
+            set: { if !$0 { session.detailID = nil } }
+        )) { detail }
+        .onChange(of: seats, initial: true) { _, roster in
+            openInitialRule(in: roster)
+            seedComparison(in: roster)
+        }
+        .onChange(of: session.mode) { _, _ in
+            seedComparison(in: seats)
+        }
+    }
+
+    private var seats: [SeatEvidenceSeat] {
+        if !store.snapshot.seatEvidence.isEmpty { return store.snapshot.seatEvidence }
+        #if DEBUG
+        if showsSample { return SampleSeatEvidence.seats }
+        #endif
+        return []
+    }
+
+    private var showsSample: Bool {
+        #if DEBUG
+        store.snapshot.connection == .fixture
+        #else
+        false
+        #endif
+    }
+
+    private var emptyEvidence: some View {
+        ContentUnavailableView(
+            "No Check Evidence", systemImage: "checklist",
+            description: Text("No host has supplied compliance evidence for this view.")
+        )
+    }
+
+    private var filters: some View {
+        Section {
+            Picker("View", selection: Binding(get: { session.mode }, set: { session.mode = $0 })) {
+                ForEach(EvidenceSessions.Mode.allCases) { mode in Text(mode.rawValue).tag(mode) }
+            }
+            if session.mode == .compare {
+                Button {
+                    session.differencesOnly.toggle()
+                } label: {
+                    Label(session.differencesOnly ? "Show All Checks" : "Show Differences",
+                          systemImage: session.differencesOnly ? "list.bullet" : "arrow.left.arrow.right")
+                }
+                .accessibilityValue(session.differencesOnly ? "Showing Differences" : "Showing All Checks")
+            } else {
+                Picker("Checks", selection: Binding(get: { session.filter }, set: { session.filter = $0 })) {
+                    ForEach(SeatEvidenceFilter.allCases) { filter in Text(filter.title).tag(filter) }
+                }
+            }
+            Menu {
+                Button("All Seats") { session.selectedSeats.removeAll() }
+                ForEach(seats) { seat in
+                    Toggle(
+                        "\(seat.name) · \(seat.host)",
+                        isOn: Binding(
+                            get: { session.selectedSeats.contains(seat.id) },
+                            set: { included in
+                                if included { session.selectedSeats.insert(seat.id) }
+                                else { session.selectedSeats.remove(seat.id) }
+                            }
+                        )
+                    )
+                }
+            } label: {
+                Label(session.selectedSeats.isEmpty ? "All Seats" : "\(session.selectedSeats.count) Selected Seats",
+                      systemImage: "person.2")
+            }
+            .accessibilityLabel("Filter Seats")
+            .accessibilityValue(session.selectedSeats.isEmpty ? "All Seats" : "\(session.selectedSeats.count) Selected")
+        } footer: {
+            if session.mode == .compare {
+                Text(session.differencesOnly ? "Showing Differences" : "Showing All Checks")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func results(
+        selection: SeatEvidenceSelection, matches: [SeatEvidenceMatch],
+        rules: [SeatEvidenceComparisonRule], now: Date
+    ) -> some View {
+        switch session.mode {
+        case .bySeat:
+            if width == .regular && !textSize.isAccessibilitySize {
+                seatMatrix(seats: selection.seats, matches: matches, now: now)
+            } else {
+                ForEach(selection.seats) { seat in
+                    Section {
+                        ForEach(SeatEvidenceKind.allCases, id: \.self) { kind in
+                            let cells = matches.filter { $0.seat.id == seat.id && $0.check.kind == kind }
+                            if session.filter == .all || !cells.isEmpty {
+                                DisclosureGroup(kind.title) {
+                                    if cells.isEmpty { noReading() }
+                                    ForEach(cells) { match in
+                                        checkButton(match, leading: match.check.title, now: now)
+                                    }
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("\(seat.name) · \(seat.host)")
+                    } footer: {
+                        Text("\(seat.verifiedCount(at: now)) Of \(seat.checks.count) Checks Verified")
+                    }
+                }
+            }
+        case .byRule, .compare:
+            if session.mode == .compare && width == .regular && !textSize.isAccessibilitySize {
+                comparisonMatrix(seats: selection.seats, rules: rules, now: now)
+            } else {
+                ForEach(rules) { rule in
+                    Section("\(rule.kind.title) · \(rule.title)") {
+                        if session.mode == .compare {
+                            ForEach(selection.seats) { seat in
+                                if let match = rule.matches.first(where: { $0.seat.id == seat.id }) {
+                                    checkButton(match, leading: "\(seat.name) · \(seat.host)", now: now)
+                                } else {
+                                    Text("\(seat.name) · \(seat.host)")
+                                    noReading()
+                                }
+                            }
+                        } else {
+                            ForEach(rule.matches) { match in
+                                checkButton(match, leading: "\(match.seat.name) · \(match.seat.host)", now: now)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func seatMatrix(
+        seats: [SeatEvidenceSeat], matches: [SeatEvidenceMatch], now: Date
+    ) -> some View {
+        Section("Seat Checks") {
+            ScrollView(.horizontal) {
+                Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 10) {
+                    GridRow {
+                        columnHeading("Seat")
+                        ForEach(SeatEvidenceKind.allCases, id: \.self) { columnHeading($0.title) }
+                    }
+                    ForEach(seats) { seat in
+                        Divider()
+                        GridRow {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(seat.name).font(.headline)
+                                Text(seat.host)
+                                Text("\(seat.verifiedCount(at: now)) Of \(seat.checks.count) Verified")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(width: 144, alignment: .leading)
+                            ForEach(SeatEvidenceKind.allCases, id: \.self) { kind in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    let cells = matches.filter { $0.seat.id == seat.id && $0.check.kind == kind }
+                                    if cells.isEmpty {
+                                        noReading(seat.checks.contains { $0.kind == kind }
+                                                  ? "Excluded By Filter" : "No Check Reported")
+                                    }
+                                    ForEach(cells) { match in
+                                        checkButton(match, leading: match.check.title, now: now)
+                                    }
+                                }
+                                .frame(width: 144, alignment: .leading)
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+        }
+    }
+
+    private func comparisonMatrix(
+        seats: [SeatEvidenceSeat], rules: [SeatEvidenceComparisonRule], now: Date
+    ) -> some View {
+        Section("Compare Seat Checks") {
+            ScrollView(.horizontal) {
+                Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 10) {
+                    GridRow {
+                        columnHeading("Rule")
+                        ForEach(seats) { seat in columnHeading("\(seat.name) · \(seat.host)") }
+                    }
+                    ForEach(rules) { rule in
+                        Divider()
+                        GridRow {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(rule.title).font(.headline)
+                                Text(rule.kind.title).foregroundStyle(.secondary)
+                            }
+                            .frame(width: 144, alignment: .leading)
+                            ForEach(seats) { seat in
+                                Group {
+                                    if let match = rule.matches.first(where: { $0.seat.id == seat.id }) {
+                                        checkButton(match, leading: nil, now: now)
+                                    } else {
+                                        noReading()
+                                    }
+                                }
+                                .frame(width: 144, alignment: .leading)
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+        }
+    }
+
+    private func columnHeading(_ title: String) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .frame(width: 144, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func noReading(_ title: String = "No Check Reported") -> some View {
+        Text(title).font(.caption).foregroundStyle(.secondary)
+    }
+
+    private func checkButton(_ match: SeatEvidenceMatch, leading: String?, now: Date) -> some View {
+        Button {
+            open(match)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                if let leading { Text(leading).font(.body) }
+                SeatEvidenceBadge(check: match.check, now: now)
+                Text(proofSummary(match.check))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if session.mode != .bySeat, let observedAt = match.check.observedAt {
+                    Text("Observed \(observedAt, style: .relative)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the source and proof for \(match.check.title) on \(match.seat.name)")
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            let now = timeline.date
+            let all = SeatEvidenceSelection(seats: seats).matches(filter: .all, at: now)
+            let drifts = SeatEvidenceSelection(seats: seats, selectedIDs: session.selectedSeats)
+                .matches(filter: .drifted, at: now, orderedByRule: session.mode != .bySeat)
+            if let match = all.first(where: { $0.id == session.detailID }) {
+                SeatEvidenceDetail(
+                    match: match, now: now, drifts: drifts,
+                    canShare: !showsSample, showNext: { session.detailID = $0 }
+                )
+            } else {
+                emptyEvidence
+            }
+        }
+    }
+
+    private func open(_ match: SeatEvidenceMatch) {
+        session.detailID = match.id
+    }
+
+    private func openInitialRule(in seats: [SeatEvidenceSeat]) {
+        guard !session.openedInitialRule, let initialRuleID = route.ruleID else { return }
+        let selection = SeatEvidenceSelection(seats: seats, selectedIDs: session.selectedSeats)
+        if let match = selection.matches(filter: .all, at: .now).first(where: {
+            $0.check.ruleID == initialRuleID
+        }) {
+            session.openedInitialRule = true
+            open(match)
+        }
+    }
+
+    private func seedComparison(in seats: [SeatEvidenceSeat]) {
+        guard session.mode == .compare, !session.seededComparison, seats.count >= 2 else { return }
+        if session.selectedSeats.count < 2 {
+            let alreadySelected = seats.filter { session.selectedSeats.contains($0.id) }
+            let others = seats.filter { !session.selectedSeats.contains($0.id) }
+            session.selectedSeats = Set((alreadySelected + others).prefix(2).map(\.id))
+        }
+        session.seededComparison = true
+    }
+}
+
+private func proofSummary(_ check: SeatEvidenceCheck) -> String {
+    guard check.state != .covered else { return "Covered By Policy" }
+    return "Required \(check.required?.rawValue ?? "Unknown") · Achieved \(check.achieved?.rawValue ?? "Unknown")"
+}
+
+private struct SeatEvidenceBadge: View {
+    let check: SeatEvidenceCheck
+    let now: Date
+
+    var body: some View {
+        let freshness = check.freshness(at: now)
+        VStack(alignment: .leading, spacing: 3) {
+            if freshness != .current && check.state == .passed {
+                Label("Last Report Passed", systemImage: "clock")
+            } else {
+                Label(check.state.title, systemImage: symbol)
+                .foregroundStyle(freshness == .current && check.state == .passed ? Color.green : Color.primary)
+            }
+            if freshness != .current {
+                Text(freshness.title).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var symbol: String {
+        switch check.state {
+        case .passed: return "checkmark.circle"
+        case .drift: return "arrow.left.arrow.right.circle"
+        case .missing: return "minus.circle"
+        case .unproven: return "questionmark.diamond"
+        case .unsupported: return "slash.circle"
+        case .unknown: return "questionmark.circle"
+        case .covered: return "shield"
+        }
+    }
+}
+
+private struct SeatEvidenceDetail: View {
+    let match: SeatEvidenceMatch
+    let now: Date
+    let drifts: [SeatEvidenceMatch]
+    let canShare: Bool
+    let showNext: (SeatEvidenceMatch.ID) -> Void
+
+    var body: some View {
+        List {
+            Section("Check") {
+                LabeledContent("Seat", value: match.seat.name)
+                LabeledContent("Host", value: match.seat.host)
+                LabeledContent("Kind", value: match.check.kind.title)
+                LabeledContent("Rule", value: match.check.ruleID)
+                SeatEvidenceBadge(check: match.check, now: now)
+                if let explanation = match.check.explanation { Text(explanation) }
+            }
+            Section("Evidence") {
+                LabeledContent("Source", value: match.check.source)
+                LabeledContent("Freshness", value: match.check.freshness(at: now).title)
+                if let observedAt = match.check.observedAt {
+                    LabeledContent("Observed", value: Self.observationTime.string(from: observedAt))
+                } else {
+                    LabeledContent("Observed", value: "Time Unknown")
+                }
+                if match.check.state != .covered {
+                    LabeledContent("Required Proof", value: match.check.required?.rawValue ?? "Unknown")
+                    LabeledContent("Achieved Proof", value: match.check.achieved?.rawValue ?? "Unknown")
+                }
+            }
+            if match.check.state == .drift {
+                driftActions
+            }
+        }
+        .navigationTitle(match.check.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private static let observationTime: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.timeZone = TimeZone(identifier: "America/Chicago")
+        formatter.dateFormat = "MMM d, yyyy h:mm a"
+        return formatter
+    }()
+
+    @ViewBuilder
+    private var driftActions: some View {
+        if canShare, let reference = SeatEvidenceReviewReference(
+            subjectID: match.seat.id, ruleID: match.check.ruleID
+        ) {
+            Section("Review On Mac") {
+                ShareLink(item: reference.shareText) {
+                    Label("Share Mac Review Reference", systemImage: "square.and.arrow.up")
+                }
+                Text("Use the seat and rule to open this check in Muster on your Mac.\u{00A0} Approve the repair and verify the check there.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        if let index = drifts.firstIndex(where: { $0.id == match.id }), drifts.count > 1 {
+            Section("Drift Walkthrough") {
+                if index + 1 < drifts.count {
+                    Button("Next Drift", systemImage: "arrow.right") { showNext(drifts[index + 1].id) }
+                }
+                if index > 0 {
+                    Button("Previous Drift", systemImage: "arrow.left") { showNext(drifts[index - 1].id) }
+                }
+                Text("Drift \(index + 1) Of \(drifts.count)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+#if DEBUG
+private enum SampleSeatEvidence {
+    static let seats: [SeatEvidenceSeat] = [
+        sampleSeat("seat-1", "Sample Seat", "Mac", states: [.passed, .unproven, .covered, .passed, .drift, .passed]),
+        sampleSeat("seat-2", "Sample Server Seat", "Server", states: [.drift, .passed, .unsupported, .missing, .passed, .unknown])
+    ]
+
+    private static func sampleSeat(
+        _ id: String, _ name: String, _ host: String, states: [SeatEvidenceState]
+    ) -> SeatEvidenceSeat {
+        let now = Date.now
+        let checks = zip(SeatEvidenceKind.allCases, states).map { kind, state in
+            let past = kind == .skills && state == .passed
+            return SeatEvidenceCheck(
+                ruleID: "sample-\(kind.rawValue)", title: "\(kind.title) Setup",
+                kind: kind, state: state, source: "Sample \(host) Engine",
+                observedAt: state == .unknown ? nil : now.addingTimeInterval(past ? -7_200 : -120),
+                validThrough: now.addingTimeInterval(past ? -3_600 : 600),
+                required: state == .covered ? nil : .l2,
+                achieved: state == .passed ? .l2 : (state == .unproven ? .l1 : nil),
+                explanation: state == .covered ? "A policy exception covers this seat." : nil
+            )
+        }
+        return SeatEvidenceSeat(id: id, name: name, host: host, checks: checks)
+    }
+}
+#endif

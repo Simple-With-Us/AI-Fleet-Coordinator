@@ -109,10 +109,11 @@ public struct ActionPlan: Equatable, Sendable {
     public let planHash: String
     public let risk: String
     public let needsSecondTap: Bool
+    public let cpuWeight: Int?
 
     public init(
         offerID: String, title: String, place: String, host: String, steps: [String],
-        planHash: String, risk: String, needsSecondTap: Bool
+        planHash: String, risk: String, needsSecondTap: Bool, cpuWeight: Int? = nil
     ) {
         self.offerID = offerID
         self.title = title
@@ -122,6 +123,7 @@ public struct ActionPlan: Equatable, Sendable {
         self.planHash = planHash
         self.risk = risk
         self.needsSecondTap = needsSecondTap
+        self.cpuWeight = cpuWeight
     }
 }
 
@@ -162,7 +164,8 @@ public enum CompanionEngine {
     public static func plan(
         offer: ControlOffer,
         snapshot: CompanionSnapshot,
-        inFlight: Bool
+        inFlight: Bool,
+        cpuWeight: Int? = nil
     ) -> Result<ActionPlan, PlanRefusal> {
         guard snapshot.connection == .fixture else { return .failure(PlanRefusal(noBridge)) }
         guard !inFlight else { return .failure(PlanRefusal(oneAtATime)) }
@@ -175,6 +178,13 @@ public enum CompanionEngine {
         }
         guard snapshot.allOffers.filter({ $0.id == offer.id }) == [offer] else {
             return .failure(PlanRefusal("This control changed.  Review the current reading."))
+        }
+        if offer.id == "resource/cpu-weight" {
+            guard let cpuWeight, (1...10_000).contains(cpuWeight) else {
+                return .failure(PlanRefusal("Choose a CPU weight between 1 and 10,000."))
+            }
+        } else if cpuWeight != nil {
+            return .failure(PlanRefusal("This control does not accept a CPU weight."))
         }
         let host = hostName(for: offer)
         let targets = PhoneDestination.allCases.flatMap { snapshot.rows(for: $0) }
@@ -193,19 +203,20 @@ public enum CompanionEngine {
         } else if !snapshot.overviewOffers.contains(offer) {
             return .failure(PlanRefusal("No matching target was found."))
         }
+        if let cpuWeight { steps.append("New CPU weight • \(cpuWeight)") }
         steps.append("Only the sample changes.  No machine will be contacted.")
         // This is a deterministic fixture comparison, never an authorization signature.
         let binding = (context + steps).map { "\($0.utf8.count):\($0)" }.joined()
         let hash = fixtureHash(offerID: offer.id, host: host, title: binding)
         return .success(ActionPlan(
             offerID: offer.id,
-            title: offer.title,
+            title: cpuWeight.map { "Set CPU Weight to \($0)" } ?? offer.title,
             place: offer.place,
             host: host,
             steps: steps,
             planHash: hash,
             risk: offer.risk,
-            needsSecondTap: offer.needsSecondTap
+            needsSecondTap: offer.needsSecondTap, cpuWeight: cpuWeight
         ))
     }
 
@@ -232,13 +243,13 @@ public enum CompanionEngine {
             return (snapshot, .refused(reason))
         }
         guard let current = snapshot.allOffers.first(where: { $0.id == plan.offerID }),
-              case .success(let proposed) = Self.plan(offer: current, snapshot: snapshot, inFlight: false),
+              case .success(let proposed) = Self.plan(offer: current, snapshot: snapshot, inFlight: false, cpuWeight: plan.cpuWeight),
               proposed == plan else {
             return (snapshot, .refused("The target or plan changed.  Review it again."))
         }
         spent.insert(approval.nonce)
         var next = snapshot
-        let applied = mutate(&next, offerID: plan.offerID, kind: kind)
+        let applied = mutate(&next, offerID: plan.offerID, kind: kind, cpuWeight: plan.cpuWeight)
         let summary: String
         if case .applied(let text, _) = applied {
             summary = text
@@ -295,7 +306,7 @@ public enum CompanionEngine {
     }
 
     private static func mutate(
-        _ snapshot: inout CompanionSnapshot, offerID: String, kind: ControlClass
+        _ snapshot: inout CompanionSnapshot, offerID: String, kind: ControlClass, cpuWeight: Int?
     ) -> ApplyOutcome {
         if offerID.hasPrefix("refresh-") {
             snapshot.refreshedNote = "Fixture refresh.\u{00A0} No machine was contacted."
@@ -316,9 +327,9 @@ public enum CompanionEngine {
             let summary = paused ? "Wakes are paused in the fixture." : "Wakes are resumed in the fixture."
             return .applied(summary: summary + "\u{00A0} The Operator was not contacted.", ephemeral: nil)
         }
-        if offerID.hasPrefix("resource/") {
+        if offerID.hasPrefix("resource/"), let cpuWeight {
             let field = offerID.split(separator: "/").dropFirst().first.map(String.init) ?? "field"
-            snapshot.touch(id: "resource-\(field)", state: .healthy, detail: "Fixture value 150")
+            snapshot.touch(id: "resource-\(field)", state: .healthy, detail: "Fixture value \(cpuWeight)")
             return .applied(summary: "The fixture updated \(field).\u{00A0} The server was not contacted.", ephemeral: nil)
         }
         if offerID.hasPrefix("update/") {
