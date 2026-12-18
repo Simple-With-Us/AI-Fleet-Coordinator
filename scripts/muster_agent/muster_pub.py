@@ -30,6 +30,7 @@ import datetime
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import stat
@@ -250,6 +251,52 @@ def canonical_parse(data):
     except (ValueError, UnicodeDecodeError, RecursionError):
         raise CanonicalError("the bytes are not one strict JSON document") from None
     return value
+
+
+def _is_fleet_view_envelope(payload):
+    return type(payload) is dict and ("sections" in payload or payload.get("tool") == "fleet-view")
+
+
+def _finite_float(text):
+    number = float(text)
+    if not math.isfinite(number):
+        raise ValueError("a nonfinite number")
+    return number
+
+
+def _parse_fleet_view_spool(data):
+    try:
+        return canonical_parse(data)
+    except CanonicalError as strict_error:
+        # fleet-view status emits durationSeconds as a float, outside the signed
+        # format. Only its collector envelope may use ordinary JSON here.
+        try:
+            payload = json.loads(
+                data.decode("utf-8"),
+                object_pairs_hook=_strict_pairs,
+                parse_constant=_refuse,
+                parse_int=_parse_int,
+                parse_float=_finite_float,
+            )
+        except (ValueError, RecursionError):
+            raise strict_error from None
+        if not _is_fleet_view_envelope(payload):
+            raise
+        return payload
+
+
+def _report_time(value):
+    if (
+        type(value) is str
+        and REPORT_TIME_RE.fullmatch(value)
+        and not value.endswith(("-00:00", "-0000"))
+    ):
+        try:
+            instant = datetime.datetime.fromisoformat(value)
+            return instant.astimezone(datetime.UTC).isoformat().replace("+00:00", "Z")
+        except (ValueError, OverflowError):
+            pass
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -884,6 +931,96 @@ class _ProjectionContext:
         self.volumes = volumes
 
 
+def _lane_component(value):
+    return (
+        type(value) is str
+        and bool(value.strip())
+        and value not in (".", "..")
+        and not any(char in value for char in ("/", "\\", "\0"))
+    )
+
+
+def _fleet_view_lanes_payload(payload):
+    """Adapt Fleet View's status envelope to the existing signed lane schema."""
+    if type(payload) is not dict or _report_time(payload.get("generatedAt")) is None:
+        raise ProjectionRefused("fleet-view-lanes has an invalid generatedAt")
+
+    raw = _is_fleet_view_envelope(payload)
+    if raw:
+        if (
+            "lanes" in payload
+            or type(payload.get("schemaVersion")) is not int
+            or payload["schemaVersion"] != 1
+            or payload.get("tool") != "fleet-view"
+            or payload.get("command") != "status"
+            or payload.get("host") != "server"
+        ):
+            raise ProjectionRefused("fleet-view-lanes has an invalid or ambiguous envelope")
+        sections = payload.get("sections")
+        section = sections.get("lanes") if type(sections) is dict else None
+        if (
+            type(section) is not dict
+            or section.get("state") != "OK"
+            or section.get("unread") != []
+            or type(section.get("reason")) is not str
+            or type(section.get("items")) is not list
+        ):
+            raise ProjectionRefused("fleet-view-lanes has an incomplete or malformed lane section")
+        items = section["items"]
+        summary = payload.get("summary")
+        count = summary.get("lanes") if type(summary) is dict else None
+        if type(count) is not int or count != len(items):
+            raise ProjectionRefused("fleet-view-lanes has an inconsistent lane count")
+        app_key, slug_key, changed_key = "repo", "lane", "dirtyFiles"
+    else:
+        items = payload.get("lanes")
+        if type(items) is not list:
+            raise ProjectionRefused("fleet-view-lanes has no lane array")
+        app_key, slug_key, changed_key = "app", "slug", "changed"
+
+    lanes = []
+    for item in items:
+        if type(item) is not dict or not all(
+            _lane_component(item.get(key)) for key in (app_key, slug_key)
+        ):
+            raise ProjectionRefused("fleet-view-lanes has an invalid lane identity")
+        seat, branch, changed = item.get("seat"), item.get("branch"), item.get(changed_key)
+        if (
+            (seat is not None and not _lane_component(seat))
+            or (
+                branch is not None and (type(branch) is not str or "\\" in branch or "\0" in branch)
+            )
+            or (branch and any(part in ("", ".", "..") for part in branch.split("/")))
+            or (changed is not None and (type(changed) is not int or not -1 <= changed <= MAX_INT))
+        ):
+            raise ProjectionRefused("fleet-view-lanes has invalid lane evidence")
+        if raw:
+            state = item.get("state")
+            if (
+                state not in ("OK", "UNKNOWN")
+                or item.get("host") != payload["host"]
+                or seat is None
+                or branch is None
+                or changed is None
+                or (state == "OK" and (not branch or changed == -1))
+            ):
+                raise ProjectionRefused("fleet-view-lanes has incomplete lane evidence")
+            lanes.append(
+                {
+                    "app": item[app_key],
+                    "slug": item[slug_key],
+                    "seat": seat,
+                    "branch": branch,
+                    "changed": None if state == "UNKNOWN" else changed,
+                }
+            )
+        else:
+            lanes.append({**item, "changed": None} if changed == -1 else item)
+    if raw:
+        return {"generatedAt": payload["generatedAt"], "host": payload["host"], "lanes": lanes}
+    return {**payload, "lanes": lanes}
+
+
 def project_source(source, schema_version, payload, roots=None, volume_labels=None):
     """The projected value of one source payload, plus the drop counts.
 
@@ -896,11 +1033,17 @@ def project_source(source, schema_version, payload, roots=None, volume_labels=No
     spec = versions.get(schema_version)
     if spec is None:
         raise ProjectionRefused(f"{source} has no projection for schema {schema_version}")
+    if source == muster_spool.FLEET_VIEW_LANES:
+        payload = _fleet_view_lanes_payload(payload)
     stats = {"dropped": 0, "dropped_fields": [], "non_ascii": 0}
     ctx = _ProjectionContext(dict(roots or {}), VolumeNamer(volume_labels or {}))
     projected = _project_object(payload, spec, stats, ctx)
     preserve = {"coolify"} if source == "server-status" else set()
     projected = _uuid_scrub(projected, False, preserve)
+    if source == muster_spool.FLEET_VIEW_LANES:
+        identities = {(row["app"], row["slug"]) for row in projected["lanes"]}
+        if len(identities) != len(projected["lanes"]):
+            raise ProjectionRefused("fleet-view-lanes has duplicate projected lane identities")
     return projected, stats
 
 
@@ -1533,18 +1676,10 @@ class Publisher:
         if source in ("server-ops-audit-tail", "resource-policy-audit-tail", "ops-allowlist"):
             return self._now()
         field = "generated_at" if source == "eavesdropper-status" else "generatedAt"
-        value = payload.get(field)
-        if (
-            type(value) is str
-            and REPORT_TIME_RE.fullmatch(value)
-            and not value.endswith(("-00:00", "-0000"))
-        ):
-            try:
-                instant = datetime.datetime.fromisoformat(value)
-                return instant.astimezone(datetime.UTC).isoformat().replace("+00:00", "Z")
-            except (ValueError, OverflowError):
-                pass
-        raise ProjectionRefused(f"{source} has an invalid {field}")
+        collected = _report_time(payload.get(field))
+        if collected is None:
+            raise ProjectionRefused(f"{source} has an invalid {field}")
+        return collected
 
     def _reading_for(self, report, source, payload, trust_version, devices):
         schema = self._schema_version_of(source, payload)
@@ -1619,8 +1754,9 @@ class Publisher:
     def collect(self, report):
         """Read every spool source and yield `(source, platform, payload)` triples.
 
-        A source whose bytes are not one strict canonical JSON document is refused as
-        that source alone: the run continues, and the heartbeat still goes out."""
+        A malformed source is refused in isolation, preserving the heartbeat.
+        Fleet View's raw status wrapper may carry a floating-point duration.
+        Signed readings and all other source documents use the strict format."""
         with muster_spool.Spool(self.spool_dir) as spool:
             for name in (
                 muster_spool.SERVER_STATUS,
@@ -1635,7 +1771,11 @@ class Publisher:
                     report.missing_sources.append(name)
                     continue
                 try:
-                    payload = canonical_parse(data)
+                    payload = (
+                        _parse_fleet_view_spool(data)
+                        if name == muster_spool.FLEET_VIEW_LANES
+                        else canonical_parse(data)
+                    )
                 except (CanonicalError, ProjectionRefused) as error:
                     report.refused_sources.append(f"{name}: {error}")
                     continue

@@ -2,15 +2,18 @@
 
 import os
 import sys
+from typing import ClassVar
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-for _path in (os.path.dirname(_HERE), _HERE):
+for _path in (os.path.dirname(os.path.dirname(_HERE)), os.path.dirname(_HERE), _HERE):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
 import unittest
 
 import muster_pub
+from fleet_view.contract import build_envelope
+from fleet_view.types import ClaimRecord, FleetReport, LaneRecord, PullRequestRecord, Section
 
 SERVER_STATUS = {
     "schemaVersion": 1,
@@ -229,7 +232,7 @@ class AuditTailProjection(unittest.TestCase):
 
 
 class EavesdropperStatusProjection(unittest.TestCase):
-    PAYLOAD = {
+    PAYLOAD: ClassVar[dict] = {
         "schema": 1,
         "generated_at": "2026-12-17T12:00:00Z",
         "instance": "server",
@@ -310,7 +313,7 @@ class EavesdropperStatusProjection(unittest.TestCase):
 
 
 class OpsAllowlistProjection(unittest.TestCase):
-    PAYLOAD = {
+    PAYLOAD: ClassVar[dict] = {
         "schemaVersion": 1,
         "mac": {
             "agents": [
@@ -394,6 +397,157 @@ class DoctorAndLanesProjection(unittest.TestCase):
         self.assertEqual(set(projected), {"generatedAt", "host", "lanes"})
         self.assertIn("pullRequests", stats["dropped_fields"])
         self.assertIn("claims", stats["dropped_fields"])
+
+
+def fleet_view_status():
+    report = FleetReport(
+        generated_at="2026-12-17T06:00:00.123456-06:00",
+        host="server",
+        duration_seconds=0.1,
+        lanes=Section(
+            state="OK",
+            reason="two lane rows",
+            items=(
+                LaneRecord(
+                    "Sample App",
+                    "codex-sample",
+                    "CODEX",
+                    "codex/sample",
+                    2,
+                    0,
+                    "OK",
+                    host="server",
+                    path="/private/fixture-lane-path",
+                ),
+                LaneRecord(
+                    "Sample App",
+                    "unread-sample",
+                    "UNKNOWN",
+                    "",
+                    -1,
+                    0,
+                    "UNKNOWN",
+                    host="server",
+                    path="/private/other-fixture-path",
+                ),
+            ),
+        ),
+        pull_requests=Section(
+            state="UNKNOWN",
+            unread=("fixture-repo",),
+            items=(
+                PullRequestRecord(
+                    "fixture-repo",
+                    1,
+                    "private PR title",
+                    "internal",
+                    "UNKNOWN",
+                    "unknown",
+                    "UNKNOWN",
+                ),
+            ),
+        ),
+        claims=Section(items=(ClaimRecord("AFC-TEST", "private claim title", "CODEX", 0, False),)),
+        notes=("private note",),
+    )
+    return build_envelope(report)
+
+
+class FleetViewProjection(unittest.TestCase):
+    def test_collector_envelope_projects_only_lane_evidence(self):
+        payload = fleet_view_status()
+        projected, _stats = muster_pub.project_source("fleet-view-lanes", 1, payload)
+        self.assertEqual(
+            projected,
+            {
+                "generatedAt": payload["generatedAt"],
+                "host": "server",
+                "lanes": [
+                    {
+                        "app": "Sample App",
+                        "slug": "codex-sample",
+                        "seat": "CODEX",
+                        "branch": "codex/sample",
+                        "changed": 2,
+                    },
+                    {
+                        "app": "Sample App",
+                        "slug": "unread-sample",
+                        "seat": "UNKNOWN",
+                        "branch": "",
+                        "changed": None,
+                    },
+                ],
+            },
+        )
+
+    def test_unknown_lane_never_claims_a_clean_checkout(self):
+        payload = fleet_view_status()
+        payload["sections"]["lanes"]["items"][1]["dirtyFiles"] = 0
+        projected, _stats = muster_pub.project_source("fleet-view-lanes", 1, payload)
+        self.assertIsNone(projected["lanes"][1]["changed"])
+
+    def test_partial_ambiguous_or_malformed_collector_envelopes_are_refused(self):
+        for field in ("generatedAt", "sections", "schemaVersion", "command", "summary"):
+            with self.subTest(missing=field):
+                payload = fleet_view_status()
+                payload.pop(field)
+                with self.assertRaises(muster_pub.ProjectionRefused):
+                    muster_pub.project_source("fleet-view-lanes", 1, payload)
+
+        header_mutations = [
+            {"generatedAt": "2026-12-17T12:00:00-00:00"},
+            {"lanes": []},
+            {"tool": "other"},
+            {"schemaVersion": True},
+            {"summary": {"lanes": 3}},
+            {"host": "mac"},
+        ]
+        section_mutations = [
+            {"state": "UNKNOWN"},
+            {"unread": ["lane"]},
+            {"items": {}},
+            {"items": [None]},
+        ]
+        row_mutations = [
+            {"host": "mac"},
+            {"repo": 4},
+            {"repo": "/private/display-path"},
+            {"lane": ""},
+            {"branch": "/private/path"},
+            {"dirtyFiles": True},
+            {"dirtyFiles": 2.0},
+            {"dirtyFiles": -2},
+            {"dirtyFiles": -1},
+            {"state": "unexpected"},
+            {"repo": "Sample App", "lane": "unread-sample"},
+        ]
+        for project_path, mutations in (
+            ((), header_mutations),
+            (("sections", "lanes"), section_mutations),
+            (("sections", "lanes", "items", 0), row_mutations),
+        ):
+            for mutation in mutations:
+                with self.subTest(mutation=mutation):
+                    payload = fleet_view_status()
+                    target = payload
+                    for key in project_path:
+                        target = target[key]
+                    target.update(mutation)
+                    with self.assertRaises(muster_pub.ProjectionRefused):
+                        muster_pub.project_source("fleet-view-lanes", 1, payload)
+
+    def test_complete_zero_lane_reports_are_valid(self):
+        payload = fleet_view_status()
+        payload["summary"]["lanes"] = 0
+        payload["sections"]["lanes"]["items"] = []
+        projected, _stats = muster_pub.project_source("fleet-view-lanes", 1, payload)
+        self.assertEqual(projected["lanes"], [])
+        compact = {"generatedAt": payload["generatedAt"], "lanes": []}
+        self.assertEqual(muster_pub.project_source("fleet-view-lanes", 1, compact)[0], compact)
+        compact["lanes"] = [{"app": "Sample App", "slug": "pending", "changed": -1}]
+        projected, _stats = muster_pub.project_source("fleet-view-lanes", 1, compact)
+        self.assertEqual(projected["lanes"][0]["changed"], None)
 
 
 class SeatInventoryProjection(unittest.TestCase):

@@ -4,6 +4,7 @@ no fixed seal vectors, so the shared vectors arrive with MusterKit (design, Read
 Projections), and this build pins the suite's shape instead."""
 
 import copy
+import json
 import os
 import sys
 import tempfile
@@ -20,6 +21,7 @@ import _vectors
 import muster_pub
 import muster_spool
 from cryptography.hazmat.primitives.asymmetric import ec
+from test_projection import fleet_view_status
 
 FIXED_TIME = 1765968000.0  # one fixed instant, so every wire time in a run is stable
 
@@ -358,6 +360,52 @@ class PublisherRun(unittest.TestCase):
             publisher_key=self.signing_key.public_key(),
         )
         self.assertEqual(muster_pub.canonical_parse(opened), report)
+
+    def test_raw_fleet_view_spool_is_sealed_with_its_precise_collection_time(self):
+        self.publisher().apply_chain([self.raw("Version 1")])
+        raw = fleet_view_status()
+        self.write_spool("fleet-view-lanes", json.dumps(raw, indent=1) + "\n")
+        report = self.publisher(clock=lambda: 1797508800.75).run()
+        self.assertEqual(report.refused_sources, [])
+        self.assertEqual([kind for kind, _payload in self.uploads], ["reading", "heartbeat"])
+        envelope = muster_pub.canonical_parse(self.uploads[0][1])
+        self.assertEqual(envelope["collectedAt"], "2026-12-17T12:00:00.123456Z")
+        opened = muster_pub.open_reading(
+            envelope,
+            self.device_entry()["body"]["devices"][0]["deviceId"],
+            _vectors.test_private_key("device A reading"),
+            publisher_key=self.signing_key.public_key(),
+        )
+        self.assertEqual(opened, muster_pub.canonical_encode(report.readings[0]["reading"]))
+        self.assertNotIn(b"private", opened)
+        self.assertEqual(muster_pub.canonical_parse(opened)["generatedAt"], raw["generatedAt"])
+
+    def test_bad_fleet_view_spool_keeps_the_heartbeat_and_other_sources(self):
+        self.publisher().apply_chain([self.raw("Version 1")])
+        self.write_spool("server-status", muster_pub.canonical_encode(SERVER_STATUS))
+        valid = json.dumps(fleet_view_status())
+        invalid = (
+            valid.replace('"durationSeconds": 0.1', '"durationSeconds": 1e9999'),
+            valid.replace('"dirtyFiles": 2', '"dirtyFiles": NaN'),
+            valid.replace('"dirtyFiles": 2', '"dirtyFiles": 2.0'),
+            valid.replace('"dirtyFiles": 2', '"dirtyFiles": 2, "dirtyFiles": 0'),
+            valid.replace('"durationSeconds": 0.1', '"durationSeconds": 0.1, "lanes": []'),
+            valid.replace('"generatedAt":', '"missingTime":'),
+            '{"generatedAt":"2026-12-17T12:00:00Z","durationSeconds":0.1,"lanes":[]}',
+        )
+        for data in invalid:
+            with self.subTest(data=data):
+                self.uploads.clear()
+                self.write_spool("fleet-view-lanes", data)
+                result = self.publisher(clock=lambda: 1797508800.75).run()
+                self.assertEqual(
+                    [reading["source"] for reading in result.readings], ["server-status"]
+                )
+                self.assertEqual(len(result.refused_sources), 1)
+                self.assertTrue(result.refused_sources[0].startswith("fleet-view-lanes:"))
+                self.assertEqual(
+                    [kind for kind, _payload in self.uploads], ["reading", "heartbeat"]
+                )
 
     def test_bad_report_time_cannot_gain_freshness_or_stop_heartbeats(self):
         self.publisher().apply_chain([self.raw("Version 1")])
