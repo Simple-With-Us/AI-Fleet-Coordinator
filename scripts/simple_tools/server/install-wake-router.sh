@@ -14,7 +14,8 @@
 #
 # What it does.  It checks everything first and changes nothing until every check passes;  a
 # real run that finds a problem lists them all and stops.  Then it:
-#   1. fetches origin/main in the checkout this script came from (or --repo) and installs a clean
+#   1. fetches origin/main through the installed seat's simple-git in the checkout this script
+#      came from (or --repo) and installs a clean
 #      `git archive` of origin/main's scripts/ into ~/.local/share/afc-wake-router/releases/<sha>,
 #      with ~/.local/share/afc-wake-router/current pointing at it.  Nothing is imported or run from
 #      a working checkout;  the knob check below runs the archive's code.  The router's ExecStart
@@ -53,6 +54,7 @@
 #                      first install;  later runs keep the installed copies)
 #   --staged F         the staged token file (default ~/.config/infisical-staging/afc-wake-router.env)
 #   --repo DIR         the git checkout to read origin/main from (default: the one holding this file)
+#   --expected-sha SHA refuse before archiving if fetched origin/main differs from this full commit ID
 #   --bind A, --port N, --front-port N   defaults 127.0.0.1, 8794, 8795.  The router binds
 #                      loopback only;  ports are plain decimal, 1025-65535, never 8793
 #
@@ -120,6 +122,11 @@ LOOPBACK_ALLOWED = frozenset({"127.0.0.1"})
 TAILNET = ipaddress.ip_network((0x64400000, 10))  # Tailscale's CGNAT range, the /10 at 100.64
 PORT_RE = re.compile(r"[1-9][0-9]{3,4}")
 TEST_ROOT_ENV = "WAKE_ROUTER_TEST_ROOT"
+SEAT_DECLARATIONS = ("AGENT_LAUNCHER", "AGENT_LAUNCH_SEAT", "AGENT_SEAT", "AGENT_TAG")
+AFC_ORIGINS = ("https://github.com/Simple-With-Us/AI-Fleet-Coordinator",
+               "git@github.com:Simple-With-Us/AI-Fleet-Coordinator")
+MAIN_REFSPEC = "refs/heads/main:refs/remotes/origin/main"
+RELEASE_SHA = re.compile(r"[0-9a-f]{40}")
 
 # Runs in a child Python with the archive's scripts/ first on sys.path.  The token comes in on
 # stdin and goes only into this process's environment, the way fleet_knobs reads it.  It prints
@@ -190,6 +197,7 @@ def parse_args(argv):
     parser.add_argument("--tls-key", default="")
     parser.add_argument("--staged", default="")
     parser.add_argument("--repo", default="")
+    parser.add_argument("--expected-sha")
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", default="8794")
     parser.add_argument("--front-port", default="8795")
@@ -365,25 +373,59 @@ def safe_extract(blob, dest):
             archive.extractall(dest)
 
 
-def fetch_release(host, repo, plan):
-    """(sha, tar bytes) of origin/main's scripts/, or (None, None) after a refusal.  Git runs as
-    the caller, with the checkout's hooks and fsmonitor turned off;  only committed objects are
-    read, never the working tree."""
+def local_git(host, repo, *argv, binary=False, protocols=""):
+    """Run Git with hooks and lazy fetches disabled.  Only the offline fixture enables a protocol."""
+    env = {**host.base_env, "GIT_ALLOW_PROTOCOL": protocols, "GIT_NO_LAZY_FETCH": "1",
+           "GIT_NO_REPLACE_OBJECTS": "1"}
     git = ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", str(repo)]
-    code, _out, _err = host.run(git + ["rev-parse", "--git-dir"])
+    return host.run(git + list(argv), env=env, binary=binary)
+
+
+def fetch_release(host, repo, plan, *, expected_sha, test_root, seat_env):
+    """Return the fetched main commit and its archive, or two None values after a refusal."""
+    fixture_root = Path(test_root).resolve() if test_root else None
+    if fixture_root is not None and not repo.resolve().is_relative_to(fixture_root):
+        plan.refuse("the offline fixture checkout and origin must be inside the test root")
+        return None, None
+    code, _out, _err = local_git(host, repo, "rev-parse", "--git-dir")
     if code != 0:
         plan.refuse("%s is not a git checkout (pass --repo)" % repo)
         return None, None
-    code, _out, _err = host.run(git + ["fetch", "--quiet", "origin", "main"])
+    code, raw_origin, _err = local_git(host, repo, "remote", "get-url", "origin")
     if code != 0:
-        plan.refuse("could not fetch origin main in %s" % repo)
+        plan.refuse("the checkout does not have a readable origin")
         return None, None
-    code, out, _err = host.run(git + ["rev-parse", "--verify", "refs/remotes/origin/main^{commit}"])
+    origin = raw_origin.strip()
+    if fixture_root is not None:
+        fixture_origin = Path(origin)
+        if not fixture_origin.is_absolute() or not fixture_origin.resolve().is_relative_to(fixture_root):
+            plan.refuse("the offline fixture checkout and origin must be inside the test root")
+            return None, None
+        code, _out, _err = local_git(host, repo, "fetch", "--quiet", "--",
+                                     str(fixture_origin.resolve()), MAIN_REFSPEC, protocols="file")
+        route = "offline fixture"
+    else:
+        if origin.removesuffix(".git") not in AFC_ORIGINS:
+            plan.refuse("origin must name the AI-Fleet-Coordinator GitHub repository")
+            return None, None
+        cli = Path(host.home) / ".local" / "bin" / "simple-git"
+        code, _out, _err = host.run(
+            [str(cli), "fetch", "--dir", str(repo), origin, MAIN_REFSPEC],
+            env={**host.base_env, **seat_env}, binary=True,
+        )
+        route = "managed simple-git"
+    if code != 0:
+        plan.refuse("could not fetch origin main through %s (exit %d)" % (route, code))
+        return None, None
+    code, out, _err = local_git(host, repo, "rev-parse", "--verify", "refs/remotes/origin/main^{commit}")
     sha = out.strip()
-    if code != 0 or not re.fullmatch(r"[0-9a-f]{40}", sha):
+    if code != 0 or not RELEASE_SHA.fullmatch(sha):
         plan.refuse("origin/main does not resolve to a commit in %s" % repo)
         return None, None
-    code, blob, _err = host.run(git + ["archive", "--format=tar", sha, "scripts"], binary=True)
+    if expected_sha is not None and sha != expected_sha:
+        plan.refuse("origin/main does not match --expected-sha (fetched %s)" % sha)
+        return None, None
+    code, blob, _err = local_git(host, repo, "archive", "--format=tar", sha, "scripts", binary=True)
     if code != 0 or not blob:
         plan.refuse("git archive of origin/main failed")
         return None, None
@@ -616,7 +658,7 @@ def atomic_write(path, text, mode):
         raise
 
 
-def install(args, plan, host, home, etc, uid, here, interpreter, proc_root):
+def install(args, plan, host, home, etc, uid, here, interpreter, proc_root, *, test_root, seat_env):
     user = pwd.getpwuid(uid).pw_name
     unit_dir = home / ".config" / "systemd" / "user"
     env_path = home / ".config" / "afc-wake-router" / "env"
@@ -701,7 +743,8 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root):
         plan.refuse("no TLS certificate installed yet:  pass --tls-cert and --tls-key")
 
     repo = Path(args.repo) if args.repo else Path(here).parents[2]
-    sha, blob = fetch_release(host, repo, plan)
+    sha, blob = fetch_release(host, repo, plan, expected_sha=args.expected_sha,
+                              test_root=test_root, seat_env=seat_env)
     workdir = Path(tempfile.mkdtemp(prefix="wake-router-release-"))
     try:
         units = None
@@ -721,7 +764,7 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root):
         say("release: origin/main %s" % (sha or "unknown"))
 
         upgrade = None
-        if args.controlled_upgrade:
+        if args.controlled_upgrade and blob:
             try:
                 sys.path.insert(0, str(scripts))
                 from simple_tools.router_upgrade import ControlledUpgrade
@@ -729,7 +772,7 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root):
                                             interpreter, router_port)
                 # Verify the running release against its exact git object, not its directory name.
                 old_sha = upgrade.current.split("/")[1]
-                status, archive, _ = host.run(["git", "-C", str(repo), "archive", old_sha, "scripts"], binary=True)
+                status, archive, _ = local_git(host, repo, "archive", old_sha, "scripts", binary=True)
                 if status:
                     raise ValueError("installed release git object unavailable")
                 old_root = workdir / "old-release"
@@ -950,6 +993,9 @@ def main(argv, environ, uid):
     if args.uninstall and args.start:
         plan.refuse("--uninstall and --start cannot be combined")
         return 3 if plan.dry else 2
+    if args.expected_sha is not None and (args.uninstall or not RELEASE_SHA.fullmatch(args.expected_sha)):
+        plan.refuse("--expected-sha requires a full lowercase release commit ID and an install")
+        return 3 if plan.dry else 2
     home, etc, test_root, problem = paths_for(uid, environ)
     if problem:
         plan.refuse(problem)
@@ -966,8 +1012,9 @@ def main(argv, environ, uid):
         plan.refuse("systemctl is not available")
     # The router's unit runs /usr/bin/python3;  offline tests use the interpreter running them.
     interpreter = sys.executable if test_root else "/usr/bin/python3"
+    seat_env = {name: environ[name] for name in SEAT_DECLARATIONS if name in environ}
     return install(args, plan, host, home, etc, uid, environ.get("WAKE_ROUTER_INSTALLER_HERE", "."),
-                   interpreter, proc_root)
+                   interpreter, proc_root, test_root=test_root, seat_env=seat_env)
 
 
 if __name__ == "__main__":

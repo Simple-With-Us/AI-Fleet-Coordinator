@@ -5,8 +5,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from simple_tools import wake_pending
+from simple_tools import wake_pending, wake_router
 from simple_tools.router_upgrade import (
+    TOPIC_BINDINGS_BYTES,
     UpgradeRefused,
     census,
     compare,
@@ -158,6 +159,54 @@ class NativeSpoolCustody(unittest.TestCase):
         before = self.read()
         self.assertIn("consumed.json", before["native_spools"]["MC/parked-wakes"])
         compare_stopped(before, self.read())
+        wake_router.atomic_write(self.spool / "topics.json", {})
+        with self.assertRaisesRegex(UpgradeRefused, "unknown native spool path"):
+            self.read()
+
+    def test_topic_bindings_are_held_in_shared_and_split_router_state(self):
+        separate_router = self.home / "router"
+        separate_router.mkdir()
+        for root in (self.spool, separate_router):
+            with self.subTest(shared=root == self.spool):
+                self.roots["MC"] = str(root)
+                path = root / "topics.json"
+                binding = {"session_id": self.session, "generation": 1}
+                absent = self.read()
+                wake_router.atomic_write(path, {"private fixture topic": binding})
+                before = self.read()
+                self.assertIn("MC", before["topic_bindings"])
+                self.assertNotIn("private fixture topic", json.dumps(before))
+                compare(before, self.read())
+                compare_stopped(before, self.read())
+
+                binding["generation"] = 2
+                wake_router.atomic_write(path, {"private fixture topic": binding})
+                changed = self.read()
+                path.unlink()
+                removed = self.read()
+                for check in (compare, compare_stopped):
+                    with self.assertRaisesRegex(UpgradeRefused, "topic bindings custody changed"):
+                        check(absent, before)
+                    for after in (changed, removed):
+                        with self.assertRaisesRegex(UpgradeRefused, "topic bindings custody changed"):
+                            check(before, after)
+
+    def test_topic_bindings_must_be_private_regular_and_bounded(self):
+        path = self.spool / "topics.json"
+        wake_router.atomic_write(path, {})
+        path.chmod(0o644)
+        with self.assertRaisesRegex(UpgradeRefused, "invalid topic bindings path"):
+            self.read()
+        path.unlink()
+        path.symlink_to(self.spool / "consumed.json")
+        with self.assertRaisesRegex(UpgradeRefused, "invalid topic bindings path"):
+            self.read()
+        path.unlink()
+        wake_router.atomic_write(path, {})
+        with path.open("r+b") as handle:
+            handle.truncate(TOPIC_BINDINGS_BYTES + 1)
+        with self.assertRaisesRegex(UpgradeRefused, "oversized topic bindings record"):
+            self.read()
 
     def test_refuses_changes_to_parked_queue_and_ledger_at_each_boundary(self):
         edits = {

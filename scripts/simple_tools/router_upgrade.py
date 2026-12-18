@@ -13,6 +13,11 @@ import time
 import urllib.request
 from pathlib import Path
 
+from simple_tools.wake_router import TOPIC_BINDINGS_FILE
+
+# The live router keeps at most 256 bindings with bounded keys and identities.
+TOPIC_BINDINGS_BYTES = 1024 * 1024
+
 READONLY_BOOTSTRAP = 'import sys,os\ndef readonly_audit(event, args):\n    if event == "open":\n        _path, mode, flags = args\n        writing = (\n            bool(\n                flags\n                & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND)\n            )\n            if isinstance(flags, int)\n            else any(c in str(mode) for c in "wax+")\n        )\n        if writing:\n            raise RuntimeError("candidate attempted write outside isolated state")\n    if event in (\n        "os.remove",\n        "os.rename",\n        "os.replace",\n        "os.rmdir",\n        "os.mkdir",\n        "os.chmod",\n        "os.chown",\n        "os.link",\n        "os.symlink",\n        "os.truncate",\n        "os.utime",\n        "os.fork",\n        "subprocess.Popen",\n        "os.system",\n        "os.exec",\n        "os.posix_spawn",\n    ):\n        raise RuntimeError("readonly candidate attempted mutation or subprocess")\n\nsys.dont_write_bytecode = True\nsys.addaudithook(readonly_audit)\n'
 
 
@@ -29,32 +34,32 @@ def _json(path):
         raise UpgradeRefused("unreadable custody record") from None
 
 
-def _native_path(path, kind, permissions):
+def _private_path(path, kind, permissions, label="native spool"):
     info = path.lstat()
     if not kind(info.st_mode) or stat.S_IMODE(info.st_mode) != permissions:
-        raise UpgradeRefused("invalid native spool path")
+        raise UpgradeRefused("invalid %s path" % label)
     return info
 
 
 def _native_directory(path):
-    info = _native_path(path, stat.S_ISDIR, 0o700)
+    info = _private_path(path, stat.S_ISDIR, 0o700)
     return [info.st_dev, info.st_ino, info.st_uid, info.st_gid]
 
 
-def _native_json(path, limit=None):
-    _native_path(path, stat.S_ISREG, 0o600)
+def _private_json(path, limit=None, label="native spool"):
+    _private_path(path, stat.S_ISREG, 0o600, label)
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600:
-                raise UpgradeRefused("invalid native spool path")
+                raise UpgradeRefused("invalid %s path" % label)
             data = stream.read() if limit is None else stream.read(limit + 1)
         if limit is not None and len(data) > limit:
-            raise UpgradeRefused("oversized native spool record")
+            raise UpgradeRefused("oversized %s record" % label)
         return json.loads(data), hashlib.sha256(data).hexdigest()
     except (OSError, ValueError):
-        raise UpgradeRefused("unreadable native spool record") from None
+        raise UpgradeRefused("unreadable %s record" % label) from None
 
 
 def _muse_spool(root, shared):
@@ -81,7 +86,7 @@ def _muse_spool(root, shared):
                         record.stem
                     ):
                         raise UpgradeRefused("unknown native spool path")
-                    value, digest = _native_json(record, wake_pending.MAX_FILE_BYTES)
+                    value, digest = _private_json(record, wake_pending.MAX_FILE_BYTES)
                     if (
                         not isinstance(value, dict)
                         or set(value) != {"wake_id", "text"}
@@ -92,7 +97,7 @@ def _muse_spool(root, shared):
                         raise UpgradeRefused("malformed native spool record")
                     entries[str(record.relative_to(root))] = digest
         elif path.name == wake_pending.CONSUMED_FILENAME:
-            value, digest = _native_json(path)
+            value, digest = _private_json(path)
             if not isinstance(value, dict) or any(
                 not wake_pending._WAKE_ID_RE.fullmatch(key)
                 or type(at) not in (int, float)
@@ -102,7 +107,7 @@ def _muse_spool(root, shared):
                 raise UpgradeRefused("malformed native spool ledger")
             entries[path.name] = digest
         elif path.name == "consumed.lock":
-            info = _native_path(path, stat.S_ISREG, 0o600)
+            info = _private_path(path, stat.S_ISREG, 0o600)
             if info.st_size:
                 raise UpgradeRefused("invalid native spool lock")
             entries[path.name] = [
@@ -115,7 +120,9 @@ def _muse_spool(root, shared):
         elif shared and path.name in {"done", "locks"}:
             _native_directory(path)
         elif shared and path.name == "wakes.jsonl":
-            _native_path(path, stat.S_ISREG, 0o600)
+            _private_path(path, stat.S_ISREG, 0o600)
+        elif shared and path.name == TOPIC_BINDINGS_FILE:
+            continue  # The router census owns this file.
         else:
             raise UpgradeRefused("unknown native spool path")
     return entries, sessions
@@ -127,7 +134,8 @@ def census(roots, allow_in_flight=False, *, muse_spool_root=None):
     A pending record that is already in flight is refused unless the caller is
     taking the stop boundary, where the old service is about to drain it.
     """
-    result = {"pending": {}, "receipts": {}, "logs": {}, "files": {}, "native_spools": {}}
+    result = {"pending": {}, "receipts": {}, "logs": {}, "files": {}, "native_spools": {},
+              "topic_bindings": {}}
     native_sessions = set()
     shared = False
     if muse_spool_root is not None:
@@ -139,6 +147,16 @@ def census(roots, allow_in_flight=False, *, muse_spool_root=None):
         root = Path(raw)
         if root.is_symlink() or not root.is_dir():
             raise UpgradeRefused("missing or redirected seat state")
+        try:
+            bindings, digest = _private_json(
+                root / TOPIC_BINDINGS_FILE, TOPIC_BINDINGS_BYTES, "topic bindings"
+            )
+        except FileNotFoundError:
+            pass
+        else:
+            if not isinstance(bindings, dict):
+                raise UpgradeRefused("malformed topic bindings record")
+            result["topic_bindings"][seat] = digest
         for folder in ("pending", "done"):
             directory = root / folder
             if directory.is_symlink():
@@ -221,13 +239,15 @@ def uncertainty(records):
     }
 
 
-def compare_native(before, after):
+def _compare_stable_state(before, after):
     if before.get("native_spools", {}) != after.get("native_spools", {}):
         raise UpgradeRefused("native spool custody changed")
+    if before.get("topic_bindings", {}) != after.get("topic_bindings", {}):
+        raise UpgradeRefused("topic bindings custody changed")
 
 
 def compare(before, after):
-    compare_native(before, after)
+    _compare_stable_state(before, after)
     for key, value in before["receipts"].items():
         if after["receipts"].get(key) != value:
             raise UpgradeRefused("settled receipt disappeared or changed")
@@ -257,7 +277,7 @@ def compare_stopped(pre_stop, after):
     stopped census shows and the boundary did not is intake that kept running
     while the upgrade claimed it was stopped.
     """
-    compare_native(pre_stop, after)
+    _compare_stable_state(pre_stop, after)
     known = set(pre_stop["receipts"]) | set(pre_stop["pending"])
     for key in after["pending"]:
         if key not in pre_stop["pending"]:
@@ -482,7 +502,7 @@ class ControlledUpgrade:
         stopped(self.host, self.front, self.proc_root)
         # The stop boundary: intake is closed, and a delivery still in flight drains here.
         self.pre_stop = self._census(allow_in_flight=True)
-        compare_native(self.before, self.pre_stop)
+        _compare_stable_state(self.before, self.pre_stop)
         stopped(self.host, self.router, self.proc_root)
         self.after = self._census()
         compare(self.before, self.after)
@@ -530,7 +550,7 @@ class ControlledUpgrade:
             failures.append("custody-census")
         if failures:
             raise UpgradeRefused("recovery stop or custody unverified for " + ",".join(failures))
-        compare_native(self.before, final)
+        _compare_stable_state(self.before, final)
         if hasattr(self, "after"):
             compare(self.after, final)
             compare_stopped(self.after, final)
