@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-18 00:47 CST · timezone America/Chicago_
+_Generated 2026-12-18 02:01 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,21 +11,28 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-18
 
-*11 PRs merged · 9 issues opened · 9 issues closed*
+*18 PRs merged · 12 issues opened · 13 issues closed*
 
 ### Merged PRs
 
+- **AFC** `Z Code` [#3137](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3137): Rotate-on-exposure is the fleet's default leak response _(by jaywedgeworth22)_
 - **AFC** `Codex` [#3151](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3151): Preserve Topic Bindings During Fleet Router Upgrades _(by jaywedgeworth22)_
 - **AFC** `Z Code` [#3153](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3153): OPS-1190: Kody Failure Retry And Author-Hold Rules (Owner Ruling, Dec 16) _(by jaywedgeworth22)_
 - **AFC** `Codex` [#3155](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3155): Upload Disk Files Through The Hosted Zulip CLI _(by jaywedgeworth22)_
 - **AFC** `Codex` [#3156](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3156): Avoid Broken Pipes in Mac Housekeeper Assertions _(by jaywedgeworth22)_
 - **AFC** [#3157](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3157): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `Codex` [#3158](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3158): Remove Redundant Fleet Tool Approval Prompts _(by jaywedgeworth22)_
+- **AFC** `Codex` [#3159](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3159): Authenticate the Complete Muster Reading and Preserve Its Collection Time _(by jaywedgeworth22)_
+- **AFC** `Codex` [#3160](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3160): Preserve Fleet View Lanes in Muster’s Apps & Work Reports _(by jaywedgeworth22)_
+- **AFC** [#3161](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3161): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2469](https://github.com/Simple-With-Us/BotFleet/pull/2469): Relay Native Mac Approvals to a Dual-Paired iPhone _(by jaywedgeworth22)_
 - **BF** `Codex` [#2472](https://github.com/Simple-With-Us/BotFleet/pull/2472): Preview a Chat PDF With Quick Look on Mac _(by jaywedgeworth22)_
 - **BF** `Codex` [#2477](https://github.com/Simple-With-Us/BotFleet/pull/2477): Preview Mermaid Flowcharts and Save SVG on Mac and iPhone _(by jaywedgeworth22)_
 - **BF** `Codex` [#2478](https://github.com/Simple-With-Us/BotFleet/pull/2478): Recover When the First Hosted Chat Load Stalls _(by jaywedgeworth22)_
 - **BF** `Codex` [#2479](https://github.com/Simple-With-Us/BotFleet/pull/2479): Protect Large Untracked Files During Checkpoint and Undo _(by jaywedgeworth22)_
+- **BF** `Codex` [#2482](https://github.com/Simple-With-Us/BotFleet/pull/2482): Confirm Permanent Bot Deletion and Preserve Settings Text Entry _(by jaywedgeworth22)_
+- **BF** `Grok` [#2483](https://github.com/Simple-With-Us/BotFleet/pull/2483): Avatar framework map + second-avatar checklist (TV-Face reference) _(by jaywedgeworth22)_
+- **UM** [#2173](https://github.com/Simple-With-Us/Usage-Monitor/pull/2173): Guard Usage Client widget App Group signing before TestFlight export _(by jaywedgeworth22)_
 
 ### Issues closed
 
@@ -33,15 +40,20 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Codex` [AFC-1031](https://linear.app/simple-with-us/issue/AFC-1031/enable-file-upload-in-the-hosted-zulip-cli): Enable File Upload In The Hosted Zulip CLI
 - **AFC** `Codex` [AFC-1033](https://linear.app/simple-with-us/issue/AFC-1033/prevent-broken-pipes-in-mac-housekeeper-assertions): Prevent Broken Pipes in Mac Housekeeper Assertions
 - **AFC** `Codex` [AFC-1035](https://linear.app/simple-with-us/issue/AFC-1035/remove-redundant-fleet-tool-approval-prompts): Remove Redundant Fleet Tool Approval Prompts
+- **AFC** `Codex` [AFC-1036](https://linear.app/simple-with-us/issue/AFC-1036/bind-the-muster-publisher-signature-to-the-complete-sealed-reading): Bind the Muster Publisher Signature to the Complete Sealed Reading
+- **AFC** `Codex` [AFC-1038](https://linear.app/simple-with-us/issue/AFC-1038/keep-fleet-view-lanes-in-musters-apps-and-work-reports): Keep Fleet View Lanes in Muster’s Apps & Work Reports
 - **BF** `Codex` [BF-2829](https://linear.app/simple-with-us/issue/BF-2829/preview-a-chat-pdf-with-quick-look-on-mac): Preview a Chat PDF With Quick Look on Mac
 - **BF** `Codex` [BF-2832](https://linear.app/simple-with-us/issue/BF-2832/recover-from-a-stalled-first-chat-load): Recover From a Stalled First Chat Load
 - **BF** `Codex` [BF-2833](https://linear.app/simple-with-us/issue/BF-2833/draw-and-save-simple-mermaid-flowcharts-on-mac-and-iphone): Draw and Save Simple Mermaid Flowcharts on Mac and iPhone
 - **BF** `Codex` [BF-2834](https://linear.app/simple-with-us/issue/BF-2834/preserve-large-untracked-files-during-checkpoint-and-undo): Preserve Large Untracked Files During Checkpoint and Undo
+- **BF** `Codex` [BF-2838](https://linear.app/simple-with-us/issue/BF-2838/protect-bot-deletion-and-settings-text-entry): Protect Bot Deletion and Settings Text Entry
+- **BF** `Codex` [BF-2840](https://linear.app/simple-with-us/issue/BF-2840/make-inline-iphone-approval-choices-easier-to-read): Make Inline iPhone Approval Choices Easier to Read
 - **HH** `Codex` [HH-289](https://linear.app/simple-with-us/issue/HH-289/recover-unattached-branch-work-and-archive-verified-squash-merges): Recover Unattached Branch Work and Archive Verified Squash Merges Automatically
 
 ### Issues opened
 
 - **AFC** `Codex` [AFC-1037](https://linear.app/simple-with-us/issue/AFC-1037/restore-private-github-actions-job-startup): Restore Private GitHub Actions Job Startup
+- **AFC** `Codex` [AFC-1038](https://linear.app/simple-with-us/issue/AFC-1038/keep-fleet-view-lanes-in-musters-apps-and-work-reports): Keep Fleet View Lanes in Muster’s Apps & Work Reports
 - **BF** `Codex` [BF-2837](https://linear.app/simple-with-us/issue/BF-2837/show-saved-routines-on-this-mac): Show Saved Routines on This Mac
 - **BF** `Codex` [BF-2838](https://linear.app/simple-with-us/issue/BF-2838/protect-bot-deletion-and-settings-text-entry): Protect Bot Deletion and Settings Text Entry
 - **BF** `Codex` [BF-2839](https://linear.app/simple-with-us/issue/BF-2839/keep-the-mac-approval-avatar-when-linux-is-selected): Keep the Mac Approval Avatar When Linux Is Selected
@@ -50,6 +62,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2842](https://linear.app/simple-with-us/issue/BF-2842/show-saved-mac-webhooks-and-prevent-unavailable-trigger-edits): Show Saved Mac Webhooks and Prevent Unavailable Trigger Edits
 - **BF** `Codex` [BF-2843](https://linear.app/simple-with-us/issue/BF-2843/keep-the-most-recent-active-chat-and-report-mcp-stop-signals): Keep the Most Recent Active Chat and Report MCP Stop Signals
 - **BF** `Codex` [BF-2844](https://linear.app/simple-with-us/issue/BF-2844/keep-native-mac-bot-settings-consistent-with-the-running-engine): Keep Native Mac Bot Settings Consistent With the Running Engine
+- **BF** `Codex` [BF-2845](https://linear.app/simple-with-us/issue/BF-2845/keep-iphone-answer-drafts-and-share-read-only-conversations): Keep iPhone Answer Drafts and Share Read-Only Conversations
+- **BF** `Codex` [BF-2846](https://linear.app/simple-with-us/issue/BF-2846/publish-complete-placement-fixture-receipts-before-readers-open-them): Publish Complete Placement Fixture Receipts Before Readers Open Them
 
 ## 2026-12-17
 
