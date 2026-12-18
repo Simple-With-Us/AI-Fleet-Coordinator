@@ -131,13 +131,17 @@ struct RootTabs: View {
             evidenceSessions.clear()
             selected = .overview
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase, initial: true) { _, phase in
             if phase != .active { store.dismissSensitiveResult() }
             if phase == .background { store.invalidateApprovalForBackground() }
             if phase == .active {
+                if UIApplication.shared.isProtectedDataAvailable { store.recoverInitialReceiptArchive() }
                 store.refreshReportAges(at: Date())
                 updateProgress()
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+            if scenePhase == .active { store.recoverInitialReceiptArchive() }
         }
         .privacySensitive()
         .overlay {

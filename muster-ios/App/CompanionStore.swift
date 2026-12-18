@@ -12,7 +12,7 @@ final class CompanionStore {
     private(set) var resultText: String?
     private(set) var ephemeral: String?
     private(set) var inFlight = false
-    private(set) var receipts: [ActionReceipt]
+    private(set) var receipts: [ActionReceipt] = []
     var openedReceiptID: String?
     var pairingDraft = ""
 
@@ -20,13 +20,14 @@ final class CompanionStore {
     private var reportSession: UUID?
     let defaults: UserDefaults
     private let receiptArchiveURL: URL?
+    private let readReceiptArchive: (URL) throws -> Data?
     private let writeReceiptArchive: (Data, URL) throws -> Void
     private var persistedArchiveData: Data?
-    private var archiveReadFailed = false
+    private var archiveAccess: ReceiptArchiveAccess = .ready
     private var authenticationSession: UUID?
     private var spent: Set<String> = []
     private var fixtureReporter: FixtureReporter?
-    private var submittedFixtureResults: [String: FixtureSubmissionResult]
+    private var submittedFixtureResults: [String: FixtureSubmissionResult] = [:]
 
     private struct ReceiptArchive: Codable {
         var receipts: [ActionReceipt]
@@ -46,6 +47,12 @@ final class CompanionStore {
         case changed
     }
 
+    private enum ReceiptArchiveAccess {
+        case ready
+        case awaitingInitialUnlock
+        case blocked
+    }
+
     /// State of the sample remote, separate from the phone's last report and receipt list.
     private struct FixtureReporter: Codable {
         let jobID: String
@@ -59,6 +66,7 @@ final class CompanionStore {
     }
 
     var isAuthenticating: Bool { authenticationSession != nil }
+    private var archiveReadFailed: Bool { archiveAccess != .ready }
     var receiptStorageWarning: String? {
         archiveReadFailed ? Self.unreadableArchiveMessage(receiptArchiveURL) : nil
     }
@@ -81,40 +89,61 @@ final class CompanionStore {
 
     init(
         defaults: UserDefaults = .standard, receiptArchiveURL: URL? = CompanionStore.defaultReceiptArchiveURL,
+        readReceiptArchive: @escaping (URL) throws -> Data? = CompanionStore.readArchive,
         writeReceiptArchive: @escaping (Data, URL) throws -> Void = CompanionStore.writeAtomically
     ) {
         self.defaults = defaults
         self.receiptArchiveURL = receiptArchiveURL
+        self.readReceiptArchive = readReceiptArchive
         self.writeReceiptArchive = writeReceiptArchive
         let stored = defaults.string(forKey: Self.themeKey)
         theme = ThemeChoice(rawValue: stored ?? "") ?? .light
-        let archive: ReceiptArchive?
+        #if DEBUG
+        snapshot = .fixture
+        #else
+        snapshot = .disconnected
+        #endif
         if let receiptArchiveURL {
             do {
-                let data = try Self.readArchive(at: receiptArchiveURL)
-                archive = try data.map { try Self.decodeArchive($0) }
-                persistedArchiveData = data
+                try hydrateArchive(readReceiptArchive(receiptArchiveURL))
             } catch {
-                archive = nil
-                archiveReadFailed = true
+                archiveAccess = Self.archiveReadIsDenied(error) ? .awaitingInitialUnlock : .blocked
                 resultText = Self.unreadableArchiveMessage(receiptArchiveURL)
             }
         } else {
-            archive = nil
-            archiveReadFailed = true
+            archiveAccess = .blocked
         }
+    }
+
+    private func hydrateArchive(_ data: Data?) throws {
+        let archive = try data.map { try Self.decodeArchive($0) }
+        persistedArchiveData = data
         #if DEBUG
         receipts = archive?.receipts ?? []
         fixtureReporter = archive?.fixtureReporter
         submittedFixtureResults = archive?.results ?? [:]
-        snapshot = .fixture
-        restoreReporterReading()
+        if snapshot.connection == .fixture { restoreReporterReading() }
         #else
         receipts = archive?.receipts.filter { $0.source == .host } ?? []
-        fixtureReporter = nil
-        submittedFixtureResults = [:]
-        snapshot = .disconnected
         #endif
+        archiveAccess = .ready
+    }
+
+    func recoverInitialReceiptArchive() {
+        guard archiveAccess == .awaitingInitialUnlock, let receiptArchiveURL else { return }
+        do {
+            // A denied read gives no evidence that the file can be safely treated as absent.
+            guard let data = try readReceiptArchive(receiptArchiveURL) else {
+                archiveAccess = .blocked
+                return
+            }
+            try hydrateArchive(data)
+            if resultText == Self.unreadableArchiveMessage(receiptArchiveURL) { dismissResult() }
+        } catch where Self.archiveReadIsDenied(error) {
+            return
+        } catch {
+            archiveAccess = .blocked
+        }
     }
 
     func setTheme(_ choice: ThemeChoice) {
@@ -458,12 +487,12 @@ final class CompanionStore {
             return false
         }
         do {
-            guard try Self.readArchive(at: receiptArchiveURL) == persistedArchiveData else {
+            guard try readReceiptArchive(receiptArchiveURL) == persistedArchiveData else {
                 throw ReceiptArchiveError.changed
             }
             return true
         } catch {
-            archiveReadFailed = true
+            archiveAccess = .blocked
             resultText = Self.unreadableArchiveMessage(receiptArchiveURL)
             return false
         }
@@ -486,7 +515,7 @@ final class CompanionStore {
         }
     }
 
-    private static func readArchive(at url: URL) throws -> Data? {
+    nonisolated private static func readArchive(at url: URL) throws -> Data? {
         do {
             return try Data(contentsOf: url)
         } catch where archiveIsMissing(error) {
@@ -617,7 +646,15 @@ final class CompanionStore {
     private static let reporterRestartOffer = "unit/unit-status/restart"
     private static let deviceKey = "MusterIOS.deviceID"
     private static let themeKey = "MusterIOS.theme"
-    private static func archiveIsMissing(_ error: Error) -> Bool {
+    private static func archiveReadIsDenied(_ error: Error) -> Bool {
+        let error = error as NSError
+        if error.domain == NSPOSIXErrorDomain {
+            return [Int(POSIXErrorCode.EACCES.rawValue), Int(POSIXErrorCode.EPERM.rawValue)].contains(error.code)
+        }
+        return error.domain == NSCocoaErrorDomain && error.code == CocoaError.fileReadNoPermission.rawValue
+    }
+
+    nonisolated private static func archiveIsMissing(_ error: Error) -> Bool {
         let error = error as NSError
         if error.domain == NSPOSIXErrorDomain {
             return error.code == Int(POSIXErrorCode.ENOENT.rawValue)

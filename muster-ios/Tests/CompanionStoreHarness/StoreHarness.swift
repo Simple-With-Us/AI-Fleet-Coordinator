@@ -27,6 +27,8 @@ struct CompanionStoreHarness {
             try prepareArchiveFailures(defaults, in: archive.deletingLastPathComponent())
         case "archive-recover":
             recoverArchiveFailures(defaults, in: archive.deletingLastPathComponent())
+        case "archive-unlock":
+            try recoverLockedArchive(defaults, in: archive.deletingLastPathComponent())
         case "retention-prepare":
             try prepareRetentionAndUpgrade(defaults, in: archive.deletingLastPathComponent())
         case "retention-recover":
@@ -283,6 +285,9 @@ struct CompanionStoreHarness {
                "The diagnostic identifies only the archive's filename.")
         let preserved = try Data(contentsOf: corruptURL)
         expect(preserved == malformed, "The malformed archive is preserved.")
+        try writeProbe(ReceiptProbe(receipts: []), to: corruptURL)
+        corrupt.recoverInitialReceiptArchive()
+        expect(corrupt.receiptStorageWarning != nil, "Foreground recovery cannot adopt a replacement for a malformed launch archive.")
 
         let unreadableURL = directory.appendingPathComponent("unreadable-receipts.json")
         try FileManager.default.createDirectory(at: unreadableURL, withIntermediateDirectories: false)
@@ -308,11 +313,16 @@ struct CompanionStoreHarness {
                "Execution rechecks the archive after authentication and preserves the fixture.")
         let unmodified = try Data(contentsOf: changedURL)
         expect(unmodified == malformed, "Execution preserves the changed file.")
+        try writeProbe(ReceiptProbe(receipts: []), to: changedURL)
+        changed.recoverInitialReceiptArchive()
+        changed.begin(offer(bridgeRestart, from: changed))
+        expect(changed.plan == nil && changed.receiptStorageWarning != nil,
+               "Foreground recovery cannot adopt an externally changed archive after an initial successful read.")
 
         let initialFailureURL = directory.appendingPathComponent("initial-write-failure.json")
-        let noWrite = CompanionStore(defaults: defaults, receiptArchiveURL: initialFailureURL) { _, _ in
+        let noWrite = CompanionStore(defaults: defaults, receiptArchiveURL: initialFailureURL, writeReceiptArchive: { _, _ in
             throw CocoaError(.fileWriteOutOfSpace)
-        }
+        })
         let beforeFailedSave = noWrite.snapshot
         noWrite.begin(offer(bridgeRestart, from: noWrite))
         noWrite.approve()
@@ -337,7 +347,7 @@ struct CompanionStoreHarness {
 
         let finalFailureURL = directory.appendingPathComponent("final-write-failure.json")
         var stagedID: String?
-        let finalFailure = CompanionStore(defaults: defaults, receiptArchiveURL: finalFailureURL) { data, url in
+        let finalFailure = CompanionStore(defaults: defaults, receiptArchiveURL: finalFailureURL, writeReceiptArchive: { data, url in
             let candidate = try JSONDecoder().decode(ReceiptProbe.self, from: data).receipts
             guard let receipt = candidate.first, candidate.count == 1 else {
                 fatalError("The original and final writes must use exactly one receipt.")
@@ -350,7 +360,7 @@ struct CompanionStoreHarness {
             expect(receipt.outcome == .unknown, "Before the effect the original outcome is durably unresolved.")
             stagedID = receipt.id
             try data.write(to: url, options: .atomic)
-        }
+        })
         let beforeFinalLoss = finalFailure.snapshot
         finalFailure.begin(offer(bridgeRestart, from: finalFailure))
         finalFailure.approve()
@@ -378,6 +388,52 @@ struct CompanionStoreHarness {
         missingFinal.begin(offer(bridgeRestart, from: missingFinal))
         expect(missingFinal.plan == nil && missingFinal.openedReceiptID == unresolved.id && missingFinal.receipts.count == 1,
                "Relaunch quarantines the same action and cannot issue a retry.")
+    }
+
+    @MainActor
+    private static func recoverLockedArchive(_ defaults: UserDefaults, in directory: URL) throws {
+        let url = directory.appendingPathComponent("protected-receipts.json")
+        let started = Date(timeIntervalSince1970: 1_700_000_000)
+        let pending = sampleReceipt("protected-pending", offerID: reporterOffer, outcome: .unknown, at: started)
+        let reporter = ReceiptProbe.Reporter(jobID: pending.id, completedAt: started.addingTimeInterval(1), state: .running)
+        try writeProbe(ReceiptProbe(receipts: [pending], fixtureReporter: reporter), to: url)
+        let original = try Data(contentsOf: url)
+
+        var locked = true
+        let store = CompanionStore(defaults: defaults, receiptArchiveURL: url, readReceiptArchive: { path in
+            if locked { throw CocoaError(.fileReadNoPermission) }
+            return try Data(contentsOf: path)
+        })
+        store.begin(offer(reporterOffer, from: store))
+        store.recoverInitialReceiptArchive()
+        expect(store.receipts.isEmpty && store.plan == nil && store.receiptStorageWarning != nil,
+               "A still-locked launch archive cannot authorize an action.")
+
+        locked = false
+        store.recoverInitialReceiptArchive()
+        expect(store.receipts == [pending] && store.receiptStorageWarning == nil && store.resultText == nil,
+               "Unlock hydrates the original archive and removes the launch warning.")
+        expect(timer(store).recovery == .waitingForReport && store.canCheckStatus(pending),
+               "Unlock restores the original pending fixture and the result lookup for its exact ID.")
+        store.begin(offer(reporterOffer, from: store))
+        expect(store.plan == nil && store.openedReceiptID == pending.id,
+               "The recovered pending action opens its original receipt and cannot run again.")
+        let unchanged = try Data(contentsOf: url)
+        expect(unchanged == original, "Foreground recovery leaves the on-disk archive untouched.")
+
+        let vanishedURL = directory.appendingPathComponent("vanished-receipts.json")
+        var firstRead = true
+        let vanished = CompanionStore(defaults: defaults, receiptArchiveURL: vanishedURL, readReceiptArchive: { _ in
+            if firstRead {
+                firstRead = false
+                throw CocoaError(.fileReadNoPermission)
+            }
+            return nil
+        })
+        vanished.recoverInitialReceiptArchive()
+        vanished.begin(offer(bridgeRestart, from: vanished))
+        expect(vanished.plan == nil && vanished.receiptStorageWarning != nil,
+               "An archive absent after denied launch access cannot be treated as fresh.")
     }
 
 

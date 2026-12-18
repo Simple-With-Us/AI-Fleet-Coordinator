@@ -17,8 +17,13 @@ final class PublishedReadingsTests: XCTestCase {
         let summary = try XCTUnwrap(readings.snapshot(at: time).serverWidgetSummary)
         XCTAssertEqual(summary.status, .attention)
         XCTAssertFalse(summary.isCurrent(at: time.addingTimeInterval(-1)))
-        XCTAssertTrue(summary.isCurrent(at: time.addingTimeInterval(899)))
-        XCTAssertFalse(summary.isCurrent(at: time.addingTimeInterval(900)))
+        let observation = try XCTUnwrap(readings.snapshot(at: time).units.first?.observation)
+        for seconds in [899, 900, 1_200, 2_699, 2_700, 2_701] {
+            let now = time.addingTimeInterval(TimeInterval(seconds))
+            XCTAssertEqual(summary.isCurrent(at: now), observation.isCurrent(at: now))
+            XCTAssertEqual(summary.isCurrent(at: now), seconds <= 2_700)
+        }
+        XCTAssertFalse(summary.isCurrent(at: summary.expiresAt))
         XCTAssertEqual(readings.snapshot(at: time.addingTimeInterval(1200)).serverWidgetSummary, summary)
         let bytes = try JSONEncoder().encode(summary)
         let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
@@ -32,6 +37,7 @@ final class PublishedReadingsTests: XCTestCase {
         #if DEBUG
         let value = try JSONDecoder().decode(FleetWidgetSummary.self, from: sample)
         XCTAssertEqual(value.status, .sample(pending: 7))
+        XCTAssertFalse(value.isCurrent(at: value.collectedAt.addingTimeInterval(900)))
         XCTAssertNil(FleetWidgetSummary.sample(pending: -1, at: time))
         #else
         XCTAssertThrowsError(try JSONDecoder().decode(FleetWidgetSummary.self, from: sample))
@@ -150,6 +156,36 @@ final class PublishedReadingsTests: XCTestCase {
         XCTAssertEqual(current.processes.first?.evidence.first?.value, "175.5%")
         XCTAssertEqual(current.processes.first?.observation?.collectedAt, time)
         XCTAssertEqual(readings.snapshot(at: time.addingTimeInterval(2701)).server.line, "Server Report Out Of Date")
+    }
+
+    func testLaneLabelsPreserveSpacesAndKeepStableDistinctIDs() throws {
+        let rows = [
+            #"{"app":"Sample App","slug":"feature-task","seat":"CODEX","branch":"codex/task","changed":2}"#,
+            #"{"app":"Sample App-feature","slug":"task"}"#,
+            #"{"app":"Sample-App","slug":"feature-task"}"#,
+            #"{"app":"Sample App","slug":"feature-task"}"#,
+            #"{"app":"/private/path","slug":"task"}"#,
+            #"{"app":"   ","slug":"task"}"#,
+            #"{"app":"Sample App","slug":"broken/name"}"#
+        ]
+        func payload(_ stamp: String, _ rows: [String]) -> Data {
+            data("""
+            {"generatedAt":"\(stamp)","lanes":[\(rows.joined(separator: ","))]}
+            """)
+        }
+        var readings = PublishedReadings()
+        try readings.ingest(metadata("fleet-view-lanes"), payload: payload(timeText, rows), now: time)
+        let initial = readings.snapshot(at: time).apps
+        XCTAssertEqual(initial.map(\.title), ["Sample App", "Sample App-feature", "Sample-App"])
+        XCTAssertEqual(initial.first?.evidence.map(\.value), ["CODEX", "codex/task", "2"])
+        XCTAssertEqual(Set(initial.map(\.id)).count, 3)
+        XCTAssertTrue(initial.allSatisfy { $0.id.range(of: #"\A[A-Za-z0-9._@-]+\z"#, options: .regularExpression) != nil })
+
+        let newer = time.addingTimeInterval(60)
+        try readings.ingest(metadata("fleet-view-lanes", collectedAt: newer),
+                            payload: payload("2026-12-17T12:01:00Z", Array(rows.prefix(3).reversed())), now: newer)
+        let refreshed = readings.snapshot(at: newer).apps
+        XCTAssertEqual(refreshed.map(\.id), Array(initial.map(\.id).reversed()))
     }
 
     func testMalformedNumericResourceFieldsLeaveOriginalEvidenceAndAge() throws {

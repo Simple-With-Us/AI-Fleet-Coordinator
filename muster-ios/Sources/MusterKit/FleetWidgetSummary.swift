@@ -14,7 +14,14 @@ public struct FleetWidgetSummary: Codable, Equatable, Sendable {
 
     public let status: Status
     public let collectedAt: Date
-    public var expiresAt: Date { collectedAt.addingTimeInterval(15 * 60) }
+    public var expiresAt: Date {
+        #if DEBUG
+        if case .sample = status { return collectedAt.addingTimeInterval(15 * 60) }
+        #endif
+        // ObservationStamp includes the deadline.  Schedule the first expired instant.
+        let deadline = collectedAt.addingTimeInterval(PublishedReadings.serverStatusLifetime)
+        return Date(timeIntervalSinceReferenceDate: deadline.timeIntervalSinceReferenceDate.nextUp)
+    }
 
     public func isCurrent(at date: Date) -> Bool {
         collectedAt <= date && date < expiresAt
@@ -28,14 +35,17 @@ public struct FleetWidgetSummary: Codable, Equatable, Sendable {
     #endif
 
     #if os(iOS)
+    static var sharedContainerURL: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.simplewithus.muster")
+    }
+
     private static var fileURL: URL? {
         #if DEBUG
         let name = "muster-debug-glance-v1.json"
         #else
         let name = "muster-glance-v1.json"
         #endif
-        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.simplewithus.muster")?
-            .appendingPathComponent(name)
+        return sharedContainerURL?.appendingPathComponent(name)
     }
 
     public static func read() -> Self? {

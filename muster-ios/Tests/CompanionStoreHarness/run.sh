@@ -28,7 +28,7 @@ swiftc -D DEBUG -I "$debug_build" -L "$debug_build" -lMusterKit \
   "$muster_ios_root/Tests/CompanionStoreHarness/StoreHarness.swift" \
   -o "$debug_build/store-harness"
 
-for phase in prepare recover verify archive-prepare archive-recover retention-prepare retention-recover; do
+for phase in prepare recover verify archive-prepare archive-recover archive-unlock retention-prepare retention-recover; do
   "$debug_build/store-harness" "$phase" "$harness_suite" "$harness_build/receipts.json"
 done
 
@@ -53,4 +53,4 @@ if swiftc -typecheck -I "$release_build" "$harness_build/fixture-probe.swift" >/
   exit 1
 fi
 
-"$release_build/release-harness" "$harness_build/receipts.json"
+"$release_build/release-harness" "$harness_build/receipts.json" "$harness_build/retention-receipts.json"

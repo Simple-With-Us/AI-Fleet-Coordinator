@@ -121,7 +121,7 @@ public enum PhoneTab: String, CaseIterable, Identifiable, Sendable {
         case .overview: return "Overview"
         case .mac: return "The Mac"
         case .server: return "The Server"
-        case .fleet: return "The Fleet"
+        case .fleet: return "Across The Fleet"
         case .actions: return "Actions"
         }
     }

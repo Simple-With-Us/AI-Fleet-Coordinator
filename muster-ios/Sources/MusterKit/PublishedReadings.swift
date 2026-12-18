@@ -36,6 +36,8 @@ public enum PublishedReadingError: Error, Equatable, Sendable {
 /// In-memory read model for opened schema-1 server publisher projections.
 /// The caller owns envelope authentication, key custody and any durable replay tracking.
 public struct PublishedReadings: Sendable {
+    static var serverStatusLifetime: TimeInterval { Source.status.freshnessWindow }
+
     private var readings: [SourceKey: Reading] = [:]
 
     public init() {}
@@ -536,7 +538,10 @@ private extension PublishedReadings {
             let changed: ReadingInteger?
 
             func row(_ context: Context) -> ReadingRow? {
-                guard let app = identifier(app), let slug = identifier(slug) else { return nil }
+                guard let app = label(app), app == app.trimmingCharacters(in: .whitespaces),
+                      app != ".", app != "..", let slug = identifier(slug) else { return nil }
+                // Hex encodes the label without losing spaces or introducing an ID separator.
+                let appKey = app.utf8.map { String(format: "%02x", $0) }.joined()
                 var evidence: [EvidenceField] = []
                 if let seat = identifier(seat) { evidence.append(EvidenceField("Seat", seat)) }
                 if let branch {
@@ -546,7 +551,7 @@ private extension PublishedReadings {
                     }
                 }
                 if let changed { evidence.append(EvidenceField("Changed Files", String(changed.value))) }
-                return context.row("server-lane-\(app)-\(slug)", app, slug, .healthy, evidence: evidence)
+                return context.row("server-lane-\(appKey)-\(slug)", app, slug, .healthy, evidence: evidence)
             }
         }
     }

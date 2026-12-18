@@ -7,9 +7,7 @@ final class FleetWidgetProtectionTests: XCTestCase {
     #if targetEnvironment(simulator) && MUSTER_WIDGET_HOST_TEST
     func testHostedAppCanWriteAndReopenARedactedSummaryInTheAppGroup() throws {
         XCTAssertEqual(Bundle.main.bundleIdentifier, "services.jays.Muster.ios.ci")
-        let container = try XCTUnwrap(FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: "group.com.simplewithus.muster"
-        ))
+        let container = try XCTUnwrap(FleetWidgetSummary.sharedContainerURL)
         // Never replace the widget's current summary during a test run.
         let file = container.appendingPathComponent("glance-test-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }

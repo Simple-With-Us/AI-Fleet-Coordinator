@@ -14,6 +14,9 @@ final class CompanionTests: XCTestCase {
     }
 
     func testTabsCoverEveryPanelExceptOverviewAndHistory() {
+        XCTAssertEqual([PhoneTab.mac, .server, .fleet].map(\.title), [
+            "The Mac", "The Server", "Across The Fleet",
+        ])
         let listed = PhoneTab.allCases.flatMap { PhoneDestination.listed(in: $0) }
         XCTAssertEqual(Set(listed.map(\.rawValue)).count, listed.count)
         XCTAssertFalse(listed.contains(.overview))
