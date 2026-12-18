@@ -374,8 +374,10 @@ class UnletteredListingTests(unittest.TestCase):
             "time_deleted integer, time_created integer)"
         )
 
-        def ms(seconds: float) -> int:
-            return int(_ago(seconds) * 1000)
+        origin = 1_800_000_000
+
+        def ms(seconds: int) -> int:
+            return (origin - seconds) * 1000
 
         rows = [
             ("z-old-enough", "??: Fix Login", "interactive", None, None, ms(3600)),
@@ -386,9 +388,9 @@ class UnletteredListingTests(unittest.TestCase):
             # An older prefix without the host code is a candidate too (AFC-1009);  a whole-form title is
             # finished only when it carries the identity its own note holds, and a title wearing some other
             # chat's identity is still work (Kody, PR 3097).
-            ("z-older-form", "AA: Fine", "interactive", None, None, ms(3600)),
+            ("z-older-form", "AA: Fine", "interactive", None, None, ms(3660)),
             ("z-whole-form", "AA.1.M: Fine", "interactive", None, None, ms(3600)),
-            ("z-foreign-form", "BB.2.S: Somebody else", "interactive", None, None, ms(3600)),
+            ("z-foreign-form", "BB.2.S: Somebody else", "interactive", None, None, ms(3720)),
         ]
         rows.append(("../escape", "??: Odd", "interactive", None, None, ms(3600)))
         conn.executemany("INSERT INTO session VALUES (?, ?, ?, ?, ?, ?)", rows)
@@ -396,10 +398,9 @@ class UnletteredListingTests(unittest.TestCase):
         conn.close()
         self.note_with_label("z-whole-form", "AA")
         self.note_with_label("z-foreign-form", "AA")
-        self.assertEqual(
-            ZC.zcode_unlettered_sessions(self.where),
-            ["z-old-enough", "z-older-form", "z-foreign-form"],
-        )
+        with mock.patch.object(ZC.time, "time", return_value=origin):
+            sessions = ZC.zcode_unlettered_sessions(self.where)
+        self.assertEqual(sessions, ["z-old-enough", "z-older-form", "z-foreign-form"])
 
     def note_with_label(self, sid: str, label: str) -> None:
         path = os.path.join(self.home, ".simple-tools", "ZC", "letters", sid + ".json")
