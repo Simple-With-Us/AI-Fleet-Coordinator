@@ -65,12 +65,13 @@ public extension ReadingRow {
         guard controls.contains(action), action.canRun else { return false }
         switch recovery {
         case .reporterStopped:
-            return id == "unit-status" && action.id == "unit/unit-status/restart"
+            return id == "unit-status" && ["unit/unit-status/restart", "unit/unit-status/logs"].contains(action.id)
         case .copyStale:
             return action.id == "refresh-server-copy"
         case .waitingForReport, .unreachable:
             return false
         case nil:
+            guard action.id != "unit/unit-status/restart" else { return false }
             return observation?.isCurrent(at: now) != false
         }
     }

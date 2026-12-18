@@ -100,7 +100,8 @@ public enum ControlPolicy {
     }
 }
 
-public struct ActionPlan: Equatable, Sendable {
+public struct ActionPlan: Equatable, Identifiable, Sendable {
+    public var id: String { offerID + planHash }
     public let offerID: String
     public let title: String
     public let place: String
@@ -309,6 +310,31 @@ public enum CompanionEngine {
         _ snapshot: inout CompanionSnapshot, offerID: String, kind: ControlClass, cpuWeight: Int?
     ) -> ApplyOutcome {
         if offerID.hasPrefix("refresh-") {
+            let now = Date()
+            let generation = "sample-\(UUID().uuidString)"
+            func refresh(_ rows: inout [ReadingRow]) {
+                for index in rows.indices where rows[index].recovery == nil {
+                    guard let prior = rows[index].observation else { continue }
+                    rows[index].observation = ObservationStamp(
+                        collectedAt: now, validFor: prior.validFor, generation: generation
+                    )
+                }
+            }
+            switch offerID {
+            case "refresh-cheap":
+                refresh(&snapshot.services)
+                refresh(&snapshot.agents)
+                refresh(&snapshot.grid)
+                refresh(&snapshot.knobs)
+            case "refresh-server":
+                refresh(&snapshot.units)
+                refresh(&snapshot.resources)
+                refresh(&snapshot.updates)
+                refresh(&snapshot.operatorRows)
+            case "refresh-seats": refresh(&snapshot.seats)
+            case "refresh-fleet-view": refresh(&snapshot.apps)
+            default: break
+            }
             snapshot.refreshedNote = "Fixture refresh.\u{00A0} No machine was contacted."
             return .applied(summary: "The fixture refreshed its sample.\u{00A0} No machine was contacted.", ephemeral: nil)
         }

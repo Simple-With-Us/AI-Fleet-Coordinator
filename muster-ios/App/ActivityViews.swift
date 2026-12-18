@@ -15,7 +15,7 @@ struct ActivityScreen: View {
         let matches = store.receipts.filter { filter != .changes && ($0.matches(query) ||
             $0.id.localizedCaseInsensitiveContains(query)) }
         let audits = store.snapshot.history.filter { row in
-            filter != .actions && !store.receipts.contains(where: { row.id == "audit-" + $0.id }) &&
+            filter != .changes && !store.receipts.contains(where: { row.id == "audit-" + $0.id }) &&
                 (query.isEmpty || [row.title, row.detail].joined(separator: " ").localizedCaseInsensitiveContains(query))
         }
         let drift = store.snapshot.drift.filter { row in
@@ -76,7 +76,7 @@ struct ActivityScreen: View {
                 ReceiptOutcomeLabel(receipt: receipt)
                     .font(.subheadline)
                 if store.needsFollowUp(receipt) {
-                    Label("Follow-Up Available", systemImage: "eye")
+                    Label(store.canCheckUnit(receipt) ? "Check Unit" : "Reconnect to Check Unit", systemImage: "eye")
                         .font(.subheadline)
                 }
                 Text(receipt.source.title + " · " + ReceiptClock.string(receipt.createdAt))
@@ -144,6 +144,9 @@ struct ReceiptScreen: View {
                     Text("The fixture accepted the request.  Its final result is still pending.")
                         .foregroundStyle(.secondary)
                 }
+                if receipt.isPending && !store.canCheckStatus(receipt) {
+                    Text("Reconnect to check this request.").foregroundStyle(.secondary)
+                }
                 if store.canCheckStatus(receipt) {
                     Button("Check Status") { store.checkStatus(for: id) }
                         .frame(minHeight: 44)
@@ -162,6 +165,9 @@ struct ReceiptScreen: View {
                 } else {
                     Text("No follow-up observation has been recorded.")
                         .foregroundStyle(.secondary)
+                }
+                if store.needsFollowUp(receipt) && !store.canCheckUnit(receipt) {
+                    Text("Reconnect to check this unit.").foregroundStyle(.secondary)
                 }
                 if store.canCheckUnit(receipt) {
                     Button("Check Unit") { store.checkUnit(for: id) }

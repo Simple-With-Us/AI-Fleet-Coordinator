@@ -161,7 +161,7 @@ struct OverviewScreen: View {
                         Label {
                             VStack(alignment: .leading) {
                                 Text(receipt.title)
-                                Text(store.needsFollowUp(receipt) ? "Check Unit" : receipt.statusLabel).font(.subheadline).foregroundStyle(.secondary)
+                                Text(store.needsFollowUp(receipt) ? (store.canCheckUnit(receipt) ? "Check Unit" : "Reconnect to Check Unit") : receipt.statusLabel).font(.subheadline).foregroundStyle(.secondary)
                             }
                         } icon: { Image(systemName: "clock") }
                     }
@@ -285,7 +285,9 @@ struct SearchScreen: View {
                     ForEach(matches) { match in
                         if let id = match.rowID,
                            let row = store.snapshot.reading(ReadingKey(match.panel, id)) {
-                            ReadingLink(key: ReadingKey(match.panel, id), row: row, now: Date(), showPanel: true)
+                            TimelineView(.periodic(from: .now, by: 30)) { tick in
+                                ReadingLink(key: ReadingKey(match.panel, id), row: row, now: tick.date, showPanel: true)
+                            }
                         } else {
                             RouteLink(route: .panel(match.panel)) {
                                 Label(match.panel.title, systemImage: match.panel.systemImage)

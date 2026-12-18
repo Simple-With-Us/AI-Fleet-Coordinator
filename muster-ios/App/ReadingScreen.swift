@@ -189,6 +189,7 @@ struct ReadingScreen: View {
 
     private func relevant(_ offer: ControlOffer) -> Bool {
         switch offer.id {
+        case "unit/unit-status/restart": return store.snapshot.reading(key)?.recovery != nil
         case "listener/resume": return store.snapshot.operatorPaused
         case "listener/pause-wakes": return !store.snapshot.operatorPaused
         default: return true

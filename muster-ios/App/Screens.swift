@@ -218,7 +218,3 @@ struct RootTabs: View {
         .hidden().accessibilityHidden(true)
     }
 }
-
-extension ActionPlan: Identifiable {
-    var id: String { offerID + planHash }
-}

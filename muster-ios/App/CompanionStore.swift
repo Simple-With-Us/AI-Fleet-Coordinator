@@ -77,13 +77,16 @@ final class CompanionStore {
         } else {
             archive = nil
         }
+        #if DEBUG
         receipts = archive?.receipts ?? []
         fixtureReporter = archive?.fixtureReporter
         submittedFixtureJobs = archive?.submittedFixtureJobs ?? []
-        #if DEBUG
         snapshot = .fixture
         restoreReporterReading()
         #else
+        receipts = archive?.receipts.filter { $0.source == .host } ?? []
+        fixtureReporter = nil
+        submittedFixtureJobs = []
         snapshot = .disconnected
         #endif
     }
@@ -430,8 +433,13 @@ final class CompanionStore {
     }
 
     nonisolated private static var defaultReceiptArchiveURL: URL? {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+        #if DEBUG
+        let filename = "sample-receipts-v1.json"
+        #else
+        let filename = "action-receipts-v1.json"
+        #endif
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("MusterIOS", isDirectory: true)
-            .appendingPathComponent("action-receipts-v1.json")
+            .appendingPathComponent(filename)
     }
 }

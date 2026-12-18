@@ -28,3 +28,11 @@ swiftc -D DEBUG -I "$harness_build" -L "$harness_build" -lMusterKit \
 for phase in prepare recover verify; do
   "$harness_build/store-harness" "$phase" "$harness_suite" "$harness_build/receipts.json"
 done
+
+# Deliberately pass the populated archive to the Release store to exercise the source filter.
+swiftc -I "$harness_build" -L "$harness_build" -lMusterKit \
+  -Xlinker -rpath -Xlinker "$harness_build" \
+  "$muster_ios_root/App/CompanionStore.swift" \
+  "$muster_ios_root/Tests/CompanionStoreHarness/ReleaseHarness.swift" \
+  -o "$harness_build/release-harness"
+"$harness_build/release-harness" "$harness_build/receipts.json"

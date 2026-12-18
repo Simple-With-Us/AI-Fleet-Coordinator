@@ -64,6 +64,28 @@ final class WorkspaceTests: XCTestCase {
     }
 
     #if DEBUG
+    func testServerRefreshCannotEraseTheStoppedReporterOrRefreshAnotherSource() throws {
+        var before = CompanionSnapshot.fixture
+        let date = Date()
+        before.units[1].observation = ObservationStamp(collectedAt: date.addingTimeInterval(-3600), validFor: 2700, generation: "old")
+        let refresh = try XCTUnwrap(before.overviewOffers.first { $0.id == "refresh-server" })
+        let plan = try CompanionEngine.plan(offer: refresh, snapshot: before, inFlight: false).get()
+        var spent: Set<String> = []
+        let approval = Approval(offerID: plan.offerID, planHash: plan.planHash, host: plan.host, nonce: "refresh", deviceID: "device")
+        let (after, _) = CompanionEngine.apply(approval: approval, plan: plan, snapshot: before, spent: &spent)
+        XCTAssertEqual(before.services, after.services)
+        XCTAssertEqual(after.units[0], before.units[0])
+        XCTAssertTrue(after.units[1].observation?.isCurrent(at: Date()) == true)
+        let restart = try XCTUnwrap(after.units[0].controls.first { $0.id.hasSuffix("/restart") })
+        let logs = try XCTUnwrap(after.units[0].controls.first { $0.id.hasSuffix("/logs") })
+        XCTAssertTrue(after.units[0].mayOffer(logs, at: Date()))
+        var healthy = after.units[0]
+        healthy.recovery = nil
+        healthy.state = .healthy
+        healthy.observation = after.units[1].observation
+        XCTAssertFalse(healthy.mayOffer(restart, at: Date()))
+    }
+
     func testCPUWeightRequiresRangeAndApprovalForTheExactValue() throws {
         let snapshot = CompanionSnapshot.fixture
         let offer = try XCTUnwrap(snapshot.resources.first?.controls.first)
