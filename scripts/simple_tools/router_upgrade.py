@@ -13,10 +13,16 @@ import time
 import urllib.request
 from pathlib import Path
 
-from simple_tools.wake_router import TOPIC_BINDINGS_FILE
+from simple_tools.wake_router import (
+    NAME_CHARS,
+    SESSION_ID_RE,
+    TOPIC_BINDINGS_FILE,
+    TOPIC_BINDINGS_MAX,
+)
 
 # The live router keeps at most 256 bindings with bounded keys and identities.
 TOPIC_BINDINGS_BYTES = 1024 * 1024
+TOPIC_BINDING_FIELDS = frozenset({"session_id", "letter", "generation", "host", "at"})
 
 READONLY_BOOTSTRAP = 'import sys,os\ndef readonly_audit(event, args):\n    if event == "open":\n        _path, mode, flags = args\n        writing = (\n            bool(\n                flags\n                & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND)\n            )\n            if isinstance(flags, int)\n            else any(c in str(mode) for c in "wax+")\n        )\n        if writing:\n            raise RuntimeError("candidate attempted write outside isolated state")\n    if event in (\n        "os.remove",\n        "os.rename",\n        "os.replace",\n        "os.rmdir",\n        "os.mkdir",\n        "os.chmod",\n        "os.chown",\n        "os.link",\n        "os.symlink",\n        "os.truncate",\n        "os.utime",\n        "os.fork",\n        "subprocess.Popen",\n        "os.system",\n        "os.exec",\n        "os.posix_spawn",\n    ):\n        raise RuntimeError("readonly candidate attempted mutation or subprocess")\n\nsys.dont_write_bytecode = True\nsys.addaudithook(readonly_audit)\n'
 
@@ -128,6 +134,35 @@ def _muse_spool(root, shared):
     return entries, sessions
 
 
+def _validate_topic_bindings(bindings):
+    if not isinstance(bindings, dict) or len(bindings) > TOPIC_BINDINGS_MAX:
+        raise UpgradeRefused("malformed topic bindings record")
+    for topic, binding in bindings.items():
+        if (
+            not isinstance(topic, str)
+            or not topic.strip()
+            or len(topic) > NAME_CHARS
+            or not isinstance(binding, dict)
+            or binding.keys() != TOPIC_BINDING_FIELDS
+        ):
+            raise UpgradeRefused("malformed topic bindings record")
+        session, letter = binding["session_id"], binding["letter"]
+        generation, host, at = binding["generation"], binding["host"], binding["at"]
+        if (
+            not isinstance(session, str)
+            or not SESSION_ID_RE.fullmatch(session)
+            or not isinstance(letter, str)
+            or not re.fullmatch(r"[A-Z]{1,2}", letter)
+            or type(generation) is not int
+            or generation < 1
+            or host not in ("", "mac", "server", "cloud")
+            or type(at) not in (int, float)
+            or at < 0
+            or (type(at) is float and not math.isfinite(at))
+        ):
+            raise UpgradeRefused("malformed topic bindings record")
+
+
 def census(roots, allow_in_flight=False, *, muse_spool_root=None):
     """Complete raw queue/receipt/log inventory. No replay, pruning or repairs.
 
@@ -160,8 +195,7 @@ def census(roots, allow_in_flight=False, *, muse_spool_root=None):
         except FileNotFoundError:
             pass
         else:
-            if not isinstance(bindings, dict):
-                raise UpgradeRefused("malformed topic bindings record")
+            _validate_topic_bindings(bindings)
             result["topic_bindings"][seat] = digest
         for folder in ("pending", "done"):
             directory = root / folder

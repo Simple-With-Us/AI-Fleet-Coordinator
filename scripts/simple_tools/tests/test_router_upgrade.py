@@ -170,7 +170,13 @@ class NativeSpoolCustody(unittest.TestCase):
             with self.subTest(shared=root == self.spool):
                 self.roots["MC"] = str(root)
                 path = root / "topics.json"
-                binding = {"session_id": self.session, "generation": 1}
+                binding = {
+                    "session_id": self.session,
+                    "letter": "AA",
+                    "generation": 1,
+                    "host": "mac",
+                    "at": 123.0,
+                }
                 absent = self.read()
                 wake_router.atomic_write(path, {"private fixture topic": binding})
                 before = self.read()
@@ -207,6 +213,30 @@ class NativeSpoolCustody(unittest.TestCase):
             handle.truncate(TOPIC_BINDINGS_BYTES + 1)
         with self.assertRaisesRegex(UpgradeRefused, "oversized topic bindings record"):
             self.read()
+
+    def test_topic_bindings_refuse_malformed_records(self):
+        path = self.spool / "topics.json"
+        valid = {"session_id": self.session, "letter": "A", "generation": 1, "host": "", "at": 0}
+        wake_router.atomic_write(path, {"topic": valid})
+        self.assertIn("MC", self.read()["topic_bindings"])
+        malformed = (
+            [],
+            {"topic": {"session_id": self.session}},
+            {"topic": {**valid, "extra": True}},
+            {"topic": {**valid, "generation": True}},
+            {"topic": {**valid, "letter": "aaa"}},
+            {"topic": {**valid, "session_id": "invalid session"}},
+            {"topic": {**valid, "host": ["mac"]}},
+            {"topic": {**valid, "at": float("inf")}},
+            {" ": valid},
+            {"x" * (wake_router.NAME_CHARS + 1): valid},
+            {f"topic-{n}": valid for n in range(wake_router.TOPIC_BINDINGS_MAX + 1)},
+        )
+        for index, value in enumerate(malformed):
+            with self.subTest(case=index):
+                wake_router.atomic_write(path, value)
+                with self.assertRaisesRegex(UpgradeRefused, "malformed topic bindings record"):
+                    self.read()
 
     def test_refuses_changes_to_parked_queue_and_ledger_at_each_boundary(self):
         edits = {
