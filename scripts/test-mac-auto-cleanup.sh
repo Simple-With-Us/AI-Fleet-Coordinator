@@ -1022,10 +1022,10 @@ fi
 # The symlink below is STALE, so it cannot pass on the age rule alone:  the
 # block has to walk the whole takeover, find the removal impossible and put
 # the copy back.
-if printf '%s\n' "$ACQUIRE_BLOCK" | grep -qE '\[ *(! *)?-[eL][[:space:]]+"\$HOUSEKEEPER_LOCK"'; then
+if grep -qE '\[ *(! *)?-[eL][[:space:]]+"\$HOUSEKEEPER_LOCK"' <<< "$ACQUIRE_BLOCK"; then
   fail "the acquire section must not decide peer contention by inspecting the lock path"
 fi
-if ! printf '%s\n' "$ACQUIRE_BLOCK" | grep -q '= "17"'; then
+if ! grep -q '= "17"' <<< "$ACQUIRE_BLOCK"; then
   fail "the acquire section must classify a taken path from the mkdir's own exit status"
 fi
 H20="$LOCK_TEST_ROOT/case20"
