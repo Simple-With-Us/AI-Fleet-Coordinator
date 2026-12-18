@@ -64,6 +64,7 @@ const BAD_REQUEST_REASONS = new Map([
   ["GitHub declined the enqueue and the PR is still not queued", "bad_request_merge_queue_declined"],
   ["GitHub declined the dequeue and the PR is still queued", "bad_request_merge_queue_declined"],
   ["GitHub declined the dequeue and the PR is not queued", "bad_request_merge_queue_declined"],
+  ["thread not in bounded repository PR membership page", "bad_request_thread_not_in_pr"],
 ]);
 
 /** The relay's fixed head, ref and identity fences:  the caller's expected
@@ -279,6 +280,7 @@ const REASON_TEXT = Object.freeze({
   bad_request_pr_merged: "The pull request is already merged and cannot change state.",
   bad_request_workflow_path_permission: "The change touches a workflow path and this call was not granted the workflow permission.  Workflow files can be written with wf_file_put, wf_files_put, wf_file_patch or wf_git_tree_create when the seat ceiling includes workflows;  other verbs refuse workflow paths.",
   bad_request_merge_queue_declined: "GitHub declined the merge-queue change and the queue state did not change.  Usual causes:  the minted token lacks the merge_queues permission, the pull request's checks or the repository's queue rules do not allow it yet, or the head moved.  Read the pull request and its checks, then retry.",
+  bad_request_thread_not_in_pr: "The thread id does not belong to that pull request's review threads.  The relay checked the pull request's review threads (paged, bounded) and did not find it.  Check the repo, number and thread_id.",
   bad_request_review_not_pending: "Only a pending review can be deleted.",
   bad_request_workflow_attempt_not_completed: "Only completed workflow attempts may be rerun.  Read the current run or job status before retrying.",
   bad_request_nothing_to_change: "The call would change nothing.  Send at least one field that differs.",
