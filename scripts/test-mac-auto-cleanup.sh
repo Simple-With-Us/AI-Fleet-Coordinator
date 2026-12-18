@@ -215,9 +215,15 @@ fi
 
 # The mkdir helper reports WHY the mkdir failed, so it is tested on its own.
 MKDIR_BLOCK="$(sed -n '/^housekeeper_try_mkdir() {/,/^}/p' "$SCRIPT")"
-if [ -z "$MKDIR_BLOCK" ]; then
-  fail "could not extract housekeeper_try_mkdir from mac-auto-cleanup.sh"
+OWNER_OPERATION_BLOCK="$(sed -n '/^housekeeper_owner_operation() {/,/^}/p' "$SCRIPT")"
+if [ -z "$MKDIR_BLOCK" ] || [ -z "$OWNER_OPERATION_BLOCK" ]; then
+  fail "could not extract the lock creation and owner helpers"
 fi
+
+run_mkdir_helper() {
+  HOUSEKEEPER_OWNER_PID="$$" HOUSEKEEPER_OWNER_START="test identity" HOUSEKEEPER_PREVIOUS_OWNER=absent \
+    bash -c "$MKDIR_BLOCK"$'\n'"$OWNER_OPERATION_BLOCK"$'\n''housekeeper_try_mkdir "$1"' _ "$1"
+}
 
 # The EXIT trap must not remove a moved-aside copy that holds a PEER's lock.
 # The copy is only ever the peer's lock: this process moved the peer's lock
@@ -384,12 +390,12 @@ python3 - "$LOCK_TEST_ROOT" "$LOCK_BLOCK" <<'PYOWNERTEST'
 import json, os, pathlib, socket, stat, subprocess, sys, time
 root, block = pathlib.Path(sys.argv[1]), sys.argv[2]
 
-def run(name, suffix="", inherited=False, source=None, extra_env=None):
+def run(name, suffix="", inherited=False, extra_env=None):
     home = root / name
     home.mkdir(exist_ok=True)
     env = dict(os.environ, HOME=str(home), HOUSEKEEPER_LOCK_OWNER="1" if inherited else "")
     env.update(extra_env or {})
-    result = subprocess.run(["/bin/bash", "-c", (source or block) + "\n" + suffix],
+    result = subprocess.run(["/bin/bash", "-c", block + "\n" + suffix],
                             env=env, text=True, capture_output=True, timeout=30)
     return home, result
 
@@ -450,6 +456,41 @@ assert result.returncode == 0 and (home / "slow-read").exists() and (home / "ran
 lock = home / ".claude-disk-janitor/.housekeeper.lock"
 assert not lock.exists() and not pathlib.Path(str(lock) + ".owner").exists()
 
+# Interpreter startup may take longer than the shared acquisition skew.
+# Delay the invocation that publishes the owner, and observe whether it
+# started before the lock was created.
+home = root / "owner-slow-interpreter"
+hook = home / "hooks"
+hook.mkdir(parents=True)
+(hook / "sitecustomize.py").write_text('''import os, pathlib, sys, time
+home = pathlib.Path(os.environ["HOME"])
+lock = home / ".claude-disk-janitor/.housekeeper.lock"
+if len(sys.argv) > 3 and sys.argv[1] == str(lock):
+    (home / "slow-interpreter").write_text("after mkdir" if lock.exists() else "before mkdir")
+    time.sleep(3)
+''')
+_, result = run("owner-slow-interpreter", 'echo cleanup > "$HOME/ran"', extra_env={"PYTHONPATH": str(hook)})
+assert result.returncode == 0 and (home / "ran").exists(), result.stderr
+assert (home / "slow-interpreter").read_text() == "before mkdir"
+lock = home / ".claude-disk-janitor/.housekeeper.lock"
+assert not lock.exists() and not pathlib.Path(str(lock) + ".owner").exists()
+
+# Existing non-regular owner paths are neither absence nor releasable state.
+for name in ("owner-dangling-link", "owner-fifo"):
+    home = root / name
+    lock = home / ".claude-disk-janitor/.housekeeper.lock"
+    lock.parent.mkdir(parents=True)
+    owner = lock.with_name(lock.name + ".owner")
+    if name == "owner-dangling-link":
+        owner.symlink_to(home / "missing-owner")
+    else:
+        os.mkfifo(owner)
+    prior = owner.lstat()
+    _, result = run(name, 'echo cleanup > "$HOME/ran"')
+    assert result.returncode != 0 and "unreadable prior owner" in result.stderr, result.stderr
+    assert not lock.exists() and not (home / "ran").exists()
+    assert (owner.lstat().st_ino, owner.lstat().st_mode) == (prior.st_ino, prior.st_mode)
+
 # A changed start token, even with the same PID, cannot authorize release.
 home, result = run("owner-foreign-release", r'''
 python3 - "$HOUSEKEEPER_LOCK.owner" <<'PYFOREIGN'
@@ -490,24 +531,26 @@ assert not (home / "ran").exists() and owner.read_text() == "unknown prior recor
 assert (parent / ".housekeeper.lock").is_dir()
 assert not list(parent.glob(".housekeeper-owner-*"))
 
-# Simulate foreign publication between mkdir and our guarded writer.
-stub = r'''
-housekeeper_try_mkdir() {
-python3 - "$1" <<'PYRACE'
-import os, pathlib, sys
-lock = pathlib.Path(sys.argv[1])
-lock.mkdir()
-owner = pathlib.Path(str(lock) + ".owner")
-owner.write_text("foreign race")
-stamp = lock.stat().st_mtime_ns + 1_000_000
-os.utime(owner, ns=(stamp, stamp))
-PYRACE
-}
-'''
-race_block = block.replace("export -f housekeeper_with_guard", stub + "\nexport -f housekeeper_with_guard", 1)
-home, result = run("owner-publication-race", 'echo cleanup > "$HOME/ran"', source=race_block)
+# Simulate foreign publication between the lock mkdir and our owner write.
+home = root / "owner-publication-race"
+hook = home / "hooks"
+hook.mkdir(parents=True)
+(hook / "sitecustomize.py").write_text('''import os, pathlib
+real_mkdir = os.mkdir
+lock = pathlib.Path(os.environ["HOME"]) / ".claude-disk-janitor/.housekeeper.lock"
+def raced_mkdir(path, *args, **kwargs):
+    real_mkdir(path, *args, **kwargs)
+    if path == str(lock):
+        owner = lock.with_name(lock.name + ".owner")
+        owner.write_text("foreign race")
+        stamp = lock.stat().st_mtime_ns + 1_000_000
+        os.utime(owner, ns=(stamp, stamp))
+os.mkdir = raced_mkdir
+''')
+_, result = run("owner-publication-race", 'echo cleanup > "$HOME/ran"', extra_env={"PYTHONPATH": str(hook)})
 lock = home / ".claude-disk-janitor/.housekeeper.lock"
 assert result.returncode != 0 and not (home / "ran").exists()
+assert "owner changed during acquisition" in result.stderr, result.stderr
 assert lock.is_dir() and pathlib.Path(str(lock) + ".owner").read_text() == "foreign race"
 
 # TERM of only the shell keeps ownership until its foreground child finishes.
@@ -761,7 +804,7 @@ fi
 H13="$LOCK_TEST_ROOT/case13"
 mkdir -p "$H13"
 rc=0
-bash -c "$MKDIR_BLOCK"$'\n''housekeeper_try_mkdir "$1"' _ "$H13/free" >/dev/null 2>&1 || rc=$?
+run_mkdir_helper "$H13/free" >/dev/null 2>&1 || rc=$?
 if [ "$rc" != "0" ]; then
   fail "the mkdir helper must report 0 when it created the lock (got $rc)"
 fi
@@ -770,20 +813,20 @@ if [ ! -d "$H13/free" ]; then
 fi
 mkdir -p "$H13/taken"
 rc=0
-bash -c "$MKDIR_BLOCK"$'\n''housekeeper_try_mkdir "$1"' _ "$H13/taken" >/dev/null 2>&1 || rc=$?
+run_mkdir_helper "$H13/taken" >/dev/null 2>&1 || rc=$?
 if [ "$rc" != "17" ]; then
   fail "the mkdir helper must report 17 (EEXIST) when a peer holds the path (got $rc)"
 fi
 # The parent is a FILE, so the mkdir fails with ENOTDIR and not with EEXIST.
 : > "$H13/parent-is-a-file"
 rc=0
-bash -c "$MKDIR_BLOCK"$'\n''housekeeper_try_mkdir "$1"' _ "$H13/parent-is-a-file/lock" >/dev/null 2>&1 || rc=$?
+run_mkdir_helper "$H13/parent-is-a-file/lock" >/dev/null 2>&1 || rc=$?
 if [ "$rc" = "0" ] || [ "$rc" = "17" ]; then
   fail "the mkdir helper must report a real error when the mkdir failed for another reason (got $rc)"
 fi
 # The parent does not exist at all.
 rc=0
-bash -c "$MKDIR_BLOCK"$'\n''housekeeper_try_mkdir "$1"' _ "$H13/no-such-parent/lock" >/dev/null 2>&1 || rc=$?
+run_mkdir_helper "$H13/no-such-parent/lock" >/dev/null 2>&1 || rc=$?
 if [ "$rc" = "0" ] || [ "$rc" = "17" ]; then
   fail "the mkdir helper must report a real error when the parent directory is missing (got $rc)"
 fi

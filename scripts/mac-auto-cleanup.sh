@@ -142,30 +142,11 @@ sys.exit(rc)
 PY
 }
 
-# Create the lock directory, and report WHY it could not be created.
-#
-# The mkdir has to be observed AT THE SYSCALL.  A shell "if ! mkdir" throws
-# the reason away, and re-inspecting the path afterwards is a second, racy
-# step: a peer can remove the lock directory between the failed mkdir and the
-# [ -e ... ] test, and the run then concludes that the mkdir failed for some
-# other reason and dies with "failed to create housekeeper lock" when the
-# truth is that it lost a race with a peer that has since gone away.  A lost
-# race is a skip, not a hard error.
-#
-# Exit status:  0 the lock is ours,  17 (EEXIST) a peer holds the path,
-# anything else a real error (permissions, no space, a parent that is not a
-# directory).
+# Create the lock and publish its owner in a single Python invocation.
+# Keep the errno from mkdir itself: only EEXIST is peer contention.
 housekeeper_try_mkdir() {
-    python3 - "$1" <<'PY'
-import errno, os, sys
-try:
-    os.mkdir(sys.argv[1])
-except FileExistsError:
-    sys.exit(errno.EEXIST)      # a peer holds the path
-except OSError as exc:
-    sys.exit(exc.errno or 1)     # permissions, no space, anything else
-sys.exit(0)
-PY
+    housekeeper_owner_operation "$1" acquire "$HOUSEKEEPER_OWNER_PID" \
+        "$HOUSEKEEPER_OWNER_START" "$HOUSEKEEPER_PREVIOUS_OWNER"
 }
 
 # Move a path onto a destination that must be FREE, refusing to replace
@@ -281,26 +262,8 @@ housekeeper_record_state() {
     } > "$HOUSEKEEPER_STATE_FILE"
 }
 
-# Publish under the existing guard, after mkdir and before any cleanup starts.
-# A failure leaves the lock in place and fails closed.  The expected record is
-# returned to the main shell so release can compare the whole identity.
 housekeeper_owner_identity() {
-    python3 - "$HOUSEKEEPER_LOCK.owner" <<'PYIDENTITY'
-import hashlib, os, sys
-try:
-    path = sys.argv[1]
-    info = os.lstat(path)
-    with open(path, "rb") as handle:
-        raw = handle.read(65537)
-    if len(raw) > 65536:
-        raise OSError("oversized owner record")
-    print((info.st_dev, info.st_ino, info.st_mtime_ns, hashlib.sha256(raw).hexdigest()))
-except FileNotFoundError:
-    print("absent")
-except OSError:
-    # Preserve an unreadable owner path; it cannot identify an authorized replacement.
-    sys.exit(1)
-PYIDENTITY
+    housekeeper_owner_operation "$HOUSEKEEPER_LOCK" identity
 }
 
 # Obtain the start token before mkdir: ps may take up to ten seconds, while
@@ -324,25 +287,74 @@ except (OSError, subprocess.SubprocessError) as exc:
 PYSTART
 }
 
-housekeeper_publish_owner() {
-    local current_owner
-    current_owner="$(housekeeper_owner_identity)" || return 1
-    if [ "$current_owner" != "$HOUSEKEEPER_PREVIOUS_OWNER" ]; then
-        echo "failed to publish housekeeper owner: owner changed during acquisition" >&2
-        return 1
-    fi
-    python3 - "$HOUSEKEEPER_LOCK" "$HOUSEKEEPER_OWNER_PID" "$HOUSEKEEPER_OWNER_START" <<'PYOWNER'
-import json, os, socket, sys, tempfile, time
+# Imports and interpreter startup must finish before mkdir so they cannot
+# consume the two-second acquisition timestamp window.  This operation runs
+# under the shared guard and returns a record only after publishing it.
+housekeeper_owner_operation() {
+    python3 - "$@" <<'PYOWNER'
+import errno
+import hashlib
+import json
+import os
+import socket
+import stat
+import sys
+import tempfile
+import time
 
-lock_path, pid = sys.argv[1], int(sys.argv[2])
-start = sys.argv[3]
+lock_path, operation = sys.argv[1:3]
 owner_path = lock_path + ".owner"
+
+
+def path_identity(info):
+    return info.st_dev, info.st_ino, info.st_mtime_ns
+
+
+def owner_identity():
+    try:
+        info = os.lstat(owner_path)
+    except FileNotFoundError:
+        return "absent"
+    if not stat.S_ISREG(info.st_mode):
+        raise OSError("owner record is not a regular file")
+    expected = path_identity(info)
+    fd = os.open(owner_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as handle:
+        if path_identity(os.fstat(handle.fileno())) != expected:
+            raise OSError("owner changed while opening")
+        raw = handle.read(65537)
+    if len(raw) > 65536:
+        raise OSError("oversized owner record")
+    if path_identity(os.lstat(owner_path)) != expected:
+        raise OSError("owner changed while reading")
+    return str((*expected, hashlib.sha256(raw).hexdigest()))
+
+
+if operation == "identity":
+    try:
+        print(owner_identity())
+    except OSError:
+        # Unreadable state cannot authorize replacement.
+        sys.exit(1)
+    sys.exit(0)
+
+pid, start, previous_owner = sys.argv[3:]
+pid = int(pid)
+try:
+    os.mkdir(lock_path)
+except FileExistsError:
+    sys.exit(errno.EEXIST)
+except OSError as exc:
+    sys.exit(exc.errno or 1)
+acquired_at = time.time()
+
 tmp_path = None
 try:
-    lock_stat = os.stat(lock_path)
+    lock_stat = os.stat(lock_path, follow_symlinks=False)
+    if not stat.S_ISDIR(lock_stat.st_mode):
+        raise OSError("lock changed during acquisition")
     if not start or len(start) > 128:
         raise OSError("process start token unavailable")
-    acquired_at = time.time()
     if abs(acquired_at - lock_stat.st_mtime) > 2.0:
         raise OSError("lock acquisition timestamp out of bounds")
     payload = json.dumps({"pid": pid, "host": socket.gethostname() or "unknown",
@@ -361,6 +373,11 @@ try:
     os.utime(tmp_path, ns=(stamp, stamp))
     if os.stat(tmp_path).st_mtime_ns <= lock_stat.st_mtime_ns:
         raise OSError("owner timestamp is not newer than lock")
+    if owner_identity() != previous_owner:
+        raise OSError("owner changed during acquisition")
+    current = os.stat(lock_path, follow_symlinks=False)
+    if path_identity(current) != path_identity(lock_stat):
+        raise OSError("lock changed during acquisition")
     os.replace(tmp_path, owner_path)
     dir_fd = os.open(os.path.dirname(lock_path), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
     try:
@@ -590,13 +607,9 @@ housekeeper_acquire_section() {
         housekeeper_record_state
         return 76
     }
-    housekeeper_try_mkdir "$HOUSEKEEPER_LOCK"
+    HOUSEKEEPER_OWNER_RECORD="$(housekeeper_try_mkdir "$HOUSEKEEPER_LOCK")"
     rc=$?
     if [ "$rc" = "0" ]; then
-        if ! HOUSEKEEPER_OWNER_RECORD="$(housekeeper_publish_owner)"; then
-            housekeeper_record_state
-            return 76
-        fi
         housekeeper_record_state held
         return 0
     fi
@@ -693,7 +706,7 @@ housekeeper_acquire_section() {
         echo "skipped, peer holds housekeeper lock"
         return 17
     fi
-    housekeeper_try_mkdir "$HOUSEKEEPER_LOCK"
+    HOUSEKEEPER_OWNER_RECORD="$(housekeeper_try_mkdir "$HOUSEKEEPER_LOCK")"
     rc=$?
     if [ "$rc" != "0" ]; then
         if [ "$rc" = "17" ]; then
@@ -703,10 +716,6 @@ housekeeper_acquire_section() {
             housekeeper_record_state
             return 17
         fi
-        housekeeper_record_state
-        return 76
-    fi
-    if ! HOUSEKEEPER_OWNER_RECORD="$(housekeeper_publish_owner)"; then
         housekeeper_record_state
         return 76
     fi
@@ -778,7 +787,7 @@ trap 'exit 130' INT
 # they read have to travel with them.
 export -f housekeeper_with_guard housekeeper_try_mkdir housekeeper_rename_exclusive \
     housekeeper_restore_lock housekeeper_record_state housekeeper_acquire_section \
-    housekeeper_release_section housekeeper_owner_is_gone housekeeper_publish_owner housekeeper_owner_identity \
+    housekeeper_release_section housekeeper_owner_is_gone housekeeper_owner_operation housekeeper_owner_identity \
     housekeeper_process_start_token
 export HOUSEKEEPER_LOCK HOUSEKEEPER_GUARD HOUSEKEEPER_STALE HOUSEKEEPER_LOCK_INODE \
     HOUSEKEEPER_STALE_IS_PEER HOUSEKEEPER_STATE_FILE HOUSEKEEPER_OWNER_PID HOUSEKEEPER_OWNER_RECORD \
