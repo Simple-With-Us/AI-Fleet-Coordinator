@@ -422,8 +422,8 @@ or returned.
 Request bodies are capped at 64 KiB, with narrow per-action envelopes above it (256 KiB for the
 binary release-asset upload, 6 MiB for the full-file writes `wf_file_put` and `wf_files_put` and
 the large-text git creates `wf_git_blob_create` and `wf_git_tree_create`, whose text the verbs
-bound at 700 KiB), text fields at 32 KiB, GitHub responses at 1 MiB (8 MiB for a
-paged GET other than a compare, whose raw rows are far larger than the rows the relay returns), and every
+bound at 700 KiB), text fields at 32 KiB, GitHub responses at 1 MiB (8 MiB for paged GETs and
+the first page of comparisons, whose provider response may include up to 300 changed files), and every
 GitHub call has a 30 s timeout.  Workflow-dispatch inputs are a flat object of at most 32 scalar
 values (strings capped at 1024 characters).  Neither the GitHub client nor the Infisical client
 follows 3xx redirects, so a bearer can never be forwarded to another origin.  A redirect GitHub
@@ -433,8 +433,11 @@ uses for a renamed or transferred repository (Location `/repositories/<id>/...`)
 it.  The name is read with one installation token limited to that repository and `metadata: read`,
 revoked after the read (OPS-1036).  A raw-JSON read answer is bounded like the hosted front's own
 check (depth 12, 50,000 nodes, 1,000 keys per object or list, 900,000 serialized bytes):  a
-compare over the bound drops its file list (`files_omitted`) and then trailing commits
+compare over the projected read bound drops its page-one file list (`files_omitted`) and then trailing commits
 (`commits_truncated`), and any other read over it answers 400 `workflow read result too large`.
+The provider's changed-file list appears only on comparison page one; later commit pages retain
+the 1 MiB raw response bound.  If page one's raw provider body exceeds 8 MiB, the relay refuses
+that read with the deterministic `response_too_large` code rather than substituting a later page.
 Errors: 401
 unauthenticated, 403 policy denial, 400 bad request or terminal GitHub refusal, 409 idempotent
 replay refusal (an identical request is in flight or its outcome is unknown), 429 GitHub rate

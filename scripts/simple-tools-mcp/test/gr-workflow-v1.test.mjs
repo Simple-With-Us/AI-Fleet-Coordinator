@@ -233,6 +233,38 @@ test('valid refusal context is stripped without losing status or retry semantics
  }
 });
 
+test('deterministic oversized provider read becomes a precise non-retryable refusal',async()=>{
+ const tools=harness(async()=>new Response(JSON.stringify({
+  error:'github response failed deterministic validation',github_status:0,
+  github_code:'response_too_large',retryable:false,provider_message:'private-provider-text',
+ }),{status:502}));
+ const result=await tools.call('gr_wf_compare_commits_page',{
+  repo,base_sha:'a'.repeat(40),head_sha:'b'.repeat(40),page:1,per_page:4,
+ });
+ assert.equal(result.isError,true);
+ const error=JSON.parse(result.content[0].text);
+ assert.equal(error.code,'relay_refused');
+ assert.equal(error.reason,'read_too_large');
+ assert.equal(error.retryable,false);
+ assert.match(error.message,/larger than git-relay's read bound/);
+ assert.doesNotMatch(JSON.stringify(result),/private-provider-text/);
+});
+
+test('unrecognized deterministic provider code remains generic',async()=>{
+ const tools=harness(async()=>new Response(JSON.stringify({
+  error:'github response failed deterministic validation',github_status:0,
+  github_code:'response_invalid_unicode',retryable:false,
+ }),{status:502}));
+ const result=await tools.call('gr_wf_compare_commits_page',{
+  repo,base_sha:'a'.repeat(40),head_sha:'b'.repeat(40),page:1,per_page:4,
+ });
+ assert.equal(result.isError,true);
+ const error=JSON.parse(result.content[0].text);
+ assert.equal(error.code,'unavailable');
+ assert.match(error.message,/could not read/);
+ assert.equal(error.retryable,false);
+});
+
 test('typed and workflow discovery gates have independent cache keys',()=>{
  const flags={grWorkflowEnabled:true,grTypedEnabled:true};
  assert.equal(toolListFor('JET-CHAT',flags).list.filter(t=>t.name.startsWith('gr_wf_')).length,WF_V1_TOOLS.length);

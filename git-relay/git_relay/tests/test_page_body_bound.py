@@ -67,9 +67,14 @@ class ResponseLimit(unittest.TestCase):
             "/repos/o/r/pulls?xper_page=1",
             "/repos/o/r/pulls?per_page_x=1",
             "/repos/o/r/pulls",
-            # A compare pages only its commits;  the file list and patches come whole.
-            "/repos/o/r/compare/main...feature?per_page=50&page=1",
-            "/repos/Simple-With-Us/AI-Fleet-Coordinator/compare/a%2Fb...c?per_page=1",
+            "/repos/o/r/compare/main...feature?per_page=50&page=2",
+            "/repos/o/r/compare/main...feature?per_page=1&page=1&x=1",
+            "/repos/o/r/compare/main...feature?per_page=&page=1",
+            "/repos/o/r/compare/main...feature?per_page=51&page=1",
+            "/repos/o/r/compare/main...feature?per_page=1&page=1&page=1",
+            "/repos/o/r/compare/main..feature?per_page=1&page=1",
+            "/repos/o/r/compare/main...feature/extra?per_page=1&page=1",
+            "/repos/Simple-With-Us/AI-Fleet-Coordinator/compare/a%2Fb...c?per_page=1&page=2",
         ]
         for path in plain:
             self.assertEqual(response_limit("GET", path), MAX_BODY, path)
@@ -105,7 +110,7 @@ class RecursiveTreeBound(unittest.TestCase):
         for path, size in [
             (route, MAX_RECURSIVE_TREE_BODY + 1),
             (route.split("?")[0], MAX_BODY + 1),
-            ("/repos/o/r/compare/a...b", MAX_BODY + 1),
+            ("/repos/o/r/compare/a...b", MAX_PAGE_BODY + 1),
         ]:
             with self.subTest(path=path), self.assertRaises(RelayGitHubError) as caught:
                 client_for(b" " * size)._call("GET", path)
@@ -126,11 +131,15 @@ class PagedRead(unittest.TestCase):
         self.assertEqual(caught.exception.code, "response_too_large")
         self.assertIn("1 MiB", caught.exception.message)
 
-    def test_a_compare_keeps_the_small_bound_because_per_page_does_not_size_it(self):
+    def test_compare_first_page_uses_page_bound_but_later_pages_keep_small_bound(self):
+        first_page = "/repos/o/r/compare/main...feature?per_page=50&page=1"
+        self.assertEqual(response_limit("GET", first_page), MAX_PAGE_BODY)
+        self.assertEqual(response_limit("GET", "/repos/o/r/compare/main...feature"), MAX_PAGE_BODY)
         data = big_list(50, 24000)
         self.assertGreater(len(data), MAX_BODY)
+        self.assertEqual(len(client_for(data)._call("GET", first_page)), 50)
         with self.assertRaises(RelayGitHubError) as caught:
-            client_for(data)._call("GET", "/repos/o/r/compare/main...feature?per_page=50&page=1")
+            client_for(data)._call("GET", "/repos/o/r/compare/main...feature?per_page=50&page=2")
         self.assertEqual(caught.exception.code, "response_too_large")
         self.assertIn("1 MiB", caught.exception.message)
 
@@ -196,6 +205,53 @@ class PrListPageEndToEnd(unittest.TestCase):
         self.assertLess(len(json.dumps(out)), MAX_BODY // 20)
         self.assertEqual(len(seen), 1)
         self.assertIn("per_page=50&page=11", seen[0][1])
+
+
+class ComparePageProviderBound(unittest.TestCase):
+    def test_large_provider_first_page_keeps_exact_commit_page_and_drops_files(self):
+        base, head = "a" * 40, "b" * 40
+        body = json.dumps({
+            "status": "diverged",
+            "base_commit": {"sha": base},
+            "merge_base_commit": {"sha": "c" * 40},
+            "ahead_by": 6,
+            "behind_by": 3,
+            "total_commits": 6,
+            "commits": [
+                {"sha": f"{i:040x}", "parents": [{"sha": base}], "commit": {"message": "x" * 100}}
+                for i in range(4)
+            ],
+            "files": [
+                {"filename": f"src/{i}.py", "status": "modified", "patch": "x" * 5000}
+                for i in range(300)
+            ],
+        }).encode()
+        self.assertGreater(len(body), MAX_BODY)
+        self.assertLess(len(body), MAX_PAGE_BODY)
+        seen = []
+        client = client_for(body, seen)
+        result = WorkflowVerbs(
+            client, Policy(), "swu-wise", "own", "swu-wise", "wf_compare_commits_page", REPO
+        ).run("wf_compare_commits_page", {
+            "repo": REPO, "base_sha": base, "head_sha": head, "page": 1, "per_page": 4,
+        })
+        self.assertEqual(result["base_sha"], base)
+        self.assertEqual(result["head_sha"], head)
+        self.assertEqual(result["status"], "diverged")
+        self.assertEqual([row["sha"] for row in result["commits"]], [f"{i:040x}" for i in range(4)])
+        self.assertTrue(result["has_more"])
+        self.assertNotIn("files", result)
+        self.assertNotIn("patch", json.dumps(result))
+        self.assertEqual(len(seen), 1)
+        self.assertIn("per_page=4&page=1", seen[0][1])
+
+    def test_first_page_over_existing_page_bound_is_precisely_refused(self):
+        body = b"{" + b" " * MAX_PAGE_BODY + b"}"
+        route = "/repos/o/r/compare/" + "a" * 40 + "..." + "b" * 40 + "?per_page=4&page=1"
+        with self.assertRaises(RelayGitHubError) as caught:
+            client_for(body)._call("GET", route)
+        self.assertEqual(caught.exception.code, "response_too_large")
+        self.assertIn("8 MiB", caught.exception.message)
 
 
 if __name__ == "__main__":

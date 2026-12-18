@@ -258,6 +258,20 @@ export class GrRelayClient {
       const outcomeUnknown=()=>({status:502,body:{error:"workflow_outcome_unknown",outcome:"unknown",retryable:false,...(githubCode?{github_code:githubCode}:{})}});
       // Never reflect upstream error prose; a duplicate can be pending/unknown.
       if(response.status===409 && ['pending','unknown'].includes(parsed.outcome)) return outcomeUnknown();
+      // The relay's read body cap is a deterministic pre-result refusal, not
+      // a transient upstream failure. Preserve that one bounded machine code
+      // so callers get the existing read_too_large guidance instead of a
+      // generic retryable 502. Never apply this mapping to writes.
+      if (
+        response.status === 502
+        && !write
+        && parsed.retryable === false
+        && parsed.error === "github response failed deterministic validation"
+        && body.github_status === 0
+        && body.github_code === "response_too_large"
+      ) {
+        return {status:400,body:{error:"workflow_request_refused",reason:"read_too_large"}};
+      }
       if (parsed.error === "verifier_unavailable") {
         return {status: response.status, body: {error: "workflow_request_refused", reason: "verifier_unavailable", retryable: true}};
       }

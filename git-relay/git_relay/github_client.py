@@ -1,7 +1,7 @@
 """Thin GitHub REST client for the PR relay.
 
 Holds the scoped token; seats never see it.  Responses are bounded (1 MiB, or
-8 MiB for a paged GET;  32 KiB error previews) and every call carries a timeout.  Errors surface as
+8 MiB for paged and first-page compare GETs;  32 KiB error previews) and every call carries a timeout.  Errors surface as
 RelayGitHubError with the HTTP status so the server can classify them without
 leaking response bodies upstream.
 """
@@ -19,7 +19,8 @@ from urllib.parse import parse_qsl, quote
 from .secret_scan import mask_credential
 
 MAX_BODY = 1024 * 1024
-# A paged GET (``per_page`` in its query) is bounded by its page size, not by MAX_BODY.  GitHub's raw
+# A paged GET (``per_page`` in its query) and comparison page one are bounded by their response
+# shape, not by MAX_BODY.  GitHub's raw
 # rows are far larger than the slim rows the relay returns:  50 pull requests are 1.0 to 1.3 MB raw,
 # so the 1 MiB bound refused ordinary pages (BotFleet page 11 at per_page 50) as unreadable.  Fifty
 # rows of GitHub's largest objects (65,536-character bodies) stay well under this.
@@ -325,18 +326,22 @@ def _retry_after_seconds(headers) -> int | None:
     return None
 
 
-# A compare answer pages only its commits:  the whole file list, patches included, comes with every
-# page, so ``per_page`` does not bound it and it keeps the plain bound.
-_COMPARE_ROUTE = re.compile(r"/repos/[^/?]+/[^/?]+/compare/")
+# GitHub compare pages commits but includes changed files only on page one.  That page gets the
+# existing page budget; later pages keep the ordinary bound.
+_COMPARE_PREFIX = re.compile(r"/repos/[^/?#]+/[^/?#]+/compare/")
+_COMPARE_REFS = re.compile(r"[^/?#]+\.\.\.[^/?#]+")
 _RECURSIVE_TREE_ROUTE = re.compile(r"/repos/[^/?#]+/[^/?#]+/git/trees/[0-9a-f]{40}")
 _BLOB_ROUTE = re.compile(r"/repos/[^/?#]+/[^/?#]+/git/blobs/[0-9a-f]{40}")
 
 
 def response_limit(method: str, path: str) -> int:
-    """4MiB pinned Git Data blobs, 2MiB exact immutable recursive trees, 8MiB paged GETs, else1MiB.
+    """4MiB blobs, 2MiB exact recursive trees, 8MiB paged/first-compare GETs, else1MiB.
 
     Paged means ``per_page`` is a key of the query after the first ``?``.  A file name that
     contains ``per_page=`` sits in the path (``?`` is quoted there), so it never widens a read.
+    GitHub returns changed files only on comparison page one (up to 300), even when commits
+    are paged.  Allow that bounded provider response through the existing page budget; later
+    compare pages and malformed or expanded queries retain the ordinary bound.
     """
     if method == "GET":
         route, _, query = path.partition("?")
@@ -344,7 +349,31 @@ def response_limit(method: str, path: str) -> int:
             return MAX_BLOB_BODY
         if query == "recursive=1" and _RECURSIVE_TREE_ROUTE.fullmatch(route):
             return MAX_RECURSIVE_TREE_BODY
-        if not _COMPARE_ROUTE.match(route) and any(
+        compare = _COMPARE_PREFIX.match(route)
+        if compare:
+            if not _COMPARE_REFS.fullmatch(route, compare.end()):
+                return MAX_BODY
+            if not query:
+                # wf_compare uses GitHub's default first comparison page.
+                return MAX_PAGE_BODY
+            try:
+                pairs = parse_qsl(query, keep_blank_values=True, strict_parsing=True)
+            except ValueError:
+                pairs = []
+            options = dict(pairs)
+            per_page = options.get("per_page")
+            if (
+                pairs
+                and len({key for key, _ in pairs}) == len(pairs)
+                and all(key in {"per_page", "page"} for key, _ in pairs)
+                and options.get("page", "1") == "1"
+                and (
+                    per_page is None
+                    or re.fullmatch(r"[1-9][0-9]?", per_page) is not None and int(per_page) <= 50
+                )
+            ):
+                return MAX_PAGE_BODY
+        elif any(
             key == "per_page" for key, _ in parse_qsl(query, keep_blank_values=True)
         ):
             return MAX_PAGE_BODY
