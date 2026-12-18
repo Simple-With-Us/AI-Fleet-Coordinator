@@ -7795,7 +7795,7 @@
   },
   {
    "name": "gr_wf_review_thread_resolve",
-   "description": "Resolve a review thread only after addressing its finding; never a review-gate bypass. Membership is checked against the repository PR first 100 threads. Inactive candidate; runs as your own GitHub App only when the relay enables workflow verbs.",
+   "description": "Resolve a review thread only after addressing its finding; never a review-gate bypass. Membership is checked against the repository PR review threads (paged membership validation, bounded). Inactive candidate; runs as your own GitHub App only when the relay enables workflow verbs.",
    "read": false,
    "input_bytes": 65536,
    "schema": {

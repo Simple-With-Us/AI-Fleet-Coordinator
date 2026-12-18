@@ -5585,23 +5585,46 @@ class WorkflowVerbs(
         if not isinstance(thread, str) or not re.fullmatch(r"[A-Za-z0-9_/=+-]{1,200}", thread):
             raise Refused("invalid thread_id")
         # A caller node ID is never trusted as a global selector: first bind it to
-        # the chosen repository and PR. Refuse outside the bounded visible page.
+        # the chosen repository and PR.  The membership read pages the PR's review
+        # threads (100 per page, at most 50 pages) until the ID is found;  refuse a
+        # node ID outside that bounded membership.
         owner, name = repo.split("/")
-        query = "query($owner:String!, $name:String!, $number:Int!) { repository(owner:$owner,name:$name) { pullRequest(number:$number) { reviewThreads(first:100) { nodes { id } pageInfo { hasNextPage } } } } }"
-        try:
-            result = self._fixed_graph(
-                query, {"owner": owner, "name": name, "number": number}, "repository", write=False
-            )
-        except RelayGitHubError as exc:
-            if exc.status in (0, 408) or exc.status >= 500:
-                raise PreReadUnavailable(
-                    "thread membership pre-read unavailable; no write attempted"
-                ) from None
-            raise
-        threads = _sub(_sub(result, "pullRequest"), "reviewThreads").get("nodes")
-        if not isinstance(threads, list) or not any(
-            isinstance(x, dict) and x.get("id") == thread for x in threads
-        ):
+        query = "query($owner:String!, $name:String!, $number:Int!, $cursor:String) { repository(owner:$owner,name:$name) { pullRequest(number:$number) { reviewThreads(first:100, after:$cursor) { nodes { id } pageInfo { hasNextPage endCursor } } } } }"
+        cursor = None
+        found = False
+        for _page in range(50):
+            try:
+                result = self._fixed_graph(
+                    query,
+                    {"owner": owner, "name": name, "number": number, "cursor": cursor},
+                    "repository",
+                    write=False,
+                )
+            except RelayGitHubError as exc:
+                if exc.status in (0, 408) or exc.status >= 500:
+                    raise PreReadUnavailable(
+                        "thread membership pre-read unavailable; no write attempted"
+                    ) from None
+                raise
+            threads_page = _sub(_sub(result, "pullRequest"), "reviewThreads")
+            threads = threads_page.get("nodes")
+            if not isinstance(threads, list):
+                break
+            if any(isinstance(x, dict) and x.get("id") == thread for x in threads):
+                found = True
+                break
+            page_info = threads_page.get("pageInfo")
+            if not isinstance(page_info, dict):
+                raise Refused("invalid review thread pagination pageInfo")
+            has_next = page_info.get("hasNextPage")
+            if not isinstance(has_next, bool):
+                raise Refused("invalid review thread pagination hasNextPage")
+            if not has_next:
+                break
+            cursor = page_info.get("endCursor")
+            if not isinstance(cursor, str) or not cursor:
+                raise Refused("invalid review thread pagination endCursor")
+        if not found:
             raise Refused("thread not in bounded repository PR membership page")
         field = "resolveReviewThread" if resolved else "unresolveReviewThread"
         mutation = (
