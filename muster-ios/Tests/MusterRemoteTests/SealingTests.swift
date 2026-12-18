@@ -258,6 +258,72 @@ final class SealingTests: XCTestCase {
         XCTAssertEqual(sent.count, 32)
     }
 
+    func testIncrementSequenceRejectsExhaustionBeforeMutating() throws {
+        let exhausted = [UInt8](repeating: 0xFF, count: 12)
+        var sequence = exhausted
+        // Repeated calls throw the same error against the same state: the
+        // bytes are never wrapped to zero on the way to the throw.
+        for _ in 0..<3 {
+            XCTAssertThrowsError(try incrementSequence(&sequence)) { error in
+                XCTAssertEqual(error as? HPKEError, .sequenceOverflow)
+            }
+            XCTAssertEqual(sequence, exhausted)
+        }
+        // The last usable value increments into the exhausted state, and from
+        // there the same refusal holds.
+        var last = [UInt8](repeating: 0xFF, count: 12)
+        last[11] = 0xFE
+        try incrementSequence(&last)
+        XCTAssertEqual(last, exhausted)
+        XCTAssertThrowsError(try incrementSequence(&last)) { error in
+            XCTAssertEqual(error as? HPKEError, .sequenceOverflow)
+        }
+        XCTAssertEqual(last, exhausted)
+    }
+
+    func testExhaustedContextsRejectBeforeSealingOrOpening() throws {
+        let (sender, recipient, _) = try makeContexts()
+        let exhausted = [UInt8](repeating: 0xFF, count: 12)
+        try sender.advanceSequence(to: exhausted)
+        try recipient.advanceSequence(to: exhausted)
+        let plaintextBytes = bytes(Self.plaintext)
+        // Sealing is refused before anything is sealed, and repeated calls
+        // keep refusing against the unchanged, still-exhausted state.
+        for _ in 0..<2 {
+            XCTAssertThrowsError(try sender.seal(aad: [], plaintext: plaintextBytes)) { error in
+                XCTAssertEqual(error as? HPKEError, .sequenceOverflow)
+            }
+            XCTAssertEqual(sender.sequenceNumber, exhausted)
+        }
+        // Opening is refused before any open is attempted: against a real
+        // ciphertext the error is the sequence refusal, not an open failure.
+        let (freshSender, _, _) = try makeContexts()
+        let ciphertext = try freshSender.seal(aad: [], plaintext: plaintextBytes)
+        for _ in 0..<2 {
+            XCTAssertThrowsError(try recipient.open(aad: [], ciphertext: ciphertext)) { error in
+                XCTAssertEqual(error as? HPKEError, .sequenceOverflow)
+            }
+            XCTAssertEqual(recipient.sequenceNumber, exhausted)
+        }
+    }
+
+    func testSenderHandlesShareOneSequence() throws {
+        let (sender, recipient, _) = try makeContexts()
+        // A second handle on the same sender — the copy a value type would
+        // have made — drives the one shared sequence, so it cannot seal again
+        // with a sequence the first handle already spent.
+        let secondHandle = sender
+        let plaintextBytes = bytes(Self.plaintext)
+        let first = try sender.seal(aad: [], plaintext: plaintextBytes)
+        let second = try secondHandle.seal(aad: [], plaintext: plaintextBytes)
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(sender.sequenceNumber, [UInt8](repeating: 0, count: 11) + [2])
+        XCTAssertEqual(secondHandle.sequenceNumber, sender.sequenceNumber)
+        // Both ciphertexts open in order on the recipient.
+        XCTAssertEqual(try recipient.open(aad: [], ciphertext: first), plaintextBytes)
+        XCTAssertEqual(try recipient.open(aad: [], ciphertext: second), plaintextBytes)
+    }
+
     func testBadInputsFailClosed() throws {
         XCTAssertThrowsError(
             try HPKE.seal(plaintext: [], recipientPublicKeyX963: [0x04], aead: .aes256GCM)
