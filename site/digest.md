@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-18 11:23 CST · timezone America/Chicago_
+_Generated 2026-12-18 12:58 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-18
 
-*77 PRs merged · 43 issues opened · 51 issues closed*
+*81 PRs merged · 49 issues opened · 54 issues closed*
 
 ### Merged PRs
 
@@ -39,6 +39,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#3171](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3171): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#3172](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3172): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#3173](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3173): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **AFC** [#3174](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3174): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2469](https://github.com/Simple-With-Us/BotFleet/pull/2469): Relay Native Mac Approvals to a Dual-Paired iPhone _(by jaywedgeworth22)_
 - **BF** `Codex` [#2472](https://github.com/Simple-With-Us/BotFleet/pull/2472): Preview a Chat PDF With Quick Look on Mac _(by jaywedgeworth22)_
 - **BF** `Codex` [#2477](https://github.com/Simple-With-Us/BotFleet/pull/2477): Preview Mermaid Flowcharts and Save SVG on Mac and iPhone _(by jaywedgeworth22)_
@@ -78,10 +79,13 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [#2511](https://github.com/Simple-With-Us/BotFleet/pull/2511): Keep Verified Reply Previews Visible During Reconnect _(by jaywedgeworth22)_
 - **BF** `Codex` [#2512](https://github.com/Simple-With-Us/BotFleet/pull/2512): Show Download Progress and Cancel Before Saving a Conversation File _(by jaywedgeworth22)_
 - **BF** `Codex` [#2513](https://github.com/Simple-With-Us/BotFleet/pull/2513): Show Recording Details Beside Settled Messages on Mac _(by jaywedgeworth22)_
+- **BF** `Codex` [#2514](https://github.com/Simple-With-Us/BotFleet/pull/2514): Reply to an Earlier Message on This Mac _(by jaywedgeworth22)_
 - **BF** `Codex` [#2515](https://github.com/Simple-With-Us/BotFleet/pull/2515): Edit Saved — Backups on This Mac _(by jaywedgeworth22)_
 - **BF** `Codex` [#2516](https://github.com/Simple-With-Us/BotFleet/pull/2516): Open a Chosen Bot Chat From a Private iPhone Widget _(by jaywedgeworth22)_
 - **BF** `Codex` [#2517](https://github.com/Simple-With-Us/BotFleet/pull/2517): Offer a Saved — Backup for One Mac Send _(by jaywedgeworth22)_
 - **BF** `Codex` [#2518](https://github.com/Simple-With-Us/BotFleet/pull/2518): Check Both Routine Test Ports Before Launch _(by jaywedgeworth22)_
+- **BF** `Codex` [#2520](https://github.com/Simple-With-Us/BotFleet/pull/2520): Review and Edit Bot Memory on This Mac _(by jaywedgeworth22)_
+- **BF** `Codex` [#2522](https://github.com/Simple-With-Us/BotFleet/pull/2522): Keep the Selected Hermes Context Size When Starting a Chat _(by jaywedgeworth22)_
 - **C** `OpenCode` [#456](https://github.com/Simple-With-Us/Clutch/pull/456): C-191: projects hold threads from every coding tool _(by jaywedgeworth22)_
 - **C** `Codex` [#458](https://github.com/Simple-With-Us/Clutch/pull/458): C-137 Show Usage by Thread, Compare Latency and Improve Empty Thread Lists _(by jaywedgeworth22)_
 - **DD** [#653](https://github.com/Simple-With-Us/DealDex/pull/653): [ROB] DealDex Ship: Canonical-Only ASC Credentials and a Key-Verification Preflight _(by jaywedgeworth22)_
@@ -136,6 +140,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2861](https://linear.app/simple-with-us/issue/BF-2861/follow-reply-links-within-the-current-mac-and-iphone-conversation): Follow Reply Links Within the Current Mac and iPhone Conversation
 - **BF** `Codex` [BF-2862](https://linear.app/simple-with-us/issue/BF-2862/keep-hosted-replies-on-the-selected-conversation-branch): Keep Hosted Replies on the Selected Conversation Branch
 - **BF** `Codex` [BF-2863](https://linear.app/simple-with-us/issue/BF-2863/reply-to-a-specific-message-in-hosted-mac-and-iphone-chats): Reply to a Specific Message in Hosted Mac and iPhone Chats
+- **BF** `Codex` [BF-2864](https://linear.app/simple-with-us/issue/BF-2864/reply-to-an-earlier-message-in-this-mac-bot-chats): Reply to an Earlier Message in This Mac Bot Chats
 - **BF** `Codex` [BF-2865](https://linear.app/simple-with-us/issue/BF-2865/show-measured-timing-and-attempts-for-each-native-bot-reply): Show Measured Timing and Attempts for Each Native Bot Reply
 - **BF** `Codex` [BF-2866](https://linear.app/simple-with-us/issue/BF-2866/keep-iphone-reply-previews-readable-while-reconnecting): Keep iPhone Reply Previews Readable While Reconnecting
 - **BF** `Codex` [BF-2867](https://linear.app/simple-with-us/issue/BF-2867/show-attachment-download-progress-and-allow-cancellation-on-mac-and): Show Attachment Download Progress and Allow Cancellation on Mac and iPhone
@@ -144,6 +149,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2870](https://linear.app/simple-with-us/issue/BF-2870/edit-compatible-backup-models-on-this-mac): Edit Compatible Backup Models on This Mac
 - **BF** `Codex` [BF-2872](https://linear.app/simple-with-us/issue/BF-2872/open-a-chosen-iphone-chat-from-a-private-home-screen-widget): Open a Chosen iPhone Chat From a Private Home Screen Widget
 - **BF** `Codex` [BF-2873](https://linear.app/simple-with-us/issue/BF-2873/avoid-port-collisions-in-the-routine-allowlist-test): Avoid Port Collisions in the Routine Allowlist Test
+- **BF** `Codex` [BF-2874](https://linear.app/simple-with-us/issue/BF-2874/review-and-edit-the-current-bot-memory-file-on-this-mac): Review and Edit the Current Bot Memory File on This Mac
+- **BF** `Codex` [BF-2876](https://linear.app/simple-with-us/issue/BF-2876/forward-bracketed-context-sizes-to-the-selected-hermes-model): Forward Bracketed Context Sizes to the Selected Hermes Model
 - **C** `OpenCode` [C-191](https://linear.app/simple-with-us/issue/C-191/projects-hold-threads-from-every-coding-tool): Projects hold threads from every coding tool
 - **HH** `Codex` [HH-289](https://linear.app/simple-with-us/issue/HH-289/recover-unattached-branch-work-and-archive-verified-squash-merges): Recover Unattached Branch Work and Archive Verified Squash Merges Automatically
 
@@ -192,6 +199,12 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2874](https://linear.app/simple-with-us/issue/BF-2874/review-and-edit-the-current-bot-memory-file-on-this-mac): Review and Edit the Current Bot Memory File on This Mac
 - **BF** `Codex` [BF-2875](https://linear.app/simple-with-us/issue/BF-2875/edit-room-membership-on-this-mac): Edit Room Membership on This Mac
 - **BF** `Codex` [BF-2876](https://linear.app/simple-with-us/issue/BF-2876/forward-bracketed-context-sizes-to-the-selected-hermes-model): Forward Bracketed Context Sizes to the Selected Hermes Model
+- **BF** `Codex` [BF-2877](https://linear.app/simple-with-us/issue/BF-2877/recognize-typed-new-in-standalone-mac-bot-conversations): Recognize Typed /new in Standalone Mac Bot Conversations
+- **BF** `Codex` [BF-2878](https://linear.app/simple-with-us/issue/BF-2878/check-the-native-codex-thread-before-sending-a-resumed-prompt): Check the Native — Thread Before Sending a Resumed Prompt
+- **BF** `Codex` [BF-2879](https://linear.app/simple-with-us/issue/BF-2879/go-back-and-forward-through-recent-mac-conversations): Go Back and Forward Through Recent Mac Conversations
+- **BF** `Codex` [BF-2880](https://linear.app/simple-with-us/issue/BF-2880/limit-computer-control-replies-and-release-unread-streams): Limit Computer Control Replies and Release Unread Streams
+- **BF** `Codex` [BF-2881](https://linear.app/simple-with-us/issue/BF-2881/read-bot-directory-replies-with-a-utf-8-marker-and-release-rejected): Read Bot Directory Replies With a UTF-8 Marker and Release Rejected Bodies
+- **BF** `Codex` [BF-2882](https://linear.app/simple-with-us/issue/BF-2882/mask-overlapping-credentials-without-exposing-either-end): Mask Overlapping Credentials Without Exposing Either End
 
 ## 2026-12-17
 
