@@ -900,11 +900,12 @@ def _bound_read_json(result, max_bytes=READ_MAX_BYTES):
 def _fit_comparison(comparison):
     """A compare answer bounded to READ_MAX_BYTES, saying what it left out.
 
-    Far-diverged branches (Congress.Trade, Socratic-Trade) answer with up to 250 full commit
-    objects and 300 files with patches, well over any read bound.  The counts and status are kept;
-    first the file list goes (``files_omitted``), then trailing commits (``commits_truncated``), so
-    the caller still gets ahead_by, behind_by, status and the commits that fit.  The full commit
-    list is paged by gr_wf_compare_commits_page.
+    Far-diverged branches (Congress.Trade, Socratic-Trade) can return up to 250 full commit
+    objects and, on comparison page one only, up to 300 files with patches.  The counts and status
+    are kept; first the file list goes (``files_omitted``), then trailing commits
+    (``commits_truncated``), so the caller still gets ahead_by, behind_by, status and commits that
+    fit.  The complete commit list is paged by gr_wf_compare_commits_page; GitHub does not repeat
+    the changed-file list on later pages.
     """
     if not isinstance(comparison, dict) or _read_size({"comparison": comparison}) <= READ_MAX_BYTES:
         return comparison
@@ -6119,7 +6120,9 @@ class WorkflowVerbs(
         )
         base = quote(_ref(args, "base"), safe="")
         head = quote(_ref(args, "head"), safe="")
-        data = self._get(f"/repos/{repo}/compare/{base}...{head}")
+        data = self.client._call(
+            "GET", f"/repos/{repo}/compare/{base}...{head}", bearer=self.bearer, compare_read=True
+        )
         return {"comparison": _fit_comparison(_obj(data))}
 
     def wf_branch_get(self, repo, args):
@@ -6729,12 +6732,17 @@ class WorkflowVerbs(
         return self._pr_review_page(repo, args, False)
 
     def wf_compare_commits_page(self, repo, args):
-        """Exact SHA compare graph page only; GitHub cannot page all changed files."""
+        """Exact SHA commit page; GitHub includes changed files only on page one (up to 300)."""
         _only(args, ("repo", "base_sha", "head_sha", "page", "per_page"))
         base, head = _sha(args, "base_sha"), _sha(args, "head_sha")
         page = _int(args, "page", 1, 1000) if "page" in args else 1
         limit = _page(args)
-        value = self._get(f"/repos/{repo}/compare/{base}...{head}?per_page={limit}&page={page}")
+        value = self.client._call(
+            "GET",
+            f"/repos/{repo}/compare/{base}...{head}?per_page={limit}&page={page}",
+            bearer=self.bearer,
+            compare_read=True,
+        )
         if (
             not isinstance(value, dict)
             or value.get("status") not in ("ahead", "behind", "diverged", "identical")

@@ -58,6 +58,7 @@ class Client:
         bearer=None,
         expected_status=None,
         allow_empty_object=False,
+        compare_read=False,
     ):
         self.calls.append((method, path, payload, bearer))
         return self.replies.pop(0) if self.replies else {}
