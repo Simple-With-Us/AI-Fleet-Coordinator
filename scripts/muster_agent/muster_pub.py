@@ -25,6 +25,7 @@ Dependencies: the standard library and `cryptography`, as for `muster_trust_file
 from __future__ import annotations
 
 import base64
+import binascii
 import datetime
 import hashlib
 import hmac
@@ -264,7 +265,7 @@ def b64url_decode_strict(text):
         raise ValueError("a length no byte count can have")
     try:
         der = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-    except Exception:
+    except binascii.Error:
         raise ValueError("not decodable") from None
     if b64url_encode(der) != text:
         raise ValueError("not canonical: stray trailing bits")
@@ -1295,25 +1296,58 @@ def build_envelope(
 
 
 def sign_envelope(envelope, signing_key):
-    """The signed envelope: signature over the prefix and the canonical header bytes."""
-    header = {key: value for key, value in envelope.items() if key != "signature"}
-    if "keyId" not in header:
-        header["keyId"] = key_id(signing_key.public_key())
-    data = READING_PREFIX + canonical_encode(header)
-    envelope = dict(header)
-    envelope["signature"] = sign_bytes(signing_key, data)
-    return envelope
+    """Sign the completed envelope, including every recipient's sealed bytes."""
+    body = {key: value for key, value in envelope.items() if key != "signature"}
+    body["keyId"] = key_id(signing_key.public_key())
+    if not _has_recipient_blobs(body):
+        raise ValueError("a reading needs one sealed blob per recipient")
+    body["signature"] = sign_bytes(signing_key, READING_PREFIX + canonical_encode(body))
+    return body
+
+
+def _has_recipient_blobs(body):
+    recipients = body.get("recipients")
+    blobs = body.get("ciphertext")
+    return (
+        type(recipients) is list
+        and 0 < len(recipients) <= MAX_DEVICES
+        and all(type(item) is str and item for item in recipients)
+        and len(set(recipients)) == len(recipients)
+        and type(blobs) is list
+        and len(blobs) == len(recipients)
+        and all(
+            type(blob) is dict
+            and all(type(blob.get(field)) is str and blob[field] for field in ("enc", "ct"))
+            for blob in blobs
+        )
+    )
+
+
+def _verified_reading(envelope, public_key):
+    """Return only the bytes authenticated by the caller's trusted publisher key."""
+    if not isinstance(public_key, ec.EllipticCurvePublicKey) or not isinstance(
+        public_key.curve, ec.SECP256R1
+    ):
+        return None
+    if type(envelope) is not dict or envelope.get("contract") != READING_CONTRACT:
+        return None
+    if envelope.get("keyId") != key_id(public_key) or not _has_recipient_blobs(envelope):
+        return None
+    signature = envelope.get("signature")
+    if type(signature) is not str or not SIGNATURE_RE.fullmatch(signature):
+        return None
+    try:
+        encoded = canonical_encode({k: v for k, v in envelope.items() if k != "signature"})
+    except (CanonicalError, RecursionError):
+        return None
+    if not verify_signed(public_key, signature, READING_PREFIX + encoded):
+        return None
+    return encoded
 
 
 def envelope_verify(envelope, public_key):
-    """True when the envelope's signature verifies under the given publisher key.
-
-    The signature covers the header as it stood at seal time, with `ciphertext` null
-    and `keyId` present, so a verifier rebuilds exactly those bytes."""
-    header = {key: value for key, value in envelope.items() if key != "signature"}
-    header["ciphertext"] = None
-    data = READING_PREFIX + canonical_encode(header)
-    return verify_signed(public_key, envelope.get("signature"), data)
+    """Reject legacy header-only signatures, including on otherwise valid readings."""
+    return _verified_reading(envelope, public_key) is not None
 
 
 def seal_reading(
@@ -1341,6 +1375,8 @@ def seal_reading(
         "ciphertext": None,
         "keyId": key_id(signing_key.public_key()),
     }
+    # Only HPKE associated data uses the header with null ciphertext.  The
+    # publisher signature below authenticates the completed array.
     aad = READING_PREFIX + canonical_encode(header)
     blobs = []
     for _device_id, key in recipients_with_keys:
@@ -1348,24 +1384,22 @@ def seal_reading(
             key, plaintext, aad, info=SEAL_INFO, ephemeral_key=ephemeral_key
         )
         blobs.append({"enc": b64url_encode(enc), "ct": b64url_encode(ciphertext)})
-    envelope = dict(header)
-    envelope["ciphertext"] = blobs
-    envelope["signature"] = sign_bytes(signing_key, aad)
-    return envelope
+    header["ciphertext"] = blobs
+    return sign_envelope(header, signing_key)
 
 
-def open_reading(envelope, device_id, device_private_key):
-    """The reading plaintext for one device, or None when it does not open or verify."""
-    header = {key: value for key, value in envelope.items() if key != "signature"}
+def open_reading(envelope, device_id, device_private_key, *, publisher_key):
+    """Verify against the pinned publisher key before opening this device's blob."""
+    encoded = _verified_reading(envelope, publisher_key)
+    if encoded is None:
+        return None
+    # Consume exactly the verified bytes, independent of the caller's mutable object.
+    header = canonical_parse(encoded)
+    if device_id not in header["recipients"]:
+        return None
+    blob = header["ciphertext"][header["recipients"].index(device_id)]
     header["ciphertext"] = None
     aad = READING_PREFIX + canonical_encode(header)
-    blob = None
-    for index, recipient in enumerate(envelope.get("recipients") or []):
-        if recipient == device_id:
-            blob = (envelope.get("ciphertext") or [])[index]
-            break
-    if blob is None:
-        return None
     try:
         enc = b64url_decode_strict(blob["enc"])
         ciphertext = b64url_decode_strict(blob["ct"])

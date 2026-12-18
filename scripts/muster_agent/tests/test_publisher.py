@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 for _path in (os.path.dirname(_HERE), _HERE):
@@ -99,6 +100,100 @@ class Hpke(unittest.TestCase):
         self.assertEqual(first, second)
 
 
+class ReadingAuthentication(unittest.TestCase):
+    def setUp(self):
+        self.signer = ec.generate_private_key(ec.SECP256R1())
+        self.publisher_key = self.signer.public_key()
+        self.devices = [ec.generate_private_key(ec.SECP256R1()) for _ in range(2)]
+        self.ids = ["d-" + char * 24 for char in "ab"]
+        self.plaintext = b'{"schemaVersion":1}'
+        self.envelope = muster_pub.seal_reading(
+            [(name, key.public_key()) for name, key in zip(self.ids, self.devices)],
+            self.plaintext,
+            self.signer,
+            "server-status",
+            1,
+            "2026-12-17T12:00:00Z",
+            "2026-12-17T12:01:00Z",
+            1,
+        )
+
+    def open(self, envelope, index=0, publisher_key=None):
+        return muster_pub.open_reading(
+            envelope,
+            self.ids[index],
+            self.devices[index],
+            publisher_key=publisher_key or self.publisher_key,
+        )
+
+    def assert_rejected(self, envelope):
+        self.assertFalse(muster_pub.envelope_verify(envelope, self.publisher_key))
+        with patch.object(muster_pub, "hpke_open") as decrypt:
+            self.assertIsNone(self.open(envelope))
+            decrypt.assert_not_called()
+
+    def test_signature_covers_completed_envelope_and_aad_stays_the_header(self):
+        body = copy.deepcopy(self.envelope)
+        signature = body.pop("signature")
+        signed = muster_pub.READING_PREFIX + muster_pub.canonical_encode(body)
+        self.assertTrue(muster_pub.verify_signed(self.publisher_key, signature, signed))
+        blobs = body["ciphertext"]
+        body["ciphertext"] = None
+        aad = muster_pub.READING_PREFIX + muster_pub.canonical_encode(body)
+        for index, blob in enumerate(blobs):
+            self.assertEqual(self.open(self.envelope, index), self.plaintext)
+            self.assertEqual(
+                muster_pub.hpke_open(
+                    self.devices[index],
+                    muster_pub.b64url_decode_strict(blob["enc"]),
+                    muster_pub.b64url_decode_strict(blob["ct"]),
+                    aad,
+                    info=muster_pub.SEAL_INFO,
+                ),
+                self.plaintext,
+            )
+        legacy = dict(self.envelope, signature=muster_pub.sign_bytes(self.signer, aad))
+        self.assert_rejected(legacy)
+
+    def test_changes_to_any_recipient_or_blob_fail_before_decryption(self):
+        for index in range(2):
+            for field in ("enc", "ct"):
+                with self.subTest(index=index, field=field):
+                    changed = copy.deepcopy(self.envelope)
+                    changed["ciphertext"][index][field] = "AA"
+                    self.assert_rejected(changed)
+        for field in ("recipients", "ciphertext"):
+            self.assert_rejected(dict(self.envelope, **{field: self.envelope[field][::-1]}))
+        self.assert_rejected(dict(self.envelope, source="doctor-report"))
+
+    def test_missing_signature_and_wrong_publisher_are_refused(self):
+        unsigned = dict(self.envelope)
+        del unsigned["signature"]
+        self.assert_rejected(unsigned)
+        self.assert_rejected(dict(self.envelope, signature="invalid="))
+        other = self.devices[0].public_key()
+        self.assertFalse(muster_pub.envelope_verify(self.envelope, None))
+        self.assertFalse(muster_pub.envelope_verify(self.envelope, other))
+        self.assertIsNone(self.open(self.envelope, publisher_key=other))
+
+    def test_even_signed_malformed_envelopes_fail_closed(self):
+        for change in (
+            {"ciphertext": None},
+            {"ciphertext": []},
+            {"ciphertext": self.envelope["ciphertext"][:1]},
+            {"ciphertext": [None, None]},
+            {"recipients": [self.ids[0], self.ids[0]]},
+            {"keyId": muster_pub.key_id(self.devices[0])},
+            {"contract": "muster-reading/2"},
+        ):
+            with self.subTest(field=next(iter(change))):
+                body = dict(self.envelope, **change)
+                del body["signature"]
+                signed = muster_pub.READING_PREFIX + muster_pub.canonical_encode(body)
+                body["signature"] = muster_pub.sign_bytes(self.signer, signed)
+                self.assert_rejected(body)
+
+
 class PublisherRun(unittest.TestCase):
     def setUp(self):
         self._cleanup = tempfile.TemporaryDirectory()
@@ -123,17 +218,17 @@ class PublisherRun(unittest.TestCase):
         self._cleanup.cleanup()
 
     def publisher(self, **overrides):
-        options = dict(
-            spool_dir=self.spool_dir,
-            etc_dir=self.etc_dir,
-            stored_list_path=self.stored_list_path,
-            signing_key=self.signing_key,
-            upload=self.upload,
-            roots=ROOTS,
-            volume_labels=VOLUME_LABELS,
-            trust_root_uid=os.getuid(),
-            clock=lambda: FIXED_TIME,
-        )
+        options = {
+            "spool_dir": self.spool_dir,
+            "etc_dir": self.etc_dir,
+            "stored_list_path": self.stored_list_path,
+            "signing_key": self.signing_key,
+            "upload": self.upload,
+            "roots": ROOTS,
+            "volume_labels": VOLUME_LABELS,
+            "trust_root_uid": os.getuid(),
+            "clock": lambda: FIXED_TIME,
+        }
         options.update(overrides)
         return muster_pub.Publisher(**options)
 
@@ -192,7 +287,7 @@ class PublisherRun(unittest.TestCase):
         other = _vectors.test_private_key("owner").public_key()
         self.assertFalse(muster_pub.heartbeat_verify(report.heartbeat, other))
         # The uploaded bytes are canonical, and only the interface was used.
-        kind, payload = self.uploads[0]
+        _kind, payload = self.uploads[0]
         parsed = muster_pub.canonical_parse(payload)
         self.assertEqual(muster_pub.canonical_encode(parsed), payload)
         self.assertEqual(parsed["body"]["helperTrustListVersion"], None)
@@ -203,7 +298,7 @@ class PublisherRun(unittest.TestCase):
         self.write_spool(
             "server-status", muster_pub.canonical_encode(SERVER_STATUS).decode("ascii")
         )
-        report = self.publisher().run()
+        self.publisher().run()
         kinds = [kind for kind, _payload in self.uploads]
         self.assertEqual(kinds, ["reading", "heartbeat"])
         envelope = muster_pub.canonical_parse(self.uploads[0][1])
@@ -223,11 +318,16 @@ class PublisherRun(unittest.TestCase):
         self.publisher().run()
         envelope = muster_pub.canonical_parse(self.uploads[0][1])
         device_a = _vectors.test_private_key("device A reading")
-        plaintext = muster_pub.open_reading(envelope, "d-" + "0" * 24, device_a)
+        publisher_key = self.signing_key.public_key()
+        plaintext = muster_pub.open_reading(
+            envelope, "d-" + "0" * 24, device_a, publisher_key=publisher_key
+        )
         self.assertIsNone(plaintext)  # a device id that is not a recipient
         entry = self.device_entry()
         device_id = entry["body"]["devices"][0]["deviceId"]
-        plaintext = muster_pub.open_reading(envelope, device_id, device_a)
+        plaintext = muster_pub.open_reading(
+            envelope, device_id, device_a, publisher_key=publisher_key
+        )
         projected, _stats = muster_pub.project_source(
             "server-status", 1, SERVER_STATUS, ROOTS, VOLUME_LABELS
         )
