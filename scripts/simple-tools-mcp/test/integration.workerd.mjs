@@ -290,7 +290,7 @@ function startWorker(upstream, bindingOverrides = {}) {
         compatibilityFlags: w.compatibility_flags,
         kvNamespaces: ["OAUTH_KV"],
         durableObjects: { SEAT_GATE: { className: "SeatGate", useSQLite: true } },
-        bindings: testEnv({ ACCESS_AUD: AUD, HOSTED_SEATS: "JET,JET-CHAT,GROK-WEB,ECHO,WISE,CURSOR,CLAUDE", EVENTS_ONLY_SEATS: "JET", SEATS: { ...wranglerConfig().vars.SEATS, "JET-CHAT": { redirect_uris: [JETCHAT_REDIRECT], cimd_client_ids: [JETCHAT_CLIENT] } }, ZULIP_KEY_JET_CHAT: JET_KEY, ZULIP_EMAIL_JET_CHAT: JET_EMAIL, ZULIP_KEY_CURSOR: CURSOR_KEY, ZULIP_CLAUDE_API_KEY: CLAUDE_KEY, ZULIP_KEY_GROK_WEB: zulip.key, ZULIP_KEY_JET: JET_KEY, [BOT_NAMES.zulipEmail]: BOT_EMAIL, [BOT_NAMES.zulipKey]: BOT_KEY, [BOT_NAMES.linearClientId]: "workerd-bot-linear-id", [BOT_NAMES.linearClientSecret]: "workerd-bot-linear-secret", WAKE_HMAC_KEY_JET: WAKE_KEY_JET, SPIKE_HMAC_KEY: SPIKE_KEY, LINEAR_GROK_WEB_CLIENT_ID: "workerd-linear-client-id", LINEAR_GROK_WEB_CLIENT_SECRET: "workerd-linear-client-secret", LINEAR_TOOLS_WRITES: "1", ...bindingOverrides }),
+        bindings: testEnv({ ACCESS_AUD: AUD, HOSTED_SEATS: "JET,JET-CHAT,GROK-WEB,ECHO,WISE,CURSOR,CLAUDE", EVENTS_ONLY_SEATS: "JET", SEATS: { ...wranglerConfig().vars.SEATS, "JET-CHAT": { redirect_uris: [JETCHAT_REDIRECT], cimd_client_ids: [JETCHAT_CLIENT] } }, ZULIP_KEY_JET_CHAT: JET_KEY, ZULIP_EMAIL_JET_CHAT: JET_EMAIL, ZULIP_KEY_CURSOR: CURSOR_KEY, ZULIP_CLAUDE_API_KEY: CLAUDE_KEY, ZULIP_KEY_GROK_WEB: zulip.key, ZULIP_KEY_JET: JET_KEY, [BOT_NAMES.zulipEmail]: BOT_EMAIL, [BOT_NAMES.zulipKey]: BOT_KEY, [BOT_NAMES.linearClientId]: "workerd-bot-linear-id", [BOT_NAMES.linearClientSecret]: "workerd-bot-linear-secret", SPIKE_HMAC_KEY: SPIKE_KEY, INFISICAL_MODE: "fallback", INFISICAL_SERVICE_TOKEN: "offline-fixture", INFISICAL_WORKSPACE_ID: "offline-workspace", INFISICAL_BASE_URL: "https://offline-infisical.example", LINEAR_GROK_WEB_CLIENT_ID: "workerd-linear-client-id", LINEAR_GROK_WEB_CLIENT_SECRET: "workerd-linear-client-secret", LINEAR_TOOLS_WRITES: "1", ...bindingOverrides }),
         outboundService: outboundFetch,
       },
     ],
@@ -312,6 +312,11 @@ function startWorker(upstream, bindingOverrides = {}) {
     await raw.dispose();
   }
 }
+
+// AFC-1001:  wake keys resolve only from Infisical, so JET's wake key is
+// served from the fake Infisical /wake folder - no WAKE_HMAC_KEY_JET Worker
+// binding exists anywhere in this suite.
+infisicalFixture = { "/wake": [{ secretKey: "WAKE_HMAC_KEY_JET", secretValue: WAKE_KEY_JET }] };
 
 let mf = startWorker(HOST);
 
@@ -1726,13 +1731,14 @@ try {
     // Another seat's wake key is refused too, while JET's own key differs from it.
     const otherWakeKey = randomBytes(32).toString("hex");
     await mf.dispose();
-    mf = startWorker(HOST, { SPIKE_EXTRA_EVENTS: "on", SPIKE_HMAC_KEY: otherWakeKey, WAKE_HMAC_KEY_GROK_WEB: otherWakeKey });
+    infisicalFixture = { "/wake": [{ secretKey: "WAKE_HMAC_KEY_JET", secretValue: WAKE_KEY_JET }, { secretKey: "WAKE_HMAC_KEY_GROK_WEB", secretValue: otherWakeKey }] };
+    mf = startWorker(HOST, { SPIKE_EXTRA_EVENTS: "on", SPIKE_HMAC_KEY: otherWakeKey });
     const crossSeat = await spikePost("JET", spikeBytes(), { key: otherWakeKey });
     assert.equal(crossSeat.status, 404, "no seat's wake key signs a spike");
     await crossSeat.arrayBuffer();
     // And with a key of its own, the same instance answers (401 here:  the signature is wrong).
     await mf.dispose();
-    mf = startWorker(HOST, { SPIKE_EXTRA_EVENTS: "on", WAKE_HMAC_KEY_GROK_WEB: otherWakeKey });
+    mf = startWorker(HOST, { SPIKE_EXTRA_EVENTS: "on" });
     const own = await spikePost("JET", spikeBytes(), { key: otherWakeKey });
     assert.equal(own.status, 401, "SPIKE_HMAC_KEY is set and distinct, so the route is open and the wrong key is refused");
     await own.arrayBuffer();
