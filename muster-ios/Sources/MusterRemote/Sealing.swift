@@ -263,7 +263,22 @@ func computeNonce(baseNonce: [UInt8], sequence: [UInt8]) -> [UInt8] {
     return nonce
 }
 
+/// A sequence is exhausted when every byte is 0xFF: it has no successor, so no
+/// further message may be sealed or opened with it.
+func sequenceIsExhausted(_ sequence: [UInt8]) -> Bool {
+    sequence.allSatisfy { $0 == 0xFF }
+}
+
 func incrementSequence(_ sequence: inout [UInt8]) throws {
+    // Exhaustion is refused before any byte changes. The earlier shape walked
+    // the bytes wrapping each 0xFF to 0x00 and threw only when the carry ran
+    // off the front, so an exhausted sequence was left at all zeros — not
+    // exhausted at all — and a later seal would have reused sequence zero's
+    // nonce under the same key. The exhausted state is now left exactly as it
+    // was, and a repeated call throws the same error against the same state.
+    if sequenceIsExhausted(sequence) {
+        throw HPKEError.sequenceOverflow
+    }
     for index in stride(from: sequence.count - 1, through: 0, by: -1) {
         let incremented = sequence[index] &+ 1
         sequence[index] = incremented
@@ -275,23 +290,47 @@ func incrementSequence(_ sequence: inout [UInt8]) throws {
 }
 
 /// The sender's context (RFC 9180 `ContextS`): seals plaintexts in order, one nonce
-/// per message.
-public struct HPKESenderContext: Sendable {
+/// per message. The context is a reference type with a single serialized owner of
+/// the sequence state. As a value type, a plain copy duplicated the key schedule
+/// and the sequence number, and the original and the copy could each have sealed
+/// different plaintexts with the same sequence — the same (key, nonce) pair twice,
+/// which breaks AES-GCM. Every handle on a context now drives the same state,
+/// serialized by a lock, so a sequence number is spent exactly once however many
+/// handles exist.
+public final class HPKESenderContext: @unchecked Sendable {
 
     let schedule: HPKEKeySchedule
     let aead: HPKEAEAD
+    private let sequenceLock = NSLock()
+    private var storedSequenceNumber: [UInt8]
+
+    init(schedule: HPKEKeySchedule, aead: HPKEAEAD, sequenceNumber: [UInt8]) {
+        self.schedule = schedule
+        self.aead = aead
+        self.storedSequenceNumber = sequenceNumber
+    }
+
     /// The sequence number as a 12-byte big-endian string, starting at zero. It is
     /// exposed so an application can resume a context, and so tests can reproduce
     /// vectors that skip sequence numbers.
-    public private(set) var sequenceNumber: [UInt8]
+    public var sequenceNumber: [UInt8] {
+        sequenceLock.lock()
+        defer { sequenceLock.unlock() }
+        return storedSequenceNumber
+    }
 
-    /// Seals one plaintext with the current sequence number and increments it.
-    public mutating func seal(aad: [UInt8] = [], plaintext: [UInt8]) throws -> [UInt8] {
-        let nonce = computeNonce(baseNonce: schedule.baseNonce, sequence: sequenceNumber)
+    /// Seals one plaintext with the current sequence number and increments it. An
+    /// exhausted context is refused before anything is sealed, and its state is
+    /// left exhausted.
+    public func seal(aad: [UInt8] = [], plaintext: [UInt8]) throws -> [UInt8] {
+        sequenceLock.lock()
+        defer { sequenceLock.unlock() }
+        guard !sequenceIsExhausted(storedSequenceNumber) else { throw HPKEError.sequenceOverflow }
+        let nonce = computeNonce(baseNonce: schedule.baseNonce, sequence: storedSequenceNumber)
         let ciphertext = try HPKEAESGCM.seal(
             key: schedule.key, nonce: nonce, aad: aad, plaintext: plaintext
         )
-        try incrementSequence(&sequenceNumber)
+        try incrementSequence(&storedSequenceNumber)
         return ciphertext
     }
 
@@ -302,11 +341,13 @@ public struct HPKESenderContext: Sendable {
     /// AES-GCM nonce under the same key, so any value earlier than the current
     /// (next-unused) sequence is refused. Setting the current value itself is a
     /// no-op and stays allowed, so a fresh context can still be set to zero.
-    public mutating func advanceSequence(to sequence: [UInt8]) throws {
-        guard sequence.count == 12, !sequence.lexicographicallyPrecedes(sequenceNumber) else {
+    public func advanceSequence(to sequence: [UInt8]) throws {
+        sequenceLock.lock()
+        defer { sequenceLock.unlock() }
+        guard sequence.count == 12, !sequence.lexicographicallyPrecedes(storedSequenceNumber) else {
             throw HPKEError.sequenceOverflow
         }
-        sequenceNumber = sequence
+        storedSequenceNumber = sequence
     }
 
     /// `Context.Export`: `LabeledExpand(exporter_secret, "sec", exporter_context, L)`.
@@ -321,20 +362,40 @@ public struct HPKESenderContext: Sendable {
     }
 }
 
-/// The recipient's context (RFC 9180 `ContextR`).
-public struct HPKERecipientContext: Sendable {
+/// The recipient's context (RFC 9180 `ContextR`). Like the sender's context, it
+/// is a reference type with a single serialized owner of the sequence state, so
+/// a second handle cannot replay or skip a sequence slot independently.
+public final class HPKERecipientContext: @unchecked Sendable {
 
     let schedule: HPKEKeySchedule
     let aead: HPKEAEAD
-    public private(set) var sequenceNumber: [UInt8]
+    private let sequenceLock = NSLock()
+    private var storedSequenceNumber: [UInt8]
+
+    init(schedule: HPKEKeySchedule, aead: HPKEAEAD, sequenceNumber: [UInt8]) {
+        self.schedule = schedule
+        self.aead = aead
+        self.storedSequenceNumber = sequenceNumber
+    }
+
+    public var sequenceNumber: [UInt8] {
+        sequenceLock.lock()
+        defer { sequenceLock.unlock() }
+        return storedSequenceNumber
+    }
 
     /// Opens one ciphertext with the current sequence number and increments it.
-    public mutating func open(aad: [UInt8] = [], ciphertext: [UInt8]) throws -> [UInt8] {
-        let nonce = computeNonce(baseNonce: schedule.baseNonce, sequence: sequenceNumber)
+    /// An exhausted context is refused before any open is attempted, and its
+    /// state is left exhausted.
+    public func open(aad: [UInt8] = [], ciphertext: [UInt8]) throws -> [UInt8] {
+        sequenceLock.lock()
+        defer { sequenceLock.unlock() }
+        guard !sequenceIsExhausted(storedSequenceNumber) else { throw HPKEError.sequenceOverflow }
+        let nonce = computeNonce(baseNonce: schedule.baseNonce, sequence: storedSequenceNumber)
         let plaintext = try HPKEAESGCM.open(
             key: schedule.key, nonce: nonce, aad: aad, ciphertext: ciphertext
         )
-        try incrementSequence(&sequenceNumber)
+        try incrementSequence(&storedSequenceNumber)
         return plaintext
     }
 
@@ -342,11 +403,13 @@ public struct HPKERecipientContext: Sendable {
     /// a value earlier than the current (next-unused) sequence is refused, and
     /// setting the current value itself stays allowed, so a fresh context can
     /// still be set to zero.
-    public mutating func advanceSequence(to sequence: [UInt8]) throws {
-        guard sequence.count == 12, !sequence.lexicographicallyPrecedes(sequenceNumber) else {
+    public func advanceSequence(to sequence: [UInt8]) throws {
+        sequenceLock.lock()
+        defer { sequenceLock.unlock() }
+        guard sequence.count == 12, !sequence.lexicographicallyPrecedes(storedSequenceNumber) else {
             throw HPKEError.sequenceOverflow
         }
-        sequenceNumber = sequence
+        storedSequenceNumber = sequence
     }
 
     public func export(exporterContext: [UInt8], length: Int) throws -> [UInt8] {
@@ -439,7 +502,7 @@ public enum HPKE {
             aead: aead,
             ephemeralPrivateKey: ephemeralPrivateKey
         )
-        var senderContext = setupContext
+        let senderContext = setupContext
         let ciphertext = try senderContext.seal(aad: aad, plaintext: plaintext)
         return HPKECiphertext(encapsulatedKey: encapsulatedKey, ciphertext: ciphertext)
     }
@@ -452,7 +515,7 @@ public enum HPKE {
         recipientPrivateKey: P256.KeyAgreement.PrivateKey,
         aead: HPKEAEAD = musterSuite
     ) throws -> [UInt8] {
-        var context = try HPKESetup.recipientContext(
+        let context = try HPKESetup.recipientContext(
             encapsulatedKey: ciphertext.encapsulatedKey,
             recipientPrivateKey: recipientPrivateKey,
             info: info,
