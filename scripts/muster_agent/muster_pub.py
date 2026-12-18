@@ -73,6 +73,12 @@ SERVER_KEYS = ("serverHelper", "serverPublisher")
 DEVICE_ID_RE = re.compile(r"d-[0-9a-f]{24}")
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 TIME_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+# Producer reports can carry microseconds and numeric offsets.  Trust-list
+# times and heartbeats keep their separate whole-second wire format.
+REPORT_TIME_RE = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?"
+    r"(?:Z|[+-](?:[01][0-9]|2[0-3]):?[0-5][0-9])"
+)
 SIGNATURE_RE = re.compile(r"[A-Za-z0-9_-]{1,100}")
 
 STORED_LIST_NAME = "muster-trust.json"
@@ -728,18 +734,17 @@ def scrub_event_text(text, cap=_REASON_CAP):
 
 
 def rewrite_path(text, roots):
-    """Map a path under a known root to its rooted name; other paths stand."""
-    best = None
-    for prefix, token in roots.items():
-        if text.startswith(prefix) and (best is None or len(prefix) > len(best[0])):
-            best = (prefix, token)
-    if best is None:
-        return text
-    prefix, token = best
-    rest = text[len(prefix) :]
-    if rest and not rest.startswith("/"):
-        return text
-    return token + rest
+    """Keep only configuration names under a recognized root."""
+    for prefix in sorted(roots, key=len, reverse=True):
+        if prefix and (text == prefix or text.startswith(prefix + "/")):
+            text = roots[prefix] + text[len(prefix) :]
+            break
+    root, *components = text.split("/")
+    if root not in ("~", "$CHECKOUT", "$LANES", "$CODE"):
+        return None
+    if any(part in ("", ".", "..") or "\\" in part for part in components):
+        return None
+    return text
 
 
 # ---------------------------------------------------------------------------
@@ -795,11 +800,13 @@ def _project_value(value, spec, stats, where, ctx):
         stats.setdefault("dropped_fields", []).append(where)
         return _DROP
     if kind == "path":
-        if type(value) is not str:
-            stats["dropped"] += 1
-            stats.setdefault("dropped_fields", []).append(where)
-            return _DROP
-        return rewrite_path(_sanitize_string(value, stats, where), ctx.roots)
+        if type(value) is str:
+            rooted = rewrite_path(_sanitize_string(value, stats, where), ctx.roots)
+            if rooted is not None:
+                return rooted
+        stats["dropped"] += 1
+        stats.setdefault("dropped_fields", []).append(where)
+        return _DROP
     if kind == "volume":
         if type(value) is not str:
             stats["dropped"] += 1
@@ -1522,12 +1529,22 @@ class Publisher:
         return 1
 
     def _collected_at_of(self, source, payload):
-        for field in ("generatedAt", "generated_at", "time"):
-            value = payload.get(field) if isinstance(payload, dict) else None
-            if type(value) is str and TIME_RE.fullmatch(value):
-                _real_time(value)
-                return value
-        return self._now()
+        # Audit tails and the allowlist have no report-level collection time.
+        if source in ("server-ops-audit-tail", "resource-policy-audit-tail", "ops-allowlist"):
+            return self._now()
+        field = "generated_at" if source == "eavesdropper-status" else "generatedAt"
+        value = payload.get(field)
+        if (
+            type(value) is str
+            and REPORT_TIME_RE.fullmatch(value)
+            and not value.endswith(("-00:00", "-0000"))
+        ):
+            try:
+                instant = datetime.datetime.fromisoformat(value)
+                return instant.astimezone(datetime.UTC).isoformat().replace("+00:00", "Z")
+            except (ValueError, OverflowError):
+                pass
+        raise ProjectionRefused(f"{source} has an invalid {field}")
 
     def _reading_for(self, report, source, payload, trust_version, devices):
         schema = self._schema_version_of(source, payload)
@@ -1538,7 +1555,8 @@ class Publisher:
         if not devices:
             return reading  # no recipient: the projected reading stays unpublished
         plaintext = canonical_encode(projected)
-        collected = self._collected_at_of(source, payload)
+        collected = self._collected_at_of(source, projected)
+        published = datetime.datetime.fromtimestamp(self.clock(), datetime.UTC)
         envelope = seal_reading(
             devices,
             plaintext,
@@ -1546,7 +1564,7 @@ class Publisher:
             source,
             schema,
             collected,
-            self._now(),
+            published.isoformat().replace("+00:00", "Z"),
             trust_version,
             host=self.host,
         )

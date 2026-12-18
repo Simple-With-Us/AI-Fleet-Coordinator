@@ -338,6 +338,74 @@ class PublisherRun(unittest.TestCase):
         self.assertIn("~/.config/fleet/x.json", text)
         self.assertNotIn("/home/jay", text)
 
+    def test_collection_time_survives_projection_sealing_and_opening(self):
+        self.publisher().apply_chain([self.raw("Version 1")])
+        device_id = self.device_entry()["body"]["devices"][0]["deviceId"]
+        report = {
+            "contract": "muster-resource-status/1",
+            "generatedAt": "2026-12-17T06:00:00.123456-06:00",
+            "fields": [],
+        }
+        self.write_spool("resource-status", muster_pub.canonical_encode(report))
+        self.publisher(clock=lambda: 1797508800.75).run()
+        envelope = muster_pub.canonical_parse(self.uploads[0][1])
+        self.assertEqual(envelope["collectedAt"], "2026-12-17T12:00:00.123456Z")
+        self.assertEqual(envelope["publishedAt"], "2026-12-17T12:00:00.750000Z")
+        opened = muster_pub.open_reading(
+            envelope,
+            device_id,
+            _vectors.test_private_key("device A reading"),
+            publisher_key=self.signing_key.public_key(),
+        )
+        self.assertEqual(muster_pub.canonical_parse(opened), report)
+
+    def test_bad_report_time_cannot_gain_freshness_or_stop_heartbeats(self):
+        self.publisher().apply_chain([self.raw("Version 1")])
+        for value in (
+            None,
+            "2026-02-29T12:00:00Z",
+            "2026-12-17T12:00:00.1234567Z",
+            "2026-12-17T12:00:00-0000",
+            "2026-12-17T12:00:00+00:60",
+        ):
+            with self.subTest(value=value):
+                self.uploads.clear()
+                report = dict(SERVER_STATUS, generatedAt=value)
+                self.write_spool("server-status", muster_pub.canonical_encode(report))
+                result = self.publisher().run()
+                self.assertEqual(len(result.refused_sources), 1)
+                self.assertEqual([kind for kind, _ in self.uploads], ["heartbeat"])
+
+    def test_unmapped_paths_are_omitted_but_drift_survives(self):
+        self.publisher().apply_chain([self.raw("Version 1")])
+        report = dict(
+            SERVER_STATUS,
+            files=[
+                {"path": path, "drift": "changed"}
+                for path in (
+                    "/unmapped/private.json",
+                    "/fixture-account-other/private.json",
+                    "/fixture-account/../private.json",
+                    "$CODE/../private.json",
+                    "/fixture-account/config/visible.json",
+                )
+            ],
+        )
+        self.write_spool("server-status", muster_pub.canonical_encode(report))
+        result = self.publisher(roots={"/fixture-account": "~"}).run()
+        self.assertEqual(result.dropped, 4)
+        self.assertNotIn("private.json", str(result.dropped_fields))
+        envelope = muster_pub.canonical_parse(self.uploads[0][1])
+        opened = muster_pub.open_reading(
+            envelope,
+            self.device_entry()["body"]["devices"][0]["deviceId"],
+            _vectors.test_private_key("device A reading"),
+            publisher_key=self.signing_key.public_key(),
+        )
+        rows = muster_pub.canonical_parse(opened)["files"]
+        self.assertEqual(rows[:4], [{"drift": "changed"}] * 4)
+        self.assertEqual(rows[4], {"path": "~/config/visible.json", "drift": "changed"})
+
     def test_heartbeat_names_the_held_list(self):
         held = self.publisher().apply_chain([self.raw("Version 1")])
         report = self.publisher().run()
