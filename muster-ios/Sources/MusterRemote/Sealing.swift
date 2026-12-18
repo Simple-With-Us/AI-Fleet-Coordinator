@@ -297,9 +297,15 @@ public struct HPKESenderContext: Sendable {
 
     /// Sets the sequence number to an exact value. The RFC vectors exercise later
     /// sequence numbers (0, 1, 2, 4, 255, 256) from one context; production sealing
-    /// never needs this.
+    /// never needs this. The move is forward-only: setting the sequence back to a
+    /// value this context has already sealed with would reuse that sequence's
+    /// AES-GCM nonce under the same key, so any value earlier than the current
+    /// (next-unused) sequence is refused. Setting the current value itself is a
+    /// no-op and stays allowed, so a fresh context can still be set to zero.
     public mutating func advanceSequence(to sequence: [UInt8]) throws {
-        guard sequence.count == 12 else { throw HPKEError.sequenceOverflow }
+        guard sequence.count == 12, !sequence.lexicographicallyPrecedes(sequenceNumber) else {
+            throw HPKEError.sequenceOverflow
+        }
         sequenceNumber = sequence
     }
 
@@ -332,8 +338,14 @@ public struct HPKERecipientContext: Sendable {
         return plaintext
     }
 
+    /// Sets the sequence number to an exact value, forward-only like the sender's:
+    /// a value earlier than the current (next-unused) sequence is refused, and
+    /// setting the current value itself stays allowed, so a fresh context can
+    /// still be set to zero.
     public mutating func advanceSequence(to sequence: [UInt8]) throws {
-        guard sequence.count == 12 else { throw HPKEError.sequenceOverflow }
+        guard sequence.count == 12, !sequence.lexicographicallyPrecedes(sequenceNumber) else {
+            throw HPKEError.sequenceOverflow
+        }
         sequenceNumber = sequence
     }
 

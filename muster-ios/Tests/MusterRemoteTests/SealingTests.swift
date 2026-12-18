@@ -130,6 +130,35 @@ final class SealingTests: XCTestCase {
         XCTAssertEqual(opened, plaintextBytes)
     }
 
+    func testAdvanceSequenceRefusesRegressionAfterUse() throws {
+        let (initialSender, initialRecipient, _) = try makeContexts()
+        var sender = initialSender
+        var recipient = initialRecipient
+        let zero = [UInt8](repeating: 0, count: 12)
+        // Sealing and opening each consume sequence zero; both contexts now sit
+        // at sequence one, the next unused value.
+        let plaintextBytes = bytes(Self.plaintext)
+        let ct = try sender.seal(aad: [], plaintext: plaintextBytes)
+        let opened = try recipient.open(aad: [], ciphertext: ct)
+        XCTAssertEqual(opened, plaintextBytes)
+        // Resetting either context to the already-used zero would reuse its
+        // nonce (sender) or replay its slot (recipient), so both refuse and
+        // keep their current sequence.
+        XCTAssertThrowsError(try sender.advanceSequence(to: zero)) { error in
+            XCTAssertEqual(error as? HPKEError, .sequenceOverflow)
+        }
+        XCTAssertThrowsError(try recipient.advanceSequence(to: zero)) { error in
+            XCTAssertEqual(error as? HPKEError, .sequenceOverflow)
+        }
+        XCTAssertEqual(sender.sequenceNumber, [UInt8](repeating: 0, count: 11) + [1])
+        XCTAssertEqual(recipient.sequenceNumber, [UInt8](repeating: 0, count: 11) + [1])
+        // A forward jump from the current value still works.
+        var later = [UInt8](repeating: 0, count: 12)
+        later[11] = 4
+        try sender.advanceSequence(to: later)
+        XCTAssertEqual(sender.sequenceNumber, later)
+    }
+
     func testRFCNoncesMatchPerSequence() throws {
         // base_nonce XOR the big-endian sequence, exactly as the RFC prints.
         let base = bytes(Self.baseNonce)
