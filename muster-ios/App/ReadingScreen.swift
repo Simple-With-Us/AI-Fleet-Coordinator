@@ -50,9 +50,14 @@ struct PanelScreen: View {
 
     @ViewBuilder private var evidenceLinks: some View {
         if [.complianceGrid, .seatDetail, .driftHistory, .seats].contains(destination) {
-            Section("Evidence") {
-                RouteLink(route: .checks(seat: nil, rule: nil, compare: false, drift: destination == .driftHistory)) {
-                    Label(destination == .driftHistory ? "Review Drift" : "Browse Checks", systemImage: "checklist")
+            let inventory = store.snapshot.showsInventoryOnly
+            Section(inventory ? "Server Inventory" : "Evidence") {
+                RouteLink(route: .checks(seat: nil, rule: nil, compare: false, drift: !inventory && destination == .driftHistory)) {
+                    if inventory {
+                        Label("Browse Inventory", systemImage: "shippingbox")
+                    } else {
+                        Label(destination == .driftHistory ? "Review Drift" : "Browse Checks", systemImage: "checklist")
+                    }
                 }
                 RouteLink(route: .checks(seat: nil, rule: nil, compare: true, drift: false)) {
                     Label("Compare Seats", systemImage: "rectangle.split.2x1")
@@ -208,7 +213,11 @@ struct ReadingScreen: View {
         if let seat = row.seatID {
             Section("Seat Evidence") {
                 RouteLink(route: .checks(seat: seat, rule: row.ruleID, compare: false, drift: key.panel == .driftHistory)) {
-                    Label(row.ruleID == nil ? "Review Checks" : "Review This Rule", systemImage: "checklist")
+                    if store.snapshot.showsInventoryOnly {
+                        Label(row.ruleID == nil ? "Review Inventory" : "Review This Item", systemImage: "shippingbox")
+                    } else {
+                        Label(row.ruleID == nil ? "Review Checks" : "Review This Rule", systemImage: "checklist")
+                    }
                 }
                 RouteLink(route: .checks(seat: seat, rule: nil, compare: true, drift: false)) {
                     Label("Compare With Another Seat", systemImage: "rectangle.split.2x1")

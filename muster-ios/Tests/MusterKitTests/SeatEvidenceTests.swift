@@ -59,7 +59,8 @@ final class SeatEvidenceTests: XCTestCase {
         let byRule = selection.matches(filter: .drifted, at: now, orderedByRule: true)
         XCTAssertEqual(byRule.map(\.seat.id), ["alpha", "beta", "alpha"])
         XCTAssertNotEqual(byRule.first?.id, byRule.dropFirst().first?.id)
-        XCTAssertEqual(SeatEvidenceKind.allCases.count, 6)
+        XCTAssertEqual(SeatEvidenceKind.complianceKinds.count, 6)
+        XCTAssertFalse(SeatEvidenceKind.complianceKinds.contains(.inventory))
     }
 
     func testHandoffSharesOnlyValidatedSubjectAndRule() {

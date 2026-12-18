@@ -31,7 +31,7 @@ struct SeatEvidenceScreen: View {
             let now = timeline.date
             let selection = SeatEvidenceSelection(seats: seats, selectedIDs: session.selectedSeats)
             let comparing = session.mode == .compare
-            let matches = selection.matches(filter: comparing ? .all : session.filter, at: now)
+            let matches = selection.matches(filter: comparing ? .all : activeFilter, at: now)
             let grouped = SeatEvidenceComparisonRule.group(matches)
             let rules = grouped.filter { rule in
                 !comparing || !session.differencesOnly
@@ -40,6 +40,11 @@ struct SeatEvidenceScreen: View {
             List {
                 if showsSample {
                     Label("Sample Evidence", systemImage: "testtube.2")
+                        .foregroundStyle(.secondary)
+                } else if inventoryOnly {
+                    Label("Server inventory shows installations and versions.  Compliance checks require evidence from the Mac.",
+                          systemImage: "shippingbox")
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
                 if seats.isEmpty {
@@ -57,13 +62,14 @@ struct SeatEvidenceScreen: View {
                     } else if comparing && session.differencesOnly && !matches.isEmpty && rules.isEmpty {
                         ContentUnavailableView(
                             "No Differences", systemImage: "checkmark.circle",
-                            description: Text("Reported checks agree for the selected seats.")
+                            description: Text(inventoryOnly ? "Reported installations and versions agree for the selected seats."
+                                                           : "Reported checks agree for the selected seats.")
                         )
-                    } else if !comparing && matches.isEmpty && session.filter != .all {
+                    } else if !comparing && matches.isEmpty && activeFilter != .all {
                         ContentUnavailableView {
-                            Label("No Matching Checks", systemImage: "line.3.horizontal.decrease")
+                            Label(inventoryOnly ? "No Matching Items" : "No Matching Checks", systemImage: "line.3.horizontal.decrease")
                         } actions: {
-                            Button("Show All Checks") { session.filter = .all }
+                            Button(inventoryOnly ? "Show All Items" : "Show All Checks") { session.filter = .all }
                         }
                     } else if matches.isEmpty && session.mode != .bySeat {
                         emptyEvidence
@@ -74,7 +80,7 @@ struct SeatEvidenceScreen: View {
             }
             .accessibilityIdentifier("comparison.list")
         }
-        .navigationTitle("Compliance Grid")
+        .navigationTitle(inventoryOnly ? "Seat Inventory" : "Compliance Grid")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: Binding(
             get: { session.detailID != nil },
@@ -105,10 +111,23 @@ struct SeatEvidenceScreen: View {
         #endif
     }
 
+    private var inventoryOnly: Bool {
+        store.snapshot.showsInventoryOnly
+    }
+
+    private var activeFilter: SeatEvidenceFilter {
+        inventoryOnly && session.filter == .drifted ? .all : session.filter
+    }
+
+    private var kinds: [SeatEvidenceKind] {
+        inventoryOnly ? [.inventory] : SeatEvidenceKind.complianceKinds
+    }
+
     private var emptyEvidence: some View {
         ContentUnavailableView(
-            "No Check Evidence", systemImage: "checklist",
-            description: Text("No host has supplied compliance evidence for this view.")
+            inventoryOnly ? "No Inventory Reported" : "No Check Evidence", systemImage: "checklist",
+            description: Text(inventoryOnly ? "No inventory items were reported for the selected seats."
+                                            : "No host has supplied compliance evidence for this view.")
         )
     }
 
@@ -180,25 +199,30 @@ struct SeatEvidenceScreen: View {
     }
 
     private func filters(visible: Int, total: Int, canCompare: Bool) -> some View {
-        let mode = session.differencesOnly ? "Showing Differences" : "Showing All Checks"
-        let count = total == 1 ? "\(visible) of 1 Check" : "\(visible) of \(total) Checks"
+        let mode = session.differencesOnly ? "Showing Differences" : (inventoryOnly ? "Showing All Items" : "Showing All Checks")
+        let noun = inventoryOnly ? (total == 1 ? "Item" : "Items") : (total == 1 ? "Check" : "Checks")
+        let count = "\(visible) of \(total) \(noun)"
         let summary = canCompare && total > 0 ? "\(mode) · \(count)" : mode
         return Section {
             Picker("View", selection: Binding(get: { session.mode }, set: { session.mode = $0 })) {
-                ForEach(EvidenceSessions.Mode.allCases) { mode in Text(mode.rawValue).tag(mode) }
+                ForEach(EvidenceSessions.Mode.allCases) { mode in
+                    Text(inventoryOnly && mode == .byRule ? "By Item" : mode.rawValue).tag(mode)
+                }
             }
             if session.mode == .compare {
                 Button {
                     session.differencesOnly.toggle()
                 } label: {
-                    Label(session.differencesOnly ? "Show All Checks" : "Show Differences",
+                    Label(session.differencesOnly ? (inventoryOnly ? "Show All Items" : "Show All Checks") : "Show Differences",
                           systemImage: session.differencesOnly ? "list.bullet" : "arrow.left.arrow.right")
                 }
                 .accessibilityValue(summary)
                 .accessibilityIdentifier("comparison.toggle")
             } else {
-                Picker("Checks", selection: Binding(get: { session.filter }, set: { session.filter = $0 })) {
-                    ForEach(SeatEvidenceFilter.allCases) { filter in Text(filter.title).tag(filter) }
+                Picker(inventoryOnly ? "Items" : "Checks", selection: Binding(get: { activeFilter }, set: { session.filter = $0 })) {
+                    ForEach(SeatEvidenceFilter.allCases.filter { !inventoryOnly || $0 != .drifted }) { filter in
+                        Text(inventoryOnly && filter == .all ? "All Items" : filter.title).tag(filter)
+                    }
                 }
             }
             Button {
@@ -231,9 +255,9 @@ struct SeatEvidenceScreen: View {
             } else {
                 ForEach(selection.seats) { seat in
                     Section {
-                        ForEach(SeatEvidenceKind.allCases, id: \.self) { kind in
+                        ForEach(kinds, id: \.self) { kind in
                             let cells = matches.filter { $0.seat.id == seat.id && $0.check.kind == kind }
-                            if session.filter == .all || !cells.isEmpty {
+                            if activeFilter == .all || !cells.isEmpty {
                                 DisclosureGroup(kind.title) {
                                     if cells.isEmpty { noReading() }
                                     ForEach(cells) { match in
@@ -245,7 +269,7 @@ struct SeatEvidenceScreen: View {
                     } header: {
                         Text("\(seat.name) · \(seat.host)")
                     } footer: {
-                        Text("\(seat.verifiedCount(at: now)) Of \(seat.checks.count) Checks Verified")
+                        Text(seatSummary(seat, at: now))
                     }
                 }
             }
@@ -286,7 +310,18 @@ struct SeatEvidenceScreen: View {
     }
 
     private func ruleHeading(_ rule: SeatEvidenceComparisonRule) -> String {
-        rule.title.localizedCaseInsensitiveContains(rule.kind.title) ? rule.title : "\(rule.kind.title) · \(rule.title)"
+        if let item = rule.matches.first?.check.inventory {
+            return [item.platform, item.item, item.holder].compactMap { $0 }.joined(separator: " · ")
+        }
+        return rule.title.localizedCaseInsensitiveContains(rule.kind.title) ? rule.title : "\(rule.kind.title) · \(rule.title)"
+    }
+
+    private func seatSummary(_ seat: SeatEvidenceSeat, at now: Date) -> String {
+        if inventoryOnly {
+            let count = seat.checks.count
+            return count == 1 ? "1 Item Reported" : "\(count) Items Reported"
+        }
+        return "\(seat.verifiedCount(at: now)) Of \(seat.checks.count) Checks Verified"
     }
 
     // The detail column of a portrait iPad can be narrower than three fixed grid cells.
@@ -322,12 +357,12 @@ struct SeatEvidenceScreen: View {
     private func seatMatrix(
         seats: [SeatEvidenceSeat], matches: [SeatEvidenceMatch], now: Date
     ) -> some View {
-        Section("Seat Checks") {
+        Section(inventoryOnly ? "Seat Inventory" : "Seat Checks") {
             ScrollView(.horizontal) {
                 Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 10) {
                     GridRow {
                         columnHeading("Seat")
-                        ForEach(SeatEvidenceKind.allCases, id: \.self) { columnHeading($0.title) }
+                        ForEach(kinds, id: \.self) { columnHeading($0.title) }
                     }
                     ForEach(seats) { seat in
                         Divider()
@@ -335,16 +370,16 @@ struct SeatEvidenceScreen: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(seat.name).font(.headline)
                                 Text(seat.host)
-                                Text("\(seat.verifiedCount(at: now)) Of \(seat.checks.count) Verified")
+                                Text(seatSummary(seat, at: now))
                                     .foregroundStyle(.secondary)
                             }
                             .frame(width: 144, alignment: .leading)
-                            ForEach(SeatEvidenceKind.allCases, id: \.self) { kind in
+                            ForEach(kinds, id: \.self) { kind in
                                 VStack(alignment: .leading, spacing: 6) {
                                     let cells = matches.filter { $0.seat.id == seat.id && $0.check.kind == kind }
                                     if cells.isEmpty {
                                         noReading(seat.checks.contains { $0.kind == kind }
-                                                  ? "Excluded By Filter" : "No Check Reported")
+                                                  ? "Excluded By Filter" : nil)
                                     }
                                     ForEach(cells) { match in
                                         checkButton(match, leading: match.check.title, now: now)
@@ -363,18 +398,18 @@ struct SeatEvidenceScreen: View {
     private func comparisonMatrix(
         seats: [SeatEvidenceSeat], rules: [SeatEvidenceComparisonRule], now: Date
     ) -> some View {
-        Section("Compare Seat Checks") {
+        Section(inventoryOnly ? "Compare Inventory" : "Compare Seat Checks") {
             ScrollView(.horizontal) {
                 Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 10) {
                     GridRow {
-                        columnHeading("Rule")
+                        columnHeading(inventoryOnly ? "Item" : "Rule")
                         ForEach(seats) { seat in columnHeading("\(seat.name) · \(seat.host)") }
                     }
                     ForEach(rules) { rule in
                         Divider()
                         GridRow {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(rule.title).font(.headline)
+                                Text(inventoryOnly ? ruleHeading(rule) : rule.title).font(.headline)
                                     .accessibilityIdentifier(ruleIdentifier(rule))
                                 Text(rule.kind.title).foregroundStyle(.secondary)
                             }
@@ -404,8 +439,8 @@ struct SeatEvidenceScreen: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func noReading(_ title: String = "No Check Reported") -> some View {
-        Text(title).font(.caption).foregroundStyle(.secondary)
+    private func noReading(_ title: String? = nil) -> some View {
+        Text(title ?? (inventoryOnly ? "Not Reported" : "No Check Reported")).font(.caption).foregroundStyle(.secondary)
     }
 
     private func checkButton(_ match: SeatEvidenceMatch, leading: String?, now: Date) -> some View {
@@ -429,7 +464,7 @@ struct SeatEvidenceScreen: View {
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Shows the source and proof for \(match.check.title) on \(match.seat.name)")
+        .accessibilityHint("Shows the reported details for \(match.check.title) on \(match.seat.name)")
     }
 
     @ViewBuilder
@@ -477,6 +512,10 @@ struct SeatEvidenceScreen: View {
 }
 
 private func proofSummary(_ check: SeatEvidenceCheck) -> String {
+    if let inventory = check.inventory {
+        return [inventory.platform, inventory.holder, inventory.version.map { "Version \($0)" }]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
     guard check.state != .covered else { return "Covered By Policy" }
     return "Required \(check.required?.rawValue ?? "Unknown") · Achieved \(check.achieved?.rawValue ?? "Unknown")"
 }
@@ -488,7 +527,9 @@ private struct SeatEvidenceBadge: View {
     var body: some View {
         let freshness = check.freshness(at: now)
         VStack(alignment: .leading, spacing: 3) {
-            if freshness != .current && check.state == .passed {
+            if let inventory = check.inventory {
+                Label(inventory.installationTitle, systemImage: "shippingbox")
+            } else if freshness != .current && check.state == .passed {
                 Label("Last Report Passed", systemImage: "clock")
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -534,11 +575,18 @@ private struct SeatEvidenceDetail: View {
 
     var body: some View {
         List {
-            Section("Check") {
+            Section(match.check.inventory == nil ? "Check" : "Inventory Observation") {
                 LabeledContent("Seat", value: match.seat.name)
                 LabeledContent("Host", value: match.seat.host)
                 LabeledContent("Kind", value: match.check.kind.title)
-                LabeledContent("Rule", value: match.check.ruleID)
+                if let item = match.check.inventory {
+                    LabeledContent("Platform", value: item.platform)
+                    LabeledContent("Item", value: item.item)
+                    if let holder = item.holder { LabeledContent("Holder", value: holder) }
+                    LabeledContent("Version", value: item.version ?? "Not Reported")
+                } else {
+                    LabeledContent("Rule", value: match.check.ruleID)
+                }
                 SeatEvidenceBadge(check: match.check, now: now)
                 if let explanation = match.check.explanation { Text(explanation) }
             }
@@ -550,7 +598,7 @@ private struct SeatEvidenceDetail: View {
                 } else {
                     LabeledContent("Observed", value: "Time Unknown")
                 }
-                if match.check.state != .covered {
+                if match.check.inventory == nil && match.check.state != .covered {
                     LabeledContent("Required Proof", value: match.check.required?.rawValue ?? "Unknown")
                     LabeledContent("Achieved Proof", value: match.check.achieved?.rawValue ?? "Unknown")
                 }
@@ -612,7 +660,7 @@ private enum SampleSeatEvidence {
         _ id: String, _ name: String, _ host: String, states: [SeatEvidenceState]
     ) -> SeatEvidenceSeat {
         let now = Date.now
-        var checks = zip(SeatEvidenceKind.allCases, states).map { kind, state in
+        var checks = zip(SeatEvidenceKind.complianceKinds, states).map { kind, state in
             let past = kind == .skills && state == .passed
             return SeatEvidenceCheck(
                 ruleID: "sample-\(kind.rawValue)", title: "\(kind.title) Setup",

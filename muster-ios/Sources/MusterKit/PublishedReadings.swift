@@ -97,6 +97,13 @@ public struct PublishedReadings: Sendable {
         snapshot.operatorRows = rows(.operator)
         snapshot.seats = rows(.seats)
         snapshot.processes = rows(.appProcesses)
+        if ordered.contains(where: { $0.context.source == .inventory }) {
+            let inventory = Dictionary(grouping: ordered.flatMap(\.inventory), by: \.seatID)
+            let seatIDs = Set(snapshot.seats.compactMap(\.seatID)).union(inventory.keys)
+            snapshot.seatEvidence = seatIDs.sorted().map { id in
+                SeatEvidenceSeat(id: id, name: id, host: "Server Inventory", checks: inventory[id]?.map(\.check) ?? [])
+            }
+        }
 
         if let listener = readings[SourceKey(source: .operatorStatus, partition: "")],
            listener.context.stamp.isCurrent(at: now), let paused = listener.paused {
@@ -124,7 +131,10 @@ private extension PublishedReadings {
         var freshnessWindow: TimeInterval {
             switch self {
             case .operatorStatus: return 5 * 60
-            case .status, .doctor, .lanes, .resources, .inventory, .operationsAudit, .resourceAudit, .allowlist:
+            // Published inventory follows the six-hour spool cadence. The Mac's
+            // five-minute cache governs its direct, on-demand inventory reads.
+            case .inventory: return 6 * 3_600
+            case .status, .doctor, .lanes, .resources, .operationsAudit, .resourceAudit, .allowlist:
                 return 45 * 60
             }
         }
@@ -166,6 +176,7 @@ private extension PublishedReadings {
         let context: Context
         var partition = ""
         var panels: [PhoneDestination: [ReadingRow]] = [:]
+        var inventory: [Inventory.Record] = []
         var audit: [TimedAudit] = []
         var paused: Bool?
     }
@@ -214,14 +225,7 @@ private extension PublishedReadings {
             try context.checkTime(report.generatedAt)
             return Reading(context: context, panels: [.hosts: report.tools.compactMap { $0.row(context) }])
         case .inventory:
-            let report = try decoder.decode(Inventory.self, from: data)
-            guard report.contract == "muster-seat-inventory/1", let platform = identifier(report.platform) else {
-                throw PublishedReadingError.unsupported
-            }
-            try context.checkTime(report.generatedAt)
-            return Reading(context: context, partition: platform, panels: [
-                .seatDetail: report.seats.compactMap { $0.row(context, platform: platform) }
-            ])
+            return try decoder.decode(Inventory.self, from: data).reading(context)
         case .lanes:
             let report = try decoder.decode(Lanes.self, from: data)
             try context.checkTime(report.generatedAt)
@@ -436,6 +440,41 @@ private extension PublishedReadings {
         let platform: String
         let seats: [Seat]
 
+        struct Record: Sendable {
+            let seatID: String
+            let check: SeatEvidenceCheck
+        }
+
+        func reading(_ context: Context) throws -> Reading {
+            let name = platform.utf8
+            guard contract == "muster-seat-inventory/1", (1...32).contains(name.count),
+                  let first = name.first, (97...122).contains(first),
+                  name.dropFirst().allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 })
+            else { throw PublishedReadingError.unsupported }
+            try context.checkTime(generatedAt)
+
+            var rows: [ReadingRow] = []
+            var records: [Record] = []
+            var seen: [String: [String: SeatEvidenceCheck]] = [:]
+            var rowIDs = Set<String>()
+            for seat in seats {
+                guard let id = identifier(seat.seat) else { continue }
+                let check = seat.check(context, platform: platform)
+                if let check {
+                    if let prior = seen[id]?[check.ruleID] {
+                        guard prior == check else { throw PublishedReadingError.malformedProjection }
+                        continue
+                    }
+                    seen[id, default: [:]][check.ruleID] = check
+                    records.append(Record(seatID: id, check: check))
+                }
+                var row = seat.row(context, seatID: id, platform: platform)
+                row.ruleID = check?.ruleID
+                if rowIDs.insert(row.id).inserted { rows.append(row) }
+            }
+            return Reading(context: context, partition: platform, panels: [.seatDetail: rows], inventory: records)
+        }
+
         struct Seat: Decodable {
             let seat: String?
             let kind: String?
@@ -443,17 +482,33 @@ private extension PublishedReadings {
             let installed: Bool?
             let version: String?
 
-            func row(_ context: Context, platform: String) -> ReadingRow? {
-                guard let seat = identifier(seat) else { return nil }
-                let kind = identifier(kind) ?? "Unknown"
-                var evidence = [EvidenceField("Platform", platform), EvidenceField("Kind", kind)]
-                if let holder = identifier(holder) { evidence.append(EvidenceField("Holder", holder)) }
+            func row(_ context: Context, seatID: String, platform: String) -> ReadingRow {
+                let item = identifier(kind)
+                let holderID = identifier(holder)
+                let holderKey = holderID ?? (holder == nil ? "" : "?")
+                var evidence = [EvidenceField("Platform", platform), EvidenceField("Kind", item ?? "Unknown")]
+                if let holderID { evidence.append(EvidenceField("Holder", holderID)) }
                 if let version = label(version) { evidence.append(EvidenceField("Version", version)) }
-                var row = context.row("server-inventory-\(platform)-\(seat)-\(kind)", seat,
+                var row = context.row("server-inventory:\(platform):\(seatID):\(item ?? ""):\(holderKey)", seatID,
                                       availability(installed, yes: "Installed", no: "Missing"),
                                       readingState(installed), evidence: evidence)
-                row.seatID = seat
+                row.seatID = seatID
                 return row
+            }
+
+            func check(_ context: Context, platform: String) -> SeatEvidenceCheck? {
+                let holderID = identifier(holder)
+                guard let item = identifier(kind), holder == nil || holderID != nil else { return nil }
+                let observation = SeatInventoryObservation(
+                    platform: platform, item: item, holder: holderID, installed: installed, version: label(version)
+                )
+                // The inventory reports installation only. No compliance proof is projected.
+                return SeatEvidenceCheck(
+                    ruleID: "inventory:\(platform):\(item):\(holderID ?? "")", title: item, kind: .inventory,
+                    state: .unknown, source: "Server Seat Inventory", observedAt: context.collected,
+                    validThrough: context.collected.addingTimeInterval(context.source.freshnessWindow),
+                    inventory: observation
+                )
             }
         }
     }

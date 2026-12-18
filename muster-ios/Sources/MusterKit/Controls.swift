@@ -272,15 +272,17 @@ public enum CompanionEngine {
         let state: ReadingState
         switch outcome {
         case .applied(let summary, _):
+            // Activity matches this mirror to the receipt carrying the original nonce.
             id = "audit-\(approval.nonce)"
             detail = summary
             state = .healthy
         case .refused(let reason):
-            id = "audit-\(UUID().uuidString)"
+            // A replay can reuse the receipt's nonce. Its audit attempt has its own identity.
+            id = "fixture-attempt-\(UUID().uuidString)"
             detail = reason
             state = .attention
         case .notKnown:
-            id = "audit-\(UUID().uuidString)"
+            id = "fixture-attempt-\(UUID().uuidString)"
             detail = "The action outcome is unknown."
             state = .unavailable
         }

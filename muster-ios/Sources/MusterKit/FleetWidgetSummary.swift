@@ -39,7 +39,11 @@ public struct FleetWidgetSummary: Codable, Equatable, Sendable {
     }
 
     public static func read() -> Self? {
-        guard let url = fileURL, let data = try? Data(contentsOf: url) else { return nil }
+        fileURL.flatMap { read(from: $0) }
+    }
+
+    private static func read(from url: URL) -> Self? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(Self.self, from: data)
     }
 
@@ -47,10 +51,20 @@ public struct FleetWidgetSummary: Codable, Equatable, Sendable {
     @discardableResult
     public static func publish(_ summary: Self?) -> Bool {
         guard let url = fileURL else { return false }
+        return publish(summary, to: url)
+    }
+
+    @discardableResult
+    static func publish(_ summary: Self?, to url: URL) -> Bool {
         do {
             if let summary {
-                guard read() != summary else { return false }
-                try JSONEncoder().encode(summary).write(to: url, options: [.atomic, .completeFileProtection])
+                // Equal payloads still migrate if this file has the old protection class.
+                if read(from: url) == summary, hasGlanceProtection(at: url) {
+                    return false
+                }
+                try JSONEncoder().encode(summary).write(
+                    to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+                )
             } else {
                 try FileManager.default.removeItem(at: url)
             }
@@ -61,6 +75,12 @@ public struct FleetWidgetSummary: Codable, Equatable, Sendable {
             // Reload even if protection prevents access. The widget must recheck the file.
             return true
         }
+    }
+
+    private static func hasGlanceProtection(at url: URL) -> Bool {
+        let value = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.protectionKey]
+        let protection = (value as? FileProtectionType)?.rawValue ?? value as? String
+        return protection == FileProtectionType.completeUntilFirstUserAuthentication.rawValue
     }
     #endif
 }

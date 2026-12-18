@@ -207,7 +207,27 @@ struct CompanionStoreHarness {
         }
         expect(store.snapshot.connection == .reported && store.snapshot.units.contains { $0.title == "sample.timer" },
                "The active report session displays its direct server projection.")
+        let inventory = PublishedReadingMetadata(
+            host: "server", source: "server-seat-inventory", schema: 1, collectedAt: time, publishedAt: time
+        )
+        let items = Data("""
+        {"contract":"muster-seat-inventory/1","generatedAt":"\(timestamp)","platform":"sample","seats":[
+          {"seat":"A","kind":"engine","holder":"server","installed":true,"version":"1.0"},
+          {"seat":"B","kind":"engine","holder":"server","installed":false}
+        ]}
+        """.utf8)
+        do {
+            try store.receiveVerifiedReport(session: session, metadata: inventory, payload: items, now: time)
+        } catch {
+            fatalError("The active report session rejected a valid inventory.")
+        }
+        let observations = store.snapshot.seatEvidence
+        expect(store.snapshot.showsInventoryOnly && observations.count == 2 && store.snapshot.grid.isEmpty,
+               "Reported inventory populates the comparison without manufacturing a Mac compliance verdict.")
+        expect(observations.allSatisfy { $0.verifiedCount(at: time) == 0 } && store.snapshot.allOffers.isEmpty,
+               "An installation cannot count as proof or authorize a control.")
         store.disconnect()
+        expect(store.snapshot.seatEvidence.isEmpty, "A disconnected report session leaves no inventory behind.")
         do {
             try store.receiveVerifiedReport(session: session, metadata: metadata, payload: payload, now: time)
             fatalError("A disconnected report session accepted a late report.")

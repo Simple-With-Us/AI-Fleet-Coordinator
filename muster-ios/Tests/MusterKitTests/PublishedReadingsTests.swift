@@ -213,6 +213,90 @@ final class PublishedReadingsTests: XCTestCase {
         XCTAssertEqual(doctorStale.tools.first?.state, .unavailable)
     }
 
+    func testReportedInventoryComparesScopedInstallationWithoutComplianceProof() throws {
+        var readings = PublishedReadings()
+        try readings.ingest(metadata("server-seat-inventory"), payload: data("""
+        {"contract":"muster-seat-inventory/1","generatedAt":"\(timeText)","platform":"codex","seats":[
+          {"seat":"A","kind":"engine","holder":"server","installed":true,"version":"1.0"},
+          {"seat":"A","kind":"engine","holder":"server","installed":true,"version":"1.0"},
+          {"seat":"B","kind":"engine","holder":"server","installed":false},
+          {"seat":"A","kind":"plugin","holder":"server","installed":true,"version":"1.0"},
+          {"seat":"B","kind":"plugin","holder":"server","installed":true,"version":"2.0"},
+          {"seat":"A","kind":"engine","holder":"mac","installed":true}
+        ]}
+        """), now: time)
+        try readings.ingest(metadata("server-seat-inventory"), payload: data("""
+        {"contract":"muster-seat-inventory/1","generatedAt":"\(timeText)","platform":"claude","seats":[
+          {"seat":"A","kind":"engine","holder":"server","installed":null}
+        ]}
+        """), now: time)
+        try readings.ingest(metadata("eavesdropper-status"), payload: data("""
+        {"schema":1,"generated_at":"\(timeText)","seats":[{"seat":"C","connected":true}]}
+        """), now: time)
+
+        let snapshot = readings.snapshot(at: time)
+        XCTAssertEqual(snapshot.connection, .reported)
+        XCTAssertEqual(snapshot.seatEvidence.map(\.id), ["A", "B", "C"])
+        XCTAssertTrue(snapshot.showsInventoryOnly)
+        XCTAssertEqual(snapshot.seatEvidence.map { $0.checks.count }, [4, 2, 0])
+        XCTAssertTrue(snapshot.grid.isEmpty)
+        XCTAssertTrue(snapshot.seatEvidence.allSatisfy { $0.verifiedCount(at: time) == 0 })
+        let selection = SeatEvidenceSelection(seats: snapshot.seatEvidence, selectedIDs: ["A", "B"])
+        let matches = selection.matches(filter: .all, at: time)
+        XCTAssertEqual(snapshot.seatSetup.count, matches.count)
+        XCTAssertEqual(Set(snapshot.seatSetup.map(\.id)).count, matches.count)
+        for row in snapshot.seatSetup {
+            XCTAssertTrue(matches.contains { $0.seat.id == row.seatID && $0.check.ruleID == row.ruleID })
+        }
+        XCTAssertTrue(matches.allSatisfy {
+            $0.check.kind == .inventory && $0.check.state == .unknown && $0.check.required == nil
+                && $0.check.achieved == nil && $0.check.source == "Server Seat Inventory" && $0.check.observedAt == time
+        })
+        XCTAssertTrue(selection.matches(filter: .drifted, at: time).isEmpty)
+        XCTAssertEqual(selection.matches(filter: .needsEvidence, at: time).map(\.check.inventory?.platform), ["claude"])
+        let groups = SeatEvidenceComparisonRule.group(matches)
+        let engine = try XCTUnwrap(groups.first { $0.id.ruleID == "inventory:codex:engine:server" })
+        XCTAssertEqual(engine.matches.map(\.check.inventory?.installationTitle), ["Installed", "Reported Not Installed"])
+        XCTAssertTrue(engine.showsDifference(selectedSeatCount: 2, at: time))
+        let plugin = try XCTUnwrap(groups.first { $0.id.ruleID == "inventory:codex:plugin:server" })
+        XCTAssertEqual(plugin.matches.map(\.check.inventory?.version), ["1.0", "2.0"])
+        XCTAssertTrue(plugin.showsDifference(selectedSeatCount: 2, at: time))
+        let mac = try XCTUnwrap(groups.first { $0.id.ruleID == "inventory:codex:engine:mac" })
+        XCTAssertEqual(mac.matches.map(\.seat.id), ["A"])
+        XCTAssertTrue(mac.showsDifference(selectedSeatCount: 2, at: time))
+
+        let unreported = SeatEvidenceSelection(seats: snapshot.seatEvidence, selectedIDs: ["C", "other"])
+        XCTAssertEqual(unreported.seats.map(\.id), ["C"])
+        XCTAssertTrue(unreported.matches(filter: .all, at: time).isEmpty)
+        let expired = time.addingTimeInterval(6 * 3_600 + 1)
+        XCTAssertTrue(matches.allSatisfy { $0.check.freshness(at: expired) == .stale })
+        XCTAssertEqual(selection.matches(filter: .needsEvidence, at: expired).count, matches.count)
+    }
+
+    func testConflictingInventoryScopeDoesNotReplaceAnEarlierVerifiedPartition() throws {
+        var readings = PublishedReadings()
+        try readings.ingest(metadata("server-seat-inventory"), payload: data("""
+        {"contract":"muster-seat-inventory/1","generatedAt":"\(timeText)","platform":"codex","seats":[
+          {"seat":"A","kind":"engine","holder":"server","installed":true}
+        ]}
+        """), now: time)
+        let newer = time.addingTimeInterval(60)
+        let stamp = ISO8601DateFormatter().string(from: newer)
+        XCTAssertThrowsError(try readings.ingest(metadata("server-seat-inventory", collectedAt: newer), payload: data("""
+        {"contract":"muster-seat-inventory/1","generatedAt":"\(stamp)","platform":"codex","seats":[
+          {"seat":"A","kind":"engine","holder":"server","installed":true},
+          {"seat":"A","kind":"engine","holder":"server","installed":false}
+        ]}
+        """), now: newer)) { XCTAssertEqual($0 as? PublishedReadingError, .malformedProjection) }
+        XCTAssertEqual(readings.snapshot(at: newer).seatEvidence.first?.checks.first?.observedAt, time)
+
+        try readings.ingest(metadata("server-seat-inventory", collectedAt: newer), payload: data("""
+        {"contract":"muster-seat-inventory/1","generatedAt":"\(stamp)","platform":"codex","seats":[]}
+        """), now: newer)
+        XCTAssertTrue(readings.snapshot(at: newer).seatEvidence.isEmpty)
+        XCTAssertFalse(readings.snapshot(at: newer).showsInventoryOnly)
+    }
+
     func testMissingAndUnrecognizedReadingsNeverRenderHealthy() throws {
         var readings = PublishedReadings()
         XCTAssertEqual(readings.snapshot(at: time).connection, .disconnected)

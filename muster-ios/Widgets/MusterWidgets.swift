@@ -20,20 +20,23 @@ private struct FleetGlance: Widget {
                     .accessibilityAddTraits(.isHeader)
                 switch entry.status {
                 case .unavailable:
-                    Label("No Server Report", systemImage: "wifi.slash")
+                    Label("Summary Unavailable", systemImage: "info.circle")
                         .font(.subheadline)
-                    helper("Open Muster to check your fleet.")
+                    helper("Unlock or open Muster to check your fleet.")
                 case .expired:
                     Label("Summary Expired", systemImage: "clock.badge.exclamationmark")
                         .font(.subheadline)
+                        .privacySensitive()
                     helper("Open Muster for a current summary.")
                 case .summary(let summary):
-                    summaryLabel(summary)
-                        .font(.subheadline)
-                        .privacySensitive()
-                    Text(summary.collectedAt, style: .relative)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        summaryLabel(summary)
+                            .font(.subheadline)
+                        Text(summary.collectedAt, style: .relative)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .privacySensitive()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

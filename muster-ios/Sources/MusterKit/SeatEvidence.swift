@@ -1,7 +1,9 @@
 import Foundation
 
 public enum SeatEvidenceKind: String, CaseIterable, Codable, Hashable, Sendable {
-    case instructions, hooks, mcp, skills, subagents, permissions
+    case instructions, hooks, mcp, skills, subagents, permissions, inventory
+
+    public static let complianceKinds: [Self] = [.instructions, .hooks, .mcp, .skills, .subagents, .permissions]
 
     public var title: String {
         switch self {
@@ -11,6 +13,7 @@ public enum SeatEvidenceKind: String, CaseIterable, Codable, Hashable, Sendable 
         case .skills: return "Skills"
         case .subagents: return "Sub-Agents"
         case .permissions: return "Permissions"
+        case .inventory: return "Inventory"
         }
     }
 }
@@ -50,7 +53,28 @@ public enum SeatEvidenceFreshness: Equatable, Sendable {
     }
 }
 
-/// A host-projected check. The observation time comes from the oldest evidence behind the check.
+public struct SeatInventoryObservation: Codable, Equatable, Sendable {
+    public let platform: String
+    public let item: String
+    public let holder: String?
+    public let installed: Bool?
+    public let version: String?
+
+    public init(platform: String, item: String, holder: String?, installed: Bool?, version: String?) {
+        self.platform = platform
+        self.item = item
+        self.holder = holder
+        self.installed = installed
+        self.version = version
+    }
+
+    public var installationTitle: String {
+        guard let installed else { return "Installation Unknown" }
+        return installed ? "Installed" : "Reported Not Installed"
+    }
+}
+
+/// A host-projected observation. The observation time comes from its oldest evidence.
 public struct SeatEvidenceCheck: Codable, Equatable, Identifiable, Sendable {
     public var id: String { ruleID }
     public let ruleID: String
@@ -63,12 +87,13 @@ public struct SeatEvidenceCheck: Codable, Equatable, Identifiable, Sendable {
     public let required: SeatEvidenceLevel?
     public let achieved: SeatEvidenceLevel?
     public let explanation: String?
+    public let inventory: SeatInventoryObservation?
 
     public init(
         ruleID: String, title: String, kind: SeatEvidenceKind, state: SeatEvidenceState,
         source: String, observedAt: Date? = nil, validThrough: Date? = nil,
         required: SeatEvidenceLevel? = nil, achieved: SeatEvidenceLevel? = nil,
-        explanation: String? = nil
+        explanation: String? = nil, inventory: SeatInventoryObservation? = nil
     ) {
         self.ruleID = ruleID
         self.title = title
@@ -80,6 +105,7 @@ public struct SeatEvidenceCheck: Codable, Equatable, Identifiable, Sendable {
         self.required = required
         self.achieved = achieved
         self.explanation = explanation
+        self.inventory = inventory
     }
 
     public func freshness(at now: Date) -> SeatEvidenceFreshness {
@@ -104,7 +130,7 @@ public struct SeatEvidenceSeat: Codable, Equatable, Identifiable, Sendable {
     }
 
     public func verifiedCount(at now: Date) -> Int {
-        checks.filter { $0.state == .passed && $0.freshness(at: now) == .current }.count
+        checks.filter { $0.kind != .inventory && $0.state == .passed && $0.freshness(at: now) == .current }.count
     }
 }
 
@@ -122,6 +148,13 @@ public enum SeatEvidenceFilter: String, CaseIterable, Identifiable, Sendable {
     }
 
     public func includes(_ check: SeatEvidenceCheck, at now: Date) -> Bool {
+        if check.kind == .inventory {
+            switch self {
+            case .all: return true
+            case .drifted: return false
+            case .needsEvidence: return check.inventory?.installed == nil || check.freshness(at: now) != .current
+            }
+        }
         switch self {
         case .all: return true
         case .drifted: return check.state == .drift
@@ -197,6 +230,9 @@ public struct SeatEvidenceComparisonRule: Identifiable, Sendable {
         return matches.contains { match in
             let check = match.check
             let freshness = check.freshness(at: now)
+            if let inventory = check.inventory {
+                return inventory != first.inventory || inventory.installed == nil || freshness != .current
+            }
             return check.state != first.state || check.required != first.required
                 || check.achieved != first.achieved || freshness != firstFreshness
                 || (check.state == .passed && freshness != .current)

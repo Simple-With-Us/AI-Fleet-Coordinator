@@ -79,6 +79,12 @@ final class CompanionTests: XCTestCase {
         assertAuditedRefusal(replay, before: after, plan: plan, reason: "This approval was already used.")
         let replayAgain = CompanionEngine.apply(approval: approval, plan: plan, snapshot: replay.0, spent: &spent)
         assertAuditedRefusal(replayAgain, before: replay.0, plan: plan, reason: "This approval was already used.")
+        let history = replayAgain.0.history
+        let mirroredReceiptIDs: Set<String> = ["audit-\(approval.nonce)"]
+        let displayedAudits = history.filter { !mirroredReceiptIDs.contains($0.id) }
+        XCTAssertEqual(history.filter { mirroredReceiptIDs.contains($0.id) }.count, 1)
+        XCTAssertEqual(displayedAudits.map(\.state), [.attention, .attention])
+        XCTAssertEqual(Set(displayedAudits.map(\.id)).count, 2)
 
         let mismatch = Approval(
             offerID: plan.offerID, planHash: "other", host: plan.host, nonce: "n2", deviceID: "device"
@@ -207,6 +213,7 @@ final class CompanionTests: XCTestCase {
         XCTAssertEqual(refusal.title, plan.title, file: file, line: line)
         XCTAssertEqual(refusal.detail, text, file: file, line: line)
         XCTAssertEqual(refusal.state, .attention, file: file, line: line)
+        XCTAssertTrue(refusal.id.hasPrefix("fixture-attempt-"), file: file, line: line)
         XCTAssertFalse(before.history.contains { $0.id == refusal.id }, file: file, line: line)
         snapshot.history.removeFirst()
         XCTAssertEqual(snapshot, before, file: file, line: line)

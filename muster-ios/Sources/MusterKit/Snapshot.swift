@@ -106,6 +106,12 @@ public struct CompanionSnapshot: Equatable, Sendable {
     public var about: [ReadingRow]
     public var seatEvidence: [SeatEvidenceSeat] = []
 
+    /// Inventory supports item comparisons without a Mac compliance verdict.
+    public var showsInventoryOnly: Bool {
+        connection == .reported && !seatEvidence.isEmpty
+            && seatEvidence.allSatisfy { $0.checks.allSatisfy { $0.kind == .inventory } }
+    }
+
     public init(
         connection: Connection, banner: String, mac: PlaceCard, server: PlaceCard, verdict: String,
         refreshedNote: String, operatorPaused: Bool, inFlightTitle: String?,
