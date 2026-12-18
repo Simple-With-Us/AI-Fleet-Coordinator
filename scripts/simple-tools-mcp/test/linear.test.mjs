@@ -767,7 +767,7 @@ test("a claim post over 12 hours old with no follow-up inside 2 hours is unowned
   const result = ok(await tools.call("linear_claim", { id: "AFC-340" }), "linear_claim");
   assert.equal(result.stale_claim_from, "CLAUDE");
   assert.equal(result.label, "claimed:GROK-WEB");
-  const update = fake.mutations().find((e) => opOf(e.body?.query)?.name === "BoardIssueUpdate");
+  const update = fake.mutations().find((e) => opOf(e.body?.query)?.name === "BoardUpdate");
   assert.ok(update.body.variables.input.removedLabelIds.includes(labelId(fake, "claimed:CLAUDE")), "the stale claim label is dropped");
   assert.equal(fake.requests.filter((e) => opOf(e.body?.query)?.name === "BoardComments").length, 1, "the record is read once, before any mutation");
 });
